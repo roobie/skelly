@@ -44,6 +44,33 @@ export const playerLookLean = (figure: FigureDef, pitch: number, stance: PlayerS
   return Math.min(torsoForwardDegrees * progress, Math.max(0, 90 - stanceLean)) * RADIANS;
 };
 
+/**
+ * The body model in the figure's frame. A model faces +z with its left at +x; turned half round it faces -z, so a
+ * model point's x and z flip, and the body stands with its hip anchors' midpoint at the hip height on the centre line.
+ */
+export const figureBodyFrame = (
+  figure: FigureDef,
+  models: Models,
+): { readonly place: (at: Readonly<Vec3>) => Vec3; readonly point: (anchor: string) => Vec3 } => {
+  const anchors = models.get(figure.body.model)?.anchors;
+  const anchor = (name: string): Vec3 => {
+    const at = anchors?.[name];
+    if (!at) {
+      throw new Error(`Figure ${figure.id} needs body anchor ${name}`);
+    }
+    return at;
+  };
+  const leftHip = anchor(figure.body.joints.leftHip);
+  const rightHip = anchor(figure.body.joints.rightHip);
+  const origin: Vec3 = [
+    (leftHip[0] + rightHip[0]) / 2,
+    figure.hipHeightMetres - (leftHip[1] + rightHip[1]) / 2,
+    (leftHip[2] + rightHip[2]) / 2,
+  ];
+  const place = (at: Readonly<Vec3>): Vec3 => [origin[0] - at[0], origin[1] + at[1], origin[2] - at[2]];
+  return { place, point: (name) => place(anchor(name)) };
+};
+
 const rotate = ([x, y, z]: Vec3, angle: number): Vec3 => [
   x,
   y * Math.cos(angle) - z * Math.sin(angle),
@@ -60,6 +87,16 @@ export interface PlayerAdsPose {
   readonly aimFrame?: AimFrame | undefined;
   /** How far the view has carried the aim from hip to sights; 1 is fully sighted, 0 still hip. */
   readonly aim?: number;
+}
+
+/**
+ * A wield clip's upper body in the pose frame, each turn about its own pivot and within its parent's: the chest about
+ * the spine pivot, with the clip's pelvis folded in because the hips keep the stance, then the neck and the head.
+ */
+export interface PlayerUpperBodyTurns {
+  readonly chest: Quaternion;
+  readonly neck: Quaternion;
+  readonly head: Quaternion;
 }
 
 export interface PlayerLookPose {
@@ -106,6 +143,15 @@ export const playerPosePoint = (pose: PlayerLookPose, point: Vec3, part: 'torso'
   at = about(at, pose.spine, pose.spineRotation);
   at = about(at, pose.hip, turnX(pose.hipTurn));
   return [at[0], at[1] - pose.hipDrop, at[2]];
+};
+
+/** How the torso part is drawn: `playerPosePoint`'s turns for `'torso'`, applied to directions rather than points. */
+export const playerTorsoRotation = (pose: PlayerLookPose): Quaternion => {
+  if (pose.unleaned) {
+    const torso = playerTorsoRotation(pose.unleaned);
+    return pose.lateralLean ? multiplyRotation(pose.lateralLean.rotation, torso) : torso;
+  }
+  return multiplyRotation(turnX(pose.hipTurn), pose.spineRotation);
 };
 
 export const playerLeanPoint = (pose: PlayerLookPose, point: Vec3): Vec3 => {
@@ -261,6 +307,7 @@ const partSightedLookPose = ({
   lean,
   stancePose,
   ads,
+  upperBody,
 }: {
   figure: FigureDef;
   models: Models;
@@ -269,9 +316,10 @@ const partSightedLookPose = ({
   lean?: LeanFrame | undefined;
   stancePose?: FigureStancePose;
   ads: PlayerAdsPose;
+  upperBody: PlayerUpperBodyTurns | undefined;
 }): PlayerLookPose => {
   const aim = ads.aim ?? 1;
-  const shared = { figure, models, pitch, stance, lean };
+  const shared = { figure, models, pitch, stance, lean, upperBody };
   const hip = playerLookPose({
     ...shared,
     stancePose: stancePose ?? figureStancePose(figure, stance, false),
@@ -284,6 +332,22 @@ const partSightedLookPose = ({
   });
   return blendLookPoses(hip, sighted, aim);
 };
+
+type LookJointTurns = Pick<PlayerLookPose, 'spineRotation' | 'neckRotation' | 'headRotation'>;
+
+/**
+ * The look's joint turns composed with a wield clip's upper body. The clip twists the chest off the view's line and
+ * turns the neck and head back toward it, so each look turn pitches about the line its part faces: the spine's about
+ * the hips', the neck's and head's within the clip's own.
+ */
+const withinUpperBody = (look: LookJointTurns, upperBody: PlayerUpperBodyTurns | undefined): LookJointTurns =>
+  upperBody
+    ? {
+        spineRotation: multiplyRotation(look.spineRotation, upperBody.chest),
+        neckRotation: multiplyRotation(upperBody.neck, look.neckRotation),
+        headRotation: multiplyRotation(upperBody.head, look.headRotation),
+      }
+    : look;
 
 /** Prone and trivial leans leave the solved pose alone; a real lean offsets its carried points. */
 const settledLookPose = (
@@ -322,6 +386,7 @@ export const playerLookPose = ({
   ads,
   lean,
   stancePose,
+  upperBody,
 }: {
   figure: FigureDef;
   models: Models;
@@ -330,33 +395,26 @@ export const playerLookPose = ({
   stancePose?: FigureStancePose;
   lean?: LeanFrame | undefined;
   ads?: PlayerAdsPose | undefined;
+  /** A wield clip's upper body; the hips and legs keep the stance. */
+  upperBody?: PlayerUpperBodyTurns | undefined;
 }): PlayerLookPose => {
   if (ads && ads.aim !== undefined && !(Number.isFinite(ads.aim) && ads.aim >= 0 && ads.aim <= 1)) {
     throw new Error('Invalid aim-down-sights pose aim');
   }
   if (ads && (ads.aim ?? 1) < 1) {
-    return partSightedLookPose({ figure, models, pitch, stance, lean, ...(stancePose ? { stancePose } : {}), ads });
+    return partSightedLookPose({
+      figure,
+      models,
+      pitch,
+      stance,
+      lean,
+      ...(stancePose ? { stancePose } : {}),
+      ads,
+      upperBody,
+    });
   }
   const settledStancePose = stancePose ?? figureStancePose(figure, stance, ads !== undefined);
-  const anchors = models.get(figure.body.model)?.anchors;
-  const anchor = (name: string): Vec3 => {
-    const at = anchors?.[name];
-    if (!at) {
-      throw new Error(`Figure ${figure.id} needs body anchor ${name}`);
-    }
-    return at;
-  };
-  const leftHip = anchor(figure.body.joints.leftHip);
-  const rightHip = anchor(figure.body.joints.rightHip);
-  const origin: Vec3 = [
-    (leftHip[0] + rightHip[0]) / 2,
-    figure.hipHeightMetres - (leftHip[1] + rightHip[1]) / 2,
-    (leftHip[2] + rightHip[2]) / 2,
-  ];
-  const point = (name: string): Vec3 => {
-    const at = anchor(name);
-    return [origin[0] - at[0], origin[1] + at[1], origin[2] - at[2]];
-  };
+  const { point } = figureBodyFrame(figure, models);
   const hipAimTurn = -playerLookLean(figure, pitch, stance, ads !== undefined);
   const hipTurn = -settledStancePose.torsoForwardDegrees * RADIANS + hipAimTurn;
   const { torsoShare, neckShare, torsoLimitDegrees, neckLimitDegrees, headLimitDegrees, stockShoulderOffset } =
@@ -386,12 +444,17 @@ export const playerLookPose = ({
     neckTurn,
     headTurn,
     hipDrop: settledStancePose.hipDropMetres,
-    spineRotation: multiplyRotation(
-      turnX(spineTurn),
-      turnZ(ads ? adsRollDegrees(figure, ads.model, stance).torso * RADIANS * adsSign(ads) : 0),
+    ...withinUpperBody(
+      {
+        spineRotation: multiplyRotation(
+          turnX(spineTurn),
+          turnZ(ads ? adsRollDegrees(figure, ads.model, stance).torso * RADIANS * adsSign(ads) : 0),
+        ),
+        neckRotation: turnX(neckTurn),
+        headRotation: turnX(headTurn),
+      },
+      upperBody,
     ),
-    neckRotation: turnX(neckTurn),
-    headRotation: turnX(headTurn),
     neckScale: 1,
     eyeFromHead: eyeAnchor.map((value, axis) => value - point(figure.body.head.pivot)[axis]!) as Vec3,
     eye: [0, 0, 0],
