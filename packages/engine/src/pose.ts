@@ -120,11 +120,13 @@ export {
   figureStancePose,
   type PlayerAdsPose,
   type PlayerLookPose,
+  type PlayerUpperBodyTurns,
   playerEyePosition,
   playerHeldSeatFrame,
   playerLeanPoint,
   playerLookPose,
   playerPosePoint,
+  playerTorsoRotation,
 } from './core/playerLookPose.ts';
 export type { PlayerStance } from './core/playerStance.ts';
 export {
@@ -140,4 +142,16 @@ export {
 export { type PressCheckSample, pressCheckSeconds, samplePressCheck } from './core/pressCheck.ts';
 export { revolverChamberPoint } from './core/revolverPose.ts';
 export { type StepOffsetState, updateStepOffset } from './core/stepOffset.ts';
+export {
+  meleeGripClass,
+  placeWieldHold,
+  retargetWieldPose,
+  type WieldArm,
+  type WieldGripClass,
+  type WieldHold,
+  type WieldSeat,
+  type WieldStance,
+  wieldClipPosesArm,
+  wieldGuardClip,
+} from './core/wieldStance.ts';
 export { type FigureModelEntry, wornFigureEntries, wornFigureFit, wornSoleLiftMetres } from './core/wornFigure.ts';
