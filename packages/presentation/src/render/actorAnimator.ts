@@ -53,7 +53,7 @@ import {
 } from './firearmModel.ts';
 import { grabPose } from './grabPose.ts';
 import { handlingRotation, handlingShift } from './handlingTurn.ts';
-import type { HeldPresentation, HeldPresentationFrame } from './heldPresentation.ts';
+import type { HeldPresentation, HeldPresentationFrame, HeldWield } from './heldPresentation.ts';
 import { itemLook } from './itemLook.ts';
 import {
   createMagazineLoadFrame,
@@ -100,6 +100,13 @@ export interface HeldFirearmPose {
 }
 
 /** A world point the off hand reaches for, and how far it has gone from its grip there. */
+/** A wield clip's arms, and how far their grips were moved off the clip: raised by a deflection, pulled clear. */
+interface WieldedArms {
+  readonly wield: HeldWield;
+  readonly raise: Vector3;
+  readonly cleared: ReadonlyMap<HandSide, Vector3>;
+}
+
 interface OffHandGrip {
   readonly point: Vector3;
   readonly reach: number;
@@ -285,6 +292,7 @@ export class ActorAnimator {
       emptyFists = this.emptyFists,
       poseSource,
       clearHeldPoint,
+      wield,
     }: {
       emptyFists?: boolean;
       pose?: MeleePoseFrame | undefined;
@@ -294,6 +302,8 @@ export class ActorAnimator {
       poseSource?: HeldPresentation | undefined;
       /** Where the holder's body lets a held item's lead point sit, in the scene's units. */
       clearHeldPoint?: ((point: Vec3) => Vec3) | undefined;
+      /** The wield clip posing the arms it names and seating the held weapon, in place of their procedural hold. */
+      wield?: HeldWield | undefined;
     } = {},
   ): void {
     this.viewPlacement = viewPlacement;
@@ -340,9 +350,11 @@ export class ActorAnimator {
     this.view.position.copy(main.position);
     this.view.quaternion.copy(baseCameraQuaternion);
     this.view.updateMatrixWorld(true);
-    if (clearHeldPoint && !poseSource) {
-      this.pullHeldClear(clearHeldPoint);
-    }
+    const wielded = this.seatHeld(
+      wield,
+      handling.lift ?? 0,
+      clearHeldPoint && !poseSource ? clearHeldPoint : undefined,
+    );
     // After the pull-back, so the support hand reaches for where the gun is drawn.
     if (aimOffHand?.mode === 'support') {
       this.placeFirearmAimSupport(aimOffHand, readiness!.uid, easedReady);
@@ -364,15 +376,34 @@ export class ActorAnimator {
     if (poseSource) {
       this.presentation.copyPose(poseSource);
     }
-    this.poseArms(firearmPoses, poseSource);
+    this.poseArms(firearmPoses, poseSource, wielded);
     this.view.updateMatrixWorld(true);
+  }
+
+  /** Seats a clip's weapon, then pulls every held item clear; returns how far each clip arm's grip was moved. */
+  private seatHeld(
+    wield: HeldWield | undefined,
+    lift: number,
+    clearHeldPoint: ((point: Vec3) => Vec3) | undefined,
+  ): WieldedArms | undefined {
+    // A deflected blow raises the guard as it raises a procedural hold.
+    const raise = new Vector3(0, Math.max(0, lift), 0);
+    if (wield) {
+      this.presentation.seatWield(wield, raise);
+      this.view.updateMatrixWorld(true);
+    }
+    const cleared = clearHeldPoint ? this.pullHeldClear(clearHeldPoint) : new Map<HandSide, Vector3>();
+    return wield && { wield, raise, cleared };
   }
 
   /**
    * Slides each held item, with the hand on it, back toward the body until its lead point clears the wall, before
    * anything reads where the item is; see `packages/deadvox/docs/body-point-clearance.md`, "Where it lives".
    */
-  private pullHeldClear(clearHeldPoint: (point: Vec3) => Vec3): void {
+  private pullHeldClear(clearHeldPoint: (point: Vec3) => Vec3): Map<HandSide, Vector3> {
+    /** Each moved item's step, in the view's frame. */
+    const steps = new Map<HandSide, Vector3>();
+    const toView = this.view.getWorldQuaternion(new Quaternion()).invert();
     for (const side of this.heldByHand.keys()) {
       const uid = this.inventory.hands[side]?.uid;
       const lead = uid === undefined ? undefined : this.leadPoints.get(uid);
@@ -382,16 +413,23 @@ export class ActorAnimator {
       const posed = lead.getWorldPosition(new Vector3());
       const cleared = new Vector3(...clearHeldPoint([posed.x, posed.y, posed.z]));
       if (!cleared.equals(posed)) {
-        this.presentation.shiftHeld(side, cleared.sub(posed));
+        const step = cleared.sub(posed);
+        this.presentation.shiftHeld(side, step);
+        steps.set(side, step.applyQuaternion(toView));
       }
     }
     this.view.updateMatrixWorld(true);
+    return steps;
   }
 
   /** Bends each arm to its grip point, with the hand frame its hold gives it, after every mover has placed the arm. */
-  private poseArms(firearmPoses: readonly HeldFirearmPose[], poseSource?: HeldPresentation): void {
+  private poseArms(
+    firearmPoses: readonly HeldFirearmPose[],
+    poseSource: HeldPresentation | undefined,
+    wielded: WieldedArms | undefined,
+  ): void {
     for (const [side, arm] of this.arms) {
-      if (poseSource?.armRigs.has(side)) {
+      if (poseSource?.armRigs.has(side) || (wielded && this.placeWieldArm(side, arm, wielded))) {
         continue;
       }
       const revolver = this.revolverGripFrame(side, firearmPoses);
@@ -402,6 +440,18 @@ export class ActorAnimator {
       anchor?.position.set(...(hold?.at ?? [0, 0, 0]));
       this.updateArmChain(side, arm, revolver ?? displayPalm ?? (hold ? anchor : undefined));
     }
+  }
+
+  /** Poses an arm the clip drives, moved as far as its grip was; false for an arm the clip leaves procedural. */
+  private placeWieldArm(side: HandSide, arm: Object3D, { wield, raise, cleared }: WieldedArms): boolean {
+    const posed = wield.arms.get(side);
+    if (!posed) {
+      return false;
+    }
+    // A support hand rides the item it holds, so it moves as that item was moved.
+    const carrier = [...this.heldByHand].find(([, held]) => arm.parent === held)?.[0] ?? side;
+    this.presentation.placeArm(side, posed, raise.clone().add(cleared.get(carrier) ?? new Vector3()));
+    return true;
   }
 
   private firearmSupportMounted(readiness: HeldPresentationFrame['readiness']): boolean {

@@ -26,6 +26,9 @@ const MODEL_TO_HAND: Readonly<Record<HandSide, Quaternion>> = {
   right: basis(new Vector3(0, 0, 1), new Vector3(0, -1, 0), new Vector3(1, 0, 0)),
   left: basis(new Vector3(0, 0, -1), new Vector3(0, -1, 0), new Vector3(-1, 0, 0)),
 };
+/** The hand frame's turn for a hand whose model is turned by `model`: the turn a pose gives the model, not the frame. */
+export const handFrameTurn = (side: HandSide, model: Quaternion): Quaternion =>
+  model.clone().multiply(MODEL_TO_HAND[side].clone().invert());
 /** Which way the fingers curl in the model frame: toward the palm. */
 const PALM_SIGN: Readonly<Record<HandSide, number>> = { right: 1, left: -1 };
 

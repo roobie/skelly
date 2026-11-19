@@ -24,7 +24,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import { type ArmRig, type ArmSolution, buildArmRig, solveArmRig } from './armRig.ts';
+import { type ArmRig, type ArmSolution, buildArmRig, handFrameTurn, solveArmRig } from './armRig.ts';
 import { presentHeldDisplay } from './heldDisplay.ts';
 import { itemLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
@@ -37,6 +37,23 @@ const HOLD_STATES = { lowered: false, ready: true } as const;
 interface SolvedArmPose {
   readonly solution: ArmSolution;
   readonly grip: Vector3;
+}
+
+/** An arm posed joint by joint in the frame: each turn takes the arm model, as it hangs at rest, to its segment. */
+export interface PosedArm {
+  readonly shoulder: Vector3;
+  readonly elbow: Vector3;
+  readonly wrist: Vector3;
+  readonly upper: Quaternion;
+  readonly fore: Quaternion;
+  readonly hand: Quaternion;
+}
+
+/** A wield clip's frame in the held frame: the arms it poses, and where it seats the held weapon. */
+export interface HeldWield {
+  readonly arms: ReadonlyMap<HandSide, PosedArm>;
+  /** The grip point, and the turn taking the weapon's held axes (working end +z, up +y) into the frame. */
+  readonly seat?: { readonly side: HandSide; readonly at: Vector3; readonly turn: Quaternion } | undefined;
 }
 
 export interface HeldPresentationFrame {
@@ -435,18 +452,62 @@ export class HeldPresentation {
     }
   }
 
-  solve(side: HandSide, shoulder: Vector3, gripFrame?: Object3D): void {
+  /**
+   * Seats the held weapon where a wield clip puts it, `raise` above, in place of its hold's offset. The held item's
+   * model turns its held axes by the hold, so the item is turned by the seat less that.
+   */
+  seatWield({ seat }: HeldWield, raise: Vector3): void {
+    const held = seat && this.heldByHand.get(seat.side);
+    const model = held?.children[0];
+    if (!(seat && held && model)) {
+      return;
+    }
+    held.position.copy(seat.at).add(raise);
+    held.quaternion.copy(seat.turn).multiply(model.quaternion.clone().invert());
+  }
+
+  /**
+   * Places an arm as `posed` says, segment by segment. Moved by `step` (the held item pulled clear of a wall, or
+   * raised), the hand keeps its turn and its grip and the arm bends to it from the shoulder.
+   */
+  placeArm(side: HandSide, posed: PosedArm, step: Vector3): void {
     const rig = this.armRigs.get(side);
+    if (!rig) {
+      return;
+    }
+    const hand = handFrameTurn(side, posed.hand);
+    const grip = posed.wrist.clone().add(rig.gripFromWrist.clone().applyQuaternion(hand));
+    if (step.lengthSq() > 0) {
+      this.solveTo(side, posed.shoulder, grip.add(step), hand);
+      return;
+    }
+    const { shoulder, elbow, upper, fore } = posed;
+    this.placeSolved(side, { solution: { shoulder, elbow, upper, fore, hand, upperScale: 1, foreScale: 1 }, grip });
+  }
+
+  solve(side: HandSide, shoulder: Vector3, gripFrame?: Object3D): void {
     const arm = this.arms.get(side);
-    if (!(rig && arm)) {
+    if (!arm) {
       return;
     }
     const anchor = this.gripAnchors.get(side) ?? arm;
     const grip = this.frame.worldToLocal(anchor.getWorldPosition(new Vector3()));
-    const rotation = this.frame.getWorldQuaternion(new Quaternion());
     const handFrame = gripFrame
-      ? rotation.clone().invert().multiply(gripFrame.getWorldQuaternion(new Quaternion()))
+      ? this.frame
+          .getWorldQuaternion(new Quaternion())
+          .invert()
+          .multiply(gripFrame.getWorldQuaternion(new Quaternion()))
       : undefined;
+    this.solveTo(side, shoulder, grip, handFrame);
+  }
+
+  /** Bends the arm from `shoulder` to `grip`, both in the frame, its elbow toward the figure's pole. */
+  private solveTo(side: HandSide, shoulder: Vector3, grip: Vector3, handFrame: Quaternion | undefined): void {
+    const rig = this.armRigs.get(side);
+    if (!rig) {
+      return;
+    }
+    const rotation = this.frame.getWorldQuaternion(new Quaternion());
     const inverse = rotation.clone().invert();
     const right = new Vector3(1, 0, 0).applyQuaternion(rotation);
     right.y = 0;

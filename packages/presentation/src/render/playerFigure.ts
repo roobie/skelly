@@ -14,6 +14,7 @@ import {
   type WieldMotionFiles,
 } from '@skelly/engine/content';
 import { defOf, type HandSide, type Inventory, type Item } from '@skelly/engine/inventory';
+import type { Quaternion as EngineQuaternion } from '@skelly/engine/math';
 import {
   FIGURE_BOXES,
   type FigureBox,
@@ -24,6 +25,7 @@ import {
   type PlayerAdsPose,
   type PlayerLookPose,
   type PlayerStance,
+  placeWieldHold,
   playerHeldSeatFrame,
   playerLeanPoint,
   playerLookPose,
@@ -36,7 +38,7 @@ import { type BodyRegion, dominantSide } from '@skelly/engine/sim';
 import type { Body, Vec3 } from '@skelly/engine/world';
 import { Group, type Material, Mesh, type MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
 import { ActorAnimator, type HeldHandlingFrame } from './actorAnimator.ts';
-import { HeldPresentation } from './heldPresentation.ts';
+import { HeldPresentation, type HeldWield, type PosedArm } from './heldPresentation.ts';
 import { LENS, type ModelLibrary } from './models.ts';
 import { OwnBodyClip } from './ownBodyClip.ts';
 import {
@@ -46,6 +48,7 @@ import {
   PLAYER_FIGURE_LAYER,
   PLAYER_SELF_MASK_LAYER,
 } from './shadowFlags.ts';
+import { FigureWieldGuards, type FigureWieldStance } from './wieldStance.ts';
 import { registerBaseParts, WornModels } from './wornModels.ts';
 
 export interface PlayerFigurePlacement {
@@ -385,8 +388,12 @@ export class PlayerMeshes {
   private fixedPose = false;
   private outfit: Outfit | undefined;
   private readonly dressed: DressedMaterials = new Map();
-  /** The session's wield rigs and clips, kept for the figure to pose its wields on; absent where a caller has none. */
-  readonly wieldMotionFiles: WieldMotionFiles | undefined;
+  /** The guards the session's wield clips pose on this figure; absent where a caller passes no wield motions. */
+  private readonly wieldGuards: FigureWieldGuards | undefined;
+  /** The guard the drawn body plays: the one its look pose was built with. */
+  private wield: FigureWieldStance | undefined;
+  /** The eye of the look without a guard's upper body, where the held frame hangs; see `positionHeldFrame`. */
+  private restEye: Vec3 = [0, 0, 0];
 
   // biome-ignore lint/complexity/useMaxParams: Only the views that pose wields pass the motions, so every other caller stays as it is.
   constructor(
@@ -397,7 +404,7 @@ export class PlayerMeshes {
     wieldMotionFiles?: WieldMotionFiles,
   ) {
     this.figure = figure;
-    this.wieldMotionFiles = wieldMotionFiles;
+    this.wieldGuards = wieldMotionFiles && new FigureWieldGuards(figure, modelDefs, wieldMotionFiles);
     this.ownBodyClip = new OwnBodyClip(figure.aimPose.ads.ownBodyClipMetres);
     this.worn = new WornModels(figure, models, this.attachmentFrames, this.baseParts);
     this.group.layers.set(this.layer);
@@ -459,7 +466,6 @@ export class PlayerMeshes {
   }
 
   sync(pose: PlayerFigurePose): void {
-    const { headYaw = 0, headPitch = 0 } = pose;
     if (!this.fixedPose) {
       if (pose.stancePose) {
         Object.assign(this.shownPose, pose.stancePose);
@@ -467,7 +473,14 @@ export class PlayerMeshes {
         this.blendStance(pose.stance, pose.dt, pose.ads !== undefined);
       }
     }
-    this.lookPose = playerLookPose({
+    this.draw(pose);
+  }
+
+  /** Draws the body and what it holds at the stance as blended, in the guard the held view now raises. */
+  private draw(pose: PlayerFigurePose): void {
+    const { headYaw = 0, headPitch = 0 } = pose;
+    this.wield = this.wieldStanceOf(pose);
+    const framing = {
       figure: this.figure,
       models: this.modelDefs,
       pitch: pose.pitch ?? 0,
@@ -475,7 +488,10 @@ export class PlayerMeshes {
       stancePose: this.shownPose,
       ads: pose.ads,
       lean: pose.lean,
-    });
+    };
+    const rest = playerLookPose(framing);
+    this.restEye = rest.eye;
+    this.lookPose = this.wield ? playerLookPose({ ...framing, upperBody: this.wield.stance.upperBody }) : rest;
     const worn = pose.wornItems ?? pose.inventory;
     this.placement.bodyPosition = pose.body.pos;
     this.placement.soleLiftMetres = worn ? wornSoleLiftMetres(worn.registry, worn.worn, pose.stance) : 0;
@@ -554,11 +570,84 @@ export class PlayerMeshes {
     this.handPose = handPose;
     this.handling = handling;
     this.recoil = recoil;
-    if (this.lastPose) {
+    if (!this.lastPose) {
+      return this.presentation;
+    }
+    // The body was drawn before this frame's held view was known; a guard raised or lowered in it turns the body too.
+    if (this.wieldStanceOf(this.lastPose) === this.wield) {
       this.syncHeld(this.lastPose);
       this.applySelfMask(this.lastPose.wornItems ?? this.lastPose.inventory);
+    } else {
+      this.draw(this.lastPose);
     }
     return this.presentation;
+  }
+
+  /** The hand that leads a held pose: the character's dominant one, or for a figure without one the hand that holds. */
+  private leadingSide(pose: PlayerFigurePose, hands: FigureHeldItems['hands']): HandSide {
+    if (pose.inventory) {
+      return dominantSide(pose.inventory.character);
+    }
+    return hands.left ? 'left' : 'right';
+  }
+
+  private handPoseOf(pose: PlayerFigurePose, leading: HandSide): MeleePoseFrame {
+    return this.handPose ?? readyMeleePose(pose.holdReady ?? false, this.figure.holds, leading);
+  }
+
+  private wieldStanceOf(pose: PlayerFigurePose): FigureWieldStance | undefined {
+    const source = pose.heldItems ?? pose.inventory;
+    if (!(this.wieldGuards && source) || this.fixedPose) {
+      return undefined;
+    }
+    const { hands, registry } = source;
+    const leading = this.leadingSide(pose, hands);
+    const { grab, job, throwing, readiness } = this.handling;
+    return this.wieldGuards.stanceFor({
+      guarding: Boolean(this.handPoseOf(pose, leading).guarding),
+      handsBusy: Boolean(grab || job || throwing || readiness),
+      leading,
+      registry,
+      hands,
+    });
+  }
+
+  /** The guard's arms and seat in the held frame, carried with the drawn torso as the body's own points are. */
+  private heldWield(pose: PlayerFigurePose): HeldWield | undefined {
+    if (!this.wield) {
+      return undefined;
+    }
+    const { arms, seat } = placeWieldHold(this.wield.stance, this.lookPose!);
+    const point = ([x, y, z]: Vec3): Vector3 => {
+      setPlayerFigurePosition(this.dummy.position, this.placement, [x, y + pose.stepOffset, z]);
+      return this.inHeldFrame(this.dummy.position.clone());
+    };
+    const intoFrame = this.heldFrame.quaternion
+      .clone()
+      .invert()
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), pose.yaw));
+    const turn = (rotation: EngineQuaternion): Quaternion =>
+      intoFrame.clone().multiply(new Quaternion().fromArray(rotation));
+    const posed = (side: HandSide): PosedArm => {
+      const { shoulder, elbow, wrist, upper, fore, hand } = arms[side];
+      return {
+        shoulder: point(shoulder),
+        elbow: point(elbow),
+        wrist: point(wrist),
+        upper: turn(upper),
+        fore: turn(fore),
+        hand: turn(hand),
+      };
+    };
+    return {
+      arms: new Map(this.wield.arms.map((side) => [side, posed(side)])),
+      ...(seat ? { seat: { side: seat.side, at: point(seat.at), turn: turn(seat.turn) } } : {}),
+    };
+  }
+
+  /** A point of the figure's group in the held frame, which hangs straight from that group. */
+  private inHeldFrame(at: Vector3): Vector3 {
+    return this.heldFrame.worldToLocal(this.group.localToWorld(at));
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: shared presentation roles and worn mounts resolve in one frame.
@@ -576,11 +665,9 @@ export class PlayerMeshes {
     const shoulderOf = (side: HandSide): Vector3 => {
       const joint = this.layout.joints[side === 'right' ? 'rightShoulder' : 'leftShoulder'];
       this.posePoint(joint, 'body', pose);
-      return this.heldFrame.worldToLocal(this.dummy.position.clone());
+      return this.inHeldFrame(this.dummy.position.clone());
     };
-    const holdingSide = hands.left ? 'left' : 'right';
-    const leading = pose.inventory ? dominantSide(pose.inventory.character) : holdingSide;
-    const handPose = this.handPose ?? readyMeleePose(pose.holdReady ?? false, this.figure.holds, leading);
+    const handPose = this.handPoseOf(pose, this.leadingSide(pose, hands));
     if (this.presentation?.registry !== registry) {
       this.animator?.dispose();
       this.presentation = new HeldPresentation(registry, this.figure, this.models, {
@@ -613,6 +700,7 @@ export class PlayerMeshes {
       },
       {
         pose: handPose,
+        wield: this.heldWield(pose),
         recoil: this.recoil,
         emptyFists: pose.emptyFists ?? false,
         handling: { ...this.handling, ...(readiness ? { readiness } : {}) },
@@ -663,11 +751,16 @@ export class PlayerMeshes {
     });
   }
 
+  /**
+   * Hangs the held frame at the eye the view sees from: the simulation's when it names one, else the look's before any
+   * guard turns the head. A guard carries the drawn head a few centimetres off that eye, and the first-person arms
+   * copy their pose in this frame, so hanging it from the drawn head would shift them against the camera.
+   */
   private positionHeldFrame(pose: PlayerFigurePose): void {
     if (pose.eye) {
       this.heldFrame.position.set(...(pose.eye.map((value) => value * this.placement.blockSize) as Vec3));
     } else {
-      setPlayerFigurePosition(this.heldFrame.position, this.placement, this.lookPose!.eye);
+      setPlayerFigurePosition(this.heldFrame.position, this.placement, this.restEye);
     }
     this.heldFrame.position.y += pose.stepOffset;
     this.heldFrame.rotation.set(pose.pitch ?? 0, pose.yaw, 0, 'YXZ');
