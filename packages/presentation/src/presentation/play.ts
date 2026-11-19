@@ -2,7 +2,14 @@
 // The simulation core runs the clock, the player's physics, needs and the handling
 // queue; Esc pauses it. When health runs out, the death screen offers a new world.
 
-import { type ActorFigureFiles, type BodyTuningDef, loadActorFigureFiles } from '@skelly/engine/content';
+import {
+  type ActorFigureFiles,
+  type BodyTuningDef,
+  type FigureFileRead,
+  loadActorFigureFiles,
+  loadWieldMotionFiles,
+  type WieldMotionFiles,
+} from '@skelly/engine/content';
 import {
   type ActionText,
   actionText,
@@ -791,12 +798,9 @@ const focusNoticeOnce = (lines: ActionText, unknownFocus: string | undefined) =>
   };
 };
 
-/** The figure files the stack's rows name, fetched before the session exists so no tick ever waits on a fetch. */
-export const fetchActorFigureFiles = (
-  registry: Engine['registry'],
-  figures: PackAssetFiles,
-): Promise<ActorFigureFiles> =>
-  loadActorFigureFiles(registry, async (contentFile, path) => {
+const fetchFigureFile =
+  (figures: PackAssetFiles): FigureFileRead<Promise<Uint8Array>> =>
+  async (contentFile, path) => {
     const url = bundledAssetUrl(figures, contentFile, path);
     if (url === undefined) {
       throw new Error(`No bundled figure file ${path} for ${contentFile}`);
@@ -806,7 +810,17 @@ export const fetchActorFigureFiles = (
       throw new Error(`Figure file ${path}: HTTP ${response.status}`);
     }
     return new Uint8Array(await response.arrayBuffer());
-  });
+  };
+
+/** The figure files the stack's rows name, fetched before the session exists so no tick ever waits on a fetch. */
+export const fetchActorFigureFiles = (
+  registry: Engine['registry'],
+  figures: PackAssetFiles,
+): Promise<ActorFigureFiles> => loadActorFigureFiles(registry, fetchFigureFile(figures));
+
+/** The wield rigs and clips the stack's rows name, fetched with the figure files for the same reason. */
+const fetchWieldMotionFiles = (registry: Engine['registry'], figures: PackAssetFiles): Promise<WieldMotionFiles> =>
+  loadWieldMotionFiles(registry, fetchFigureFile(figures));
 
 /** Runs in place of one real frame, given play's own frame to call or skip; its result keeps frames coming. */
 type PlayFrameIntercept = (now: RealTimestamp, frame: (now: RealTimestamp) => boolean) => boolean;
@@ -815,13 +829,16 @@ export const startPlay = async (engine: Engine, debugModule: DebugModule | undef
   assertPracticeIsolation(options, Boolean(engine.site?.guidance));
   const figureFetchStart = 'deadvox load: figure asset fetch and decode start';
   performance.mark(figureFetchStart);
-  const actorFigureFiles = await fetchActorFigureFiles(engine.registry, options.assets.figures);
+  const [actorFigureFiles, wieldMotionFiles] = await Promise.all([
+    fetchActorFigureFiles(engine.registry, options.assets.figures),
+    fetchWieldMotionFiles(engine.registry, options.assets.figures),
+  ]);
   const figureFetchEnd = 'deadvox load: figure asset fetch and decode end';
   performance.mark(figureFetchEnd);
   performance.measure('deadvox load: figure asset fetch and decode', figureFetchStart, figureFetchEnd);
   const sessionSetupStart = 'deadvox load: session setup start';
   performance.mark(sessionSetupStart);
-  const started = startPlayWith(engine, debugModule, options, actorFigureFiles);
+  const started = startPlayWith(engine, debugModule, options, { actorFigureFiles, wieldMotionFiles });
   const sessionSetupEnd = 'deadvox load: session setup end';
   performance.mark(sessionSetupEnd);
   performance.measure('deadvox load: session setup', sessionSetupStart, sessionSetupEnd);
@@ -880,7 +897,7 @@ const startPlayWith = (
   engine: Engine,
   debugModule: DebugModule | undefined,
   options: StartPlayOptions,
-  actorFigureFiles: ActorFigureFiles,
+  { actorFigureFiles, wieldMotionFiles }: { actorFigureFiles: ActorFigureFiles; wieldMotionFiles: WieldMotionFiles },
 ) => {
   const keyboardInput = options.keyboard;
   const inputBindings = keyboardInput.registry;
@@ -1398,6 +1415,7 @@ const startPlayWith = (
   const view = createPlayView(engine, inventory, appendError, {
     models: options.assets.models,
     actorFigureFiles,
+    wieldMotionFiles,
     ragdoll: options.ragdoll,
     probes: options.page.probes,
     poweredLights: () => session.power?.lights() ?? [],

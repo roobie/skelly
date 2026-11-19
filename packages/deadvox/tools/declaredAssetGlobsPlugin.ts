@@ -11,13 +11,21 @@ interface ExternalFile {
   readonly figure: boolean;
 }
 
+interface FigureRows {
+  readonly actorFigures?: readonly { body: string; clips: string; mesh: string }[];
+  readonly wieldMotions?: readonly { rig: string; clips: string }[];
+}
+
+/** The files the browser fetches at session start: each actor figure's and each wield motion row's. */
 const figurePathsOf = (pack: PackInput): ReadonlySet<string> =>
   new Set(
-    pack.files.flatMap(({ data }) =>
-      ((data as { actorFigures?: { body: string; clips: string; mesh: string }[] }).actorFigures ?? []).flatMap(
-        ({ body, clips, mesh }) => [body, clips, mesh],
-      ),
-    ),
+    pack.files.flatMap(({ data }) => {
+      const { actorFigures = [], wieldMotions = [] } = data as FigureRows;
+      return [
+        ...actorFigures.flatMap(({ body, clips, mesh }) => [body, clips, mesh]),
+        ...wieldMotions.flatMap(({ rig, clips }) => [rig, clips]),
+      ];
+    }),
   );
 
 const externalFiles = (packageRoot: string, packs: readonly PackInput[], external: string): ExternalFile[] =>

@@ -11,6 +11,7 @@ import {
   type ModelDef,
   type Registry,
   type WearSlot,
+  type WieldMotionFiles,
 } from '@skelly/engine/content';
 import { defOf, type HandSide, type Inventory, type Item } from '@skelly/engine/inventory';
 import {
@@ -384,14 +385,19 @@ export class PlayerMeshes {
   private fixedPose = false;
   private outfit: Outfit | undefined;
   private readonly dressed: DressedMaterials = new Map();
+  /** The session's wield rigs and clips, kept for the figure to pose its wields on; absent where a caller has none. */
+  readonly wieldMotionFiles: WieldMotionFiles | undefined;
 
+  // biome-ignore lint/complexity/useMaxParams: Only the views that pose wields pass the motions, so every other caller stays as it is.
   constructor(
     blockSize: number,
     figure: FigureDef,
     modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>,
     models: ModelLibrary,
+    wieldMotionFiles?: WieldMotionFiles,
   ) {
     this.figure = figure;
+    this.wieldMotionFiles = wieldMotionFiles;
     this.ownBodyClip = new OwnBodyClip(figure.aimPose.ads.ownBodyClipMetres);
     this.worn = new WornModels(figure, models, this.attachmentFrames, this.baseParts);
     this.group.layers.set(this.layer);

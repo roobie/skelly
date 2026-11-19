@@ -1,6 +1,12 @@
 // Owned play presentation resources and read-only frame projections. Gameplay chooses
 // actions/effects and samples input before calling this renderer; nothing here advances a session.
-import { type ActorFigureFiles, type BodyTuningDef, type NightVision, requireDayCycle } from '@skelly/engine/content';
+import {
+  type ActorFigureFiles,
+  type BodyTuningDef,
+  type NightVision,
+  requireDayCycle,
+  type WieldMotionFiles,
+} from '@skelly/engine/content';
 import { claimed, type Inventory, type Item } from '@skelly/engine/inventory';
 import { defaultShadows, graphicsTuningOf, lookDefaultsOf, lookOf, moodOf } from '@skelly/engine/look';
 import {
@@ -248,6 +254,7 @@ export const createPlayView = (
   {
     models: modelFiles,
     actorFigureFiles,
+    wieldMotionFiles,
     ragdoll,
     page = globalThis,
     poweredLights = () => [],
@@ -263,6 +270,8 @@ export const createPlayView = (
     models: PackAssetFiles;
     /** The session's built actor figures, handed to each pose input (`packages/engine/src/core/actorPose.ts`, `ActorPoseInput`). */
     actorFigureFiles: ActorFigureFiles;
+    /** The session's wield rigs and clips, handed to the player figure and the debug mannequin that shows it. */
+    wieldMotionFiles?: WieldMotionFiles;
     /** The product's corpse physics tuning. */
     ragdoll: RagdollConfig;
     page?: Pick<EventTarget, 'addEventListener'>;
@@ -426,7 +435,7 @@ export const createPlayView = (
   );
   held.attach(carriedPiece.group);
   scene.add(carriedPiece.floorGroup);
-  const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models);
+  const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models, wieldMotionFiles);
   const updateHeldViews = createHeldViews(inventory, held, playerMeshes);
   const lightTuning = claimed(registry.senses, 'player')!.light;
   const flashlight = new Flashlight(
@@ -473,6 +482,7 @@ export const createPlayView = (
       figure: playerFigure,
       modelDefs: registry.models,
       models,
+      wieldMotionFiles,
     },
     probes,
   ); // Both actors implement the same presentation contract. Gameplay keeps synchronous

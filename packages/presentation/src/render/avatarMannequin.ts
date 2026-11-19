@@ -1,7 +1,7 @@
 // Debug mannequin: a second world body, drawn by the player's own figure code, stood near the player so
 // each avatar pose can be judged from outside. It is a drawing only: no simulation, collision or save knows it.
 
-import type { FigureDef, ModelDef, Registry, WearSlot } from '@skelly/engine/content';
+import type { FigureDef, ModelDef, Registry, WearSlot, WieldMotionFiles } from '@skelly/engine/content';
 import type { Item } from '@skelly/engine/inventory';
 import type { PlayerStance } from '@skelly/engine/pose';
 import type { Body, Vec3 } from '@skelly/engine/world';
@@ -91,6 +91,7 @@ export interface MannequinFigure {
   figure: FigureDef;
   modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>;
   models: ModelLibrary;
+  wieldMotionFiles?: WieldMotionFiles | undefined;
 }
 
 /** The mannequin a debug run asks for and what it wears, as the product read them from its page. */
@@ -102,13 +103,13 @@ export interface MannequinRequest {
 /** The requested mannequin, added to the scene; undefined when debug is off or none is requested. */
 export const createAvatarMannequin = (
   scene: Object3D,
-  { debug, blockSize, figure, modelDefs, models, registry }: MannequinFigure,
+  { debug, blockSize, figure, modelDefs, models, registry, wieldMotionFiles }: MannequinFigure,
   { mannequin: requested, mannequinWear = [] }: MannequinRequest = {},
 ): AvatarMannequin | undefined => {
   if (!debug || requested === undefined) {
     return undefined;
   }
-  const meshes = new PlayerMeshes(blockSize, figure, modelDefs, models);
+  const meshes = new PlayerMeshes(blockSize, figure, modelDefs, models, wieldMotionFiles);
   const mannequin = new AvatarMannequin(meshes, avatarPoses(figure, registry), {
     registry,
     blockSize,

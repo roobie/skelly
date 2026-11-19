@@ -337,7 +337,10 @@ it('leaves an unconsumed released model or take installed without declaring or h
     const clips = 'actors/fixture.clips.json';
     const take = 'sounds/fixture_clink/1.ogg';
     const unusedTake = 'sounds/unused_clink/1.ogg';
-    const files = [MODEL, sidecar, unusedModel, unusedExport, auxiliary, body, clips, take, unusedTake];
+    const rig = 'motions/fixture.rig.json';
+    const motions = 'motions/fixture.melee.json';
+    const fetched = [body, clips, rig, motions];
+    const files = [MODEL, sidecar, unusedModel, unusedExport, auxiliary, ...fetched, take, unusedTake];
     const release = {
       packs: { 'fixture.built': { files } },
       models: [
@@ -360,7 +363,7 @@ it('leaves an unconsumed released model or take installed without declaring or h
       ],
     };
     writeFileSync(join(root, 'built/manifest.json'), JSON.stringify(release));
-    for (const path of [sidecar, unusedModel, unusedExport, auxiliary, body, clips, take, unusedTake]) {
+    for (const path of files.filter((file) => file !== MODEL)) {
       mkdirSync(join(root, 'built/fixture.built', path, '..'), { recursive: true });
       writeFileSync(join(root, 'built/fixture.built', path), path.endsWith('.json') ? '{}' : 'unused');
     }
@@ -373,6 +376,7 @@ it('leaves an unconsumed released model or take installed without declaring or h
        local index = [{id: 'built', file: '${MODEL}', extra: '${auxiliary}'}, {id: 'unused', file: '${unusedModel}'}];
        local admitted = {models: select(index, [{items: [{model: 'built'}]}]),
          actorFigures: [{id: 'fixture', body: '${body}', clips: '${clips}', mesh: '${MODEL}'}],
+         wieldMotions: [{id: 'fixture_melee', rig: '${rig}', clips: '${motions}'}],
          sounds: [{id: 'fixture_clink', variants: ['${take}']}]};
        local selected = built.consumed('fixture.built', [admitted], ${JSON.stringify(release)});
        {admitted: admitted, pack: manifest(id='fixture.built', tier='theme', content=['rows'],
@@ -380,7 +384,7 @@ it('leaves an unconsumed released model or take installed without declaring or h
     );
     const { pack: manifest, admitted } = JSON.parse(compileJsonnetFile(jsonnetSource));
     expect(manifest.files.map(({ path }: { path: string }) => path).sort()).toEqual(
-      ['rows.json', MODEL, sidecar, auxiliary, body, clips, take].sort(),
+      ['rows.json', MODEL, sidecar, auxiliary, ...fetched, take].sort(),
     );
     expect(manifest.files.map(({ path }: { path: string }) => path)).not.toContain(unusedTake);
     writeFileSync(join(root, 'mods/fixture.built/pack/manifest.json'), JSON.stringify(manifest));
@@ -399,8 +403,9 @@ it('leaves an unconsumed released model or take installed without declaring or h
       resolve(root, 'src/product/assets.ts'),
     );
     expect(transformed).toContain(`${EXTERNAL}/fixture.built/${MODEL}`);
-    expect(transformed).toContain(`${EXTERNAL}/fixture.built/${body}`);
-    expect(transformed).toContain(`${EXTERNAL}/fixture.built/${clips}`);
+    for (const path of fetched) {
+      expect(transformed).toContain(`${EXTERNAL}/fixture.built/${path}`);
+    }
     expect(transformed).toContain(`${EXTERNAL}/fixture.built/${take}`);
     expect(transformed).not.toContain(unusedModel);
     expect(transformed).not.toContain('@skelly/');
