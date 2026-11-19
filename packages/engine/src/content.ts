@@ -3,6 +3,7 @@ export {
   type ActorFigureFile,
   type ActorFigureFiles,
   actorFigure,
+  type FigureFileRead,
   loadActorFigureFiles,
   readActorFigureFiles,
 } from './core/actorFigureFiles.ts';
@@ -114,4 +115,10 @@ export {
   vehicleContentIssues,
 } from './core/vehicleBlueprint.ts';
 export { contentVehicleFrame } from './core/vehicleShapeSolid.ts';
-export { wieldMotionFileIssues } from './core/wieldMotionFiles.ts';
+export {
+  loadWieldMotionFiles,
+  readWieldMotionFiles,
+  type WieldMotionFile,
+  type WieldMotionFiles,
+  wieldMotionFileIssues,
+} from './core/wieldMotionFiles.ts';

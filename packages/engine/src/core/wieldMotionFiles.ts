@@ -1,5 +1,6 @@
 import { safeParse } from 'valibot';
-import { schemaIssues } from './content.ts';
+import type { FigureFileRead } from './actorFigureFiles.ts';
+import { type Registry, schemaIssues } from './content.ts';
 import {
   type DollRig,
   DollRigSchema,
@@ -36,6 +37,57 @@ const parseWieldMotionFiles = (
     ].map(({ source, path, message }) => ({ path: path ? `${source}.${path}` : source, message })),
   };
 };
+
+export interface WieldMotionFile {
+  readonly rig: DollRig;
+  readonly motions: WieldMotions;
+}
+
+/** Parsed rig and clips keyed by wield motion row id; built once per session start, before the first tick. */
+export type WieldMotionFiles = ReadonlyMap<string, WieldMotionFile>;
+
+const text = new TextDecoder();
+
+const decoded = (id: string, rigBytes: Uint8Array, clipsBytes: Uint8Array): WieldMotionFile => {
+  const parsed = parseWieldMotionFiles(JSON.parse(text.decode(rigBytes)), JSON.parse(text.decode(clipsBytes)));
+  if ('issues' in parsed) {
+    const [first] = parsed.issues;
+    throw new Error(`Wield motions ${id}: ${first ? `${first.path} ${first.message}` : 'invalid wield motion files'}`);
+  }
+  return parsed;
+};
+
+const wieldMotionRows = (registry: Registry) =>
+  [...registry.wieldMotions.values()].map((row) => {
+    const origin = registry.contentOrigins.get(`wieldMotions:${row.id}`);
+    if (!origin) {
+      throw new Error(`Wield motions ${row.id}: no content origin`);
+    }
+    return { row, source: origin.source };
+  });
+
+/** Every wield motion row of the registry, read synchronously; Node reads through the pack reader. */
+export const readWieldMotionFiles = (registry: Registry, read: FigureFileRead<Uint8Array>): WieldMotionFiles =>
+  new Map(
+    wieldMotionRows(registry).map(({ row, source }) => [
+      row.id,
+      decoded(row.id, read(source, row.rig), read(source, row.clips)),
+    ]),
+  );
+
+/** Every wield motion row of the registry, fetched concurrently; the browser awaits it before the session starts. */
+export const loadWieldMotionFiles = async (
+  registry: Registry,
+  read: FigureFileRead<Promise<Uint8Array>>,
+): Promise<WieldMotionFiles> =>
+  new Map(
+    await Promise.all(
+      wieldMotionRows(registry).map(async ({ row, source }) => {
+        const [rig, clips] = await Promise.all([read(source, row.rig), read(source, row.clips)]);
+        return [row.id, decoded(row.id, rig, clips)] as const;
+      }),
+    ),
+  );
 
 /** A clip's class: the leading part of its name, `<class>_<action>_<kind>`. */
 const classOf = (name: string): string => name.split('_')[0]!;

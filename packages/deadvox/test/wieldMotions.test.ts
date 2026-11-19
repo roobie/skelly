@@ -1,5 +1,10 @@
 import process from 'node:process';
-import { buildRegistry, wieldMotionFileIssues } from '@skelly/engine/content';
+import {
+  buildRegistry,
+  loadWieldMotionFiles,
+  readWieldMotionFiles,
+  wieldMotionFileIssues,
+} from '@skelly/engine/content';
 import { admitPacks } from '@skelly/engine/packs';
 import { describe, expect, it } from 'vitest';
 import { declaredFileReader, readBundledPacks } from '../tools/readBundledPacks.ts';
@@ -91,6 +96,22 @@ describe('wield motions', () => {
     ],
   ])('refuses %s', (_, change, path, message) => {
     expect(wieldMotionFileIssues(rig, changed(change))).toEqual([{ path, message }]);
+  });
+
+  it('loads every row of the pinned pack, synchronously and by fetch alike', async () => {
+    const loaded = readWieldMotionFiles(registry, read);
+    expect([...loaded.keys()]).toEqual([...registry.wieldMotions.keys()]);
+    // The schemas normalise the quaternions, so the loaded files match the pinned ones by name rather than by value.
+    const { rig: loadedRig, motions: loadedMotions } = loaded.get(row!.id)!;
+    expect(loadedRig.bones.map(({ id }) => id)).toEqual((rig as { bones: { id: string }[] }).bones.map(({ id }) => id));
+    expect(Object.keys(loadedMotions.clips)).toEqual(Object.keys(motions.clips));
+    const fetched = await loadWieldMotionFiles(registry, (file, path) => Promise.resolve(read(file, path)));
+    expect(fetched).toEqual(loaded);
+  });
+
+  it('refuses a file its schema rejects, naming the row', () => {
+    const empty = new TextEncoder().encode('{}');
+    expect(() => readWieldMotionFiles(registry, () => empty)).toThrow(`Wield motions ${row!.id}: .rig`);
   });
 
   it('admits a row only from a pack that declares its files as json', () => {

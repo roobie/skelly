@@ -164,7 +164,7 @@ export const WieldMotionsSchema = strictObject({
 export type WieldMotions = InferOutput<typeof WieldMotionsSchema>;
 
 /**
- * One set of wield motions: the declared pack files holding the rig and the clips that pose it. Only Node reads those
- * bytes, so the browser admits the row without loading them.
+ * One set of wield motions: the declared pack files holding the rig and the clips that pose it. The row names files
+ * rather than embedding them, so admitting content stays cheap and the files load once, before the session starts.
  */
 export const WieldMotionSchema = strictObject({ id: Id, rig: string(), clips: string() });
