@@ -166,7 +166,7 @@ describe('debug action dispatch', () => {
         (def.notes ?? []).flatMap((note) => (note.param ? [paramName(note.param)] : [])),
       ),
     ]);
-    expect([...catalogued].sort()).toEqual([...LOOK_KEYS, 'cam', 'interactionray'].sort());
+    expect([...catalogued].sort()).toEqual([...LOOK_KEYS, 'cam', 'interactionray', 'shadowredraws'].sort());
   });
 });
 
@@ -291,6 +291,7 @@ const makeActions = (
   let gameFrozen = false;
   let laserEnabled = true;
   let interactionRayEnabled = false;
+  let shadowRedrawsShown = false;
   const spawnCounts: number[] = [];
   const spawnRequests: { typeId: string; count: number }[] = [];
   const replayCalls: string[] = [];
@@ -342,6 +343,14 @@ const makeActions = (
       toggle: () => {
         interactionRayEnabled = !interactionRayEnabled;
       },
+    },
+    shadowRedraws: {
+      enabled: () => shadowRedrawsShown,
+      toggle: () => {
+        shadowRedrawsShown = !shadowRedrawsShown;
+      },
+      phase: () => undefined,
+      cyclePhase: () => undefined,
     },
     impactLaser: {
       enabled: () => laserEnabled,

@@ -29,7 +29,8 @@
 // another per-frame shadow pass. Its item point-light copies also share the world's maps. The player's world
 // figure is on its own layer (shadowFlags.ts): held-source passes exclude their holder, dropped lamps include them.
 
-import { SHADOW_DISTANCE_RANGE, type ShadowState } from '@skelly/engine/look';
+import { SHADOW_DISTANCE_RANGE, type ShadowState, type SunShadowTuning } from '@skelly/engine/look';
+import type { Vec3 } from '@skelly/engine/world';
 import {
   BackSide,
   type Box3,
@@ -70,8 +71,6 @@ const BOX_TOWARDS_SUN = 2;
 const BOX_AWAY_FROM_SUN = 1.5;
 // Wider PCF footprint hides texel crawl as the sun rotates without changing sampling cost.
 const SUN_SHADOW_RADIUS = 4;
-/** Frames between redraws of the sun's map while nothing it shows has changed (animated actors still move). */
-export const IDLE_REFRESH_EVERY = 2;
 
 export const sunShadowTexelSize = (distance: number, mapSize = SUN_MAP_SIZE): number => (2 * distance) / mapSize;
 
@@ -114,8 +113,57 @@ export const snapToTexels = (center: Vector3, toSun: Vector3, texel: number, out
 };
 
 /** Whether the sun's map must be drawn this frame: what it shows changed, or the idle refresh has come round. */
-export const sunMapDue = (changed: boolean, framesSinceDraw: number): boolean =>
-  changed || framesSinceDraw >= IDLE_REFRESH_EVERY;
+export const sunMapDue = (changed: boolean, framesSinceDraw: number, idleFrames: number): boolean =>
+  changed || framesSinceDraw >= idleFrames;
+
+const deltaAtLeast = (deltaSquared: number, thresholdSquared: number): SunShadowDelta => ({
+  deltaSquared,
+  thresholdSquared,
+  changed: deltaSquared >= thresholdSquared,
+});
+
+const deltaAbove = (deltaSquared: number, thresholdSquared: number): SunShadowDelta => ({
+  deltaSquared,
+  thresholdSquared,
+  changed: deltaSquared > thresholdSquared,
+});
+
+/** What one `Shadows.update` read: every condition judged on its own, not only the first that held. */
+export interface SunShadowDecision {
+  readonly enabled: boolean;
+  readonly strength: number;
+  readonly due: boolean;
+  readonly mapMissing: boolean;
+  readonly stale: boolean;
+  readonly mesh: { readonly version: number; readonly drawnVersion: number; readonly changed: boolean };
+  readonly idle: { readonly framesSinceDraw: number; readonly frames: number; readonly due: boolean };
+  readonly center: Readonly<Vec3>;
+  readonly toSun: Readonly<Vec3>;
+  /** Absent with the sun's shadows off or its light out, when the map's box is not placed. */
+  readonly box?: {
+    readonly snapped: Readonly<Vec3>;
+    readonly position: SunShadowDelta;
+    readonly direction: SunShadowDelta;
+  };
+}
+
+export interface SunShadowDelta {
+  readonly deltaSquared: number;
+  readonly thresholdSquared: number;
+  readonly changed: boolean;
+}
+
+export interface SunShadowDraw {
+  /** An allocation gives a light without a map an empty one; a refresh draws its casters. */
+  readonly kind: 'allocation' | 'refresh';
+  readonly mapMissing: boolean;
+}
+
+/** Debug listener to the sun map's redraw decisions and draws. */
+export interface SunShadowObserver {
+  decided: (decision: SunShadowDecision) => void;
+  drew: (draw: SunShadowDraw) => void;
+}
 
 /** Candela below which a beam is too faint (off, or full daylight) to be worth a shadow map; about 1.4% of the night intensity. */
 const MIN_BEAM_SHADOW_INTENSITY = 0.07;
@@ -166,6 +214,8 @@ export class Shadows {
   /** Holds the sun and its target, so moving it moves the shadow box without changing the light's direction. */
   private readonly rig: Object3D;
   private readonly meshes: ChunkMeshes;
+  private readonly redraw: SunShadowTuning['redraw'];
+  observer?: SunShadowObserver;
   private crowds: readonly CrowdCasters[] = [];
   private state: ShadowState = { sun: false, torch: false, distance: SHADOW_DISTANCE_RANGE.min };
   private torches: readonly SpotLight[] = [];
@@ -201,14 +251,15 @@ export class Shadows {
   constructor(
     renderer: WebGLRenderer,
     scene: Scene,
-    sun: { light: DirectionalLight; rig: Object3D },
+    sun: { light: DirectionalLight; rig: Object3D; redraw: SunShadowTuning['redraw'] },
     meshes: ChunkMeshes,
   ) {
-    const { light, rig } = sun;
+    const { light, rig, redraw } = sun;
     this.scene = scene;
     this.renderer = renderer;
     this.light = light;
     this.rig = rig;
+    this.redraw = redraw;
     this.meshes = meshes;
     this.objects = sceneObjectsOf(scene);
     this.itemView.layers.enable(SHADOW_CROWD_LAYER);
@@ -222,7 +273,7 @@ export class Shadows {
     this.configureSun();
     const { shadowMap } = renderer;
     const draw: DrawMaps = shadowMap.render.bind(shadowMap);
-    shadowMap.render = (_lights, drawnScene, camera) => this.drawMaps(draw, drawnScene, camera);
+    shadowMap.render = (_lights, drawnScene, camera) => this.drawMaps(draw, drawnScene, camera, this.observer);
     this.torchView.layers.enable(SHADOW_CROWD_LAYER);
   }
 
@@ -345,7 +396,7 @@ export class Shadows {
    * Sets the sun's shadows to `strength` (core/sky.ts `sunShadowStrength`), puts its box on the player
    * and decides whether the map is redrawn this frame. Call after `applySky` and before rendering.
    * The map is redrawn when the box moved by a texel, the sun turned, a chunk changed or the
-   * distance did (all of which make the old map wrong), and otherwise every `IDLE_REFRESH_EVERY` frames,
+   * distance did (all of which make the old map wrong), and otherwise at the tuning's idle interval,
    * which keeps animated actors and the figure current while halving the cost of standing still.
    */
   update(strength: number, center: Vector3): void {
@@ -354,6 +405,7 @@ export class Shadows {
     light.shadow.intensity = strength;
     if (!(this.state.sun && strength > 0)) {
       this.sunDue = false;
+      this.reportDecision(center);
       this.stale = true;
       return;
     }
@@ -364,13 +416,42 @@ export class Shadows {
     rig.updateMatrixWorld(true);
     // The grid turns with the sun, so a still box drifts by a sliver each frame of a turn too small to count;
     // the box only moves what the map holds once it steps a texel across the light.
-    const changed =
-      this.stale ||
-      this.snapped.distanceToSquared(this.drawnAt) >= (texel / 2) ** 2 ||
-      this.toSun.distanceToSquared(this.drawnToSun) > 1e-8 ||
-      meshes.version !== this.drawnVersion;
+    const position = deltaAtLeast(
+      this.snapped.distanceToSquared(this.drawnAt),
+      (texel * this.redraw.positionTexels) ** 2,
+    );
+    const direction = deltaAbove(this.toSun.distanceToSquared(this.drawnToSun), this.redraw.directionChordSquared);
+    const changed = this.stale || position.changed || direction.changed || meshes.version !== this.drawnVersion;
     this.sinceDraw += 1;
-    this.sunDue = sunMapDue(changed, this.sinceDraw);
+    this.sunDue = sunMapDue(changed, this.sinceDraw, this.redraw.idleFrames);
+    this.reportDecision(center, { position, direction });
+  }
+
+  private reportDecision(center: Vector3, deltas?: { position: SunShadowDelta; direction: SunShadowDelta }): void {
+    if (!this.observer) {
+      return;
+    }
+    const { light, meshes, redraw, sinceDraw } = this;
+    this.observer.decided({
+      enabled: this.state.sun,
+      strength: this.strength,
+      due: this.sunDue,
+      mapMissing: light.shadow.map === null,
+      stale: this.stale,
+      mesh: {
+        version: meshes.version,
+        drawnVersion: this.drawnVersion,
+        changed: meshes.version !== this.drawnVersion,
+      },
+      idle: {
+        framesSinceDraw: sinceDraw,
+        frames: redraw.idleFrames,
+        due: sunMapDue(false, sinceDraw, redraw.idleFrames),
+      },
+      center: center.toArray(),
+      toSun: light.position.clone().normalize().toArray(),
+      ...(deltas ? { box: { snapped: this.snapped.toArray(), ...deltas } } : {}),
+    });
   }
 
   warmUp(
@@ -432,13 +513,15 @@ export class Shadows {
     return chunks;
   }
 
-  private drawMaps(draw: DrawMaps, scene: Scene, camera: Camera): void {
+  /** `observer` hears the sun's draws; a compile-only `draw` passes none. */
+  private drawMaps(draw: DrawMaps, scene: Scene, camera: Camera, observer?: SunShadowObserver): void {
     // The held scene samples the world's existing sun map; its render must not draw shadow maps again.
     if (scene !== this.scene) {
       return;
     }
     const { light, torches, meshes } = this;
-    const sunDraw = (): void => {
+    const sunDraw = (kind: SunShadowDraw['kind']): void => {
+      observer?.drew({ kind, mapMissing: light.shadow.map === null });
       const { mask } = camera.layers;
       camera.layers.enable(PLAYER_FIGURE_LAYER);
       camera.layers.enable(PLAYER_SELF_MASK_LAYER);
@@ -456,12 +539,12 @@ export class Shadows {
       // `sampler2DShadow[]` uniform path (WebGLUniforms.js setValueT1Array). Let three's own pass allocate and
       // clear it, with no casters, so it reads as fully lit; `stale` stays set so the first real draw follows.
       this.sunCasters = this.selectCasters(0, noBoxes, DoubleSide);
-      sunDraw();
+      sunDraw('allocation');
     }
     if (this.sunDue) {
       light.shadow.updateMatrices(light);
       this.sunCasters = this.selectCasters(0, inFrustum(light.shadow.getFrustum()), DoubleSide);
-      sunDraw();
+      sunDraw('refresh');
       this.drawnAt.copy(this.snapped);
       this.drawnToSun.copy(this.toSun);
       this.drawnVersion = meshes.version;

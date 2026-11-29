@@ -1262,7 +1262,7 @@ const startPlayWith = (
       }
     },
     onFirearmTrajectory: ({ traces }) => view.impactEffects.fire(traces, config.debug && debugLaserEnabled),
-    onTerrainEdited: (chunks) => streamer.markEdited(chunks),
+    onTerrainEdited: (chunks, source) => streamer.markEdited(chunks, source),
     onDetonation: (at, radiusMetres) => view.blastFlashes.spawn(at, radiusMetres),
     onFuseLit: (item) => {
       const model = registry.items.get(item.type)?.model;
@@ -1397,7 +1397,7 @@ const startPlayWith = (
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
-      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell),
+      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
     });
   }
   const { load: applyColumnLoad, unload: applyColumnUnload } = columnArrival(session, engine);
@@ -3742,6 +3742,7 @@ const startPlayWith = (
         }
       },
     });
+    debugTools?.frameDrawn(now);
     if (worldLoading.state === 'failed') {
       return false;
     }

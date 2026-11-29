@@ -7,6 +7,7 @@ import type {
   EffectStep,
   FirearmsSkillZeroHandling,
   MeleeResult,
+  RealTimestamp,
   Simulation,
 } from '@skelly/engine/sim';
 import type { Weather } from '@skelly/engine/sky';
@@ -170,6 +171,8 @@ export interface DebugRuntime {
     readonly interactionDistanceBlocks?: number;
   }) => void;
   updateTransientDraw: (nowMs: number) => void;
+  /** Call once per drawn frame, loading frames included, after its shadow maps are drawn. */
+  frameDrawn: (now: RealTimestamp) => void;
   advanceRagdollSweep: (realDt: number) => void;
   recordMeleeResult: (result: MeleeResult) => void;
   readonly buildOn: boolean;

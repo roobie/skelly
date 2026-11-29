@@ -1,0 +1,18 @@
+local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
+local layouts = import 'layouts.jsonnet';
+local masonry = [material for material in (import 'packages/mods/skelly.natural-world/block-materials.jsonnet').blockMaterials if material.id == 'masonry'][0];
+local brute = [actor for actor in (import 'packages/deadvox/mods/skelly.deadvox.actors/enemies.jsonnet').actors if actor.id == 'brute_shambler'][0];
+local blow = brute.strength * (1 - masonry.resistance[brute.bashKind]);
+// Cells need differing numbers of blows, so breaks spread over the recording instead of coming all at once.
+local blowsLeft(cell) = 1 + std.abs(5 * cell[0] + 3 * cell[1] + 7 * cell[2]) % 3;
+{
+  starts: [kit.fixture + {
+    id: 'shadowredrawlook',
+    site: 'testHouseShadowRedrawLook',
+    startTimeGameTimeOfDay: '09:00',
+    blockDamage: [
+      { cell: cell, damage: masonry.durability - blow * (blowsLeft(cell) - 0.5) }
+      for cell in layouts.wallCells
+    ],
+  }],
+}

@@ -51,7 +51,8 @@ export function undergroundSunProof() {
   const rig = new Group();
   rig.add(light, light.target);
   scene.add(rig);
-  const shadows = new Shadows(renderer, scene, { light, rig }, meshes);
+  const redraw = { positionTexels: 0.5, directionChordSquared: 1e-8, idleFrames: 2 };
+  const shadows = new Shadows(renderer, scene, { light, rig, redraw }, meshes);
   shadows.restore({ sun: true, torch: false, distance: 24 });
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 4);
   camera.position.set(0, 2, 0);

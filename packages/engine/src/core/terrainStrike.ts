@@ -152,8 +152,12 @@ const preStrikeRefusal = (
   return undefined;
 };
 
-export const strikeTerrain = (context: TerrainStrike, cell: Vec3, blow: BlockBlow): TerrainStrikeResult | undefined => {
-  const { terrain, supply, mover } = context;
+export const strikeTerrain = (
+  context: TerrainEventContext,
+  cell: Vec3,
+  blow: BlockBlow,
+): TerrainStrikeResult | undefined => {
+  const { terrain, mover } = context;
   const { world } = terrain;
   const { registry } = mover.inventory;
   const block = registry.blocks[terrain.getBlock(...cell)];
@@ -169,6 +173,7 @@ export const strikeTerrain = (context: TerrainStrike, cell: Vec3, blow: BlockBlo
   if (bash.outcome === 'resisted') {
     return { outcome: 'resisted', destroyed: [], edited: [] };
   }
+  const supply = context.project();
   const ensure = (cx: number, cz: number): void => terrain.ensureColumn(cx, cz);
   supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
   if (bash.outcome === 'damaged') {
@@ -177,18 +182,19 @@ export const strikeTerrain = (context: TerrainStrike, cell: Vec3, blow: BlockBlo
     });
     return { outcome: 'damaged', destroyed: [], edited: [] };
   }
-  return breakCell(context, cell, blockBreakYields(registry, block), bash.damage);
+  return breakCell({ ...context, supply }, cell, blockBreakYields(registry, block), bash.damage);
 };
 
 const breakCell = (
   context: TerrainStrike,
   cell: Vec3,
-  yields: BlockMaterialDef['rubble'],
+  yields?: BlockMaterialDef['rubble'],
   damage?: number,
 ): TerrainStrikeResult => {
   const { terrain, supply, mover } = context;
   const { world } = terrain;
   const { registry } = mover.inventory;
+  const loose = yields ?? blockBreakYields(registry, registry.blocks[terrain.getBlock(...cell)]!);
   const ensure = (cx: number, cz: number): void => terrain.ensureColumn(cx, cz);
   supply.readColumn(toChunk(cell[0]), toChunk(cell[2]));
   for (;;) {
@@ -198,7 +204,7 @@ const breakCell = (
       const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
       const roots = [...floorLossRoots(projected, above), ...hostLossRoots(projected, [cell[0], cell[1] - 1, cell[2]])];
       const pile = projected.inventory.pileAt(above);
-      const plan = planRuin(projected, roots, pile ? [pile] : [], [{ pos: cell, yields }]);
+      const plan = planRuin(projected, roots, pile ? [pile] : [], [{ pos: cell, yields: loose }]);
       if (!plan) {
         if (damage !== undefined) {
           world.blockDamage.record(terrain, registry, cell, damage);
@@ -212,7 +218,7 @@ const breakCell = (
         destroyed = commitRuin({ ...mover, inventory: live }, plan);
         edited = world.setBlock(...cell, 0);
       });
-      world.support.lost(registry, cell);
+      world.support.lost(registry, cell, terrain.terrain.scale.blockSize);
       return { outcome: 'broken', destroyed, edited };
     } catch (error) {
       if (error !== expanded) {
@@ -222,7 +228,7 @@ const breakCell = (
   }
 };
 
-type TerrainFallContext = Omit<TerrainStrike, 'supply'> & { readonly project: () => TerrainStrike['supply'] };
+type TerrainEventContext = Omit<TerrainStrike, 'supply'> & { readonly project: () => TerrainStrike['supply'] };
 
 interface TerrainLanding {
   cell: Vec3;
@@ -231,7 +237,7 @@ interface TerrainLanding {
   blocked: boolean;
 }
 
-const landingCell = (context: TerrainFallContext, cell: Vec3): TerrainLanding => {
+const landingCell = (context: TerrainEventContext, cell: Vec3): TerrainLanding => {
   const { terrain, mover } = context;
   const { registry } = mover.inventory;
   const landing: TerrainLanding = { cell: [...cell], destroyed: [], edited: [], blocked: false };
@@ -271,7 +277,7 @@ const followBurial = (mover: FurnitureMover, cell: Vec3, landing: Vec3): void =>
 
 /** Both outcomes use the same failure owner; yields reuse the break planner, not a second pile writer. */
 const fallCell = (
-  context: TerrainFallContext,
+  context: TerrainEventContext,
   cell: Vec3,
   result: BlockMaterialDef['fallsTo'],
 ): Pick<TerrainStrikeResult, 'destroyed' | 'edited'> & { fell: boolean } => {
@@ -279,11 +285,11 @@ const fallCell = (
     return fallBlock(context, cell, result.block);
   }
   const broken = breakCell({ ...context, supply: context.project() }, cell, result.yields);
-  return { ...broken, fell: broken.outcome === 'broken' };
+  return { destroyed: broken.destroyed, edited: broken.edited, fell: broken.outcome === 'broken' };
 };
 
 const fallBlock = (
-  context: TerrainFallContext,
+  context: TerrainEventContext,
   cell: Vec3,
   rubble: string,
 ): Pick<TerrainStrikeResult, 'destroyed' | 'edited'> & { fell: boolean } => {
@@ -354,7 +360,7 @@ const fallBlock = (
  * queues what depended on it. Cells past the budget wait for the next call.
  */
 export const cascadeSupport = (
-  context: TerrainFallContext,
+  context: TerrainEventContext,
   budget: number,
 ): Pick<TerrainStrikeResult, 'destroyed' | 'edited'> => {
   const { terrain, mover } = context;
@@ -374,7 +380,7 @@ export const cascadeSupport = (
     }
     if (support.supported(cell)) {
       if (lostFloor) {
-        state.enqueueSideways(registry, cell);
+        state.enqueueSideways(registry, cell, terrain.terrain.scale.blockSize);
       }
       return false;
     }
@@ -395,7 +401,7 @@ export const cascadeSupport = (
     const lost = judge(cell, entry.lostFloor);
     state.judged();
     if (lost) {
-      state.lost(registry, cell);
+      state.lost(registry, cell, terrain.terrain.scale.blockSize);
     }
   }
   return { destroyed, edited };
