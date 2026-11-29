@@ -208,6 +208,7 @@ export const seesPlayer = ({
   sightBlend,
   blockSize,
   isSolid,
+  smokeClear,
   isSunExposedAt,
   tuning,
 }: PerceptionInput): boolean => {
@@ -231,7 +232,9 @@ export const seesPlayer = ({
   const rayOrigin: Vec3 = [from[0], from[1] + actor.eyeHeightMetres / blockSize, from[2]];
   const rayTarget: Vec3 = [player.pos[0], player.pos[1] + player.eyeHeightMetres / blockSize, player.pos[2]];
   const toTarget = sub(rayTarget, rayOrigin);
-  const clear = raycast(rayOrigin, unit(toTarget), Math.hypot(...toTarget), isSolid) === undefined;
+  const clear =
+    raycast(rayOrigin, unit(toTarget), Math.hypot(...toTarget), isSolid) === undefined &&
+    (smokeClear?.(rayOrigin, rayTarget) ?? true);
   if (player.lit && clear && playerLightScale > 0) {
     sightRange = Math.max(sightRange, player.lightSeenFrom * playerLightScale * lightSpotScale);
   } else {
@@ -248,6 +251,7 @@ const canSeeLight = ({
   dayPhase,
   blockSize,
   isOpaque,
+  smokeClear,
   isSunExposedAt,
   tuning,
 }: {
@@ -258,6 +262,7 @@ const canSeeLight = ({
   dayPhase: DayPhase;
   blockSize: number;
   isOpaque: SolidAt;
+  smokeClear?: PerceptionInput['smokeClear'];
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   tuning: SenseDef;
 }): number | undefined => {
@@ -280,7 +285,9 @@ const canSeeLight = ({
   const origin: Vec3 = [from[0], from[1] + actor.eyeHeightMetres / blockSize, from[2]];
   const target: Vec3 = [source.pos[0], source.pos[1] + source.heightMetres / blockSize, source.pos[2]];
   // The one wall check for light, so the sense and the picture agree on what a cover stops.
-  return reaches(origin, target, isOpaque, source.body) ? distance : undefined;
+  return reaches(origin, target, isOpaque, source.body) && (smokeClear?.(origin, target) ?? true)
+    ? distance
+    : undefined;
 };
 
 export const visibleLightTarget = ({
@@ -291,6 +298,7 @@ export const visibleLightTarget = ({
   dayPhase,
   blockSize,
   isOpaque,
+  smokeClear,
   isSunExposedAt,
   tuning,
 }: {
@@ -301,6 +309,7 @@ export const visibleLightTarget = ({
   dayPhase: DayPhase;
   blockSize: number;
   isOpaque: SolidAt;
+  smokeClear?: PerceptionInput['smokeClear'];
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   tuning: SenseDef;
 }): Vec3 | undefined => {
@@ -316,6 +325,7 @@ export const visibleLightTarget = ({
       dayPhase,
       blockSize,
       isOpaque,
+      smokeClear,
       isSunExposedAt,
       tuning,
     });

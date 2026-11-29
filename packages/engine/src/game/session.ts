@@ -1996,8 +1996,12 @@ export const createSession = (options: SessionOptions) => {
     }
     return 'discarded';
   };
+  const smokeTuning = claimed(registry.fireTuning, 'fire')?.smoke;
+  const smokeClear = (origin: Vec3, target: Vec3): boolean =>
+    !smokeTuning || world.smoke.opticalDepth(origin, target, smokeTuning.grainBlocks, s) < smokeTuning.sightDepth;
   const actorSystem = new ActorSystem({
     rayCells,
+    smokeClear,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,
@@ -3295,6 +3299,7 @@ export const createSession = (options: SessionOptions) => {
     rayCells,
     terrainRayCells,
     isOpaque,
+    smokeClear,
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
       physical: physicalSolid,

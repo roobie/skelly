@@ -59,6 +59,7 @@ export interface PerceptionInput {
   sightBlend: number;
   blockSize: number;
   isSolid: SolidAt;
+  smokeClear?: ((origin: Vec3, target: Vec3) => boolean) | undefined;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   tuning: SenseDef;
 }

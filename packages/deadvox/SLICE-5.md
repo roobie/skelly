@@ -324,8 +324,18 @@ implementation selects; this plan retains only the cross-system obligations.
   after the storage change. A per-step work cap is rejected because smoke speed
   would depend on load. The far rule remains open for an explicit decision, not
   an implicit change when smoke leaves the view.
-  The field does not complete sight or presentation acceptance. Those consumers
-  must share the density rather than deriving a second field from flame meshes.
+  Actor and lamp recognition integrate the same optical depth after the existing
+  geometry check, including smoke around the source and observer: hard-wall endpoint
+  exemptions must not make an embedded lamp visible. Active and background decisions
+  share the rule. Smoke remains separate from physical obstruction so bullets,
+  bodies, blind strikes and hearing retain their ordinary reach. See
+  `packages/engine/src/core/agentPerception.ts`, `seesPlayer` and `visibleLightTarget`,
+  and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.aimAt`.
+  Lamp-to-surface illumination is not attenuated: senses recognize sources, not
+  lit surfaces, and adding medium transport to every lamp pass spends frame budget
+  without changing that stimulus. The viewer's smoke path must still dim both the
+  lamp and its lit wall. Presentation must share the density rather than deriving
+  a second field from flame meshes; its pixel and frame-cost acceptance remains open.
   Smoke inhalation levels are deferred to #1074; reconsider them when a shared
   body-effect model exists for fire and firearm discharge, avoiding a fire-only
   health shortcut. Transported harmful volumes and ventilation are not prerequisites

@@ -348,6 +348,7 @@ export interface ActorSystemOptions {
   restrained?: ((id: EntityId) => boolean) | undefined;
   /** Visibility alone uses sight opacity. */
   isOpaque: SolidAt;
+  smokeClear?: ((origin: Vec3, target: Vec3) => boolean) | undefined;
   blockSize: number;
   physics: PhysicsParams;
   tuning: SenseDef;
@@ -2372,13 +2373,26 @@ export class ActorSystem {
 
   /** Purely queries the first visible posed region along the ray, including hits beyond melee reach. */
   aimAt(origin: Vec3, direction: Vec3, weapon: HitWeapon): ActorAim | undefined {
-    return this.targetAt({
+    const found = this.targetAt({
       origin,
       direction,
       weapon,
       isBlocked: (x, y, z) =>
         (this.options.rayCells ?? this.options.isSolid)(x, y, z) || this.options.isOpaque(x, y, z),
     });
+    if (found && this.options.smokeClear) {
+      const distance = found.distanceMetres / this.options.blockSize;
+      const ray = unit(direction);
+      const target: Vec3 = [
+        origin[0] + ray[0] * distance,
+        origin[1] + ray[1] * distance,
+        origin[2] + ray[2] * distance,
+      ];
+      if (!this.options.smokeClear(origin, target)) {
+        return undefined;
+      }
+    }
+    return found;
   }
 
   private targetAt({
