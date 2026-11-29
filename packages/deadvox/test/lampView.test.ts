@@ -7,6 +7,7 @@ import { ChunkMeshes, LightPool, Shadows } from '@skelly/presentation/render';
 import { DirectionalLight, Group, PerspectiveCamera, PointLight, Scene, type WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 
 const registry = baseRegistry();
 const tuning = registry.senses.get('player')!.light;
@@ -74,7 +75,7 @@ function shadowPass(visible: () => boolean) {
   const shadows = new Shadows(
     renderer,
     scene,
-    { light: new DirectionalLight(), rig: new Group() },
+    { light: new DirectionalLight(), rig: new Group(), redraw: SUN_SHADOW_FIXTURE.redraw },
     new ChunkMeshes(1, registry),
   );
   shadows.attachItems(

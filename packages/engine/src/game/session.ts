@@ -215,6 +215,7 @@ import {
   isPressCheck,
 } from './firearmHandling.ts';
 import { MagazineHandling } from './magazineHandling.ts';
+import type { TerrainEditSource } from './meshSources.ts';
 import {
   createPlayerBody,
   type MoveIntent,
@@ -600,7 +601,7 @@ export interface SessionOptions {
   /** Presentation-only trajectory for every committed round, including virtual automatic fire. */
   onFirearmTrajectory?: (trajectory: ResolvedFirearmTrajectory, time: number) => void;
   /** Output only, after admitted terrain removal; includes neighbouring chunks whose meshes read the edited cells. */
-  onTerrainEdited?: (chunks: Vec3[]) => void;
+  onTerrainEdited?: (chunks: Vec3[], source: TerrainEditSource) => void;
   /** Presentation-only: an explosive went off here, with this blast radius, both in metres. */
   onDetonation?: (at: Vec3, radiusMetres: number) => void;
   /** Presentation-only: a released explosive's fuse lit, so it sheds its lever (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
@@ -1082,7 +1083,7 @@ export const createSession = (options: SessionOptions) => {
     world.rubble.release(cell);
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
     world.support.lost(registry, [...cell], s);
-    options.onTerrainEdited?.(edited);
+    options.onTerrainEdited?.(edited, 'rubbleClearing');
     return undefined;
   };
   const pileDistance = (pos: Vec3) => distanceToPile(body.pos, pos, s);
@@ -1765,7 +1766,7 @@ export const createSession = (options: SessionOptions) => {
     const result = strikeTerrain(
       {
         terrain: context.terrain,
-        supply: columnSupply.project(context.source),
+        project: () => columnSupply.project(context.source),
         mover: furnitureMover(),
         obstructed: (x, y, z) => vehicleOccupancy.isSolid(x, y, z),
       },
@@ -1779,7 +1780,7 @@ export const createSession = (options: SessionOptions) => {
       return result;
     }
     if (result.outcome === 'broken') {
-      options.onTerrainEdited?.(result.edited);
+      options.onTerrainEdited?.(result.edited, 'terrainDamage');
     }
     for (const destroyed of result.destroyed) {
       forgetPiece(destroyed);
@@ -1901,7 +1902,7 @@ export const createSession = (options: SessionOptions) => {
         tuning.cellsPerTick,
       );
       if (result.edited.length > 0) {
-        options.onTerrainEdited?.(result.edited);
+        options.onTerrainEdited?.(result.edited, 'fire');
       }
     },
   });
@@ -1922,7 +1923,7 @@ export const createSession = (options: SessionOptions) => {
       tuning.cascadeCellsPerTick,
     );
     if (result.edited.length > 0) {
-      options.onTerrainEdited?.(result.edited);
+      options.onTerrainEdited?.(result.edited, 'supportCascade');
     }
     for (const destroyed of result.destroyed) {
       forgetPiece(destroyed);

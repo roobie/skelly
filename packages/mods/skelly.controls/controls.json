@@ -639,6 +639,23 @@
       ]
     },
     {
+      "id": "debug.shadow-redraws-toggle",
+      "keys": [
+        {
+          "code": "KeyU",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.shadow-phase-cycle",
+      "keys": [
+        {
+          "code": "KeyE"
+        }
+      ]
+    },
+    {
       "id": "debug.build-toggle",
       "keys": [
         {

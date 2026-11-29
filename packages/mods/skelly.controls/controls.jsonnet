@@ -76,6 +76,8 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     { id: 'debug.input-replay-import', keys: [shifted('KeyI')] },
     one('debug.performance-toggle', 'F4'),
     one('debug.interaction-ray-toggle', 'KeyU'),
+    { id: 'debug.shadow-redraws-toggle', keys: [shifted('KeyU')] },
+    one('debug.shadow-phase-cycle', 'KeyE'),
     one('debug.build-toggle', 'KeyB'),
     one('debug.build-damage', 'KeyD'),
     { id: 'debug.build-ignite', keys: [shifted('KeyX')] },

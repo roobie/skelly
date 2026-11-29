@@ -147,7 +147,7 @@ it('generates and requests meshes nearest first across moves, unloads and edits,
   stay([0, 0], 60);
   const edited = world.setBlock(CHUNK + 5, 20, 5, 1);
   expect(edited.length).toBeGreaterThan(0);
-  streamer.markEdited(edited);
+  streamer.markEdited(edited, 'debugBuild');
   stay([0, 0], 10);
   // One step: most of the ring stays generated while a new edge streams in.
   stay([1, 1], 60);
