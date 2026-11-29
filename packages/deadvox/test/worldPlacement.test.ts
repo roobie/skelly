@@ -277,12 +277,12 @@ it('publishes a completed block placement for remeshing', () => {
 
 it('explains that a floating beam needs falsework or bearings', () => {
   const r = make();
-  expect(r.commands.previewPlacement(BEAM_RECIPE, { kind: 'cell', pos: [1, 3, 0], facing: 'e' }).refusal).not.toBe(
-    coreMessage(registry, 'placementUnsupported'),
+  expect(r.commands.previewPlacement(BEAM_RECIPE, { kind: 'cell', pos: [1, 3, 0], facing: 'e' }).refusal).toBe(
+    coreMessage(registry, 'beamUnsupported'),
   );
 });
 
-it('builds a two-bearing beam run over plank-wall falsework, which can come out after the run holds', () => {
+it('builds a two-bearing beam run over fixture-block props, which can come out after the run holds', () => {
   const r = make();
   r.position.splice(0, 3, 2, 4, 0);
   const beamCells: Vec3[] = [

@@ -166,11 +166,12 @@ unbuilt. Unanswered gates block only their dependent work.
   `packages/engine/src/core/terrainStrike.ts`, `strikeTerrain`.
   Authored support stays derived so saves grow with play, not exploration. Player-placed
   blocks need provenance even when they match natural ground; see
-  `packages/engine/src/core/structureSupport.ts`, `SupportState`. Temporary falsework holds
-  a beam while its run is built; after the run reaches standing bearings at both ends, the
-  same beam path holds it when the falsework comes out, while removing it early runs the
-  ordinary cascade. Placement checks support before spending inputs so the player learns
-  why first; see `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement`.
+  `packages/engine/src/core/structureSupport.ts`, `SupportState`. Falsework follows the
+  same support rule during construction and after it, so those stages cannot disagree or
+  require a second mechanism. A beam dropping when a prop comes out early makes the
+  temporary support honest; a completed span standing follows how real spans go up.
+  Placement checks support before spending inputs so the player learns why first; see
+  `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement`.
   Falling rubble makes collapse visible rather than leaving rubble suspended where
   structure stood. The view masks a landed rubble cell until its recorded drop lands,
   because cascades otherwise expose their result before the source arrives. A thin member
