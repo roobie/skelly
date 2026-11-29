@@ -3458,8 +3458,11 @@ Calm horde members need individual pauses, strolls and looks rather than a rigid
 formation: shared attention is a wandering home, not a stimulus. A generous leash
 lets members spread out while calm and gather as that home moves or the horde
 riles. Existing per-member random timing provides syncopation without a second
-movement clock. See `packages/engine/src/core/agent.ts`, `AgentController.resolveAttention`
-and `AgentController.beginStroll`; and `packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
+movement clock. Calm must read as calm: sustained pauses and strolls must not
+flicker between movement states, and idle vocals should be rare rather than sound
+like a fresh alert. See `packages/engine/src/core/agent.ts`, `AgentController.resolveAttention`
+and `AgentController.beginStroll` and `AgentController.updateIdleSound`; and
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
 
 Calm wandering must not wreck the surroundings merely to reach a formation slot.
 Bashing follows what the zombie attends to. Prey means it bashes on every attack

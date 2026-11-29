@@ -2,9 +2,9 @@ local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house
 {
   layouts: [layout + {
     id: 'testHouseCalmHordeLook',
-    hordes: [{ id: 'arrival_wave', position: [2, 21, 7], releaseTarget: [2, 21, 3] }],
+    hordes: [{ id: 'calm_wall', position: [-1, 21, 7] }],
     actors: [],
-    player: { position: [2, 21, 3], bearing: 180 },
+    player: { position: [-5, 21, 7], bearing: 90 },
     showroom: layout.showroom + { slots: [] },
   }],
 }

@@ -28,7 +28,7 @@ local agent = {
   hordeHabituationCoolOffSimSeconds: 300,
   speed: { backgroundStepMetres: 1 },
   idleSound: {
-    intervalSimSeconds: { min: 8, max: 20 },
+    intervalSimSeconds: { min: 60, max: 180 },
     density: { radiusMetres: 8, penaltyPerNeighbour: 0.25 },
   },
   wander: {

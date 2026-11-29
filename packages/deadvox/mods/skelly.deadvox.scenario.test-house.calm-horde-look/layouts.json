@@ -99,9 +99,8 @@
       "ground": 20.5,
       "hordes": [
         {
-          "id": "arrival_wave",
-          "position": [2, 21, 7],
-          "releaseTarget": [2, 21, 3]
+          "id": "calm_wall",
+          "position": [-1, 21, 7]
         }
       ],
       "id": "testHouseCalmHordeLook",
@@ -110,8 +109,8 @@
         "usage": ["Residential"]
       },
       "player": {
-        "bearing": 180,
-        "position": [2, 21, 3]
+        "bearing": 90,
+        "position": [-5, 21, 7]
       },
       "showroom": {
         "capacity": 3,

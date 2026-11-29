@@ -52,8 +52,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -366,8 +366,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -752,8 +752,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -1138,8 +1138,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -1524,8 +1524,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -1910,8 +1910,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -2296,8 +2296,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -2679,8 +2679,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -3060,8 +3060,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -3408,8 +3408,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
@@ -3757,8 +3757,8 @@
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,

@@ -111,6 +111,10 @@ for (const tier of ['active', 'background'] as const) {
   it(`lets calm ${tier} horde members stroll and pause independently${tier === 'active' ? ' without bashing a wall' : ''}`, () => {
     const solid: SolidAt = (x, y, z) => y === 0 || (y >= 1 && y <= 6 && (x <= -3 || x >= 3 || z <= -3 || z >= 3));
     let blows = 0;
+    let alerts = 0;
+    let idleVocals = 0;
+    const movement = new Map<number, { moving: boolean; consecutiveSwitches: number }>();
+    let longestClipAlternation = 0;
     const system = new ActorSystem({
       player: sense,
       isSolid: solid,
@@ -122,6 +126,14 @@ for (const tier of ['active', 'background'] as const) {
       actorFigureFiles: stackActorFigureFiles(registry),
       activeActorRadiusMetres: tier === 'active' ? 10_000 : 1,
       hurtPlayer: () => undefined,
+      onSound: (event) => {
+        if (event === type.sounds.alert) {
+          alerts += 1;
+        }
+        if (event === type.sounds.idle) {
+          idleVocals += 1;
+        }
+      },
       bashableAhead: () => true,
       bashObstacle: () => {
         blows += 1;
@@ -129,10 +141,21 @@ for (const tier of ['active', 'background'] as const) {
       },
     });
     system.addHorde('calm-fixture', type, [0, 1, 0], 6);
+    const sampleMovement = () => {
+      for (const [id, member] of system.store.entries()) {
+        const moving = member.horizontalSpeed > 0;
+        const previous = movement.get(id);
+        const consecutiveSwitches = previous && previous.moving !== moving ? previous.consecutiveSwitches + 1 : 0;
+        longestClipAlternation = Math.max(longestClipAlternation, consecutiveSwitches);
+        movement.set(id, { moving, consecutiveSwitches });
+      }
+    };
     let touchedWall = false;
     let independentHeadings = false;
     let differentPhases = false;
-    const duration = 4 * (type.agent!.wander.idleSimSeconds.max + type.agent!.wander.strollSimSeconds.max);
+    const duration =
+      type.agent!.idleSound.intervalSimSeconds.max +
+      4 * (type.agent!.wander.idleSimSeconds.max + type.agent!.wander.strollSimSeconds.max);
     const dt = tier === 'active' ? 1 / 60 : 0.5;
     for (let step = 0; step < duration / dt; step++) {
       if (tier === 'active') {
@@ -142,6 +165,7 @@ for (const tier of ['active', 'background'] as const) {
         system.tickBackground(0.5, step * dt);
       }
       const members = [...system.store.entries()].map(([, member]) => member);
+      sampleMovement();
       touchedWall ||= members.some((member) => member.obstacleContact);
       const strolling = members.filter((member) => member.agent!.mode === 'stroll');
       independentHeadings ||= strolling.some((a) =>
@@ -158,6 +182,9 @@ for (const tier of ['active', 'background'] as const) {
       expect(touchedWall).toBe(true);
       expect(blows).toBe(0);
     }
+    expect(longestClipAlternation).toBeLessThan(3);
+    expect(alerts).toBe(0);
+    expect(idleVocals).toBeGreaterThan(0);
     expect(independentHeadings).toBe(true);
     expect(differentPhases).toBe(true);
   });
