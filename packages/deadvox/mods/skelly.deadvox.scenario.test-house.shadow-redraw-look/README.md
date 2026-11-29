@@ -12,7 +12,7 @@ In morning sun you face a fenced horde of brute shamblers, with a deep run of lo
 
 ## Check
 
-1. As soon as the scene is drawn, mark the still phase with the debug panel's phase action. Touch nothing for half a minute while the horde breaks brick.
+1. As soon as the scene is drawn, mark the still phase with the shadow redraw block's phase key or button. Touch nothing for half a minute while the horde breaks brick.
 2. Mark the walking phase and walk back and forth beside the fence for a few seconds, without turning far from the horde.
 3. Mark the paused phase, pause the game for a few seconds and resume.
-4. Use the debug panel's export action and send the export with the machine it was recorded on.
+4. Use the block's copy or download button and send the export with the machine it was recorded on.
