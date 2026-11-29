@@ -82,6 +82,7 @@ export const DEBUG_GROUPS: readonly GroupDef[] = [
       { label: 'Mouse readout (bottom left, always on)' },
       { label: 'Performance overlay', action: 'debug.performance-toggle' },
       { label: 'Interaction ray', param: 'interactionray:true' },
+      { label: 'Shadow redraws', param: 'shadowredraws:true' },
     ],
   },
   {

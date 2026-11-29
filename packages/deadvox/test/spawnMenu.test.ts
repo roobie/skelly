@@ -167,6 +167,12 @@ describe('spawnMenuViewModel', () => {
       toggleGameFrozen: () => undefined,
       impactLaser: { enabled: () => true, toggle: () => undefined },
       interactionRay: { enabled: () => false, toggle: () => undefined },
+      shadowRedraws: {
+        enabled: () => false,
+        toggle: () => undefined,
+        phase: () => undefined,
+        cyclePhase: () => undefined,
+      },
       exportInputReplay: () => undefined,
       restartInputReplay: () => undefined,
       chooseInputReplay: () => undefined,

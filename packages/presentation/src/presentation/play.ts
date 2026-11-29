@@ -3721,6 +3721,7 @@ const startPlayWith = (
         }
       },
     });
+    debugTools?.frameDrawn(now);
     if (worldLoading.state === 'failed') {
       return false;
     }

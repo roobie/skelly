@@ -9,14 +9,14 @@ import { strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { affectedChunks } from '@skelly/engine/internal/core/world.ts';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
-import { Streamer } from '@skelly/engine/internal/game/streamer.ts';
+import { type ChunkMeshSink, Streamer } from '@skelly/engine/internal/game/streamer.ts';
 import { PILE_GRID } from '@skelly/engine/inventory';
 import type { MesherPort, ReceivedMeshRequest, ToMesher } from '@skelly/engine/mesh';
 import { buildMesh, HeldChunks, paddedFrom, wideFrom } from '@skelly/engine/mesh';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import type { BlockBlow } from '@skelly/engine/sim';
-import { playerTuning } from '@skelly/engine/sim';
+import { playerTuning, realTimestamp } from '@skelly/engine/sim';
 import {
   CHUNK,
   createTerrainEvaluator,
@@ -29,16 +29,19 @@ import {
   worldSolid,
 } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
+import { ChunkMeshes, Shadows } from '@skelly/presentation/render';
 import { contentLookup } from '@skelly/presentation/ui';
-import { Scene } from 'three';
+import { DirectionalLight, Group, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { BuildMode } from '../src/debug/build.ts';
+import { attachShadowRedraws } from '../src/debug/shadowRedraws.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
 import { fixtureLootPoint } from './economyFixtures.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 const cell: Vec3 = [CHUNK - 1, 3, 3];
@@ -349,7 +352,7 @@ const restore = async (f: Fixture, variant: Variant) => {
   return fixture(variant, decoded.snapshot);
 };
 
-const meshing = (f: Fixture) => {
+const streaming = (f: Fixture, meshes: ChunkMeshSink, debug = false) => {
   const requests: { worker: ControlledWorker; message: ReceivedMeshRequest }[] = [];
   class ControlledWorker implements MesherPort {
     handlers: MesherHandlers | undefined;
@@ -363,11 +366,11 @@ const meshing = (f: Fixture) => {
       }
     }
   }
-  const meshes = { keys: () => [], set: vi.fn(), remove: vi.fn(), setRevealedColumns: vi.fn() };
   const colors = new Uint8Array(f.registry.blocks.length * 4);
   const streamer = new Streamer({
     world: f.world,
-    meshes: meshes as never,
+    meshes,
+    debug,
     mesher: { count: 1, create: () => new ControlledWorker() },
     terrain: createTerrainEvaluator(f.terrain),
     scale,
@@ -394,7 +397,54 @@ const meshing = (f: Fixture) => {
     worker.handlers?.message({ type: 'mesh', key: message.key, version: message.version, ms: 0, mesh });
     return mesh;
   };
-  return { streamer, meshes, next, reply };
+  return { streamer, next, reply };
+};
+
+const meshing = (f: Fixture) => {
+  const meshes = { keys: () => [], set: vi.fn(), remove: vi.fn(), setRevealedColumns: vi.fn() };
+  return { ...streaming(f, meshes as never), meshes };
+};
+
+/** A session's strikes through its streamer, drawn chunks and sun shadows, traced as a page with `debug` would. */
+const tracedShadows = (debug: boolean) => {
+  const edited = vi.fn<(chunks: Vec3[], source: TerrainEditSource) => void>();
+  const f = fixture({}, undefined, edited);
+  const meshes = new ChunkMeshes(scale.blockSize, f.registry);
+  const set = vi.spyOn(meshes, 'set');
+  const { streamer, next, reply } = streaming(f, meshes, debug);
+  edited.mockImplementation((chunks, source) => streamer.markEdited(chunks, source));
+  const renderer = {
+    getContext: () => ({ getExtension: () => null }),
+    shadowMap: {
+      render(lights: DirectionalLight[]) {
+        for (const { shadow } of lights) {
+          shadow.map ??= {} as never;
+        }
+      },
+    },
+  } as unknown as WebGLRenderer;
+  const scene = new Scene();
+  const camera = new PerspectiveCamera();
+  const light = new DirectionalLight();
+  light.position.set(1, 2, 1);
+  const rig = new Group();
+  rig.add(light, light.target);
+  scene.add(rig, meshes.batch);
+  const shadows = new Shadows(renderer, scene, { light, rig, redraw: SUN_SHADOW_FIXTURE.redraw }, meshes);
+  shadows.restore({ sun: true, torch: false, distance: SUN_SHADOW_FIXTURE.defaultReachMetres });
+  const recorder = attachShadowRedraws({
+    engine: { shadows, meshes, config: { debug, startId: 'fixture', seed: f.terrain.seed } },
+    sim: { paused: false, compression: { c: 1 } },
+    tuning: SUN_SHADOW_FIXTURE,
+  });
+  const eye = new Vector3(...cell);
+  const frame = () => {
+    shadows.update(1, eye);
+    renderer.shadowMap.render([], scene, camera);
+    recorder?.frameDrawn(realTimestamp(0));
+    return recorder?.export({ build: 'fixture', url: 'fixture' });
+  };
+  return { f, streamer, meshes, set, shadows, recorder, next, reply, frame };
 };
 
 const debugBuild = (f: Fixture) => {
@@ -516,6 +566,52 @@ describe('supply-aware terrain destruction', () => {
       expect(meshes.set).toHaveBeenCalledExactlyOnceWith(replacement.message.key, expect.any(Array), mesh, undefined);
     },
   );
+
+  it('records a bash as the terrain damage behind its mesh change and the shadow redraw that follows', () => {
+    const { f, next, reply, frame } = tracedShadows(true);
+    reply(next());
+    const before = frame()!;
+    expect(before.counts.meshSources.streaming).toBeGreaterThan(0);
+    expect(before.counts.meshSources.terrainDamage).toBeUndefined();
+    expect(f.playerStrike(20)).toBe(true);
+    expect(f.world.getBlock(...cell)).toBe(0);
+    reply(next());
+    const { rows, counts } = frame()!;
+    const bashed = rows.at(-1)!;
+    expect(bashed.meshChanges.length).toBeGreaterThan(0);
+    expect(new Set(bashed.meshChanges.flatMap(({ sources }) => sources))).toEqual(new Set(['terrainDamage']));
+    expect(bashed.decision?.mesh.changed).toBe(true);
+    expect(bashed.drew).toBe(true);
+    expect(counts.meshSources.terrainDamage).toBeGreaterThan(0);
+  });
+
+  it('keeps a bash named when a later edit makes its mesh stale before it is drawn', () => {
+    const { f, streamer, next, reply, frame } = tracedShadows(true);
+    reply(next());
+    frame();
+    expect(f.playerStrike(20)).toBe(true);
+    const bashed = next();
+    streamer.markEdited([bashed.message.key.split(',').map(Number) as Vec3], 'fire');
+    reply(bashed);
+    expect(frame()!.rows.at(-1)!.meshChanges).toEqual([]);
+    reply(next());
+    const { meshChanges } = frame()!.rows.at(-1)!;
+    expect(new Set(meshChanges.flatMap(({ sources }) => sources))).toEqual(new Set(['terrainDamage', 'fire']));
+  });
+
+  it('records and names nothing outside a debug run', () => {
+    const { f, meshes, set, shadows, recorder, next, reply, frame } = tracedShadows(false);
+    expect(recorder).toBeUndefined();
+    expect(shadows.observer).toBeUndefined();
+    expect(meshes.onVersion).toBeUndefined();
+    reply(next());
+    frame();
+    expect(f.playerStrike(20)).toBe(true);
+    reply(next());
+    frame();
+    expect(set.mock.calls.length).toBeGreaterThan(1);
+    expect(set.mock.calls.every(([, , , sources]) => sources === undefined)).toBe(true);
+  });
 
   it.each([false, true])(
     'publishes no terrain removal notification for resisted, partial or refused blows (full destinations: %s)',
