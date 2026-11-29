@@ -34,7 +34,6 @@ import { FrameTimes } from '@skelly/presentation/internal/render/frameTimes.ts';
 import { PLAYER_SELF_MASK_LAYER } from '@skelly/presentation/internal/render/shadowFlags.ts';
 import {
   beamMapDue,
-  IDLE_REFRESH_EVERY,
   inFrustum,
   needsMap,
   SUN_MAP_SIZE,
@@ -47,6 +46,7 @@ import {
 import { ChunkMeshes, PLAYER_FIGURE_LAYER, Shadows } from '@skelly/presentation/render';
 import { BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
 import { CALIBRATED_BEAM_INTENSITY } from './flashlightFixture.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 
 const skyAt = (hour: number) => skyAtCycle(hour, BASE_DAY_CYCLE);
 const strengthAt = (hour: number): number => sunShadowStrength(skyAt(hour).lightIntensity);
@@ -158,10 +158,10 @@ describe('snapping the sun box to the shadow texel grid', () => {
 
 describe('redrawing the sun map', () => {
   it('redraws at once when something it shows changed, and otherwise on the idle refresh', () => {
-    expect(IDLE_REFRESH_EVERY).toBe(2);
-    expect(sunMapDue(true, 0)).toBe(true);
-    expect(sunMapDue(false, 1)).toBe(false);
-    expect(sunMapDue(false, IDLE_REFRESH_EVERY)).toBe(true);
+    const { idleFrames } = SUN_SHADOW_FIXTURE.redraw;
+    expect(sunMapDue(true, 0, idleFrames)).toBe(true);
+    expect(sunMapDue(false, idleFrames - 1, idleFrames)).toBe(false);
+    expect(sunMapDue(false, idleFrames, idleFrames)).toBe(true);
   });
 });
 
@@ -260,7 +260,7 @@ describe('Shadows', () => {
     const torch = new SpotLight();
     torch.distance = 20;
     scene.add(torch);
-    const shadows = new Shadows(renderer, scene, { light, rig }, meshes);
+    const shadows = new Shadows(renderer, scene, { light, rig, redraw: SUN_SHADOW_FIXTURE.redraw }, meshes);
     shadows.attachTorches([torch]);
     shadows.restore({ sun: true, torch: true, distance: 40 });
     const player = new Vector3(0, 1.6, 0);
@@ -282,7 +282,7 @@ describe('Shadows', () => {
     const idle = new Shadows(
       renderer,
       new Scene(),
-      { light: new DirectionalLight(), rig: new Group() },
+      { light: new DirectionalLight(), rig: new Group(), redraw: SUN_SHADOW_FIXTURE.redraw },
       new ChunkMeshes(0.5, BUNDLED_CONTENT.registry),
     ).settings;
     expect(idle.sun).toBe(false);

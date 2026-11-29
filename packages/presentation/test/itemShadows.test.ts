@@ -47,7 +47,8 @@ function fixture() {
   } as unknown as WebGLRenderer;
   let terrain: object[] = [];
   const chunks = { batch, selectShadowCasters: () => 0, shadowInputs: () => terrain } as unknown as ChunkMeshes;
-  const shadows = new Shadows(renderer, scene, { light: sun, rig }, chunks);
+  const redraw = { positionTexels: 0.5, directionChordSquared: 1e-8, idleFrames: 2 };
+  const shadows = new Shadows(renderer, scene, { light: sun, rig, redraw }, chunks);
   shadows.attachItems([source], () => [], { faceSize: 16, bias: 0, normalBiasMetres: 0, radius: 1, nearMetres: 0.1 });
   scene.add(source, batch);
   const frame = () => {

@@ -12,6 +12,7 @@ import baseWeathering from '../../mods/skelly.weathering/weathering.json' with {
 import productWeathering from '../mods/skelly.deadvox.weathering/deadvox-weathering.json' with { type: 'json' };
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 
 const owner = vi.hoisted(() => ({ setup: undefined as unknown }));
 vi.mock('@skelly/engine/internal/game/worldSetup.ts', () => ({ createWorldSetup: () => owner.setup }));
@@ -78,7 +79,7 @@ it('benchmark engines use mod defaults despite saved graphics preferences', () =
               horizonGain: 2,
               coatGrazing: 0.25,
             },
-            sunShadow: { defaultReachMetres: 20, debugReachMetres: [12, 20, 64] },
+            sunShadow: SUN_SHADOW_FIXTURE,
             debugCameraUrl: {
               settleRealSeconds: 1,
               positionWriteThresholdMetres: 5,
