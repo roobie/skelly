@@ -822,7 +822,8 @@ export class AgentController {
    * Passable clutter does not warrant destruction; a landed blow commits the actor instead of sliding it away.
    * Probes walk a body ahead, so asking for a bashable piece first avoids that cost at bare terrain (#1957).
    * Probe throttling must not change blow urgency; obstruction changes invalidate only the probe's wait.
-   * See `packages/deadvox/DESIGN.md`, "Senses and AI", and `ActorSystem.syncObstructionChanges`.
+   * See `packages/deadvox/DESIGN.md`, "Senses and AI"; and
+   * `packages/engine/src/core/actorSystem.ts`, `ActorSystem.syncObstructionChanges`.
    */
   private bashObstacle(bodyAhead: (aim: Vec3) => Body): void {
     const scratch = this.tickScratch;
