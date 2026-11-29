@@ -4,6 +4,7 @@ import { type Actor, BACKGROUND_ACTOR_RATE, type EntityId, type EntityStore } fr
 import type { Vec3 } from '@skelly/engine/world';
 import { type Box3, BoxGeometry, DynamicDrawUsage, Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three';
 import { withHeightFog } from './heightFog.ts';
+import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import { castsAndReceives } from './shadowFlags.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import { StepOffset } from './stepOffset.ts';
@@ -41,6 +42,7 @@ export class ActorMeshes {
   constructor(blockSize: number, capacity = 64, reveal?: ColumnReveal) {
     this.blockSize = blockSize;
     this.reveal = reveal;
+    setShadowCasterClass(this.group, 'crowds');
     for (const part of FIGURE_PARTS) {
       const flesh = part === 'body' || part === 'head';
       const material = withHeightFog(new MeshLambertMaterial({ color: flesh ? 0x87_96_78 : 0x68_6f_5e }), 'actor');

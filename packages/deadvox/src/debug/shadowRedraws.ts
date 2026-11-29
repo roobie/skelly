@@ -2,7 +2,12 @@ import type { SunShadowTuning } from '@skelly/engine/look';
 import type { RealTimestamp } from '@skelly/engine/sim';
 import type { MeshSource, Vec3 } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
-import type { MeshChange, SunShadowDecision, SunShadowDraw } from '@skelly/presentation/render';
+import {
+  type MeshChange,
+  SUN_CASTER_CLASSES,
+  type SunShadowDecision,
+  type SunShadowDraw,
+} from '@skelly/presentation/render';
 import { html, type TemplateResult } from 'lit-html';
 
 const PHASES = ['still', 'walking', 'paused'] as const;
@@ -18,6 +23,7 @@ const REASONS = {
   mapMissing: ({ mapMissing }) => mapMissing,
 } as const satisfies Record<string, (decision: SunShadowDecision) => boolean>;
 type Reason = keyof typeof REASONS;
+type CasterClass = keyof typeof SUN_CASTER_CLASSES;
 
 /** `MeshChange` with its box copied, since the meshes reuse the live one. */
 interface RecordedMeshChange extends Omit<MeshChange, 'chunk'> {
@@ -46,6 +52,9 @@ interface ShadowRedrawCounts {
   readonly reasons: Readonly<Record<Reason, number>>;
   readonly draws: Readonly<Record<SunShadowDraw['kind'], number>>;
   readonly refreshCpuRealMs: { readonly total: number; readonly mean: number | null };
+  readonly scratchCpuRealMs: Readonly<
+    Record<CasterClass, { readonly samples: number; readonly total: number; readonly mean: number | null }>
+  >;
   readonly meshOperations: Readonly<Partial<Record<MeshChange['operation'], number>>>;
   readonly meshSources: Readonly<Partial<Record<MeshSource, number>>>;
 }
@@ -98,6 +107,16 @@ const countRows = (rows: readonly FrameRow[]): ShadowRedrawCounts => {
       total: totalCpuRealMs,
       mean: refreshTimes.length > 0 ? totalCpuRealMs / refreshTimes.length : null,
     },
+    scratchCpuRealMs: Object.fromEntries(
+      (Object.keys(SUN_CASTER_CLASSES) as CasterClass[]).map((kind) => {
+        const times = draws.flatMap((draw) => {
+          const time = draw.scratchCpuRealMs?.[kind];
+          return time === undefined ? [] : [time];
+        });
+        const total = times.reduce((sum, time) => sum + time, 0);
+        return [kind, { samples: times.length, total, mean: times.length > 0 ? total / times.length : null }];
+      }),
+    ) as ShadowRedrawCounts['scratchCpuRealMs'],
     meshOperations,
     meshSources,
   };
@@ -234,6 +253,10 @@ export const shadowRedrawsTemplate = (view: ShadowRedrawsView): TemplateResult =
       <strong>Shadow redraws · ${counts.frames} frames</strong>
       <span>draws · ${countsText(counts.draws)}</span>
       <span>sun draw CPU · ${counts.refreshCpuRealMs.mean?.toFixed(2) ?? '–'} ms mean · ${counts.refreshCpuRealMs.total.toFixed(2)} ms total</span>
+      ${(Object.keys(SUN_CASTER_CLASSES) as CasterClass[]).map((kind) => {
+        const timing = counts.scratchCpuRealMs[kind];
+        return html`<span>scratch ${SUN_CASTER_CLASSES[kind]} · ${timing.mean?.toFixed(2) ?? '–'} ms mean · ${timing.total.toFixed(2)} ms total</span>`;
+      })}
       <span>due ${counts.due} · light off ${counts.lightOff}</span>
       <span>reasons · ${countsText(counts.reasons)}</span>
       <span>mesh changes · ${countsText(counts.meshOperations)}</span>

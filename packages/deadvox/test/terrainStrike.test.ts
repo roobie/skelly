@@ -418,7 +418,7 @@ const tracedShadows = (debug: boolean) => {
     shadowMap: {
       render(lights: DirectionalLight[]) {
         for (const { shadow } of lights) {
-          shadow.map ??= {} as never;
+          shadow.map ??= { dispose: vi.fn() } as never;
         }
       },
     },
@@ -577,6 +577,12 @@ describe('supply-aware terrain destruction', () => {
     expect(draw!.cpuRealMs).toBeGreaterThanOrEqual(0);
     expect(before.counts.refreshCpuRealMs.mean).toBe(draw!.cpuRealMs);
     expect(before.counts.refreshCpuRealMs.total).toBe(draw!.cpuRealMs);
+    expect(draw!.scratchCpuRealMs).toBeDefined();
+    const scratch = Object.values(before.counts.scratchCpuRealMs);
+    expect(scratch.length).toBeGreaterThan(0);
+    expect(scratch.every(({ samples, total, mean }) => samples > 0 && Number.isFinite(total) && mean === total)).toBe(
+      true,
+    );
     expect(before.counts.meshSources.streaming).toBeGreaterThan(0);
     expect(before.counts.meshSources.terrainDamage).toBeUndefined();
     expect(f.playerStrike(20)).toBe(true);

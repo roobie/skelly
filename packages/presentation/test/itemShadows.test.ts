@@ -17,10 +17,11 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ChunkBatch } from '../src/render/chunkBatch.ts';
 import type { ChunkMeshes } from '../src/render/chunks.ts';
-import { Shadows } from '../src/render/shadows.ts';
+import { SUN_CASTER_CLASSES, setShadowCasterClass } from '../src/render/shadowCasterClasses.ts';
+import { Shadows, type SunShadowDraw } from '../src/render/shadows.ts';
 
 function fixture() {
   const scene = new Scene();
@@ -31,6 +32,8 @@ function fixture() {
   const sun = new DirectionalLight();
   const batch = new ChunkBatch(new MeshBasicMaterial(), 1);
   const drawn: { light: Light; casters: readonly unknown[]; visited: readonly unknown[] }[] = [];
+  const contents = new Map<NonNullable<DirectionalLight['shadow']['map']>, readonly unknown[]>();
+  const disposed = new Set<NonNullable<DirectionalLight['shadow']['map']>>();
   let failedLight: Light | undefined;
   const renderer = {
     getContext: () => ({ getExtension: () => null }),
@@ -51,7 +54,12 @@ function fixture() {
             }
           });
           drawn.push({ light, casters: [...root.children], visited });
-          shadow.map ??= new WebGLRenderTarget(1, 1);
+          if (!shadow.map) {
+            const map = new WebGLRenderTarget(1, 1);
+            map.addEventListener('dispose', () => disposed.add(map));
+            shadow.map = map;
+          }
+          contents.set(shadow.map, [...root.children]);
           shadow.needsUpdate = false;
         }
       },
@@ -88,6 +96,8 @@ function fixture() {
       shadows.update(1, camera.position);
     },
     drawn,
+    contents,
+    disposed,
     frame,
     blocker,
     replaceTerrain: () => {
@@ -97,6 +107,43 @@ function fixture() {
 }
 
 describe('item shadow maps', () => {
+  it('uses independent scratch maps for every debug class and leaves the real sun map unchanged', () => {
+    const f = fixture();
+    const figure = f.blocker();
+    const held = f.blocker();
+    figure.add(held);
+    setShadowCasterClass(figure, 'figures');
+    setShadowCasterClass(held, 'heldModels');
+    const reported: SunShadowDraw[] = [];
+    f.shadows.observer = { decided: vi.fn(), drew: (draw) => reported.push(draw) };
+    f.refreshSun();
+    f.frame();
+    const real = f.drawn.find(({ light }) => light === f.sun)!;
+    const scratch = f.drawn.filter(({ light }) => light !== f.sun && light !== f.source);
+    expect(scratch.length).toBeGreaterThan(0);
+    expect(f.contents.get(f.sun.shadow.map!)).toEqual(real.casters);
+    expect(f.disposed.has(f.sun.shadow.map!)).toBe(false);
+    expect(new Set(scratch.flatMap(({ casters }) => casters))).toEqual(new Set(real.casters));
+    for (const pass of scratch) {
+      const map = (pass.light as DirectionalLight).shadow.map!;
+      expect(map).not.toBe(f.sun.shadow.map);
+      expect(f.disposed.has(map)).toBe(true);
+    }
+    const classes = Object.keys(SUN_CASTER_CLASSES);
+    expect(scratch[1 + classes.indexOf('figures')]!.casters).toEqual([figure]);
+    expect(scratch[1 + classes.indexOf('heldModels')]!.casters).toEqual([held]);
+    const timings = reported.find(({ kind }) => kind === 'refresh')!.scratchCpuRealMs!;
+    expect(Object.keys(timings).sort()).toEqual(Object.keys(SUN_CASTER_CLASSES).sort());
+    expect(Object.values(timings).every((time) => Number.isFinite(time) && time >= 0)).toBe(true);
+    const unobserved = fixture();
+    const clone = vi.spyOn(unobserved.sun, 'clone');
+    unobserved.refreshSun();
+    unobserved.frame();
+    expect(clone).not.toHaveBeenCalled();
+    expect(unobserved.drawn.some(({ light }) => light === unobserved.sun)).toBe(true);
+    expect(unobserved.drawn.every(({ light }) => light === unobserved.sun || light === unobserved.source)).toBe(true);
+  });
+
   it('shares one scan with the sun and walks every visible caster without walking noncasters', () => {
     const f = fixture();
     const parent = new Group();

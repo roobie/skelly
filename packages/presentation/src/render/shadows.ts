@@ -61,6 +61,7 @@ import {
 import type { ChunkMeshes } from './chunks.ts';
 import { FlatShadowCasters } from './flatShadowCasters.ts';
 import { ItemShadowCache } from './itemShadowCache.ts';
+import { SUN_CASTER_CLASSES, type SunCasterClass, shadowCasterClass } from './shadowCasterClasses.ts';
 import { OPTIC_BODY_LAYER, PLAYER_FIGURE_LAYER, PLAYER_SELF_MASK_LAYER, SHADOW_CROWD_LAYER } from './shadowFlags.ts';
 
 /** Side of the sun's shadow map in texels: 2048² is 16 MB of depth, which Iris Xe copes with. */
@@ -165,6 +166,8 @@ export interface SunShadowDraw {
   readonly mapMissing: boolean;
   /** Full shadow renderer call, including culling and submission; present only with a debug observer. */
   readonly cpuRealMs: number;
+  /** Independent diagnostic redraws, not additive shares of the real draw's cost. */
+  readonly scratchCpuRealMs?: Readonly<Partial<Record<SunCasterClass, number>>>;
 }
 
 /** Debug listener to the sun map's redraw decisions and draws. */
@@ -546,13 +549,22 @@ export class Shadows {
       camera.layers.enable(OPTIC_BODY_LAYER);
       camera.layers.enable(SHADOW_CROWD_LAYER);
       try {
+        let cpuRealMs = 0;
         flatCasters.withScene(kind === 'refresh' ? flatCasters.casters : [], (casterScene) => {
           const started = observer ? performance.now() : undefined;
           draw([light], casterScene, camera);
           if (observer) {
-            observer.drew({ kind, mapMissing, cpuRealMs: performance.now() - started! });
+            cpuRealMs = performance.now() - started!;
           }
         });
+        if (observer) {
+          observer.drew({
+            kind,
+            mapMissing,
+            cpuRealMs,
+            ...(kind === 'refresh' ? { scratchCpuRealMs: this.drawSunScratch(draw, camera) } : {}),
+          });
+        }
       } finally {
         camera.layers.mask = mask;
       }
@@ -594,6 +606,35 @@ export class Shadows {
       }
     }
     this.drawItems(draw);
+  }
+
+  /** Debug-only replicas pay three's full per-class cost without clearing the real sun map. */
+  private drawSunScratch(draw: DrawMaps, camera: Camera): Partial<Record<SunCasterClass, number>> {
+    const scratch = this.light.clone();
+    scratch.shadow.autoUpdate = true;
+    const groups = new Map<SunCasterClass, typeof this.flatCasters.casters>();
+    for (const kind of Object.keys(SUN_CASTER_CLASSES) as SunCasterClass[]) {
+      groups.set(kind, []);
+    }
+    for (const caster of this.flatCasters.casters) {
+      const kind = caster === this.meshes.batch ? 'chunks' : shadowCasterClass(caster);
+      groups.get(kind)!.push(caster);
+    }
+    const times: Partial<Record<SunCasterClass, number>> = {};
+    try {
+      // Keep one-time target allocation out of the first category's sample.
+      this.flatCasters.withScene([], (scene) => draw([scratch], scene, camera));
+      for (const [kind, casters] of groups) {
+        this.flatCasters.withScene(casters, (scene) => {
+          const started = performance.now();
+          draw([scratch], scene, camera);
+          times[kind] = performance.now() - started;
+        });
+      }
+    } finally {
+      scratch.dispose();
+    }
+    return times;
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: One synchronous scope restores the scene graph, source visibility and shared material sides together.
