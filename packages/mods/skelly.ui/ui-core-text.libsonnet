@@ -127,6 +127,7 @@
     recipeUnknown: 'Recipe not known',
     placementTargetRequired: 'No building site selected',
     placementUnsupported: 'Nothing there would hold it up',
+    beamUnsupported: 'I need something under it or a bearing at both ends',
     skillTooLow: 'Skill level too low',
     toolNotInReach: 'Required {quality} tool is not in reach',
     workstationNotInReach: 'Required workstation not in reach',

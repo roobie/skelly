@@ -1059,6 +1059,7 @@ export const createSession = (options: SessionOptions) => {
       bodies: () => [body, ...[...actorStore.entries()].map(([, actor]) => actor.body)],
       supply: { owner: columnSupply, source: options.terrainDestruction.source },
       occupied: (cell) => vehicleOccupancy.isSolid(...cell),
+      onTerrainEdited: (edited) => options.onTerrainEdited?.(edited, 'worldPlacement'),
     });
   }
   /** Why something resting on a rubble cell blocks clearing it: the piece or pile would lose its floor. */

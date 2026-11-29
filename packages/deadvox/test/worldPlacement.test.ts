@@ -7,6 +7,7 @@ import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { rotationOf } from '@skelly/engine/internal/core/orientation.ts';
 import type { Body } from '@skelly/engine/internal/core/physics.ts';
+import { createSupport, terrainSupportView } from '@skelly/engine/internal/core/structureSupport.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { WorldDestination } from '@skelly/engine/internal/core/worldDestination.ts';
 import { createWorldPlacement } from '@skelly/engine/internal/core/worldPlacement.ts';
@@ -75,7 +76,7 @@ for (const [id, axis] of [
     material: 'placement_material',
     solid: true,
     color: '#888888',
-    loadPath: { kind: 'beam', axis, span: BLOCK_SIZE },
+    loadPath: { kind: 'beam', axis, span: BLOCK_SIZE * 4 },
   });
 }
 registry.blockMaterials.set(CHAR, {
@@ -161,7 +162,7 @@ interface Saved {
   sim: ReturnType<Simulation['snapshotState']>;
   action: ReturnType<Simulation['actions']['snapshotState']>;
 }
-const make = (saved?: Saved) => {
+const make = (saved?: Saved, onTerrainEdited?: (chunks: Vec3[]) => void) => {
   const world = new World();
   if (saved) {
     world.restoreColumns(saved.columns, (id) => registry.blockIds.get(id)!);
@@ -183,7 +184,12 @@ const make = (saved?: Saved) => {
   const position: [number, number, number] = [0, 2, 0];
   const bodies: Body[] = [];
   const reach = bindReach({ inventory, position, blockSize: scale.blockSize, clock: BASE_CLOCK });
-  inventory.worldPlacement = createWorldPlacement({ inventory, terrain, bodies: () => bodies });
+  inventory.worldPlacement = createWorldPlacement({
+    inventory,
+    terrain,
+    bodies: () => bodies,
+    ...(onTerrainEdited === undefined ? {} : { onTerrainEdited }),
+  });
   const hooks = craftActionHooks(inventory, character, reach, { feet: () => position, calendar: () => sim.calendar });
   sim.actions.craft = hooks;
   if (saved) {
@@ -260,6 +266,71 @@ it.each([
   expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
   finish(r, r.inventory.hands.right!.uid);
   expect(r.terrain.getBlock(...CELL.pos)).toBe(registry.blockIds.get(expected));
+});
+
+it('publishes a completed block placement for remeshing', () => {
+  const edited: Vec3[][] = [];
+  const r = make(undefined, (chunks) => edited.push(chunks));
+  finish(r, start(r).uid);
+  expect(edited.some((chunks) => chunks.length > 0)).toBe(true);
+});
+
+it('explains that a floating beam needs falsework or bearings', () => {
+  const r = make();
+  expect(r.commands.previewPlacement(BEAM_RECIPE, { kind: 'cell', pos: [1, 3, 0], facing: 'e' }).refusal).not.toBe(
+    coreMessage(registry, 'placementUnsupported'),
+  );
+});
+
+it('builds a two-bearing beam run over plank-wall falsework, which can come out after the run holds', () => {
+  const r = make();
+  r.position.splice(0, 3, 2, 4, 0);
+  const beamCells: Vec3[] = [
+    [1, 3, 0],
+    [3, 3, 0],
+    [2, 3, 0],
+  ];
+  const props: Vec3[] = [
+    [1, 1, 0],
+    [1, 2, 0],
+    [3, 1, 0],
+    [3, 2, 0],
+  ];
+  for (const x of [0, 4]) {
+    for (const y of [1, 2, 3]) {
+      r.terrain.ensureCell(x, y, 0);
+      r.world.setBlock(x, y, 0, registry.blockIds.get(BLOCK)!);
+      r.world.support.markPlaced([x, y, 0]);
+    }
+  }
+  for (let count = 0; count < 12; count++) {
+    expect(r.inventory.add(r.inventory.create(STOCK), { kind: 'pile', pos: r.position })).toBe(true);
+  }
+  for (const prop of props) {
+    r.position.splice(0, 3, prop[0], prop[1] + 1, prop[2]);
+    expect(r.commands.place(CELL_RECIPE, { kind: 'cell', pos: prop }), `prop ${prop.join(',')}`).toBeUndefined();
+    finish(r, r.inventory.hands.right!.uid);
+  }
+  for (const cell of beamCells.slice(0, 2)) {
+    r.position.splice(0, 3, cell[0], cell[1] + 1, cell[2]);
+    expect(r.commands.place(BEAM_RECIPE, { kind: 'cell', pos: cell, facing: 'e' })).toBeUndefined();
+    finish(r, r.inventory.hands.right!.uid);
+  }
+  r.world.setBlock(...props[1]!, 0);
+  r.world.support.clear(props[1]!);
+  expect(createSupport(registry, terrainSupportView(r.terrain)).holds(beamCells[0]!)).toBe(false);
+  r.world.setBlock(...props[1]!, registry.blockIds.get(BLOCK)!);
+  r.world.support.markPlaced(props[1]!);
+  const middle = beamCells[2]!;
+  r.position.splice(0, 3, middle[0], middle[1] + 1, middle[2]);
+  expect(r.commands.place(BEAM_RECIPE, { kind: 'cell', pos: middle, facing: 'e' })).toBeUndefined();
+  finish(r, r.inventory.hands.right!.uid);
+  for (const prop of props) {
+    r.world.setBlock(...prop, 0);
+    r.world.support.clear(prop);
+  }
+  const support = createSupport(registry, terrainSupportView(r.terrain));
+  expect(beamCells.every((cell) => support.holds(cell))).toBe(true);
 });
 
 it('holds a deck placed on a beam bridging two fixture posts', () => {

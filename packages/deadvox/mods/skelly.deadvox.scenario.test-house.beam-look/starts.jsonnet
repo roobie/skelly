@@ -6,8 +6,8 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
     supportLoss: [[3, 47, 29]],
     kit+: [
-      { id: 'beam_planks', item: 'wooden_plank', count: 4, destination: { kind: 'pile', pos: [-2, 42, 66] } },
-      { id: 'beam_nails', item: 'nails', count: 8, destination: { kind: 'pile', pos: [-2, 42, 66] } },
+      { id: 'beam_planks', item: 'wooden_plank', count: 15, destination: { kind: 'pile', pos: [-2, 42, 66] } },
+      { id: 'beam_nails', item: 'nails', count: 30, destination: { kind: 'pile', pos: [-2, 42, 66] } },
       { id: 'beam_hammer', item: 'hammer', destination: { kind: 'pile', pos: [-2, 42, 66] } },
       { id: 'beam_saw', item: 'hand_saw', destination: { kind: 'pile', pos: [-2, 42, 66] } },
     ],

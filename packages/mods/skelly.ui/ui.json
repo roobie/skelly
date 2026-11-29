@@ -360,6 +360,7 @@
         "barredOtherSide": "It's barred from the other side",
         "batteryDead": "The battery is dead",
         "batteryGone": "The battery isn't there any more",
+        "beamUnsupported": "I need something under it or a bearing at both ends",
         "boardedUp": "It's boarded up",
         "bookGone": "The book is missing",
         "bookNotHeld": "I'm not holding the book",

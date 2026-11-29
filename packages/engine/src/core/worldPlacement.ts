@@ -109,17 +109,27 @@ export const createWorldPlacement = ({
   bodies,
   supply,
   occupied,
+  onTerrainEdited,
 }: {
   inventory: Inventory;
   terrain: CanonicalTerrain;
   bodies: () => Iterable<Body>;
   occupied?: (cell: Vec3) => boolean;
+  /** The renderer remeshes the chunks returned by a published block placement. */
+  onTerrainEdited?: (chunks: Vec3[]) => void;
   supply?: { owner: ReturnType<typeof createColumnSupply>; source: ColumnSource };
 }): WorldPlacement => {
   const noRoom = () => claimed(inventory.registry.ui, 'interface')!.furnitureMoveMessages.noRoom;
   /** A block may go only where it would be held; furniture never holds terrain, so pieces don't count. */
   const supported = (cell: Readonly<Vec3>, block: number): boolean =>
     createSupport(inventory.registry, terrainSupportView(terrain, { cell, block })).holds(cell);
+  const unsupportedRefusal = (block: string): string =>
+    coreMessage(
+      inventory.registry,
+      inventory.registry.blocks[inventory.registry.blockIds.get(block)!]?.loadPath?.kind === 'beam'
+        ? 'beamUnsupported'
+        : 'placementUnsupported',
+    );
   const inspect = (recipe: RecipeDef, destination: SiteDestination, work?: Item) => {
     const box = boxOf(inventory, recipe, destination);
     if (box.pos.some((value, axis) => !Number.isSafeInteger(Math.ceil(value + box.size[axis]!)))) {
@@ -168,9 +178,10 @@ export const createWorldPlacement = ({
     if (admission.refusal || !('block' in recipe.result)) {
       return admission;
     }
-    return supported(destination.pos, inventory.registry.blockIds.get(blockForDestination(recipe, destination)!)!)
+    const block = blockForDestination(recipe, destination)!;
+    return supported(destination.pos, inventory.registry.blockIds.get(block)!)
       ? admission
-      : { refusal: coreMessage(inventory.registry, 'placementUnsupported') };
+      : { refusal: unsupportedRefusal(block) };
   };
   const refusal = (recipe: RecipeDef, destination: WorldDestination, work?: Item): string | undefined => {
     if (!validWorldDestination(destination, recipe)) {
@@ -193,11 +204,12 @@ export const createWorldPlacement = ({
   /** Publishes an admitted block or piece; its cells are already ensured. */
   const build = (recipe: RecipeDef, destination: SiteDestination, box: PlacementBox): void => {
     if ('block' in recipe.result) {
-      terrain.world.setBlock(
+      const edited = terrain.world.setBlock(
         ...destination.pos,
         inventory.registry.blockIds.get(blockForDestination(recipe, destination)!)!,
       );
       terrain.world.support.markPlaced(destination.pos);
+      onTerrainEdited?.(edited);
     } else if ('entity' in recipe.result && destination.kind === 'entity') {
       const entity = inventory.entities.add({
         type: recipe.result.entity,

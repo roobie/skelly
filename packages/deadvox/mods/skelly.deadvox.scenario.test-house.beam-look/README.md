@@ -16,10 +16,14 @@ The start supplies maximum skills and places the player outside both bays, facin
    L. The west-east pair and the south-north pair each leave one cell between standing
    bearings. Build a timber beam in each gap; turn the second one, whose preview changes
    from an east-west to a north-south member. Deck both held beams with plank floors.
-3. The left bay's steel members and deck stay overhead. The right bay's members and
+3. At the longer pair of concrete posts in the same kit, build two plank-wall props
+   under alternate beam cells. Build beams above those props, then build the middle beam.
+   Take the props apart: the completed run stays between its concrete bearings. Remove a
+   prop before the middle beam goes in to see its beam fall.
+4. The left bay's steel members and deck stay overhead. The right bay's members and
    central deck fall as play starts. The end walls and deck ledges near them may remain;
    they have their own standing support. Stay outside the falling area.
-4. Walk beside the intact bay to see the parallel members under the deck. Cut a member
+5. Walk beside the intact bay to see the parallel members under the deck. Cut a member
    with debug destruction to check the ordinary cut cascade. Reload the same start to
    repeat the initial comparison.
 

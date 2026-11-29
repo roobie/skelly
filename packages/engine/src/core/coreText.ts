@@ -134,6 +134,7 @@ export const CORE_MESSAGE_SLOTS = {
   recipeUnknown: [],
   placementTargetRequired: [],
   placementUnsupported: [],
+  beamUnsupported: [],
   skillTooLow: [],
   toolNotInReach: ['quality'],
   workstationNotInReach: [],
