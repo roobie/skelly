@@ -1080,10 +1080,6 @@ const startPlayWith = (
           placementPicking.turns += 1;
           return true;
         }
-        if (action === 'world.interact') {
-          confirmPlacementPicking();
-          return true;
-        }
         return false;
       },
     },
@@ -2291,6 +2287,11 @@ const startPlayWith = (
     quickbarInput.cancel();
     heldActionPress.cancel();
     emotePress.cancel();
+    // A dropped press never sees its release, and a press left pending refuses the key's next press.
+    if (!keyboardInput.held('world.interact')) {
+      interactInput.cancel();
+      interactionPressTarget = undefined;
+    }
   };
   keyboardInput.escape = () => {
     if (actionMenu.opened) {
@@ -2674,7 +2675,10 @@ const startPlayWith = (
     return inspection && { view: inspection, distanceMetres: session.vehicleDistance(openedVehicleId) };
   }
 
-  /** While a piece is carried, either press sets it down wherever the crosshair points. */
+  /**
+   * While a piece is carried, either press sets it down wherever the crosshair points. While a spot is picked, a tap
+   * confirms it and a hold leaves picking for the aimed piece's choice list, so a hold reaches every piece's actions.
+   */
   function completeWorldInteraction(mode: 'pocket' | 'wield'): void {
     if (input.controls.freeLooking) {
       interactionPressTarget = undefined;
@@ -2682,6 +2686,11 @@ const startPlayWith = (
     }
     const target = interactionPressTarget;
     interactionPressTarget = undefined;
+    if (placementPicking && mode === 'pocket') {
+      confirmPlacementPicking();
+      return;
+    }
+    placementPicking = undefined;
     let payload: ReplayActionPayload | undefined;
     if (entities.carrying()) {
       payload = { kind: 'furniture.place', pos: aimedCell() };

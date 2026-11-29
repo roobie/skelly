@@ -108,6 +108,13 @@ const houseNoonKitMod = (name, kit) =>
     id: `primary_action_${name.replaceAll('-', '_')}_start`,
     kit: [...houseNoonStart.kit, ...kit],
   });
+// The boarding recipe makes Board up an unbarred door's lone hold entry, so the first hold on it starts spot picking.
+const liftBarRingMod = inlineStartMod('fixture.primary-action.lift-bar-ring', {
+  ...houseNoonStart,
+  id: 'primary_action_lift_bar_ring_start',
+  kit: [...houseNoonStart.kit, { id: 'door_bar', item: 'door_bar', destination: { kind: 'hand', role: 'dominant' } }],
+  recipes: [...houseNoonStart.recipes, 'board_up_door'],
+});
 const vehicleServiceMod = houseNoonKitMod('vehicle-service', [
   { id: 'service_tool', item: 'wrench', destination: { kind: 'hand', role: 'dominant' } },
 ]);
@@ -1475,6 +1482,100 @@ const verifyAdsFireReplay = async (browserInstance, port, renderOverride) => {
   }
 };
 
+/**
+ * Turns the player's look onto a placed piece's centre once its placement has settled.
+ * @param {Page} page
+ * @param {number} uid
+ */
+const aimAtPiece = async (page, uid) => {
+  await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
+  await page.evaluate((pieceUid) => {
+    const r = globalThis.primaryActionTest;
+    const piece = r.inventory.entities.byUid(pieceUid);
+    if (!piece) {
+      throw new Error('The furniture fixture is gone');
+    }
+    const { pos } = r.session.body;
+    const dx = piece.pos[0] + piece.size[0] / 2 - pos[0];
+    const dy = piece.pos[1] + piece.size[1] / 2 - (pos[1] + r.session.playerEyeHeightMetres / r.scale.blockSize);
+    const dz = piece.pos[2] + piece.size[2] / 2 - pos[2];
+    r.input.controls.yaw = Math.atan2(-dx, -dz);
+    r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  }, uid);
+};
+
+/**
+ * A bar fitted while Board up's spot picking runs is lifted through the door's ring: the lone Board up entry starts
+ * picking at once, and a picking mode that took every interact press as its confirm left the bar unreachable.
+ * @type {StageCase}
+ */
+const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
+  const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
+  try {
+    await loadStartScreen(page, primaryActionUrl(port, renderOverride, liftBarRingMod, { seed: 73, radius: 64 }));
+    await enterLoadedWorld(page);
+    const fixture = await page.evaluate(() => {
+      const r = globalThis.primaryActionTest;
+      const barHand = /** @type {HandSide[]} */ (['left', 'right']).find(
+        (side) => r.inventory.hands[side]?.type === 'door_bar',
+      );
+      const doorDef = r.inventory.registry.furniture.get('wood_door');
+      if (!(barHand && doorDef)) {
+        throw new Error('The lift-bar fixture lacks its held bar or the wood door');
+      }
+      const floor = r.feet();
+      // Only the panel's faces: a bar sits on the side the player fits it from.
+      for (const dz of [2, -2, 3, -3]) {
+        const door = r.inventory.furnish({
+          type: doorDef.id,
+          fixed: true,
+          pos: [floor[0], floor[1], floor[2] + (dz < 0 ? dz + 1 - doorDef.size[2] : dz)],
+          size: doorDef.size,
+          facing: 'n',
+        });
+        if (door) {
+          return { barHand, doorUid: door.uid };
+        }
+      }
+      throw new Error('Could not place a door for the lift-bar regression');
+    });
+    // The use click lands where the pointer already rests, so its move cannot turn the locked look off the door.
+    await page.mouse.move(640, 450);
+    await aimAtPiece(page, fixture.doorUid);
+    const inputContext = () => page.evaluate(() => globalThis.primaryActionTest.keyboardInput.context().context);
+    const releaseBoardUp = await holdAction(page, 'world.interact');
+    try {
+      await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
+      assert.equal(await actionRingShown(page), false, 'a lone Board up entry starts picking without a ring');
+    } finally {
+      await releaseBoardUp();
+    }
+    assert.equal(await inputContext(), 'picking', 'releasing the starting hold leaves Board up picking');
+    await page.mouse.click(640, 450);
+    await page.waitForFunction(
+      (uid) => globalThis.primaryActionTest.inventory.entities.byUid(uid)?.bar !== undefined,
+      fixture.doorUid,
+    );
+    const releaseLift = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'lift_bar');
+    } finally {
+      await releaseLift();
+    }
+    await page.waitForFunction(
+      ({ uid, hand }) => {
+        const { inventory } = globalThis.primaryActionTest;
+        return inventory.entities.byUid(uid)?.bar === undefined && inventory.hands[hand]?.type === 'door_bar';
+      },
+      { uid: fixture.doorUid, hand: fixture.barHand },
+    );
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await page.close();
+  }
+};
+
 /** @type {StageCase} */
 const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
   const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
@@ -1696,20 +1797,7 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
         }
         throw new Error('Could not place a door for the F tap regression');
       }, fixtureKind);
-      await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
-      await page.evaluate((uid) => {
-        const r = globalThis.primaryActionTest;
-        const door = r.inventory.entities.byUid(uid);
-        if (!door) {
-          throw new Error('The furniture fixture is gone');
-        }
-        const { pos } = r.session.body;
-        const dx = door.pos[0] + door.size[0] / 2 - pos[0];
-        const dy = door.pos[1] + door.size[1] / 2 - (pos[1] + r.session.playerEyeHeightMetres / r.scale.blockSize);
-        const dz = door.pos[2] + door.size[2] / 2 - pos[2];
-        r.input.controls.yaw = Math.atan2(-dx, -dz);
-        r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
-      }, fixtureUid);
+      await aimAtPiece(page, fixtureUid);
       return fixtureUid;
     };
     const doorUid = await aimFurnitureFixture('door');
@@ -4902,6 +4990,7 @@ try {
     await timePhase('stance-throw-replay-case', () => verifyStanceThrowReplay(stageBrowser, port, renderOverride));
   } else {
     await timePhase('ground-pickup-case', () => verifyGroundPickup(stageBrowser, port, renderOverride));
+    await timePhase('lift-bar-ring-case', () => verifyLiftBarRing(stageBrowser, port, renderOverride));
     await timePhase('forward-button-replay-case', () => verifyForwardButtonReplay(stageBrowser, port, renderOverride));
     await timePhase('ads-fire-replay-case', () => verifyAdsFireReplay(stageBrowser, port, renderOverride));
   }

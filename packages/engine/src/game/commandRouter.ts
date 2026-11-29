@@ -133,8 +133,8 @@ interface CommandRouterPresentation {
   /** The backquote hint and orbit gesture; true when it consumed the command. */
   hintCommand: (action: string, phase: InputCommand['phase'], at: number) => boolean;
   /**
-   * Placement picking holds world keys like a carried piece: the use key confirms its spot and the turn key turns
-   * its ghost. True when it consumed the command; absent when no recipe is being picked.
+   * Placement picking holds the turn key like a carried piece, to turn its ghost; the use key keeps its tap-or-hold
+   * gesture. True when it consumed the command; absent when no recipe is being picked.
    */
   pickingCommand?: (action: string) => boolean;
 }
