@@ -12,7 +12,7 @@ The start supplies maximum skills and places the player outside both bays, facin
 1. Take the planks, nails, hammer and saw at the start. Look up at the bays south of
    the test house. The left bay uses the hall's steel clear span; the right bay is one
    cell wider. There are no interior columns.
-2. Walk north to the three concrete posts beyond the wide bay and stand south of their
+2. Walk north to the three concrete posts in front of the wide bay and stand south of their
    L. The west-east pair and the south-north pair each leave one cell between standing
    bearings. Build a timber beam in each gap; turn the second one, whose preview changes
    from an east-west to a north-south member. Deck both held beams with plank floors.
