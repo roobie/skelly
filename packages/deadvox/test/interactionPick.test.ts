@@ -8,6 +8,7 @@ import { markInteractionTarget } from '@skelly/presentation/internal/render/inte
 import { type ModelLibrary, PileMeshes } from '@skelly/presentation/render';
 import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { describeLookedAt } from '../src/debug/lookedAt.ts';
 import { baseRegistry } from './baseRegistry.ts';
 
 const registry = baseRegistry();
@@ -48,6 +49,33 @@ const options = (inventory: Inventory, origin: Vec3, direction: Vec3, isSolid: S
 });
 
 describe('F interaction target selection', () => {
+  it('keeps an unseen container physically selectable while hiding its look-name preview', () => {
+    const world = new World();
+    const inventory = new Inventory(registry);
+    const can = inventory.furnish({ type: 'ammo_can', pos: [2, 0, 0], size: [1, 1, 1], facing: 'n' }, []);
+    expect(can).toBeDefined();
+    const origin: Vec3 = [0.5, 0.5, 0.5];
+    const direction: Vec3 = [1, 0, 0];
+    const tuning = [...registry.fireTuning.values()][0]!.smoke;
+    const smokeClear = (from: Vec3, to: Vec3) =>
+      world.smoke.opticalDepth(from, to, tuning.grainBlocks, 0.5) < tuning.sightDepth;
+    const view = {
+      world,
+      registry,
+      entities: inventory.entities,
+      isSolid: worldSolid(world, registry, inventory.entities),
+      blockSize: 0.5,
+      smokeClear,
+    };
+    const pick = () => pickInteractionTarget(options(inventory, origin, direction, view.isSolid));
+    expect(describeLookedAt(view, origin, direction).length).toBeGreaterThan(0);
+    world.smoke.restoreState(
+      { remainderGameSeconds: 0, pending: [], entries: [{ cell: [1, 0, 0], density: tuning.sightDepth * 8 }] },
+      tuning,
+    );
+    expect(describeLookedAt(view, origin, direction)).toBe('');
+    expect(pick()).toMatchObject({ kind: 'furniture', entity: can });
+  });
   it('blocks furniture interaction behind solid see-through wire and passable opaque foliage', () => {
     const world = new World();
     const inventory = new Inventory(registry);

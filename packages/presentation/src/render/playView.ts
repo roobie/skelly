@@ -93,10 +93,20 @@ import { ShadowPrograms } from './shadowPrograms.ts';
 import { applySky } from './sky.ts';
 import { createSkyDome, type SkyDome } from './skyDome.ts';
 import { createSkyEnvironment, type SkyEnvironment } from './skyEnvironment.ts';
+import { SmokeField } from './smokeField.ts';
 import { StepOffset } from './stepOffset.ts';
 import { TerrainCracks } from './terrainCracks.ts';
 import { TerrainFire } from './terrainFire.ts';
 import { VehicleMeshes } from './vehicles.ts';
+
+const smokeView = (renderer: Engine['renderer']) => new SmokeField(renderer?.capabilities.maxTextureSize ?? 512);
+
+const smokeMetadata = (engine: Pick<Engine, 'registry' | 'simulationWorld'>, blockSize: number) => {
+  const tuning = claimed(engine.registry.fireTuning, 'fire')?.smoke;
+  return (origin: Vec3, target: Vec3): boolean =>
+    !tuning ||
+    engine.simulationWorld.smoke.opticalDepth(origin, target, tuning.grainBlocks, blockSize) < tuning.sightDepth;
+};
 
 const corpseBudget = (
   ragdoll: RagdollConfig,
@@ -358,6 +368,7 @@ export const createPlayView = (
   }
   const cracks = new TerrainCracks({ seed: config.seed, blockSize: s, registry });
   const terrainFire = new TerrainFire();
+  const smokeField = smokeView(renderer);
   scene.add(cracks.mesh, terrainFire.group);
   const itemThrows = new ItemThrows(registry, models, s, config.seed);
   const targetCell = config.debug
@@ -414,6 +425,7 @@ export const createPlayView = (
     decals?.dispose();
     cracks.dispose();
     terrainFire.dispose();
+    smokeField.dispose();
     impactEffects.dispose();
     itemThrows.dispose();
     blastFlashes.dispose();
@@ -539,6 +551,7 @@ export const createPlayView = (
       : new ActorMeshes(s, undefined, meshes);
   actorMeshes.hiddenByFall = (actor) => fallDrops.hidesBuriedCells(actor.body.buried);
   actorMeshes.setWorld?.(physicalSolid, s);
+  actorMeshes.metadataVisible = smokeMetadata(engine, s);
   scene.add(actorMeshes.group);
   // The shadow passes pick the renderer's figures per light (a no-op for the box fallback).
   engine.shadows?.attachCrowd(actorMeshes);
@@ -644,6 +657,7 @@ export const createPlayView = (
 
   const view = {
     models,
+    smokeField,
     pictures,
     get drawSubmission() {
       return drawCounters?.snapshot ?? null;
@@ -733,6 +747,7 @@ export const createPlayView = (
       decals?.sync(entities);
       cracks.sync(engine.simulationWorld, engine.isOpaque, meshes);
       terrainFire.sync(engine.simulationWorld.fire.cells(), engine.isOpaque, s, lightTuning.terrainFire);
+      smokeField.sync(engine.simulationWorld.smoke, s);
       const alpha = Math.max(0, Math.min(1, (time - lastActorStep) * 20));
       const backgroundAlpha = Math.max(0, Math.min(1, (time - lastBackgroundStep) * BACKGROUND_ACTOR_RATE));
       actorMeshes.setCamera?.(camera);

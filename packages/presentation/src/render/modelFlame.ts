@@ -13,6 +13,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
+import { patchSmoke } from './smokeField.ts';
 
 export class ModelFlames {
   private readonly geometry = new ConeGeometry(1, 1, 6);
@@ -39,6 +40,7 @@ export class ModelFlames {
           depthWrite: false,
         })
       : new MeshBasicMaterial({ color, toneMapped: false });
+    material.onBeforeCompile = patchSmoke;
     this.materials.set(key, material);
     return material;
   }

@@ -1998,6 +1998,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
                   registry: engine.registry,
                   entities: engine.entities,
                   isSolid: hooks.solidity.rayCells,
+                  smokeClear: hooks.solidity.smokeClear,
                   blockSize: engine.config.scale.blockSize,
                 },
                 eye,

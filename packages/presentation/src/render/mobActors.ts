@@ -197,6 +197,7 @@ export interface ActorRenderer {
   setPlayerEyePosition?: (position: Vec3, maxSpeed: number) => void;
   setPlayerChestPosition?: (position: Vec3) => void;
   setPerceptionLabels?: (enabled: boolean) => void;
+  metadataVisible?: ((origin: Vec3, target: Vec3) => boolean) | undefined;
   anchors?: () => Iterable<DrawnAnchors>;
   actorWounded?: (id: EntityId, hit: HitImpulse) => void;
   actorDied?: (id: EntityId, actor: Actor, playerPos?: Vec3) => void;
@@ -806,6 +807,7 @@ export class MobActorMeshes implements ActorRenderer {
   private playerEyePosition: Vec3 | undefined;
   private playerMaxSpeed = 0;
   private playerChestPosition: Vec3 | undefined;
+  metadataVisible: ((origin: Vec3, target: Vec3) => boolean) | undefined;
   private perceptionLabelsEnabled = false;
   private perceptionLabelRoot: HTMLDivElement | undefined;
   private readonly perceptionLabels = new Map<EntityId, HTMLSpanElement>();
@@ -1024,7 +1026,18 @@ export class MobActorMeshes implements ActorRenderer {
     label.textContent = perception;
     label.dataset.perceptionLabel = perception;
     this.labelProjection.set(placement.worldPos[0], placement.worldPos[1] + 1.8, placement.worldPos[2]).project(camera);
+    const origin: Vec3 = [
+      camera.position.x / this.blockSize,
+      camera.position.y / this.blockSize,
+      camera.position.z / this.blockSize,
+    ];
+    const target: Vec3 = [
+      actor.body.pos[0],
+      actor.body.pos[1] + actor.type.eyeHeightMetres / this.blockSize,
+      actor.body.pos[2],
+    ];
     const visible =
+      (this.metadataVisible?.(origin, target) ?? true) &&
       this.labelProjection.z >= -1 &&
       this.labelProjection.z <= 1 &&
       Math.abs(this.labelProjection.x) <= 1 &&

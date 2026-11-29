@@ -1063,6 +1063,25 @@ const heldItemChecks = async (chromium, port) => {
       'the held compass card is visible: hiding it changes its marks and needle on screen',
     );
   });
+  await timePhase('smoke-extinction-pixels', async () => {
+    const proof = await page.evaluate(async () => {
+      const path = '/test/browser/smoke-picture.ts';
+      const { smokePictureProbe } = /** @type {typeof import('./smoke-picture.ts')} */ (await import(path));
+      return smokePictureProbe(globalThis.primaryActionTest);
+    });
+    process.stdout.write(`Smoke extinction pixels and host render cost: ${JSON.stringify(proof)}\n`);
+    assert.ok(proof.clearPixel > 0.9, 'the clear control surface is bright');
+    assert.ok(proof.obscuredPixel < proof.clearPixel * 0.05, 'dense field extinguishes the surface behind it');
+    assert.ok(proof.insidePixel < proof.clearPixel * 0.05, 'inside-volume rays also extinguish the background');
+    assert.ok(
+      proof.foregroundPixel > proof.insidePixel + proof.clearPixel * 0.1,
+      'the near surface clips the optical path',
+    );
+    assert.ok(proof.alternatePixel > proof.clearPixel * 0.9, 'the alternate clear ray remains bright');
+    assert.ok(proof.unchangedUploads, 'unchanged density does not rebuild or upload the field');
+    assert.ok(proof.off.calls > 0 && proof.on.calls > 0, 'both timing paths actually draw');
+    assert.equal(proof.glError, 0, 'the field draws without a WebGL error');
+  });
 };
 
 // Long-gun ADS acquisition is Combat-owned simulation time: the fixture raises with the debug hip

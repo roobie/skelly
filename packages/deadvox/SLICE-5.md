@@ -2,6 +2,7 @@
 read_if:
   - you're planning or implementing Holding ground construction, electricity or fire
   - you're changing cell-fire ownership, smoke density or persistence, material load crumbling, burn-out support, charred clearing or its fire-look fixture
+  - you're changing smoke sight, viewer-path extinction or hidden-target identity previews
   - you're deciding Slice 5 scope, BR gates, technical spikes or play acceptance
   - you're integrating base appliances, door bashing, its decision-code ownership or unattended simulation
   - you're implementing bear traps, data-driven events or the playtest waves
@@ -334,8 +335,20 @@ implementation selects; this plan retains only the cross-system obligations.
   Lamp-to-surface illumination is not attenuated: senses recognize sources, not
   lit surfaces, and adding medium transport to every lamp pass spends frame budget
   without changing that stimulus. The viewer's smoke path must still dim both the
-  lamp and its lit wall. Presentation must share the density rather than deriving
-  a second field from flame meshes; its pixel and frame-cost acceptance remains open.
+  lamp and its lit wall. Presentation shares the density rather than deriving a
+  second field from flame meshes. Viewer-path extinction also applies inside the
+  field and in optic cameras; surface depth ends that path. The reflection sky
+  remains smoke-free because it describes environmental illumination, not the
+  viewer's medium. See `packages/presentation/src/render/smokeField.ts`, `patchSmoke`,
+  and `packages/presentation/src/render/skyDome.ts`, `createSkyDome`.
+  The GPU cache follows authoritative field changes, not rendered frames, because
+  rebuilding an unchanged field needlessly spends frame headroom; see
+  `packages/presentation/src/render/smokeField.ts`, `SmokeField.sync`.
+  Hidden targets offer no passive name or outline. Deliberate use retains physical
+  reach: losing recognition does not turn smoke into a wall or prevent opening an
+  unseen crate. See `packages/presentation/src/presentation/play.ts`, `affordanceForFrame`.
+  Full scene, actor and lamp pixel agreement, the prepared look and frame-cost
+  acceptance remain open under #2061.
   Smoke inhalation levels are deferred to #1074; reconsider them when a shared
   body-effect model exists for fire and firearm discharge, avoiding a fire-only
   health shortcut. Transported harmful volumes and ventilation are not prerequisites

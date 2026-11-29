@@ -14,6 +14,7 @@ export interface LookedAtWorld {
   entities: BlockEntities;
   /** Blocks and furniture that stop movement. */
   isSolid: RayAt;
+  smokeClear?: (origin: Vec3, target: Vec3) => boolean;
   /** Metres per block. */
   blockSize: number;
 }
@@ -32,11 +33,14 @@ const furnitureKind = (entity: BlockEntity, isDoor: boolean): string => {
  * Block coordinates are in blocks; distances are in metres.
  */
 export const describeLookedAt = (
-  { world, registry, entities, isSolid, blockSize }: LookedAtWorld,
+  { world, registry, entities, isSolid, blockSize, smokeClear }: LookedAtWorld,
   eye: Vec3,
   dir: Vec3,
 ): string => {
   const target = crosshairTarget({ world, registry, entities, isSolid, blockSize }, eye, dir, LOOK_REACH / blockSize);
+  if (target && smokeClear && !smokeClear(eye, eye.map((v, axis) => v + dir[axis]! * target.distanceBlocks) as Vec3)) {
+    return '';
+  }
   if (target?.entity) {
     const def = entities.defOf(target.entity);
     const massKg = entities.massKg(target.entity);

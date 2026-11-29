@@ -103,6 +103,7 @@ const fixture = ({
   const breaker = () => [...session.entities.records].find((entity) => entity.type === 'main_breaker')!;
   return {
     session,
+    world,
     addShambler,
     breaker,
     lampLight: () => session.power?.lights()[0],
@@ -154,6 +155,45 @@ describe('powered fixed lamps in the light sense', () => {
     expect(actor.agent!.mode).toBe('investigate');
     expect(actor.agent!.lastPerceived).toEqual(f.lampLight()!.pos);
   });
+
+  it.each([
+    { tier: 'active', devices: near, pos: [4, 1, 0.5] as Vec3, facing: [1, 0, 0] as Vec3 },
+    { tier: 'background', devices: far, pos: [0, 1, 95] as Vec3, facing: [0, 0, -1] as Vec3 },
+  ])(
+    'smoke around the emitter removes the $tier lamp stimulus even inside its exempt body',
+    ({ tier, devices, pos, facing }) => {
+      const observe = (obscured: boolean) => {
+        const f = fixture({ devices });
+        f.session.sim.scheduler.advance(0.1);
+        const lamp = f.lampLight();
+        expect(lamp).toBeDefined();
+        if (obscured) {
+          const tuning = [...registry.fireTuning.values()][0]!.smoke;
+          const center = lamp!.pos.map(Math.floor);
+          const entries = Array.from({ length: 27 }, (_, index) => ({
+            cell: [
+              center[0]! + (index % 3) - 1,
+              center[1]! + (Math.floor(index / 3) % 3) - 1,
+              center[2]! + Math.floor(index / 9) - 1,
+            ] as Vec3,
+            density: tuning.sightDepth * 8,
+          }));
+          f.world.smoke.restoreState({ remainderGameSeconds: 0, pending: [], entries }, tuning);
+        }
+        const id = f.addShambler(pos, facing);
+        if (tier === 'active') {
+          f.session.actors.tickActive(0.1, 0.2);
+        } else {
+          f.session.actors.tickBackground(0.5, 0.6);
+        }
+        return f.session.actorStore.get(id)!;
+      };
+      const clear = observe(false);
+      expect(clear.tier).toBe(tier);
+      expect(clear.agent!.mode).toBe('investigate');
+      expect(observe(true).agent!.mode).toBe('idle');
+    },
+  );
 
   it('keeps the lamp’s lure derived from restored power state across save and reload', async () => {
     const f = fixture({});

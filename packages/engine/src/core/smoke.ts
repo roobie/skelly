@@ -95,6 +95,28 @@ export class Smoke {
     }
   }
 
+  *densityColumns(): IterableIterator<{
+    readonly x: number;
+    readonly z: number;
+    readonly baseY: number;
+    readonly first: number;
+    readonly last: number;
+    readonly density: Readonly<ArrayLike<number>>;
+  }> {
+    for (const column of this.allColumns()) {
+      if (column.first <= column.last) {
+        yield {
+          x: column.x,
+          z: column.z,
+          baseY: column.baseY,
+          first: column.first,
+          last: column.last,
+          density: column.current,
+        };
+      }
+    }
+  }
+
   private *allColumns(): IterableIterator<SmokeColumn> {
     for (const rows of this.columns.values()) {
       yield* rows.values();

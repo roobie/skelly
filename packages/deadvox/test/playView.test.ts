@@ -118,7 +118,7 @@ const syncActor = (view: ReturnType<typeof createPlayView>, camera: PerspectiveC
 const fixture = (physicalSolid: SolidAt = () => false) => {
   const inventory = new Inventory(withoutItemModels);
   const page = new EventTarget();
-  const renderer = { toneMapping: 0, toneMappingExposure: 1 };
+  const renderer = { toneMapping: 0, toneMappingExposure: 1, capabilities: { maxTextureSize: 2048 } };
   const mood = {
     post: false,
     restore: vi.fn(),
@@ -294,7 +294,7 @@ function litWorld(geometry: 'doorway' | 'near-wall', poweredLights: () => readon
     simulationWorld: new World(),
     streamer: { maskLanded: vi.fn(), unmaskLanded: vi.fn() },
     materialPatches,
-    renderer: { toneMapping: 0, toneMappingExposure: 1 },
+    renderer: { toneMapping: 0, toneMappingExposure: 1, capabilities: { maxTextureSize: 2048 } },
     meshes: meshFixture(),
     mood: {
       post: false,
