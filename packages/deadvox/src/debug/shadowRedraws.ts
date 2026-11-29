@@ -45,6 +45,7 @@ interface ShadowRedrawCounts {
   readonly lightOff: number;
   readonly reasons: Readonly<Record<Reason, number>>;
   readonly draws: Readonly<Record<SunShadowDraw['kind'], number>>;
+  readonly refreshCpuRealMs: { readonly total: number; readonly mean: number | null };
   readonly meshOperations: Readonly<Partial<Record<MeshChange['operation'], number>>>;
   readonly meshSources: Readonly<Partial<Record<MeshSource, number>>>;
 }
@@ -65,6 +66,8 @@ const increment = <K extends string>(counts: Partial<Record<K, number>>, key: K)
 const countRows = (rows: readonly FrameRow[]): ShadowRedrawCounts => {
   const judged = rows.flatMap(({ decision }) => (decision?.box ? [decision] : []));
   const draws = rows.flatMap((row) => row.draws);
+  const refreshTimes = draws.filter(({ kind }) => kind === 'refresh').map(({ cpuRealMs }) => cpuRealMs);
+  const totalCpuRealMs = refreshTimes.reduce((sum, time) => sum + time, 0);
   const changes = rows.flatMap((row) => row.meshChanges);
   const meshOperations: Partial<Record<MeshChange['operation'], number>> = {};
   const meshSources: Partial<Record<MeshSource, number>> = {};
@@ -90,6 +93,10 @@ const countRows = (rows: readonly FrameRow[]): ShadowRedrawCounts => {
     draws: {
       allocation: draws.filter(({ kind }) => kind === 'allocation').length,
       refresh: draws.filter(({ kind }) => kind === 'refresh').length,
+    },
+    refreshCpuRealMs: {
+      total: totalCpuRealMs,
+      mean: refreshTimes.length > 0 ? totalCpuRealMs / refreshTimes.length : null,
     },
     meshOperations,
     meshSources,
@@ -226,6 +233,7 @@ export const shadowRedrawsTemplate = (view: ShadowRedrawsView): TemplateResult =
     <section class="debug-shadow-redraws" data-debug-controls aria-label="Shadow redraws">
       <strong>Shadow redraws · ${counts.frames} frames</strong>
       <span>draws · ${countsText(counts.draws)}</span>
+      <span>sun draw CPU · ${counts.refreshCpuRealMs.mean?.toFixed(2) ?? '–'} ms mean · ${counts.refreshCpuRealMs.total.toFixed(2)} ms total</span>
       <span>due ${counts.due} · light off ${counts.lightOff}</span>
       <span>reasons · ${countsText(counts.reasons)}</span>
       <span>mesh changes · ${countsText(counts.meshOperations)}</span>

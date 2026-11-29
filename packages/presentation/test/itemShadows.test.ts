@@ -5,11 +5,13 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   type Light,
+  Line,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
   PointLight,
+  Points,
   Scene,
   SkinnedMesh,
   type WebGLRenderer,
@@ -28,7 +30,8 @@ function fixture() {
   const rig = new Group();
   const sun = new DirectionalLight();
   const batch = new ChunkBatch(new MeshBasicMaterial(), 1);
-  const drawn: { light: Light; casters: readonly unknown[] }[] = [];
+  const drawn: { light: Light; casters: readonly unknown[]; visited: readonly unknown[] }[] = [];
+  let failedLight: Light | undefined;
   const renderer = {
     getContext: () => ({ getExtension: () => null }),
     shadowMap: {
@@ -38,7 +41,16 @@ function fixture() {
           if (!(shadow.autoUpdate || shadow.needsUpdate)) {
             continue;
           }
-          drawn.push({ light, casters: [...root.children] });
+          if (light === failedLight) {
+            throw new Error('draw failed');
+          }
+          const visited: unknown[] = [];
+          root.traverse((object) => {
+            if (object !== root) {
+              visited.push(object);
+            }
+          });
+          drawn.push({ light, casters: [...root.children], visited });
           shadow.map ??= new WebGLRenderTarget(1, 1);
           shadow.needsUpdate = false;
         }
@@ -66,6 +78,15 @@ function fixture() {
     scene,
     shadows,
     source,
+    sun,
+    camera,
+    failDrawFor: (light: Light) => {
+      failedLight = light;
+    },
+    refreshSun: () => {
+      shadows.setSun(true);
+      shadows.update(1, camera.position);
+    },
     drawn,
     frame,
     blocker,
@@ -76,6 +97,74 @@ function fixture() {
 }
 
 describe('item shadow maps', () => {
+  it('shares one scan with the sun and walks every visible caster without walking noncasters', () => {
+    const f = fixture();
+    const parent = new Group();
+    const noncaster = new Group();
+    let scans = 0;
+    Object.defineProperty(noncaster, 'castShadow', {
+      get: () => {
+        scans += 1;
+        return false;
+      },
+    });
+    const outer = f.blocker();
+    const inner = f.blocker();
+    outer.add(noncaster, inner);
+    parent.add(outer);
+    f.scene.add(parent);
+    const hidden = new Group();
+    hidden.visible = false;
+    const hiddenCaster = f.blocker();
+    hidden.add(hiddenCaster);
+    f.scene.add(hidden);
+    const originals = [...outer.children];
+    const primitives = [new Line(), new Points()];
+    for (const primitive of primitives) {
+      primitive.castShadow = true;
+      f.scene.add(primitive);
+    }
+    f.refreshSun();
+    f.frame();
+    expect(scans).toBe(1);
+    for (const light of [f.sun, f.source]) {
+      const pass = f.drawn.find((draw) => draw.light === light);
+      expect(pass).toBeDefined();
+      expect(pass!.casters).toContain(outer);
+      expect(pass!.casters).toContain(inner);
+      expect(pass!.casters).not.toContain(hiddenCaster);
+      for (const primitive of primitives) {
+        expect(pass!.casters.includes(primitive)).toBe(light === f.sun);
+      }
+      expect(pass!.visited).toEqual(pass!.casters);
+      expect(pass!.visited.every((object) => (object as Mesh).castShadow)).toBe(true);
+    }
+    expect(outer.children).toEqual(originals);
+    expect(inner.parent).toBe(outer);
+    expect(noncaster.parent).toBe(outer);
+  });
+
+  it('restores caster children, camera layers and material sides when either flat pass throws', () => {
+    for (const kind of ['sun', 'lamp']) {
+      const f = fixture();
+      const caster = f.blocker();
+      const child = new Group();
+      caster.add(child);
+      const original = caster.children;
+      const side = caster.material.shadowSide;
+      const layers = f.camera.layers.mask;
+      if (kind === 'sun') {
+        f.refreshSun();
+      }
+      f.failDrawFor(kind === 'sun' ? f.sun : f.source);
+      expect(() => f.frame()).toThrow('draw failed');
+      expect(caster.children).toBe(original);
+      expect(child.parent).toBe(caster);
+      expect(caster.material.shadowSide).toBe(side);
+      expect(f.camera.layers.mask).toBe(layers);
+    }
+  });
+
   it('reuses unchanged dropped maps even if a model clone or an empty instance upload changes', () => {
     const f = fixture();
     const mesh = f.blocker();

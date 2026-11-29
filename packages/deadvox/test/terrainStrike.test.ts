@@ -571,6 +571,12 @@ describe('supply-aware terrain destruction', () => {
     const { f, next, reply, frame } = tracedShadows(true);
     reply(next());
     const before = frame()!;
+    const draw = before.rows.at(-1)!.draws.find(({ kind }) => kind === 'refresh');
+    expect(draw).toBeDefined();
+    expect(Number.isFinite(draw!.cpuRealMs)).toBe(true);
+    expect(draw!.cpuRealMs).toBeGreaterThanOrEqual(0);
+    expect(before.counts.refreshCpuRealMs.mean).toBe(draw!.cpuRealMs);
+    expect(before.counts.refreshCpuRealMs.total).toBe(draw!.cpuRealMs);
     expect(before.counts.meshSources.streaming).toBeGreaterThan(0);
     expect(before.counts.meshSources.terrainDamage).toBeUndefined();
     expect(f.playerStrike(20)).toBe(true);
@@ -611,7 +617,13 @@ describe('supply-aware terrain destruction', () => {
     expect(shadows.observer).toBeUndefined();
     expect(meshes.onVersion).toBeUndefined();
     reply(next());
-    frame();
+    const clock = vi.spyOn(performance, 'now');
+    try {
+      frame();
+      expect(clock).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
     expect(f.playerStrike(20)).toBe(true);
     reply(next());
     frame();
