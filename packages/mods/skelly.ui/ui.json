@@ -12,6 +12,7 @@
             "continue": 135,
             "drag": 180,
             "lift": 225,
+            "lift_bar": 45,
             "push": 0,
             "repair": 90,
             "take_apart": 270

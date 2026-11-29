@@ -2,13 +2,21 @@ import { PlayerControls, RELOAD_GESTURE_MS, type ReplayControlSample } from '@sk
 import { Compression, longActionLimits } from '@skelly/engine/internal/core/compression.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import type { CommandRouterPorts } from '@skelly/engine/internal/game/commandRouter.ts';
+import { registerDoorAction } from '@skelly/engine/internal/game/doorAction.ts';
 import { FirearmMechanics, type FirearmShotInput } from '@skelly/engine/internal/game/firearmHandling.ts';
 import { planRealFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { registerWindowAction } from '@skelly/engine/internal/game/windowAction.ts';
-import { firearmHandlingFor, HandlingQueue, Inventory, PILE_GRID, repairCeiling } from '@skelly/engine/inventory';
+import {
+  firearmHandlingFor,
+  HandlingQueue,
+  Inventory,
+  type ItemAction,
+  PILE_GRID,
+  repairCeiling,
+} from '@skelly/engine/inventory';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { Character, dominantSide, offSide, PlayerTickActions, realSeconds, type Simulation } from '@skelly/engine/sim';
-import { makeScale, type Vec3, World } from '@skelly/engine/world';
+import { boardableDoor, boardingFits, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
@@ -177,6 +185,54 @@ describe('command router furniture choices', () => {
     router.applyScreenCommand({ kind: 'furniture.interact', entityUid: piece.uid, alternatives: true });
     expect(offered).toHaveLength(1);
     expect(offered[0]).toContain('repair');
+  });
+
+  it('offers the bar lift in the ring of a barred door that a known recipe could also board', () => {
+    const doorDef = [...registry.furniture.values()].find((def) => def.door && boardableDoor(def))!;
+    const boardingRecipe = [...registry.recipes.values()].find(({ result }) => {
+      const boarding = 'boarding' in result ? registry.boardings.get(result.boarding) : undefined;
+      return boarding !== undefined && boardingFits(doorDef, boarding);
+    })!;
+    const bar = [...registry.items.values()].find((def) => def.doorBar)!;
+    const character = new Character(registry);
+    character.initializeProgression({}, [boardingRecipe.id]);
+    const inventory = new Inventory(registry);
+    const door = inventory.entities.add({ type: doorDef.id, pos: [0, 0, 0], size: [...doorDef.size], facing: 'n' })!;
+    const front: Vec3 = [door.size[0] / 2, 0, -1];
+    inventory.actorPosition = () => front;
+    inventory.canReachEntity = () => true;
+    expect(inventory.entities.setBar(door, front, bar.id)).toBeUndefined();
+    const queue = new HandlingQueue(inventory);
+    registerDoorAction({
+      queue,
+      inventory,
+      player: unused,
+      others: () => [],
+      playWorldSound: () => undefined,
+      closeBlockedMessages: { player: 'fixture player blocks', other: 'fixture other blocks' },
+    });
+    const session = {
+      inventory,
+      entities: inventory.entities,
+      character,
+      queue,
+      isObjective: () => false,
+      rest: { action: undefined },
+      sim: { time: 0, compression: { admitKey: () => true } },
+    } as unknown as Session;
+    const offered: ItemAction[][] = [];
+    const ports = routerPorts({ session: () => session, inventory: () => inventory, sim: () => session.sim });
+    ports.presentation.openFurnitureChoices = (_entity, actions) => {
+      offered.push(actions);
+    };
+    const router = createCommandRouter(ports);
+    router.applyScreenCommand({ kind: 'furniture.interact', entityUid: door.uid, alternatives: true });
+    expect(offered[0]?.map(({ id }) => id)).toEqual(expect.arrayContaining(['board_up', 'lift_bar']));
+
+    expect(router.applyScreenCommand({ kind: 'furniture.lift', entityUid: door.uid })).toBeUndefined();
+    queue.tick(bar.doorBar!.liftSimSeconds + 1);
+    expect(door.bar).toBeUndefined();
+    expect(inventory.hands[dominantSide(inventory.character)]?.type).toBe(bar.id);
   });
 });
 

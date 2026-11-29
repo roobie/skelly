@@ -897,7 +897,7 @@ const furnitureChoicePlanner =
       owners.closeMainMenu();
       return undefined;
     }
-    if (selected.id === 'lift') {
+    if (selected.id === 'lift' || selected.id === 'lift_bar') {
       return { kind: 'furniture.lift', entityUid: entity.uid };
     }
     return selected.id === 'drag'
@@ -2593,9 +2593,6 @@ const startPlayWith = (
     if (mode === 'wield' && furnitureActions(entity).length > 0) {
       return { kind: 'furniture.interact', entityUid: entity.uid, alternatives: true };
     }
-    if (mode === 'wield' && entity.bar) {
-      return { kind: 'furniture.lift', entityUid: entity.uid };
-    }
     const control = session.power?.controlAt(entity, part);
     return control
       ? { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled }
@@ -3078,16 +3075,6 @@ const startPlayWith = (
     }
     if (furnitureActions(entity).length > 0) {
       return html`${useText(entity)} · ${fillHint(screenText.interaction.hold, { key, action: screenText.interaction.actions })}`;
-    }
-    if (entity.bar) {
-      const lift = doorPlan(inventory, entity, 'unbar');
-      const action = lift.ok
-        ? screenText.interaction.liftBar
-        : fillScreenText(screenText.interaction.blocked, {
-            action: screenText.interaction.liftBar,
-            reason: lift.reason,
-          });
-      return html`${useText(entity)} · ${fillHint(screenText.interaction.hold, { key, action })}`;
     }
     return useText(entity);
   };
