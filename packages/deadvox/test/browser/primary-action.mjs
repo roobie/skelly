@@ -55,9 +55,16 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  */
 /** @typedef {{ uid: Item['uid'] }} UidFixture */
 
-// The flow group is the long live-page journey and ends by importing its own recording; the other groups are
-// independent contexts, split so each CI step keeps headroom under its own timeout.
-const groups = ['flow', 'replay-divergence', 'replays-search-look', 'replays-motion-fire'];
+// Each flow group has a fresh live-page context, keeping its CI step below the runner-variance timeout.
+const groups = [
+  'flow-hand-actions',
+  'flow-throw-actions',
+  'flow-interaction-replay',
+  'flow-replay-edge-cases',
+  'replay-divergence',
+  'replays-search-look',
+  'replays-motion-fire',
+];
 const [, , group] = process.argv;
 assert(group !== undefined && groups.includes(group), `usage: primary-action.mjs <${groups.join('|')}>`);
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
@@ -2097,7 +2104,7 @@ try {
     }
     return { page, pageErrors };
   };
-  if (group === 'flow') {
+  if (group.startsWith('flow-')) {
     const { page, pageErrors } = await newFlowPage();
     await timePhase('initial-testHouse-boot', () =>
       loadStartScreen(page, primaryActionUrl(port, renderOverride, debugHouseMod, { seed: 73, radius: 64 })),
@@ -2109,6 +2116,15 @@ try {
       'selecting Left does not construct an actor',
     );
     await timePhase('initial-testHouse-start', () => enterLoadedWorld(page));
+    await page.waitForFunction(async () => {
+      const { session, frames } = globalThis.primaryActionTest;
+      if (!session.body.onGround) {
+        return false;
+      }
+      const [, height] = session.body.pos;
+      await new Promise((done) => requestAnimationFrame(done));
+      return globalThis.primaryActionTest.frames > frames && session.body.onGround && session.body.pos[1] === height;
+    });
     // Phases whose statements share bindings with later code log their elapsed time here instead of wrapping.
     let segmentStart = performance.now();
     /** @param {string} phase */
@@ -2217,6 +2233,8 @@ try {
       await pressAction(page, 'ui.inventory-toggle');
       await page.waitForFunction(() => !globalThis.primaryActionTest.screen.isOpen);
     };
+    // biome-ignore format: The hand-only setup keeps its established contract body.
+    if (group === 'flow-hand-actions') {
     assert.equal(
       await page.evaluate(() => globalThis.primaryActionTest.engine.config.startId),
       debugHouseStart.id,
@@ -2251,16 +2269,7 @@ try {
       gestures: [{ trusted: true, actorExists: false }],
       creationHidden: true,
     });
-    // Spawn settling must finish before lean's unchanged-feet baseline is sampled.
-    await page.waitForFunction(async () => {
-      const { session, frames } = globalThis.primaryActionTest;
-      if (!session.body.onGround) {
-        return false;
-      }
-      const [, height] = session.body.pos;
-      await new Promise((done) => requestAnimationFrame(done));
-      return globalThis.primaryActionTest.frames > frames && session.body.onGround && session.body.pos[1] === height;
-    });
+    }
     // The kit's own items, by type in the order the start packed them, before any case moves them.
     const kit = await page.evaluate(() => {
       /** @type {Record<string, Item['uid'][]>} */
@@ -2279,6 +2288,8 @@ try {
       assert(uid !== undefined, `the flow kit packs ${type} #${index}`);
       return uid;
     };
+    // biome-ignore format: The hand-only cases keep their established linear contract body.
+    if (group === 'flow-hand-actions') {
     const leanFeet = await page.evaluate(() => [...globalThis.primaryActionTest.session.body.pos]);
     await page.keyboard.down('KeyQ');
     await page.waitForFunction(() => globalThis.primaryActionTest.session.leanAmount < 0);
@@ -2698,6 +2709,7 @@ try {
       return !(document.body.classList.contains('unconscious') || r.audio.isOutputMuted);
     });
 
+    }
     const nextFrame = async () => {
       const frame = await page.evaluate(() => globalThis.primaryActionTest.frames);
       await page.waitForFunction((before) => globalThis.primaryActionTest.frames > before, frame);
@@ -2850,8 +2862,10 @@ try {
       assert.equal(outcome.after.lightOn, outcome.before.lightOn, `${label}: does not activate the light`);
       assert.equal(outcome.actualReason, outcome.expectedReason, `${label}: uses the handling refusal`);
     };
-    if (renderMode === 'render-free') {
-      const before = await page.evaluate(() => ({
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-hand-actions') {
+      if (renderMode === 'render-free') {
+        const before = await page.evaluate(() => ({
         time: globalThis.primaryActionTest.session.sim.time,
         feet: globalThis.primaryActionTest.feet(),
       }));
@@ -2873,12 +2887,12 @@ try {
       }));
       assert.equal(witness.renderer, false);
       assert.deepEqual(witness.requests, []);
-      assert.ok(
-        Math.hypot(witness.feet[0] - before.feet[0], witness.feet[2] - before.feet[2]) > 0,
-        'native input moves the actor',
-      );
-    }
-    // Gunshots attract shamblers; mortality is not the hand-action contract.
+        assert.ok(
+          Math.hypot(witness.feet[0] - before.feet[0], witness.feet[2] - before.feet[2]) > 0,
+          'native input moves the actor',
+        );
+      }
+      // Gunshots attract shamblers; mortality is not the hand-action contract.
     await pressAction(page, 'debug.god-toggle');
     assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
     await holdInHands({ dominant: kitItem('crowbar') });
@@ -3001,8 +3015,44 @@ try {
     assert.equal(roundTrip.restoredHand, 'left');
     await toggleLight('hand.use-off', false);
     endSegment('hand-action-cases');
-    await restartInputRecording(page);
-    const interactionHintsBeforeThrowStance = await page.evaluate(
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+    }
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-throw-actions') {
+      // Gunshots attract shamblers; mortality is not the throw contract.
+      await pressAction(page, 'debug.god-toggle');
+      assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
+      await restartInputRecording(page);
+      const roles = await page.evaluate(() => {
+        const r = globalThis.primaryActionTest;
+        return { dominant: r.dominant, off: r.off };
+      });
+      await page.evaluate(
+        ({ fit, inertUid, lightUid, toolUid }) => {
+          const r = globalThis.primaryActionTest;
+          const inert = r.inventory.itemByUid(inertUid);
+          const light = r.inventory.itemByUid(lightUid);
+          const tool = r.inventory.itemByUid(toolUid);
+          const profile = tool && r.inventory.registry.items.get(tool.type)?.weapon?.melee.type;
+          if (!(inert && light && tool && profile)) {
+            throw new Error('The throw fixture needs inert, light and melee items');
+          }
+          r.types = {
+            light: light.type,
+            tool: tool.type,
+            profile,
+            inert: inert.type,
+            gun: fit.gun,
+            optic: fit.optic,
+            opticStation: fit.opticStation,
+          };
+          r.lightUid = lightUid;
+          r.swings = [];
+        },
+        { fit: scopeFit, inertUid: kitItem('rag'), lightUid: kitItem('flashlight'), toolUid: kitItem('crowbar') },
+      );
+      const interactionHintsBeforeThrowStance = await page.evaluate(
       () => globalThis.primaryActionTest.hudOptions.interaction,
     );
     await holdInHands({ dominant: kitItem('glowstick', 0), off: kitItem('glowstick', 1) });
@@ -3859,12 +3909,76 @@ try {
     await pressAction(page, 'ui.inventory-toggle');
 
     endSegment('throw-cases');
-    // The fixture gun is the throw cases' loaded rifle. Its rear sight sits where the optic spans, so the player
-    // takes the sight off at the inventory screen before fitting the packed optic.
-    const scopedRifle = kitItem(scopeFit.gun);
-    await holdInHands({ dominant: scopedRifle, off: null });
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+    }
+    /**
+     * Under pointer lock the player clicks with the drawn menu cursor, which the game moves and presses for them.
+     * @param {string} selector
+     * @param {string} [text]
+     */
+    const clickThroughMenuCursor = async (selector, text) => {
+      const target = text === undefined ? page.locator(selector) : page.locator(selector, { hasText: text });
+      await target.waitFor({ state: 'visible', timeout: 5000 });
+      await target.scrollIntoViewIfNeeded();
+      const bounds = await target.boundingBox();
+      assert(bounds, `${selector} is laid out`);
+      const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      const { x, y, canvasSelector } = await page.evaluate(() => ({
+        x: globalThis.primaryActionTest.input.cursorX,
+        y: globalThis.primaryActionTest.input.cursorY,
+        canvasSelector: document.querySelector('#view canvas') ? '#view canvas' : '#view',
+      }));
+      await page.evaluate(dispatchMenuPointerMove, {
+        canvasSelector,
+        movementX: point.x - x,
+        movementY: point.y - y,
+      });
+      await page.evaluate(dispatchMenuPointerClick, { canvasSelector });
+    };
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-interaction-replay') {
+      // Gunshots attract shamblers; mortality is not the interaction contract.
+      await pressAction(page, 'debug.god-toggle');
+      assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
+      await restartInputRecording(page);
+      // The fresh fixture loads the rifle that the former throw flow left ready.
+      const scopedRifle = kitItem(scopeFit.gun);
+      const rifleFixture = { uid: scopedRifle, magazineUid: kitItem('magazine_stanag_20') };
+      await holdInHands({ dominant: scopedRifle, off: null });
+      await waitForSimulation(
+        page,
+        ({ uid, magazineUid }) => {
+          const r = globalThis.primaryActionTest;
+          return {
+            time: r.session.sim.time,
+            paused: r.session.sim.paused,
+            reached:
+              !(r.session.queue.busy || r.session.firearms.busy) &&
+              r.inventory.itemByUid(uid)?.slots?.magazine?.uid === magazineUid,
+            notice: r.getNotice(),
+          };
+        },
+        rifleFixture,
+        {
+          seconds: 10,
+          label: 'held reload fits the rifle magazine',
+          record: (line) => process.stderr.write(`${line}\n`),
+          hold: 'firearm.reload',
+        },
+      );
+      await tapAction(page, 'firearm.reload', { count: 2 });
+      await page.waitForFunction((uid) => {
+        const r = globalThis.primaryActionTest;
+        const { queue, firearms } = r.session;
+        return !(queue.busy || firearms.busy) && r.inventory.itemByUid(uid)?.firearm?.chamber === 'round';
+      }, scopedRifle);
+      // The fresh loaded rifle has the same optic setup as the former throw fixture. Its rear sight sits where the
+      // optic spans, so the player takes the sight off at the inventory screen before fitting the packed optic.
+      await holdInHands({ dominant: scopedRifle, off: null });
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => globalThis.primaryActionTest.screen.isOpen);
+    await page.waitForFunction(() => globalThis.primaryActionTest.screen.listedItems.length > 0);
     await selectListed(scopedRifle);
     const opticName = await page.evaluate(
       (type) => globalThis.primaryActionTest.inventory.registry.items.get(type)?.name,
@@ -3875,9 +3989,7 @@ try {
       { slot: scopeFit.sightStation, fitted: null, option: undefined },
       { slot: scopeFit.opticStation, fitted: kitItem(scopeFit.optic), option: opticName },
     ]) {
-      await page
-        .locator(`[data-attachment-slot="${slot}"] button.inv-option`, option === undefined ? {} : { hasText: option })
-        .click();
+      await clickThroughMenuCursor(`[data-attachment-slot="${slot}"] button.inv-option`, option);
       await waitForSimulation(
         page,
         ({ uid, station, stationItem }) => {
@@ -4396,6 +4508,9 @@ try {
     await page.evaluate(() => globalThis.primaryActionTest.session.sim.actions.cancel());
 
     endSegment('prying-case');
+    }
+    // biome-ignore format: The replay edge cases retain their independent page contracts.
+    if (group === 'flow-replay-edge-cases') {
     const lockedDoorStart = performance.now();
     const { page: lockedPage } = await openStagePage(stageBrowser, flowViewport);
     try {
@@ -4574,7 +4689,12 @@ try {
       await lockedPage.close();
       logPhase('locked-door-input-case', lockedDoorStart);
     }
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+    }
 
+    // biome-ignore format: The interaction replay flow retains its established linear contract body.
+    if (group === 'flow-interaction-replay') {
     segmentStart = performance.now();
     await holdInHands({ dominant: null, off: null });
     await holdInHands({ dominant: kitItem('rag') });
@@ -4659,6 +4779,39 @@ try {
     /** @param {string} action */
     const command = (action) => dispatchPlayerCommand(page, action);
     endSegment('treatment-case');
+    const recordedThrow = { dominantUid: kitItem('revolver_357'), offUid: kitItem('glowstick', 0) };
+    await holdInHands({ dominant: recordedThrow.dominantUid, off: recordedThrow.offUid });
+    await tapAction(page, 'player.throw');
+    await page.waitForFunction(() => globalThis.primaryActionTest.isThrowingStance());
+    const releaseDrop = await holdAction(page, 'player.throw');
+    await page.waitForFunction((uid) => {
+      const r = globalThis.primaryActionTest;
+      const item = r.inventory.itemByUid(uid);
+      return item !== undefined && r.inventory.locate(item)?.kind === 'pile';
+    }, recordedThrow.offUid);
+    await releaseDrop();
+    const releaseRecordedThrow = await mouseCharge(page);
+    await page.waitForFunction(() => globalThis.primaryActionTest.isChargingItemThrow());
+    const chargeStart = await page.evaluate(() => globalThis.primaryActionTest.session.sim.time);
+    await waitForSimulation(
+      page,
+      throwChargeSample,
+      { start: chargeStart, seconds: 1 },
+      {
+        seconds: 1.1,
+        label: 'recorded replay throw reaches its minimum charge',
+        record: (line) => process.stderr.write(`${line}\n`),
+        stop: releaseRecordedThrow,
+      },
+    );
+    await page.waitForFunction((uids) => {
+      const r = globalThis.primaryActionTest;
+      return Object.values(uids).every((uid) => {
+        const item = r.inventory.itemByUid(uid);
+        return item !== undefined && r.inventory.locate(item)?.kind === 'pile';
+      });
+    }, recordedThrow);
+    await page.waitForFunction(() => !globalThis.primaryActionTest.isThrowingStance());
     await command('debug.panel-toggle');
     await command('debug.input-replay-export');
     const replayText = await exportedReplayText(page, 'Replay export');
@@ -4680,6 +4833,9 @@ try {
 
     assert.deepEqual(pageErrors, []);
     await page.close();
+    }
+    // biome-ignore format: The retained-cast page is an independent replay edge-case contract.
+    if (group === 'flow-replay-edge-cases') {
     await timePhase('retained-cast-case', async () => {
       const { page: castPage, pageErrors: castErrors } = await newFlowPage();
       try {
@@ -4814,6 +4970,7 @@ try {
         await castPage.close();
       }
     });
+    }
   } else if (group === 'replay-divergence') {
     const { page, pageErrors } = await newFlowPage();
     /** @param {string} action */
