@@ -60,6 +60,7 @@ const groups = [
   'flow-hand-actions',
   'flow-throw-actions',
   'flow-interaction-replay',
+  'flow-replay-edge-cases',
   'replay-divergence',
   'replays-search-look',
   'replays-motion-fire',
@@ -2268,16 +2269,6 @@ try {
       gestures: [{ trusted: true, actorExists: false }],
       creationHidden: true,
     });
-    // Spawn settling must finish before lean's unchanged-feet baseline is sampled.
-    await page.waitForFunction(async () => {
-      const { session, frames } = globalThis.primaryActionTest;
-      if (!session.body.onGround) {
-        return false;
-      }
-      const [, height] = session.body.pos;
-      await new Promise((done) => requestAnimationFrame(done));
-      return globalThis.primaryActionTest.frames > frames && session.body.onGround && session.body.pos[1] === height;
-    });
     }
     // The kit's own items, by type in the order the start packed them, before any case moves them.
     const kit = await page.evaluate(() => {
@@ -2313,7 +2304,6 @@ try {
       leanFeet,
       'held world lean leaves the feet in place',
     );
-    if (group === 'flow-hand-actions') {
     await holdInHands({ dominant: kitItem('machete'), off: kitItem('canned_beans') });
     const canOpening = await page.evaluate((uid) => {
       const r = globalThis.primaryActionTest;
@@ -2388,8 +2378,6 @@ try {
       'the chosen release opens rather than swings',
     );
     assert.equal(await actionRingShown(page), false, 'confirming closes the ring');
-    }
-    if (group === 'flow-hand-actions') {
     await holdInHands({ dominant: kitItem('kitchen_knife', 0), off: kitItem('whetstone') });
     const honing = { uid: kitItem('kitchen_knife', 0), condition: dullBlade };
     // The blade's own press chooses Sharpen from its ring; the whetstone's only action is to sharpen.
@@ -2486,13 +2474,10 @@ try {
     }, wheelGrinding);
     assert.deepEqual(groundAtWheel.failures, [], 'aimed-wheel activation completes');
     assert(groundAtWheel.condition > wheelGrinding.condition, 'aimed-wheel activation restores the held blade');
-    }
     /**
      * @param {'dominant' | 'off'} role
      * @param {'click' | 'Equal'} trigger
      */
-    if (group === 'flow-hand-actions') {
-    /** @param {'dominant' | 'off'} role @param {'click' | 'Equal'} trigger */
     const heldLighter = async (role, trigger) => {
       const uid = kitItem('lighter', role === 'dominant' ? 0 : 1);
       await holdInHands(role === 'dominant' ? { dominant: uid, off: null } : { dominant: null, off: uid });
@@ -2724,7 +2709,6 @@ try {
       return !(document.body.classList.contains('unconscious') || r.audio.isOutputMuted);
     });
 
-    }
     }
     const nextFrame = async () => {
       const frame = await page.evaluate(() => globalThis.primaryActionTest.frames);
@@ -3928,12 +3912,32 @@ try {
     assert.deepEqual(pageErrors, []);
     await page.close();
     }
+    /**
+     * Under pointer lock the player clicks with the drawn menu cursor, which the game moves and presses for them.
+     * @param {string} selector
+     * @param {string} [text]
+     */
+    const clickThroughMenuCursor = async (selector, text) => {
+      const target = text === undefined ? page.locator(selector) : page.locator(selector, { hasText: text });
+      await target.waitFor({ state: 'visible', timeout: 5000 });
+      await target.scrollIntoViewIfNeeded();
+      const bounds = await target.boundingBox();
+      assert(bounds, `${selector} is laid out`);
+      const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      const { x, y, canvasSelector } = await page.evaluate(() => ({
+        x: globalThis.primaryActionTest.input.cursorX,
+        y: globalThis.primaryActionTest.input.cursorY,
+        canvasSelector: document.querySelector('#view canvas') ? '#view canvas' : '#view',
+      }));
+      await page.evaluate(dispatchMenuPointerMove, {
+        canvasSelector,
+        movementX: point.x - x,
+        movementY: point.y - y,
+      });
+      await page.evaluate(dispatchMenuPointerClick, { canvasSelector });
+    };
     // biome-ignore format: The phase keeps its established linear contract body.
     if (group === 'flow-interaction-replay') {
-      await holdInHands({ dominant: kitItem('machete'), off: kitItem('canned_beans') });
-      await chooseHeldAction(page, 'open-can');
-      await page.waitForFunction(() => globalThis.primaryActionTest.queue.busy);
-      await page.evaluate(() => globalThis.primaryActionTest.queue.tick(globalThis.primaryActionTest.queue.remaining));
       // Gunshots attract shamblers; mortality is not the interaction contract.
       await pressAction(page, 'debug.god-toggle');
       assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
@@ -3985,9 +3989,7 @@ try {
       { slot: scopeFit.sightStation, fitted: null, option: undefined },
       { slot: scopeFit.opticStation, fitted: kitItem(scopeFit.optic), option: opticName },
     ]) {
-      await page
-        .locator(`[data-attachment-slot="${slot}"] button.inv-option`, option === undefined ? {} : { hasText: option })
-        .click();
+      await clickThroughMenuCursor(`[data-attachment-slot="${slot}"] button.inv-option`, option);
       await waitForSimulation(
         page,
         ({ uid, station, stationItem }) => {
@@ -4506,6 +4508,9 @@ try {
     await page.evaluate(() => globalThis.primaryActionTest.session.sim.actions.cancel());
 
     endSegment('prying-case');
+    }
+    // biome-ignore format: The replay edge cases retain their independent page contracts.
+    if (group === 'flow-replay-edge-cases') {
     const lockedDoorStart = performance.now();
     const { page: lockedPage } = await openStagePage(stageBrowser, flowViewport);
     try {
@@ -4684,7 +4689,12 @@ try {
       await lockedPage.close();
       logPhase('locked-door-input-case', lockedDoorStart);
     }
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+    }
 
+    // biome-ignore format: The interaction replay flow retains its established linear contract body.
+    if (group === 'flow-interaction-replay') {
     segmentStart = performance.now();
     await holdInHands({ dominant: null, off: null });
     await holdInHands({ dominant: kitItem('rag') });
@@ -4823,6 +4833,9 @@ try {
 
     assert.deepEqual(pageErrors, []);
     await page.close();
+    }
+    // biome-ignore format: The retained-cast page is an independent replay edge-case contract.
+    if (group === 'flow-replay-edge-cases') {
     await timePhase('retained-cast-case', async () => {
       const { page: castPage, pageErrors: castErrors } = await newFlowPage();
       try {
