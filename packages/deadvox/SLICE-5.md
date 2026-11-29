@@ -344,6 +344,10 @@ implementation selects; this plan retains only the cross-system obligations.
   The GPU cache follows authoritative field changes, not rendered frames, because
   rebuilding an unchanged field needlessly spends frame headroom; see
   `packages/presentation/src/render/smokeField.ts`, `SmokeField.sync`.
+  Texture packing must not change the authored grain or blur across walls: it is
+  a cache of amount, not a second simulation. Offscreen item pictures must not
+  inherit the viewer's medium, because an inventory icon is not a view from inside
+  the hazard; that secondary-scene isolation remains part of presentation acceptance.
   Hidden targets offer no passive name or outline. Deliberate use retains physical
   reach: losing recognition does not turn smoke into a wall or prevent opening an
   unseen crate. See `packages/presentation/src/presentation/play.ts`, `affordanceForFrame`.
