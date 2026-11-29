@@ -790,6 +790,7 @@ const actor = obj({
       wayAroundProbeWait: nonNegative,
       obstacleSlideSide: enumeration([-1, 0, 1]),
       bashResisted: bool,
+      obstacleBashWait: nonNegative,
       bodyLookTarget: finite,
       headYawTarget: finite,
       lookTimer: finite,

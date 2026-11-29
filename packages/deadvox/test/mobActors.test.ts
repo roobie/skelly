@@ -474,6 +474,7 @@ const makeActor = (
       wayAroundProbeWait: 0,
       obstacleSlideSide: 0,
       bashResisted: false,
+      obstacleBashWait: 0,
       bodyLookTarget: 0,
       headYawTarget: 0,
       lookTimer: 0,

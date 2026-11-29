@@ -15,6 +15,10 @@ local agent = {
   hearingRange: { walk: 3, jog: 8, sprint: 15 },
   hordeSpacing: { innerMetres: 0.35, stepMetres: 0.38 },
   hordeStrayRadiusMetres: 6,
+  hordeWanderLeashMetres: 18,
+  obstacleBashIntervalSimSeconds: {
+    chase: 0, noise: 4, release: 0, investigate: 0,
+  },
   hordeArrivalRadiusMetres: 30,
   hordeArrivalStallSimSeconds: 10,
   hordeArrivalProgressMetres: 0.5,

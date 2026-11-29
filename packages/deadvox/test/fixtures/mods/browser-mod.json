@@ -43,6 +43,7 @@
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
@@ -54,6 +55,12 @@
           }
         },
         "nightSight": 10,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 0,
+          "noise": 4,
+          "release": 0
+        },
         "sight": 25,
         "sightCone": 60,
         "speed": {

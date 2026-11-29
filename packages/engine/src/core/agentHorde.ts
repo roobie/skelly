@@ -226,6 +226,17 @@ export class AgentHorde {
       : undefined;
   }
 
+  hordeMode(actor: Actor): HordeState['mode'] | undefined {
+    return actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state.mode;
+  }
+
+  wanderHome(actor: Actor): Vec3 | undefined {
+    const horde = actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state;
+    return horde && (horde.mode === 'stray' || horde.mode === 'roam') && !this.chasing(horde)
+      ? this.hordeTarget(actor)
+      : undefined;
+  }
+
   private hears(def: ActorDef, from: Vec3, source: SoundSource): SoundHearing | undefined {
     const { blockSize, tuning } = this.options;
     const isSolid = this.options.isSoundBlocking ?? this.options.isSolid;
@@ -292,14 +303,11 @@ export class AgentHorde {
     );
   }
 
-  /**
-   * Outside a chase a blow's cooldown is a bash on a piece in the way, so the member still has something to attack:
-   * `harmful` when any member's last blow did harm, `resisted` when every bashing member's did none.
-   */
+  /** The pause between intermittent noise blows must not look like abandonment of the piece in the way. */
   private bash(horde: Omit<HordeState, 'rng'>): 'harmful' | 'resisted' | undefined {
     let bash: 'resisted' | undefined;
     for (const [, actor] of this.store.entries()) {
-      if (actor.agent?.hordeId === horde.id && actor.attackWait > 0) {
+      if (actor.agent?.hordeId === horde.id && (actor.attackWait > 0 || actor.agent.obstacleBashWait > 0)) {
         if (!actor.agent.bashResisted) {
           return 'harmful';
         }

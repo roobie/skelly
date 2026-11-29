@@ -16,6 +16,8 @@ export const validObstacleWanderState = (actor: ActorState): boolean =>
     actor.agent.obstacleWanderRemaining >= 0 &&
     Number.isFinite(actor.agent.wayAroundProbeWait) &&
     actor.agent.wayAroundProbeWait >= 0 &&
+    Number.isFinite(actor.agent.obstacleBashWait) &&
+    actor.agent.obstacleBashWait >= 0 &&
     actor.agent.obstacleWanderRemaining > 0 === (actor.agent.obstacleWanderHeading !== undefined) &&
     (actor.agent.obstacleWanderHeading === undefined ||
       (Array.isArray(actor.agent.obstacleWanderHeading) &&
@@ -76,6 +78,7 @@ const agentSnapshotProjectors = {
   wayAroundProbeWait: (actor) => actor.wayAroundProbeWait,
   obstacleSlideSide: (actor) => actor.obstacleSlideSide,
   bashResisted: (actor) => actor.bashResisted,
+  obstacleBashWait: (actor) => actor.obstacleBashWait,
   bodyLookTarget: (actor) => actor.bodyLookTarget,
   headYawTarget: (actor) => actor.headYawTarget,
   lookTimer: (actor) => actor.lookTimer,

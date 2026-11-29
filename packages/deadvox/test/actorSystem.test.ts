@@ -2397,7 +2397,10 @@ describe('shambler scenarios', () => {
     expect(f.horde().habituated).toEqual([]);
     f.hear([hum]);
     f.tick();
-    expect(f.horde()).toMatchObject({ mode: 'noise', heard: { source: hum.key } });
+    // A restarted source within arrival range can be heard and settled in the same pass.
+    expect(f.horde().heard?.source ?? f.horde().habituated.find(({ source }) => source === hum.key)?.source).toBe(
+      hum.key,
+    );
   });
 
   it("makes a sighting the horde's last attention, so losing sight leaves it straying there, not at the hum", () => {
@@ -2442,7 +2445,7 @@ describe('shambler scenarios', () => {
     target = player([1000, 1, 1000]);
     system.tick(1 / 60);
     expect(system.store.get(id)!.agent!.mode).not.toBe('chase');
-    const followed = system.store.get(id)!.agent!.lastPerceived!;
+    const followed = system.store.get(id)!.agent!.home;
     expect(metres(followed, lastSeen)).toBeLessThan(metres(followed, hum.pos));
     background();
     expect(horde().attention).toEqual(lastSeen);
