@@ -20,6 +20,93 @@ const sense = (): PlayerSense => ({
   stance: 'standing',
 });
 
+const releaseFixture = (near: boolean, night = false) => {
+  const nearBlocks = type.agent!.hordeRiledNearMetres / scale.blockSize;
+  let player = { ...sense(), pos: [near ? nearBlocks / 4 : nearBlocks * 4, 1, 0] as [number, number, number] };
+  const options = {
+    player: () => player,
+    isSolid: (_x: number, y: number) => y === 0,
+    isOpaque: () => true,
+    dayPhase: () => dayPhaseAt(requireDayCycle(registry), (night ? 0 : 12) * 3600),
+    blockSize: scale.blockSize,
+    physics: physicsFor(scale),
+    tuning: TEST_SENSE_TUNING,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    activeActorRadiusMetres: nearBlocks * scale.blockSize * 10,
+    hurtPlayer: () => undefined,
+  };
+  const system = new ActorSystem(options);
+  system.releaseHorde('arriving-wave', type, { center: [0, 1, 0], target: [0, 1, 0], count: 1 });
+  const horde = () => system.snapshotState().hordes[0]!;
+  return {
+    system,
+    options,
+    horde,
+    nearBlocks,
+    movePlayer: (x: number) => {
+      player = { ...player, pos: [x, 1, 0] };
+    },
+    tickAt: (time: number) => system.tickBackground(0.5, time),
+  };
+};
+
+it('holds a wave near prey through a saved simulation deadline, then calms without renewing the hold', () => {
+  const f = releaseFixture(true);
+  const arrival = type.agent!.hordeRiledSimSeconds;
+  f.tickAt(arrival);
+  const deadline = arrival + type.agent!.hordeRiledSimSeconds;
+  expect(f.horde().riledUntilSimSeconds).toBe(deadline);
+  expect(f.horde().mode).toBe('release');
+  f.movePlayer(f.nearBlocks / 2);
+  f.tickAt(arrival + (deadline - arrival) / 2);
+  expect(f.horde().target).toEqual(f.options.player().pos);
+  expect(f.horde().riledUntilSimSeconds).toBe(deadline);
+  const saved = JSON.parse(JSON.stringify(f.system.snapshotState()));
+  const restored = new ActorSystem(f.options);
+  restored.restoreState(saved, (id) => registry.actors.get(id));
+  expect(restored.snapshotState().hordes).toEqual(f.system.snapshotState().hordes);
+  restored.tickBackground(0.5, deadline - (deadline - arrival) / 8);
+  expect(restored.snapshotState().hordes[0]!.mode).toBe('release');
+  restored.tickBackground(0.5, deadline);
+  expect(restored.snapshotState().hordes[0]!.mode).toBe('stray');
+  expect(restored.snapshotState().hordes[0]!.riledUntilSimSeconds).toBeUndefined();
+  restored.tickBackground(0.5, deadline + (deadline - arrival));
+  expect(restored.snapshotState().hordes[0]!.mode).toBe('stray');
+  for (const invalid of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
+    expect(() =>
+      restored.restoreState({ ...saved, hordes: [{ ...saved.hordes[0], riledUntilSimSeconds: invalid }] }, (id) =>
+        registry.actors.get(id),
+      ),
+    ).toThrow();
+  }
+  expect(() =>
+    restored.restoreState({ ...saved, hordes: [{ ...saved.hordes[0], mode: 'stray' }] }, (id) =>
+      registry.actors.get(id),
+    ),
+  ).toThrow();
+});
+
+it('holds an unseen departing player’s last release target until the deadline, then calms', () => {
+  const f = releaseFixture(true);
+  f.tickAt(0.5);
+  const held = f.horde();
+  const deadline = 0.5 + type.agent!.hordeRiledSimSeconds;
+  expect(held.riledUntilSimSeconds).toBe(deadline);
+  f.movePlayer(f.nearBlocks * 4);
+  f.tickAt(deadline / 2);
+  expect(f.horde()).toMatchObject({ mode: 'release', target: held.target, riledUntilSimSeconds: deadline });
+  f.tickAt(deadline);
+  expect(f.horde().mode).toBe('stray');
+  expect(f.horde().riledUntilSimSeconds).toBeUndefined();
+});
+
+it('calms a wave arriving far from prey immediately into night roaming', () => {
+  const f = releaseFixture(false, true);
+  f.tickAt(0.5);
+  expect(f.horde().mode).toBe('roam');
+  expect(f.horde().riledUntilSimSeconds).toBeUndefined();
+});
+
 for (const tier of ['active', 'background'] as const) {
   it(`lets calm ${tier} horde members stroll and pause independently${tier === 'active' ? ' without bashing a wall' : ''}`, () => {
     const solid: SolidAt = (x, y, z) => y === 0 || (y >= 1 && y <= 6 && (x <= -3 || x >= 3 || z <= -3 || z >= 3));

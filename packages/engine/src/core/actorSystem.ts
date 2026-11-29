@@ -936,6 +936,7 @@ export class ActorSystem {
           target: [...horde.target],
           mode: horde.mode,
           roamTimer: horde.roamTimer,
+          riledUntilSimSeconds: horde.riledUntilSimSeconds,
           ...(horde.heard === undefined ? {} : { heard: { ...horde.heard } }),
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
           habituated: horde.habituated.map((habituation) => ({ ...habituation })),

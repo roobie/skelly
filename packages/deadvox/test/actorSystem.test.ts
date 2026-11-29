@@ -2210,7 +2210,7 @@ describe('shambler scenarios', () => {
     expect(ordinaryRun.health).toBeLessThan(100);
   });
 
-  it('loads a fixture horde once with its group membership intact', () => {
+  it.each([undefined, [0, 41, 8] as Vec3])('loads horde membership and target %s once', (releaseTarget) => {
     const base = new SnapshotSite(7, registry, SCALE);
     const site = {
       ...spawnSite({ type: 'shambler', pos: [0, 41, 0] }),
@@ -2218,7 +2218,9 @@ describe('shambler scenarios', () => {
       seed: 7,
       terrain: base.terrain,
       hordesIn: (cx: number, cz: number) =>
-        cx === 0 && cz === 0 ? [{ id: 'fixture-horde', type: 'shambler', pos: [0, 41, 0] as Vec3, members: 20 }] : [],
+        cx === 0 && cz === 0
+          ? [{ id: 'fixture-horde', type: 'shambler', pos: [0, 41, 0] as Vec3, members: 20, releaseTarget }]
+          : [],
     };
     let column: [number, number] | undefined;
     for (let cz = -20; cz <= 20 && !column; cz++) {
@@ -2233,6 +2235,10 @@ describe('shambler scenarios', () => {
     const system = new ActorSystem(senses(() => player([1000, 2, 1000])));
     spawner.onColumn({ cx: column![0], cz: column![1], site, registry, actors: system });
     const state = system.snapshotState();
+    expect(state.hordes[0]!.mode).toBe(releaseTarget ? 'release' : 'stray');
+    if (releaseTarget) {
+      expect(state.hordes[0]!.target).toEqual(releaseTarget);
+    }
     const id = state.hordes[0]?.id;
     expect(id).toBeDefined();
     expect([...system.store.entries()].some(([, actor]) => actor.agent!.hordeId === id)).toBe(true);

@@ -16,6 +16,8 @@ local agent = {
   hordeSpacing: { innerMetres: 0.35, stepMetres: 0.38 },
   hordeStrayRadiusMetres: 6,
   hordeWanderLeashMetres: 18,
+  hordeRiledSimSeconds: 180,
+  hordeRiledNearMetres: 20,
   obstacleBashIntervalSimSeconds: {
     chase: 0, noise: 4, release: 4, investigate: 4,
   },

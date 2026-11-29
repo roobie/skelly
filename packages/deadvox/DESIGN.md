@@ -3471,6 +3471,18 @@ mode's interval is a content field, so changing one needs no mechanism change. S
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
 
+A wave that finds prey must not go calm at its wall: arrival near the player means
+its hunt found its prey, not that interest ended. A timed release hold extends the
+wave's accepted knowledge of where the player stood; it is not another sense.
+Nearby prey updates that target during the hold. Unseen prey outside that reach
+does not, but departure does not end the hold; sight still drives individual chase.
+Release retains its place-directed bash policy. Noise is not a substitute: its
+real sound, approach, stall and habituation lifecycle must not carry a fictitious
+source or end this hold early. The deadline survives loading so a save cannot
+restart the hunt. See `packages/engine/src/core/agentHorde.ts`,
+`AgentHorde.updateHordes`, `AgentHorde.attendSighting`, `hordeSnapshotFields` and
+`validHordeSnapshotState`; and `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`.
+
 The piece decides what a blow does (`DESIGN.md`, "Base building and electricity").
 Bashing comes from strength, not movement or silhouette. A zombie must leave
 passable clutter alone rather than wrecking it: only an obstruction with no local
