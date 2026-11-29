@@ -57,9 +57,9 @@
         "nightSight": 10,
         "obstacleBashIntervalSimSeconds": {
           "chase": 0,
-          "investigate": 0,
+          "investigate": 4,
           "noise": 4,
-          "release": 0
+          "release": 4
         },
         "sight": 25,
         "sightCone": 60,

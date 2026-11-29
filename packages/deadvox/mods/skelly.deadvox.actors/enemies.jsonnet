@@ -17,7 +17,7 @@ local agent = {
   hordeStrayRadiusMetres: 6,
   hordeWanderLeashMetres: 18,
   obstacleBashIntervalSimSeconds: {
-    chase: 0, noise: 4, release: 0, investigate: 0,
+    chase: 0, noise: 4, release: 4, investigate: 4,
   },
   hordeArrivalRadiusMetres: 30,
   hordeArrivalStallSimSeconds: 10,

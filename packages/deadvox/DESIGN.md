@@ -3462,11 +3462,12 @@ movement clock. See `packages/engine/src/core/agent.ts`, `AgentController.resolv
 and `AgentController.beginStroll`; and `packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
 
 Calm wandering must not wreck the surroundings merely to reach a formation slot.
-Chase obstruction calls for persistent blows; a noise warrants only intermittent
-blows because interest without visible prey is less urgent. Members gathering on
-another member's chase use the noise policy. Release and lone investigation bash on
-the attack cooldown. Each policy is a content field, so changing one needs no
-mechanism change. See
+Bashing follows what the zombie attends to. Prey means it bashes on every attack
+cooldown; a place it heard or was sent to means it bashes intermittently, because
+interest without visible prey is less urgent; nothing means it never bashes.
+Members gathering on another member's chase, horde release and lone investigation
+all attend to a place, so they bash intermittently. This is one rule, and each
+mode's interval is a content field, so changing one needs no mechanism change. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
 
