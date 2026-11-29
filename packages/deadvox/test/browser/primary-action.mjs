@@ -2115,6 +2115,15 @@ try {
       'selecting Left does not construct an actor',
     );
     await timePhase('initial-testHouse-start', () => enterLoadedWorld(page));
+    await page.waitForFunction(async () => {
+      const { session, frames } = globalThis.primaryActionTest;
+      if (!session.body.onGround) {
+        return false;
+      }
+      const [, height] = session.body.pos;
+      await new Promise((done) => requestAnimationFrame(done));
+      return globalThis.primaryActionTest.frames > frames && session.body.onGround && session.body.pos[1] === height;
+    });
     // Phases whose statements share bindings with later code log their elapsed time here instead of wrapping.
     let segmentStart = performance.now();
     /** @param {string} phase */
@@ -2223,6 +2232,8 @@ try {
       await pressAction(page, 'ui.inventory-toggle');
       await page.waitForFunction(() => !globalThis.primaryActionTest.screen.isOpen);
     };
+    // biome-ignore format: The hand-only setup keeps its established contract body.
+    if (group === 'flow-hand-actions') {
     assert.equal(
       await page.evaluate(() => globalThis.primaryActionTest.engine.config.startId),
       debugHouseStart.id,
@@ -2267,6 +2278,7 @@ try {
       await new Promise((done) => requestAnimationFrame(done));
       return globalThis.primaryActionTest.frames > frames && session.body.onGround && session.body.pos[1] === height;
     });
+    }
     // The kit's own items, by type in the order the start packed them, before any case moves them.
     const kit = await page.evaluate(() => {
       /** @type {Record<string, Item['uid'][]>} */
@@ -2285,6 +2297,8 @@ try {
       assert(uid !== undefined, `the flow kit packs ${type} #${index}`);
       return uid;
     };
+    // biome-ignore format: The hand-only cases keep their established linear contract body.
+    if (group === 'flow-hand-actions') {
     const leanFeet = await page.evaluate(() => [...globalThis.primaryActionTest.session.body.pos]);
     await page.keyboard.down('KeyQ');
     await page.waitForFunction(() => globalThis.primaryActionTest.session.leanAmount < 0);
@@ -2299,6 +2313,7 @@ try {
       leanFeet,
       'held world lean leaves the feet in place',
     );
+    if (group === 'flow-hand-actions') {
     await holdInHands({ dominant: kitItem('machete'), off: kitItem('canned_beans') });
     const canOpening = await page.evaluate((uid) => {
       const r = globalThis.primaryActionTest;
@@ -2373,6 +2388,8 @@ try {
       'the chosen release opens rather than swings',
     );
     assert.equal(await actionRingShown(page), false, 'confirming closes the ring');
+    }
+    if (group === 'flow-hand-actions') {
     await holdInHands({ dominant: kitItem('kitchen_knife', 0), off: kitItem('whetstone') });
     const honing = { uid: kitItem('kitchen_knife', 0), condition: dullBlade };
     // The blade's own press chooses Sharpen from its ring; the whetstone's only action is to sharpen.
@@ -2469,10 +2486,13 @@ try {
     }, wheelGrinding);
     assert.deepEqual(groundAtWheel.failures, [], 'aimed-wheel activation completes');
     assert(groundAtWheel.condition > wheelGrinding.condition, 'aimed-wheel activation restores the held blade');
+    }
     /**
      * @param {'dominant' | 'off'} role
      * @param {'click' | 'Equal'} trigger
      */
+    if (group === 'flow-hand-actions') {
+    /** @param {'dominant' | 'off'} role @param {'click' | 'Equal'} trigger */
     const heldLighter = async (role, trigger) => {
       const uid = kitItem('lighter', role === 'dominant' ? 0 : 1);
       await holdInHands(role === 'dominant' ? { dominant: uid, off: null } : { dominant: null, off: uid });
@@ -2704,6 +2724,8 @@ try {
       return !(document.body.classList.contains('unconscious') || r.audio.isOutputMuted);
     });
 
+    }
+    }
     const nextFrame = async () => {
       const frame = await page.evaluate(() => globalThis.primaryActionTest.frames);
       await page.waitForFunction((before) => globalThis.primaryActionTest.frames > before, frame);
@@ -3009,11 +3031,14 @@ try {
     assert.equal(roundTrip.restoredHand, 'left');
     await toggleLight('hand.use-off', false);
     endSegment('hand-action-cases');
+    assert.deepEqual(pageErrors, []);
+    await page.close();
     }
     // biome-ignore format: The phase keeps its established linear contract body.
     if (group === 'flow-throw-actions') {
       // Gunshots attract shamblers; mortality is not the throw contract.
       await pressAction(page, 'debug.god-toggle');
+      assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
       await restartInputRecording(page);
       const roles = await page.evaluate(() => {
         const r = globalThis.primaryActionTest;
@@ -3900,11 +3925,18 @@ try {
     await pressAction(page, 'ui.inventory-toggle');
 
     endSegment('throw-cases');
+    assert.deepEqual(pageErrors, []);
+    await page.close();
     }
     // biome-ignore format: The phase keeps its established linear contract body.
     if (group === 'flow-interaction-replay') {
+      await holdInHands({ dominant: kitItem('machete'), off: kitItem('canned_beans') });
+      await chooseHeldAction(page, 'open-can');
+      await page.waitForFunction(() => globalThis.primaryActionTest.queue.busy);
+      await page.evaluate(() => globalThis.primaryActionTest.queue.tick(globalThis.primaryActionTest.queue.remaining));
       // Gunshots attract shamblers; mortality is not the interaction contract.
       await pressAction(page, 'debug.god-toggle');
+      assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
       await restartInputRecording(page);
       // The fresh fixture loads the rifle that the former throw flow left ready.
       const scopedRifle = kitItem(scopeFit.gun);
@@ -3932,28 +3964,17 @@ try {
         },
       );
       await tapAction(page, 'firearm.reload', { count: 2 });
-      await page.waitForFunction(() => {
-        const { queue, firearms } = globalThis.primaryActionTest.session;
-        return !(queue.busy || firearms.busy);
-      });
-      await holdInHands({ dominant: kitItem('revolver_357'), off: kitItem('glowstick', 0) });
-      await tapAction(page, 'player.throw');
-      await page.waitForFunction(() => globalThis.primaryActionTest.isThrowingStance());
-      await page.evaluate(() => {
-        globalThis.primaryActionTest.dropAfterNextThrowCommit = true;
-      });
-      const releaseRecordedThrow = await mouseCharge(page);
-      await page.waitForFunction(() => globalThis.primaryActionTest.isChargingItemThrow());
-      await page.evaluate(() => globalThis.primaryActionTest.session.frame(2));
-      await releaseRecordedThrow();
-      await page.waitForFunction(() =>
-        globalThis.primaryActionTest.inputRecorder?.copyInputs().actions.some((action) => action.action === 'item.drop'),
-      );
+      await page.waitForFunction((uid) => {
+        const r = globalThis.primaryActionTest;
+        const { queue, firearms } = r.session;
+        return !(queue.busy || firearms.busy) && r.inventory.itemByUid(uid)?.firearm?.chamber === 'round';
+      }, scopedRifle);
       // The fresh loaded rifle has the same optic setup as the former throw fixture. Its rear sight sits where the
       // optic spans, so the player takes the sight off at the inventory screen before fitting the packed optic.
       await holdInHands({ dominant: scopedRifle, off: null });
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => globalThis.primaryActionTest.screen.isOpen);
+    await page.waitForFunction(() => globalThis.primaryActionTest.screen.listedItems.length > 0);
     await selectListed(scopedRifle);
     const opticName = await page.evaluate(
       (type) => globalThis.primaryActionTest.inventory.registry.items.get(type)?.name,
@@ -4748,6 +4769,39 @@ try {
     /** @param {string} action */
     const command = (action) => dispatchPlayerCommand(page, action);
     endSegment('treatment-case');
+    const recordedThrow = { dominantUid: kitItem('revolver_357'), offUid: kitItem('glowstick', 0) };
+    await holdInHands({ dominant: recordedThrow.dominantUid, off: recordedThrow.offUid });
+    await tapAction(page, 'player.throw');
+    await page.waitForFunction(() => globalThis.primaryActionTest.isThrowingStance());
+    const releaseDrop = await holdAction(page, 'player.throw');
+    await page.waitForFunction((uid) => {
+      const r = globalThis.primaryActionTest;
+      const item = r.inventory.itemByUid(uid);
+      return item !== undefined && r.inventory.locate(item)?.kind === 'pile';
+    }, recordedThrow.offUid);
+    await releaseDrop();
+    const releaseRecordedThrow = await mouseCharge(page);
+    await page.waitForFunction(() => globalThis.primaryActionTest.isChargingItemThrow());
+    const chargeStart = await page.evaluate(() => globalThis.primaryActionTest.session.sim.time);
+    await waitForSimulation(
+      page,
+      throwChargeSample,
+      { start: chargeStart, seconds: 1 },
+      {
+        seconds: 1.1,
+        label: 'recorded replay throw reaches its minimum charge',
+        record: (line) => process.stderr.write(`${line}\n`),
+        stop: releaseRecordedThrow,
+      },
+    );
+    await page.waitForFunction((uids) => {
+      const r = globalThis.primaryActionTest;
+      return Object.values(uids).every((uid) => {
+        const item = r.inventory.itemByUid(uid);
+        return item !== undefined && r.inventory.locate(item)?.kind === 'pile';
+      });
+    }, recordedThrow);
+    await page.waitForFunction(() => !globalThis.primaryActionTest.isThrowingStance());
     await command('debug.panel-toggle');
     await command('debug.input-replay-export');
     const replayText = await exportedReplayText(page, 'Replay export');
