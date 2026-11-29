@@ -34,6 +34,7 @@ read_if:
   - you change build-time bundle validation stamps or trusted admission
   - you decide how sunlight, shadows or interior sky should read during discovery and edit revalidation
   - you trade near-player shadow detail against distance
+  - you change sun shadow redraw coalescing, movement thresholds or CPU cost attribution
   - you're choosing world scale, view distance, performance targets or the default render scale
   - you change player movement, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
@@ -3999,8 +4000,21 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   (#1273).
 - **Sun shadows:** Favor a stable edge near the player over sharp shadows far
   beyond them. The remaining jaggedness is accepted; do not pursue further
-  refinement without a new decision. See `sunShadowTexelSize` and
-  `Shadows.update` in `packages/presentation/src/render/shadows.ts`.
+  refinement without a new decision. See `packages/presentation/src/render/shadows.ts`,
+  `sunShadowTexelSize` and `Shadows.update`.
+  Movement-triggered redraws may lag coverage at the far edge: three.js samples
+  with the matrix stored at the last draw, so delaying the draw cannot make near
+  shadows swim. Larger movement steps halve replayed walking draws without
+  reducing near detail. Mesh arrivals share a bounded window rather
+  than postponing on every arrival, so one break's consecutive chunks can draw
+  together without starving a lone edit. Mesh freshness must not depend on idle
+  refresh; this keeps a slower idle refresh safe to tune later. See
+  `packages/mods/skelly.graphics/graphics.jsonnet`, `redraw`, and
+  `packages/presentation/src/render/shadows.ts`, `Shadows.update`.
+  Cost profiling must measure CPU service, including culling and draw submission,
+  because the measured frame is CPU-bound rather than waiting for the GPU.
+  Attribution by caster class must not substitute post-cull object submission time
+  for that full cost, or change the render path merely to measure it.
 - **Sealed rooms stay dark at every hour (#562):** darkness must not end where
   detailed sun shadows stop. Beyond the near shadow box, a surface with no diffuse
   sky light or an unknown sky field gets no direct sun, because this keeps distant

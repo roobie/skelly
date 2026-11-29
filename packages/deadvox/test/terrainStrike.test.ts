@@ -581,8 +581,14 @@ describe('supply-aware terrain destruction', () => {
     expect(bashed.meshChanges.length).toBeGreaterThan(0);
     expect(new Set(bashed.meshChanges.flatMap(({ sources }) => sources))).toEqual(new Set(['terrainDamage']));
     expect(bashed.decision?.mesh.changed).toBe(true);
-    expect(bashed.drew).toBe(true);
     expect(counts.meshSources.terrainDamage).toBeGreaterThan(0);
+    let refreshed = bashed;
+    for (let elapsed = 1; elapsed < SUN_SHADOW_FIXTURE.redraw.meshFrames && !refreshed.drew; elapsed += 1) {
+      refreshed = frame()!.rows.at(-1)!;
+    }
+    expect(refreshed.drew).toBe(true);
+    expect(refreshed.decision?.mesh.version).toBe(bashed.decision?.mesh.version);
+    expect(frame()!.rows.at(-1)!.decision?.mesh.changed).toBe(false);
   });
 
   it('keeps a bash named when a later edit makes its mesh stale before it is drawn', () => {
