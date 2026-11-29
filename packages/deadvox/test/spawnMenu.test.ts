@@ -10,7 +10,7 @@ import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { FakeMood } from './fakeMood.ts';
 import { FakeShadows } from './fakeShadows.ts';
-import { LOOK_FIXTURE } from './lookFixture.ts';
+import { LOOK_FIXTURE, SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 
 const keyEvent = (code: string) => ({
   code,
@@ -143,7 +143,7 @@ describe('spawnMenuViewModel', () => {
         new FakeMood(),
         {
           defaults: LOOK_FIXTURE,
-          sunShadow: { defaultReachMetres: 20, debugReachMetres: [12, 20, 64] },
+          sunShadow: SUN_SHADOW_FIXTURE,
           weather: { fogginess: 0.2, cloudiness: 0, rain: 0 },
           shadows: new FakeShadows(),
           flashlight: { strength: 1 },
