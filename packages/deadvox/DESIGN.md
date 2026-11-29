@@ -62,6 +62,7 @@ read_if:
   - you're changing clock boundaries, temporal field names or time conversion arithmetic
   - you're changing the derived day phases that drive the sky, zombie sight, hordes or spawn words
   - you change shambler attention, individual horde wandering, bash policy, obstacle response or floor-transition behavior
+  - you capture rendered actor poses to investigate animation flicker
   - you're changing loaded-distance simulation or the horde representation
   - you're authoring scenario event rules or changing when they fire or what they release
   - you're restructuring the per-tick zombie simulation
@@ -3464,6 +3465,14 @@ like a fresh alert. See `packages/engine/src/core/agent.ts`, `AgentController.re
 and `AgentController.beginStroll` and `AgentController.updateIdleSound`; and
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
 
+CPU profiles show where animation work runs, not which pose a member displays.
+A flicker capture therefore needs the rendered locomotion blend and packed root,
+including retained poses, rather than only a moving/still flag. Debug capture is
+opt-in so collecting evidence does not become ordinary rendering work. Export
+needs no authoring gate because it only copies evidence, not world state. See
+`src/debug/actorPoseTrace.ts`, `ActorPoseTraceRecorder`; and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.poseTrace`.
+
 Calm wandering must not wreck the surroundings merely to reach a formation slot.
 Bashing follows what the zombie attends to. Prey means it bashes on every attack
 cooldown; a place it heard or was sent to means it bashes intermittently, because
@@ -3477,8 +3486,12 @@ mode's interval is a content field, so changing one needs no mechanism change. S
 A wave that finds prey must not go calm at its wall: arrival near the player means
 its hunt found its prey, not that interest ended. A timed release hold extends the
 wave's accepted knowledge of where the player stood; it is not another sense.
-Nearby prey updates that target during the hold. Unseen prey outside that reach
-does not, but departure does not end the hold; sight still drives individual chase.
+Proximity is measured from the horde centre both when the hold starts and while
+it runs, so one rule expresses the same interest throughout. Arrival already
+brings the centre close to its destination; a separate destination-based rule
+would add a boundary distinction without a different intent. Nearby prey updates
+the target during the hold. Unseen prey outside that reach does not, but departure
+does not end the hold; sight still drives individual chase.
 Release retains its place-directed bash policy. Noise is not a substitute: its
 real sound, approach, stall and habituation lifecycle must not carry a fictitious
 source or end this hold early. The deadline survives loading so a save cannot

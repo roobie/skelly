@@ -26,6 +26,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'look[].painCue.pulseRiseRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'look[].painCue.pulseFallRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'look[].mobActors.corpseLieSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'look[].mobActors.poseTrace.windowRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'look[].mobActors.corpseSinkSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'look[].mobActors.launchSpinRadiansPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'look[].mobActors.hearingGazeJitter.cyclesPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },

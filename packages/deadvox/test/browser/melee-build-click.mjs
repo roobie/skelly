@@ -2,6 +2,7 @@
 // biome-ignore-all lint/performance/noAwaitInLoops: post modes are tested sequentially against one running page
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Node's test runner owns these assertions
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import process from 'node:process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +45,7 @@ try {
       gameUrl(`http://127.0.0.1:${port}`, {
         startMod: 'skelly.deadvox.scenario.test-house.window-look',
         harness: { 'play-test': 1 },
-        hash: { debug: true, seed: 73, radius: minimumViewRadiusM },
+        hash: { debug: true, seed: 73, radius: minimumViewRadiusM, actorposetrace: group === 'native-inputs' },
       }),
     ),
     {
@@ -430,6 +431,29 @@ try {
   if (group === 'native-inputs') {
     await checkNativeInputs();
     await checkCombatInputs();
+    phase('actor-pose-export');
+    await page.evaluate(() => {
+      globalThis.skellyPlayTest.debugTools?.handleAction('debug.spawn-actors');
+    });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const exportButton = page.locator('.debug-actor-pose-trace button', { hasText: 'Export' });
+    assert.equal(await exportButton.isEnabled(), true, await page.locator('.debug-actor-pose-trace').innerText());
+    await exportButton.focus();
+    assert.equal(await exportButton.evaluate((button) => document.activeElement === button), true);
+    const downloading = page.waitForEvent('download');
+    await page.keyboard.press('Enter');
+    const download = await downloading;
+    const downloadedPath = await download.path();
+    assert.ok(downloadedPath);
+    const poseTrace = JSON.parse(await readFile(downloadedPath, 'utf8'));
+    await test('Actor pose trace exports nearby rendered poses through its focused Export button', () => {
+      assert.ok(poseTrace.build.length > 0);
+      assert.ok(poseTrace.rows.length > 0);
+      const samples = poseTrace.rows.flatMap((row) => row.actors);
+      assert.ok(samples.length > 0, 'the owner-spawned actors were drawn and sampled');
+      assert.ok(samples.every((sample) => sample.rootTransform.length === 12));
+      assert.ok(samples.some((sample) => sample.idleBlendSpeed > 0 && sample.idleBlendWeight !== null));
+    });
   } else if (group === 'build-strike') {
     await pressAction(page, 'debug.build-toggle');
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.buildOn), true);

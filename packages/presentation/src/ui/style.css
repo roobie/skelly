@@ -2563,7 +2563,8 @@ body.inventory-open #debug-ui-root #debug-center-x {
   color: #ffcf7a;
 }
 
-.debug-shadow-redraws {
+.debug-shadow-redraws,
+.debug-actor-pose-trace {
   position: fixed;
   z-index: var(--ui-layer-debug-shadow-redraws);
   bottom: 4rem;
@@ -2579,12 +2580,17 @@ body.inventory-open #debug-ui-root #debug-center-x {
     monospace;
   pointer-events: auto;
 }
+.debug-actor-pose-trace {
+  left: auto;
+  right: 0.5rem;
+}
 .debug-shadow-redraws-actions {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--ui-spacing) * 0.375rem);
 }
-.debug-shadow-redraws-button {
+.debug-shadow-redraws-button,
+.debug-actor-pose-trace-button {
   font: inherit;
   cursor: pointer;
 }

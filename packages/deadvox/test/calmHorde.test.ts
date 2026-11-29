@@ -1,4 +1,5 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
+import { HORDE_ARRIVAL_METRES } from '@skelly/engine/internal/core/agentHorde.ts';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
@@ -20,7 +21,7 @@ const sense = (): PlayerSense => ({
   stance: 'standing',
 });
 
-const releaseFixture = (near: boolean, night = false) => {
+const releaseFixture = (near: boolean, night = false, targetX = 0) => {
   const nearBlocks = type.agent!.hordeRiledNearMetres / scale.blockSize;
   let player = { ...sense(), pos: [near ? nearBlocks / 4 : nearBlocks * 4, 1, 0] as [number, number, number] };
   const options = {
@@ -36,7 +37,7 @@ const releaseFixture = (near: boolean, night = false) => {
     hurtPlayer: () => undefined,
   };
   const system = new ActorSystem(options);
-  system.releaseHorde('arriving-wave', type, { center: [0, 1, 0], target: [0, 1, 0], count: 1 });
+  system.releaseHorde('arriving-wave', type, { center: [0, 1, 0], target: [targetX, 1, 0], count: 1 });
   const horde = () => system.snapshotState().hordes[0]!;
   return {
     system,
@@ -98,6 +99,27 @@ it('holds an unseen departing player’s last release target until the deadline,
   f.tickAt(deadline);
   expect(f.horde().mode).toBe('stray');
   expect(f.horde().riledUntilSimSeconds).toBeUndefined();
+});
+
+it.each([true, false])('uses centre proximity at release arrival when near-centre is %s', (nearCentre) => {
+  const targetX = (type.agent!.hordeSpacing.innerMetres + HORDE_ARRIVAL_METRES / 2) / scale.blockSize;
+  const f = releaseFixture(true, false, targetX);
+  const [centreX] = [...f.system.store.entries()][0]![1].body.pos;
+  const gap = Math.min(Math.abs(targetX - centreX), f.nearBlocks) / 2;
+  const playerX = nearCentre ? centreX - f.nearBlocks + gap : targetX + f.nearBlocks - gap;
+  f.movePlayer(playerX);
+  expect(Math.abs(playerX - centreX) <= f.nearBlocks).toBe(nearCentre);
+  expect(Math.abs(playerX - targetX) <= f.nearBlocks).toBe(!nearCentre);
+  f.tickAt(0.5);
+  expect(f.horde().mode).toBe(nearCentre ? 'release' : 'stray');
+  if (nearCentre) {
+    expect(f.horde().riledUntilSimSeconds).toBeDefined();
+    f.movePlayer(centreX + f.nearBlocks - gap);
+    f.tickAt(0.5 + type.agent!.hordeRiledSimSeconds / 2);
+    expect(f.horde().target).toEqual(f.options.player().pos);
+  } else {
+    expect(f.horde().riledUntilSimSeconds).toBeUndefined();
+  }
 });
 
 it('calms a wave arriving far from prey immediately into night roaming', () => {

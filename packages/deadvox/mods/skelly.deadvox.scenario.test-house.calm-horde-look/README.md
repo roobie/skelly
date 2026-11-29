@@ -6,7 +6,9 @@ read_if:
 
 # Calm horde look
 
-Open `/?start-mod=skelly.deadvox.scenario.test-house.calm-horde-look#{debug:true}`.
+Open `/?start-mod=skelly.deadvox.scenario.test-house.calm-horde-look#{debug:true,actorposetrace:true}`.
+When it vibrates, press **Export** in **Actor pose trace** and send the file.
+The link starts the rolling capture so no manual recording setup is needed.
 The fixture exists so the observer can watch individual movement beside a wall
 without riling the horde. Its sensory override is review-only; see `actors.jsonnet`.
 The start uses the shared fixture kit so skill setup cannot distract from the check;

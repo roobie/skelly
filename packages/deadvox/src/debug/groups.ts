@@ -83,6 +83,7 @@ export const DEBUG_GROUPS: readonly GroupDef[] = [
       { label: 'Performance overlay', action: 'debug.performance-toggle' },
       { label: 'Interaction ray', param: 'interactionray:true' },
       { label: 'Shadow redraws', param: 'shadowredraws:true' },
+      { label: 'Actor pose trace', param: 'actorposetrace:true' },
     ],
   },
   {

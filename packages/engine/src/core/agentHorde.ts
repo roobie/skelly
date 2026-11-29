@@ -436,7 +436,7 @@ export class AgentHorde {
         }
         settle(horde, night);
       } else if (horde.mode === 'release' && arrived) {
-        if (reached(horde.target, player.pos, blockSize, agent.hordeRiledNearMetres)) {
+        if (reached(center, player.pos, blockSize, agent.hordeRiledNearMetres)) {
           horde.riledUntilSimSeconds = time + agent.hordeRiledSimSeconds;
           horde.target = copy(player.pos);
           horde.attention = copy(player.pos);
