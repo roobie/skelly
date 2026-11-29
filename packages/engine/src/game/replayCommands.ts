@@ -327,7 +327,12 @@ const isWorldDestination = (destination: unknown): boolean => {
   const fields = Object.keys(destination).length;
   switch (destination.kind) {
     case 'cell':
-      return 'pos' in destination && isTriple(destination.pos, Number.isSafeInteger) && fields === 2;
+      return (
+        'pos' in destination &&
+        isTriple(destination.pos, Number.isSafeInteger) &&
+        (!('facing' in destination) || ['n', 's', 'e', 'w'].includes(destination.facing as string)) &&
+        (fields === 2 || fields === 3)
+      );
     case 'entity':
       return (
         'pos' in destination &&

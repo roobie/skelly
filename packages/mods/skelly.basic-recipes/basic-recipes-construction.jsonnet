@@ -28,6 +28,9 @@ local repair(id, target, minutes) = work(id, { item: 'wooden_plank' }, minutes, 
     // and shelf weigh inputs and time first, so they keep the review-first default.
     work('build_plank_wall', { block: 'plank_wall' }, 10, [planks(2), nails(4)], 'spot-first'),
     work('build_plank_floor', { block: 'plank_floor' }, 5, [planks(1), nails(2)]),
+    work('build_timber_beam', { block: 'timber_beam_x' }, 5, [planks(1), nails(2)]) + {
+      facingBlocks: { x: 'timber_beam_x', z: 'timber_beam_z' },
+    },
     work('build_wood_door', { entity: 'improvised_wood_door' }, 30, [
       planks(6), nails(12), [{ item: 'hinge_set', count: 1 }],
     ]),

@@ -32,6 +32,9 @@ const WINDOW_BOARD_RECIPE = 'placement_window_board_recipe';
 const CURTAIN_RECIPE = 'placement_curtain_recipe';
 const DOOR = 'placement_door';
 const BOARDING = 'placement_boarding';
+const BEAM_X = 'placement_beam_x';
+const BEAM_Z = 'placement_beam_z';
+const BEAM_RECIPE = 'placement_beam_recipe';
 /** On the fixture ground, whose top row is y = 0, so the placed cell stands on natural terrain. */
 const CELL: WorldDestination = { kind: 'cell', pos: [1, 1, 0] };
 const SPOT: WorldDestination = { kind: 'entity', pos: [1.25, 2, 0.25], facing: 'e' };
@@ -60,12 +63,38 @@ registry.blocks.push({
   solid: true,
   color: '#888888',
 });
+for (const [id, axis] of [
+  [BEAM_X, 'x'],
+  [BEAM_Z, 'z'],
+] as const) {
+  registry.blockIds.set(id, registry.blocks.length);
+  registry.blocks.push({
+    id,
+    name: 'Fixture beam',
+    material: 'placement_material',
+    solid: true,
+    color: '#888888',
+    loadPath: { kind: 'beam', axis },
+  });
+}
 registry.blockMaterials.set(CHAR, {
   ...fixtureBlockMaterial(BLOCK),
   id: CHAR,
   span: 0,
   crumblesUnderLoad: true,
 });
+registry.recipes.set(BEAM_RECIPE, {
+  id: BEAM_RECIPE,
+  result: { block: BEAM_X, count: 1 },
+  facingBlocks: { x: BEAM_X, z: BEAM_Z },
+  category: 'repair_structures',
+  tags: [],
+  searchTerms: [],
+  timeGameMinutes: gameMinutes(1),
+  skills: {},
+  qualities: {},
+  components: [[{ item: STOCK, count: 2 }]],
+} satisfies RecipeDef);
 registry.blockIds.set(CHAR, registry.blocks.length);
 registry.blocks.push({ id: CHAR, name: 'Fixture char', material: CHAR, solid: true, color: '#222222' });
 registry.furniture.set(PIECE, {
@@ -138,7 +167,14 @@ const make = (saved?: Saved) => {
   }
   const terrain = new CanonicalTerrain(world, evaluator);
   const character = new Character(registry);
-  character.initializeProgression({}, [CELL_RECIPE, ENTITY_RECIPE, BOARD_RECIPE, WINDOW_BOARD_RECIPE, CURTAIN_RECIPE]);
+  character.initializeProgression({}, [
+    CELL_RECIPE,
+    ENTITY_RECIPE,
+    BOARD_RECIPE,
+    WINDOW_BOARD_RECIPE,
+    CURTAIN_RECIPE,
+    BEAM_RECIPE,
+  ]);
   const inventory = saved
     ? Inventory.restoreState(registry, saved.inventory, undefined, { character })
     : new Inventory(registry, undefined, undefined, character);
@@ -213,6 +249,17 @@ it.each(['terrain', 'piece', 'contents', 'body'] as const)(
     expect(save(r)).toEqual(before);
   },
 );
+
+it.each([
+  ['east', 'e', BEAM_X],
+  ['north', 'n', BEAM_Z],
+] as const)('places a beam on the %s-facing axis', (_name, facing, expected) => {
+  const r = make();
+  const destination: WorldDestination = { kind: 'cell', pos: CELL.pos, facing };
+  expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
+  finish(r, r.inventory.hands.right!.uid);
+  expect(r.terrain.getBlock(...CELL.pos)).toBe(registry.blockIds.get(expected));
+});
 
 it('refuses a floating block before spending inputs, then admits it once a placed block holds it', () => {
   const r = make();

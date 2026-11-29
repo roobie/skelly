@@ -2888,7 +2888,11 @@ const startPlayWith = (
       return boardingDestination(recipe, turns);
     }
     if ('block' in result) {
-      return { kind: 'cell', pos: aimedCell() };
+      return {
+        kind: 'cell',
+        pos: aimedCell(),
+        ...(recipe.facingBlocks ? { facing: turnedFacing(turns) } : {}),
+      };
     }
     if (!('entity' in result)) {
       return { kind: 'opening', uid: 0, side: 'front' };
@@ -2947,16 +2951,25 @@ const startPlayWith = (
     return placementPieceGhost(def, destination, valid);
   };
 
+  const blockGhost = (recipe: RecipeDef, destination: Extract<WorldDestination, { kind: 'cell' }>) => {
+    const axis = destination.facing === 'e' || destination.facing === 'w' ? 'x' : 'z';
+    const size: Vec3 =
+      recipe.facingBlocks && destination.facing
+        ? [axis === 'x' ? s : s * 0.3, s * 0.3, axis === 'z' ? s : s * 0.3]
+        : [s, s, s];
+    const center: Vec3 = [
+      (destination.pos[0] + 0.5) * s,
+      (destination.pos[1] + 0.5) * s,
+      (destination.pos[2] + 0.5) * s,
+    ];
+    return [{ center, size }];
+  };
+
   /** The ghost's boxes in view metres: a block result's aimed cell, or a boarding's boards on their leaf. */
   const ghostBoxes = (recipe: RecipeDef, destination: WorldDestination): { center: Vec3; size: Vec3 }[] => {
     const { result } = recipe;
     if ('block' in result && destination.kind === 'cell') {
-      return [
-        {
-          center: [(destination.pos[0] + 0.5) * s, (destination.pos[1] + 0.5) * s, (destination.pos[2] + 0.5) * s],
-          size: [s, s, s],
-        },
-      ];
+      return blockGhost(recipe, destination);
     }
     if (destination.kind !== 'opening' || !('boarding' in result)) {
       return [];

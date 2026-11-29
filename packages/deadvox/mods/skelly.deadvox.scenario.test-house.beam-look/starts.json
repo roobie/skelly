@@ -61,6 +61,40 @@
           },
           "id": "bandages",
           "item": "bandage"
+        },
+        {
+          "count": 12,
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 42, 66]
+          },
+          "id": "beam_planks",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 24,
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 42, 66]
+          },
+          "id": "beam_nails",
+          "item": "nails"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 42, 66]
+          },
+          "id": "beam_hammer",
+          "item": "hammer"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 42, 66]
+          },
+          "id": "beam_saw",
+          "item": "hand_saw"
         }
       ],
       "recipes": [
@@ -77,6 +111,7 @@
         "rag_to_cloth_strip",
         "build_plank_wall",
         "build_plank_floor",
+        "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
         "board_up_door",

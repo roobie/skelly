@@ -21,6 +21,16 @@ export interface WorldPlacement {
 type SiteDestination = Exclude<WorldDestination, { kind: 'opening' }>;
 type OpeningDestination = Extract<WorldDestination, { kind: 'opening' }>;
 
+const blockForDestination = (recipe: RecipeDef, destination: SiteDestination): string | undefined => {
+  if (!('block' in recipe.result)) {
+    return undefined;
+  }
+  if (!recipe.facingBlocks || destination.kind !== 'cell' || !destination.facing) {
+    return recipe.result.block;
+  }
+  return recipe.facingBlocks[destination.facing === 'e' || destination.facing === 'w' ? 'x' : 'z'];
+};
+
 const boxOf = (inventory: Inventory, recipe: RecipeDef, destination: SiteDestination): PlacementBox => ({
   pos: [...destination.pos],
   size:
@@ -158,7 +168,7 @@ export const createWorldPlacement = ({
     if (admission.refusal || !('block' in recipe.result)) {
       return admission;
     }
-    return supported(destination.pos, inventory.registry.blockIds.get(recipe.result.block)!)
+    return supported(destination.pos, inventory.registry.blockIds.get(blockForDestination(recipe, destination)!)!)
       ? admission
       : { refusal: coreMessage(inventory.registry, 'placementUnsupported') };
   };
@@ -183,7 +193,10 @@ export const createWorldPlacement = ({
   /** Publishes an admitted block or piece; its cells are already ensured. */
   const build = (recipe: RecipeDef, destination: SiteDestination, box: PlacementBox): void => {
     if ('block' in recipe.result) {
-      terrain.world.setBlock(...destination.pos, inventory.registry.blockIds.get(recipe.result.block)!);
+      terrain.world.setBlock(
+        ...destination.pos,
+        inventory.registry.blockIds.get(blockForDestination(recipe, destination)!)!,
+      );
       terrain.world.support.markPlaced(destination.pos);
     } else if ('entity' in recipe.result && destination.kind === 'entity') {
       const entity = inventory.entities.add({

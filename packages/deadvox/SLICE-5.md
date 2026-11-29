@@ -143,7 +143,7 @@ unbuilt. Unanswered gates block only their dependent work.
   bearings on both sides, and only its own axis can carry its clear span. A sideways-held
   cell cannot become a bearing for another run, so decks stand on beams rather than hang
   beside them. Non-beam bending accommodates corners without a corner-specific tunable.
-  The beam cell fixes the member section; a cited material span-to-depth ratio therefore
+  The beam cell fixes the member section; its axis follows build facing so the existing placement turn selects the load path and preview makes the member direction visible. A cited material span-to-depth ratio therefore
   gives its clear-span limit without choosing a separate member. Grade and reinforcement
   assumptions stay with that content calibration. Steel's hall is the limit, not a reason
   to raise a span for a failing building. See

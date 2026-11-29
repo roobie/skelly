@@ -9,12 +9,13 @@ read_if:
 Open `/?start-mod=skelly.deadvox.scenario.test-house.beam-look#{debug:true}`.
 The start supplies maximum skills and places the player outside both bays, facing them.
 
-1. Look up at the bays south of the test house. The left bay uses the hall's steel
+1. Take the planks, nails, hammer and saw at the start. Look up at the bays south of the test house. The left bay uses the hall's steel
    clear span; the right bay is one cell wider. There are no interior columns.
-2. The left bay's steel members and deck stay overhead. The right bay's members and
+2. Build a timber beam between two standing bearings, then turn it and build the crossing direction; the preview changes from an east-west to a north-south member with the placement turn. Deck the held beam with a plank floor.
+3. The left bay's steel members and deck stay overhead. The right bay's members and
    central deck fall as play starts. The end walls and deck ledges near them may remain;
    they have their own standing support. Stay outside the falling area.
-3. Walk beside the intact bay to see the parallel members under the deck. Cut a member
+4. Walk beside the intact bay to see the parallel members under the deck. Cut a member
    with debug destruction to check the ordinary cut cascade. Reload the same start to
    repeat the initial comparison.
 

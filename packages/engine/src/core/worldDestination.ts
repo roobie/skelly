@@ -10,13 +10,13 @@ export type DoorSide = 'front' | 'back';
  * window that takes a cover.
  */
 export type WorldDestination =
-  | { kind: 'cell'; pos: Vec3 }
+  | { kind: 'cell'; pos: Vec3; facing?: Facing }
   | { kind: 'entity'; pos: Vec3; facing: Facing }
   | { kind: 'opening'; uid: number; side: DoorSide };
 export const copyWorldDestination = (destination: WorldDestination): WorldDestination => {
   switch (destination.kind) {
     case 'cell':
-      return { kind: 'cell', pos: [...destination.pos] };
+      return { kind: 'cell', pos: [...destination.pos], ...(destination.facing ? { facing: destination.facing } : {}) };
     case 'entity':
       return { kind: 'entity', pos: [...destination.pos], facing: destination.facing };
     default:
@@ -43,7 +43,10 @@ export const validWorldDestination = (destination: WorldDestination | undefined,
       destination.pos.length === 3 &&
       destination.pos.every((value) => Number.isFinite(value) && Math.abs(value) < Number.MAX_SAFE_INTEGER) &&
       ('block' in recipe.result
-        ? destination.kind === 'cell' && destination.pos.every(Number.isSafeInteger)
+        ? destination.kind === 'cell' &&
+          destination.pos.every(Number.isSafeInteger) &&
+          (destination.facing === undefined || ['n', 's', 'e', 'w'].includes(destination.facing)) &&
+          (recipe.facingBlocks === undefined || destination.facing !== undefined)
         : destination.kind === 'entity' && ['n', 's', 'e', 'w'].includes(destination.facing)),
   );
 };
