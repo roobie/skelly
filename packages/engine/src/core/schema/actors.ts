@@ -171,6 +171,10 @@ const AgentSchema = strictObject({
   /** How far a horde of this type strays around its last attention while nothing draws it. */
   hordeStrayRadiusMetres: Positive,
   hordeWanderLeashMetres: Positive,
+  /**
+   * Per situation, how often an actor held up by a bashable piece may land a blow: `0` bashes on every attack
+   * cooldown, a positive value waits at least that many sim seconds between landed blows, and `null` never bashes.
+   */
   obstacleBashIntervalSimSeconds: strictObject({
     chase: nullable(union([literal(0), PositiveSimSeconds])),
     noise: nullable(union([literal(0), PositiveSimSeconds])),

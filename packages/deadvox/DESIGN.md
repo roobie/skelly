@@ -3463,9 +3463,10 @@ and `AgentController.beginStroll`; and `packages/engine/src/core/agentHorde.ts`,
 
 Calm wandering must not wreck the surroundings merely to reach a formation slot.
 Chase obstruction calls for persistent blows; a noise warrants only intermittent
-blows because interest without visible prey is less urgent. Release and lone
-investigation retain their bash policy pending a separate design ruling, with the
-policy in content so settling that question needs no mechanism change. See
+blows because interest without visible prey is less urgent. Members gathering on
+another member's chase use the noise policy. Release and lone investigation bash on
+the attack cooldown. Each policy is a content field, so changing one needs no
+mechanism change. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
 
