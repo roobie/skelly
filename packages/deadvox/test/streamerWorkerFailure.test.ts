@@ -85,7 +85,7 @@ it('throws a worker reply decode failure after load out of update, so it reaches
 it('returns the key of a mesh build that throws in the worker and fails streaming', () => {
   const { streamer, loading, world, worker } = loadedStreamer();
   expect(loading.ready).toBe(true);
-  streamer.markEdited(world.setBlock(1, 4, 1, 2));
+  streamer.markEdited(world.setBlock(1, 4, 1, 2), 'debugBuild');
   streamer.update(0, 0);
   const waiting = streamer.pending;
   worker.run((message) =>

@@ -124,6 +124,19 @@ export const GraphicsTuningSchema = strictObject({
         array(pipe(number(), integer(), minValue(SHADOW_DISTANCE_RANGE.min), maxValue(SHADOW_DISTANCE_RANGE.max))),
         minLength(1),
       ),
+      /** See `packages/engine/src/core/mood.ts`, `SunShadowTuning`. */
+      redraw: strictObject({
+        positionTexels: Positive,
+        directionChordSquared: Positive,
+        idleFrames: pipe(number(), integer(), minValue(1)),
+      }),
+      redrawTrace: pipe(
+        strictObject({
+          windowFrames: pipe(number(), integer(), minValue(1)),
+          rowCap: pipe(number(), integer(), minValue(1)),
+        }),
+        check(({ windowFrames, rowCap }) => rowCap >= windowFrames, 'rowCap must cover windowFrames'),
+      ),
     }),
     check(
       ({ defaultReachMetres, debugReachMetres }) =>

@@ -19,6 +19,7 @@ import { Mood } from '@skelly/presentation/render';
 import { PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { WORLD_GRAVITY } from './playerFixture.ts';
 
 const scale = (label: string) => ({ label, min: 0.2, max: 0.9, default: 0.6 });
@@ -77,7 +78,7 @@ const source = (options: GraphicsOptions) => ({
           horizonGain: 2,
           coatGrazing: 0.25,
         },
-        sunShadow: { defaultReachMetres: 20, debugReachMetres: [12, 20, 64] },
+        sunShadow: SUN_SHADOW_FIXTURE,
         debugCameraUrl: { settleRealSeconds: 1, positionWriteThresholdMetres: 5, rotationWriteThresholdDegrees: 45 },
         skyJobsInFlight: 2,
         skyPreloadRings: 1,

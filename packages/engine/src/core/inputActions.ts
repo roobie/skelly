@@ -203,6 +203,8 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.input-replay-import', 'Import input replay'),
   debugRow('debug.performance-toggle', 'Performance overlay', all),
   debugRow('debug.interaction-ray-toggle', 'Interaction ray', all),
+  debugRow('debug.shadow-redraws-toggle', 'Shadow redraws', all),
+  debugRow('debug.shadow-phase-cycle', 'Shadow redraw phase', all),
   debugRow('debug.build-toggle', 'Build tools'),
   debugRow('debug.build-damage', 'Damage target block', ['build']),
   debugRow('debug.build-ignite', 'Ignite target block', ['build']),

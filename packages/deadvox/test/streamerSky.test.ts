@@ -240,7 +240,7 @@ it.each([0, 1])('blocks sight past an incomplete column (height %i), even after 
   drain(undefined);
   expect(new Set(visible(true))).toEqual(new Set(columns.map(([cx, cz]) => `${cx},${cz}`)));
   const edits = world.setBlock(CHUNK + 1, 1, 1, 2);
-  streamer.markEdited(edits);
+  streamer.markEdited(edits, 'debugBuild');
   streamer.update(0, 0);
   expect(new Set(visible(true))).toEqual(new Set(columns.map(([cx, cz]) => `${cx},${cz}`)));
   drain(undefined);
