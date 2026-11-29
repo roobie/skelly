@@ -63,7 +63,7 @@
           "item": "bandage"
         },
         {
-          "count": 12,
+          "count": 4,
           "destination": {
             "kind": "pile",
             "pos": [-2, 42, 66]
@@ -72,7 +72,7 @@
           "item": "wooden_plank"
         },
         {
-          "count": 24,
+          "count": 8,
           "destination": {
             "kind": "pile",
             "pos": [-2, 42, 66]

@@ -37,12 +37,25 @@ local wideWall = [
       ['dddddddddddddddddddddddd', 'dddddddddddddddddddddddd', 'dddddddddddddddddddddddd', 'dddddddddddddddddddddddd',
        'dddddddddddddddddddddddd', 'dddddddddddddddddddddddd', 'dddddddddddddddddddddddd'],
     ],
+  }, {
+    id: 'test_house_beam_build',
+    lootContext: { usage: ['Residential'], tier: 'Tier1' },
+    size: [5, 5, 5],
+    palette: palette,
+    layers: [
+      ['kkkkk', 'kkkkk', 'kkkkk', 'kkkkk', 'kkkkk'],
+      ['k.k..', '.....', '..k..', '.....', '.....'],
+      ['k.k..', '.....', '..k..', '.....', '.....'],
+      ['k.k..', '.....', '..k..', '.....', '.....'],
+      ['.....', '.....', '.....', '.....', '.....'],
+    ],
   }],
   layouts: [layout + {
     id: 'testHouseBeamLook',
     buildings: layout.buildings + [
       { template: 'test_house_beam_limit', position: [-14, 20.5, 14], rotation: 0 },
       { template: 'test_house_beam_over_limit', position: [1, 20.5, 14], rotation: 0 },
+      { template: 'test_house_beam_build', position: [1, 20.5, 24], rotation: 0 },
     ],
     // Flat ground gives the reviewer a clear, supported view of both full-width bays.
     terrain: [], water: [], woodlands: [],

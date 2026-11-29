@@ -38,6 +38,7 @@ const BEAM_RECIPE = 'placement_beam_recipe';
 /** On the fixture ground, whose top row is y = 0, so the placed cell stands on natural terrain. */
 const CELL: WorldDestination = { kind: 'cell', pos: [1, 1, 0] };
 const SPOT: WorldDestination = { kind: 'entity', pos: [1.25, 2, 0.25], facing: 'e' };
+const BLOCK_SIZE = 0.5;
 const registry = baseRegistry();
 const coverOf = (fits: 'door' | 'window', curtain: boolean) =>
   [...registry.boardings.values()].find((def) => def.fits === fits && (def.curtain !== undefined) === curtain)!.id;
@@ -74,7 +75,7 @@ for (const [id, axis] of [
     material: 'placement_material',
     solid: true,
     color: '#888888',
-    loadPath: { kind: 'beam', axis },
+    loadPath: { kind: 'beam', axis, span: BLOCK_SIZE },
   });
 }
 registry.blockMaterials.set(CHAR, {
@@ -146,7 +147,7 @@ for (const [id, result] of [
     components: [[{ item: STOCK, count: 2 }]],
   } satisfies RecipeDef);
 }
-const scale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
+const scale = { blockSize: BLOCK_SIZE, minCy: 0, maxCy: 0 };
 const evaluator = fixtureTerrain({
   scale,
   floor: 0,
@@ -259,6 +260,27 @@ it.each([
   expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
   finish(r, r.inventory.hands.right!.uid);
   expect(r.terrain.getBlock(...CELL.pos)).toBe(registry.blockIds.get(expected));
+});
+
+it('holds a deck placed on a beam bridging two fixture posts', () => {
+  const r = make();
+  const beam: WorldDestination = { kind: 'cell', pos: [1, 3, 0], facing: 'e' };
+  const deck: WorldDestination = { kind: 'cell', pos: [1, 4, 0] };
+  for (const x of [0, 2]) {
+    for (const y of [1, 2, 3]) {
+      r.terrain.ensureCell(x, y, 0);
+      r.world.setBlock(x, y, 0, registry.blockIds.get(BLOCK)!);
+      r.world.support.markPlaced([x, y, 0]);
+    }
+  }
+  expect(r.commands.place(BEAM_RECIPE, beam)).toBeUndefined();
+  finish(r, r.inventory.hands.right!.uid);
+  for (const condition of [0.4, 0.7]) {
+    expect(r.inventory.add(r.inventory.create(STOCK, 1, condition), { kind: 'pile', pos: r.position })).toBe(true);
+  }
+  expect(r.commands.place(CELL_RECIPE, deck)).toBeUndefined();
+  finish(r, r.inventory.hands.right!.uid);
+  expect(r.world.support.isPlaced(deck.pos)).toBe(true);
 });
 
 it('refuses a floating block before spending inputs, then admits it once a placed block holds it', () => {

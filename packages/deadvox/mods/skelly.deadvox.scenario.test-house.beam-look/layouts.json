@@ -103,6 +103,11 @@
           "position": [1, 20.5, 14],
           "rotation": 0,
           "template": "test_house_beam_over_limit"
+        },
+        {
+          "position": [1, 20.5, 24],
+          "rotation": 0,
+          "template": "test_house_beam_build"
         }
       ],
       "demo": true,
@@ -344,6 +349,27 @@
         "s": "steel_beam_x"
       },
       "size": [24, 9, 7]
+    },
+    {
+      "id": "test_house_beam_build",
+      "layers": [
+        ["kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk"],
+        ["k.k..", ".....", "..k..", ".....", "....."],
+        ["k.k..", ".....", "..k..", ".....", "....."],
+        ["k.k..", ".....", "..k..", ".....", "....."],
+        [".....", ".....", ".....", ".....", "....."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "d": "slab_deck",
+        "k": "concrete",
+        "s": "steel_beam_x"
+      },
+      "size": [5, 5, 5]
     }
   ]
 }

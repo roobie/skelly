@@ -330,8 +330,8 @@ const isWorldDestination = (destination: unknown): boolean => {
       return (
         'pos' in destination &&
         isTriple(destination.pos, Number.isSafeInteger) &&
-        (!('facing' in destination) || ['n', 's', 'e', 'w'].includes(destination.facing as string)) &&
-        (fields === 2 || fields === 3)
+        (fields === 2 ||
+          ('facing' in destination && ['n', 's', 'e', 'w'].includes(destination.facing as string) && fields === 3))
       );
     case 'entity':
       return (
