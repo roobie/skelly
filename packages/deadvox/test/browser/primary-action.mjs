@@ -55,9 +55,15 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  */
 /** @typedef {{ uid: Item['uid'] }} UidFixture */
 
-// The flow group is the long live-page journey and ends by importing its own recording; the other groups are
-// independent contexts, split so each CI step keeps headroom under its own timeout.
-const groups = ['flow', 'replay-divergence', 'replays-search-look', 'replays-motion-fire'];
+// Each flow group has a fresh live-page context, keeping its CI step below the runner-variance timeout.
+const groups = [
+  'flow-hand-actions',
+  'flow-throw-actions',
+  'flow-interaction-replay',
+  'replay-divergence',
+  'replays-search-look',
+  'replays-motion-fire',
+];
 const [, , group] = process.argv;
 assert(group !== undefined && groups.includes(group), `usage: primary-action.mjs <${groups.join('|')}>`);
 const projectRoot = resolve(process.env.PRIMARY_ACTION_ROOT ?? fileURLToPath(new URL('../..', import.meta.url)));
@@ -2097,7 +2103,7 @@ try {
     }
     return { page, pageErrors };
   };
-  if (group === 'flow') {
+  if (group.startsWith('flow-')) {
     const { page, pageErrors } = await newFlowPage();
     await timePhase('initial-testHouse-boot', () =>
       loadStartScreen(page, primaryActionUrl(port, renderOverride, debugHouseMod, { seed: 73, radius: 64 })),
@@ -2850,8 +2856,10 @@ try {
       assert.equal(outcome.after.lightOn, outcome.before.lightOn, `${label}: does not activate the light`);
       assert.equal(outcome.actualReason, outcome.expectedReason, `${label}: uses the handling refusal`);
     };
-    if (renderMode === 'render-free') {
-      const before = await page.evaluate(() => ({
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-hand-actions') {
+      if (renderMode === 'render-free') {
+        const before = await page.evaluate(() => ({
         time: globalThis.primaryActionTest.session.sim.time,
         feet: globalThis.primaryActionTest.feet(),
       }));
@@ -2873,12 +2881,12 @@ try {
       }));
       assert.equal(witness.renderer, false);
       assert.deepEqual(witness.requests, []);
-      assert.ok(
-        Math.hypot(witness.feet[0] - before.feet[0], witness.feet[2] - before.feet[2]) > 0,
-        'native input moves the actor',
-      );
-    }
-    // Gunshots attract shamblers; mortality is not the hand-action contract.
+        assert.ok(
+          Math.hypot(witness.feet[0] - before.feet[0], witness.feet[2] - before.feet[2]) > 0,
+          'native input moves the actor',
+        );
+      }
+      // Gunshots attract shamblers; mortality is not the hand-action contract.
     await pressAction(page, 'debug.god-toggle');
     assert.equal(await page.evaluate(() => globalThis.primaryActionTest.session.sim.godMode), true);
     await holdInHands({ dominant: kitItem('crowbar') });
@@ -3001,8 +3009,41 @@ try {
     assert.equal(roundTrip.restoredHand, 'left');
     await toggleLight('hand.use-off', false);
     endSegment('hand-action-cases');
-    await restartInputRecording(page);
-    const interactionHintsBeforeThrowStance = await page.evaluate(
+    }
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-throw-actions') {
+      // Gunshots attract shamblers; mortality is not the throw contract.
+      await pressAction(page, 'debug.god-toggle');
+      await restartInputRecording(page);
+      const roles = await page.evaluate(() => {
+        const r = globalThis.primaryActionTest;
+        return { dominant: r.dominant, off: r.off };
+      });
+      await page.evaluate(
+        ({ fit, inertUid, lightUid, toolUid }) => {
+          const r = globalThis.primaryActionTest;
+          const inert = r.inventory.itemByUid(inertUid);
+          const light = r.inventory.itemByUid(lightUid);
+          const tool = r.inventory.itemByUid(toolUid);
+          const profile = tool && r.inventory.registry.items.get(tool.type)?.weapon?.melee.type;
+          if (!(inert && light && tool && profile)) {
+            throw new Error('The throw fixture needs inert, light and melee items');
+          }
+          r.types = {
+            light: light.type,
+            tool: tool.type,
+            profile,
+            inert: inert.type,
+            gun: fit.gun,
+            optic: fit.optic,
+            opticStation: fit.opticStation,
+          };
+          r.lightUid = lightUid;
+          r.swings = [];
+        },
+        { fit: scopeFit, inertUid: kitItem('rag'), lightUid: kitItem('flashlight'), toolUid: kitItem('crowbar') },
+      );
+      const interactionHintsBeforeThrowStance = await page.evaluate(
       () => globalThis.primaryActionTest.hudOptions.interaction,
     );
     await holdInHands({ dominant: kitItem('glowstick', 0), off: kitItem('glowstick', 1) });
@@ -3859,10 +3900,58 @@ try {
     await pressAction(page, 'ui.inventory-toggle');
 
     endSegment('throw-cases');
-    // The fixture gun is the throw cases' loaded rifle. Its rear sight sits where the optic spans, so the player
-    // takes the sight off at the inventory screen before fitting the packed optic.
-    const scopedRifle = kitItem(scopeFit.gun);
-    await holdInHands({ dominant: scopedRifle, off: null });
+    }
+    // biome-ignore format: The phase keeps its established linear contract body.
+    if (group === 'flow-interaction-replay') {
+      // Gunshots attract shamblers; mortality is not the interaction contract.
+      await pressAction(page, 'debug.god-toggle');
+      await restartInputRecording(page);
+      // The fresh fixture loads the rifle that the former throw flow left ready.
+      const scopedRifle = kitItem(scopeFit.gun);
+      const rifleFixture = { uid: scopedRifle, magazineUid: kitItem('magazine_stanag_20') };
+      await holdInHands({ dominant: scopedRifle, off: null });
+      await waitForSimulation(
+        page,
+        ({ uid, magazineUid }) => {
+          const r = globalThis.primaryActionTest;
+          return {
+            time: r.session.sim.time,
+            paused: r.session.sim.paused,
+            reached:
+              !(r.session.queue.busy || r.session.firearms.busy) &&
+              r.inventory.itemByUid(uid)?.slots?.magazine?.uid === magazineUid,
+            notice: r.getNotice(),
+          };
+        },
+        rifleFixture,
+        {
+          seconds: 10,
+          label: 'held reload fits the rifle magazine',
+          record: (line) => process.stderr.write(`${line}\n`),
+          hold: 'firearm.reload',
+        },
+      );
+      await tapAction(page, 'firearm.reload', { count: 2 });
+      await page.waitForFunction(() => {
+        const { queue, firearms } = globalThis.primaryActionTest.session;
+        return !(queue.busy || firearms.busy);
+      });
+      await holdInHands({ dominant: kitItem('revolver_357'), off: kitItem('glowstick', 0) });
+      await tapAction(page, 'player.throw');
+      await page.waitForFunction(() => globalThis.primaryActionTest.isThrowingStance());
+      await page.evaluate(() => {
+        globalThis.primaryActionTest.dropAfterNextThrowCommit = true;
+      });
+      const releaseRecordedThrow = await mouseCharge(page);
+      await page.waitForFunction(() => globalThis.primaryActionTest.isChargingItemThrow());
+      await page.evaluate(() => globalThis.primaryActionTest.session.frame(2));
+      await releaseRecordedThrow();
+      await page.waitForFunction(() =>
+        globalThis.primaryActionTest.inputRecorder?.copyInputs().actions.some((action) => action.action === 'item.drop'),
+      );
+      // The fresh loaded rifle has the same optic setup as the former throw fixture. Its rear sight sits where the
+      // optic spans, so the player takes the sight off at the inventory screen before fitting the packed optic.
+      await holdInHands({ dominant: scopedRifle, off: null });
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => globalThis.primaryActionTest.screen.isOpen);
     await selectListed(scopedRifle);
@@ -4814,6 +4903,7 @@ try {
         await castPage.close();
       }
     });
+    }
   } else if (group === 'replay-divergence') {
     const { page, pageErrors } = await newFlowPage();
     /** @param {string} action */
