@@ -4014,7 +4014,7 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   Cost profiling must measure CPU service, including culling and draw submission,
   because the measured frame is CPU-bound rather than waiting for the GPU.
   Attribution by caster class must not substitute post-cull object submission time
-  for that full cost, or change the render path merely to measure it.
+  for that full cost.
 - **Sealed rooms stay dark at every hour (#562):** darkness must not end where
   detailed sun shadows stop. Beyond the near shadow box, a surface with no diffuse
   sky light or an unknown sky field gets no direct sun, because this keeps distant
