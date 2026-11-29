@@ -312,7 +312,19 @@ implementation selects; this plan retains only the cross-system obligations.
   before capped exhaustion removes a flame, so queue pressure cannot prolong emission.
   See `packages/engine/src/core/smoke.ts`, `Smoke`, and
   `packages/engine/src/core/fire.ts`, `Fire.tick`.
-  The field slice does not complete sight or presentation acceptance. Those consumers
+  Fast storage precedes changes in grain or time stepping: vertical-only transfer
+  makes columns independent, so repeated sample allocation, sorting and terrain reads
+  needlessly consume simulation headroom. Cached ceilings describe separate air
+  intervals so a multi-storey column cannot bridge a floor; terrain edits invalidate
+  those derived facts. Per-step global sorting is unnecessary because each cell
+  receives only its own retained amount and one rise contribution from below;
+  emission reduction remains ordered where several sources can meet. See
+  `packages/engine/src/core/smoke.ts`, `Smoke.stepColumn` and `Smoke.refreshCeilings`.
+  Under #2061, coarser grain and fast-forward wait for a measurement showing need
+  after the storage change. A per-step work cap is rejected because smoke speed
+  would depend on load. The far rule remains open for an explicit decision, not
+  an implicit change when smoke leaves the view.
+  The field does not complete sight or presentation acceptance. Those consumers
   must share the density rather than deriving a second field from flame meshes.
   Smoke inhalation levels are deferred to #1074; reconsider them when a shared
   body-effect model exists for fire and firearm discharge, avoiding a fire-only

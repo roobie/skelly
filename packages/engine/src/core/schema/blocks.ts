@@ -133,11 +133,7 @@ export const FireTuningSchema = strictObject({
   capability: capabilityField('fireTuning'),
   cellsPerTick: pipe(Count, minValue(1)),
   smoke: strictObject({
-    grainBlocks: pipe(
-      Positive,
-      maxValue(1),
-      check((value) => Number.isSafeInteger(1 / value), 'Smoke grain must divide a terrain cell'),
-    ),
+    grainBlocks: literal(1),
     stepGameSeconds: Positive,
     emissionPerGameSecond: NonNegative,
     riseFraction: Fraction,
