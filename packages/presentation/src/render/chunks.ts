@@ -7,7 +7,7 @@ import {
   extractPadded,
   type MeshData,
 } from '@skelly/engine/mesh';
-import { toChunk, type Vec3, World } from '@skelly/engine/world';
+import { type MeshSource, toChunk, type Vec3, World } from '@skelly/engine/world';
 import {
   type Box3,
   BufferAttribute,
@@ -259,6 +259,19 @@ interface Chunk {
   revealed: boolean;
 }
 
+export type MeshOperation = 'insert' | 'replace' | 'remove' | 'reveal';
+
+/** One step of `ChunkMeshes.version`. A replacement takes two steps, both named `replace`. */
+export interface MeshChange {
+  readonly version: number;
+  readonly operation: MeshOperation;
+  readonly sources: readonly MeshSource[];
+  /** The changed chunk and its box in metres; a reveal changes every chunk and has none. */
+  readonly chunk?: { readonly key: string; readonly box: Box3 };
+}
+
+const STREAMED: readonly MeshSource[] = ['streaming'];
+
 /**
  * Owns the chunks' terrain, keyed by chunk key, in one batch (chunkBatch.ts), and culls it: `cull`
  * leaves out of the main pass the chunks whose tight box is outside the camera's frustum or past the
@@ -310,7 +323,7 @@ export class ChunkMeshes implements ColumnReveal {
     }
     this.revealed = columns;
     this.revealChanges += 1;
-    this.changes += 1;
+    this.bumpVersion('reveal');
     for (const chunk of this.chunks.values()) {
       chunk.revealed = this.isRevealed(chunk.origin[0], chunk.origin[2]);
       if (!chunk.revealed) {
@@ -322,6 +335,9 @@ export class ChunkMeshes implements ColumnReveal {
 
   /** Mesh replacement/removal notification, including meshes with zero triangles. Data arrivals belong to Streamer. */
   onChange?: (origin: Vec3) => void;
+
+  /** Debug notification of every `version` step and its cause. */
+  onVersion?: (change: MeshChange) => void;
 
   private readonly fallGeometry = new Map<number, BufferGeometry>();
 
@@ -495,10 +511,22 @@ export class ChunkMeshes implements ColumnReveal {
       .map((chunk) => chunk.origin);
   }
 
-  set(key: string, origin: [number, number, number], data: MeshData): void {
+  private bumpVersion(operation: MeshOperation, sources = STREAMED, key?: string, box?: Box3): void {
+    this.changes += 1;
+    this.onVersion?.({
+      version: this.changes,
+      operation,
+      sources,
+      ...(key !== undefined && box ? { chunk: { key, box } } : {}),
+    });
+  }
+
+  set(key: string, origin: [number, number, number], data: MeshData, sources?: readonly MeshSource[]): void {
     this.onChange?.(origin);
-    this.remove(key);
-    if (data.indices.length === 0) {
+    const drawn = data.indices.length > 0;
+    const replaced = drawn && this.chunks.has(key);
+    this.removeAs(replaced ? 'replace' : 'remove', key, sources);
+    if (!drawn) {
       return;
     }
     const geometry = chunkGeometry(data);
@@ -510,7 +538,7 @@ export class ChunkMeshes implements ColumnReveal {
     const revealed = this.isRevealed(origin[0], origin[2]);
     this.batch.setPassVisible(instance, 'main', revealed);
     this.chunks.set(key, { origin: [...origin], box, instance, revealed });
-    this.changes += 1;
+    this.bumpVersion(replaced ? 'replace' : 'insert', sources, key, box);
   }
 
   shadowInputs(casts: (box: Box3) => boolean): readonly object[] {
@@ -551,7 +579,11 @@ export class ChunkMeshes implements ColumnReveal {
     }
   }
 
-  remove(key: string): void {
+  remove(key: string, sources?: readonly MeshSource[]): void {
+    this.removeAs('remove', key, sources);
+  }
+
+  private removeAs(operation: 'remove' | 'replace', key: string, sources?: readonly MeshSource[]): void {
     const chunk = this.chunks.get(key);
     if (!chunk) {
       return;
@@ -559,7 +591,7 @@ export class ChunkMeshes implements ColumnReveal {
     this.onChange?.([...chunk.origin]);
     this.batch.removeChunk(chunk.instance);
     this.chunks.delete(key);
-    this.changes += 1;
+    this.bumpVersion(operation, sources, key, chunk.box);
   }
 
   /**

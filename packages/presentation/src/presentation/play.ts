@@ -1262,7 +1262,7 @@ const startPlayWith = (
       }
     },
     onFirearmTrajectory: ({ traces }) => view.impactEffects.fire(traces, config.debug && debugLaserEnabled),
-    onTerrainEdited: (chunks) => streamer.markEdited(chunks),
+    onTerrainEdited: (chunks, source) => streamer.markEdited(chunks, source),
     onDetonation: (at, radiusMetres) => view.blastFlashes.spawn(at, radiusMetres),
     onFuseLit: (item) => {
       const model = registry.items.get(item.type)?.model;

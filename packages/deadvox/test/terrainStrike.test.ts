@@ -20,6 +20,7 @@ import { playerTuning } from '@skelly/engine/sim';
 import {
   CHUNK,
   createTerrainEvaluator,
+  type TerrainEditSource,
   type TerrainPlan,
   toChunk,
   toLocal,
@@ -154,7 +155,7 @@ const fixtureGround = (full: boolean | undefined) =>
 const fixture = (
   variant: Variant = {},
   restored?: Readonly<SaveSnapshot>,
-  onTerrainEdited: (chunks: Vec3[]) => void = () => undefined,
+  onTerrainEdited: (chunks: Vec3[], source: TerrainEditSource) => void = () => undefined,
 ) => {
   const registry = fixtureRegistry();
   const world = new World();
@@ -485,24 +486,24 @@ describe('supply-aware terrain destruction', () => {
   it.each(['drawn', 'in-flight'] as const)(
     'remeshes an admitted player terrain strike with a %s pre-strike mesh',
     (state) => {
-      const edited = vi.fn<(chunks: Vec3[]) => void>();
+      const edited = vi.fn<(chunks: Vec3[], source: TerrainEditSource) => void>();
       const f = fixture({}, undefined, edited);
       const { streamer, meshes, next, reply } = meshing(f);
       const mark = vi.spyOn(streamer, 'markEdited');
-      edited.mockImplementation((chunks) => streamer.markEdited(chunks));
+      edited.mockImplementation((chunks, source) => streamer.markEdited(chunks, source));
       const old = next();
       const index = paddedIndex(toLocal(cell[0]) + 1, toLocal(cell[1]) + 1, toLocal(cell[2]) + 1);
       expect(paddedFrom(old.message.neighbourhood)[index]).toBe(f.floor);
       if (state === 'drawn') {
         const mesh = reply(old);
-        expect(meshes.set).toHaveBeenCalledWith(old.message.key, expect.any(Array), mesh);
+        expect(meshes.set).toHaveBeenCalledWith(old.message.key, expect.any(Array), mesh, undefined);
         meshes.set.mockClear();
       }
       expect(f.playerStrike(20)).toBe(true);
       expect(f.world.getBlock(...cell)).toBe(0);
       const affected = affectedChunks(...cell);
       expect(affected.length).toBeGreaterThan(1);
-      expect(mark).toHaveBeenCalledExactlyOnceWith(affected);
+      expect(mark).toHaveBeenCalledExactlyOnceWith(affected, 'terrainDamage');
       if (state === 'in-flight') {
         reply(old);
         expect(meshes.set).not.toHaveBeenCalled();
@@ -512,7 +513,7 @@ describe('supply-aware terrain destruction', () => {
       expect(replacement.message.version).toBeGreaterThan(old.message.version);
       expect(paddedFrom(replacement.message.neighbourhood)[index]).toBe(0);
       const mesh = reply(replacement);
-      expect(meshes.set).toHaveBeenCalledExactlyOnceWith(replacement.message.key, expect.any(Array), mesh);
+      expect(meshes.set).toHaveBeenCalledExactlyOnceWith(replacement.message.key, expect.any(Array), mesh, undefined);
     },
   );
 

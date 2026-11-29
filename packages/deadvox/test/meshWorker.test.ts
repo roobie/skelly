@@ -275,7 +275,7 @@ it('unmasks several cascade cells in one chunk with one remesh', () => {
     [14, 12, 12],
   ];
   for (const cell of cells) {
-    streamer.markEdited(world.setBlock(...cell, 1));
+    streamer.markEdited(world.setBlock(...cell, 1), 'supportCascade');
   }
   streamer.maskLanded(cells);
   flush();
@@ -315,7 +315,7 @@ it('draws the blocks as they are after an edit lands while their chunk is being 
   const stale = nextRequest();
   expect(stale.key).toBe('0,0,0');
   // A block in the neighbour east, within the centre chunk's border: it changes the centre's occlusion.
-  streamer.markEdited(world.setBlock(CHUNK, 21, CHUNK / 2, 3));
+  streamer.markEdited(world.setBlock(CHUNK, 21, CHUNK / 2, 3), 'debugBuild');
   const staleMesh = mesher.reply(stale);
   expect(meshes.set).not.toHaveBeenCalled();
   const current = nextRequest();
@@ -324,5 +324,5 @@ it('draws the blocks as they are after an edit lands while their chunk is being 
   const expected = referenceMesh(world, [0, 0, 0], scale.minCy, mesher.init!);
   expect(meshBytes(expected)).not.toEqual(meshBytes(staleMesh));
   expect(meshBytes(mesh)).toEqual(meshBytes(expected));
-  expect(meshes.set).toHaveBeenCalledExactlyOnceWith('0,0,0', [0, 0, 0], mesh);
+  expect(meshes.set).toHaveBeenCalledExactlyOnceWith('0,0,0', [0, 0, 0], mesh, undefined);
 });
