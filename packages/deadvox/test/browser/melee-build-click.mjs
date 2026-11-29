@@ -445,6 +445,7 @@ try {
     const download = await downloading;
     const downloadedPath = await download.path();
     assert.ok(downloadedPath);
+    /** @type {ReturnType<import('../../src/debug/actorPoseTrace.ts').ActorPoseTraceRecorder['export']>} */
     const poseTrace = JSON.parse(await readFile(downloadedPath, 'utf8'));
     await test('Actor pose trace exports nearby rendered poses through its focused Export button', () => {
       assert.ok(poseTrace.build.length > 0);
@@ -452,7 +453,11 @@ try {
       const samples = poseTrace.rows.flatMap((row) => row.actors);
       assert.ok(samples.length > 0, 'the owner-spawned actors were drawn and sampled');
       assert.ok(samples.every((sample) => sample.rootTransform.length === 12));
-      assert.ok(samples.some((sample) => sample.idleBlendSpeed > 0 && sample.idleBlendWeight !== null));
+      assert.ok(
+        samples.some(
+          (sample) => sample.idleBlendSpeed !== null && sample.idleBlendSpeed > 0 && sample.idleBlendWeight !== null,
+        ),
+      );
     });
   } else if (group === 'build-strike') {
     await pressAction(page, 'debug.build-toggle');
