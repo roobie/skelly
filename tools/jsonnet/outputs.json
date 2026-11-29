@@ -1345,6 +1345,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.severed-look/templates.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.shadow-redraw-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.shadow-redraw-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.shadow-redraw-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.shadow-redraw-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.shadow-redraw-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.shadow-redraw-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.sole-lift-look/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.sole-lift-look/pack/manifest.json"
     },

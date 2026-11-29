@@ -108,8 +108,9 @@ export const mainSourceOverlays = [
   'presentation:render/lightPool.ts',
   'presentation:render/fixtureReach.ts',
   // The engine adds the chunk meshes' scene object and play reads its drawn chunks, so the chunk owner stays with
-  // them. The shadows keep the branch: they use only the caster selection both revisions share.
+  // them. The engine also constructs the shadows, which read the tuning it passes.
   'presentation:render/chunks.ts',
+  'presentation:render/shadows.ts',
   // Keep the view and figure together: their constructor and per-frame pose contracts change together. The
   // view builds the held items, whose arms hang from the figure's shoulders and whose displays sit on its
   // palm, so hands and held display stay on the figure's revision too.
@@ -508,13 +509,13 @@ const OVERLAY_ADAPTERS = {
     ),
   'engine:game/streamer.ts': (source) =>
     source.replace(
-      '    this.opts.meshes.set(msg.key, [cx * CHUNK, cy * CHUNK, cz * CHUNK], msg.mesh);',
-      `    this.opts.meshes.set(msg.key, [cx * CHUNK, cy * CHUNK, cz * CHUNK], msg.mesh);
-if(msg.mesh.indices.length>0 && globalThis.mainArrival.firstMeshRealMs===null) {
+      '    this.firstMeshDelivered ||= msg.mesh.indices.length > 0;',
+      `if(msg.mesh.indices.length>0 && globalThis.mainArrival.firstMeshRealMs===null) {
   globalThis.mainArrival.firstMeshRealMs=performance.now();
   globalThis.mainArrival.key=msg.key;
   globalThis.mainArrival.workerComputeRealMs=msg.ms;
-}`,
+}
+    this.firstMeshDelivered ||= msg.mesh.indices.length > 0;`,
     ),
 };
 

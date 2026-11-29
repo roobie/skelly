@@ -120,12 +120,12 @@ export class BuildMode {
       return;
     }
     if (button === 0) {
-      streamer.markEdited(world.setBlock(...hit.block, 0));
+      streamer.markEdited(world.setBlock(...hit.block, 0), 'debugBuild');
     } else if (button === 2) {
       const target: Vec3 = hit.block.map((value, axis) => value + Math.sign(hit.normal[axis]!)) as Vec3;
       const block = this.placeable[this.selected];
       if (block && !bodyOverlapsBlock(this.body, target)) {
-        streamer.markEdited(world.setBlock(...target, blockId(registry, block.id)));
+        streamer.markEdited(world.setBlock(...target, blockId(registry, block.id)), 'debugBuild');
       }
     }
   }

@@ -4,8 +4,8 @@
 import { formatClock } from '@skelly/engine/internal/core/clock.ts';
 import { footprint, type Placement, placedPoint } from '@skelly/engine/internal/core/templates.ts';
 import { LOOK_PITCH_LIMIT } from '@skelly/engine/internal/game/playerControls.ts';
+import { graphicsTuningOf } from '@skelly/engine/look';
 import { CHUNK, compassBearing, toChunk, type Vec3 } from '@skelly/engine/world';
-import { IDLE_REFRESH_EVERY } from '@skelly/presentation/internal/render/shadows.ts';
 import { type Material, type Object3D, Plane, Vector3 } from 'three';
 import { camValue } from '../../src/debug/camUrl.ts';
 import { type Variants, variantSeed } from './buildingSheetVariants.ts';
@@ -23,8 +23,6 @@ const FRAME_FILL = 0.9;
 const PLAN_PITCH = -LOOK_PITCH_LIMIT;
 /** A plan without declared storeys has one, named for the file it lands in. */
 const GROUND_STOREY = 'ground';
-// The sun's map redraws at least every IDLE_REFRESH_EVERY frames, so one more still frame shows current shadows.
-const SETTLED_FRAMES = IDLE_REFRESH_EVERY + 1;
 const SKY_MESHES = new Set(['skyDome', 'openSky']);
 /** How far in front of the building the player stands while the sheet streams it in. */
 const STAND_OFF_M = 2;
@@ -519,17 +517,19 @@ const drawnFinal = ({ engine, session, worldLoading }: PlayTestHandle, keep: Kee
   );
 };
 
-/** Resolves once the view has drawn SETTLED_FRAMES frames in which what it shows was final. */
+/** Resolves once the view has drawn enough frames in which what it shows was final. */
 const settled = (handle: PlayTestHandle, keep: KeepBox | undefined): Promise<void> =>
   new Promise((done) => {
-    const { scene } = handle.engine;
+    const { scene, registry } = handle.engine;
+    // The sun's map redraws at least at the idle interval, so one more still frame shows current shadows.
+    const settledFrames = graphicsTuningOf(registry).sunShadow.redraw.idleFrames + 1;
     let still = 0;
     const tick = () => {
       // Columns keep arriving outside a clipped view, and a new mesh may bring a material of its own.
       clipMaterials(scene);
       const quiet = drawnFinal(handle, keep);
       still = quiet ? still + 1 : 0;
-      if (still >= SETTLED_FRAMES) {
+      if (still >= settledFrames) {
         done();
       } else {
         requestAnimationFrame(tick);
