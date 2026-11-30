@@ -115,7 +115,7 @@ const houseNoonKitMod = (name, kit) =>
     id: `primary_action_${name.replaceAll('-', '_')}_start`,
     kit: [...houseNoonStart.kit, ...kit],
   });
-// The boarding recipe makes Board up an unbarred door's lone hold entry, so the first hold on it starts spot picking.
+// The boarding recipe makes Board up an unbarred door's lone hold entry, which starts spot picking, so the first hold on it opens a ring.
 const liftBarRingMod = inlineStartMod('fixture.primary-action.lift-bar-ring', {
   ...houseNoonStart,
   id: 'primary_action_lift_bar_ring_start',
@@ -1512,8 +1512,8 @@ const aimAtPiece = async (page, uid) => {
 };
 
 /**
- * A bar fitted while Board up's spot picking runs is lifted through the door's ring: the lone Board up entry starts
- * picking at once, and a picking mode that took every interact press as its confirm left the bar unreachable.
+ * A lone entry that starts picking waits in its ring, the stop key leaves the picking it starts, and a bar fitted
+ * afterwards is lifted through the door's ring, so neither the mode nor its way out hides the door's hold actions.
  * @type {StageCase}
  */
 const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {

@@ -143,7 +143,7 @@ export class ActionMenu {
   private selectedId: string | undefined;
   private parentId: string | undefined;
 
-  /** Returns a lone action to its caller to run; only alternatives need a menu. */
+  /** Returns a lone action that acts alone to its caller to run; any other choice opens the menu. */
   open(
     source: ActionMenuSource,
     target: { uid: number } | undefined,
