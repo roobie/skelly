@@ -796,6 +796,7 @@ const actor = obj({
       headYawTarget: finite,
       lookTimer: finite,
       lastPerceived: opt(vec3),
+      activeLight: opt(vec3),
       finishedLight: opt(vec3),
       stimulusAt: opt(nonNegative),
     }),

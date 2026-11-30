@@ -27,6 +27,15 @@ export const validObstacleWanderState = (actor: ActorState): boolean =>
       actor.agent.obstacleSlideSide === 0 ||
       actor.agent.obstacleSlideSide === 1) &&
     typeof actor.agent.bashResisted === 'boolean');
+const validLightWorkState = (actor: ActorState): boolean => {
+  const { agent } = actor;
+  return (
+    agent?.activeLight === undefined ||
+    (validVec3State(agent.activeLight) &&
+      (agent.mode === 'investigate' || agent.mode === 'search') &&
+      agent.lastPerceived?.every((coordinate, axis) => coordinate === agent.activeLight![axis]) === true)
+  );
+};
 export const validActorEventState = (actor: ActorState): boolean =>
   actor.agent === undefined ||
   ((actor.agent.hesitationFrom === undefined ||
@@ -41,6 +50,7 @@ export const validActorEventState = (actor: ActorState): boolean =>
     (actor.agent.leanTarget === undefined || validVec3State(actor.agent.leanTarget)) &&
     (actor.agent.lastVocalNoiseId === null ||
       (Number.isSafeInteger(actor.agent.lastVocalNoiseId) && actor.agent.lastVocalNoiseId >= 0)) &&
+    validLightWorkState(actor) &&
     (actor.agent.finishedLight === undefined || validVec3State(actor.agent.finishedLight)) &&
     (actor.agent.stimulusAt === undefined ||
       (Number.isFinite(actor.agent.stimulusAt) && actor.agent.stimulusAt >= 0)) &&
@@ -84,6 +94,7 @@ const agentSnapshotProjectors = {
   headYawTarget: (actor) => actor.headYawTarget,
   lookTimer: (actor) => actor.lookTimer,
   lastPerceived: (actor) => (actor.lastPerceived === undefined ? undefined : [...actor.lastPerceived]),
+  activeLight: (actor) => (actor.activeLight === undefined ? undefined : [...actor.activeLight]),
   finishedLight: (actor) => (actor.finishedLight === undefined ? undefined : [...actor.finishedLight]),
   stimulusAt: (actor) => actor.stimulusAt,
   lastAlertAt: (actor) => actor.lastAlertAt,

@@ -3462,16 +3462,25 @@ lets members spread out while calm and gather as that home moves or the horde
 riles. Existing per-member random timing provides syncopation without a second
 movement clock. Calm must read as calm: sustained pauses and strolls must not
 flicker between movement states, and idle vocals should be rare rather than sound
-like a fresh alert. An in-progress light investigation or search must resist a
-wandering home's interruption without restarting the search or renewing stimulus
-memory: otherwise interest and rest alternate without a change in the world.
-A finished light must yield to other attention without becoming new again merely
-because the active goal changes. Its memory survives home takeover and save/load
-so neither wandering nor restoring a game revives the same spent interest.
-Eligibility must agree before hesitation and target selection so a spent light
-cannot still outrank another stimulus in one attention phase. See
-`packages/engine/src/core/agent.ts`, `AgentController.updatePerception`,
-`AgentController.resolveAttention`, `AgentController.beginStroll` and `AgentController.updateIdleSound`; and
+like a fresh alert. Light work has its own end: finishing the search or giving up
+spends the lamp, rather than inferring completion from a later glimpse. Remembering
+the live light through cone loss prevents a wandering home from aborting the search.
+The same individual memory bounds unreachable light approaches for lone agents and
+members, without expiring a search already begun or applying that timeout to group
+heard/release goals. Giving up must spend the lamp too, or the same unchanged light
+immediately starts another attempt. Higher-priority claims interrupt without spending
+the lamp; completing their non-light search cannot spend it by mistake.
+Both live work and the last spent spot survive save/load so restoring cannot restart
+or forget an attempt. Spent candidates are excluded before nearest-light ranking so
+a nearer old lamp cannot hide a farther new one; hesitation and attention share that
+selection. One remembered spot can be overwritten by another completed lamp, so
+multiple lamps can alternate. Renewal requires perceived darkness, not merely looking
+away or an unseen switch: an agent reacts to what it perceived, without making an
+unobserved switch a cheap lure. Without an owner-backed absence observation, the spot
+is retained: the lit-source list cannot distinguish darkness from unavailable sources.
+See `packages/engine/src/core/agent.ts`, `AgentController.finishLightWork`,
+`AgentController.resolveAttention` and `AgentController.forgetIndividualStimulus`;
+`packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`; and
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
 
 CPU profiles show where animation work runs, not which pose a member displays.

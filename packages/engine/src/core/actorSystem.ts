@@ -1088,6 +1088,7 @@ export class ActorSystem {
                     ? {}
                     : { hordeOffset: [...actor.agent.hordeOffset] as Vec3 }),
                   ...(actor.agent.lastPerceived === undefined ? {} : { lastPerceived: [...actor.agent.lastPerceived] }),
+                  ...(actor.agent.activeLight === undefined ? {} : { activeLight: [...actor.agent.activeLight] }),
                   ...(actor.agent.finishedLight === undefined ? {} : { finishedLight: [...actor.agent.finishedLight] }),
                 },
               }),

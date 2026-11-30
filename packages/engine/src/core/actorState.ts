@@ -81,6 +81,7 @@ export interface AgentState {
   headYawTarget: number;
   lookTimer: number;
   lastPerceived?: Vec3 | undefined;
+  activeLight?: Vec3 | undefined;
   finishedLight?: Vec3 | undefined;
   stimulusAt?: number | undefined;
   lastAlertAt?: number | undefined;

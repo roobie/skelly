@@ -1,6 +1,6 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
 import { HORDE_ARRIVAL_METRES } from '@skelly/engine/internal/core/agentHorde.ts';
-import { simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { simRate } from '@skelly/engine/internal/core/time.ts';
 import { actorLocomotionTrace, actorPoseInputFor } from '@skelly/engine/pose';
 import { ACTIVE_ACTOR_RATE, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt } from '@skelly/engine/world';
@@ -203,12 +203,11 @@ it('holds a calm horde member’s investigation of a still-visible light without
 });
 
 // biome-ignore-start lint/suspicious/noMisplacedAssertion: shared sensing preconditions run synchronously inside the light cases.
-const finishedLightFixture = (group: 'lone' | 'calm' | 'riled') => {
-  const phase = { min: simSeconds(0.3), max: simSeconds(0.3) };
+const finishedLightFixture = (group: 'lone' | 'calm' | 'riled', seed = 1, blocked = false) => {
+  const phase = type.agent!.wander.idleSimSeconds;
   const distanceMetres = 3;
   const fixtureType = {
     ...type,
-    speed: { ...type.speed, wanderMetresPerSimSecond: simRate(1), chaseMetresPerSimSecond: simRate(2) },
     chaseMotion: {
       ...type.chaseMotion!,
       swayDegrees: 0,
@@ -219,20 +218,16 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled') => {
       ...type.agent!,
       sight: 0.01,
       nightSight: 0.01,
-      sightCone: 180,
       lightSightScale: 1,
       hearing: 1,
-      hordeRiledSimSeconds: simSeconds(60),
-      wander: { ...type.agent!.wander, idleSimSeconds: phase, strollSimSeconds: phase },
-      hearingModel: {
-        ...type.agent!.hearingModel,
-        farMultiplier: 2,
-        searchSimSeconds: phase,
-        hesitationSimSeconds: phase,
-      },
+      hearingModel: { ...type.agent!.hearingModel, farMultiplier: 2 },
     },
   };
-  const budget = (4 * distanceMetres) / fixtureType.speed.wanderMetresPerSimSecond + 3 * phase.max;
+  const budget =
+    (4 * distanceMetres) / fixtureType.speed.wanderMetresPerSimSecond +
+    fixtureType.agent.hearingModel.searchSimSeconds.max +
+    4 *
+      (phase.max + fixtureType.agent.wander.strollSimSeconds.max + fixtureType.agent.wander.lookIntervalSimSeconds.max);
   const source = {
     pos: [-distanceMetres / scale.blockSize, 1, 0] as PlayerSense['pos'],
     seenFrom: (budget * fixtureType.speed.chaseMetresPerSimSecond * 4) / TEST_SENSE_TUNING.light.lureRangeScale,
@@ -245,9 +240,26 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled') => {
     ...(group === 'riled' ? { pos: [fixtureType.agent.hordeRiledNearMetres / (2 * scale.blockSize), 1, 0] } : {}),
     lightSources: [source],
   };
+  let blows = 0;
+  let touchedFence = false;
+  let lostConeDuringSearch = false;
+  const entries = new Map<string, number>();
+  let previousMode: string | undefined;
+  const inCone = (margin = 1) => {
+    const delta = source.pos.map((coordinate, axis) => coordinate - member().body.pos[axis]!);
+    const length = Math.hypot(delta[0]!, delta[2]!);
+    if (length === 0) {
+      return true;
+    }
+    return (
+      (member().facing[0] * delta[0]! + member().facing[2] * delta[2]!) / length >=
+      Math.cos((fixtureType.agent.sightCone * margin * Math.PI) / 180)
+    );
+  };
   const options = {
+    seed,
     player: () => player,
-    isSolid: (_x: number, y: number) => y === 0,
+    isSolid: (x: number, y: number) => y === 0 || (blocked && x === -4 && y > 0 && y < 12),
     isOpaque: () => false,
     dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
     blockSize: scale.blockSize,
@@ -256,6 +268,11 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled') => {
     actorFigureFiles: stackActorFigureFiles(registry),
     activeActorRadiusMetres: 10_000,
     hurtPlayer: () => undefined,
+    bashableAhead: () => blocked,
+    bashObstacle: () => {
+      blows += 1;
+      return 'resisted' as const;
+    },
   };
   let system = new ActorSystem(options);
   if (group === 'lone') {
@@ -273,6 +290,13 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled') => {
   const tick = () => {
     ticks += 1;
     system.tick(1 / ACTIVE_ACTOR_RATE, ticks / ACTIVE_ACTOR_RATE);
+    const { mode } = member().agent!;
+    if (mode !== previousMode) {
+      entries.set(mode, (entries.get(mode) ?? 0) + 1);
+      previousMode = mode;
+    }
+    touchedFence ||= member().obstacleContact;
+    lostConeDuringSearch ||= mode === 'search' && !inCone();
     expect(
       Math.hypot(...member().body.pos.map((coordinate, axis) => coordinate - source.pos[axis]!)) * scale.blockSize,
     ).toBeLessThan(source.seenFrom * TEST_SENSE_TUNING.light.lureRangeScale);
@@ -283,13 +307,53 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled') => {
     }
     expect(member().agent!.mode).toBe(mode);
   };
-  reach('search');
-  reach('return');
   return {
     member,
     tick,
     reach,
     source,
+    budget,
+    entries,
+    inCone,
+    lostConeDuringSearch: () => lostConeDuringSearch,
+    touchedFence: () => touchedFence,
+    blows: () => blows,
+    run: (duration: number) => {
+      for (let step = 0; step < Math.ceil(duration * ACTIVE_ACTOR_RATE); step++) {
+        tick();
+      }
+    },
+    awaitCone: () => {
+      for (let step = 0; step < Math.ceil(budget * ACTIVE_ACTOR_RATE) && !inCone(0.5); step++) {
+        tick();
+      }
+      expect(inCone(0.5)).toBe(true);
+    },
+    addFartherLight: () => {
+      const pos = source.pos.map((coordinate, axis) =>
+        axis === 1 ? coordinate : member().body.pos[axis]! + 3 * (coordinate - member().body.pos[axis]!),
+      ) as PlayerSense['pos'];
+      player = { ...player, lightSources: [source, { ...source, pos }] };
+      return pos;
+    },
+    nearNoise: () => {
+      const pos: PlayerSense['pos'] = [
+        member().body.pos[0],
+        1,
+        member().body.pos[2] + distanceMetres / scale.blockSize,
+      ];
+      player = {
+        ...player,
+        pos,
+        lightSources: [],
+        vocalNoise: {
+          id: 2,
+          pos,
+          radiusMetres: type.agent!.hearingModel.loudNoiseRadiusMetres * 2,
+          expiresAt: (ticks + 2) / ACTIVE_ACTOR_RATE,
+        },
+      };
+    },
     player: () => player,
     farNoise: (loud: boolean) => {
       const radiusMetres = fixtureType.agent.hearingModel.loudNoiseRadiusMetres * (loud ? 2 : 0.5);
@@ -308,6 +372,8 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled') => {
 
 it.each([true, false])('attends to far noise after a still-visible light is finished, loud=%s', (loud) => {
   const f = finishedLightFixture('lone');
+  f.reach('search');
+  f.reach('return');
   f.reach('idle');
   f.farNoise(loud);
   let hesitationRemaining = Number.POSITIVE_INFINITY;
@@ -324,6 +390,8 @@ it.each([true, false])('attends to far noise after a still-visible light is fini
 
 it('follows a riled horde target after finishing a still-visible light', () => {
   const f = finishedLightFixture('riled');
+  f.reach('search');
+  f.reach('return');
   for (let tick = 0; tick < 3; tick++) {
     f.tick();
     expect(f.member().agent).toMatchObject({ mode: 'investigate', investigationTier: 'far' });
@@ -333,20 +401,70 @@ it('follows a riled horde target after finishing a still-visible light', () => {
   }
 });
 
-it('keeps a finished visible light retired after calm home takeover and save restore', () => {
-  const f = finishedLightFixture('calm');
+it.each([1, 2])('completes one calm light search through cone loss and restore, seed=%s', (seed) => {
+  const f = finishedLightFixture('calm', seed);
+  f.reach('search');
+  f.run(Math.min(type.agent!.wander.lookIntervalSimSeconds.max * 2, type.agent!.hearingModel.searchSimSeconds.min / 2));
+  expect(f.member().agent!.mode).toBe('search');
+  const { stimulusAt } = f.member().agent!;
+  f.restore();
+  expect(f.member().agent!.activeLight).toEqual(f.source.pos);
+  expect(f.member().agent!.stimulusAt).toBe(stimulusAt);
+  f.reach('return');
+  expect(f.lostConeDuringSearch()).toBe(true);
+  expect(f.member().agent!.finishedLight).toEqual(f.source.pos);
+  expect(f.member().agent!.activeLight).toBeUndefined();
+  expect(f.member().agent!.stimulusAt).toBe(stimulusAt);
   f.tick();
   expect(f.member().agent!.lastPerceived).toBeUndefined();
   f.restore();
-  const duration =
-    2 * (f.member().type.agent!.wander.idleSimSeconds.max + f.member().type.agent!.wander.strollSimSeconds.max);
-  const modes: string[] = [];
-  for (let tick = 0; tick < Math.ceil(duration * ACTIVE_ACTOR_RATE); tick++) {
-    f.tick();
-    modes.push(f.member().agent!.mode);
+  expect(f.member().agent!.finishedLight).toEqual(f.source.pos);
+  f.awaitCone();
+  f.run(f.budget);
+  expect(f.entries.get('investigate')).toBe(1);
+  expect(f.entries.get('search')).toBe(1);
+  expect(f.entries.get('stroll')).toBeGreaterThan(0);
+});
+
+it('notices a farther new lamp behind a nearer spent lamp', () => {
+  const f = finishedLightFixture('calm');
+  f.reach('search');
+  f.reach('return');
+  f.awaitCone();
+  const farther = f.addFartherLight();
+  f.tick();
+  expect(f.member().agent!.lastPerceived).toEqual(farther);
+  expect(f.member().agent!.mode).toBe('investigate');
+});
+
+it.each(['calm', 'lone'] as const)('gives up an unreachable lamp once and goes home, group=%s', (group) => {
+  const f = finishedLightFixture(group, 1, true);
+  f.tick();
+  expect(f.member().agent!.mode).toBe('investigate');
+  f.run(type.agent!.stimulusMemorySimSeconds);
+  expect(f.member().agent!.finishedLight).toEqual(f.source.pos);
+  f.run(f.budget);
+  expect(f.touchedFence()).toBe(true);
+  expect(f.entries.get('investigate')).toBe(1);
+  expect(f.entries.get('search')).toBeUndefined();
+  expect(['idle', 'stroll']).toContain(f.member().agent!.mode);
+  if (group === 'calm') {
+    expect(f.blows()).toBe(0);
   }
-  expect(modes).toContain('stroll');
-  expect(modes.every((mode) => mode === 'idle' || mode === 'stroll')).toBe(true);
+});
+
+it('near hearing interrupts a live light without retiring either the lamp or the noise as a lamp', () => {
+  const f = finishedLightFixture('lone');
+  f.reach('search');
+  expect(f.member().agent!.activeLight).toEqual(f.source.pos);
+  f.nearNoise();
+  f.tick();
+  expect(f.member().agent!.mode).toBe('investigate');
+  expect(f.member().agent!.activeLight).toBeUndefined();
+  expect(f.member().agent!.finishedLight).toBeUndefined();
+  f.reach('search');
+  f.reach('return');
+  expect(f.member().agent!.finishedLight).toBeUndefined();
 });
 
 for (const tier of ['active', 'background'] as const) {

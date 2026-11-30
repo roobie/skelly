@@ -115,27 +115,13 @@ export class AgentController {
       from: pos,
       facing: actor.facing,
       player,
+      finishedLight: actor.agent!.finishedLight,
       dayPhase: dayState.phase,
       blockSize,
       isOpaque,
       isSunExposedAt: this.options.isSunExposedAt,
       tuning: this.options.tuning,
     });
-    const { lightTarget } = scratch;
-    const sameLightTarget =
-      lightTarget && actor.agent!.lastPerceived?.every((coordinate, axis) => coordinate === lightTarget[axis]);
-    const finishedLight =
-      lightTarget && actor.agent!.finishedLight?.every((coordinate, axis) => coordinate === lightTarget[axis]);
-    if (
-      finishedLight ||
-      (sameLightTarget &&
-        (actor.agent!.mode === 'return' || actor.agent!.mode === 'idle' || actor.agent!.mode === 'stroll'))
-    ) {
-      if (!finishedLight) {
-        actor.agent!.finishedLight = copy(lightTarget);
-      }
-      scratch.lightTarget = undefined;
-    }
     if (scratch.sees && actor.agent!.obstacleWanderRemaining > 0) {
       actor.agent!.obstacleWanderRemaining = 0;
       actor.agent!.obstacleWanderHeading = undefined;
@@ -282,8 +268,9 @@ export class AgentController {
     const scratch = this.tickScratch;
     const { actor, player, pos, tier, sees, vocal, blockSize, lightTarget } = scratch;
     const sameLightTarget =
-      lightTarget && actor.agent!.lastPerceived?.every((coordinate, axis) => coordinate === lightTarget[axis]);
+      lightTarget && actor.agent!.activeLight?.every((coordinate, axis) => coordinate === lightTarget[axis]);
     if (sees) {
+      actor.agent!.activeLight = undefined;
       actor.agent!.mode = 'chase';
       setActorChaseStance(actor, true);
       actor.agent!.investigationTier = undefined;
@@ -293,6 +280,7 @@ export class AgentController {
       actor.agent!.lastPerceived = copy(player.pos);
       this.agentHorde.attendSighting(actor, player.pos, scratch.dayState.phase);
     } else if (tier === 'near') {
+      actor.agent!.activeLight = undefined;
       actor.agent!.mode = 'investigate';
       setActorChaseStance(actor, false);
       actor.agent!.investigationTier = 'near';
@@ -309,6 +297,7 @@ export class AgentController {
         actor.agent!.searchTimer = 0;
         actor.agent!.searchStrolling = false;
         actor.agent!.lastPerceived = copy(lightTarget);
+        actor.agent!.activeLight = copy(lightTarget);
       }
     } else if (
       tier === 'far' &&
@@ -317,6 +306,7 @@ export class AgentController {
         actor.agent!.mode === 'search' ||
         actor.agent!.mode === 'hesitate')
     ) {
+      actor.agent!.activeLight = undefined;
       actor.agent!.mode = 'investigate';
       setActorChaseStance(actor, false);
       actor.agent!.investigationTier = 'far';
@@ -348,7 +338,9 @@ export class AgentController {
     if (sees || tier || (lightTarget && !sameLightTarget)) {
       actor.agent!.stimulusAt = scratch.time;
     }
-    const groupTarget = sees || tier || lightTarget ? undefined : this.agentHorde.hordeTarget(actor);
+    const liveLightWork =
+      actor.agent!.activeLight !== undefined && (actor.agent!.mode === 'investigate' || actor.agent!.mode === 'search');
+    const groupTarget = sees || tier || lightTarget || liveLightWork ? undefined : this.agentHorde.hordeTarget(actor);
     const wanderHome = groupTarget && this.agentHorde.wanderHome(actor);
     if (wanderHome) {
       actor.agent!.home = wanderHome;
@@ -368,15 +360,23 @@ export class AgentController {
     }
   }
 
+  private finishLightWork(actor: Actor): void {
+    if (actor.agent!.activeLight) {
+      actor.agent!.finishedLight = copy(actor.agent!.activeLight);
+      actor.agent!.activeLight = undefined;
+    }
+  }
+
   forgetIndividualStimulus(actor: Actor, time: number): void {
     if (
-      actor.agent!.hordeId !== undefined ||
+      (actor.agent!.hordeId !== undefined && actor.agent!.activeLight === undefined) ||
       actor.agent!.mode !== 'investigate' ||
       actor.agent!.stimulusAt === undefined ||
       time - actor.agent!.stimulusAt < actor.type.agent!.stimulusMemorySimSeconds
     ) {
       return;
     }
+    this.finishLightWork(actor);
     actor.agent!.stimulusAt = undefined;
     actor.agent!.lastPerceived = undefined;
     actor.agent!.investigationTier = undefined;
@@ -658,6 +658,7 @@ export class AgentController {
     const { actor, type, dt, obstacleDirection, pos } = scratch;
     actor.agent!.searchTimer -= dt;
     if (actor.agent!.searchTimer <= 0) {
+      this.finishLightWork(actor);
       actor.agent!.mode = 'return';
       setActorChaseStance(actor, false);
       actor.agent!.searchAnchor = undefined;
@@ -818,6 +819,9 @@ export class AgentController {
   }
 
   private obstacleBashInterval(actor: Actor): number | null {
+    if (this.agentHorde.wanderHome(actor)) {
+      return null;
+    }
     const hordeMode = this.agentHorde.hordeMode(actor);
     let rule: 'chase' | 'noise' | 'release' | 'investigate' = 'investigate';
     if (actor.agent!.mode === 'chase') {
