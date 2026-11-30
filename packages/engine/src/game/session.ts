@@ -99,6 +99,7 @@ import {
   liftFurniture,
   placeFurniture,
   placement,
+  releaseFaceSupports,
   removalRefusal,
   removeFurniture,
   ruinFurniture,
@@ -2412,6 +2413,18 @@ export const createSession = (options: SessionOptions) => {
     crush: crushBodies,
     beforeRelocate: (entity) => power?.beforeRemove(simTimestamp(sim.time), entity),
   });
+  inventory.releaseSupports = (loss) => releaseFaceSupports(furnitureMover(), loss);
+  world.beforeReplaceBlock = (cell, id) =>
+    releaseFaceSupports(
+      {
+        ...furnitureMover(),
+        terrainSolid: (x, y, z) =>
+          x === cell[0] && y === cell[1] && z === cell[2]
+            ? registry.blocks[id]!.solid
+            : moveTerrain(x, y, z) || vehicleOccupancy.isSolid(x, y, z),
+      },
+      { kind: 'cell', cell },
+    );
   const boxCentre = (pos: Readonly<Vec3>, size: Readonly<Vec3>): Vec3 => [
     pos[0] + size[0] / 2,
     pos[1] + size[1] / 2,

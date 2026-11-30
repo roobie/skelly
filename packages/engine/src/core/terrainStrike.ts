@@ -205,7 +205,10 @@ const breakCell = (
       const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
       const roots = [...floorLossRoots(projected, above), ...hostLossRoots(projected, [cell[0], cell[1] - 1, cell[2]])];
       const pile = projected.inventory.pileAt(above);
-      const plan = planRuin(projected, roots, pile ? [pile] : [], [{ pos: cell, yields: loose }]);
+      const plan = planRuin(projected, roots, pile ? [pile] : [], {
+        drops: [{ pos: cell, yields: loose }],
+        supportLosses: [{ kind: 'cell', cell }],
+      });
       if (!plan) {
         if (damage !== undefined) {
           world.blockDamage.record(terrain, registry, cell, damage);
@@ -327,15 +330,15 @@ const fallBlock = (
         },
         cell,
       );
-      const plan = roots.length > 0 ? planRuin(landed, roots, [], []) : undefined;
-      if (roots.length > 0 && !plan) {
+      const plan = planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }] });
+      if (!plan) {
         return stopped;
       }
       let destroyed: BlockEntity[] = [];
       let edited: Vec3[] = [];
       supply.publish(revision, ensure, (live) => {
         terrain.ensureCell(...cell);
-        destroyed = plan ? commitRuin({ ...mover, inventory: live }, plan) : [];
+        destroyed = commitRuin({ ...mover, inventory: live }, plan);
         mover.crush?.(landing, [1, cell[1] - landing[1] + 1, 1], landing, [1, 1, 1]);
         followBurial(mover, cell, landing);
         const block = terrain.world.getBlock(...cell);

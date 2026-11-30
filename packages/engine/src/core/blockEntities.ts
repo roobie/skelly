@@ -408,6 +408,7 @@ const leafState = (entity: BlockEntity): Pick<BlockEntityState, 'lock' | 'bar' |
 });
 
 export class BlockEntities {
+  beforeSupportLoss: (entity: BlockEntity, part?: 'leaf') => boolean = () => true;
   readonly registry: Registry;
   private readonly byOrigin = new Map<string, BlockEntity>();
   private readonly cells = new Map<string, BlockEntity>();
@@ -1204,6 +1205,9 @@ export class BlockEntities {
     if (refusal) {
       throw new Error(refusal);
     }
+    if (!this.beforeSupportLoss(entity)) {
+      throw new Error('Support loss was not admitted');
+    }
     this.changeParts(entity, () => this.unlink(entity));
   }
 
@@ -1215,6 +1219,9 @@ export class BlockEntities {
   destroy(entity: BlockEntity): void {
     if (this.byOrigin.get(key(...entity.origin)) !== entity || entity.carried) {
       throw new Error('Only a live standing block entity can be destroyed');
+    }
+    if (!this.beforeSupportLoss(entity)) {
+      throw new Error('Support loss was not admitted');
     }
     this.changeParts(entity, () => this.unlink(entity));
   }
@@ -1956,6 +1963,9 @@ export class BlockEntities {
    */
   ruin(entity: BlockEntity): 'broken' | 'ruined' | undefined {
     if (!this.struck(entity)) {
+      return undefined;
+    }
+    if (this.breachable(entity) && !this.beforeSupportLoss(entity, 'leaf')) {
       return undefined;
     }
     this.version += 1;

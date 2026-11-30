@@ -109,6 +109,19 @@ const runtime = (
   });
 type Runtime = ReturnType<typeof runtime>;
 
+const faceChargeContent = (id: string) => ({
+  ...registry,
+  items: new Map(registry.items).set(id, {
+    ...registry.items.get(GRENADE)!,
+    id,
+    explosive: {
+      ...registry.items.get(GRENADE)!.explosive!,
+      fuseSimSeconds: simSeconds(5),
+      blast: { ...registry.items.get(GRENADE)!.explosive!.blast, materialTargets: 'face-neighbours' as const },
+    },
+  }),
+});
+
 /** A grenade that has just landed in a pile at block `pos`; with its pin pulled, its fuse lights on the next step. */
 const landedGrenade = (session: Runtime, pos: Vec3, pinPulled = true): Item => {
   const grenade = session.inventory.create(GRENADE);
@@ -403,19 +416,7 @@ describe('hand grenade', () => {
 
   it('saves a burning face charge as one root and continues its fuse after recovery', async () => {
     const id = 'fixture_saved_face';
-    const grenade = registry.items.get(GRENADE)!;
-    const content = {
-      ...registry,
-      items: new Map(registry.items).set(id, {
-        ...grenade,
-        id,
-        explosive: {
-          ...grenade.explosive!,
-          fuseSimSeconds: simSeconds(5),
-          blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' as const },
-        },
-      }),
-    };
+    const content = faceChargeContent(id);
     const world = new World();
     fill(world, [-3, 0, -3], [3, 0, 3], FLOOR);
     world.setBlock(0, 1, 0, PLANK_WALL);
@@ -463,6 +464,55 @@ describe('hand grenade', () => {
     const duplicate = structuredClone(snapshot);
     duplicate.character.inventory.hands.right = duplicate.character.inventory.mounted[0]!.item;
     await expect(encodeSave(duplicate, options)).rejects.toThrow('Duplicate item id');
+  });
+
+  it('releases a charge on terrain replacement without changing its burning fuse, including same-block replacement', () => {
+    const id = 'fixture_release_face';
+    const content = faceChargeContent(id);
+    for (const replacement of [0, PLANK_WALL]) {
+      const world = new World();
+      fill(world, [-3, 0, -3], [3, 0, 3], FLOOR);
+      world.setBlock(0, 1, 0, PLANK_WALL);
+      const session = destructible(world, undefined, content);
+      const charge = session.inventory.create(id);
+      expect(session.inventory.add(charge, { kind: 'hand', side: 'right' })).toBe(true);
+      session.fuses.togglePin(charge);
+      expect(
+        session.inventory.move(charge, {
+          kind: 'face',
+          anchor: { kind: 'cell', cell: [0, 1, 0], point: [0.5, 0.5, 0], normal: [0, 0, -1] },
+        }).ok,
+      ).toBe(true);
+      session.sim.scheduler.advance(0.25);
+      const remaining = charge.fuseRemainingSimSeconds;
+      expect(world.setBlock(0, 1, 0, replacement).length).toBeGreaterThan(0);
+      expect(session.inventory.locate(charge)?.kind).toBe('pile');
+      expect(session.inventory.mounted).toEqual([]);
+      expect(charge.fuseRemainingSimSeconds).toBe(remaining);
+      expect([...session.inventory.items()].filter(({ item }) => item.uid === charge.uid)).toHaveLength(1);
+    }
+  });
+
+  it('leaves terrain and its charge unchanged when replacement cannot land the released charge', () => {
+    const id = 'fixture_refused_face';
+    const content = faceChargeContent(id);
+    const world = new World();
+    world.setBlock(0, 1, 0, PLANK_WALL);
+    const session = destructible(world, undefined, content);
+    const charge = session.inventory.create(id);
+    expect(session.inventory.add(charge, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(
+      session.inventory.move(charge, {
+        kind: 'face',
+        anchor: { kind: 'cell', cell: [0, 1, 0], point: [0.5, 0.5, 0], normal: [0, 0, -1] },
+      }).ok,
+    ).toBe(true);
+    const before = session.inventory.snapshotState();
+    const terrainVersion = world.version;
+    expect(world.setBlock(0, 1, 0, 0)).toEqual([]);
+    expect(world.getBlock(0, 1, 0)).toBe(PLANK_WALL);
+    expect(world.version).toBe(terrainVersion);
+    expect(session.inventory.snapshotState()).toEqual(before);
   });
 
   it('detonates a lit grenade after release has committed it to the pile', () => {

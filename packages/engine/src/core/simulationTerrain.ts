@@ -9,7 +9,15 @@ export interface SimulationWorld
   extends TerrainRead,
     Pick<
       World,
-      'blockDamage' | 'fire' | 'rubble' | 'support' | 'falls' | 'setBlock' | 'snapshotColumns' | 'restoreColumns'
+      | 'beforeReplaceBlock'
+      | 'blockDamage'
+      | 'fire'
+      | 'rubble'
+      | 'support'
+      | 'falls'
+      | 'setBlock'
+      | 'snapshotColumns'
+      | 'restoreColumns'
     > {}
 
 /** Owns terrain facts and publication; neither reads nor waits for render residency. */
@@ -27,6 +35,13 @@ export class SimulationTerrain implements SimulationWorld {
 
   get version(): number {
     return this.state.version + this.publicationVersion;
+  }
+
+  get beforeReplaceBlock(): World['beforeReplaceBlock'] {
+    return this.state.beforeReplaceBlock;
+  }
+  set beforeReplaceBlock(callback: World['beforeReplaceBlock']) {
+    this.state.beforeReplaceBlock = callback;
   }
 
   get fire(): World['fire'] {

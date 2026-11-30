@@ -1,9 +1,10 @@
 import { Fuses } from '@skelly/engine/internal/core/explosive.ts';
 import { type FaceAnchor, facePosition } from '@skelly/engine/internal/core/faceAnchor.ts';
+import { type FurnitureMover, releaseFaceSupports, ruinFurniture } from '@skelly/engine/internal/core/furnitureMove.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
-import { Inventory } from '@skelly/engine/inventory';
+import { Inventory, type Item } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -168,5 +169,102 @@ describe('face-owned charges', () => {
         () => false,
       ),
     ).toBeUndefined();
+  });
+});
+
+const releaseFixture = () => {
+  const result = fixture();
+  const context: FurnitureMover = {
+    inventory: result.inventory,
+    terrainSolid: (_x, y) => y < 0,
+    blockSize: 0.5,
+    player: { pos: [30, 0, 30], vel: [0, 0, 0], halfWidth: 0.4, height: 3.6, onGround: true },
+    others: [],
+    stamina: 100,
+  };
+  result.inventory.releaseSupports = (loss) => releaseFaceSupports(context, loss);
+  return { ...result, context };
+};
+
+const mountOnPiece = (inventory: Inventory, item: Item, uid: number, part: 'body' | 'leaf') => {
+  const moved = inventory.move(item, {
+    kind: 'face',
+    anchor: { kind: 'piece', uid, part, box: 0, point: [0.5, 0.5, 0], normal: [0, 0, -1] },
+  });
+  if (!moved.ok) {
+    throw new Error('Cannot mount fixture charge');
+  }
+};
+
+const crateSupport = (inventory: Inventory) =>
+  inventory.entities.add({
+    type: 'crate',
+    pos: [2, 0, 0],
+    size: registry.furniture.get('crate')!.size,
+    facing: 'n',
+  })!;
+
+describe('admitted face-support loss', () => {
+  it('lands a burning charge when its piece is ruined without changing its UID or fuse', () => {
+    const { inventory, charge, fuses, context } = releaseFixture();
+    const piece = crateSupport(inventory);
+    fuses.togglePin(charge);
+    mountOnPiece(inventory, charge, piece.uid, 'body');
+    fuses.advance(1, () => false);
+    fuses.advance(1, () => false);
+    const before = charge.fuseRemainingSimSeconds;
+    expect(ruinFurniture(context, piece)).toContain(piece);
+    expect(inventory.mounted).toEqual([]);
+    expect(inventory.locate(charge)?.kind).toBe('pile');
+    expect([...inventory.items()].filter(({ item }) => item.uid === charge.uid)).toHaveLength(1);
+    expect(charge.fuseRemainingSimSeconds).toBe(before);
+    expect(fuses.advance(10, () => false)).toEqual([charge]);
+  });
+
+  it('refuses ruin without changing the owner or fuse when a released charge has no landing', () => {
+    const { inventory, charge, fuses, context } = releaseFixture();
+    const piece = crateSupport(inventory);
+    fuses.togglePin(charge);
+    mountOnPiece(inventory, charge, piece.uid, 'body');
+    fuses.advance(1, () => false);
+    const before = inventory.snapshotState();
+    const burning = charge.fuseRemainingSimSeconds;
+    expect(ruinFurniture({ ...context, terrainSolid: () => true }, piece)).toBeUndefined();
+    expect(inventory.snapshotState()).toEqual(before);
+    expect(charge.fuseRemainingSimSeconds).toBe(burning);
+  });
+
+  it('keeps an attachment on a surviving piece as it falls after its floor piece is ruined', () => {
+    const { inventory, charge, context } = releaseFixture();
+    const floor = crateSupport(inventory);
+    const host = inventory.entities.add({
+      type: floor.type,
+      pos: [floor.pos[0], floor.pos[1] + floor.size[1], floor.pos[2]],
+      size: [...floor.size],
+      facing: 'n',
+    })!;
+    mountOnPiece(inventory, charge, host.uid, 'body');
+    const support = inventory.mounted[0]!.anchor;
+    const before = inventory.resolveFace(support)!;
+    expect(ruinFurniture(context, floor)).toContain(floor);
+    const after = inventory.resolveFace(support)!;
+    expect(after.point[1]).toBeLessThan(before.point[1]);
+    expect(after.piece).toBe(host);
+    expect(inventory.locate(charge)?.kind).toBe('face');
+    inventory.assertMountedSupports();
+  });
+
+  it('releases a broken leaf without detaching a charge from another surviving piece', () => {
+    const { inventory, charge } = releaseFixture();
+    const door = [...registry.furniture.values()].find((definition) => definition.door && !definition.window)!;
+    const piece = inventory.entities.add({ type: door.id, pos: [5, 0, 0], size: door.size, facing: 'n' })!;
+    mountOnPiece(inventory, charge, piece.uid, 'leaf');
+    const frame = inventory.create(chargeId);
+    expect(inventory.add(frame, { kind: 'hand', side: 'right' })).toBe(true);
+    mountOnPiece(inventory, frame, crateSupport(inventory).uid, 'body');
+    expect(inventory.entities.ruin(piece)).toBe('broken');
+    expect(inventory.locate(charge)?.kind).toBe('pile');
+    expect(inventory.locate(frame)?.kind).toBe('face');
+    inventory.assertMountedSupports();
   });
 });

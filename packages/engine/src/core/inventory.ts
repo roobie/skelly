@@ -22,7 +22,13 @@ import {
   validDisassemblyToolLevels,
   validPieceToolLevels,
 } from './disassembly.ts';
-import { type FaceAnchor, type FacePosition, facePosition, validFaceAnchor } from './faceAnchor.ts';
+import {
+  type FaceAnchor,
+  type FacePosition,
+  type FaceSupportLoss,
+  facePosition,
+  validFaceAnchor,
+} from './faceAnchor.ts';
 import { isLongGun, slingFitted } from './firearmFitting.ts';
 import {
   equalFoodExposure,
@@ -340,6 +346,26 @@ export class Inventory {
   readonly piles = new Map<string, Pile>();
   readonly mounted: { item: Item; anchor: FaceAnchor }[] = [];
   faceEnvironment: { blockSize: number; isTerrain: SolidAt } | undefined;
+  releaseSupports: (loss: FaceSupportLoss) => boolean = (loss) => this.mountsOn(loss).length === 0;
+
+  mountsOn(loss: FaceSupportLoss): readonly { item: Item; anchor: FaceAnchor }[] {
+    return this.mounted.filter(({ anchor }) => {
+      if (loss.kind === 'cell') {
+        return anchor.kind === 'cell' && anchor.cell.every((value, axis) => value === loss.cell[axis]);
+      }
+      return (
+        anchor.kind === 'piece' && anchor.uid === loss.uid && (loss.part === undefined || anchor.part === loss.part)
+      );
+    });
+  }
+
+  detachMounted(item: Item): void {
+    const mounted = this.mounted.find((entry) => entry.item === item);
+    if (mounted) {
+      this.remove({ kind: 'face', mounted });
+      this.version += 1;
+    }
+  }
 
   resolveFace(anchor: FaceAnchor): FacePosition | undefined {
     const environment = this.faceEnvironment;
@@ -553,6 +579,12 @@ export class Inventory {
     this.character = character;
     this.factory = factory;
     this.entities = entities;
+    entities.beforeSupportLoss = (entity, part) =>
+      this.releaseSupports({
+        kind: 'piece',
+        uid: entity.uid,
+        ...(part ? { part } : {}),
+      });
   }
 
   /**

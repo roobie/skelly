@@ -1,4 +1,4 @@
-import { type BlockEntities, type BlockEntity, panelFor } from './blockEntities.ts';
+import { type BlockEntities, type BlockEntity, isBodyDoor, panelFor } from './blockEntities.ts';
 import type { FurnitureDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { rotatedPoint, rotationOf } from './orientation.ts';
@@ -8,6 +8,8 @@ import type { SolidAt } from './raycast.ts';
 export type FaceAnchor =
   | { kind: 'cell'; cell: Vec3; point: Vec3; normal: Vec3 }
   | { kind: 'piece'; uid: number; part: 'body' | 'leaf'; box: number; point: Vec3; normal: Vec3 };
+
+export type FaceSupportLoss = { kind: 'cell'; cell: Vec3 } | { kind: 'piece'; uid: number; part?: 'leaf' };
 
 export interface FacePosition {
   readonly point: Vec3;
@@ -60,6 +62,7 @@ const hostCell = (point: Vec3, normal: Vec3): Vec3 =>
 const hasBodySurface = (definition: FurnitureDef): boolean =>
   !(
     definition.solid === false ||
+    (definition.door && !isBodyDoor(definition)) ||
     definition.window ||
     definition.vehicle ||
     definition.corpse ||

@@ -78,6 +78,7 @@ const decodeChunk = (cx: number, cz: number, saved: SavedChunk, blockId: (conten
 
 /** Sparse block storage. Missing chunks read as air. */
 export class World {
+  beforeReplaceBlock: (cell: Vec3, id: number) => boolean = () => true;
   readonly chunks = new Map<string, Chunk>();
   readonly blockDamage = new BlockDamage(this);
   readonly fire = new Fire(this);
@@ -198,8 +199,11 @@ export class World {
     return this.getChunk(cx, cy, cz);
   }
 
-  /** Sets a block during play, creating its chunk if needed. Returns the chunks whose meshes are now stale. */
+  /** An empty result refuses replacement before any state changes; otherwise the result names stale mesh chunks. */
   setBlock(x: number, y: number, z: number, id: number): Vec3[] {
+    if (!this.beforeReplaceBlock([x, y, z], id)) {
+      return [];
+    }
     const cx = toChunk(x);
     const cy = toChunk(y);
     const cz = toChunk(z);
