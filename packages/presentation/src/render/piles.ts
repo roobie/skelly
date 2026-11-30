@@ -101,6 +101,8 @@ export class PileMeshes {
   private readonly seed: number;
   private readonly reveal: ColumnReveal | undefined;
   private drawn = '';
+  private drawnEntitiesVersion = 0;
+  private mountedKeys = new Set<string>();
   private recordsModelsVersion = 0;
   private readonly records = new Map<string, PileRecord>();
   private readonly itemBounds = new Map<number, Box3>();
@@ -170,11 +172,16 @@ export class PileMeshes {
   sync(inventory: Inventory, hiddenItemUids: ReadonlySet<number> = new Set()): void {
     const hidden = [...hiddenItemUids].sort((a, b) => a - b).join(',');
     const modelsVersion = this.models?.version ?? 0;
-    const version = `${inventory.version}:${inventory.entities.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion ?? 0}`;
+    const version = `${inventory.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion}`;
     if (version === this.drawn) {
+      if (this.drawnEntitiesVersion !== inventory.entities.version) {
+        this.syncMounted(inventory, hiddenItemUids);
+        this.drawnEntitiesVersion = inventory.entities.version;
+      }
       return;
     }
     this.drawn = version;
+    this.drawnEntitiesVersion = inventory.entities.version;
     if (modelsVersion !== this.recordsModelsVersion) {
       this.recordsModelsVersion = modelsVersion;
       this.releaseRecords(() => true);
@@ -190,7 +197,7 @@ export class PileMeshes {
       hasModel: (id) => this.models?.has(id) ?? false,
       hiddenItemUids,
     });
-    const present = new Set<string>();
+    const present = new Set(this.syncMounted(inventory, hiddenItemUids));
     for (const [key, display] of displays) {
       if (this.reveal && !this.reveal.isRevealed(display.visiblePile.pos[0], display.visiblePile.pos[2])) {
         continue;
@@ -198,7 +205,6 @@ export class PileMeshes {
       present.add(key);
       this.drawPile(inventory, key, display, casePlans);
     }
-    this.drawMounted(inventory, hiddenItemUids, present);
     this.releaseRecords((key) => !present.has(key));
     const visibleCaseVisuals = new Set<string>();
     for (const plan of casePlans.values()) {
@@ -240,6 +246,8 @@ export class PileMeshes {
     this.glowstickGeometry.dispose();
     this.glowstickMaterial.dispose();
     this.drawn = '';
+    this.drawnEntitiesVersion = 0;
+    this.mountedKeys.clear();
   }
 
   /** Keeps the pile's drawn objects while its look is unchanged; otherwise draws them anew. */
@@ -281,6 +289,28 @@ export class PileMeshes {
       }
     }
     this.planSpentCases(inventory, key, display.scatter, casePlans);
+  }
+
+  private syncMounted(inventory: Inventory, hidden: ReadonlySet<number>): Set<string> {
+    for (const key of this.mountedKeys) {
+      for (const { uid } of this.records.get(key)?.models ?? []) {
+        this.itemModels.delete(uid);
+        this.itemBounds.delete(uid);
+      }
+    }
+    const present = new Set<string>();
+    this.drawMounted(inventory, hidden, present);
+    for (const key of this.mountedKeys) {
+      if (!present.has(key)) {
+        const record = this.records.get(key);
+        if (record) {
+          this.releaseRecord(record);
+          this.records.delete(key);
+        }
+      }
+    }
+    this.mountedKeys = present;
+    return present;
   }
 
   private drawMounted(inventory: Inventory, hidden: ReadonlySet<number>, present: Set<string>): void {

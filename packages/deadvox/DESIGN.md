@@ -11,7 +11,7 @@ read_if:
   - you change content-owned sound selections or weapon audio presentation
   - you change the selected physics build for driving or parked collision
   - you change terrain strikes, block material breakability, block damage persistence, authored supply publication or destructive furniture admission
-  - you change shared item-instance presentation, fuel visibility or material wear
+  - you change shared item-instance presentation, mounted-host motion, pile invalidation, fuel visibility or material wear
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
   - you author recipes or item take-apart yields
   - you change liquid recovery destinations or spill consent
@@ -1807,6 +1807,9 @@ standing furniture, so their appearance agrees with ordinary pickup and carrying
 Spent cases read as loose debris, not stacked material. See
 `packages/presentation/src/render/piles.ts`, `PileMeshes`, `packages/engine/src/core/schema.ts`, `PILE_DISPLAY_KIND`,
 and `docs/readables.md`.
+
+A support can move without changing nearby ground inventory, so following it
+must not redo unrelated pile layout. See `packages/presentation/src/render/piles.ts`, `PileMeshes.sync`.
 
 Pile meshes and presentation endpoints use the same current display projection.
 It accounts for active arc hides and gives scatter items their displayed pose, so
