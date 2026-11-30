@@ -274,6 +274,7 @@ const joist: Vec3 = [4, 1, CUT_Z];
 const slab: Vec3 = [4, 2, CUT_Z];
 const masonry: Vec3 = [7, 1, CUT_Z];
 const timber: Vec3 = [5, 1, CUT_Z + 2];
+const strut: Vec3 = [4, 1, CUT_Z + 2];
 const shaftFloor = (y: number): Vec3[] =>
   [3, 4, 5].flatMap((x) => [CUT_Z - 1, CUT_Z, CUT_Z + 1].map((z): Vec3 => [x, y, z]));
 
@@ -285,7 +286,7 @@ const box = (min: Vec3, max: Vec3, block: string): BlockBox => ({
 const single = (cell: Vec3, block: string) => box(cell, cell, block);
 
 /**
- * `open`: a steel joist on the ground carries a slab, with a masonry and a timber cell in reach. `shaft`: the joist
+ * `open`: a steel joist on the ground carries a slab, with a masonry, a timber and a steel strut cell in reach. `shaft`: the joist
  * floors a sealed room the player stands in, so its rubble can land only on that floor.
  */
 const cutLayouts = {
@@ -294,6 +295,7 @@ const cutLayouts = {
     single(slab, 'slab_deck'),
     single(masonry, 'concrete'),
     single(timber, 'siding_red'),
+    single(strut, 'steel_strut_nz'),
   ],
   shaft: () => [
     ...shaftFloor(1).map((cell) =>
@@ -425,6 +427,25 @@ describe('torch cutting a steel cell', () => {
     expect(f.sim.actions.job).toBeUndefined();
     expect(f.blockAt(joist)).not.toBe('steel_joist');
     expect(f.blockAt(slab)).not.toBe('slab_deck');
+  });
+
+  it('cuts a strut and a joist through the same terrain blow', () => {
+    for (const cell of [strut, joist]) {
+      const f = cutFixture('open');
+      const before = f.blockAt(cell);
+      f.holdFuelled(canisterCapacity);
+      const material = registry.blockMaterials.get(registry.blocks[f.world.getBlock(...cell)]!.material)!;
+      const blow = bashBlock({ material, damage: 0 }, { strength: torchCut.strength, kind: torchCut.damageKind });
+      expect(blow.outcome).toBe('damaged');
+
+      expect(f.session.cutCell(cell)).toBeUndefined();
+      f.strike();
+      expect(f.damageAt(cell)).toBe(blow.damage);
+      f.cutOut();
+
+      expect(f.sim.actions.job).toBeUndefined();
+      expect(f.blockAt(cell)).not.toBe(before);
+    }
   });
 
   it('leaves the joist standing with its damage and stops when its rubble has no room', () => {

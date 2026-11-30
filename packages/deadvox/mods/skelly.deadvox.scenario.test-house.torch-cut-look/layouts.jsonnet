@@ -2,9 +2,10 @@ local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house
 // The look's whole prop: a concrete wall carries a steel joist run out over a pad at eye height, with a concrete slab
 // lying on the run. The run reaches out within steel's span, so the wall holds it until its end cell beside the wall
 // is cut; that cell is the one the tester faces. A chain-link run, a galvanized wall and a plank post stand clear of
-// the fall zone, so the other metals and the timber can be tried with the same torch.
+// the fall zone, so the other metals and the timber can be tried with the same torch. A concrete stub beside the player
+// carries a lone joist cell and foots a steel strut; neither bears on the other, so each can be cut first.
 local empty = '..........';
-local low = ['k.........', 'k.....LLLL', 'k.........', '......GGGG', empty, '...p......', empty];
+local low = ['k.........', 'k.....LLLL', 'k.........', '......GGGG', '...k......', '...p......', empty];
 {
   templates: [{
     id: 'test_house_torch_cut',
@@ -12,12 +13,13 @@ local low = ['k.........', 'k.....LLLL', 'k.........', '......GGGG', empty, '...
     size: [10, 7, 7],
     palette: {
       '.': 'air', k: 'concrete', J: 'steel_joist', L: 'chain_link', G: 'galvanized', p: 'plank_wall',
+      s: 'steel_strut_nz',
     },
     layers: [
       ['kkkkkkkkkk', 'kkkkkkkkkk', 'kkkkkkkkkk', 'kkkkkkkkkk', 'kkkkkkkkkk', 'kkkkkkkkkk', 'kkkkkkkkkk'],
       low,
       low,
-      low,
+      ['k.........', 'k.....LLLL', 'k.........', '...s..GGGG', '...J......', '...p......', empty],
       ['k.........', 'kJJJJ.....', 'k.........', empty, empty, empty, empty],
       ['.kkkk.....', '.kkkk.....', '.kkkk.....', empty, empty, empty, empty],
       [empty, empty, empty, empty, empty, empty, empty],

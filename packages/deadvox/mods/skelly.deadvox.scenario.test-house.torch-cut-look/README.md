@@ -2,7 +2,7 @@
 read_if:
   - you check torch cuts on terrain cells by eye (#2046)
   - you change `packages/engine/src/core/cellCutting.ts`, `cellCutPlan`, or `packages/engine/src/core/longAction.ts`, `LongActions.beginCutting`
-  - you change the fixture's joist run, slab, metal runs or timber post
+  - you change the fixture's joist run, slab, strut, joist stub, metal runs or timber post
   - you check the torch's cartridge slot on its item card by eye
 ---
 
@@ -34,5 +34,7 @@ galvanized wall and a plank post stand clear of the fall zone. The rules the loo
    damage rather than starting over.
 6. Let the cut finish. The cut cell breaks and drops its yield as items, and the rest of the run and the slab drop
    straight down onto the pad as rubble with no warning beforehand. The player, outside the fall zone, is unharmed.
-7. The chain-link run and the galvanized wall both offer Cut. The concrete wall and the plank post offer none: heat
+7. Cut the steel strut on the concrete stub east of the start, then the steel joist cell on top of the stub. Each
+   offers Cut and takes the same strikes; neither brings the other down. A strut shows no cracks while it is cut.
+8. The chain-link run and the galvanized wall both offer Cut. The concrete wall and the plank post offer none: heat
    leaves masonry alone, and timber too until the torch chars it (#2046).
