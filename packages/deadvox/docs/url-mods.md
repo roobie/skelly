@@ -4,7 +4,7 @@ read_if:
   - you change how practice links replace other start packs or handle dropped-pack warnings when storage is blocked
   - you author a demo mod or change how a URL selects mods
   - you name a run's start in a link or test with `start-mod`, or add a committed scenario pack
-  - you change scenario-owned starts, product defaults or the starting kit
+  - you change scenario-owned starts, product defaults or the starting kit, including the automatic debug kit
   - you change how a start grants abilities or pools, or how a `starts` patch adds rows to another pack's start
   - you change admission or ordinary inventory placement of authored starts
   - you change how the camera or other view state is written back to the URL
@@ -90,7 +90,7 @@ After death, New world keeps the query and the rest of the hash and changes only
 
 Settings without a home are not supported. One that is needed comes back as a mod, not a query parameter, so the query never again grows a second home for state that content or the hash already owns.
 
-**In the start row:** the site, the time of day, storeys and density, with the seed and its hash override in "Start state in mods". A world reads them only from its start, which a link names as in `docs/url-mods.md`, "Start mod"; a row without a time takes the day cycle's default. See `packages/engine/src/game/config.ts`, `configFromUrl`. Debug kits use the spawn menu or mod-owned start rows; wounds and skill levels require an authored row, not query switches. Enabling development tools alone must not grant a backpack or change the world.
+**In the start row:** the site, the time of day, storeys and density, with the seed and its hash override in "Start state in mods". A world reads them only from its start, which a link names as in `docs/url-mods.md`, "Start mod"; a row without a time takes the day cycle's default. See `packages/engine/src/game/config.ts`, `configFromUrl`. Wounds and skill levels require an authored row, not query switches. Debug kit ownership and its testing rationale follow `docs/url-mods.md`, "Start state in mods".
 
 **In content:** the weathering profile is the site's authored profile or the default; see `packages/engine/src/game/config.ts`, `applyWeatheringConfig`. The debug panel can apply another profile live, but the address does not keep that choice.
 
