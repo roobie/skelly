@@ -63,6 +63,7 @@ const reachableSource = (inventory: Inventory, location: Location): boolean => {
       return inventory.canReachEntity(location.entity);
     case 'vehicle':
       return inventory.canReachVehicle(location.vehicleId);
+    case 'face':
     case 'buried':
     case 'slot':
     case 'work':

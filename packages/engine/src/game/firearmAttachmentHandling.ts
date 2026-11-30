@@ -33,6 +33,7 @@ const availableAt = (
       return inventory.canReach(location.pile.pos);
     case 'furniture':
       return inventory.canReachEntity(location.entity);
+    case 'face':
     case 'buried':
     case 'vehicle':
     case 'slot':

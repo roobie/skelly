@@ -980,6 +980,7 @@ export const createSession = (options: SessionOptions) => {
   };
   const terrainRayCells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), isSolid);
   const apertureTerrain = terrainSolid(world, registry);
+  inventory.faceEnvironment = { blockSize: s, isTerrain: apertureTerrain };
   const apertureRay = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), apertureTerrain);
   physics.terrainShapeOf = apertureShapes(
     inventory.entities,
@@ -2233,6 +2234,10 @@ export const createSession = (options: SessionOptions) => {
     while (location?.kind === 'pocket' || location?.kind === 'slot' || location?.kind === 'work') {
       location = inventory.locate(location.owner);
     }
+    if (location?.kind === 'face') {
+      const position = inventory.resolveFace(location.mounted.anchor);
+      return position?.point.map((value, axis) => value + position.normal[axis]! * 1e-6) as Vec3 | undefined;
+    }
     if (location?.kind === 'buried') {
       return location.cell.map((value) => value + 0.5) as Vec3;
     }
@@ -3201,6 +3206,7 @@ export const createSession = (options: SessionOptions) => {
       }
       return found;
     });
+    inventory.assertMountedSupports((cell) => options.terrainDestruction?.terrain.ensureCell(...cell));
     world.blockDamage.restoreState(restored.world.blockDamage, registry, options.onRestoreIssue);
     world.fire.restoreState(restored.world.fire, registry, options.onRestoreIssue);
     world.rubble.restoreState(restored.world.rubble, registry, options.onRestoreIssue);

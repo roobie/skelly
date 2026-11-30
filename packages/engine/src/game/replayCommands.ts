@@ -2,6 +2,7 @@ import { actionText } from '../core/actionText.ts';
 import { isCastRay } from '../core/castRules.ts';
 import type { RecoveryChoices, WorkOperation } from '../core/craftCommands.ts';
 import type { CraftPreference, CraftSources } from '../core/crafting.ts';
+import { validFaceAnchor } from '../core/faceAnchor.ts';
 import type { HandlingQueue } from '../core/handling.ts';
 import type { Inventory, TargetState } from '../core/inventory.ts';
 import type { PartServiceRequest } from '../core/partService.ts';
@@ -185,6 +186,8 @@ const isTargetState = (value: unknown): value is TargetState => {
   }
   const target = value as Record<string, unknown>;
   switch (target.kind) {
+    case 'face':
+      return validFaceAnchor(target.anchor);
     case 'hand':
       return target.side === 'right' || target.side === 'left';
     case 'worn':

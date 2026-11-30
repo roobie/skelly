@@ -1,6 +1,7 @@
 // One traversal/location contract for live inventory and saved item trees.
 // References stay UIDs resolved by Inventory, never a second authoritative index.
 import type { Vec3 } from './coords.ts';
+import type { FaceAnchor } from './faceAnchor.ts';
 import type { HandSide, InventoryState } from './inventory.ts';
 import type { ItemFields, ItemState, PlacedItem } from './items.ts';
 import type { WearSlot } from './schema.ts';
@@ -39,6 +40,7 @@ function* vehicleRoots<Node, Pile, Entity>(
   }
 }
 export type TreeLocation<Node, Pile, Entity> =
+  | { kind: 'face'; mounted: { item: Node; anchor: FaceAnchor } }
   | { kind: 'buried'; cell: Vec3; placed: PlacedItem<Node> }
   | { kind: 'hand'; side: HandSide }
   | { kind: 'vehicle'; vehicleId: number; fittingId: string; origin: Vec3 }
@@ -67,6 +69,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     readonly hands: Partial<Record<HandSide, Node>>;
     readonly worn: Partial<Record<WearSlot, Node>>;
     readonly piles: Iterable<Pile>;
+    readonly mounted?: Iterable<{ item: Node; anchor: FaceAnchor }>;
     readonly entities: Iterable<Entity>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
     readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
@@ -83,6 +86,11 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     Node,
   ][]) {
     yield { item, location: { kind: 'worn', slot }, path: `${prefix}.worn.${slot}` };
+  }
+  let mountIndex = 0;
+  for (const mounted of forest.mounted ?? []) {
+    yield { item: mounted.item, location: { kind: 'face', mounted }, path: `${prefix}.mounted[${mountIndex}].item` };
+    mountIndex += 1;
   }
   let pileIndex = 0;
   for (const pile of forest.piles) {
@@ -209,6 +217,7 @@ export const savedItemTree = (
       {
         hands: state.hands,
         worn: state.worn,
+        mounted: state.mounted,
         vehicles: vehicles?.instances.map(({ id, vehicle }) => [id, vehicle] as const) ?? [],
         buried: rubble?.entries ?? [],
         get piles() {

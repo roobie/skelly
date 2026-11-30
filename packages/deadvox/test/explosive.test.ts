@@ -401,6 +401,70 @@ describe('hand grenade', () => {
     expect(session.inventory.entities.byUid(target.uid)).toBeUndefined();
   });
 
+  it('saves a burning face charge as one root and continues its fuse after recovery', async () => {
+    const id = 'fixture_saved_face';
+    const grenade = registry.items.get(GRENADE)!;
+    const content = {
+      ...registry,
+      items: new Map(registry.items).set(id, {
+        ...grenade,
+        id,
+        explosive: {
+          ...grenade.explosive!,
+          fuseSimSeconds: simSeconds(5),
+          blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' as const },
+        },
+      }),
+    };
+    const world = new World();
+    fill(world, [-3, 0, -3], [3, 0, 3], FLOOR);
+    world.setBlock(0, 1, 0, PLANK_WALL);
+    const original = destructible(world, undefined, content);
+    original.body.pos = [0.5, 1, -1];
+    const charge = original.inventory.create(id);
+    expect(original.inventory.add(charge, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(original.fuses.togglePin(charge)).toBe('pulled');
+    expect(
+      original.inventory.move(charge, {
+        kind: 'face',
+        anchor: {
+          kind: 'cell',
+          cell: [0, 1, 0],
+          point: [0.5, 0.5, 0],
+          normal: [0, 0, -1],
+        },
+      }).ok,
+    ).toBe(true);
+    original.sim.scheduler.advance(1);
+    const snapshot = original.snapshot({ worldId: 'world', characterId: 'character' });
+    const options = {
+      generation: 1,
+      version,
+      worldOptions: { blockSize: BLOCK, site: 'testHouse', storeys: 1, density: 0.75 },
+    };
+    const bytes = await encodeSave(snapshot, options);
+    const saved = (
+      await decodeSave(bytes, {
+        version,
+        contentLookup: (...query) => (query[0] === 'item' ? content.items.has(query[1]) : contentLookup(...query)),
+      })
+    ).snapshot;
+    const resumed = destructible(new World(), saved, content);
+    resumed.sim.paused = false;
+    const restored = resumed.inventory.itemByUid(charge.uid)!;
+    expect(restored).toBeDefined();
+    expect(resumed.inventory.locate(restored)?.kind).toBe('face');
+    expect(restored.fuseRemainingSimSeconds).toBe(charge.fuseRemainingSimSeconds);
+    expect(resumed.inventory.move(restored, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    resumed.sim.scheduler.advance(0.5);
+    expect(restored.fuseRemainingSimSeconds).toBeLessThan(charge.fuseRemainingSimSeconds!);
+    resumed.sim.scheduler.advance(6);
+    expect(resumed.inventory.itemByUid(charge.uid)).toBeUndefined();
+    const duplicate = structuredClone(snapshot);
+    duplicate.character.inventory.hands.right = duplicate.character.inventory.mounted[0]!.item;
+    await expect(encodeSave(duplicate, options)).rejects.toThrow('Duplicate item id');
+  });
+
   it('detonates a lit grenade after release has committed it to the pile', () => {
     const detonations: Vec3[] = [];
     const session = runtime(OPEN, undefined, registry, { onDetonation: (position) => detonations.push(position) });

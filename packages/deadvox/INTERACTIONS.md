@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you change item, recipe, appliance, charging, liquid-transfer or handling ownership
+  - you change item, recipe, appliance, charging, liquid-transfer, face-attachment or handling ownership
   - you change compressed long actions, interruption, reading or save behavior
   - you change work-item escrow, salvage or reachability
   - you change how a trap is set, springs, holds or is disarmed
@@ -13,6 +13,8 @@ This document keeps the reasons and ownership rules behind item use, crafting an
 ## Ownership
 
 Queries must not acquire ownership: inspecting an action is not consent to spend. Commands revalidate at admission and completion because reach, tools and world state can change after inspection. Recorded intents carry identities and choices rather than executable plans, so replay cannot substitute nearby stock or another target. See `packages/engine/src/core/craftCommands.ts`, `CraftCommands.previewEntityRepair`, and `packages/engine/src/game/replayCommands.ts`, `ReplayActionPayload` and `applyReplayActionPayload`.
+
+An item on a face remains Inventory-owned, not a second item inside its support. Cell and piece supports share one collection because they describe the same ownership; host-local coordinates let moving and swinging surfaces carry the position without copying item state. Recovery changes the owner, not the identity or the burning fuse. Saved traversal includes these roots so conservation and UID validation cannot overlook an attached item. See `packages/engine/src/core/inventory.ts`, `Inventory.mounted`; `packages/engine/src/core/faceAnchor.ts`, `facePosition`; and `packages/engine/src/core/itemTree.ts`, `savedItemTree`.
 
 Non-owning selections cannot extend an owner's authority. A quickbar binding must not reach an item that has left the person, and transient UI state must not become saved simulation truth. See `packages/engine/src/game/quickbar.ts`, `Quickbar.resolve`, and `packages/engine/src/core/inventory.ts`, `Inventory.carriedByUid`.
 
