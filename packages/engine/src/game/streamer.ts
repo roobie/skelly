@@ -9,12 +9,14 @@ import type { MeshData } from '../core/mesher.ts';
 import type { Scale } from '../core/scale.ts';
 import type { SkySnapshot } from '../core/skySnapshot.ts';
 import type { SkyResult } from '../core/skyTransport.ts';
+import type { StrutShape } from '../core/strutShape.ts';
 import type { TerrainEvaluator } from '../core/terrainEvaluator.ts';
 import type { WireMeshes } from '../core/wireMesh.ts';
 import type { World } from '../core/world.ts';
 import { isEnclosed } from '../core/world.ts';
 import { DirtyChunks } from './dirtyChunks.ts';
 import type { FromMesher, MesherPort, MesherSource, ToMesher } from './mesherProtocol.ts';
+import { type MeshSource, MeshSources, type TerrainEditSource } from './meshSources.ts';
 import { SentChunks } from './sentChunks.ts';
 import { TerrainJobs, type TerrainWorkerOptions } from './terrainJobs.ts';
 
@@ -55,12 +57,15 @@ export const farColumns = (columns: Iterable<string>, [pcx, pcz]: readonly [numb
     return !withinRadius(cx - pcx, cz - pcz, keep);
   });
 
-/** Where finished chunk meshes go, and which columns may be drawn. */
+/**
+ * Where finished chunk meshes go, and which columns may be drawn. `sources` names the edits a change answers; without
+ * them it is streaming, or the session is not a debug one.
+ */
 export interface ChunkMeshSink {
   setRevealedColumns: (columns: ReadonlySet<string>) => void;
   keys: () => IterableIterator<string>;
-  set: (key: string, origin: [number, number, number], data: MeshData) => void;
-  remove: (key: string) => void;
+  set: (key: string, origin: [number, number, number], data: MeshData, sources?: readonly MeshSource[]) => void;
+  remove: (key: string, sources?: readonly MeshSource[]) => void;
 }
 
 export interface StreamerOptions {
@@ -79,6 +84,7 @@ export interface StreamerOptions {
   /** Content-owned render-weathering flag per block id. */
   weatherable: Uint8Array;
   wireMeshes?: WireMeshes;
+  struts?: readonly (StrutShape | undefined)[];
   /** Liquid flag per block id (`blockLiquids`). */
   liquids?: Uint8Array;
   fencePosts?: FencePostDefs;
@@ -95,7 +101,7 @@ export interface StreamerOptions {
   stats?: StreamerStats;
   /** Workers computing columns ahead of admission; without them every column is evaluated at admission. */
   terrainWorkers?: TerrainWorkerOptions | undefined;
-  /** Emits startup streaming diagnostics only for a debug session. */
+  /** Emits startup streaming diagnostics, and tells `meshes` each change's sources, only for a debug session. */
   debug?: boolean;
 }
 
@@ -123,6 +129,7 @@ export class Streamer {
   private readonly sentChunks = new Map<MesherPort, SentChunks>();
   private readonly maxInFlight: number;
   private readonly jobs: TerrainJobs | undefined;
+  private readonly sources: MeshSources | undefined;
   private generationFailed = false;
   failure: string | undefined;
 
@@ -209,9 +216,10 @@ export class Streamer {
 
   constructor(opts: StreamerOptions) {
     this.opts = opts;
+    this.sources = opts.debug ? new MeshSources() : undefined;
     opts.meshes.setRevealedColumns(new Set());
     this.occluders = Uint8Array.from({ length: opts.colors.length / 3 }, (_, id) =>
-      Number(id !== 0 && !opts.wireMeshes?.[id] && !opts.liquids?.[id]),
+      Number(id !== 0 && !opts.wireMeshes?.[id] && !opts.struts?.[id] && !opts.liquids?.[id]),
     );
     const { count } = opts.mesher;
     for (let i = 0; i < count; i++) {
@@ -228,6 +236,7 @@ export class Streamer {
         patterns: opts.patterns,
         weatherable: opts.weatherable,
         wireMeshes: opts.wireMeshes ?? [],
+        struts: opts.struts ?? [],
         liquids: opts.liquids ?? new Uint8Array(0),
         fencePosts: opts.fencePosts ?? [],
         occluders: this.occluders,
@@ -417,13 +426,19 @@ export class Streamer {
   /** Hides landed cells from the render world and schedules their remesh through this streamer's single dirty owner. */
   maskLanded(cells: readonly Vec3[]): void {
     const world = this.maskableWorld();
-    this.markEdited(cells.flatMap((cell) => world.mask(cell)));
+    this.markEdited(
+      cells.flatMap((cell) => world.mask(cell)),
+      'landing',
+    );
   }
 
   /** Restores landed cells after their view-only fall has played, batching all affected chunks in this call. */
   unmaskLanded(cells: readonly Vec3[]): void {
     const world = this.maskableWorld();
-    this.markEdited(cells.flatMap((cell) => world.unmask(cell)));
+    this.markEdited(
+      cells.flatMap((cell) => world.unmask(cell)),
+      'landing',
+    );
   }
 
   private maskableWorld(): World & {
@@ -441,11 +456,12 @@ export class Streamer {
   }
 
   /** Call after editing blocks with the chunks World.setBlock returned. */
-  markEdited(chunks: Vec3[]): void {
+  markEdited(chunks: Vec3[], source: TerrainEditSource): void {
     this.settled = false;
     for (const [cx, cy, cz] of chunks) {
       const key = chunkKey(cx, cy, cz);
       this.versions.set(key, (this.versions.get(key) ?? 0) + 1);
+      this.sources?.mark(key, source);
       this.dirty.add(cx, cy, cz);
     }
   }
@@ -736,6 +752,7 @@ export class Streamer {
     this.opts.world.removeChunk(cx, cy, cz);
     this.dirty.delete(cx, cy, cz);
     this.versions.delete(key);
+    this.sources?.drop(key);
     for (const sent of this.sentChunks.values()) {
       sent.drop(key);
     }
@@ -850,9 +867,10 @@ export class Streamer {
 
   private requestMesh(key: string, cx: number, cy: number, cz: number): void {
     this.dirty.delete(cx, cy, cz);
+    this.sources?.start(key);
     const { world, scale, meshes } = this.opts;
     if (isEnclosed(world, [cx, cy, cz], scale.minCy, this.occluders)) {
-      meshes.remove(key); // nothing visible; skip the worker entirely
+      meshes.remove(key, this.sources?.finish(key)); // nothing visible; skip the worker entirely
       this.recheckChunkColumn(key);
       return;
     }
@@ -878,6 +896,7 @@ export class Streamer {
     }
     if (msg.type === 'meshFailed') {
       this.inFlight.delete(msg.key);
+      this.sources?.restore(msg.key);
       const [cx, cy, cz] = msg.key.split(',').map(Number) as Vec3;
       this.dirty.add(cx, cy, cz);
       this.failure ??= `World mesh worker failed on chunk ${msg.key}: ${msg.message}`;
@@ -901,17 +920,20 @@ export class Streamer {
       }
     }
     if ((this.versions.get(msg.key) ?? 0) !== msg.version) {
+      this.sources?.restore(msg.key);
       return; // edited meanwhile; already dirty again
     }
     const [cx, cy, cz] = msg.key.split(',').map(Number) as Vec3;
     if (!this.inRange(cx, cz)) {
+      this.sources?.restore(msg.key);
       if (this.opts.world.getChunk(cx, cy, cz)) {
         this.dirty.add(cx, cy, cz);
       }
       return;
     }
     const uploadStart = performance.now();
-    this.opts.meshes.set(msg.key, [cx * CHUNK, cy * CHUNK, cz * CHUNK], msg.mesh);
+    const sources = this.sources?.finish(msg.key);
+    this.opts.meshes.set(msg.key, [cx * CHUNK, cy * CHUNK, cz * CHUNK], msg.mesh, sources);
     this.debugMeasure('GPU upload', msg.key, uploadStart);
     this.debugMeasure('main-thread receive', msg.key, received);
     this.firstMeshDelivered ||= msg.mesh.indices.length > 0;

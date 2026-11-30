@@ -58,6 +58,7 @@ import { type LookUrlState, parseLookParams, writeLookParams } from './lookUrl.t
 import { attachMouseDiag, formatMouseDiag } from './mouseDiag.ts';
 import { stepNoclip } from './noclip.ts';
 import { stageRagdollSweep } from './ragdollSweep.ts';
+import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
 import { readShamblerCount, writeShamblerCount } from './shamblerCount.ts';
 import {
   type SpawnContext,
@@ -533,6 +534,7 @@ const panelTemplate = ({
   };
   return html`
   <div id="sky-route-root"></div>
+  <div id="shadow-redraws-root"></div>
   <div id="debug-ui-root">
     <div id="debug-center-x" ?hidden=${!crosshairVisible} aria-hidden="true"></div>
     <div class="debug-marker" ?hidden=${open} @click=${toggleOpen}>DEBUG · ${labelForAction('debug.panel-toggle')}</div>
@@ -633,6 +635,12 @@ interface ActionContext {
   toggleGameFrozen: () => void;
   impactLaser: DebugHooks['impactLaser'];
   interactionRay: { enabled: () => boolean; toggle: () => void };
+  shadowRedraws: {
+    enabled: () => boolean;
+    toggle: () => void;
+    phase: () => ShadowRedrawRecorder['phase'];
+    cyclePhase: () => void;
+  };
   exportInputReplay: () => void;
   restartInputReplay: () => void;
   chooseInputReplay: () => void;
@@ -690,6 +698,7 @@ export const createDebugActions = ({
   toggleGameFrozen,
   impactLaser,
   interactionRay,
+  shadowRedraws,
   exportInputReplay,
   restartInputReplay,
   chooseInputReplay,
@@ -1012,6 +1021,20 @@ export const createDebugActions = ({
         state: interactionRay.enabled,
         run: interactionRay.toggle,
       },
+      {
+        id: 'debug.shadow-redraws-toggle',
+        label: 'Shadow redraws',
+        group: 'diagnostics',
+        state: shadowRedraws.enabled,
+        run: shadowRedraws.toggle,
+      },
+      {
+        id: 'debug.shadow-phase-cycle',
+        label: 'Shadow redraw phase',
+        group: 'diagnostics',
+        detail: () => shadowRedraws.phase() ?? 'none',
+        run: shadowRedraws.cyclePhase,
+      },
       // Diagnostics for a stray bright pixel (see render/hotCheck.ts and Mood.render): End paints the background
       // magenta without touching the fog on geometry; PageDown paints NaN / negative / over-bright fragments in a per-material colour.
       {
@@ -1220,6 +1243,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let shellKey = '';
   let noclip = false;
   const build = new BuildMode(hooks.engine, hooks.body, hooks.engine.config.scale.blockSize, {
+    rayCells: hooks.solidity.rayCells,
     strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow) !== undefined,
     igniteTerrainCell: hooks.igniteTerrainCell,
     repairCell: hooks.repairCell,
@@ -1236,10 +1260,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   /** Groups the operator collapsed; remembered per browser. */
   const closedGroups = readClosedGroups();
   const { shadows } = hooks.engine;
+  const sunShadowTuning = graphicsTuningOf(hooks.engine.registry).sunShadow;
+  const shadowRedraws = attachShadowRedraws({ engine: hooks.engine, sim: hooks.sim, tuning: sunShadowTuning });
+  let shadowRedrawsOpen = pageUrl().hash.shadowredraws === true;
+  let shadowRedrawsStatus = '';
   const lookDefaults = lookDefaultsOf(hooks.engine.registry);
   const look = new LookControls(hooks.engine.renderer, hooks.engine.meshes, hooks.engine.mood, {
     defaults: lookDefaults,
-    sunShadow: graphicsTuningOf(hooks.engine.registry).sunShadow,
+    sunShadow: sunShadowTuning,
     weather: hooks.weather,
     ...(shadows ? { shadows } : {}),
     flashlight: hooks.flashlight,
@@ -1262,7 +1290,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   const initialLook = parseLookParams(pageUrl().hash, {
     look: lookDefaults,
     defaultWeather,
-    sunShadow: graphicsTuningOf(hooks.engine.registry).sunShadow,
+    sunShadow: sunShadowTuning,
   });
   look.restore(initialLook);
   // The hash's `cam` puts the player at a saved view instead of the spawn or a save's position (the body moves;
@@ -1303,7 +1331,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       hash: writeLookParams(hash, lookState(), {
         look: lookDefaults,
         defaultWeather,
-        sunShadow: graphicsTuningOf(hooks.engine.registry).sunShadow,
+        sunShadow: sunShadowTuning,
         weathering: look.weatheringState,
         profiles: hooks.engine.registry.weathering,
       }),
@@ -1388,6 +1416,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       toggle: () => {
         interactionRayEnabled = !interactionRayEnabled;
       },
+    },
+    shadowRedraws: {
+      enabled: () => shadowRedrawsOpen,
+      toggle: () => {
+        shadowRedrawsOpen = !shadowRedrawsOpen;
+      },
+      phase: () => shadowRedraws?.phase,
+      cyclePhase: () => shadowRedraws?.cyclePhase(),
     },
     exportInputReplay,
     restartInputReplay,
@@ -1538,7 +1574,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
             world: engine.simulationWorld,
             registry: engine.registry,
             entities: engine.entities,
-            isSolid: hooks.solidity.isSolid,
+            isSolid: hooks.solidity.rayCells,
             blockSize: engine.config.scale.blockSize,
           },
           ray.eye,
@@ -1675,17 +1711,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
             drawShell();
           },
           exportKeyTrace: () => {
-            download = {
-              url: URL.createObjectURL(new Blob([keyTrace.export()], { type: 'application/json' })),
-              name: 'skelly-key-trace.json',
-            };
-            shellKey = '';
-            drawShell();
-            host.querySelector<HTMLAnchorElement>('#debug-download')?.click();
-            URL.revokeObjectURL(download.url);
-            download = undefined;
-            shellKey = '';
-            drawShell();
+            downloadJson('skelly-key-trace.json', keyTrace.export());
           },
           copySnapshotResult: async () => {
             const resultLine = host.querySelector<HTMLElement>('#snapshot-measurement-result');
@@ -1795,6 +1821,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     if (f3Root) {
       render(f3OverlayTemplate(readout, f3Open, hooks.input.yaw, hooks.input.pitch), f3Root);
     }
+    drawShadowRedraws();
   }
   async function copyViewLink(): Promise<void> {
     syncCamUrl(true);
@@ -1848,17 +1875,54 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       url: pageHref(location.href, address.query, { ...address.hash, cam }),
       now,
     });
-    // Blob link rendered by the panel template, clicked, then dropped again.
-    download = {
-      url: URL.createObjectURL(new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' })),
-      name: lookDumpFilename(now),
-    };
+    downloadJson(lookDumpFilename(now), JSON.stringify(dump, null, 2));
+  }
+  /** Blob link rendered by the panel template, clicked, then dropped again. */
+  function downloadJson(name: string, json: string): void {
+    download = { url: URL.createObjectURL(new Blob([json], { type: 'application/json' })), name };
     shellKey = '';
     drawShell();
     host.querySelector<HTMLAnchorElement>('#debug-download')?.click();
     URL.revokeObjectURL(download.url);
     download = undefined;
     shellKey = '';
+    drawShell();
+  }
+  function shadowRedrawsExport(recorder: ShadowRedrawRecorder): string {
+    const { query, hash } = lookAddress();
+    return JSON.stringify(recorder.export({ build: getBuildRevision(), url: pageHref(location.href, query, hash) }));
+  }
+  function drawShadowRedraws(): void {
+    const root = host.querySelector<HTMLElement>('#shadow-redraws-root');
+    if (!root) {
+      return;
+    }
+    render(
+      shadowRedraws && shadowRedrawsOpen
+        ? shadowRedrawsTemplate({
+            counts: shadowRedraws.counts(),
+            thresholds: sunShadowTuning.redraw,
+            phase: shadowRedraws.phase,
+            phaseKey: labelForAction('debug.shadow-phase-cycle'),
+            status: shadowRedrawsStatus,
+            cyclePhase: () => {
+              shadowRedraws.cyclePhase();
+              drawShell();
+            },
+            copy: () => copyShadowRedraws(shadowRedraws, root),
+            download: () =>
+              downloadJson(
+                `skelly-shadow-redraws-${new Date().toISOString().replaceAll(/[:.]/g, '-')}.json`,
+                shadowRedrawsExport(shadowRedraws),
+              ),
+          })
+        : nothing,
+      root,
+    );
+  }
+  async function copyShadowRedraws(recorder: ShadowRedrawRecorder, fallbackHost: HTMLElement): Promise<void> {
+    const copied = await copyTextOrSelect(shadowRedrawsExport(recorder), globalThis.navigator.clipboard, fallbackHost);
+    shadowRedrawsStatus = copied ? 'JSON copied' : COPY_BLOCKED_STATUS;
     drawShell();
   }
   function changeShamblerCount(count: number): void {
@@ -1996,7 +2060,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
                   world: engine.simulationWorld,
                   registry: engine.registry,
                   entities: engine.entities,
-                  isSolid: hooks.solidity.isSolid,
+                  isSolid: hooks.solidity.rayCells,
                   blockSize: engine.config.scale.blockSize,
                 },
                 eye,
@@ -2051,7 +2115,12 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       if (!(transientDraw.enabled && interactionRayEnabled)) {
         return;
       }
-      const opaqueHit = raycast(origin, direction, reachMetres / metresPerBlock, hooks.solidity.isOpaque);
+      const opaqueHit = raycast(
+        origin,
+        direction,
+        reachMetres / metresPerBlock,
+        (x, y, z) => hooks.solidity.rayCells(x, y, z) || hooks.solidity.isOpaque(x, y, z),
+      );
       const opaqueDistance = opaqueHit?.distance;
       const distanceBlocks = Math.min(
         reachMetres / metresPerBlock,
@@ -2070,6 +2139,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       transientDraw.point(marker, frame);
     },
     updateTransientDraw: (nowMs) => transientDraw.update(nowMs),
+    frameDrawn: (now) => shadowRedraws?.frameDrawn(now),
     advanceRagdollSweep,
     click: (button, eye, dir) => build.click(button, eye, dir),
     wheel: (delta) => build.wheel(delta),

@@ -39,7 +39,9 @@
       },
       "crumblesUnderLoad": false,
       "durability": 30,
-      "fallsTo": "soil_rubble",
+      "fallsTo": {
+        "block": "soil_rubble"
+      },
       "id": "soil",
       "massKg": 180,
       "minimumStrength": 2,
@@ -61,7 +63,8 @@
         }
       ],
       "rubbleClearTimeGameMinutes": 3,
-      "span": 0
+      "span": 0,
+      "structural": false
     },
     {
       "blowSound": "door_bash",
@@ -102,7 +105,9 @@
       },
       "crumblesUnderLoad": false,
       "durability": 300,
-      "fallsTo": "masonry_rubble",
+      "fallsTo": {
+        "block": "masonry_rubble"
+      },
       "id": "masonry",
       "massKg": 260,
       "minimumStrength": 9,
@@ -124,7 +129,8 @@
         }
       ],
       "rubbleClearTimeGameMinutes": 12,
-      "span": 2
+      "span": 1,
+      "structural": false
     },
     {
       "blowSound": "door_bash",
@@ -165,7 +171,9 @@
       },
       "crumblesUnderLoad": false,
       "durability": 100,
-      "fallsTo": "timber_rubble",
+      "fallsTo": {
+        "block": "timber_rubble"
+      },
       "flammability": {
         "burnDurationGameMinutes": 2,
         "burnsTo": "charred_remains",
@@ -192,7 +200,8 @@
         }
       ],
       "rubbleClearTimeGameMinutes": 6,
-      "span": 3
+      "span": 1.5,
+      "structural": true
     },
     {
       "blowSound": "door_bash",
@@ -233,7 +242,9 @@
       },
       "crumblesUnderLoad": false,
       "durability": 400,
-      "fallsTo": "metal_rubble",
+      "fallsTo": {
+        "block": "metal_rubble"
+      },
       "id": "metal",
       "massKg": 180,
       "minimumStrength": 9,
@@ -255,7 +266,8 @@
         }
       ],
       "rubbleClearTimeGameMinutes": 12,
-      "span": 4
+      "span": 2,
+      "structural": true
     },
     {
       "blowSound": "door_bash",
@@ -296,7 +308,9 @@
       },
       "crumblesUnderLoad": false,
       "durability": 15,
-      "fallsTo": "textile_rubble",
+      "fallsTo": {
+        "block": "textile_rubble"
+      },
       "id": "textile",
       "massKg": 8,
       "minimumStrength": 0,
@@ -318,7 +332,8 @@
         }
       ],
       "rubbleClearTimeGameMinutes": 2,
-      "span": 1
+      "span": 0.5,
+      "structural": false
     },
     {
       "blowSound": "door_bash",
@@ -346,7 +361,9 @@
       },
       "crumblesUnderLoad": false,
       "durability": 1,
-      "fallsTo": "soil_rubble",
+      "fallsTo": {
+        "block": "soil_rubble"
+      },
       "id": "liquid",
       "massKg": 125,
       "minimumStrength": 0,
@@ -363,7 +380,8 @@
       },
       "rubble": [],
       "rubbleClearTimeGameMinutes": 3,
-      "span": 0
+      "span": 0,
+      "structural": false
     },
     {
       "blowSound": "door_bash",
@@ -404,7 +422,9 @@
       },
       "crumblesUnderLoad": false,
       "durability": 400,
-      "fallsTo": "reinforced_concrete_rubble",
+      "fallsTo": {
+        "block": "reinforced_concrete_rubble"
+      },
       "id": "reinforced_concrete",
       "massKg": 300,
       "minimumStrength": 9,
@@ -426,7 +446,8 @@
         }
       ],
       "rubbleClearTimeGameMinutes": 15,
-      "span": 7
+      "span": 3.5,
+      "structural": true
     },
     {
       "blowSound": "door_bash",
@@ -467,7 +488,9 @@
       },
       "crumblesUnderLoad": true,
       "durability": 12,
-      "fallsTo": "charred_remains",
+      "fallsTo": {
+        "block": "charred_remains"
+      },
       "id": "charred",
       "massKg": 12,
       "minimumStrength": 0,
@@ -489,10 +512,529 @@
         }
       ],
       "rubbleClearTimeGameMinutes": 2,
-      "span": 0
+      "span": 0,
+      "structural": true
     }
   ],
   "blocks": [
+    {
+      "color": "#6e4436",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_metal",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "steel_beam_x",
+      "loadPath": {
+        "axis": "x",
+        "kind": "beam",
+        "span": 10.5
+      },
+      "material": "metal",
+      "name": "Steel beam",
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#6e4436",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_metal",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "steel_beam_z",
+      "loadPath": {
+        "axis": "z",
+        "kind": "beam",
+        "span": 10.5
+      },
+      "material": "metal",
+      "name": "Steel beam",
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "burnsTo": "charred_remains",
+      "color": "#a0763f",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_wood",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "timber_beam_x",
+      "loadPath": {
+        "axis": "x",
+        "kind": "beam",
+        "span": 10
+      },
+      "material": "timber",
+      "name": "Timber beam",
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "burnsTo": "charred_remains",
+      "color": "#a0763f",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_wood",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "timber_beam_z",
+      "loadPath": {
+        "axis": "z",
+        "kind": "beam",
+        "span": 10
+      },
+      "material": "timber",
+      "name": "Timber beam",
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#87847d",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_concrete",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "concrete_beam_x",
+      "loadPath": {
+        "axis": "x",
+        "kind": "beam",
+        "span": 8
+      },
+      "material": "reinforced_concrete",
+      "name": "Concrete beam",
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#87847d",
+      "drops": {
+        "brass_case": "brass_case_9mm_on_concrete",
+        "default": "item_drop_wood"
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "concrete_beam_z",
+      "loadPath": {
+        "axis": "z",
+        "kind": "beam",
+        "span": 8
+      },
+      "material": "reinforced_concrete",
+      "name": "Concrete beam",
+      "solid": true,
+      "weatherable": false
+    },
+    {
+      "color": "#6e6965",
+      "cracks": false,
+      "drops": {
+        "brass_case": "brass_case_9mm_on_metal",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "scrap_metal"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "steel_strut_px",
+      "loadPath": {
+        "bearing": "-x",
+        "kind": "strut"
+      },
+      "material": "metal",
+      "name": "Steel strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "+x",
+        "widthBlocks": 0.16
+      },
+      "weatherable": false
+    },
+    {
+      "color": "#6e6965",
+      "cracks": false,
+      "drops": {
+        "brass_case": "brass_case_9mm_on_metal",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "scrap_metal"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "steel_strut_nx",
+      "loadPath": {
+        "bearing": "+x",
+        "kind": "strut"
+      },
+      "material": "metal",
+      "name": "Steel strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "-x",
+        "widthBlocks": 0.16
+      },
+      "weatherable": false
+    },
+    {
+      "color": "#6e6965",
+      "cracks": false,
+      "drops": {
+        "brass_case": "brass_case_9mm_on_metal",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "scrap_metal"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "steel_strut_pz",
+      "loadPath": {
+        "bearing": "-z",
+        "kind": "strut"
+      },
+      "material": "metal",
+      "name": "Steel strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "+z",
+        "widthBlocks": 0.16
+      },
+      "weatherable": false
+    },
+    {
+      "color": "#6e6965",
+      "cracks": false,
+      "drops": {
+        "brass_case": "brass_case_9mm_on_metal",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "scrap_metal"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_stone"
+      },
+      "id": "steel_strut_nz",
+      "loadPath": {
+        "bearing": "+z",
+        "kind": "strut"
+      },
+      "material": "metal",
+      "name": "Steel strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "-z",
+        "widthBlocks": 0.16
+      },
+      "weatherable": false
+    },
+    {
+      "burnsTo": "charred_strut_px",
+      "color": "#a0763f",
+      "cracks": false,
+      "drops": {
+        "brass_case": "brass_case_9mm_on_wood",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "wood_offcut"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "timber_strut_px",
+      "loadPath": {
+        "bearing": "-x",
+        "kind": "strut"
+      },
+      "material": "timber",
+      "name": "Timber strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "+x",
+        "widthBlocks": 0.22
+      },
+      "weatherable": false
+    },
+    {
+      "burnsTo": "charred_strut_nx",
+      "color": "#a0763f",
+      "cracks": false,
+      "drops": {
+        "brass_case": "brass_case_9mm_on_wood",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "wood_offcut"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "timber_strut_nx",
+      "loadPath": {
+        "bearing": "+x",
+        "kind": "strut"
+      },
+      "material": "timber",
+      "name": "Timber strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "-x",
+        "widthBlocks": 0.22
+      },
+      "weatherable": false
+    },
+    {
+      "burnsTo": "charred_strut_pz",
+      "color": "#a0763f",
+      "cracks": false,
+      "drops": {
+        "brass_case": "brass_case_9mm_on_wood",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "wood_offcut"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "timber_strut_pz",
+      "loadPath": {
+        "bearing": "-z",
+        "kind": "strut"
+      },
+      "material": "timber",
+      "name": "Timber strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "+z",
+        "widthBlocks": 0.22
+      },
+      "weatherable": false
+    },
+    {
+      "burnsTo": "charred_strut_nz",
+      "color": "#a0763f",
+      "cracks": false,
+      "drops": {
+        "brass_case": "brass_case_9mm_on_wood",
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "wood_offcut"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "timber_strut_nz",
+      "loadPath": {
+        "bearing": "+z",
+        "kind": "strut"
+      },
+      "material": "timber",
+      "name": "Timber strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "-z",
+        "widthBlocks": 0.22
+      },
+      "weatherable": false
+    },
+    {
+      "color": "#29231f",
+      "cracks": false,
+      "drops": {
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "wood_offcut"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "charred_strut_px",
+      "loadPath": {
+        "bearing": "-x",
+        "kind": "strut"
+      },
+      "material": "charred",
+      "name": "Charred strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "+x",
+        "widthBlocks": 0.22
+      },
+      "weatherable": false
+    },
+    {
+      "color": "#29231f",
+      "cracks": false,
+      "drops": {
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "wood_offcut"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "charred_strut_nx",
+      "loadPath": {
+        "bearing": "+x",
+        "kind": "strut"
+      },
+      "material": "charred",
+      "name": "Charred strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "-x",
+        "widthBlocks": 0.22
+      },
+      "weatherable": false
+    },
+    {
+      "color": "#29231f",
+      "cracks": false,
+      "drops": {
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "wood_offcut"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "charred_strut_pz",
+      "loadPath": {
+        "bearing": "-z",
+        "kind": "strut"
+      },
+      "material": "charred",
+      "name": "Charred strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "+z",
+        "widthBlocks": 0.22
+      },
+      "weatherable": false
+    },
+    {
+      "color": "#29231f",
+      "cracks": false,
+      "drops": {
+        "default": "item_drop_wood"
+      },
+      "fallsTo": {
+        "yields": [
+          {
+            "count": 1,
+            "item": "wood_offcut"
+          }
+        ]
+      },
+      "footsteps": {
+        "player": "footstep_wood"
+      },
+      "id": "charred_strut_nz",
+      "loadPath": {
+        "bearing": "+z",
+        "kind": "strut"
+      },
+      "material": "charred",
+      "name": "Charred strut",
+      "opaque": false,
+      "solid": true,
+      "strut": {
+        "rise": "-z",
+        "widthBlocks": 0.22
+      },
+      "weatherable": false
+    },
     {
       "color": "#29231f",
       "drops": {

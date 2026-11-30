@@ -146,7 +146,6 @@ import {
   registerLayoutVehicles,
   rotatedSize,
   rotationOf,
-  turnFacing,
   type Vec3,
   type WorldDestination,
   windowParts,
@@ -241,6 +240,7 @@ import {
   shouldCancelInputForViewerFocus,
 } from './inputBindings.ts';
 import { OpticZoom } from './opticZoom.ts';
+import { PlacementPicking } from './placementPicking.ts';
 import { bleedingStatusRows } from './playStatus.ts';
 import { createAttemptRecording, type PlaytestObserver } from './playtestObserver.ts';
 import { createSnapshotHistory, downloadFile, type HandBackFile, replayFile } from './playtestTools.ts';
@@ -892,12 +892,12 @@ const furnitureChoicePlanner =
     screen: { openWorldWork: (uid: number, operation: WorldOperation) => void };
     cancelQuickbar: () => void;
     closeMainMenu: () => void;
-    enterPlacementPicking: (recipeId: string) => void;
+    enterPlacementPicking: (recipeId: string, chosenUid: number) => void;
   }) =>
   (entity: BlockEntity, selected: ItemAction): ReplayActionPayload | undefined => {
     if (selected.placementRecipe !== undefined) {
       owners.cancelQuickbar();
-      owners.enterPlacementPicking(selected.placementRecipe);
+      owners.enterPlacementPicking(selected.placementRecipe, entity.uid);
       owners.closeMainMenu();
       return undefined;
     }
@@ -907,7 +907,7 @@ const furnitureChoicePlanner =
       owners.closeMainMenu();
       return undefined;
     }
-    if (selected.id === 'lift') {
+    if (selected.id === 'lift' || selected.id === 'lift_bar') {
       return { kind: 'furniture.lift', entityUid: entity.uid };
     }
     return selected.id === 'drag'
@@ -1081,21 +1081,7 @@ const startPlayWith = (
       },
       debugCommand: (action, at) => handleDebugCommand(action, at),
       hintCommand: (action, phase, at) => handleHintCommand(action, phase, at),
-      pickingCommand: (action) => {
-        if (!placementPicking) {
-          return false;
-        }
-        if (action === 'carry.turn') {
-          placementPicking.facing ??= builderFacing();
-          placementPicking.turns += 1;
-          return true;
-        }
-        if (action === 'world.interact') {
-          confirmPlacementPicking();
-          return true;
-        }
-        return false;
-      },
+      pickingCommand: (action) => placementPicking.command(action),
     },
     active: () => worldLoading.ready && (Boolean(options.replay) || (input.locked && !input.menuPointer)),
     worldReady: () => worldLoading.ready,
@@ -1121,7 +1107,7 @@ const startPlayWith = (
     scale,
     pick: {
       worldSeed: config.seed,
-      isSolid: engine.isSolid,
+      isSolid: (x, y, z) => session.terrainRayCells(x, y, z),
       isOpaque: engine.isOpaque,
     },
     advanceHeldStrip: (uid, time, held) => magazines.advanceHeldStrip(uid, time, held),
@@ -1272,7 +1258,7 @@ const startPlayWith = (
       }
     },
     onFirearmTrajectory: ({ traces }) => view.impactEffects.fire(traces, config.debug && debugLaserEnabled),
-    onTerrainEdited: (chunks) => streamer.markEdited(chunks),
+    onTerrainEdited: (chunks, source) => streamer.markEdited(chunks, source),
     onDetonation: (at, radiusMetres) => view.blastFlashes.spawn(at, radiusMetres),
     onFuseLit: (item) => {
       const model = registry.items.get(item.type)?.model;
@@ -1407,7 +1393,7 @@ const startPlayWith = (
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
-      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell),
+      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
     });
   }
   const { load: applyColumnLoad, unload: applyColumnUnload } = columnArrival(session, engine);
@@ -1883,7 +1869,7 @@ const startPlayWith = (
     keyboard: keyboardInput,
     weather,
     flashlight,
-    solidity: { isSolid: session.physicalSolid, isOpaque: session.isOpaque },
+    solidity: { isSolid: session.physicalSolid, isOpaque: session.isOpaque, rayCells: session.rayCells },
     body,
     inventory,
     character: session.character,
@@ -2262,7 +2248,7 @@ const startPlayWith = (
   };
   const playContext = (): InputContext => (mainMenuOpen || sim.dead || session.won ? 'menu' : activePlayContext());
   const footContext = (): InputContext => {
-    if (placementPicking) {
+    if (placementPicking.current) {
       return 'picking';
     }
     return entities.carrying() ? 'carrying' : 'play';
@@ -2301,6 +2287,11 @@ const startPlayWith = (
     quickbarInput.cancel();
     heldActionPress.cancel();
     emotePress.cancel();
+    // A dropped press never sees its release, and a press left pending refuses the key's next press.
+    if (!keyboardInput.held('world.interact')) {
+      interactInput.cancel();
+      interactionPressTarget = undefined;
+    }
   };
   keyboardInput.escape = () => {
     if (actionMenu.opened) {
@@ -2426,9 +2417,9 @@ const startPlayWith = (
     const origin = eye();
     const direction = lookDir();
     const reach = reachTuning(registry).useReachMetres / s;
-    const hit = raycast(origin, direction, reach, session.physicalSolid);
+    const hit = raycast(origin, direction, reach, session.rayCells);
     const cell = hit
-      ? hit.block.map((coordinate, axis) => coordinate + hit.normal[axis]!)
+      ? hit.block.map((coordinate, axis) => coordinate + Math.sign(hit.normal[axis]!))
       : origin.map((coordinate, axis) => Math.floor(coordinate + direction[axis]! * reach));
     return [cell[0]!, cell[1]!, cell[2]!];
   };
@@ -2577,7 +2568,7 @@ const startPlayWith = (
       mainMenuOpen = false;
       syncMenuState();
     },
-    enterPlacementPicking: (recipeId) => enterPlacementPicking(recipeId),
+    enterPlacementPicking: (recipeId, chosenUid) => enterPlacementPicking(recipeId, chosenUid),
   });
   const confirmFurnitureAction = (entity: BlockEntity): ReplayActionPayload | undefined => {
     const selected = actionMenu.confirm(furnitureMenuEntries(entity));
@@ -2602,9 +2593,6 @@ const startPlayWith = (
     }
     if (mode === 'wield' && furnitureActions(entity).length > 0) {
       return { kind: 'furniture.interact', entityUid: entity.uid, alternatives: true };
-    }
-    if (mode === 'wield' && entity.bar) {
-      return { kind: 'furniture.lift', entityUid: entity.uid };
     }
     const control = session.power?.controlAt(entity, part);
     return control
@@ -2631,11 +2619,7 @@ const startPlayWith = (
           knownRecipes: session.character.knownRecipes,
           clock: sim.clock,
         });
-        const selected = actionMenu.open(
-          'furniture',
-          undefined,
-          radialEntries(actions, actionMenuTuning.directions.furniture),
-        );
+        const selected = actionMenu.open('cell', undefined, radialEntries(actions, actionMenuTuning.directions.cell));
         if (selected?.id === 'cut') {
           return { kind: 'cell.cut', cell: [...target.cell] };
         }
@@ -2693,7 +2677,10 @@ const startPlayWith = (
     return inspection && { view: inspection, distanceMetres: session.vehicleDistance(openedVehicleId) };
   }
 
-  /** While a piece is carried, either press sets it down wherever the crosshair points. */
+  /**
+   * While a piece is carried, either press sets it down wherever the crosshair points. While a spot is picked, a tap
+   * confirms it and a hold leaves picking for the aimed piece's choice list, so a hold reaches every piece's actions.
+   */
   function completeWorldInteraction(mode: 'pocket' | 'wield'): void {
     if (input.controls.freeLooking) {
       interactionPressTarget = undefined;
@@ -2701,6 +2688,11 @@ const startPlayWith = (
     }
     const target = interactionPressTarget;
     interactionPressTarget = undefined;
+    if (placementPicking.current && mode === 'pocket') {
+      confirmPlacementPicking();
+      return;
+    }
+    placementPicking.end();
     let payload: ReplayActionPayload | undefined;
     if (entities.carrying()) {
       payload = { kind: 'furniture.place', pos: aimedCell() };
@@ -2834,9 +2826,6 @@ const startPlayWith = (
   };
   // ---- placement picking ----
 
-  /** The placement recipe whose spot the crosshair picks, with its ghost's turn steps. */
-  let placementPicking: { recipeId: string; turns: number; facing?: Facing } | undefined;
-
   /** Each facing's own front in world x and z: a north-facing piece's front is its local −z (`packages/engine/src/core/orientation.ts`, `Tip`). */
   const FacingFronts: Readonly<Record<Facing, readonly [number, number]>> = {
     n: [0, -1],
@@ -2855,15 +2844,7 @@ const startPlayWith = (
     }, 'n');
   };
 
-  /** The facing a ghost's turn steps stand it on, a quarter clockwise per step from its builder-facing front. */
-  const turnedFacing = (turns: number): Facing => {
-    // Once turned, looking around must not rotate the player's chosen orientation underneath it.
-    let facing = placementPicking?.facing ?? builderFacing();
-    for (let turn = 0; turn < turns % 4; turn += 1) {
-      facing = turnFacing(facing, 1);
-    }
-    return facing;
-  };
+  const placementPicking = new PlacementPicking(builderFacing, (reason) => showRefusal(reason, sim.time));
 
   /** The face a turn step flips a boarding to. */
   const flipSide = (side: DoorSide): DoorSide => (side === 'front' ? 'back' : 'front');
@@ -2881,9 +2862,9 @@ const startPlayWith = (
   };
 
   /** The aimed cell, with the result's front facing its builder and its box centred on the aim. */
-  const pieceDestination = (entityId: string, turns: number): WorldDestination => {
+  const pieceDestination = (entityId: string): WorldDestination => {
     const aimed = aimedCell();
-    const facing = turnedFacing(turns);
+    const facing = placementPicking.facing();
     const def = registry.furniture.get(entityId)!;
     const size = rotatedSize(def.size, rotationOf({ facing }));
     return {
@@ -2909,23 +2890,24 @@ const startPlayWith = (
     if (!('entity' in result)) {
       return { kind: 'opening', uid: 0, side: 'front' };
     }
-    return pieceDestination(result.entity, turns);
+    return pieceDestination(result.entity);
   };
 
   /** The live pick: its recipe, where it aims, and the engine's own refusal for that destination. */
   const placementPick = ():
     | { recipe: RecipeDef; destination: WorldDestination; refusal: string | undefined }
     | undefined => {
-    const picking = placementPicking;
+    const picking = placementPicking.current;
     if (!picking) {
       return undefined;
     }
     const recipe = registry.recipes.get(picking.recipeId);
     if (!recipe?.placementReviewOrder) {
-      placementPicking = undefined;
+      placementPicking.end();
       return undefined;
     }
     const destination = placementDestination(recipe, picking.turns);
+    placementPicking.canTurn = session.crafting.pickingCanTurn(picking.recipeId, destination);
     return {
       recipe,
       destination,
@@ -2933,11 +2915,14 @@ const startPlayWith = (
     };
   };
 
-  /** Enters spot picking for a placement recipe: the screen closes while the crosshair picks its spot. */
-  const enterPlacementPicking = (recipeId: string): void => {
-    if (registry.recipes.get(recipeId)?.placementReviewOrder !== undefined) {
+  /** The screen closes only after the engine admits the chosen action. */
+  const enterPlacementPicking = (recipeId: string, chosenUid?: number): void => {
+    if (registry.recipes.get(recipeId)?.placementReviewOrder === undefined) {
+      return;
+    }
+    const admission = session.crafting.pickingAdmission(recipeId, chosenUid);
+    if (placementPicking.enter(recipeId, admission, chosenUid)) {
       closeInventoryScreen();
-      placementPicking = { recipeId, turns: 0 };
     }
   };
 
@@ -2951,7 +2936,7 @@ const startPlayWith = (
       showRefusal(pick.refusal, sim.time);
       return;
     }
-    placementPicking = undefined;
+    placementPicking.end();
     const leaf = pick.destination.kind === 'opening' ? entities.byUid(pick.destination.uid) : undefined;
     craftPanel.pinPlacement(pick.recipe.id, pick.destination, leaf && entities.defOf(leaf).name);
     screen.openOnTab('crafting');
@@ -3038,17 +3023,18 @@ const startPlayWith = (
     );
   };
 
-  /**
-   * Each frame's pick: an open screen, a lost grip or death ends picking, then the pick's ghost and outline stand
-   * where its piece would. The pick it returns feeds the prompt line.
-   */
+  /** Revalidate the action independently of the aimed spot, which may still be changed after a refused preview. */
   const syncPlacementPicking = (
     visible: Readonly<HudOptionsState>,
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
   ): ReturnType<typeof placementPick> => {
-    if (placementPicking && (screen.isOpen || sim.dead || reading.isOpen)) {
-      placementPicking = undefined;
+    if (screen.isOpen || sim.dead || reading.isOpen) {
+      placementPicking.end();
+    }
+    const active = placementPicking.current;
+    if (active) {
+      placementPicking.admit(session.crafting.pickingAdmission(active.recipeId, active.chosenUid));
     }
     const pick = placementPick();
     if (pick) {
@@ -3095,16 +3081,6 @@ const startPlayWith = (
     if (furnitureActions(entity).length > 0) {
       return html`${useText(entity)} · ${fillHint(screenText.interaction.hold, { key, action: screenText.interaction.actions })}`;
     }
-    if (entity.bar) {
-      const lift = doorPlan(inventory, entity, 'unbar');
-      const action = lift.ok
-        ? screenText.interaction.liftBar
-        : fillScreenText(screenText.interaction.blocked, {
-            action: screenText.interaction.liftBar,
-            reason: lift.reason,
-          });
-      return html`${useText(entity)} · ${fillHint(screenText.interaction.hold, { key, action })}`;
-    }
     return useText(entity);
   };
   const powerControlHint = ({
@@ -3118,7 +3094,7 @@ const startPlayWith = (
   };
   /** The solid block in the crosshair within use reach, by its condition and name. */
   const blockHint = (): HintText | undefined => {
-    const hit = raycast(eye(), lookDir(), reachTuning(registry).useReachMetres / s, session.physicalSolid);
+    const hit = raycast(eye(), lookDir(), reachTuning(registry).useReachMetres / s, session.rayCells);
     const block = hit && cellCondition(engine.simulationWorld, registry, hit.block);
     return (
       block &&
@@ -3136,6 +3112,7 @@ const startPlayWith = (
         pick.refusal ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
         screenText.interaction,
         inputBindings,
+        placementPicking.canTurn,
       );
     }
     if (carry) {
@@ -3423,7 +3400,7 @@ const startPlayWith = (
   const targetAlongBore = (bore: ReturnType<typeof firearmBoreRay>) => {
     const rangeBlocks = firearmsCombatTuning(registry).shotTraceRangeBlocks;
     const surface = crosshairTarget(
-      { world: engine.simulationWorld, registry, entities, isSolid: session.physicalSolid, blockSize: s },
+      { world: engine.simulationWorld, registry, entities, isSolid: session.rayCells, blockSize: s },
       bore.origin,
       bore.direction,
       rangeBlocks,
@@ -3740,6 +3717,7 @@ const startPlayWith = (
         }
       },
     });
+    debugTools?.frameDrawn(now);
     if (worldLoading.state === 'failed') {
       return false;
     }

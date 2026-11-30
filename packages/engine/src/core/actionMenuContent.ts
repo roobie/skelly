@@ -7,7 +7,8 @@ import { Positive } from './schema/primitives.ts';
  * a position chosen at run time and move the others.
  */
 export const ACTION_MENU_ACTIONS = {
-  furniture: ['push', 'drag', 'lift', 'repair', 'continue', 'take_apart', 'board_up', 'cut'],
+  furniture: ['push', 'drag', 'lift', 'lift_bar', 'repair', 'continue', 'take_apart', 'board_up'],
+  cell: ['cut', 'repair', 'take_apart'],
   held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat'],
   /** The emote ring's modes, each opening a child ring of the emotes content places under it. */
   emote: ['gun'],
@@ -41,6 +42,7 @@ export const ActionMenuTuningSchema = strictObject({
   entryCap: pipe(number(), integer('must be a whole number'), minValue(1, 'must be 1 or more')),
   directions: strictObject({
     furniture: directionsFor(ACTION_MENU_ACTIONS.furniture),
+    cell: directionsFor(ACTION_MENU_ACTIONS.cell),
     held: directionsFor(ACTION_MENU_ACTIONS.held),
     /** The emote ring's modes: one left out is never offered. */
     emote: partial(directionsFor(ACTION_MENU_ACTIONS.emote)),

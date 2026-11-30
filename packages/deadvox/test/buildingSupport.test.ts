@@ -33,12 +33,8 @@ const KNOWN_UNSUPPORTED: ReadonlySet<string> = new Set([
   'garage',
   'gas_station',
   'hardware_store',
-  'holdout_power_plant',
   'shed',
   'small_house',
-  'workshop_hall',
-  'workshop_office',
-  'workshop_parts_store',
 ]);
 
 const declaresBriefed = ({ files }: PackInput): boolean =>
@@ -134,6 +130,7 @@ const supportDrops = (registry: Registry, template: CompiledTemplate, weakest = 
   const stamped = (x: number, y: number, z: number) => placedBlockAt(placement, [x, y, z]);
   const natural = (x: number, y: number, z: number) => stamped(x, y, z) === undefined && y <= surface;
   const support = createSupport(registry, {
+    blockSize: 0.5,
     minY: -2,
     maxY: template.size[1] + 1,
     block: (x, y, z) => {

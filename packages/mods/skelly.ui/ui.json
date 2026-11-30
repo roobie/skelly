@@ -4,15 +4,20 @@
       "actionMenu": {
         "deadZonePixels": 30,
         "directions": {
+          "cell": {
+            "cut": 45,
+            "repair": 90,
+            "take_apart": 270
+          },
           "emote": {
             "gun": 0
           },
           "furniture": {
             "board_up": 315,
             "continue": 135,
-            "cut": 45,
             "drag": 180,
             "lift": 225,
+            "lift_bar": 45,
             "push": 0,
             "repair": 90,
             "take_apart": 270
@@ -705,6 +710,7 @@
           "bar": "Bar",
           "barDoor": "Bar the {name}",
           "blocked": "{action} — {reason}",
+          "cancel": "{key}: cancel",
           "climb": "climb the {name}",
           "close": "close the {name}",
           "conditioned": "{condition} {name}",

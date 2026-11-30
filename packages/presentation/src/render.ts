@@ -1,6 +1,6 @@
 export { ActorMeshes } from './render/actors.ts';
 export { autoToneUniforms } from './render/autoTone.ts';
-export { ChunkMeshes } from './render/chunks.ts';
+export { ChunkMeshes, type MeshChange } from './render/chunks.ts';
 export type { DrawSubmission } from './render/drawCounters.ts';
 export { namedNodes } from './render/firearmModel.ts';
 export { flashlightDaylightScale } from './render/flashlight.ts';
@@ -16,7 +16,8 @@ export { Mood } from './render/mood.ts';
 export { createNightVisionFlareUpdate } from './render/nightVisionFlare.ts';
 export { PileMeshes } from './render/piles.ts';
 export { PlayerMeshes } from './render/playerFigure.ts';
+export { SUN_CASTER_CLASSES } from './render/shadowCasterClasses.ts';
 export { PLAYER_FIGURE_LAYER } from './render/shadowFlags.ts';
-export { Shadows } from './render/shadows.ts';
+export { Shadows, type SunShadowDecision, type SunShadowDraw } from './render/shadows.ts';
 export { applySky } from './render/sky.ts';
 export { Skylight } from './render/skylight.ts';

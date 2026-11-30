@@ -180,7 +180,12 @@ export function createEngine(
   const drawing: Pick<Engine, 'mood' | 'shadows' | 'vehicleFinishes'> = renderer
     ? {
         mood: new Mood(renderer, scene, camera, graphicsTuning),
-        shadows: new Shadows(renderer, scene, { light: sky.light, rig: sunRig }, meshes),
+        shadows: new Shadows(
+          renderer,
+          scene,
+          { light: sky.light, rig: sunRig, redraw: graphicsTuning.sunShadow.redraw },
+          meshes,
+        ),
         vehicleFinishes: new VehicleFinishes(
           new GradientSkyReflection(renderer, graphicsTuning.vehicleReflection),
           graphicsTuning.vehicleReflection.coatGrazing,

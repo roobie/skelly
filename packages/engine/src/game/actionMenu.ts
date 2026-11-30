@@ -26,7 +26,16 @@ const radians = (degrees: number): number => (degrees * Math.PI) / 180;
  * entry could stand for, so it always shows its ring, a mode's lone emote still opens the mode's ring, and a release
  * at the centre performs nothing.
  */
-const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = { furniture: true, held: true, emote: false };
+const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = {
+  furniture: true,
+  cell: true,
+  held: true,
+  emote: false,
+};
+
+/** A lone entry that starts placement picking shows its ring, so the player never enters that mode unasked. */
+const actsAlone = (source: ActionMenuSource, entry: RadialAction): boolean =>
+  LONE_ENTRY_ACTS[source] && entry.placementRecipe === undefined;
 
 /**
  * Each action at its authored direction, so a menu's entries keep their places whatever else it shows. `key` names
@@ -139,7 +148,7 @@ export class ActionMenu {
   private selectedId: string | undefined;
   private parentId: string | undefined;
 
-  /** Returns a lone action to its caller to run; only alternatives need a menu. */
+  /** Returns a lone action that acts alone to its caller to run; any other choice opens the menu. */
   open(
     source: ActionMenuSource,
     target: { uid: number } | undefined,
@@ -151,17 +160,17 @@ export class ActionMenu {
       return undefined;
     }
     const sole = actions.length === 1 ? actions[0] : undefined;
-    if (sole && !sole.children) {
+    if (sole && !sole.children && actsAlone(source, sole)) {
       return sole;
     }
-    if (sole?.children?.length === 1) {
+    if (sole?.children?.length === 1 && actsAlone(source, sole.children[0]!)) {
       return sole.children[0];
     }
     if (actions.length === 0 || sole?.children?.length === 0) {
       return undefined;
     }
     this.target = { source, uid: target?.uid };
-    if (sole) {
+    if (sole?.children) {
       this.enter(sole.id);
     }
     return undefined;
@@ -193,7 +202,7 @@ export class ActionMenu {
       return undefined;
     }
     const ring = this.childOpen ? actions.find((action) => action.id === this.parentId)?.children : actions;
-    if (ring && ring.length > (LONE_ENTRY_ACTS[this.target.source] ? 1 : 0)) {
+    if (ring && (ring.length > 1 || (ring.length === 1 && !actsAlone(this.target.source, ring[0]!)))) {
       return ring;
     }
     this.close();

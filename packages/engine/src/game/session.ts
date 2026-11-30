@@ -38,6 +38,7 @@ import {
   boxIntersectsBody,
   searchTime,
 } from '../core/blockEntities.ts';
+import { blockRayQuery } from '../core/blockRay.ts';
 import type { Blow } from '../core/blow.ts';
 import { type BodyPointRole, clearBodyPoint } from '../core/bodyPointClearance.ts';
 import { bodySkeleton } from '../core/bones.ts';
@@ -216,6 +217,7 @@ import {
   isPressCheck,
 } from './firearmHandling.ts';
 import { MagazineHandling } from './magazineHandling.ts';
+import type { TerrainEditSource } from './meshSources.ts';
 import {
   createPlayerBody,
   type MoveIntent,
@@ -601,7 +603,7 @@ export interface SessionOptions {
   /** Presentation-only trajectory for every committed round, including virtual automatic fire. */
   onFirearmTrajectory?: (trajectory: ResolvedFirearmTrajectory, time: number) => void;
   /** Output only, after admitted terrain removal; includes neighbouring chunks whose meshes read the edited cells. */
-  onTerrainEdited?: (chunks: Vec3[]) => void;
+  onTerrainEdited?: (chunks: Vec3[], source: TerrainEditSource) => void;
   /** Presentation-only: an explosive went off here, with this blast radius, both in metres. */
   onDetonation?: (at: Vec3, radiusMetres: number) => void;
   /** Presentation-only: a released explosive's fuse lit, so it sheds its lever (`packages/deadvox/DESIGN.md`, "Hand grenade"). */
@@ -966,7 +968,19 @@ export const createSession = (options: SessionOptions) => {
   const vehicleSight = new VehicleOccupancy(registry, inventory.vehicles, s, 'sight');
   const vehicleLight = new VehicleOccupancy(registry, inventory.vehicles, s, 'light');
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
+  const rayCells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), physicalSolid);
+  const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], ReturnType<typeof blockRayQuery>>();
+  const meleeRayCells = (motion: Parameters<typeof meleeBlocker>[0]['motion']) => {
+    let query = meleeRays.get(motion);
+    if (!query) {
+      query = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), meleeBlocker({ kind: 'player', motion }));
+      meleeRays.set(motion, query);
+    }
+    return query;
+  };
+  const terrainRayCells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), isSolid);
   const apertureTerrain = terrainSolid(world, registry);
+  const apertureRay = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), apertureTerrain);
   physics.terrainShapeOf = apertureShapes(
     inventory.entities,
     (x, y, z) =>
@@ -1070,8 +1084,8 @@ export const createSession = (options: SessionOptions) => {
     }
     world.rubble.release(cell);
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
-    world.support.lost(registry, [...cell]);
-    options.onTerrainEdited?.(edited);
+    world.support.lost(registry, [...cell], s);
+    options.onTerrainEdited?.(edited, 'rubbleClearing');
     return undefined;
   };
   const pileDistance = (pos: Vec3) => distanceToPile(body.pos, pos, s);
@@ -1293,7 +1307,7 @@ export const createSession = (options: SessionOptions) => {
           ...trajectory,
           // A pellet a body stopped ends at that body, so no wall behind it is marked.
           traces: trajectory.directions.flatMap((direction, index) =>
-            traceShot(trajectory.origin, [direction], Math.min(stops[index] ?? range, range), physicalSolid),
+            traceShot(trajectory.origin, [direction], Math.min(stops[index] ?? range, range), rayCells),
           ),
         },
         time,
@@ -1761,7 +1775,7 @@ export const createSession = (options: SessionOptions) => {
     const result = strikeTerrain(
       {
         terrain: context.terrain,
-        supply: columnSupply.project(context.source),
+        project: () => columnSupply.project(context.source),
         mover: furnitureMover(),
         obstructed: (x, y, z) => vehicleOccupancy.isSolid(x, y, z),
       },
@@ -1775,7 +1789,7 @@ export const createSession = (options: SessionOptions) => {
       return result;
     }
     if (result.outcome === 'broken') {
-      options.onTerrainEdited?.(result.edited);
+      options.onTerrainEdited?.(result.edited, 'terrainDamage');
     }
     for (const destroyed of result.destroyed) {
       forgetPiece(destroyed);
@@ -1897,7 +1911,7 @@ export const createSession = (options: SessionOptions) => {
         tuning.cellsPerTick,
       );
       if (result.edited.length > 0) {
-        options.onTerrainEdited?.(result.edited);
+        options.onTerrainEdited?.(result.edited, 'fire');
       }
     },
   });
@@ -1918,7 +1932,7 @@ export const createSession = (options: SessionOptions) => {
       tuning.cascadeCellsPerTick,
     );
     if (result.edited.length > 0) {
-      options.onTerrainEdited?.(result.edited);
+      options.onTerrainEdited?.(result.edited, 'supportCascade');
     }
     for (const destroyed of result.destroyed) {
       forgetPiece(destroyed);
@@ -1939,13 +1953,13 @@ export const createSession = (options: SessionOptions) => {
       direction,
       maxDistance: reachBlocks,
       blockSize: s,
-      isSolid: physicalSolid,
+      isSolid: rayCells,
     });
     const blow: Blow = { strength: weapon.impulse, kind: weapon.type };
     if (picked?.entity.window) {
       return bashPiece(picked.entity, blow, picked.part) !== undefined;
     }
-    const hit = raycast(origin, direction, reachBlocks, meleeBlocker({ kind: 'player', motion: weapon.motion }));
+    const hit = raycast(origin, direction, reachBlocks, meleeRayCells(weapon.motion));
     const piece = hit && entities.at(...hit.block);
     if (piece && entities.isSolid(...hit.block)) {
       return bashPiece(piece, blow) !== undefined;
@@ -1994,6 +2008,7 @@ export const createSession = (options: SessionOptions) => {
     return 'discarded';
   };
   const actorSystem = new ActorSystem({
+    rayCells,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,
@@ -2140,7 +2155,7 @@ export const createSession = (options: SessionOptions) => {
           direction,
           maxDistance: (PLAYER_ARM_REACH_M + weapon.reach) / s,
           blockSize: s,
-          isSolid: physicalSolid,
+          isSolid: rayCells,
         });
         const stopAt = picked?.entity.window ? picked.distanceBlocks : Number.POSITIVE_INFINITY;
         return (
@@ -2234,7 +2249,7 @@ export const createSession = (options: SessionOptions) => {
       ({ cell, share }) => ({ cell, strength: spec.blast.materialStrength * share, kind: 'blast' as const }),
     );
     const fragments = directions.flatMap((direction) => {
-      const hit = raycast(at, direction, spec.fragments.rangeMetres / s, apertureTerrain);
+      const hit = raycast(at, direction, spec.fragments.rangeMetres / s, apertureRay);
       return hit ? [{ cell: hit.block, strength: spec.fragments.damage, kind: 'fragment' as const }] : [];
     });
     const pieces = [...entities.all].flatMap((piece) => {
@@ -2294,7 +2309,7 @@ export const createSession = (options: SessionOptions) => {
       directions,
       rangeBlocks: rangeMetres / s,
       body,
-      isSolid: physicalSolid,
+      isSolid: rayCells,
       regionHeights: bodyTuning.fragmentRegionHeights,
     })) {
       sim.hit(damage, text.causes.grenade, region, { kind: spec.fragments.damageKind });
@@ -2484,9 +2499,9 @@ export const createSession = (options: SessionOptions) => {
     const origin = playerEye();
     const direction = aimDirection(input.yaw, input.pitch, NEUTRAL_AIM);
     const reachBlocks = reachTuning(registry).useReachMetres / s;
-    const hit = raycast(origin, direction, reachBlocks, physicalSolid);
+    const hit = raycast(origin, direction, reachBlocks, rayCells);
     const cell = hit
-      ? hit.block.map((coordinate, axis) => coordinate + hit.normal[axis]!)
+      ? hit.block.map((coordinate, axis) => coordinate + Math.sign(hit.normal[axis]!))
       : origin.map((coordinate, axis) => Math.floor(coordinate + direction[axis]! * reachBlocks));
     return [cell[0]!, cell[1]!, cell[2]!];
   };
@@ -3314,6 +3329,8 @@ export const createSession = (options: SessionOptions) => {
     sim,
     /** Derived vehicle-aware world queries for presentation and input consumers. */
     physicalSolid,
+    rayCells,
+    terrainRayCells,
     isOpaque,
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
