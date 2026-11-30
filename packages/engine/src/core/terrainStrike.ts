@@ -330,15 +330,16 @@ const fallBlock = (
         },
         cell,
       );
-      const plan = planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }] });
-      if (!plan) {
+      const needsRuin = roots.length > 0 || clearing.inventory.mountsOn({ kind: 'cell', cell }).length > 0;
+      const plan = needsRuin ? planRuin(landed, roots, [], { supportLosses: [{ kind: 'cell', cell }] }) : undefined;
+      if (needsRuin && !plan) {
         return stopped;
       }
       let destroyed: BlockEntity[] = [];
       let edited: Vec3[] = [];
       supply.publish(revision, ensure, (live) => {
         terrain.ensureCell(...cell);
-        destroyed = commitRuin({ ...mover, inventory: live }, plan);
+        destroyed = plan ? commitRuin({ ...mover, inventory: live }, plan) : [];
         mover.crush?.(landing, [1, cell[1] - landing[1] + 1, 1], landing, [1, 1, 1]);
         followBurial(mover, cell, landing);
         const block = terrain.world.getBlock(...cell);
