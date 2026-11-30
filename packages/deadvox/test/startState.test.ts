@@ -60,7 +60,25 @@ const sources = (start = makeStart()) =>
             wearable: { slot: 'fixture_start_carry', encumbrance: 0 },
             container: { pockets: [{ grid: [2, 2], handlingSimSeconds: 0 }] },
           },
-          { id: 'fixture_start_stock', name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1, stack: 5 },
+          {
+            id: 'fixture_debug_bag',
+            name: 'Fixture debug bag',
+            category: 'bag',
+            weight: 1,
+            size: [1, 1],
+            wearable: { slot: 'fixture_start_carry', encumbrance: 0 },
+            debugStartKit: true,
+            container: { stockpile: true, maxCount: 20, pockets: [{ layout: 'pile', handlingSimSeconds: 0 }] },
+          },
+          {
+            id: 'fixture_start_stock',
+            name: 'Fixture stock',
+            category: 'material',
+            size: [1, 1],
+            weight: 1,
+            stack: 5,
+            stockpileStack: 10,
+          },
           { id: 'fixture_start_large', name: 'Fixture large item', category: 'material', size: [3, 3], weight: 1 },
         ],
         skills: [{ id: FIXTURE_SKILL, name: 'Fixture skill' }],
@@ -251,6 +269,46 @@ describe('new-game application', () => {
     expect(context.inventory.hands[handedness === 'left' ? 'right' : 'left']?.type).toBe(start.kit[3]!.item);
     expect(context.character.skills.fixture_start_skill).toBe(start.skills.fixture_start_skill);
     expect(context.character.practice.fixture_start_skill).toBe(0);
+  });
+
+  it('wears the debug kit on a fresh run only when its slot is free', () => {
+    const start = makeStart({ kit: [] });
+    const context = setup(start);
+    applyStartState(context.inventory, start, { ...context, debugStartKit: true });
+    const bag = context.inventory.worn.fixture_start_carry;
+    expect(bag?.type).toBe('fixture_debug_bag');
+    const stock = context.inventory.create(
+      'fixture_start_stock',
+      context.registry.items.get('fixture_start_stock')!.stack,
+    );
+    expect(context.inventory.add(stock, { kind: 'pocket', owner: bag!, pocket: 0 })).toBe(true);
+    expect(
+      context.inventory.add(
+        context.inventory.create('fixture_start_stock', context.registry.items.get('fixture_start_stock')!.stack),
+        { kind: 'pocket', owner: bag!, pocket: 0 },
+      ),
+    ).toBe(true);
+    const stocked = bag!.pockets![0]![0]!.item;
+    expect(stocked.count).toBeGreaterThan(context.registry.items.get('fixture_start_stock')!.stack!);
+    expect(context.inventory.move(stocked, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    expect(context.inventory.hands.right!.count).toBeLessThanOrEqual(
+      context.registry.items.get('fixture_start_stock')!.stack!,
+    );
+
+    const restored = context.inventory.snapshotState();
+    applyStartState(context.inventory, start, { ...context, fresh: false, debugStartKit: true });
+    expect(context.inventory.snapshotState()).toEqual(restored);
+
+    const ordinary = setup(start);
+    applyStartState(ordinary.inventory, start, ordinary);
+    expect(ordinary.inventory.worn.fixture_start_carry).toBeUndefined();
+
+    const occupied = setup(makeStart());
+    applyStartState(occupied.inventory, occupied.registry.starts.get('fixture_start')!, {
+      ...occupied,
+      debugStartKit: true,
+    });
+    expect(occupied.inventory.worn.fixture_start_carry?.type).toBe('fixture_start_bag');
   });
 
   it('applies named wounds and explicit recipe knowledge through their owners', () => {

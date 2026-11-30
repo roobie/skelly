@@ -67,6 +67,14 @@ type StartModRequest =
   | { readonly form: 'id'; readonly id: string }
   | { readonly form: 'inline'; readonly text: string };
 
+interface SelectionOptions {
+  startMod?: StartModRequest;
+  debugStartKit?: boolean;
+}
+
+const selectionOptions = (selection: StartModRequest | SelectionOptions | undefined): SelectionOptions =>
+  selection && 'form' in selection ? { startMod: selection } : (selection ?? {});
+
 export const startModFromUrl = (params: URLSearchParams): StartModRequest | undefined => {
   const value = params.get('start-mod');
   if (value === null) {
@@ -160,8 +168,9 @@ export const selectBundledMods = (
   intake: ModIntake,
   ids: readonly string[],
   additional: readonly BundledMod[] = [],
-  startMod?: StartModRequest,
+  selection?: StartModRequest | SelectionOptions,
 ): BundledSelection => {
+  const { startMod, debugStartKit = false } = selectionOptions(selection);
   const { availablePackInputs, bundledPackInputs } = intake.content;
   const optInIds = availablePackInputs.filter(({ manifest }) => manifest.optIn).map(({ manifest }) => manifest.id);
   const issues: ContentIssue[] = [];
@@ -185,7 +194,13 @@ export const selectBundledMods = (
     }
     mods.push({ source, text: JSON.stringify(found.data), enabled: true });
   };
-  for (const id of ids) {
+  const requestedIds = [
+    ...ids,
+    ...(debugStartKit
+      ? availablePackInputs.filter(({ manifest }) => manifest.debugStartKit).map(({ manifest }) => manifest.id)
+      : []),
+  ];
+  for (const id of new Set(requestedIds)) {
     select(id, `mods=${id}`);
   }
   for (const { id, data } of additional) {

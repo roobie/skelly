@@ -1378,6 +1378,7 @@ const startPlayWith = (
   if (!options.restore) {
     applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
       fresh: true,
+      debugStartKit: config.debug,
       calendar: sim.calendar,
       character: session.character,
       body: sim.body,

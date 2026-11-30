@@ -1357,9 +1357,24 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
   }
 };
 
+const checkDebugStartKits = (items: readonly ItemDef[], report: Report): void => {
+  const kits = items.filter((item) => item.debugStartKit);
+  if (kits.length > 1) {
+    for (const item of kits) {
+      report('items', item.id, '.debugStartKit', 'only one item may be the debug start kit');
+    }
+  }
+  for (const item of kits) {
+    if (!item.wearable) {
+      report('items', item.id, '.debugStartKit', 'the debug start kit must be wearable');
+    }
+  }
+};
+
 const checkItems = (registry: Registry, report: Report) => {
   const items = [...registry.items.values()];
   checkInventoryNameCollisions(items, report);
+  checkDebugStartKits(items, report);
   const obtainable = obtainableItems(registry);
   const qualities = new Set(items.flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   const hasIgniter = items.some((item) => item.igniter !== undefined);
