@@ -74,6 +74,8 @@ export interface DebugHooks {
   /** Fast-forwards through compression; real interruptions still end the skip. */
   readonly skipGameHours: (hours: number) => void;
   readonly setTimeOfDay: (hour: number, minute: number) => void;
+  /** Sets one of the character's innate attributes through its owner; false when refused, so the panel keeps the old value. */
+  readonly setAttribute: (id: string, value: number) => boolean;
   readonly revealActors: (enabled: boolean) => void;
   readonly measureSnapshot: () => SnapshotMeasurement;
   readonly impactLaser: { enabled: () => boolean; toggle: () => void };
