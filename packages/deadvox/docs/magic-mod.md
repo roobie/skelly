@@ -188,7 +188,10 @@ An attribute's effective value has three layers:
 - **Innate:** set once by the start state (gap 4) for each character and creature body.
   An attribute the start state leaves unset is 100. Character creation screens wait for
   mod UI (gap 9), so point-buy and other choices arrive as start-state content with no
-  screen of their own in Deadvox.
+  screen of their own in Deadvox. In a debug run the debug panel also sets it, through the
+  character's own validated write, not an override layer, so every effect reads the new
+  value on its next resolve and a save keeps it like any innate value. See
+  `packages/engine/src/core/character.ts`, `setAttribute`.
 - **Conditioned:** slow change from how the character lives, held in character state and
   saved. Strength, agility and, more slowly, dexterity train and atrophy. Grit trains and
   never falls, because hardship stays with a person. Intellect and perception have no
