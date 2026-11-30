@@ -111,20 +111,20 @@ const showStartupFailure = (message: string) => {
   setError(message);
   hideStartupScreen();
 };
+type StartupRefusal =
+  | { kind: 'link-setting'; name: string }
+  | { kind: 'start-mod-rows'; count: number }
+  | { kind: 'start'; refusal: StartRefusal; name: string };
 if (bundled.issues.length > 0) {
   showStartupFailure(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
   // Refused mods must not start a game with other content; stop the module here.
   await new Promise<never>(() => undefined);
 }
-if (refused !== undefined || bundled.startModRows !== undefined) {
-  const { linkRefused, startModRows } = claimed(bundled.content.registry.ui, 'interface')!.screenText.startup;
-  showStartupFailure(
-    refused === undefined
-      ? fillText(startModRows, { count: countText(bundled.startModRows!) })
-      : fillText(linkRefused, { name: refused }),
-  );
-  // A link the game cannot read must not start a game that ignores part of it; stop the module here.
-  await new Promise<never>(() => undefined);
+let linkStartupRefusal: StartupRefusal | undefined;
+if (refused !== undefined) {
+  linkStartupRefusal = { kind: 'link-setting', name: refused };
+} else if (bundled.startModRows !== undefined) {
+  linkStartupRefusal = { kind: 'start-mod-rows', count: bundled.startModRows };
 }
 // The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
 const browserSelection = showMods
@@ -134,19 +134,36 @@ const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;
 applyUiTokens(content.registry, document.documentElement, { report: appendError, files: assets.cursors });
 const { screenText } = claimed(content.registry.ui, 'interface')!;
-const startRefusalText = (refusal: StartRefusal): string => {
+const exhaustive = (value: never): never => {
+  throw new Error(`Unhandled startup refusal ${JSON.stringify(value)}`);
+};
+const startupRefusalText = (refusal: StartupRefusal): string => {
   const startupText = screenText.startup;
   switch (refusal.kind) {
-    case 'missing-entry-default':
-      return startupText.missingEntryDefault;
-    case 'unknown-start':
-      return fillText(startupText.unknownStart, { name: refusal.id });
-    case 'debug-only-start':
-      return fillText(startupText.debugStart, { name: refusal.id });
+    case 'link-setting':
+      return fillText(startupText.linkRefused, { name: refusal.name });
+    case 'start-mod-rows':
+      return fillText(startupText.startModRows, { count: countText(refusal.count) });
+    case 'start':
+      switch (refusal.refusal.kind) {
+        case 'missing-entry-default':
+          return startupText.missingEntryDefault;
+        case 'unknown-start':
+          return fillText(startupText.unknownStart, { name: refusal.name });
+        case 'debug-only-start':
+          return fillText(startupText.debugStart, { name: refusal.name });
+        default:
+          return exhaustive(refusal.refusal);
+      }
     default:
-      throw new Error(`Unknown start refusal ${(refusal as { kind: string }).kind}`);
+      return exhaustive(refusal);
   }
 };
+if (linkStartupRefusal) {
+  showStartupFailure(startupRefusalText(linkStartupRefusal));
+  // A link the game cannot read must not start a game that ignores part of it; stop the module here.
+  await new Promise<never>(() => undefined);
+}
 inputBindings.setPointerLabels(screenText.pointerButtonLabels);
 inputBindings.setSpawnActorNames(content.registry.actors.values());
 const menuCard = document.querySelector<HTMLElement>('#overlay .card');
@@ -213,7 +230,11 @@ if (bench === 'report') {
 } else if (bench === null) {
   const startup = startConfigFromUrl(params, hash, content, ragdollSweepViewer);
   if (startRefusal(startup)) {
-    showStartupFailure(startRefusalText(startup));
+    let name = '';
+    if (startup.kind !== 'missing-entry-default') {
+      name = startMod?.form === 'id' ? startMod.id : startup.id;
+    }
+    showStartupFailure(startupRefusalText({ kind: 'start', refusal: startup, name }));
     await new Promise<never>(() => undefined);
     throw new Error('Unreachable startup refusal');
   }
