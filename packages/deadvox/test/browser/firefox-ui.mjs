@@ -711,11 +711,29 @@ try {
         { type: eventType, button: pointerButton, buttons: pressedButtons },
       );
     };
+    /** @param {Locator} end @param {string} label */
+    const revealDragEnd = async (end, label) => {
+      await end.evaluate((element) => element.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+      const boxes = await end.evaluate((element) => {
+        const pane = element.closest('[data-pane]');
+        return { end: element.getBoundingClientRect().toJSON(), pane: pane?.getBoundingClientRect().toJSON() };
+      });
+      assert.ok(boxes.pane, `${label} belongs to an inventory pane`);
+      assert.ok(
+        boxes.end.x >= boxes.pane.x &&
+          boxes.end.x + boxes.end.width <= boxes.pane.x + boxes.pane.width &&
+          boxes.end.y >= boxes.pane.y &&
+          boxes.end.y + boxes.end.height <= boxes.pane.y + boxes.pane.height,
+        `${label} is visible in its pane before drag: ${JSON.stringify(boxes)}`,
+      );
+    };
     /**
      * @param {Locator} source
      * @param {Locator} target
      */
     const drag = async (source, target) => {
+      await revealDragEnd(source, 'drag source');
+      await revealDragEnd(target, 'drag target');
       const sourceBox = await source.boundingBox();
       const targetBox = await target.boundingBox();
       assert(sourceBox && targetBox);
@@ -751,37 +769,6 @@ try {
     const floorItem = page.locator(`#inventory .inv-grid[data-target^="pile:"] .inv-item[title="${itemText.bandage}"]`);
     const pocketTarget = page.locator(`#inventory .inv-grid[data-target="${firstPocket}"]`);
     assert.equal(await floorItem.count(), 1, 'spawned bandage is in the floor pile');
-    const youPane = page.locator('#inventory [data-pane="you"]');
-    const initialYouBox = await youPane.boundingBox();
-    const initialPocketBox = await pocketTarget.boundingBox();
-    assert(initialYouBox && initialPocketBox, 'character pane and first pocket have layout boxes before scrolling');
-    const revealDistance = initialPocketBox.y + initialPocketBox.height - (initialYouBox.y + initialYouBox.height);
-    if (revealDistance > 0) {
-      await moveCursorTo({
-        x: initialYouBox.x + initialYouBox.width / 2,
-        y: initialYouBox.y + initialYouBox.height / 2,
-      });
-      await page.evaluate((deltaY) => {
-        const view = document.querySelector('#view');
-        if (!view) {
-          throw new Error('the game view receives the dispatched wheel event');
-        }
-        view.dispatchEvent(new WheelEvent('wheel', { deltaY, deltaMode: 0, bubbles: true, cancelable: true }));
-      }, revealDistance + 16);
-      await page.waitForFunction(() => {
-        const pane = document.querySelector('#inventory [data-pane="you"]');
-        return pane !== null && pane.scrollTop > 0;
-      });
-    }
-    const [youBox, pocketBox] = await Promise.all([youPane.boundingBox(), pocketTarget.boundingBox()]);
-    assert(youBox && pocketBox, 'character pane and first pocket have layout boxes');
-    assert.ok(
-      pocketBox.x >= youBox.x &&
-        pocketBox.x + pocketBox.width <= youBox.x + youBox.width &&
-        pocketBox.y >= youBox.y &&
-        pocketBox.y + pocketBox.height <= youBox.y + youBox.height,
-      `first pocket is visible inside the character pane before drag: ${JSON.stringify({ youBox, pocketBox })}`,
-    );
     await drag(floorItem, pocketTarget);
     await finishMove();
     await page.waitForFunction(
