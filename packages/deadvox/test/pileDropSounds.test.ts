@@ -47,7 +47,9 @@ const fixture = () => {
             vehicle: { ...part.vehicle, drops: { default: events[2]! } },
           },
         ],
-        furnitureMaterials: [{ id: ids.material, blowSounds: { noDamage: sound.id, damage: sound.id }, drops: { default: events[2]! } }],
+        furnitureMaterials: [
+          { id: ids.material, blowSounds: { noDamage: sound.id, damage: sound.id }, drops: { default: events[2]! } },
+        ],
         furniture: [
           {
             id: 'fixture_crate',

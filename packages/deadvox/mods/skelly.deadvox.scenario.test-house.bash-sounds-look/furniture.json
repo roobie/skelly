@@ -7,6 +7,7 @@
       },
       "color": "#76543a",
       "id": "bash_sound_resisted",
+      "massKg": 20,
       "material": "wood",
       "name": "Resisted strike post",
       "size": [1, 2, 1]
@@ -18,6 +19,7 @@
       },
       "color": "#76543a",
       "id": "bash_sound_damaged",
+      "massKg": 20,
       "material": "wood",
       "name": "Damaged strike post",
       "size": [1, 2, 1]

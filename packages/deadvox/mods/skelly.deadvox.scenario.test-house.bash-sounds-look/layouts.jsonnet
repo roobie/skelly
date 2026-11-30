@@ -16,7 +16,7 @@ local air = '........';
   layouts: [layout + {
     id: 'testHouseBashSoundsLook',
     buildings: layout.buildings + [{ template: 'test_house_bash_sounds', position: [-12, 20.5, 14], rotation: 0 }],
-    actors: [{ type: 'shambler', position: [-10, 21, 16], chance: 1 }],
+    actors: [{ type: 'shambler', position: [-9, 21, 15], chance: 1 }],
     player: { position: [-11.5, 21, 15.5], bearing: 0 },
     showroom: layout.showroom + { slots: [] },
   }],

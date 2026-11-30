@@ -81,9 +81,11 @@ const {
 /** @param {string} file */
 const baseContent = (file) => JSON.parse(readFileSync(resolve(root, '../mods/skelly.natural-world', file), 'utf8'));
 const { blowSounds } = baseContent('furniture-materials.json').furnitureMaterials[0];
-const blowSoundDefinitions = blowSounds && Object.values(blowSounds).map((sound) =>
-  baseContent('sounds-furniture.json').sounds.find((/** @type {{ id: string }} */ { id }) => id === sound),
-);
+const blowSoundDefinitions =
+  blowSounds &&
+  Object.values(blowSounds).map((sound) =>
+    baseContent('sounds-furniture.json').sounds.find((/** @type {{ id: string }} */ { id }) => id === sound),
+  );
 if (!blowSoundDefinitions?.every(Boolean)) {
   throw new Error('Base content lacks a blow sound');
 }

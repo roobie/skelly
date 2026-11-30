@@ -1524,7 +1524,8 @@ const checkMaterial = (registry: Registry, furniture: FurnitureDef, report: Repo
 };
 
 const checkBlowSounds = (registry: Registry, report: Report, section: 'furnitureMaterials' | 'blockMaterials') => {
-  const materials = section === 'furnitureMaterials' ? registry.furnitureMaterials.values() : registry.blockMaterials.values();
+  const materials =
+    section === 'furnitureMaterials' ? registry.furnitureMaterials.values() : registry.blockMaterials.values();
   for (const material of materials) {
     for (const [result, sound] of Object.entries(material.blowSounds)) {
       if (!registry.sounds.get(sound)?.noise.enabled) {

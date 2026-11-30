@@ -432,7 +432,11 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
       'a strike on a closed door enters the noise path',
       events
         .slice(strikeEvents)
-        .some((event) => event.kind === 'noise' && Object.values(registry.furnitureMaterials.get('wood')!.blowSounds).includes(event.event)),
+        .some(
+          (event) =>
+            event.kind === 'noise' &&
+            Object.values(registry.furnitureMaterials.get('wood')!.blowSounds).includes(event.event),
+        ),
     );
   };
 
