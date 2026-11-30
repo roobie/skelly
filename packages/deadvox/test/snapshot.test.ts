@@ -240,7 +240,9 @@ describe('snapshot state components', () => {
   it('round-trips the character and creature attributes, and refuses a save whose attributes miss one', async () => {
     const runtime = createRuntime();
     const [first, second] = [...registry.attributes.keys()];
-    runtime.session.character.initializeAttributes({ [first!]: 150, [second!]: 60 });
+    // Through the owner call the debug panel writes with, so a debug-set value saves like any innate one.
+    expect(runtime.session.character.setAttribute(first!, 150)).toBe(true);
+    expect(runtime.session.character.setAttribute(second!, 60)).toBe(true);
     const type = [...registry.actors.values()][0]!;
     const id = runtime.session.actors.add({ ...type, attributes: { [first!]: 180 } }, [1, 1, 0], [-1, 0, 0]);
     const snapshot = capture(runtime);
