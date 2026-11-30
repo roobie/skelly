@@ -533,10 +533,6 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/graphics.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/graphics.json"
-    },
-    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.json"
     },

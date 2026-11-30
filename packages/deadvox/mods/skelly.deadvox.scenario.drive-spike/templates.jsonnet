@@ -21,9 +21,9 @@ local feature(id, heights, levels, rows, solid=function(z) true) = {
   templates: [
     // A slab one block above the lane, so the lane steps up across its whole width and back down.
     feature('drive_spike_step', [1 for _ in std.range(1, 12)], 2, 24),
-    // Kerb-like single-block ridges across the lane.
+    // Kerb-like ridges, one block wide and high, spaced a few blocks apart, each crossing the whole lane.
     feature('drive_spike_bumps', [if x % 4 == 0 then 1 else 0 for x in std.range(0, 31)], 2, 24),
-    // One block thick and four high, across most of the lane; the gap at the south end is a way round.
+    // One block thick and four high, across only the lane's lower-z side; the rest of the lane is open to drive round.
     feature('drive_spike_wall', [4], 5, 16, function(z) z < 10),
     // Treads of one block each climb to a plateau four blocks up, which ends in a sheer drop.
     feature('drive_spike_ledge', [std.min(4, 1 + std.floor(x / 8)) for x in std.range(0, 63)], 5, 24),

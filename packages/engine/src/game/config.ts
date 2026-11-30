@@ -98,8 +98,18 @@ const requireGraphics = (content: StartupContent) => {
   return graphics;
 };
 
-/** The content's view radius, which a run takes unless a debug hash names another. */
+/** The content's view radius, which a run takes unless its start row or a debug hash names another. */
 export const defaultViewRadiusM = (content: StartupContent): number => requireGraphics(content).viewRadiusM;
+
+const radiusFields = (
+  scale: Scale,
+  content: StartupContent,
+  radiusM: number,
+): Pick<GameConfig, 'radiusM' | 'radiusChunks' | 'readyRadiusChunks'> => ({
+  radiusM,
+  radiusChunks: chunksFor(scale, radiusM),
+  readyRadiusChunks: chunksFor(scale, Math.min(radiusM, requireGraphics(content).readyRadiusM)),
+});
 
 const defaultStart = (content: StartupContent): number => requireDayCycle(content.registry).defaultStartGameTimeOfDay;
 
@@ -120,9 +130,7 @@ export const makeConfig = (
     startId: selectedStart.id,
     seed,
     scale,
-    radiusM,
-    radiusChunks: chunksFor(scale, radiusM),
-    readyRadiusChunks: chunksFor(scale, Math.min(radiusM, graphics.readyRadiusM)),
+    ...radiusFields(scale, content, radiusM),
     streamHysteresisChunks: graphics.streamHysteresisM / (CHUNK * scale.blockSize),
     fogFarPlaneScale: graphics.fogFarPlaneScale,
     fogCurveExponent: graphics.fogCurveExponent,
@@ -219,6 +227,9 @@ export const applyWeatheringConfig = (
   config.weathering = weathering?.settings;
 };
 
+const validHashRadius = ({ radius }: DeveloperState): number | undefined =>
+  radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max ? radius : undefined;
+
 const applyStartConfig = (config: GameConfig, hash: DeveloperState): void => {
   const { content } = config;
   const start = requireStart(content, runStartId(content), config.debug);
@@ -228,6 +239,10 @@ const applyStartConfig = (config: GameConfig, hash: DeveloperState): void => {
   config.storeys = start.storeys ?? 1;
   config.density = start.density ?? null;
   config.start = start.startTimeGameTimeOfDay ?? defaultStart(content);
+  Object.assign(
+    config,
+    radiusFields(config.scale, content, validHashRadius(hash) ?? start.viewRadiusM ?? defaultViewRadiusM(content)),
+  );
 };
 
 /**
@@ -243,14 +258,7 @@ export const configFromUrl = (
   content: StartupContent,
   ragdollSweepViewer: DebugStart,
 ): GameConfig => {
-  const { radius } = hash;
-  const config = makeConfig(
-    (hash.seed ?? 0) | 0,
-    radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max
-      ? radius
-      : defaultViewRadiusM(content),
-    content,
-  );
+  const config = makeConfig((hash.seed ?? 0) | 0, validHashRadius(hash) ?? defaultViewRadiusM(content), content);
   config.debug = hash.debug === true;
   applyStartConfig(config, hash);
   config.authoredDecals = hash.decals !== false;

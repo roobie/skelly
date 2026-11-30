@@ -1,9 +1,7 @@
 {
   "dependencies": [
     "skelly.basic-recipes",
-    "skelly.deadvox.actors",
     "skelly.deadvox.site-generation",
-    "skelly.graphics",
     "skelly.ground-vehicles",
     "skelly.hand-tools",
     "skelly.light-sources",
@@ -15,10 +13,6 @@
     "skelly.wearables"
   ],
   "files": [
-    {
-      "kind": "content",
-      "path": "graphics.json"
-    },
     {
       "kind": "content",
       "path": "layouts.json"
@@ -34,16 +28,7 @@
   ],
   "id": "skelly.deadvox.scenario.drive-spike",
   "optIn": true,
-  "overrides": [
-    {
-      "entry": "graphics:core",
-      "pack": "skelly.graphics"
-    },
-    {
-      "entry": "graphics:core",
-      "pack": "skelly.deadvox.actors"
-    }
-  ],
+  "overrides": [],
   "product": false,
   "tier": "scenario",
   "version": "1"

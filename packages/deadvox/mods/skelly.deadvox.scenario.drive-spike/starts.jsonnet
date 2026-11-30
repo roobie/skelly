@@ -4,5 +4,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
     id: 'drivespike',
     site: 'driveSpike',
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
+    // Less ground to mesh and stream, so the spike loads quickly.
+    viewRadiusM: 64,
   }],
 }
