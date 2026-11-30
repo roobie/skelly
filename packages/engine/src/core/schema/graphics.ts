@@ -136,6 +136,7 @@ export const GraphicsTuningSchema = strictObject({
         positionTexels: Positive,
         directionChordSquared: Positive,
         idleFrames: pipe(number(), integer(), minValue(1)),
+        meshFrames: pipe(number(), integer(), minValue(1)),
       }),
       redrawTrace: pipe(
         strictObject({

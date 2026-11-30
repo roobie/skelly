@@ -159,7 +159,8 @@
         "redraw": {
           "directionChordSquared": 1e-8,
           "idleFrames": 2,
-          "positionTexels": 0.5
+          "meshFrames": 2,
+          "positionTexels": 8
         },
         "redrawTrace": {
           "rowCap": 10800,

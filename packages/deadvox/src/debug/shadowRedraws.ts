@@ -13,7 +13,7 @@ const REASONS = {
   stale: ({ stale }) => stale,
   position: ({ box }) => box?.position.changed ?? false,
   direction: ({ box }) => box?.direction.changed ?? false,
-  mesh: ({ mesh }) => mesh.changed,
+  mesh: ({ mesh }) => mesh.due,
   idle: ({ idle }) => idle.due,
   mapMissing: ({ mapMissing }) => mapMissing,
 } as const satisfies Record<string, (decision: SunShadowDecision) => boolean>;
@@ -230,7 +230,7 @@ export const shadowRedrawsTemplate = (view: ShadowRedrawsView): TemplateResult =
       <span>reasons · ${countsText(counts.reasons)}</span>
       <span>mesh changes · ${countsText(counts.meshOperations)}</span>
       <span>mesh sources · ${countsText(counts.meshSources)}</span>
-      <span>thresholds · position ${thresholds.positionTexels} texels · direction² ${thresholds.directionChordSquared} · idle ${thresholds.idleFrames} frames</span>
+      <span>thresholds · position ${thresholds.positionTexels} texels · direction² ${thresholds.directionChordSquared} · idle ${thresholds.idleFrames} frames · mesh window ${thresholds.meshFrames} frames</span>
       <div class="debug-shadow-redraws-actions">
         <button class="debug-shadow-redraws-button" type="button" @click=${view.cyclePhase}>Phase: ${view.phase ?? 'none'} (${view.phaseKey})</button>
         <button class="debug-shadow-redraws-button" type="button" @click=${view.copy}>Copy JSON</button>

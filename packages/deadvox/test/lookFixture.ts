@@ -5,7 +5,7 @@ import type { LookDefaults, SunShadowTuning } from '@skelly/engine/look';
 export const SUN_SHADOW_FIXTURE: SunShadowTuning = {
   defaultReachMetres: 20,
   debugReachMetres: [12, 20, 64],
-  redraw: { positionTexels: 0.5, directionChordSquared: 1e-8, idleFrames: 2 },
+  redraw: { positionTexels: 0.5, directionChordSquared: 1e-8, idleFrames: 2, meshFrames: 2 },
   redrawTrace: { windowFrames: 4, rowCap: 8 },
 };
 
