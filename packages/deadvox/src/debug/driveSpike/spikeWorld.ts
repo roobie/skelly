@@ -5,6 +5,7 @@ import {
   type PatchReach,
   patchCollider,
   patchCovers,
+  patchReads,
   type SurfaceKind,
   type TerrainPatch,
   type TerrainSource,
@@ -12,17 +13,19 @@ import {
   type WindowCentre,
 } from './terrainSurfaces.ts';
 
-type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray'>;
+type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc'>;
 
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
-/** A frame that owes more steps than this drops the rest: a stalled tab must not answer with a long catch-up. */
+/**
+ * A frame that owes more steps than this drops the rest, so a long jump of the simulation clock (a skip, compression
+ * or a calendar seek) is not answered with a long catch-up. The cost is that the spike's time falls behind the game's
+ * across such a jump.
+ */
 const MAX_STEPS_PER_ADVANCE = 8;
 
 /** Float error in a sum of simulation ticks must not cost a step. */
 const STEP_TOLERANCE = 1e-9;
-
-const SEAM_RETRY_METRES = 1e-3;
 
 const GRAVITY = 9.81;
 
@@ -46,8 +49,9 @@ export interface SpikeWorldOptions {
 
 /**
  * A Rapier world beside the game's own simulation: one car body over one terrain collider that follows it. It steps
- * the fixed physics rate on the simulation's clock, so a paused or skipped simulation moves it exactly as far as it
- * moves the game, and it registers nothing the simulation saves.
+ * the fixed physics rate on the simulation's clock, so a paused simulation holds it still, and it registers nothing
+ * the simulation saves. The terrain collider is rebuilt when the car nears the window's edge and when an edit lands
+ * inside what it was built from.
  */
 export class SpikeWorld {
   private readonly options: SpikeWorldOptions;
@@ -60,9 +64,14 @@ export class SpikeWorld {
   private built: WindowCentre | undefined;
   private clock: number | undefined;
   private owed = 0;
+  private stale = false;
+  private readonly unwatch: () => void;
 
   constructor(options: SpikeWorldOptions) {
     this.options = options;
+    this.unwatch = options.source.watch((changed) => {
+      this.stale ||= this.patch !== undefined && patchReads(this.patch, changed);
+    });
     this.reach = options.reach ?? DEFAULT_REACH;
     this.surfaceKind = options.surface;
     this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
@@ -87,7 +96,7 @@ export class SpikeWorld {
     const { RigidBodyDesc, ColliderDesc } = this.options.api;
     const [x, y, z] = placement.position;
     const [mx, my, mz] = model.centreOfMass;
-    const [ix, iy, iz] = model.principalInertia;
+    const [ix, iy, iz] = model.inertiaDiagonal;
     const body = this.world.createRigidBody(
       RigidBodyDesc.dynamic()
         .setTranslation(x, y + liftMetres, z)
@@ -133,7 +142,7 @@ export class SpikeWorld {
     while (this.owed + STEP_TOLERANCE >= STEP_SECONDS && steps < MAX_STEPS_PER_ADVANCE) {
       this.step();
       this.owed -= STEP_SECONDS;
-      steps++;
+      steps += 1;
     }
     if (this.owed + STEP_TOLERANCE >= STEP_SECONDS) {
       this.owed = 0;
@@ -146,7 +155,7 @@ export class SpikeWorld {
       return;
     }
     const at = this.carPose()!.position;
-    if (!this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES)) {
+    if (this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES)) {
       this.rebuildTerrain();
     }
     this.world.step();
@@ -167,29 +176,8 @@ export class SpikeWorld {
     };
   }
 
-  /**
-   * Where straight down from `fromY` meets the terrain collider alone, ignoring the car. A ray that falls exactly on
-   * the seam between two heightfield triangles can slip through, so a miss is retried a millimetre aside.
-   */
-  terrainTopAt(x: number, z: number, fromY: number): number | undefined {
-    for (const aside of [0, SEAM_RETRY_METRES]) {
-      const hit = this.world.castRay(
-        new this.options.api.Ray({ x: x + aside, y: fromY, z: z + aside }, { x: 0, y: -1, z: 0 }),
-        this.reach.belowMetres + this.reach.aboveMetres,
-        true,
-        undefined,
-        undefined,
-        undefined,
-        this.body,
-      );
-      if (hit) {
-        return fromY - hit.timeOfImpact;
-      }
-    }
-    return undefined;
-  }
-
   dispose(): void {
+    this.unwatch();
     this.world.free();
   }
 
@@ -208,5 +196,6 @@ export class SpikeWorld {
     this.patch = terrainPatch(this.surfaceKind, this.options.source, centre, this.reach);
     this.terrain = this.world.createCollider(patchCollider(this.options.api, this.patch));
     this.built = centre;
+    this.stale = false;
   }
 }

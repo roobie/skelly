@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, type Scene } from 'three';
 import type { CarModel } from './carModel.ts';
 import type { CarPose } from './spikeWorld.ts';
-import type { TerrainPatch } from './terrainSurfaces.ts';
+import type { HeightfieldPatch, TerrainPatch, VoxelPatch } from './terrainSurfaces.ts';
 
 const CAR_COLOUR = 0xff_d0_30;
 const VOXEL_COLOUR = 0x30_d0_ff;
@@ -44,29 +44,35 @@ const toWorld = ({ position, rotation: q }: CarPose, [x, y, z]: readonly [number
   ] as const;
 };
 
-/** The outlines of a patch's top surface: heightfield grid lines, or the open top face of each voxel. */
-export const patchSegments = (patch: TerrainPatch): Float32Array => {
+const gridSegments = ({
+  heights,
+  rows,
+  columns,
+  spacingMetres: step,
+  originX,
+  originZ,
+}: HeightfieldPatch): number[] => {
   const out: number[] = [];
-  if (patch.kind === 'heightfield') {
-    const { heights, rows, columns, spacingMetres: step, originX, originZ } = patch;
-    const at = (column: number, row: number) => [
-      originX + column * step,
-      heights[column * (rows + 1) + row]! + LIFT_METRES,
-      originZ + row * step,
-    ];
-    for (let column = 0; column <= columns; column++) {
-      for (let row = 0; row <= rows; row++) {
-        if (column < columns) {
-          out.push(...at(column, row), ...at(column + 1, row));
-        }
-        if (row < rows) {
-          out.push(...at(column, row), ...at(column, row + 1));
-        }
+  const at = (column: number, row: number) => [
+    originX + column * step,
+    heights[column * (rows + 1) + row]! + LIFT_METRES,
+    originZ + row * step,
+  ];
+  for (let column = 0; column <= columns; column++) {
+    for (let row = 0; row <= rows; row++) {
+      if (column < columns) {
+        out.push(...at(column, row), ...at(column + 1, row));
+      }
+      if (row < rows) {
+        out.push(...at(column, row), ...at(column, row + 1));
       }
     }
-    return Float32Array.from(out);
   }
-  const { cells, cellMetres: size } = patch;
+  return out;
+};
+
+const openTopSegments = ({ cells, cellMetres: size }: VoxelPatch): number[] => {
+  const out: number[] = [];
   const present = new Set<string>();
   for (let i = 0; i < cells.length; i += 3) {
     present.add(`${cells[i]},${cells[i + 1]},${cells[i + 2]}`);
@@ -80,8 +86,12 @@ export const patchSegments = (patch: TerrainPatch): Float32Array => {
     const top = (y + 1) * size + LIFT_METRES;
     out.push(x0, top, z0, x1, top, z0, x1, top, z0, x1, top, z1, x1, top, z1, x0, top, z1, x0, top, z1, x0, top, z0);
   }
-  return Float32Array.from(out);
+  return out;
 };
+
+/** The outlines of a patch's top surface: heightfield grid lines, or the open top face of each voxel. */
+export const patchSegments = (patch: TerrainPatch): Float32Array =>
+  Float32Array.from(patch.kind === 'heightfield' ? gridSegments(patch) : openTopSegments(patch));
 
 const lines = (colour: number) => {
   const geometry = new BufferGeometry();

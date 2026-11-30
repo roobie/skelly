@@ -50,12 +50,12 @@ A real car needs wheels, mass and a terrain collider before any handling model c
 
 The terrain collider reads the simulation's own terrain query, not render residency, so a car meets the ground the player stands on. Two colliders are switchable because the choice decides how the later controller feels:
 
-- Voxels follow dug and placed blocks, because they read the live world, but give wheels block-sized steps.
-- A heightfield from the continuous ground height is smooth, but it ignores edits and everything stamped on top of the generated ground, such as the track's step, bumps and ledge, where it differs from the voxel top by up to the feature height. On plain lane and hill ground it differs by at most half a block, the rounding of the generated ground to whole blocks. Catalogue floors and city surfaces fall back to the rounded ground.
+- Voxels read the live cells, so they follow dug and placed blocks and stamped templates, but give wheels block-sized steps.
+- A heightfield reads the same live cells: each column's top is its topmost solid block in the voxels' window, and a node at a block corner is the mean of the column tops within a kernel of it (`HEIGHTFIELD_KERNEL_BLOCKS` in `src/debug/driveSpike/terrainSurfaces.ts`, a tunable to sweep). It is smooth and sees templates and edits, but one height per column cannot show an overhang or a tunnel.
 
-Production driving therefore needs either the voxel collider, or a heightfield rebuilt from live cells after each edit.
+Both colliders are rebuilt when the car nears the window's edge and when an edit lands inside what they were built from, so a dug block shows in either on the next step.
 
-The car's wheels are read from the vehicle's fittings, but the steered and driven roles sit on the steering wheel and the gearbox, not on a wheel's own support chain, so a controller cannot yet say which wheels steer or drive from content alone.
+A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox need their own operability capabilities. Shipped content puts `steered` and `driven` on the steering wheel and the gearbox, so until it is retagged to this rule no wheel reads as steered or driven.
 
 ### Still open
 

@@ -1,9 +1,10 @@
-import { terrainSolid } from '@skelly/engine/world';
+import { CHUNK, terrainSolid } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
+// biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
 import * as rapier from '../../core/rapier.ts';
 import { type CarModel, carModelOf, parkedPlacementOf } from './carModel.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import type { SurfaceKind, TerrainSource } from './terrainSurfaces.ts';
+import type { BlockWindow, SurfaceKind, TerrainSource } from './terrainSurfaces.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;
@@ -11,9 +12,20 @@ const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield'];
 
 /** The terrain the simulation itself reads, so the spike's ground is what the player stands on. */
 const sourceOf = (hooks: DebugHooks): TerrainSource => {
-  const { simulationWorld, registry, smoothGroundAt, config } = hooks.engine;
+  const { simulationWorld, registry, config } = hooks.engine;
   const solid = terrainSolid(simulationWorld, registry);
-  return { blockSize: config.scale.blockSize, solid, smoothGroundAt };
+  return {
+    blockSize: config.scale.blockSize,
+    minBlockY: config.scale.minCy * CHUNK,
+    solid,
+    watch: (changed) =>
+      simulationWorld.watchChunks((cx, cy, cz, cell) => {
+        const min = cell ?? [cx * CHUNK, cy * CHUNK, cz * CHUNK];
+        const size = cell ? 1 : CHUNK;
+        const window: BlockWindow = { min, max: [min[0] + size, min[1] + size, min[2] + size] };
+        changed(window);
+      }),
+  };
 };
 
 export interface DriveSpike {
@@ -37,7 +49,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
   let model: CarModel | undefined;
   let car: string | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
-  const blockSize = hooks.engine.config.scale.blockSize;
+  const { blockSize } = hooks.engine.config.scale;
 
   const nearestBuild = () => {
     const [px, , pz] = hooks.body.pos;
@@ -60,8 +72,8 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
       }
       await rapier.awaitRapier();
       world ??= new SpikeWorld({ api: rapier, source: sourceOf(hooks), surface });
-      model = carModelOf(hooks.engine.registry, vehicle, blockSize);
-      world.addCar(model, parkedPlacementOf(hooks.engine.registry, vehicle, blockSize), LIFT_METRES);
+      model = carModelOf(hooks.engine.registry, vehicle);
+      world.addCar(model, parkedPlacementOf(vehicle, blockSize), LIFT_METRES);
       car = vehicle.blueprint ?? vehicle.placementKey;
       hooks.showNotice(`Dropped ${car} into the spike world`);
     },
