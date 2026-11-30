@@ -9,6 +9,7 @@ import { Character } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { readAvailablePacks } from '../tools/readBundledPacks.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { swungMeleeClass } from './fixtures/swungMeleeClass.ts';
 
 const RING = 'strength_ring';
 const COMPATIBILITY = 'skelly.deadvox.magic';
@@ -79,7 +80,7 @@ describe('magic pack on the with-magic stack', () => {
   it('resolves a stronger melee impulse from the melee fixture weapon with the ring worn', () => {
     const held = startOf('ringmeleelook').kit.find(({ destination }) => destination.kind === 'hand')!;
     const melee = registry.items.get(held.item)!.weapon!.melee!;
-    const meleeClass = registry.meleeClasses.get(melee.type!);
+    const meleeClass = swungMeleeClass(registry.meleeClasses, melee.type!);
     const { character, putOnRing } = wearer();
     const impulse = () => resolvePlayerMeleeWeapon(meleeWeaponFromContent(melee), meleeClass, character, 1).impulse;
     const bare = impulse();

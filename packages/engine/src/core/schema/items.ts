@@ -322,18 +322,35 @@ const UnarmedAttackSchema = strictObject({
 /** The natural weapon a body strikes with: the damage, its kind and the impulse of one blow. */
 const MeleeBodySchema = strictObject({ damageKind: Id, damage: Positive, impulse: NonNegative });
 
+const hasSwingFields = (meleeClass: {
+  readonly damageVariance?: number | undefined;
+  readonly headDamageMultiplier?: number | undefined;
+  readonly limbDamageMultiplier?: number | undefined;
+  readonly speedMultiplier?: number | undefined;
+}): boolean =>
+  meleeClass.damageVariance !== undefined ||
+  meleeClass.headDamageMultiplier !== undefined ||
+  meleeClass.limbDamageMultiplier !== undefined ||
+  meleeClass.speedMultiplier !== undefined;
+
+/**
+ * A class with a pose is swung by a held weapon or the fists, and carries the four swing fields a swing reads. A
+ * body-only class, which an actor's moves and bashes name, has a body and none of them: nothing reads them there.
+ */
 export const MeleeClassSchema = pipe(
   strictObject({
     id: Id,
     capability: capabilityField('meleeClasses'),
     /** The swing a held weapon of this class draws; a body-only class is struck by no held weapon and has none. */
     pose: optional(picklist(MELEE_PROFILES)),
-    /** Fractional spread applied symmetrically around base weapon damage. */
-    damageVariance: Fraction,
-    headDamageMultiplier: Positive,
-    limbDamageMultiplier: Positive,
-    /** Multiplies swing speed; cooldown is divided by this value. */
-    speedMultiplier: Positive,
+    /** Fractional spread applied symmetrically around base weapon damage; swung classes only. */
+    damageVariance: optional(Fraction),
+    /** Swung classes only. */
+    headDamageMultiplier: optional(Positive),
+    /** Swung classes only. */
+    limbDamageMultiplier: optional(Positive),
+    /** Multiplies swing speed; cooldown is divided by this value. Swung classes only. */
+    speedMultiplier: optional(Positive),
     /** No weapon item supplies the unarmed attack. */
     unarmed: optional(UnarmedAttackSchema),
     /** The strike of a body part rather than a held weapon; an actor's moves name it, and the player's fists carry it. */
@@ -359,6 +376,16 @@ export const MeleeClassSchema = pipe(
     (meleeClass) =>
       (meleeClass.pose !== undefined) === (meleeClass.body === undefined || meleeClass.capability === 'unarmed'),
     'a class has a pose exactly when a held weapon or the fists swing it, and a body-only class has none',
+  ),
+  check(
+    (meleeClass) =>
+      meleeClass.pose === undefined
+        ? !hasSwingFields(meleeClass)
+        : meleeClass.damageVariance !== undefined &&
+          meleeClass.headDamageMultiplier !== undefined &&
+          meleeClass.limbDamageMultiplier !== undefined &&
+          meleeClass.speedMultiplier !== undefined,
+    'a class with a pose needs damageVariance, headDamageMultiplier, limbDamageMultiplier and speedMultiplier, and a body-only class carries none of them',
   ),
 );
 

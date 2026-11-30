@@ -1,16 +1,12 @@
 import type { ActorDef, MeleeClassDef } from '@skelly/engine/internal/core/content.ts';
 
-/** A body strike with no variance, multipliers or attributes, so a test sets its blow and no content's tuning. */
+/** A body-only strike with no attributes by default, so a test sets its blow and no content's tuning. */
 export const bodyStrikeClass = (
   id: string,
   body: { readonly damageKind?: string; readonly damage?: number; readonly impulse?: number },
   attributes?: MeleeClassDef['attributes'],
 ): MeleeClassDef => ({
   id,
-  damageVariance: 0,
-  headDamageMultiplier: 1,
-  limbDamageMultiplier: 1,
-  speedMultiplier: 1,
   body: { damageKind: body.damageKind ?? 'blunt', damage: body.damage ?? 1, impulse: body.impulse ?? 0 },
   ...(attributes ? { attributes } : {}),
 });

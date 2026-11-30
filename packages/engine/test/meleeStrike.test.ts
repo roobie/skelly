@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildRegistry } from '../src/content.ts';
 import type { MeleeClassDef } from '../src/core/content.ts';
 import { resolveMeleeStrike } from '../src/core/meleeStrike.ts';
 import { ATTRIBUTE_AVERAGE, type EffectActor, type EffectTrace } from '../src/core/modifiers.ts';
@@ -16,7 +17,29 @@ const meleeClass = (damageExponent: number, impulseExponent: number): MeleeClass
     impulse: { strength: { exponent: impulseExponent } },
   },
 });
+const bodyOnly = { id: 'fixture_bite', body: { damageKind: 'fixture_kind', damage: 1, impulse: 0 } };
 const strong = (strength: number): EffectActor => ({ attributes: { strength } });
+
+describe('a body-only melee class', () => {
+  const refusals = (row: object) =>
+    buildRegistry([
+      {
+        source: 'fixture.json',
+        data: { damageKinds: [{ id: 'fixture_kind', class: 'melee' }], meleeClasses: [row] },
+      },
+    ]).issues;
+
+  it('refuses a swing field, which nothing reads on its path', () => {
+    const issues = refusals({ ...bodyOnly, headDamageMultiplier: 2 });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ path: 'meleeClasses[0]' });
+    expect(issues[0]?.message).toContain('body-only class carries none');
+  });
+
+  it('is not refused for its own shape', () => {
+    expect(refusals(bodyOnly)).toEqual([]);
+  });
+});
 
 describe('resolveMeleeStrike', () => {
   it('leaves the base strike at the average attribute and for a striker without attributes', () => {

@@ -1,8 +1,8 @@
 import type { ActorDef } from '@skelly/engine/content';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import type { MeleeWeapon } from '@skelly/engine/internal/core/actorSystem.ts';
-import type { MeleeClassDef } from '@skelly/engine/internal/core/content.ts';
 import { type MeleeProfile, meleeContactTime } from '@skelly/engine/internal/core/meleePose.ts';
+import { isSwungMeleeClass, type SwungMeleeClassDef } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { ATTRIBUTE_AVERAGE } from '@skelly/engine/internal/core/modifiers.ts';
 import { stepStamina } from '@skelly/engine/internal/core/needs.ts';
 import { type MeleeActionState, PlayerCombat } from '@skelly/engine/internal/core/playerCombat.ts';
@@ -28,6 +28,7 @@ import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { swungMeleeClass } from './fixtures/swungMeleeClass.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -629,9 +630,9 @@ describe('player melee action', () => {
   });
 
   it('scales a swing impulse with the strength of the striker wherever its class feeds strength', () => {
-    const meleeClass = [...registry.meleeClasses.values()].find(
-      (candidate) => candidate.attributes?.impulse?.strength,
-    )!;
+    const meleeClass = [...registry.meleeClasses.values()]
+      .filter(isSwungMeleeClass)
+      .find((candidate) => candidate.attributes?.impulse?.strength)!;
     const swing = (strength: number) =>
       resolvePlayerMeleeWeapon(FISTS_MELEE, meleeClass, { attributes: { strength } }, 1).impulse;
     expect(swing(2 * ATTRIBUTE_AVERAGE)).toBeGreaterThan(swing(ATTRIBUTE_AVERAGE));
@@ -676,7 +677,7 @@ describe('player melee action', () => {
       dismember: { chance: 0, headOnKillChance: 0 },
     };
     const MaxHits = 20;
-    const hitsToKill = (meleeClass: MeleeClassDef): number => {
+    const hitsToKill = (meleeClass: SwungMeleeClassDef): number => {
       const system = makeSystem();
       const { id, actor } = makeTarget(system, withoutDismemberment);
       const weapon = resolveMeleeWeapon(
@@ -704,15 +705,15 @@ describe('player melee action', () => {
       dismember: { chance: 0, headOnKillChance: 0 },
     };
     const armHealth = SHAMBLER.regions.leftArm!;
-    const bluntScale = registry.meleeClasses.get('blunt')!.limbDamageMultiplier;
-    const cutScale = registry.meleeClasses.get('cut')!.limbDamageMultiplier;
+    const bluntScale = swungMeleeClass(registry.meleeClasses, 'blunt').limbDamageMultiplier;
+    const cutScale = swungMeleeClass(registry.meleeClasses, 'cut').limbDamageMultiplier;
     const sameBaseDamage = armHealth / ((bluntScale + cutScale) / 2);
     const remainingArm = (type: 'blunt' | 'cut'): number => {
       const system = makeSystem();
       const { id, actor } = makeTarget(system, withoutDismemberment);
       const weapon = resolveMeleeWeapon(
         { ...FISTS_MELEE, damage: sameBaseDamage, damageVariance: 0, reach: 3, cooldown: 1, type },
-        registry.meleeClasses.get(type)!,
+        swungMeleeClass(registry.meleeClasses, type),
       );
       const ray = regionRay(actor, id, 'leftArm');
       system.swing(ray.origin, ray.direction, weapon);
@@ -734,13 +735,13 @@ describe('player melee action', () => {
       const ray = regionRay(actor, id, 'torso');
       const weapon = resolveMeleeWeapon(
         { ...FISTS_MELEE, damage: 1, reach: 3, cooldown: 1, type: 'blunt', damageVariance },
-        registry.meleeClasses.get('blunt')!,
+        swungMeleeClass(registry.meleeClasses, 'blunt'),
       );
       expect(system.swing(ray.origin, ray.direction, weapon)).toBe(id);
       return actor.dismemberRng.state();
     };
 
-    expect(hitWithVariance(0)).toEqual(hitWithVariance(registry.meleeClasses.get('blunt')!.damageVariance));
+    expect(hitWithVariance(0)).toEqual(hitWithVariance(swungMeleeClass(registry.meleeClasses, 'blunt').damageVariance));
   });
 
   it('a class with the larger damage variance spreads seeded contact damage wider, within its variance', () => {
@@ -781,7 +782,9 @@ describe('player melee action', () => {
 });
 
 /** A melee class row of the test's own: neutral multipliers and no spread unless the case sets them. */
-const fixtureMeleeClass = (overrides: Partial<MeleeClassDef>): MeleeClassDef => ({
+const fixtureMeleeClass = (
+  overrides: Partial<Pick<SwungMeleeClassDef, 'damageVariance' | 'headDamageMultiplier' | 'speedMultiplier'>>,
+): SwungMeleeClassDef => ({
   id: 'fixture-class',
   pose: 'blunt',
   damageVariance: 0,

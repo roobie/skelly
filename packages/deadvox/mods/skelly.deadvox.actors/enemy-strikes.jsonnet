@@ -1,6 +1,6 @@
 // An enemy strikes with its own body, so each blow is a body-only melee class; strength feeds damage and impulse as it does for the player.
 local strike(id, damageKind, damage, impulse) = {
-  id: id, damageVariance: 0, headDamageMultiplier: 1, limbDamageMultiplier: 1, speedMultiplier: 1,
+  id: id,
   attributes: { damage: { strength: { exponent: 1 } }, impulse: { strength: { exponent: 1 } } },
   body: { damageKind: damageKind, damage: damage, impulse: impulse },
 };

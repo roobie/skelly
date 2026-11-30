@@ -342,11 +342,7 @@
         "damageKind": "cut",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "leaper_rake",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "leaper_rake"
     },
     {
       "attributes": {
@@ -366,11 +362,7 @@
         "damageKind": "blunt",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "leaper_bash",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "leaper_bash"
     }
   ]
 }

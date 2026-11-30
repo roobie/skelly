@@ -4261,11 +4261,7 @@
         "damageKind": "cut",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "leaper_rake",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "leaper_rake"
     },
     {
       "attributes": {
@@ -4285,11 +4281,7 @@
         "damageKind": "blunt",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "leaper_bash",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "leaper_bash"
     },
     {
       "attributes": {
@@ -4309,11 +4301,7 @@
         "damageKind": "blunt",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "shambler_clobber",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "shambler_clobber"
     },
     {
       "attributes": {
@@ -4333,11 +4321,7 @@
         "damageKind": "pierce",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "shambler_bite",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "shambler_bite"
     },
     {
       "attributes": {
@@ -4357,11 +4341,7 @@
         "damageKind": "blunt",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "brute_slam",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "brute_slam"
     },
     {
       "attributes": {
@@ -4381,11 +4361,7 @@
         "damageKind": "pierce",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "brute_bite",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "brute_bite"
     },
     {
       "attributes": {
@@ -4405,11 +4381,7 @@
         "damageKind": "blunt",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "runner_clobber",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "runner_clobber"
     },
     {
       "attributes": {
@@ -4429,11 +4401,7 @@
         "damageKind": "pierce",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "runner_bite",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "runner_bite"
     },
     {
       "attributes": {
@@ -4453,11 +4421,7 @@
         "damageKind": "pierce",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "crawler_bite",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "crawler_bite"
     },
     {
       "attributes": {
@@ -4477,11 +4441,7 @@
         "damageKind": "blunt",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "crawler_bash",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "crawler_bash"
     },
     {
       "attributes": {
@@ -4501,11 +4461,7 @@
         "damageKind": "blunt",
         "impulse": 4
       },
-      "damageVariance": 0,
-      "headDamageMultiplier": 1,
-      "id": "amalgam_tentacle",
-      "limbDamageMultiplier": 1,
-      "speedMultiplier": 1
+      "id": "amalgam_tentacle"
     }
   ],
   "overrides": [

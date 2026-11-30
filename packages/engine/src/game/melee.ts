@@ -1,7 +1,7 @@
 import type { MeleeWeapon } from '../core/actorSystem.ts';
 import { claimed } from '../core/capabilities.ts';
 import type { ItemDef, MeleeClassDef } from '../core/content.ts';
-import { resolveMeleeStrike } from '../core/meleeStrike.ts';
+import { resolveMeleeStrike, type SwungMeleeClassDef } from '../core/meleeStrike.ts';
 import type { EffectActor } from '../core/modifiers.ts';
 import type { Needs } from '../core/needs.ts';
 import { spendStamina } from '../core/needs.ts';
@@ -80,7 +80,7 @@ export const shouldEnterMeleeReady = (input: MeleeReadinessInput): boolean =>
   shouldEnterMeleeGuard(input) && (input.meleeWeaponHeld || input.handsEmpty);
 
 /** Applies content class defaults and per-weapon overrides once, before the action is saved. */
-export const resolveMeleeWeapon = (weapon: MeleeWeapon, defaults: MeleeClassDef): MeleeWeapon => {
+export const resolveMeleeWeapon = (weapon: MeleeWeapon, defaults: SwungMeleeClassDef): MeleeWeapon => {
   const speedMultiplier = weapon.speedMultiplier ?? defaults.speedMultiplier;
   return {
     ...weapon,
@@ -95,7 +95,7 @@ export const resolveMeleeWeapon = (weapon: MeleeWeapon, defaults: MeleeClassDef)
 /** The player's swing: the class's defaults, the striker's attributes on its damage and impulse, and their slowdown. */
 export const resolvePlayerMeleeWeapon = (
   weapon: MeleeWeapon,
-  defaults: MeleeClassDef | undefined,
+  defaults: SwungMeleeClassDef | undefined,
   striker: EffectActor,
   swingSlowdown: number,
 ): MeleeWeapon => {

@@ -1,6 +1,20 @@
 import type { MeleeClassDef } from './content.ts';
 import { type EffectActor, modified } from './modifiers.ts';
 
+/** A melee class a held weapon or the fists swing, which carries the swing fields a body-only strike lacks. */
+export type SwungMeleeClassDef = MeleeClassDef & {
+  readonly [K in
+    | 'pose'
+    | 'damageVariance'
+    | 'headDamageMultiplier'
+    | 'limbDamageMultiplier'
+    | 'speedMultiplier']-?: NonNullable<MeleeClassDef[K]>;
+};
+
+/** The schema gives the swing fields to exactly the classes with a pose, so the pose tells the two kinds apart. */
+export const isSwungMeleeClass = (meleeClass: MeleeClassDef): meleeClass is SwungMeleeClassDef =>
+  meleeClass.pose !== undefined;
+
 export interface MeleeStrike {
   readonly damage: number;
   readonly impulse: number;
