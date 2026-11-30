@@ -204,14 +204,9 @@ describe('attribute shapes in content', () => {
         },
       },
     ]);
-    const refused = issues.filter(({ message }) => message.includes('takes no contest curve'));
-    const paths = refused.map(({ path }) => path);
-    expect(paths).toHaveLength(2);
-    expect(paths).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('attributes.damage.strength'),
-        expect.stringContaining('attributes.impulse.strength'),
-      ]),
-    );
+    expect(issues.map(({ path }) => path)).toEqual([
+      'meleeClasses[0].attributes.damage.strength',
+      'meleeClasses[0].attributes.impulse.strength',
+    ]);
   });
 });

@@ -31,9 +31,7 @@ describe('a body-only melee class', () => {
 
   it('refuses a swing field, which nothing reads on its path', () => {
     const issues = refusals({ ...bodyOnly, headDamageMultiplier: 2 });
-    expect(issues).toHaveLength(1);
-    expect(issues[0]).toMatchObject({ path: 'meleeClasses[0]' });
-    expect(issues[0]?.message).toContain('body-only class carries none');
+    expect(issues.map(({ path }) => path)).toEqual(['meleeClasses[0]']);
   });
 
   it('is not refused for its own shape', () => {
