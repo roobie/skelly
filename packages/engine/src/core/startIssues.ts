@@ -11,7 +11,7 @@ import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
 import type { StartDef, StartKitEntry, StartRowList } from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
-import { assembleStartKit, DEBUG_START_KIT_ID, startKitOrder } from './startState.ts';
+import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
 
 interface StartIssue {
   id: string;
@@ -137,14 +137,17 @@ const assembledKitIssues = (
 
 const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
   const failRow = (entry: StartKitEntry) => rowFail(fail, 'kit', entry.id);
-  const debugKit = [...registry.items.values()].find((item) => item.debugStartKit);
   const externalParents = new Map<string, StartKitEntry>();
+  const debugKit = debugStartKitFor(registry, start);
   if (debugKit !== undefined) {
     externalParents.set(DEBUG_START_KIT_ID, {
       id: DEBUG_START_KIT_ID,
       item: debugKit.id,
       destination: { kind: 'worn' },
     });
+  }
+  for (const entry of start.kit.filter(({ id }) => id === DEBUG_START_KIT_ID)) {
+    failRow(entry)('.id', `"${DEBUG_START_KIT_ID}" is reserved for the automatic debug kit`);
   }
   const ordered = startKitOrder(
     start.kit,

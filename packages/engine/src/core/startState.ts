@@ -211,16 +211,22 @@ export const startSkills = (
   };
 };
 
+export const debugStartKitFor = (registry: Pick<Inventory['registry'], 'items'>, start: StartDef) => {
+  const kit = [...registry.items.values()].find((item) => item.debugStartKit);
+  if (!kit?.wearable) {
+    return;
+  }
+  const { slot } = kit.wearable;
+  return start.kit.some(
+    (entry) => entry.destination.kind === 'worn' && registry.items.get(entry.item)?.wearable?.slot === slot,
+  )
+    ? undefined
+    : kit;
+};
+
 const applyDebugStartKit = (inventory: Inventory, start: StartDef, calendar: number | undefined): Item | undefined => {
-  const kit = [...inventory.registry.items.values()].find((item) => item.debugStartKit);
-  const slotOccupiedByStart =
-    kit?.wearable &&
-    start.kit.some(
-      (entry) =>
-        entry.destination.kind === 'worn' &&
-        inventory.registry.items.get(entry.item)?.wearable?.slot === kit.wearable!.slot,
-    );
-  if (kit?.wearable && !slotOccupiedByStart && !inventory.worn[kit.wearable.slot]) {
+  const kit = debugStartKitFor(inventory.registry, start);
+  if (kit?.wearable && !inventory.worn[kit.wearable.slot]) {
     applyStartKit(
       inventory,
       { ...start, kit: [{ id: DEBUG_START_KIT_ID, item: kit.id, destination: { kind: 'worn' } }] },
@@ -246,7 +252,7 @@ export const applyStartState = (
   start: StartDef,
   context: {
     fresh: boolean;
-    /** Applies the content-selected debug kit after the start kit, when its wear slot is free. */
+    /** Wears the content-selected debug kit before the start kit, when its wear slot is free. */
     debugStartKit?: boolean;
     calendar?: number;
     character: Character;

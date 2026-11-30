@@ -67,13 +67,10 @@ type StartModRequest =
   | { readonly form: 'id'; readonly id: string }
   | { readonly form: 'inline'; readonly text: string };
 
-interface SelectionOptions {
-  startMod?: StartModRequest;
+export interface SelectionOptions {
+  startMod?: StartModRequest | undefined;
   debugStartKit?: boolean;
 }
-
-const selectionOptions = (selection: StartModRequest | SelectionOptions | undefined): SelectionOptions =>
-  selection && 'form' in selection ? { startMod: selection } : (selection ?? {});
 
 export const startModFromUrl = (params: URLSearchParams): StartModRequest | undefined => {
   const value = params.get('start-mod');
@@ -168,9 +165,9 @@ export const selectBundledMods = (
   intake: ModIntake,
   ids: readonly string[],
   additional: readonly BundledMod[] = [],
-  selection?: StartModRequest | SelectionOptions,
+  selection: SelectionOptions = {},
 ): BundledSelection => {
-  const { startMod, debugStartKit = false } = selectionOptions(selection);
+  const { startMod, debugStartKit = false } = selection;
   const { availablePackInputs, bundledPackInputs } = intake.content;
   const optInIds = availablePackInputs.filter(({ manifest }) => manifest.optIn).map(({ manifest }) => manifest.id);
   const issues: ContentIssue[] = [];
@@ -194,14 +191,20 @@ export const selectBundledMods = (
     }
     mods.push({ source, text: JSON.stringify(found.data), enabled: true });
   };
-  const requestedIds = [
-    ...ids,
+  const requestedPacks = [
+    ...ids.map((id) => [id, `mods=${id}`] as const),
     ...(debugStartKit
-      ? availablePackInputs.filter(({ manifest }) => manifest.debugStartKit).map(({ manifest }) => manifest.id)
+      ? availablePackInputs
+          .filter(({ manifest }) => manifest.debugStartKit)
+          .map(({ manifest }) => [manifest.id, `debug start kit=${manifest.id}`] as const)
       : []),
   ];
-  for (const id of new Set(requestedIds)) {
-    select(id, `mods=${id}`);
+  const selectedIds = new Set<string>();
+  for (const [id, source] of requestedPacks) {
+    if (!selectedIds.has(id)) {
+      selectedIds.add(id);
+      select(id, source);
+    }
   }
   for (const { id, data } of additional) {
     mods.push({ source: id, text: JSON.stringify(data), enabled: true });
