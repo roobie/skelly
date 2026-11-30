@@ -449,31 +449,24 @@ export class KeyboardInput {
       return this.refusedDown(event, text, browserModifier);
     }
     const gate = this.held('debug.gate');
-    const reachable = this.registry.bindings.filter(
+    const matches = this.registry.bindings.filter(
       (binding) =>
         binding.contexts.includes(this.state.context) &&
         (!binding.debug || this.state.debug) &&
         (!text || binding.text || allowWhileEditing?.has(binding.id)) &&
         (binding.gate
           ? this.held(binding.gate)
-          : !gate || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle'),
-    );
-    // A held action or the gate may own a modifier, so a chord without it still matches while it is down. A chord
-    // that names the held modifiers itself is the closer match and wins over one that matched only that way.
-    const matching = (allowOwned: boolean) =>
-      reachable.filter((binding) =>
+          : !gate || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle') &&
         this.registry.chords(binding.id).some(
           (chord) =>
             chord.code === event.code &&
             modifiers.every((modifier) => {
               const ownedHeldModifier =
-                allowOwned &&
                 !chord.modifier &&
                 [...this.active].some(
                   ([code, action]) => modifierCodes[code] === modifier && isHeld(this.registry.binding(action)!),
                 );
               const gateModifier =
-                allowOwned &&
                 binding.gate &&
                 [...this.active].some(
                   ([code, action]) =>
@@ -489,8 +482,8 @@ export class KeyboardInput {
               );
             }),
         ),
-      );
-    const [selectedBinding] = [...matching(false), ...matching(true)];
+    );
+    const [selectedBinding] = matches;
     if (!selectedBinding) {
       return this.unmatchedDown(event, text, allowWhileEditing);
     }

@@ -294,55 +294,6 @@ describe('keyboard registry', () => {
     expect(keyboard.press(event('ShiftLeft', { shiftKey: true }))).toBe(true);
     expect(keyboard.held('fixture.sprint')).toBe(true);
   });
-  describe('a plain and a shifted binding on one key while a held action owns Shift', () => {
-    const pair = (shiftedChord: boolean): KeyboardInput => {
-      const keyboard = new KeyboardInput(
-        new BindingRegistry(
-          [
-            ...fixture,
-            {
-              id: 'fixture.plain',
-              description: 'Fixture plain',
-              contexts: ['play'],
-              commands: [{ id: 'fixture.plain', kind: 'press' }],
-              defaults: [{ code: 'KeyG' }],
-            },
-            ...(shiftedChord
-              ? [
-                  {
-                    id: 'fixture.shifted',
-                    description: 'Fixture shifted',
-                    contexts: ['play'],
-                    commands: [{ id: 'fixture.shifted', kind: 'press' }],
-                    defaults: [{ code: 'KeyG', modifier: 'shift' }],
-                  } satisfies Binding,
-                ]
-              : []),
-          ],
-          storage(),
-        ),
-      );
-      keyboard.context = () => ({ context: 'play', debug: false });
-      return keyboard;
-    };
-    const pressWhileSprinting = (keyboard: KeyboardInput): string[] => {
-      const actions: string[] = [];
-      keyboard.command = (command: InputCommand) => {
-        if (command.phase === 'down') {
-          actions.push(command.action);
-        }
-      };
-      keyboard.press(event('ShiftLeft', { shiftKey: true }));
-      keyboard.press(event('KeyG', { shiftKey: true }));
-      return actions.filter((action) => action !== 'fixture.sprint');
-    };
-    it('runs the shifted chord even though the plain binding is listed first', () => {
-      expect(pressWhileSprinting(pair(true))).toEqual(['fixture.shifted']);
-    });
-    it('keeps the plain binding for sprint plus the key when no shifted chord claims it', () => {
-      expect(pressWhileSprinting(pair(false))).toEqual(['fixture.plain']);
-    });
-  });
   it('redacts movement codes from the debug trace while text entry has focus', () => {
     const bindings = new BindingRegistry(
       [
