@@ -111,6 +111,10 @@ const showStartupFailure = (message: string) => {
   setError(message);
   hideStartupScreen();
 };
+const stopStartup = async (message: string): Promise<never> => {
+  showStartupFailure(message);
+  return await new Promise<never>(() => undefined);
+};
 type StartupRefusal =
   | { kind: 'link-setting'; name: string }
   | { kind: 'start-mod-rows'; count: number }
@@ -143,9 +147,8 @@ const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): 
   }
 };
 if (bundled.issues.length > 0) {
-  showStartupFailure(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
   // Refused mods must not start a game with other content; stop the module here.
-  await new Promise<never>(() => undefined);
+  await stopStartup(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
 }
 let linkStartupRefusal: StartupRefusal | undefined;
 if (refused !== undefined) {
@@ -154,9 +157,8 @@ if (refused !== undefined) {
   linkStartupRefusal = { kind: 'start-mod-rows', count: bundled.startModRows };
 }
 if (linkStartupRefusal) {
-  showStartupFailure(startupRefusalText(bundledStartupText, linkStartupRefusal));
   // A link the game cannot read must not start a game that ignores part of it; stop the module here.
-  await new Promise<never>(() => undefined);
+  await stopStartup(startupRefusalText(bundledStartupText, linkStartupRefusal));
 }
 // The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
 const browserSelection = showMods ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake) : undefined;
@@ -229,18 +231,16 @@ if (bench === 'report') {
   });
 } else if (bench === null) {
   const startup = startConfigFromUrl(params, hash, content, ragdollSweepViewer);
-  if (startRefusal(startup)) {
+  const startRefusalMessage = (refusal: StartRefusal): string => {
     let name = '';
-    if (startup.kind !== 'missing-entry-default') {
-      name = startMod?.form === 'id' ? startMod.id : startup.id;
+    if (refusal.kind !== 'missing-entry-default') {
+      name = startMod?.form === 'id' ? startMod.id : refusal.id;
     }
-    showStartupFailure(startupRefusalText(screenText.startup, { kind: 'start', refusal: startup, name }));
-    await new Promise<never>(() => undefined);
-    throw new Error('Unreachable startup refusal');
-  }
+    return startupRefusalText(screenText.startup, { kind: 'start', refusal, name });
+  };
+  let config = startRefusal(startup) ? await stopStartup(startRefusalMessage(startup)) : startup;
   keyboardInput.install();
   void inputBindings.loadLayout();
-  let config = startup;
   keyboardInput.context = () => ({ context: 'title', debug: config.debug });
   const replayStash = () => sessionStorage;
   let pendingReplay: Uint8Array | undefined;
