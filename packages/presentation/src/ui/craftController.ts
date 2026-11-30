@@ -18,6 +18,7 @@ import { siteMarks, socketBoxes } from '../render/slotSockets.ts';
 import { cataloguePage, categoryPath, craftCatalogue, initialCraftCatalogue } from './craftCatalogue.ts';
 import { type CraftCatalogueView, type CraftPanelActions, type CraftPartsView, renderCrafting } from './crafting.ts';
 import { type CraftRow, craftingText, craftRows, pieceWorkRow, takeApartRow } from './craftReadout.ts';
+import type { FindActions } from './findField.ts';
 import type { WorldOperation } from './inventoryTabs.ts';
 import type { WorkSite, WorkSiteProducer } from './workSite.ts';
 
@@ -517,7 +518,13 @@ export const mountCraftPanel = (
       Reflect.deleteProperty(panel.dataset, 'worldOperation');
     }
   };
+  const catalogueFind: FindActions = {
+    focus: () => panel.querySelector<HTMLInputElement>('.craft-query')?.focus(),
+    clear: () => actions.browse!({ query: '', page: 0 }),
+  };
   return {
+    /** The catalogue owns its query; world-work reviews have no Find. */
+    find: () => (open && !(world || cellWorld) ? catalogueFind : undefined),
     /** Pins a spot a placement recipe's picking confirmed, and points the review at its recipe. */
     pinPlacement: (recipeId: string, destination: WorldDestination, spot?: string) => {
       if (session.character.knownRecipes.has(recipeId)) {
