@@ -119,17 +119,20 @@ describe('dead human bodies', () => {
     expect(baseRegions(torso).every((node) => !node.visible)).toBe(true);
     corpses.sync(inventory.entities);
     const oldGeometry = shownMeshes(corpses.group).map((mesh) => mesh.geometry);
+    expect(oldGeometry.length).toBeGreaterThan(0);
     const freed = new Set<BufferGeometry>();
     for (const geometry of oldGeometry) {
       geometry.addEventListener('dispose', () => freed.add(geometry));
     }
-    entity.searched = true;
+    inventory.entities.markSearched(entity);
     expect(inventory.move(jacket, { kind: 'hand', side: 'right' }).ok).toBe(true);
     corpses.sync(inventory.entities);
     expect(oldGeometry.every((geometry) => freed.has(geometry))).toBe(true);
     const undressed = corpses.figure(entity, def);
     expect(undressed.getObjectByName(`worn-${slot}`)).toBeUndefined();
-    expect(baseRegions(undressed.getObjectByName('figure-body')!).every((node) => node.visible)).toBe(true);
+    const restoredRegions = baseRegions(undressed.getObjectByName('figure-body')!);
+    expect(restoredRegions.length).toBeGreaterThan(0);
+    expect(restoredRegions.every((node) => node.visible)).toBe(true);
     // A turned body uses the same owned garment groups rather than a second presentation path.
     inventory.move(jacket, { kind: 'pile', pos: [0, 0, 0] });
     inventory.entities.lift(entity);

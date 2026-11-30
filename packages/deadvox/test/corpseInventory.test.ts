@@ -35,7 +35,7 @@ describe('corpse inventory ownership', () => {
     const queue = new HandlingQueue(inventory);
     expect(inventory.itemByUid(pocketItem.uid)).toBe(pocketItem);
     expect(inventory.move(item, { kind: 'hand', side: 'right' }).ok).toBe(false);
-    entity.searched = true;
+    inventory.entities.markSearched(entity);
     inventory.canReachEntity = () => false;
     expect(inventory.move(item, { kind: 'hand', side: 'right' }).ok).toBe(false);
     inventory.canReachEntity = () => true;
@@ -62,7 +62,7 @@ describe('corpse inventory ownership', () => {
     expect(carried.worn![slot]).toEqual(item);
     expect(carried.worn![slot]).not.toBe(item);
     restored.entities.place(carried, [4, 0, 0]);
-    carried.searched = true;
+    restored.entities.markSearched(carried);
     expect(restored.move(carried.worn![slot]!, { kind: 'hand', side: 'right' }).ok).toBe(true);
     const after = Inventory.restoreState(registry, restored.snapshotState());
     expect(after.entities.byUid(entity.uid)!.worn![slot]).toBeUndefined();
