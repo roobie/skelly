@@ -4813,6 +4813,8 @@ try {
     }
     assert.deepEqual(pageErrors, []);
     await page.close();
+    // Keep door-input cases together so the motion/fire replay step has room.
+    await timePhase('lift-bar-ring-case', () => verifyLiftBarRing(stageBrowser, port, renderOverride));
     }
 
     // biome-ignore format: The interaction replay flow retains its established linear contract body.
@@ -5181,7 +5183,6 @@ try {
     await timePhase('stance-throw-replay-case', () => verifyStanceThrowReplay(stageBrowser, port, renderOverride));
   } else {
     await timePhase('ground-pickup-case', () => verifyGroundPickup(stageBrowser, port, renderOverride));
-    await timePhase('lift-bar-ring-case', () => verifyLiftBarRing(stageBrowser, port, renderOverride));
     await timePhase('forward-button-replay-case', () => verifyForwardButtonReplay(stageBrowser, port, renderOverride));
     await timePhase('ads-fire-replay-case', () => verifyAdsFireReplay(stageBrowser, port, renderOverride));
   }
