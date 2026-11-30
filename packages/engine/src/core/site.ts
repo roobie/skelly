@@ -72,6 +72,7 @@ export interface HordeSpawn {
   /** Feet position in world blocks. */
   pos: Vec3;
   members: number;
+  releaseTarget?: Vec3 | undefined;
 }
 
 /** Observation only: what the playtest metrics watch for. Nothing in the simulation reads it. */

@@ -53,6 +53,7 @@ const HASH_KEYS = {
   weatheringSplit: 'number',
   interactionray: 'boolean',
   shadowredraws: 'boolean',
+  actorposetrace: 'boolean',
   ragdollSweep: 'number',
   wobbleFlat: 'number',
   wobbleNoiseScale: 'number',

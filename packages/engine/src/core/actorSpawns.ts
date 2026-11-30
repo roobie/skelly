@@ -53,7 +53,11 @@ export class ActorSpawner {
       const type = registry.actors.get(horde.type);
       const key = `horde:${horde.id}`;
       if (type && !this.spawned.has(key)) {
-        actors.addHorde(key, type, horde.pos, horde.members);
+        if (horde.releaseTarget) {
+          actors.releaseHorde(key, type, { center: horde.pos, count: horde.members, target: horde.releaseTarget });
+        } else {
+          actors.addHorde(key, type, horde.pos, horde.members);
+        }
         this.spawned.add(key);
       }
     }
