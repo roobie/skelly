@@ -375,7 +375,7 @@ try {
         'firefox-ui',
         gameUrl(`http://127.0.0.1:${port}`, {
           mods: [debugPack],
-          harness: { 'play-test': 1 },
+          harness: { 'play-test': 1, 'save-test': 1 },
         }),
       ),
     );
@@ -383,6 +383,7 @@ try {
     assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
     assert.equal(await page.locator('#mods-screen').isHidden(), true);
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+    assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
     assert.deepEqual(pageErrors, /** @type {string[]} */ ([]));
     assert.deepEqual(consoleErrors, /** @type {string[]} */ ([]));
   } else if (group === 'acid-death') {

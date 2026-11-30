@@ -70,7 +70,7 @@ const lookAim = async (id: string) => {
   const { ragdollSweepViewer } = await import('../src/product/ragdoll.ts');
   const query = new URLSearchParams({ 'start-mod': id, mods: id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id } }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id }, debug: true }),
   );
   const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
   const { registry } = linked.content;
@@ -220,8 +220,10 @@ describe('authored debug scenario mod', () => {
     const query = new URLSearchParams({ 'start-mod': debugManifest.id, mods: debugManifest.id });
     const linked = selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
       startMod: { form: 'id', id: debugManifest.id },
+      debug: true,
     });
     expect(linked.issues).toEqual([]);
+    expect(linked.debugOnlyPack).toBeUndefined();
     const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
     expect(config.startId).toBe(linked.content.startModStart);
     expect(config.site).toBe(linked.content.registry.starts.get(config.startId)?.site);
