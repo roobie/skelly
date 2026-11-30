@@ -170,6 +170,8 @@ export interface DebugRuntime {
   /** Call once per drawn frame, loading frames included, after its shadow maps are drawn. */
   frameDrawn: (now: RealTimestamp) => void;
   advanceRagdollSweep: (realDt: number) => void;
+  /** Call once per frame, right after the simulation stepped, so the spike's physics runs on the simulation clock. */
+  advanceDriveSpike: () => void;
   recordMeleeResult: (result: MeleeResult) => void;
   readonly buildOn: boolean;
   readonly noclip: boolean;

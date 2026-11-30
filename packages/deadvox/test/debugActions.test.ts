@@ -306,6 +306,7 @@ const makeActions = (
     toggleSpawn() {
       spawnMenu.isOpen = !spawnMenu.isOpen;
     },
+    driveSpike: { takeNearestCar: async () => undefined, cycleSurface: () => undefined, surface: 'voxels', car: undefined },
     takeApartTarget: () => 'no piece under the crosshair',
     isNoclip: () => noclip,
     toggleNoclip: () => {

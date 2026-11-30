@@ -822,6 +822,24 @@
       ]
     },
     {
+      "id": "debug.drive-spike-take",
+      "keys": [
+        {
+          "code": "Numpad1",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-surface",
+      "keys": [
+        {
+          "code": "Numpad2",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.perception-labels-toggle",
       "keys": [
         {

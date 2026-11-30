@@ -44,6 +44,19 @@ Rapier admits finite geometry with one moving body, and the adapter configures s
 
 For a diagnostic look, run Deadvox's Vite development server and open `/src/feasibility/driving.html`. The page is outside the shipped game and build entry points. Select a scenario, reset, then run or single-step Rapier; neutral drive input reproduces the recorded probe. It is not a handling approval surface.
 
+### Drive spike physics world
+
+A real car needs wheels, mass and a terrain collider before any handling model can be compared, so `src/debug/driveSpike/` builds that world inside the running game as debug-only code. Debug code is excluded from simulation identity and loads lazily, so the spike reaches Rapier through the seam without putting physics into saves or identity. The debug runtime's per-frame hook steps it from the simulation clock at the physics rate, never render frame time, because a frame-time step would make the same drive differ between machines. It registers no scheduler entry, which would change saves.
+
+The terrain collider reads the simulation's own terrain query, not render residency, so a car meets the ground the player stands on. Two colliders are switchable because the choice decides how the later controller feels:
+
+- Voxels follow dug and placed blocks, because they read the live world, but give wheels block-sized steps.
+- A heightfield from the continuous ground height is smooth, but it ignores edits and everything stamped on top of the generated ground, such as the track's step, bumps and ledge, where it differs from the voxel top by up to the feature height. On plain lane and hill ground it differs by at most half a block, the rounding of the generated ground to whole blocks. Catalogue floors and city surfaces fall back to the rounded ground.
+
+Production driving therefore needs either the voxel collider, or a heightfield rebuilt from live cells after each edit.
+
+The car's wheels are read from the vehicle's fittings, but the steered and driven roles sit on the steering wheel and the gearbox, not on a wheel's own support chain, so a controller cannot yet say which wheels steer or drive from content alone.
+
 ### Still open
 
 The obligations in `SLICE-6.md`, "Driving and unattended motion" remain open: unattended coasting after regional departure, including budget and deterministic coarse-transition proof; loaded hoist; and exit from a moving vehicle together with unattended motion. The probes implement no regional departure, bystander damage, occupant exit, suspended load, save/replay continuation or production residency seam. Engine selection does not waive these obligations.
