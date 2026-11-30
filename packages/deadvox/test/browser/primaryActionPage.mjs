@@ -61,6 +61,7 @@ export const openStagePage = async (browser, viewport) => {
  *   readonly stage: string,
  *   readonly port: number,
  *   readonly startMod: NonNullable<GameUrlParts['startMod']>,
+ *   readonly mods?: GameUrlParts['mods'],
  *   readonly hash: HashState,
  *   readonly renderOverride?: BrowserStageMode | undefined,
  * }} PlayTestStart
@@ -71,10 +72,10 @@ export const openStagePage = async (browser, viewport) => {
  * @param {PlayTestStart} start
  * @returns {string}
  */
-export const playTestUrl = ({ stage, port, startMod, hash, renderOverride }) =>
+export const playTestUrl = ({ stage, port, startMod, mods = [], hash, renderOverride }) =>
   browserStageUrl(
     stage,
-    gameUrl(`http://127.0.0.1:${port}`, { startMod, harness: { 'play-test': 1 }, hash }),
+    gameUrl(`http://127.0.0.1:${port}`, { startMod, mods, harness: { 'play-test': 1 }, hash }),
     renderOverride,
   );
 

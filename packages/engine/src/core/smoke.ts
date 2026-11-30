@@ -21,6 +21,26 @@ export interface SmokeTuning {
   sightDepth: number;
 }
 
+export interface SmokeStepMeasurement {
+  stepRealMs: number;
+  visitedCells: number;
+  visitedSpans: number;
+  peakBufferBytes: number;
+  residentChunkGrowth: number;
+  positiveFaces: number;
+  solidQueries: number;
+  terrainReads: number;
+  terrainColumnsGenerated: number;
+  allocatedColumns: number;
+  allocatedBytes: number;
+  activeColumns: number;
+  amountCells: number;
+  bufferBytes: number;
+  totalAmount: number;
+  scratchColumns: number;
+  residentChunks: number;
+}
+
 interface Sample {
   cell: Vec3;
   density: number;
@@ -99,6 +119,10 @@ export class Smoke {
   private readonly pieceBounds = new Map<number, { pos: Vec3; size: Vec3 }>();
   private complete: ((columns: readonly (readonly [number, number])[]) => void) | undefined;
   private solid: SolidAt | undefined;
+  onStep: ((sample: SmokeStepMeasurement) => void) | undefined;
+  readRealMs: (() => number) | undefined;
+  onSight: ((cells: number) => void) | undefined;
+  private measuring: SmokeStepMeasurement | undefined;
   readonly losses = { solid: 0, decay: 0, cutoff: 0 };
   version = 0;
 
@@ -178,6 +202,12 @@ export class Smoke {
         last: Number.NEGATIVE_INFINITY,
       };
       rows.set(z, column);
+      if (this.measuring) {
+        this.measuring.allocatedColumns += 1;
+        const bytes = height * Float64Array.BYTES_PER_ELEMENT * 4;
+        this.measuring.allocatedBytes += bytes;
+        this.measuring.peakBufferBytes += bytes;
+      }
     } else if (!this.terrain) {
       resizeColumn(column, Math.min(y, column.baseY), Math.max(y + 1, column.baseY + column.current.length));
     }
@@ -206,11 +236,16 @@ export class Smoke {
   }
 
   private prepareFrontier(sources: readonly { cell: Vec3 }[]): void {
-    const touched = new Map<string, readonly [number, number]>();
+    const touched = new Map<number, Set<number>>();
     const touch = (x: number, z: number): void => {
       for (const [dx, , dz] of faces) {
-        const column = [toChunk(x + dx), toChunk(z + dz)] as const;
-        touched.set(column.join(','), column);
+        const cx = toChunk(x + dx);
+        let rows = touched.get(cx);
+        if (!rows) {
+          rows = new Set();
+          touched.set(cx, rows);
+        }
+        rows.add(toChunk(z + dz));
       }
     };
     for (const column of this.allColumns()) {
@@ -219,7 +254,11 @@ export class Smoke {
     for (const { cell } of sources) {
       touch(cell[0], cell[2]);
     }
-    this.complete?.([...touched.values()].sort(([ax, az], [bx, bz]) => ax - bx || az - bz));
+    this.complete?.(
+      [...touched]
+        .flatMap(([x, rows]) => [...rows].map((z) => [x, z] as const))
+        .sort(([ax, az], [bx, bz]) => ax - bx || az - bz),
+    );
     this.refreshPieces();
     for (const column of this.allColumns()) {
       this.refreshCeilings(column);
@@ -296,6 +335,9 @@ export class Smoke {
     let ceiling = this.maxY;
     for (let index = column.ceilings.length - 1; index >= 0; index--) {
       const y = column.baseY + index;
+      if (this.measuring) {
+        this.measuring.solidQueries += 1;
+      }
       if (this.solid!(column.x, y, column.z)) {
         ceiling = y;
       }
@@ -310,6 +352,9 @@ export class Smoke {
     }
     const column = this.columns.get(x)?.get(z);
     if (!column) {
+      if (this.measuring) {
+        this.measuring.solidQueries += 1;
+      }
       return !this.solid!(x, y, z);
     }
     this.refreshCeilings(column);
@@ -351,27 +396,101 @@ export class Smoke {
     const sorted = [...sources].sort(order);
     let advancedGameSeconds = 0;
     while (advancedGameSeconds < elapsedGameSeconds) {
-      this.prepareFrontier(sorted);
-      const durationGameSeconds = Math.min(
-        elapsedGameSeconds - advancedGameSeconds,
-        tuning.stepGameSeconds - this.remainderGameSeconds,
-      );
-      for (const source of sorted) {
-        this.emit({ source, advancedGameSeconds, durationGameSeconds, tuning });
-      }
-      advancedGameSeconds += durationGameSeconds;
-      this.remainderGameSeconds += durationGameSeconds;
-      if (this.remainderGameSeconds >= tuning.stepGameSeconds) {
-        // Emission can create donors outside the old field's frontier before this gather.
-        if (sorted.length > 0) {
-          this.prepareFrontier([]);
+      const finishMeasurement = this.beginMeasurement(terrain);
+      try {
+        this.prepareFrontier(sorted);
+        const durationGameSeconds = Math.min(
+          elapsedGameSeconds - advancedGameSeconds,
+          tuning.stepGameSeconds - this.remainderGameSeconds,
+        );
+        for (const source of sorted) {
+          this.emit({ source, advancedGameSeconds, durationGameSeconds, tuning });
         }
-        this.step(tuning);
+        advancedGameSeconds += durationGameSeconds;
+        this.remainderGameSeconds += durationGameSeconds;
+        if (this.remainderGameSeconds >= tuning.stepGameSeconds) {
+          // Emission can create donors outside the old field's frontier before this gather.
+          if (sorted.length > 0) {
+            this.prepareFrontier([]);
+          }
+          this.step(tuning);
+        }
+      } finally {
+        finishMeasurement?.();
       }
     }
     if (!this.active) {
       this.columns.clear();
     }
+  }
+
+  private beginMeasurement(terrain: CanonicalTerrain): (() => void) | undefined {
+    if (!(this.onStep && this.readRealMs)) {
+      return;
+    }
+    const { readRealMs } = this;
+    const started = readRealMs();
+    const previousRead = terrain.onRead;
+    const previousGenerate = terrain.onGenerateColumn;
+    const sample: SmokeStepMeasurement = {
+      stepRealMs: 0,
+      visitedCells: 0,
+      visitedSpans: 0,
+      peakBufferBytes: 0,
+      residentChunkGrowth: 0,
+      positiveFaces: 0,
+      solidQueries: 0,
+      terrainReads: 0,
+      terrainColumnsGenerated: 0,
+      allocatedColumns: 0,
+      allocatedBytes: 0,
+      activeColumns: 0,
+      amountCells: 0,
+      bufferBytes: 0,
+      totalAmount: 0,
+      scratchColumns: 0,
+      residentChunks: terrain.world.chunks.size,
+    };
+    this.measuring = sample;
+    for (const column of this.allColumns()) {
+      sample.peakBufferBytes += column.current.byteLength * 4;
+    }
+    terrain.onRead = () => {
+      sample.terrainReads += 1;
+      previousRead?.();
+    };
+    terrain.onGenerateColumn = () => {
+      sample.terrainColumnsGenerated += 1;
+      previousGenerate?.();
+    };
+    return () => {
+      try {
+        sample.stepRealMs = readRealMs() - started;
+        this.finishMeasurement(sample, terrain);
+        this.onStep?.(sample);
+      } finally {
+        terrain.onRead = previousRead;
+        terrain.onGenerateColumn = previousGenerate;
+        this.measuring = undefined;
+      }
+    };
+  }
+
+  private finishMeasurement(sample: SmokeStepMeasurement, terrain: CanonicalTerrain): void {
+    for (const column of this.allColumns()) {
+      sample.activeColumns += 1;
+      sample.bufferBytes += column.current.byteLength * 4;
+      for (let i = column.first; i <= column.last; i++) {
+        const amount = column.current[i]! + column.pending[i]!;
+        if (amount > 0) {
+          sample.amountCells += 1;
+          sample.totalAmount += amount;
+        }
+      }
+    }
+    sample.scratchColumns = terrain.scratchColumnCount;
+    sample.residentChunkGrowth = terrain.world.chunks.size - sample.residentChunks;
+    sample.residentChunks = terrain.world.chunks.size;
   }
 
   private emit({
@@ -500,6 +619,10 @@ export class Smoke {
 
   private discoverRecipients(column: SmokeColumn): void {
     const { first, last } = column;
+    if (this.measuring) {
+      this.measuring.visitedSpans += 1;
+      this.measuring.visitedCells += Math.max(0, last - first + 1);
+    }
     for (let index = first; index <= last; index++) {
       const y = column.baseY + index;
       if (!(column.next[index]! > 0)) {
@@ -512,6 +635,9 @@ export class Smoke {
         const [dx, dy, dz] = faces[face]!;
         const recipient = this.columnAt(column.x + dx, y + dy, column.z + dz);
         const at = y + dy - recipient.baseY;
+        if (this.measuring) {
+          this.measuring.positiveFaces += 1;
+        }
         recipient.first = Math.min(recipient.first, at);
         recipient.last = Math.max(recipient.last, at);
       }
@@ -567,6 +693,7 @@ export class Smoke {
   /** Segment lengths include the observer and source cells; hard-wall endpoint exemptions do not apply. */
   opticalDepth(origin: Readonly<Vec3>, target: Readonly<Vec3>, grain: number, blockSize: number): number {
     if (this.occupied === 0) {
+      this.onSight?.(0);
       return 0;
     }
     const delta: Vec3 = [target[0] - origin[0], target[1] - origin[1], target[2] - origin[2]];
@@ -578,8 +705,12 @@ export class Smoke {
       v === 0 ? Number.POSITIVE_INFINITY : ((cell[axis]! + (v > 0 ? 1 : 0)) * grain - origin[axis]!) / v,
     ) as Vec3;
     let depth = 0;
+    let sightCells = 0;
     let start = 0;
     while (start < 1) {
+      if (this.onSight) {
+        sightCells += 1;
+      }
       const end = Math.min(1, ...boundary);
       const column = this.columns.get(cell[0])?.get(cell[2]);
       depth += (column?.current[cell[1] - column.baseY] ?? 0) * (end - start) * length;
@@ -594,6 +725,7 @@ export class Smoke {
       }
       start = end;
     }
+    this.onSight?.(sightCells);
     return depth;
   }
 
@@ -614,6 +746,14 @@ export class Smoke {
       entries: [...this.samples()].sort(order),
       pending: pending.sort(order),
     });
+  }
+
+  resetState(state: Readonly<SavedSmoke>, tuning: SmokeTuning): void {
+    this.columns.clear();
+    this.occupied = 0;
+    this.pendingSamples = 0;
+    this.remainderGameSeconds = 0;
+    this.restoreState(state, tuning);
   }
 
   restoreState(state: Readonly<SavedSmoke>, tuning?: SmokeTuning): void {

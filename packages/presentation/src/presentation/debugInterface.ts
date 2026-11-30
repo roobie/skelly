@@ -59,6 +59,8 @@ export interface DebugHooks {
   readonly inventory: Inventory;
   readonly character: Character;
   readonly newGame: boolean;
+  readonly measureSmoke: Session['measureSmoke'];
+  readonly playerEyeHeightMetres: number;
   readonly sim: Simulation;
   /** Debug tools may set the look direction (hash `cam` restore, debug/camUrl.ts). */
   readonly input: { yaw: number; pitch: number };

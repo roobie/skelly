@@ -62,6 +62,7 @@ describe('smoke field billboards', () => {
       Math.max(...sparse.opacities.subarray(0, sparse.count)),
     );
     const limited = new SmokeSprites({ ...tuning, maxSprites: 2 });
+    limited.measuring = true;
     limited.sync(
       field([
         { cell: [0, 0, 0], density: 100 },
@@ -71,6 +72,8 @@ describe('smoke field billboards', () => {
     );
     expect(limited.count).toBeLessThanOrEqual(2);
     expect(limited.count).toBeGreaterThan(0);
+    expect(limited.requested).toBeGreaterThan(limited.count);
+    expect(limited.refused).toBe(limited.requested - limited.count);
   });
 
   it('holds motion when the game clock is held and changes it when the clock advances', () => {

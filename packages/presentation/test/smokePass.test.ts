@@ -91,7 +91,7 @@ describe('smoke screen pass', () => {
     expect(f.scene.background).toBeInstanceOf(Color);
     expect(f.opaque.visible && f.blended.visible).toBe(true);
     expect(f.renderer.autoClear).toBe(false);
-    expect(f.pass.timings()).toEqual({ frames: [] });
+    expect(f.pass.timings()).toEqual({ frames: [], steps: [] });
     expect(now).not.toHaveBeenCalled();
     f.pass.dispose();
   });
@@ -150,7 +150,7 @@ describe('smoke screen pass', () => {
     for (const path of ['march', 'billboards'] as const) {
       const samples = rows.filter((row) => row.path === path);
       expect(samples).toHaveLength(4);
-      expect(samples.every((row) => row.frameRealMs === 18 && row.cpuRealMs === 2 && row.gpuRealMs === null)).toBe(
+      expect(samples.every((row) => row.frameRealMs === 18 && row.cpuRealMs === 2 && row.gpuRealMs === undefined)).toBe(
         true,
       );
       expect(
@@ -159,12 +159,16 @@ describe('smoke screen pass', () => {
         ),
       ).toBe(true);
     }
+    const preserved = f.pass.timings();
+    expect(rows.every((row) => row.gpuQueryAvailable === false)).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain('gpuRealMs');
     f.pass.setPath('march');
     realMs += 100;
     f.pass.beginFrame(1)?.();
     expect(f.pass.timings().frames.at(-1)?.frameRealMs).toBeNull();
     f.pass.clearTimings();
     expect(f.pass.timings().frames).toEqual([]);
+    expect(preserved.frames.length).toBeGreaterThan(0);
     f.pass.dispose();
   });
 

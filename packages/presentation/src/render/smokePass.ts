@@ -53,13 +53,65 @@ interface SmokeFrameSample {
   readonly height: number;
   readonly frameRealMs: number | null;
   cpuRealMs: number;
-  gpuRealMs: number | null;
+  gpuRealMs?: number;
+  readonly gpuQueryAvailable: boolean;
+  readonly phase: string;
+  readonly enabled: boolean;
+  eyeHeightOpticalDepth: number | undefined;
+  cameraMetres?: readonly number[];
+  readonly sightCells: number;
+  readonly sightQueries: number;
+  readonly bricks: number;
+  readonly uploadBytes: number;
+  readonly packingBytes: number;
+  readonly sprites: number;
+  readonly spriteBufferBytes: number;
+  readonly spritesRequested: number;
+  readonly spritesRefused: number;
+  readonly spriteUploadBytes: number;
 }
 
 /** Splits only the world scene: item pictures, hands and reflection bakes never inherit its medium. */
 export class SmokePass {
   resolution: number;
   private recording = false;
+  phase = 'manual';
+  enabled = true;
+  eyeHeightOpticalDepth: number | undefined;
+  private field: World['smoke'] | undefined;
+  private blockSize = 1;
+  private currentFrame: SmokeFrameSample | undefined;
+  private readonly stepRows: { phase: string; sample: Parameters<NonNullable<World['smoke']['onStep']>>[0] }[] = [];
+  private sightCells = 0;
+  private sightQueries = 0;
+  private upload = { bricks: 0, uploadBytes: 0, packingBytes: 0 };
+
+  recordUpload(sample: typeof this.upload): void {
+    if (this.recording) {
+      this.upload = sample;
+    }
+  }
+
+  private connectField(): void {
+    if (!this.field) {
+      return;
+    }
+    this.field.readRealMs = this.recording ? () => performance.now() : undefined;
+    this.field.onStep = this.recording
+      ? (sample) => {
+          if (this.stepRows.length >= this.tuning.timingSamples) {
+            this.stepRows.shift();
+          }
+          this.stepRows.push({ phase: this.phase, sample });
+        }
+      : undefined;
+    this.field.onSight = this.recording
+      ? (cells) => {
+          this.sightCells += cells;
+          this.sightQueries += 1;
+        }
+      : undefined;
+  }
   private readonly renderer: WebGLRenderer;
   private readonly frameRows: (SmokeFrameSample | undefined)[];
   private readonly cursors = [0, 0];
@@ -75,6 +127,7 @@ export class SmokePass {
   }
   set debug(value: boolean) {
     this.recording = value;
+    this.connectField();
     this.previousStartRealMs = undefined;
     this.gpu?.dispose();
     this.gpu = undefined;
@@ -148,6 +201,10 @@ void main() {
   private readonly billboards: SmokeBillboards;
   private selectedPath: GraphicsTuningDef['smoke']['defaultPath'] = 'billboards';
 
+  get sampleCapacity(): number {
+    return this.tuning.timingSamples;
+  }
+
   get path(): GraphicsTuningDef['smoke']['defaultPath'] {
     return this.selectedPath;
   }
@@ -159,6 +216,23 @@ void main() {
   }
 
   sync(field: World['smoke'], blockSize: number, calendarGameSeconds: number): void {
+    this.blockSize = blockSize;
+    if (this.field !== field) {
+      if (this.field) {
+        this.field.onStep = undefined;
+        this.field.onSight = undefined;
+        this.field.readRealMs = undefined;
+      }
+      this.field = field;
+      this.connectField();
+    }
+    this.billboards.measuring = this.recording;
+    if (!this.enabled) {
+      smokeUniforms.uSmokeActive.value = 0;
+      this.billboards.mesh.visible = false;
+      return;
+    }
+    smokeUniforms.uSmokeActive.value = Number(field.active);
     if (this.path === 'billboards') {
       this.billboards.sync(field, blockSize, calendarGameSeconds);
     }
@@ -186,6 +260,21 @@ void main() {
     const original = renderer.render;
     const draw = original.bind(renderer);
     const wrapped: WebGLRenderer['render'] = (object, camera) => {
+      if (object === scene && this.recording && this.currentFrame && this.field) {
+        const eye = camera.getWorldPosition(new Vector3());
+        const origin: [number, number, number] = [
+          eye.x / this.blockSize,
+          eye.y / this.blockSize,
+          eye.z / this.blockSize,
+        ];
+        this.currentFrame.cameraMetres = eye.toArray();
+        this.currentFrame.eyeHeightOpticalDepth = this.field.opticalDepth(
+          origin,
+          [origin[0], origin[1], origin[2] - 6 / this.blockSize],
+          1,
+          this.blockSize,
+        );
+      }
       if (object === scene && this.path === 'billboards' && this.billboards.mesh.visible) {
         this.billboards.prepare(camera);
       }
@@ -208,11 +297,13 @@ void main() {
     };
   }
 
-  timings(): { frames: readonly SmokeFrameSample[] } {
+  timings() {
     return {
+      steps: this.stepRows.map((row) => ({ ...row, sample: { ...row.sample } })),
       frames: this.frameRows
         .filter((row): row is SmokeFrameSample => row !== undefined)
-        .sort((a, b) => a.frame - b.frame),
+        .sort((a, b) => a.frame - b.frame)
+        .map((row) => ({ ...row })),
     };
   }
 
@@ -220,6 +311,10 @@ void main() {
     this.gpu?.dispose();
     this.gpu = undefined;
     this.gpuFrame = undefined;
+    this.stepRows.length = 0;
+    this.sightQueries = 0;
+    this.sightCells = 0;
+    this.upload = { bricks: 0, uploadBytes: 0, packingBytes: 0 };
     this.frameRows.fill(undefined);
     this.cursors.fill(0);
     this.previousStartRealMs = undefined;
@@ -247,8 +342,27 @@ void main() {
           ? startRealMs - this.previousStartRealMs
           : null,
       cpuRealMs: 0,
-      gpuRealMs: null,
+      gpuQueryAvailable: Boolean(this.renderer.getContext().getExtension('EXT_disjoint_timer_query_webgl2')),
+      phase: this.phase,
+      enabled: this.enabled,
+      eyeHeightOpticalDepth: this.eyeHeightOpticalDepth,
+      sightCells: this.sightCells,
+      sightQueries: this.sightQueries,
+      ...this.upload,
+      spriteBufferBytes: this.billboards.bufferBytes,
+      ...(this.path === 'billboards' && this.enabled
+        ? this.billboards.measurement()
+        : {
+            sprites: 0,
+            spritesRequested: 0,
+            spritesRefused: 0,
+            spriteUploadBytes: 0,
+          }),
     };
+    this.currentFrame = row;
+    this.sightCells = 0;
+    this.sightQueries = 0;
+    this.upload = { ...this.upload, uploadBytes: 0, packingBytes: 0 };
     this.frame += 1;
     this.previousStartRealMs = startRealMs;
     this.previousPath = this.path;
@@ -362,6 +476,11 @@ void main() {
   }
 
   dispose(): void {
+    if (this.field) {
+      this.field.onStep = undefined;
+      this.field.onSight = undefined;
+      this.field.readRealMs = undefined;
+    }
     this.restore();
     this.billboards.dispose();
     this.atlas.dispose();

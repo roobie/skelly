@@ -747,7 +747,8 @@ export const createPlayView = (
       decals?.sync(entities);
       cracks.sync(engine.simulationWorld, engine.isOpaque, meshes);
       terrainFire.sync(engine.simulationWorld.fire.cells(), engine.isOpaque, s, lightTuning.terrainFire);
-      if (mood?.smoke?.path !== 'billboards') {
+      smokeField.onUpload = mood?.smoke?.debug ? (sample) => mood.smoke?.recordUpload(sample) : undefined;
+      if (mood?.smoke?.path !== 'billboards' && mood?.smoke?.enabled !== false) {
         smokeField.sync(engine.simulationWorld.smoke, s);
       }
       mood?.smoke?.sync(engine.simulationWorld.smoke, s, calendar);

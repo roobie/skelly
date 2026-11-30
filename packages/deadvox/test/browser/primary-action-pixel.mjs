@@ -1100,6 +1100,118 @@ const heldItemChecks = async (chromium, port) => {
     assert.ok(proof.billboards.changed > 0, 'billboard smoke changes when game time advances');
     assert.ok(proof.off.calls > 0 && proof.on.calls > 0, 'both timing paths actually draw');
     assert.equal(proof.glError, 0, 'the field draws without a WebGL error');
+    const authored = JSON.parse(
+      await readFile(resolve(projectRoot, 'mods/skelly.deadvox.scenario.test-house.smoke-look/starts.json'), 'utf8'),
+    );
+    const [graphics] = JSON.parse(
+      await readFile(resolve(projectRoot, 'mods/skelly.deadvox.actors/graphics-actors.json'), 'utf8'),
+    ).graphics;
+    const startMod = Object.assign(
+      inlineStartMod(
+        'browser.smoke-measurement',
+        {
+          ...authored.starts[0],
+          id: 'browser_smoke_measurement',
+          kit: [],
+          recipes: [],
+          smoke: authored.starts[0].smoke.slice(0, 1),
+          fires: authored.starts[0].fires.slice(0, 1),
+        },
+        { dependencies: ['skelly.deadvox.scenario.test-house.smoke-look', 'skelly.deadvox.actors', 'skelly.graphics'] },
+      ),
+      {
+        overrides: [
+          { pack: 'skelly.deadvox.actors', entry: 'graphics:core' },
+          { pack: 'skelly.graphics', entry: 'graphics:core' },
+        ],
+        graphics: [{ ...graphics, smoke: { ...graphics.smoke, timingSamples: 4 } }],
+      },
+    );
+    await loadStartScreen(
+      page,
+      playTestUrl({
+        stage: 'primary-action-pixel',
+        port,
+        startMod,
+        mods: ['skelly.deadvox.scenario.test-house.smoke-look'],
+        hash: {
+          debug: true,
+          freeze: true,
+          seed: 73,
+          radius: 32,
+          ...stageLookBaseline,
+          post: false,
+          sunshadow: false,
+          torchshadow: false,
+        },
+      }),
+    );
+    await enterLoadedWorld(page);
+    const savedSmoke = await page.evaluate(() => {
+      const runtime = globalThis.skellyPlayTest;
+      if (!runtime.debugTools) {
+        throw new Error('Smoke comparison needs debug tools');
+      }
+      runtime.debugTools.handleAction('debug.panel-toggle');
+      return runtime.engine.simulationWorld.smoke.snapshotState();
+    });
+    const diagnostics = page.locator('[data-group="diagnostics"] .debug-group-header');
+    if ((await diagnostics.getAttribute('aria-expanded')) === 'false') {
+      await diagnostics.evaluate((element) => /** @type {HTMLElement} */ (element).click());
+    }
+    await page
+      .locator('#smoke-timings-root summary')
+      .evaluate((element) => /** @type {HTMLElement} */ (element).click());
+    const completedDownload = page.waitForEvent('download');
+    await page.locator('[data-smoke-comparison]').evaluate((element) => /** @type {HTMLElement} */ (element).click());
+    const file = await completedDownload;
+    /** @type {{status: string, fixture: string, stepsPerPhase: number, phases: {phase: string, path: string, raw: ReturnType<import('../../../presentation/src/render/smokePass.ts').SmokePass['timings']>}[]}} */
+    const result = JSON.parse(await readFile(await file.path(), 'utf8'));
+    await writeFile(
+      resolve(projectRoot, 'test-results/primary-action/smoke-comparison.json'),
+      JSON.stringify(result, null, 2),
+    );
+    assert.equal(result.status, 'complete');
+    assert.equal(result.fixture, 'browser_smoke_measurement');
+    assert.deepEqual(
+      result.phases.map((phase) => phase.phase),
+      ['billboards-off', 'billboards-on', 'march-off', 'march-on'],
+    );
+    for (const phase of result.phases) {
+      assert.equal(phase.raw.frames.length, result.stepsPerPhase);
+      assert.equal(phase.raw.steps.length, result.stepsPerPhase);
+      assert.ok(phase.raw.frames.every((row) => row.phase === phase.phase && row.path === phase.path));
+      assert.ok(
+        phase.raw.steps.every(
+          (row) =>
+            row.phase === phase.phase &&
+            row.sample.amountCells > 0 &&
+            row.sample.bufferBytes > 0 &&
+            row.sample.visitedCells > 0,
+        ),
+      );
+      assert.ok(
+        phase.raw.frames.every(
+          (row) => row.width > 0 && row.height > 0 && row.renderScale > 0 && Number.isFinite(row.eyeHeightOpticalDepth),
+        ),
+      );
+      assert.ok(phase.raw.frames.every((row) => row.gpuQueryAvailable || !('gpuRealMs' in row)));
+    }
+    assert.ok(
+      result.phases
+        .find((phase) => phase.phase === 'billboards-on')
+        ?.raw.frames.some((row) => row.sprites > 0 && row.spriteUploadBytes > 0),
+    );
+    assert.ok(
+      result.phases
+        .find((phase) => phase.phase === 'march-on')
+        ?.raw.frames.some((row) => row.bricks > 0 && row.uploadBytes > 0),
+    );
+    const restoredSmoke = await page.evaluate(() =>
+      globalThis.skellyPlayTest.engine.simulationWorld.smoke.snapshotState(),
+    );
+    assert.deepEqual(restoredSmoke, savedSmoke);
+    assert.deepEqual(pageErrors, []);
   });
 };
 

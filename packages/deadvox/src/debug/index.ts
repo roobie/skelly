@@ -68,6 +68,7 @@ import {
   spawnShamblers,
   spawnUnawareShambler as spawnUnawareShamblerBehindWall,
 } from './shamblerSpawning.ts';
+import { smokeMeasurement } from './smokeMeasurement.ts';
 
 import { measureSessionSnapshot } from './snapshotMeasurement.ts';
 
@@ -523,6 +524,7 @@ const panelTemplate = ({
       }}>Apply</button></label>
     `,
     diagnostics: html`
+      <div id="smoke-timings-root"></div>
       <div class="debug-actions"><button id="measure-snapshot" type="button" @click=${measureSnapshot}>Measure snapshot (50×)</button></div>
       <div class="debug-actions" aria-label="Key trace">
         <button type="button" aria-pressed=${keyTraceEnabled} @click=${toggleKeyTrace}>Key trace · ${keyTraceEnabled ? 'ON' : 'OFF'}</button>
@@ -537,9 +539,9 @@ const panelTemplate = ({
   return html`
   <div id="sky-route-root"></div>
   <div id="shadow-redraws-root"></div>
-  <div id="smoke-timings-root"></div>
   <div id="actor-pose-trace-root"></div>
   <div id="debug-ui-root">
+    <div id="smoke-progress-root"></div>
     <div id="debug-center-x" ?hidden=${!crosshairVisible} aria-hidden="true"></div>
     <div class="debug-marker" ?hidden=${open} @click=${toggleOpen}>DEBUG · ${labelForAction('debug.panel-toggle')}</div>
     <div class="debug-marker debug-frozen" ?hidden=${!gameFrozen}>FROZEN · ${labelForAction('debug.freeze-game')}</div>
@@ -1330,6 +1332,18 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   }
   /** The whole simulation is stopped (M); play.ts reads it each frame and combines it with the pause menu. */
   let gameFrozen = initialLook.freeze;
+  const smokeRun = hooks.engine.mood?.smoke
+    ? smokeMeasurement(
+        hooks,
+        {
+          get: () => gameFrozen,
+          set: (value) => {
+            gameFrozen = value;
+          },
+        },
+        downloadJson,
+      )
+    : undefined;
   const lookState = (): LookUrlState => ({
     tone: look.toneKey,
     exposure: look.exposure,
@@ -1912,9 +1926,16 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     drawShell();
   }
   function drawSmokeTimings(): void {
+    const progressRoot = host.querySelector<HTMLElement>('#smoke-progress-root');
+    if (progressRoot) {
+      render(
+        html`<div class="debug-marker debug-smoke-progress" role="status" ?hidden=${!smokeRun?.running}>${smokeRun?.progress}</div>`,
+        progressRoot,
+      );
+    }
     const root = host.querySelector<HTMLElement>('#smoke-timings-root');
     const smoke = hooks.engine.mood?.smoke;
-    if (!(root && smoke)) {
+    if (!(root && smoke && smokeRun)) {
       return;
     }
     const timings = smoke.timings();
@@ -1924,6 +1945,23 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     };
     render(
       html`<details><summary>Smoke pass</summary>
+      ${
+        smokeRun.eligible
+          ? html`<button type="button" data-smoke-comparison @click=${() => {
+              if (smokeRun!.running) {
+                smokeRun!.stop();
+              } else {
+                smokeRun!.start();
+              }
+              drawSmokeTimings();
+            }}>${smokeRun.running ? 'Stop comparison' : 'Run smoke comparison'}</button>
+      <div role="status">${smokeRun.progress}</div>
+      <div>Each start measures its own vertical rate. Run the other start for the other rate.
+        The route freezes other simulation and restores the captured smoke after each phase.
+        Escape or Stop cancels and exports partial samples.</div>`
+          : nothing
+      }
+      <fieldset ?disabled=${smokeRun.running}>
       <label><input type="checkbox" .checked=${smoke.debug}
         @change=${() => {
           smoke.debug = !smoke.debug;
@@ -1941,7 +1979,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
         const rows = timings.frames.filter((row) => row.path === path);
         return html`<div>${path}: ${rows.length} frames;
           frame interval p95 ${p95(rows.flatMap((row) => (row.frameRealMs === null ? [] : [row.frameRealMs])))} ms;
-          GPU frame p95 ${p95(rows.flatMap((row) => (row.gpuRealMs === null ? [] : [row.gpuRealMs])))} ms;
+          GPU frame p95 ${p95(rows.flatMap((row) => (row.gpuRealMs === undefined ? [] : [row.gpuRealMs])))} ms;
           CPU draw p95 ${p95(rows.map((row) => row.cpuRealMs))} ms</div>`;
       })}
       ${[
@@ -1975,6 +2013,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
             2,
           ),
         )}>Export timings</button>
+      </fieldset>
       <div>Recording holds adaptive render scale. Frame intervals include the whole game frame;
         GPU queries cover the whole draw, including hands and post effects. CPU draw time is submission only.
         GPU unavailable means timer queries are unsupported or busy. Switch paths without clearing;
@@ -2270,6 +2309,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     },
     updateTransientDraw: (nowMs) => transientDraw.update(nowMs),
     frameDrawn: (now) => {
+      if (smokeRun?.running) {
+        smokeRun.frameDrawn();
+        drawSmokeTimings();
+      }
       shadowRedraws?.frameDrawn(now);
       if (actorPoseTrace?.enabled) {
         actorPoseTrace.frameDrawn(now);
@@ -2281,7 +2324,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     stepNoclip: (step: DebugNoclipStep) => stepNoclip(step, playerTuning(hooks.engine.registry)),
     update(next: DebugReadout) {
       readout = next;
-      syncCamUrl();
+      if (!smokeRun?.running) {
+        syncCamUrl();
+      }
       updateShotTargetRange(performance.now());
       drawShell();
     },

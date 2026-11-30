@@ -80,6 +80,49 @@ const sealRoom = (f: ReturnType<typeof fixture>): void => {
 };
 
 describe('shared smoke flux', () => {
+  it('measures transport only on request without changing its saved result or leaving terrain hooks installed', () => {
+    const plain = fixture();
+    const measured = fixture();
+    const entries = [{ cell: [2, 4, 2] as Vec3, density: 5 }];
+    plain.smoke.restoreState(saved(entries), plain.config);
+    measured.smoke.restoreState(saved(entries), measured.config);
+    const clock = vi.spyOn(performance, 'now');
+    plain.advance();
+    expect(clock).not.toHaveBeenCalled();
+    const rows: Parameters<NonNullable<Smoke['onStep']>>[0][] = [];
+    const read = vi.fn();
+    measured.terrain.onRead = read;
+    measured.smoke.onStep = rows.push.bind(rows);
+    measured.smoke.readRealMs = () => performance.now();
+    measured.advance();
+    expect(measured.smoke.snapshotState()).toEqual(plain.smoke.snapshotState());
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.visitedCells).toBeGreaterThan(0);
+    expect(row.positiveFaces).toBeGreaterThan(0);
+    expect(row.allocatedColumns).toBeGreaterThan(0);
+    expect(row.allocatedBytes).toBeGreaterThan(0);
+    expect(row.peakBufferBytes).toBeGreaterThanOrEqual(row.bufferBytes);
+    expect(row.totalAmount).toBeCloseTo(total(measured.smoke));
+    expect(row.terrainReads).toBeGreaterThan(0);
+    expect(read).toHaveBeenCalled();
+    expect(measured.terrain.onRead).toBe(read);
+    expect(measured.terrain.onGenerateColumn).toBeUndefined();
+    clock.mockRestore();
+  });
+  it('resets evolved smoke to a reachable partial-step save and replays the same next step', () => {
+    const f = fixture();
+    const source = [{ cell: [2, 4, 2] as Vec3, remainingGameSeconds: 2 }];
+    f.advance(source, f.config.stepGameSeconds / 2);
+    const captured = f.smoke.snapshotState();
+    f.advance(source);
+    const expected = f.smoke.snapshotState();
+    f.smoke.resetState(captured, f.config);
+    expect(f.smoke.snapshotState()).toEqual(captured);
+    f.advance(source);
+    expect(f.smoke.snapshotState()).toEqual(expected);
+  });
+
   it('conserves converging current and pending donors before named losses and cuts off only after gathering', () => {
     const f = fixture({ cutoff: 0.1, riseFraction: 0, diffusionFraction: 0.08 });
     const entries = [-1, 1].map((x) => ({ cell: [x, 3, 0] as Vec3, density: 0.3 }));

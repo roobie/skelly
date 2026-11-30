@@ -1890,6 +1890,8 @@ const startPlayWith = (
     inventory,
     character: session.character,
     newGame: options.restore === undefined,
+    measureSmoke: session.measureSmoke,
+    playerEyeHeightMetres: session.playerEyeHeightMetres,
     sim,
     input: input.controls,
     debugModifierHeld: () => keyboardInput.held('debug.gate'),

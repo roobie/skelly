@@ -45,6 +45,7 @@ export class SmokeField {
   private density = emptyDensity();
   private readonly maxTextureSize: number;
   uploads = 0;
+  onUpload: ((sample: { bricks: number; uploadBytes: number; packingBytes: number }) => void) | undefined;
 
   constructor(maxTextureSize: number) {
     this.maxTextureSize = maxTextureSize;
@@ -150,6 +151,10 @@ export class SmokeField {
     smokeUniforms.uSmokeMin.value.copy(min);
     smokeUniforms.uSmokeMax.value.copy(max);
     this.uploads += 1;
+    if (this.onUpload) {
+      const uploadBytes = indices.byteLength + densities.byteLength;
+      this.onUpload({ bricks: bricks.size, uploadBytes, packingBytes: uploadBytes + bricks.size * BRICK_SAMPLES * 4 });
+    }
   }
 
   dispose(): void {

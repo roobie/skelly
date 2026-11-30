@@ -19,6 +19,10 @@ export class SmokeSprites {
   readonly phases: Float32Array;
   readonly order: Uint32Array;
   count = 0;
+  measuring = false;
+  private wasMeasuring = false;
+  requested = 0;
+  refused = 0;
   private activeOrder: Uint32Array;
   private readonly cells: Float64Array;
   private readonly baseSizes: Float32Array;
@@ -47,13 +51,22 @@ export class SmokeSprites {
   }
 
   sync(field: World['smoke'], blockSize: number): void {
-    if (this.field === field && this.version === field.version && this.blockSize === blockSize) {
+    if (
+      this.field === field &&
+      this.version === field.version &&
+      this.blockSize === blockSize &&
+      this.measuring === this.wasMeasuring
+    ) {
       return;
     }
     this.count = 0;
+    if (this.measuring) {
+      this.requested = 0;
+      this.refused = 0;
+    }
     const { tuning } = this;
     for (const column of field.densityColumns()) {
-      if (this.count === tuning.maxSprites) {
+      if (this.saturated) {
         break;
       }
       for (let i = column.first; i <= column.last; i++) {
@@ -62,11 +75,7 @@ export class SmokeSprites {
           continue;
         }
         const y = column.baseY + i;
-        const number = Math.min(
-          tuning.maxPerCell,
-          Math.ceil(density * tuning.spritesPerDensity),
-          tuning.maxSprites - this.count,
-        );
+        const number = this.admit(density);
         for (let sprite = 0; sprite < number; sprite++) {
           const at = this.count;
           this.count += 1;
@@ -82,9 +91,39 @@ export class SmokeSprites {
     if (this.activeOrder.length !== this.count) {
       this.activeOrder = this.order.subarray(0, this.count);
     }
+    this.wasMeasuring = this.measuring;
     this.field = field;
     this.version = field.version;
     this.blockSize = blockSize;
+  }
+
+  get bufferBytes(): number {
+    return (
+      this.centres.byteLength +
+      this.sizes.byteLength +
+      this.opacities.byteLength +
+      this.phases.byteLength +
+      this.order.byteLength +
+      this.cells.byteLength +
+      this.baseSizes.byteLength +
+      this.baseOpacity.byteLength +
+      this.seeds.byteLength +
+      this.depths.byteLength
+    );
+  }
+
+  private get saturated(): boolean {
+    return !this.measuring && this.count === this.tuning.maxSprites;
+  }
+
+  private admit(density: number): number {
+    const requested = Math.ceil(density * this.tuning.spritesPerDensity);
+    const admitted = Math.min(this.tuning.maxPerCell, requested, this.tuning.maxSprites - this.count);
+    if (this.measuring) {
+      this.requested += requested;
+      this.refused += requested - admitted;
+    }
+    return admitted;
   }
 
   /** No allocations on unchanged-field frames; each camera gets its own back-to-front order. */

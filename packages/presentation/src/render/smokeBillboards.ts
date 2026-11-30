@@ -113,6 +113,23 @@ diffuseColor.a *= vSmokeOpacity;`,
     this.mesh.visible = this.sprites.count > 0;
   }
 
+  set measuring(value: boolean) {
+    this.sprites.measuring = value;
+  }
+
+  get bufferBytes(): number {
+    return this.sprites.bufferBytes;
+  }
+
+  measurement() {
+    return {
+      sprites: this.sprites.count,
+      spritesRequested: this.sprites.requested,
+      spritesRefused: this.sprites.refused,
+      spriteUploadBytes: this.sprites.count * 6 * Float32Array.BYTES_PER_ELEMENT,
+    };
+  }
+
   /** Prepare before renderer.render collects/uploads geometry, not in an object's late draw hook. */
   prepare(camera: Camera): void {
     if (this.sprites.count === 0) {

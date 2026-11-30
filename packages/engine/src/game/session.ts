@@ -3657,6 +3657,43 @@ export const createSession = (options: SessionOptions) => {
     /** Where the carried piece would stand if put down at an aimed cell, or why it can't be. */
     furniturePlacement: (aimed: Readonly<Vec3>) =>
       entities.carrying()?.floorLocked ? floorLockedPlacement(furnitureMover()) : placement(furnitureMover(), aimed),
+    measureSmoke: () => {
+      const context = options.terrainDestruction;
+      const tuning = claimed(registry.fireTuning, 'fire')?.smoke;
+      if (!(context && tuning)) {
+        throw new Error('Smoke measurement needs terrain and tuning');
+      }
+      const saved = world.smoke.snapshotState();
+      const fire = world.fire.snapshotState();
+      const losses = { ...world.smoke.losses };
+      let elapsed = 0;
+      const reset = () => {
+        world.smoke.resetState(saved, tuning);
+        Object.assign(world.smoke.losses, losses);
+        elapsed = 0;
+      };
+      return {
+        tuning: { ...tuning },
+        reset,
+        step: () => {
+          if (!sim.paused) {
+            throw new Error('Smoke measurement needs a paused session');
+          }
+          world.smoke.advance({
+            terrain: context.terrain,
+            registry,
+            tuning,
+            elapsedGameSeconds: tuning.stepGameSeconds,
+            sources: fire.entries.map(({ cell, endsAtGameSeconds }) => ({
+              cell,
+              remainingGameSeconds: Math.max(0, endsAtGameSeconds - fire.timeGameSeconds - elapsed),
+            })),
+          });
+          elapsed += tuning.stepGameSeconds;
+        },
+        restore: reset,
+      };
+    },
     /** Advances an explicit Sim-time step (through rest, if any) and the player's own sounds. */
     frame: (dt: number, until?: number): void => {
       if (scenarioRun?.won) {
