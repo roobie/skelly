@@ -31,7 +31,6 @@ import { CheckpointSchedule } from './checkpointSchedule.ts';
 import { factDetail } from './factDetail.ts';
 import { computeMenuState } from './menuState.ts';
 
-const BROWSER_MOD_DIFFERENCE_PREFIX = /^(Missing|Different|Additional) mod: browser\./;
 const CONTINUE_KEY = 'skelly.continue-namespace';
 const RESTORE_REFUSAL_KEY = 'skelly.restore-refusal';
 const DEAD_WORLD_KEY = 'skelly.dead-world';
@@ -470,9 +469,12 @@ export class SaveController {
           const differences = contentPackDifferences(
             saved!.components!.contentPacks,
             this.identityValue!.components.contentPacks,
-          ).map((difference) =>
-            saveVersionDifferenceText(difference).replace(BROWSER_MOD_DIFFERENCE_PREFIX, '$1 mod: '),
-          );
+          ).map((difference) => {
+            if ('id' in difference && difference.id.startsWith('browser.')) {
+              return saveVersionDifferenceText({ ...difference, id: difference.id.slice('browser.'.length) });
+            }
+            return saveVersionDifferenceText(difference);
+          });
           if (differences.length > 0) {
             this.oldVersionLabel += ` · ${differences.join('; ')}`;
           }
