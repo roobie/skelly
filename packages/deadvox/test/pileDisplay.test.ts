@@ -65,6 +65,8 @@ it('updates mounted drawing on host motion without querying unrelated pile layou
   registry.furniture.set('mount_host', {
     id: 'mount_host',
     name: 'Host',
+    material: 'wood',
+    breach: { minimumStrength: 1, durability: 1 },
     color: '#888888',
     size: [1, 1, 1],
     massKg: 1,
