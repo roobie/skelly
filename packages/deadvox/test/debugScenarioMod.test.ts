@@ -19,6 +19,7 @@ import {
 } from '@skelly/engine/packs';
 import { makeScale, placedPoint, raycast, toChunk, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import productDebugManifest from '../mods/skelly.deadvox.scenario.debug/pack/manifest.json' with { type: 'json' };
 import buildKitLookManifest from '../mods/skelly.deadvox.scenario.test-house.build-kit-look/pack/manifest.json' with {
   type: 'json',
 };
@@ -69,7 +70,7 @@ const lookAim = async (id: string) => {
   const { ragdollSweepViewer } = await import('../src/product/ragdoll.ts');
   const query = new URLSearchParams({ 'start-mod': id, mods: id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id } }),
   );
   const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
   const { registry } = linked.content;
@@ -164,6 +165,14 @@ const ownClosureFaults = ({ manifest, files }: PackInput): string[] => {
 };
 
 describe('authored debug scenario mod', () => {
+  it('loads a debug start kit only for a debug run', () => {
+    const ordinary = withReusedBuilds(() => selectBundledMods(productModIntake, []));
+    const debug = withReusedBuilds(() => selectBundledMods(productModIntake, [], [], { debugStartKit: true }));
+    expect([...ordinary.content.registry.items.values()].find((item) => item.debugStartKit)).toBeUndefined();
+    expect([...debug.content.registry.items.values()].filter((item) => item.debugStartKit)).toHaveLength(1);
+    expect(debug.admitted.map(({ id }) => id)).toContain(productDebugManifest.id);
+  });
+
   const debugPacks = readAvailablePacks('.').filter(({ manifest }) => manifest.optIn);
 
   it('finds the selected debug mod among the opt-in packs', () => {
@@ -210,8 +219,7 @@ describe('authored debug scenario mod', () => {
     const { ragdollSweepViewer } = await import('../src/product/ragdoll.ts');
     const query = new URLSearchParams({ 'start-mod': debugManifest.id, mods: debugManifest.id });
     const linked = selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
-      form: 'id',
-      id: debugManifest.id,
+      startMod: { form: 'id', id: debugManifest.id },
     });
     expect(linked.issues).toEqual([]);
     const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
@@ -255,7 +263,9 @@ describe('authored debug scenario mod', () => {
   it('stages build-kit look boarded doors that refuse opening from both faces', () => {
     const query = new URLSearchParams({ 'start-mod': buildKitLookManifest.id, mods: buildKitLookManifest.id });
     const linked = withReusedBuilds(() =>
-      selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id: buildKitLookManifest.id }),
+      selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
+        startMod: { form: 'id', id: buildKitLookManifest.id },
+      }),
     );
     const { registry } = linked.content;
     const layout = registry.layouts.get('testHouseBuildKitLook')!;
@@ -299,8 +309,7 @@ describe('authored debug scenario mod', () => {
     const query = new URLSearchParams({ 'start-mod': windowKitLookManifest.id, mods: windowKitLookManifest.id });
     const linked = withReusedBuilds(() =>
       selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
-        form: 'id',
-        id: windowKitLookManifest.id,
+        startMod: { form: 'id', id: windowKitLookManifest.id },
       }),
     );
     expect(linked.issues).toEqual([]);
