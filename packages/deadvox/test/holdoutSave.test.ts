@@ -109,7 +109,7 @@ const snapshot = (session: ReturnType<typeof createSession>) =>
 it('keeps a placed Holdout wall, fired wave rule, and released horde across reload', async () => {
   const { setup, session } = createHoldout();
   const placed = (() => {
-    let refusal: string | undefined;
+    let refusal: import('@skelly/engine/text').ActionRefusal | undefined;
     const [x, y, z] = session.body.pos.map(Math.floor) as [number, number, number];
     for (let dx = -8; dx <= 8; dx++) {
       for (let dz = -8; dz <= 8; dz++) {

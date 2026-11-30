@@ -26,7 +26,12 @@ const radians = (degrees: number): number => (degrees * Math.PI) / 180;
  * entry could stand for, so it always shows its ring, a mode's lone emote still opens the mode's ring, and a release
  * at the centre performs nothing.
  */
-const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = { furniture: true, held: true, emote: false };
+const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = {
+  furniture: true,
+  cell: true,
+  held: true,
+  emote: false,
+};
 
 /** A lone entry that starts placement picking shows its ring, so the player never enters that mode unasked. */
 const actsAlone = (source: ActionMenuSource, entry: RadialAction): boolean =>

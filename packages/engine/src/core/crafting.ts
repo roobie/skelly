@@ -2,8 +2,9 @@
 import type { BlockEntity } from './blockEntities.ts';
 import { type CraftCharacter, skillEffectLevel } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
+import { consumableCovers, consumableRefusal, drainOver } from './consumableSlot.ts';
 import type { RecipeDef, Registry } from './content.ts';
-import { coreMessage } from './coreText.ts';
+import { coreRefusal, type Refusal } from './coreText.ts';
 import { allocateLiquids, type CraftLiquid, type LiquidDemand } from './craftLiquids.ts';
 import type { DisassemblyPlan, PieceDisassemblyPlan } from './disassembly.ts';
 import type { Location } from './inventory.ts';
@@ -14,6 +15,7 @@ import type { ReachEntry, ReachSnapshot } from './reach.ts';
 import { recipeSkillRequirements } from './recipeSkills.ts';
 import type { CellDisassemblyPlan } from './rubble.ts';
 import { SKILL_LEVEL_MIN } from './skillLevels.ts';
+import { gameSeconds } from './time.ts';
 import type { WorldDestination } from './worldDestination.ts';
 
 interface CraftComponent {
@@ -45,7 +47,7 @@ interface CraftMissing {
   components: { group: number; alternatives: (AlternativeRef & { needed: number; available: number })[] }[];
 }
 export type CraftRequirements = Omit<CraftMissing, 'reason'>;
-export type CraftResult = { plan: CraftPlan } | { missing: CraftMissing };
+export type CraftResult = { plan: CraftPlan } | { missing: CraftMissing; refusal: Refusal };
 export type AlternativeRef = { kind: 'item'; item: string } | { kind: 'liquid'; liquid: string };
 export type CraftPreference = Readonly<Record<number, AlternativeRef>>;
 export type CraftSources = Readonly<Record<number, readonly number[]>>;
@@ -240,12 +242,12 @@ export const toolSkillStatus = (
 export const equipmentRefusal = (
   registry: Registry,
   status: Pick<CraftRequirements, 'skills' | 'qualities'>,
-): string | undefined => {
+): Refusal | undefined => {
   if (status.skills.some(({ available, required }) => available < required)) {
-    return coreMessage(registry, 'skillTooLow');
+    return coreRefusal(registry, 'skillTooLow');
   }
   const quality = status.qualities.find(({ available, required }) => available < required);
-  return quality ? coreMessage(registry, 'toolNotInReach', { quality: quality.quality }) : undefined;
+  return quality ? coreRefusal(registry, 'toolNotInReach', { quality: quality.quality }) : undefined;
 };
 
 const equipmentStatus = (recipe: RecipeDef, snapshot: ReachSnapshot, character: CraftCharacter): CraftRequirements => ({
@@ -471,26 +473,26 @@ const refusalReason = (
   recipe: RecipeDef,
   prefer: CraftPreference,
   missing: CraftRequirements,
-): string | undefined => {
+): Refusal | undefined => {
   for (const [number, ref] of Object.entries(prefer)) {
     if (!recipe.components[Number(number)]?.some((alternative) => sameAlternative(ref, alternativeRef(alternative)))) {
-      return `Invalid alternative for group ${number}`;
+      throw new Error(`Invalid alternative for group ${number}`);
     }
   }
   if (missing.knowledge) {
-    return coreMessage(registry, 'recipeUnknown');
+    return coreRefusal(registry, 'recipeUnknown');
   }
   const equipment = equipmentRefusal(registry, missing);
   if (equipment) {
     return equipment;
   }
   if (missing.workstation) {
-    return coreMessage(registry, 'workstationNotInReach');
+    return coreRefusal(registry, 'workstationNotInReach');
   }
   return undefined;
 };
 
-const componentRefusal = (snapshot: ReachSnapshot, status: CraftRequirements, prefer: CraftPreference): string => {
+const componentRefusal = (snapshot: ReachSnapshot, status: CraftRequirements, prefer: CraftPreference): Refusal => {
   const { registry } = snapshot.player.inventory;
   const shortage = status.components.find(
     ({ group, alternatives }) =>
@@ -504,16 +506,16 @@ const componentRefusal = (snapshot: ReachSnapshot, status: CraftRequirements, pr
     (candidate) => prefer[shortage.group] === undefined || sameAlternative(prefer[shortage.group]!, candidate),
   );
   if (alternative?.kind === 'liquid') {
-    return coreMessage(registry, 'craftLiquidShort', { liquid: registry.liquids.get(alternative.liquid)!.name });
+    return coreRefusal(registry, 'craftLiquidShort', { liquid: registry.liquids.get(alternative.liquid)!.name });
   }
   if (alternative?.kind === 'item') {
-    return coreMessage(registry, 'componentsShort', {
+    return coreRefusal(registry, 'componentsShort', {
       count: countText(alternative.needed),
       item: registry.items.get(alternative.item)!.name.toLowerCase(),
       found: countText(alternative.available),
     });
   }
-  return coreMessage(registry, Object.keys(prefer).length > 0 ? 'preferredCompete' : 'componentsCompete');
+  return coreRefusal(registry, Object.keys(prefer).length > 0 ? 'preferredCompete' : 'componentsCompete');
 };
 
 /** Shared equipment/knowledge/skill admission; components are held in escrow on Continue. */
@@ -521,8 +523,47 @@ export const admissionRefusal = (
   recipe: RecipeDef,
   snapshot: ReachSnapshot,
   character: CraftCharacter,
-): string | undefined =>
+): Refusal | undefined =>
   refusalReason(snapshot.player.inventory.registry, recipe, {}, equipmentStatus(recipe, snapshot, character));
+
+/**
+ * The consumable fill a craft draws over `durationGameSeconds`, one draw per tool with a consumable slot it uses, or
+ * why no such tool holds enough. A quality a workstation or a tool without a slot meets draws nothing, and a tool
+ * already drawing for one quality serves any other it provides without drawing again, since it draws for the craft's
+ * time, not per quality.
+ */
+export const craftFuel = (
+  recipe: RecipeDef,
+  snapshot: ReachSnapshot,
+  durationGameSeconds: number,
+): { tool: Item; amount: number }[] | string => {
+  const { registry } = snapshot.player.inventory;
+  const index = indexCraftReach(snapshot, recipe.consumeFitted);
+  const span = gameSeconds(durationGameSeconds);
+  const spends: { tool: Item; amount: number }[] = [];
+  for (const [quality, level] of Object.entries(recipe.qualities).sort(([a], [b]) => compareCodeUnits(a, b))) {
+    if (snapshot.workstations.some((station) => (station.qualities[quality] ?? 0) >= level)) {
+      continue;
+    }
+    const providers = (index.qualities.get(quality) ?? [])
+      .filter((provider) => provider.level >= level)
+      .map(({ entry }) => entry.item);
+    if (providers.length === 0 || providers.some((provider) => !registry.items.get(provider.type)?.consumableSlot)) {
+      continue;
+    }
+    if (spends.some((spend) => providers.includes(spend.tool))) {
+      continue;
+    }
+    const tool = providers.find((candidate) =>
+      consumableCovers(registry, candidate, drainOver(registry, candidate, span)),
+    );
+    if (!tool) {
+      return consumableRefusal(registry, providers);
+    }
+    spends.push({ tool, amount: drainOver(registry, tool, span) });
+  }
+  return spends;
+};
 
 const stationMatches = (recipe: RecipeDef, station: ReachSnapshot['workstations'][number]): boolean =>
   Boolean(recipe.workstation) && station.id === recipe.workstation;
@@ -542,7 +583,7 @@ export const planCraft = (
     skills: status.skills.filter(({ available, required }) => available < required),
     qualities: status.qualities.filter(({ available, required }) => available < required),
   };
-  const refusal = (reason: string): CraftResult => ({ missing: { ...missing, reason } });
+  const refusal = (value: Refusal): CraftResult => ({ missing: { ...missing, reason: value.reason }, refusal: value });
   const requirementReason = refusalReason(snapshot.player.inventory.registry, recipe, prefer, missing);
   if (requirementReason) {
     return refusal(requirementReason);
@@ -563,7 +604,7 @@ export const planCraft = (
     const sourcesShort =
       Object.keys(sources).length > 0 && 'plan' in planCraft(recipe, snapshot, character, { prefer });
     return refusal(
-      sourcesShort ? coreMessage(snapshot.player.inventory.registry, 'craftSourcesShort') : componentReason,
+      sourcesShort ? coreRefusal(snapshot.player.inventory.registry, 'craftSourcesShort') : componentReason,
     );
   };
   const cached = cache.get(key);

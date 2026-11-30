@@ -71,6 +71,7 @@ const tuning = {
       'fallsOnOther',
       'nowhereToLand',
       'noRoom',
+      'taken',
       'playerInWay',
       'otherInWay',
       'coversHatch',

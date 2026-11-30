@@ -14,7 +14,7 @@ export interface PlacementGhostDraw {
   /** The recipe's entity result, stood at its destination; the same builder the carried piece draws with. */
   entity?: { spec: BlockEntity; def: FurnitureDef };
   /** Where the ghost stands, in view metres: a block result's cell, or a boarding's boards on their leaf. */
-  boxes: readonly { center: Vec3; size: Vec3 }[];
+  boxes: readonly { center: Vec3; size: Vec3; valid?: boolean }[];
   /** Whether the engine admits the destination; the tint says which (`CraftCommands.previewPlacement`). */
   valid: boolean;
 }
@@ -77,8 +77,8 @@ export class PlacementGhost {
       this.seeThrough(built, material);
       this.group.add(built);
     }
-    for (const { center, size } of draw.boxes) {
-      const box = new Mesh(this.boxGeometry, material);
+    for (const { center, size, valid } of draw.boxes) {
+      const box = new Mesh(this.boxGeometry, valid === undefined ? material : this.materials.get(valid)!);
       box.position.set(...center);
       box.scale.set(...size);
       this.group.add(box);

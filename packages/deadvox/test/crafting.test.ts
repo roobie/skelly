@@ -465,7 +465,7 @@ describe('pure craft planner', () => {
     const result = planCraft(definition, snapshot, actor);
     expect('missing' in result).toBe(true);
     if ('missing' in result) {
-      expect(result.missing.reason).toBe(admissionRefusal(definition, snapshot, actor));
+      expect(result.refusal).toEqual(admissionRefusal(definition, snapshot, actor));
     }
   });
 

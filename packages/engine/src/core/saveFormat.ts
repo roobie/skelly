@@ -19,7 +19,7 @@ import { FOOD_EXPOSURE_DENOMINATOR, foodMillisecondsAt } from './food.ts';
 import type { InventoryState } from './inventory.ts';
 import type { ItemState } from './items.ts';
 import { itemIds as collectItemIds, savedItemTree } from './itemTree.ts';
-import { validateLongJob } from './longAction.ts';
+import { alwaysRunsAt1x, isStrikeJob, validateLongJob } from './longAction.ts';
 import { MELEE_MOTIONS } from './meleeMotion.ts';
 import { MELEE_PROFILES } from './meleePose.ts';
 import type { PlayerCombatState } from './playerCombat.ts';
@@ -178,7 +178,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 74;
+export const SAVE_SCHEMA_VERSION = 76;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -721,6 +721,11 @@ const longAction = obj({
     union(
       longJob(enumeration(['rest', 'sleep', 'craft', 'reading', 'treatment', 'wait', 'vehicleWork'])),
       longJob(enumeration(['forceDoor']), { method: str({ id: true }) }),
+      longJob(enumeration(['cutCell']), {
+        cell: tuple(safeInt, safeInt, safeInt),
+        strikeIntervalSimSeconds: positive,
+        sinceStrike: nonNegative,
+      }),
     ),
   ),
   wakeGameHour: opt(num({ integer: true, safe: true, min: 0, max: 23 })),
@@ -1824,7 +1829,7 @@ function ownsLongActionItem(
   if (job?.jobType === 'reading') {
     return tree.some(({ item }) => item.uid === job.bookUid && item.work === undefined);
   }
-  if (job?.jobType === 'forceDoor') {
+  if (job?.jobType === 'forceDoor' || job?.jobType === 'cutCell') {
     return tree.some(({ item }) => item.uid === job.toolUid && item.work === undefined);
   }
   if (job?.jobType === 'treatment') {
@@ -1861,7 +1866,8 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   const { job } = snapshot.character.longAction;
   validateLongJob(job, snapshot.character.simulation.time);
   if (
-    job?.jobType === 'forceDoor' &&
+    job &&
+    alwaysRunsAt1x(job.jobType) &&
     !job.stopped &&
     (snapshot.character.simulation.compression.active || snapshot.character.simulation.compression.c !== 1)
   ) {
@@ -1882,8 +1888,8 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
     let reason = 'Missing craft work item';
     if (job?.jobType === 'reading') {
       reason = 'Missing reading book';
-    } else if (job?.jobType === 'forceDoor') {
-      reason = 'Missing forcing tool';
+    } else if (job && isStrikeJob(job.jobType)) {
+      reason = 'Missing striking tool';
     } else if (job?.jobType === 'treatment') {
       reason = 'Missing treatment item';
     }

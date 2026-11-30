@@ -100,7 +100,7 @@ describe('live craft commands', () => {
     const recipe = registry.recipes.get('make_weapon_sling')!;
     r.character.learnRecipes([recipe.id]);
 
-    expect(r.commands.start(recipe.id)).toBe(coreMessage(registry, 'skillTooLow'));
+    expect(r.commands.start(recipe.id)).toMatchObject({ key: 'skillTooLow' });
 
     while (r.character.skills.crafting! < recipe.skills.crafting!) {
       r.character.awardPractice(
@@ -296,14 +296,14 @@ describe('live craft commands', () => {
     const held = r.inventory.create(OTHER);
     r.inventory.add(held, { kind: 'hand', side: 'left' });
     const before = r.inventory.snapshotState();
-    expect(r.commands.start(CRAFT)).toBe(r.commands.startReason());
+    expect(r.commands.start(CRAFT)).toEqual(r.commands.startReason());
     expect(r.inventory.snapshotState()).toEqual(before);
   });
   it('refuses a pending handling chain before escrowing components', () => {
     const r = make();
     const knife = [...r.inventory.items()].find(({ item }) => item.type === TOOL)!.item;
     expect(r.queue.enqueue(knife, { kind: 'hand', side: 'right' }).ok).toBe(true);
-    expect(r.commands.start(CRAFT)).toBe(r.commands.startReason());
+    expect(r.commands.start(CRAFT)).toEqual(r.commands.startReason());
     expect(r.inventory.hands.right).toBeUndefined();
     expect(r.queue.jobs).toHaveLength(1);
   });
