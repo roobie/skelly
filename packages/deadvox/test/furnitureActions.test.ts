@@ -159,6 +159,15 @@ describe('action menu lifetime', () => {
     expect(menu.confirm(lone)).toBeUndefined();
   });
 
+  it('opens the ring for a lone furniture entry that starts placement picking, so the player chooses the mode', () => {
+    const menu = new ActionMenu();
+    const lone = radialEntries([{ id: 'push', label: 'Push', placementRecipe: 'fixture_recipe' }], directions);
+    expect(menu.open('furniture', piece, lone)).toBeUndefined();
+    expect(menu.isOpen('furniture', piece.uid)).toBe(true);
+    menu.point(lone, up, tuning);
+    expect(menu.confirm(lone)?.placementRecipe).toBe('fixture_recipe');
+  });
+
   it('cancels an open choice when its alternatives disappear instead of silently running the survivor', () => {
     const menu = new ActionMenu();
     menu.open('furniture', piece, entries);

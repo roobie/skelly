@@ -295,6 +295,7 @@ export const visibleLightTarget = ({
   from,
   facing,
   player,
+  finishedLight,
   dayPhase,
   blockSize,
   isOpaque,
@@ -306,6 +307,7 @@ export const visibleLightTarget = ({
   from: Vec3;
   facing: Vec3;
   player: PlayerSense;
+  finishedLight?: Vec3 | undefined;
   dayPhase: DayPhase;
   blockSize: number;
   isOpaque: SolidAt;
@@ -317,6 +319,9 @@ export const visibleLightTarget = ({
   let nearest: SensedLightSource | undefined;
   let nearestDistance = Number.POSITIVE_INFINITY;
   for (const source of player.lightSources ?? []) {
+    if (finishedLight?.every((coordinate, axis) => coordinate === source.pos[axis])) {
+      continue;
+    }
     const distance = canSeeLight({
       def: actor,
       from,

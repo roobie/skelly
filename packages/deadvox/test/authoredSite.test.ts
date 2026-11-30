@@ -532,7 +532,7 @@ describe('authored layout acceptance', () => {
       ...validationLayout('horde_columns_fixture'),
       bounds: { x0: 0, z0: 0, x1: 40, z1: 40 },
       hordes: [
-        { id: 'near', position: [5, 0.5, 5] },
+        { id: 'near', position: [5, 0.5, 5], releaseTarget: [15, 0.5, 5] },
         { id: 'far', position: [25, 0.5, 25] },
       ],
     };
@@ -544,10 +544,11 @@ describe('authored layout acceptance', () => {
           ({ position }) =>
             toChunk(position[0] / scale.blockSize) === cx && toChunk(position[2] / scale.blockSize) === cz,
         )
-        .map(({ id, position }) => ({
+        .map(({ id, position, releaseTarget }) => ({
           id: `${playtest.id}_${id}`,
           type: claimedId(registry.actors, 'settlementHorde'),
           pos: position.map((metres) => metres / scale.blockSize),
+          releaseTarget: releaseTarget?.map((metres) => metres / scale.blockSize),
         }));
     const minX = Math.floor(playtest.bounds.x0 / scale.blockSize / CHUNK) - 1;
     const maxX = Math.ceil(playtest.bounds.x1 / scale.blockSize / CHUNK) + 1;
@@ -560,7 +561,9 @@ describe('authored layout acceptance', () => {
           expect(members).toBeGreaterThanOrEqual(HORDE_MEMBERS[0]);
           expect(members).toBeLessThanOrEqual(HORDE_MEMBERS[1]);
         }
-        expect(hordes.map(({ id, type, pos }) => ({ id, type, pos }))).toEqual(expectedIn(cx, cz));
+        expect(hordes.map(({ id, type, pos, releaseTarget }) => ({ id, type, pos, releaseTarget }))).toEqual(
+          expectedIn(cx, cz),
+        );
       }
     }
   });

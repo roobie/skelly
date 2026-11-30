@@ -31,6 +31,7 @@ export const LOOK_FIXTURE: LookDefaults = {
     rollSettleRealSeconds: 0.25,
   },
   mobActors: {
+    poseTrace: { windowRealSeconds: 10, radiusMetres: 20 },
     corpseLieSimSeconds: 5,
     corpseSinkSimSeconds: 1,
     corpseSinkDepthMetres: 1,
