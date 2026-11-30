@@ -1,9 +1,11 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
+import { createSession, IDLE } from '@skelly/engine/session';
+import type { SoundEmission } from '@skelly/engine/sound';
 import { type Actor, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
-import { type BashOutcome, BlockEntities, makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
+import { type BashOutcome, BlockEntities, makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
-import { FIXTURE_BLOW_SOUND, fixtureSounds } from './economyFixtures.ts';
+import { FIXTURE_BLOW_SOUND, FIXTURE_DAMAGE_SOUND, fixtureSounds } from './economyFixtures.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -17,7 +19,7 @@ const { registry, issues } = buildRegistry([
       furnitureMaterials: [
         {
           id: 'bash_fixture',
-          blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_BLOW_SOUND },
+          blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_DAMAGE_SOUND },
           drops: { default: FIXTURE_BLOW_SOUND },
           methods: [],
         },
@@ -157,4 +159,52 @@ it('lets a horde give up a hum once blows that do the door no harm have held it 
   expect(metres).toBeLessThanOrEqual(hordeArrivalRadiusMetres);
   expect(leftSoundAt).toBeDefined();
   expect(leftSoundAt).toBeGreaterThanOrEqual(hordeResistedBashHoldSimSeconds);
+});
+
+const actorBashSounds = (strength: number) => {
+  const played: SoundEmission[] = [];
+  const entities = new BlockEntities(registry);
+  entities.add({ type: 'bash_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' });
+  const solid: SolidAt = (x, y, z) =>
+    FLOOR(x, y, z) || (z === 0 && y >= 1 && y <= 4 && (x < 4 || x > 5)) || entities.isSolid(x, y, z);
+  const session = createSession({
+    registry,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    world: new World(),
+    isSolid: solid,
+    isOpaque: () => false,
+    scale: SCALE,
+    seed: 5,
+    start: 43_200,
+    spawn: [5, 1, -3],
+    ready: () => false,
+    actorReady: () => true,
+    controls: {
+      active: () => true,
+      intent: () => IDLE,
+      yaw: () => 0,
+      pitch: () => 0,
+      walking: () => false,
+      descending: () => false,
+    },
+    audio: { play: (sound) => played.push(sound) },
+    notice: () => undefined,
+    onRead: () => undefined,
+  });
+  session.inventory.entities.add({ type: 'bash_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' });
+  session.actors.add({ ...SHAMBLER, strength }, [5, 1, 6], [0, 0, -1]);
+  for (let frame = 0; frame < 60 * 20; frame++) {
+    session.actors.tick(1 / 60, frame / 60);
+  }
+  return played;
+};
+
+it('plays outcome-specific noisy sounds for actor bashes', () => {
+  const sounds = registry.furnitureMaterials.get('bash_fixture')!.blowSounds;
+  const resisted = actorBashSounds(5);
+  expect(resisted.some(({ event, emittedAsNoise }) => event === sounds.noDamage && emittedAsNoise)).toBe(true);
+  expect(resisted.some(({ event }) => event === sounds.damage)).toBe(false);
+  const damaged = actorBashSounds(100);
+  expect(damaged.some(({ event, emittedAsNoise }) => event === sounds.damage && emittedAsNoise)).toBe(true);
+  expect(damaged.some(({ event }) => event === sounds.noDamage)).toBe(false);
 });
