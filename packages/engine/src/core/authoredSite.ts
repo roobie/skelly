@@ -240,10 +240,11 @@ export class AuthoredSite implements Site {
         pos: spawn.pos,
         ...(spawn.window ? { window: spawn.window } : {}),
       }));
-    this.hordes = (layout.hordes ?? []).map(({ id, position }) => ({
+    this.hordes = (layout.hordes ?? []).map(({ id, position, releaseTarget }) => ({
       id: `${layout.id}_${id}`,
       type: claimedId(registry.actors, 'settlementHorde'),
       pos: blocks(position),
+      releaseTarget: releaseTarget && blocks(releaseTarget),
       members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(...HORDE_MEMBERS),
     }));
   }
