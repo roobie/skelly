@@ -420,7 +420,7 @@ describe('boarded windows', () => {
     expect(blowLandsOnPane(entities, entity, undefined)).toBe(false);
     expect(blowLandsOnPane(entities, entity, 'board')).toBe(false);
     expect(blowLandsOnPane(entities, entity, 'pane')).toBe(true);
-    expect(entities.bash(entity, entities.defOf(entity).breach.durability)).toBe('ruined');
+    expect(entities.bash(entity, { strength: entities.defOf(entity).breach.durability, kind: 'blunt' })).toBe('ruined');
   });
 
   it('refuses boards saved on an open window, since the boards hold its sash shut', () => {
@@ -441,7 +441,7 @@ describe('window curtains', () => {
     breakPane(made.entities, made.entity);
     const refusal = made.entities.board(made.entity, CURTAIN.side, CURTAIN.type);
     if (refusal) {
-      throw new Error(refusal);
+      throw new Error(JSON.stringify(refusal));
     }
     return { ...made, from: beside(made.entity, 'back') };
   };
@@ -478,7 +478,9 @@ describe('window curtains', () => {
       isSolid: () => false,
     });
     expect(picked).toMatchObject({ entity, part: 'curtain' });
-    expect(runtime.session.bashFurniture(entity, pane.breakForce, picked!.part)).toBe('broken');
+    expect(runtime.session.bashFurniture(entity, { strength: pane.breakForce, kind: 'blunt' }, picked!.part)).toBe(
+      'broken',
+    );
     expect(entity.window).toMatchObject({ pane: 'missing' });
     expect(entity.damage).toBeUndefined();
   });
@@ -507,7 +509,7 @@ describe('window curtains', () => {
     const from = beside(entity, 'back');
     entities.operateWindow(entity, 'unlatch', from, []);
     entities.operateWindow(entity, 'open', from, []);
-    expect(entities.boardingRefusal(entity, BOARDING.type)).toBe(coreMessage(registry, 'windowOpen'));
+    expect(entities.boardingRefusal(entity, BOARDING.type)).toMatchObject({ key: 'windowOpen' });
     expect(entities.board(entity, CURTAIN.side, CURTAIN.type)).toBeUndefined();
     expect(
       BlockEntities.restoreState(registry, structuredClone(entities.snapshotState())).byUid(entity.uid),

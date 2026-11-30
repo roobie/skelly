@@ -385,7 +385,7 @@ describe('RestController start/resume/stop', () => {
 
   it('ends on its own once fully rested, back at 1x', () => {
     const messages: string[] = [];
-    const { sim, rest } = makeRest({ notice: (m) => messages.push(m) });
+    const { sim, rest } = makeRest({ notice: (m) => messages.push(typeof m === 'string' ? m : m.reason) });
     sim.needs.fatigue = 5;
     expect(rest.start('rest', REST_ANCHOR)).toBeUndefined();
     for (let i = 0; i < 10_000 && rest.action !== undefined; i++) {
@@ -725,7 +725,9 @@ describe('long-action interruptions', () => {
 
   it('wakes when a need turns critical', () => {
     const messages: string[] = [];
-    const { sim, rest } = makeRest({ notice: (message) => messages.push(message) });
+    const { sim, rest } = makeRest({
+      notice: (message) => messages.push(typeof message === 'string' ? message : message.reason),
+    });
     sim.needs.hydration = 10.05;
     expect(rest.start('sleep', REST_ANCHOR)).toBeUndefined();
     const emittedInterruptions = sim.events.reader();

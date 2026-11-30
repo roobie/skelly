@@ -272,7 +272,7 @@ describe('movable furniture', () => {
       const aimed: Vec3 = [shelf + height, origin[1], origin[2]];
       inventory.entities.lift(piece);
 
-      expect(placeFurniture(furniture, aimed)).toBe(messages.noRoom);
+      expect(placeFurniture(furniture, aimed)).toBe(messages.taken);
       expect(turnCarried(inventory)).toBeUndefined();
       expect(tipCarried(inventory)).toBeUndefined();
       expect(piece.size[1]).toBe(width);

@@ -187,7 +187,7 @@ describe('crafting read-only presentation', () => {
     const row = fixture.rows(true).find(({ id }) => id === ENTITY_REPAIR)!;
     const text = craftingText(repairRegistry);
     expect(row.reason).toBeDefined();
-    expect(row.reason).toBe(fixture.crafting.startReason());
+    expect(row.reason).toEqual(fixture.crafting.startReason());
     const root = document.createElement('section');
     document.body.append(root);
     const start = vi.fn();
@@ -199,7 +199,7 @@ describe('crafting read-only presentation', () => {
       button.focus();
       expect(document.activeElement).toBe(button);
       const reason = root.querySelector('.craft-reason')!;
-      expect(reason.textContent).toBe(row.reason);
+      expect(reason.textContent).toBe(typeof row.reason === 'string' ? row.reason : row.reason?.reason);
       expect(button.getAttribute('aria-describedby')).toBe(reason.id);
       expect(reason.id).not.toBe('');
       button.click();
@@ -294,7 +294,7 @@ describe('crafting read-only presentation', () => {
       })),
     );
     const result = planCraft(torchRecipe, reachSnapshot, character);
-    expect(torch.reason).toBe('missing' in result ? result.missing.reason : undefined);
+    expect(torch.reason).toEqual('missing' in result ? result.refusal : undefined);
     const root = document.createElement('section');
     const start = vi.fn();
     renderCrafting(root, rows, { start, prefer: vi.fn(), source: vi.fn() }, { text: craftingText(registry) });

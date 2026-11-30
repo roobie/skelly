@@ -16,6 +16,7 @@ describe('screen command routing', () => {
     const inventoryCallbacks = callbackNames(inventoryHooks);
     const readOnlyInventoryCallbacks = new Set([
       'reviewControls',
+      'activeFind',
       'charger',
       'chargerRevision',
       'openedVehicle',
