@@ -41,6 +41,7 @@ import type { MaterialPatches } from './materialPatches.ts';
 import { modelMaterialWarmUp } from './modelMaterials.ts';
 import { LENS, type ModelLibrary } from './models.ts';
 import { firstPersonShoulder, heldBodyShoulder } from './playerFigure.ts';
+import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import type { SkyTargets } from './sky.ts';
 
 export type { HeldFirearmPose, HeldHandlingFrame } from './actorAnimator.ts';
@@ -98,6 +99,7 @@ export class HeldItems {
     this.patches = patches;
     this.view.name = 'held-items-view';
     this.physical.name = 'held-optical-source';
+    setShadowCasterClass(this.physical, 'heldModels');
     // The retained animator supplies optics only, never another visible arm/item owner.
     this.physical.visible = false;
     const presentation = new HeldPresentation(inventory.registry, figure, models, {

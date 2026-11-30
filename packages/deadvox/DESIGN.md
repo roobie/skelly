@@ -3,7 +3,7 @@ read_if:
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
   - you change shared content ownership of UI density or HUD scale
   - you change holders, content forms, how loaded holders nest, how a holder is used or named or how packaged items spawn
-  - you change item lamp shadow maps or when a dropped lamp redraws its map
+  - you change sun shadow CPU diagnostics, sun or item lamp caster traversal, or when a dropped lamp redraws its map
   - you change point-light wall reach, build-local blocking reuse, moving-source grid caching or already-lit fixture starts
   - you add a composed-site generation layer or decide which site format should grow
   - you change content-owned sound selections or weapon audio presentation
@@ -4011,10 +4011,22 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   refresh; this keeps a slower idle refresh safe to tune later. See
   `packages/mods/skelly.graphics/graphics.jsonnet`, `redraw`, and
   `packages/presentation/src/render/shadows.ts`, `Shadows.update`.
+  Sun and item lamps share one flat caster scan per frame, so neither repeats
+  the scene walk and shadow draws avoid visiting noncasters. Keep the shared
+  owner rather than building a second sun-only list. See
+  `packages/presentation/src/render/flatShadowCasters.ts`, `FlatShadowCasters`.
   Cost profiling must measure CPU service, including culling and draw submission,
   because the measured frame is CPU-bound rather than waiting for the GPU.
   Attribution by caster class must not substitute post-cull object submission time
-  for that full cost.
+  for that full cost. In debug, measure each class with a scratch redraw after
+  the real sun refresh, using the same draw path and a sun-light copy with its
+  own map. The independent map leaves the real shadows untouched, while each
+  sample pays three's culling, matrix, geometry and depth-material cost. One run
+  measures every class without hiding any shadows or depending on traversal
+  order. These are independent diagnostic redraws, not additive shares of the
+  real draw's time. See `packages/presentation/src/render/shadows.ts`,
+  `Shadows.drawSunScratch`, and
+  `packages/presentation/src/render/shadowCasterClasses.ts`, `SUN_CASTER_CLASSES`.
 - **Sealed rooms stay dark at every hour (#562):** darkness must not end where
   detailed sun shadows stop. Beyond the near shadow box, a surface with no diffuse
   sky light or an unknown sky field gets no direct sun, because this keeps distant

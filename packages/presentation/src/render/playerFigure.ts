@@ -38,6 +38,7 @@ import { ActorAnimator, type HeldHandlingFrame } from './actorAnimator.ts';
 import { HeldPresentation } from './heldPresentation.ts';
 import { LENS, type ModelLibrary } from './models.ts';
 import { OwnBodyClip } from './ownBodyClip.ts';
+import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import {
   castsAndReceives,
   inheritLayersOnAdd,
@@ -396,6 +397,8 @@ export class PlayerMeshes {
     this.worn = new WornModels(figure, models, this.attachmentFrames, this.baseParts);
     this.group.layers.set(this.layer);
     inheritLayersOnAdd(this.group);
+    setShadowCasterClass(this.group, 'figures');
+    setShadowCasterClass(this.heldFrame, 'heldModels');
     this.heldFrame.name = 'world-held-items';
     this.group.add(this.heldFrame);
     this.heldFrame.add(this.heldTorso);
