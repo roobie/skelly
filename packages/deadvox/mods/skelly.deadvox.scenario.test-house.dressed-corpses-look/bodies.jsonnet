@@ -1,7 +1,9 @@
-local officer = [row for row in (import '../skelly.deadvox.rural-sites/rural-police.jsonnet').furniture if row.id == 'dead_officer_body'][0];
+local gauntlet = (import '../skelly.deadvox.scenario.gauntlet.city/gauntlet.jsonnet').furniture
+  + (import '../skelly.deadvox.scenario.gauntlet.city/gauntlet-look.jsonnet').furniture;
+local fixtureIds = {
+  gauntlet_lab_dead_researcher: 'dressed_corpses_fixture_researcher',
+  gauntlet_dead_special_ops: 'dressed_corpses_fixture_soldier',
+};
 {
-  furniture: [officer + {
-    id: 'dressed_corpses_fixture_body', name: 'Dead body',
-    corpse: { figure: officer.corpse.figure, worn: ['jacket', 'jeans', 'rubber_boots'] },
-  }],
+  furniture: [row + { id: fixtureIds[row.id] } for row in gauntlet if std.objectHas(fixtureIds, row.id)],
 }

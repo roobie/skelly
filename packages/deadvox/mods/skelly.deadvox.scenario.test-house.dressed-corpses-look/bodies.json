@@ -9,6 +9,35 @@
       "container": {
         "pockets": [
           {
+            "grid": [6, 6],
+            "handlingSimSeconds": 1.2
+          }
+        ]
+      },
+      "corpse": {
+        "figure": "player",
+        "worn": ["jacket", "cargo_pants", "rubber_boots", "stab_vest", "riot_helmet"]
+      },
+      "id": "dressed_corpses_fixture_soldier",
+      "massKg": 16,
+      "material": "wood",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Dead special operations soldier",
+      "size": [4, 1, 2],
+      "solid": false
+    },
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#c8c9c0",
+      "container": {
+        "pockets": [
+          {
             "grid": [6, 4],
             "handlingSimSeconds": 1.2
           }
@@ -16,16 +45,16 @@
       },
       "corpse": {
         "figure": "player",
-        "worn": ["jacket", "jeans", "rubber_boots"]
+        "worn": ["jacket", "jeans", "sneakers"]
       },
-      "id": "dressed_corpses_fixture_body",
+      "id": "dressed_corpses_fixture_researcher",
       "massKg": 16,
       "material": "wood",
       "moveSounds": {
         "drag": "furniture_drag",
         "lift": "furniture_scrape"
       },
-      "name": "Dead body",
+      "name": "Dead researcher",
       "size": [4, 1, 2],
       "solid": false
     }

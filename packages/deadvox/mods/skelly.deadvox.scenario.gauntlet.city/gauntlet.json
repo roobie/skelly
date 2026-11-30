@@ -1225,7 +1225,7 @@
       },
       "corpse": {
         "figure": "player",
-        "worn": []
+        "worn": ["jacket", "cargo_pants", "rubber_boots", "stab_vest", "riot_helmet"]
       },
       "id": "gauntlet_dead_special_ops",
       "massKg": 16,

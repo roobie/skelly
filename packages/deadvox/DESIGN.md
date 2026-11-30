@@ -27,7 +27,7 @@ read_if:
   - you change zombie hesitation, refusal, interest chaining, attention phase ordering, body queries or decision-code ownership
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
-  - you add a dead human, change corpse equipment ownership or the corpse pose
+  - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -603,6 +603,10 @@ and use the same garment presentation in the world and while carried. See
 `packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
 `packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
 `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+
+Clothing should make a body's role readable. Existing garments serve that purpose
+without a decorative tint; dedicated lab-coat or uniform art can replace the choices
+without changing item ownership.
 
 The body stays furniture so its gameplay identity does not depend on its drawing.
 See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
