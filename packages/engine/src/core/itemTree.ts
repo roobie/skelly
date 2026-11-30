@@ -39,6 +39,7 @@ function* vehicleRoots<Node, Pile, Entity>(
   }
 }
 export type TreeLocation<Node, Pile, Entity> =
+  | { kind: 'buried'; cell: Vec3; placed: PlacedItem<Node> }
   | { kind: 'hand'; side: HandSide }
   | { kind: 'vehicle'; vehicleId: number; fittingId: string; origin: Vec3 }
   | { kind: 'worn'; slot: WearSlot }
@@ -68,6 +69,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     readonly piles: Iterable<Pile>;
     readonly entities: Iterable<Entity>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
+    readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
   },
   prefix = 'inventory',
 ): Generator<TreeEntry<Node, Pile, Entity>> {
@@ -92,6 +94,15 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
       };
     }
     pileIndex += 1;
+  }
+  for (const entry of forest.buried ?? []) {
+    for (const [index, placed] of (entry.buried ?? []).entries()) {
+      yield {
+        item: placed.item,
+        location: { kind: 'buried', cell: entry.cell, placed },
+        path: `world.rubble.${entry.cell.join(',')}.buried[${index}].item`,
+      };
+    }
   }
   yield* vehicleRoots<Node, Pile, Entity>(forest.vehicles ?? []);
   yield* entityRoots<Node, Pile, Entity>(forest.entities, prefix);
@@ -199,6 +210,7 @@ export const savedItemTree = (
         hands: state.hands,
         worn: state.worn,
         vehicles: vehicles?.instances.map(({ id, vehicle }) => [id, vehicle] as const) ?? [],
+        buried: rubble?.entries ?? [],
         get piles() {
           return state.piles;
         },
@@ -209,21 +221,7 @@ export const savedItemTree = (
       prefix,
     );
   }
-  function* ownedRoots() {
-    yield* roots();
-    yield* itemRoots<ItemState, InventoryState['piles'][number], InventoryState['entities']['entities'][number]>(
-      {
-        hands: {},
-        worn: {},
-        entities: [],
-        piles: (rubble?.entries ?? [])
-          .filter((entry) => entry.buried)
-          .map((entry) => ({ pos: entry.cell, items: entry.buried! })),
-      },
-      'world.rubble',
-    );
-  }
-  return walkItemTree(ownedRoots());
+  return walkItemTree(roots());
 };
 
 /** Transient validation set, not a live UID registry. */
