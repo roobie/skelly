@@ -1234,7 +1234,7 @@ try {
       controller.bindSession(latestSnapshot, () => time, worldOptions, {
         checkpointSimSeconds: checkpointIntervalSimSeconds,
       });
-      storage.save = async (saveNamespace, encode) => {
+      storage.save = async (saveNamespace, encode, options) => {
         calls += 1;
         const call = calls;
         if (call === 1) {
@@ -1243,7 +1243,7 @@ try {
         if (call === 2) {
           await secondWrite;
         }
-        return realSave(saveNamespace, encode);
+        return realSave(saveNamespace, encode, options);
       };
 
       controller.beforeSleep();

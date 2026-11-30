@@ -17,6 +17,11 @@ export interface SaveCommitDriver {
   readonly readSlots: (namespace: string) => Promise<SaveSlotPair>;
   readonly commit: (request: SaveCommitRequest) => Promise<void>;
 }
+export interface SaveWriteOptions {
+  readonly expectedGeneration: number | null;
+  readonly replaceCorrupt?: boolean;
+  readonly expectedCorrupt?: RawSaveSlots;
+}
 export interface RawSaveSlots {
   readonly a: Uint8Array | null;
   readonly b: Uint8Array | null;
@@ -72,14 +77,20 @@ const nextCommit = async (
   driver: SaveCommitDriver,
   namespace: string,
   encodePayload: (generation: number) => Promise<Uint8Array>,
-  replaceCorrupt: boolean,
+  options: SaveWriteOptions,
 ): Promise<{ readonly request: SaveCommitRequest }> => {
   const slots = await driver.readSlots(namespace);
   const inspected = await inspectSaveSlots(namespace, slots);
   const [newest] = inspected.valid;
-  if (!newest && inspected.corrupt.length > 0 && !replaceCorrupt) {
+  if ((newest?.record.generation ?? null) !== options.expectedGeneration) {
+    throw new SaveStorageError('stale', 'Save generation changed since this session loaded or saved');
+  }
+  if (options.expectedCorrupt && !sameRawSlots(rawSlots(slots), options.expectedCorrupt)) {
+    throw new SaveStorageError('stale', 'Corrupt save records changed since discovery');
+  }
+  if (!newest && inspected.corrupt.length > 0 && !(options.replaceCorrupt && options.expectedCorrupt)) {
     throw new SaveCorruptionError(
-      'Refusing to overwrite corrupt save records without explicit replacement',
+      'Refusing to overwrite corrupt save records without an explicitly observed replacement base',
       rawSlots(slots),
     );
   }
@@ -96,24 +107,44 @@ const nextCommit = async (
   return { request: { namespace, slot, generation, payload, expected: slots } };
 };
 
+const samePayload = (left: Uint8Array | null, right: Uint8Array | null): boolean =>
+  left === null || right === null
+    ? left === right
+    : left.byteLength === right.byteLength && left.every((byte, index) => byte === right[index]);
+
+const sameRawSlots = (left: RawSaveSlots, right: RawSaveSlots): boolean =>
+  samePayload(left.a, right.a) && samePayload(left.b, right.b);
+
 export async function commitSavePayload(
   driver: SaveCommitDriver,
   namespace: string,
   encodePayload: (generation: number) => Promise<Uint8Array>,
-  options: { readonly replaceCorrupt?: boolean } = {},
+  options: SaveWriteOptions = { expectedGeneration: null },
 ): Promise<{ readonly generation: number; readonly slot: SlotName }> {
-  // Compare-and-swap retries are sequential by design; each retry must observe the prior tab's commit.
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: CAS must reread after a conflict.
-    const { request } = await nextCommit(driver, namespace, encodePayload, options.replaceCorrupt ?? false);
-    try {
-      await driver.commit(request);
-      return { generation: request.generation, slot: request.slot };
-    } catch (error) {
-      if (!(error instanceof SaveStorageError && error.kind === 'conflict')) {
-        throw error;
+  const { request } = await nextCommit(driver, namespace, encodePayload, options);
+  try {
+    await driver.commit(request);
+  } catch (error) {
+    if (error instanceof SaveStorageError && error.kind === 'conflict') {
+      // biome-ignore lint/style/useErrorCause: SaveStorageError takes cause after its kind and message.
+      throw new SaveStorageError('stale', 'Save slots changed during commit', { cause: error });
+    }
+    if (!(error instanceof SaveStorageError && error.kind === 'timeout')) {
+      throw error;
+    }
+    // A lost acknowledgement is not proof of failure; identify our exact record before advancing the base.
+    const recovered = await driver.readSlots(namespace).catch(() => {
+      throw error;
+    });
+    const inspected = await inspectSaveSlots(namespace, recovered);
+    const [newest] = inspected.valid;
+    if (!(newest?.record.generation === request.generation && samePayload(newest.record.payload, request.payload))) {
+      if ((newest?.record.generation ?? null) !== options.expectedGeneration) {
+        // biome-ignore lint/style/useErrorCause: SaveStorageError takes cause after its kind and message.
+        throw new SaveStorageError('stale', 'Save changed while recovering an unacknowledged write', { cause: error });
       }
+      throw error;
     }
   }
-  throw new Error('Save changed in too many concurrent tabs; retry the autosave');
+  return { generation: request.generation, slot: request.slot };
 }

@@ -16,6 +16,7 @@ import {
   type SaveStorageErrorKind,
   type SaveStorageStatus,
   type SaveStore,
+  type SaveWriteOptions,
 } from '@skelly/engine/save';
 
 const SAVE_WRITE_LOCK = 'skelly-save-storage';
@@ -149,9 +150,11 @@ export class SaveStorage implements SaveStore {
           inputBytes,
           stallGraceApplied,
         };
-        const error = new Error(`Save worker timed out; completion was not acknowledged: ${JSON.stringify(details)}`, {
-          cause: details,
-        });
+        const error = new SaveStorageError(
+          'timeout',
+          `Save worker timed out; completion was not acknowledged: ${JSON.stringify(details)}`,
+          { cause: details },
+        );
         // biome-ignore lint/suspicious/noConsole: reports must survive callers that catch a rejected request.
         console.warn(error);
         this.failWorker(error);
@@ -361,11 +364,17 @@ export class SaveStorage implements SaveStore {
   async save(
     namespace: string,
     encodePayload: (generation: number) => Promise<Uint8Array>,
-    options: { readonly replaceCorrupt?: boolean } = {},
+    options: SaveWriteOptions = { expectedGeneration: null },
   ): Promise<SaveCommitResult> {
     const status = await this.status();
     const driver = {
-      readSlots: (key: string) => this.request<SaveSlotPair>({ operation: 'read', namespace: key }),
+      readSlots: async (key: string) => {
+        await this.status();
+        if (this.backend !== status.backend) {
+          throw new SaveStorageError('timeout', 'Save backend changed during recovery; reload required');
+        }
+        return this.request<SaveSlotPair>({ operation: 'read', namespace: key });
+      },
       commit: async (request: SaveCommitRequest) => {
         await this.request({
           operation: 'commit',
