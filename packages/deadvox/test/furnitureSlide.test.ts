@@ -377,6 +377,21 @@ describe('floor furniture steps', () => {
     expect(slidableFurniture(inventory, entity)).toBe(false);
     expect(movableRefusal(inventory, entity)).toBeUndefined();
   });
+  it('lifts a piece too heavy at average once a debug write raises the attributes lift reads, on the next try', () => {
+    const character = new Character(registry);
+    const inventory = new Inventory(registry, undefined, undefined, character);
+    const entity = inventory.furnish(spec)!;
+    const mover = { ...fixture().mover, inventory };
+    expect(liftFurniture(mover, entity)).toBe(messages.tooHeavy);
+    const { lift } = registry.inventory.get(fixtureIds.player)!.furnitureMove;
+    const raised = Object.keys(lift.attributes ?? {});
+    expect(raised.length).toBeGreaterThan(0);
+    for (const id of raised) {
+      expect(character.setAttribute(id, 100 * ATTRIBUTE_AVERAGE)).toBe(true);
+    }
+    expect(liftFurniture(mover, entity)).toBeUndefined();
+    expect(inventory.entities.carrying()).toBe(entity);
+  });
 
   const fixedKinds: Record<string, Partial<FurnitureDef>> = {
     mount: { mount: 'wall' },
