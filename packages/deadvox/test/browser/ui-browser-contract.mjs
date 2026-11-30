@@ -846,7 +846,20 @@ try {
     `skelly-attempt-${exportedMetrics.characterId}.json`,
     'attempt download is named for its character',
   );
-  await action('debug.panel-toggle');
+  const panelGate = cdpKey('F2');
+  const panelClose = cdpKey('Backquote');
+  const panelCloseFrame = await frames();
+  await page.evaluate(() => uiContract.input('#debug-time').focus());
+  for (const [type, keyEvent] of [
+    ['keyDown', panelGate],
+    ['keyDown', panelClose],
+    ['keyUp', panelClose],
+    ['keyUp', panelGate],
+  ]) {
+    await send('Input.dispatchKeyEvent', { type, ...keyEvent });
+  }
+  await nextFrame(panelCloseFrame, 'focused debug field panel close');
+  assert.equal(await hidden('.debug-panel'), true, 'focused time field passes F2+Backquote to close the debug panel');
   await page.evaluate(() => {
     uiContract.element('#go').click();
     uiContract.pointerCalls.request = 0;

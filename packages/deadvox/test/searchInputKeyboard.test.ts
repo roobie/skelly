@@ -99,6 +99,79 @@ it('gates native debug-checkbox activation but leaves text editing native', () =
   }
 });
 
+it('runs gated chords and ordinary range bindings without taking native text entry', () => {
+  const keyboard = new KeyboardInput(
+    new BindingRegistry([
+      {
+        id: 'debug.gate',
+        description: 'Fixture debug gate',
+        contexts: ['debug-panel'],
+        defaults: [{ code: 'F2' }],
+        commands: [{ id: 'debug.gate', kind: 'held-state' }],
+        debug: true,
+        text: true,
+      },
+      {
+        id: 'debug.panel-toggle',
+        description: 'Fixture debug panel toggle',
+        contexts: ['debug-panel'],
+        defaults: [{ code: 'Backquote' }],
+        commands: [{ id: 'debug.panel-toggle', kind: 'press' }],
+        debug: true,
+        gate: 'debug.gate',
+      },
+      {
+        id: 'fixture.range-action',
+        description: 'Fixture range action',
+        contexts: ['debug-panel'],
+        defaults: [{ code: 'KeyZ' }],
+        commands: [{ id: 'fixture.range-action', kind: 'press' }],
+        debug: true,
+      },
+    ]),
+  );
+  keyboard.context = () => ({ context: 'debug-panel', debug: true });
+  const commands: string[] = [];
+  keyboard.command = ({ action, phase }) => {
+    if (phase === 'down') {
+      commands.push(action);
+    }
+  };
+  const remove = keyboard.install();
+  const number = document.createElement('input');
+  number.type = 'number';
+  number.value = '12';
+  const range = document.createElement('input');
+  range.type = 'range';
+  document.body.append(number, range);
+  const key = (target: HTMLElement, code: string, type: 'keydown' | 'keyup' = 'keydown') => {
+    const event = new KeyboardEvent(type, { bubbles: true, cancelable: true, code });
+    target.dispatchEvent(event);
+    return event;
+  };
+  try {
+    number.focus();
+    expect(key(number, 'F2').defaultPrevented).toBe(true);
+    expect(key(number, 'Backquote').defaultPrevented).toBe(true);
+    expect(commands).toEqual(['debug.gate', 'debug.panel-toggle']);
+    expect(number.value).toBe('12');
+    key(number, 'Backquote', 'keyup');
+    key(number, 'F2', 'keyup');
+
+    range.focus();
+    expect(key(range, 'KeyZ').defaultPrevented).toBe(true);
+    expect(commands).toContain('fixture.range-action');
+    key(range, 'KeyZ', 'keyup');
+
+    number.focus();
+    expect(key(number, 'KeyZ').defaultPrevented).toBe(false);
+  } finally {
+    remove();
+    number.remove();
+    range.remove();
+  }
+});
+
 it('routes inventory toggle and tab keys from a focused combo box unless they type into its filter', () => {
   const bindings = new BindingRegistry(INPUT_BINDINGS, undefined);
   const keyboard = new KeyboardInput(bindings);

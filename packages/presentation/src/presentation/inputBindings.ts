@@ -142,6 +142,7 @@ const typesCharacter = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'
 const ENTER_ACTIVATED = 'button,a[href],summary';
 /** Choices the browser toggles on Space; they take no typing. */
 const CHOICE_INPUT = 'input[type="checkbox"],input[type="radio"]';
+const RANGE_INPUT = 'input[type="range"]';
 const SPACE_ACTIVATED = `button,summary,${CHOICE_INPUT}`;
 const pageControl = (target: EventTarget | null): boolean =>
   target instanceof Element &&
@@ -151,6 +152,12 @@ const nativeControlKey = (event: KeyboardEvent): boolean =>
   nativeActivation(event) &&
   event.target instanceof Element &&
   event.target.matches(event.code === 'Enter' ? ENTER_ACTIVATED : SPACE_ACTIVATED);
+/** Native range stepping owns its navigation keys. */
+const nativeRangeKey = (event: KeyboardEvent): boolean =>
+  event.target instanceof Element &&
+  event.target.matches(RANGE_INPUT) &&
+  ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.code);
+const nativeOwnedKey = (event: KeyboardEvent): boolean => nativeControlKey(event) || nativeRangeKey(event);
 const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | undefined => {
   if (!(event.target instanceof HTMLElement)) {
     return undefined;
@@ -171,7 +178,7 @@ const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | u
 const editable = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
   !target.closest('[hidden]') &&
-  !target.matches(CHOICE_INPUT) &&
+  !target.matches(`${CHOICE_INPUT},${RANGE_INPUT},input[type="color"]`) &&
   (target.isContentEditable || Boolean(target.closest('input,textarea,select,[contenteditable="true"]')));
 export type InputCancellationReason =
   | 'manual'
@@ -287,7 +294,12 @@ export class KeyboardInput {
       ['unbound', () => true],
       ['context', (binding) => binding.contexts.includes(this.state.context)],
       ['debug-only', (binding) => !binding.debug || this.state.debug],
-      ['editing', (binding) => !text || Boolean(binding.text || allowWhileEditing?.has(binding.id))],
+      [
+        'editing',
+        (binding) =>
+          !text ||
+          Boolean(binding.text || allowWhileEditing?.has(binding.id) || (binding.gate && this.held(binding.gate))),
+      ],
       [
         'gate',
         (binding) =>
@@ -453,7 +465,7 @@ export class KeyboardInput {
       (binding) =>
         binding.contexts.includes(this.state.context) &&
         (!binding.debug || this.state.debug) &&
-        (!text || binding.text || allowWhileEditing?.has(binding.id)) &&
+        (!text || binding.text || allowWhileEditing?.has(binding.id) || (binding.gate && this.held(binding.gate))) &&
         (binding.gate
           ? this.held(binding.gate)
           : !gate || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle') &&
@@ -581,7 +593,7 @@ export class KeyboardInput {
         return;
       }
       // A key blocked since before focus moved is refused by `press` instead, so a held edge clicks nothing.
-      if (nativeControlKey(event) && !this.capture && !this.blocked.has(event.code)) {
+      if (nativeOwnedKey(event) && !this.capture && !this.blocked.has(event.code)) {
         this.traceDown(event, false, 'native-control');
         return;
       }
