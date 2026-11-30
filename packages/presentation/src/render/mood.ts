@@ -421,7 +421,7 @@ export class Mood {
   }
 
   private draw(drawHands: () => void, opticFrame?: OpticLensFrame): void {
-    if (!(this.chain || opticFrame || (this.smoke && smokeUniforms.uSmokeActive.value !== 0))) {
+    if (!(this.chain || opticFrame || (this.smoke?.path === 'march' && smokeUniforms.uSmokeActive.value !== 0))) {
       const { renderer } = this;
       const chosen = renderer.toneMapping;
       renderer.toneMapping = screenToneMapping(chosen);

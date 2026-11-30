@@ -1,4 +1,5 @@
 import type { GraphicsTuningDef } from '@skelly/engine/content';
+import type { World } from '@skelly/engine/world';
 import {
   AlwaysDepth,
   type Camera,
@@ -20,6 +21,7 @@ import {
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { GpuFrameTime } from './gpuFrameTime.ts';
 import { materialPatch } from './materialPatches.ts';
+import { SmokeBillboards } from './smokeBillboards.ts';
 import { patchSmoke, SMOKE_GLSL, smokeUniforms } from './smokeField.ts';
 import { generateSmokeFrames } from './smokeFrames.ts';
 
@@ -125,6 +127,24 @@ void main() {
   private readonly gpuRows: GpuSample[] = [];
   private readonly restore: () => void;
   private readonly atlas: DataTexture;
+  private readonly billboards: SmokeBillboards;
+  private selectedPath: GraphicsTuningDef['smoke']['defaultPath'] = 'billboards';
+
+  get path(): GraphicsTuningDef['smoke']['defaultPath'] {
+    return this.selectedPath;
+  }
+
+  setPath(path: GraphicsTuningDef['smoke']['defaultPath']): void {
+    this.selectedPath = path;
+    smokeUniforms.uSmokeMarchEnabled.value = Number(path === 'march');
+    this.billboards.mesh.visible = path === 'billboards';
+  }
+
+  sync(field: World['smoke'], blockSize: number, calendarGameSeconds: number): void {
+    if (this.path === 'billboards') {
+      this.billboards.sync(field, blockSize, calendarGameSeconds);
+    }
+  }
 
   constructor(renderer: WebGLRenderer, scene: Scene, tuning: GraphicsTuningDef['smoke']) {
     this.tuning = tuning;
@@ -134,10 +154,18 @@ void main() {
     this.atlas.minFilter = LinearFilter;
     this.atlas.magFilter = LinearFilter;
     this.atlas.needsUpdate = true;
+    this.billboards = new SmokeBillboards(tuning, this.atlas);
+    scene.add(this.billboards.mesh);
+    this.setPath(tuning.defaultPath);
     const original = renderer.render;
     const draw = original.bind(renderer);
     const wrapped: WebGLRenderer['render'] = (object, camera) => {
-      if (object === scene && smokeUniforms.uSmokeActive.value !== 0 && !scene.overrideMaterial) {
+      if (
+        object === scene &&
+        this.path === 'march' &&
+        smokeUniforms.uSmokeActive.value !== 0 &&
+        !scene.overrideMaterial
+      ) {
         this.render(renderer, scene, camera, draw);
       } else {
         draw(object, camera);
@@ -276,7 +304,9 @@ void main() {
 
   dispose(): void {
     this.restore();
+    this.billboards.dispose();
     this.atlas.dispose();
+    smokeUniforms.uSmokeMarchEnabled.value = 0;
     this.gpu?.dispose();
     this.opaque.dispose();
     this.transmission.dispose();

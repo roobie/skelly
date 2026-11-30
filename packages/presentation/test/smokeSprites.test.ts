@@ -1,0 +1,89 @@
+import { Smoke } from '@skelly/engine/internal/core/smoke.ts';
+import type { Vec3 } from '@skelly/engine/world';
+import { Matrix4 } from 'three';
+import { describe, expect, it } from 'vitest';
+import graphics from '../../mods/skelly.graphics/graphics.json' with { type: 'json' };
+import fire from '../../mods/skelly.natural-world/block-materials.json' with { type: 'json' };
+import { SmokeSprites } from '../src/render/smokeSprites.ts';
+
+const tuning = {
+  ...graphics.graphics[0]!.smoke.billboards,
+  maxSprites: 8,
+  maxPerCell: 4,
+  spritesPerDensity: 2,
+  sizeCells: 0.2,
+  sizePerDensity: 0.1,
+  maxSizeCells: 0.6,
+  opacityPerDensity: 0.5,
+};
+const smokeTuning = fire.fireTuning[0]!.smoke;
+const field = (entries: { cell: Vec3; density: number }[]) => {
+  const smoke = new Smoke();
+  smoke.restoreState({ remainderGameSeconds: 0, pending: [], entries }, smokeTuning);
+  return smoke;
+};
+const view = new Matrix4().elements;
+
+describe('smoke field billboards', () => {
+  it('never places a quad outside occupied cells and reuses its buffers as time and cameras change', () => {
+    const occupied: Vec3 = [-2, 1, -4];
+    const sprites = new SmokeSprites(tuning);
+    const smoke = field([{ cell: occupied, density: 1 }]);
+    sprites.sync(smoke, 1);
+    expect(sprites.count).toBeGreaterThan(0);
+    const { centres, sizes } = sprites;
+    for (const time of [0, 0.2, 1.5, 9]) {
+      sprites.sync(smoke, 1);
+      sprites.update(view, time, 2);
+      for (let i = 0; i < sprites.count; i++) {
+        const radius = sprites.sizes[i]! / Math.SQRT2;
+        for (let axis = 0; axis < 3; axis++) {
+          expect(sprites.centres[i * 3 + axis]! - radius).toBeGreaterThanOrEqual(occupied[axis]! - 1e-6);
+          expect(sprites.centres[i * 3 + axis]! + radius).toBeLessThanOrEqual(occupied[axis]! + 1 + 1e-6);
+        }
+      }
+    }
+    expect(sprites.centres).toBe(centres);
+    expect(sprites.sizes).toBe(sizes);
+    sprites.sync(field([]), 1);
+    expect(sprites.count).toBe(0);
+  });
+
+  it('increases population, size and optical opacity with density while respecting the allocation cap', () => {
+    const sparse = new SmokeSprites(tuning);
+    const dense = new SmokeSprites(tuning);
+    sparse.sync(field([{ cell: [0, 0, 0], density: 0.1 }]), 1);
+    dense.sync(field([{ cell: [0, 0, 0], density: 1 }]), 1);
+    sparse.update(view, 1, 2);
+    dense.update(view, 1, 2);
+    expect(dense.count).toBeGreaterThanOrEqual(sparse.count);
+    expect(dense.sizes[0]).toBeGreaterThan(sparse.sizes[0]!);
+    expect(dense.opacities[0]).toBeGreaterThan(sparse.opacities[0]!);
+    const limited = new SmokeSprites({ ...tuning, maxSprites: 2 });
+    limited.sync(
+      field([
+        { cell: [0, 0, 0], density: 100 },
+        { cell: [0, 0, -1], density: 100 },
+      ]),
+      1,
+    );
+    expect(limited.count).toBeLessThanOrEqual(2);
+    expect(limited.count).toBeGreaterThan(0);
+  });
+
+  it('sorts the occupied instances back to front for the current camera', () => {
+    const sprites = new SmokeSprites(tuning);
+    sprites.sync(
+      field([
+        { cell: [0, 0, -2], density: 1 },
+        { cell: [0, 0, -5], density: 1 },
+      ]),
+      1,
+    );
+    sprites.update(view, 1, 2);
+    expect(sprites.count).toBeGreaterThan(1);
+    for (let i = 1; i < sprites.count; i++) {
+      expect(sprites.centres[i * 3 + 2]).toBeGreaterThanOrEqual(sprites.centres[(i - 1) * 3 + 2]!);
+    }
+  });
+});

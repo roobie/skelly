@@ -31,6 +31,7 @@ export const smokeUniforms = {
   uSmokeDensity: { value: emptyDensity() },
   uSmokeMask: { value: 0 },
   uSmokeActive: { value: 0 },
+  uSmokeMarchEnabled: { value: 0 },
   uSmokeBlockSize: { value: 1 },
   uSmokeMin: { value: new Vector3() },
   uSmokeMax: { value: new Vector3() },
@@ -166,6 +167,7 @@ uniform highp isampler2D uSmokeIndex;
 uniform sampler2D uSmokeDensity;
 uniform int uSmokeMask;
 uniform int uSmokeActive;
+uniform int uSmokeMarchEnabled;
 uniform float uSmokeBlockSize;
 uniform vec3 uSmokeMin;
 uniform vec3 uSmokeMax;
@@ -180,7 +182,7 @@ int smokeBrick(ivec3 b) {
   }
 }
 float smokeTransmission(vec3 viewer, vec3 target) {
-  if (uSmokeActive == 0) return 1.0;
+  if (uSmokeMarchEnabled == 0 || uSmokeActive == 0) return 1.0;
   vec3 origin = viewer / uSmokeBlockSize;
   vec3 delta = target / uSmokeBlockSize - origin;
   float distanceBlocks = length(delta);

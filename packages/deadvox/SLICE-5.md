@@ -348,33 +348,24 @@ implementation selects; this plan retains only the cross-system obligations.
   and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.aimAt`.
   Lamp-to-surface illumination is not attenuated: senses recognize sources, not
   lit surfaces, and adding medium transport to every lamp pass spends frame budget
-  without changing that stimulus. The viewer's smoke path must still dim both the
-  lamp and its lit wall. Presentation shares the density rather than deriving a
-  second field from flame meshes. Viewer-path extinction also applies inside the
-  field and in optic cameras; surface depth ends that path. The reflection sky
-  remains smoke-free because it describes environmental illumination, not the
-  viewer's medium. Opaque extinction reads surface depth in a screen pass rather
-  than marching every fogged material: cost should follow visible pixels, not
-  opaque overdraw. Authored resolution and depth-aware upsampling let a laptop
-  trade fine transmission detail for cost without sampling smoke behind a wall.
-  Blended surfaces retain material extinction up to their own fragment. This
-  hybrid is exact for smoke that only dims: the background has already been
-  attenuated for its full path, and blending adds a pane or flame attenuated for
-  its own path. One march function serves surfaces written to depth and surfaces
-  blended afterwards; it is not a second smoke model. Late held flames retain
-  material extinction because they are absent from the world's depth image. See
-  `packages/presentation/src/render/modelFlame.ts`, `ModelFlames`,
-  `packages/presentation/src/render/smokePass.ts`, `SmokePass`,
-  `packages/presentation/src/render/smokeField.ts`, `patchSmoke` and `SMOKE_GLSL`,
-  and `packages/presentation/src/render/skyDome.ts`, `createSkyDome`.
+  without changing that stimulus. Presentation shares the density rather than
+  deriving a second field from flame meshes, so a look experiment cannot change
+  what blocks AI sight. Under #2061, generated billboards and the depth-read march
+  are mutually exclusive picture candidates pending laptop review, not two paths
+  intended to merge. The field, sight and saves remain independent of that choice.
+  Sprite motion stays inside occupied cells rather than predicting its own smoke;
+  the buffers are render projections, not another store of amount. See
+  `packages/presentation/src/render/smokeSprites.ts`, `SmokeSprites`,
+  `packages/presentation/src/render/smokeBillboards.ts`, `SmokeBillboards`, and
+  `packages/presentation/src/render/smokePass.ts`, `SmokePass`.
   The GPU cache follows authoritative field changes, not rendered frames, because
   rebuilding an unchanged field needlessly spends frame headroom; see
   `packages/presentation/src/render/smokeField.ts`, `SmokeField.sync`.
   Texture packing must not change the authored grain or blur across walls: it is
   a cache of amount, not a second simulation. Offscreen item pictures must not
   inherit the viewer's medium, because an inventory icon is not a view from inside
-  the hazard. The screen pass belongs only to the world scene, including optic
-  cameras, rather than every scene a renderer draws.
+  the hazard. The picture belongs to world views, including optic cameras, not
+  environmental reflection bakes or inventory reference scenes.
   Hidden targets offer no passive name or outline. Deliberate use retains physical
   reach: losing recognition does not turn smoke into a wall or prevent opening an
   unseen crate. See `packages/presentation/src/presentation/play.ts`, `affordanceForFrame`.

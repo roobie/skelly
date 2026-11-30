@@ -3568,7 +3568,10 @@ cannot be authored, blended or added to without a code change per animation.
   `packages/presentation/src/ui/chargerPanel.ts`, `chargerPanel`, and `packages/engine/src/core/sitePower.ts`, `SitePower`.
 - **Fire** is a world system: burn rate per material, spread to neighbouring
   flammable blocks, smoke and light. Hot zombies and molotovs use the same
-  system.
+  system. The smoke picture remains a laptop look-and-cost experiment under
+  #2061; renderer choice must not alter the authoritative field, sight or saves.
+  See `packages/engine/src/core/smoke.ts`, `Smoke`, and
+  `packages/presentation/src/render/smokePass.ts`, `SmokePass`.
 
 ## Vehicles
 

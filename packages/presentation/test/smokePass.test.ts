@@ -86,6 +86,23 @@ describe('smoke screen pass', () => {
     f.pass.dispose();
   });
 
+  it('selects exactly one drawing path and gates the material march without recompiling', () => {
+    const f = fixture();
+    smokeUniforms.uSmokeActive.value = 1;
+    f.pass.setPath('billboards');
+    expect(smokeUniforms.uSmokeMarchEnabled.value).toBe(0);
+    expect(f.scene.getObjectByName('smoke-billboards')?.visible).toBe(true);
+    f.renderer.render(f.scene, new PerspectiveCamera());
+    expect(f.order).toEqual(['shadows', 'opaque']);
+    f.order.length = 0;
+    f.pass.setPath('march');
+    expect(smokeUniforms.uSmokeMarchEnabled.value).toBe(1);
+    expect(f.scene.getObjectByName('smoke-billboards')?.visible).toBe(false);
+    f.renderer.render(f.scene, new PerspectiveCamera());
+    expect(f.order.filter((event) => event !== 'shadows')).toEqual(['opaque', 'march', 'composite', 'blended']);
+    f.pass.dispose();
+  });
+
   it('leaves a smoke-free world on its original draw path', () => {
     const f = fixture();
     f.renderer.render(f.scene, new PerspectiveCamera());

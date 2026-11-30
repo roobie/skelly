@@ -747,7 +747,10 @@ export const createPlayView = (
       decals?.sync(entities);
       cracks.sync(engine.simulationWorld, engine.isOpaque, meshes);
       terrainFire.sync(engine.simulationWorld.fire.cells(), engine.isOpaque, s, lightTuning.terrainFire);
-      smokeField.sync(engine.simulationWorld.smoke, s);
+      if (mood?.smoke?.path !== 'billboards') {
+        smokeField.sync(engine.simulationWorld.smoke, s);
+      }
+      mood?.smoke?.sync(engine.simulationWorld.smoke, s, calendar);
       const alpha = Math.max(0, Math.min(1, (time - lastActorStep) * 20));
       const backgroundAlpha = Math.max(0, Math.min(1, (time - lastBackgroundStep) * BACKGROUND_ACTOR_RATE));
       actorMeshes.setCamera?.(camera);
