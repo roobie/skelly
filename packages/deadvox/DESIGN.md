@@ -603,7 +603,8 @@ and use the same garment presentation in the world and while carried. See
 `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
 
 The body stays furniture so its gameplay identity does not depend on its drawing.
-See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and `FigureSchema`.
+See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
+`packages/engine/src/core/schema/figures.ts`, `FigureSchema`.
 
 A dead human shows no material damage steps because its look belongs to the figure;
 the hint still names the damage band so the player can judge its condition.
