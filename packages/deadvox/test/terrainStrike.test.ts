@@ -211,6 +211,7 @@ const fixture = (
     supplySourcesIn: (area) => footprints.in(area),
     actorsIn: () => [],
   };
+  const played: string[] = [];
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -232,7 +233,7 @@ const fixture = (
       walking: () => false,
       descending: () => false,
     },
-    audio: { play: () => undefined },
+    audio: { play: (sound) => played.push(sound.event) },
     notice: () => undefined,
     onRead: () => undefined,
     ...(restored ? { restore: restored } : {}),
@@ -292,6 +293,7 @@ const fixture = (
   };
   return {
     registry,
+    played,
     world,
     canonical,
     terrain,
@@ -504,6 +506,19 @@ describe('supply-aware terrain destruction', () => {
     expect(edited).toHaveBeenCalledOnce();
     expect(real.playerStrike(blows[1]!.strength)).toBe(true);
     deepStrictEqual(logical(debug), logical(real));
+  });
+
+  it('plays synthetic no-damage and damage sounds for player terrain strikes, including a refused cell', () => {
+    const f = fixture({ resident: true });
+    expect(f.playerStrike(1)).toBe(true);
+    expect(f.played).toContain('fixture_blow');
+    f.played.length = 0;
+    expect(f.playerStrike(20)).toBe(true);
+    expect(f.played).toContain('fixture_damage');
+    f.played.length = 0;
+    f.world.setBlock(...cell, f.registry.blockIds.get(rubbleType)!);
+    expect(f.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' })).toBe(true);
+    expect(f.played).toContain('fixture_blow');
   });
 
   it('normalizes debug strike strength by the selected damage kind, not blunt resistance', () => {
