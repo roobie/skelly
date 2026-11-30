@@ -79,6 +79,14 @@
           "id": "droplamp",
           "item": "oil_lamp",
           "lit": true
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [6, 42, -30]
+          },
+          "id": "cuttingtool",
+          "item": "machete"
         }
       ],
       "recipes": [

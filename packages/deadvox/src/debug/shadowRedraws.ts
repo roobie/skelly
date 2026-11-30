@@ -30,7 +30,25 @@ interface RecordedMeshChange extends Omit<MeshChange, 'chunk'> {
   readonly chunk?: { readonly key: string; readonly min: Vec3; readonly max: Vec3 };
 }
 
+interface PointLightRow {
+  readonly mode: 'capsules' | 'maps';
+  readonly fixtures: boolean;
+  readonly capsules: readonly number[];
+  readonly redraws: readonly number[];
+  readonly redrawCount: number;
+  readonly items: readonly {
+    readonly carried: boolean;
+    readonly intensity: number;
+    readonly position: readonly number[];
+  }[];
+  readonly faces: number;
+  readonly cpuRealMs: number;
+  /** Latest completed asynchronous query, not a blocking measurement of this row. */
+  readonly gpuFrameMs: number | null;
+}
+
 interface FrameRow {
+  readonly pointLights: PointLightRow | null;
   readonly frame: number;
   /** Null on the first recorded frame, which has none before it. */
   readonly elapsedRealMs: number | null;
@@ -65,6 +83,7 @@ interface ShadowRedrawHooks {
   };
   readonly sim: { readonly paused: boolean; readonly compression: { readonly c: number } };
   readonly tuning: Pick<SunShadowTuning, 'redraw' | 'redrawTrace'>;
+  readonly pointLights?: () => PointLightRow;
 }
 
 const increment = <K extends string>(counts: Partial<Record<K, number>>, key: K): void => {
@@ -169,6 +188,7 @@ export class ShadowRedrawRecorder {
     const { sim, tuning } = this.hooks;
     this.rows[this.frame % tuning.redrawTrace.rowCap] = {
       frame: this.frame,
+      pointLights: this.hooks.pointLights?.() ?? null,
       elapsedRealMs: this.lastDrawnAt === undefined ? null : now - this.lastDrawnAt,
       phase: this.markedPhase ?? null,
       paused: sim.paused,

@@ -289,6 +289,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",

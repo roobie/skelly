@@ -22,6 +22,7 @@ export const TEST_SENSE_TUNING: SenseDef = {
     renderedFixtureLimit: 4,
     heldLamps: 4,
     droppedLamps: 4,
+    capsuleShadow: { mobsPerLight: 1, capsulesPerMob: 1, emitterRadiusMetres: 0.1 },
     itemShadow: { faceSize: 256, bias: 0, normalBiasMetres: 0, radius: 1, nearMetres: 0.02 },
     throwArmSpeedMetresPerRealSecond: 6,
     throwArmEnergyJoules: 20,

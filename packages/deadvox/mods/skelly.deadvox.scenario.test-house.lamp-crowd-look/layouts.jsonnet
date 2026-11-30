@@ -17,6 +17,9 @@ local behind = [[-1, 2], [0, 2], [1, 2], [-1, 3], [0, 3], [1, 3]];
       [{ type: 'shambler', position: [stations[i] + 3 + p[0], 21, -15 + p[1]], chance: 1 }
        for p in [front, around, behind][i]]
       for i in std.range(0, 2)
-    ]),
+    ]) + [
+      { type: 'shambler', position: [1, 21, -22], chance: 1 },
+      { type: 'crawler', position: [4, 21, -22], chance: 1 },
+    ],
   }],
 }

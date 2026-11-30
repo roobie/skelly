@@ -35,6 +35,10 @@
     {
       "entry": "actors:shambler",
       "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "actors:crawler",
+      "pack": "skelly.deadvox.actors"
     }
   ],
   "product": false,

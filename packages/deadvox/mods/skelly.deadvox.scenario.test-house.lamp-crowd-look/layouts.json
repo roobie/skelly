@@ -101,6 +101,16 @@
           "chance": 1,
           "position": [36, 21, -12],
           "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [1, 21, -22],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [4, 21, -22],
+          "type": "crawler"
         }
       ],
       "attemptPolicy": {

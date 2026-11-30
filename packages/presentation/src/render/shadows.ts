@@ -214,11 +214,12 @@ type DrawMaps = (lights: Light[], scene: Scene, camera: Camera) => void;
  * whichever rows reached the GPU first. */
 export interface CrowdCasters {
   reserveShadowSlots: (slots: number) => void;
-  shadowInputs: (casts: (box: Box3) => boolean) => readonly unknown[];
-  selectShadowCasters: (slot: number, casts: (box: Box3) => boolean) => void;
+  shadowInputs: (casts: (box: Box3) => boolean, capsules?: boolean) => readonly unknown[];
+  selectShadowCasters: (slot: number, casts: (box: Box3) => boolean, capsules?: boolean) => void;
 }
 
 export class Shadows {
+  capsuleMode: () => boolean = () => false;
   private readonly scene: Scene;
   private readonly renderer: WebGLRenderer;
   private readonly light: DirectionalLight;
@@ -519,10 +520,10 @@ export class Shadows {
 
   /** Picks one light's casters into `slot`'s selection: the chunk boxes and every attached crowd's
    * figures. Returns the chunk count. */
-  private selectCasters(slot: number, casts: (box: Box3) => boolean, side: Side): number {
+  private selectCasters(slot: number, casts: (box: Box3) => boolean, side: Side, capsules = false): number {
     const chunks = this.meshes.selectShadowCasters(casts, side);
     for (const crowd of this.crowds) {
-      crowd.selectShadowCasters(slot, casts);
+      crowd.selectShadowCasters(slot, casts, capsules);
     }
     return chunks;
   }
@@ -692,7 +693,12 @@ export class Shadows {
             continue;
           }
           const slot = 1 + torches.length + index;
-          this.selectCasters(slot, active ? withinRange(item.position, item.distance) : noBoxes, DoubleSide);
+          this.selectCasters(
+            slot,
+            active ? withinRange(item.position, item.distance) : noBoxes,
+            DoubleSide,
+            this.capsuleMode(),
+          );
           // A dropped source must shadow the player; a held source excludes its holder, as the beam does.
           this.itemView.layers.set(0);
           this.itemView.layers.enable(SHADOW_CROWD_LAYER);
@@ -720,7 +726,10 @@ export class Shadows {
                   caster.layers.test(this.itemView.layers) &&
                   !caster.layers.isEnabled(SHADOW_CROWD_LAYER),
               ),
-              [...meshes.shadowInputs(casts), ...this.crowds.flatMap((crowd) => crowd.shadowInputs(casts))],
+              [
+                ...meshes.shadowInputs(casts),
+                ...this.crowds.flatMap((crowd) => crowd.shadowInputs(casts, this.capsuleMode())),
+              ],
             );
             item.shadow.autoUpdate = false;
             item.shadow.needsUpdate = cold || changed;

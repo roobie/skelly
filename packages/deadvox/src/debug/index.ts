@@ -991,6 +991,24 @@ export const createDebugActions = ({
       // Shadows (render/shadows.ts). Every letter is taken or planned (CONTROLS.md), so these use 0 and the navigation
       // cluster, which nothing else binds. Toggling a light's shadows rebuilds shader programs once: expect a hitch.
       {
+        id: 'debug.capsule-shadow-toggle',
+        label: 'Mob lamp shadows: capsules',
+        group: 'lighting',
+        state: () => hooks.capsuleShadows?.enabled ?? false,
+        run: () => hooks.capsuleShadows?.setEnabled(!hooks.capsuleShadows.enabled),
+      },
+      {
+        id: 'debug.capsule-fixture-toggle',
+        label: 'Fixture capsule shadows',
+        group: 'lighting',
+        state: () => hooks.capsuleShadows?.fixtures ?? false,
+        run: () => {
+          if (hooks.capsuleShadows) {
+            hooks.capsuleShadows.fixtures = !hooks.capsuleShadows.fixtures;
+          }
+        },
+      },
+      {
         id: 'debug.sun-shadow-toggle',
         label: 'Sun shadows',
         group: 'lighting',
@@ -1261,7 +1279,25 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   const closedGroups = readClosedGroups();
   const { shadows } = hooks.engine;
   const sunShadowTuning = graphicsTuningOf(hooks.engine.registry).sunShadow;
-  const shadowRedraws = attachShadowRedraws({ engine: hooks.engine, sim: hooks.sim, tuning: sunShadowTuning });
+  if (hooks.engine.mood) {
+    hooks.engine.mood.measureGpuTime = true;
+  }
+  const shadowRedraws = attachShadowRedraws({
+    engine: hooks.engine,
+    sim: hooks.sim,
+    tuning: sunShadowTuning,
+    pointLights: () => ({
+      mode: hooks.capsuleShadows?.enabled ? 'capsules' : 'maps',
+      fixtures: hooks.capsuleShadows?.fixtures ?? false,
+      capsules: Array.from(hooks.capsuleShadows?.counts.value ?? []),
+      redraws: [...(shadows?.itemStats.redraws ?? [])],
+      redrawCount: shadows?.itemStats.redraws.reduce((sum, count) => sum + count, 0) ?? 0,
+      items: hooks.itemLightSlots?.() ?? [],
+      faces: shadows?.itemStats.faces ?? 0,
+      cpuRealMs: shadows?.itemStats.cpuRealMs ?? 0,
+      gpuFrameMs: hooks.engine.mood?.gpuFrameMs ?? null,
+    }),
+  });
   let shadowRedrawsOpen = pageUrl().hash.shadowredraws === true;
   let shadowRedrawsStatus = '';
   const lookDefaults = lookDefaultsOf(hooks.engine.registry);
@@ -1802,7 +1838,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       render(aimReadoutTemplate(pose ? `Gun pose: ${pose.label}` : ''), gunPoseRoot);
     }
     const shadowText = shadows
-      ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn`
+      ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · ${hooks.capsuleShadows?.enabled ? 'capsules' : 'maps'} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameMs?.toFixed(2) ?? 'unavailable'} ms`
       : '3D rendering unavailable (render-free mode)';
     const root = host.querySelector<HTMLElement>('#debug-readout');
     if (root) {

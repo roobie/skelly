@@ -381,6 +381,14 @@ try {
         page.evaluate(async (path) => (await import(path)).beamDaylightProof(), '/test/browser/beam-daylight.ts'),
       );
       process.stdout.write(`BEAM_DAYLIGHT ${JSON.stringify(beamDaylight)}\n`);
+      const capsules = await timePhase('capsule-shadow-pixels', () =>
+        page.evaluate(async (path) => (await import(path)).capsuleShadowProof(), '/test/browser/capsule-shadows.ts'),
+      );
+      process.stdout.write(`CAPSULE_SHADOWS ${JSON.stringify(capsules)}\n`);
+      assert.ok(capsules.beyond.center > 0, 'the point light illuminates a nonempty receiver');
+      assert.ok(capsules.blocked.center < capsules.beyond.center, 'an intervening capsule shadows the receiver');
+      assert.equal(capsules.blocked.side, capsules.beyond.side, 'capsules leave off-axis receivers unchanged');
+      assert.equal(capsules.beyond.center, capsules.maps.center, 'a capsule beyond the light does not shadow');
       const markerLighting = await page.evaluate(async () => {
         const { interactionMarkerLightingProof } = await import('/test/browser/interaction-marker-lighting.ts');
         return interactionMarkerLightingProof();

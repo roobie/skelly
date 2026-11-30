@@ -2919,8 +2919,13 @@ This is a presentation cue, not extra reach or lit cells for the rules. See
 
 Every point light uses a wall check in the picture: a room the rules call dark must not look lit from behind brick.
 A powered fixture uses the rules' reach grid, which keeps one truth instead of a second wall model in the shader.
-A held or dropped item lamp casts a cube shadow map instead, because a map follows a moving source and every
-blocker, including a door, a model or a crowd figure.
+A held or dropped item lamp uses a cube shadow map for walls and mapped models. The capsule-shadow spike
+removes live crowd mobs from lamp maps only: it compares approximate body shadows with the map baseline,
+without changing sun maps, flashlight maps or rules-side light queries. Incapacitated mobs remain crowd;
+corpses, the player, carried items and vehicles remain mapped, subject to the holder exclusion below.
+See `packages/presentation/src/render/capsuleShadows.ts`, `CapsuleShadows`, and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.updateCapsules`.
+The look comparison is in `mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/README.md`, "Capsule comparison".
 A lamp costs shadow work only when its light lands on something the camera can see; otherwise its cube faces buy
 no visible light. A glow borrowing an item slot must not bypass the cost gate merely because it is not an item.
 Its whole influence sphere missing the view proves it needs no map, even while moving. A sphere meeting the
@@ -2938,7 +2943,7 @@ so block-cell reuse is not a safe shortcut.
 Keeping the last answer while work is pending prevents a visible light blinking off when another candidate
 spends the frame's budget. See `packages/engine/src/core/lampReach.ts`, `LampReachCache.meetsView`.
 Returning to view must refresh the map before it is sampled, rather than reveal a stale shadow.
-Every changed emitter or caster within a lamp's radius must reach its visible map: a stale shadow can show light
+Every changed emitter or mapped caster within a lamp's radius must reach its visible map: a stale shadow can show light
 through a shut door. Carrying alone does not change a shadow; unchanged drawn inputs can reuse it regardless of
 who holds the source. Unprovable caster stability stays on every-frame redraw rather than risk that leak. A held lamp's map
 leaves out its holder, and a dropped lamp's includes the player.
@@ -2957,7 +2962,7 @@ address a light by shader order, so the pool, the reach grid and the sky fade al
 the first fixture always sits right after the item slots. See `packages/engine/src/core/schema/senses.ts`,
 `heldLamps` and `droppedLamps`; `packages/presentation/src/render/lightPool.ts`, `LightPool`; and
 `packages/deadvox/test/lightPoolOrder.test.ts`, "addresses the first fixture at the first slot past the content-sized item slots".
-A crowd figure blocks a lamp only when the cube pass draws it with a point-light material that reads the same packed
+In map-baseline mode, a crowd figure blocks a lamp only when the cube pass draws it with a point-light material that reads the same packed
 pose and carved cells as the figure, because three.js draws a point light's faces with the distance material and not
 the depth one; a figure drawn with the stock distance material stays in its bind pose at the origin.
 Nearby construction must still change the rules' reach for base building to work. Bulk terrain access avoids the

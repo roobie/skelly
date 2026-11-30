@@ -2075,6 +2075,7 @@ interface ActorFigureContent {
       | 'bodyScale'
       | 'spawnEnvelope'
       | 'figureSeeds'
+      | 'shadowCapsules'
       | 'regions'
       | 'deathFall'
       | 'severedItems'
@@ -2136,10 +2137,18 @@ const severedItemIssues = (
 };
 
 const figureTypeIssues = (
-  type: Pick<ActorDef, 'id' | 'model' | 'figure' | 'bodyScale' | 'spawnEnvelope' | 'regions' | 'severedItems'>,
+  type: Pick<
+    ActorDef,
+    'id' | 'model' | 'figure' | 'bodyScale' | 'spawnEnvelope' | 'regions' | 'severedItems' | 'shadowCapsules'
+  >,
   body: ActorBody,
 ): [string, string][] => {
   const issues: [string, string][] = [];
+  for (const capsule of type.shadowCapsules) {
+    if (!body.bones.some((bone) => bone.id === capsule.bone)) {
+      issues.push(['.shadowCapsules', `unknown capsule bone "${capsule.bone}" for actor type "${type.id}"`]);
+    }
+  }
   if (body.model !== figureVariantOf(type)) {
     issues.push(['.body.model', `must be the figure variant of actor type "${type.id}"`]);
   }

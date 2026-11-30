@@ -56,6 +56,7 @@ import { ActorMeshes } from './actors.ts';
 import { createAvatarMannequin, type MannequinRequest } from './avatarMannequin.ts';
 import { createAvatarStudy } from './avatarStudy.ts';
 import { BlastFlashes } from './blastFlashes.ts';
+import { CapsuleShadows } from './capsuleShadows.ts';
 import { CarriedPiece } from './carriedPiece.ts';
 import { CaseEffects } from './caseEffects.ts';
 import { CastShots } from './castShots.ts';
@@ -252,6 +253,12 @@ type PlayViewEngine = Readonly<
 
 const createGpuUploads = (engine: PlayViewEngine) =>
   engine.renderer ? new GpuUploads(engine.renderer, graphicsTuningOf(engine.registry).gpuUploadsPerFrame) : undefined;
+
+const bindCapsuleMode = (shadows: Engine['shadows'], capsules: CapsuleShadows): void => {
+  if (shadows) {
+    shadows.capsuleMode = () => capsules.enabled;
+  }
+};
 
 export const createPlayView = (
   engine: PlayViewEngine,
@@ -476,6 +483,9 @@ export const createPlayView = (
   );
   let cameraDaylightScale = 1;
   const lightPool = new LightPool(scene, lightTuning, held.warmUpTarget.scene);
+  const capsuleShadows = new CapsuleShadows(lightPool.size, lightPool.itemSlots, lightTuning.capsuleShadow);
+  engine.materialPatches.add(capsuleShadows.patch);
+  bindCapsuleMode(engine.shadows, capsuleShadows);
   const lampViewFrustum = new Frustum();
   const lampViewMatrix = new Matrix4();
   const lampViewPoint = new Vector3();
@@ -668,6 +678,7 @@ export const createPlayView = (
     held,
     flashlight,
     lightPool,
+    capsuleShadows,
     actorMeshes,
     weather,
     dispose,
@@ -864,6 +875,7 @@ export const createPlayView = (
         glows: [...acidGlows(actorMeshes.anchors?.() ?? []), ...castShots.glows()],
       });
       fixtureReach?.update(lightPool.reachSlots);
+      capsuleShadows.update(lightPool.lights, actorMeshes.capsuleBodies?.() ?? [], camera.matrixWorldInverse);
       updateFlare(nightVision, dt);
     },
     /** Poses the held views after the camera, so they follow this frame's view rather than the last one's. */
