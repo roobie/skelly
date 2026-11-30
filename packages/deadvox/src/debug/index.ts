@@ -855,7 +855,7 @@ export const createDebugActions = ({
       },
       {
         id: 'debug.interruption-test',
-        label: 'Emit noise',
+        label: 'Interrupt long action',
         group: 'survival',
         run: () => hooks.sim.emit({ kind: 'interrupt', reason: 'You hear something outside' }),
       },
