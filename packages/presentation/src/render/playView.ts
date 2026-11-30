@@ -868,7 +868,13 @@ export const createPlayView = (
         glows: [...acidGlows(actorMeshes.anchors?.() ?? []), ...castShots.glows()],
       });
       fixtureReach?.update(lightPool.reachSlots);
-      capsuleShadows.update(lightPool.lights, actorMeshes.capsuleBodies?.() ?? [], camera.matrixWorldInverse);
+      const capsuleStartedRealMs = performance.now();
+      capsuleShadows.update(
+        lightPool.lights,
+        actorMeshes.capsuleBodies?.() ?? [],
+        camera.matrixWorldInverse,
+        capsuleStartedRealMs,
+      );
       updateFlare(nightVision, dt);
     },
     /** Poses the held views after the camera, so they follow this frame's view rather than the last one's. */

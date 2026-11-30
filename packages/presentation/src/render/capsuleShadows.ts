@@ -204,9 +204,6 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
   }
 
   private uploadBody(body: CapsuleBody, slot: number, initial: number, view: import('three').Matrix4): number {
-    if (body.capsules.length > this.tuning.capsulesPerMob) {
-      throw new RangeError('Capsule body exceeds content budget');
-    }
     let count = initial;
     for (const capsule of body.capsules) {
       if (capsule.radius <= 0) {
@@ -222,8 +219,13 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
     return count;
   }
 
-  update(lights: readonly PointLight[], bodies: readonly CapsuleBody[], view: import('three').Matrix4): void {
-    const startedRealMs = performance.now();
+  update(
+    lights: readonly PointLight[],
+    bodies: readonly CapsuleBody[],
+    view: import('three').Matrix4,
+    poseStartedRealMs?: number,
+  ): void {
+    const startedRealMs = poseStartedRealMs ?? performance.now();
     this.counts.value.fill(0);
     for (let slot = 0; slot < lights.length; slot++) {
       const light = lights[slot]!;

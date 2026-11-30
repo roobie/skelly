@@ -238,7 +238,13 @@ export class ShadowRedrawRecorder {
     this.markedPhase = undefined;
     this.measurementPlan = plan;
     this.measurementRun = { cases, index: 0, drawn: 0, prepare, finished };
-    prepare(cases[0]!.pose, cases[0]!.fixtures);
+    try {
+      prepare(cases[0]!.pose, cases[0]!.fixtures);
+    } catch (error) {
+      this.measurementRun = undefined;
+      this.measurementPlan = undefined;
+      throw error;
+    }
     return true;
   }
 
@@ -304,11 +310,19 @@ export class ShadowRedrawRecorder {
         run.index += 1;
         run.drawn = 0;
         const next = run.cases[run.index];
-        if (next) {
-          run.prepare(next.pose, next.fixtures);
-        } else {
+        try {
+          if (next) {
+            run.prepare(next.pose, next.fixtures);
+          } else {
+            this.measurementRun = undefined;
+            // The completion callback exports the measured rows before ordinary recording resumes.
+            run.finished();
+            this.measurementPlan = undefined;
+          }
+        } catch (error) {
           this.measurementRun = undefined;
-          run.finished();
+          this.measurementPlan = undefined;
+          throw error;
         }
       }
     }

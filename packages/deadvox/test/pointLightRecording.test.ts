@@ -48,7 +48,7 @@ it('measures each fixture pose off then on, discarding warm-up and summarizing o
   const prepare = vi.fn((_pose: (typeof plan.poses)[number], enabled: boolean) => {
     fixtures = enabled;
   });
-  const finished = vi.fn();
+  const finished = vi.fn(() => recorder.export({ build: 'fixture', url: '/fixture' }));
   const recorder = new ShadowRedrawRecorder({
     engine: { config: { debug: true, startId: 'fixture', seed: 1 } } as ConstructorParameters<
       typeof ShadowRedrawRecorder
@@ -83,7 +83,7 @@ it('measures each fixture pose off then on, discarding warm-up and summarizing o
   ]);
   expect(finished).toHaveBeenCalledOnce();
   expect(recorder.measuringFixtures).toBe(false);
-  const result = recorder.export({ build: 'fixture', url: '/fixture' });
+  const result: ReturnType<ShadowRedrawRecorder['export']> = finished.mock.results[0]!.value!;
   expect(result.rows).toHaveLength(8);
   expect(result.fixtureMeasurement).toMatchObject({ complete: true, expectedSamples: 8, retainedSamples: 8 });
   expect(result.fixtureMeasurement!.summary).toHaveLength(4);
@@ -95,7 +95,54 @@ it('measures each fixture pose off then on, discarding warm-up and summarizing o
     expect(group.gpuFrameRealMs).toEqual({ samples: 0, median: null, p95: null });
   }
   expect(result.rows.every((row) => row.measurement!.fixtures === row.pointLights!.fixtures)).toBe(true);
+  for (let frame = 0; frame < 12; frame++) {
+    recorder.frameDrawn(realTimestamp(120 + frame * 10));
+  }
+  const plain = recorder.export({ build: 'fixture', url: '/fixture' });
+  expect(plain.fixtureMeasurement).toBeNull();
+  expect(plain.rows).toHaveLength(12);
+  expect(plain.rows.every((row) => row.measurement === null)).toBe(true);
+  expect(plain.counts).toEqual(recorder.counts());
   expect(() => recorder.startFixtureMeasurement({ ...plan, sampleFrames: 4 }, prepare, finished)).toThrow(
     'ring capacity',
   );
+});
+
+it.each(['initial pose', 'next pose', 'finish'])('returns to plain recording when %s fails', (failure) => {
+  const recorder = new ShadowRedrawRecorder({
+    engine: { config: { debug: true, startId: 'fixture', seed: 1 } } as ConstructorParameters<
+      typeof ShadowRedrawRecorder
+    >[0]['engine'],
+    sim: { paused: true, compression: { c: 1 } },
+    tuning: SUN_SHADOW_FIXTURE,
+  });
+  let prepares = 0;
+  const fail = () => {
+    throw new Error('measurement failure');
+  };
+  const run = () => {
+    recorder.startFixtureMeasurement(
+      {
+        warmupFrames: 0,
+        sampleFrames: 1,
+        poses: [{ id: 'fixture', crowd: 'near', position: [0, 0, 0], yaw: 0, pitch: 0 }],
+      },
+      () => {
+        prepares += 1;
+        if ((failure === 'initial pose' && prepares === 1) || (failure === 'next pose' && prepares === 2)) {
+          fail();
+        }
+      },
+      fail,
+    );
+    recorder.frameDrawn(realTimestamp(10));
+    recorder.frameDrawn(realTimestamp(20));
+  };
+  expect(run).toThrow('measurement failure');
+  expect(recorder.measuringFixtures).toBe(false);
+  recorder.frameDrawn(realTimestamp(30));
+  const plain = recorder.export({ build: 'fixture', url: '/fixture' });
+  expect(plain.fixtureMeasurement).toBeNull();
+  expect(plain.rows.at(-1)?.measurement).toBeNull();
+  expect(plain.rows.at(-1)?.frame).toBeGreaterThanOrEqual(0);
 });

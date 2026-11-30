@@ -2973,8 +2973,8 @@ address a light by shader order, so the pool, the reach grid and the sky fade al
 the first fixture always sits right after the item slots. See `packages/engine/src/core/schema/senses.ts`,
 `heldLamps` and `droppedLamps`; `packages/presentation/src/render/lightPool.ts`, `LightPool`; and
 `packages/deadvox/test/lightPoolOrder.test.ts`, "addresses the first fixture at the first slot past the content-sized item slots".
-In map-baseline mode, a crowd figure blocks a lamp only when the cube pass draws it with a point-light material that reads the same packed
-pose and carved cells as the figure, because three.js draws a point light's faces with the distance material and not
+A mapped crowd figure blocks a lamp only when the cube pass draws it with a point-light material that reads the
+same packed pose and carved cells as the figure, because three.js draws a point light's faces with the distance material and not
 the depth one; a figure drawn with the stock distance material stays in its bind pose at the origin.
 Nearby construction must still change the rules' reach for base building to work. Bulk terrain access avoids the
 per-cell world-query cost of exact-pose rebuilds, while furniture and vehicles retain their obstruction authority:
