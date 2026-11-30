@@ -508,7 +508,7 @@ describe('supply-aware terrain destruction', () => {
     deepStrictEqual(logical(debug), logical(real));
   });
 
-  it('plays synthetic no-damage and damage sounds for player terrain strikes, including a refused cell', () => {
+  it('plays synthetic no-damage and damage sounds for player terrain strikes, including refusals', () => {
     const f = fixture({ resident: true });
     expect(f.playerStrike(1)).toBe(true);
     expect(f.played).toContain('fixture_blow');
@@ -519,6 +519,10 @@ describe('supply-aware terrain destruction', () => {
     f.world.setBlock(...cell, f.registry.blockIds.get(rubbleType)!);
     expect(f.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' })).toBe(true);
     expect(f.played).toContain('fixture_blow');
+    const noRoom = fixture({ full: true, resident: true });
+    expect(noRoom.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' })).toBe(true);
+    expect(noRoom.world.blockDamage.get(cell)?.damage).toBe(20);
+    expect(noRoom.played).toContain('fixture_damage');
   });
 
   it('normalizes debug strike strength by the selected damage kind, not blunt resistance', () => {
@@ -788,7 +792,7 @@ describe('supply-aware terrain destruction', () => {
       const canopy = f.registry.blockIds.get('fixture_canopy')!;
       const before = owners(f);
       const struck = f.strike(f.registry.blockMaterials.get('fixture_material')!.durability * 2);
-      expect(struck).toEqual({ outcome: 'refused', cause: 'canopy', destroyed: [], edited: [] });
+      expect(struck).toEqual({ outcome: 'refused', cause: 'canopy', recordedDamage: false, destroyed: [], edited: [] });
       expect(f.canonical.getBlock(...cell)).toBe(f.floor);
       expect(f.canonical.getBlock(...top)).toBe(canopy);
       expect(f.world.blockDamage.get(cell)).toBeUndefined();
@@ -801,7 +805,7 @@ describe('supply-aware terrain destruction', () => {
       f.registry.supportTuning.set(tuning!.id, { ...tuning!, trunkSearchCells: 3 });
       const before = owners(f);
       const struck = f.strike(f.registry.blockMaterials.get('fixture_material')!.durability * 2);
-      expect(struck).toEqual({ outcome: 'refused', cause: 'canopy', destroyed: [], edited: [] });
+      expect(struck).toEqual({ outcome: 'refused', cause: 'canopy', recordedDamage: false, destroyed: [], edited: [] });
       expect(f.canonical.getBlock(...cell)).toBe(f.floor);
       expect(f.world.blockDamage.get(cell)).toBeUndefined();
       expect(owners(f)).toEqual(before);
@@ -811,7 +815,12 @@ describe('supply-aware terrain destruction', () => {
       const material = f.registry.blockMaterials.get('fixture_material')!;
       f.registry.blockMaterials.set(material.id, { ...material, breakable: false });
       f.registry.supportTuning.clear();
-      expect(f.strike(material.durability * 2)).toEqual({ outcome: 'resisted', destroyed: [], edited: [] });
+      expect(f.strike(material.durability * 2)).toEqual({
+        outcome: 'resisted',
+        recordedDamage: false,
+        destroyed: [],
+        edited: [],
+      });
     });
     it('breaks a trunk that carries no canopy like any other block', () => {
       const { f } = tree(false);
@@ -823,7 +832,12 @@ describe('supply-aware terrain destruction', () => {
     const material = f.registry.blockMaterials.get('fixture_material')!;
     f.registry.blockMaterials.set(material.id, { ...material, breakable: false });
     const before = owners(f);
-    expect(f.strike(material.durability * 2)).toEqual({ outcome: 'resisted', destroyed: [], edited: [] });
+    expect(f.strike(material.durability * 2)).toEqual({
+      outcome: 'resisted',
+      recordedDamage: false,
+      destroyed: [],
+      edited: [],
+    });
     expect(f.canonical.getBlock(...cell)).toBe(f.floor);
     expect(f.world.blockDamage.get(cell)).toBeUndefined();
     expect(owners(f)).toEqual(before);

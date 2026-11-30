@@ -27,6 +27,7 @@ import { MobActorMeshes } from './mobActorsFixture.ts';
 import type { MoveIntent } from './playerFixture.ts';
 
 const registry = baseRegistry();
+const woodBlowSounds = new Set(Object.values(registry.furnitureMaterials.get('wood')!.blowSounds));
 const actorFootstepEvents = new Set<SoundId | undefined>(
   [...registry.actors.values()].flatMap((actor) =>
     actor.footstepSound === undefined
@@ -125,7 +126,7 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
     state: ScenarioState,
     rustlePositions: Map<string, Vec3[]>,
   ): Vec3 | undefined => {
-    if (sound.event.startsWith('door_') || sound.event.startsWith('bash_')) {
+    if (sound.event.startsWith('door_') || woodBlowSounds.has(sound.event)) {
       return state.doorPosition!;
     }
     if (sound.event === 'furniture_scrape' || sound.event === 'furniture_drag') {

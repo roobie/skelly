@@ -8,4 +8,4 @@ read_if:
 
 Open the [fixture](/?start-mod=skelly.deadvox.scenario.test-house.bash-sounds-look#{debug:true}).
 
-At noon, the player holds a hammer beside two posts. Strike the left post empty-handed to hear the resisted thud, then strike the right post with the hammer to hear the damaging crash. A shambler is behind the plank barricade and bashes it while pursuing the player, so its sound can be compared with the player strikes.
+At noon, the player holds a hammer beside two posts. Strike the left post to hear the resisted thud, then strike the right post to hear the damaging crash. A shambler is behind the plank barricade and bashes it while pursuing the player, so its sound can be compared with the player strikes.

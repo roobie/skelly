@@ -163,11 +163,10 @@ it('lets a horde give up a hum once blows that do the door no harm have held it 
 
 const actorBashSounds = (strength: number) => {
   const played: SoundEmission[] = [];
-  const entities = new BlockEntities(registry);
-  entities.add({ type: 'bash_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' });
+  let session: ReturnType<typeof createSession>;
   const solid: SolidAt = (x, y, z) =>
-    FLOOR(x, y, z) || (z === 0 && y >= 1 && y <= 4 && (x < 4 || x > 5)) || entities.isSolid(x, y, z);
-  const session = createSession({
+    FLOOR(x, y, z) || (z === 0 && y >= 1 && y <= 4 && (x < 4 || x > 5)) || session.inventory.entities.isSolid(x, y, z);
+  session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
     world: new World(),
