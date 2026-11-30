@@ -139,7 +139,6 @@ const UiScreenTextSchema = strictObject({
     missingEntryDefault: [],
     unknownStart: ['name'],
     debugStart: ['name'],
-    siteDefault: ['name'],
   }),
   /** The main menu's play button before and after the world starts. */
   menu: slottedTable({ play: [], continue: [] }),

@@ -5,7 +5,6 @@ import {
   makeConfig,
   requireStart,
   selectStart,
-  selectStartForSite,
   startForSite,
   startRefusal,
 } from '@skelly/engine/session';
@@ -81,7 +80,6 @@ it('returns every link-start refusal without a fallback start', () => {
     selectStart(supplied, undefined),
     selectStart(supplied, 'fixture_absent_start'),
     selectStart(supplied, debug.id),
-    selectStartForSite(supplied, 'fixture_absent_site'),
   ];
   expect(selections.every(startRefusal)).toBe(true);
   expect(selectStart(supplied, supplied.defaultStart)).toBe(supplied.registry.starts.get(supplied.defaultStart));

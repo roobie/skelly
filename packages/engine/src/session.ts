@@ -30,7 +30,6 @@ export {
   type StartRefusal,
   type StartSelection,
   selectStart,
-  selectStartForSite,
   startForSite,
   startRefusal,
 } from './game/startSelection.ts';

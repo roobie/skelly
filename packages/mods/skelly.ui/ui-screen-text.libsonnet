@@ -87,10 +87,9 @@
   startup: {
     linkRefused: 'Unknown link setting: {name}',
     startModRows: 'Start mod start rows: {count}, need 1',
-    missingEntryDefault: 'No entry start is available.',
+    missingEntryDefault: 'No entry start is available',
     unknownStart: 'Start not found: {name}',
     debugStart: 'Start needs debug: {name}',
-    siteDefault: 'Site needs one default start: {name}',
   },
   menu: { play: 'Play', continue: 'Continue' },
   credits: {

@@ -145,8 +145,6 @@ const startRefusalText = (refusal: StartRefusal): string => {
       return fillText(startupText.unknownStart, { name: refusal.id });
     case 'debug-only-start':
       return fillText(startupText.debugStart, { name: refusal.id });
-    case 'site-default':
-      return fillText(startupText.siteDefault, { name: refusal.site });
     default:
       throw new Error(`Unknown start refusal ${(refusal as { kind: string }).kind}`);
   }

@@ -20,8 +20,7 @@ export const isPracticeStart = (registry: StartupContent['registry'], startId: s
 export type StartRefusal =
   | { kind: 'missing-entry-default' }
   | { kind: 'unknown-start'; id: string }
-  | { kind: 'debug-only-start'; id: string }
-  | { kind: 'site-default'; site: string };
+  | { kind: 'debug-only-start'; id: string };
 
 export type StartSelection = StartDef | StartRefusal;
 
@@ -47,17 +46,12 @@ export const requireStart = (content: StartupContent, id: string | undefined, de
   return selected;
 };
 
-export const selectStartForSite = (content: StartupContent, site: string, debug = false): StartSelection => {
+export const startForSite = (content: StartupContent, site: string, debug = false): StartDef => {
   const starts = [...content.registry.starts.values()].filter(
     (start) => start.defaultForSite && start.site === site && (!start.debugOnly || debug),
   );
-  return starts.length === 1 ? starts[0]! : { kind: 'site-default', site };
-};
-
-export const startForSite = (content: StartupContent, site: string, debug = false): StartDef => {
-  const selected = selectStartForSite(content, site, debug);
-  if (startRefusal(selected)) {
+  if (starts.length !== 1) {
     throw new Error(`Site "${site}" requires one authored default start`);
   }
-  return selected;
+  return starts[0]!;
 };
