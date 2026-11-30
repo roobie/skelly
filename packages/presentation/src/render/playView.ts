@@ -254,12 +254,6 @@ type PlayViewEngine = Readonly<
 const createGpuUploads = (engine: PlayViewEngine) =>
   engine.renderer ? new GpuUploads(engine.renderer, graphicsTuningOf(engine.registry).gpuUploadsPerFrame) : undefined;
 
-const bindCapsuleMode = (shadows: Engine['shadows'], capsules: CapsuleShadows): void => {
-  if (shadows) {
-    shadows.capsuleMode = () => capsules.enabled;
-  }
-};
-
 export const createPlayView = (
   engine: PlayViewEngine,
   inventory: Inventory,
@@ -485,7 +479,6 @@ export const createPlayView = (
   const lightPool = new LightPool(scene, lightTuning, held.warmUpTarget.scene);
   const capsuleShadows = new CapsuleShadows(lightPool.size, lightPool.itemSlots, lightTuning.capsuleShadow);
   engine.materialPatches.add(capsuleShadows.patch);
-  bindCapsuleMode(engine.shadows, capsuleShadows);
   const lampViewFrustum = new Frustum();
   const lampViewMatrix = new Matrix4();
   const lampViewPoint = new Vector3();

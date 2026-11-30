@@ -994,13 +994,6 @@ export const createDebugActions = ({
       // Shadows (render/shadows.ts). Every letter is taken or planned (CONTROLS.md), so these use 0 and the navigation
       // cluster, which nothing else binds. Toggling a light's shadows rebuilds shader programs once: expect a hitch.
       {
-        id: 'debug.capsule-shadow-toggle',
-        label: 'Mob lamp shadows: capsules',
-        group: 'lighting',
-        state: () => hooks.capsuleShadows?.enabled ?? false,
-        run: () => hooks.capsuleShadows?.setEnabled(!hooks.capsuleShadows.enabled),
-      },
-      {
         id: 'debug.fixture-shadow-measure',
         label: 'Measure ceiling-lamp capsules (JSON)',
         group: 'lighting',
@@ -1296,7 +1289,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     sim: hooks.sim,
     tuning: sunShadowTuning,
     pointLights: () => ({
-      mode: hooks.capsuleShadows?.enabled ? 'capsules' : 'maps',
       fixtures: hooks.capsuleShadows?.fixtures ?? false,
       liveFixtureLights: hooks.fixtureLightSlots?.().filter((light) => light.intensity > 0).length ?? 0,
       liveFixtureCapsules: Array.from(hooks.capsuleShadows?.counts.value ?? [])
@@ -1866,7 +1858,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       render(aimReadoutTemplate(pose ? `Gun pose: ${pose.label}` : ''), gunPoseRoot);
     }
     const shadowText = shadows
-      ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · ${hooks.capsuleShadows?.enabled ? 'capsules' : 'maps'} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameRealMs?.toFixed(2) ?? 'unavailable'} ms`
+      ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameRealMs?.toFixed(2) ?? 'unavailable'} ms`
       : '3D rendering unavailable (render-free mode)';
     const root = host.querySelector<HTMLElement>('#debug-readout');
     if (root) {

@@ -388,7 +388,7 @@ try {
       assert.ok(capsules.beyond.center > 0, 'the point light illuminates a nonempty receiver');
       assert.ok(capsules.blocked.center < capsules.beyond.center, 'an intervening capsule shadows the receiver');
       assert.equal(capsules.blocked.side, capsules.beyond.side, 'capsules leave off-axis receivers unchanged');
-      assert.equal(capsules.beyond.center, capsules.maps.center, 'a capsule beyond the light does not shadow');
+      assert.equal(capsules.beyond.center, capsules.absent.center, 'a capsule beyond the light does not shadow');
       const markerLighting = await page.evaluate(async () => {
         const { interactionMarkerLightingProof } = await import('/test/browser/interaction-marker-lighting.ts');
         return interactionMarkerLightingProof();

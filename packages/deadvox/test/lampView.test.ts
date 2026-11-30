@@ -89,16 +89,15 @@ function shadowPass(visible: () => boolean) {
 }
 
 describe('item lamp reach meets the view', () => {
-  it('reuses a settled dropped lamp despite mob motion only in capsule mode', () => {
+  it('reuses a settled item map through mob motion but redraws for a mapped corpse', () => {
     const pass = shadowPass(() => true);
     let pose = 0;
-    let capsules = true;
+    let corpsePose = 0;
     const select = vi.fn();
-    pass.shadows.capsuleMode = () => capsules;
     pass.shadows.attachCrowd({
       reserveShadowSlots: vi.fn(),
       selectShadowCasters: select,
-      shadowInputs: (_casts, excluded) => (excluded ? [] : [pose]),
+      shadowInputs: (_casts, excluded) => [corpsePose, ...(excluded ? [] : [pose])],
     });
     pass.frame();
     const settled = pass.draws();
@@ -107,14 +106,9 @@ describe('item lamp reach meets the view', () => {
     pass.frame();
     expect(pass.draws()).toBe(settled);
     expect(select.mock.calls.at(-1)?.[2]).toBe(true);
-    capsules = false;
+    corpsePose += 1;
     pass.frame();
-    const maps = pass.draws();
-    expect(maps).toBeGreaterThan(settled);
-    pose += 1;
-    pass.frame();
-    expect(pass.draws()).toBeGreaterThan(maps);
-    expect(select.mock.calls.at(-1)?.[2]).toBe(false);
+    expect(pass.draws()).toBeGreaterThan(settled);
   });
   it.each([
     { state: 'stationary', doorX: 1, pos: [-4.5, 2.5, 4.5] as Vec3, next: undefined },

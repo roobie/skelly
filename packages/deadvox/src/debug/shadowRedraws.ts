@@ -42,7 +42,6 @@ interface PointLightRow {
   readonly liveFixtureLights: number;
   readonly liveFixtureCapsules: number;
   readonly capsuleCpuRealMs: number;
-  readonly mode: 'capsules' | 'maps';
   readonly fixtures: boolean;
   readonly capsules: readonly number[];
   readonly redraws: readonly number[];
@@ -351,7 +350,7 @@ export class ShadowRedrawRecorder {
       lightVector: rows.at(-1)?.decision?.toSun ?? null,
       thresholds: tuning.redraw,
       trace: tuning.redrawTrace,
-      counts: this.counts(),
+      counts: this.measurementPlan ? countRows(rows) : this.counts(),
       marks: this.marks,
       rows,
     };

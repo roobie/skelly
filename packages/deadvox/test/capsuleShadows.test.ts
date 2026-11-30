@@ -43,7 +43,7 @@ describe('capsule point-light shadows', () => {
     expect(nearest.selected).toEqual([bodies[1], bodies[0]]);
   });
 
-  it('uploads live counts without changing programs and leaves map-mode shader sources untouched', () => {
+  it('updates fixture and live-body counts without recompiling the capsule program', () => {
     const shadows = new CapsuleShadows(2, 1, { mobsPerLight: 1, capsulesPerMob: 1, emitterRadiusMetres: 0.1 });
     const material = new MeshLambertMaterial();
     shadows.patch.install(material);
@@ -57,14 +57,22 @@ describe('capsule point-light shadows', () => {
       return shader;
     };
     const key = material.customProgramCacheKey();
-    const body = bodyAt(1);
+    const body: CapsuleBody = {
+      ...bodyAt(1),
+      capsules: [{ start: new Vector3(0, 0, 1), end: new Vector3(0, 1, 1), radius: 0.1 }],
+    };
     const light = new PointLight(0xff_ff_ff, 1, 5);
-    shadows.update([light], [body], new Matrix4());
+    const { version } = material;
+    shadows.update([light, light], [body], new Matrix4());
+    expect(Array.from(shadows.counts.value)).toEqual([1, 0]);
+    shadows.fixtures = true;
+    shadows.update([light, light], [body], new Matrix4());
+    expect(Array.from(shadows.counts.value)).toEqual([1, 1]);
+    body.active = false;
+    shadows.update([light, light], [body], new Matrix4());
+    expect(Array.from(shadows.counts.value)).toEqual([0, 0]);
     expect(material.customProgramCacheKey()).toBe(key);
+    expect(material.version).toBe(version);
     expect(compile().fragmentShader).toContain('capsuleShadow');
-    shadows.setEnabled(false);
-    const plain = compile();
-    expect(plain.fragmentShader).toBe(ShaderLib.lambert.fragmentShader);
-    expect(plain.vertexShader).toBe(ShaderLib.lambert.vertexShader);
   });
 });

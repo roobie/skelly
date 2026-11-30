@@ -211,12 +211,12 @@ export interface ActorRenderer {
   actorCarved?: (id: EntityId, actor: Actor) => void;
   /** Picks the instanced figures each shadow pass draws, per light (render/shadows.ts): the crowd twins'
    * selection, or a no-op where three.js already culls (ActorMeshes' boxes). */
-  selectShadowCasters: (slot: number, casts: (box: Box3) => boolean, capsules?: boolean) => void;
+  selectShadowCasters: (slot: number, casts: (box: Box3) => boolean, excludeLiveMobs?: boolean) => void;
   capsuleBodies?: () => readonly CapsuleBody[];
   /** Makes `slots` per-pass shadow selections available (one per light that can cast in a renderer
    * frame); render/shadows.ts calls it before the first render. No-op where three.js already culls. */
   reserveShadowSlots: (slots: number) => void;
-  shadowInputs: (casts: (box: Box3) => boolean, capsules?: boolean) => readonly unknown[];
+  shadowInputs: (casts: (box: Box3) => boolean, excludeLiveMobs?: boolean) => readonly unknown[];
 }
 
 const DEFAULT_CAPACITY = 64; // matches ActorMeshes' own default
@@ -2912,13 +2912,13 @@ export class MobActorMeshes implements ActorRenderer {
    * mesh draws (`crowdSlotAttr` at the holder's live instance), so hidden figures stay hidden here too.
    * Only this slot's twin stays visible, so the pass about to draw sees its own rows and no other pass's.
    */
-  selectShadowCasters(slot: number, casts: (box: Box3) => boolean, capsules = false): void {
+  selectShadowCasters(slot: number, casts: (box: Box3) => boolean, excludeLiveMobs = false): void {
     for (const variant of this.variants) {
       const twin = variant.shadowPasses[slot];
       if (!twin) {
         throw new RangeError(`shadow slot ${slot} was not reserved (reserveShadowSlots)`);
       }
-      twin.mesh.count = this.packShadowRows(variant, twin.slots, casts, capsules);
+      twin.mesh.count = this.packShadowRows(variant, twin.slots, casts, excludeLiveMobs);
       for (const other of variant.shadowPasses) {
         other.mesh.visible = false;
       }
@@ -2934,12 +2934,16 @@ export class MobActorMeshes implements ActorRenderer {
     variant: Variant,
     slots: InstancedBufferAttribute,
     casts: (box: Box3) => boolean,
-    capsules: boolean,
+    excludeLiveMobs: boolean,
   ): number {
     const rows = slots.array as Float32Array;
     let count = 0;
     for (const key of variant.liveIds) {
-      if (capsules && typeof key === 'number' && (this.states.has(key) || this.corpses.get(key)?.incapacitated)) {
+      if (
+        excludeLiveMobs &&
+        typeof key === 'number' &&
+        (this.states.has(key) || this.corpses.get(key)?.incapacitated)
+      ) {
         continue;
       }
       const holder = typeof key === 'number' ? (this.states.get(key) ?? this.corpses.get(key)) : this.debris.get(key);
@@ -2956,11 +2960,15 @@ export class MobActorMeshes implements ActorRenderer {
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Sample packed poses and carved cells together, before the renderer uploads either.
-  shadowInputs(casts: (box: Box3) => boolean, capsules = false): readonly unknown[] {
+  shadowInputs(casts: (box: Box3) => boolean, excludeLiveMobs = false): readonly unknown[] {
     const inputs: unknown[] = [];
     for (const variant of this.variants) {
       for (const key of variant.liveIds) {
-        if (capsules && typeof key === 'number' && (this.states.has(key) || this.corpses.get(key)?.incapacitated)) {
+        if (
+          excludeLiveMobs &&
+          typeof key === 'number' &&
+          (this.states.has(key) || this.corpses.get(key)?.incapacitated)
+        ) {
           continue;
         }
         const holder = typeof key === 'number' ? (this.states.get(key) ?? this.corpses.get(key)) : this.debris.get(key);

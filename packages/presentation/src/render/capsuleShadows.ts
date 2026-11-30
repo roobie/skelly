@@ -109,7 +109,6 @@ const POINT_INFO = /getPointLightInfo\([^;]+\);/;
 const BEGIN = '#include <lights_fragment_begin>';
 
 export class CapsuleShadows {
-  enabled = true;
   fixtures = false;
   cpuRealMs = 0;
   readonly counts: { value: Int32Array };
@@ -117,13 +116,8 @@ export class CapsuleShadows {
   private readonly ends: { value: Vector4[] };
   private readonly nearest: NearestCapsuleBodies;
   private readonly perLight: number;
-  private readonly materials = new Set<import('three').Material>();
   readonly patch = materialPatch({
     compile: (shader, _renderer, material) => {
-      this.materials.add(material);
-      if (!this.enabled) {
-        return;
-      }
       if (!(shader.fragmentShader.includes(BEGIN) || POINT_INFO.test(shader.fragmentShader))) {
         return;
       }
@@ -191,8 +185,7 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
         ? replaceHook(shader.fragmentShader, BEGIN, patched(ShaderChunk.lights_fragment_begin))
         : patched(shader.fragmentShader);
     },
-    key: () =>
-      this.enabled ? `capsule-shadows:${this.slots}:${this.perLight}:${this.tuning.emitterRadiusMetres}` : '',
+    key: () => `capsule-shadows:${this.slots}:${this.perLight}:${this.tuning.emitterRadiusMetres}`,
   });
 
   private readonly slots: number;
@@ -208,16 +201,6 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
     this.starts = { value: Array.from({ length: slots * this.perLight }, () => new Vector4()) };
     this.ends = { value: Array.from({ length: slots * this.perLight }, () => new Vector4()) };
     this.nearest = new NearestCapsuleBodies(tuning.mobsPerLight);
-  }
-
-  setEnabled(enabled: boolean): void {
-    if (enabled === this.enabled) {
-      return;
-    }
-    this.enabled = enabled;
-    for (const material of this.materials) {
-      material.needsUpdate = true;
-    }
   }
 
   private uploadBody(body: CapsuleBody, slot: number, initial: number, view: import('three').Matrix4): number {
@@ -242,10 +225,6 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
   update(lights: readonly PointLight[], bodies: readonly CapsuleBody[], view: import('three').Matrix4): void {
     const startedRealMs = performance.now();
     this.counts.value.fill(0);
-    if (!this.enabled) {
-      this.cpuRealMs = performance.now() - startedRealMs;
-      return;
-    }
     for (let slot = 0; slot < lights.length; slot++) {
       const light = lights[slot]!;
       if (light.intensity <= 0 || (slot >= this.itemSlots && !this.fixtures)) {

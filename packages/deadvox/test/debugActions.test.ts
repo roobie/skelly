@@ -240,11 +240,7 @@ const makeActions = (
   const hooks = {
     sim,
     capsuleShadows: {
-      enabled: true,
       fixtures: false,
-      setEnabled(enabled: boolean) {
-        this.enabled = enabled;
-      },
     },
     keyboard: { registry: inputBindings },
     reviewMap: {

@@ -12,7 +12,9 @@ import {
   WebGLRenderTarget,
 } from 'three';
 
-/** Exercises the production Lambert patch at the full point-light uniform budget, without world generation. */
+import senses from '../../../mods/skelly.senses/senses.json' with { type: 'json' };
+
+/** Exercises the production Lambert patch at the content's point-light uniform budget, without world generation. */
 export function capsuleShadowProof() {
   const renderer = new WebGLRenderer();
   renderer.setSize(64, 64);
@@ -25,9 +27,12 @@ export function capsuleShadowProof() {
   const material = new MeshLambertMaterial({ color: 0xff_ff_ff });
   const geometry = new PlaneGeometry(4, 4);
   scene.add(new Mesh(geometry, material));
-  const shadows = new CapsuleShadows(12, 6, { mobsPerLight: 2, capsulesPerMob: 11, emitterRadiusMetres: 0.08 });
+  const tuning = senses.senses.find((sense) => sense.id === 'player')!.light;
+  const itemSlots = tuning.heldLamps + tuning.droppedLamps;
+  const slots = itemSlots + tuning.renderedFixtureLimit;
+  const shadows = new CapsuleShadows(slots, itemSlots, tuning.capsuleShadow);
   shadows.patch.install(material);
-  const lights = Array.from({ length: 12 }, (_, index) => {
+  const lights = Array.from({ length: slots }, (_, index) => {
     const light = new PointLight(0xff_ff_ff, index === 0 ? 10 : 0, 10);
     light.position.z = 4;
     scene.add(light);
@@ -47,9 +52,9 @@ export function capsuleShadowProof() {
     capsule.start.z = 6;
     capsule.end.z = 6;
     const beyond = sample();
-    shadows.setEnabled(false);
-    const maps = sample();
-    return { blocked, beyond, maps, programs: renderer.info.programs?.length ?? 0 };
+    bodies[0]!.active = false;
+    const absent = sample();
+    return { blocked, beyond, absent, programs: renderer.info.programs?.length ?? 0 };
   } finally {
     geometry.dispose();
     material.dispose();

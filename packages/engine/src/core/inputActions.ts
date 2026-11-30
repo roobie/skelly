@@ -252,7 +252,6 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.torch-decrease', 'Flashlight strength −'),
   debugRow('debug.torch-increase', 'Flashlight strength +'),
   debugRow('debug.film-toggle', 'Film'),
-  debugRow('debug.capsule-shadow-toggle', 'Mob lamp shadows: capsules'),
   debugRow('debug.capsule-fixture-toggle', 'Fixture capsule shadows'),
   debugRow('debug.fixture-shadow-measure', 'Measure ceiling-lamp capsules (JSON)'),
   debugRow('debug.sun-shadow-toggle', 'Sun shadows'),
