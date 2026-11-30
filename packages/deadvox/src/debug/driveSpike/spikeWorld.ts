@@ -1,6 +1,7 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
+import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import {
   type PatchReach,
   patchCollider,
@@ -88,6 +89,14 @@ export class SpikeWorld {
 
   get carPresent(): boolean {
     return this.body !== undefined;
+  }
+
+  /** What the driver asks of the car from the next step on. */
+  driveInput: DriveInput = IDLE_INPUT;
+
+  /** The wheels as the contact model left them; empty while no model places wheels. */
+  wheelPoses(): readonly WheelPose[] {
+    return [];
   }
 
   /** Puts the car in the world, replacing any earlier one, `liftMetres` above where it is parked. */

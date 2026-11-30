@@ -90,7 +90,7 @@ const openTopSegments = ({ cells, cellMetres: size }: VoxelPatch): number[] => {
 };
 
 /** The outlines of a patch's top surface: heightfield grid lines, or the open top face of each voxel. */
-export const patchSegments = (patch: TerrainPatch): Float32Array =>
+const patchSegments = (patch: TerrainPatch): Float32Array =>
   Float32Array.from(patch.kind === 'heightfield' ? gridSegments(patch) : openTopSegments(patch));
 
 const lines = (colour: number) => {

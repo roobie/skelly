@@ -15,3 +15,11 @@ export interface DriveInput {
 }
 
 export const IDLE_INPUT: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false, reverse: false };
+
+/** Where a contact model put one wheel this step, for drawing it; indexed like `CarModel.wheels`. */
+export interface WheelPose {
+  readonly steerRadians: number;
+  readonly spinRadians: number;
+  /** Suspension travel from the wheel's rest position, positive upward. */
+  readonly suspensionMetres: number;
+}

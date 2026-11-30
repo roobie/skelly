@@ -12,7 +12,7 @@ type Vec3 = readonly [number, number, number];
 type Box = PlacedFitting['collision'][number];
 
 /** One road wheel as the contact model needs it, in the vehicle frame: z forward, y up, x across. */
-export interface WheelFitting {
+interface WheelFitting {
   readonly fittingId: string;
   /** The wheel's axle, the point its model origin sits at. */
   readonly axle: Vec3;

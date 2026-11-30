@@ -105,7 +105,7 @@ const solidGrid = (source: TerrainSource, { x0, y0, z0, width, height }: Window)
  * The solid cells around `centre` that a body can touch. Cells wholly inside the ground are left out: they cannot
  * touch anything and would only widen the collider.
  */
-export const voxelPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): VoxelPatch => {
+const voxelPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): VoxelPatch => {
   const window = windowOf(source, centre, reach);
   const { x0, z0, y0, width, height } = window;
   // The grid carries one extra cell all round, so every face test reads it instead of querying the world again.
@@ -166,7 +166,7 @@ const columnTops = (
  * of its corner. It reads the same live cells as the voxels, so stamped features and edits show in it, but one height
  * per column cannot show an overhang or a tunnel.
  */
-export const heightfieldPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): HeightfieldPatch => {
+const heightfieldPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): HeightfieldPatch => {
   const window = windowOf(source, centre, reach);
   const { x0, z0, y0, width, height } = window;
   const s = source.blockSize;
