@@ -135,7 +135,14 @@ export interface SunShadowDecision {
   readonly due: boolean;
   readonly mapMissing: boolean;
   readonly stale: boolean;
-  readonly mesh: { readonly version: number; readonly drawnVersion: number; readonly changed: boolean };
+  readonly mesh: {
+    readonly version: number;
+    readonly drawnVersion: number;
+    readonly changed: boolean;
+    readonly framesWaiting: number;
+    readonly frames: number;
+    readonly due: boolean;
+  };
   readonly idle: { readonly framesSinceDraw: number; readonly frames: number; readonly due: boolean };
   readonly center: Readonly<Vec3>;
   readonly toSun: Readonly<Vec3>;
@@ -238,6 +245,7 @@ export class Shadows {
   private sunDue = false;
   private stale = true;
   private sinceDraw = 0;
+  private meshFramesWaiting = 0;
   private readonly drawnAt = new Vector3();
   private readonly drawnToSun = new Vector3();
   private drawnVersion = -1;
@@ -395,9 +403,8 @@ export class Shadows {
   /**
    * Sets the sun's shadows to `strength` (core/sky.ts `sunShadowStrength`), puts its box on the player
    * and decides whether the map is redrawn this frame. Call after `applySky` and before rendering.
-   * The map is redrawn when the box moved by a texel, the sun turned, a chunk changed or the
-   * distance did (all of which make the old map wrong), and otherwise at the tuning's idle interval,
-   * which keeps animated actors and the figure current while halving the cost of standing still.
+   * Mesh arrivals share a bounded window so consecutive chunks from one break can draw together.
+   * Other triggers can refresh the map earlier, including the idle refresh for moving figures.
    */
   update(strength: number, center: Vector3): void {
     const { light, rig, meshes } = this;
@@ -421,7 +428,9 @@ export class Shadows {
       (texel * this.redraw.positionTexels) ** 2,
     );
     const direction = deltaAbove(this.toSun.distanceToSquared(this.drawnToSun), this.redraw.directionChordSquared);
-    const changed = this.stale || position.changed || direction.changed || meshes.version !== this.drawnVersion;
+    this.meshFramesWaiting = meshes.version === this.drawnVersion ? 0 : this.meshFramesWaiting + 1;
+    const changed =
+      this.stale || position.changed || direction.changed || this.meshFramesWaiting >= this.redraw.meshFrames;
     this.sinceDraw += 1;
     this.sunDue = sunMapDue(changed, this.sinceDraw, this.redraw.idleFrames);
     this.reportDecision(center, { position, direction });
@@ -442,6 +451,9 @@ export class Shadows {
         version: meshes.version,
         drawnVersion: this.drawnVersion,
         changed: meshes.version !== this.drawnVersion,
+        framesWaiting: this.meshFramesWaiting,
+        frames: redraw.meshFrames,
+        due: this.meshFramesWaiting >= redraw.meshFrames,
       },
       idle: {
         framesSinceDraw: sinceDraw,
@@ -548,6 +560,7 @@ export class Shadows {
       this.drawnAt.copy(this.snapped);
       this.drawnToSun.copy(this.toSun);
       this.drawnVersion = meshes.version;
+      this.meshFramesWaiting = 0;
       this.stale = false;
       this.sinceDraw = 0;
       this.sunDue = false;
