@@ -331,15 +331,16 @@ describe('flashlight', () => {
 });
 
 describe('stamina', () => {
-  it('runs out after 20 s of sprinting, and you need some back before sprinting again', () => {
+  it('requires enough breath back to start another sprint after exhausting stamina', () => {
     const needs = { ...SPAWN_NEEDS };
-    stepStamina(needs, 20, true, STAMINA);
+    stepStamina(needs, needs.stamina / STAMINA.sprintPerSimSecond, true, STAMINA);
     expect(needs.stamina).toBe(0);
     expect(canSprint(needs, true, STAMINA)).toBe(false);
-    stepStamina(needs, 2, false, STAMINA);
+    stepStamina(needs, needs.staminaRegenDelayRemainingSimSeconds, false, STAMINA);
+    const halfRecovery = STAMINA.windedBelow / STAMINA.recoverPerSimSecond / 2;
+    stepStamina(needs, halfRecovery, false, STAMINA);
     expect(canSprint(needs, false, STAMINA)).toBe(false);
-    stepStamina(needs, 0.5, false, STAMINA);
-    expect(needs.stamina).toBe(STAMINA.recoverPerSimSecond * 2.5);
+    stepStamina(needs, halfRecovery, false, STAMINA);
     expect(canSprint(needs, false, STAMINA)).toBe(true);
   });
 

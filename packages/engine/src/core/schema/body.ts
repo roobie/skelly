@@ -138,8 +138,10 @@ const CriticalNeedSchema = pipe(
 const NeedsTuningSchema = strictObject({
   /** The needs and stamina a new character starts with. */
   spawn: strictObject({ calories: NeedPercent, hydration: NeedPercent, fatigue: NonNegative, stamina: NeedPercent }),
-  /** Calories and hydration lost per Game hour. */
+  /** Resting calories and hydration lost per Game hour. */
   drainPerGameHour: strictObject({ calories: GamePerHour, hydration: GamePerHour }),
+  /** Need points lost (or sleep debt gained) per stamina point actually spent. */
+  costPerStamina: strictObject({ calories: NonNegative, hydration: NonNegative, fatigue: NonNegative }),
   /** Health lost per Game hour while calories or hydration sit at 0; both add up. */
   healthLossPerGameHour: strictObject({ starving: GamePerHour, dehydrated: GamePerHour }),
   stamina: strictObject({
