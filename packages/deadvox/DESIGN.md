@@ -4029,10 +4029,12 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   `packages/presentation/src/render/shadowCasterClasses.ts`, `SUN_CASTER_CLASSES`.
   The sun map is not split into a static-caster copy plus moving casters
   redrawn each frame. A split can only save the static casters' share of the
-  real refresh, and the measured refresh is cheap enough that this share is
-  about the size of one draw call's fixed cost. That saving would not pay for a
-  copied map and a second shadow-map path. Revisit only if a profile shows the
-  real sun refresh again costing a large share of the frame.
+  real refresh, and the real refresh is cheap. The casters identified as static
+  cost about as much as one draw call's fixed cost. Even if every caster that
+  could not be attributed were static, a split could save less than one real
+  refresh, before paying for a copied map and a second shadow-map path, so it
+  does not pay back. Revisit only if a profile shows the real sun refresh again
+  costing a large share of the frame.
 - **Sealed rooms stay dark at every hour (#562):** darkness must not end where
   detailed sun shadows stop. Beyond the near shadow box, a surface with no diffuse
   sky light or an unknown sky field gets no direct sun, because this keeps distant
