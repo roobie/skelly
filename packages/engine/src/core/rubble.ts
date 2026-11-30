@@ -99,6 +99,24 @@ export class Rubble {
     this.world = world;
   }
 
+  get itemRoots(): Iterable<SavedRubble['entries'][number]> {
+    return this.entries.values();
+  }
+
+  contentsChanged(cell: Readonly<Vec3>): void {
+    this.world.touchColumn(toChunk(cell[0]), toChunk(cell[2]));
+  }
+
+  consume(cell: Readonly<Vec3>, placed: PlacedState): void {
+    const buried = this.entries.get(keyOf(cell))?.buried;
+    const index = buried?.indexOf(placed) ?? -1;
+    if (index < 0) {
+      throw new Error('Item is not buried at this cell');
+    }
+    buried!.splice(index, 1);
+    this.contentsChanged(cell);
+  }
+
   contents(cell: Readonly<Vec3>): readonly PlacedState[] {
     return this.entries.get(keyOf(cell))?.buried ?? [];
   }
