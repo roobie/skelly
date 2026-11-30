@@ -1,11 +1,11 @@
 import { actorFigure } from '@skelly/engine/content';
 import type { ActorRegions } from '@skelly/engine/internal/core/actorRegions.ts';
 import type { Detonation } from '@skelly/engine/internal/core/actorSystem.ts';
-import { blastCells, fragmentDirections } from '@skelly/engine/internal/core/explosive.ts';
+import { blastCells, blastMaterialTargets, fragmentDirections } from '@skelly/engine/internal/core/explosive.ts';
 import { HUMANOID_REGION_NAMES } from '@skelly/engine/internal/core/humanoidRegionNames.ts';
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
 import { severedItem } from '@skelly/engine/internal/core/severedItem.ts';
-import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
+import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { type Item, SLING_SLOT } from '@skelly/engine/inventory';
 import { Rng } from '@skelly/engine/math';
 import { bodySkeleton } from '@skelly/engine/pose';
@@ -190,6 +190,108 @@ const fill = (world: World, [x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, block: numbe
   }
 };
 
+describe('blast material planning', () => {
+  const blast = {
+    materialTargets: 'face-neighbours' as const,
+    materialKind: 'breach',
+    materialStrength: 40,
+    damageKind: 'blunt',
+    radiusMetres: 4,
+    damage: 10,
+    strikeSoundLimit: 1,
+    impulse: 1,
+  };
+  const host: Vec3 = [0, 0, 0];
+  const neighbourhood: Vec3[] = [host, [-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+  const visible: Vec3 = [-3, 0, 0];
+  const hidden: Vec3 = [2, 0, 0];
+  const solids = new Set([...neighbourhood, visible, hidden].map((cell) => cell.join(',')));
+  const isTerrain: SolidAt = (x, y, z) => solids.has([x, y, z].join(','));
+  const origin: Vec3 = [-1.25, 0.5, 0.5];
+  const scene = {
+    origin,
+    blockSize: 1,
+    isTerrain,
+    pieces: [],
+    pieceVisible: () => false,
+    piecesInCell: () => [],
+  };
+
+  it('unions the full face neighbourhood with visible shares once, without unshielding ordinary targets', () => {
+    const plan = blastMaterialTargets({ ...scene, blast, support: { cell: host } });
+    const targets = new Map(plan.cells.map(({ cell, blow }) => [cell.join(','), blow]));
+    expect(targets.size).toBe(plan.cells.length);
+    for (const cell of neighbourhood) {
+      expect(targets.get(cell.join(','))).toEqual({ strength: blast.materialStrength, kind: 'breach' });
+    }
+    expect(targets.has(hidden.join(','))).toBe(false);
+    expect(targets.get(visible.join(','))!.strength).toBeGreaterThan(0);
+    expect(targets.get(visible.join(','))!.strength).toBeLessThan(blast.materialStrength);
+    expect(plan.pieces).toEqual([]);
+  });
+
+  it('does not clip the supported neighbourhood to the radial radius', () => {
+    const plan = blastMaterialTargets({
+      ...scene,
+      blast: { ...blast, radiusMetres: 0.1 },
+      support: { cell: host },
+    });
+    expect(new Set(plan.cells.map(({ cell }) => cell.join(',')))).toEqual(
+      new Set(neighbourhood.map((cell) => cell.join(','))),
+    );
+    expect(plan.cells.every(({ blow }) => blow.strength === blast.materialStrength)).toBe(true);
+  });
+
+  it.each([
+    { materialTargets: 'radial' as const, support: { cell: host } },
+    { materialTargets: 'face-neighbours' as const, support: undefined },
+  ])('uses ordinary radial selection without both shape and support ($materialTargets, $support)', (selection) => {
+    const plan = blastMaterialTargets({
+      ...scene,
+      blast: { ...blast, materialTargets: selection.materialTargets },
+      ...(selection.support ? { support: selection.support } : {}),
+    });
+    expect(plan.cells).toEqual(
+      [...blastCells({ origin, blast, blockSize: 1, isSolid: isTerrain })].map(({ cell, share }) => ({
+        cell,
+        blow: { strength: blast.materialStrength * share, kind: 'breach' },
+      })),
+    );
+    expect(plan.cells.length).toBeGreaterThan(0);
+    expect(plan.cells.some(({ cell }) => cell.join(',') === hidden.join(','))).toBe(false);
+  });
+
+  it('hits a named thin host and each neighbouring piece once at its greatest assigned strength', () => {
+    const leaf = { id: 'leaf' };
+    const spanning = { id: 'spanning' };
+    const visiblePiece = { id: 'visible' };
+    const shieldedPiece = { id: 'shielded' };
+    const plan = blastMaterialTargets({
+      ...scene,
+      blast,
+      isTerrain: () => false,
+      pieces: [
+        { piece: leaf, centre: [0.01, 0.5, 0.5] },
+        { piece: spanning, centre: [0.5, 1, 0.5] },
+        { piece: visiblePiece, centre: [-3, 0.5, 0.5] },
+        { piece: shieldedPiece, centre: [2, 0.5, 0.5] },
+      ],
+      pieceVisible: (piece) => piece !== leaf && piece !== shieldedPiece,
+      piecesInCell: () => [spanning],
+      support: { cell: host, piece: leaf },
+    });
+    expect(plan.cells).toEqual([]);
+    expect(plan.pieces.filter(({ piece }) => piece === spanning)).toHaveLength(1);
+    expect(plan.pieces.filter(({ piece }) => piece === leaf)).toEqual([
+      { piece: leaf, blow: { strength: blast.materialStrength, kind: 'breach' } },
+    ]);
+    expect(plan.pieces.find(({ piece }) => piece === spanning)!.blow.strength).toBe(blast.materialStrength);
+    expect(plan.pieces.find(({ piece }) => piece === visiblePiece)!.blow.strength).toBeGreaterThan(0);
+    expect(plan.pieces.find(({ piece }) => piece === visiblePiece)!.blow.strength).toBeLessThan(blast.materialStrength);
+    expect(plan.pieces.some(({ piece }) => piece === shieldedPiece)).toBe(false);
+  });
+});
+
 describe('buried ownership', () => {
   it.each([
     { queued: false, nested: false },
@@ -232,6 +334,73 @@ describe('buried ownership', () => {
 });
 
 describe('hand grenade', () => {
+  it('uses another item selection and its material kind for loose terrain and piece blows', () => {
+    const id = 'fixture_shaped_charge';
+    const item = registry.items.get(GRENADE)!;
+    const explosive = item.explosive!;
+    const wallMaterial = registry.blocks[PLANK_WALL]!.material;
+    const terrainMaterial = registry.blockMaterials.get(wallMaterial)!;
+    const piece = registry.furniture.get('crate')!;
+    const furnitureMaterial = registry.furnitureMaterials.get(piece.material)!;
+    const materialId = 'fixture_blast_material';
+    const pieceId = 'fixture_blast_piece';
+    const content = {
+      ...registry,
+      items: new Map(registry.items).set(id, {
+        ...item,
+        id,
+        explosive: {
+          ...explosive,
+          fuseSimSeconds: simSeconds(0.5),
+          blast: {
+            ...explosive.blast,
+            materialTargets: 'face-neighbours' as const,
+            materialKind: 'breach',
+            radiusMetres: 4,
+            materialStrength: 40,
+            damage: 1,
+          },
+          fragments: { ...explosive.fragments, count: 1 },
+        },
+      }),
+      blockMaterials: new Map(registry.blockMaterials).set(wallMaterial, {
+        ...terrainMaterial,
+        minimumStrength: 1,
+        durability: 1,
+        breakable: true,
+        resistance: { ...terrainMaterial.resistance, blast: 1, fragment: 1, breach: 0 },
+      }),
+      furnitureMaterials: new Map(registry.furnitureMaterials).set(materialId, {
+        ...furnitureMaterial,
+        id: materialId,
+        resistance: { ...furnitureMaterial.resistance, blast: 1, fragment: 1, breach: 0 },
+      }),
+      furniture: new Map(registry.furniture).set(pieceId, {
+        ...piece,
+        id: pieceId,
+        size: [1, 1, 1] as Vec3,
+        material: materialId,
+        breach: { minimumStrength: 1, durability: 1 },
+      }),
+    };
+    const world = new World();
+    fill(world, [-5, 0, -5], [5, 0, 5], FLOOR);
+    world.setBlock(1, 1, 0, PLANK_WALL);
+    const session = destructible(world, undefined, content);
+    session.body.pos = [0, 1, 1];
+    const target = session.inventory.entities.add({ type: pieceId, pos: [-3, 1, 0], size: [1, 1, 1], facing: 'n' })!;
+    expect(target).toBeDefined();
+    const charge = session.inventory.create(id);
+    expect(session.inventory.add(charge, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(session.fuses.togglePin(charge)).toBe('pulled');
+    expect(session.inventory.move(charge, { kind: 'pile', pos: [0, 1, 0] }).ok).toBe(true);
+    session.body.pos = [10, 1, 10];
+    session.sim.scheduler.advance(1.5);
+    expect(session.inventory.itemByUid(charge.uid)).toBeUndefined();
+    expect(world.getBlock(1, 1, 0)).toBe(0);
+    expect(session.inventory.entities.byUid(target.uid)).toBeUndefined();
+  });
+
   it('detonates a lit grenade after release has committed it to the pile', () => {
     const detonations: Vec3[] = [];
     const session = runtime(OPEN, undefined, registry, { onDetonation: (position) => detonations.push(position) });
@@ -556,6 +725,8 @@ describe('hand grenade', () => {
       ...blastCells({
         origin: [0.5, 1, 0.5],
         blast: {
+          materialTargets: 'radial',
+          materialKind: 'blast',
           damageKind: 'blunt',
           radiusMetres: 6,
           damage: 20,
@@ -578,6 +749,8 @@ describe('hand grenade', () => {
       ...blastCells({
         origin: [0.5, 1.25, 0.5],
         blast: {
+          materialTargets: 'radial',
+          materialKind: 'blast',
           damageKind: 'blunt',
           radiusMetres: 6,
           damage: 20,
@@ -660,6 +833,8 @@ describe('hand grenade', () => {
     const before = [near, far, beyond].map(({ regions }) => ({ ...regions }));
     session.actors.detonate(
       detonation(origin, {
+        materialTargets: 'radial',
+        materialKind: 'blast',
         damageKind: 'blunt',
         radiusMetres: 6,
         damage: 20,
@@ -685,6 +860,8 @@ describe('hand grenade', () => {
       detonation(
         [0.5, 1, 0.5],
         {
+          materialTargets: 'radial',
+          materialKind: 'blast',
           damageKind: 'blunt',
           radiusMetres: 6,
           damage: 20,
@@ -712,6 +889,8 @@ describe('hand grenade', () => {
     const actor = session.actorStore.get(id)!;
     session.actors.detonate(
       detonation([0, 1, 0], {
+        materialTargets: 'radial',
+        materialKind: 'blast',
         damageKind: 'blunt',
         radiusMetres: 6,
         damage: 1000,

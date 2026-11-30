@@ -69,7 +69,7 @@ import { dayPhaseAt } from '../core/dayPhase.ts';
 import { type EntityId, MapEntityStore } from '../core/entities.ts';
 import { advanceEventRules } from '../core/eventRules.ts';
 import {
-  blastCells,
+  blastMaterialTargets,
   blastShare,
   bodyCentre,
   type ExplosiveSpec,
@@ -2250,36 +2250,40 @@ export const createSession = (options: SessionOptions) => {
     return location ? bodyCentre(body) : undefined;
   };
   const explosiveTerrainTargets = (at: Vec3, spec: ExplosiveSpec, directions: readonly Vec3[]) => {
-    const cells = [...blastCells({ origin: at, blast: spec.blast, blockSize: s, isSolid: apertureTerrain })].map(
-      ({ cell, share }) => ({ cell, strength: spec.blast.materialStrength * share, kind: 'blast' as const }),
-    );
+    const material = blastMaterialTargets({
+      origin: at,
+      blast: spec.blast,
+      blockSize: s,
+      isTerrain: apertureTerrain,
+      pieces: [...entities.all].map((piece) => ({ piece, centre: boxCentre(piece.pos, piece.size) })),
+      pieceVisible: (piece) =>
+        inSight(at, boxCentre(piece.pos, piece.size), (x, y, z) =>
+          entities.at(x, y, z) === piece ? false : physicalSolid(x, y, z),
+        ),
+      piecesInCell: ([x, y, z]) => {
+        const piece = entities.at(x, y, z);
+        return piece ? [piece] : [];
+      },
+    });
     const fragments = directions.flatMap((direction) => {
       const hit = raycast(at, direction, spec.fragments.rangeMetres / s, apertureRay);
-      return hit ? [{ cell: hit.block, strength: spec.fragments.damage, kind: 'fragment' as const }] : [];
+      return hit ? [{ cell: hit.block, blow: { strength: spec.fragments.damage, kind: 'fragment' } }] : [];
     });
-    const pieces = [...entities.all].flatMap((piece) => {
-      const centre = boxCentre(piece.pos, piece.size);
-      const share = blastShare(spec.blast, Math.hypot(centre[0] - at[0], centre[1] - at[1], centre[2] - at[2]) * s);
-      return share > 0 &&
-        inSight(at, centre, (x, y, z) => (entities.at(x, y, z) === piece ? false : physicalSolid(x, y, z)))
-        ? [{ piece, strength: spec.blast.materialStrength * share }]
-        : [];
-    });
-    return { cells: [...cells, ...fragments], pieces };
+    return { cells: [...material.cells, ...fragments], pieces: material.pieces };
   };
   const strikeExplosiveTerrain = (targets: ReturnType<typeof explosiveTerrainTargets>, soundLimit: number): void => {
     let sounds = 0;
     const sound = () => sounds < soundLimit;
-    for (const { cell, strength, kind } of targets.cells) {
-      if (strikeTerrainCell(cell, { strength, kind }, { sound: sound(), refusal: false }) && sound()) {
+    for (const { cell, blow } of targets.cells) {
+      if (strikeTerrainCell(cell, blow, { sound: sound(), refusal: false }) && sound()) {
         sounds += 1;
       }
     }
-    for (const { piece, strength } of targets.pieces) {
+    for (const { piece, blow } of targets.pieces) {
       if (entities.byUid(piece.uid) !== piece) {
         continue;
       }
-      if (bashPiece(piece, { strength, kind: 'blast' }, undefined, sound()) && sound()) {
+      if (bashPiece(piece, blow, undefined, sound()) && sound()) {
         sounds += 1;
       }
     }

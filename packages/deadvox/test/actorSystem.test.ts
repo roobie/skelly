@@ -4227,6 +4227,8 @@ describe('dismemberment', () => {
     const blastId = blastSystem.add(type, [1, 1, 0], [0, 0, 1]);
     blastSystem.detonate({
       blast: {
+        materialTargets: 'radial',
+        materialKind: 'blast',
         damageKind: 'blunt',
         radiusMetres: 6,
         damage: 1_000_000,

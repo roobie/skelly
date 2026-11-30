@@ -8,7 +8,9 @@
           "damage": 180,
           "damageKind": "blunt",
           "impulse": 30,
+          "materialKind": "blast",
           "materialStrength": 180,
+          "materialTargets": "radial",
           "radiusMetres": 7,
           "strikeSoundLimit": 8
         },

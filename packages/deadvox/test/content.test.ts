@@ -62,6 +62,48 @@ const baseBuild = buildRegistry(base);
 const baseRegistry = baseBuild.registry;
 
 describe('content-owned item and world policies', () => {
+  it('requires an implemented blast selector and an explicit material kind', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    const explosive = grenade.explosive!;
+    const { materialTargets: _targets, materialKind: _kind, ...bodyBlast } = explosive.blast;
+    for (const blast of [
+      { ...bodyBlast, materialKind: 'blast' },
+      { ...bodyBlast, materialTargets: 'radial' },
+      { ...explosive.blast, materialTargets: 'unimplemented' },
+    ]) {
+      expect(
+        validateContent({
+          source: 'fixture.json',
+          data: { items: [{ ...grenade, explosive: { ...explosive, blast } }] },
+        }).length,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it('validates material blow kinds independently of body damage kinds', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    const explosive = grenade.explosive!;
+    const { issues } = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-blast.json',
+        data: {
+          items: [
+            {
+              ...grenade,
+              id: 'fixture_blast',
+              name: 'Fixture blast',
+              explosive: { ...explosive, blast: { ...explosive.blast, materialKind: 'unknown_material_kind' } },
+            },
+          ],
+        },
+      },
+    ]);
+    expect(issues).toEqual([
+      expect.objectContaining({ source: 'fixture-blast.json', path: 'items[0].explosive.blast.materialKind' }),
+    ]);
+  });
+
   it.each([
     { corpse: { figure: 'fixture_figure', outfit: 'fixture_outfit' }, solid: false },
     { vehicle: { blueprint: 'fixture_vehicle', removed: [], solidFill: 0.5 } },
