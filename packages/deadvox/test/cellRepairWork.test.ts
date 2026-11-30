@@ -252,7 +252,7 @@ const start = (damage: number) => {
   const r = prepare(damage);
   const refusal = r.commands.repairCell(RECIPE, CELL, r.commands.previewCellRepair(RECIPE, CELL).identity!);
   if (refusal) {
-    throw new Error(refusal);
+    throw new Error(JSON.stringify(refusal));
   }
   const uid = workUidOf(r.sim.actions.job);
   return { ...r, uid, work: r.inventory.itemByUid(uid)! };
@@ -439,7 +439,7 @@ it('refuses completing a cell repair whose block was destroyed, returning the es
   r.world.setBlock(CELL[0], CELL[1], CELL[2], 0);
   const reason = r.hooks.validate(r.uid);
   expect(reason).toBeDefined();
-  expect(r.hooks.finish(r.uid)).toBe(reason);
+  expect(r.hooks.finish(r.uid)).toEqual(reason);
   expect(r.world.blockDamage.get(CELL)).toBeUndefined();
   expect(returned(r)).toEqual(r.exact);
   expect(r.inventory.itemByUid(r.uid)).toBeUndefined();
@@ -460,7 +460,7 @@ it('refuses a replaced block of the same type as a repair target, returning the 
   expect(replacement.epoch).not.toBe(pinned);
   const reason = r.hooks.validate(r.uid);
   expect(reason).toBeDefined();
-  expect(r.hooks.finish(r.uid)).toBe(reason);
+  expect(r.hooks.finish(r.uid)).toEqual(reason);
   expect(r.world.blockDamage.get(CELL)).toEqual(replacement);
   expect(returned(r)).toEqual(r.exact);
   expect(r.inventory.itemByUid(r.uid)).toBeUndefined();

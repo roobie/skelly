@@ -328,6 +328,17 @@ const isWorldDestination = (destination: unknown): boolean => {
   switch (destination.kind) {
     case 'cell':
       return 'pos' in destination && isTriple(destination.pos, Number.isSafeInteger) && fields === 2;
+    case 'run':
+      return (
+        fields === 4 &&
+        'pos' in destination &&
+        isTriple(destination.pos, Number.isSafeInteger) &&
+        'axis' in destination &&
+        (destination.axis === 'x' || destination.axis === 'z') &&
+        'length' in destination &&
+        Number.isSafeInteger(destination.length) &&
+        (destination.length as number) > 0
+      );
     case 'entity':
       return (
         'pos' in destination &&
@@ -543,6 +554,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
   }
 };
 
+import type { ActionRefusal } from '../core/coreText.ts';
+
 export interface ReplayCommandOwners {
   inventory: Pick<Inventory, 'itemByUid' | 'carriedByUid' | 'resolveTarget' | 'registry'>;
   queue: Pick<HandlingQueue, 'enqueue' | 'cancel'>;
@@ -555,7 +568,7 @@ export interface ReplayCommandOwners {
   wieldOrPocket?: (itemUid: number, feet: [number, number, number]) => string | undefined;
   charger?: (entityUid: number, operation: 'start' | 'stop') => string | undefined;
   power?: (entityUid: number, enabled: boolean) => string | undefined;
-  work: (itemUid: number, operation: WorkOperation, choices?: RecoveryChoices) => string | undefined;
+  work: (itemUid: number, operation: WorkOperation, choices?: RecoveryChoices) => ActionRefusal | undefined;
   pour?: (sourceUid: number, receiverUid: number) => string | undefined;
   fitAttachment?: (firearmUid: number, slotId: string, attachmentUid: number) => string | undefined;
   removeAttachment?: (firearmUid: number, slotId: string) => string | undefined;
@@ -585,36 +598,36 @@ export interface ReplayCommandOwners {
   /** Tips the carried piece onto its next face. */
   tip: () => string | undefined;
   clearDownedBody: (actorId: number, way: DownedBodyWay) => string | undefined;
-  craftStart: (recipeId: string, preference?: CraftPreference, sources?: CraftSources) => string | undefined;
+  craftStart: (recipeId: string, preference?: CraftPreference, sources?: CraftSources) => ActionRefusal | undefined;
   craftPlace?: (
     recipeId: string,
     destination: WorldDestination,
     preference?: CraftPreference,
     sources?: CraftSources,
-  ) => string | undefined;
+  ) => ActionRefusal | undefined;
   craftRepairEntity: (
     recipeId: string,
     entityUid: number,
     preference: CraftPreference,
     sources?: CraftSources,
-  ) => string | undefined;
+  ) => ActionRefusal | undefined;
   /** Starts mending one damaged terrain cell, as work held in the dominant hand; the command revalidates the cell. */
   craftRepairCell: (
     recipeId: string,
     cell: [number, number, number],
     expected: Readonly<{ epoch: number }>,
     options: { prefer: CraftPreference; sources: CraftSources | undefined },
-  ) => string | undefined;
+  ) => ActionRefusal | undefined;
   /** Starts taking a world piece apart where it stands, as work hosted on the piece. */
-  craftTakeApartEntity: (entityUid: number) => string | undefined;
+  craftTakeApartEntity: (entityUid: number) => ActionRefusal | undefined;
   /** Starts clearing the rubble cell aimed at, as work held in the dominant hand; the command revalidates the cell. */
   craftTakeApartCell: (
     cell: [number, number, number],
     expected: Readonly<{ block: string; epoch: number }>,
-  ) => string | undefined;
+  ) => ActionRefusal | undefined;
   /** Starts removing or fitting one housing slot's part, as work hosted on the piece; the command revalidates. */
-  craftServicePart: (entityUid: number, request: PartServiceRequest) => string | undefined;
-  craftContinue: () => string | undefined;
+  craftServicePart: (entityUid: number, request: PartServiceRequest) => ActionRefusal | undefined;
+  craftContinue: () => ActionRefusal | undefined;
   craftStop: () => string | undefined;
   wait: () => string | undefined;
   /** The hour of day a sleep wakes at with an alarm carried; undefined sleeps until rested. */
@@ -642,7 +655,7 @@ const applyInventoryItemAction = (
 const applyPlacementCommand = (
   payload: Extract<ReplayActionPayload, { kind: 'craft.place' }>,
   owners: ReplayCommandOwners,
-): string | undefined =>
+): ActionRefusal | undefined =>
   owners.craftPlace
     ? owners.craftPlace(payload.recipeId, payload.destination, payload.preference, payload.sources)
     : 'Missing world placement command';
@@ -657,7 +670,7 @@ const servicePartRequest = (
 export const applyReplayActionPayload = (
   payload: ReplayActionPayload,
   owners: ReplayCommandOwners,
-): string | undefined => {
+): ActionRefusal | undefined => {
   switch (payload.kind) {
     case 'liquid.pour':
       return owners.pour?.(payload.sourceUid, payload.receiverUid);

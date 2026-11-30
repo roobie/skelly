@@ -20,6 +20,7 @@ import {
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
+import { refusalText } from '@skelly/engine/text';
 import { raycast, type Vec3 } from '@skelly/engine/world';
 import {
   type DebugHooks,
@@ -726,7 +727,7 @@ export const createDebugActions = ({
         id: 'debug.take-apart-target',
         label: 'Take apart target piece',
         group: 'tools',
-        run: () => hooks.showNotice(takeApartTarget()),
+        run: () => hooks.showNotice(refusalText(takeApartTarget())),
       },
       {
         id: 'debug.input-replay-export',
@@ -1248,8 +1249,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     rayCells: hooks.solidity.rayCells,
     strikeTerrainCell: hooks.strikeTerrainCell,
     igniteTerrainCell: hooks.igniteTerrainCell,
-    repairCell: hooks.repairCell,
-    takeApartCell: hooks.takeApartCell,
+    repairCell: (cell) => {
+      const refusal = hooks.repairCell(cell);
+      return refusal === undefined ? undefined : refusalText(refusal);
+    },
+    takeApartCell: (cell) => {
+      const refusal = hooks.takeApartCell(cell);
+      return refusal === undefined ? undefined : refusalText(refusal);
+    },
     bindings: inputBindings,
   });
   const spawnMenu = new SpawnMenu(

@@ -590,6 +590,7 @@ export const UiTuningSchema = strictObject({
     fallsOnOther: Name,
     nowhereToLand: Name,
     noRoom: Name,
+    taken: Name,
     playerInWay: Name,
     otherInWay: Name,
     coversHatch: Name,

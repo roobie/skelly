@@ -93,7 +93,7 @@ const start = (contentRegistry: Registry = registry) => {
   }
   const refused = runtime.sim.actions.startCraft(item.uid);
   if (refused) {
-    throw new Error(refused);
+    throw new Error(JSON.stringify(refused));
   }
   return { ...runtime, item, payload: item.work! };
 };
@@ -195,45 +195,46 @@ describe('core long actions', () => {
   });
   it('ramps each long action up to its own content cap', () => {
     const caps = { wait: 100, rest: 110, sleep: 120, craft: 20, reading: 25, treatment: 15 };
-    const starts: [keyof typeof caps, (sim: Simulation) => string | undefined][] = [
-      ['wait', (sim) => sim.actions.startWait()],
-      ['rest', (sim) => sim.actions.startRest('rest', -10, 1)],
-      ['sleep', (sim) => sim.actions.startRest('sleep', -10, 1)],
+    const starts: [keyof typeof caps, (sim: Simulation) => import('@skelly/engine/text').ActionRefusal | undefined][] =
       [
-        'treatment',
-        (sim) => {
-          sim.actions.treatment = { validate: () => undefined, finish: () => true };
-          return sim.actions.beginTreatment('torso', 1, 'rag', 3600);
-        },
-      ],
-      [
-        'reading',
-        (sim) => {
-          sim.actions.reading = {
-            owns: () => true,
-            validate: () => undefined,
-            duration: () => 3600,
-            finish: () => undefined,
-          };
-          return sim.actions.beginReading(1);
-        },
-      ],
-      [
-        'craft',
-        (sim) => {
-          sim.actions.craft = {
-            admit: () => undefined,
-            begin: () => 1,
-            owns: () => true,
-            validate: () => undefined,
-            advance: () => false,
-            finish: () => undefined,
-            cancel: () => undefined,
-          };
-          return sim.actions.startCraft(1);
-        },
-      ],
-    ];
+        ['wait', (sim) => sim.actions.startWait()],
+        ['rest', (sim) => sim.actions.startRest('rest', -10, 1)],
+        ['sleep', (sim) => sim.actions.startRest('sleep', -10, 1)],
+        [
+          'treatment',
+          (sim) => {
+            sim.actions.treatment = { validate: () => undefined, finish: () => true };
+            return sim.actions.beginTreatment('torso', 1, 'rag', 3600);
+          },
+        ],
+        [
+          'reading',
+          (sim) => {
+            sim.actions.reading = {
+              owns: () => true,
+              validate: () => undefined,
+              duration: () => 3600,
+              finish: () => undefined,
+            };
+            return sim.actions.beginReading(1);
+          },
+        ],
+        [
+          'craft',
+          (sim) => {
+            sim.actions.craft = {
+              admit: () => undefined,
+              begin: () => 1,
+              owns: () => true,
+              validate: () => undefined,
+              advance: () => false,
+              finish: () => undefined,
+              cancel: () => undefined,
+            };
+            return sim.actions.startCraft(1);
+          },
+        ],
+      ];
     for (const [jobType, begin] of starts) {
       const sim = new Simulation({ seed: 1, compressionCaps: caps });
       expect(begin(sim)).toBeUndefined();
@@ -726,8 +727,8 @@ describe('core long actions', () => {
     expect(refusal).toBeDefined();
     runtime.sim.scheduler.advance(1);
     expect(runtime.payload.elapsed).toBe(elapsed);
-    expect(runtime.sim.compression.interruption).toBe(refusal);
-    expect(runtime.sim.actions.resume()).toBe(refusal);
+    expect(runtime.sim.compression.interruption).toBe(typeof refusal === 'string' ? refusal : refusal?.reason);
+    expect(runtime.sim.actions.resume()).toEqual(refusal);
     expect(runtime.payload.elapsed).toBe(elapsed);
     runtime.inv.add(runtime.inv.create('kitchen_knife'), { kind: 'pile', pos: [0, 0, 0] });
     expect(runtime.sim.actions.resume()).toBeUndefined();

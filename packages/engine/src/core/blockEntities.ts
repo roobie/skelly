@@ -7,7 +7,7 @@
 import { claimed } from './capabilities.ts';
 import type { FurnitureDef, Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
-import { coreMessage } from './coreText.ts';
+import { coreMessage, coreRefusal, type Refusal } from './coreText.ts';
 import { type DestructibleHit, resolveDestructibleHit } from './destructibleHit.ts';
 import { EventQueue } from './events.ts';
 import type { FallRecord } from './fall.ts';
@@ -1661,24 +1661,24 @@ export class BlockEntities {
    * already, or, for a protective cover, an open window, whose sash its boards would nail open. Door boards hang on the
    * leaf, so an open door can take them and they swing with it.
    */
-  boardingRefusal(entity: BlockEntity, type: string): string | undefined {
+  boardingRefusal(entity: BlockEntity, type: string): Refusal | undefined {
     const boarding = this.registry.boardings.get(type);
     if (!boarding) {
       throw new Error(`Unknown boarding "${type}"`);
     }
     if (!boardingFits(this.defOf(entity), boarding)) {
-      return coreMessage(this.registry, 'cantBoard');
+      return coreRefusal(this.registry, 'cantBoard');
     }
     if (entity.broken) {
-      return coreMessage(this.registry, 'broken');
+      return coreRefusal(this.registry, 'broken');
     }
     if (entity.boarding) {
-      return coreMessage(this.registry, 'alreadyBoarded');
+      return coreRefusal(this.registry, 'alreadyBoarded');
     }
     if (entity.window?.open && !boarding.curtain) {
-      return coreMessage(this.registry, 'windowOpen');
+      return coreRefusal(this.registry, 'windowOpen');
     }
-    return entity.bar ? coreMessage(this.registry, 'liftBarFirst') : undefined;
+    return entity.bar ? coreRefusal(this.registry, 'liftBarFirst') : undefined;
   }
 
   /** Removes matching boarding from a door or window, keeping its host and all other state intact. */
@@ -1693,15 +1693,20 @@ export class BlockEntities {
   }
 
   /** Attaches a cover on one face of a door or window; that face controls its look, and a curtain starts closed. */
-  board(entity: BlockEntity, side: DoorSide, type: string): string | undefined {
+  board(entity: BlockEntity, side: DoorSide, type: string): Refusal | undefined {
     const reason = this.boardingRefusal(entity, type);
     if (reason) {
       return reason;
     }
+    this.attachBoarding(entity, side, type);
+    return undefined;
+  }
+
+  /** Placement has already admitted this cover; publishing must not run a second check. */
+  attachBoarding(entity: BlockEntity, side: DoorSide, type: string): void {
     entity.boarding = { side, type };
     this.version += 1;
     this.standingChanged(entity);
-    return undefined;
   }
 
   private closeRefusal(entity: BlockEntity): string | undefined {

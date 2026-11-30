@@ -3,6 +3,7 @@
 
 import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
+import type { Vec3 } from './coords.ts';
 import { fillText as fill } from './textTemplate.ts';
 
 /** Each core message key, with the named slots its template fills. */
@@ -88,7 +89,6 @@ export const CORE_MESSAGE_SLOTS = {
   alreadyWearing: [],
   wearingOther: ['item'],
   insideItself: [],
-  cantReach: [],
   workHand: [],
   alreadyInHand: [],
   rightHandHolding: ['item'],
@@ -121,11 +121,23 @@ export const CORE_MESSAGE_SLOTS = {
   materialsChanged: [],
   noRepairTarget: [],
   outOfReach: [],
+  placementNearEnd: [],
+  placementFarEnd: [],
+  placementMiddle: [],
+  placementBothEnds: [],
+  placementWhole: [],
+  placementReachDetail: ['distance', 'reach'],
+  beamSpanDetail: ['length', 'span'],
+  placementTaken: [],
+  placementReserved: [],
+  placementPlayerInWay: [],
+  placementOtherInWay: [],
+  openingPlayerInWay: [],
+  openingOtherInWay: [],
   cantTakeApart: [],
   alreadyQueued: [],
   alreadyThere: [],
   repairTargetGone: [],
-  repairTargetOutOfReach: [],
   rubbleGone: [],
   rubbleBlocked: [],
   yieldChanged: [],
@@ -134,6 +146,11 @@ export const CORE_MESSAGE_SLOTS = {
   recipeUnknown: [],
   placementTargetRequired: [],
   placementUnsupported: [],
+  placementPartUnsupported: ['part'],
+  beamUnsupported: ['part'],
+  placementBothEndsUnsupported: [],
+  placementSupportIncomplete: [],
+  beamTooLong: [],
   skillTooLow: [],
   toolNotInReach: ['quality'],
   workstationNotInReach: [],
@@ -221,12 +238,41 @@ export const coreMessage = <K extends CoreMessageKey>(
   ...values: SlotValues<(typeof CORE_MESSAGE_SLOTS)[K]>
 ): string => fill(coreUi(registry).coreMessages[key], values[0]);
 
+export interface Refusal {
+  ok: false;
+  key: string;
+  reason: string;
+  slots: Readonly<Record<string, string>>;
+  /** Empty when the refusal applies to the whole action rather than particular cells. */
+  cells: readonly Vec3[];
+  detail?: string;
+}
+
+/** Other action owners still return text; structured world refusals stay intact until their display boundary. */
+export type ActionRefusal = string | Refusal;
+
+export const refusalText = (refusal: ActionRefusal): string => (typeof refusal === 'string' ? refusal : refusal.reason);
+
+export class RefusalError extends Error {
+  readonly refusal: Refusal;
+  constructor(refusal: Refusal) {
+    super(refusal.reason);
+    this.refusal = refusal;
+  }
+}
+
 /** A refusal worded by core text that carries its key, so a rule reacting to it compares the key, never wording. */
 export const coreRefusal = <K extends CoreMessageKey>(
   registry: Pick<Registry, 'ui'>,
   key: K,
   ...values: SlotValues<(typeof CORE_MESSAGE_SLOTS)[K]>
-): { ok: false; reason: string; key: K } => ({ ok: false, reason: coreMessage(registry, key, ...values), key });
+): Refusal & { key: K } => ({
+  ok: false,
+  reason: coreMessage(registry, key, ...values),
+  key,
+  slots: values[0] ?? {},
+  cells: [],
+});
 
 export const coreLabel = <K extends CoreLabelKey>(
   registry: Pick<Registry, 'ui'>,

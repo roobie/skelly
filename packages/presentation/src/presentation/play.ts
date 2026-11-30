@@ -128,7 +128,13 @@ import {
   type SoundEmission,
   soundVariantKey,
 } from '@skelly/engine/sound';
-import { coreLabel, fillText as fillScreenText } from '@skelly/engine/text';
+import {
+  type ActionRefusal,
+  coreLabel,
+  fillText as fillScreenText,
+  type Refusal,
+  refusalText,
+} from '@skelly/engine/text';
 import { fittedOpening, vehicleName } from '@skelly/engine/vehicles';
 import {
   type BlockEntity,
@@ -141,6 +147,7 @@ import {
   type Facing,
   NOT_LOADED,
   panelFor,
+  placementCells,
   playerStartFromWorld,
   raycast,
   registerLayoutVehicles,
@@ -686,11 +693,12 @@ const createPlayRefusalPresenter = (
 ) => {
   const event = claimed(registry.ui, 'interface')!.refusalSound;
   const nope = registry.sounds.get(event)!;
-  return createRefusalPresenter(
+  const present = createRefusalPresenter(
     showNotice,
     () => audio.preview(event, soundVariantKey(event, nope.variants[0]!)),
     nope.minIntervalSimSeconds,
   );
+  return (refusal: ActionRefusal, at: number): void => present(refusalText(refusal), at);
 };
 
 /**
@@ -1531,8 +1539,8 @@ const startPlayWith = (
   let noticeUntil = 0;
   const bleedingNotice = new TierNotice(sim.body.worstBleedingTier);
   const painNotice = new TierNotice(sim.body.pain.tier);
-  const showNotice = (text: string) => {
-    notice = text;
+  const showNotice = (refusal: ActionRefusal) => {
+    notice = refusalText(refusal);
     noticeUntil = realNow() + 3000;
   };
   const updateBodyNotices = (): void => {
@@ -2873,6 +2881,10 @@ const startPlayWith = (
       return boardingDestination(recipe, turns);
     }
     if ('block' in result) {
+      if (recipe.facingBlocks) {
+        const facing = placementPicking.facing();
+        return session.crafting.beamRun(recipe.id, aimedCell(), facing === 'e' || facing === 'w' ? 'x' : 'z');
+      }
       return { kind: 'cell', pos: aimedCell() };
     }
     if (!('entity' in result)) {
@@ -2883,7 +2895,7 @@ const startPlayWith = (
 
   /** The live pick: its recipe, where it aims, and the engine's own refusal for that destination. */
   const placementPick = ():
-    | { recipe: RecipeDef; destination: WorldDestination; refusal: string | undefined }
+    | { recipe: RecipeDef; destination: WorldDestination; refusal: Refusal | undefined }
     | undefined => {
     const picking = placementPicking.current;
     if (!picking) {
@@ -2895,7 +2907,7 @@ const startPlayWith = (
       return undefined;
     }
     const destination = placementDestination(recipe, picking.turns);
-    placementPicking.canTurn = session.crafting.pickingCanTurn(picking.recipeId, destination);
+    placementPicking.canTurn = session.crafting.pickingCanTurn(destination);
     return {
       recipe,
       destination,
@@ -2936,16 +2948,30 @@ const startPlayWith = (
     return placementPieceGhost(def, destination, valid);
   };
 
+  const blockGhost = (destination: Extract<WorldDestination, { kind: 'cell' | 'run' }>) => {
+    const size: Vec3 =
+      destination.kind === 'run'
+        ? [
+            destination.axis === 'x' ? s * destination.length : s * 0.3,
+            s * 0.3,
+            destination.axis === 'z' ? s * destination.length : s * 0.3,
+          ]
+        : [s, s, s];
+    const center: Vec3 = [
+      (destination.pos[0] + (destination.kind === 'run' && destination.axis === 'x' ? destination.length / 2 : 0.5)) *
+        s,
+      (destination.pos[1] + 0.5) * s,
+      (destination.pos[2] + (destination.kind === 'run' && destination.axis === 'z' ? destination.length / 2 : 0.5)) *
+        s,
+    ];
+    return [{ center, size }];
+  };
+
   /** The ghost's boxes in view metres: a block result's aimed cell, or a boarding's boards on their leaf. */
   const ghostBoxes = (recipe: RecipeDef, destination: WorldDestination): { center: Vec3; size: Vec3 }[] => {
     const { result } = recipe;
-    if ('block' in result && destination.kind === 'cell') {
-      return [
-        {
-          center: [(destination.pos[0] + 0.5) * s, (destination.pos[1] + 0.5) * s, (destination.pos[2] + 0.5) * s],
-          size: [s, s, s],
-        },
-      ];
+    if ('block' in result && (destination.kind === 'cell' || destination.kind === 'run')) {
+      return blockGhost(destination);
     }
     if (destination.kind !== 'opening' || !('boarding' in result)) {
       return [];
@@ -2973,6 +2999,21 @@ const startPlayWith = (
     }
     const valid = pick.refusal === undefined;
     const { result } = pick.recipe;
+    const failed = new Set(pick.refusal?.cells.map((cell) => cell.join(',')));
+    if (pick.destination.kind === 'run' || failed.size > 0) {
+      const size: Vec3 = [s, s, s];
+      if (pick.destination.kind === 'run') {
+        size[1] = s * 0.3;
+        size[pick.destination.axis === 'x' ? 2 : 0] = s * 0.3;
+      }
+      const boxes = [...placementCells(placementBounds(pick))].map((cell) => ({
+        center: cell.map((value) => (value + 0.5) * s) as Vec3,
+        size,
+        valid: failed.size > 0 ? !failed.has(cell.join(',')) : valid,
+      }));
+      view.placementGhost.update({ boxes, valid });
+      return;
+    }
     const draw =
       'entity' in result && pick.destination.kind === 'entity'
         ? ghostPiece(result.entity, pick.destination, valid)
@@ -2985,6 +3026,11 @@ const startPlayWith = (
     if (destination.kind === 'opening') {
       const leaf = entities.byUid(destination.uid);
       return { pos: leaf?.pos ?? [0, 0, 0], size: leaf?.size ?? [0, 0, 0] };
+    }
+    if (destination.kind === 'run') {
+      const size: Vec3 = [1, 1, 1];
+      size[destination.axis === 'x' ? 0 : 2] = destination.length;
+      return { pos: destination.pos, size };
     }
     if (destination.kind === 'cell') {
       return { pos: destination.pos, size: [1, 1, 1] };
@@ -3097,7 +3143,7 @@ const startPlayWith = (
     const key = keyCap(inputBindings, 'world.interact');
     if (pick) {
       return playPickingText(
-        pick.refusal ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
+        pick.refusal?.reason ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
         screenText.interaction,
         inputBindings,
         placementPicking.canTurn,
