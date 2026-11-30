@@ -359,6 +359,26 @@ it.each(['front', 'back'] as const)(
   },
 );
 
+it('picking admission refuses the chosen opening but permits finding another, with hands first', () => {
+  const r = make();
+  const door = withDoor(r);
+  const spot: WorldDestination = { kind: 'opening', uid: door.uid, side: 'front' };
+  expect(r.commands.pickingAdmission(BOARD_RECIPE, door.uid).refusal).toBeUndefined();
+  expect(r.commands.pickingCanTurn(BOARD_RECIPE, spot)).toBe(true);
+  const bar = [...registry.items.values()].find((def) => def.doorBar)!;
+  expect(r.inventory.entities.setBar(door, r.position, bar.id)).toBeUndefined();
+  const barred = r.inventory.entities.boardingRefusal(door, BOARDING);
+  expect(barred).toBeTruthy();
+  expect(r.commands.pickingAdmission(BOARD_RECIPE, door.uid).refusal).toBe(barred);
+  expect(r.commands.pickingCanTurn(BOARD_RECIPE, spot)).toBe(false);
+  expect(r.commands.pickingCanTurn(BOARD_RECIPE, { ...spot, side: 'back' })).toBe(false);
+  expect(r.commands.pickingAdmission(BOARD_RECIPE).refusal).toBeUndefined();
+  const held = r.inventory.create(STOCK, 1);
+  expect(r.inventory.add(held, { kind: 'hand', side: 'right' })).toBe(true);
+  expect(r.commands.pickingAdmission(BOARD_RECIPE, door.uid).refusal).toBe(r.commands.handsReason());
+  expect(r.commands.pickingAdmission(BOARD_RECIPE).refusal).toBe(r.commands.handsReason());
+});
+
 it('takes boarding apart from a door, opening it and landing the recovered materials', () => {
   const r = make();
   const door = withDoor(r);
