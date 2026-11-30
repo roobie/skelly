@@ -354,7 +354,15 @@ implementation selects; this plan retains only the cross-system obligations.
   are mutually exclusive picture candidates pending laptop review, not two paths
   intended to merge. The field, sight and saves remain independent of that choice.
   Sprite motion stays inside occupied cells rather than predicting its own smoke;
-  the buffers are render projections, not another store of amount. See
+  the buffers are render projections, not another store of amount. The billboard
+  candidate composites after ordinary blended world surfaces so foreground smoke
+  dims fire independently of the batch's world-origin depth. A representative
+  centroid cannot guarantee that for a cloud spanning the flame. This priority
+  can also veil a nearer flame or pane with smoke behind it; the laptop review
+  must judge that trade-off rather than mistake it for exact transparent sorting.
+  Admission budgets reject oversized atlas work and instance allocations before
+  load: fitting a GPU texture alone does not bound generation work. See
+  `packages/engine/src/core/schema/graphics.ts`, `SMOKE_RESOURCE_LIMITS`,
   `packages/presentation/src/render/smokeSprites.ts`, `SmokeSprites`,
   `packages/presentation/src/render/smokeBillboards.ts`, `SmokeBillboards`, and
   `packages/presentation/src/render/smokePass.ts`, `SmokePass`.

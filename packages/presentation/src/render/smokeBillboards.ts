@@ -22,6 +22,7 @@ export class SmokeBillboards {
   private readonly size: InstancedBufferAttribute;
   private readonly opacity: InstancedBufferAttribute;
   private readonly phase: InstancedBufferAttribute;
+  private readonly uploads: { attribute: InstancedBufferAttribute; range: { start: number; count: number } }[];
 
   constructor(tuning: GraphicsTuningDef['smoke'], atlas: DataTexture) {
     this.tuning = tuning;
@@ -36,6 +37,10 @@ export class SmokeBillboards {
     this.size = new InstancedBufferAttribute(this.sprites.sizes, 1).setUsage(DynamicDrawUsage);
     this.opacity = new InstancedBufferAttribute(this.sprites.opacities, 1).setUsage(DynamicDrawUsage);
     this.phase = new InstancedBufferAttribute(this.sprites.phases, 1).setUsage(DynamicDrawUsage);
+    this.uploads = [this.centre, this.size, this.opacity, this.phase].map((attribute) => ({
+      attribute,
+      range: { start: 0, count: 0 },
+    }));
     geometry.setAttribute('smokeCentre', this.centre);
     geometry.setAttribute('smokeSize', this.size);
     geometry.setAttribute('smokeOpacity', this.opacity);
@@ -95,6 +100,8 @@ diffuseColor.a *= vSmokeOpacity;`,
     material.customProgramCacheKey = () => programKey;
     this.mesh = new Mesh(geometry, material);
     this.mesh.name = 'smoke-billboards';
+    // Composite the medium after ordinary transparent surfaces, not at the batch's world-origin depth.
+    this.mesh.renderOrder = 1;
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
   }
@@ -108,6 +115,9 @@ diffuseColor.a *= vSmokeOpacity;`,
 
   /** Prepare before renderer.render collects/uploads geometry, not in an object's late draw hook. */
   prepare(camera: Camera): void {
+    if (this.sprites.count === 0) {
+      return;
+    }
     camera.updateWorldMatrix(true, false);
     this.sprites.update(
       camera.matrixWorldInverse.elements,
@@ -115,10 +125,12 @@ diffuseColor.a *= vSmokeOpacity;`,
       this.tuning.frames.loopGameSeconds,
       Math.max(camera.projectionMatrix.elements[0]!, camera.projectionMatrix.elements[5]!),
     );
-    this.centre.needsUpdate = true;
-    this.size.needsUpdate = true;
-    this.opacity.needsUpdate = true;
-    this.phase.needsUpdate = true;
+    for (const { attribute, range } of this.uploads) {
+      range.count = this.sprites.count * attribute.itemSize;
+      attribute.clearUpdateRanges();
+      attribute.updateRanges.push(range);
+      attribute.needsUpdate = true;
+    }
   }
 
   dispose(): void {

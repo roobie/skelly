@@ -21,6 +21,17 @@ import { Color, Count, Fraction, Id, NonNegative, Positive, PositiveRealSeconds,
 /** The view radii a run accepts, from the content default or a debug hash. */
 export const VIEW_RADIUS_BOUNDS_M = { min: 32, max: 256 } as const;
 
+/** @internal Admission budgets bound load-time work and allocation, independently of authored look defaults. */
+export const SMOKE_RESOURCE_LIMITS = {
+  frameCount: 64,
+  frameSize: 256,
+  octaves: 8,
+  atlasPixels: 1_048_576,
+  generationSamples: 4_194_304,
+  maxSprites: 16_384,
+  maxPerCell: 64,
+} as const;
+
 /** An inclusive { min, max } range of one kind of number. */
 const orderedRange = (item: typeof NonNegative | typeof Positive) =>
   pipe(
@@ -45,21 +56,29 @@ export const GraphicsTuningSchema = strictObject({
     ),
     timingSamples: pipe(number(), integer(), minValue(1)),
     defaultPath: picklist(['billboards', 'march']),
-    frames: strictObject({
-      frameCount: pipe(number(), integer(), minValue(2)),
-      frameSize: pipe(number(), integer(), minValue(2)),
-      loopGameSeconds: Positive,
-      turbulence: NonNegative,
-      frequency: Positive,
-      octaves: pipe(number(), integer(), minValue(1)),
-      persistence: Fraction,
-      edgePower: Positive,
-      seed: pipe(number(), integer()),
-    }),
+    frames: pipe(
+      strictObject({
+        frameCount: pipe(number(), integer(), minValue(2), maxValue(SMOKE_RESOURCE_LIMITS.frameCount)),
+        frameSize: pipe(number(), integer(), minValue(2), maxValue(SMOKE_RESOURCE_LIMITS.frameSize)),
+        loopGameSeconds: Positive,
+        turbulence: NonNegative,
+        frequency: Positive,
+        octaves: pipe(number(), integer(), minValue(1), maxValue(SMOKE_RESOURCE_LIMITS.octaves)),
+        persistence: Fraction,
+        edgePower: Positive,
+        seed: pipe(number(), integer()),
+      }),
+      check(({ frameCount, frameSize, octaves }) => {
+        const pixels = frameCount * frameSize * frameSize;
+        return (
+          pixels <= SMOKE_RESOURCE_LIMITS.atlasPixels && pixels * octaves <= SMOKE_RESOURCE_LIMITS.generationSamples
+        );
+      }, 'smoke atlas exceeds the generation budget'),
+    ),
     billboards: pipe(
       strictObject({
-        maxSprites: pipe(number(), integer(), minValue(1)),
-        maxPerCell: pipe(number(), integer(), minValue(1)),
+        maxSprites: pipe(number(), integer(), minValue(1), maxValue(SMOKE_RESOURCE_LIMITS.maxSprites)),
+        maxPerCell: pipe(number(), integer(), minValue(1), maxValue(SMOKE_RESOURCE_LIMITS.maxPerCell)),
         spritesPerDensity: Positive,
         sizeCells: Positive,
         sizePerDensity: NonNegative,

@@ -99,14 +99,10 @@ export class SmokeSprites {
       const x = (this.cells[i * 3]! + margin + span * (0.5 + 0.5 * Math.sin(angle))) * this.blockSize;
       const y = (this.cells[i * 3 + 1]! + margin + span * phase) * this.blockSize;
       const z = (this.cells[i * 3 + 2]! + margin + span * (0.5 + 0.5 * Math.cos(angle))) * this.blockSize;
-      this.centres[i * 3] = x;
-      this.centres[i * 3 + 1] = y;
-      this.centres[i * 3 + 2] = z;
       this.depths[i] = view[2]! * x + view[6]! * y + view[10]! * z + view[14]!;
       this.order[i] = i;
     }
     this.activeOrder.sort(this.sortDepth);
-    // Centres must be gathered after sorting, without overwriting an unread source.
     for (let output = 0; output < this.count; output++) {
       const input = this.order[output]!;
       const phase = fraction(calendarGameSeconds / loopGameSeconds + this.seeds[input]!);

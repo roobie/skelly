@@ -41,7 +41,8 @@ export const smokeFrameAlpha = (tuning: FrameTuning, x: number, y: number, phase
   }
   const noise = amount / total;
   const radius = Math.hypot(x, y) + (noise - 0.5) * tuning.turbulence;
-  return Math.min(1, Math.max(0, 1 - radius) ** tuning.edgePower * noise);
+  const coverage = Math.max(0, 1 - radius);
+  return Math.min(1, coverage ** tuning.edgePower * noise);
 };
 
 /** Pure packed RGBA atlas; no renderer, DOM, random state or wall clock participates. */
