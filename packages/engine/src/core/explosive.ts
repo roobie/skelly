@@ -25,7 +25,6 @@ export class Fuses {
   private readonly registry: Registry;
   private readonly pinMoved: () => void;
   private readonly resolve: (uid: number) => Item | undefined;
-  private readonly changed: (item: Item) => void;
   private initialItems: (() => Iterable<Item>) | undefined;
 
   /** `pinMoved` hears each pull or push of a pin, which changes how the item draws. */
@@ -34,13 +33,11 @@ export class Fuses {
     owner: {
       items: () => Iterable<Item>;
       resolve: (uid: number) => Item | undefined;
-      changed: (item: Item) => void;
     },
     pinMoved: () => void,
   ) {
     this.registry = registry;
     this.resolve = owner.resolve;
-    this.changed = owner.changed;
     this.pinMoved = pinMoved;
     this.initialItems = owner.items;
   }
@@ -100,7 +97,6 @@ export class Fuses {
         continue;
       }
       item.fuseRemainingSimSeconds = Math.max(0, item.fuseRemainingSimSeconds - dt);
-      this.changed(item);
       if (item.fuseRemainingSimSeconds === 0) {
         this.burning.delete(uid);
         done.push(item);
@@ -115,7 +111,6 @@ export class Fuses {
       if (!held(item)) {
         this.live.delete(uid);
         item.fuseRemainingSimSeconds = this.registry.items.get(item.type)!.explosive!.fuseSimSeconds;
-        this.changed(item);
         this.burning.add(uid);
         lit?.(item);
       }

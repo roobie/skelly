@@ -254,7 +254,15 @@ const chargingBattery = (from: Location): boolean =>
 /** A part an assembly owns leaves it only through that assembly's transfer, never as a craft input. */
 const assemblyPart = (from: Location): boolean => from.kind === 'vehicle' || from.kind === 'housing';
 
-const heldInPlace = (registry: Registry, item: Item, from: Location): string | undefined => {
+const heldInPlace = (
+  registry: Registry,
+  item: Item,
+  from: Location,
+  root: Location | undefined,
+): string | undefined => {
+  if (root?.kind === 'buried') {
+    return coreMessage(registry, 'tooFar');
+  }
   if (from.kind === 'work' || from.kind === 'pieceWork' || chargingBattery(from)) {
     return coreMessage(registry, 'inWork');
   }
@@ -582,9 +590,14 @@ export class Inventory {
    * Why an item can't leave where it is to be fitted into a vehicle site or a housing slot. Asked before the
    * receiving owner publishes it, since only an item its owner lets go of can then leave through `remove`.
    */
-  fittingSourceRefusal(item: Item): string | undefined {
-    const from = this.locate(item);
-    return from ? heldInPlace(this.registry, item, from) : coreMessage(this.registry, 'gone');
+  fittingSourceRefusal(
+    item: Item,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): string | undefined {
+    const from = lookup(item);
+    return from
+      ? heldInPlace(this.registry, item, from, this.rootOf(from, lookup))
+      : coreMessage(this.registry, 'gone');
   }
 
   /** Engine validation text names internals, so a rejected build is refused with the operation's content line. */
@@ -1150,20 +1163,15 @@ export class Inventory {
   }
 
   /** The top-level place a nested location belongs to; undefined when its owner is in no place. */
-  private rootOf(location: Location): Location | undefined {
+  private rootOf(
+    location: Location,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): Location | undefined {
     let at: Location | undefined = location;
     while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
-      at = this.locate(at.owner);
+      at = lookup(at.owner);
     }
     return at;
-  }
-
-  itemChanged(item: Item): void {
-    const at = this.locate(item);
-    const root = at && this.rootOf(at);
-    if (root?.kind === 'buried') {
-      this.burial!.contentsChanged(root.cell);
-    }
   }
 
   /** Food in no place, as between leaving one owner and joining another, ages ambiently. */
@@ -1274,7 +1282,7 @@ export class Inventory {
     if (!this.reachable(place)) {
       return 'unreachable';
     }
-    if (heldInPlace(this.registry, item, at) || this.accessRefusal(place, undefined)) {
+    if (heldInPlace(this.registry, item, at, this.rootOf(at)) || this.accessRefusal(place, undefined)) {
       return 'inaccessible';
     }
     return undefined;
@@ -1505,7 +1513,7 @@ export class Inventory {
     if (!from) {
       return coreRefusal(this.registry, 'gone');
     }
-    const held = heldInPlace(this.registry, item, from);
+    const held = heldInPlace(this.registry, item, from, this.rootOf(from));
     if (held) {
       return refuse(held);
     }
@@ -3277,7 +3285,10 @@ export class Inventory {
     ) {
       return false;
     }
-    this.itemChanged(item);
+    const root = this.rootOf(at);
+    if (root?.kind === 'buried' && (at.kind !== 'buried' || count < item.count)) {
+      this.burial!.contentsChanged(root.cell);
+    }
     if (count < item.count) {
       item.count -= count;
       if (at.kind === 'furniture') {

@@ -6,7 +6,7 @@ import { HUMANOID_REGION_NAMES } from '@skelly/engine/internal/core/humanoidRegi
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
 import { severedItem } from '@skelly/engine/internal/core/severedItem.ts';
 import { gameMinutes } from '@skelly/engine/internal/core/time.ts';
-import type { Item } from '@skelly/engine/inventory';
+import { type Item, SLING_SLOT } from '@skelly/engine/inventory';
 import { Rng } from '@skelly/engine/math';
 import { bodySkeleton } from '@skelly/engine/pose';
 import {
@@ -190,6 +190,47 @@ const fill = (world: World, [x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, block: numbe
   }
 };
 
+describe('buried ownership', () => {
+  it.each([
+    { queued: false, nested: false },
+    { queued: true, nested: false },
+    { queued: true, nested: true },
+  ])('refuses buried attachment fitting and ends denied work ($queued, $nested)', ({ queued, nested }) => {
+    const world = new World();
+    fill(world, [-2, 0, -2], [2, 0, 2], FLOOR);
+    world.setBlock(0, 3, 0, FLOOR);
+    const session = destructible(world);
+    session.body.pos = [2, 1, 0.5];
+    const gun = session.inventory.create('pump_shotgun');
+    const sling = session.inventory.create('weapon_sling');
+    expect(session.inventory.add(gun, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(session.inventory.add(sling, { kind: 'pile', pos: [0, 1, 0] })).toBe(true);
+    expect(session.firearmAttachments.offers(gun.uid, SLING_SLOT).map(({ item }) => item.uid)).toContain(sling.uid);
+    if (nested) {
+      const container = session.inventory.create('fanny_pack');
+      expect(session.inventory.add(container, { kind: 'pile', pos: [0, 1, 0] })).toBe(true);
+      expect(session.inventory.move(sling, { kind: 'pocket', owner: container, pocket: 0 }).ok).toBe(true);
+    }
+    if (queued) {
+      expect(session.firearmAttachments.fit(gun.uid, SLING_SLOT, sling.uid)).toBeUndefined();
+      expect(session.queue.busy).toBe(true);
+    }
+    world.support.replaced(registry, [0, 3, 0], BLOCK);
+    session.sim.scheduler.advance(0.25);
+    const buried = session.inventory.itemByUid(sling.uid)!;
+    expect(session.inventory.placeOf(session.inventory.locate(buried)!)?.kind).toBe('buried');
+    expect(session.inventory.fittingSourceRefusal(buried)).toBeDefined();
+    if (!queued) {
+      expect(session.firearmAttachments.offers(gun.uid, SLING_SLOT)).toEqual([]);
+      expect(session.firearmAttachments.fit(gun.uid, SLING_SLOT, sling.uid)).toBeDefined();
+    }
+    expect(() => session.sim.scheduler.advance(session.queue.remaining + 1)).not.toThrow();
+    expect(session.queue.busy).toBe(false);
+    expect(gun.slots?.[SLING_SLOT]).toBeUndefined();
+    expect(session.inventory.itemByUid(sling.uid)).toBe(buried);
+  });
+});
+
 describe('hand grenade', () => {
   it('detonates a lit grenade after release has committed it to the pile', () => {
     const detonations: Vec3[] = [];
@@ -219,6 +260,11 @@ describe('hand grenade', () => {
     session.sim.scheduler.advance(0.25);
     expect(world.rubble.contents([0, 1, 0]).map(({ item }) => item.uid)).toContain(grenade.uid);
     const { health } = session.sim.body;
+    const { version: terrainVersion } = world;
+    const remaining = session.inventory.itemByUid(grenade.uid)!.fuseRemainingSimSeconds!;
+    session.sim.scheduler.advance(0.25);
+    expect(session.inventory.itemByUid(grenade.uid)!.fuseRemainingSimSeconds).toBeLessThan(remaining);
+    expect(world.version).toBe(terrainVersion);
     session.sim.scheduler.advance(FUSE + 0.5);
     expect(detonations).toHaveLength(1);
     expect(detonations[0]!.map((value) => Math.floor(value / BLOCK))).toEqual([0, 1, 0]);

@@ -998,7 +998,6 @@ export const createSession = (options: SessionOptions) => {
     {
       items: () => Array.from(inventory.items(), ({ item }) => item),
       resolve: (uid) => inventory.itemByUid(uid),
-      changed: (item) => inventory.itemChanged(item),
     },
     () => {
       inventory.version += 1; // The item now draws with or without its pin.
