@@ -19,7 +19,8 @@ export const selectedGuidanceHint = (guide: GuidedSteps, state: GuidancePresenta
       (when.inventoryOpen === undefined || when.inventoryOpen === state.inventoryOpen) &&
       (when.lightOn === undefined || when.lightOn === state.lightOn) &&
       (when.held === undefined || when.held.every(held)) &&
-      (when.carried === undefined || [...state.inventory.items()].some(({ item }) => item.type === when.carried)) &&
+      (when.carried === undefined ||
+        [...state.inventory.carriedTree()].some(({ item }) => item.type === when.carried)) &&
       (when.lesson === undefined || guide.weapons.lesson(when.lesson.track) === when.lesson.id),
   );
   if (!hint) {
