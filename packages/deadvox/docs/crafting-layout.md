@@ -129,9 +129,10 @@ Search uses result names and authored search terms. Category and tag selections
 narrow it; active constraints stay visible and removable. A category branch
 includes descendants. Filter menus themselves are searchable and bounded, so a
 long recipe list is not replaced with a long filter list. Empty results keep the
-controls available. No inferred classification or semantic-search service is
-assumed; see `packages/engine/src/core/schema/recipes.ts`, `RecipeSchema`,
-`RecipeCategorySchema` and `RecipeTagSchema`.
+controls available. Catalogue searches hide non-matches because result pages
+must not spend their bounded space on irrelevant recipes; Items instead dims
+non-matches to preserve grid positions, as `inventory-layout.md`, "Clickable inventory layout" requires. No inferred classification or semantic-search service is assumed; see `packages/engine/src/core/schema/recipes.ts`,
+`RecipeSchema`, `RecipeCategorySchema` and `RecipeTagSchema`.
 
 Metadata narrowing precedes requested makeable-only evaluation; feasibility
 uses the shared planner, not a full catalogue scan per repaint. Incomplete work

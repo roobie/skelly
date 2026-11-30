@@ -33,7 +33,9 @@ interface Cover {
 const staging = () => {
   const query = new URLSearchParams({ 'start-mod': lookManifest.id, mods: lookManifest.id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id: lookManifest.id }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
+      startMod: { form: 'id', id: lookManifest.id },
+    }),
   );
   const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
   const { registry } = linked.content;

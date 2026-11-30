@@ -211,6 +211,40 @@ export const gauntletFlow = async (browser, baseUrl) => {
         throw new Error('Overlay lost reserved void');
       }
     });
+    await page.evaluate(() => {
+      const { session } = globalThis.skellyPlayTest;
+      const header = document.querySelector('[data-group="attributes"] .debug-group-header');
+      if (header?.getAttribute('aria-expanded') === 'false') {
+        /** @type {HTMLButtonElement} */ (header).click();
+      }
+      /** @returns {HTMLInputElement} */
+      const field = () => {
+        const input = document.querySelector('[data-group="attributes"] input[data-attribute]');
+        if (!(input instanceof HTMLInputElement)) {
+          throw new Error('The debug panel lists no attribute');
+        }
+        return input;
+      };
+      const id = field().dataset.attribute ?? '';
+      const innate = session.character.attributes[id];
+      if (innate === undefined) {
+        throw new Error(`The debug panel lists attribute ${id}, which the character does not hold`);
+      }
+      /** @param {string} value */
+      const enter = (value) => {
+        field().value = value;
+        field().dispatchEvent(new Event('change'));
+      };
+      enter('0');
+      if (field().value !== String(innate) || session.character.attributes[id] !== innate) {
+        throw new Error('A refused attribute value stayed in the field or reached the character');
+      }
+      enter(String(innate * 10));
+      if (field().value !== String(innate * 10) || session.character.attributes[id] !== innate * 10) {
+        throw new Error('An accepted attribute value did not reach the character through the panel');
+      }
+      enter(String(innate));
+    });
     await pressAction(page, 'debug.panel-toggle');
     await page.evaluate(async () => {
       const w = globalThis.skellyPlayTest;
@@ -331,8 +365,8 @@ export const gauntletFlow = async (browser, baseUrl) => {
       /** @param {string} type */
       const roll = (type) => session.inventory.createRolled({ type, count: 1, condition: 1, charge: 1 });
       const lightType = [...registry.items.keys()].find((id) => {
-        const light = registry.items.get(id)?.light;
-        return light?.power && !light.burning && chargeOf(registry, roll(id)) > 0;
+        const def = registry.items.get(id);
+        return def?.light && def.consumableSlot && !def.light.burning && chargeOf(registry, roll(id)) > 0;
       });
       if (!lightType) {
         throw new Error('No content light charges for the reader');

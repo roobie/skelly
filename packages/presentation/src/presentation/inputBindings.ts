@@ -133,7 +133,7 @@ const CHOICE_STEPS: ReadonlyMap<string, number> = new Map([
   ['ArrowUp', -1],
   ['ArrowLeft', -1],
 ]);
-/** Whether a key leaves the inventory find field without changing its filter (`src/ui/inventoryScreen.ts`). */
+/** Whether a key leaves the inventory Find field without changing its filter (`src/ui/findField.ts`). */
 export const blursFindField = (event: Event): boolean =>
   event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Enter');
 const typesCharacter = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean =>
@@ -168,7 +168,7 @@ const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | u
   if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Backspace', 'Delete'].includes(event.code)) {
     return INVENTORY_CONTROL_BINDINGS;
   }
-  if (event.target.matches('[data-inventory-find]')) {
+  if (event.target.matches('[data-inventory-find-list]')) {
     // Vertical arrows can select an item; horizontal arrows still belong to native caret editing.
     return event.code === 'ArrowUp' || event.code === 'ArrowDown' ? INVENTORY_FIND_ARROW_BINDINGS : undefined;
   }

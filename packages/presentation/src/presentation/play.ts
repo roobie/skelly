@@ -669,6 +669,16 @@ const handlingPresentationFor = ({
   if (craft) {
     return timedActionHandlingPresentation(craft, screenTextOf(inventory.registry).handling, keys);
   }
+  if (job?.jobType === 'cutCell' && !job.stopped) {
+    const cell = inventory.cellRepair?.state(job.cell);
+    const action: TimedActionPresentation = {
+      kind: 'cutCell',
+      share: cell ? cell.damage / cell.durability : 0,
+      label: actionText(inventory.registry).longActions.cutting,
+      stopped: false,
+    };
+    return timedActionHandlingPresentation(action, screenTextOf(inventory.registry).handling, keys);
+  }
   if (!job || job.stopped || !isTimedLongJob(job)) {
     return inactive;
   }
@@ -1224,7 +1234,7 @@ const startPlayWith = (
         guide?.unarmedHit();
       }
     },
-    onBatterySwapped: (lightType) => guide?.batterySwapped(lightType),
+    onConsumableSwapped: (deviceType) => guide?.consumableSwapped(deviceType),
     onOpened: (type) => guide?.opened(type),
     onUnpacked: (type) => guide?.weapons.unpackedAmmo(type),
     onFirearmEjection: (effect) =>
@@ -1386,6 +1396,7 @@ const startPlayWith = (
   if (!options.restore) {
     applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
       fresh: true,
+      debugStartKit: config.debug,
       calendar: sim.calendar,
       character: session.character,
       body: sim.body,
@@ -1554,8 +1565,11 @@ const startPlayWith = (
   };
   const showRefusal = createPlayRefusalPresenter(registry, audio, showNotice);
 
+  let screen: InventoryScreen;
+  let craftPanel: ReturnType<typeof mountCraftPanel>;
   const hooks: ScreenHooks = {
     bindings: inputBindings,
+    activeFind: () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined),
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
@@ -1590,7 +1604,7 @@ const startPlayWith = (
     actionRefusal: () => sim.body.actionRefusal,
     attachmentCandidates: (firearmUid, slotId) => session.firearmAttachments.offers(firearmUid, slotId),
   };
-  const screen = new InventoryScreen(inventoryPanel, inventory, queue, hooks);
+  screen = new InventoryScreen(inventoryPanel, inventory, queue, hooks);
 
   // Render-free play has no pictures, so the target keeps its name and rows without a second rendering path.
   const worldTargetView = () =>
@@ -1601,14 +1615,13 @@ const startPlayWith = (
           frame: (entity: BlockEntity) => housingFrame(entity, entities.defOf(entity), s),
         }
       : undefined;
-  const craftPanel = mountCraftPanel($('crafting'), session, {
+  craftPanel = mountCraftPanel($('crafting'), session, {
     notice: (text) => showRefusal(text, sim.time),
     dispatch: router.dispatchScreenCommand,
     sites: housingSites(session),
     targetView: worldTargetView(),
     pickSpot: (recipeId) => enterPlacementPicking(recipeId),
   });
-
   const syncCraftPanel = () => {
     const reviewing = screen.activeTab === 'repair';
     craftPanel.update(
@@ -1969,6 +1982,7 @@ const startPlayWith = (
       sim.setDebugCalendarTime(nextTimeOfDay(sim.calendar, timeOfDay));
       options.saveController?.rearmAutosaveAfterTimeSeek();
     },
+    setAttribute: (id, value) => !replayPlayer && session.character.setAttribute(id, value),
     revealActors: (enabled) => {
       revealActors = enabled;
     },
@@ -2613,12 +2627,14 @@ const startPlayWith = (
         if (mode !== 'wield') {
           return undefined;
         }
-        const actions = cellActionsFor(inventory, target.cell, session.character.knownRecipes);
-        const selected = actionMenu.open(
-          'furniture',
-          undefined,
-          radialEntries(actions, actionMenuTuning.directions.furniture),
-        );
+        const actions = cellActionsFor(inventory, engine.simulationWorld, target.cell, {
+          knownRecipes: session.character.knownRecipes,
+          clock: sim.clock,
+        });
+        const selected = actionMenu.open('cell', undefined, radialEntries(actions, actionMenuTuning.directions.cell));
+        if (selected?.id === 'cut') {
+          return { kind: 'cell.cut', cell: [...target.cell] };
+        }
         if (selected?.id === 'repair' || selected?.id === 'take_apart') {
           quickbarInput.cancel();
           screen.openCellWork(target.cell, selected.id);
@@ -3168,7 +3184,10 @@ const startPlayWith = (
       case 'vehicle':
         return vehiclePartHint(key, target);
       case 'cell': {
-        const [action] = cellActionsFor(inventory, target.cell, session.character.knownRecipes);
+        const [action] = cellActionsFor(inventory, engine.simulationWorld, target.cell, {
+          knownRecipes: session.character.knownRecipes,
+          clock: sim.clock,
+        });
         return action
           ? html`${blockHint()} · ${fillHint(screenText.interaction.hold, { key, action: action.label })}`
           : blockHint();

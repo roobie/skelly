@@ -36,12 +36,9 @@ const CELL_SIZE = BLOCK_SIZE;
 const OUTSIDE_MARGIN_METRES = 24;
 const DEFAULT_SEED = 73;
 const params = new URLSearchParams(globalThis.location.search);
-const mapContentSelection = selectBundledMods(
-  productModIntake,
-  bundledModIdsFromUrl(params),
-  [],
-  startModFromUrl(params),
-);
+const mapContentSelection = selectBundledMods(productModIntake, bundledModIdsFromUrl(params), [], {
+  startMod: startModFromUrl(params),
+});
 if (mapContentSelection.issues.length > 0) {
   throw new Error(mapContentSelection.issues.map(({ message }) => message).join('\n'));
 }

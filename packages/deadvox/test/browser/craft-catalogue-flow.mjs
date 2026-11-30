@@ -220,6 +220,32 @@ export const craftCatalogueFlow = async ({ page, url, resizeViewport, output, de
     await page.evaluate(() => new Promise(requestAnimationFrame));
   };
   const query = page.locator('.craft-query');
+  await tapAction(page, 'inventory.find');
+  assert.equal(
+    await query.evaluate((field) => document.activeElement === field),
+    true,
+    'Find focuses Crafting’s recipe query',
+  );
+  await query.fill('synthetic');
+  await query.press('Enter');
+  assert.equal(await query.evaluate((field) => document.activeElement === field), false, 'Enter leaves Crafting Find');
+  const releaseFindClear = await holdAction(page, 'inventory.find');
+  try {
+    await page.waitForFunction(() => {
+      const field = document.querySelector('.craft-query');
+      return field instanceof HTMLInputElement && field.value === '';
+    });
+    assert.equal(
+      await query.evaluate((field) => document.activeElement === field),
+      false,
+      'hold clears Crafting Find without focusing it',
+    );
+  } finally {
+    await releaseFindClear();
+  }
+  await tapAction(page, 'inventory.find');
+  await query.press('Escape');
+  assert.equal(await query.evaluate((field) => document.activeElement === field), false, 'Escape leaves Crafting Find');
   await query.fill('synthetic');
   await activate(page.locator('.craft-catalogue .craft-pages button').last());
   const firstOnPage = await page.locator('[data-craft-result]').first().getAttribute('data-craft-result');

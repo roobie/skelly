@@ -3,7 +3,7 @@ import { claimed } from '../core/capabilities.ts';
 import type { ItemDef, MeleeClassDef } from '../core/content.ts';
 import { type EffectActor, modified } from '../core/modifiers.ts';
 import type { Needs } from '../core/needs.ts';
-import { spendStamina } from '../core/needs.ts';
+import { type StaminaSpendRules, spendStamina } from '../core/needs.ts';
 import { type BeginMeleeSwing, copyMeleeWeapon, type PlayerCombat } from '../core/playerCombat.ts';
 
 export const meleeProfileForWeapon = (classes: ReadonlyMap<string, MeleeClassDef>, kind: string) => {
@@ -108,9 +108,9 @@ export const resolvePlayerMeleeWeapon = (
 /** Refuses without cost when tired/busy; every accepted swing spends stamina, including a miss. */
 export const startPlayerMelee = (
   combat: PlayerCombat,
-  needs: Pick<Needs, 'stamina' | 'staminaRegenDelayRemainingSimSeconds'>,
+  needs: Needs,
   swing: BeginMeleeSwing,
-  staminaRegenDelaySimSeconds = 0,
+  staminaRules: StaminaSpendRules,
 ): MeleeStartResult => {
   const cost = swing.weapon.stamina;
   if (needs.stamina <= 0 || needs.stamina < cost) {
@@ -119,6 +119,6 @@ export const startPlayerMelee = (
   if (!combat.beginMeleeSwing(swing)) {
     return 'busy';
   }
-  spendStamina(needs, cost, staminaRegenDelaySimSeconds);
+  spendStamina(needs, cost, staminaRules);
   return 'started';
 };

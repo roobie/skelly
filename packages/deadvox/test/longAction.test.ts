@@ -8,6 +8,7 @@ import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { stopReadingOnClose } from '@skelly/engine/internal/game/readingClose.ts';
 import { defOf, footprint, Inventory, planCraft } from '@skelly/engine/inventory';
 import { bindReach, Character, realSeconds } from '@skelly/engine/sim';
+import type { ActionRefusal } from '@skelly/engine/text';
 import { craftRows } from '@skelly/presentation/internal/ui/craftReadout.ts';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
@@ -427,6 +428,8 @@ describe('core long actions', () => {
     const runtime = make();
     const book = runtime.inv.create('field_manual');
     expect(runtime.inv.add(book, { kind: 'hand', side: 'right' })).toBe(true);
+    const notices: ActionRefusal[] = [];
+    runtime.sim.actions.notice = (refused) => notices.push(refused);
     expect(runtime.sim.actions.beginReading(book.uid)).toBeUndefined();
     runtime.sim.scheduler.advance(10 / runtime.sim.clock.ratio);
     runtime.light.dark = true;
@@ -438,7 +441,8 @@ describe('core long actions', () => {
     }
     expect(job.elapsed).toBeGreaterThan(0);
     expect(job.elapsed).toBeLessThan(job.duration);
-    expect(runtime.sim.compression.interruption).toBe('fixture darkness');
+    expect(runtime.sim.compression.interruption).toBeUndefined();
+    expect(notices).toEqual(['fixture darkness']);
 
     expect(runtime.sim.actions.beginReading(book.uid)).toBe('fixture darkness');
     expect(runtime.sim.actions.job).toMatchObject({ stopped: true });
@@ -719,6 +723,8 @@ describe('core long actions', () => {
 
   it('rechecks tools on a tick and Continue, refusing without spending progress', () => {
     const runtime = start();
+    const notices: ActionRefusal[] = [];
+    runtime.sim.actions.notice = (refused) => notices.push(refused);
     runtime.sim.scheduler.advance(4);
     const { elapsed } = runtime.payload;
     const knife = [...runtime.inv.items()].find(({ item }) => item.type === 'kitchen_knife')!.item;
@@ -727,7 +733,8 @@ describe('core long actions', () => {
     expect(refusal).toBeDefined();
     runtime.sim.scheduler.advance(1);
     expect(runtime.payload.elapsed).toBe(elapsed);
-    expect(runtime.sim.compression.interruption).toBe(typeof refusal === 'string' ? refusal : refusal?.reason);
+    expect(runtime.sim.compression.interruption).toBeUndefined();
+    expect(notices).toEqual([refusal]);
     expect(runtime.sim.actions.resume()).toEqual(refusal);
     expect(runtime.payload.elapsed).toBe(elapsed);
     runtime.inv.add(runtime.inv.create('kitchen_knife'), { kind: 'pile', pos: [0, 0, 0] });

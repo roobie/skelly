@@ -4,7 +4,7 @@ read_if:
   - you change how practice links replace other start packs or handle dropped-pack warnings when storage is blocked
   - you author a demo mod or change how a URL selects mods
   - you name a run's start in a link or test with `start-mod`, or add a committed scenario pack
-  - you change scenario-owned starts, product defaults or the starting kit
+  - you change scenario-owned starts, product defaults or the starting kit, including the automatic debug kit
   - you change how a start grants abilities or pools, or how a `starts` patch adds rows to another pack's start
   - you change admission or ordinary inventory placement of authored starts
   - you change how the camera or other view state is written back to the URL
@@ -27,7 +27,7 @@ Start definitions use ordinary admission rather than a private preset path; see 
 
 The entry pack chooses the default normal run so reusable topics need not know its identity. Fresh product games select admitted rows and place their normal kit through ordinary owners; see `packages/engine/src/core/packAdmission.ts`, `PackManifestSchema`, `packages/engine/src/game/config.ts`, `configFromUrl`, and `packages/presentation/src/presentation/play.ts`, `startPlay`. A generated world is still a mechanism selected by content, not an authored scenario identity in runtime code.
 
-Initial recipe knowledge belongs to the selected start; skill-earned unlocks remain character-owned. See `packages/engine/src/core/character.ts`, `initializeProgression`. Debug kits combine a normal start with the spawn menu or a mod-owned start row, rather than per-kit base starts. Enabling debug tools alone changes no starting inventory, wounds or progression. A backpack is an ordinary item, obtained through the same paths. Mod and test-fixture starts use ordinary admission and placement; debug-only selection stays with `packages/engine/src/game/startSelection.ts`, `requireStart`.
+Initial recipe knowledge belongs to the selected start; skill-earned unlocks remain character-owned. See `packages/engine/src/core/character.ts`, `initializeProgression`. Debug kits combine a normal start with the spawn menu or a mod-owned start row, rather than per-kit base starts. A debug run selects the product debug pack and wears its declared kit item before the selected start's kit, only when the start leaves that slot free; restored runs do neither. This gives admins and debug work room to carry test items without adding the item to ordinary content. See `packages/engine/src/game/bundledMods.ts`, `selectBundledMods`; `packages/engine/src/core/startState.ts`, `applyStartState`; and `packages/deadvox/mods/skelly.deadvox.scenario.debug/debug-items.jsonnet`.
 
 Known abilities and pools are start grants too, and nothing else grants them, so an ordinary character has no mana. Pools fill to the maximum their attributes and modifiers resolve, so the grant comes after the kit and attributes. See `packages/engine/src/core/character.ts`, `initializeMagic`.
 
@@ -90,7 +90,7 @@ After death, New world keeps the query and the rest of the hash and changes only
 
 Settings without a home are not supported. One that is needed comes back as a mod, not a query parameter, so the query never again grows a second home for state that content or the hash already owns.
 
-**In the start row:** the site, the time of day, storeys and density, with the seed and its hash override in "Start state in mods". A world reads them only from its start, which a link names as in `docs/url-mods.md`, "Start mod"; a row without a time takes the day cycle's default. See `packages/engine/src/game/config.ts`, `configFromUrl`. Debug kits use the spawn menu or mod-owned start rows; wounds and skill levels require an authored row, not query switches. Enabling development tools alone must not grant a backpack or change the world.
+**In the start row:** the site, the time of day, storeys and density, with the seed and its hash override in "Start state in mods". A world reads them only from its start, which a link names as in `docs/url-mods.md`, "Start mod"; a row without a time takes the day cycle's default. See `packages/engine/src/game/config.ts`, `configFromUrl`. Wounds and skill levels require an authored row, not query switches. Debug kit ownership and its testing rationale follow `docs/url-mods.md`, "Start state in mods".
 
 **In content:** the weathering profile is the site's authored profile or the default; see `packages/engine/src/game/config.ts`, `applyWeatheringConfig`. The debug panel can apply another profile live, but the address does not keep that choice.
 
