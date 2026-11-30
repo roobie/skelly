@@ -38,23 +38,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -389,23 +398,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -812,23 +830,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -1235,23 +1262,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -1658,23 +1694,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -2081,23 +2126,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -2504,23 +2558,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -2924,23 +2987,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -3342,23 +3414,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 3.5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 8,
         "sightCone": 55,
         "speed": {
@@ -3719,23 +3800,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {
@@ -4097,23 +4187,32 @@
         "hordeArrivalStallSimSeconds": 10,
         "hordeHabituationCoolOffSimSeconds": 300,
         "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
         "hordeSpacing": {
           "innerMetres": 0.34999999999999998,
           "stepMetres": 0.38
         },
         "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
         "idleSound": {
           "density": {
             "penaltyPerNeighbour": 0.25,
             "radiusMetres": 8
           },
           "intervalSimSeconds": {
-            "max": 20,
-            "min": 8
+            "max": 180,
+            "min": 60
           }
         },
         "lightSightScale": 0.5,
         "nightSight": 5,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
         "sight": 12.5,
         "sightCone": 60,
         "speed": {

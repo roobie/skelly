@@ -72,6 +72,7 @@ import {
   type ActorPoseScene,
   acidSpitWindupProgress,
   actorCrawls,
+  actorLocomotionTrace,
   actorPoseInputFor,
   allocateBoneTransforms,
   applyPoint,
@@ -182,7 +183,16 @@ import { freezeMatrices } from './staticMatrices.ts';
  * src/render/actors.ts), MobActorMeshes has all three. `actorDied` must be called for every death (see
  * packages/engine/src/core/actorSystem.ts's onDeath and play.ts's forwarding) so a corpse renderer can tell "died, keep as a
  * corpse" apart from "vanished without dying" (despawn/unload) — see MobActorMeshes' own doc comment. */
+export interface ActorPoseTraceSample extends ReturnType<typeof actorLocomotionTrace> {
+  readonly id: EntityId;
+  readonly agentMode: string | null;
+  readonly speed: number;
+  readonly gaitPhase: number;
+  readonly rootTransform: readonly number[];
+}
+
 export interface ActorRenderer {
+  poseTrace?: (centre: Vec3, radiusMetres: number) => readonly ActorPoseTraceSample[];
   readonly group: Group;
   hiddenByFall?: ((actor: Actor) => boolean) | undefined;
   sync: (
@@ -1168,7 +1178,7 @@ export class MobActorMeshes implements ActorRenderer {
     return [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 4]!, d[i + 5]!, d[i + 6]!, d[i + 8]!, d[i + 9]!, d[i + 10]!];
   }
 
-  /** Test-only: full bone matrix currently packed for live-to-debris transform continuity. */
+  /** Read the packed palette, not a reconstructed pose, so diagnostics include retained poses and placement. */
   boneMatrix(id: EntityId, boneId: string): readonly number[] | undefined {
     const holder: SlotHolder | undefined = this.states.get(id) ?? this.corpses.get(id);
     if (!holder) {
@@ -1181,6 +1191,32 @@ export class MobActorMeshes implements ActorRenderer {
     }
     const start = crowdTexelIndex(this.layout, holder.globalRow, boneIndex);
     return Array.from(this.textureData.slice(start, start + 12));
+  }
+
+  poseTrace(centre: Vec3, radiusMetres: number): readonly ActorPoseTraceSample[] {
+    const samples: ActorPoseTraceSample[] = [];
+    for (const [id, state] of this.states) {
+      const { actor, lastPlacement } = state;
+      if (
+        !actor ||
+        actor.incapacitated ||
+        !lastPlacement ||
+        Math.hypot(lastPlacement.x - centre[0], lastPlacement.y - centre[1], lastPlacement.z - centre[2]) > radiusMetres
+      ) {
+        continue;
+      }
+      const variant = this.variants[state.variantIndex]!;
+      const input = actorPoseInputFor(actor, id, this.poseScene);
+      samples.push({
+        id,
+        agentMode: actor.agent?.mode ?? null,
+        speed: input.speed,
+        gaitPhase: input.gaitPhase,
+        ...actorLocomotionTrace(input),
+        rootTransform: this.boneMatrix(id, variant.bones[0]!.id)!,
+      });
+    }
+    return samples;
   }
 
   /** The figure model a live actor is drawn as, while its variant draws any instance; for browser stages

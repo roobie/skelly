@@ -46,6 +46,7 @@ export const LookDefaultsSchema = strictObject({
     rollSettleRealSeconds: PositiveRealSeconds,
   }),
   mobActors: strictObject({
+    poseTrace: strictObject({ windowRealSeconds: PositiveRealSeconds, radiusMetres: Positive }),
     corpseLieSimSeconds: PositiveSimSeconds,
     corpseSinkSimSeconds: PositiveSimSeconds,
     corpseSinkDepthMetres: Positive,

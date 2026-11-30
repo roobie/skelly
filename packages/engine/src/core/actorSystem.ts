@@ -936,6 +936,7 @@ export class ActorSystem {
           target: [...horde.target],
           mode: horde.mode,
           roamTimer: horde.roamTimer,
+          riledUntilSimSeconds: horde.riledUntilSimSeconds,
           ...(horde.heard === undefined ? {} : { heard: { ...horde.heard } }),
           ...(horde.approach === undefined ? {} : { approach: { ...horde.approach } }),
           habituated: horde.habituated.map((habituation) => ({ ...habituation })),
@@ -1087,6 +1088,8 @@ export class ActorSystem {
                     ? {}
                     : { hordeOffset: [...actor.agent.hordeOffset] as Vec3 }),
                   ...(actor.agent.lastPerceived === undefined ? {} : { lastPerceived: [...actor.agent.lastPerceived] }),
+                  ...(actor.agent.activeLight === undefined ? {} : { activeLight: [...actor.agent.activeLight] }),
+                  ...(actor.agent.finishedLight === undefined ? {} : { finishedLight: [...actor.agent.finishedLight] }),
                 },
               }),
           ...fields,
@@ -1161,6 +1164,7 @@ export class ActorSystem {
               wayAroundProbeWait: 0,
               obstacleSlideSide: 0,
               bashResisted: false,
+              obstacleBashWait: 0,
               bodyLookTarget: angleOf(direction),
               headYawTarget: 0,
               lookTimer: 0,
@@ -1431,6 +1435,7 @@ export class ActorSystem {
     actor.staggerSimSeconds = Math.max(0, actor.staggerSimSeconds - dt);
     if (actor.agent) {
       actor.agent.wayAroundProbeWait = Math.max(0, actor.agent.wayAroundProbeWait - dt);
+      actor.agent.obstacleBashWait = Math.max(0, actor.agent.obstacleBashWait - dt);
     }
   }
 

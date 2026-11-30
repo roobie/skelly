@@ -38,6 +38,7 @@ export interface HordeState {
   /** `release` heads for `target` without forgetting it, so an event's horde reaches where it was sent. */
   mode: (typeof HORDE_MODES)[number];
   roamTimer: number;
+  riledUntilSimSeconds?: number | undefined;
   /** Present exactly in `noise` mode. */
   heard?: HordeHeard | undefined;
   /** Present exactly in `noise` mode. */
@@ -77,6 +78,8 @@ export const validHordeSnapshotState = (
   HORDE_MODES.includes(horde.mode) &&
   Number.isFinite(horde.roamTimer) &&
   horde.roamTimer >= 0 &&
+  (horde.riledUntilSimSeconds === undefined ||
+    (horde.mode === 'release' && Number.isFinite(horde.riledUntilSimSeconds) && horde.riledUntilSimSeconds >= 0)) &&
   Number.isSafeInteger(horde.lastNoiseId) &&
   horde.lastNoiseId >= 0 &&
   validHeard(horde) &&
@@ -89,6 +92,7 @@ const hordeSnapshotFields = [
   'target',
   'mode',
   'roamTimer',
+  'riledUntilSimSeconds',
   'heard',
   'approach',
   'habituated',
@@ -112,6 +116,7 @@ const hordeSnapshotProjectors = {
   target: ({ horde }) => [...horde.target],
   mode: ({ horde }) => horde.mode,
   roamTimer: ({ horde }) => horde.roamTimer,
+  riledUntilSimSeconds: ({ horde }) => horde.riledUntilSimSeconds,
   heard: ({ horde }) => horde.heard && { ...horde.heard },
   approach: ({ horde }) => horde.approach && { ...horde.approach },
   habituated: ({ horde }) => horde.habituated.map((habituation) => ({ ...habituation })),
@@ -132,6 +137,7 @@ const samePlace = (a: Vec3, b: Vec3): boolean => a[0] === b[0] && a[1] === b[1] 
 
 /** Ends whatever sound the horde followed and lets it stray, or roam by night, from where it is drawn. */
 const settle = (horde: Omit<HordeState, 'rng'>, night: boolean): void => {
+  horde.riledUntilSimSeconds = undefined;
   horde.heard = undefined;
   horde.approach = undefined;
   horde.mode = night ? 'roam' : 'stray';
@@ -226,6 +232,17 @@ export class AgentHorde {
       : undefined;
   }
 
+  hordeMode(actor: Actor): HordeState['mode'] | undefined {
+    return actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state.mode;
+  }
+
+  wanderHome(actor: Actor): Vec3 | undefined {
+    const horde = actor.agent?.hordeId === undefined ? undefined : this.hordes.get(actor.agent.hordeId)?.state;
+    return horde && (horde.mode === 'stray' || horde.mode === 'roam') && !this.chasing(horde)
+      ? this.hordeTarget(actor)
+      : undefined;
+  }
+
   private hears(def: ActorDef, from: Vec3, source: SoundSource): SoundHearing | undefined {
     const { blockSize, tuning } = this.options;
     const isSolid = this.options.isSoundBlocking ?? this.options.isSolid;
@@ -243,7 +260,9 @@ export class AgentHorde {
     }
     horde.attention = copy(seen);
     horde.target = copy(seen);
-    settle(horde, dayPhase !== 'day');
+    if (horde.riledUntilSimSeconds === undefined) {
+      settle(horde, dayPhase !== 'day');
+    }
   }
 
   private chasing(horde: Omit<HordeState, 'rng'>): boolean {
@@ -292,14 +311,11 @@ export class AgentHorde {
     );
   }
 
-  /**
-   * Outside a chase a blow's cooldown is a bash on a piece in the way, so the member still has something to attack:
-   * `harmful` when any member's last blow did harm, `resisted` when every bashing member's did none.
-   */
+  /** The pause between intermittent noise blows must not look like abandonment of the piece in the way. */
   private bash(horde: Omit<HordeState, 'rng'>): 'harmful' | 'resisted' | undefined {
     let bash: 'resisted' | undefined;
     for (const [, actor] of this.store.entries()) {
-      if (actor.agent?.hordeId === horde.id && actor.attackWait > 0) {
+      if (actor.agent?.hordeId === horde.id && (actor.attackWait > 0 || actor.agent.obstacleBashWait > 0)) {
         if (!actor.agent.bashResisted) {
           return 'harmful';
         }
@@ -376,6 +392,17 @@ export class AgentHorde {
       const agent = def.agent!;
       // What the horde got used to keeps fading or refreshing through a chase, which only holds where it heads.
       forgetSilent(horde, player.soundSources ?? [], time, agent.hordeHabituationCoolOffSimSeconds);
+      const night = dayPhase !== 'day';
+      if (horde.riledUntilSimSeconds !== undefined) {
+        if (time < horde.riledUntilSimSeconds) {
+          if (reached(center, player.pos, blockSize, agent.hordeRiledNearMetres)) {
+            horde.target = copy(player.pos);
+            horde.attention = copy(player.pos);
+          }
+          continue;
+        }
+        settle(horde, night);
+      }
       // A chase holds the sighting `attendSighting` recorded; no sound or wander may move it until sight is lost.
       if (this.chasing(horde)) {
         continue;
@@ -396,7 +423,6 @@ export class AgentHorde {
         horde.heard = heard.heard;
         horde.attention = copy(heard.target);
       }
-      const night = dayPhase !== 'day';
       const arrived = reached(center, horde.target, blockSize);
       if (horde.mode === 'noise' && this.arrivedAtSound({ horde, center, dt, agent })) {
         const { tier, source } = horde.heard!;
@@ -410,8 +436,13 @@ export class AgentHorde {
         }
         settle(horde, night);
       } else if (horde.mode === 'release' && arrived) {
-        horde.mode = night ? 'roam' : 'stray';
-        horde.roamTimer = 0;
+        if (reached(center, player.pos, blockSize, agent.hordeRiledNearMetres)) {
+          horde.riledUntilSimSeconds = time + agent.hordeRiledSimSeconds;
+          horde.target = copy(player.pos);
+          horde.attention = copy(player.pos);
+          continue;
+        }
+        settle(horde, night);
       }
       if (horde.mode === 'noise' || horde.mode === 'release') {
         continue;
