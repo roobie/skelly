@@ -30,6 +30,7 @@ export const SMOKE_RESOURCE_LIMITS = {
   generationSamples: 4_194_304,
   maxSprites: 16_384,
   maxPerCell: 64,
+  timingSamples: 16_384,
 } as const;
 
 /** An inclusive { min, max } range of one kind of number. */
@@ -54,7 +55,7 @@ export const GraphicsTuningSchema = strictObject({
       number(),
       check((value) => [1, 0.5, 0.25].includes(value), 'must be full, half or quarter'),
     ),
-    timingSamples: pipe(number(), integer(), minValue(1)),
+    timingSamples: pipe(number(), integer(), minValue(1), maxValue(SMOKE_RESOURCE_LIMITS.timingSamples)),
     defaultPath: picklist(['billboards', 'march']),
     frames: pipe(
       strictObject({

@@ -1147,7 +1147,7 @@
       "smoke": {
         "cutoff": 0.001,
         "decayFraction": 0.002,
-        "emissionPerGameSecond": 2,
+        "emissionPerGameSecond": 20,
         "grainBlocks": 1,
         "riseFraction": 0.12,
         "sightDepth": 3,

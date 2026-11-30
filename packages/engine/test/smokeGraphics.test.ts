@@ -12,6 +12,7 @@ describe('smoke graphics admission', () => {
     expect(issues(smoke)).toEqual([]);
     const unreasonable = Number.MAX_SAFE_INTEGER;
     const invalid = [
+      { ...smoke, timingSamples: unreasonable },
       ...(['frameCount', 'frameSize', 'octaves'] as const).map((key) => ({
         ...smoke,
         frames: { ...smoke.frames, [key]: unreasonable },

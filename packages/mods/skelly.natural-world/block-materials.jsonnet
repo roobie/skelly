@@ -42,7 +42,7 @@ local charredMaterial = material('charred', 0, 12, 12, 0, resistance(0, 0, 0, 0,
     smoke: {
       grainBlocks: 1,
       stepGameSeconds: 0.25,
-      emissionPerGameSecond: 2,
+      emissionPerGameSecond: 20,
       riseFraction: 0.12,
       decayFraction: 0.002,
       cutoff: 0.001,
