@@ -73,7 +73,7 @@ import { comboBox } from './comboBox.ts';
 import { conditionMark } from './conditionMark.ts';
 import { craftingText, craftTime, workName } from './craftReadout.ts';
 import { factDetail } from './factDetail.ts';
-import { clearFindField, findField } from './findField.ts';
+import { type FindActions, findField } from './findField.ts';
 import { matchesFind, queryWords } from './inventoryFind.ts';
 import { type InventoryTab, InventoryTabState, type WorldOperation } from './inventoryTabs.ts';
 import { ItemViewer, type ItemViewSource, isViewItemPress } from './itemViewer.ts';
@@ -139,11 +139,6 @@ export const targetForPackedFloorDrop = (
 import type { ChargerPanel } from './chargerPanel.ts';
 import type { HousingFault } from './housingFaults.ts';
 import type { VehicleInspectionViewModel, VehicleServiceAction, VehicleWorkPayload } from './vehicleInspection.ts';
-
-export interface FindActions {
-  focus: () => void;
-  clear: () => void;
-}
 
 export interface ScreenHooks {
   /** The page's key bindings: hints show their keys and inventory gestures read their commands. */
@@ -743,7 +738,7 @@ const inventoryTemplate = (
     wait,
     stepWake,
   }: {
-    find: { query: string; change: (query: string) => void; clear: () => void };
+    find: { query: string; change: (query: string) => void; field: (field: HTMLInputElement | undefined) => void };
     queue: (item: Item, target?: Target, operation?: WorkOperation) => void;
     search: (uid: number) => void;
     chooseTarget: (key: string) => void;
@@ -785,7 +780,15 @@ const inventoryTemplate = (
     ?hidden=${tab !== 'items'}
   >
     <section class="inv-pane" data-pane="you">
-      ${findField({ query: find.query, change: find.change, clear: find.clear, label: text.findLabel, className: 'inv-find' })}
+      ${findField({
+        query: find.query,
+        change: find.change,
+        label: text.findLabel,
+        placeholder: text.find,
+        list: true,
+        field: find.field,
+        className: 'inv-find',
+      })}
       <h3>${text.you}</h3>
       <div class="inv-hands">
         ${vm.hands.map(
@@ -1111,6 +1114,8 @@ export class InventoryScreen {
   private findQuery = '';
   private matchSelectionToFind = false;
   private readonly viewer: ItemViewer;
+  private readonly itemFind: FindActions;
+  private itemFindField: HTMLInputElement | undefined;
 
   constructor(
     root: HTMLElement,
@@ -1149,6 +1154,14 @@ export class InventoryScreen {
     this.queue = queue;
     this.hooks = hooks;
     this.bindings = bindings;
+    this.itemFind = {
+      focus: () => this.itemFindField?.focus(),
+      clear: () => {
+        this.findQuery = '';
+        this.drawn = '';
+        this.update();
+      },
+    };
     this.gestures = new PressHoldInput({
       holdRealMs: () => reachTuning(this.inv.registry).keyHoldRealSeconds * 1000,
       tap: (action) => this.runPressedAction(action, action),
@@ -1536,14 +1549,7 @@ export class InventoryScreen {
   }
 
   private activeFind(): FindActions | undefined {
-    const external = this.hooks.activeFind?.();
-    if (external) {
-      return external;
-    }
-    const itemField = this.root.querySelector<HTMLInputElement>('[data-inventory-find-main]');
-    return itemField && !itemField.closest('[hidden]')
-      ? { focus: () => itemField.focus(), clear: () => clearFindField(itemField) }
-      : undefined;
+    return this.tabs.active === 'items' ? this.itemFind : this.hooks.activeFind?.();
   }
 
   private currentTargetKey(item: Item | undefined): string | undefined {
@@ -1833,10 +1839,8 @@ export class InventoryScreen {
               this.drawn = '';
               this.update();
             },
-            clear: () => {
-              this.findQuery = '';
-              this.drawn = '';
-              this.update();
+            field: (field) => {
+              this.itemFindField = field;
             },
           },
           queue: (item, target, operation) => {

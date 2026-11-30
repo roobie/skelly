@@ -105,7 +105,6 @@ const catalogueTemplate = (view: CraftCatalogueView, actions: CraftPanelActions,
     <label>${text.find}${findField({
       query: state.query,
       change: (query) => browse({ query, page: 0 }),
-      clear: () => browse({ query: '', page: 0 }),
       label: text.find,
       className: 'craft-query',
     })}</label>

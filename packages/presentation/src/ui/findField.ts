@@ -3,34 +3,41 @@ import { live } from 'lit-html/directives/live.js';
 import { ref } from 'lit-html/directives/ref.js';
 import { blursFindField } from '../presentation/inputBindings.ts';
 
-const clearers = new WeakMap<HTMLInputElement, () => void>();
-/** Clears a Find through the panel owner that declared it. */
-export const clearFindField = (field: HTMLInputElement): void => clearers.get(field)?.();
+export interface FindActions {
+  focus: () => void;
+  clear: () => void;
+}
 
 export interface FindField {
   readonly query: string;
   readonly change: (query: string) => void;
-  readonly clear: () => void;
   readonly label: string;
+  readonly placeholder?: string;
+  readonly list?: boolean;
+  readonly field?: (field: HTMLInputElement | undefined) => void;
   readonly className?: string;
 }
 
-/** A panel-owned inventory Find; its owner supplies both query changes and clearing. */
-export const findField = ({ query, change, clear, label, className }: FindField): TemplateResult => html`
+/** A panel-owned inventory Find; its owner supplies query changes and field focus. */
+export const findField = ({
+  query,
+  change,
+  label,
+  placeholder,
+  list,
+  field: setField,
+  className,
+}: FindField): TemplateResult => html`
   <input
     class=${className ?? ''}
     type="search"
     data-inventory-find
-    data-inventory-find-main
-    placeholder=${label}
+    ?data-inventory-find-list=${list}
+    placeholder=${placeholder ?? ''}
     aria-label=${label}
     autocomplete="off"
     .value=${live(query)}
-    ${ref((field) => {
-      if (field?.tagName === 'INPUT') {
-        clearers.set(field as HTMLInputElement, clear);
-      }
-    })}
+    ${ref((field) => setField?.(field?.tagName === 'INPUT' ? (field as HTMLInputElement) : undefined))}
     @input=${(event: Event) => change((event.target as HTMLInputElement).value)}
     @keydown=${(event: Event) => {
       if (blursFindField(event)) {
