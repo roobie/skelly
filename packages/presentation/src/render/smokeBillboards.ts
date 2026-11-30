@@ -106,7 +106,12 @@ diffuseColor.a *= vSmokeOpacity;`,
   }
 
   private prepare(camera: Camera): void {
-    this.sprites.update(camera.matrixWorldInverse.elements, this.clock.value, this.tuning.frames.loopGameSeconds);
+    this.sprites.update(
+      camera.matrixWorldInverse.elements,
+      this.clock.value,
+      this.tuning.frames.loopGameSeconds,
+      Math.max(camera.projectionMatrix.elements[0]!, camera.projectionMatrix.elements[5]!),
+    );
     this.centre.needsUpdate = true;
     this.size.needsUpdate = true;
     this.opacity.needsUpdate = true;

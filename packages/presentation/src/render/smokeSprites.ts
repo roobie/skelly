@@ -86,7 +86,7 @@ export class SmokeSprites {
   }
 
   /** No allocations on unchanged-field frames; each camera gets its own back-to-front order. */
-  update(view: ArrayLike<number>, calendarGameSeconds: number, loopGameSeconds: number): void {
+  update(view: ArrayLike<number>, calendarGameSeconds: number, loopGameSeconds: number, projectionY: number): void {
     for (let i = 0; i < this.count; i++) {
       const phase = fraction(calendarGameSeconds / loopGameSeconds + this.seeds[i]!);
       const size = this.baseSizes[i]!;
@@ -117,7 +117,8 @@ export class SmokeSprites {
       this.centres[output * 3 + 1] = (this.cells[input * 3 + 1]! + margin + span * phase) * this.blockSize;
       this.centres[output * 3 + 2] =
         (this.cells[input * 3 + 2]! + margin + span * (0.5 + 0.5 * Math.cos(angle))) * this.blockSize;
-      this.sizes[output] = size * this.blockSize;
+      const screenLimit = (this.tuning.maxScreenFraction * 2 * Math.max(0, -this.depths[input]!)) / projectionY;
+      this.sizes[output] = Math.min(size * this.blockSize, screenLimit);
       const edge = this.tuning.motionFadeFraction;
       this.opacities[output] = this.baseOpacity[input]! * Math.min(1, phase / edge, (1 - phase) / edge);
       this.phases[output] = this.seeds[input]!;

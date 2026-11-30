@@ -149,6 +149,12 @@ void main() {
   constructor(renderer: WebGLRenderer, scene: Scene, tuning: GraphicsTuningDef['smoke']) {
     this.tuning = tuning;
     this.resolution = tuning.resolution;
+    if (
+      tuning.frames.frameSize * tuning.frames.frameCount > renderer.capabilities.maxTextureSize ||
+      tuning.frames.frameSize > renderer.capabilities.maxTextureSize
+    ) {
+      throw new Error('Smoke atlas exceeds GPU texture limits');
+    }
     const frames = generateSmokeFrames(tuning.frames);
     this.atlas = new DataTexture(frames.data, frames.width, frames.height);
     this.atlas.minFilter = LinearFilter;

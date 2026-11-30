@@ -34,7 +34,7 @@ describe('smoke field billboards', () => {
     const { centres, sizes } = sprites;
     for (const time of [0, 0.2, 1.5, 9]) {
       sprites.sync(smoke, 1);
-      sprites.update(view, time, 2);
+      sprites.update(view, time, 2, 1);
       for (let i = 0; i < sprites.count; i++) {
         const radius = sprites.sizes[i]! / Math.SQRT2;
         for (let axis = 0; axis < 3; axis++) {
@@ -52,10 +52,10 @@ describe('smoke field billboards', () => {
   it('increases population, size and optical opacity with density while respecting the allocation cap', () => {
     const sparse = new SmokeSprites(tuning);
     const dense = new SmokeSprites(tuning);
-    sparse.sync(field([{ cell: [0, 0, 0], density: 0.1 }]), 1);
-    dense.sync(field([{ cell: [0, 0, 0], density: 1 }]), 1);
-    sparse.update(view, 1, 2);
-    dense.update(view, 1, 2);
+    sparse.sync(field([{ cell: [0, 0, -4], density: 0.1 }]), 1);
+    dense.sync(field([{ cell: [0, 0, -4], density: 1 }]), 1);
+    sparse.update(view, 1, 2, 1);
+    dense.update(view, 1, 2, 1);
     expect(dense.count).toBeGreaterThanOrEqual(sparse.count);
     expect(dense.sizes[0]).toBeGreaterThan(sparse.sizes[0]!);
     expect(Math.max(...dense.opacities.subarray(0, dense.count))).toBeGreaterThan(
@@ -76,14 +76,28 @@ describe('smoke field billboards', () => {
   it('holds motion when the game clock is held and changes it when the clock advances', () => {
     const sprites = new SmokeSprites(tuning);
     sprites.sync(field([{ cell: [0, 0, -2], density: 1 }]), 1);
-    sprites.update(view, 1, 2);
+    sprites.update(view, 1, 2, 1);
     const held = sprites.centres.slice();
     const opacity = sprites.opacities.slice();
-    sprites.update(view, 1, 2);
+    sprites.update(view, 1, 2, 1);
     expect(sprites.centres).toEqual(held);
     expect(sprites.opacities).toEqual(opacity);
-    sprites.update(view, 1.2, 2);
+    sprites.update(view, 1.2, 2, 1);
     expect(sprites.centres).not.toEqual(held);
+  });
+
+  it('bounds projected coverage under zoom without moving a sprite into empty cells', () => {
+    const maxScreenFraction = 0.1;
+    const projectionY = 10;
+    const sprites = new SmokeSprites({ ...tuning, maxScreenFraction });
+    sprites.sync(field([{ cell: [0, 0, -1], density: 100 }]), 1);
+    sprites.update(view, 1, 2, projectionY);
+    expect(sprites.count).toBeGreaterThan(0);
+    for (let i = 0; i < sprites.count; i++) {
+      const depth = -sprites.centres[i * 3 + 2]!;
+      expect((sprites.sizes[i]! * projectionY) / (2 * depth)).toBeLessThanOrEqual(maxScreenFraction + 1e-6);
+      expect(sprites.sizes[i]).toBeGreaterThan(0);
+    }
   });
 
   it('sorts the occupied instances back to front for the current camera', () => {
@@ -95,7 +109,7 @@ describe('smoke field billboards', () => {
       ]),
       1,
     );
-    sprites.update(view, 1, 2);
+    sprites.update(view, 1, 2, 1);
     expect(sprites.count).toBeGreaterThan(1);
     for (let i = 1; i < sprites.count; i++) {
       expect(sprites.centres[i * 3 + 2]).toBeGreaterThanOrEqual(sprites.centres[(i - 1) * 3 + 2]!);

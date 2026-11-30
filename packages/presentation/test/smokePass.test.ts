@@ -34,6 +34,7 @@ const fixture = () => {
   });
   const renderer = {
     autoClear: false,
+    capabilities: { maxTextureSize: 2048 },
     info: { autoReset: true, reset: vi.fn() },
     shadowMap: { render: shadow },
     getRenderTarget: () => current,
