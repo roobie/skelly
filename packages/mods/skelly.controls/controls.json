@@ -825,7 +825,7 @@
       "id": "debug.drive-spike-take",
       "keys": [
         {
-          "code": "Numpad1",
+          "code": "KeyV",
           "modifier": "shift"
         }
       ]
@@ -834,7 +834,7 @@
       "id": "debug.drive-spike-surface",
       "keys": [
         {
-          "code": "Numpad2",
+          "code": "KeyG",
           "modifier": "shift"
         }
       ]

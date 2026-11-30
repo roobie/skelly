@@ -152,7 +152,12 @@ describe('spawnMenuViewModel', () => {
       build: { on: false, toggle: () => undefined },
       spawnMenu: menu,
       toggleSpawn: () => menu.open(),
-      driveSpike: { takeNearestCar: async () => undefined, cycleSurface: () => undefined, surface: 'voxels', car: undefined },
+      driveSpike: {
+        takeNearestCar: async () => undefined,
+        cycleSurface: () => undefined,
+        surface: 'voxels',
+        car: undefined,
+      },
       takeApartTarget: () => 'no piece under the crosshair',
       isNoclip: () => false,
       toggleNoclip: () => undefined,

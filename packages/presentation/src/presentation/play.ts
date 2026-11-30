@@ -3835,7 +3835,7 @@ const startPlayWith = (
     updateGuidance();
     observePlaytestFrame(elapsedReal, now);
     debugTools?.advanceRagdollSweep(dt);
-    debugTools?.advanceDriveSpike();
+    debugTools?.afterSimulationStep();
     const { sky } = view.syncWorld({
       calendar: sim.calendar,
       time: sim.time,

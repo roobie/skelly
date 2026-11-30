@@ -42,8 +42,8 @@ import { ActorPoseTraceRecorder, actorPoseTraceTemplate } from './actorPoseTrace
 import { DebugAimOverlay } from './aimOverlay.ts';
 import { formatFacing, formatPosition, projectPositiveAxes } from './axisGizmo.ts';
 import { BuildMode } from './build.ts';
-import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
+import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
 import {
   actionsByGroup,
   type GroupedAction,
@@ -717,7 +717,10 @@ export const createDebugActions = ({
         label: 'Take nearest vehicle',
         group: 'drive',
         detail: () => driveSpike.car ?? 'none yet',
-        run: () => void driveSpike.takeNearestCar(),
+        run: () =>
+          void driveSpike.takeNearestCar().catch((error: unknown) => {
+            hooks.showNotice(`Drive spike failed: ${error instanceof Error ? error.message : String(error)}`);
+          }),
       },
       {
         id: 'debug.drive-spike-surface',
@@ -2220,7 +2223,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       }
     },
     advanceRagdollSweep,
-    advanceDriveSpike: driveSpike.advance,
+    afterSimulationStep: driveSpike.advance,
     click: (button, eye, dir) => build.click(button, eye, dir),
     wheel: (delta) => build.wheel(delta),
     stepNoclip: (step: DebugNoclipStep) => stepNoclip(step, playerTuning(hooks.engine.registry)),
