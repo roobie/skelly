@@ -1,6 +1,6 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
 import { HORDE_ARRIVAL_METRES } from '@skelly/engine/internal/core/agentHorde.ts';
-import { simRate } from '@skelly/engine/internal/core/time.ts';
+import { simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { actorLocomotionTrace, actorPoseInputFor } from '@skelly/engine/pose';
 import { ACTIVE_ACTOR_RATE, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt } from '@skelly/engine/world';
@@ -49,7 +49,7 @@ const releaseFixture = (near: boolean, night = false, targetX = 0) => {
     movePlayer: (x: number) => {
       player = { ...player, pos: [x, 1, 0] };
     },
-    tickAt: (time: number) => system.tickBackground(0.5, time),
+    tickAt: (time: number, dt = 0.5) => system.tickBackground(dt, time),
   };
 };
 
@@ -104,7 +104,12 @@ it('holds an unseen departing player’s last release target until the deadline,
 });
 
 it.each([true, false])('uses centre proximity at release arrival when near-centre is %s', (nearCentre) => {
-  const targetX = (type.agent!.hordeSpacing.innerMetres + HORDE_ARRIVAL_METRES / 2) / scale.blockSize;
+  const dt = Math.min(
+    0.5,
+    Math.min(HORDE_ARRIVAL_METRES, type.agent!.hordeRiledNearMetres) / (4 * type.speed.chaseMetresPerSimSecond),
+  );
+  const stepMetres = Math.min(type.agent!.speed.backgroundStepMetres, type.speed.chaseMetresPerSimSecond * dt);
+  const targetX = (type.agent!.hordeSpacing.innerMetres + 2 * stepMetres + HORDE_ARRIVAL_METRES / 2) / scale.blockSize;
   const f = releaseFixture(true, false, targetX);
   const [centreX] = [...f.system.store.entries()][0]![1].body.pos;
   const gap = Math.min(Math.abs(targetX - centreX), f.nearBlocks) / 2;
@@ -112,7 +117,8 @@ it.each([true, false])('uses centre proximity at release arrival when near-centr
   f.movePlayer(playerX);
   expect(Math.abs(playerX - centreX) <= f.nearBlocks).toBe(nearCentre);
   expect(Math.abs(playerX - targetX) <= f.nearBlocks).toBe(!nearCentre);
-  f.tickAt(0.5);
+  expect(gap * scale.blockSize).toBeGreaterThan(stepMetres);
+  f.tickAt(dt, dt);
   expect(f.horde().mode).toBe(nearCentre ? 'release' : 'stray');
   if (nearCentre) {
     expect(f.horde().riledUntilSimSeconds).toBeDefined();
@@ -194,6 +200,153 @@ it('holds a calm horde member’s investigation of a still-visible light without
   expect(member.agent!.lastPerceived).toEqual(light);
   expect(member.agent!.stimulusAt).toBe(1 / ACTIVE_ACTOR_RATE);
   expect(blendWeights.every((weight) => weight !== null && weight < 1)).toBe(true);
+});
+
+// biome-ignore-start lint/suspicious/noMisplacedAssertion: shared sensing preconditions run synchronously inside the light cases.
+const finishedLightFixture = (group: 'lone' | 'calm' | 'riled') => {
+  const phase = { min: simSeconds(0.3), max: simSeconds(0.3) };
+  const distanceMetres = 3;
+  const fixtureType = {
+    ...type,
+    speed: { ...type.speed, wanderMetresPerSimSecond: simRate(1), chaseMetresPerSimSecond: simRate(2) },
+    chaseMotion: {
+      ...type.chaseMotion!,
+      swayDegrees: 0,
+      speedMultiplier: { min: 1, max: 1 },
+      stumbleChancePerSimSecond: simRate(0),
+    },
+    agent: {
+      ...type.agent!,
+      sight: 0.01,
+      nightSight: 0.01,
+      sightCone: 180,
+      lightSightScale: 1,
+      hearing: 1,
+      hordeRiledSimSeconds: simSeconds(60),
+      wander: { ...type.agent!.wander, idleSimSeconds: phase, strollSimSeconds: phase },
+      hearingModel: {
+        ...type.agent!.hearingModel,
+        farMultiplier: 2,
+        searchSimSeconds: phase,
+        hesitationSimSeconds: phase,
+      },
+    },
+  };
+  const budget = (4 * distanceMetres) / fixtureType.speed.wanderMetresPerSimSecond + 3 * phase.max;
+  const source = {
+    pos: [-distanceMetres / scale.blockSize, 1, 0] as PlayerSense['pos'],
+    seenFrom: (budget * fixtureType.speed.chaseMetresPerSimSecond * 4) / TEST_SENSE_TUNING.light.lureRangeScale,
+    carried: false,
+    sunlit: false,
+    heightMetres: 0.15,
+  };
+  let player: PlayerSense = {
+    ...sense(),
+    ...(group === 'riled' ? { pos: [fixtureType.agent.hordeRiledNearMetres / (2 * scale.blockSize), 1, 0] } : {}),
+    lightSources: [source],
+  };
+  const options = {
+    player: () => player,
+    isSolid: (_x: number, y: number) => y === 0,
+    isOpaque: () => false,
+    dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
+    blockSize: scale.blockSize,
+    physics: physicsFor(scale),
+    tuning: TEST_SENSE_TUNING,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    activeActorRadiusMetres: 10_000,
+    hurtPlayer: () => undefined,
+  };
+  let system = new ActorSystem(options);
+  if (group === 'lone') {
+    system.add(fixtureType, [0, 1, 0], [-1, 0, 0]);
+  } else if (group === 'calm') {
+    system.addHorde('light-fixture', fixtureType, [0, 1, 0], 1);
+  } else {
+    system.releaseHorde('light-fixture', fixtureType, { center: [0, 1, 0], target: [0, 1, 0], count: 1 });
+    system.tickBackground(1 / ACTIVE_ACTOR_RATE, 0);
+    expect(system.snapshotState().hordes[0]!.riledUntilSimSeconds).toBeGreaterThan(budget);
+  }
+  const [id] = [...system.store.entries()][0]!;
+  const member = () => system.store.get(id)!;
+  let ticks = 0;
+  const tick = () => {
+    ticks += 1;
+    system.tick(1 / ACTIVE_ACTOR_RATE, ticks / ACTIVE_ACTOR_RATE);
+    expect(
+      Math.hypot(...member().body.pos.map((coordinate, axis) => coordinate - source.pos[axis]!)) * scale.blockSize,
+    ).toBeLessThan(source.seenFrom * TEST_SENSE_TUNING.light.lureRangeScale);
+  };
+  const reach = (mode: string) => {
+    for (let step = 0; step < Math.ceil(budget * ACTIVE_ACTOR_RATE) && member().agent!.mode !== mode; step++) {
+      tick();
+    }
+    expect(member().agent!.mode).toBe(mode);
+  };
+  reach('search');
+  reach('return');
+  return {
+    member,
+    tick,
+    reach,
+    source,
+    player: () => player,
+    farNoise: (loud: boolean) => {
+      const radiusMetres = fixtureType.agent.hearingModel.loudNoiseRadiusMetres * (loud ? 2 : 0.5);
+      const distance = (radiusMetres * (1 + fixtureType.agent.hearingModel.farMultiplier)) / 2;
+      const pos: PlayerSense['pos'] = [member().body.pos[0] + distance / scale.blockSize, 1, 0];
+      player = { ...player, pos, vocalNoise: { id: 1, pos, radiusMetres, expiresAt: (ticks + 2) / ACTIVE_ACTOR_RATE } };
+    },
+    restore: () => {
+      const saved = JSON.parse(JSON.stringify(system.snapshotState()));
+      system = new ActorSystem(options);
+      system.restoreState(saved, (typeId) => (typeId === fixtureType.id ? fixtureType : undefined));
+    },
+  };
+};
+// biome-ignore-end lint/suspicious/noMisplacedAssertion: shared sensing preconditions.
+
+it.each([true, false])('attends to far noise after a still-visible light is finished, loud=%s', (loud) => {
+  const f = finishedLightFixture('lone');
+  f.reach('idle');
+  f.farNoise(loud);
+  let hesitationRemaining = Number.POSITIVE_INFINITY;
+  for (let tick = 0; tick < 3; tick++) {
+    f.tick();
+    expect(f.member().agent).toMatchObject({ mode: loud ? 'investigate' : 'hesitate', investigationTier: 'far' });
+    expect(f.member().agent!.lastPerceived).not.toEqual(f.source.pos);
+    if (!loud) {
+      expect(f.member().agent!.modeTimer).toBeLessThan(hesitationRemaining);
+      hesitationRemaining = f.member().agent!.modeTimer;
+    }
+  }
+});
+
+it('follows a riled horde target after finishing a still-visible light', () => {
+  const f = finishedLightFixture('riled');
+  for (let tick = 0; tick < 3; tick++) {
+    f.tick();
+    expect(f.member().agent).toMatchObject({ mode: 'investigate', investigationTier: 'far' });
+    expect(f.member().agent!.lastPerceived).toEqual(
+      f.player().pos.map((coordinate, axis) => coordinate + f.member().agent!.hordeOffset![axis]!),
+    );
+  }
+});
+
+it('keeps a finished visible light retired after calm home takeover and save restore', () => {
+  const f = finishedLightFixture('calm');
+  f.tick();
+  expect(f.member().agent!.lastPerceived).toBeUndefined();
+  f.restore();
+  const duration =
+    2 * (f.member().type.agent!.wander.idleSimSeconds.max + f.member().type.agent!.wander.strollSimSeconds.max);
+  const modes: string[] = [];
+  for (let tick = 0; tick < Math.ceil(duration * ACTIVE_ACTOR_RATE); tick++) {
+    f.tick();
+    modes.push(f.member().agent!.mode);
+  }
+  expect(modes).toContain('stroll');
+  expect(modes.every((mode) => mode === 'idle' || mode === 'stroll')).toBe(true);
 });
 
 for (const tier of ['active', 'background'] as const) {

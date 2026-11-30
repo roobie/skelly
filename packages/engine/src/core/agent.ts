@@ -121,6 +121,21 @@ export class AgentController {
       isSunExposedAt: this.options.isSunExposedAt,
       tuning: this.options.tuning,
     });
+    const { lightTarget } = scratch;
+    const sameLightTarget =
+      lightTarget && actor.agent!.lastPerceived?.every((coordinate, axis) => coordinate === lightTarget[axis]);
+    const finishedLight =
+      lightTarget && actor.agent!.finishedLight?.every((coordinate, axis) => coordinate === lightTarget[axis]);
+    if (
+      finishedLight ||
+      (sameLightTarget &&
+        (actor.agent!.mode === 'return' || actor.agent!.mode === 'idle' || actor.agent!.mode === 'stroll'))
+    ) {
+      if (!finishedLight) {
+        actor.agent!.finishedLight = copy(lightTarget);
+      }
+      scratch.lightTarget = undefined;
+    }
     if (scratch.sees && actor.agent!.obstacleWanderRemaining > 0) {
       actor.agent!.obstacleWanderRemaining = 0;
       actor.agent!.obstacleWanderHeading = undefined;

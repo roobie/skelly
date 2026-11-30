@@ -41,6 +41,7 @@ export const validActorEventState = (actor: ActorState): boolean =>
     (actor.agent.leanTarget === undefined || validVec3State(actor.agent.leanTarget)) &&
     (actor.agent.lastVocalNoiseId === null ||
       (Number.isSafeInteger(actor.agent.lastVocalNoiseId) && actor.agent.lastVocalNoiseId >= 0)) &&
+    (actor.agent.finishedLight === undefined || validVec3State(actor.agent.finishedLight)) &&
     (actor.agent.stimulusAt === undefined ||
       (Number.isFinite(actor.agent.stimulusAt) && actor.agent.stimulusAt >= 0)) &&
     (actor.agent.lastAlertAt === undefined ||
@@ -83,6 +84,7 @@ const agentSnapshotProjectors = {
   headYawTarget: (actor) => actor.headYawTarget,
   lookTimer: (actor) => actor.lookTimer,
   lastPerceived: (actor) => (actor.lastPerceived === undefined ? undefined : [...actor.lastPerceived]),
+  finishedLight: (actor) => (actor.finishedLight === undefined ? undefined : [...actor.finishedLight]),
   stimulusAt: (actor) => actor.stimulusAt,
   lastAlertAt: (actor) => actor.lastAlertAt,
 } satisfies {
