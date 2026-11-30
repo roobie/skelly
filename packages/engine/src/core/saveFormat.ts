@@ -764,6 +764,7 @@ const horde = obj({
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
+const lightSpot = obj({ pos: vec3, seenFrom: positive, heightMetres: nonNegative, carried: bool });
 const actor = obj({
   agent: opt(
     obj({
@@ -796,8 +797,8 @@ const actor = obj({
       headYawTarget: finite,
       lookTimer: finite,
       lastPerceived: opt(vec3),
-      activeLight: opt(vec3),
-      finishedLight: opt(vec3),
+      activeLight: opt(lightSpot),
+      finishedLight: opt(lightSpot),
       stimulusAt: opt(nonNegative),
     }),
   ),

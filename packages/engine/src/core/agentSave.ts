@@ -8,6 +8,7 @@ import {
   validVec3State,
 } from './actorState.ts';
 import type { Vec3 } from './coords.ts';
+import { lightSpotOf, sameLightPlace, validLightMemory } from './lightMemory.ts';
 import type { RngState } from './random.ts';
 
 export const validObstacleWanderState = (actor: ActorState): boolean =>
@@ -31,9 +32,9 @@ const validLightWorkState = (actor: ActorState): boolean => {
   const { agent } = actor;
   return (
     agent?.activeLight === undefined ||
-    (validVec3State(agent.activeLight) &&
-      (agent.mode === 'investigate' || agent.mode === 'search') &&
-      agent.lastPerceived?.every((coordinate, axis) => coordinate === agent.activeLight![axis]) === true)
+    ((agent.mode === 'investigate' || agent.mode === 'search') &&
+      agent.lastPerceived !== undefined &&
+      sameLightPlace(agent.lastPerceived, agent.activeLight.pos))
   );
 };
 export const validActorEventState = (actor: ActorState): boolean =>
@@ -50,8 +51,8 @@ export const validActorEventState = (actor: ActorState): boolean =>
     (actor.agent.leanTarget === undefined || validVec3State(actor.agent.leanTarget)) &&
     (actor.agent.lastVocalNoiseId === null ||
       (Number.isSafeInteger(actor.agent.lastVocalNoiseId) && actor.agent.lastVocalNoiseId >= 0)) &&
+    validLightMemory(actor.agent) &&
     validLightWorkState(actor) &&
-    (actor.agent.finishedLight === undefined || validVec3State(actor.agent.finishedLight)) &&
     (actor.agent.stimulusAt === undefined ||
       (Number.isFinite(actor.agent.stimulusAt) && actor.agent.stimulusAt >= 0)) &&
     (actor.agent.lastAlertAt === undefined ||
@@ -94,8 +95,8 @@ const agentSnapshotProjectors = {
   headYawTarget: (actor) => actor.headYawTarget,
   lookTimer: (actor) => actor.lookTimer,
   lastPerceived: (actor) => (actor.lastPerceived === undefined ? undefined : [...actor.lastPerceived]),
-  activeLight: (actor) => (actor.activeLight === undefined ? undefined : [...actor.activeLight]),
-  finishedLight: (actor) => (actor.finishedLight === undefined ? undefined : [...actor.finishedLight]),
+  activeLight: (actor) => (actor.activeLight === undefined ? undefined : lightSpotOf(actor.activeLight)),
+  finishedLight: (actor) => (actor.finishedLight === undefined ? undefined : lightSpotOf(actor.finishedLight)),
   stimulusAt: (actor) => actor.stimulusAt,
   lastAlertAt: (actor) => actor.lastAlertAt,
 } satisfies {
