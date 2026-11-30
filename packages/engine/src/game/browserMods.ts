@@ -47,10 +47,8 @@ const readMod = (mod: BrowserMod, maxModBytes: number): IdentifiedSource | Conte
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return { source: mod.source, path: '', message: 'Expected a mod object' };
     }
-    const { id, version, tier, product, defaultStart, dependencies, overrides, ...data } = parsed as Record<
-      string,
-      unknown
-    >;
+    const { id, version, tier, product, defaultStart, debugOnly, debugStartKit, dependencies, overrides, ...data } =
+      parsed as Record<string, unknown>;
     if (typeof id !== 'string' || !id.trim()) {
       return { source: mod.source, path: 'id', message: 'Mod id required: non-empty string' };
     }
@@ -63,6 +61,8 @@ const readMod = (mod: BrowserMod, maxModBytes: number): IdentifiedSource | Conte
       tier,
       product,
       ...(defaultStart === undefined ? {} : { defaultStart }),
+      ...(debugOnly === undefined ? {} : { debugOnly }),
+      ...(debugStartKit === undefined ? {} : { debugStartKit }),
       dependencies,
       overrides,
       files: [{ path: 'content.json', kind: 'content' }],

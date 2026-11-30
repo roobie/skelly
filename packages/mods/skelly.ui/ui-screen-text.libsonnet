@@ -90,6 +90,7 @@
     missingEntryDefault: 'No entry start is available',
     unknownStart: 'Start not found: {name}',
     debugStart: 'Start needs debug: {name}',
+    debugPack: 'Pack {name}: debug must be on',
   },
   menu: { play: 'Play', continue: 'Continue' },
   credits: {

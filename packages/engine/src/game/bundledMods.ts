@@ -69,6 +69,7 @@ type StartModRequest =
 
 export interface SelectionOptions {
   startMod?: StartModRequest | undefined;
+  /** Debug mode permits debug-only packs and automatically selects the kit pack. */
   debugStartKit?: boolean;
 }
 
@@ -95,6 +96,7 @@ export interface BundledSelection {
   issues: ContentIssue[];
   /** The number of start rows an admitted start mod supplies when it is not exactly one, which refuses the run. */
   startModRows?: number;
+  debugOnlyPack?: string;
 }
 
 const startRowIds = (content: unknown): string[] => {
@@ -224,7 +226,11 @@ export const selectBundledMods = (
   const startRows =
     ownRows?.length === 0 ? inheritedStartRows(result, startMod, startFile, intake.content.entryPack) : ownRows;
   const inline = startMod?.form === 'inline' ? startFile : undefined;
+  const debugOnlyPack = debugStartKit
+    ? undefined
+    : result.admittedPacks.find(({ manifest }) => manifest.debugOnly)?.manifest.id;
   return {
+    ...(debugOnlyPack === undefined ? {} : { debugOnlyPack }),
     content: startRows?.length === 1 ? { ...result.content, startModStart: startRows[0] } : result.content,
     admitted: result.admittedInOrder
       .filter((mod) => mod !== inline)
