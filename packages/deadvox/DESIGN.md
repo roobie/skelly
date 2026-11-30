@@ -3461,7 +3461,11 @@ lets members spread out while calm and gather as that home moves or the horde
 riles. Existing per-member random timing provides syncopation without a second
 movement clock. Calm must read as calm: sustained pauses and strolls must not
 flicker between movement states, and idle vocals should be rare rather than sound
-like a fresh alert. See `packages/engine/src/core/agent.ts`, `AgentController.resolveAttention`
+like a fresh alert. Remembering a light does not mean it is no longer visible:
+suppressing duplicate target updates must not let a wandering home overrule a
+still-visible stimulus. Otherwise interest and rest alternate without a change
+in the world. A known light must not restart its search or renew its memory just
+because it remains visible. See `packages/engine/src/core/agent.ts`, `AgentController.resolveAttention`
 and `AgentController.beginStroll` and `AgentController.updateIdleSound`; and
 `packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
 

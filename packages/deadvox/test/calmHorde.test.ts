@@ -1,6 +1,8 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
 import { HORDE_ARRIVAL_METRES } from '@skelly/engine/internal/core/agentHorde.ts';
-import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
+import { simRate } from '@skelly/engine/internal/core/time.ts';
+import { actorLocomotionTrace, actorPoseInputFor } from '@skelly/engine/pose';
+import { ACTIVE_ACTOR_RATE, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
@@ -127,6 +129,71 @@ it('calms a wave arriving far from prey immediately into night roaming', () => {
   f.tickAt(0.5);
   expect(f.horde().mode).toBe('roam');
   expect(f.horde().riledUntilSimSeconds).toBeUndefined();
+});
+
+it('holds a calm horde member’s investigation of a still-visible light without idle-walk blend vibration', () => {
+  const duration = Math.max(type.agent!.wander.idleSimSeconds.min, 2 / ACTIVE_ACTOR_RATE);
+  const distance = type.speed.chaseMetresPerSimSecond * duration * 2 + HORDE_ARRIVAL_METRES;
+  const light: [number, number, number] = [-distance / scale.blockSize, 1, 0];
+  const figureFiles = stackActorFigureFiles(registry);
+  const system = new ActorSystem({
+    player: () => ({
+      ...sense(),
+      lightSources: [
+        {
+          pos: light,
+          seenFrom: (distance * 2) / TEST_SENSE_TUNING.light.lureRangeScale,
+          carried: false,
+          sunlit: false,
+          heightMetres: 0.15,
+        },
+      ],
+    }),
+    isSolid: (_x, y) => y === 0,
+    isOpaque: () => false,
+    dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
+    blockSize: scale.blockSize,
+    physics: physicsFor(scale),
+    tuning: TEST_SENSE_TUNING,
+    actorFigureFiles: figureFiles,
+    activeActorRadiusMetres: 10_000,
+    hurtPlayer: () => undefined,
+  });
+  system.addHorde(
+    'light-fixture',
+    {
+      ...type,
+      chaseMotion: {
+        ...type.chaseMotion!,
+        swayDegrees: 0,
+        speedMultiplier: { min: 1, max: 1 },
+        stumbleChancePerSimSecond: simRate(0),
+      },
+      agent: { ...type.agent!, sight: 0.01, nightSight: 0.01, hearing: 0 },
+    },
+    [0, 1, 0],
+    1,
+  );
+  const [id, member] = [...system.store.entries()][0]!;
+  const modes: string[] = [];
+  const blendWeights: (number | null)[] = [];
+  for (let tick = 0; tick < Math.ceil(duration * ACTIVE_ACTOR_RATE); tick++) {
+    system.tick(1 / ACTIVE_ACTOR_RATE, (tick + 1) / ACTIVE_ACTOR_RATE);
+    modes.push(member.agent!.mode);
+    blendWeights.push(
+      actorLocomotionTrace(
+        actorPoseInputFor(member, id, {
+          blockSize: scale.blockSize,
+          actorFigureFiles: figureFiles,
+        }),
+      ).idleBlendWeight,
+    );
+  }
+  expect(modes.length).toBeGreaterThan(1);
+  expect(modes.every((mode) => mode === 'investigate')).toBe(true);
+  expect(member.agent!.lastPerceived).toEqual(light);
+  expect(member.agent!.stimulusAt).toBe(1 / ACTIVE_ACTOR_RATE);
+  expect(blendWeights.every((weight) => weight !== null && weight < 1)).toBe(true);
 });
 
 for (const tier of ['active', 'background'] as const) {

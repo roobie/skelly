@@ -121,12 +121,6 @@ export class AgentController {
       isSunExposedAt: this.options.isSunExposedAt,
       tuning: this.options.tuning,
     });
-    if (
-      scratch.lightTarget &&
-      actor.agent!.lastPerceived?.every((coordinate, axis) => coordinate === scratch.lightTarget![axis])
-    ) {
-      scratch.lightTarget = undefined;
-    }
     if (scratch.sees && actor.agent!.obstacleWanderRemaining > 0) {
       actor.agent!.obstacleWanderRemaining = 0;
       actor.agent!.obstacleWanderHeading = undefined;
@@ -272,6 +266,8 @@ export class AgentController {
   private resolveAttention(): void {
     const scratch = this.tickScratch;
     const { actor, player, pos, tier, sees, vocal, blockSize, lightTarget } = scratch;
+    const sameLightTarget =
+      lightTarget && actor.agent!.lastPerceived?.every((coordinate, axis) => coordinate === lightTarget[axis]);
     if (sees) {
       actor.agent!.mode = 'chase';
       setActorChaseStance(actor, true);
@@ -290,13 +286,15 @@ export class AgentController {
       actor.agent!.searchStrolling = false;
       actor.agent!.lastPerceived = copy(vocal?.tier === 'near' ? vocal.target : player.pos);
     } else if (lightTarget) {
-      actor.agent!.mode = 'investigate';
-      setActorChaseStance(actor, false);
-      actor.agent!.investigationTier = 'near';
-      actor.agent!.searchAnchor = undefined;
-      actor.agent!.searchTimer = 0;
-      actor.agent!.searchStrolling = false;
-      actor.agent!.lastPerceived = copy(lightTarget);
+      if (!sameLightTarget || actor.agent!.mode === 'chase') {
+        actor.agent!.mode = 'investigate';
+        setActorChaseStance(actor, false);
+        actor.agent!.investigationTier = 'near';
+        actor.agent!.searchAnchor = undefined;
+        actor.agent!.searchTimer = 0;
+        actor.agent!.searchStrolling = false;
+        actor.agent!.lastPerceived = copy(lightTarget);
+      }
     } else if (
       tier === 'far' &&
       (actor.agent!.mode === 'idle' ||
@@ -332,7 +330,7 @@ export class AgentController {
       setActorChaseStance(actor, false);
       actor.agent!.investigationTier = 'near';
     }
-    if (sees || tier || lightTarget) {
+    if (sees || tier || (lightTarget && !sameLightTarget)) {
       actor.agent!.stimulusAt = scratch.time;
     }
     const groupTarget = sees || tier || lightTarget ? undefined : this.agentHorde.hordeTarget(actor);
