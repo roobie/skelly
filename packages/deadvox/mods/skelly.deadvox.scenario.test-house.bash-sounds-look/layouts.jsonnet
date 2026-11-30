@@ -10,7 +10,7 @@ local air = '........';
       ['pppppppp', 'pppppppp', 'pppppppp', 'pppppppp', 'pppppppp', 'pppppppp', 'pppppppp', 'pppppppp'],
       [air, '.r..d...', '.wwwwww.', '.w....w.', '.w....w.', '.w....w.', '.w....w.', '.wwwwww.'],
       [air, '.r..d...', '.wwwwww.', '.w....w.', '.w....w.', '.w....w.', '.w....w.', '.wwwwww.'],
-      [air, air, air, air, air, air, air, air],
+      [air, air, '.wwwwww.', '.w....w.', '.w....w.', '.w....w.', '.w....w.', '.wwwwww.'],
     ],
   }],
   layouts: [layout + {
