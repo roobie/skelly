@@ -166,10 +166,10 @@ unbuilt. Unanswered gates block only their dependent work.
   `packages/engine/src/core/terrainStrike.ts`, `strikeTerrain`.
   Authored support stays derived so saves grow with play, not exploration. Player-placed
   blocks need provenance even when they match natural ground; see
-  `packages/engine/src/core/structureSupport.ts`, `SupportState`. Falsework follows the
-  same support rule during construction and after it, so those stages cannot disagree or
-  require a second mechanism. A beam dropping when a prop comes out early makes the
-  temporary support honest; a completed span standing follows how real spans go up.
+  `packages/engine/src/core/structureSupport.ts`, `SupportState`. Judging a half-built beam run as finished structure refuses it because
+  one end is in the air. That prevented bridging gaps with nowhere to stand a prop:
+  stairwells, voids and water. Building one complete run lets the beam do its job unaided,
+  without changing the support rule. Props still hold anything built on them.
   Placement checks support before spending inputs so the player learns why first; see
   `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement`.
   Falling rubble makes collapse visible rather than leaving rubble suspended where

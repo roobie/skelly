@@ -20,6 +20,7 @@ import { compareCodeUnits } from '@skelly/engine/packs';
 import type { CraftCharacter, LongJob, ReachSnapshot } from '@skelly/engine/sim';
 import { decimalText, fillText, volumeText } from '@skelly/engine/text';
 import type { BlockEntity, WorldDestination } from '@skelly/engine/world';
+import { recipeForDestination } from '@skelly/engine/world';
 import type { TimedActionPresentation } from './hud.ts';
 
 export const craftingText = (registry: Registry): ScreenText['crafting'] =>
@@ -328,7 +329,7 @@ export const craftRows = ({
     })
     .sort(compareCodeUnits)
     .map((id) => {
-      const recipe = registry.recipes.get(id)!;
+      const recipe = recipeForDestination(registry.recipes.get(id)!, placementPreview?.destination);
       const prefer = preferences[id];
       const result = planCraft(recipe, reach, character, { prefer, sources: sources[id] });
       const status = requirementStatus(recipe, reach, character);

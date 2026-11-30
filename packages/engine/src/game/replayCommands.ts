@@ -327,11 +327,17 @@ const isWorldDestination = (destination: unknown): boolean => {
   const fields = Object.keys(destination).length;
   switch (destination.kind) {
     case 'cell':
+      return 'pos' in destination && isTriple(destination.pos, Number.isSafeInteger) && fields === 2;
+    case 'run':
       return (
+        fields === 4 &&
         'pos' in destination &&
         isTriple(destination.pos, Number.isSafeInteger) &&
-        (fields === 2 ||
-          ('facing' in destination && ['n', 's', 'e', 'w'].includes(destination.facing as string) && fields === 3))
+        'axis' in destination &&
+        (destination.axis === 'x' || destination.axis === 'z') &&
+        'length' in destination &&
+        Number.isSafeInteger(destination.length) &&
+        (destination.length as number) > 0
       );
     case 'entity':
       return (

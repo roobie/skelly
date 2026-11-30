@@ -135,6 +135,7 @@ export const CORE_MESSAGE_SLOTS = {
   placementTargetRequired: [],
   placementUnsupported: [],
   beamUnsupported: [],
+  beamTooLong: [],
   skillTooLow: [],
   toolNotInReach: ['quality'],
   workstationNotInReach: [],

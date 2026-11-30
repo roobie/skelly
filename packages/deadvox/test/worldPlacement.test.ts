@@ -262,7 +262,16 @@ it.each([
   ['north', 'n', BEAM_Z],
 ] as const)('places a beam on the %s-facing axis', (_name, facing, expected) => {
   const r = make();
-  const destination: WorldDestination = { kind: 'cell', pos: CELL.pos, facing };
+  const axis = facing === 'e' ? 'x' : 'z';
+  const destination: WorldDestination = { kind: 'run', pos: CELL.pos, axis, length: 1 };
+  for (const side of [-1, 1]) {
+    const bearing: Vec3 = [...CELL.pos];
+    bearing[axis === 'x' ? 0 : 2] += side;
+    r.terrain.ensureCell(...bearing);
+    r.world.setBlock(...bearing, registry.blockIds.get(BLOCK)!);
+  }
+  expect(r.commands.beamRun(BEAM_RECIPE, CELL.pos, axis)).toEqual(destination);
+  expect(r.commands.place(BEAM_RECIPE, { kind: 'cell', pos: CELL.pos })).toBeTruthy();
   expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
   finish(r, r.inventory.hands.right!.uid);
   expect(r.terrain.getBlock(...CELL.pos)).toBe(registry.blockIds.get(expected));
@@ -275,67 +284,126 @@ it('publishes a completed block placement for remeshing', () => {
   expect(edited.some((chunks) => chunks.length > 0)).toBe(true);
 });
 
-it('explains that a floating beam needs falsework or bearings', () => {
+it('refuses a run without two bearings', () => {
   const r = make();
-  expect(r.commands.previewPlacement(BEAM_RECIPE, { kind: 'cell', pos: [1, 3, 0], facing: 'e' }).refusal).toBe(
+  expect(r.commands.previewPlacement(BEAM_RECIPE, { kind: 'run', pos: [1, 3, 0], axis: 'x', length: 3 }).refusal).toBe(
     coreMessage(registry, 'beamUnsupported'),
   );
 });
 
-it('builds a two-bearing beam run over fixture-block props, which can come out after the run holds', () => {
+const beamBay = (length = 3, voidBelow = false, stockCount = length * 2) => {
   const r = make();
   r.position.splice(0, 3, 2, 4, 0);
-  const beamCells: Vec3[] = [
-    [1, 3, 0],
-    [3, 3, 0],
-    [2, 3, 0],
-  ];
-  const props: Vec3[] = [
-    [1, 1, 0],
-    [1, 2, 0],
-    [3, 1, 0],
-    [3, 2, 0],
-  ];
-  for (const x of [0, 4]) {
+  for (const x of [0, length + 1]) {
     for (const y of [1, 2, 3]) {
       r.terrain.ensureCell(x, y, 0);
       r.world.setBlock(x, y, 0, registry.blockIds.get(BLOCK)!);
       r.world.support.markPlaced([x, y, 0]);
     }
   }
-  for (let count = 0; count < 12; count++) {
-    expect(r.inventory.add(r.inventory.create(STOCK), { kind: 'pile', pos: r.position })).toBe(true);
+  const cells: Vec3[] = Array.from({ length }, (_, i) => [i + 1, 3, 0]);
+  if (voidBelow) {
+    for (const [x] of cells) {
+      r.terrain.ensureCell(x, 0, 0);
+      r.world.setBlock(x, 0, 0, 0);
+    }
   }
-  for (const prop of props) {
-    r.position.splice(0, 3, prop[0], prop[1] + 1, prop[2]);
-    expect(r.commands.place(CELL_RECIPE, { kind: 'cell', pos: prop }), `prop ${prop.join(',')}`).toBeUndefined();
-    finish(r, r.inventory.hands.right!.uid);
+  if (!r.inventory.add(r.inventory.create(STOCK, stockCount), { kind: 'pile', pos: r.position })) {
+    throw new Error('Fixture stock did not fit');
   }
-  for (const cell of beamCells.slice(0, 2)) {
-    r.position.splice(0, 3, cell[0], cell[1] + 1, cell[2]);
-    expect(r.commands.place(BEAM_RECIPE, { kind: 'cell', pos: cell, facing: 'e' })).toBeUndefined();
-    finish(r, r.inventory.hands.right!.uid);
+  const destination = r.commands.beamRun(BEAM_RECIPE, [2, 3, 0], 'x');
+  return { r, cells, destination };
+};
+
+it('spends the multiplied stock once and publishes every run cell together after saved unfinished work', () => {
+  const { r, cells, destination } = beamBay();
+  const single = r.commands.preview(BEAM_RECIPE)!;
+  const preview = r.commands.previewPlacement(BEAM_RECIPE, destination).result!;
+  if (!('plan' in single && 'plan' in preview)) {
+    throw new Error('Expected plans');
   }
-  r.world.setBlock(...props[1]!, 0);
-  r.world.support.clear(props[1]!);
-  expect(createSupport(registry, terrainSupportView(r.terrain)).holds(beamCells[0]!)).toBe(false);
-  r.world.setBlock(...props[1]!, registry.blockIds.get(BLOCK)!);
-  r.world.support.markPlaced(props[1]!);
-  const middle = beamCells[2]!;
-  r.position.splice(0, 3, middle[0], middle[1] + 1, middle[2]);
-  expect(r.commands.place(BEAM_RECIPE, { kind: 'cell', pos: middle, facing: 'e' })).toBeUndefined();
+  expect(preview.plan.work).toBe(single.plan.work * cells.length);
+  const stock = () =>
+    [...r.inventory.items()]
+      .filter(({ item }) => item.type === STOCK && r.inventory.locate(item)?.kind === 'pile')
+      .reduce((sum, { item }) => sum + item.count, 0);
+  const before = stock();
+  expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
+  expect(stock()).toBe(before - cells.length * 2);
+  expect(cells.every((cell) => r.terrain.getBlock(...cell) === 0)).toBe(true);
+  const { uid } = r.inventory.hands.right!;
+  r.sim.actions.stop();
+  const publications: number[][] = [];
+  const restored = make(save(r), () => publications.push(cells.map((cell) => restored.terrain.getBlock(...cell))));
+  const work = restored.inventory.itemByUid(uid)!;
+  expect(work.work?.kind === 'craft' && work.work.destination).toEqual(destination);
+  for (const cell of cells) {
+    expect(
+      restored.inventory.worldPlacement!.refusal(registry.recipes.get(CELL_RECIPE)!, { kind: 'cell', pos: cell }),
+    ).toBeTruthy();
+  }
+  expect(restored.commands.act(uid, 'continue')).toBeUndefined();
+  finish(restored, uid);
+  expect(cells.every((cell) => restored.terrain.getBlock(...cell) === registry.blockIds.get(BEAM_X))).toBe(true);
+  expect(cells.every((cell) => restored.world.support.isPlaced(cell))).toBe(true);
+  expect(publications).toEqual([cells.map(() => registry.blockIds.get(BEAM_X))]);
+  const remaining = [...restored.inventory.items()]
+    .filter(({ item }) => item.type === STOCK)
+    .reduce((sum, { item }) => sum + item.count, 0);
+  expect(remaining).toBe(before - cells.length * 2);
+});
+
+it('stops the aimed run at an existing beam and judges their combined line', () => {
+  const { r, cells } = beamBay();
+  r.terrain.ensureCell(...cells[0]!);
+  r.world.setBlock(...cells[0]!, registry.blockIds.get(BEAM_X)!);
+  const destination = r.commands.beamRun(BEAM_RECIPE, cells[1]!, 'x');
+  expect(destination).toEqual({ kind: 'run', pos: cells[1], axis: 'x', length: cells.length - 1 });
+  expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
   finish(r, r.inventory.hands.right!.uid);
-  for (const prop of props) {
-    r.world.setBlock(...prop, 0);
-    r.world.support.clear(prop);
-  }
   const support = createSupport(registry, terrainSupportView(r.terrain));
-  expect(beamCells.every((cell) => support.holds(cell))).toBe(true);
+  expect(cells.every((cell) => support.holds(cell))).toBe(true);
+});
+
+it.each([false, true])(
+  'refuses a line beyond its content span before spending anything (existing end=%s)',
+  (existing) => {
+    const span = registry.blocks[registry.blockIds.get(BEAM_X)!]!.loadPath!;
+    if (span.kind !== 'beam') {
+      throw new Error('Expected beam');
+    }
+    const { r, cells } = beamBay(Math.floor(span.span! / BLOCK_SIZE) + 1);
+    if (existing) {
+      for (const cell of cells.slice(0, 2)) {
+        r.terrain.ensureCell(...cell);
+        r.world.setBlock(...cell, registry.blockIds.get(BEAM_X)!);
+      }
+    }
+    const destination = r.commands.beamRun(BEAM_RECIPE, cells[existing ? 2 : 0]!, 'x');
+    const before = save(r);
+    expect(r.commands.place(BEAM_RECIPE, destination)).toBe(coreMessage(registry, 'beamTooLong'));
+    expect(save(r)).toEqual(before);
+  },
+);
+
+it('refuses multiplied material shortages without starting a job', () => {
+  const { r, destination } = beamBay(3, false, 1);
+  const before = save(r);
+  expect(r.commands.place(BEAM_RECIPE, destination)).toBeTruthy();
+  expect(save(r)).toEqual(before);
+});
+
+it('bridges a void with nowhere to stand a prop', () => {
+  const { r, cells, destination } = beamBay(3, true);
+  expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
+  finish(r, r.inventory.hands.right!.uid);
+  const support = createSupport(registry, terrainSupportView(r.terrain));
+  expect(cells.every((cell) => support.holds(cell))).toBe(true);
 });
 
 it('holds a deck placed on a beam bridging two fixture posts', () => {
   const r = make();
-  const beam: WorldDestination = { kind: 'cell', pos: [1, 3, 0], facing: 'e' };
+  const beam: WorldDestination = { kind: 'run', pos: [1, 3, 0], axis: 'x', length: 1 };
   const deck: WorldDestination = { kind: 'cell', pos: [1, 4, 0] };
   for (const x of [0, 2]) {
     for (const y of [1, 2, 3]) {
@@ -620,6 +688,16 @@ it('refuses a cover on an opening it does not fit before spending inputs', () =>
 it('records only finite explicit world destinations for replay', () => {
   const board = (destination: unknown) =>
     isReplayActionPayload({ kind: 'craft.place', recipeId: BOARD_RECIPE, destination });
+  const run = { kind: 'run', pos: [1, 3, 0], axis: 'x', length: 3 };
+  const payload = { kind: 'craft.place', recipeId: BEAM_RECIPE, destination: run };
+  expect(isReplayActionPayload(JSON.parse(JSON.stringify(payload)))).toBe(true);
+  for (const invalid of [
+    { ...run, length: 0 },
+    { ...run, length: 1.5 },
+    { ...run, axis: 'y' },
+  ]) {
+    expect(isReplayActionPayload({ ...payload, destination: invalid })).toBe(false);
+  }
   expect(board({ kind: 'opening', uid: 3, side: 'back' })).toBe(true);
   expect(board({ kind: 'opening', uid: 3, side: 'inside' })).toBe(false);
   expect(board({ kind: 'opening', uid: 3, side: 'back', pos: [0, 0, 0] })).toBe(false);

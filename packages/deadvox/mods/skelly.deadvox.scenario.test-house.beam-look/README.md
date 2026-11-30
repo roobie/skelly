@@ -2,6 +2,7 @@
 read_if:
   - you're reviewing two-ended axis beams and the steel hall clear-span limit by eye
   - you're repeating the prepared beam collapse check or investigating its automatic trigger
+  - you're checking whole-run beam construction over a floor opening
 ---
 
 # Beam limit look
@@ -16,11 +17,10 @@ The start supplies maximum skills and places the player outside both bays, facin
    L. The west-east pair and the south-north pair each leave one cell between standing
    bearings. Build a timber beam in each gap; turn the second one, whose preview changes
    from an east-west to a north-south member. Deck both held beams with plank floors.
-3. At the longer pair of concrete posts in the same kit, build two plank-wall props
-   under alternate beam cells. Build beams above those props, then build the middle beam.
-   Destroy the props with debug destruction or a tool strike: the completed run stays
-   between its concrete bearings. Reload the start before destroying a prop before the
-   middle beam goes in to see its beam fall.
+3. At the longer pair of concrete posts, aim into the gap over the hole in the floor.
+   Pick a timber beam: its ghost must fill the gap, not just the aimed cell. Turn it to
+   see the run direction change, then turn back and build. The whole run appears together.
+   Put plank floors on the completed beam. There is no floor below the gap for props.
 4. The left bay's steel members and deck stay overhead. The right bay's members and
    central deck fall as play starts. The end walls and deck ledges near them may remain;
    they have their own standing support. Stay outside the falling area.

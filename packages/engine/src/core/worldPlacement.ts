@@ -14,6 +14,7 @@ import { createSupport, terrainSupportView } from './structureSupport.ts';
 import { type PlacementBox, placementCells, validWorldDestination, type WorldDestination } from './worldDestination.ts';
 
 export interface WorldPlacement {
+  run: (recipe: RecipeDef, aim: Vec3, axis: 'x' | 'z') => WorldDestination;
   refusal: (recipe: RecipeDef, destination: WorldDestination, work?: Item) => string | undefined;
   place: (recipe: RecipeDef, destination: WorldDestination, work: Item) => string | undefined;
 }
@@ -25,19 +26,21 @@ const blockForDestination = (recipe: RecipeDef, destination: SiteDestination): s
   if (!('block' in recipe.result)) {
     return undefined;
   }
-  if (!recipe.facingBlocks || destination.kind !== 'cell' || !destination.facing) {
+  if (!recipe.facingBlocks || destination.kind !== 'run') {
     return recipe.result.block;
   }
-  return recipe.facingBlocks[destination.facing === 'e' || destination.facing === 'w' ? 'x' : 'z'];
+  return recipe.facingBlocks[destination.axis];
 };
 
-const boxOf = (inventory: Inventory, recipe: RecipeDef, destination: SiteDestination): PlacementBox => ({
-  pos: [...destination.pos],
-  size:
-    'entity' in recipe.result && destination.kind === 'entity'
-      ? rotatedSize(inventory.registry.furniture.get(recipe.result.entity)!.size, rotationOf(destination))
-      : [1, 1, 1],
-});
+const boxOf = (inventory: Inventory, recipe: RecipeDef, destination: SiteDestination): PlacementBox => {
+  let size: Vec3 = [1, 1, 1];
+  if ('entity' in recipe.result && destination.kind === 'entity') {
+    size = rotatedSize(inventory.registry.furniture.get(recipe.result.entity)!.size, rotationOf(destination));
+  } else if (destination.kind === 'run') {
+    size[destination.axis === 'x' ? 0 : 2] = destination.length;
+  }
+  return { pos: [...destination.pos], size };
+};
 
 /** Other unfinished world work whose destination is taken by `taken`, so two jobs can't claim one site or opening. */
 const reservedByWork = (
@@ -121,16 +124,89 @@ export const createWorldPlacement = ({
 }): WorldPlacement => {
   const noRoom = () => claimed(inventory.registry.ui, 'interface')!.furnitureMoveMessages.noRoom;
   /** A block may go only where it would be held; furniture never holds terrain, so pieces don't count. */
-  const supported = (cell: Readonly<Vec3>, block: number): boolean =>
-    createSupport(inventory.registry, terrainSupportView(terrain, { cell, block })).holds(cell);
-  const unsupportedRefusal = (block: string): string =>
-    coreMessage(
-      inventory.registry,
-      inventory.registry.blocks[inventory.registry.blockIds.get(block)!]?.loadPath?.kind === 'beam'
-        ? 'beamUnsupported'
-        : 'placementUnsupported',
+  const supportRefusal = (cells: readonly Vec3[], block: number): string | undefined => {
+    const view = terrainSupportView(terrain, { cells, block });
+    const support = createSupport(inventory.registry, view);
+    if (cells.every((cell) => support.holds(cell))) {
+      return undefined;
+    }
+    const def = inventory.registry.blocks[block]!;
+    const path = def.loadPath;
+    if (path?.kind !== 'beam') {
+      return coreMessage(inventory.registry, 'placementUnsupported');
+    }
+    const reach = Math.floor((path.span ?? inventory.registry.blockMaterials.get(def.material)!.span) / view.blockSize);
+    let { length } = cells;
+    const index = path.axis === 'x' ? 0 : 2;
+    const unanchoredBeam = (cell: Vec3): boolean => {
+      const neighbour = inventory.registry.blocks[view.block(...cell)]?.loadPath;
+      return (
+        !(view.natural(...cell) || support.holds([cell[0], cell[1] - 1, cell[2]])) &&
+        neighbour?.kind === 'beam' &&
+        neighbour.axis === path.axis
+      );
+    };
+    const extend = (end: Vec3, side: number): void => {
+      for (let distance = 1; length <= reach; distance++) {
+        const cell: Vec3 = [...end];
+        cell[index] += distance * side;
+        if (!unanchoredBeam(cell)) {
+          break;
+        }
+        length += 1;
+      }
+    };
+    extend(cells[0]!, -1);
+    extend(cells.at(-1)!, 1);
+    return coreMessage(inventory.registry, length > reach ? 'beamTooLong' : 'beamUnsupported');
+  };
+  const span = (recipe: RecipeDef, axis: 'x' | 'z'): number => {
+    const block = inventory.registry.blocks[inventory.registry.blockIds.get(recipe.facingBlocks![axis])!]!;
+    return Math.floor(
+      ((block.loadPath?.kind === 'beam' ? block.loadPath.span : undefined) ??
+        inventory.registry.blockMaterials.get(block.material)!.span ??
+        0) / terrain.terrain.scale.blockSize,
     );
+  };
+  const run = (recipe: RecipeDef, aim: Vec3, axis: 'x' | 'z'): WorldDestination => {
+    const index = axis === 'x' ? 0 : 2;
+    const pos: Vec3 = [...aim];
+    const reach = span(recipe, axis);
+    let length = 1;
+    for (const side of [-1, 1]) {
+      for (let distance = 1; length <= reach; distance++) {
+        const cell: Vec3 = [...aim];
+        cell[index] += side * distance;
+        if (terrain.getBlock(...cell) !== 0) {
+          break;
+        }
+        length += 1;
+        if (side === -1) {
+          pos[index] = cell[index];
+        }
+      }
+    }
+    return { kind: 'run', pos, axis, length };
+  };
+  const fitsSpan = (recipe: RecipeDef, destination: SiteDestination): boolean =>
+    destination.kind !== 'run' || destination.length <= span(recipe, destination.axis);
+  const runRefusal = (destination: SiteDestination): string | undefined => {
+    if (destination.kind !== 'run') {
+      return undefined;
+    }
+    const index = destination.axis === 'x' ? 0 : 2;
+    const before: Vec3 = [...destination.pos];
+    const after: Vec3 = [...destination.pos];
+    before[index] -= 1;
+    after[index] += destination.length;
+    return terrain.getBlock(...before) === 0 || terrain.getBlock(...after) === 0
+      ? coreMessage(inventory.registry, 'beamUnsupported')
+      : undefined;
+  };
   const inspect = (recipe: RecipeDef, destination: SiteDestination, work?: Item) => {
+    if (!fitsSpan(recipe, destination)) {
+      return { refusal: coreMessage(inventory.registry, 'beamTooLong') };
+    }
     const box = boxOf(inventory, recipe, destination);
     if (box.pos.some((value, axis) => !Number.isSafeInteger(Math.ceil(value + box.size[axis]!)))) {
       return { refusal: noRoom() };
@@ -179,9 +255,8 @@ export const createWorldPlacement = ({
       return admission;
     }
     const block = blockForDestination(recipe, destination)!;
-    return supported(destination.pos, inventory.registry.blockIds.get(block)!)
-      ? admission
-      : { refusal: unsupportedRefusal(block) };
+    const reason = runRefusal(destination) ?? supportRefusal(admission.cells!, inventory.registry.blockIds.get(block)!);
+    return reason ? { refusal: reason } : admission;
   };
   const refusal = (recipe: RecipeDef, destination: WorldDestination, work?: Item): string | undefined => {
     if (!validWorldDestination(destination, recipe)) {
@@ -204,11 +279,16 @@ export const createWorldPlacement = ({
   /** Publishes an admitted block or piece; its cells are already ensured. */
   const build = (recipe: RecipeDef, destination: SiteDestination, box: PlacementBox): void => {
     if ('block' in recipe.result) {
-      const edited = terrain.world.setBlock(
-        ...destination.pos,
-        inventory.registry.blockIds.get(blockForDestination(recipe, destination)!)!,
-      );
-      terrain.world.support.markPlaced(destination.pos);
+      const edited: Vec3[] = [];
+      for (const cell of placementCells(box)) {
+        edited.push(
+          ...terrain.world.setBlock(
+            ...cell,
+            inventory.registry.blockIds.get(blockForDestination(recipe, destination)!)!,
+          ),
+        );
+        terrain.world.support.markPlaced(cell);
+      }
       onTerrainEdited?.(edited);
     } else if ('entity' in recipe.result && destination.kind === 'entity') {
       const entity = inventory.entities.add({
@@ -232,6 +312,7 @@ export const createWorldPlacement = ({
     return inventory.entities.board(opening, destination.side, recipe.result.boarding);
   };
   return {
+    run,
     refusal,
     place: (recipe, destination, work): string | undefined => {
       if (destination.kind === 'opening') {

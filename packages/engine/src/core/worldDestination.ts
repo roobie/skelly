@@ -5,18 +5,17 @@ import type { Facing } from './templates.ts';
 /** A door's face: the facing side is the front. */
 export type DoorSide = 'front' | 'back';
 
-/**
- * Where world work puts its result: a terrain cell, a new piece's corner and facing, or one face of a standing door or
- * window that takes a cover.
- */
 export type WorldDestination =
-  | { kind: 'cell'; pos: Vec3; facing?: Facing }
+  | { kind: 'cell'; pos: Vec3 }
+  | { kind: 'run'; pos: Vec3; axis: 'x' | 'z'; length: number }
   | { kind: 'entity'; pos: Vec3; facing: Facing }
   | { kind: 'opening'; uid: number; side: DoorSide };
 export const copyWorldDestination = (destination: WorldDestination): WorldDestination => {
   switch (destination.kind) {
     case 'cell':
-      return { kind: 'cell', pos: [...destination.pos], ...(destination.facing ? { facing: destination.facing } : {}) };
+      return { kind: 'cell', pos: [...destination.pos] };
+    case 'run':
+      return { kind: 'run', pos: [...destination.pos], axis: destination.axis, length: destination.length };
     case 'entity':
       return { kind: 'entity', pos: [...destination.pos], facing: destination.facing };
     default:
@@ -43,12 +42,32 @@ export const validWorldDestination = (destination: WorldDestination | undefined,
       destination.pos.length === 3 &&
       destination.pos.every((value) => Number.isFinite(value) && Math.abs(value) < Number.MAX_SAFE_INTEGER) &&
       ('block' in recipe.result
-        ? destination.kind === 'cell' &&
-          destination.pos.every(Number.isSafeInteger) &&
-          (destination.facing === undefined || ['n', 's', 'e', 'w'].includes(destination.facing)) &&
-          (recipe.facingBlocks === undefined || destination.facing !== undefined)
+        ? destination.pos.every(Number.isSafeInteger) &&
+          (recipe.facingBlocks
+            ? destination.kind === 'run' &&
+              (destination.axis === 'x' || destination.axis === 'z') &&
+              Number.isSafeInteger(destination.length) &&
+              destination.length > 0
+            : destination.kind === 'cell')
         : destination.kind === 'entity' && ['n', 's', 'e', 'w'].includes(destination.facing)),
   );
+};
+
+export const recipeForDestination = (recipe: RecipeDef, destination?: WorldDestination): RecipeDef => {
+  if (destination?.kind !== 'run' || !recipe.facingBlocks) {
+    return recipe;
+  }
+  return {
+    ...recipe,
+    timeGameMinutes: (recipe.timeGameMinutes * destination.length) as RecipeDef['timeGameMinutes'],
+    components: recipe.components.map((group) =>
+      group.map((input) =>
+        'item' in input
+          ? { ...input, count: input.count * destination.length }
+          : { ...input, volumeMicrolitres: input.volumeMicrolitres * destination.length },
+      ),
+    ),
+  };
 };
 
 export interface PlacementBox {

@@ -1,3 +1,4 @@
+import { recipeForDestination } from './worldDestination.ts';
 // What the player holds and wears, the piles on the ground, and what's in furniture.
 // Moves are planned first (does it fit, how long does it take) and applied when the
 // handling time is up (handling.ts). `packages/deadvox/DESIGN.md`, "Items and inventory"; `packages/deadvox/DESIGN.md`, "Hands".
@@ -3592,7 +3593,7 @@ const validateCraftLiquidDraws = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
 ) => {
-  const recipe = registry.recipes.get(work.recipe)!;
+  const recipe = recipeForDestination(registry.recipes.get(work.recipe)!, work.destination);
   const liquidGroups = new Map<number, NonNullable<typeof work.liquids>[number]>();
   const perUnit = new Map<string, number>();
   for (const draw of work.liquids ?? []) {
@@ -3660,7 +3661,8 @@ const validateCraftWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
 ): void => {
-  const recipe = registry.recipes.get(work.recipe);
+  const sourceRecipe = registry.recipes.get(work.recipe);
+  const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !(recipe && validWorldDestination(work.destination, recipe)) ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||

@@ -32,7 +32,7 @@ import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillLevel } from './recipeSkills.ts';
 import { type CellDisassemblyPlan, type RubbleClearWork, rubbleClearWork } from './rubble.ts';
 import type { Simulation } from './sim.ts';
-import { copyWorldDestination, type WorldDestination } from './worldDestination.ts';
+import { copyWorldDestination, recipeForDestination, type WorldDestination } from './worldDestination.ts';
 
 const reachableRepairTarget = (reach: ReachSnapshot, type: string, ceiling: number): Item | undefined =>
   reach.entries
@@ -236,6 +236,9 @@ export class CraftCommands {
     const amount = Math.min(1, repair.amount + repair.perSkill * skill);
     return this.sim.actions.beginCraft(result.plan, { target: { kind: 'item', uid: target.uid }, amount });
   }
+  beamRun(recipeId: string, aim: import('./coords.ts').Vec3, axis: 'x' | 'z'): WorldDestination {
+    return this.inventory.worldPlacement!.run(this.inventory.registry.recipes.get(recipeId)!, aim, axis);
+  }
   previewPlacement(
     recipeId: string,
     destination: WorldDestination,
@@ -243,7 +246,10 @@ export class CraftCommands {
     sources?: CraftSources,
   ): { result: CraftResult | undefined; refusal: string | undefined } {
     const recipe = this.inventory.registry.recipes.get(recipeId);
-    const result = this.preview(recipeId, prefer, sources);
+    const result =
+      recipe && !recipe.activation
+        ? planCraft(recipeForDestination(recipe, destination), this.reach(), this.character, { prefer, sources })
+        : undefined;
     return {
       result,
       refusal:

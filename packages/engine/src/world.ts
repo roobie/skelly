@@ -91,6 +91,7 @@ export { NOT_LOADED, type TerrainRead } from './core/terrainRead.ts';
 export { type WindowPart, windowParts } from './core/windowParts.ts';
 export { isEnclosed, World } from './core/world.ts';
 export type { DoorSide, WorldDestination } from './core/worldDestination.ts';
+export { recipeForDestination } from './core/worldDestination.ts';
 export {
   generateColumn,
   type Surface,

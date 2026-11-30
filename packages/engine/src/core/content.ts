@@ -2333,6 +2333,13 @@ const checkRecipeRepair = (registry: Registry, recipe: RecipeDef, report: Report
 };
 
 const checkFacingBlocks = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  if (
+    'block' in recipe.result &&
+    registry.blocks[registry.blockIds.get(recipe.result.block)!]?.loadPath?.kind === 'beam' &&
+    !recipe.facingBlocks
+  ) {
+    report('recipes', recipe.id, '.facingBlocks', 'beam recipes require both run axes');
+  }
   for (const [axis, block] of Object.entries(recipe.facingBlocks ?? {})) {
     const facingId = registry.blockIds.get(block);
     if (
