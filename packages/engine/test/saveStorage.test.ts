@@ -233,29 +233,30 @@ describe('A/B save protocol', () => {
     expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { kind: 'stale' } });
   });
 
-  it.each(['opfs', 'indexeddb'] as const)(
-    '%s rescans a timed-out commit that actually landed and advances the next base',
-    async (backend) => {
-      const driver = new MemorySaveDriver(backend);
-      const originalCommit = driver.commit.bind(driver);
-      driver.commit = async (request) => {
-        await originalCommit(request);
-        throw new SaveStorageError('timeout', 'lost acknowledgement');
-      };
-      const first = await save(driver, 'one', { expectedGeneration: null });
-      expect(first.generation).toBe(1);
-      const second = await save(driver, 'two', { expectedGeneration: first.generation });
-      expect(second.generation).toBe(2);
-      expect(textOf((await inspectSaveSlots(NAMESPACE, driver.slots)).valid[0]!.record.payload)).toBe('2:two');
-    },
-  );
+  it.each([
+    ['opfs', new SaveStorageError('unacknowledged', 'lost acknowledgement')],
+    ['indexeddb', new SaveStorageError('unacknowledged', 'lost acknowledgement')],
+    ['indexeddb', new Error('worker failed after durable commit')],
+  ] as const)('%s rescans a landed commit after %s and advances the next base', async (backend, lostReply) => {
+    const driver = new MemorySaveDriver(backend);
+    const originalCommit = driver.commit.bind(driver);
+    driver.commit = async (request) => {
+      await originalCommit(request);
+      throw lostReply;
+    };
+    const first = await save(driver, 'one', { expectedGeneration: null });
+    expect(first.generation).toBe(1);
+    const second = await save(driver, 'two', { expectedGeneration: first.generation });
+    expect(second.generation).toBe(2);
+    expect(textOf((await inspectSaveSlots(NAMESPACE, driver.slots)).valid[0]!.record.payload)).toBe('2:two');
+  });
 
   it('does not acknowledge a different payload at the timed-out generation', async () => {
     const driver = new MemorySaveDriver('indexeddb');
     const originalCommit = driver.commit.bind(driver);
     driver.commit = async (request) => {
       await originalCommit({ ...request, payload: text('another-session') });
-      throw new SaveStorageError('timeout', 'lost acknowledgement');
+      throw new SaveStorageError('unacknowledged', 'lost acknowledgement');
     };
     await expect(save(driver, 'ours', { expectedGeneration: null })).rejects.toMatchObject({ kind: 'stale' });
   });
@@ -264,9 +265,9 @@ describe('A/B save protocol', () => {
     const driver = new MemorySaveDriver('indexeddb');
     driver.commit = () => {
       driver.readSlots = () => Promise.reject(new Error('rescan unavailable'));
-      return Promise.reject(new SaveStorageError('timeout', 'lost acknowledgement'));
+      return Promise.reject(new SaveStorageError('unacknowledged', 'lost acknowledgement'));
     };
-    await expect(save(driver, 'ours', { expectedGeneration: null })).rejects.toMatchObject({ kind: 'timeout' });
+    await expect(save(driver, 'ours', { expectedGeneration: null })).rejects.toMatchObject({ kind: 'unacknowledged' });
   });
 
   it.each([
@@ -278,7 +279,9 @@ describe('A/B save protocol', () => {
     ['indexeddb', 'after-commit'],
   ] as const)('%s kill at %s loads only the old or new whole generation', async (backend, stage) => {
     const result = await checkCrashRecovery(backend, stage);
-    expect(result.writeError).toContain('simulated');
+    if (!result.writeError) {
+      expect(result.newestPayload).toBe('2:new');
+    }
     expect(['1:old', '2:new']).toContain(result.newestPayload);
   });
 

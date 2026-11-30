@@ -775,10 +775,18 @@ export class SaveController {
   }
 
   private handleWriteFailure(error: unknown, reason: string): void {
-    if (error instanceof SaveStorageError && (error.kind === 'stale' || error.kind === 'timeout')) {
+    if (
+      error instanceof SaveStorageError &&
+      (error.kind === 'stale' || error.kind === 'unacknowledged' || error.kind === 'backend-changed')
+    ) {
       this.savesStopped = true;
       this.queued = undefined;
-      this.failure = error.kind === 'stale' ? this.text.staleSession : this.text.unacknowledgedSave;
+      const stoppedText = {
+        stale: this.text.staleSession,
+        unacknowledged: this.text.unacknowledgedSave,
+        'backend-changed': this.text.backendChanged,
+      };
+      this.failure = stoppedText[error.kind];
     } else {
       this.failure = fillText(this.text.saveFailedFor, { reason, error: errorMessage(error) });
     }

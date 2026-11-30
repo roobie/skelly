@@ -125,16 +125,19 @@ export async function commitSavePayload(
   try {
     await driver.commit(request);
   } catch (error) {
+    if (error instanceof SaveStorageError && error.kind === 'request-failed') {
+      throw error;
+    }
     if (error instanceof SaveStorageError && error.kind === 'conflict') {
       // biome-ignore lint/style/useErrorCause: SaveStorageError takes cause after its kind and message.
       throw new SaveStorageError('stale', 'Save slots changed during commit', { cause: error });
     }
-    if (!(error instanceof SaveStorageError && error.kind === 'timeout')) {
-      throw error;
-    }
     // A lost acknowledgement is not proof of failure; identify our exact record before advancing the base.
-    const recovered = await driver.readSlots(namespace).catch(() => {
-      throw error;
+    const recovered = await driver.readSlots(namespace).catch((rescanError: unknown) => {
+      if (rescanError instanceof SaveStorageError && rescanError.kind === 'backend-changed') {
+        throw rescanError;
+      }
+      throw new SaveStorageError('unacknowledged', 'Save completion could not be verified', { cause: error });
     });
     const inspected = await inspectSaveSlots(namespace, recovered);
     const [newest] = inspected.valid;

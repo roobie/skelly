@@ -338,6 +338,7 @@
     saveFailedFor: 'Save failed ({reason}): {error}',
     staleSession: 'Saved world changed in another session. Saving stopped in this session.',
     unacknowledgedSave: 'Save completion unconfirmed. Saving stopped in this session.',
+    backendChanged: 'Save storage backend changed. Saving stopped in this session.',
     reloadSession: 'Reload saved world',
     couldNotStart: 'Could not start the world: {error}',
     chooseHand: 'Choose a valid dominant hand before starting a new character.',

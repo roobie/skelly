@@ -87,6 +87,7 @@ const beginRequest = async (
   });
   let worker: FakeWorker | undefined;
   let blocked = false;
+  let selectedBackend = backend === 'auto' ? 'opfs' : backend;
   let requestPosted: ((request: Request) => void) | undefined;
   const whenRequest = new Promise<Request>((resolve) => {
     requestPosted = resolve;
@@ -111,7 +112,7 @@ const beginRequest = async (
         return;
       }
       const result = {
-        probe: { backend },
+        probe: { backend: selectedBackend },
         read: { a: null, b: null },
         encode: PAYLOAD,
         commit: { generation: message.generation, slot: message.slot },
@@ -181,7 +182,17 @@ const beginRequest = async (
   if (!worker || request.operation !== operation || clock.pendingTimers !== 1) {
     throw new Error('Fixture did not reach its pending worker request');
   }
-  return { clock, worker, outcome, request, warning, save };
+  return {
+    clock,
+    worker,
+    outcome,
+    request,
+    warning,
+    save,
+    changeBackend: (next: 'opfs' | 'indexeddb') => {
+      selectedBackend = next;
+    },
+  };
 };
 
 const timeoutError = async (outcome: Awaited<ReturnType<typeof beginRequest>>['outcome']): Promise<Error> => {
@@ -204,6 +215,20 @@ describe('save worker deadlines', () => {
       await expect(save()).resolves.toMatchObject({ generation: 1 });
     },
   );
+
+  it('a worker crash after a sent commit stays unacknowledged when no landed write is found', async () => {
+    const { worker, outcome } = await beginRequest();
+    worker.onerror?.({ message: 'worker stopped' } as ErrorEvent);
+    await expect(outcome).resolves.toMatchObject({ kind: 'error', error: { kind: 'unacknowledged' } });
+  });
+
+  it('a changed backend during commit recovery keeps its cause on the next write', async () => {
+    const { worker, outcome, changeBackend, save } = await beginRequest('commit', 'auto');
+    changeBackend('indexeddb');
+    worker.onerror?.({ message: 'worker stopped' } as ErrorEvent);
+    await expect(outcome).resolves.toMatchObject({ kind: 'error', error: { kind: 'backend-changed' } });
+    await expect(save()).rejects.toMatchObject({ kind: 'backend-changed' });
+  });
 
   it.each(['waiting', 'grace'] as const)('a matching queued reply cancels the %s timer', async (phase) => {
     const { clock, worker, outcome, warning } = await beginRequest();
