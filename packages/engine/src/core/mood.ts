@@ -119,6 +119,8 @@ export interface SunShadowTuning {
     readonly directionChordSquared: number;
     /** Frames between redraws while nothing the map shows has changed, since animated actors still move. */
     readonly idleFrames: number;
+    /** Maximum frames a pending mesh change waits, sharing a window with subsequent arrivals. */
+    readonly meshFrames: number;
   };
   readonly redrawTrace: {
     /** Latest frames the debug counts cover. */
