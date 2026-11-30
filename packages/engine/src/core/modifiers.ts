@@ -66,6 +66,8 @@ const MODIFIED_EFFECTS = {
   'firearm.attachmentSimSeconds': { bound: 'nonNegative', better: 'lower' },
   /** Share of aim drift a held breath removes before pain weakens it. */
   'aim.breathSteadying': { bound: 'fraction', better: 'higher' },
+  /** Damage a melee strike deals before a hit region or a charge scales it. */
+  'melee.damage': { bound: 'nonNegative', better: 'higher' },
   /** Impulse a melee strike delivers, which is also its strength against a door or a piece it bashes. */
   'melee.impulse': { bound: 'nonNegative', better: 'higher' },
   /** Practice one training award adds to its skill. */

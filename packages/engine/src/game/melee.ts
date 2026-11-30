@@ -1,7 +1,8 @@
 import type { MeleeWeapon } from '../core/actorSystem.ts';
 import { claimed } from '../core/capabilities.ts';
 import type { ItemDef, MeleeClassDef } from '../core/content.ts';
-import { type EffectActor, modified } from '../core/modifiers.ts';
+import { resolveMeleeStrike } from '../core/meleeStrike.ts';
+import type { EffectActor } from '../core/modifiers.ts';
 import type { Needs } from '../core/needs.ts';
 import { spendStamina } from '../core/needs.ts';
 import { type BeginMeleeSwing, copyMeleeWeapon, type PlayerCombat } from '../core/playerCombat.ts';
@@ -90,7 +91,7 @@ export const resolveMeleeWeapon = (weapon: MeleeWeapon, defaults: MeleeClassDef)
   };
 };
 
-/** The player's swing: the class's defaults, the striker's attributes on its impulse, and their slowdown. */
+/** The player's swing: the class's defaults, the striker's attributes on its damage and impulse, and their slowdown. */
 export const resolvePlayerMeleeWeapon = (
   weapon: MeleeWeapon,
   defaults: MeleeClassDef | undefined,
@@ -100,7 +101,7 @@ export const resolvePlayerMeleeWeapon = (
   const resolved = defaults ? resolveMeleeWeapon(weapon, defaults) : weapon;
   return {
     ...resolved,
-    impulse: modified('melee.impulse', resolved.impulse, striker, { attributes: defaults?.attributes?.impulse }),
+    ...resolveMeleeStrike(resolved, defaults, striker),
     cooldown: resolved.cooldown * swingSlowdown,
   };
 };

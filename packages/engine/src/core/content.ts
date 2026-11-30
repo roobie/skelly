@@ -3261,6 +3261,7 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
     named('body', tuning.id, '.pain.attributes.knockoutAt', tuning.pain.attributes?.knockoutAt);
   }
   for (const meleeClass of registry.meleeClasses.values()) {
+    named('meleeClasses', meleeClass.id, '.attributes.damage', meleeClass.attributes?.damage);
     named('meleeClasses', meleeClass.id, '.attributes.impulse', meleeClass.attributes?.impulse);
   }
   for (const progression of registry.skillProgression.values()) {

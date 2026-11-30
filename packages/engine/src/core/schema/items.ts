@@ -335,8 +335,10 @@ export const MeleeClassSchema = pipe(
     speedMultiplier: Positive,
     /** No weapon item supplies the unarmed attack. */
     unarmed: optional(UnarmedAttackSchema),
-    /** Attributes that scale every strike's impulse in this class. */
-    attributes: optional(strictObject({ impulse: attributeFeeds('melee.impulse') })),
+    /** Attributes that scale every strike's damage and impulse in this class. */
+    attributes: optional(
+      strictObject({ damage: attributeFeeds('melee.damage'), impulse: attributeFeeds('melee.impulse') }),
+    ),
   }),
   check(
     (meleeClass) => (meleeClass.capability === 'unarmed') === (meleeClass.pose === 'fists'),
