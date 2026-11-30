@@ -186,13 +186,24 @@ export class CraftCommands {
     }
     return job?.jobType === 'craft' ? job.workUid : undefined;
   }
-  /** `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`. */
-  startReason(taken?: Item): string | undefined {
+  /**
+   * Why the hands themselves cannot start work. Unlike a busy handling queue, waiting does not clear it, and no aim
+   * or turn does either. `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`.
+   */
+  handsReason(taken?: Item): string | undefined {
     if (this.inventory.buried()) {
       return coreMessage(this.inventory.registry, 'handsBusy');
     }
     if (!this.inventory.handsFreeBut(taken)) {
       return coreMessage(this.inventory.registry, 'handsFull');
+    }
+    return undefined;
+  }
+  /** `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`. */
+  startReason(taken?: Item): string | undefined {
+    const hands = this.handsReason(taken);
+    if (hands) {
+      return hands;
     }
     if (this.queue.busy) {
       return coreMessage(this.inventory.registry, 'handsBusy');
@@ -235,6 +246,36 @@ export class CraftCommands {
     const skill = recipeSkillLevel(this.inventory.registry, this.character, repair.skill);
     const amount = Math.min(1, repair.amount + repair.perSkill * skill);
     return this.sim.actions.beginCraft(result.plan, { target: { kind: 'item', uid: target.uid }, amount });
+  }
+  /** Admission to choosing a spot, distinct from committing the spot currently under the crosshair. */
+  pickingAdmission(recipeId: string, chosenUid?: number): { refusal: string | undefined } {
+    const { registry, entities } = this.inventory;
+    const hands = this.handsReason();
+    if (hands !== undefined) {
+      return { refusal: hands };
+    }
+    const recipe = registry.recipes.get(recipeId);
+    if (!recipe || 'item' in recipe.result) {
+      return { refusal: coreMessage(registry, 'placementTargetRequired') };
+    }
+    if (chosenUid === undefined) {
+      return { refusal: undefined };
+    }
+    const target = entities.byUid(chosenUid);
+    if (!(target && entities.stands(target))) {
+      return { refusal: coreMessage(registry, 'placementTargetRequired') };
+    }
+    return {
+      refusal: 'boarding' in recipe.result ? entities.boardingRefusal(target, recipe.result.boarding) : undefined,
+    };
+  }
+  /** A turn must be capable of changing the destination, not just repeat a refusal on both faces. */
+  pickingCanTurn(recipeId: string, destination: WorldDestination): boolean {
+    return (
+      destination.kind !== 'cell' &&
+      this.pickingAdmission(recipeId, destination.kind === 'opening' ? destination.uid : undefined).refusal ===
+        undefined
+    );
   }
   previewPlacement(
     recipeId: string,
