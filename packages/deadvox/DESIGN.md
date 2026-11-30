@@ -63,7 +63,8 @@ read_if:
   - you're changing crawler gait, hit response or anatomy naming
   - you're changing clock boundaries, temporal field names or time conversion arithmetic
   - you're changing the derived day phases that drive the sky, zombie sight, hordes or spawn words
-  - you change shambler attention, movement, obstacle response or floor-transition behavior
+  - you change shambler attention, individual horde wandering, bash policy, obstacle response or floor-transition behavior
+  - you capture rendered actor poses to investigate animation flicker
   - you're changing loaded-distance simulation or the horde representation
   - you're authoring scenario event rules or changing when they fire or what they release
   - you're restructuring the per-tick zombie simulation
@@ -3477,28 +3478,81 @@ crouch rules. See `packages/engine/src/core/agentPerception.ts`, `hearingTier`, 
   Abstract hordes are a separate future system; loaded terrain remains the
   collision authority, so the current design does not persist navigation fields.
 
-A chasing or investigating zombie held up at an obstacle bashes it once per attack
-cooldown with its type's content strength; the piece decides what the blow does
-(`DESIGN.md`, "Base building and electricity"). Bashing comes from strength, not
-from movement or a silhouette, so a type of strength 0 never bashes. A zombie
-keeps working at a piece only when the piece is its one way through, within a
-reach its type names in content; the same reason holds it at a door leaf, so one
-rule covers doors and furniture, and a zombie walks around clutter it can pass
-instead of wrecking it. While it bashes it stays at the piece instead of sliding
-or wandering along the wall. See `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
+Calm horde members need individual pauses, strolls and looks rather than a rigid
+formation: shared attention is a wandering home, not a stimulus. A generous leash
+lets members spread out while calm and gather as that home moves or the horde
+riles. Existing per-member random timing provides syncopation without a second
+movement clock. Calm must read as calm: sustained pauses and strolls must not
+flicker between movement states, and idle vocals should be rare rather than sound
+like a fresh alert. Light work has its own end: finishing the search or giving up
+spends the lamp, rather than inferring completion from a later glimpse. Remembering
+the live light through cone loss prevents a wandering home from aborting the search.
+The same individual memory bounds unreachable light approaches for lone agents and
+members, without expiring a search already begun or applying that timeout to group
+heard/release goals. Giving up must spend the lamp too, or the same unchanged light
+immediately starts another attempt. Higher-priority claims interrupt without spending
+the lamp; completing their non-light search cannot spend it by mistake.
+Both live work and the last spent spot survive save/load so restoring cannot restart
+or forget an attempt. Spent candidates are excluded before nearest-light ranking so
+a nearer old lamp cannot hide a farther new one; hesitation and attention share that
+selection. One remembered spot can be overwritten by another completed lamp, so
+multiple lamps can alternate. Renewal requires perceived darkness, not merely looking
+away or an unseen switch: an agent reacts to what it perceived, without making an
+unobserved switch a cheap lure. Without an owner-backed absence observation, the spot
+is retained: the lit-source list cannot distinguish darkness from unavailable sources.
+See `packages/engine/src/core/agent.ts`, `AgentController.finishLightWork`,
+`AgentController.resolveAttention` and `AgentController.forgetIndividualStimulus`;
+`packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`; and
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
 
-A held-up zombie looks for a way round only when a bashable piece is ahead,
-so a zombie at bare terrain never probes, and a zombie at a piece pays for
-one probe per `wayAroundProbeIntervalSimSeconds` from the agent's wander
-block, whatever the probe found. That wait gates only the probe: the blows
-keep their attack-cooldown cadence whatever the interval, and a change to the
-obstruction nearby — a piece placed, opened, closed, broken or removed, a
-terrain block placed or dug, or vehicle obstruction appearing or vanishing —
-ends the wait, so a route that closes delays no first blow, while contact
-alone, arriving or ending, never resets the clock. Each owner of collision
-reports its own changes: the standing-piece journal the lamp view cache also
-reads, the world's chunk watcher, and the solid boxes vehicle occupancy
-projects; an owner that loses its change history clears every wait once. See
+CPU profiles show where animation work runs, not which pose a member displays.
+A flicker capture therefore needs the rendered locomotion blend and packed root,
+including retained poses, rather than only a moving/still flag. Debug capture is
+opt-in so collecting evidence does not become ordinary rendering work. Export
+needs no authoring gate because it only copies evidence, not world state. See
+`src/debug/actorPoseTrace.ts`, `ActorPoseTraceRecorder`; and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.poseTrace`.
+
+Calm wandering must not wreck the surroundings merely to reach a formation slot.
+Bashing follows what the zombie attends to. Prey means it bashes on every attack
+cooldown; a place it heard or was sent to means it bashes intermittently, because
+interest without visible prey is less urgent; nothing means it never bashes.
+Members gathering on another member's chase, horde release and lone investigation
+all attend to a place, so they bash intermittently. This is one rule, and each
+mode's interval is a content field, so changing one needs no mechanism change. See
+`mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`; and
+`packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`.
+
+A wave that finds prey must not go calm at its wall: arrival near the player means
+its hunt found its prey, not that interest ended. A timed release hold extends the
+wave's accepted knowledge of where the player stood; it is not another sense.
+Proximity is measured from the horde centre both when the hold starts and while
+it runs, so one rule expresses the same interest throughout. Arrival already
+brings the centre close to its destination; a separate destination-based rule
+would add a boundary distinction without a different intent. Nearby prey updates
+the target during the hold. Unseen prey outside that reach does not, but departure
+does not end the hold; sight still drives individual chase.
+Release retains its place-directed bash policy. Noise is not a substitute: its
+real sound, approach, stall and habituation lifecycle must not carry a fictitious
+source or end this hold early. The deadline survives loading so a save cannot
+restart the hunt. See `packages/engine/src/core/agentHorde.ts`,
+`AgentHorde.updateHordes`, `AgentHorde.attendSighting`, `hordeSnapshotFields` and
+`validHordeSnapshotState`; and `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`.
+
+The piece decides what a blow does (`DESIGN.md`, "Base building and electricity").
+Bashing comes from strength, not movement or silhouette. A zombie must leave
+passable clutter alone rather than wrecking it: only an obstruction with no local
+way past warrants a blow. A landed blow commits it to the piece instead of sliding
+away. The bash interval must survive loading so a save cannot restart noise blows.
+See `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`; and
+`packages/engine/src/core/agentSave.ts`, `snapshotAgent`.
+
+Way-past probes walk a body ahead, so crowds must amortize them and bare terrain
+must not trigger them. Probe waits are independent of blow timing: changing probe
+cost must not alter urgency. Nearby obstruction changes invalidate a cached probe
+so a closing route cannot delay the first blow, while contact changes alone do not
+invalidate it. Collision owners report their changes; losing that history requires
+invalidating the waits rather than trusting stale geometry. See
 `mods/skelly.deadvox.actors/enemies.jsonnet`, `wander`;
 `packages/engine/src/core/agent.ts`, `AgentController.bashObstacle`;
 `packages/engine/src/core/actorSystem.ts`, `ActorSystem.syncObstructionChanges`; and

@@ -15,6 +15,12 @@ local agent = {
   hearingRange: { walk: 3, jog: 8, sprint: 15 },
   hordeSpacing: { innerMetres: 0.35, stepMetres: 0.38 },
   hordeStrayRadiusMetres: 6,
+  hordeWanderLeashMetres: 18,
+  hordeRiledSimSeconds: 180,
+  hordeRiledNearMetres: 20,
+  obstacleBashIntervalSimSeconds: {
+    chase: 0, noise: 4, release: 4, investigate: 4,
+  },
   hordeArrivalRadiusMetres: 30,
   hordeArrivalStallSimSeconds: 10,
   hordeArrivalProgressMetres: 0.5,
@@ -22,7 +28,7 @@ local agent = {
   hordeHabituationCoolOffSimSeconds: 300,
   speed: { backgroundStepMetres: 1 },
   idleSound: {
-    intervalSimSeconds: { min: 8, max: 20 },
+    intervalSimSeconds: { min: 60, max: 180 },
     density: { radiusMetres: 8, penaltyPerNeighbour: 0.25 },
   },
   wander: {

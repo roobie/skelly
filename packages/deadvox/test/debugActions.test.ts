@@ -166,7 +166,9 @@ describe('debug action dispatch', () => {
         (def.notes ?? []).flatMap((note) => (note.param ? [paramName(note.param)] : [])),
       ),
     ]);
-    expect([...catalogued].sort()).toEqual([...LOOK_KEYS, 'cam', 'interactionray', 'shadowredraws'].sort());
+    expect([...catalogued].sort()).toEqual(
+      [...LOOK_KEYS, 'cam', 'interactionray', 'shadowredraws', 'actorposetrace'].sort(),
+    );
   });
 });
 

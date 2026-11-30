@@ -7,7 +7,7 @@ import { planRealFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
 import { IDLE } from '@skelly/engine/session';
-import { BACKGROUND_ACTOR_SLICE_COUNT, parseTimeOfDay, realSeconds } from '@skelly/engine/sim';
+import { BACKGROUND_ACTOR_SLICE_COUNT, parseTimeOfDay, realSeconds, simSeconds } from '@skelly/engine/sim';
 import { terrainShapeOf, toChunk } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { terrainFor } from './fixtures/terrain.ts';
@@ -134,8 +134,19 @@ describe('fixture save/load continuation', () => {
 
   it('preserves the whole sound-event stream across save and load', async () => {
     const nightStart = parseTimeOfDay('19:30')!;
-    const uninterrupted = createRuntime(undefined, false, soundColumns, { start: nightStart });
-    const split = createRuntime(undefined, false, soundColumns, { start: nightStart });
+    const actors = new Map(registry.actors);
+    const shambler = actors.get('shambler')!;
+    // Continuation must exercise later cues without waiting for the game's deliberately rare calm vocals.
+    actors.set(shambler.id, {
+      ...shambler,
+      agent: {
+        ...shambler.agent!,
+        idleSound: { ...shambler.agent!.idleSound, intervalSimSeconds: { min: simSeconds(1), max: simSeconds(2) } },
+      },
+    });
+    const options = { start: nightStart, registry: { ...registry, actors } };
+    const uninterrupted = createRuntime(undefined, false, soundColumns, options);
+    const split = createRuntime(undefined, false, soundColumns, options);
     const framesBeforeSave = 290;
     const framesAfterSave = 900;
     advance(uninterrupted, framesBeforeSave);
@@ -143,7 +154,7 @@ describe('fixture save/load continuation', () => {
     const soundCountAtSave = uninterrupted.heardSounds.length;
     const bytes = await encodeFixture(capture(split));
     const decoded = await decodeSave(bytes, { version: formatVersion, contentLookup });
-    const loaded = createRuntime(decoded.snapshot, false, soundColumns, { start: nightStart });
+    const loaded = createRuntime(decoded.snapshot, false, soundColumns, options);
 
     advance(uninterrupted, framesAfterSave);
     advance(loaded, framesAfterSave);

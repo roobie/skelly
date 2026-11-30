@@ -34,7 +34,11 @@
           "pitchDegrees": 3,
           "yawDegrees": 5
         },
-        "launchSpinRadiansPerSimSecond": 20
+        "launchSpinRadiansPerSimSecond": 20,
+        "poseTrace": {
+          "radiusMetres": 20,
+          "windowRealSeconds": 10
+        }
       },
       "painCue": {
         "pulseFallRealSeconds": 1.2,
