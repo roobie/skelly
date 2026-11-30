@@ -128,7 +128,13 @@ import {
   type SoundEmission,
   soundVariantKey,
 } from '@skelly/engine/sound';
-import { coreLabel, fillText as fillScreenText } from '@skelly/engine/text';
+import {
+  type ActionRefusal,
+  coreLabel,
+  fillText as fillScreenText,
+  type Refusal,
+  refusalText,
+} from '@skelly/engine/text';
 import { fittedOpening, vehicleName } from '@skelly/engine/vehicles';
 import {
   type BlockEntity,
@@ -141,6 +147,7 @@ import {
   type Facing,
   NOT_LOADED,
   panelFor,
+  placementCells,
   playerStartFromWorld,
   raycast,
   registerLayoutVehicles,
@@ -686,11 +693,12 @@ const createPlayRefusalPresenter = (
 ) => {
   const event = claimed(registry.ui, 'interface')!.refusalSound;
   const nope = registry.sounds.get(event)!;
-  return createRefusalPresenter(
+  const present = createRefusalPresenter(
     showNotice,
     () => audio.preview(event, soundVariantKey(event, nope.variants[0]!)),
     nope.minIntervalSimSeconds,
   );
+  return (refusal: ActionRefusal, at: number): void => present(refusalText(refusal), at);
 };
 
 /**
@@ -1545,8 +1553,8 @@ const startPlayWith = (
   let noticeUntil = 0;
   const bleedingNotice = new TierNotice(sim.body.worstBleedingTier);
   const painNotice = new TierNotice(sim.body.pain.tier);
-  const showNotice = (text: string) => {
-    notice = text;
+  const showNotice = (refusal: ActionRefusal) => {
+    notice = refusalText(refusal);
     noticeUntil = realNow() + 3000;
   };
   const updateBodyNotices = (): void => {
@@ -2902,7 +2910,7 @@ const startPlayWith = (
 
   /** The live pick: its recipe, where it aims, and the engine's own refusal for that destination. */
   const placementPick = ():
-    | { recipe: RecipeDef; destination: WorldDestination; refusal: string | undefined }
+    | { recipe: RecipeDef; destination: WorldDestination; refusal: Refusal | undefined }
     | undefined => {
     const picking = placementPicking;
     if (!picking) {
@@ -3002,6 +3010,21 @@ const startPlayWith = (
     }
     const valid = pick.refusal === undefined;
     const { result } = pick.recipe;
+    const failed = new Set(pick.refusal?.cells.map((cell) => cell.join(',')));
+    if (pick.destination.kind === 'run' || failed.size > 0) {
+      const size: Vec3 = [s, s, s];
+      if (pick.destination.kind === 'run') {
+        size[1] = s * 0.3;
+        size[pick.destination.axis === 'x' ? 2 : 0] = s * 0.3;
+      }
+      const boxes = [...placementCells(placementBounds(pick))].map((cell) => ({
+        center: cell.map((value) => (value + 0.5) * s) as Vec3,
+        size,
+        valid: failed.size > 0 ? !failed.has(cell.join(',')) : valid,
+      }));
+      view.placementGhost.update({ boxes, valid });
+      return;
+    }
     const draw =
       'entity' in result && pick.destination.kind === 'entity'
         ? ghostPiece(result.entity, pick.destination, valid)
@@ -3140,7 +3163,7 @@ const startPlayWith = (
     const key = keyCap(inputBindings, 'world.interact');
     if (pick) {
       return playPickingText(
-        pick.refusal ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
+        pick.refusal?.reason ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
         screenText.interaction,
         inputBindings,
       );

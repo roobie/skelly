@@ -175,15 +175,16 @@ export const pileInReach = (player: ReachGeometry, position: Readonly<Vec3>): bo
   pileDistance(player.position, position, player.blockSize) <= reachTuning(player.inventory.registry).reachMetres &&
   lineInReach(player, [position, position.map((value) => value + 1) as Vec3]);
 
-/** Chest to the nearest point of a terrain cell's box, along a clear line, as furniture is reached. */
-const cellInReach = (player: ReachGeometry, cell: Readonly<Vec3>): boolean => {
+const cellDistance = (player: ReachGeometry, cell: Readonly<Vec3>): number => {
   const chest = chestOf(player);
   const gaps = chest.map((value, axis) => value - Math.min(Math.max(value, cell[axis]!), cell[axis]! + 1));
-  return (
-    Math.hypot(...gaps) * player.blockSize <= reachTuning(player.inventory.registry).reachMetres &&
-    lineInReach(player, [cell, cell.map((value) => value + 1) as Vec3])
-  );
+  return Math.hypot(...gaps) * player.blockSize;
 };
+
+/** Chest to the nearest point of a terrain cell's box, along a clear line, as furniture is reached. */
+const cellInReach = (player: ReachGeometry, cell: Readonly<Vec3>): boolean =>
+  cellDistance(player, cell) <= reachTuning(player.inventory.registry).reachMetres &&
+  lineInReach(player, [cell, cell.map((value) => value + 1) as Vec3]);
 
 /**
  * Chest to the nearest point of a vehicle's occupied part boxes (world metres), as furniture is measured: a car is
@@ -235,6 +236,7 @@ export const bindReach = (
   player.inventory.canReach = (position) => pileInReach(player, position);
   player.inventory.canReachEntity = (entity) => furnitureInReach(player, entity);
   player.inventory.canReachCell = (cell) => cellInReach(player, cell);
+  player.inventory.cellDistance = (cell) => cellDistance(player, cell);
   if (vehicleParts) {
     player.inventory.canReachVehicle = (vehicleId) =>
       vehicleInReach(player, vehicleId, vehicleParts.boxesOf(vehicleId));

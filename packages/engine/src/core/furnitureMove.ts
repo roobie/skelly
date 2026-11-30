@@ -911,7 +911,7 @@ export const slideFurniture = (
   const shadow = new Shadow(mover.terrainSolid, inventory.entities);
   shadow.fill(entity, entity.pos, false);
   if (!shadow.free(pos, entity.size)) {
-    return messages.noRoom;
+    return messages.taken;
   }
   if (floorState(mover, entity.pos, entity.size) !== 'whole') {
     return messages.floorOnly;
@@ -994,7 +994,7 @@ export const placement = (
     return { refusal: messages.floorOnly };
   }
   if (!shadow.free(base, entity.size)) {
-    return { refusal: messages.noRoom };
+    return { refusal: messages.taken };
   }
   const landingY = entity.floorLocked ? entity.pos[1] : shadow.landing(base, entity.size);
   if (landingY === undefined) {

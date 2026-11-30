@@ -3,7 +3,7 @@
 import type { BlockEntity } from './blockEntities.ts';
 import { BODY_REGIONS, type BodyRegion } from './body.ts';
 import type { Registry } from './content.ts';
-import { coreMessage } from './coreText.ts';
+import { type ActionRefusal, coreMessage, RefusalError, refusalText } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
 import type { WorkTarget } from './items.ts';
 import { SCHEDULER_TIME_EPSILON } from './scheduler.ts';
@@ -162,12 +162,12 @@ export interface CraftRepair {
   amount: number;
 }
 export interface CraftActionHooks {
-  admit: (plan: WorkPlan) => string | undefined;
+  admit: (plan: WorkPlan, repair?: CraftRepair) => ActionRefusal | undefined;
   begin: (plan: WorkPlan, repair?: CraftRepair) => number | undefined;
   owns: (uid: number) => boolean;
-  validate: (uid: number) => string | undefined;
+  validate: (uid: number) => ActionRefusal | undefined;
   advance: (uid: number, gameSeconds: number) => boolean;
-  finish: (uid: number) => string | undefined;
+  finish: (uid: number) => ActionRefusal | undefined;
   cancel: (uid: number) => void;
 }
 const validateRest = (job: Extract<LongJob, { jobType: RestKind }>): void => {
@@ -327,7 +327,7 @@ export class LongActions {
   forcing: DoorForcingHooks | undefined;
   treatment: TreatmentActionHooks | undefined;
   vehicleWork: VehicleWorkHooks | undefined;
-  notice: (text: string) => void = () => undefined;
+  notice: (refusal: ActionRefusal) => void = () => undefined;
   /**
    * The hour of day (0–23) the player set to wake at, or undefined to sleep until rested. It is
    * saved, so Continue and a replay starting after it was set keep it.
@@ -397,13 +397,13 @@ export class LongActions {
     validateWakeGameHour(state.wakeGameHour);
     const reason = this.restoredOwnerRefusal(state.job);
     if (reason) {
-      throw new Error(reason);
+      throw new Error(refusalText(reason));
     }
     this.current = state.job === null ? undefined : structuredClone(state.job);
     this.wakeGameHour = state.wakeGameHour;
     this.restoreCompressionCap();
   }
-  private restoredOwnerRefusal(job: LongJob | null): string | undefined {
+  private restoredOwnerRefusal(job: LongJob | null): ActionRefusal | undefined {
     if (job?.jobType === 'craft' && !this.craft?.owns(job.workUid)) {
       return 'Missing craft work item';
     }
@@ -475,7 +475,7 @@ export class LongActions {
     return undefined;
   }
   /** Admit and secure compression before any structural escrow effect. */
-  beginCraft(plan: WorkPlan, repair?: CraftRepair): string | undefined {
+  beginCraft(plan: WorkPlan, repair?: CraftRepair): ActionRefusal | undefined {
     const actionRefusal = this.bodyActionRefusal();
     if (actionRefusal) {
       return actionRefusal;
@@ -495,7 +495,7 @@ export class LongActions {
     if (this.current?.jobType === 'forceDoor' && !this.current.stopped) {
       return coreMessage(this.sim.registry, 'busyForcing');
     }
-    const reason = this.craft.admit(plan);
+    const reason = this.craft.admit(plan, repair);
     if (reason) {
       return reason;
     }
@@ -721,7 +721,7 @@ export class LongActions {
     this.current = { jobType: 'reading', stopped: false, last: this.sim.time, bookUid, elapsed, duration };
     return undefined;
   }
-  startCraft(workUid: number): string | undefined {
+  startCraft(workUid: number): ActionRefusal | undefined {
     const actionRefusal = this.bodyActionRefusal();
     if (actionRefusal) {
       return actionRefusal;
@@ -749,7 +749,7 @@ export class LongActions {
     this.current = { jobType: 'craft', stopped: false, last: this.sim.time, workUid };
     return undefined;
   }
-  resume(): string | undefined {
+  resume(): ActionRefusal | undefined {
     const job = this.current;
     if (!job) {
       return undefined;
@@ -845,22 +845,27 @@ export class LongActions {
   private failedEffect(job: LongJob, error: unknown): void {
     // Native effects preflight before structural transfer; a refusal retains the owned work.
     this.current = job;
-    const reason = error instanceof Error ? error.message : 'Action effect refused';
+    let reason: ActionRefusal = 'Action effect refused';
+    if (error instanceof RefusalError) {
+      reason = error.refusal;
+    } else if (error instanceof Error) {
+      reason = error.message;
+    }
     this.stopOrInterrupt(job, reason);
   }
   /** An uncompressed job has no prompt to wait on, so its stop reason is a notice. */
-  private stopUncompressed(job: LongJob, reason: string): void {
+  private stopUncompressed(job: LongJob, reason: ActionRefusal): void {
     job.stopped = true;
     this.sim.compression.stop();
     this.sim.compression.snap();
     this.notice(reason);
   }
-  private stopOrInterrupt(job: LongJob, reason: string): void {
+  private stopOrInterrupt(job: LongJob, reason: ActionRefusal): void {
     if (this.runsUncompressed(job.jobType)) {
       this.stopUncompressed(job, reason);
     } else {
       job.stopped = true;
-      this.sim.compression.interrupt(reason);
+      this.sim.compression.interrupt(refusalText(reason));
     }
   }
   syncInterruption(): void {
@@ -893,7 +898,7 @@ export class LongActions {
     }
     job.stopped = true;
   }
-  private validateOwner(job: LongJob): string | undefined {
+  private validateOwner(job: LongJob): ActionRefusal | undefined {
     switch (job.jobType) {
       case 'craft':
         return this.craft ? this.craft.validate(job.workUid) : 'Missing craft action owner';

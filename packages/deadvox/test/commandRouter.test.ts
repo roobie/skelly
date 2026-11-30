@@ -198,7 +198,7 @@ describe('command router window aim', () => {
       inventory.entities.board(window, 'back', curtainDef.id) ??
       (open ? inventory.entities.operateWindow(window, 'openCurtain', inside, []) : undefined);
     if (refusal) {
-      throw new Error(refusal);
+      throw new Error(JSON.stringify(refusal));
     }
     inventory.actorPosition = () => inside;
     inventory.canReachEntity = () => true;

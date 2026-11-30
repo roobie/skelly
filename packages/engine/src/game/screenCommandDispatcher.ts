@@ -1,4 +1,5 @@
 import { actionText, fillText } from '../core/actionText.ts';
+import type { ActionRefusal } from '../core/coreText.ts';
 import type { InputContext } from '../core/inputActions.ts';
 import type { Inventory } from '../core/inventory.ts';
 import type { Item } from '../core/items.ts';
@@ -12,15 +13,15 @@ export interface ScreenCommandDispatcherPorts {
   readonly inputRecorder: () => Pick<InputReplayRecorder, 'queueAction'> | undefined;
   readonly inputContext: () => InputContext;
   readonly pendingPlayerTickActions: Pick<PlayerTickActions, 'enqueue'>;
-  readonly apply: (payload: ReplayActionPayload) => string | undefined;
+  readonly apply: (payload: ReplayActionPayload) => ActionRefusal | undefined;
   readonly inventory: Pick<Inventory, 'itemByUid' | 'name' | 'registry'>;
   readonly notice: (text: string) => void;
-  readonly refusal: (reason: string) => void;
+  readonly refusal: (reason: ActionRefusal) => void;
 }
 
 export const createScreenCommandDispatcher =
   (ports: ScreenCommandDispatcherPorts) =>
-  (payload: ReplayActionPayload): string | undefined => {
+  (payload: ReplayActionPayload): ActionRefusal | undefined => {
     if (ports.isReplaying()) {
       return undefined;
     }

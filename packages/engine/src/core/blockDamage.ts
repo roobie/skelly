@@ -2,7 +2,7 @@ import type { DamageKind } from './body.ts';
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
-import { coreMessage } from './coreText.ts';
+import { coreRefusal, type Refusal } from './coreText.ts';
 import { resolveDestructibleHit } from './destructibleHit.ts';
 import { damageAtCondition } from './items.ts';
 import type { BlockMaterialDef } from './schema.ts';
@@ -94,7 +94,7 @@ export interface CellRepair {
     epoch: number,
     block: string | undefined,
     effect: { amount: number; ceiling: number },
-  ) => string | undefined;
+  ) => Refusal | undefined;
   /** Applies the repair to the pinned damage episode, up to the condition `ceiling`; false leaves the damage untouched. */
   readonly repair: (cell: Readonly<Vec3>, epoch: number, amount: number, ceiling: number) => boolean;
 }
@@ -124,7 +124,7 @@ export const worldCellRepair = (world: TerrainRead & Pick<World, 'blockDamage'>,
       ) {
         return;
       }
-      return coreMessage(registry, 'repairTargetGone');
+      return { ...coreRefusal(registry, 'repairTargetGone'), cells: [[...cell]] };
     },
     repair: (cell, epoch, amount, ceiling) => {
       const at = state(cell);

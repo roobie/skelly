@@ -65,7 +65,7 @@ export interface HandUseDeps {
   meleeReadiness: (meleeWeaponHeld: boolean, emptyHand?: HandSide) => MeleeReadiness;
   fireWeapon: (item: Item, atSimSeconds: number) => boolean;
   enqueueDoorBar: (entity: BlockEntity, barring: boolean) => string | undefined;
-  dispatchScreenCommand: (payload: ReplayActionPayload) => string | undefined;
+  dispatchScreenCommand: (payload: ReplayActionPayload) => import('../core/coreText.ts').ActionRefusal | undefined;
 }
 
 interface MeleeSelection {

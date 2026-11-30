@@ -457,12 +457,12 @@ const placementFlow = async ({ page, url, output }) => {
   const buildLine = await promptLine();
   assert.ok((buildLine ?? '').length > 0, 'the pick names what it would build');
   process.stdout.write('placement: refused spot\n');
-  // The player's own feet: the ghost's own cell is taken, and the engine's live refusal names it in the prompt line.
+  // A free footprint can still intersect the player's body.
   await lookDownAtFeet();
   await page.waitForFunction(() => {
     const { registry } = globalThis.skellyPlayTest.session.inventory;
     const ui = [...registry.ui.values()].find((row) => row.capability === 'interface');
-    return ui && document.querySelector('#prompt')?.textContent?.includes(ui.furnitureMoveMessages.noRoom);
+    return ui && document.querySelector('#prompt')?.textContent?.includes(ui.furnitureMoveMessages.playerInWay);
   });
   if (output) {
     await page.screenshot({ path: join(output, 'placement-refused.png') });

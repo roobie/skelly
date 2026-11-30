@@ -1,15 +1,14 @@
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
-import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import type { RecipeDef } from '@skelly/engine/internal/core/content.ts';
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
-import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { coreMessage, RefusalError } from '@skelly/engine/internal/core/coreText.ts';
 import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
 import { rotationOf } from '@skelly/engine/internal/core/orientation.ts';
 import type { Body } from '@skelly/engine/internal/core/physics.ts';
 import { createSupport, terrainSupportView } from '@skelly/engine/internal/core/structureSupport.ts';
 import { gameMinutes, simSeconds } from '@skelly/engine/internal/core/time.ts';
-import type { WorldDestination } from '@skelly/engine/internal/core/worldDestination.ts';
+import { placementCells, type WorldDestination } from '@skelly/engine/internal/core/worldDestination.ts';
 import { createWorldPlacement } from '@skelly/engine/internal/core/worldPlacement.ts';
 import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import { CraftCommands, doorPlan, HandlingQueue, Inventory } from '@skelly/engine/inventory';
@@ -218,7 +217,7 @@ const save = (r: ReturnType<typeof make>): Saved =>
 const start = (r: ReturnType<typeof make>, entity = false) => {
   const refusal = r.commands.place(entity ? ENTITY_RECIPE : CELL_RECIPE, entity ? SPOT : CELL);
   if (refusal) {
-    throw new Error(refusal);
+    throw new Error(JSON.stringify(refusal));
   }
   const work = r.inventory.hands.right;
   if (!work?.work) {
@@ -286,9 +285,32 @@ it('publishes a completed block placement for remeshing', () => {
 
 it('refuses a run without two bearings', () => {
   const r = make();
-  expect(r.commands.previewPlacement(BEAM_RECIPE, { kind: 'run', pos: [1, 3, 0], axis: 'x', length: 3 }).refusal).toBe(
-    coreMessage(registry, 'beamUnsupported'),
+  const destination: WorldDestination = { kind: 'run', pos: [1, 3, 0], axis: 'x', length: 3 };
+  const refusal = r.commands.previewPlacement(BEAM_RECIPE, destination).refusal!;
+  expect(refusal.key).toBe('placementBothEndsUnsupported');
+  const cells = [...placementCells({ pos: destination.pos, size: [destination.length, 1, 1] })];
+  expect(refusal.cells).toEqual(
+    cells.filter((cell) => cell[0] === destination.pos[0] || cell[0] === destination.pos[0] + destination.length - 1),
   );
+  expect(refusal.cells.length).toBeGreaterThan(0);
+});
+
+it('names a missing bearing relative to the player rather than the run axis', () => {
+  const r = make();
+  const destination: WorldDestination = { kind: 'run', pos: [1, 3, 0], axis: 'x', length: 3 };
+  const bearing: Vec3 = [destination.pos[0] - 1, destination.pos[1], destination.pos[2]];
+  r.terrain.ensureCell(...bearing);
+  r.world.setBlock(...bearing, registry.blockIds.get(BLOCK)!);
+  const refusal = () => r.inventory.worldPlacement!.refusal(registry.recipes.get(BEAM_RECIPE)!, destination)!;
+  expect(refusal()).toMatchObject({
+    key: 'beamUnsupported',
+    slots: { part: coreMessage(registry, 'placementFarEnd') },
+  });
+  r.position[0] = destination.pos[0] + destination.length + 1;
+  expect(refusal()).toMatchObject({
+    key: 'beamUnsupported',
+    slots: { part: coreMessage(registry, 'placementNearEnd') },
+  });
 });
 
 const beamBay = (length = 3, voidBelow = false, stockCount = length * 2) => {
@@ -314,6 +336,84 @@ const beamBay = (length = 3, voidBelow = false, stockCount = length * 2) => {
   const destination = r.commands.beamRun(BEAM_RECIPE, [2, 3, 0], 'x');
   return { r, cells, destination };
 };
+
+it('admits a whole run from one reachable end, including over a void', () => {
+  const { r, cells, destination } = beamBay(4, true);
+  const tuning = r.inventory.registry.inventory.values().next().value!;
+  r.position.splice(
+    0,
+    3,
+    cells[0]![0] - tuning.reachMetres / BLOCK_SIZE + 0.5,
+    cells[0]![1] - tuning.chestHeightMetres / BLOCK_SIZE,
+    0,
+  );
+  expect(cells.some((cell) => r.inventory.canReachCell(cell))).toBe(true);
+  expect(cells.some((cell) => !r.inventory.canReachCell(cell))).toBe(true);
+  expect(r.inventory.worldPlacement!.refusal(registry.recipes.get(BEAM_RECIPE)!, destination)).toBeUndefined();
+});
+
+it('admits a large piece from one reachable corner', () => {
+  const r = make();
+  const piece = { ...registry.furniture.get(PIECE)!, id: 'placement_large_piece', size: [12, 1, 3] as Vec3 };
+  registry.furniture.set(piece.id, piece);
+  const recipe: RecipeDef = { ...registry.recipes.get(ENTITY_RECIPE)!, result: { entity: piece.id, count: 1 } };
+  const destination = { kind: 'entity' as const, pos: [3, 2, 0] as Vec3, facing: 'n' as const };
+  const cells = [...placementCells({ pos: destination.pos, size: piece.size })];
+  expect(cells.some((cell) => r.inventory.canReachCell(cell))).toBe(true);
+  expect(cells.some((cell) => !r.inventory.canReachCell(cell))).toBe(true);
+  expect(r.inventory.worldPlacement!.refusal(recipe, destination)).toBeUndefined();
+});
+
+it('carries the same failing reach cells through admission, work, resume and completion', () => {
+  const { r, cells, destination } = beamBay();
+  const preview = r.commands.previewPlacement(BEAM_RECIPE, destination).result!;
+  if (!('plan' in preview)) {
+    throw new Error('Expected admitted fixture');
+  }
+  expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
+  const work = r.inventory.hands.right!;
+  r.position[0] += 100;
+  const refusal = r.inventory.worldPlacement!.refusal(registry.recipes.get(BEAM_RECIPE)!, destination, work)!;
+  expect(refusal.key).toBe('outOfReach');
+  expect(refusal.cells).toEqual(cells.filter((cell) => !r.inventory.canReachCell(cell)));
+  expect(refusal.cells.length).toBeGreaterThan(0);
+  expect(r.hooks.admit({ ...preview.plan, destination })).toEqual(refusal);
+  expect(r.hooks.validate(work.uid)).toEqual(refusal);
+  r.sim.actions.stop();
+  expect(r.sim.actions.resume()).toEqual(refusal);
+  try {
+    r.hooks.finish(work.uid);
+    throw new Error('Unreachable finish was admitted');
+  } catch (error) {
+    expect(error).toBeInstanceOf(RefusalError);
+    expect((error as RefusalError).refusal).toEqual(refusal);
+  }
+  expect(work.work).toBeDefined();
+});
+
+it('stops work when the player leaves reach of every cell', () => {
+  const { r, destination } = beamBay();
+  expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
+  const work = r.inventory.hands.right!;
+  const before = work.work!.elapsed;
+  r.position[0] += 100;
+  finish(r, work.uid);
+  expect(r.sim.actions.job?.stopped).toBe(true);
+  expect(work.work!.elapsed).toBe(before);
+  expect(work.work!.components.length).toBeGreaterThan(0);
+});
+
+it('names only taken cells rather than colouring the rest of the run as taken', () => {
+  const { r, cells, destination } = beamBay();
+  const taken = cells.at(-1)!;
+  r.terrain.ensureCell(...taken);
+  r.world.setBlock(...taken, registry.blockIds.get(BLOCK)!);
+  const refusal = r.commands.previewPlacement(BEAM_RECIPE, destination).refusal!;
+  expect(refusal.key).toBe('placementTaken');
+  expect(refusal.cells).toEqual(cells.filter((cell) => r.terrain.getBlock(...cell) !== 0));
+  expect(refusal.cells.length).toBeGreaterThan(0);
+  expect(refusal.cells.length).toBeLessThan(cells.length);
+});
 
 it('spends the multiplied stock once and publishes every run cell together after saved unfinished work', () => {
   const { r, cells, destination } = beamBay();
@@ -381,7 +481,13 @@ it.each([false, true])(
     }
     const destination = r.commands.beamRun(BEAM_RECIPE, cells[existing ? 2 : 0]!, 'x');
     const before = save(r);
-    expect(r.commands.place(BEAM_RECIPE, destination)).toBe(coreMessage(registry, 'beamTooLong'));
+    const refusal = r.commands.place(BEAM_RECIPE, destination);
+    expect(refusal).toMatchObject({ key: 'beamTooLong' });
+    if (typeof refusal === 'string') {
+      throw new Error('World refusal lost its facts');
+    }
+    const displayed = refusal?.detail?.match(/\d+(?:\.\d+)?/g);
+    expect(Number(displayed?.[0])).toBeGreaterThan(Number(displayed?.[1]));
     expect(save(r)).toEqual(before);
   },
 );
@@ -425,10 +531,9 @@ it('holds a deck placed on a beam bridging two fixture posts', () => {
 it('refuses a floating block before spending inputs, then admits it once a placed block holds it', () => {
   const r = make();
   const above: WorldDestination = { kind: 'cell', pos: [CELL.pos[0], CELL.pos[1] + 1, CELL.pos[2]] };
-  const unsupported = coreMessage(registry, 'placementUnsupported');
   const before = save(r);
-  expect(r.commands.previewPlacement(CELL_RECIPE, above).refusal).toBe(unsupported);
-  expect(r.commands.place(CELL_RECIPE, above)).toBe(unsupported);
+  expect(r.commands.previewPlacement(CELL_RECIPE, above).refusal).toMatchObject({ key: 'placementUnsupported' });
+  expect(r.commands.place(CELL_RECIPE, above)).toMatchObject({ key: 'placementUnsupported' });
   expect(save(r)).toEqual(before);
   finish(r, start(r).uid);
   expect(r.world.support.isPlaced(CELL.pos)).toBe(true);
@@ -441,9 +546,8 @@ it('refuses a block on char as unsupported without spending inputs or breaking t
   r.world.setBlock(...CELL.pos, registry.blockIds.get(CHAR)!);
   const above: WorldDestination = { kind: 'cell', pos: [CELL.pos[0], CELL.pos[1] + 1, CELL.pos[2]] };
   const before = save(r);
-  const unsupported = coreMessage(registry, 'placementUnsupported');
-  expect(r.commands.previewPlacement(CELL_RECIPE, above).refusal).toBe(unsupported);
-  expect(r.commands.place(CELL_RECIPE, above)).toBe(unsupported);
+  expect(r.commands.previewPlacement(CELL_RECIPE, above).refusal).toMatchObject({ key: 'placementUnsupported' });
+  expect(r.commands.place(CELL_RECIPE, above)).toMatchObject({ key: 'placementUnsupported' });
   expect(save(r)).toEqual(before);
 });
 
@@ -588,14 +692,15 @@ it('holds a door for one boarding job and refuses a second boarding before spend
   const door = withDoor(r);
   expect(r.commands.place(BOARD_RECIPE, { kind: 'opening', uid: door.uid, side: 'front' })).toBeUndefined();
   const { right: boarding } = r.inventory.hands;
-  const { reserved } = claimed(registry.ui, 'interface')!.furnitureMoveMessages;
   const recipe = registry.recipes.get(BOARD_RECIPE)!;
-  expect(r.inventory.worldPlacement!.refusal(recipe, { kind: 'opening', uid: door.uid, side: 'back' })).toBe(reserved);
+  expect(r.inventory.worldPlacement!.refusal(recipe, { kind: 'opening', uid: door.uid, side: 'back' })).toMatchObject({
+    key: 'placementReserved',
+  });
   finish(r, boarding!.uid);
   const before = save(r);
-  expect(r.commands.place(BOARD_RECIPE, { kind: 'opening', uid: door.uid, side: 'back' })).toBe(
-    coreMessage(registry, 'alreadyBoarded'),
-  );
+  expect(r.commands.place(BOARD_RECIPE, { kind: 'opening', uid: door.uid, side: 'back' })).toMatchObject({
+    key: 'alreadyBoarded',
+  });
   expect(save(r)).toEqual(before);
 });
 
@@ -679,9 +784,12 @@ it('refuses a cover on an opening it does not fit before spending inputs', () =>
   const door = withDoor(r);
   const window = withWindow(r);
   const before = save(r);
-  const cantBoard = coreMessage(registry, 'cantBoard');
-  expect(r.commands.place(BOARD_RECIPE, { kind: 'opening', uid: window.uid, side: 'front' })).toBe(cantBoard);
-  expect(r.commands.place(CURTAIN_RECIPE, { kind: 'opening', uid: door.uid, side: 'front' })).toBe(cantBoard);
+  expect(r.commands.place(BOARD_RECIPE, { kind: 'opening', uid: window.uid, side: 'front' })).toMatchObject({
+    key: 'cantBoard',
+  });
+  expect(r.commands.place(CURTAIN_RECIPE, { kind: 'opening', uid: door.uid, side: 'front' })).toMatchObject({
+    key: 'cantBoard',
+  });
   expect(save(r)).toEqual(before);
 });
 

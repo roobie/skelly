@@ -3,7 +3,7 @@ import type { BlockEntity } from './blockEntities.ts';
 import { type CraftCharacter, dominantSide } from './character.ts';
 import { blockId, type RecipeDef, type Registry, repairTargetName } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { coreLabel, coreMessage } from './coreText.ts';
+import { type ActionRefusal, coreLabel, coreMessage, coreRefusal, type Refusal, refusalText } from './coreText.ts';
 import { type CraftPreference, type CraftResult, type CraftSources, planCraft, requirementStatus } from './crafting.ts';
 import { cellRepairRefusal, cellTakeApartRefusal, entityRepairRefusal, placementRefusal } from './craftWork.ts';
 import {
@@ -110,7 +110,7 @@ export interface PartServiceOption {
   timeGameMinutes: number;
   qualities: { quality: string; required: number; best: number }[];
   skills: { skill: string; required: number; available: number }[];
-  refusal: string | undefined;
+  refusal: ActionRefusal | undefined;
 }
 
 /** The job a piece hosts, as its Continue would resume it: the same job and progress, read-only. */
@@ -125,7 +125,7 @@ export interface PieceWorkProjection {
   held: { item: string; count: number }[];
   /** What finishing gives: a take apart's snapshotted yield. */
   outputs: { item: string; count: number }[];
-  refusal: string | undefined;
+  refusal: ActionRefusal | undefined;
 }
 
 export interface EntityRepairProjection {
@@ -134,7 +134,7 @@ export interface EntityRepairProjection {
   /** The piece's condition band now and after this repair (`conditionBand`). */
   condition: { now: ConditionBand; after: ConditionBand } | undefined;
   requirements: ReturnType<typeof requirementStatus> | undefined;
-  refusal: string | undefined;
+  refusal: ActionRefusal | undefined;
 }
 
 export interface CellRepairProjection {
@@ -143,7 +143,7 @@ export interface CellRepairProjection {
   targetCell: Vec3;
   targetName: string | undefined;
   requirements: ReturnType<typeof requirementStatus> | undefined;
-  refusal: string | undefined;
+  refusal: ActionRefusal | undefined;
 }
 
 export class CraftCommands {
@@ -187,15 +187,15 @@ export class CraftCommands {
     return job?.jobType === 'craft' ? job.workUid : undefined;
   }
   /** `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`. */
-  startReason(taken?: Item): string | undefined {
+  startReason(taken?: Item): Refusal | undefined {
     if (this.inventory.buried()) {
-      return coreMessage(this.inventory.registry, 'handsBusy');
+      return coreRefusal(this.inventory.registry, 'handsBusy');
     }
     if (!this.inventory.handsFreeBut(taken)) {
-      return coreMessage(this.inventory.registry, 'handsFull');
+      return coreRefusal(this.inventory.registry, 'handsFull');
     }
     if (this.queue.busy) {
-      return coreMessage(this.inventory.registry, 'handsBusy');
+      return coreRefusal(this.inventory.registry, 'handsBusy');
     }
     return undefined;
   }
@@ -205,7 +205,7 @@ export class CraftCommands {
       ? planCraft(recipe, this.reach(), this.character, { prefer, sources })
       : undefined;
   }
-  start(recipeId: string, prefer?: CraftPreference, sources?: CraftSources): string | undefined {
+  start(recipeId: string, prefer?: CraftPreference, sources?: CraftSources): ActionRefusal | undefined {
     const reason = this.startReason();
     if (reason) {
       return reason;
@@ -215,7 +215,7 @@ export class CraftCommands {
       return 'Unknown recipe';
     }
     if ('missing' in result) {
-      return result.missing.reason;
+      return result.refusal;
     }
     const recipe = this.inventory.registry.recipes.get(recipeId)!;
     if (!('item' in recipe.result)) {
@@ -244,7 +244,7 @@ export class CraftCommands {
     destination: WorldDestination,
     prefer?: CraftPreference,
     sources?: CraftSources,
-  ): { result: CraftResult | undefined; refusal: string | undefined } {
+  ): { result: CraftResult | undefined; refusal: Refusal | undefined } {
     const recipe = this.inventory.registry.recipes.get(recipeId);
     const result =
       recipe && !recipe.activation
@@ -255,9 +255,9 @@ export class CraftCommands {
       refusal:
         this.startReason() ??
         (!recipe || 'item' in recipe.result
-          ? coreMessage(this.inventory.registry, 'placementTargetRequired')
+          ? coreRefusal(this.inventory.registry, 'placementTargetRequired')
           : placementRefusal(this.inventory, recipeId, destination)) ??
-        (result && 'missing' in result ? result.missing.reason : undefined),
+        (result && 'missing' in result ? result.refusal : undefined),
     };
   }
   place(
@@ -265,10 +265,21 @@ export class CraftCommands {
     destination: WorldDestination,
     prefer?: CraftPreference,
     sources?: CraftSources,
-  ): string | undefined {
-    const { result, refusal } = this.previewPlacement(recipeId, destination, prefer, sources);
-    if (refusal || !result || 'missing' in result) {
-      return refusal ?? coreMessage(this.inventory.registry, 'placementTargetRequired');
+  ): ActionRefusal | undefined {
+    const refusal = this.startReason();
+    if (refusal) {
+      return refusal;
+    }
+    const recipe = this.inventory.registry.recipes.get(recipeId);
+    if (!recipe || 'item' in recipe.result) {
+      return coreRefusal(this.inventory.registry, 'placementTargetRequired');
+    }
+    const result = planCraft(recipeForDestination(recipe, destination), this.reach(), this.character, {
+      prefer,
+      sources,
+    });
+    if ('missing' in result) {
+      return placementRefusal(this.inventory, recipeId, destination) ?? result.refusal;
     }
     return this.sim.actions.beginCraft({ ...result.plan, destination: copyWorldDestination(destination) });
   }
@@ -301,8 +312,7 @@ export class CraftCommands {
             }
           : undefined,
       requirements: repair?.entity ? requirementStatus(recipe!, snapshot, this.character) : undefined,
-      refusal:
-        this.startReason() ?? targetRefusal ?? (result && 'missing' in result ? result.missing.reason : undefined),
+      refusal: this.startReason() ?? targetRefusal ?? (result && 'missing' in result ? result.refusal : undefined),
     };
   }
   repairEntity(
@@ -310,7 +320,7 @@ export class CraftCommands {
     entityUid: number,
     prefer?: CraftPreference,
     sources?: CraftSources,
-  ): string | undefined {
+  ): ActionRefusal | undefined {
     const reason = this.previewEntityRepair(recipeId, entityUid, prefer, sources).refusal;
     if (reason) {
       return reason;
@@ -322,9 +332,7 @@ export class CraftCommands {
     }
     const result = this.preview(recipeId, prefer, sources);
     if (!result || 'missing' in result) {
-      return result && 'missing' in result
-        ? result.missing.reason
-        : coreMessage(this.inventory.registry, 'noRepairTarget');
+      return result && 'missing' in result ? result.refusal : coreRefusal(this.inventory.registry, 'noRepairTarget');
     }
     const skill = recipeSkillLevel(this.inventory.registry, this.character, recipe.repair.skill);
     const amount = recipe.repair.amount + recipe.repair.perSkill * skill;
@@ -373,8 +381,7 @@ export class CraftCommands {
       targetCell: [...cell],
       targetName: state ? registry.blocks[blockId(registry, state.block)]!.name : undefined,
       requirements: repair?.block ? requirementStatus(recipe!, snapshot, this.character) : undefined,
-      refusal:
-        this.startReason() ?? targetRefusal ?? (result && 'missing' in result ? result.missing.reason : undefined),
+      refusal: this.startReason() ?? targetRefusal ?? (result && 'missing' in result ? result.refusal : undefined),
     };
   }
   repairCell(
@@ -382,11 +389,11 @@ export class CraftCommands {
     cell: Vec3,
     expected: Readonly<{ epoch: number }>,
     { prefer, sources }: { prefer?: CraftPreference; sources?: CraftSources | undefined } = {},
-  ): string | undefined {
+  ): ActionRefusal | undefined {
     if (this.inventory.cellRepair?.state(cell)?.epoch !== expected.epoch) {
-      return coreMessage(this.inventory.registry, 'repairTargetGone');
+      return { ...coreRefusal(this.inventory.registry, 'repairTargetGone'), cells: [[...cell]] };
     }
-    const reason = this.previewCellRepair(recipeId, cell, prefer, sources).refusal;
+    const reason = this.startReason();
     if (reason) {
       return reason;
     }
@@ -397,13 +404,11 @@ export class CraftCommands {
     }
     const state = this.inventory.cellRepair?.state(cell);
     if (!state) {
-      return coreMessage(this.inventory.registry, 'repairTargetGone');
+      return { ...coreRefusal(this.inventory.registry, 'repairTargetGone'), cells: [[...cell]] };
     }
     const result = this.preview(recipeId, prefer, sources);
     if (!result || 'missing' in result) {
-      return result && 'missing' in result
-        ? result.missing.reason
-        : coreMessage(this.inventory.registry, 'noRepairTarget');
+      return result && 'missing' in result ? result.refusal : coreRefusal(this.inventory.registry, 'noRepairTarget');
     }
     const skill = recipeSkillLevel(this.inventory.registry, this.character, repair.skill);
     const amount = repair.amount + repair.perSkill * skill;
@@ -415,7 +420,7 @@ export class CraftCommands {
   /** The yield taking a piece apart gives now, with why it can't start; the work's admission owns the piece checks. */
   previewTakeApartEntity(entityUid: number): {
     plan: PieceDisassemblyPlan | undefined;
-    refusal: string | undefined;
+    refusal: ActionRefusal | undefined;
   } {
     const { registry } = this.inventory;
     const entity = this.inventory.entities.byUid(entityUid);
@@ -429,7 +434,7 @@ export class CraftCommands {
     const { craft } = this.sim.actions;
     return { plan, refusal: this.startReason() ?? (craft ? craft.admit(plan) : 'Missing craft action owner') };
   }
-  takeApartEntity(entityUid: number): string | undefined {
+  takeApartEntity(entityUid: number): ActionRefusal | undefined {
     const { plan, refusal } = this.previewTakeApartEntity(entityUid);
     if (refusal || !plan) {
       return refusal;
@@ -440,13 +445,17 @@ export class CraftCommands {
   previewTakeApartCell(cell: Vec3): {
     identity: Readonly<{ block: string; epoch: number }> | undefined;
     work: (RubbleClearWork & { block: string }) | undefined;
-    refusal: string | undefined;
+    refusal: ActionRefusal | undefined;
   } {
     const { registry, rubble } = this.inventory;
     const block = rubble?.standing(cell);
     const work = block ? rubbleClearWork(registry, block) : undefined;
     if (!(block && work)) {
-      return { identity: undefined, work: undefined, refusal: coreMessage(registry, 'rubbleGone') };
+      return {
+        identity: undefined,
+        work: undefined,
+        refusal: { ...coreRefusal(registry, 'rubbleGone'), cells: [[...cell]] },
+      };
     }
     const { craft } = this.sim.actions;
     return {
@@ -458,22 +467,27 @@ export class CraftCommands {
         (craft ? undefined : 'Missing craft action owner'),
     };
   }
-  takeApartCell(cell: Vec3, expected: Readonly<{ block: string; epoch: number }>): string | undefined {
-    const { work, refusal, identity } = this.previewTakeApartCell(cell);
+  takeApartCell(cell: Vec3, expected: Readonly<{ block: string; epoch: number }>): ActionRefusal | undefined {
+    const identity = this.inventory.rubble?.review(cell);
     if (identity?.block !== expected.block || identity.epoch !== expected.epoch) {
-      return coreMessage(this.inventory.registry, 'rubbleGone');
+      return coreRefusal(this.inventory.registry, 'rubbleGone');
     }
-    if (refusal || !work) {
+    const refusal = this.startReason();
+    if (refusal) {
       return refusal;
     }
+    const work = rubbleClearWork(this.inventory.registry, identity.block);
+    if (!work) {
+      return coreRefusal(this.inventory.registry, 'rubbleGone');
+    }
     const pinned = this.inventory.rubble?.pin(cell);
-    if (!pinned || pinned.block !== work.block) {
-      return coreMessage(this.inventory.registry, 'rubbleGone');
+    if (!pinned || pinned.block !== identity.block) {
+      return { ...coreRefusal(this.inventory.registry, 'rubbleGone'), cells: [[...cell]] };
     }
     const plan: CellDisassemblyPlan = {
       kind: 'cellDisassembly',
       cell: [...cell],
-      block: work.block,
+      block: identity.block,
       epoch: pinned.epoch,
       outputs: work.outputs.map((output) => ({ ...output })),
       timeGameMinutes: work.timeGameMinutes,
@@ -512,7 +526,7 @@ export class CraftCommands {
   previewPartService(entityUid: number, request: PartServiceRequest): PartServiceOption | undefined {
     return this.servicePlan(entityUid, request)?.option;
   }
-  servicePart(entityUid: number, request: PartServiceRequest): string | undefined {
+  servicePart(entityUid: number, request: PartServiceRequest): ActionRefusal | undefined {
     const planned = this.servicePlan(entityUid, request);
     if (!planned) {
       return coreMessage(this.inventory.registry, 'gone');
@@ -581,13 +595,13 @@ export class CraftCommands {
       durationGameSeconds: work.duration,
       held: work.components.map(({ type, count }) => ({ item: type, count })),
       outputs: 'outputs' in work ? work.outputs.map((output) => ({ ...output })) : [],
-      refusal: resume.ok ? undefined : resume.reason,
+      refusal: resume.ok ? undefined : (resume.refusal ?? resume.reason),
     };
   }
   private repairTarget(type: string, ceiling: number): Item | undefined {
     return reachableRepairTarget(this.reach(), type, ceiling);
   }
-  private reachable(uid: number): string | undefined {
+  private reachable(uid: number): ActionRefusal | undefined {
     const item = this.inventory.itemByUid(uid);
     const { registry } = this.inventory;
     if (!item?.work) {
@@ -612,7 +626,7 @@ export class CraftCommands {
     const plan = planDisassembly(item, snapshot, this.character, disassemblyChoices(choices));
     let result: Plan;
     if (reason) {
-      result = { ok: false, reason };
+      result = { ok: false, reason: refusalText(reason), ...(typeof reason === 'string' ? {} : { refusal: reason }) };
     } else if (plan) {
       result = { ok: true, durationSimSeconds: 0 };
     } else {
@@ -647,12 +661,16 @@ export class CraftCommands {
       {
         operation: 'continue',
         label: coreLabel(registry, 'continueWork', { item: name }),
-        plan: reason ? { ok: false, reason } : { ok: true, durationSimSeconds: 0 },
+        plan: reason
+          ? { ok: false, reason: refusalText(reason), ...(typeof reason === 'string' ? {} : { refusal: reason }) }
+          : { ok: true, durationSimSeconds: 0 },
       },
       {
         operation: 'apart',
         label: coreLabel(registry, 'takeApart'),
-        plan: apart ? { ok: false, reason: apart } : { ok: true, durationSimSeconds: 0 },
+        plan: apart
+          ? { ok: false, reason: refusalText(apart), ...(typeof apart === 'string' ? {} : { refusal: apart }) }
+          : { ok: true, durationSimSeconds: 0 },
       },
     ];
   }
@@ -707,13 +725,13 @@ export class CraftCommands {
     }
     return item.work ? this.existingWorkOptions(uid, item) : this.disassemblyOption(item, choices);
   }
-  act(uid: number, operation: WorkOperation, choices: RecoveryChoices = {}): string | undefined {
+  act(uid: number, operation: WorkOperation, choices: RecoveryChoices = {}): ActionRefusal | undefined {
     const option = this.options(uid, choices).find((candidate) => candidate.operation === operation);
     if (!option) {
       return coreMessage(this.inventory.registry, 'gone');
     }
     if (!option.plan.ok) {
-      return option.plan.reason;
+      return option.plan.refusal ?? option.plan.reason;
     }
     if (operation === 'continue') {
       const work = this.inventory.itemByUid(uid)?.work;

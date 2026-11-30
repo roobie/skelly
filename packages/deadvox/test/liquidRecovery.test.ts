@@ -73,7 +73,7 @@ const payload = (r: ReturnType<typeof setup>) => {
 const volume = (item: { liquidContents?: { kind: string; volumeMicrolitres?: number } }) =>
   item.liquidContents?.volumeMicrolitres ?? 0;
 
-const replay = (r: ReturnType<typeof setup>, action: ReplayActionPayload): string | undefined => {
+const replay = (r: ReturnType<typeof setup>, action: ReplayActionPayload) => {
   if (!isReplayActionPayload(action)) {
     throw new Error('Invalid recovery replay fixture');
   }

@@ -97,7 +97,7 @@ describe('a light mount on a long gun', () => {
         );
       }
     }
-    expect(commands.start(recipe.id)).toBeTypeOf('string');
+    expect(commands.start(recipe.id)).toMatchObject({ key: 'componentsShort' });
     const flashlight = inventory.create('flashlight');
     const batteryUid = flashlight.slots!.battery!.uid;
     expect(inventory.add(flashlight, { kind: 'pile', pos: position })).toBe(true);

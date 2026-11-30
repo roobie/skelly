@@ -7,6 +7,7 @@ read_if:
   - you're changing HUD options, UI layering or choice controls
   - you're changing where keyboard focus goes in pointer-locked menus, how it shows, or which keys a focused control owns
   - you're changing single-choice shortcuts or battery refusal language
+  - you're changing placement reach, refusal facts or the ghost's failing-cell feedback
   - you're changing debug/playtest separation or inventory layout
   - you're changing piece or terrain repair entry, rubble clearing, ephemeral Repair tabs or requirement refusals
   - you're changing how a player picks among a crafting or world-work input group's alternatives
@@ -43,6 +44,10 @@ The interface affords actions rather than writing procedures. Control labels com
 The labels and messages a screen draws are content, like the rest of the game's text, so a pack can reword or translate them without a code edit. Code names a key and validation rejects content that lacks it, so a missing line is an error rather than a silent default. A line marks each value code fills in as a `{slot}`, so a pack can reword or reorder around it; validation rejects a line that drops a slot or names one code never fills, and a slot holding a bound key is drawn as its key cap. See `packages/engine/src/core/schema/ui.ts`, `UiScreenTextSchema`, and `packages/presentation/src/ui/keyCap.ts`, `fillHint`.
 
 Every number a player reads is formatted through one precision table, `packages/engine/src/core/numberText.ts`, whose kinds (`countText`, `decimalText` and the rest) own each value's precision, because accumulated simulation values carry float noise no line should show and precision belongs in one place, not in literals at call sites. Every text-slot boundary takes only formatted values — action text (`packages/engine/src/core/actionText.ts`, `fillText`), core messages and labels (`packages/engine/src/core/coreText.ts`, `coreMessage`), and hint lines (`packages/presentation/src/ui/keyCap.ts`, `fillHint`, whose slots take text, rendered templates and directives like the liquid-recovery receiver combo box, but no primitive) — so the compiler rejects a raw number reaching a line.
+
+A placement refusal's words and ghost read one check's answer because each explains the half the other leaves open: colour locates the failing part, while the line explains why it fails. Presentation must not invent a second reach, support or room decision. An opened gap detail states a lower bound when the check has proved only that the gap is too wide; an exact distance would claim a measurement the check did not make. See `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement` and `tooLong`.
+
+A beam is handled as one piece and set by sliding it across from where the character stands. Reaching the piece counts, not touching every cell; boxes and openings share that rule. Otherwise a beam intended to bridge a void would demand that its builder stand in the void. See `packages/engine/src/core/worldPlacement.ts`, `reachRefusal`.
 
 ## Condition
 
