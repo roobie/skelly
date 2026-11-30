@@ -36,6 +36,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { doorDetail } from './doorDetail.ts';
 import { furnitureDetail } from './furnitureDetail.ts';
 import { withHeightFog } from './heightFog.ts';
+import { setShadowCasterClass, shadowCasterClass } from './shadowCasterClasses.ts';
 import { castsAndReceives } from './shadowFlags.ts';
 import { addSkyAnchors } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
@@ -412,6 +413,11 @@ export class FurnitureMeshes {
   private piece(entity: BlockEntity, def: FurnitureDef, pose: string): Omit<Piece, 'models'> {
     const column = this.columnOf(entity);
     const mesh = castsAndReceives(this.meshFor(entity, def));
+    if (def.vehicle) {
+      setShadowCasterClass(mesh, 'vehicles');
+    } else if (def.door || def.window) {
+      setShadowCasterClass(mesh, 'leaves');
+    }
     if (!standsStill(entity, def)) {
       return { pose, mesh, column };
     }
@@ -880,6 +886,8 @@ const sameMembers = (kept: readonly BatchPart[], list: readonly BatchPart[]): bo
 const batchMesh = (members: readonly BatchPart[]): InstancedMesh => {
   const { geometry, material, castShadow, receiveShadow } = members[0]!.mesh;
   const batch = new InstancedMesh(geometry, material, members.length);
+  const kind = shadowCasterClass(members[0]!.mesh);
+  setShadowCasterClass(batch, members.every(({ mesh }) => shadowCasterClass(mesh) === kind) ? kind : 'other');
   batch.castShadow = castShadow;
   batch.receiveShadow = receiveShadow;
   for (const [index, part] of members.entries()) {

@@ -172,6 +172,7 @@ import { LOOK_AT_REST, type LookAtState, lookAtPose } from './lookAt.ts';
 import { PoseTextureUpdates } from './poseTextureUpdates.ts';
 import { type Ragdoll, type RagdollConfig, RagdollWorld } from './ragdoll.ts';
 import { angularVelocity, applyImpulseAtClampedPoint, type RigidBody, type RigidWorld } from './rigidImpulse.ts';
+import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import { castsAndReceives, SHADOW_CROWD_LAYER } from './shadowFlags.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 
@@ -820,6 +821,7 @@ export class MobActorMeshes implements ActorRenderer {
   private readonly options: MobActorMeshesOptions;
 
   constructor(blockSize: number, requestedCapacity: number | undefined, options: MobActorMeshesOptions) {
+    setShadowCasterClass(this.group, 'crowds');
     this.options = options;
     const capacity = requestedCapacity ?? DEFAULT_CAPACITY;
     this.blockSize = blockSize;
