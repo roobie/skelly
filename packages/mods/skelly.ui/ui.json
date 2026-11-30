@@ -977,7 +977,7 @@
           "snapshotExported": "Current world snapshot exported.",
           "staleSession": "Saved world changed in another session. Saving stopped in this session.",
           "startFresh": "Start fresh",
-          "storageFact": "Saves are kept in this browser. When two tabs play the same world, the last one to save wins.",
+          "storageFact": "Saves are kept in this browser. A session cannot overwrite a save changed by another session.",
           "storageLabel": "Save storage",
           "storageRequestFailed": "Save storage request failed",
           "storageUnavailable": "Save storage unavailable: {error} This session will not be saved.",

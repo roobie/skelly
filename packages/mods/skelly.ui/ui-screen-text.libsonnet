@@ -353,7 +353,7 @@
     recordsExported: 'Raw save records exported for recovery.',
     recordsExportFailed: 'Could not export save records: {error}',
     storageLabel: 'Save storage',
-    storageFact: 'Saves are kept in this browser. When two tabs play the same world, the last one to save wins.',
+    storageFact: 'Saves are kept in this browser. A session cannot overwrite a save changed by another session.',
     reasonWon: 'scenario won',
     reasonHidden: 'page hidden',
     reasonClosed: 'page closed',
