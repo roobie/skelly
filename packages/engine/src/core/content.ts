@@ -2354,6 +2354,26 @@ const checkRecipeRepair = (registry: Registry, recipe: RecipeDef, report: Report
   }
 };
 
+const checkFacingBlocks = (registry: Registry, recipe: RecipeDef, report: Report): void => {
+  if (
+    'block' in recipe.result &&
+    registry.blocks[registry.blockIds.get(recipe.result.block)!]?.loadPath?.kind === 'beam' &&
+    !recipe.facingBlocks
+  ) {
+    report('recipes', recipe.id, '.facingBlocks', 'beam recipes require both run axes');
+  }
+  for (const [axis, block] of Object.entries(recipe.facingBlocks ?? {})) {
+    const facingId = registry.blockIds.get(block);
+    if (
+      facingId === undefined ||
+      registry.blocks[facingId]?.loadPath?.kind !== 'beam' ||
+      registry.blocks[facingId]?.loadPath.axis !== axis
+    ) {
+      report('recipes', recipe.id, `.facingBlocks.${axis}`, `no solid ${axis}-axis beam "${block}"`);
+    }
+  }
+};
+
 const checkRecipeResult = (registry: Registry, recipe: RecipeDef, report: Report): void => {
   const { result } = recipe;
   if ('item' in result) {
@@ -2367,6 +2387,7 @@ const checkRecipeResult = (registry: Registry, recipe: RecipeDef, report: Report
     if (id === undefined || !registry.blocks[id]!.solid) {
       report('recipes', recipe.id, '.result.block', `no solid block "${result.block}"`);
     }
+    checkFacingBlocks(registry, recipe, report);
   } else if ('boarding' in result) {
     if (!registry.boardings.has(result.boarding)) {
       report('recipes', recipe.id, '.result.boarding', `no boarding "${result.boarding}"`);

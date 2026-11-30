@@ -58,12 +58,14 @@ import {
   reachTuning,
 } from '@skelly/engine/sim';
 import {
+  type ActionRefusal,
   coreLabel,
   countText,
   decimalText,
   fillText,
   hundredthsText,
   percentText,
+  refusalText,
   statText,
   volumeText,
 } from '@skelly/engine/text';
@@ -169,7 +171,7 @@ export interface ScreenHooks {
   /** Distance in metres from the player to a vehicle. */
   vehicleDistance: (vehicleId: number) => number;
   /** Every simulation-changing screen action goes through the replay dispatcher. */
-  dispatch: (payload: ReplayActionPayload) => string | undefined;
+  dispatch: (payload: ReplayActionPayload) => ActionRefusal | undefined;
   /** Whether a search of it is queued. */
   searching: (entity: BlockEntity) => boolean;
   notice: (text: string) => void;
@@ -1623,7 +1625,7 @@ export class InventoryScreen {
     item: Item,
     target: Target,
     count = target.kind === 'pile' ? this.inv.dropCount(item) : item.count,
-  ): string | undefined {
+  ): ActionRefusal | undefined {
     const refusal = this.hooks.actionRefusal?.();
     if (refusal) {
       return refusal;
@@ -1636,7 +1638,7 @@ export class InventoryScreen {
     });
   }
 
-  private loadConsumable(device: Item, consumable: Item): string | undefined {
+  private loadConsumable(device: Item, consumable: Item): ActionRefusal | undefined {
     return (
       this.hooks.actionRefusal?.() ??
       this.hooks.dispatch({ kind: 'consumable.load', deviceUid: device.uid, consumableUid: consumable.uid })
@@ -1644,7 +1646,7 @@ export class InventoryScreen {
   }
 
   /** Takes the fitted consumable out of its device's card slot to where it was dropped, as an item leaves an inventory slot. */
-  private unloadConsumable(device: Item, target: Target): string | undefined {
+  private unloadConsumable(device: Item, target: Target): ActionRefusal | undefined {
     return (
       this.hooks.actionRefusal?.() ??
       this.hooks.dispatch({ kind: 'consumable.unload', deviceUid: device.uid, target: this.inv.targetState(target) })
@@ -1657,11 +1659,11 @@ export class InventoryScreen {
     return at?.kind === 'slot' && at.slot === CONSUMABLE_SLOT ? at.owner : undefined;
   }
 
-  private refuse(text: string): void {
-    (this.hooks.refusal ?? this.hooks.notice)(text);
+  private refuse(refusal: ActionRefusal): void {
+    (this.hooks.refusal ?? this.hooks.notice)(refusalText(refusal));
   }
 
-  private report(reason: string | undefined): void {
+  private report(reason: ActionRefusal | undefined): void {
     if (reason) {
       this.refuse(reason);
     }
@@ -1732,7 +1734,7 @@ export class InventoryScreen {
       this.refuse(this.text().noPutTarget);
       return;
     }
-    let refusal: string | undefined;
+    let refusal: ActionRefusal | undefined;
     for (const target of chosen.pockets) {
       const plan = this.inv.plan(item, target);
       if (plan.ok) {
@@ -2600,7 +2602,7 @@ export class InventoryScreen {
     this.update();
   }
 
-  private commitDrop(item: Item, hover: NonNullable<Drag['hover']>): string | undefined {
+  private commitDrop(item: Item, hover: NonNullable<Drag['hover']>): ActionRefusal | undefined {
     if ('receiver' in hover) {
       return this.hooks.dispatch({ kind: 'liquid.pour', sourceUid: item.uid, receiverUid: hover.receiver.uid });
     }

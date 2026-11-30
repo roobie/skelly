@@ -2,7 +2,7 @@ import type { Registry } from '@skelly/engine/content';
 import { bashBlock } from '@skelly/engine/internal/core/blockDamage.ts';
 import { CanonicalTerrain } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { consumableRefusal, slotCharge } from '@skelly/engine/internal/core/consumableSlot.ts';
-import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
+import { coreMessage, refusalText } from '@skelly/engine/internal/core/coreText.ts';
 import { craftActionHooks } from '@skelly/engine/internal/core/craftWork.ts';
 import { chargeOf } from '@skelly/engine/internal/core/lights.ts';
 import type { ColumnSource } from '@skelly/engine/internal/core/site.ts';
@@ -369,7 +369,7 @@ const cutFixture = (layout: CutLayout, restored?: Readonly<SaveSnapshot>) => {
       descending: () => false,
     },
     audio: { play: () => undefined },
-    notice: (text) => notices.push(text),
+    notice: (refusal) => notices.push(refusalText(refusal)),
     onRead: () => undefined,
     ...(restored ? { restore: restored } : {}),
   });

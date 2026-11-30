@@ -61,7 +61,7 @@ import { createColumnSupply } from '../core/columnSupply.ts';
 import { consumableCovers, consumableRefusal, spendConsumable } from '../core/consumableSlot.ts';
 import { type RecipeDef, type Registry, requireDayCycle } from '../core/content.ts';
 import { CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
-import { coreMessage } from '../core/coreText.ts';
+import { type ActionRefusal, coreMessage } from '../core/coreText.ts';
 import { CraftCommands } from '../core/craftCommands.ts';
 import { type CraftPreference, planCraft } from '../core/crafting.ts';
 import { craftActionHooks } from '../core/craftWork.ts';
@@ -578,7 +578,7 @@ export interface SessionOptions {
   controls: SessionControls;
   audio: SessionAudio;
   /** A message that isn't an interruption, such as a completion notice. */
-  notice: (text: string) => void;
+  notice: (refusal: ActionRefusal) => void;
   /** Presentation cue for an action the handling queue refused. */
   refusal?: ((text: string) => void) | undefined;
   /** A held paper request selected by a live domain command; presentation owns its view. */
@@ -1058,9 +1058,11 @@ export const createSession = (options: SessionOptions) => {
     inventory.worldPlacement = createWorldPlacement({
       inventory,
       terrain: options.terrainDestruction.terrain,
+      player: body,
       bodies: () => [body, ...[...actorStore.entries()].map(([, actor]) => actor.body)],
       supply: { owner: columnSupply, source: options.terrainDestruction.source },
       occupied: (cell) => vehicleOccupancy.isSolid(...cell),
+      onTerrainEdited: (edited) => options.onTerrainEdited?.(edited, 'worldPlacement'),
     });
   }
   /** Why something resting on a rubble cell blocks clearing it: the piece or pile would lose its floor. */
@@ -1077,11 +1079,7 @@ export const createSession = (options: SessionOptions) => {
   );
   inventory.rubble = rubbleClearing;
   /** Clears a pinned rubble episode's cell once its yield is planned; a refusal keeps the job paused. */
-  const clearRubbleCell = (cell: Readonly<Vec3>, epoch: number): string | undefined => {
-    const reason = rubbleClearing.refusal(cell, epoch);
-    if (reason) {
-      return reason;
-    }
+  const clearRubbleCell = (cell: Readonly<Vec3>): string | undefined => {
     world.rubble.release(cell);
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
     world.support.lost(registry, [...cell], s);

@@ -72,7 +72,7 @@ const start = (damage?: number) => {
   const r = prepare(damage);
   const refusal = r.commands.repairEntity(RECIPE, r.target.uid);
   if (refusal) {
-    throw new Error(refusal);
+    throw new Error(JSON.stringify(refusal));
   }
   const work = r.target.work!;
   return { ...r, work };
@@ -283,7 +283,7 @@ it('posts the craft completion owner refusal once', () => {
   const r = start();
   const reason = 'fixture completion refusal';
   const notices: string[] = [];
-  r.sim.actions.notice = (text) => notices.push(text);
+  r.sim.actions.notice = (text) => notices.push(typeof text === 'string' ? text : text.reason);
   // The defensive end-check cannot fail between synchronous live validation and finish in ordinary play.
   r.sim.actions.craft = {
     ...r.hooks,

@@ -1,3 +1,4 @@
+import type { Refusal } from '@skelly/engine/text';
 import { type Facing, turnFacing } from '@skelly/engine/world';
 
 interface Pick {
@@ -25,7 +26,7 @@ export class PlacementPicking {
     return this.pick;
   }
 
-  enter(recipeId: string, admission: { refusal: string | undefined }, chosenUid?: number): boolean {
+  enter(recipeId: string, admission: { refusal: Refusal | undefined }, chosenUid?: number): boolean {
     if (!this.admit(admission)) {
       return false;
     }
@@ -35,10 +36,10 @@ export class PlacementPicking {
   }
 
   /** Entry and live revalidation share the denial path, so a refused action never owns input. */
-  admit({ refusal }: { refusal: string | undefined }): boolean {
+  admit({ refusal }: { refusal: Refusal | undefined }): boolean {
     if (refusal !== undefined) {
       this.end();
-      this.showRefusal(refusal);
+      this.showRefusal(refusal.reason);
       return false;
     }
     return true;

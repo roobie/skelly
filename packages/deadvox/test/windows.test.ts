@@ -441,7 +441,7 @@ describe('window curtains', () => {
     breakPane(made.entities, made.entity);
     const refusal = made.entities.board(made.entity, CURTAIN.side, CURTAIN.type);
     if (refusal) {
-      throw new Error(refusal);
+      throw new Error(JSON.stringify(refusal));
     }
     return { ...made, from: beside(made.entity, 'back') };
   };
@@ -509,7 +509,7 @@ describe('window curtains', () => {
     const from = beside(entity, 'back');
     entities.operateWindow(entity, 'unlatch', from, []);
     entities.operateWindow(entity, 'open', from, []);
-    expect(entities.boardingRefusal(entity, BOARDING.type)).toBe(coreMessage(registry, 'windowOpen'));
+    expect(entities.boardingRefusal(entity, BOARDING.type)).toMatchObject({ key: 'windowOpen' });
     expect(entities.board(entity, CURTAIN.side, CURTAIN.type)).toBeUndefined();
     expect(
       BlockEntities.restoreState(registry, structuredClone(entities.snapshotState())).byUid(entity.uid),

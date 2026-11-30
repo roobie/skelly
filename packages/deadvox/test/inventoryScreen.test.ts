@@ -320,7 +320,8 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     },
     searching: (target: typeof entity) => searching.has(target),
     notice: (text: string) => notices.push(text),
-    refusal: (text: string) => refusals.push(text),
+    refusal: (text: import('@skelly/engine/text').ActionRefusal) =>
+      refusals.push(typeof text === 'string' ? text : text.reason),
     describe: (_item: typeof beans) => ['test description'],
     workOptions: (_uid: number): WorkOption[] => [],
     character: () => character,

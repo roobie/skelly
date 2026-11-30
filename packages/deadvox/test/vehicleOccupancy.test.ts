@@ -167,7 +167,7 @@ it('wires vehicle occupancy into session furniture placement and landing', () =>
   const aimed: Vec3 = [cell[0] + Math.floor(crate.size[0] / 2), cell[1], cell[2] + Math.floor(crate.size[2] / 2)];
 
   expect(session.furniturePlacement(aimed)).toEqual({
-    refusal: registry.ui.get(fixtureIds.ui)!.furnitureMoveMessages.noRoom,
+    refusal: registry.ui.get(fixtureIds.ui)!.furnitureMoveMessages.taken,
   });
   expect(inventory.landing(cell)).toBeUndefined();
 

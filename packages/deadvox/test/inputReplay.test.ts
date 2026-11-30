@@ -142,7 +142,7 @@ const applyCommand = (
   runtime: ReturnType<typeof createRuntime>,
   payload: ReplayActionPayload,
   throwItem?: (itemUid: number, hand: 'left' | 'right', distance: number) => void,
-): string | undefined =>
+): import('@skelly/engine/text').ActionRefusal | undefined =>
   applyReplayActionPayload(payload, {
     inventory: runtime.inventory,
     queue: runtime.handling,

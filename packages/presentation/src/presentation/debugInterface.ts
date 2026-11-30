@@ -12,6 +12,7 @@ import type {
 } from '@skelly/engine/sim';
 import type { Weather } from '@skelly/engine/sky';
 import type { HeardSound } from '@skelly/engine/sound';
+import type { ActionRefusal } from '@skelly/engine/text';
 import type { Body, RayAt, SolidAt, Vec3 } from '@skelly/engine/world';
 import type { DrawSubmission } from '../render/drawCounters.ts';
 import type { FrameSummary } from '../render/frameTimes.ts';
@@ -66,9 +67,9 @@ export interface DebugHooks {
   readonly strikeTerrainCell: Session['strikeTerrainCell'];
   readonly igniteTerrainCell: Session['igniteTerrainCell'];
   /** Starts mending the damaged terrain cell with the player's known recipe that names its block; returns why not. */
-  readonly repairCell: (cell: Vec3) => string | undefined;
+  readonly repairCell: (cell: Vec3) => ActionRefusal | undefined;
   /** Starts clearing the aimed rubble cell; returns why not, so the panel can say it. */
-  readonly takeApartCell: (cell: Vec3) => string | undefined;
+  readonly takeApartCell: (cell: Vec3) => ActionRefusal | undefined;
   readonly compress: () => void;
   /** Fast-forwards through compression; real interruptions still end the skip. */
   readonly skipGameHours: (hours: number) => void;
@@ -92,7 +93,7 @@ export interface DebugHooks {
   readonly perceptionLabels: { enabled: () => boolean; toggle: () => void };
   /** Emits the existing `player_hurt_light` sound and its player-noise event; this debug action changes simulation state. */
   readonly emitTestNoise: () => boolean;
-  readonly takeApartTarget: () => string;
+  readonly takeApartTarget: () => ActionRefusal;
   readonly exportMetrics: () => void;
   readonly inputReplay: {
     readonly status: () => string;
