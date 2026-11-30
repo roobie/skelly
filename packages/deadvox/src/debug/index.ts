@@ -300,22 +300,27 @@ const firearmsSkillEffectSlider = (
 };
 
 /** One attribute the loaded content defines, with the character's innate value. */
-interface AttributeRow {
+export interface AttributeRow {
   readonly id: string;
   readonly name: string;
   readonly value: number;
 }
 
 /**
- * An attribute's innate value: the field always shows what the owner holds after a change, so a refused value
- * does not stay in it.
+ * An attribute's innate value. The binding sets the value attribute, not the property, so a redraw leaves an
+ * entry the operator has typed but not committed. `commit` returns the value the owner holds after the entry,
+ * accepted or refused, and the field shows it, so a refused value does not stay in it.
+ * @internal Exported for tests.
  */
-const attributeInput = (row: AttributeRow, change: (id: string, field: HTMLInputElement) => void): TemplateResult => {
+export const attributeInput = (row: AttributeRow, commit: (id: string, entered: string) => number): TemplateResult => {
   const id = `debug-attribute-${row.id}`;
   return html`
     <label for=${id}>${row.name}</label>
-    <input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} .value=${live(String(row.value))}
-      @change=${(event: Event) => change(row.id, event.currentTarget as HTMLInputElement)} />
+    <input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} value=${String(row.value)}
+      @change=${(event: Event) => {
+        const field = event.currentTarget as HTMLInputElement;
+        field.value = String(commit(row.id, field.value));
+      }} />
   `;
 };
 
@@ -429,7 +434,7 @@ const panelTemplate = ({
   setShamblerCount: (count: number) => void;
   setTimeOfDay: (hour: number, minute: number) => void;
   attributeRows: readonly AttributeRow[];
-  changeAttribute: (id: string, field: HTMLInputElement) => void;
+  changeAttribute: (id: string, entered: string) => number;
   attributeStatus: string;
   snapshotStatus: string;
   snapshotCopyStatus: string;
@@ -2023,15 +2028,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       value: hooks.character.attributes[id]!,
     }));
   }
-  function changeAttribute(id: string, field: HTMLInputElement): void {
-    const entered = field.value;
+  function changeAttribute(id: string, entered: string): number {
     const accepted = entered.trim() !== '' && hooks.setAttribute(id, Number(entered));
     const name = hooks.engine.registry.attributes.get(id)?.name ?? id;
-    const value = String(hooks.character.attributes[id]);
-    field.value = value;
+    const value = hooks.character.attributes[id]!;
     attributeStatus = accepted ? `${name} set to ${value}` : `${name} kept at ${value}; ${entered || 'empty'} refused`;
     shellKey = '';
     drawShell();
+    return value;
   }
   function togglePanel(): void {
     panelOpen = !panelOpen;

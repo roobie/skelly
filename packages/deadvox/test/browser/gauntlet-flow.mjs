@@ -227,6 +227,9 @@ export const gauntletFlow = async (browser, baseUrl) => {
       };
       const id = field().dataset.attribute ?? '';
       const innate = session.character.attributes[id];
+      if (innate === undefined) {
+        throw new Error(`The debug panel lists attribute ${id}, which the character does not hold`);
+      }
       /** @param {string} value */
       const enter = (value) => {
         field().value = value;
