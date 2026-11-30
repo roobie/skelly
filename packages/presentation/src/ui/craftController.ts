@@ -9,7 +9,7 @@ import {
   planCraft,
 } from '@skelly/engine/inventory';
 import type { Session } from '@skelly/engine/session';
-import { fillText } from '@skelly/engine/text';
+import { type ActionRefusal, fillText, refusalText } from '@skelly/engine/text';
 import type { BlockEntity, WorldDestination } from '@skelly/engine/world';
 import { Group, type Matrix4, type Object3D, Vector3 } from 'three';
 import { type ItemPictures, type ReferencePose, surfaceRect, viewCamera } from '../render/itemPictures.ts';
@@ -60,7 +60,7 @@ export const mountCraftPanel = (
   },
   controls: {
     notice: (text: string) => void;
-    dispatch: (payload: ReplayActionPayload) => string | undefined;
+    dispatch: (payload: ReplayActionPayload) => ActionRefusal | undefined;
     sites: WorkSiteProducer;
     /** Absent in render-free play. */
     targetView?: TargetView | undefined;
@@ -128,13 +128,13 @@ export const mountCraftPanel = (
       ...(sources[id] ? { sources: sources[id] } : {}),
     };
   };
-  const dispatch = (payload: ReplayActionPayload | undefined): string | undefined => {
+  const dispatch = (payload: ReplayActionPayload | undefined): ActionRefusal | undefined => {
     if (!payload) {
       return undefined;
     }
     const reason = controls.dispatch(payload);
     if (reason) {
-      controls.notice(reason);
+      controls.notice(refusalText(reason));
     }
     return reason;
   };

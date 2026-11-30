@@ -1,7 +1,7 @@
 // Lit view of completed projections. Commands and preferences arrive as explicit callbacks.
 import type { ScreenText } from '@skelly/engine/content';
 import type { ConditionBand } from '@skelly/engine/inventory';
-import { countText, fillText, volumeText } from '@skelly/engine/text';
+import { countText, fillText, refusalText, volumeText } from '@skelly/engine/text';
 import { html, nothing, render } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
@@ -185,7 +185,7 @@ const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: Craft
       </button></li>`,
   )}</ol>`;
 const serviceLine = (row: CraftRow, text: CraftingText) =>
-  html`${partLine(text, row.itemName, row.part?.condition)}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${row.reason}</small>`}`;
+  html`${partLine(text, row.itemName, row.part?.condition)}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${refusalText(row.reason)}</small>`}`;
 /**
  * The shown slot: its fault, and its services, a filled slot's part to remove or an empty slot's spares to fit. Only a
  * slot offering more than one service gets a selector; a refused service keeps its reason.
@@ -239,7 +239,7 @@ const commitment = (row: CraftRow, actions: CraftPanelActions, text: CraftingTex
             actions.start(row.id);
           }
         }}>${commitLabel(row, text)}</button>
-      ${row.reason === undefined ? nothing : html`<p id=${`craft-reason-${row.id}`} class="craft-gap craft-reason">${row.reason}</p>`}
+      ${row.reason === undefined ? nothing : html`<p id=${`craft-reason-${row.id}`} class="craft-gap craft-reason">${refusalText(row.reason)}</p>${typeof row.reason === 'string' || row.reason.detail === undefined ? nothing : html`<p class="craft-reason-detail">${row.reason.detail}</p>`}`}
     </footer>`;
 const partsReviewTemplate = (
   parts: CraftPartsView,

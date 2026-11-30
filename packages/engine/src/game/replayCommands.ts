@@ -30,6 +30,7 @@ export type ReplayActionPayload =
   | { kind: 'furniture.use'; entityUid: number }
   | { kind: 'furniture.slide'; entityUid: number; way: 'push' }
   | { kind: 'furniture.place'; pos: [number, number, number] }
+  | { kind: 'cell.cut'; cell: [number, number, number] }
   | { kind: 'power.set'; entityUid: number; enabled: boolean }
   | { kind: 'charger.start'; entityUid: number }
   | { kind: 'charger.stop'; entityUid: number }
@@ -50,8 +51,8 @@ export type ReplayActionPayload =
       itemUid: number;
     } & VehicleWorkPlacement)
   | { kind: 'vehicle.part'; vehicleId: number; fittingId: string }
-  | { kind: 'light.battery.load'; lightUid: number; batteryUid: number }
-  | { kind: 'light.battery.unload'; lightUid: number; target: TargetState }
+  | { kind: 'consumable.load'; deviceUid: number; consumableUid: number }
+  | { kind: 'consumable.unload'; deviceUid: number; target: TargetState }
   | { kind: 'craft.start'; recipeId: string; preference?: CraftPreference; sources?: CraftSources }
   | {
       kind: 'craft.place';
@@ -116,6 +117,7 @@ const PAYLOAD_KINDS = [
   'furniture.use',
   'furniture.slide',
   'furniture.place',
+  'cell.cut',
   'power.set',
   'charger.start',
   'charger.stop',
@@ -130,8 +132,8 @@ const PAYLOAD_KINDS = [
   'firearm.attachment.remove',
   'vehicle.work',
   'vehicle.part',
-  'light.battery.load',
-  'light.battery.unload',
+  'consumable.load',
+  'consumable.unload',
   'craft.start',
   'craft.place',
   'craft.repair-entity',
@@ -328,6 +330,17 @@ const isWorldDestination = (destination: unknown): boolean => {
   switch (destination.kind) {
     case 'cell':
       return 'pos' in destination && isTriple(destination.pos, Number.isSafeInteger) && fields === 2;
+    case 'run':
+      return (
+        fields === 4 &&
+        'pos' in destination &&
+        isTriple(destination.pos, Number.isSafeInteger) &&
+        'axis' in destination &&
+        (destination.axis === 'x' || destination.axis === 'z') &&
+        'length' in destination &&
+        Number.isSafeInteger(destination.length) &&
+        (destination.length as number) > 0
+      );
     case 'entity':
       return (
         'pos' in destination &&
@@ -479,6 +492,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isSlidePayload(payload);
     case 'furniture.place':
       return isTriple(payload.pos, Number.isSafeInteger);
+    case 'cell.cut':
+      return isTriple(payload.cell, Number.isSafeInteger);
     case 'actor.downed':
       return isUid(payload.actorId) && isDownedBodyWay(payload.way);
     case 'item.pickup':
@@ -505,10 +520,10 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isVehicleWorkPayload(payload);
     case 'vehicle.part':
       return isVehiclePartPayload(payload);
-    case 'light.battery.load':
-      return isUid(payload.lightUid) && isUid(payload.batteryUid);
-    case 'light.battery.unload':
-      return isUid(payload.lightUid) && isTargetState(payload.target);
+    case 'consumable.load':
+      return isUid(payload.deviceUid) && isUid(payload.consumableUid);
+    case 'consumable.unload':
+      return isUid(payload.deviceUid) && isTargetState(payload.target);
     case 'inventory.cancel-handling':
     case 'furniture.turn':
     case 'furniture.tip':
@@ -543,6 +558,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
   }
 };
 
+import type { ActionRefusal } from '../core/coreText.ts';
+
 export interface ReplayCommandOwners {
   inventory: Pick<Inventory, 'itemByUid' | 'carriedByUid' | 'resolveTarget' | 'registry'>;
   queue: Pick<HandlingQueue, 'enqueue' | 'cancel'>;
@@ -555,7 +572,7 @@ export interface ReplayCommandOwners {
   wieldOrPocket?: (itemUid: number, feet: [number, number, number]) => string | undefined;
   charger?: (entityUid: number, operation: 'start' | 'stop') => string | undefined;
   power?: (entityUid: number, enabled: boolean) => string | undefined;
-  work: (itemUid: number, operation: WorkOperation, choices?: RecoveryChoices) => string | undefined;
+  work: (itemUid: number, operation: WorkOperation, choices?: RecoveryChoices) => ActionRefusal | undefined;
   pour?: (sourceUid: number, receiverUid: number) => string | undefined;
   fitAttachment?: (firearmUid: number, slotId: string, attachmentUid: number) => string | undefined;
   removeAttachment?: (firearmUid: number, slotId: string) => string | undefined;
@@ -567,10 +584,10 @@ export interface ReplayCommandOwners {
   ) => string | undefined;
   /** Opens a shut vehicle part or shuts an open one, as handling. */
   operateVehiclePart: (vehicleId: number, fittingId: string) => string | undefined;
-  /** Puts a battery into a light from the light's battery slot on its item card. */
-  loadBattery: (lightUid: number, batteryUid: number) => string | undefined;
-  /** Takes a light's battery out of its item-card slot to the chosen place. */
-  unloadBattery: (lightUid: number, target: TargetState) => string | undefined;
+  /** Puts a consumable into a device from the device's consumable slot on its item card. */
+  loadConsumable: (deviceUid: number, consumableUid: number) => string | undefined;
+  /** Takes a device's consumable out of its item-card slot to the chosen place. */
+  unloadConsumable: (deviceUid: number, target: TargetState) => string | undefined;
   toHands: (itemUid: number, feet: [number, number, number]) => string | undefined;
   pickup: (itemUid: number, mode: 'pocket' | 'wield', feet: [number, number, number]) => string | undefined;
   /** Works a piece; `part` names the aimed part when it decides the action, such as a window's curtain cloth. */
@@ -584,37 +601,39 @@ export interface ReplayCommandOwners {
   turn: () => string | undefined;
   /** Tips the carried piece onto its next face. */
   tip: () => string | undefined;
+  /** Starts cutting the terrain cell with whichever carried tool cuts it. */
+  cutCell: (cell: [number, number, number]) => string | undefined;
   clearDownedBody: (actorId: number, way: DownedBodyWay) => string | undefined;
-  craftStart: (recipeId: string, preference?: CraftPreference, sources?: CraftSources) => string | undefined;
+  craftStart: (recipeId: string, preference?: CraftPreference, sources?: CraftSources) => ActionRefusal | undefined;
   craftPlace?: (
     recipeId: string,
     destination: WorldDestination,
     preference?: CraftPreference,
     sources?: CraftSources,
-  ) => string | undefined;
+  ) => ActionRefusal | undefined;
   craftRepairEntity: (
     recipeId: string,
     entityUid: number,
     preference: CraftPreference,
     sources?: CraftSources,
-  ) => string | undefined;
+  ) => ActionRefusal | undefined;
   /** Starts mending one damaged terrain cell, as work held in the dominant hand; the command revalidates the cell. */
   craftRepairCell: (
     recipeId: string,
     cell: [number, number, number],
     expected: Readonly<{ epoch: number }>,
     options: { prefer: CraftPreference; sources: CraftSources | undefined },
-  ) => string | undefined;
+  ) => ActionRefusal | undefined;
   /** Starts taking a world piece apart where it stands, as work hosted on the piece. */
-  craftTakeApartEntity: (entityUid: number) => string | undefined;
+  craftTakeApartEntity: (entityUid: number) => ActionRefusal | undefined;
   /** Starts clearing the rubble cell aimed at, as work held in the dominant hand; the command revalidates the cell. */
   craftTakeApartCell: (
     cell: [number, number, number],
     expected: Readonly<{ block: string; epoch: number }>,
-  ) => string | undefined;
+  ) => ActionRefusal | undefined;
   /** Starts removing or fitting one housing slot's part, as work hosted on the piece; the command revalidates. */
-  craftServicePart: (entityUid: number, request: PartServiceRequest) => string | undefined;
-  craftContinue: () => string | undefined;
+  craftServicePart: (entityUid: number, request: PartServiceRequest) => ActionRefusal | undefined;
+  craftContinue: () => ActionRefusal | undefined;
   craftStop: () => string | undefined;
   wait: () => string | undefined;
   /** The hour of day a sleep wakes at with an alarm carried; undefined sleeps until rested. */
@@ -642,7 +661,7 @@ const applyInventoryItemAction = (
 const applyPlacementCommand = (
   payload: Extract<ReplayActionPayload, { kind: 'craft.place' }>,
   owners: ReplayCommandOwners,
-): string | undefined =>
+): ActionRefusal | undefined =>
   owners.craftPlace
     ? owners.craftPlace(payload.recipeId, payload.destination, payload.preference, payload.sources)
     : 'Missing world placement command';
@@ -657,7 +676,7 @@ const servicePartRequest = (
 export const applyReplayActionPayload = (
   payload: ReplayActionPayload,
   owners: ReplayCommandOwners,
-): string | undefined => {
+): ActionRefusal | undefined => {
   switch (payload.kind) {
     case 'liquid.pour':
       return owners.pour?.(payload.sourceUid, payload.receiverUid);
@@ -696,6 +715,8 @@ export const applyReplayActionPayload = (
       return owners.turn();
     case 'furniture.tip':
       return owners.tip();
+    case 'cell.cut':
+      return owners.cutCell(payload.cell);
     case 'actor.downed':
       return owners.clearDownedBody(payload.actorId, payload.way);
     case 'power.set':
@@ -732,10 +753,10 @@ export const applyReplayActionPayload = (
       );
     case 'vehicle.part':
       return owners.operateVehiclePart(payload.vehicleId, payload.fittingId);
-    case 'light.battery.load':
-      return owners.loadBattery(payload.lightUid, payload.batteryUid);
-    case 'light.battery.unload':
-      return owners.unloadBattery(payload.lightUid, payload.target);
+    case 'consumable.load':
+      return owners.loadConsumable(payload.deviceUid, payload.consumableUid);
+    case 'consumable.unload':
+      return owners.unloadConsumable(payload.deviceUid, payload.target);
     case 'inventory.cancel-handling':
       owners.queue.cancel();
       return undefined;
