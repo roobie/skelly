@@ -17,6 +17,7 @@ import {
   stepActionMenuTo,
   waitForActionRing,
 } from './action-menu.mjs';
+import { verifyBreachCharge } from './breach-charge-case.mjs';
 import { launchChromium } from './chromium.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
@@ -4957,6 +4958,7 @@ try {
 
     assert.deepEqual(pageErrors, []);
     await page.close();
+    await timePhase('breach-charge-case', () => verifyBreachCharge(stageBrowser, port, renderOverride));
     }
     // biome-ignore format: The retained-cast page is an independent replay edge-case contract.
     if (group === 'flow-replay-edge-cases') {

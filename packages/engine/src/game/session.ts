@@ -3379,6 +3379,7 @@ export const createSession = (options: SessionOptions) => {
     physicalSolid,
     rayCells,
     terrainRayCells,
+    terrainSurfaceRayCells: apertureRay,
     isOpaque,
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,

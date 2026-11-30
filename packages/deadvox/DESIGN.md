@@ -3243,6 +3243,8 @@ Grenade previews use the spawn menu or a mod-owned start row; a restored invento
 
 A planted charge starts within touching distance, so its fuse leaves time to back away without requiring a throw. Its loose blast is a larger grenade hazard, while the supported material blow is strong enough to open ordinary masonry rather than merely mark it. The body blast stays radial: breaching a wall must not grant the same penetration to bodies. Fragment severity and count share the grenade's established hazard and simulation cost; the wider reach and stronger push make the larger explosion matter without multiplying its ray workload. The inventory footprint makes carrying several charges a deliberate kit choice. Military armoury stock makes obtaining a wall-opening explosive deliberate rather than ordinary residential scavenging. The existing explosion recording and strike-sound cap keep one detonation intelligible rather than stacking a sound for every damaged neighbour. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `breach_charge`, and `packages/mods/skelly.explosives/explosives-sounds.jsonnet`, `grenade_blast`.
 
+A review start isolates material shielding, recovery, support release and moving hosts so checking one ownership rule does not require console setup or a combat encounter. Timed checks use fixture-owned variants instead of retuning the production fuse. See `packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/README.md` and `packages/deadvox/test/browser/breach-charge-case.mjs`, `verifyBreachCharge`.
+
 ## Zombies
 
 ### Types are data

@@ -2959,7 +2959,7 @@ const startPlayWith = (
       direction: lookDir(),
       maxDistance: reachTuning(registry).useReachMetres / s,
       blockSize: s,
-      isSolid: session.terrainRayCells,
+      isSolid: session.terrainSurfaceRayCells,
       blockers: session.rayCells,
     });
     return { item, anchor, ...session.facePlacement.preview(item.uid, anchor) };
