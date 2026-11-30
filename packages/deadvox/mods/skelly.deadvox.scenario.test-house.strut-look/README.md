@@ -20,7 +20,8 @@ All members sit above standing head height. Brick backstops catch shots through 
 2. Shoot through the open part of the steel member's cell: the shot passes and strikes the
    brick behind it. Shoot the member itself: the shot stops on its visible surface.
    The revolver starts loaded; no rack or loading step is needed.
-3. Cut the steel member with the blowtorch's hand action. The whole member disappears
+3. Interact with the steel member (`packages/mods/skelly.controls/controls.jsonnet`,
+   "world.interact") and choose Cut. The whole member disappears
    when the cut finishes; its beam falls. Repeat on timber using debug destruction, not
    torch charring. Debug build mode and its destroy action are available through
    `packages/mods/skelly.controls/controls.jsonnet`, "debug.build-toggle" and

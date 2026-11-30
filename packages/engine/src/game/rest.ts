@@ -1,6 +1,7 @@
 // Rest controls/rate selection only. Core LongActions owns saved state and stepping.
 import type { ActionText } from '../core/actionText.ts';
 import { nextSimTimeAt, SECONDS_PER_HOUR } from '../core/clock.ts';
+import type { ActionRefusal } from '../core/coreText.ts';
 import type { RestAction, RestKind } from '../core/longAction.ts';
 import type { Simulation } from '../core/sim.ts';
 import { simSeconds } from '../core/time.ts';
@@ -13,7 +14,7 @@ interface RestFurniture {
 export interface RestHooks {
   furniture: (uid: number) => RestFurniture | undefined;
   withinReach: (uid: number) => boolean;
-  notice: (text: string) => void;
+  notice: (refusal: ActionRefusal) => void;
   /** Whether the player carries a working alarm clock (an item with `alarm`). */
   hasAlarm: () => boolean;
   text: ActionText;
@@ -82,7 +83,7 @@ export class RestController {
       ...(onset === undefined ? {} : { sleepOnsetGameSeconds: onset }),
     });
   }
-  resume(): string | undefined {
+  resume(): ActionRefusal | undefined {
     const { action } = this;
     if (action) {
       const { text } = this.hooks;

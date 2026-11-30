@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 // Part service end to end on the housing-slot look's serviced module: obtain, review, Start, pause, reload,
 // continue, finish and cancel, through the same commands a screen records.
-import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { housingBlueprint, housingContentIssues } from '@skelly/engine/internal/core/housing.ts';
 import { type PlacedPowerDevice, placedPowerDevices } from '@skelly/engine/internal/core/sitePower.ts';
 import { applyStartState } from '@skelly/engine/internal/core/startState.ts';
@@ -69,9 +68,10 @@ const command = (runtime: Runtime, payload: ReplayActionPayload) => {
     craftServicePart: (entityUid, request) => runtime.session.crafting.servicePart(entityUid, request),
     vehicleWork: unexpected,
     craftTakeApartCell: unexpected,
+    cutCell: unexpected,
     search: unexpected,
-    loadBattery: unexpected,
-    unloadBattery: unexpected,
+    loadConsumable: unexpected,
+    unloadConsumable: unexpected,
     toHands: unexpected,
     pickup: unexpected,
     interact: unexpected,
@@ -329,8 +329,8 @@ it('refuses a fit while a hand holds anything but its spare', () => {
   const { slot } = crafting.partServiceOptions(piece.uid).find(({ itemUid }) => itemUid === spare.uid)!;
   const request = { slot, operation: 'fit', itemUid: spare.uid } as const;
   const refusal = crafting.previewPartService(piece.uid, request)?.refusal;
-  expect(refusal, 'the review refuses the fit for full hands').toBe(coreMessage(inventory.registry, 'handsFull'));
-  expect(crafting.servicePart(piece.uid, request), 'and so does Start').toBe(refusal);
+  expect(refusal, 'the review refuses the fit for full hands').toMatchObject({ key: 'handsFull' });
+  expect(crafting.servicePart(piece.uid, request), 'and so does Start').toEqual(refusal);
   expect(piece.work).toBeUndefined();
   expect(inventory.hands.left).toBe(bat);
 });
