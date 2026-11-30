@@ -314,7 +314,7 @@ const attributeInput = (row: AttributeRow, change: (id: string, field: HTMLInput
   const id = `debug-attribute-${row.id}`;
   return html`
     <label for=${id}>${row.name}</label>
-    <input id=${id} type="number" min="0" step="any" data-attribute=${row.id} .value=${live(String(row.value))}
+    <input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} .value=${live(String(row.value))}
       @change=${(event: Event) => change(row.id, event.currentTarget as HTMLInputElement)} />
   `;
 };
