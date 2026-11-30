@@ -56,6 +56,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'abilities[].projectile.impact.lifeRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'rules[].effects[].intervalSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'rules[].effects[].speedMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  { path: 'graphics[].smoke.frames.loopGameSeconds', clock: 'Game', unit: 'Seconds', dimension: 'duration' },
   { path: 'graphics[].loadingRealSecondsPerWorkUnit', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'graphics[].debugCameraUrl.settleRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'graphics[].renderScale.adaptive.targetRealMs', clock: 'Real', unit: 'Milliseconds', dimension: 'duration' },
