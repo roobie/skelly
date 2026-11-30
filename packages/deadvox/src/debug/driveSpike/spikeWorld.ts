@@ -16,6 +16,7 @@ import {
 
 type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc'>;
 
+/** @internal Exported for tests. */
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
 /**
