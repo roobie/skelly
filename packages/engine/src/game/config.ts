@@ -4,12 +4,13 @@ import { CHUNK } from '../core/coords.ts';
 import { GENERATED_SITES } from '../core/generatedSites.ts';
 import { BLOCK_SIZE, chunksFor, makeScale, type Scale } from '../core/scale.ts';
 import { VIEW_RADIUS_BOUNDS_M } from '../core/schema/graphics.ts';
+import type { StartDef } from '../core/schema/starts.ts';
 import type { WeatheringDef } from '../core/schema.ts';
 import { resolveWeatheringUrl, type WeatheringTuning } from '../core/weatheringUrl.ts';
 import type { VoicePitchOverrides } from './actorAudio.ts';
 import type { StartupContent } from './bundledContent.ts';
 import { sweepFromUrl } from './ragdollConfig.ts';
-import { requireStart, runStartId } from './startSelection.ts';
+import { requireStart, runStartId, type StartRefusal, selectStart, startRefusal } from './startSelection.ts';
 
 export interface GameConfig {
   content: StartupContent;
@@ -103,14 +104,19 @@ export const defaultViewRadiusM = (content: StartupContent): number => requireGr
 
 const defaultStart = (content: StartupContent): number => requireDayCycle(content.registry).defaultStartGameTimeOfDay;
 
-/** The benchmark passes other block sizes; the game always uses BLOCK_SIZE. */
-export const makeConfig = (
-  seed: number,
-  radiusM: number,
-  content: StartupContent,
+const configForStart = ({
+  seed,
+  radiusM,
+  content,
+  selectedStart,
   blockSize = BLOCK_SIZE,
-): GameConfig => {
-  const selectedStart = requireStart(content, content.defaultStart);
+}: {
+  seed: number;
+  radiusM: number;
+  content: StartupContent;
+  selectedStart: StartDef;
+  blockSize?: number;
+}): GameConfig => {
   const scale = makeScale(blockSize);
   const profile = claimed(content.registry.weathering, 'defaultWeathering');
   const profileId = claimedId(content.registry.weathering, 'defaultWeathering');
@@ -137,6 +143,15 @@ export const makeConfig = (
     actors: 'detailed',
   };
 };
+
+/** The benchmark passes other block sizes; the game always uses BLOCK_SIZE. */
+export const makeConfig = (
+  seed: number,
+  radiusM: number,
+  content: StartupContent,
+  blockSize = BLOCK_SIZE,
+): GameConfig =>
+  configForStart({ seed, radiusM, content, selectedStart: requireStart(content, content.defaultStart), blockSize });
 
 /** `boxes`; anything else (including absent) is 'detailed'. */
 export const actorRendererFromUrl = (actors: string | null | undefined): ActorRenderMode =>
@@ -219,15 +234,13 @@ export const applyWeatheringConfig = (
   config.weathering = weathering?.settings;
 };
 
-const applyStartConfig = (config: GameConfig, hash: DeveloperState): void => {
-  const { content } = config;
-  const start = requireStart(content, runStartId(content), config.debug);
+const applyStartConfig = (config: GameConfig, hash: DeveloperState, start: StartDef): void => {
   config.startId = start.id;
   config.site = start.site;
   config.seed = hash.seed === undefined ? (start.seed ?? crypto.getRandomValues(new Int32Array(1))[0]!) : hash.seed | 0;
   config.storeys = start.storeys ?? 1;
   config.density = start.density ?? null;
-  config.start = start.startTimeGameTimeOfDay ?? defaultStart(content);
+  config.start = start.startTimeGameTimeOfDay ?? defaultStart(config.content);
 };
 
 /**
@@ -237,22 +250,32 @@ const applyStartConfig = (config: GameConfig, hash: DeveloperState): void => {
  * write look state, documented in `packages/deadvox/src/debug/lookUrl.ts`.
  * The product supplies where its ragdoll sweep places the viewer.
  */
-export const configFromUrl = (
+export const startConfigFromUrl = (
   query: URLSearchParams,
   hash: DeveloperState,
   content: StartupContent,
   ragdollSweepViewer: DebugStart,
-): GameConfig => {
+): GameConfig | StartRefusal => {
+  const entryStart = selectStart(content, content.defaultStart);
+  if (startRefusal(entryStart)) {
+    return entryStart;
+  }
   const { radius } = hash;
-  const config = makeConfig(
-    (hash.seed ?? 0) | 0,
-    radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max
-      ? radius
-      : defaultViewRadiusM(content),
+  const config = configForStart({
+    seed: (hash.seed ?? 0) | 0,
+    radiusM:
+      radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max
+        ? radius
+        : defaultViewRadiusM(content),
     content,
-  );
+    selectedStart: entryStart,
+  });
   config.debug = hash.debug === true;
-  applyStartConfig(config, hash);
+  const selectedStart = selectStart(content, runStartId(content), config.debug);
+  if (startRefusal(selectedStart)) {
+    return selectedStart;
+  }
+  applyStartConfig(config, hash, selectedStart);
   config.authoredDecals = hash.decals !== false;
   Object.assign(config, sweepFromUrl(query, hash.ragdollSweep, config, ragdollSweepViewer));
   applyWeatheringConfig(config, hash);
@@ -280,5 +303,20 @@ export const configFromUrl = (
     config.debugVoicePitch = { voicePitch: hash.voicePitch, voicePitchLarge: hash.voicePitchLarge };
   }
   config.actors = actorRendererFromUrl(hash.actors);
+  return config;
+};
+
+/** The throwing form for programmer callers that require a playable configuration. */
+export const configFromUrl = (
+  query: URLSearchParams,
+  hash: DeveloperState,
+  content: StartupContent,
+  ragdollSweepViewer: DebugStart,
+): GameConfig => {
+  const config = startConfigFromUrl(query, hash, content, ragdollSweepViewer);
+  if (startRefusal(config)) {
+    const id = config.kind === 'missing-entry-default' ? undefined : config.id;
+    throw new Error(`No admitted playable start "${id ?? '(entry default missing)'}"`);
+  }
   return config;
 };

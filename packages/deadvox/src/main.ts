@@ -13,14 +13,12 @@ import {
 import type { SaveBackendPreference } from '@skelly/engine/save';
 import {
   applyWeatheringConfig,
-  configFromUrl,
   defaultViewRadiusM,
   isPracticeStart,
   makeConfig,
-  runStartId,
   type StartRefusal,
   savingEnabledFromUrl,
-  selectStart,
+  startConfigFromUrl,
   startRefusal,
 } from '@skelly/engine/session';
 import { countText, fillText } from '@skelly/engine/text';
@@ -213,17 +211,15 @@ if (bench === 'report') {
     shamblers: benchHref(content, 'shamblers'),
   });
 } else if (bench === null) {
-  const entryStart = selectStart(content, content.defaultStart, hash.debug === true);
-  const selectedStart = startRefusal(entryStart)
-    ? entryStart
-    : selectStart(content, runStartId(content), hash.debug === true);
-  if (startRefusal(selectedStart)) {
-    showStartupFailure(startRefusalText(selectedStart));
+  const startup = startConfigFromUrl(params, hash, content, ragdollSweepViewer);
+  if (startRefusal(startup)) {
+    showStartupFailure(startRefusalText(startup));
     await new Promise<never>(() => undefined);
+    throw new Error('Unreachable startup refusal');
   }
   keyboardInput.install();
   void inputBindings.loadLayout();
-  let config = configFromUrl(params, hash, content, ragdollSweepViewer);
+  let config = startup;
   keyboardInput.context = () => ({ context: 'title', debug: config.debug });
   const replayStash = () => sessionStorage;
   let pendingReplay: Uint8Array | undefined;

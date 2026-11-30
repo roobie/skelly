@@ -13,6 +13,7 @@ export {
   type SiteName,
   savingEnabledFromUrl,
   siteFromUrl,
+  startConfigFromUrl,
 } from './game/config.ts';
 export type { DebugNoclipStep } from './game/debugNoclipStep.ts';
 export { observeRealFrame, type RealFrameObserver } from './game/frameDriver.ts';

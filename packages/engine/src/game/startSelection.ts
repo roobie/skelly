@@ -24,7 +24,8 @@ export type StartRefusal =
 
 export type StartSelection = StartDef | StartRefusal;
 
-export const startRefusal = (selection: StartSelection): selection is StartRefusal => 'kind' in selection;
+export const startRefusal = <Selection>(selection: Selection): selection is Extract<Selection, StartRefusal> =>
+  typeof selection === 'object' && selection !== null && 'kind' in selection;
 
 /** Selects a link's start without turning an expected refusal into an exception. */
 export const selectStart = (content: StartupContent, id: string | undefined, debug = false): StartSelection => {
