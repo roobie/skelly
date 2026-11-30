@@ -32,8 +32,13 @@ export interface CriticalRule {
   readonly message: string;
 }
 
+export interface StaminaSpendRules {
+  readonly staminaRegenDelaySimSeconds: number;
+  readonly costPerStamina: Readonly<Record<Need, number>>;
+}
+
 /** Stamina's content, per second of simulation time, as the stamina steps read it. */
-export interface StaminaRules {
+export interface StaminaRules extends StaminaSpendRules {
   readonly sprintPerSimSecond: number;
   readonly recoverPerSimSecond: number;
   readonly wornRecoveryFactor: number;
@@ -261,11 +266,11 @@ export const stepNeeds = (
 const worn = (needs: Needs, critical: readonly CriticalRule[]): boolean =>
   critical.some((rule) => isCritical(needs, rule));
 
-/** Spends stamina and starts its authored recovery delay on the transition to empty. */
+/** Charges exertion only for the actual debit, regardless of which action requested it. */
 export const spendStamina = (
-  needs: Pick<Needs, 'stamina' | 'staminaRegenDelayRemainingSimSeconds'>,
+  needs: Needs,
   amount: number,
-  staminaRegenDelaySimSeconds: number,
+  { staminaRegenDelaySimSeconds, costPerStamina }: StaminaSpendRules,
 ): void => {
   if (
     !Number.isFinite(amount) ||
@@ -277,18 +282,18 @@ export const spendStamina = (
   }
   const before = needs.stamina;
   needs.stamina = clamp(needs.stamina - amount);
+  const spent = before - needs.stamina;
+  needs.calories = bound('calories', needs.calories - spent * costPerStamina.calories);
+  needs.hydration = bound('hydration', needs.hydration - spent * costPerStamina.hydration);
+  needs.fatigue = bound('fatigue', needs.fatigue + spent * costPerStamina.fatigue);
   if (before > 0 && needs.stamina === 0) {
     needs.staminaRegenDelayRemainingSimSeconds = staminaRegenDelaySimSeconds;
   }
 };
 
 /** Spends or recovers stamina over `seconds` of simulation time, in place. */
-export const stepStamina = (
-  needs: Needs,
-  seconds: number,
-  sprinting: boolean,
-  { staminaRegenDelaySimSeconds = 0, ...rules }: StaminaRules & { staminaRegenDelaySimSeconds?: number },
-): void => {
+export const stepStamina = (needs: Needs, seconds: number, sprinting: boolean, rules: StaminaRules): void => {
+  const { staminaRegenDelaySimSeconds } = rules;
   if (
     !Number.isFinite(seconds) ||
     seconds < 0 ||
@@ -298,7 +303,7 @@ export const stepStamina = (
     throw new Error('Invalid stamina step');
   }
   if (sprinting) {
-    spendStamina(needs, rules.sprintPerSimSecond * seconds, staminaRegenDelaySimSeconds);
+    spendStamina(needs, rules.sprintPerSimSecond * seconds, rules);
     return;
   }
   let recoverySeconds = seconds;

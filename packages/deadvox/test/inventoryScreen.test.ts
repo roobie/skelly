@@ -166,6 +166,60 @@ describe('inventory bound control navigation', () => {
     }
   });
 
+  it('leaves Crafting query arrows to the native field', () => {
+    const { screen, hooks } = setup();
+    const review = document.createElement('section');
+    review.innerHTML = '<input data-inventory-find aria-label="Find">';
+    document.body.append(review);
+    Object.assign(hooks, { reviewControls: () => review });
+    const input = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS));
+    const command = vi.fn();
+    input.context = () => ({ context: 'inventory', debug: false });
+    input.command = command;
+    const remove = input.install();
+    try {
+      screen.selectTab('crafting');
+      const field = review.querySelector<HTMLInputElement>('input')!;
+      field.focus();
+      const event = new KeyboardEvent('keydown', {
+        code: 'ArrowDown',
+        key: 'ArrowDown',
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(command).not.toHaveBeenCalled();
+    } finally {
+      remove();
+      review.remove();
+    }
+  });
+
+  it('clears only the active panel’s Find', () => {
+    const { root, screen, hooks } = setup();
+    const itemFind = root.querySelector<HTMLInputElement>('[data-inventory-find]')!;
+    itemFind.value = 'beans';
+    itemFind.dispatchEvent(new Event('input', { bubbles: true }));
+    let craftQuery = 'recipe';
+    const focus = vi.fn();
+    Object.assign(hooks, {
+      activeFind: () => ({
+        focus,
+        clear: () => {
+          craftQuery = '';
+        },
+      }),
+    });
+    screen.selectTab('crafting');
+    screen.onAction('inventory.find');
+    screen.onAction('inventory.clear-find');
+    expect(focus).toHaveBeenCalledOnce();
+    expect(craftQuery).toBe('');
+    screen.selectTab('items');
+    expect(itemFind.value).toBe('beans');
+  });
+
   it('uses rebound navigation from a query field and leaves native caret keys alone', () => {
     const { root, screen, lastPayload } = setup();
     const bindings = new BindingRegistry(INPUT_BINDINGS);
@@ -192,7 +246,7 @@ describe('inventory bound control navigation', () => {
       expect(key('PageDown').defaultPrevented).toBe(false);
       expect(document.activeElement).toBe(field);
       expect(key('Insert').defaultPrevented).toBe(true);
-      expect(document.activeElement).toBe(root.querySelector('.inv-help summary'));
+      expect(document.activeElement).toBe(root.querySelector('[data-put-target]'));
       field.focus();
       expect(key('Enter', true).defaultPrevented).toBe(true);
       expect(document.activeElement).not.toBe(field);
