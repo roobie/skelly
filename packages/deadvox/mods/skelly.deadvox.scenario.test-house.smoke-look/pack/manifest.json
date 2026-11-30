@@ -1,5 +1,5 @@
 {
-  "dependencies": ["skelly.deadvox.scenario.test-house.fire-look"],
+  "dependencies": ["skelly.deadvox.scenario.test-house.fire-look", "skelly.deadvox.actors"],
   "files": [
     {
       "kind": "content",
@@ -16,7 +16,12 @@
   ],
   "id": "skelly.deadvox.scenario.test-house.smoke-look",
   "optIn": true,
-  "overrides": [],
+  "overrides": [
+    {
+      "entry": "actors:shambler",
+      "pack": "skelly.deadvox.actors"
+    }
+  ],
   "product": false,
   "tier": "scenario",
   "version": "1"

@@ -1,7 +1,7 @@
 ---
 read_if:
   - you're planning or implementing Holding ground construction, electricity or fire
-  - you're changing cell-fire ownership, smoke density or persistence, material load crumbling, burn-out support, charred clearing or its fire-look fixture
+  - you're changing cell-fire ownership, smoke transport, canonical frontier supply, density or persistence, material load crumbling, burn-out support, charred clearing or its fire-look fixture
   - you're changing smoke sight, viewer-path extinction or hidden-target identity previews
   - you're deciding Slice 5 scope, BR gates, technical spikes or play acceptance
   - you're integrating base appliances, door bashing, its decision-code ownership or unattended simulation
@@ -322,12 +322,14 @@ implementation selects; this plan retains only the cross-system obligations.
 - **Smoke effects:** smoke is an amount, not a blocking shape: thin layers must add
   optical depth while isolated wisps need not hide someone. The sparse density owner
   is separate from fire because residual smoke must continue after the last flame.
-  A straight indoor cross hides nobody beyond the source columns. Shared sideways
-  transport gives both outdoor plume width and room-wide ceiling smoke without a sky
-  test or a second visible field. Denied rise feeds sideways spread rather than
-  inventing an indoor rule. This does not make an overhead layer sink: downward
-  mixing remains an open gameplay decision under #2061. Residual smoke must not
-  disappear with the last flame, and queue pressure must not prolong emission.
+  A straight indoor cross hides nobody beyond the source columns. One gradient
+  rule on every face, with upward drift, gives both plume width and banking smoke
+  without a sky test or a second visible field. Rise against diffusion sets layer
+  thickness; emission against decay sets density. A long fire can therefore cover
+  lower sight lines without room, heat or capacity state. The separate vertical
+  rate exists only for the tuning comparison under #2061, not a second model.
+  Heat could later change the rise rate at the same seam rather than replace
+  transport. Queue pressure must not prolong emission.
   See `packages/engine/src/core/smoke.ts`, `Smoke`, and
   `packages/engine/src/core/fire.ts`, `Fire.tick`.
   Reusing buffers and ceiling information leaves simulation headroom for transport

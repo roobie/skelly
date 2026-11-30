@@ -19,6 +19,7 @@ import {
 } from 'valibot';
 import { footstepSoundId } from '../footsteps.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
+import { smokeOutflowBound } from '../smokeBudget.ts';
 import { capabilityField } from './capability.ts';
 import {
   Color,
@@ -139,8 +140,8 @@ export const FireTuningSchema = strictObject({
       stepGameSeconds: Positive,
       emissionPerGameSecond: NonNegative,
       riseFraction: Fraction,
-      risingShare: Fraction,
-      blockedShare: Fraction,
+      diffusionFraction: Fraction,
+      verticalDiffusionFraction: optional(Fraction),
       spreadNoise: pipe(
         Fraction,
         check((value) => value < 1, 'Smoke noise must be less than one'),
@@ -149,10 +150,8 @@ export const FireTuningSchema = strictObject({
       cutoff: Positive,
       sightDepth: Positive,
     }),
-    check(
-      (smoke) => smoke.riseFraction + smoke.risingShare <= 1,
-      'Smoke rise and lateral shares exceed the donor budget',
-    ),
+    // A donor must afford drift plus six maximum-noise gradients even when all neighbours are empty.
+    check((smoke) => smokeOutflowBound(smoke) <= 1, 'Smoke step outflow exceeds the donor budget'),
   ),
 });
 

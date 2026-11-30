@@ -94,10 +94,14 @@ export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, 
     ensureColumn?: (cx: number, cz: number) => void,
   ): void => {
     const column: Column = [cx, cz];
-    if (consumed.has(keyOf(column))) return;
+    if (consumed.has(keyOf(column))) {
+      return;
+    }
     const supply = authoredSupply(owner, source, column);
     furnish(inventory.projectAt(touchedBlocks(supply)), supply);
-    if (ensureColumn) installSupply([supply], ensureColumn);
+    if (ensureColumn) {
+      installSupply([supply], ensureColumn);
+    }
     furnish(inventory, supply);
     consumed.add(keyOf(column));
   };

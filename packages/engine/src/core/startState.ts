@@ -196,6 +196,24 @@ export const startSkills = (
   };
 };
 
+const applyStartSmoke = (
+  inventory: Inventory,
+  start: StartDef,
+  seedSmoke: ((entries: readonly { cell: Vec3; density: number }[]) => void) | undefined,
+): void => {
+  if (!start.smoke?.length) {
+    return;
+  }
+  try {
+    if (!seedSmoke) {
+      throw new Error('Smoky start needs a smoke owner');
+    }
+    seedSmoke(start.smoke);
+  } catch (error) {
+    startFailure(inventory, start, 'smoke', error);
+  }
+};
+
 export const applyStartState = (
   inventory: Inventory,
   start: StartDef,
@@ -246,12 +264,5 @@ export const applyStartState = (
     }
   }
   applyStartFires(inventory, start, context.igniteCell);
-  if (start.smoke?.length) {
-    try {
-      if (!context.seedSmoke) throw new Error('Smoky start needs a smoke owner');
-      context.seedSmoke(start.smoke);
-    } catch (error) {
-      startFailure(inventory, start, 'smoke', error);
-    }
-  }
+  applyStartSmoke(inventory, start, context.seedSmoke);
 };

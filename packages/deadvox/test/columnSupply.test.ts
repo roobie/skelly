@@ -87,91 +87,116 @@ const owners = (inventory: Inventory) => ({
 const region = { x0: CHUNK, x1: CHUNK + 1, z0: 3, z1: 4 };
 
 describe('authored supply projection', () => {
-  it('furnishes a never-arrived door before smoke reads across the boundary and arrival cannot duplicate its stock', () => {
-    const registry = registryFixture();
-    const doorDef = [...registry.furniture.values()].find((def) => def.door && !def.door.hatch && !def.shape)!;
-    expect(doorDef).toBeDefined();
-    const inventory = new Inventory(registry);
-    const consumed = new Set<string>();
-    const owner = createColumnSupply(inventory, consumed, 7, 0.5);
-    const pos: Vec3 = [CHUNK, 2, 3];
-    const spawn: FurnitureSpawn = { spec: { type: doorDef.id, pos, size: doorDef.size, facing: 'n' }, loot: [] };
-    const footprints = new SupplyFootprints([spawn.spec], []);
-    const source: ColumnSource = {
-      furnitureIn: (cx, cz) => (cx === 1 && cz === 0 ? [spawn] : []),
-      lootPointsIn: (cx, cz) => (cx === 1 && cz === 0 ? [ground] : []),
-      supplySourcesIn: (area) => footprints.in(area),
-      actorsIn: () => [],
-    };
-    const world = new World();
-    const floor = registry.blockIds.get('supply_fixture_floor')!;
-    const terrain = new CanonicalTerrain(
-      world,
-      createTerrainEvaluator({
-        seed: 7,
-        scale: { blockSize: 0.5, minCy: 0, maxCy: 0 },
-        blocks: { grass: floor, dirt: floor, rock: floor, sand: floor, water: floor },
-        shape: {
-          minHeightMetres: 0,
-          maxHeightMetres: 0,
-          beachBelowMetres: 0,
-          dirtDepthMetres: 1,
-          featureSizeMetres: 1,
-          octaves: 1,
-        },
-        site: { kind: 'natural' },
-        structures: [],
-      }),
+  it.each(['residual', 'emission'])(
+    'furnishes a never-arrived door before %s smoke reads across the boundary',
+    (origin) => {
+      const registry = registryFixture();
+      const doorDef = [...registry.furniture.values()].find((def) => def.door && !def.door.hatch && !def.shape)!;
+      expect(doorDef).toBeDefined();
+      const inventory = new Inventory(registry);
+      const consumed = new Set<string>();
+      const owner = createColumnSupply(inventory, consumed, 7, 0.5);
+      const pos: Vec3 = [CHUNK, 2, 3];
+      const spawn: FurnitureSpawn = { spec: { type: doorDef.id, pos, size: doorDef.size, facing: 'n' }, loot: [] };
+      const footprints = new SupplyFootprints([spawn.spec], []);
+      const source: ColumnSource = {
+        furnitureIn: (cx, cz) => (cx === 1 && cz === 0 ? [spawn] : []),
+        lootPointsIn: (cx, cz) => (cx === 1 && cz === 0 ? [ground] : []),
+        supplySourcesIn: (area) => footprints.in(area),
+        actorsIn: () => [],
+      };
+      const world = new World();
+      const floor = registry.blockIds.get('supply_fixture_floor')!;
+      const terrain = new CanonicalTerrain(
+        world,
+        createTerrainEvaluator({
+          seed: 7,
+          scale: { blockSize: 0.5, minCy: 0, maxCy: 0 },
+          blocks: { grass: floor, dirt: floor, rock: floor, sand: floor, water: floor },
+          shape: {
+            minHeightMetres: 0,
+            maxHeightMetres: 0,
+            beachBelowMetres: 0,
+            dirtDepthMetres: 1,
+            featureSizeMetres: 1,
+            octaves: 1,
+          },
+          site: { kind: 'natural' },
+          structures: [],
+        }),
+      );
+      const config = { ...[...registry.fireTuning.values()][0]!.smoke, riseFraction: 0, diffusionFraction: 0.08 };
+      const initial = {
+        noiseSeed: 7,
+        transportPhase: 0,
+        remainderGameSeconds: 0,
+        pending: [],
+        entries: origin === 'residual' ? [{ cell: [CHUNK - 1, 2, 3] as Vec3, density: 2 }] : [],
+      };
+      const smoke = new Smoke();
+      smoke.configure(7, inventory.entities, (columns) =>
+        owner.complete(columns, source, (cx, cz) => terrain.ensureColumn(cx, cz)),
+      );
+      smoke.restoreState(initial, config);
+      const sources = origin === 'emission' ? [{ cell: [CHUNK - 2, 2, 3] as Vec3, remainingGameSeconds: 1 }] : [];
+      const step = () =>
+        smoke.advance({ terrain, registry, tuning: config, elapsedGameSeconds: config.stepGameSeconds, sources });
+      expect(world.getChunk(1, 0, 0)).toBeUndefined();
+      expect(inventory.entities.at(...pos)).toBeUndefined();
+      step();
+      const door = inventory.entities.at(...pos)!;
+      expect(door).toBeDefined();
+      expect(inventory.entities.isSolid(...pos)).toBe(true);
+      const atDoor = () => [...smoke.samples()].some(({ cell }) => cell.every((value, axis) => value === pos[axis]));
+      expect(atDoor()).toBe(false);
+      const beforeArrival = inventory.snapshotState();
+      const field = smoke.snapshotState();
+      owner.arrive(1, 0, source);
+      expect(inventory.snapshotState()).toEqual(beforeArrival);
+      const afterArrival = new Smoke();
+      afterArrival.configure(7, inventory.entities, (columns) =>
+        owner.complete(columns, source, (cx, cz) => terrain.ensureColumn(cx, cz)),
+      );
+      afterArrival.restoreState(initial, config);
+      afterArrival.advance({
+        terrain,
+        registry,
+        tuning: config,
+        elapsedGameSeconds: config.stepGameSeconds,
+        sources,
+      });
+      expect(afterArrival.snapshotState()).toEqual(field);
+      expect(inventory.entities.setOpen(door, true)).toBeUndefined();
+      expect(atDoor()).toBe(false);
+      step();
+      expect(atDoor()).toBe(true);
+      expect(inventory.entities.setOpen(door, false)).toBeUndefined();
+      step();
+      expect(smoke.losses.solid).toBeGreaterThan(0);
+      expect(atDoor()).toBe(false);
+    },
+  );
+  it('completes source-column closure before furnishing a crossing footprint exactly as ordinary arrival', () => {
+    const reached = fixture();
+    const ordinary = fixture();
+    const ensured: [number, number][] = [];
+    reached.owner.complete([[1, 0]], reached.source, (x, z) => ensured.push([x, z]));
+    ordinary.owner.arrive(0, 0, ordinary.source);
+    ordinary.owner.arrive(1, 0, ordinary.source);
+    expect(ensured).toEqual(
+      expect.arrayContaining([
+        [0, 0],
+        [1, 0],
+      ]),
     );
-    const config = { ...[...registry.fireTuning.values()][0]!.smoke, riseFraction: 0, risingShare: 0.5 };
-    const initial = {
-      noiseSeed: 7,
-      transportPhase: 0,
-      remainderGameSeconds: 0,
-      pending: [],
-      entries: [{ cell: [CHUNK - 1, 2, 3] as Vec3, density: 2 }],
-    };
-    const smoke = new Smoke();
-    smoke.configure(7, inventory.entities, (columns) =>
-      owner.complete(columns, source, (cx, cz) => terrain.ensureColumn(cx, cz)),
-    );
-    smoke.restoreState(initial, config);
-    const step = () =>
-      smoke.advance({ terrain, registry, tuning: config, elapsedGameSeconds: config.stepGameSeconds, sources: [] });
-    expect(world.getChunk(1, 0, 0)).toBeUndefined();
-    expect(inventory.entities.at(...pos)).toBeUndefined();
-    step();
-    const door = inventory.entities.at(...pos)!;
-    expect(door).toBeDefined();
-    expect(inventory.entities.isSolid(...pos)).toBe(true);
-    const atDoor = () => [...smoke.samples()].some(({ cell }) => cell.every((value, axis) => value === pos[axis]));
-    expect(atDoor()).toBe(false);
-    const beforeArrival = inventory.snapshotState();
-    const field = smoke.snapshotState();
-    owner.arrive(1, 0, source);
-    expect(inventory.snapshotState()).toEqual(beforeArrival);
-    const afterArrival = new Smoke();
-    afterArrival.configure(7, inventory.entities, (columns) =>
-      owner.complete(columns, source, (cx, cz) => terrain.ensureColumn(cx, cz)),
-    );
-    afterArrival.restoreState(initial, config);
-    afterArrival.advance({
-      terrain,
-      registry,
-      tuning: config,
-      elapsedGameSeconds: config.stepGameSeconds,
-      sources: [],
-    });
-    expect(afterArrival.snapshotState()).toEqual(field);
-    expect(inventory.entities.setOpen(door, true)).toBeUndefined();
-    expect(atDoor()).toBe(false);
-    step();
-    expect(atDoor()).toBe(true);
-    expect(inventory.entities.setOpen(door, false)).toBeUndefined();
-    step();
-    expect(smoke.losses.solid).toBeGreaterThan(0);
-    expect(atDoor()).toBe(false);
+    expect(reached.consumed).toEqual(ordinary.consumed);
+    expect(reached.inventory.snapshotState()).toEqual(ordinary.inventory.snapshotState());
+    const supplied = reached.inventory.snapshotState();
+    reached.owner.arrive(0, 0, reached.source);
+    reached.owner.arrive(1, 0, reached.source);
+    expect(reached.inventory.snapshotState()).toEqual(supplied);
   });
+
   it('closes a border footprint and projects all contents, wear, surfaces and ground without live writes', () => {
     const { inventory, consumed, owner, source } = fixture();
     const before = owners(inventory);

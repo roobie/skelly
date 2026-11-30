@@ -202,7 +202,7 @@ describe('debug and fixture starts', () => {
       const body = new Body(claimed(registry.body, 'player')!);
       applyStartState(
         inventory,
-        { ...start, kit: [], wounds: [], blockDamage: [], fires: [], supportLoss: [] },
+        { ...start, kit: [], wounds: [], blockDamage: [], fires: [], smoke: [], supportLoss: [] },
         {
           fresh: true,
           character,
@@ -540,6 +540,19 @@ describe('new-game application', () => {
     start.kit[1]!.item = 'fixture_start_large';
     const context = setup(start);
     expect(() => applyStartState(context.inventory, start, context)).toThrow(PLACEMENT_REFUSAL);
+  });
+
+  it('seeds authored residual smoke only on a fresh start', () => {
+    const start = makeStart({ kit: [], smoke: [{ cell: [1, 2, 3], density: 2 }] });
+    const context = setup(start);
+    const seeded: NonNullable<StartDef['smoke']> = [];
+    const seedSmoke = (entries: Readonly<NonNullable<StartDef['smoke']>>) => {
+      seeded.push(...entries);
+    };
+    applyStartState(context.inventory, start, { ...context, seedSmoke });
+    expect(seeded).toEqual(start.smoke);
+    applyStartState(context.inventory, start, { ...context, seedSmoke, fresh: false });
+    expect(seeded).toEqual(start.smoke);
   });
 
   it('ignores authored state during restoration, including the item allocator', () => {

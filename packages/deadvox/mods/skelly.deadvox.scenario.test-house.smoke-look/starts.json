@@ -30,7 +30,7 @@
           "strength": 11
         },
         {
-          "cell": [4, 42, 30],
+          "cell": [3, 42, 29],
           "strength": 11
         }
       ],
@@ -126,12 +126,6 @@
           "item": "hand_saw"
         },
         {
-          "craftedLiquids": [
-            {
-              "liquid": "lamp_fuel",
-              "volumeMicrolitres": 400000
-            }
-          ],
           "destination": {
             "kind": "pile",
             "pos": [5, 42, 31]
@@ -141,12 +135,6 @@
           "lit": true
         },
         {
-          "craftedLiquids": [
-            {
-              "liquid": "lamp_fuel",
-              "volumeMicrolitres": 400000
-            }
-          ],
           "destination": {
             "kind": "pile",
             "pos": [5, 42, 36]
@@ -257,6 +245,198 @@
         },
         {
           "cell": [6, 48, 32],
+          "density": 4
+        },
+        {
+          "cell": [3, 43, 29],
+          "density": 4
+        },
+        {
+          "cell": [3, 43, 30],
+          "density": 4
+        },
+        {
+          "cell": [3, 43, 31],
+          "density": 4
+        },
+        {
+          "cell": [3, 43, 32],
+          "density": 4
+        },
+        {
+          "cell": [3, 44, 29],
+          "density": 4
+        },
+        {
+          "cell": [3, 44, 30],
+          "density": 4
+        },
+        {
+          "cell": [3, 44, 31],
+          "density": 4
+        },
+        {
+          "cell": [3, 44, 32],
+          "density": 4
+        },
+        {
+          "cell": [3, 45, 29],
+          "density": 4
+        },
+        {
+          "cell": [3, 45, 30],
+          "density": 4
+        },
+        {
+          "cell": [3, 45, 31],
+          "density": 4
+        },
+        {
+          "cell": [3, 45, 32],
+          "density": 4
+        },
+        {
+          "cell": [4, 43, 29],
+          "density": 4
+        },
+        {
+          "cell": [4, 43, 30],
+          "density": 4
+        },
+        {
+          "cell": [4, 43, 31],
+          "density": 4
+        },
+        {
+          "cell": [4, 43, 32],
+          "density": 4
+        },
+        {
+          "cell": [4, 44, 29],
+          "density": 4
+        },
+        {
+          "cell": [4, 44, 30],
+          "density": 4
+        },
+        {
+          "cell": [4, 44, 31],
+          "density": 4
+        },
+        {
+          "cell": [4, 44, 32],
+          "density": 4
+        },
+        {
+          "cell": [4, 45, 29],
+          "density": 4
+        },
+        {
+          "cell": [4, 45, 30],
+          "density": 4
+        },
+        {
+          "cell": [4, 45, 31],
+          "density": 4
+        },
+        {
+          "cell": [4, 45, 32],
+          "density": 4
+        },
+        {
+          "cell": [5, 43, 29],
+          "density": 4
+        },
+        {
+          "cell": [5, 43, 30],
+          "density": 4
+        },
+        {
+          "cell": [5, 43, 31],
+          "density": 4
+        },
+        {
+          "cell": [5, 43, 32],
+          "density": 4
+        },
+        {
+          "cell": [5, 44, 29],
+          "density": 4
+        },
+        {
+          "cell": [5, 44, 30],
+          "density": 4
+        },
+        {
+          "cell": [5, 44, 31],
+          "density": 4
+        },
+        {
+          "cell": [5, 44, 32],
+          "density": 4
+        },
+        {
+          "cell": [5, 45, 29],
+          "density": 4
+        },
+        {
+          "cell": [5, 45, 30],
+          "density": 4
+        },
+        {
+          "cell": [5, 45, 31],
+          "density": 4
+        },
+        {
+          "cell": [5, 45, 32],
+          "density": 4
+        },
+        {
+          "cell": [6, 43, 29],
+          "density": 4
+        },
+        {
+          "cell": [6, 43, 30],
+          "density": 4
+        },
+        {
+          "cell": [6, 43, 31],
+          "density": 4
+        },
+        {
+          "cell": [6, 43, 32],
+          "density": 4
+        },
+        {
+          "cell": [6, 44, 29],
+          "density": 4
+        },
+        {
+          "cell": [6, 44, 30],
+          "density": 4
+        },
+        {
+          "cell": [6, 44, 31],
+          "density": 4
+        },
+        {
+          "cell": [6, 44, 32],
+          "density": 4
+        },
+        {
+          "cell": [6, 45, 29],
+          "density": 4
+        },
+        {
+          "cell": [6, 45, 30],
+          "density": 4
+        },
+        {
+          "cell": [6, 45, 31],
+          "density": 4
+        },
+        {
+          "cell": [6, 45, 32],
           "density": 4
         },
         {

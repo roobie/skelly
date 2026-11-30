@@ -1145,13 +1145,12 @@
       "cellsPerTick": 64,
       "id": "core",
       "smoke": {
-        "blockedShare": 1,
         "cutoff": 0.001,
         "decayFraction": 0.002,
+        "diffusionFraction": 0.080000000000000002,
         "emissionPerGameSecond": 20,
         "grainBlocks": 1,
         "riseFraction": 0.12,
-        "risingShare": 0.080000000000000002,
         "sightDepth": 3,
         "spreadNoise": 0.65000000000000002,
         "stepGameSeconds": 0.25

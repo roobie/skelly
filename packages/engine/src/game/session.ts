@@ -994,7 +994,9 @@ export const createSession = (options: SessionOptions) => {
   const columnSupply = createColumnSupply(inventory, rolledColumns, seed, scale.blockSize);
   world.smoke.configure(seed, inventory.entities, (columns) => {
     const context = options.terrainDestruction;
-    if (!context) throw new Error('Smoke needs canonical supply');
+    if (!context) {
+      throw new Error('Smoke needs canonical supply');
+    }
     columnSupply.complete(columns, context.source, (cx, cz) => context.terrain.ensureColumn(cx, cz));
   });
   inventory.burial = world.rubble;
@@ -3540,7 +3542,9 @@ export const createSession = (options: SessionOptions) => {
       const tuning = claimed(registry.fireTuning, 'fire')?.smoke;
       world.smoke.restoreState({ ...world.smoke.snapshotState(), entries: structuredClone([...entries]) }, tuning);
       const context = options.terrainDestruction;
-      if (!(context && tuning)) throw new Error('Smoky start needs canonical terrain and fire tuning');
+      if (!(context && tuning)) {
+        throw new Error('Smoky start needs canonical terrain and fire tuning');
+      }
       world.smoke.advance({ terrain: context.terrain, registry, tuning, sources: [], elapsedGameSeconds: 0 });
     },
     damageTerrainCell,

@@ -5,6 +5,7 @@ import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { hash3 } from './random.ts';
 import type { SolidAt } from './raycast.ts';
+import { smokeOutflowBound } from './smokeBudget.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 
 export interface SmokeTuning {
@@ -12,8 +13,8 @@ export interface SmokeTuning {
   stepGameSeconds: number;
   emissionPerGameSecond: number;
   riseFraction: number;
-  risingShare: number;
-  blockedShare: number;
+  diffusionFraction: number;
+  verticalDiffusionFraction?: number | undefined;
   spreadNoise: number;
   decayFraction: number;
   cutoff: number;
@@ -57,6 +58,9 @@ const neighbours: readonly Vec3[] = [
   [0, 0, 1],
 ];
 
+const faces: readonly Vec3[] = [...neighbours, [0, -1, 0]];
+const opposite = [5, 2, 1, 4, 3, 0] as const;
+
 const resizeColumn = (column: SmokeColumn, minY: number, maxY: number): void => {
   if (column.baseY === minY && column.current.length === maxY - minY) {
     return;
@@ -87,6 +91,7 @@ export class Smoke {
   private unwatch: (() => void) | undefined;
   private minY = 0;
   private maxY = 0;
+  private tuning: SmokeTuning | undefined;
   private noiseSeed = 0;
   private transportPhase = 0;
   private entities: BlockEntities | undefined;
@@ -196,24 +201,15 @@ export class Smoke {
       this.unwatch = terrain.world.watchChunks((cx, _cy, cz, cell) => this.invalidate(cx, cz, cell));
     }
     this.solid = this.entities
-      ? worldSolid(
-          {
-            getBlock: (x, y, z) => terrain.getBlock(x, y, z),
-            getChunk: (cx, cy, cz) => terrain.getChunk(cx, cy, cz),
-            watchChunks: (changed) => terrain.world.watchChunks(changed),
-            version: terrain.world.version,
-          },
-          registry,
-          this.entities,
-        )
+      ? worldSolid(terrain, registry, this.entities)
       : (x, y, z) => registry.blocks[terrain.getBlock(x, y, z)]!.solid;
   }
 
   private prepareFrontier(sources: readonly { cell: Vec3 }[]): void {
     const touched = new Map<string, readonly [number, number]>();
     const touch = (x: number, z: number): void => {
-      for (const [dx, , dz] of [[0, 0, 0], ...neighbours]) {
-        const column = [toChunk(x + dx!), toChunk(z + dz!)] as const;
+      for (const [dx, , dz] of faces) {
+        const column = [toChunk(x + dx), toChunk(z + dz)] as const;
         touched.set(column.join(','), column);
       }
     };
@@ -224,31 +220,51 @@ export class Smoke {
       touch(cell[0], cell[2]);
     }
     this.complete?.([...touched.values()].sort(([ax, az], [bx, bz]) => ax - bx || az - bz));
-    if (this.entities && this.entities.standing !== this.entitiesAt) {
-      const changed = this.entities.standingChangesSince(this.entitiesAt);
-      if (!changed) {
-        for (const column of this.allColumns()) {
-          column.ceilingsValid = false;
-        }
-        this.pieceBounds.clear();
-      }
-      for (const piece of changed ?? this.entities.all) {
-        for (const bounds of [this.pieceBounds.get(piece.uid), piece]) {
-          if (!bounds) continue;
-          for (let x = bounds.pos[0]; x < bounds.pos[0] + bounds.size[0]; x++) {
-            for (let z = bounds.pos[2]; z < bounds.pos[2] + bounds.size[2]; z++) {
-              const column = this.columns.get(x)?.get(z);
-              if (column) column.ceilingsValid = false;
-            }
-          }
-        }
-        this.pieceBounds.set(piece.uid, { pos: [...piece.pos], size: [...piece.size] });
-      }
-      this.entitiesAt = this.entities.standing;
-    }
+    this.refreshPieces();
     for (const column of this.allColumns()) {
       this.refreshCeilings(column);
     }
+  }
+
+  private invalidateBounds(bounds: { pos: Vec3; size: Vec3 } | undefined): void {
+    if (!bounds) {
+      return;
+    }
+    const {
+      pos: [x0, , z0],
+      size: [width, , depth],
+    } = bounds;
+    for (let x = x0; x < x0 + width; x++) {
+      for (let z = z0; z < z0 + depth; z++) {
+        const column = this.columns.get(x)?.get(z);
+        if (column) {
+          column.ceilingsValid = false;
+        }
+      }
+    }
+  }
+
+  private refreshPieces(): void {
+    if (!this.entities || this.entities.standing === this.entitiesAt) {
+      return;
+    }
+    const changed = this.entities.standingChangesSince(this.entitiesAt);
+    if (!changed) {
+      for (const column of this.allColumns()) {
+        column.ceilingsValid = false;
+      }
+      this.pieceBounds.clear();
+    }
+    for (const piece of changed ?? this.entities.all) {
+      this.invalidateBounds(this.pieceBounds.get(piece.uid));
+      this.invalidateBounds(piece);
+      if (this.entities.stands(piece)) {
+        this.pieceBounds.set(piece.uid, { pos: [...piece.pos], size: [...piece.size] });
+      } else {
+        this.pieceBounds.delete(piece.uid);
+      }
+    }
+    this.entitiesAt = this.entities.standing;
   }
 
   private invalidate(cx: number, cz: number, cell?: Readonly<Vec3>): void {
@@ -317,6 +333,20 @@ export class Smoke {
     if (!Number.isFinite(elapsedGameSeconds) || elapsedGameSeconds < 0 || tuning.grainBlocks !== 1) {
       throw new Error('Invalid smoke advance');
     }
+    if (
+      !Number.isFinite(smokeOutflowBound(tuning)) ||
+      smokeOutflowBound(tuning) > 1 ||
+      [
+        tuning.riseFraction,
+        tuning.diffusionFraction,
+        tuning.verticalDiffusionFraction ?? tuning.diffusionFraction,
+        tuning.spreadNoise,
+      ].some((value) => !Number.isFinite(value) || value < 0) ||
+      tuning.spreadNoise >= 1
+    ) {
+      throw new Error('Unstable smoke outflow');
+    }
+    this.tuning = tuning;
     this.prepare(terrain, registry);
     const sorted = [...sources].sort(order);
     let advancedGameSeconds = 0;
@@ -332,6 +362,10 @@ export class Smoke {
       advancedGameSeconds += durationGameSeconds;
       this.remainderGameSeconds += durationGameSeconds;
       if (this.remainderGameSeconds >= tuning.stepGameSeconds) {
+        // Emission can create donors outside the old field's frontier before this gather.
+        if (sorted.length > 0) {
+          this.prepareFrontier([]);
+        }
         this.step(tuning);
       }
     }
@@ -385,29 +419,34 @@ export class Smoke {
     return column?.next[y - column.baseY] ?? 0;
   }
 
-  private faceWeight(x: number, y: number, z: number, dx: number, dz: number, noise: number): number {
-    const axis = dx === 0 ? 0x5a_61_78_69 : 0x58_61_78_69;
+  private faceWeight(x: number, y: number, z: number, face: number): number {
+    const [dx, dy, dz] = faces[face]!;
+    let axis = 0x5a_61_78_69;
+    if (dx !== 0) {
+      axis = 0x58_61_78_69;
+    }
+    if (dy !== 0) {
+      axis = 0x59_61_78_69;
+    }
     const seed = this.noiseSeed ^ axis ^ Math.imul(this.transportPhase, 0x9e_37_79_b1);
-    return 1 - noise + 2 * noise * hash3(seed, x + Math.min(dx, 0), y, z + Math.min(dz, 0));
+    const noise = this.tuning!.spreadNoise;
+    return 1 - noise + 2 * noise * hash3(seed, x + Math.min(dx, 0), y + Math.min(dy, 0), z + Math.min(dz, 0));
   }
 
-  private flux(x: number, y: number, z: number, face: number, tuning: SmokeTuning): number {
+  private flux(x: number, y: number, z: number, face: number): number {
     const density = this.frozen(x, y, z);
-    if (!(density > 0)) return 0;
-    const rises = this.freeAt(x, y + 1, z);
-    if (face === 0) return rises ? tuning.riseFraction * density : 0;
-    const share = tuning.risingShare + (rises ? 0 : tuning.blockedShare * tuning.riseFraction);
-    if (!(share > 0)) return 0;
-    const [dx, dy, dz] = neighbours[face]!;
-    if (!this.freeAt(x + dx, y + dy, z + dz)) return 0;
-    let weights = 0;
-    for (let side = 1; side < neighbours.length; side++) {
-      const [sx, , sz] = neighbours[side]!;
-      if (this.freeAt(x + sx, y, z + sz)) {
-        weights += this.faceWeight(x, y, z, sx, sz, tuning.spreadNoise);
-      }
+    if (!(density > 0)) {
+      return 0;
     }
-    return (density * share * this.faceWeight(x, y, z, dx, dz, tuning.spreadNoise)) / weights;
+    const [dx, dy, dz] = faces[face]!;
+    if (!this.freeAt(x + dx, y + dy, z + dz)) {
+      return 0;
+    }
+    const tuning = this.tuning!;
+    const diffusion =
+      dy === 0 ? tuning.diffusionFraction : (tuning.verticalDiffusionFraction ?? tuning.diffusionFraction);
+    const gradient = Math.max(0, density - this.frozen(x + dx, y + dy, z + dz));
+    return diffusion * this.faceWeight(x, y, z, face) * gradient + (face === 0 ? tuning.riseFraction * density : 0);
   }
 
   private step(tuning: SmokeTuning): void {
@@ -416,84 +455,113 @@ export class Smoke {
     this.losses.cutoff = 0;
     const donors = [...this.allColumns()];
     for (const column of donors) {
-      for (let index = column.first; index <= column.last; index++) {
-        const amount = column.current[index]! + column.pending[index]!;
-        column.pending[index] = 0;
-        if (this.freeAt(column.x, column.baseY + index, column.z)) {
-          column.next[index] = amount;
-        } else {
-          this.losses.solid += amount;
-        }
-      }
+      this.freezeColumn(column);
     }
-    // Freeze the frontier: newly allocated recipients cannot donate until the next step.
+    // Newly allocated recipients cannot donate until the next step.
     for (const column of donors) {
-      const first = column.first;
-      const last = column.last;
-      for (let index = first; index <= last; index++) {
-        const y = column.baseY + index;
-        if (!(column.next[index]! > 0)) continue;
-        for (let face = 0; face < neighbours.length; face++) {
-          if (!(this.flux(column.x, y, column.z, face, tuning) > 0)) continue;
-          const [dx, dy, dz] = neighbours[face]!;
-          const recipient = this.columnAt(column.x + dx, y + dy, column.z + dz);
-          const at = y + dy - recipient.baseY;
-          recipient.first = Math.min(recipient.first, at);
-          recipient.last = Math.max(recipient.last, at);
-        }
-      }
+      this.discoverRecipients(column);
     }
     for (const column of this.allColumns()) {
-      for (let index = column.first; index <= column.last; index++) {
-        const { x, z } = column;
-        const y = column.baseY + index;
-        if (!this.freeAt(x, y, z)) continue;
-        let retained = this.frozen(x, y, z);
-        for (let face = 0; face < neighbours.length; face++) {
-          retained -= this.flux(x, y, z, face, tuning);
-        }
-        let total = Math.max(0, retained);
-        // A fixed reduction order makes convergence independent of column insertion order.
-        total += this.flux(x, y - 1, z, 0, tuning);
-        total += this.flux(x - 1, y, z, 2, tuning);
-        total += this.flux(x + 1, y, z, 1, tuning);
-        total += this.flux(x, y, z - 1, 4, tuning);
-        total += this.flux(x, y, z + 1, 3, tuning);
-        column.pending[index] = total;
-      }
+      this.gatherColumn(column);
     }
     this.occupied = 0;
     let changed = false;
     for (const [x, rows] of this.columns) {
       for (const [z, column] of rows) {
-        let first = Number.POSITIVE_INFINITY;
-        let last = Number.NEGATIVE_INFINITY;
-        for (let index = column.first; index <= column.last; index++) {
-          const gathered = column.pending[index]!;
-          const remaining = gathered * (1 - tuning.decayFraction);
-          this.losses.decay += gathered - remaining;
-          const density = remaining >= tuning.cutoff ? remaining : 0;
-          this.losses.cutoff += remaining - density;
-          changed ||= column.current[index] !== density;
-          column.current[index] = density;
-          column.pending[index] = 0;
-          column.next[index] = 0;
-          if (density > 0) {
-            first = Math.min(first, index);
-            last = index;
-            this.occupied += 1;
-          }
+        const columnChanged = this.publishColumn(column, tuning);
+        changed ||= columnChanged;
+        if (column.first > column.last) {
+          rows.delete(z);
         }
-        column.first = first;
-        column.last = last;
-        if (first > last) rows.delete(z);
       }
-      if (rows.size === 0) this.columns.delete(x);
+      if (rows.size === 0) {
+        this.columns.delete(x);
+      }
     }
     this.pendingSamples = 0;
     this.remainderGameSeconds = 0;
     this.transportPhase = (this.transportPhase + 1) >>> 0;
-    if (changed) this.version += 1;
+    if (changed) {
+      this.version += 1;
+    }
+  }
+
+  private freezeColumn(column: SmokeColumn): void {
+    for (let index = column.first; index <= column.last; index++) {
+      const amount = column.current[index]! + column.pending[index]!;
+      column.pending[index] = 0;
+      if (this.freeAt(column.x, column.baseY + index, column.z)) {
+        column.next[index] = amount;
+      } else {
+        this.losses.solid += amount;
+      }
+    }
+  }
+
+  private discoverRecipients(column: SmokeColumn): void {
+    const { first, last } = column;
+    for (let index = first; index <= last; index++) {
+      const y = column.baseY + index;
+      if (!(column.next[index]! > 0)) {
+        continue;
+      }
+      for (let face = 0; face < faces.length; face++) {
+        if (!(this.flux(column.x, y, column.z, face) > 0)) {
+          continue;
+        }
+        const [dx, dy, dz] = faces[face]!;
+        const recipient = this.columnAt(column.x + dx, y + dy, column.z + dz);
+        const at = y + dy - recipient.baseY;
+        recipient.first = Math.min(recipient.first, at);
+        recipient.last = Math.max(recipient.last, at);
+      }
+    }
+  }
+
+  private gatherColumn(column: SmokeColumn): void {
+    const { x, z } = column;
+    for (let index = column.first; index <= column.last; index++) {
+      const y = column.baseY + index;
+      if (!this.freeAt(x, y, z)) {
+        continue;
+      }
+      let retained = this.frozen(x, y, z);
+      for (let face = 0; face < faces.length; face++) {
+        retained -= this.flux(x, y, z, face);
+      }
+      let total = retained;
+      // Fixed face reduction order, with no received amount readable by flux.
+      for (let face = 0; face < faces.length; face++) {
+        const [dx, dy, dz] = faces[face]!;
+        total += this.flux(x + dx, y + dy, z + dz, opposite[face]!);
+      }
+      column.pending[index] = total;
+    }
+  }
+
+  private publishColumn(column: SmokeColumn, tuning: SmokeTuning): boolean {
+    let first = Number.POSITIVE_INFINITY;
+    let last = Number.NEGATIVE_INFINITY;
+    let changed = false;
+    for (let index = column.first; index <= column.last; index++) {
+      const gathered = column.pending[index]!;
+      const remaining = gathered * (1 - tuning.decayFraction);
+      this.losses.decay += gathered - remaining;
+      const density = remaining >= tuning.cutoff ? remaining : 0;
+      this.losses.cutoff += remaining - density;
+      changed ||= column.current[index] !== density;
+      column.current[index] = density;
+      column.pending[index] = 0;
+      column.next[index] = 0;
+      if (density > 0) {
+        first = Math.min(first, index);
+        last = index;
+        this.occupied += 1;
+      }
+    }
+    column.first = first;
+    column.last = last;
+    return changed;
   }
 
   /** Segment lengths include the observer and source cells; hard-wall endpoint exemptions do not apply. */
@@ -553,7 +621,9 @@ export class Smoke {
       throw new Error('Cannot restore over smoke');
     }
     for (const value of [state.noiseSeed, state.transportPhase]) {
-      if (!Number.isInteger(value) || value < 0 || value > 0xff_ff_ff_ff) throw new Error('Invalid smoke noise state');
+      if (!Number.isInteger(value) || value < 0 || value > 0xff_ff_ff_ff) {
+        throw new Error('Invalid smoke noise state');
+      }
     }
     this.noiseSeed = state.noiseSeed;
     this.transportPhase = state.transportPhase;
