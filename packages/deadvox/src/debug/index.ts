@@ -1280,7 +1280,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   const { shadows } = hooks.engine;
   const sunShadowTuning = graphicsTuningOf(hooks.engine.registry).sunShadow;
   if (hooks.engine.mood) {
-    hooks.engine.mood.measureGpuTime = true;
+    hooks.engine.mood.gpuProbeEnabled = true;
   }
   const shadowRedraws = attachShadowRedraws({
     engine: hooks.engine,
@@ -1295,7 +1295,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       items: hooks.itemLightSlots?.() ?? [],
       faces: shadows?.itemStats.faces ?? 0,
       cpuRealMs: shadows?.itemStats.cpuRealMs ?? 0,
-      gpuFrameMs: hooks.engine.mood?.gpuFrameMs ?? null,
+      gpuFrameRealMs: hooks.engine.mood?.gpuFrameRealMs ?? null,
     }),
   });
   let shadowRedrawsOpen = pageUrl().hash.shadowredraws === true;
@@ -1838,7 +1838,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       render(aimReadoutTemplate(pose ? `Gun pose: ${pose.label}` : ''), gunPoseRoot);
     }
     const shadowText = shadows
-      ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · ${hooks.capsuleShadows?.enabled ? 'capsules' : 'maps'} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameMs?.toFixed(2) ?? 'unavailable'} ms`
+      ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · ${hooks.capsuleShadows?.enabled ? 'capsules' : 'maps'} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameRealMs?.toFixed(2) ?? 'unavailable'} ms`
       : '3D rendering unavailable (render-free mode)';
     const root = host.querySelector<HTMLElement>('#debug-readout');
     if (root) {

@@ -19,7 +19,7 @@ it('exports both lamp modes and redraw/no-redraw frame costs in the existing rec
       redraws: [redrawCount],
       faces: redrawCount * 6,
       cpuRealMs: redrawCount ? 2 : 0.1,
-      gpuFrameMs: null,
+      gpuFrameRealMs: null,
       capsules: [mode === 'maps' ? 0 : 1],
       items: [{ carried: true, intensity: 1, position: [0, 0, 0] }],
     }),

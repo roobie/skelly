@@ -65,7 +65,7 @@ before attributing the difference to redraw work. For a clean one-redraw compari
 spare lamp: turning the player also changes the player's shadow in a dropped lamp. A passive,
 stationary crowd can leave a dropped map unchanged in either mode; do not count that as a capsule
 saving. `pointLights.faces` records faces actually drawn.
-`pointLights.gpuFrameMs` is the latest completed asynchronous whole-frame query, or null when
+`pointLights.gpuFrameRealMs` is the latest completed asynchronous whole-frame query, or null when
 unavailable, not the GPU cost of an individual redraw. Exclude compilation and loading frames.
 
 See `packages/presentation/src/render/capsuleShadows.ts`, `CapsuleShadows`;

@@ -44,7 +44,7 @@ interface PointLightRow {
   readonly faces: number;
   readonly cpuRealMs: number;
   /** Latest completed asynchronous query, not a blocking measurement of this row. */
-  readonly gpuFrameMs: number | null;
+  readonly gpuFrameRealMs: number | null;
 }
 
 interface FrameRow {

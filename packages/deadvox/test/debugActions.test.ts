@@ -239,6 +239,13 @@ const makeActions = (
   const gunPose = new DebugGunPose(true);
   const hooks = {
     sim,
+    capsuleShadows: {
+      enabled: true,
+      fixtures: false,
+      setEnabled(enabled: boolean) {
+        this.enabled = enabled;
+      },
+    },
     keyboard: { registry: inputBindings },
     reviewMap: {
       isOpen: () => reviewMapOpen,
