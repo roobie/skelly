@@ -418,7 +418,7 @@ const tracedShadows = (debug: boolean) => {
     shadowMap: {
       render(lights: DirectionalLight[]) {
         for (const { shadow } of lights) {
-          shadow.map ??= {} as never;
+          shadow.map ??= { dispose: vi.fn() } as never;
         }
       },
     },
@@ -571,6 +571,18 @@ describe('supply-aware terrain destruction', () => {
     const { f, next, reply, frame } = tracedShadows(true);
     reply(next());
     const before = frame()!;
+    const draw = before.rows.at(-1)!.draws.find(({ kind }) => kind === 'refresh');
+    expect(draw).toBeDefined();
+    expect(Number.isFinite(draw!.cpuRealMs)).toBe(true);
+    expect(draw!.cpuRealMs).toBeGreaterThanOrEqual(0);
+    expect(before.counts.refreshCpuRealMs.mean).toBe(draw!.cpuRealMs);
+    expect(before.counts.refreshCpuRealMs.total).toBe(draw!.cpuRealMs);
+    expect(draw!.scratchCpuRealMs).toBeDefined();
+    const scratch = Object.values(before.counts.scratchCpuRealMs);
+    expect(scratch.length).toBeGreaterThan(0);
+    expect(scratch.every(({ samples, total, mean }) => samples > 0 && Number.isFinite(total) && mean === total)).toBe(
+      true,
+    );
     expect(before.counts.meshSources.streaming).toBeGreaterThan(0);
     expect(before.counts.meshSources.terrainDamage).toBeUndefined();
     expect(f.playerStrike(20)).toBe(true);
@@ -581,8 +593,14 @@ describe('supply-aware terrain destruction', () => {
     expect(bashed.meshChanges.length).toBeGreaterThan(0);
     expect(new Set(bashed.meshChanges.flatMap(({ sources }) => sources))).toEqual(new Set(['terrainDamage']));
     expect(bashed.decision?.mesh.changed).toBe(true);
-    expect(bashed.drew).toBe(true);
     expect(counts.meshSources.terrainDamage).toBeGreaterThan(0);
+    let refreshed = bashed;
+    for (let elapsed = 1; elapsed < SUN_SHADOW_FIXTURE.redraw.meshFrames && !refreshed.drew; elapsed += 1) {
+      refreshed = frame()!.rows.at(-1)!;
+    }
+    expect(refreshed.drew).toBe(true);
+    expect(refreshed.decision?.mesh.version).toBe(bashed.decision?.mesh.version);
+    expect(frame()!.rows.at(-1)!.decision?.mesh.changed).toBe(false);
   });
 
   it('keeps a bash named when a later edit makes its mesh stale before it is drawn', () => {
@@ -605,7 +623,13 @@ describe('supply-aware terrain destruction', () => {
     expect(shadows.observer).toBeUndefined();
     expect(meshes.onVersion).toBeUndefined();
     reply(next());
-    frame();
+    const clock = vi.spyOn(performance, 'now');
+    try {
+      frame();
+      expect(clock).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
     expect(f.playerStrike(20)).toBe(true);
     reply(next());
     frame();

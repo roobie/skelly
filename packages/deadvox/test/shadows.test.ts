@@ -218,7 +218,7 @@ describe('choosing shadow casters', () => {
 });
 
 describe('Shadows', () => {
-  const setup = () => {
+  const setup = (redraw = SUN_SHADOW_FIXTURE.redraw) => {
     const draws: { light: Light; seesFigure: boolean; chunkSide: Side | null }[] = [];
     const figure = new Object3D();
     figure.layers.set(PLAYER_FIGURE_LAYER);
@@ -260,7 +260,7 @@ describe('Shadows', () => {
     const torch = new SpotLight();
     torch.distance = 20;
     scene.add(torch);
-    const shadows = new Shadows(renderer, scene, { light, rig, redraw: SUN_SHADOW_FIXTURE.redraw }, meshes);
+    const shadows = new Shadows(renderer, scene, { light, rig, redraw }, meshes);
     shadows.attachTorches([torch]);
     shadows.restore({ sun: true, torch: true, distance: 40 });
     const player = new Vector3(0, 1.6, 0);
@@ -314,16 +314,54 @@ describe('Shadows', () => {
   });
 
   it('draws the sun map on the first frame, then on the idle refresh, and straight away when it goes stale', () => {
-    const { frame, light, meshes } = setup();
-    expect([frame(1), frame(1), frame(1), frame(1)].map((lights) => lights.length)).toEqual([1, 0, 1, 0]);
+    const { frame, light, shadows } = setup();
     expect(frame(1)).toEqual([light]);
-    // The player walks on: the old map is wrong, so draw now rather than wait for the refresh.
-    const moved = new Vector3(1, 1.6, 0);
-    expect(frame(1, moved)).toHaveLength(1);
-    // A chunk changes, one frame after the last draw.
-    meshes.set('new', [20, 0, 20], floor);
-    expect(frame(1, moved)).toHaveLength(1);
-    expect(frame(1, moved)).toHaveLength(0);
+    for (let elapsed = 1; elapsed < SUN_SHADOW_FIXTURE.redraw.idleFrames; elapsed += 1) {
+      expect(frame(1)).not.toContain(light);
+    }
+    expect(frame(1)).toEqual([light]);
+    shadows.setDistance(shadows.distance + 1);
+    expect(frame(1)).toEqual([light]);
+    const step = sunShadowTexelSize(shadows.distance) * SUN_SHADOW_FIXTURE.redraw.positionTexels * 2;
+    expect(frame(1, new Vector3(step, 1.6, 0))).toEqual([light]);
+  });
+
+  it.each(['lone', 'consecutive', 'continuous'] as const)(
+    'coalesces %s mesh changes without losing or postponing the first pending change',
+    (changes) => {
+      const redraw = { ...SUN_SHADOW_FIXTURE.redraw, meshFrames: 4, idleFrames: 100 };
+      const { frame, light, meshes } = setup(redraw);
+      expect(frame(1)).toContain(light);
+      // Even after a long quiet spell, the first dirty frame opens a coalescing window.
+      for (let i = 0; i < redraw.meshFrames * 2; i += 1) {
+        expect(frame(1)).not.toContain(light);
+      }
+      for (let window = 0; window < 2; window += 1) {
+        for (let elapsed = 1; elapsed <= redraw.meshFrames; elapsed += 1) {
+          if (elapsed === 1 || changes === 'continuous' || (changes === 'consecutive' && elapsed === 2)) {
+            meshes.set('edited', [20, 0, 20], floor);
+          }
+          expect(frame(1).includes(light)).toBe(elapsed === redraw.meshFrames);
+        }
+      }
+      // The draw acknowledged the latest version, not just the first one in the window.
+      for (let i = 0; i < redraw.meshFrames; i += 1) {
+        expect(frame(1)).not.toContain(light);
+      }
+    },
+  );
+
+  it('acknowledges pending meshes when another trigger refreshes the sun map early', () => {
+    const redraw = { ...SUN_SHADOW_FIXTURE.redraw, meshFrames: 4, idleFrames: 100 };
+    const { frame, light, meshes, shadows } = setup(redraw);
+    frame(1);
+    meshes.set('edited', [20, 0, 20], floor);
+    expect(frame(1)).not.toContain(light);
+    shadows.setDistance(shadows.distance + 1);
+    expect(frame(1)).toContain(light);
+    for (let i = 0; i < redraw.meshFrames; i += 1) {
+      expect(frame(1)).not.toContain(light);
+    }
   });
 
   it('waits for the idle refresh while the sun turns too little to count and the player stands still', () => {

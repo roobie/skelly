@@ -3,7 +3,7 @@ read_if:
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
   - you change shared content ownership of UI density or HUD scale
   - you change holders, content forms, how loaded holders nest, how a holder is used or named or how packaged items spawn
-  - you change item lamp shadow maps or when a dropped lamp redraws its map
+  - you change sun shadow CPU diagnostics, sun or item lamp caster traversal, or when a dropped lamp redraws its map
   - you change point-light wall reach, build-local blocking reuse, moving-source grid caching or already-lit fixture starts
   - you add a composed-site generation layer or decide which site format should grow
   - you change content-owned sound selections or weapon audio presentation
@@ -34,6 +34,7 @@ read_if:
   - you change build-time bundle validation stamps or trusted admission
   - you decide how sunlight, shadows or interior sky should read during discovery and edit revalidation
   - you trade near-player shadow detail against distance
+  - you change sun shadow redraw coalescing, movement thresholds or CPU cost attribution
   - you're choosing world scale, view distance, performance targets or the default render scale
   - you change player movement, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
@@ -3999,8 +4000,41 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   (#1273).
 - **Sun shadows:** Favor a stable edge near the player over sharp shadows far
   beyond them. The remaining jaggedness is accepted; do not pursue further
-  refinement without a new decision. See `sunShadowTexelSize` and
-  `Shadows.update` in `packages/presentation/src/render/shadows.ts`.
+  refinement without a new decision. See `packages/presentation/src/render/shadows.ts`,
+  `sunShadowTexelSize` and `Shadows.update`.
+  Movement-triggered redraws may lag coverage at the far edge: three.js samples
+  with the matrix stored at the last draw, so delaying the draw cannot make near
+  shadows swim. Larger movement steps halve replayed walking draws without
+  reducing near detail. Mesh arrivals share a bounded window rather
+  than postponing on every arrival, so one break's consecutive chunks can draw
+  together without starving a lone edit. Mesh freshness must not depend on idle
+  refresh; this keeps a slower idle refresh safe to tune later. See
+  `packages/mods/skelly.graphics/graphics.jsonnet`, `redraw`, and
+  `packages/presentation/src/render/shadows.ts`, `Shadows.update`.
+  Sun and item lamps share one flat caster scan per frame, so neither repeats
+  the scene walk and shadow draws avoid visiting noncasters. Keep the shared
+  owner rather than building a second sun-only list. See
+  `packages/presentation/src/render/flatShadowCasters.ts`, `FlatShadowCasters`.
+  Cost profiling must measure CPU service, including culling and draw submission,
+  because the measured frame is CPU-bound rather than waiting for the GPU.
+  Attribution by caster class must not substitute post-cull object submission time
+  for that full cost. In debug, measure each class with a scratch redraw after
+  the real sun refresh, using the same draw path and a sun-light copy with its
+  own map. The independent map leaves the real shadows untouched, while each
+  sample pays three's culling, matrix, geometry and depth-material cost. One run
+  measures every class without hiding any shadows or depending on traversal
+  order. These are independent diagnostic redraws, not additive shares of the
+  real draw's time. See `packages/presentation/src/render/shadows.ts`,
+  `Shadows.drawSunScratch`, and
+  `packages/presentation/src/render/shadowCasterClasses.ts`, `SUN_CASTER_CLASSES`.
+  The sun map is not split into a static-caster copy plus moving casters
+  redrawn each frame. A split can only save the static casters' share of the
+  real refresh, and the real refresh is cheap. The casters identified as static
+  cost about as much as one draw call's fixed cost. Even if every caster that
+  could not be attributed were static, a split could save less than one real
+  refresh, before paying for a copied map and a second shadow-map path, so it
+  does not pay back. Revisit only if a profile shows the real sun refresh again
+  costing a large share of the frame.
 - **Sealed rooms stay dark at every hour (#562):** darkness must not end where
   detailed sun shadows stop. Beyond the near shadow box, a surface with no diffuse
   sky light or an unknown sky field gets no direct sun, because this keeps distant

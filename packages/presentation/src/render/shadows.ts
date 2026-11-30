@@ -59,9 +59,9 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { ChunkMeshes } from './chunks.ts';
+import { FlatShadowCasters } from './flatShadowCasters.ts';
 import { ItemShadowCache } from './itemShadowCache.ts';
-import { ItemShadowCasters } from './itemShadowCasters.ts';
-import { type SceneObjects, sceneObjectsOf } from './sceneObjects.ts';
+import { SUN_CASTER_CLASSES, type SunCasterClass, shadowCasterClass } from './shadowCasterClasses.ts';
 import { OPTIC_BODY_LAYER, PLAYER_FIGURE_LAYER, PLAYER_SELF_MASK_LAYER, SHADOW_CROWD_LAYER } from './shadowFlags.ts';
 
 /** Side of the sun's shadow map in texels: 2048² is 16 MB of depth, which Iris Xe copes with. */
@@ -135,7 +135,14 @@ export interface SunShadowDecision {
   readonly due: boolean;
   readonly mapMissing: boolean;
   readonly stale: boolean;
-  readonly mesh: { readonly version: number; readonly drawnVersion: number; readonly changed: boolean };
+  readonly mesh: {
+    readonly version: number;
+    readonly drawnVersion: number;
+    readonly changed: boolean;
+    readonly framesWaiting: number;
+    readonly frames: number;
+    readonly due: boolean;
+  };
   readonly idle: { readonly framesSinceDraw: number; readonly frames: number; readonly due: boolean };
   readonly center: Readonly<Vec3>;
   readonly toSun: Readonly<Vec3>;
@@ -157,6 +164,10 @@ export interface SunShadowDraw {
   /** An allocation gives a light without a map an empty one; a refresh draws its casters. */
   readonly kind: 'allocation' | 'refresh';
   readonly mapMissing: boolean;
+  /** Full shadow renderer call, including culling and submission; present only with a debug observer. */
+  readonly cpuRealMs: number;
+  /** Independent diagnostic redraws, not additive shares of the real draw's cost. */
+  readonly scratchCpuRealMs?: Readonly<Partial<Record<SunCasterClass, number>>>;
 }
 
 /** Debug listener to the sun map's redraw decisions and draws. */
@@ -224,10 +235,8 @@ export class Shadows {
   private itemVisible: () => readonly boolean[] = () => [];
   private itemWasVisible: boolean[] = [];
   private readonly itemView = new PerspectiveCamera();
-  private readonly objects: SceneObjects;
-  private readonly casterIndex = new ItemShadowCasters();
-  private readonly itemCache = new ItemShadowCache((mesh) => this.casterIndex.sphereOf(mesh));
-  private readonly casterScan: Mesh[] = [];
+  private readonly flatCasters: FlatShadowCasters;
+  private readonly itemCache = new ItemShadowCache((mesh) => this.flatCasters.index.sphereOf(mesh));
   /** The last frame's item-lamp pass, for the debug readout: which slots redrew, whether the caster set changed,
    * and at what CPU cost. */
   readonly itemStats = { cpuRealMs: 0, faces: 0, active: 0, culled: 0, rebuilt: false, redraws: [] as number[] };
@@ -238,6 +247,7 @@ export class Shadows {
   private sunDue = false;
   private stale = true;
   private sinceDraw = 0;
+  private meshFramesWaiting = 0;
   private readonly drawnAt = new Vector3();
   private readonly drawnToSun = new Vector3();
   private drawnVersion = -1;
@@ -261,7 +271,7 @@ export class Shadows {
     this.rig = rig;
     this.redraw = redraw;
     this.meshes = meshes;
-    this.objects = sceneObjectsOf(scene);
+    this.flatCasters = new FlatShadowCasters(scene);
     this.itemView.layers.enable(SHADOW_CROWD_LAYER);
     this.itemView.layers.enable(OPTIC_BODY_LAYER);
     // Enabled for good: programs only contain shadow code while a light casts, and toggling this at
@@ -395,9 +405,8 @@ export class Shadows {
   /**
    * Sets the sun's shadows to `strength` (core/sky.ts `sunShadowStrength`), puts its box on the player
    * and decides whether the map is redrawn this frame. Call after `applySky` and before rendering.
-   * The map is redrawn when the box moved by a texel, the sun turned, a chunk changed or the
-   * distance did (all of which make the old map wrong), and otherwise at the tuning's idle interval,
-   * which keeps animated actors and the figure current while halving the cost of standing still.
+   * Mesh arrivals share a bounded window so consecutive chunks from one break can draw together.
+   * Other triggers can refresh the map earlier, including the idle refresh for moving figures.
    */
   update(strength: number, center: Vector3): void {
     const { light, rig, meshes } = this;
@@ -421,7 +430,9 @@ export class Shadows {
       (texel * this.redraw.positionTexels) ** 2,
     );
     const direction = deltaAbove(this.toSun.distanceToSquared(this.drawnToSun), this.redraw.directionChordSquared);
-    const changed = this.stale || position.changed || direction.changed || meshes.version !== this.drawnVersion;
+    this.meshFramesWaiting = meshes.version === this.drawnVersion ? 0 : this.meshFramesWaiting + 1;
+    const changed =
+      this.stale || position.changed || direction.changed || this.meshFramesWaiting >= this.redraw.meshFrames;
     this.sinceDraw += 1;
     this.sunDue = sunMapDue(changed, this.sinceDraw, this.redraw.idleFrames);
     this.reportDecision(center, { position, direction });
@@ -442,6 +453,9 @@ export class Shadows {
         version: meshes.version,
         drawnVersion: this.drawnVersion,
         changed: meshes.version !== this.drawnVersion,
+        framesWaiting: this.meshFramesWaiting,
+        frames: redraw.meshFrames,
+        due: this.meshFramesWaiting >= redraw.meshFrames,
       },
       idle: {
         framesSinceDraw: sinceDraw,
@@ -519,16 +533,38 @@ export class Shadows {
     if (scene !== this.scene) {
       return;
     }
-    const { light, torches, meshes } = this;
+    const { light, torches, meshes, flatCasters } = this;
+    if (
+      this.sunDue ||
+      needsMap(light) ||
+      this.items.some((item, index) => item.intensity > 0 && this.itemVisible()[index] !== false)
+    ) {
+      flatCasters.scan();
+    }
     const sunDraw = (kind: SunShadowDraw['kind']): void => {
-      observer?.drew({ kind, mapMissing: light.shadow.map === null });
+      const mapMissing = light.shadow.map === null;
       const { mask } = camera.layers;
       camera.layers.enable(PLAYER_FIGURE_LAYER);
       camera.layers.enable(PLAYER_SELF_MASK_LAYER);
       camera.layers.enable(OPTIC_BODY_LAYER);
       camera.layers.enable(SHADOW_CROWD_LAYER);
       try {
-        draw([light], scene, camera);
+        let cpuRealMs = 0;
+        flatCasters.withScene(kind === 'refresh' ? flatCasters.casters : [], (casterScene) => {
+          const started = observer ? performance.now() : undefined;
+          draw([light], casterScene, camera);
+          if (observer) {
+            cpuRealMs = performance.now() - started!;
+          }
+        });
+        if (observer) {
+          observer.drew({
+            kind,
+            mapMissing,
+            cpuRealMs,
+            ...(kind === 'refresh' ? { scratchCpuRealMs: this.drawSunScratch(draw, camera) } : {}),
+          });
+        }
       } finally {
         camera.layers.mask = mask;
       }
@@ -548,6 +584,7 @@ export class Shadows {
       this.drawnAt.copy(this.snapped);
       this.drawnToSun.copy(this.toSun);
       this.drawnVersion = meshes.version;
+      this.meshFramesWaiting = 0;
       this.stale = false;
       this.sinceDraw = 0;
       this.sunDue = false;
@@ -568,11 +605,40 @@ export class Shadows {
         draw([torch], scene, this.torchView);
       }
     }
-    this.drawItems(draw, scene);
+    this.drawItems(draw);
+  }
+
+  /** Debug-only replicas pay three's full per-class cost without clearing the real sun map. */
+  private drawSunScratch(draw: DrawMaps, camera: Camera): Partial<Record<SunCasterClass, number>> {
+    const scratch = this.light.clone();
+    scratch.shadow.autoUpdate = true;
+    const groups = new Map<SunCasterClass, typeof this.flatCasters.casters>();
+    for (const kind of Object.keys(SUN_CASTER_CLASSES) as SunCasterClass[]) {
+      groups.set(kind, []);
+    }
+    for (const caster of this.flatCasters.casters) {
+      const kind = caster === this.meshes.batch ? 'chunks' : shadowCasterClass(caster);
+      groups.get(kind)!.push(caster);
+    }
+    const times: Partial<Record<SunCasterClass, number>> = {};
+    try {
+      // Keep one-time target allocation out of the first category's sample.
+      this.flatCasters.withScene([], (scene) => draw([scratch], scene, camera));
+      for (const [kind, casters] of groups) {
+        this.flatCasters.withScene(casters, (scene) => {
+          const started = performance.now();
+          draw([scratch], scene, camera);
+          times[kind] = performance.now() - started;
+        });
+      }
+    } finally {
+      scratch.dispose();
+    }
+    return times;
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: One synchronous scope restores the scene graph, source visibility and shared material sides together.
-  private drawItems(draw: DrawMaps, scene: Scene): void {
+  private drawItems(draw: DrawMaps): void {
     const { meshes, torches } = this;
     if (this.items.length === 0) {
       return;
@@ -602,29 +668,13 @@ export class Shadows {
       return;
     }
     const bodies = this.itemBodies();
-    const { casterIndex } = this;
-    const casters = this.casterScan;
-    casters.length = 0;
-    for (const object of this.objects.objects) {
-      if (object instanceof Mesh && object.castShadow) {
-        casters.push(object);
-      }
-    }
-    stats.rebuilt = casterIndex.update(casters);
+    const { index: casterIndex } = this.flatCasters;
+    stats.rebuilt = this.flatCasters.updateIndex();
     const reached = this.items.map((item, index) => (activeSlots[index] ? casterIndex.query(item) : []));
     // A remote lamp can illuminate receivers behind a thin door, unlike a viewer-mounted beam.
     // Capture entry faces for every blocker, including model materials, not only terrain.
     const sides = new Map<Material, Side | null>();
-    // Keep the original objects and world matrices: their hooks and renderer upload identities matter.
-    // The shadow renderer only walks children; a flat root avoids visiting noncasters on every face.
-    const casterScene = Object.create(scene) as Scene;
-    const children = new Map<Mesh, Object3D[]>();
     for (const caster of reached.flat()) {
-      if (children.has(caster)) {
-        continue;
-      }
-      children.set(caster, caster.children);
-      caster.children = [];
       for (const material of Array.isArray(caster.material) ? caster.material : [caster.material]) {
         if (!sides.has(material)) {
           sides.set(material, material.shadowSide);
@@ -633,69 +683,62 @@ export class Shadows {
       }
     }
     try {
-      for (const [index, item] of this.items.entries()) {
-        const active = activeSlots[index]!;
-        const cold = needsMap(item) || !this.itemWasVisible[index];
-        if (!active) {
-          continue;
-        }
-        const slot = 1 + torches.length + index;
-        this.selectCasters(slot, active ? withinRange(item.position, item.distance) : noBoxes, DoubleSide);
-        // A dropped source must shadow the player; a held source excludes its holder, as the beam does.
-        this.itemView.layers.set(0);
-        this.itemView.layers.enable(SHADOW_CROWD_LAYER);
-        this.itemView.layers.enable(OPTIC_BODY_LAYER);
-        if (!item.userData.carried) {
-          this.itemView.layers.enable(PLAYER_FIGURE_LAYER);
-          this.itemView.layers.enable(PLAYER_SELF_MASK_LAYER);
-        }
-        // The lamp's own opaque model must not enclose its emitter. Other lamps remain blockers.
-        const body = bodies[index];
-        const visible = body?.visible;
-        if (body) {
-          body.visible = false;
-        }
-        try {
-          casterScene.children = reached[index]!.filter((caster) => {
-            for (let ancestor: Object3D | null = caster; ancestor; ancestor = ancestor.parent) {
-              if (!ancestor.visible) {
-                return false;
-              }
-            }
-            return true;
-          });
-          const casts = withinRange(item.position, item.distance);
-          const changed = this.itemCache.changed(
-            index,
-            item,
-            casterScene.children.filter(
-              (caster): caster is Mesh =>
-                caster instanceof Mesh &&
-                caster !== meshes.batch &&
-                caster.layers.test(this.itemView.layers) &&
-                !caster.layers.isEnabled(SHADOW_CROWD_LAYER),
-            ),
-            [...meshes.shadowInputs(casts), ...this.crowds.flatMap((crowd) => crowd.shadowInputs(casts))],
-          );
-          item.shadow.autoUpdate = false;
-          item.shadow.needsUpdate = cold || changed;
-          if (!(cold || item.shadow.autoUpdate || item.shadow.needsUpdate)) {
+      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: The shared flat scope must enclose source visibility and cache decisions for every lamp.
+      this.flatCasters.withScene(reached.flat(), (casterScene) => {
+        for (const [index, item] of this.items.entries()) {
+          const active = activeSlots[index]!;
+          const cold = needsMap(item) || !this.itemWasVisible[index];
+          if (!active) {
             continue;
           }
-          draw([item], casterScene, this.itemView);
-          this.itemWasVisible[index] = true;
-          stats.redraws[index] = 1;
-        } finally {
-          if (body) {
-            body.visible = visible!;
+          const slot = 1 + torches.length + index;
+          this.selectCasters(slot, active ? withinRange(item.position, item.distance) : noBoxes, DoubleSide);
+          // A dropped source must shadow the player; a held source excludes its holder, as the beam does.
+          this.itemView.layers.set(0);
+          this.itemView.layers.enable(SHADOW_CROWD_LAYER);
+          this.itemView.layers.enable(OPTIC_BODY_LAYER);
+          if (!item.userData.carried) {
+            this.itemView.layers.enable(PLAYER_FIGURE_LAYER);
+            this.itemView.layers.enable(PLAYER_SELF_MASK_LAYER);
           }
+          // The lamp's own opaque model must not enclose its emitter. Other lamps remain blockers.
+          const body = bodies[index];
+          const visible = body?.visible;
+          if (body) {
+            body.visible = false;
+          }
+          try {
+            casterScene.children = this.flatCasters.visible(reached[index]!);
+            const casts = withinRange(item.position, item.distance);
+            const changed = this.itemCache.changed(
+              index,
+              item,
+              casterScene.children.filter(
+                (caster): caster is Mesh =>
+                  caster instanceof Mesh &&
+                  caster !== meshes.batch &&
+                  caster.layers.test(this.itemView.layers) &&
+                  !caster.layers.isEnabled(SHADOW_CROWD_LAYER),
+              ),
+              [...meshes.shadowInputs(casts), ...this.crowds.flatMap((crowd) => crowd.shadowInputs(casts))],
+            );
+            item.shadow.autoUpdate = false;
+            item.shadow.needsUpdate = cold || changed;
+            if (!(cold || item.shadow.autoUpdate || item.shadow.needsUpdate)) {
+              continue;
+            }
+            draw([item], casterScene, this.itemView);
+            this.itemWasVisible[index] = true;
+            stats.redraws[index] = 1;
+          } finally {
+            if (body) {
+              body.visible = visible!;
+            }
+          }
+          stats.faces += 6;
         }
-        stats.faces += 6;
-      }
+      });
     } finally {
-      for (const [caster, original] of children) {
-        caster.children = original;
-      }
       for (const [material, side] of sides) {
         material.shadowSide = side;
       }
