@@ -37,6 +37,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.actors/enemies.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.actors/enemy-strikes.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.actors/enemy-strikes.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.json"
     },

@@ -29,8 +29,12 @@ describe('beginner bundled mod', () => {
     const [firstId, firstPlain] = base.actors.entries().next().value!;
     const firstEasy = beginner.content.registry.actors.get(firstId)!;
     const firstRegion = Object.keys(firstPlain.regions)[0]!;
+    const strikeDamage = (classes: typeof base.meleeClasses, move: { strike: string }) =>
+      classes.get(move.strike)!.body!.damage;
     const factors = {
-      damage: firstEasy.attack!.moves[0]!.damage / firstPlain.attack!.moves[0]!.damage,
+      damage:
+        strikeDamage(beginner.content.registry.meleeClasses, firstEasy.attack!.moves[0]!) /
+        strikeDamage(base.meleeClasses, firstPlain.attack!.moves[0]!),
       speed: firstEasy.speed.wanderMetresPerSimSecond / firstPlain.speed.wanderMetresPerSimSecond,
       detection: firstEasy.agent!.sight / firstPlain.agent!.sight,
       health: firstEasy.regions[firstRegion]! / firstPlain.regions[firstRegion]!,
@@ -44,7 +48,10 @@ describe('beginner bundled mod', () => {
       const easy = beginner.content.registry.actors.get(id)!;
       expect(easy, id).toBeDefined();
       plain.attack!.moves.forEach((move, index) => {
-        expect(easy.attack!.moves[index]!.damage).toBeCloseTo(move.damage * factors.damage, 9);
+        expect(strikeDamage(beginner.content.registry.meleeClasses, easy.attack!.moves[index]!)).toBeCloseTo(
+          strikeDamage(base.meleeClasses, move) * factors.damage,
+          9,
+        );
       });
       expect(easy.speed.wanderMetresPerSimSecond).toBeCloseTo(plain.speed.wanderMetresPerSimSecond * factors.speed, 9);
       expect(easy.speed.chaseMetresPerSimSecond).toBeCloseTo(plain.speed.chaseMetresPerSimSecond * factors.speed, 9);

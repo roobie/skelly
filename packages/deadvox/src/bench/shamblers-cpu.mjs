@@ -97,6 +97,7 @@ for (const count of counts) {
   const backgroundCount = count - activeCount;
   const system = new ActorSystem({
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
+    meleeClasses: registry.meleeClasses,
     actorFigureFiles,
     isSolid: engine.isSolid,
     isOpaque: engine.isOpaque,

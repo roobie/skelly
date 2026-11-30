@@ -2288,6 +2288,24 @@ const checkActorFigures = (registry: Registry, report: Report) => {
   }
 };
 
+/** A move or bash strike names a body strike of its own, never the player's fists claimant. */
+const checkActorStrikes = (registry: Registry, actor: ActorDef, report: Report): void => {
+  const check = (path: string, id: string): void => {
+    const meleeClass = registry.meleeClasses.get(id);
+    if (!meleeClass?.body) {
+      report('actors', actor.id, path, `no body strike "${id}"`);
+    } else if (meleeClass.capability === 'unarmed') {
+      report('actors', actor.id, path, `"${id}" is the player's fists; an actor strikes with its own body`);
+    }
+  };
+  actor.attack?.moves.forEach((move, i) => {
+    check(`.attack.moves[${i}].strike`, move.strike);
+  });
+  if (actor.bashStrike !== undefined) {
+    check('.bashStrike', actor.bashStrike);
+  }
+};
+
 const checkActors = (registry: Registry, report: Report) => {
   const qualities = new Set([...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   for (const actor of registry.actors.values()) {
@@ -2299,6 +2317,7 @@ const checkActors = (registry: Registry, report: Report) => {
     if (actor.loot !== undefined && !registry.loot.has(actor.loot)) {
       report('actors', actor.id, '.loot', `no loot table "${actor.loot}"`);
     }
+    checkActorStrikes(registry, actor, report);
     const quality = actor.downed?.dismember.quality;
     if (quality !== undefined && !qualities.has(quality)) {
       report('actors', actor.id, '.downed.dismember.quality', `no tool quality "${quality}"`);

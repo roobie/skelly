@@ -71,19 +71,21 @@ const DamageResistanceSchema = record(
 );
 
 /** What a landed hit can be, picked by weight as it lands (`packages/deadvox/DESIGN.md`, "Bleeding"). */
-const DamageMoveSchema = strictObject({
+const MoveSchema = strictObject({
   id: Id,
   weight: Positive,
-  damage: Positive,
-  damageKind: Id,
   hitRegions: pipe(
     array(strictObject({ region: picklist(BODY_REGIONS), weight: Positive })),
     nonEmpty('needs at least one hit region'),
   ),
 });
 
+/** An ability's own blow, which names no melee class. */
+const DamageMoveSchema = strictObject({ ...MoveSchema.entries, damage: Positive, damageKind: Id });
+
+/** A melee move names the strike (a melee class with a body) that owns its damage, kind and impulse. */
 const MeleeMovesSchema = pipe(
-  array(strictObject({ ...DamageMoveSchema.entries, motion: picklist(MELEE_MOTIONS) })),
+  array(strictObject({ ...MoveSchema.entries, motion: picklist(MELEE_MOTIONS), strike: Id })),
   nonEmpty('needs at least one move'),
 );
 
@@ -336,12 +338,10 @@ export const ActorSchema = strictObject({
   canJumpObstacles: vBoolean(),
   jumpMetresPerSimSecond: pipe(Positive, transform(simRate)),
   /**
-   * Force of a bash against a closed door it is pressed against, in the N·s of a melee weapon's `impulse`, so a
-   * player's strike and a bash meet the same door gate. It bashes once per attack cooldown; 0 never damages a door.
+   * The strike (a melee class with a body) of a bash against a door or terrain it is pressed against, once per
+   * attack cooldown; omitted means the type never bashes.
    */
-  strength: NonNegative,
-  /** Damage kind of this actor's terrain blows; omitted content uses blunt. */
-  bashKind: optional(Id, 'blunt'),
+  bashStrike: optional(Id),
   /**
    * How it moves relative to its facing: `forward` walks only along its facing, so it turns before it heads
    * somewhere new; `omnidirectional` moves straight toward its goal whatever its facing, which still turns to

@@ -9,7 +9,7 @@ import { type BeginMeleeSwing, copyMeleeWeapon, type PlayerCombat } from '../cor
 
 export const meleeProfileForWeapon = (classes: ReadonlyMap<string, MeleeClassDef>, kind: string) => {
   const tuning = classes.get(kind);
-  if (!tuning || tuning.unarmed) {
+  if (!tuning?.pose || tuning.body) {
     throw new Error(`No weapon melee class "${kind}"`);
   }
   return tuning.pose;
@@ -42,20 +42,21 @@ export const meleeWeaponFromContent = (weapon: ContentMeleeWeapon): MeleeWeapon 
 
 /** The bare-handed attack from the unarmed claimant; its absence is a content error, never a code default. */
 export const unarmedMeleeWeapon = (meleeClasses: ReadonlyMap<string, MeleeClassDef>): MeleeWeapon => {
-  const unarmed = claimed(meleeClasses, 'unarmed')?.unarmed;
-  if (unarmed === undefined) {
+  const fists = claimed(meleeClasses, 'unarmed');
+  const { unarmed, body } = fists ?? {};
+  if (unarmed === undefined || body === undefined) {
     throw new Error('missing required capability "unarmed"');
   }
   return copyMeleeWeapon({
     motion: unarmed.motion,
-    type: unarmed.damageKind,
-    damage: unarmed.damage,
+    type: body.damageKind,
+    damage: body.damage,
     reach: unarmed.reach,
     cooldown: unarmed.cooldownSimSeconds,
     contactFraction: unarmed.contactFraction,
     windupCapSimSeconds: unarmed.windupCapSimSeconds,
     stamina: unarmed.stamina,
-    impulse: unarmed.impulse,
+    impulse: body.impulse,
     swingSound: unarmed.swingSound,
     hitSound: unarmed.hitSound,
   });

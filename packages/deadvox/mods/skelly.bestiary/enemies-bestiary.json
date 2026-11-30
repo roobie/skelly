@@ -97,8 +97,6 @@
         "grabBandMetres": 1.3999999999999999,
         "moves": [
           {
-            "damage": 8,
-            "damageKind": "cut",
             "hitRegions": [
               {
                 "region": "torso",
@@ -123,6 +121,7 @@
             ],
             "id": "rake",
             "motion": "swing",
+            "strike": "leaper_rake",
             "weight": 1
           }
         ],
@@ -130,7 +129,7 @@
         "windupSimSeconds": 0.5
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
+      "bashStrike": "leaper_bash",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a leaper",
@@ -318,8 +317,57 @@
         "crawlMetresPerSimSecond": 0.59999999999999998,
         "wanderMetresPerSimSecond": 0.57999999999999996
       },
-      "stepLength": 0.94999999999999996,
-      "strength": 3
+      "stepLength": 0.94999999999999996
+    }
+  ],
+  "meleeClasses": [
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 8,
+        "damageKind": "cut",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "leaper_rake",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 8,
+        "damageKind": "blunt",
+        "impulse": 3
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "leaper_bash",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
     }
   ]
 }

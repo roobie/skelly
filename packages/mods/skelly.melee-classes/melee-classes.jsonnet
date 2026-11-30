@@ -17,7 +17,8 @@ local strength(damageExponent) = {
       limbDamageMultiplier: 1,
       speedMultiplier: 1,
       attributes: strength(1),
-      unarmed: { damageKind: 'blunt', swingSound: 'melee_swing', hitSound: 'melee_hit_fist', motion: 'swing', damage: 8, reach: 0.1, cooldownSimSeconds: 0.8, stamina: 4, impulse: 4, contactFraction: 0.4, windupCapSimSeconds: 0.25 },
+      body: { damageKind: 'blunt', damage: 8, impulse: 4 },
+      unarmed: { swingSound: 'melee_swing', hitSound: 'melee_hit_fist', motion: 'swing', reach: 0.1, cooldownSimSeconds: 0.8, stamina: 4, contactFraction: 0.4, windupCapSimSeconds: 0.25 },
     },
   ],
 }

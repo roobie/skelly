@@ -307,11 +307,9 @@ const WeaponSchema = strictObject({
 
 /** The bare-handed attack, which no item supplies. */
 const UnarmedAttackSchema = strictObject({
-  damageKind: Id,
   swingSound: Id,
   hitSound: Id,
   motion: picklist(MELEE_MOTIONS),
-  damage: Positive,
   /** Metres beyond the player's hand; the arm's reach is added when swinging. */
   reach: Positive,
   /** Sim seconds between swings. */
@@ -319,14 +317,17 @@ const UnarmedAttackSchema = strictObject({
   stamina: NonNegative,
   contactFraction: Fraction,
   windupCapSimSeconds: PositiveSimSeconds,
-  impulse: NonNegative,
 });
+
+/** The natural weapon a body strikes with: the damage, its kind and the impulse of one blow. */
+const MeleeBodySchema = strictObject({ damageKind: Id, damage: Positive, impulse: NonNegative });
 
 export const MeleeClassSchema = pipe(
   strictObject({
     id: Id,
     capability: capabilityField('meleeClasses'),
-    pose: picklist(MELEE_PROFILES),
+    /** The swing a held weapon of this class draws; a body-only class is struck by no held weapon and has none. */
+    pose: optional(picklist(MELEE_PROFILES)),
     /** Fractional spread applied symmetrically around base weapon damage. */
     damageVariance: Fraction,
     headDamageMultiplier: Positive,
@@ -335,6 +336,8 @@ export const MeleeClassSchema = pipe(
     speedMultiplier: Positive,
     /** No weapon item supplies the unarmed attack. */
     unarmed: optional(UnarmedAttackSchema),
+    /** The strike of a body part rather than a held weapon; an actor's moves name it, and the player's fists carry it. */
+    body: optional(MeleeBodySchema),
     /** Attributes that scale every strike's damage and impulse in this class. */
     attributes: optional(
       strictObject({ damage: attributeFeeds('melee.damage'), impulse: attributeFeeds('melee.impulse') }),
@@ -347,6 +350,15 @@ export const MeleeClassSchema = pipe(
   check(
     (meleeClass) => (meleeClass.capability === 'unarmed') === (meleeClass.unarmed !== undefined),
     'the unarmed capability requires an unarmed attack, and only its claimant may carry one',
+  ),
+  check(
+    (meleeClass) => meleeClass.capability !== 'unarmed' || meleeClass.body !== undefined,
+    'the unarmed class needs a body strike for its damage',
+  ),
+  check(
+    (meleeClass) =>
+      (meleeClass.pose !== undefined) === (meleeClass.body === undefined || meleeClass.capability === 'unarmed'),
+    'a class has a pose exactly when a held weapon or the fists swing it, and a body-only class has none',
   ),
 );
 

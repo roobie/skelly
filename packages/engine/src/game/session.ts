@@ -2011,6 +2011,7 @@ export const createSession = (options: SessionOptions) => {
   };
   const actorSystem = new ActorSystem({
     rayCells,
+    meleeClasses: registry.meleeClasses,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,
@@ -2028,16 +2029,16 @@ export const createSession = (options: SessionOptions) => {
       blockSize: s,
     }),
     meleeBlocker,
-    bashObstacle: (ahead, strength, kind) => {
+    bashObstacle: (ahead, blow) => {
       const piece = entities.pieceTouching(ahead);
       if (piece) {
-        return bashPiece(piece, { strength, kind });
+        return bashPiece(piece, blow);
       }
       const cell = terrainCellTouching(ahead);
       if (!cell) {
         return;
       }
-      const outcome = applyTerrainStrike(cell, { strength, kind })?.outcome;
+      const outcome = applyTerrainStrike(cell, blow)?.outcome;
       // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
       return outcome === 'refused' ? undefined : outcome;
     },

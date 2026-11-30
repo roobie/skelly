@@ -1,10 +1,12 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
+import type { Blow } from '@skelly/engine/internal/core/blow.ts';
 import { dayPhaseAt, type PlayerSense, simSeconds } from '@skelly/engine/sim';
 import type { BashOutcome, Body } from '@skelly/engine/world';
 import { BlockEntities, makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
+import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -51,10 +53,13 @@ const chaseHeldUp = (
   solid: SolidAt,
   seconds: number,
   overrides: {
-    bashObstacle?: (strength: number, kind: string) => BashOutcome | undefined;
+    bashObstacle?: (blow: Blow) => BashOutcome | undefined;
     type?: typeof SHAMBLER;
+    /** The kind of the blow the fixture strike resolves to. */
+    kind?: string;
   } = {},
 ) => {
+  const bash = bashStrikeFixture(registry.meleeClasses, { impulse: 5, damageKind: overrides.kind ?? 'blunt' });
   const blows: Body[] = [];
   const target: Vec3 = [5, 1, -3];
   const sense = (): PlayerSense => ({
@@ -67,6 +72,7 @@ const chaseHeldUp = (
     stance: 'standing',
   });
   const system = new ActorSystem({
+    meleeClasses: bash.meleeClasses,
     player: sense,
     isSolid: solid,
     // Nothing is opaque, so the actor keeps the prey in sight and stays a chaser, the one mode that bashes on
@@ -78,13 +84,13 @@ const chaseHeldUp = (
     tuning: TEST_SENSE_TUNING,
     actorFigureFiles: stackActorFigureFiles(registry),
     hurtPlayer: () => undefined,
-    bashObstacle: (ahead, strength, kind) => {
+    bashObstacle: (ahead, blow) => {
       blows.push(ahead);
-      return overrides.bashObstacle?.(strength, kind);
+      return overrides.bashObstacle?.(blow);
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
   });
-  const id = system.add(overrides.type ?? { ...SHAMBLER, strength: 5 }, [5, 1, 6], [0, 0, -1]);
+  const id = system.add(overrides.type ?? bash.bashing(SHAMBLER), [5, 1, 6], [0, 0, -1]);
   for (let frame = 0; frame < seconds * 60; frame++) {
     system.tick(1 / 60);
   }
@@ -119,13 +125,25 @@ it('carries the actor’s authored blow kind to its obstacle owner', () => {
   const kinds: string[] = [];
   const { entities, solid } = doorway();
   chaseHeldUp(entities, solid, SHAMBLER.attack!.cooldownSimSeconds + 1, {
-    type: { ...SHAMBLER, bashKind: 'cut' },
-    bashObstacle: (_strength, kind) => {
+    kind: 'cut',
+    bashObstacle: ({ kind }) => {
       kinds.push(kind);
       return 'damaged';
     },
   });
   expect(kinds).toContain('cut');
+});
+
+it('never bashes a type with no bash strike, however strong its strength attribute', () => {
+  const { bashStrike: _bashStrike, ...harmless } = SHAMBLER;
+  const strong = { ...harmless, attributes: { ...harmless.attributes, strength: 1e6 } };
+  const seconds = SHAMBLER.attack!.cooldownSimSeconds + 1;
+  const bashes = (type?: typeof SHAMBLER) => {
+    const { entities, solid } = doorway();
+    return chaseHeldUp(entities, solid, seconds, { bashObstacle: () => 'damaged', ...(type ? { type } : {}) }).blows;
+  };
+  expect(bashes()).toBeGreaterThan(0);
+  expect(bashes(strong)).toBe(0);
 });
 
 it('keeps landed blows on the attack cooldown when the probe interval outlasts it', () => {

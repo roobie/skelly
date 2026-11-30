@@ -98,8 +98,6 @@
         "grabBandMetres": 1.3999999999999999,
         "moves": [
           {
-            "damage": 4,
-            "damageKind": "cut",
             "hitRegions": [
               {
                 "region": "torso",
@@ -124,6 +122,7 @@
             ],
             "id": "rake",
             "motion": "swing",
+            "strike": "leaper_rake",
             "weight": 1
           }
         ],
@@ -131,7 +130,7 @@
         "windupSimSeconds": 0.5
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
+      "bashStrike": "leaper_bash",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a leaper",
@@ -319,8 +318,7 @@
         "crawlMetresPerSimSecond": 0.59999999999999998,
         "wanderMetresPerSimSecond": 0.28999999999999998
       },
-      "stepLength": 0.94999999999999996,
-      "strength": 3
+      "stepLength": 0.94999999999999996
     },
     {
       "abilities": [],
@@ -420,8 +418,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 4.5,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -442,11 +438,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 2.5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -467,13 +462,14 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
-      "bashKind": "blunt",
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "capability": ["settlementHorde", "settlementWanderer"],
@@ -713,8 +709,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -814,8 +809,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 4.5,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -836,11 +829,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 2.5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -861,6 +853,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
@@ -868,7 +861,7 @@
         "windupSimSeconds": 0.29999999999999999
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a military shambler",
@@ -1107,8 +1100,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -1208,8 +1200,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 4.5,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -1230,11 +1220,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 2.5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -1255,6 +1244,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
@@ -1262,7 +1252,7 @@
         "windupSimSeconds": 0.29999999999999999
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a farmer shambler",
@@ -1501,8 +1491,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -1602,8 +1591,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 4.5,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -1624,11 +1611,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 2.5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -1649,6 +1635,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
@@ -1656,7 +1643,7 @@
         "windupSimSeconds": 0.29999999999999999
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a worker shambler",
@@ -1895,8 +1882,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -1996,8 +1982,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 4.5,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -2018,11 +2002,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 2.5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -2043,6 +2026,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
@@ -2050,7 +2034,7 @@
         "windupSimSeconds": 0.29999999999999999
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a medic shambler",
@@ -2289,8 +2273,7 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": [],
@@ -2390,8 +2373,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 7,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -2412,11 +2393,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "brute_slam",
             "weight": 5
           },
           {
-            "damage": 2.5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -2437,6 +2417,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "brute_bite",
             "weight": 1
           }
         ],
@@ -2444,7 +2425,7 @@
         "windupSimSeconds": 0.29999999999999999
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
+      "bashStrike": "brute_slam",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a brute shambler",
@@ -2680,8 +2661,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.40000000000000002
       },
-      "stepLength": 0.80000000000000004,
-      "strength": 12
+      "stepLength": 0.80000000000000004
     },
     {
       "abilities": [],
@@ -2781,8 +2761,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 4.5,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -2803,11 +2781,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "runner_clobber",
             "weight": 3
           },
           {
-            "damage": 2.5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -2828,13 +2805,14 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "runner_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.25
       },
-      "bashKind": "blunt",
+      "bashStrike": "runner_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a runner",
@@ -3069,8 +3047,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.40000000000000002
       },
-      "stepLength": 0.80000000000000004,
-      "strength": 4
+      "stepLength": 0.80000000000000004
     },
     {
       "abilities": [],
@@ -3170,8 +3147,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 3,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftLeg",
@@ -3184,13 +3159,14 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "crawler_bite",
             "weight": 1
           }
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.40000000000000002
       },
-      "bashKind": "blunt",
+      "bashStrike": "crawler_bash",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "a crawler",
@@ -3425,8 +3401,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.17499999999999999
       },
-      "stepLength": 0.45000000000000001,
-      "strength": 3
+      "stepLength": 0.45000000000000001
     },
     {
       "abilities": [],
@@ -3525,8 +3500,6 @@
         "cooldownSimSeconds": 2.7999999999999998,
         "moves": [
           {
-            "damage": 11,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -3547,6 +3520,7 @@
             ],
             "id": "tentacle_strike",
             "motion": "thrust",
+            "strike": "amalgam_tentacle",
             "weight": 1
           }
         ],
@@ -3554,7 +3528,6 @@
         "windupSimSeconds": 1
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
       "bodyScale": 4,
       "breathes": false,
       "canJumpObstacles": false,
@@ -3712,8 +3685,7 @@
         "crawlMetresPerSimSecond": 0.40000000000000002,
         "wanderMetresPerSimSecond": 0.125
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 0
+      "stepLength": 0.59999999999999998
     },
     {
       "abilities": ["acidSpit"],
@@ -3883,8 +3855,6 @@
         "grabBandMetres": 1.7,
         "moves": [
           {
-            "damage": 4.5,
-            "damageKind": "blunt",
             "hitRegions": [
               {
                 "region": "torso",
@@ -3905,11 +3875,10 @@
             ],
             "id": "clobber",
             "motion": "swing",
+            "strike": "shambler_clobber",
             "weight": 3
           },
           {
-            "damage": 2.5,
-            "damageKind": "pierce",
             "hitRegions": [
               {
                 "region": "leftArm",
@@ -3930,6 +3899,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
@@ -3937,7 +3907,7 @@
         "windupSimSeconds": 0.29999999999999999
       },
       "authoredOnly": true,
-      "bashKind": "blunt",
+      "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
       "cause": "an acid zombie",
@@ -4234,12 +4204,277 @@
         "durationSimSeconds": 0.80000000000000004,
         "impulseThreshold": 12
       },
-      "stepLength": 0.59999999999999998,
-      "strength": 5
+      "stepLength": 0.59999999999999998
     }
   ],
   "dependencies": ["skelly.bestiary", "skelly.deadvox.actors"],
   "id": "skelly.deadvox.beginner",
+  "meleeClasses": [
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 4,
+        "damageKind": "cut",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "leaper_rake",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 4,
+        "damageKind": "blunt",
+        "impulse": 3
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "leaper_bash",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 4.5,
+        "damageKind": "blunt",
+        "impulse": 5
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "shambler_clobber",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 2.5,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "shambler_bite",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 7,
+        "damageKind": "blunt",
+        "impulse": 12
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "brute_slam",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 2.5,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "brute_bite",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 4.5,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "runner_clobber",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 2.5,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "runner_bite",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 3,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "crawler_bite",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 3,
+        "damageKind": "blunt",
+        "impulse": 3
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "crawler_bash",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 11,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "amalgam_tentacle",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    }
+  ],
   "overrides": [
     {
       "entry": "actors:leaper",
@@ -4283,6 +4518,50 @@
     },
     {
       "entry": "actors:acid_zombie",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:leaper_rake",
+      "pack": "skelly.bestiary"
+    },
+    {
+      "entry": "meleeClasses:leaper_bash",
+      "pack": "skelly.bestiary"
+    },
+    {
+      "entry": "meleeClasses:shambler_clobber",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:shambler_bite",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:brute_slam",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:brute_bite",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:runner_clobber",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:runner_bite",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:crawler_bite",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:crawler_bash",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "meleeClasses:amalgam_tentacle",
       "pack": "skelly.deadvox.actors"
     }
   ],

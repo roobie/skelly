@@ -73,6 +73,11 @@
           }
         }
       },
+      "body": {
+        "damage": 8,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
       "capability": "unarmed",
       "damageVariance": 0,
       "headDamageMultiplier": 1,
@@ -83,10 +88,7 @@
       "unarmed": {
         "contactFraction": 0.40000000000000002,
         "cooldownSimSeconds": 0.80000000000000004,
-        "damage": 8,
-        "damageKind": "blunt",
         "hitSound": "melee_hit_fist",
-        "impulse": 4,
         "motion": "swing",
         "reach": 0.10000000000000001,
         "stamina": 4,

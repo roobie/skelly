@@ -6,6 +6,7 @@ import { BlockEntities, type BlockEntity, makeScale, type SolidAt, type Vec3 } f
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { buildFixtureRegistry, FIXTURE_BLOW_SOUND, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
+import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { capture, createRuntime, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
@@ -87,7 +88,9 @@ const chaseThroughDoor = (strength: number, seconds: number) => {
     eyeHeightMetres: 1.3,
     stance: 'standing',
   });
+  const bash = bashStrikeFixture(registry.meleeClasses, { impulse: strength });
   const system = new ActorSystem({
+    meleeClasses: bash.meleeClasses,
     player: sense,
     isSolid: solid,
     isOpaque: solid,
@@ -97,13 +100,13 @@ const chaseThroughDoor = (strength: number, seconds: number) => {
     tuning: TEST_SENSE_TUNING,
     actorFigureFiles: stackActorFigureFiles(registry),
     hurtPlayer: () => undefined,
-    bashObstacle: (ahead, bash) => {
+    bashObstacle: (ahead, blow) => {
       const leaf = entities.pieceTouching(ahead);
-      return leaf && entities.bash(leaf, { strength: bash, kind: 'blunt' });
+      return leaf && entities.bash(leaf, blow);
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
   });
-  const id = system.add({ ...SHAMBLER, strength }, [5, 1, 6], [0, 0, -1]);
+  const id = system.add(bash.bashing(SHAMBLER), [5, 1, 6], [0, 0, -1]);
   let reachedBehind = false;
   for (let frame = 0; frame < seconds * 60; frame++) {
     system.tick(1 / 60);

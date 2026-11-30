@@ -362,7 +362,8 @@ describe('fused-mass body and combat seam', () => {
     const amalgam = registry.actors.get('amalgam')!;
     const shambler = registry.actors.get('shambler')!;
     expect(amalgam.speed.chaseMetresPerSimSecond).toBeLessThan(shambler.speed.chaseMetresPerSimSecond);
-    const heaviest = (type: typeof amalgam) => Math.max(...type.attack!.moves.map((move) => move.damage));
+    const heaviest = (type: typeof amalgam) =>
+      Math.max(...type.attack!.moves.map((move) => registry.meleeClasses.get(move.strike)!.body!.damage));
     expect(heaviest(amalgam)).toBeGreaterThan(heaviest(shambler));
     expect(amalgam.attack!.windupSimSeconds).toBeGreaterThan(shambler.attack!.windupSimSeconds);
 

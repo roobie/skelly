@@ -1,0 +1,220 @@
+{
+  "meleeClasses": [
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 9,
+        "damageKind": "blunt",
+        "impulse": 5
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "shambler_clobber",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 5,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "shambler_bite",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 14,
+        "damageKind": "blunt",
+        "impulse": 12
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "brute_slam",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 5,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "brute_bite",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 9,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "runner_clobber",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 5,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "runner_bite",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 6,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "crawler_bite",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 6,
+        "damageKind": "blunt",
+        "impulse": 3
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "crawler_bash",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 22,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "damageVariance": 0,
+      "headDamageMultiplier": 1,
+      "id": "amalgam_tentacle",
+      "limbDamageMultiplier": 1,
+      "speedMultiplier": 1
+    }
+  ]
+}

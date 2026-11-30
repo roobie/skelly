@@ -15,3 +15,20 @@ export const resolveMeleeStrike = (
   damage: modified('melee.damage', base.damage, striker, { attributes: meleeClass?.attributes?.damage }),
   impulse: modified('melee.impulse', base.impulse, striker, { attributes: meleeClass?.attributes?.impulse }),
 });
+
+export interface BodyStrike extends MeleeStrike {
+  readonly kind: string;
+}
+
+/** The strike of a body part a melee class describes, as an actor's move or bash names it. */
+export const resolveBodyStrike = (
+  meleeClasses: ReadonlyMap<string, MeleeClassDef>,
+  id: string,
+  striker: EffectActor,
+): BodyStrike => {
+  const meleeClass = meleeClasses.get(id);
+  if (!meleeClass?.body) {
+    throw new Error(`No body strike "${id}"`);
+  }
+  return { ...resolveMeleeStrike(meleeClass.body, meleeClass, striker), kind: meleeClass.body.damageKind };
+};

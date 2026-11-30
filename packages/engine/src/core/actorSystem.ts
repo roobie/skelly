@@ -66,6 +66,7 @@ import {
 import { type ActorTickScratch, createActorTickScratch } from './actorTickScratch.ts';
 import { snapshotAgent, validActorEventState, validHordeMemberState, validObstacleWanderState } from './agentSave.ts';
 import type { BashOutcome } from './blockEntities.ts';
+import type { Blow } from './blow.ts';
 import type { BodyRegion, DamageKind } from './body.ts';
 import { severedBoneSet } from './boneTree.ts';
 import type { ProjectileVolleyRequest } from './castRules.ts';
@@ -84,7 +85,7 @@ import {
   sphereExitDistance,
 } from './castVolleys.ts';
 import type { MeleeBlocker } from './collision.ts';
-import type { ActorDef } from './content.ts';
+import type { ActorDef, MeleeClassDef } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { ExposureContact } from './damageExposure.ts';
 import type { DayPhaseState } from './dayPhase.ts';
@@ -95,6 +96,7 @@ import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.
 import { FusedMassShape } from './fusedMassShape.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import type { MeleeMotion } from './meleeMotion.ts';
+import { resolveBodyStrike } from './meleeStrike.ts';
 import { modified } from './modifiers.ts';
 import {
   type Body,
@@ -354,6 +356,8 @@ export interface ActorSystemOptions {
   player: () => PlayerSense;
   dayPhase: () => DayPhaseState;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
+  /** The melee classes an actor's moves and bash name by id, each a body strike. */
+  meleeClasses: ReadonlyMap<string, MeleeClassDef>;
   hurtPlayer: (blow: ActorBlow) => void;
   /** The id is what a renderer keys its corpse on; the actor is already out of the store. */
   onDeath?: (id: EntityId, actor: Actor) => void;
@@ -388,10 +392,11 @@ export interface ActorSystemOptions {
   /** Presentation-only recoil for a confirmed hit. */
   onMeleeContact?: (impulse: number) => void;
   /**
-   * A bash at a pursuing actor's obstacle contact: `ahead` is its box moved the obstacle lookahead along its aim.
-   * The terrain or piece owner resolves it and makes its noise; the outcome when the obstacle took the blow.
+   * A bash at a pursuing actor's obstacle contact: `ahead` is its box moved the obstacle lookahead along its aim,
+   * and `blow` its type's bash strike resolved against the actor. The terrain or piece owner resolves it and makes
+   * its noise; the outcome when the obstacle took the blow.
    */
-  bashObstacle?: (ahead: Body, strength: number, kind: string) => BashOutcome | undefined;
+  bashObstacle?: (ahead: Body, blow: Blow) => BashOutcome | undefined;
   /**
    * Whether a bashable terrain cell or piece stands in the box moved the obstacle lookahead along an aim. A held-up
    * actor asks this before probing for a way past (#1957), so open air never starts a probe.
@@ -1744,11 +1749,12 @@ export class ActorSystem {
         const moves = reachableActorMoves(actor, pos, player.pos, this.options);
         if (moves.length > 0) {
           const move = pickActorMove(moves, scratch.rng.next());
+          const strike = resolveBodyStrike(this.options.meleeClasses, move.strike, actor);
           this.options.hurtPlayer({
-            damage: move.damage,
+            damage: strike.damage,
             hitRegions: move.hitRegions,
             attacker: scratch.id,
-            kind: move.damageKind,
+            kind: strike.kind,
             guardable: true,
           });
         }

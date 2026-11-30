@@ -57,7 +57,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
   const hum = { key: 'fixture-plant', pos: [5, 1, -14] as Vec3, radiusMetres: 20 / SHAMBLER.agent!.hearing };
   // The arrival radius reaches from home to the hum, so the horde held at the door is always inside it.
   const hordeArrivalRadiusMetres = (home[2] - hum.pos[2]) * SCALE.blockSize;
-  const type = { ...SHAMBLER, strength: 5, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
+  const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
   const sense = (): PlayerSense => ({
     pos: [1000, 1, 1000],
     facing: [0, 0, 1],

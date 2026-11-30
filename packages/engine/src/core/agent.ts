@@ -36,6 +36,7 @@ import {
 } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityStore } from './entities.ts';
+import { resolveBodyStrike } from './meleeStrike.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 
@@ -50,6 +51,7 @@ export class AgentController {
     | 'terrainFloor'
     | 'physics'
     | 'bashObstacle'
+    | 'meleeClasses'
     | 'bashableAhead'
     | 'isSolid'
     | 'meleeBlocker'
@@ -848,7 +850,7 @@ export class AgentController {
     const { bashObstacle, bashableAhead } = this.options;
     if (
       !(bashObstacle && bashableAhead && obstacleContact && aimDirection) ||
-      type.strength <= 0 ||
+      type.bashStrike === undefined ||
       (actor.agent!.mode !== 'chase' && actor.agent!.mode !== 'investigate') ||
       actor.attackWait > 0 ||
       actor.attackWindup > 0
@@ -881,7 +883,8 @@ export class AgentController {
       // into a target. A committed actor (slide and wander cleared by the blow that landed) is not held here.
       return;
     }
-    const outcome = bashObstacle(ahead, type.strength, type.bashKind);
+    const strike = resolveBodyStrike(this.options.meleeClasses, type.bashStrike, actor);
+    const outcome = bashObstacle(ahead, { strength: strike.impulse, kind: strike.kind });
     if (!outcome) {
       return;
     }

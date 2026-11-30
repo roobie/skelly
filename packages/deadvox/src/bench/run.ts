@@ -367,6 +367,7 @@ export const startBench = (
       const lightSeenFrom = engine.registry.items.get('torch')!.light!.seenFrom;
       actors = new ActorSystem({
         activeActorRadiusMetres: siteGenerationOf(engine.registry).activeActorRadiusMetres,
+        meleeClasses: engine.registry.meleeClasses,
         actorFigureFiles,
         seed: config.seed,
         isSolid: parked.isSolid,

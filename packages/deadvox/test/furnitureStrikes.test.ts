@@ -6,6 +6,7 @@ import { BlockEntities, makeScale, type SolidAt, type Vec3, World } from '@skell
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { buildFixtureRegistry, FIXTURE_BLOW_SOUND } from './economyFixtures.ts';
+import { bashStrikeFixture } from './fixtures/bodyStrike.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
@@ -103,7 +104,9 @@ const chasePastWardrobe = (strength: number, walled: boolean) => {
     eyeHeightMetres: 1.3,
     stance: 'standing',
   });
+  const bash = bashStrikeFixture(registry.meleeClasses, { impulse: strength });
   const system = new ActorSystem({
+    meleeClasses: bash.meleeClasses,
     player: sense,
     isSolid: solid,
     isOpaque: solid,
@@ -113,9 +116,9 @@ const chasePastWardrobe = (strength: number, walled: boolean) => {
     tuning: TEST_SENSE_TUNING,
     actorFigureFiles: stackActorFigureFiles(registry),
     hurtPlayer: () => undefined,
-    bashObstacle: (ahead, bash) => {
+    bashObstacle: (ahead, blow) => {
       const piece = entities.pieceTouching(ahead);
-      const outcome = piece && entities.bash(piece, { strength: bash, kind: 'blunt' });
+      const outcome = piece && entities.bash(piece, blow);
       if (piece && outcome === 'ruined') {
         entities.destroy(piece);
       }
@@ -123,7 +126,7 @@ const chasePastWardrobe = (strength: number, walled: boolean) => {
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
   });
-  const id = system.add({ ...SHAMBLER, strength }, [5, 1, 6], [0, 0, -1]);
+  const id = system.add(bash.bashing(SHAMBLER), [5, 1, 6], [0, 0, -1]);
   let reachedBehind = false;
   for (let frame = 0; frame < 60 * 60; frame++) {
     system.tick(1 / 60);

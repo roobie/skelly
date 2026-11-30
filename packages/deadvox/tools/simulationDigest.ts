@@ -131,6 +131,7 @@ const solid = (x: number, y: number, z: number): boolean =>
 const system = new ActorSystem({
   seed: SEED,
   activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
+  meleeClasses: registry.meleeClasses,
   actorFigureFiles,
   isSolid: solid,
   isOpaque: solid,
