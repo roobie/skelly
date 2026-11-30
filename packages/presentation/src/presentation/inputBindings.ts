@@ -174,7 +174,7 @@ const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | u
   }
   return event.target.matches('[role="combobox"]') ? INVENTORY_COMBO_BOX_BINDINGS : undefined;
 };
-/** Text entry owns typed keys; a checkbox or radio is a choice, so focusing one leaves the bindings live. */
+/** Text entry owns typed keys; checkbox, radio, range and colour controls take no typing, so their bindings stay live. */
 const editable = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
   !target.closest('[hidden]') &&
@@ -280,6 +280,15 @@ export class KeyboardInput {
       isTrusted: 'isTrusted' in event && event.isTrusted === true,
     };
   }
+  private gatedBindingHeld(code: string, bindings: readonly Binding[] = this.registry.bindings): boolean {
+    return bindings.some(
+      (binding) =>
+        binding.contexts.includes(this.state.context) &&
+        (!binding.debug || this.state.debug) &&
+        Boolean(binding.gate && this.held(binding.gate)) &&
+        this.registry.chords(binding.id).some((chord) => chord.code === code),
+    );
+  }
   private unmatchedDown(event: KeyEvent, text: boolean, allowWhileEditing?: ReadonlySet<string>): boolean {
     if (this.trace && this.state.debug) {
       this.traceDown(event, false, this.unmatchedReason(event, text, allowWhileEditing));
@@ -298,13 +307,13 @@ export class KeyboardInput {
         'editing',
         (binding) =>
           !text ||
-          Boolean(binding.text || allowWhileEditing?.has(binding.id) || (binding.gate && this.held(binding.gate))),
+          Boolean(binding.text || allowWhileEditing?.has(binding.id) || this.gatedBindingHeld(event.code, [binding])),
       ],
       [
         'gate',
         (binding) =>
           binding.gate
-            ? this.held(binding.gate)
+            ? this.gatedBindingHeld(event.code, [binding])
             : !this.held('debug.gate') || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle',
       ],
     ];
@@ -465,9 +474,9 @@ export class KeyboardInput {
       (binding) =>
         binding.contexts.includes(this.state.context) &&
         (!binding.debug || this.state.debug) &&
-        (!text || binding.text || allowWhileEditing?.has(binding.id) || (binding.gate && this.held(binding.gate))) &&
+        (!text || binding.text || allowWhileEditing?.has(binding.id) || this.gatedBindingHeld(event.code, [binding])) &&
         (binding.gate
-          ? this.held(binding.gate)
+          ? this.gatedBindingHeld(event.code, [binding])
           : !gate || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle') &&
         this.registry.chords(binding.id).some(
           (chord) =>
@@ -593,7 +602,12 @@ export class KeyboardInput {
         return;
       }
       // A key blocked since before focus moved is refused by `press` instead, so a held edge clicks nothing.
-      if (nativeOwnedKey(event) && !this.capture && !this.blocked.has(event.code)) {
+      if (
+        nativeOwnedKey(event) &&
+        !this.capture &&
+        !this.blocked.has(event.code) &&
+        !this.gatedBindingHeld(event.code)
+      ) {
         this.traceDown(event, false, 'native-control');
         return;
       }

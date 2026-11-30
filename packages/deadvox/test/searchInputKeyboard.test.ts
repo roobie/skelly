@@ -128,6 +128,15 @@ it('runs gated chords and ordinary range bindings without taking native text ent
         commands: [{ id: 'fixture.range-action', kind: 'press' }],
         debug: true,
       },
+      {
+        id: 'fixture.gated-range-action',
+        description: 'Fixture gated range action',
+        contexts: ['debug-panel'],
+        defaults: [{ code: 'End' }],
+        commands: [{ id: 'fixture.gated-range-action', kind: 'press' }],
+        debug: true,
+        gate: 'debug.gate',
+      },
     ]),
   );
   keyboard.context = () => ({ context: 'debug-panel', debug: true });
@@ -140,7 +149,6 @@ it('runs gated chords and ordinary range bindings without taking native text ent
   const remove = keyboard.install();
   const number = document.createElement('input');
   number.type = 'number';
-  number.value = '12';
   const range = document.createElement('input');
   range.type = 'range';
   document.body.append(number, range);
@@ -154,11 +162,17 @@ it('runs gated chords and ordinary range bindings without taking native text ent
     expect(key(number, 'F2').defaultPrevented).toBe(true);
     expect(key(number, 'Backquote').defaultPrevented).toBe(true);
     expect(commands).toEqual(['debug.gate', 'debug.panel-toggle']);
-    expect(number.value).toBe('12');
     key(number, 'Backquote', 'keyup');
     key(number, 'F2', 'keyup');
 
     range.focus();
+    expect(key(range, 'End').defaultPrevented).toBe(false);
+    key(range, 'End', 'keyup');
+    expect(key(range, 'F2').defaultPrevented).toBe(true);
+    expect(key(range, 'End').defaultPrevented).toBe(true);
+    expect(commands).toContain('fixture.gated-range-action');
+    key(range, 'End', 'keyup');
+    key(range, 'F2', 'keyup');
     expect(key(range, 'KeyZ').defaultPrevented).toBe(true);
     expect(commands).toContain('fixture.range-action');
     key(range, 'KeyZ', 'keyup');
