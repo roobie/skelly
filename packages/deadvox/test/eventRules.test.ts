@@ -28,7 +28,7 @@ const waveRule = (at: Vec3, conditions: EventRuleDef['conditions'] = []): EventR
   effects: [{ kind: 'releaseHorde', actor: actor.id, count: 2, at }],
 });
 
-const fixture = (rule: EventRuleDef, restore?: Readonly<SaveSnapshot>) => {
+const fixture = (rule: EventRuleDef, restore?: Readonly<SaveSnapshot>, hiddenPlayer = false) => {
   const world = new World();
   const chunk = new Chunk(0, 0, 0);
   for (let x = 0; x < 16; x++) {
@@ -47,7 +47,7 @@ const fixture = (rule: EventRuleDef, restore?: Readonly<SaveSnapshot>) => {
     entities,
     scale: makeScale(0.5),
     isSolid: solid,
-    isOpaque: solid,
+    isOpaque: hiddenPlayer ? () => true : solid,
     ready: () => true,
     seed: 13,
     start: 43_200,
@@ -86,6 +86,25 @@ const roundTrip = async (snapshot: Readonly<SaveSnapshot>): Promise<SaveSnapshot
   ).snapshot;
 
 describe('scenario event rules', () => {
+  it('preserves an arrived wave’s riled deadline through the save codec and session restore', async () => {
+    const rule = waveRule(NEAR);
+    const f = fixture(rule, undefined, true);
+    f.jump(f.due);
+    const walkSimSeconds = (3 * Math.hypot(8.5 - NEAR[0], 8.5 - NEAR[2]) * 0.5) / actor.speed.chaseMetresPerSimSecond;
+    for (
+      let frame = 0;
+      frame < walkSimSeconds * 60 && f.capture().world.actors.hordes[0]?.riledUntilSimSeconds === undefined;
+      frame++
+    ) {
+      f.session.frame(1 / 60);
+    }
+    const before = f.capture().world.actors.hordes[0]!;
+    expect(before.mode).toBe('release');
+    expect(before.riledUntilSimSeconds).toBeDefined();
+    const restored = fixture(rule, await roundTrip(f.capture()), true);
+    expect(restored.capture().world.actors.hordes[0]).toEqual(before);
+  });
+
   it('fires an elapsed-time rule once, on the first tick at its time', () => {
     const f = fixture(waveRule(NEAR));
     f.jump(f.due - 1);

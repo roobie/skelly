@@ -76,10 +76,13 @@ export interface AgentState {
   obstacleSlideSide: -1 | 0 | 1;
   /** Whether the last blow on a piece in the way did it no harm, so the horde stops counting it as progress in time. */
   bashResisted: boolean;
+  obstacleBashWait: number;
   bodyLookTarget: number;
   headYawTarget: number;
   lookTimer: number;
   lastPerceived?: Vec3 | undefined;
+  activeLight?: Vec3 | undefined;
+  finishedLight?: Vec3 | undefined;
   stimulusAt?: number | undefined;
   lastAlertAt?: number | undefined;
 }
