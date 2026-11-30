@@ -186,13 +186,24 @@ export class CraftCommands {
     }
     return job?.jobType === 'craft' ? job.workUid : undefined;
   }
-  /** `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`. */
-  startReason(taken?: Item): string | undefined {
+  /**
+   * Why the hands themselves cannot start work. Unlike a busy handling queue, waiting does not clear it, and no aim
+   * or turn does either. `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`.
+   */
+  handsReason(taken?: Item): string | undefined {
     if (this.inventory.buried()) {
       return coreMessage(this.inventory.registry, 'handsBusy');
     }
     if (!this.inventory.handsFreeBut(taken)) {
       return coreMessage(this.inventory.registry, 'handsFull');
+    }
+    return undefined;
+  }
+  /** `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`. */
+  startReason(taken?: Item): string | undefined {
+    const hands = this.handsReason(taken);
+    if (hands) {
+      return hands;
     }
     if (this.queue.busy) {
       return coreMessage(this.inventory.registry, 'handsBusy');

@@ -1512,8 +1512,8 @@ const aimAtPiece = async (page, uid) => {
 };
 
 /**
- * A lone entry that starts picking waits in its ring, the stop key leaves the picking it starts, and a bar fitted
- * afterwards is lifted through the door's ring, so neither the mode nor its way out hides the door's hold actions.
+ * A lone entry that starts picking waits in its ring, choosing it with the bar in hand is refused without entering
+ * picking, so the keys keep their play meaning, and the bar fitted next is lifted through the door's ring.
  * @type {StageCase}
  */
 const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
@@ -1558,9 +1558,9 @@ const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
     } finally {
       await releaseBoardUp();
     }
-    assert.equal(await inputContext(), 'picking', 'choosing Board up starts its spot picking');
-    await pressAction(page, 'handling.stop');
-    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'play');
+    // Two drawn frames let a pick that did start reach the input context, so a play context here is no stale read.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await inputContext(), 'play', 'Board up refused for full hands starts no picking');
     await page.mouse.click(640, 450);
     await page.waitForFunction(
       (uid) => globalThis.primaryActionTest.inventory.entities.byUid(uid)?.bar !== undefined,

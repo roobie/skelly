@@ -2902,12 +2902,21 @@ const startPlayWith = (
     };
   };
 
-  /** Enters spot picking for a placement recipe: the screen closes while the crosshair picks its spot. */
+  /**
+   * Enters spot picking for a placement recipe: the screen closes while the crosshair picks its spot. Hands that
+   * cannot start work refuse it instead, since no spot would answer them.
+   */
   const enterPlacementPicking = (recipeId: string): void => {
-    if (registry.recipes.get(recipeId)?.placementReviewOrder !== undefined) {
-      closeInventoryScreen();
-      placementPicking.enter(recipeId);
+    if (registry.recipes.get(recipeId)?.placementReviewOrder === undefined) {
+      return;
     }
+    const refusal = session.crafting.handsReason();
+    if (refusal !== undefined) {
+      showRefusal(refusal, sim.time);
+      return;
+    }
+    closeInventoryScreen();
+    placementPicking.enter(recipeId);
   };
 
   /** Pins the picked spot and opens its review; a refused spot stays picked, with its reason. */
@@ -3008,8 +3017,9 @@ const startPlayWith = (
   };
 
   /**
-   * Each frame's pick: an open screen, a lost grip or death ends picking, then the pick's ghost and outline stand
-   * where its piece would. The pick it returns feeds the prompt line.
+   * Each frame's pick: an open screen, a lost grip or death ends picking, and so do hands that can no longer start
+   * work, with their refusal, since no spot would answer them. Then the pick's ghost and outline stand where its piece
+   * would. The pick it returns feeds the prompt line.
    */
   const syncPlacementPicking = (
     visible: Readonly<HudOptionsState>,
@@ -3018,6 +3028,11 @@ const startPlayWith = (
   ): ReturnType<typeof placementPick> => {
     if (screen.isOpen || sim.dead || reading.isOpen) {
       placementPicking.end();
+    }
+    const handsRefusal = placementPicking.current && session.crafting.handsReason();
+    if (handsRefusal) {
+      placementPicking.end();
+      showRefusal(handsRefusal, sim.time);
     }
     const pick = placementPick();
     if (pick) {
