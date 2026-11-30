@@ -1513,7 +1513,8 @@ const aimAtPiece = async (page, uid) => {
 
 /**
  * A lone entry that starts picking waits in its ring, choosing it with the bar in hand is refused without entering
- * picking, so the keys keep their play meaning, and the bar fitted next is lifted through the door's ring.
+ * picking, so the keys keep their play meaning. Fitting the bar frees the hands, so Board up then starts picking and
+ * the stop key leaves it, and the fitted bar is lifted through the door's ring.
  * @type {StageCase}
  */
 const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
@@ -1566,6 +1567,17 @@ const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
       (uid) => globalThis.primaryActionTest.inventory.entities.byUid(uid)?.bar !== undefined,
       fixture.doorUid,
     );
+    // The fitted bar left the hands free, so Board up now starts picking and the stop key must leave it.
+    const releasePick = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'board_up');
+    } finally {
+      await releasePick();
+    }
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
+    await pressAction(page, 'handling.stop');
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'play');
     const releaseLift = await holdAction(page, 'world.interact');
     try {
       await waitForActionRing(page);

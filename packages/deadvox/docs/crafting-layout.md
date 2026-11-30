@@ -309,10 +309,10 @@ explains itself without defeating the player's chosen hint visibility. See
 `packages/engine/src/core/craftCommands.ts`, `CraftCommands.previewPlacement`, and
 `packages/presentation/src/presentation/play.ts`, `interactionHintFor`.
 
-Only a refusal another spot or turn could answer keeps picking on. Hands that cannot start work, full or buried,
-refuse picking with one refusal, and end it when that arises mid-pick: no spot answers them, so a pick left
-running would only offer keys that change nothing. A busy handling queue stays a ghost refusal, since it passes
-by itself. See `packages/engine/src/core/craftCommands.ts`, `CraftCommands.handsReason`, and
+Picking stays on for a refusal another spot or turn could answer, or one that passes by itself, such as a busy
+handling queue. Hands that cannot start work, full or buried, refuse picking with one refusal, and end it when that
+arises mid-pick: nothing the pick offers answers them, so a pick left running would only offer keys that change
+nothing. See `packages/engine/src/core/craftCommands.ts`, `CraftCommands.handsReason`, and
 `packages/presentation/src/presentation/play.ts`, `enterPlacementPicking` and `syncPlacementPicking`.
 
 Boarding belongs on the door's or opening's hold ring as well as in crafting,
