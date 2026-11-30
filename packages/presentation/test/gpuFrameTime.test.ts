@@ -34,6 +34,30 @@ it('reads completed GPU queries without blocking and discards disjoint results',
   expect(gl.deleteQuery).toHaveBeenCalled();
 });
 
+it('disposal drops an unfinished measurement without exporting it into a later recording', () => {
+  const query = {};
+  const gl = {
+    getExtension: () => ({}),
+    isContextLost: () => false,
+    getParameter: () => false,
+    getQuery: () => null,
+    createQuery: () => query,
+    beginQuery: vi.fn(),
+    endQuery: vi.fn(),
+    deleteQuery: vi.fn(),
+    getQueryParameter: vi.fn(),
+  };
+  const timer = new GpuFrameTime(gl as unknown as WebGL2RenderingContext);
+  const consume = vi.fn();
+  timer.begin(() => 1, consume)!();
+  timer.dispose();
+  expect(gl.deleteQuery).toHaveBeenCalledWith(query);
+  timer.begin(() => 0.5, consume)!();
+  expect(gl.getQueryParameter).not.toHaveBeenCalled();
+  expect(consume).not.toHaveBeenCalled();
+  timer.dispose();
+});
+
 it('leaves unsupported timers and enclosing diagnostic queries alone', () => {
   const gl = {
     getExtension: () => null,

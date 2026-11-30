@@ -1,6 +1,8 @@
 import { Smoke } from '@skelly/engine/internal/core/smoke.ts';
+import { graphicsTuningOf } from '@skelly/engine/look';
 import type { Vec3 } from '@skelly/engine/world';
-import { patchSmoke } from '@skelly/presentation/internal/render/smokeField.ts';
+import { ModelFlames } from '@skelly/presentation/internal/render/modelFlame.ts';
+import { SmokePass } from '@skelly/presentation/internal/render/smokePass.ts';
 import { Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector4, WebGLRenderTarget } from 'three';
 import type { PlayTestHandle } from './playTestHandle.ts';
 
@@ -16,10 +18,10 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
   const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 100);
   camera.position.set(0, 2, 0);
   const material = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
-  material.onBeforeCompile = patchSmoke;
   const plane = new Mesh(new PlaneGeometry(30, 30), material);
   plane.position.set(0, 2, -10);
   scene.add(plane);
+  const smokePass = new SmokePass(renderer, scene, graphicsTuningOf(runtime.engine.registry).smoke);
   const target = new WebGLRenderTarget(32, 32);
   const pixels = new Uint8Array(32 * 32 * 4);
   const beforeTarget = renderer.getRenderTarget();
@@ -100,6 +102,41 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
     const uploadCpuMs = performance.now() - uploadStart;
     const obscuredPixel = pixelMean();
     const on = measure();
+    const lateFlames = new ModelFlames('late-smoke-proof');
+    const lateSurface = new Mesh(plane.geometry, lateFlames.mesh('#ffffff').material);
+    lateSurface.position.copy(plane.position);
+    const lateScene = new Scene();
+    lateScene.add(lateSurface);
+    const latePixel = () => {
+      renderer.setRenderTarget(target);
+      renderer.clear();
+      renderer.render(lateScene, camera);
+      renderer.readRenderTargetPixels(target, 0, 0, 32, 32, pixels);
+      return pixels[(16 * 32 + 16) * 4]! / 255;
+    };
+    smokeField.sync(clear, 0.5);
+    const lateClear = latePixel();
+    smokeField.sync(field, 0.5);
+    const lateObscured = latePixel();
+    lateFlames.dispose();
+    const resolutions = [1, 0.5, 0.25].map((resolution) => {
+      smokePass.resolution = resolution;
+      return { resolution, pixel: pixelMean() };
+    });
+    const paneMaterial = new MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const pane = new Mesh(new PlaneGeometry(30, 30), paneMaterial);
+    pane.position.set(0, 2, -0.25);
+    scene.add(pane);
+    const blendedPixel = pixelMean();
+    scene.remove(pane);
+    pane.geometry.dispose();
+    paneMaterial.dispose();
     const { uploads } = smokeField;
     smokeField.sync(field, 0.5);
     const unchangedUploads = smokeField.uploads === uploads;
@@ -113,6 +150,10 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
     return {
       clearPixel,
       obscuredPixel,
+      resolutions,
+      blendedPixel,
+      lateClear,
+      lateObscured,
       insidePixel,
       foregroundPixel,
       alternatePixel,
@@ -125,6 +166,7 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
       drawingBuffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
     };
   } finally {
+    smokePass.dispose();
     smokeField.sync(runtime.engine.simulationWorld.smoke, runtime.engine.config.scale.blockSize);
     renderer.setRenderTarget(beforeTarget);
     renderer.setViewport(beforeViewport);

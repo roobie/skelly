@@ -148,6 +148,10 @@
         "label": "Smaller sun shadow map",
         "options": [false, true]
       },
+      "smoke": {
+        "resolution": 0.5,
+        "timingSamples": 600
+      },
       "streamHysteresisM": 16,
       "sunShadow": {
         "debugReachMetres": [12, 16, 24, 36, 40, 64],

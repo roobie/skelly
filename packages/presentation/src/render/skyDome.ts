@@ -46,7 +46,6 @@ import {
 } from 'three';
 import { CLOUD_COVER_GLSL } from './skyCloudCover.ts';
 import { cloudTexture } from './skyCloudNoise.ts';
-import { SMOKE_GLSL, smokeUniforms } from './smokeField.ts';
 
 /** Shared by the dome's material; `Mood` sets the scale for the post chain's frame only. */
 export const skyDomeUniforms: { uSkyColorScale: IUniform<number> } = {
@@ -130,8 +129,7 @@ const layerGlsl = (index: number): string => /* glsl */ `
         cloudCover( ${index % 2 === 0 ? 'uCloudA' : 'uCloudB'}, plane, uLayer[${index}] ) * uLayerOpacity[${index}] * layeredOpacity );
     }`;
 
-const fragmentShader = (layers: number, viewerPath: boolean): string => /* glsl */ `
-  ${viewerPath ? SMOKE_GLSL : ''}
+const fragmentShader = (layers: number): string => /* glsl */ `
   varying vec3 vDir;
   uniform vec3 uFogColor;
   uniform float uSkyVisibility;
@@ -418,14 +416,13 @@ const fragmentShader = (layers: number, viewerPath: boolean): string => /* glsl 
     // edge. The band's colour leans toward the bare gradient rather than the drawn sky for the same reason.
     vec3 band = mix( uFogColor, toDisplay( gradient, keyed ) * uSkyVisibility, uHorizonTint );
     col = mix( col, band, 1.0 - smoothstep( uHorizonBand.x, uHorizonBand.y, dir.y ) );
-    gl_FragColor = vec4( col * uSkyColorScale * ${viewerPath ? 'smokeTransmission(cameraPosition + dir * uSmokeFar)' : '1.0'}, 1.0 );
+    gl_FragColor = vec4( col * uSkyColorScale, 1.0 );
     #include <colorspace_fragment>
   }
 `;
 
 /** Centres the dome on the camera, inside the far plane, which follows the fog (render/sky.ts). */
 const placeDome = (mesh: Mesh, camera: PerspectiveCamera): void => {
-  smokeUniforms.uSmokeFar.value = camera.far;
   mesh.position.copy(camera.position);
   mesh.scale.setScalar(Math.max(1, camera.far * 0.5));
 };
@@ -519,7 +516,7 @@ export const createSkyDome = ({ layered, scatter }: Clouds, shape: DomeShape): S
     uScatterDrift: { value: new Vector2(...scatter.drift) },
     uScatterLight: { value: new Vector3(scatter.density, scatter.shadow, scatter.lining) },
   };
-  const domeMaterial = (domeUniforms: typeof uniforms, viewerPath: boolean): ShaderMaterial =>
+  const domeMaterial = (domeUniforms: typeof uniforms): ShaderMaterial =>
     new ShaderMaterial({
       name: 'SkyDome',
       side: BackSide,
@@ -528,11 +525,11 @@ export const createSkyDome = ({ layered, scatter }: Clouds, shape: DomeShape): S
       // the vertex shader's depth pin.
       depthFunc: LessEqualDepth,
       toneMapped: false,
-      uniforms: { ...domeUniforms, ...smokeUniforms },
+      uniforms: domeUniforms,
       vertexShader: VERTEX_SHADER,
-      fragmentShader: fragmentShader(layered.layers.length, viewerPath),
+      fragmentShader: fragmentShader(layered.layers.length),
     });
-  const material = domeMaterial(uniforms, true);
+  const material = domeMaterial(uniforms);
   const geometry = new SphereGeometry(1, 48, 24);
   const mesh = new Mesh(geometry, material);
   mesh.name = 'skyDome';
@@ -551,7 +548,7 @@ export const createSkyDome = ({ layered, scatter }: Clouds, shape: DomeShape): S
     uFogColor: { value: new Color() },
     uHorizonTint: { value: 0 },
   };
-  const openMaterial = domeMaterial(openUniforms, false);
+  const openMaterial = domeMaterial(openUniforms);
   const openSky = new Mesh(geometry, openMaterial);
   openSky.name = 'openSky';
   openSky.frustumCulled = false;

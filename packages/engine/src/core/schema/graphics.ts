@@ -37,6 +37,13 @@ export const GraphicsTuningSchema = strictObject({
    * `packages/deadvox/docs/body-point-clearance.md`, "Margins are content".
    */
   cameraWallPadMetres: NonNegative,
+  smoke: strictObject({
+    resolution: pipe(
+      number(),
+      check((value) => [1, 0.5, 0.25].includes(value), 'must be full, half or quarter'),
+    ),
+    timingSamples: pipe(number(), integer(), minValue(1)),
+  }),
   opticLens: strictObject({
     rimSoftness: pipe(Positive, maxValue(0.5)),
     reticleAntiAliasWidth: pipe(Positive, maxValue(2)),

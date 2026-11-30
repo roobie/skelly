@@ -9,6 +9,7 @@ local toggle(label, default=false) = { label: label, default: default, options: 
     playerViewFovDegrees: 75,
     cameraWallPadMetres: 0.01,
     opticLens: { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 },
+    smoke: { resolution: 0.5, timingSamples: 600 },
     viewRadiusM: 128,
     readyRadiusM: 64,
     streamHysteresisM: 16,

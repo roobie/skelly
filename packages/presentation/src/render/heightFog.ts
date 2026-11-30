@@ -6,7 +6,6 @@
 import type { LookDefaultsDef } from '@skelly/engine/content';
 import { Color, type IUniform, type Material, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import { type HotCategory, patchHotCheck } from './hotCheck.ts';
-import { patchSmoke } from './smokeField.ts';
 
 export type HeightFogTuning = LookDefaultsDef['heightFog'];
 
@@ -63,7 +62,6 @@ export const patchHeightFog = (shader: WebGLProgramParametersWithUniforms, categ
     .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${FRAGMENT_PARS}`)
     .replace('#include <fog_fragment>', `${FRAGMENT_MIX}\n#include <fog_fragment>`);
   // Every world material that gets the mist also gets the debug hot-pixel check (render/hotCheck.ts).
-  patchSmoke(shader);
   patchHotCheck(shader, category);
 };
 

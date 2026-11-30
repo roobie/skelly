@@ -32,7 +32,6 @@ export const smokeUniforms = {
   uSmokeMask: { value: 0 },
   uSmokeActive: { value: 0 },
   uSmokeBlockSize: { value: 1 },
-  uSmokeFar: { value: 1 },
   uSmokeMin: { value: new Vector3() },
   uSmokeMax: { value: new Vector3() },
 };
@@ -168,7 +167,6 @@ uniform sampler2D uSmokeDensity;
 uniform int uSmokeMask;
 uniform int uSmokeActive;
 uniform float uSmokeBlockSize;
-uniform float uSmokeFar;
 uniform vec3 uSmokeMin;
 uniform vec3 uSmokeMax;
 int smokeBrick(ivec3 b) {
@@ -181,9 +179,9 @@ int smokeBrick(ivec3 b) {
     slot = (slot + 1u) & uint(uSmokeMask);
   }
 }
-float smokeTransmission(vec3 target) {
+float smokeTransmission(vec3 viewer, vec3 target) {
   if (uSmokeActive == 0) return 1.0;
-  vec3 origin = cameraPosition / uSmokeBlockSize;
+  vec3 origin = viewer / uSmokeBlockSize;
   vec3 delta = target / uSmokeBlockSize - origin;
   float distanceBlocks = length(delta);
   if (distanceBlocks == 0.0) return 1.0;
@@ -218,6 +216,10 @@ float smokeTransmission(vec3 target) {
 
 /** Viewer-path extinction also runs in optic cameras and while the viewer is inside the field. */
 export const patchSmoke = (shader: WebGLProgramParametersWithUniforms): void => {
+  // Opaque item flames also draw late in the unfogged held scene, outside the world's depth pass.
+  if ((shader.opaque && shader.fog) || shader.fragmentShader.includes('float smokeTransmission(')) {
+    return;
+  }
   Object.assign(shader.uniforms, smokeUniforms);
   shader.vertexShader = shader.vertexShader
     .replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\ncentroid varying vec3 vSmokeView;')
@@ -234,6 +236,6 @@ export const patchSmoke = (shader: WebGLProgramParametersWithUniforms): void => 
         dot(viewMatrix[0].xyz, vSmokeView),
         dot(viewMatrix[1].xyz, vSmokeView),
         dot(viewMatrix[2].xyz, vSmokeView));
-      gl_FragColor.rgb *= smokeTransmission(smokeTarget);`,
+      gl_FragColor.rgb *= smokeTransmission(cameraPosition, smokeTarget);`,
     );
 };

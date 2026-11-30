@@ -535,6 +535,7 @@ const panelTemplate = ({
   return html`
   <div id="sky-route-root"></div>
   <div id="shadow-redraws-root"></div>
+  <div id="smoke-timings-root"></div>
   <div id="debug-ui-root">
     <div id="debug-center-x" ?hidden=${!crosshairVisible} aria-hidden="true"></div>
     <div class="debug-marker" ?hidden=${open} @click=${toggleOpen}>DEBUG · ${labelForAction('debug.panel-toggle')}</div>
@@ -1822,6 +1823,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       render(f3OverlayTemplate(readout, f3Open, hooks.input.yaw, hooks.input.pitch), f3Root);
     }
     drawShadowRedraws();
+    drawSmokeTimings();
   }
   async function copyViewLink(): Promise<void> {
     syncCamUrl(true);
@@ -1887,6 +1889,63 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     download = undefined;
     shellKey = '';
     drawShell();
+  }
+  function drawSmokeTimings(): void {
+    const root = host.querySelector<HTMLElement>('#smoke-timings-root');
+    const smoke = hooks.engine.mood?.smoke;
+    if (!(root && smoke)) {
+      return;
+    }
+    const timings = smoke.timings();
+    const p95 = (values: readonly number[]) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted.length > 0 ? sorted[Math.ceil(sorted.length * 0.95) - 1]!.toFixed(2) : 'unavailable';
+    };
+    render(
+      html`<details><summary>Smoke pass</summary>
+      <label><input type="checkbox" .checked=${smoke.debug}
+        @change=${() => {
+          smoke.debug = !smoke.debug;
+          drawSmokeTimings();
+        }}>Record timings</label>
+      <div>Resolution ${smoke.resolution}; CPU p95 ${p95(timings.cpu.map((row) => row.cpuMs))} ms;
+        GPU p95 ${p95(timings.gpu.map((row) => row.gpuMs))} ms</div>
+      ${[
+        { resolution: 1, label: 'Full' },
+        { resolution: 0.5, label: 'Half' },
+        { resolution: 0.25, label: 'Quarter' },
+      ].map(
+        ({ resolution, label }) =>
+          html`<button type="button" @click=${() => {
+            smoke.resolution = resolution;
+            smoke.clearTimings();
+            drawSmokeTimings();
+          }}>${label}</button>`,
+      )}
+      <button type="button" @click=${() => {
+        smoke.clearTimings();
+        drawSmokeTimings();
+      }}>Clear timings</button>
+      <button type="button" @click=${() =>
+        downloadJson(
+          'skelly-smoke-timings.json',
+          JSON.stringify(
+            {
+              build: getBuildRevision(),
+              url: location.href,
+              resolution: smoke.resolution,
+              renderer: hooks.engine.renderer?.getContext().getParameter(hooks.engine.renderer.getContext().VERSION),
+              ...smoke.timings(),
+            },
+            null,
+            2,
+          ),
+        )}>Export timings</button>
+      <div>CPU measures submission, not GPU completion. GPU unavailable means timer queries are unsupported or busy.
+        Timings cover the march and depth-aware composite, not scene drawing or transparent materials.</div>
+    </details>`,
+      root,
+    );
   }
   function shadowRedrawsExport(recorder: ShadowRedrawRecorder): string {
     const { query, hash } = lookAddress();

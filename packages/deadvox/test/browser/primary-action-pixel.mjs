@@ -1079,6 +1079,18 @@ const heldItemChecks = async (chromium, port) => {
     );
     assert.ok(proof.alternatePixel > proof.clearPixel * 0.9, 'the alternate clear ray remains bright');
     assert.ok(proof.unchangedUploads, 'unchanged density does not rebuild or upload the field');
+    assert.ok(
+      proof.resolutions.every(({ pixel }) => pixel < proof.clearPixel * 0.05),
+      'every pass resolution integrates the opaque viewer path',
+    );
+    assert.ok(
+      proof.blendedPixel > 0.2 && proof.blendedPixel < 0.4,
+      'the near blended pane is dimmed for its own path, not the extinguished background path',
+    );
+    assert.ok(
+      proof.lateClear > 0.9 && proof.lateObscured < proof.lateClear * 0.05,
+      'late opaque item-flame materials retain their own extinction outside the world depth pass',
+    );
     assert.ok(proof.off.calls > 0 && proof.on.calls > 0, 'both timing paths actually draw');
     assert.equal(proof.glError, 0, 'the field draws without a WebGL error');
   });

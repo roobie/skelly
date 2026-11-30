@@ -67,6 +67,8 @@ import { type NightVisionFlare, NO_FLARE } from './nightVisionFlare.ts';
 import { OpticLensRenderer, opticLensPass, setOpticLensUniforms } from './opticLens.ts';
 import { ScreenScale } from './screenScale.ts';
 import { skyDomeUniforms } from './skyDome.ts';
+import { smokeUniforms } from './smokeField.ts';
+import { SmokePass } from './smokePass.ts';
 
 /**
  * The tone mapping for drawing straight to the screen: plain materials have no weight uniform for `auto`
@@ -108,6 +110,12 @@ export class Mood {
   private readonly adaptiveScale: AdaptiveScale;
   private gpuProbe: GpuFrameTime | undefined;
   externalGpuTiming = false;
+  smoke: SmokePass | undefined;
+
+  setSmokeTuning(tuning: GraphicsTuningDef['smoke']): void {
+    this.smoke?.dispose();
+    this.smoke = new SmokePass(this.renderer, this.scene, tuning);
+  }
   private contextLost = false;
   private bloomScaleValue: number;
   private readonly graphicsTuning: GraphicsOptions & Pick<GraphicsTuningDef, 'opticLens'>;
@@ -385,6 +393,7 @@ export class Mood {
     if (
       this.adaptiveScale.active &&
       !this.externalGpuTiming &&
+      !this.smoke?.debug &&
       typeof document !== 'undefined' &&
       document.visibilityState === 'visible'
     ) {
@@ -412,7 +421,7 @@ export class Mood {
   }
 
   private draw(drawHands: () => void, opticFrame?: OpticLensFrame): void {
-    if (!(this.chain || opticFrame)) {
+    if (!(this.chain || opticFrame || (this.smoke && smokeUniforms.uSmokeActive.value !== 0))) {
       const { renderer } = this;
       const chosen = renderer.toneMapping;
       renderer.toneMapping = screenToneMapping(chosen);

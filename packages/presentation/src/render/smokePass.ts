@@ -1,0 +1,277 @@
+import type { GraphicsTuningDef } from '@skelly/engine/content';
+import {
+  AlwaysDepth,
+  type Camera,
+  DepthTexture,
+  HalfFloatType,
+  type Material,
+  Matrix4,
+  Mesh,
+  NoBlending,
+  type Scene,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  type WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { GpuFrameTime } from './gpuFrameTime.ts';
+import { materialPatch } from './materialPatches.ts';
+import { patchSmoke, SMOKE_GLSL, smokeUniforms } from './smokeField.ts';
+
+const blendedSmoke = materialPatch({
+  applies: (material) => material.transparent,
+  key: () => 'blended-smoke',
+  compile: (shader) => patchSmoke(shader),
+});
+
+const VERTEX = `varying vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const RECONSTRUCT = `
+uniform sampler2D uDepth;
+uniform mat4 uProjectionInverse;
+uniform mat4 uWorld;
+uniform vec3 uViewer;
+varying vec2 vUv;
+vec3 smokeSurface(vec2 uv) {
+  vec4 view = uProjectionInverse * vec4(uv * 2.0 - 1.0, texture2D(uDepth, uv).r * 2.0 - 1.0, 1.0);
+  return (uWorld * vec4(view.xyz / view.w, 1.0)).xyz;
+}`;
+
+interface CpuSample {
+  readonly resolution: number;
+  readonly width: number;
+  readonly height: number;
+  readonly cpuMs: number;
+}
+interface GpuSample {
+  readonly resolution: number;
+  readonly gpuMs: number;
+}
+
+/** Splits only the world scene: item pictures, hands and reflection bakes never inherit its medium. */
+export class SmokePass {
+  resolution: number;
+  debug = false;
+  private readonly tuning: GraphicsTuningDef['smoke'];
+  private readonly opaque = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthTexture: new DepthTexture(1, 1),
+  });
+  private readonly transmission = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+  private readonly uniforms = {
+    uDepth: { value: this.opaque.depthTexture },
+    uProjectionInverse: { value: new Matrix4() },
+    uWorld: { value: new Matrix4() },
+    uViewer: { value: new Vector3() },
+  };
+  private readonly march = new ShaderMaterial({
+    uniforms: { ...this.uniforms, ...smokeUniforms },
+    vertexShader: VERTEX,
+    fragmentShader: `${RECONSTRUCT}\n${SMOKE_GLSL}
+void main() {
+  vec3 surface = smokeSurface(vUv);
+  gl_FragColor = vec4(smokeTransmission(uViewer, surface), length(surface - uViewer), 0.0, 1.0);
+}`,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    toneMapped: false,
+  });
+  private readonly composite = new ShaderMaterial({
+    uniforms: {
+      ...this.uniforms,
+      uColor: { value: this.opaque.texture },
+      uTransmission: { value: this.transmission.texture },
+      uLowSize: { value: new Vector2() },
+    },
+    vertexShader: VERTEX,
+    fragmentShader: `${RECONSTRUCT}
+uniform sampler2D uColor;
+uniform sampler2D uTransmission;
+uniform vec2 uLowSize;
+void main() {
+  float depth = length(smokeSurface(vUv) - uViewer);
+  vec2 base = floor(vUv * uLowSize - 0.5);
+  float best = 1e30;
+  float transmission = 1.0;
+  // Choose the closest surface depth among the bilinear footprint, not smoke across a wall edge.
+  for (int y = 0; y < 2; y++) {
+    for (int x = 0; x < 2; x++) {
+      vec2 uv = (base + vec2(float(x), float(y)) + 0.5) / uLowSize;
+      vec2 candidate = texture2D(uTransmission, uv).rg;
+      float difference = abs(candidate.g - depth);
+      if (difference < best) { best = difference; transmission = candidate.r; }
+    }
+  }
+  gl_FragColor = texture2D(uColor, vUv);
+  gl_FragColor.rgb *= transmission;
+  gl_FragDepth = texture2D(uDepth, vUv).r;
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    depthTest: true,
+    depthFunc: AlwaysDepth,
+    depthWrite: true,
+    blending: NoBlending,
+  });
+  private readonly quad = new FullScreenQuad(this.march);
+  private gpu: GpuFrameTime | undefined;
+  private readonly cpuRows: CpuSample[] = [];
+  private readonly gpuRows: GpuSample[] = [];
+  private readonly restore: () => void;
+
+  constructor(renderer: WebGLRenderer, scene: Scene, tuning: GraphicsTuningDef['smoke']) {
+    this.tuning = tuning;
+    this.resolution = tuning.resolution;
+    const original = renderer.render;
+    const draw = original.bind(renderer);
+    const wrapped: WebGLRenderer['render'] = (object, camera) => {
+      if (object === scene && smokeUniforms.uSmokeActive.value !== 0 && !scene.overrideMaterial) {
+        this.render(renderer, scene, camera, draw);
+      } else {
+        draw(object, camera);
+      }
+    };
+    renderer.render = wrapped;
+    this.restore = () => {
+      if (renderer.render === wrapped) {
+        renderer.render = original;
+      }
+    };
+  }
+
+  timings(): { cpu: readonly CpuSample[]; gpu: readonly GpuSample[] } {
+    return { cpu: this.cpuRows, gpu: this.gpuRows };
+  }
+
+  clearTimings(): void {
+    this.gpu?.dispose();
+    this.gpu = undefined;
+    this.cpuRows.length = 0;
+    this.gpuRows.length = 0;
+  }
+
+  private render(renderer: WebGLRenderer, scene: Scene, camera: Camera, draw: WebGLRenderer['render']): void {
+    const target = renderer.getRenderTarget();
+    const size = target ? new Vector2(target.width, target.height) : renderer.getDrawingBufferSize(new Vector2());
+    const samples = target?.samples ?? 0;
+    if (this.opaque.samples !== samples) {
+      this.opaque.dispose();
+      this.opaque.samples = samples;
+    }
+    this.opaque.setSize(size.x, size.y);
+    this.transmission.setSize(
+      Math.max(1, Math.ceil(size.x * this.resolution)),
+      Math.max(1, Math.ceil(size.y * this.resolution)),
+    );
+    this.composite.uniforms.uLowSize!.value.set(this.transmission.width, this.transmission.height);
+    this.uniforms.uProjectionInverse.value.copy(camera.projectionMatrixInverse);
+    camera.updateWorldMatrix(true, false);
+    this.uniforms.uWorld.value.copy(camera.matrixWorld);
+    this.uniforms.uViewer.value.setFromMatrixPosition(camera.matrixWorld);
+    const materials = new Map<Material, boolean>();
+    scene.traverse((object) => {
+      if (object instanceof Mesh || 'material' in object) {
+        const drawn = (object as Mesh).material;
+        for (const material of Array.isArray(drawn) ? drawn : [drawn]) {
+          materials.set(material, material.visible);
+          blendedSmoke.install(material);
+        }
+      }
+    });
+    const { autoClear } = renderer;
+    const { autoReset } = renderer.info;
+    const { background } = scene;
+    const shadowRender = renderer.shadowMap.render;
+    const opaqueOnly = () => {
+      for (const [material, visible] of materials) {
+        material.visible = visible && !material.transparent;
+      }
+    };
+    try {
+      if (autoReset) {
+        renderer.info.reset();
+        renderer.info.autoReset = false;
+      }
+      renderer.shadowMap.render = (lights, drawnScene, drawnCamera) => {
+        for (const [material, visible] of materials) {
+          material.visible = visible;
+        }
+        try {
+          shadowRender.call(renderer.shadowMap, lights, drawnScene, drawnCamera);
+        } finally {
+          opaqueOnly();
+        }
+      };
+      opaqueOnly();
+      renderer.setRenderTarget(this.opaque);
+      renderer.autoClear = true;
+      draw(scene, camera);
+      const start = this.debug ? performance.now() : undefined;
+      let endGpu: (() => void) | undefined;
+      if (this.debug) {
+        this.gpu ??= new GpuFrameTime(renderer.getContext() as WebGL2RenderingContext);
+        endGpu = this.gpu.begin(
+          () => this.resolution,
+          (gpuMs, resolution) => {
+            this.gpuRows.push({ resolution, gpuMs });
+            if (this.gpuRows.length > this.tuning.timingSamples) {
+              this.gpuRows.shift();
+            }
+          },
+        );
+      }
+      try {
+        renderer.setRenderTarget(this.transmission);
+        this.quad.material = this.march;
+        this.quad.render(renderer);
+        renderer.setRenderTarget(target);
+        this.quad.material = this.composite;
+        this.quad.render(renderer);
+      } finally {
+        endGpu?.();
+      }
+      if (start !== undefined) {
+        this.cpuRows.push({
+          resolution: this.resolution,
+          width: size.x,
+          height: size.y,
+          cpuMs: performance.now() - start,
+        });
+        if (this.cpuRows.length > this.tuning.timingSamples) {
+          this.cpuRows.shift();
+        }
+      }
+      for (const [material, visible] of materials) {
+        material.visible = visible && material.transparent;
+      }
+      renderer.shadowMap.render = () => {
+        // The opaque draw already invoked the shadow owner with every caster's original visibility.
+      };
+      renderer.autoClear = false;
+      scene.background = null;
+      draw(scene, camera);
+    } finally {
+      for (const [material, visible] of materials) {
+        material.visible = visible;
+      }
+      scene.background = background;
+      renderer.autoClear = autoClear;
+      renderer.info.autoReset = autoReset;
+      renderer.shadowMap.render = shadowRender;
+      renderer.setRenderTarget(target);
+    }
+  }
+
+  dispose(): void {
+    this.restore();
+    this.gpu?.dispose();
+    this.opaque.dispose();
+    this.transmission.dispose();
+    this.march.dispose();
+    this.composite.dispose();
+    this.quad.dispose();
+  }
+}

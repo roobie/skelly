@@ -353,7 +353,19 @@ implementation selects; this plan retains only the cross-system obligations.
   second field from flame meshes. Viewer-path extinction also applies inside the
   field and in optic cameras; surface depth ends that path. The reflection sky
   remains smoke-free because it describes environmental illumination, not the
-  viewer's medium. See `packages/presentation/src/render/smokeField.ts`, `patchSmoke`,
+  viewer's medium. Opaque extinction reads surface depth in a screen pass rather
+  than marching every fogged material: cost should follow visible pixels, not
+  opaque overdraw. Authored resolution and depth-aware upsampling let a laptop
+  trade fine transmission detail for cost without sampling smoke behind a wall.
+  Blended surfaces retain material extinction up to their own fragment. This
+  hybrid is exact for smoke that only dims: the background has already been
+  attenuated for its full path, and blending adds a pane or flame attenuated for
+  its own path. One march function serves surfaces written to depth and surfaces
+  blended afterwards; it is not a second smoke model. Late held flames retain
+  material extinction because they are absent from the world's depth image. See
+  `packages/presentation/src/render/modelFlame.ts`, `ModelFlames`,
+  `packages/presentation/src/render/smokePass.ts`, `SmokePass`,
+  `packages/presentation/src/render/smokeField.ts`, `patchSmoke` and `SMOKE_GLSL`,
   and `packages/presentation/src/render/skyDome.ts`, `createSkyDome`.
   The GPU cache follows authoritative field changes, not rendered frames, because
   rebuilding an unchanged field needlessly spends frame headroom; see
@@ -361,12 +373,18 @@ implementation selects; this plan retains only the cross-system obligations.
   Texture packing must not change the authored grain or blur across walls: it is
   a cache of amount, not a second simulation. Offscreen item pictures must not
   inherit the viewer's medium, because an inventory icon is not a view from inside
-  the hazard; that secondary-scene isolation remains part of presentation acceptance.
+  the hazard. The screen pass belongs only to the world scene, including optic
+  cameras, rather than every scene a renderer draws.
   Hidden targets offer no passive name or outline. Deliberate use retains physical
   reach: losing recognition does not turn smoke into a wall or prevent opening an
   unseen crate. See `packages/presentation/src/presentation/play.ts`, `affordanceForFrame`.
-  Full scene, actor and lamp pixel agreement, the prepared look and frame-cost
-  acceptance remain open under #2061.
+  Laptop frame-cost and visual acceptance remain open under #2061. Debug-only
+  asynchronous GPU queries and CPU submission samples distinguish renderer cost
+  from simulation work; an unavailable GPU timer is not a zero measurement. The
+  prepared scene, rather than an isolated plane, exposes overdraw and blended
+  fire while measuring. See
+  `packages/deadvox/mods/skelly.deadvox.scenario.test-house.smoke-look/README.md`
+  and `packages/deadvox/src/debug/index.ts`, `drawSmokeTimings`.
   Smoke inhalation levels are deferred to #1074; reconsider them when a shared
   body-effect model exists for fire and firearm discharge, avoiding a fire-only
   health shortcut. Transported harmful volumes and ventilation are not prerequisites
