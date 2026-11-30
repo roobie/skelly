@@ -429,6 +429,25 @@ const placementFlow = async ({ page, url, output }) => {
   await pressAction(page, 'ui.inventory-tab-crafting');
   await page.waitForFunction(() => Boolean(document.querySelector('.craft-query')));
   const query = page.locator('.craft-query');
+  await query.fill('Beam');
+  const beam = page.locator('[data-craft-result="build_timber_beam"]');
+  assert.equal(await beam.count(), 1, 'the look offers a beam run');
+  await activate(beam);
+  await activate(page.locator('.craft-pick-spot'));
+  await screenClosed();
+  await page.evaluate(() => globalThis.skellyPlayTest.input.lock());
+  const turnKey = await page.evaluate(async () => {
+    const { inputBindings } = await import('/src/product/input.ts');
+    return inputBindings.label('carry.turn');
+  });
+  await page.waitForFunction(
+    (label) => [...document.querySelectorAll('#prompt .keycap')].some((cap) => cap.textContent === label),
+    turnKey,
+  );
+  await pressAction(page, 'carry.turn');
+  await pressAction(page, 'handling.stop');
+  await pressAction(page, 'ui.inventory-tab-crafting');
+  await page.waitForFunction(() => Boolean(document.querySelector('.craft-query')));
   await query.fill('Shelf');
   const result = page.locator('[data-craft-result="build_wood_shelf"]');
   assert.equal(await result.count(), 1, 'the look offers the real shelf recipe');

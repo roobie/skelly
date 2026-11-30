@@ -261,6 +261,7 @@
     lookIn: 'look in the {name}',
     conditioned: '{condition} {name}',
     turn: '{key}: turn',
+    cancel: '{key}: cancel',
     tip: '{key}: tip',
   },
   primaryAction: { nothingToDo: 'Nothing to do with {item}' },

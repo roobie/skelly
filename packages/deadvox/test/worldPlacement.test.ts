@@ -270,6 +270,9 @@ it.each([
     r.world.setBlock(...bearing, registry.blockIds.get(BLOCK)!);
   }
   expect(r.commands.beamRun(BEAM_RECIPE, CELL.pos, axis)).toEqual(destination);
+  expect(r.commands.pickingAdmission(BEAM_RECIPE).refusal).toBeUndefined();
+  expect(r.commands.pickingCanTurn(destination)).toBe(true);
+  expect(r.commands.pickingCanTurn(CELL)).toBe(false);
   expect(r.commands.place(BEAM_RECIPE, { kind: 'cell', pos: CELL.pos })).toBeTruthy();
   expect(r.commands.place(BEAM_RECIPE, destination)).toBeUndefined();
   finish(r, r.inventory.hands.right!.uid);
@@ -670,6 +673,26 @@ it.each(['front', 'back'] as const)(
     }
   },
 );
+
+it('picking admission refuses the chosen opening but permits finding another, with hands first', () => {
+  const r = make();
+  const door = withDoor(r);
+  const spot: WorldDestination = { kind: 'opening', uid: door.uid, side: 'front' };
+  expect(r.commands.pickingAdmission(BOARD_RECIPE, door.uid).refusal).toBeUndefined();
+  expect(r.commands.pickingCanTurn(spot)).toBe(true);
+  const bar = [...registry.items.values()].find((def) => def.doorBar)!;
+  expect(r.inventory.entities.setBar(door, r.position, bar.id)).toBeUndefined();
+  const barred = r.inventory.entities.boardingRefusal(door, BOARDING);
+  expect(barred).toBeTruthy();
+  expect(r.commands.pickingAdmission(BOARD_RECIPE, door.uid).refusal).toEqual(barred);
+  expect(r.commands.pickingAdmission(BOARD_RECIPE).refusal).toBeUndefined();
+  const held = r.inventory.create(STOCK, 1);
+  expect(r.inventory.add(held, { kind: 'hand', side: 'right' })).toBe(true);
+  const hands = r.commands.handsReason();
+  expect(hands).toMatchObject({ key: 'handsFull' });
+  expect(r.commands.pickingAdmission(BOARD_RECIPE, door.uid).refusal).toEqual(hands);
+  expect(r.commands.pickingAdmission(BOARD_RECIPE).refusal).toEqual(hands);
+});
 
 it('takes boarding apart from a door, opening it and landing the recovered materials', () => {
   const r = make();

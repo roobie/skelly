@@ -186,13 +186,24 @@ export class CraftCommands {
     }
     return job?.jobType === 'craft' ? job.workUid : undefined;
   }
-  /** `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`. */
-  startReason(taken?: Item): Refusal | undefined {
+  /**
+   * Unlike a busy handling queue, neither waiting nor another aim clears occupied hands.
+   * `taken` is the one held item a Start may escrow; see `Inventory.handsFreeBut`.
+   */
+  handsReason(taken?: Item): Refusal | undefined {
     if (this.inventory.buried()) {
       return coreRefusal(this.inventory.registry, 'handsBusy');
     }
     if (!this.inventory.handsFreeBut(taken)) {
       return coreRefusal(this.inventory.registry, 'handsFull');
+    }
+    return undefined;
+  }
+  /** `taken` is the one held item a Start may escrow from the hands; see `Inventory.handsFreeBut`. */
+  startReason(taken?: Item): Refusal | undefined {
+    const hands = this.handsReason(taken);
+    if (hands) {
+      return hands;
     }
     if (this.queue.busy) {
       return coreRefusal(this.inventory.registry, 'handsBusy');
@@ -238,6 +249,32 @@ export class CraftCommands {
   }
   beamRun(recipeId: string, aim: import('./coords.ts').Vec3, axis: 'x' | 'z'): WorldDestination {
     return this.inventory.worldPlacement!.run(this.inventory.registry.recipes.get(recipeId)!, aim, axis);
+  }
+  /** Admission to choosing a spot, distinct from committing the spot currently under the crosshair. */
+  pickingAdmission(recipeId: string, chosenUid?: number): { refusal: Refusal | undefined } {
+    const { registry, entities } = this.inventory;
+    const hands = this.handsReason();
+    if (hands !== undefined) {
+      return { refusal: hands };
+    }
+    const recipe = registry.recipes.get(recipeId);
+    if (!recipe || 'item' in recipe.result) {
+      return { refusal: coreRefusal(registry, 'placementTargetRequired') };
+    }
+    if (chosenUid === undefined) {
+      return { refusal: undefined };
+    }
+    const target = entities.byUid(chosenUid);
+    if (!(target && entities.stands(target))) {
+      return { refusal: coreRefusal(registry, 'placementTargetRequired') };
+    }
+    return {
+      refusal: 'boarding' in recipe.result ? entities.boardingRefusal(target, recipe.result.boarding) : undefined,
+    };
+  }
+  /** The pick is already admitted; a turn's capability must not run admission again. */
+  pickingCanTurn(destination: WorldDestination): boolean {
+    return destination.kind !== 'cell';
   }
   previewPlacement(
     recipeId: string,

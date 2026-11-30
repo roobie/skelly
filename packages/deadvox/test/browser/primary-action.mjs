@@ -115,6 +115,13 @@ const houseNoonKitMod = (name, kit) =>
     id: `primary_action_${name.replaceAll('-', '_')}_start`,
     kit: [...houseNoonStart.kit, ...kit],
   });
+// The boarding recipe makes Board up an unbarred door's lone hold entry, which starts spot picking, so the first hold on it opens a ring.
+const liftBarRingMod = inlineStartMod('fixture.primary-action.lift-bar-ring', {
+  ...houseNoonStart,
+  id: 'primary_action_lift_bar_ring_start',
+  kit: [...houseNoonStart.kit, { id: 'door_bar', item: 'door_bar', destination: { kind: 'hand', role: 'dominant' } }],
+  recipes: [...houseNoonStart.recipes, 'board_up_door'],
+});
 const vehicleServiceMod = houseNoonKitMod('vehicle-service', [
   { id: 'service_tool', item: 'wrench', destination: { kind: 'hand', role: 'dominant' } },
 ]);
@@ -1482,6 +1489,134 @@ const verifyAdsFireReplay = async (browserInstance, port, renderOverride) => {
   }
 };
 
+/**
+ * Turns the player's look onto a placed piece's centre once its placement has settled.
+ * @param {Page} page
+ * @param {number} uid
+ */
+const aimAtPiece = async (page, uid) => {
+  await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
+  await page.evaluate((pieceUid) => {
+    const r = globalThis.primaryActionTest;
+    const piece = r.inventory.entities.byUid(pieceUid);
+    if (!piece) {
+      throw new Error('The furniture fixture is gone');
+    }
+    const { pos } = r.session.body;
+    const dx = piece.pos[0] + piece.size[0] / 2 - pos[0];
+    const dy = piece.pos[1] + piece.size[1] / 2 - (pos[1] + r.session.playerEyeHeightMetres / r.scale.blockSize);
+    const dz = piece.pos[2] + piece.size[2] / 2 - pos[2];
+    r.input.controls.yaw = Math.atan2(-dx, -dz);
+    r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  }, uid);
+};
+
+/**
+ * A lone entry that starts picking waits in its ring, choosing it with the bar in hand is refused without entering
+ * picking, so the keys keep their play meaning. Fitting the bar frees the hands, so Board up then starts picking and
+ * the stop key leaves it, and the fitted bar is lifted through the door's ring.
+ * @type {StageCase}
+ */
+const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
+  const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
+  try {
+    await loadStartScreen(page, primaryActionUrl(port, renderOverride, liftBarRingMod, { seed: 73, radius: 64 }));
+    await enterLoadedWorld(page);
+    const fixture = await page.evaluate(() => {
+      const r = globalThis.primaryActionTest;
+      const barHand = /** @type {HandSide[]} */ (['left', 'right']).find(
+        (side) => r.inventory.hands[side]?.type === 'door_bar',
+      );
+      const doorDef = r.inventory.registry.furniture.get('wood_door');
+      if (!(barHand && doorDef)) {
+        throw new Error('The lift-bar fixture lacks its held bar or the wood door');
+      }
+      const floor = r.feet();
+      // Only the panel's faces: a bar sits on the side the player fits it from.
+      for (const dz of [2, -2, 3, -3]) {
+        const door = r.inventory.furnish({
+          type: doorDef.id,
+          fixed: true,
+          pos: [floor[0], floor[1], floor[2] + (dz < 0 ? dz + 1 - doorDef.size[2] : dz)],
+          size: doorDef.size,
+          facing: 'n',
+        });
+        if (door) {
+          return { barHand, doorUid: door.uid };
+        }
+      }
+      throw new Error('Could not place a door for the lift-bar regression');
+    });
+    // The use click lands where the pointer already rests, so its move cannot turn the locked look off the door.
+    await page.mouse.move(640, 450);
+    await aimAtPiece(page, fixture.doorUid);
+    const inputContext = () => page.evaluate(() => globalThis.primaryActionTest.keyboardInput.context().context);
+    const releaseBoardUp = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      assert.equal(await inputContext(), 'play', 'a lone Board up entry starts no picking before it is chosen');
+      await pointActionMenu(page, 'board_up');
+    } finally {
+      await releaseBoardUp();
+    }
+    // Two drawn frames let a pick that did start reach the input context, so a play context here is no stale read.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await inputContext(), 'play', 'Board up refused for full hands starts no picking');
+    await page.mouse.click(640, 450);
+    await page.waitForFunction(
+      (uid) => globalThis.primaryActionTest.inventory.entities.byUid(uid)?.bar !== undefined,
+      fixture.doorUid,
+    );
+    // Free hands cannot make a barred door accept boarding: a denied choice must own no mode.
+    const releasePick = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'board_up');
+    } finally {
+      await releasePick();
+    }
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await inputContext(), 'play', 'Board up refused for the chosen barred door starts no picking');
+    const releaseLift = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'lift_bar');
+    } finally {
+      await releaseLift();
+    }
+    await page.waitForFunction(
+      ({ uid, hand }) => {
+        const { inventory } = globalThis.primaryActionTest;
+        return inventory.entities.byUid(uid)?.bar === undefined && inventory.hands[hand]?.type === 'door_bar';
+      },
+      { uid: fixture.doorUid, hand: fixture.barHand },
+    );
+    // Free the hands through input, then the now unbarred choice enters picking.
+    const releaseDrop = await holdAction(page, 'player.throw');
+    try {
+      await page.waitForFunction(() =>
+        Object.values(globalThis.primaryActionTest.inventory.hands).every((item) => !item),
+      );
+    } finally {
+      await releaseDrop();
+    }
+    await aimAtPiece(page, fixture.doorUid);
+    const releaseFreePick = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'board_up');
+    } finally {
+      await releaseFreePick();
+    }
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
+    await pressAction(page, 'handling.stop');
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'play');
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await page.close();
+  }
+};
+
 /** @type {StageCase} */
 const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
   const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
@@ -1703,20 +1838,7 @@ const verifyGroundPickup = async (browserInstance, port, renderOverride) => {
         }
         throw new Error('Could not place a door for the F tap regression');
       }, fixtureKind);
-      await page.waitForFunction(() => !globalThis.primaryActionTest.queue.busy);
-      await page.evaluate((uid) => {
-        const r = globalThis.primaryActionTest;
-        const door = r.inventory.entities.byUid(uid);
-        if (!door) {
-          throw new Error('The furniture fixture is gone');
-        }
-        const { pos } = r.session.body;
-        const dx = door.pos[0] + door.size[0] / 2 - pos[0];
-        const dy = door.pos[1] + door.size[1] / 2 - (pos[1] + r.session.playerEyeHeightMetres / r.scale.blockSize);
-        const dz = door.pos[2] + door.size[2] / 2 - pos[2];
-        r.input.controls.yaw = Math.atan2(-dx, -dz);
-        r.input.controls.pitch = Math.atan2(dy, Math.hypot(dx, dz));
-      }, fixtureUid);
+      await aimAtPiece(page, fixtureUid);
       return fixtureUid;
     };
     const doorUid = await aimFurnitureFixture('door');
@@ -4691,6 +4813,8 @@ try {
     }
     assert.deepEqual(pageErrors, []);
     await page.close();
+    // Keep door-input cases together so the motion/fire replay step has room.
+    await timePhase('lift-bar-ring-case', () => verifyLiftBarRing(stageBrowser, port, renderOverride));
     }
 
     // biome-ignore format: The interaction replay flow retains its established linear contract body.
