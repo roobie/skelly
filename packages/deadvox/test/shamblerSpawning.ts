@@ -1,4 +1,4 @@
-import { type ActorSystem } from '@skelly/engine/sim';
+import type { ActorSystem } from '@skelly/engine/sim';
 import { type Body, raycast, type Vec3 } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
 import { placementWorldOf } from '../src/bench/placementWorld.ts';

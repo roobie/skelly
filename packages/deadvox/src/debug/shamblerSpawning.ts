@@ -1,6 +1,6 @@
 import { FUSED_MASS_FIGURE_SEED } from '@skelly/engine/pose';
 import { type ActorSystem, actorAttackReachForDef, actorBodyDimensions } from '@skelly/engine/sim';
-import { type Body } from '@skelly/engine/world';
+import type { Body } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
 import { placementWorldOf } from '../bench/placementWorld.ts';
 import { type PlacementQueries, placeShamblerRing } from '../bench/shamblerPlacement.ts';

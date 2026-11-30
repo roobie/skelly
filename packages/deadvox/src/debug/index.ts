@@ -62,11 +62,7 @@ import { stepNoclip } from './noclip.ts';
 import { stageRagdollSweep } from './ragdollSweep.ts';
 import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
 import { readShamblerCount, writeShamblerCount } from './shamblerCount.ts';
-import {
-  type SpawnContext,
-  spawnActorType,
-  spawnShamblers,
-} from './shamblerSpawning.ts';
+import { type SpawnContext, spawnActorType, spawnShamblers } from './shamblerSpawning.ts';
 
 import { measureSessionSnapshot } from './snapshotMeasurement.ts';
 
