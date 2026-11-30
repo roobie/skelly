@@ -119,7 +119,11 @@ export const wornSlotOf = (registry: Registry, item: Pick<Item, 'type'>): WearSl
 };
 
 // Persistence checks eligibility, not whether the character can perform an equip action now.
-export const wornOccupancyIssue = (registry: Registry, slot: WearSlot, item: Item | ItemState): string | undefined => {
+export const wornOccupancyIssue = (
+  registry: Registry,
+  slot: WearSlot,
+  item: Pick<Item | ItemState, 'type' | 'slots'>,
+): string | undefined => {
   const definition = registry.wearSlots.get(slot);
   if (!definition) {
     return 'unknown wear slot';
