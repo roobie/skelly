@@ -1,7 +1,7 @@
 import { buildRegistry, requireDayCycle } from '@skelly/engine/content';
 import { createSession, IDLE } from '@skelly/engine/session';
-import type { SoundEmission } from '@skelly/engine/sound';
 import { type Actor, dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
+import type { SoundEmission } from '@skelly/engine/sound';
 import { type BashOutcome, BlockEntities, makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
