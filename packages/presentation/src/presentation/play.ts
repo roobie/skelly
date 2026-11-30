@@ -1982,6 +1982,7 @@ const startPlayWith = (
       sim.setDebugCalendarTime(nextTimeOfDay(sim.calendar, timeOfDay));
       options.saveController?.rearmAutosaveAfterTimeSeek();
     },
+    setAttribute: (id, value) => !replayPlayer && session.character.setAttribute(id, value),
     revealActors: (enabled) => {
       revealActors = enabled;
     },

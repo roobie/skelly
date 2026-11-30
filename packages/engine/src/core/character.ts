@@ -160,6 +160,15 @@ export class Character implements HandedCharacter, SkilledActor {
     Object.assign(this.attributes, values);
   }
 
+  /** Sets one innate value, or refuses and changes nothing when the content defines no such attribute or the value is off the scale. */
+  setAttribute(id: string, value: number): boolean {
+    if (!knownAttributes(this.registry, { [id]: value })) {
+      return false;
+    }
+    this.attributes[id] = value;
+    return true;
+  }
+
   initializeProgression(skills: Readonly<Record<string, number>>, recipes: readonly string[]): void {
     for (const [id, level] of Object.entries(skills)) {
       if (

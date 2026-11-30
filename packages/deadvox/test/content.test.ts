@@ -2947,6 +2947,7 @@ describe('content references', () => {
               sight: 20,
               nightSight: 10,
               stimulusMemorySimSeconds: 1,
+              spentLightMemorySimSeconds: 1,
               sightCone: 60,
               hordeSpacing: { innerMetres: 0.35, stepMetres: 0.38 },
               hordeStrayRadiusMetres: 6,
