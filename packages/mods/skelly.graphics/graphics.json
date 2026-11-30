@@ -124,6 +124,32 @@
         "options": [false, true]
       },
       "smoke": {
+        "billboards": {
+          "grey": "#9a9a9a",
+          "maxPerCell": 4,
+          "maxScreenFraction": 0.20000000000000001,
+          "maxSizeCells": 0.65000000000000002,
+          "maxSprites": 2048,
+          "motionFadeFraction": 0.14999999999999999,
+          "nearFadeEndMetres": 0.59999999999999998,
+          "nearFadeStartMetres": 0.10000000000000001,
+          "opacityPerDensity": 0.29999999999999999,
+          "sizeCells": 0.34999999999999998,
+          "sizePerDensity": 0.050000000000000003,
+          "spritesPerDensity": 2
+        },
+        "defaultPath": "billboards",
+        "frames": {
+          "edgePower": 1.5,
+          "frameCount": 12,
+          "frameSize": 64,
+          "frequency": 3,
+          "loopGameSeconds": 24,
+          "octaves": 3,
+          "persistence": 0.5,
+          "seed": 73,
+          "turbulence": 0.34999999999999998
+        },
         "resolution": 0.5,
         "timingSamples": 600
       },

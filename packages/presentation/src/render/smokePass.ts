@@ -2,8 +2,10 @@ import type { GraphicsTuningDef } from '@skelly/engine/content';
 import {
   AlwaysDepth,
   type Camera,
+  DataTexture,
   DepthTexture,
   HalfFloatType,
+  LinearFilter,
   type Material,
   Matrix4,
   Mesh,
@@ -19,6 +21,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { GpuFrameTime } from './gpuFrameTime.ts';
 import { materialPatch } from './materialPatches.ts';
 import { patchSmoke, SMOKE_GLSL, smokeUniforms } from './smokeField.ts';
+import { generateSmokeFrames } from './smokeFrames.ts';
 
 const blendedSmoke = materialPatch({
   applies: (material) => material.transparent,
@@ -121,10 +124,16 @@ void main() {
   private readonly cpuRows: CpuSample[] = [];
   private readonly gpuRows: GpuSample[] = [];
   private readonly restore: () => void;
+  private readonly atlas: DataTexture;
 
   constructor(renderer: WebGLRenderer, scene: Scene, tuning: GraphicsTuningDef['smoke']) {
     this.tuning = tuning;
     this.resolution = tuning.resolution;
+    const frames = generateSmokeFrames(tuning.frames);
+    this.atlas = new DataTexture(frames.data, frames.width, frames.height);
+    this.atlas.minFilter = LinearFilter;
+    this.atlas.magFilter = LinearFilter;
+    this.atlas.needsUpdate = true;
     const original = renderer.render;
     const draw = original.bind(renderer);
     const wrapped: WebGLRenderer['render'] = (object, camera) => {
@@ -267,6 +276,7 @@ void main() {
 
   dispose(): void {
     this.restore();
+    this.atlas.dispose();
     this.gpu?.dispose();
     this.opaque.dispose();
     this.transmission.dispose();

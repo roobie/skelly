@@ -10,9 +10,15 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import graphics from '../../mods/skelly.graphics/graphics.json' with { type: 'json' };
 import { smokeUniforms } from '../src/render/smokeField.ts';
 import { SmokePass } from '../src/render/smokePass.ts';
 
+const smokeTuning = {
+  ...graphics.graphics[0]!.smoke,
+  defaultPath: 'march' as const,
+  frames: { ...graphics.graphics[0]!.smoke.frames, frameCount: 3, frameSize: 8 },
+};
 const fixture = () => {
   const scene = new Scene();
   scene.background = new Color('blue');
@@ -50,7 +56,11 @@ const fixture = () => {
     }),
   };
   const draw = renderer.render;
-  const pass = new SmokePass(renderer as unknown as WebGLRenderer, scene, { resolution: 0.5, timingSamples: 4 });
+  const pass = new SmokePass(renderer as unknown as WebGLRenderer, scene, {
+    ...smokeTuning,
+    resolution: 0.5,
+    timingSamples: 4,
+  });
   return { scene, opaque, blended, target, renderer, pass, order, shadow, draw, current: () => current };
 };
 
@@ -104,7 +114,11 @@ describe('smoke screen pass', () => {
       throw new Error('draw failed');
     });
     f.renderer.render = failing;
-    const pass = new SmokePass(f.renderer as unknown as WebGLRenderer, f.scene, { resolution: 0.25, timingSamples: 4 });
+    const pass = new SmokePass(f.renderer as unknown as WebGLRenderer, f.scene, {
+      ...smokeTuning,
+      resolution: 0.25,
+      timingSamples: 4,
+    });
     expect(() => f.renderer.render(f.scene, new PerspectiveCamera())).toThrow('draw failed');
     expect(f.current()).toBe(f.target);
     expect(f.scene.background).toBeInstanceOf(Color);

@@ -18,6 +18,7 @@ import { Gore } from '@skelly/presentation/internal/render/gore.ts';
 import { Mood } from '@skelly/presentation/render';
 import { PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import baseGraphics from '../../mods/skelly.graphics/graphics.json' with { type: 'json' };
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { WORLD_GRAVITY } from './playerFixture.ts';
@@ -29,7 +30,7 @@ const fixtureGraphics = {
   playerViewFovDegrees: 75,
   cameraWallPadMetres: 0,
   opticLens: { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 },
-  smoke: { resolution: 0.5, timingSamples: 600 },
+  smoke: baseGraphics.graphics[0]!.smoke,
 };
 const tuning: GraphicsOptions = {
   renderScale: {
