@@ -546,7 +546,7 @@ describe('supported detonation', () => {
     const charge = mountLiveCharge(session, anchor);
     const pinned = session.inventory.create(supportedId);
     expect(session.inventory.add(pinned, { kind: 'hand', side: 'right' })).toBe(true);
-    expect(session.facePlacement.place(pinned.uid, anchor)).toBeUndefined();
+    expect(session.facePlacement.place(pinned.uid, { ...anchor, point: [0.5, 0.85, 0] })).toBeUndefined();
     if (open) {
       expect(session.inventory.entities.setOpen(piece, true)).toBeUndefined();
     }
