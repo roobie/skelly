@@ -1566,8 +1566,11 @@ const startPlayWith = (
   };
   const showRefusal = createPlayRefusalPresenter(registry, audio, showNotice);
 
+  let screen: InventoryScreen;
+  let craftPanel: ReturnType<typeof mountCraftPanel>;
   const hooks: ScreenHooks = {
     bindings: inputBindings,
+    activeFind: () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined),
     charger: (entity) => chargerPanel(entity, session.power, session.reach()),
     housingFaults: (entity) => housingFaults(registry, entity, session.power),
     chargerRevision: () => Math.floor(sim.time),
@@ -1602,7 +1605,7 @@ const startPlayWith = (
     actionRefusal: () => sim.body.actionRefusal,
     attachmentCandidates: (firearmUid, slotId) => session.firearmAttachments.offers(firearmUid, slotId),
   };
-  const screen = new InventoryScreen(inventoryPanel, inventory, queue, hooks);
+  screen = new InventoryScreen(inventoryPanel, inventory, queue, hooks);
 
   // Render-free play has no pictures, so the target keeps its name and rows without a second rendering path.
   const worldTargetView = () =>
@@ -1613,14 +1616,13 @@ const startPlayWith = (
           frame: (entity: BlockEntity) => housingFrame(entity, entities.defOf(entity), s),
         }
       : undefined;
-  const craftPanel = mountCraftPanel($('crafting'), session, {
+  craftPanel = mountCraftPanel($('crafting'), session, {
     notice: (text) => showRefusal(text, sim.time),
     dispatch: router.dispatchScreenCommand,
     sites: housingSites(session),
     targetView: worldTargetView(),
     pickSpot: (recipeId) => enterPlacementPicking(recipeId),
   });
-
   const syncCraftPanel = () => {
     const reviewing = screen.activeTab === 'repair';
     craftPanel.update(

@@ -1251,7 +1251,7 @@ export const createSession = (options: SessionOptions) => {
     if (block.absorbed <= 0) {
       return damage;
     }
-    spendStamina(sim.needs, block.staminaCost, bodyTuning.staminaRegenDelaySimSeconds);
+    spendStamina(sim.needs, block.staminaCost, sim.body.staminaRules);
     if (meleeSkillId !== undefined) {
       const training = skillActivityPractice(registry, meleeSkillId, 'block');
       character.awardPractice(meleeSkillId, training.practice * block.absorbed, training.tier);
@@ -2182,7 +2182,7 @@ export const createSession = (options: SessionOptions) => {
       onCompletedSwing: (isFist) => options.onCompletedSwing?.(isFist),
       payChargeStamina: (wanted) => {
         const paid = Math.min(wanted, Math.max(0, sim.needs.stamina));
-        spendStamina(sim.needs, paid, bodyTuning.staminaRegenDelaySimSeconds);
+        spendStamina(sim.needs, paid, sim.body.staminaRules);
         return paid;
       },
     },
@@ -2471,7 +2471,7 @@ export const createSession = (options: SessionOptions) => {
     spendStamina(
       sim.needs,
       furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift'),
-      bodyTuning.staminaRegenDelaySimSeconds,
+      sim.body.staminaRules,
     );
     const sound = entities.defOf(entity).moveSounds?.[floorLocked ? 'drag' : 'lift'];
     if (sound !== undefined) {
@@ -2494,7 +2494,7 @@ export const createSession = (options: SessionOptions) => {
     }
     const reason = slideFurniture(furnitureMover(), entity, params.way, { destination: params.destination as Vec3 });
     if (!reason) {
-      spendStamina(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'), bodyTuning.staminaRegenDelaySimSeconds);
+      spendStamina(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'), sim.body.staminaRules);
       const sound = entities.defOf(entity).moveSounds?.drag;
       if (sound !== undefined) {
         playNoisyWorldSound(sound, boxCentre(entity.pos, entity.size));
@@ -2928,11 +2928,7 @@ export const createSession = (options: SessionOptions) => {
     if (carried === undefined || (intent.forward === 0 && intent.right === 0 && !intent.jump)) {
       return;
     }
-    spendStamina(
-      sim.needs,
-      furnitureMoveStamina(inventory, carried, 'carry') * dt,
-      bodyTuning.staminaRegenDelaySimSeconds,
-    );
+    spendStamina(sim.needs, furnitureMoveStamina(inventory, carried, 'carry') * dt, sim.body.staminaRules);
     if (sim.needs.stamina <= 0) {
       putDownWornOut();
     }
@@ -2948,16 +2944,9 @@ export const createSession = (options: SessionOptions) => {
     if (carrying) {
       advanceCarriedFurnitureStamina(dt, intent);
     } else if (aim.breathHeld) {
-      spendStamina(
-        sim.needs,
-        currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt,
-        bodyTuning.staminaRegenDelaySimSeconds,
-      );
+      spendStamina(sim.needs, currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt, sim.body.staminaRules);
     } else {
-      stepStamina(sim.needs, dt, sprinting, {
-        ...sim.body.staminaRules,
-        staminaRegenDelaySimSeconds: bodyTuning.staminaRegenDelaySimSeconds,
-      });
+      stepStamina(sim.needs, dt, sprinting, sim.body.staminaRules);
     }
     const readyFirearm = primaryFirearm();
     const readyMovementFactor =

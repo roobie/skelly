@@ -2147,9 +2147,13 @@ tools. See `packages/presentation/src/render/avatarMannequin.ts`, `createAvatarM
 `avatarPoses`; `packages/presentation/src/render/heldPresentation.ts`, `heldItemPoses`; and
 `src/debug/groups.ts`, `DEBUG_GROUPS`.
 
-Needs are calories, hydration, fatigue, stamina, and body temperature; rates use
-game time. Body temperature is not simulated; #366 is the trigger for deciding
-how the heat property serves it.
+Exertion must consume nourishment and recovery, rather than letting activity cost
+nothing beyond a short pause for breath. Resting metabolism remains independent
+of exertion, so idle and sleeping time do not pay for activity that never happened.
+See `packages/engine/src/core/needs.ts`, `spendStamina` and `stepNeeds`, and
+`packages/mods/skelly.body/body.jsonnet`, `costPerStamina` and `drainPerGameHour`.
+Body temperature is not simulated; #366 is the trigger for deciding how the heat
+property serves it.
 
 Fatigue is unbounded sleep debt, not a percentage: a person can remain awake
 long after becoming tired. Sleep quality scales recovery, while resting clears
