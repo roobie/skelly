@@ -11,14 +11,7 @@ import { type BlockBox, stampChunk } from './structure.ts';
 import { footprint, stampPlacement } from './templates.ts';
 import type { CitySurfaceData, TerrainPlacement, TerrainPlan } from './terrainPlan.ts';
 import { createWeatheringTerrain } from './weatheringTerrainEvaluator.ts';
-import {
-  generateChunk,
-  generateColumn,
-  type Surface,
-  terrainHeight,
-  worldGroundAt,
-  worldSmoothGroundAt,
-} from './worldgen.ts';
+import { generateChunk, generateColumn, type Surface, terrainHeight, worldGroundAt } from './worldgen.ts';
 
 export function stampCityTerrain(
   chunk: Chunk,
@@ -157,7 +150,6 @@ export function createTerrainEvaluator(plan: TerrainPlan) {
     top: (x: number, z: number) => surface?.top(x, z),
     water: (x: number, z: number) => surface?.water?.(x, z),
     groundAt: (xm: number, zm: number) => worldGroundAt({ ...plan, surface, xm, zm }),
-    smoothGroundAt: (xm: number, zm: number) => worldSmoothGroundAt({ ...plan, surface, xm, zm }),
     generateBaseChunk: (cell: Vec3) => generateChunk(terrain, cell),
     generateChunk: (cell: Vec3) => {
       const chunk = generateChunk(terrain, cell);

@@ -30,8 +30,6 @@ export interface TerrainShape {
 export interface Surface {
   /** The top block's height in blocks, given the natural one. */
   height: (x: number, z: number, natural: number) => number;
-  /** The ground's height in metres at a point before it rounds to blocks, given the natural metres; absent when the surface only rounds. */
-  metresAt?: ((xm: number, zm: number, naturalMetres: number) => number) | undefined;
   /** The top block's id, or undefined for the natural one. */
   top: (x: number, z: number) => number | undefined;
   /** The standing water's top face in blocks, or undefined for none; generateChunk decides which cells it fills. */
@@ -76,30 +74,22 @@ export const terrainHeight = (seed: number, shape: TerrainShape, scale: Scale, x
   return Math.floor(terrainHeightMetres(seed, shape, (x + 0.5) * s, (z + 0.5) * s) / s);
 };
 
-interface GroundQuery {
+/** Ground surface height in metres, matching the game engine for natural or site-shaped terrain. */
+export const worldGroundAt = ({
+  seed,
+  shape,
+  scale,
+  surface,
+  xm,
+  zm,
+}: {
   seed: number;
   shape: TerrainShape;
   scale: Scale;
   surface: Surface | undefined;
   xm: number;
   zm: number;
-}
-
-/**
- * The ground's height in metres before it rounds to blocks, on the convention `worldGroundAt` rounds from, so a
- * surface that only rounds answers with its block-quantised ground.
- */
-export const worldSmoothGroundAt = (query: GroundQuery): number => {
-  const { seed, shape, scale, surface, xm, zm } = query;
-  const natural = terrainHeightMetres(seed, shape, xm, zm);
-  if (!surface) {
-    return natural + scale.blockSize / 2;
-  }
-  return surface.metresAt ? surface.metresAt(xm, zm, natural) + scale.blockSize : worldGroundAt(query);
-};
-
-/** Ground surface height in metres, matching the game engine for natural or site-shaped terrain. */
-export const worldGroundAt = ({ seed, shape, scale, surface, xm, zm }: GroundQuery): number => {
+}): number => {
   const s = scale.blockSize;
   if (!surface) {
     return Math.floor(terrainHeightMetres(seed, shape, xm, zm) / s) * s + s;
