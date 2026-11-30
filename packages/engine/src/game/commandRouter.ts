@@ -10,10 +10,10 @@ import { claimed } from '../core/capabilities.ts';
 import { dominantSide, offSide } from '../core/character.ts';
 import type { Registry } from '../core/content.ts';
 import { CHUNK, type Vec3 } from '../core/coords.ts';
-import { coreLabel, coreMessage } from '../core/coreText.ts';
+import { type ActionRefusal, coreLabel, coreMessage, refusalText } from '../core/coreText.ts';
 import type { RecoveryChoices, WorkOperation } from '../core/craftCommands.ts';
 import { throwStanceWorldOffset } from '../core/heldPose.ts';
-import { type InputContext, inventoryTabForAction } from '../core/inputActions.ts';
+import { type InputContext, inventoryTabForAction, PROMPT_ADMITTED_COMMANDS } from '../core/inputActions.ts';
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import type { Item } from '../core/items.ts';
 import { flightForItem, hasMetThrowMinimumHold, type ItemFlight, throwDistanceForItem } from '../core/itemThrow.ts';
@@ -107,7 +107,7 @@ interface ItemThrowLaunch {
 
 /** Where routed effects reach the player; called in place, in the order the routing reaches them. */
 interface CommandRouterPresentation {
-  refusal: (reason: string, atSimSeconds: number) => void;
+  refusal: (reason: ActionRefusal, atSimSeconds: number) => void;
   /** Refuses a held item that has no primary action; presentation words the hint. */
   noPrimaryAction: (item: Item, atSimSeconds: number) => void;
   notice: (text: string) => void;
@@ -237,9 +237,9 @@ export interface CommandRouter {
   cancelCast: () => void;
   useTarget: (entity: BlockEntity) => void;
   itemThrowFlight: (item: Item, hand: HandSide, distanceMetres: number) => ItemFlight;
-  applyScreenCommand: (payload: ReplayActionPayload) => string | undefined;
+  applyScreenCommand: (payload: ReplayActionPayload) => ActionRefusal | undefined;
   /** Applies a screen command now, or records it and applies it at the next player tick. */
-  dispatchScreenCommand: (payload: ReplayActionPayload) => string | undefined;
+  dispatchScreenCommand: (payload: ReplayActionPayload) => ActionRefusal | undefined;
   /** Routes a press to the main menu, reading or inventory first; true when one of them took it. */
   modalCommand: (action: string) => boolean;
   /** The reading page closed: stop reading and return movement input. */
@@ -789,7 +789,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
 
   // ---- long actions: work, continue and stop ----
 
-  function actOnWork(uid: number, operation: WorkOperation, choices: RecoveryChoices = {}): string | undefined {
+  function actOnWork(uid: number, operation: WorkOperation, choices: RecoveryChoices = {}): ActionRefusal | undefined {
     const reason = ports.session().crafting.act(uid, operation, choices);
     if (!reason && operation !== 'apart') {
       presentation.closeInventoryScreen();
@@ -804,7 +804,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     }
     const reason = actOnWork(workUid, 'continue');
     if (reason) {
-      presentation.refusal(fillText(lines.play.continueRefused, { reason }), ports.sim().time);
+      presentation.refusal(fillText(lines.play.continueRefused, { reason: refusalText(reason) }), ports.sim().time);
     }
     return true;
   }
@@ -829,7 +829,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (rest.action || continueActionResumesJob(sim.actions.job?.jobType)) {
       const reason = rest.action ? rest.resume() : sim.actions.resume();
       if (reason) {
-        presentation.refusal(fillText(lines.play.continueRefused, { reason }), sim.time);
+        presentation.refusal(fillText(lines.play.continueRefused, { reason: refusalText(reason) }), sim.time);
       }
     } else {
       compress();
@@ -845,6 +845,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       sim.actions.job?.jobType === 'wait' ||
       sim.actions.job?.jobType === 'reading' ||
       sim.actions.job?.jobType === 'forceDoor' ||
+      sim.actions.job?.jobType === 'cutCell' ||
       sim.actions.job?.jobType === 'treatment' ||
       sim.actions.job?.jobType === 'vehicleWork'
     ) {
@@ -858,9 +859,15 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
 
   // ---- key admission ----
 
-  /** A key press ends a ramp-down; replay never snaps, the recorded sample decides. */
-  const keyAdmitted = (): boolean => {
+  /**
+   * A key press ends a ramp-down; replay never snaps, the recorded sample decides. A waiting prompt admits only
+   * `PROMPT_ADMITTED_COMMANDS`, and leaves the prompt waiting.
+   */
+  const keyAdmitted = (action?: string): boolean => {
     const { compression } = ports.session().sim;
+    if (action !== undefined && compression.waitsOnPrompt && PROMPT_ADMITTED_COMMANDS.has(action)) {
+      return true;
+    }
     if (ports.replaying()) {
       return !(ports.replaySample()?.inputLocked ?? compression.locksInput);
     }
@@ -1134,7 +1141,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     if (!tab) {
       return false;
     }
-    if (keyAdmitted()) {
+    if (keyAdmitted(action)) {
       presentation.openInventory(tab);
     }
     return true;
@@ -1147,7 +1154,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       readingAction: (command) => modal.readingAction(command),
       readingMovementAction: () => modal.readingMovementAction(),
       toggleInventory: () => {
-        if (keyAdmitted()) {
+        if (keyAdmitted('ui.inventory-toggle')) {
           modal.toggleInventory();
         }
       },
@@ -1377,8 +1384,8 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       fitAttachment: (firearmUid, slotId, attachmentUid) =>
         session.firearmAttachments.fit(firearmUid, slotId, attachmentUid),
       removeAttachment: (firearmUid, slotId) => session.firearmAttachments.remove(firearmUid, slotId),
-      loadBattery: (lightUid, batteryUid) => survival.loadBattery(lightUid, batteryUid),
-      unloadBattery: (lightUid, target) => survival.unloadBatteryTo(lightUid, target),
+      loadConsumable: (deviceUid, consumableUid) => survival.loadConsumable(deviceUid, consumableUid),
+      unloadConsumable: (deviceUid, target) => survival.unloadConsumableTo(deviceUid, target),
       toHands: (uid, feetPosition) => {
         const item = inventory.itemByUid(uid);
         return item ? toHands(inventory, queue, item, feetPosition) : lines.common.gone;
@@ -1432,6 +1439,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       place: (pos) => session.placeFurniture(pos),
       turn: () => session.turnFurniture(),
       tip: () => session.tipFurniture(),
+      cutCell: (cell) => session.cutCell(cell),
       clearDownedBody: (id, way) => session.clearDownedBody(id, way),
       craftStart: (recipeId, preference, sources) => session.crafting.start(recipeId, preference, sources),
       craftPlace: (recipeId, destination, preference, sources) =>
@@ -1468,7 +1476,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     const work = inventory.itemByUid(payload.itemUid);
     return work !== undefined && inventory.locate(work)?.kind === 'pieceWork';
   };
-  const applyScreenCommand = (payload: ReplayActionPayload): string | undefined => {
+  const applyScreenCommand = (payload: ReplayActionPayload): ActionRefusal | undefined => {
     replayCommandOwners ??= ownersFor(ports.session());
     const reason = applyReplayActionPayload(payload, replayCommandOwners);
     if (reason) {
@@ -1492,8 +1500,8 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     return undefined;
   };
   /** Built at the first screen command, once the session exists. */
-  let screenCommandDispatcher: ((payload: ReplayActionPayload) => string | undefined) | undefined;
-  function dispatchScreenCommand(payload: ReplayActionPayload): string | undefined {
+  let screenCommandDispatcher: ((payload: ReplayActionPayload) => ActionRefusal | undefined) | undefined;
+  function dispatchScreenCommand(payload: ReplayActionPayload): ActionRefusal | undefined {
     screenCommandDispatcher ??= createScreenCommandDispatcher({
       isReplaying: ports.replaying,
       inputRecorder: ports.recorder,

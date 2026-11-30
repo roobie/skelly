@@ -3,9 +3,11 @@
 import type { BlockEntity } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import { type Character, dominantSide, offSide } from './character.ts';
+import { spendConsumable } from './consumableSlot.ts';
+import type { RecipeDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { coreMessage } from './coreText.ts';
-import { admissionRefusal, equipmentRefusal, type WorkPlan } from './crafting.ts';
+import { type ActionRefusal, coreMessage, coreRefusal, type Refusal, RefusalError } from './coreText.ts';
+import { admissionRefusal, craftFuel, equipmentRefusal, type WorkPlan } from './crafting.ts';
 import {
   type DisassemblyPlan,
   planDisassembly,
@@ -16,7 +18,7 @@ import {
 import { slotAccepts } from './housing.ts';
 import { type Inventory, validateWorkItem } from './inventory.ts';
 import { type Item, repairCeiling } from './items.ts';
-import type { CraftActionHooks } from './longAction.ts';
+import type { CraftActionHooks, CraftRepair } from './longAction.ts';
 import { type PartServicePlan, serviceSlot, serviceStatus } from './partService.ts';
 import type { ReachSnapshot } from './reach.ts';
 import { recipeSkillRequirements } from './recipeSkills.ts';
@@ -30,17 +32,17 @@ export const placementRefusal = (
   recipeId: string,
   destination?: WorldDestination,
   work?: Item,
-): string | undefined => {
+): Refusal | undefined => {
   const recipe = inventory.registry.recipes.get(recipeId);
   if (!(recipe && validWorldDestination(destination, recipe))) {
-    return coreMessage(inventory.registry, 'placementTargetRequired');
+    return coreRefusal(inventory.registry, 'placementTargetRequired');
   }
   if (!destination) {
     return undefined;
   }
   return inventory.worldPlacement
     ? inventory.worldPlacement.refusal(recipe, destination, work)
-    : coreMessage(inventory.registry, 'placementTargetRequired');
+    : coreRefusal(inventory.registry, 'placementTargetRequired');
 };
 
 const inputsValid = (inventory: Inventory, item: Item): boolean => {
@@ -68,7 +70,7 @@ export const entityRepairRefusal = (
   }
   return (
     inventory.entities.useRefusal(entity, work) ??
-    (inventory.canReachEntity(entity) ? undefined : coreMessage(inventory.registry, 'repairTargetOutOfReach'))
+    (inventory.canReachEntity(entity) ? undefined : coreMessage(inventory.registry, 'outOfReach'))
   );
 };
 
@@ -80,14 +82,16 @@ export const entityRepairRefusal = (
 export const cellRepairRefusal = (
   inventory: Inventory,
   target: { cell: Vec3; epoch: number; block: string | undefined; amount: number; ceiling: number },
-): string | undefined =>
+): Refusal | undefined =>
   (inventory.cellRepair
     ? inventory.cellRepair.refusal(target.cell, target.epoch, target.block, {
         amount: target.amount,
         ceiling: target.ceiling,
       })
-    : coreMessage(inventory.registry, 'repairTargetGone')) ??
-  (inventory.canReachCell(target.cell) ? undefined : coreMessage(inventory.registry, 'repairTargetOutOfReach'));
+    : coreRefusal(inventory.registry, 'repairTargetGone')) ??
+  (inventory.canReachCell(target.cell)
+    ? undefined
+    : { ...coreRefusal(inventory.registry, 'outOfReach'), cells: [target.cell] });
 
 /**
  * Why a rubble cell can't be cleared now, at Start, at each resume and at completion alike. A cell holds no
@@ -96,18 +100,20 @@ export const cellRepairRefusal = (
 export const cellTakeApartRefusal = (
   inventory: Inventory,
   target: { cell: Vec3; epoch?: number },
-): string | undefined =>
-  (inventory.buried() ? coreMessage(inventory.registry, 'handsBusy') : undefined) ??
+): Refusal | undefined =>
+  (inventory.buried() ? coreRefusal(inventory.registry, 'handsBusy') : undefined) ??
   (inventory.rubble
     ? inventory.rubble.refusal(target.cell, target.epoch)
-    : coreMessage(inventory.registry, 'rubbleGone')) ??
-  (inventory.canReachCell(target.cell) ? undefined : coreMessage(inventory.registry, 'outOfReach'));
+    : coreRefusal(inventory.registry, 'rubbleGone')) ??
+  (inventory.canReachCell(target.cell)
+    ? undefined
+    : { ...coreRefusal(inventory.registry, 'outOfReach'), cells: [target.cell] });
 
 /**
  * Ownership only: the cell holds no work item, so the world's episode and reach gate the job, and the yield
  * must still match what the standing block's content gives.
  */
-const cellDisassemblyAdmission = (inventory: Inventory, plan: CellDisassemblyPlan): string | undefined => {
+const cellDisassemblyAdmission = (inventory: Inventory, plan: CellDisassemblyPlan): ActionRefusal | undefined => {
   const standing = inventory.rubble?.standing(plan.cell);
   const current = standing ? rubbleClearWork(inventory.registry, standing) : undefined;
   return (
@@ -136,7 +142,10 @@ const releaseCellClear = (
     cellTakeApartRefusal(inventory, { cell: work.cell, epoch: work.epoch }) ??
     (release.clear ? undefined : 'No rubble owner for a cell taken apart');
   if (blocked) {
-    throw new Error(blocked);
+    if (typeof blocked === 'string') {
+      throw new Error(blocked);
+    }
+    throw new RefusalError(blocked);
   }
   inventory.releaseWork(item, true, {
     feet: release.feet(),
@@ -145,7 +154,7 @@ const releaseCellClear = (
   });
 };
 
-const repairTargetRefusal = (inventory: Inventory, item: Item, reach: ReachSnapshot): string | undefined => {
+const repairTargetRefusal = (inventory: Inventory, item: Item, reach: ReachSnapshot): ActionRefusal | undefined => {
   const destination = item.work?.repairTarget;
   if (destination === undefined) {
     return undefined;
@@ -188,9 +197,7 @@ const repairTargetRefusal = (inventory: Inventory, item: Item, reach: ReachSnaps
   ) {
     return coreMessage(registry, 'repairTargetGone');
   }
-  return reach.entries.some((entry) => entry.item === target)
-    ? undefined
-    : coreMessage(registry, 'repairTargetOutOfReach');
+  return reach.entries.some((entry) => entry.item === target) ? undefined : coreMessage(registry, 'outOfReach');
 };
 
 /** The world's say over a piece leaving it: what stands in the way, and the removal itself. */
@@ -276,7 +283,8 @@ export const partServiceRefusal = (
       return held;
     }
   }
-  return equipmentRefusal(registry, serviceStatus(slot, context.snapshot, context.character));
+  const refusal = equipmentRefusal(registry, serviceStatus(slot, context.snapshot, context.character));
+  return refusal?.reason;
 };
 
 type PartServiceWork = Extract<NonNullable<Item['work']>, { kind: 'partService' }>;
@@ -390,12 +398,7 @@ const finishCraftWork = (
   item: Item,
   work: NonNullable<Item['work']>,
   context: { character: Character; snapshot: ReachSnapshot; feet: () => Vec3; calendar: () => number },
-): string | undefined => {
-  const placement =
-    work.kind === 'craft' ? placementRefusal(inventory, work.recipe, work.destination, item) : undefined;
-  if (placement) {
-    throw new Error(placement);
-  }
+): ActionRefusal | undefined => {
   const refusal = repairTargetRefusal(inventory, item, context.snapshot);
   if (refusal) {
     inventory.releaseWork(item, false, { feet: context.feet() });
@@ -413,15 +416,74 @@ const craftAdmission = (
   inventory: Inventory,
   plan: Extract<WorkPlan, { kind: 'craft' }>,
   snapshot: ReachSnapshot,
-  character: Character,
-): string | undefined => {
+  { character, repair }: { character: Character; repair: CraftRepair | undefined },
+): ActionRefusal | undefined => {
   const recipe = inventory.registry.recipes.get(plan.recipe);
-  return recipe
-    ? (placementRefusal(inventory, plan.recipe, plan.destination) ?? admissionRefusal(recipe, snapshot, character))
-    : 'Unknown recipe';
+  if (!recipe) {
+    return coreRefusal(inventory.registry, 'recipeUnknown');
+  }
+  const placement = placementRefusal(inventory, plan.recipe, plan.destination);
+  if (placement) {
+    return placement;
+  }
+  if (repair?.target.kind === 'cell') {
+    const blocked = cellRepairRefusal(inventory, {
+      cell: repair.target.cell,
+      epoch: repair.target.epoch,
+      block: recipe.repair?.block,
+      amount: repair.amount,
+      ceiling: repairCeiling(inventory.registry, recipe),
+    });
+    if (blocked) {
+      return blocked;
+    }
+  }
+  return admissionRefusal(recipe, snapshot, character) ?? fuelShortage(recipe, snapshot, plan.gather + plan.work);
 };
 
-const worldWorkRefusal = (inventory: Inventory, item: Item): string | undefined => {
+const fuelShortage = (recipe: RecipeDef, snapshot: ReachSnapshot, durationGameSeconds: number): string | undefined => {
+  const fuel = craftFuel(recipe, snapshot, durationGameSeconds);
+  return typeof fuel === 'string' ? fuel : undefined;
+};
+
+/** Why a running craft can't go on: the same admission as its start, over the duration it recorded. */
+const craftWorkRefusal = (
+  inventory: Inventory,
+  work: Extract<NonNullable<Item['work']>, { kind: 'craft' }>,
+  snapshot: ReachSnapshot,
+  character: Character,
+): ActionRefusal | undefined => {
+  const recipe = inventory.registry.recipes.get(work.recipe)!;
+  return admissionRefusal(recipe, snapshot, character) ?? fuelShortage(recipe, snapshot, work.duration);
+};
+
+/**
+ * Finishes the work and burns the fuel a craft used. A tool that no longer holds that fuel refuses the finish, and a
+ * refused finish spends nothing.
+ */
+const finishFuelledWork = (
+  inventory: Inventory,
+  item: Item,
+  work: NonNullable<Item['work']>,
+  context: Parameters<typeof finishCraftWork>[3],
+): ActionRefusal | undefined => {
+  const fuel =
+    work.kind === 'craft'
+      ? craftFuel(inventory.registry.recipes.get(work.recipe)!, context.snapshot, work.duration)
+      : [];
+  if (typeof fuel === 'string') {
+    return fuel;
+  }
+  const refusal = finishCraftWork(inventory, item, work, context);
+  if (refusal === undefined) {
+    for (const { tool, amount } of fuel) {
+      spendConsumable(inventory, tool, amount);
+    }
+  }
+  return refusal;
+};
+
+const worldWorkRefusal = (inventory: Inventory, item: Item): Refusal | undefined => {
   const work = item.work!;
   if (work.kind === 'cellDisassembly') {
     return cellTakeApartRefusal(inventory, { cell: work.cell, epoch: work.epoch });
@@ -446,10 +508,10 @@ export const craftActionHooks = (
     rubble?: { clear: (cell: Readonly<Vec3>, epoch: number) => string | undefined };
   },
 ): CraftActionHooks => ({
-  admit: (plan) => {
+  admit: (plan, repair) => {
     const snapshot = reach();
     if (plan.kind === 'craft') {
-      return craftAdmission(inventory, plan, snapshot, character);
+      return craftAdmission(inventory, plan, snapshot, { character, repair });
     }
     if (plan.kind === 'pieceDisassembly') {
       const current = planPieceDisassembly(plan.entity, snapshot, character);
@@ -490,9 +552,7 @@ export const craftActionHooks = (
     return (
       worldWorkRefusal(inventory, item) ??
       repairTargetRefusal(inventory, item, reach()) ??
-      (work.kind === 'craft'
-        ? admissionRefusal(inventory.registry.recipes.get(work.recipe)!, reach(), character)
-        : undefined)
+      (work.kind === 'craft' ? craftWorkRefusal(inventory, work, reach(), character) : undefined)
     );
   },
   advance: (uid, seconds) => {
@@ -501,7 +561,7 @@ export const craftActionHooks = (
     inventory.version += 1;
     return work.elapsed === work.duration;
   },
-  finish: (uid): string | undefined => {
+  finish: (uid): ActionRefusal | undefined => {
     const item = inventory.itemByUid(uid);
     const work = item?.work;
     if (!(item && work)) {
@@ -523,12 +583,7 @@ export const craftActionHooks = (
       });
       return undefined;
     }
-    return finishCraftWork(inventory, item, work, {
-      character,
-      snapshot: reach(),
-      feet,
-      calendar,
-    });
+    return finishFuelledWork(inventory, item, work, { character, snapshot: reach(), feet, calendar });
   },
   cancel: (uid) => {
     const item = inventory.itemByUid(uid);

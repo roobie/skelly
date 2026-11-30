@@ -185,7 +185,7 @@ it('an interruption stops normal-speed prying with progress retained for the sam
   const door = makeDoor(runtime);
   const crowbar = carryCrowbar(runtime);
   const notices: string[] = [];
-  runtime.sim.actions.notice = (text) => notices.push(text);
+  runtime.sim.actions.notice = (text) => notices.push(typeof text === 'string' ? text : text.reason);
   expect(runtime.session.forceDoor(door, crowbar.uid)).toBeUndefined();
   runtime.sim.frame(1);
   const before = runtime.sim.actions.job;
@@ -220,7 +220,7 @@ it('losing the carried tool stops prying without an input latch and leaves movem
   const door = makeDoor(runtime);
   const crowbar = carryCrowbar(runtime);
   const notices: string[] = [];
-  runtime.sim.actions.notice = (text) => notices.push(text);
+  runtime.sim.actions.notice = (text) => notices.push(typeof text === 'string' ? text : text.reason);
   expect(runtime.session.forceDoor(door, crowbar.uid)).toBeUndefined();
   runtime.sim.frame(1);
   const before = runtime.sim.actions.job;

@@ -1,7 +1,9 @@
 import type { BashOutcome } from '@skelly/engine/internal/core/blockEntities.ts';
 import {
+  commitFurnitureSlide,
   commitRuin,
   type FurnitureMover,
+  planFurnitureSlide,
   planRuin,
   ruinFurniture,
 } from '@skelly/engine/internal/core/furnitureMove.ts';
@@ -144,7 +146,7 @@ const piled = (inventory: Inventory) => [...inventory.piles.values()].flatMap((p
 const ruinBlows = (inventory: Inventory, entity: BlockEntity) => {
   const outcomes: (BashOutcome | undefined)[] = [];
   for (let dealt = 0; dealt < BREACH.durability; dealt += BREACH.minimumStrength) {
-    outcomes.push(inventory.entities.bash(entity, BREACH.minimumStrength));
+    outcomes.push(inventory.entities.bash(entity, { strength: BREACH.minimumStrength, kind: 'blunt' }));
   }
   return outcomes;
 };
@@ -163,6 +165,54 @@ const floating = (inventory: Inventory) =>
 /** Piles lying in a cell a standing piece fills, which the game never allows. */
 const buried = (inventory: Inventory) =>
   [...inventory.piles.values()].filter(({ pos: [x, y, z] }) => inventory.entities.filling(x, y, z) !== undefined);
+
+it('spatial slide admits the entire edge landing before relocation or crush and conserves loaded contents', () => {
+  const inventory = new Inventory(registry);
+  const root = piece(inventory, 'ruin_fixture_box', [0, 3, 0], 1);
+  const top = piece(inventory, 'ruin_fixture_box', [0, 4, 0], 1);
+  const looseItem = inventory.create('ruin_fixture_item');
+  expect(inventory.add(looseItem, { kind: 'pile', pos: [0, 5, 0] })).toBe(true);
+  const held = root.pockets!.flat().map(({ item }) => item);
+  const topHeld = top.pockets!.flat().map(({ item }) => item);
+  expect(held.length).toBeGreaterThan(0);
+  expect(topHeld.length).toBeGreaterThan(0);
+  const edgeTerrain = (x: number, y: number) => (x === 0 && y === 2) || (x === 1 && y === 0);
+  const body: Body = { pos: [1.5, 1, 0.5], vel: [0, 0, 0], halfWidth: 0.4, height: 1, onGround: true };
+  const relocations: number[] = [];
+  const context = {
+    inventory,
+    terrainSolid: edgeTerrain,
+    blockSize: 0.5,
+    bodies: [body],
+    beforeRelocate: (entity: BlockEntity) => relocations.push(entity.uid),
+  };
+  const mark = inventory.entities.standing;
+  expect(planFurnitureSlide(context, root, [1, 0])).toBeTypeOf('string');
+  expect(root.pos).toEqual([0, 3, 0]);
+  expect(top.pos).toEqual([0, 4, 0]);
+  expect(inventory.entities.standingChangesSince(mark)).toEqual([]);
+  expect(inventory.pileAt([0, 5, 0])?.items.map(({ item }) => item)).toEqual([looseItem]);
+  expect(relocations).toEqual([]);
+
+  const crushes: Vec3[] = [];
+  const falling = { ...context, crush: (path: Vec3) => crushes.push(path) };
+  const plan = planFurnitureSlide(falling, root, [1, 0]);
+  expect(plan).not.toBeTypeOf('string');
+  expect(root.pos).toEqual([0, 3, 0]);
+  expect(crushes).toEqual([]);
+  expect(relocations).toEqual([]);
+  if (typeof plan === 'string') {
+    throw new Error(plan);
+  }
+  commitFurnitureSlide(falling, plan);
+  expect(root.pos).toEqual([1, 1, 0]);
+  expect(top.pos).toEqual([0, 3, 0]);
+  expect(root.pockets!.flat().map(({ item }) => item)).toEqual(held);
+  expect(top.pockets!.flat().map(({ item }) => item)).toEqual(topHeld);
+  expect(inventory.pileAt([0, 4, 0])?.items.map(({ item }) => item)).toEqual([looseItem]);
+  expect(crushes.length).toBeGreaterThan(0);
+  expect(relocations).toContain(root.uid);
+});
 
 it('ruin piles fall past non-solid furniture rather than floating above it', () => {
   const type = 'ruin_fixture_obstacle';
@@ -267,7 +317,7 @@ it('cancels the work that names a ruined piece', () => {
   expect(session.search(target)).toBeUndefined();
   expect(session.queue.jobs.length).toBeGreaterThan(0);
 
-  expect(session.bashFurniture(target, BREACH.durability)).toBe('ruined');
+  expect(session.bashFurniture(target, { strength: BREACH.durability, kind: 'blunt' })).toBe('ruined');
 
   expect(runtime.entities.byUid(target.uid)).toBeUndefined();
   expect(session.queue.jobs).toEqual([]);
@@ -289,7 +339,7 @@ it('keeps a full piece standing at full damage when its drops have no room, losi
   }
   const lying = piled(inventory).map(({ item }) => item.uid);
 
-  expect(() => session.bashFurniture(target, BREACH.durability)).not.toThrow();
+  expect(() => session.bashFurniture(target, { strength: BREACH.durability, kind: 'blunt' })).not.toThrow();
 
   expect(runtime.entities.byUid(target.uid)).toBe(target);
   expect(target.damage).toBe(BREACH.durability);
@@ -304,7 +354,7 @@ it('keeps a full piece standing at full damage when its drops have no room, losi
   ]) {
     runtime.world.setBlock(x!, 0, z!, floor);
   }
-  expect(session.bashFurniture(target, BREACH.minimumStrength)).toBe('ruined');
+  expect(session.bashFurniture(target, { strength: BREACH.minimumStrength, kind: 'blunt' })).toBe('ruined');
 
   expect(runtime.entities.byUid(target.uid)).toBeUndefined();
   expect(piled(inventory).map(({ item }) => item.uid)).toEqual(expect.arrayContaining([...held, ...lying]));
@@ -328,7 +378,7 @@ it("lays a ruined housing's fitted and baseline parts on piles, keeping identity
     inventory.housingTransfer({ kind: 'fit', entityUid: housing.uid, slot: 'spare', itemUid: spare.uid }),
   ).toBeUndefined();
 
-  expect(session.bashFurniture(housing, BREACH.durability)).toBe('ruined');
+  expect(session.bashFurniture(housing, { strength: BREACH.durability, kind: 'blunt' })).toBe('ruined');
 
   expect(inventory.entities.byUid(housing.uid)).toBeUndefined();
   const parts = (owner: Inventory) =>
@@ -376,7 +426,7 @@ it('keeps a ruined housing whose drops have no room standing and failed, its slo
   const slots = inventory.entities.housingView(target);
   const { nextItemUid } = inventory.snapshotState();
 
-  expect(() => session.bashFurniture(target, BREACH.durability)).not.toThrow();
+  expect(() => session.bashFurniture(target, { strength: BREACH.durability, kind: 'blunt' })).not.toThrow();
 
   expect(inventory.entities.byUid(target.uid)).toBe(target);
   expect(target.damage).toBe(BREACH.durability);

@@ -4,7 +4,7 @@
 
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
-import { coreMessage } from './coreText.ts';
+import { coreRefusal, type Refusal } from './coreText.ts';
 import type { DisassemblyOutput } from './disassembly.ts';
 import type { PlacedState } from './items.ts';
 import type { BlockDef, BlockMaterialDef } from './schema.ts';
@@ -97,6 +97,24 @@ export class Rubble {
 
   constructor(world: World) {
     this.world = world;
+  }
+
+  get itemRoots(): Iterable<SavedRubble['entries'][number]> {
+    return this.entries.values();
+  }
+
+  contentsChanged(cell: Readonly<Vec3>): void {
+    this.world.touchColumn(toChunk(cell[0]), toChunk(cell[2]));
+  }
+
+  consume(cell: Readonly<Vec3>, placed: PlacedState): void {
+    const buried = this.entries.get(keyOf(cell))?.buried;
+    const index = buried?.indexOf(placed) ?? -1;
+    if (index < 0) {
+      throw new Error('Item is not buried at this cell');
+    }
+    buried!.splice(index, 1);
+    this.contentsChanged(cell);
   }
 
   contents(cell: Readonly<Vec3>): readonly PlacedState[] {
@@ -230,7 +248,7 @@ export interface RubbleClearing {
   readonly contents: (cell: Readonly<Vec3>) => readonly PlacedState[];
   /** Pins the cell's rubble episode for a job, minting one where rubble stands unrecorded. */
   readonly pin: (cell: Readonly<Vec3>) => RubbleEpisode | undefined;
-  readonly refusal: (cell: Readonly<Vec3>, epoch?: number) => string | undefined;
+  readonly refusal: (cell: Readonly<Vec3>, epoch?: number) => Refusal | undefined;
 }
 
 const reviewRubble = (
@@ -249,12 +267,12 @@ export const worldRubbleClearing = (
   resting: (cell: Readonly<Vec3>) => string | undefined = () => undefined,
   prepare: (cell: Readonly<Vec3>) => void = () => undefined,
 ): RubbleClearing => {
-  const refusal = (cell: Readonly<Vec3>, epoch?: number): string | undefined => {
+  const refusal = (cell: Readonly<Vec3>, epoch?: number): Refusal | undefined => {
     const block = standingRubble(world, registry, cell);
     if (!(block && (epoch === undefined || world.rubble.get(cell) === epoch))) {
-      return coreMessage(registry, 'rubbleGone');
+      return { ...coreRefusal(registry, 'rubbleGone'), cells: [[...cell]] };
     }
-    return resting(cell);
+    return resting(cell) ? { ...coreRefusal(registry, 'rubbleBlocked'), cells: [[...cell]] } : undefined;
   };
   return {
     standing: (cell) => standingRubble(world, registry, cell),

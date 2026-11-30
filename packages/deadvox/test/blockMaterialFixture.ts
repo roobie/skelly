@@ -10,7 +10,7 @@ export const fixtureBlockMaterial = (fallsTo: string): BlockMaterialDef => ({
   span: 0.5,
   structural: true,
   crumblesUnderLoad: false,
-  resistance: { blunt: 0, cut: 0.5, pierce: 1, blast: 0, fragment: 0.25, breach: 0, crush: 0, acid: 0 },
+  resistance: { blunt: 0, cut: 0.5, pierce: 1, blast: 0, fragment: 0.25, breach: 0, crush: 0, acid: 0, heat: 0 },
   fallsTo: { block: fallsTo },
   breakable: false,
   rubble: [],

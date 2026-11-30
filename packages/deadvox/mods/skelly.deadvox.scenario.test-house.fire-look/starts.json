@@ -137,6 +137,7 @@
         "rag_to_cloth_strip",
         "build_plank_wall",
         "build_plank_floor",
+        "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
         "board_up_door",

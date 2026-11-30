@@ -219,7 +219,7 @@ const fixture = (
   });
   const block = (cell: Vec3) => registry.blocks[canonical.getBlock(...cell)]!.id;
   const tick = (ticks = 1) => session.sim.scheduler.advance(ticks * session.sim.scheduler.stepOf('support', 1));
-  const strike = (cell: Vec3) => session.strikeTerrainCell(cell, { strength: 100, kind: 'blunt' });
+  const strike = (cell: Vec3) => session.strikeTerrainCell(cell, { strength: 100, kind: 'blunt' }) !== undefined;
   /** Every standing structure cell in the fixture's row, rubble aside, with whether support holds it. */
   const standing = () => {
     const support = createSupport(registry, terrainSupportView(canonical));
@@ -304,13 +304,11 @@ describe('support cascade', () => {
     expect(f.block([3, 3, Z])).not.toBe(STRUT);
     expect(f.block([3, 4, Z])).not.toBe(BEAM);
     expect(f.block([4, 4, Z])).not.toBe(BEAM);
-    const loose = [...f.session.inventory.items()].map(({ item }) => item);
-    const buried = f.world.rubble
-      .snapshotState()
-      .entries.flatMap((entry) => (entry.buried ?? []).map(({ item }) => item));
-    expect([...loose, ...buried].filter((item) => item.type === STOCK).reduce((sum, item) => sum + item.count, 0)).toBe(
-      2,
-    );
+    expect(
+      [...f.session.inventory.items()]
+        .filter(({ item }) => item.type === STOCK)
+        .reduce((sum, { item }) => sum + item.count, 0),
+    ).toBe(2);
   });
 
   it('restores a capped diagonal cascade to the same result as an uninterrupted cascade', async () => {
@@ -521,7 +519,7 @@ describe('support cascade', () => {
     expect(f.strike([2, 1, Z])).toBe(true);
     settle(f);
     expect(f.block([3, 1, Z])).toBe(RUBBLE);
-    expect(f.session.inventory.itemByUid(item.uid)).toBeUndefined();
+    expect(f.session.inventory.locate(f.session.inventory.itemByUid(item.uid)!)).toMatchObject({ kind: 'buried' });
     expect(f.strike([3, 1, Z])).toBe(true);
     expect(f.block([3, 1, Z])).toBe(RUBBLE);
     const invalid = structuredClone(f.snapshot());
@@ -531,7 +529,9 @@ describe('support cascade', () => {
     });
     await expect(encodeFixture(invalid)).rejects.toThrow('Duplicate item id');
     const restored = await reload(f);
-    expect(restored.session.inventory.itemByUid(item.uid)).toBeUndefined();
+    expect(restored.session.inventory.locate(restored.session.inventory.itemByUid(item.uid)!)).toMatchObject({
+      kind: 'buried',
+    });
     const cell: Vec3 = [3, 1, Z];
     const preview = restored.session.crafting.previewTakeApartCell(cell);
     expect(restored.session.crafting.takeApartCell(cell, preview.identity!)).toBeUndefined();
@@ -550,11 +550,7 @@ describe('support cascade', () => {
     settle(f);
     expect(f.block([3, 1, Z])).toBe(RUBBLE);
     expect(f.session.inventory.entities.byUid(piece.uid)).toBeUndefined();
-    const loose = [...f.session.inventory.items()].map(({ item }) => item);
-    const buried = f.world.rubble
-      .snapshotState()
-      .entries.flatMap((entry) => (entry.buried ?? []).map(({ item }) => item));
-    expect([...loose, ...buried].some((item) => item.type === STOCK)).toBe(true);
+    expect([...f.session.inventory.items()].some(({ item }) => item.type === STOCK)).toBe(true);
   });
 
   it('hurts and displaces a victim before rubble lands rather than refusing the collapse', () => {

@@ -61,6 +61,142 @@
           },
           "id": "bandages",
           "item": "bandage"
+        },
+        {
+          "count": 64,
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 1]
+          },
+          "id": "beam_planks_start",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 128,
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 1]
+          },
+          "id": "beam_nails_start",
+          "item": "nails"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 1]
+          },
+          "id": "beam_hammer_start",
+          "item": "hammer"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 1]
+          },
+          "id": "beam_saw_start",
+          "item": "hand_saw"
+        },
+        {
+          "count": 64,
+          "destination": {
+            "kind": "pile",
+            "pos": [-25, 43, 15]
+          },
+          "id": "beam_planks_north_bank",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 128,
+          "destination": {
+            "kind": "pile",
+            "pos": [-25, 43, 15]
+          },
+          "id": "beam_nails_north_bank",
+          "item": "nails"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-25, 43, 15]
+          },
+          "id": "beam_hammer_north_bank",
+          "item": "hammer"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-25, 43, 15]
+          },
+          "id": "beam_saw_north_bank",
+          "item": "hand_saw"
+        },
+        {
+          "count": 64,
+          "destination": {
+            "kind": "pile",
+            "pos": [-25, 43, 23]
+          },
+          "id": "beam_planks_south_bank",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 128,
+          "destination": {
+            "kind": "pile",
+            "pos": [-25, 43, 23]
+          },
+          "id": "beam_nails_south_bank",
+          "item": "nails"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-25, 43, 23]
+          },
+          "id": "beam_hammer_south_bank",
+          "item": "hammer"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-25, 43, 23]
+          },
+          "id": "beam_saw_south_bank",
+          "item": "hand_saw"
+        },
+        {
+          "count": 64,
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 42, 66]
+          },
+          "id": "beam_planks_steel",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 128,
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 42, 66]
+          },
+          "id": "beam_nails_steel",
+          "item": "nails"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 42, 66]
+          },
+          "id": "beam_hammer_steel",
+          "item": "hammer"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-2, 42, 66]
+          },
+          "id": "beam_saw_steel",
+          "item": "hand_saw"
         }
       ],
       "recipes": [
@@ -77,6 +213,7 @@
         "rag_to_cloth_strip",
         "build_plank_wall",
         "build_plank_floor",
+        "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
         "board_up_door",
