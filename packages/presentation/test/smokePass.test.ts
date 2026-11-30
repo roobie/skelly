@@ -1,4 +1,5 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: fixture draw callbacks assert transient state only while a test invokes the renderer
+import { Smoke } from '@skelly/engine/internal/core/smoke.ts';
 import {
   Color,
   Mesh,
@@ -11,6 +12,7 @@ import {
 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import graphics from '../../mods/skelly.graphics/graphics.json' with { type: 'json' };
+import fire from '../../mods/skelly.natural-world/block-materials.json' with { type: 'json' };
 import { smokeUniforms } from '../src/render/smokeField.ts';
 import { SmokePass } from '../src/render/smokePass.ts';
 
@@ -36,6 +38,8 @@ const fixture = () => {
     autoClear: false,
     capabilities: { maxTextureSize: 2048 },
     info: { autoReset: true, reset: vi.fn() },
+    getContext: () => ({ getExtension: () => null }),
+    getDrawingBufferSize: (size: { set: (x: number, y: number) => unknown }) => size.set(20, 12),
     shadowMap: { render: shadow },
     getRenderTarget: () => current,
     setRenderTarget: (next: WebGLRenderTarget) => {
@@ -43,6 +47,11 @@ const fixture = () => {
     },
     render: vi.fn((object: unknown, _camera?: unknown) => {
       if (object === scene) {
+        const billboards = scene.getObjectByName('smoke-billboards') as Mesh;
+        if (billboards.visible) {
+          expect((billboards.geometry as { instanceCount?: number }).instanceCount).toBeGreaterThan(0);
+          expect(Array.from(billboards.geometry.getAttribute('smokeSize').array).some((size) => size > 0)).toBe(true);
+        }
         renderer.shadowMap.render();
         order.push(opaque.visible ? 'opaque' : 'blended');
         if (!opaque.visible) {
@@ -82,7 +91,7 @@ describe('smoke screen pass', () => {
     expect(f.scene.background).toBeInstanceOf(Color);
     expect(f.opaque.visible && f.blended.visible).toBe(true);
     expect(f.renderer.autoClear).toBe(false);
-    expect(f.pass.timings()).toEqual({ cpu: [], gpu: [] });
+    expect(f.pass.timings()).toEqual({ frames: [] });
     expect(now).not.toHaveBeenCalled();
     f.pass.dispose();
   });
@@ -91,6 +100,12 @@ describe('smoke screen pass', () => {
     const f = fixture();
     smokeUniforms.uSmokeActive.value = 1;
     f.pass.setPath('billboards');
+    const smoke = new Smoke();
+    smoke.restoreState(
+      { remainderGameSeconds: 0, pending: [], entries: [{ cell: [0, 0, -2], density: 1 }] },
+      fire.fireTuning[0]!.smoke,
+    );
+    f.pass.sync(smoke, 1, 0);
     expect(smokeUniforms.uSmokeMarchEnabled.value).toBe(0);
     expect(f.scene.getObjectByName('smoke-billboards')?.visible).toBe(true);
     f.renderer.render(f.scene, new PerspectiveCamera());
@@ -108,6 +123,42 @@ describe('smoke screen pass', () => {
     const f = fixture();
     f.renderer.render(f.scene, new PerspectiveCamera());
     expect(f.order).toEqual(['shadows', 'opaque']);
+    f.pass.dispose();
+  });
+
+  it('keeps bounded samples for both walks and omits transition intervals rather than mislabelling them', () => {
+    const f = fixture();
+    let realMs = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => realMs);
+    f.pass.debug = true;
+    for (const path of ['march', 'billboards'] as const) {
+      f.pass.setPath(path);
+      for (let i = 0; i < 6; i++) {
+        realMs += 16;
+        const finish = f.pass.beginFrame(1);
+        realMs += 2;
+        finish?.();
+      }
+    }
+    const rows = f.pass.timings().frames;
+    for (const path of ['march', 'billboards'] as const) {
+      const samples = rows.filter((row) => row.path === path);
+      expect(samples).toHaveLength(4);
+      expect(samples.every((row) => row.frameRealMs === 18 && row.cpuRealMs === 2 && row.gpuRealMs === null)).toBe(
+        true,
+      );
+      expect(
+        samples.every((row) =>
+          path === 'billboards' ? row.resolution === null : row.resolution === f.pass.resolution,
+        ),
+      ).toBe(true);
+    }
+    f.pass.setPath('march');
+    realMs += 100;
+    f.pass.beginFrame(1)?.();
+    expect(f.pass.timings().frames.at(-1)?.frameRealMs).toBeNull();
+    f.pass.clearTimings();
+    expect(f.pass.timings().frames).toEqual([]);
     f.pass.dispose();
   });
 

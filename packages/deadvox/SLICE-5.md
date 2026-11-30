@@ -369,11 +369,13 @@ implementation selects; this plan retains only the cross-system obligations.
   Hidden targets offer no passive name or outline. Deliberate use retains physical
   reach: losing recognition does not turn smoke into a wall or prevent opening an
   unseen crate. See `packages/presentation/src/presentation/play.ts`, `affordanceForFrame`.
-  Laptop frame-cost and visual acceptance remain open under #2061. Debug-only
-  asynchronous GPU queries and CPU submission samples distinguish renderer cost
-  from simulation work; an unavailable GPU timer is not a zero measurement. The
-  prepared scene, rather than an isolated plane, exposes overdraw and blended
-  fire while measuring. See
+  Laptop frame-cost and visual acceptance remain open under #2061. One labelled
+  recorder retains both walks so switching candidates does not erase the control.
+  Whole-frame intervals and asynchronous GPU draw queries avoid mistaking CPU
+  submission for execution cost; an unavailable GPU timer is not zero. Recording
+  holds adaptive render scale so it cannot silently change the workload between
+  paths. The prepared scene, rather than an isolated plane, exposes overdraw and
+  blended fire while measuring. See
   `packages/deadvox/mods/skelly.deadvox.scenario.test-house.smoke-look/README.md`
   and `packages/deadvox/src/debug/index.ts`, `drawSmokeTimings`.
   Smoke inhalation levels are deferred to #1074; reconsider them when a shared

@@ -1091,6 +1091,13 @@ const heldItemChecks = async (chromium, port) => {
       proof.lateClear > 0.9 && proof.lateObscured < proof.lateClear * 0.05,
       'late opaque item-flame materials retain their own extinction outside the world depth pass',
     );
+    assert.ok(proof.lateUnmarched > proof.lateClear * 0.9, 'billboard mode disables the retained per-material march');
+    assert.ok(proof.billboards.instances > 0, 'the billboard pixel control draws occupied instances');
+    assert.ok(
+      proof.billboards.lit > proof.billboards.unlit,
+      'smoke beside a lamp is brighter than the same smoke unlit',
+    );
+    assert.ok(proof.billboards.changed > 0, 'billboard smoke changes when game time advances');
     assert.ok(proof.off.calls > 0 && proof.on.calls > 0, 'both timing paths actually draw');
     assert.equal(proof.glError, 0, 'the field draws without a WebGL error');
   });

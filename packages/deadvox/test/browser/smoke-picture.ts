@@ -2,8 +2,22 @@ import { Smoke } from '@skelly/engine/internal/core/smoke.ts';
 import { graphicsTuningOf } from '@skelly/engine/look';
 import type { Vec3 } from '@skelly/engine/world';
 import { ModelFlames } from '@skelly/presentation/internal/render/modelFlame.ts';
+import { SmokeBillboards } from '@skelly/presentation/internal/render/smokeBillboards.ts';
+import { generateSmokeFrames } from '@skelly/presentation/internal/render/smokeFrames.ts';
 import { SmokePass } from '@skelly/presentation/internal/render/smokePass.ts';
-import { Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector4, WebGLRenderTarget } from 'three';
+import {
+  Color,
+  DataTexture,
+  LinearFilter,
+  Mesh,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  PointLight,
+  Scene,
+  Vector4,
+  WebGLRenderTarget,
+} from 'three';
 import type { PlayTestHandle } from './playTestHandle.ts';
 
 /** Isolates viewer-path extinction from lighting, so bright pixels cannot be mistaken for ambient light changes. */
@@ -22,6 +36,7 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
   plane.position.set(0, 2, -10);
   scene.add(plane);
   const smokePass = new SmokePass(renderer, scene, graphicsTuningOf(runtime.engine.registry).smoke);
+  smokePass.setPath('march');
   const target = new WebGLRenderTarget(32, 32);
   const pixels = new Uint8Array(32 * 32 * 4);
   const beforeTarget = renderer.getRenderTarget();
@@ -118,6 +133,9 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
     const lateClear = latePixel();
     smokeField.sync(field, 0.5);
     const lateObscured = latePixel();
+    smokePass.setPath('billboards');
+    const lateUnmarched = latePixel();
+    smokePass.setPath('march');
     lateFlames.dispose();
     const resolutions = [1, 0.5, 0.25].map((resolution) => {
       smokePass.resolution = resolution;
@@ -154,6 +172,8 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
       blendedPixel,
       lateClear,
       lateObscured,
+      lateUnmarched,
+      billboards: billboardPixels(runtime),
       insidePixel,
       foregroundPixel,
       alternatePixel,
@@ -167,12 +187,86 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
     };
   } finally {
     smokePass.dispose();
-    smokeField.sync(runtime.engine.simulationWorld.smoke, runtime.engine.config.scale.blockSize);
+    runtime.engine.mood?.smoke?.setPath(runtime.engine.mood.smoke.path);
+    if (runtime.engine.mood?.smoke?.path === 'march') {
+      smokeField.sync(runtime.engine.simulationWorld.smoke, runtime.engine.config.scale.blockSize);
+    }
     renderer.setRenderTarget(beforeTarget);
     renderer.setViewport(beforeViewport);
     renderer.setScissorTest(beforeScissorTest);
     plane.geometry.dispose();
     material.dispose();
+    target.dispose();
+  }
+};
+
+const billboardPixels = (runtime: Pick<PlayTestHandle, 'engine'>) => {
+  const renderer = runtime.engine.renderer!;
+  const policy = graphicsTuningOf(runtime.engine.registry).smoke;
+  const tuning = { ...policy, frames: { ...policy.frames, frameCount: 5, frameSize: 32 } };
+  const frames = generateSmokeFrames(tuning.frames);
+  const atlas = new DataTexture(frames.data, frames.width, frames.height);
+  atlas.minFilter = LinearFilter;
+  atlas.magFilter = LinearFilter;
+  atlas.needsUpdate = true;
+  const billboards = new SmokeBillboards(tuning, atlas);
+  billboards.mesh.material.toneMapped = false;
+  const scene = new Scene();
+  scene.background = new Color(0);
+  scene.add(billboards.mesh);
+  const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.set(0, 2, 0);
+  const lamp = new PointLight('#ffffff', 80, 20);
+  lamp.position.copy(camera.position);
+  scene.add(lamp);
+  const field = new Smoke();
+  const entries: { cell: Vec3; density: number }[] = [];
+  for (let x = -3; x <= 3; x++) {
+    for (let y = 1; y <= 7; y++) {
+      for (let z = -8; z <= -2; z++) {
+        entries.push({ cell: [x, y, z], density: 4 });
+      }
+    }
+  }
+  field.restoreState(
+    { remainderGameSeconds: 0, pending: [], entries },
+    [...runtime.engine.registry.fireTuning.values()][0]!.smoke,
+  );
+  const target = new WebGLRenderTarget(32, 32);
+  const previous = renderer.getRenderTarget();
+  const pixels = new Uint8Array(32 * 32 * 4);
+  const renderPixels = () => {
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    billboards.prepare(camera);
+    renderer.render(scene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, 32, 32, pixels);
+    let total = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      total += pixels[i]! + pixels[i + 1]! + pixels[i + 2]!;
+    }
+    return total;
+  };
+  try {
+    billboards.sync(field, 0.5, 0);
+    lamp.visible = false;
+    const unlit = renderPixels();
+    lamp.visible = true;
+    const lit = renderPixels();
+    const first = pixels.slice();
+    billboards.sync(field, 0.5, tuning.frames.loopGameSeconds / 4);
+    renderPixels();
+    let changed = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] !== first[i] || pixels[i + 1] !== first[i + 1] || pixels[i + 2] !== first[i + 2]) {
+        changed += 1;
+      }
+    }
+    return { unlit, lit, changed, instances: billboards.mesh.geometry.instanceCount };
+  } finally {
+    renderer.setRenderTarget(previous);
+    billboards.dispose();
+    atlas.dispose();
     target.dispose();
   }
 };

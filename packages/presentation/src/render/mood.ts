@@ -403,9 +403,11 @@ export class Mood {
         (ms, scale) => this.recordGpuTime(ms, scale),
       );
     }
+    const endSmokeFrame = this.smoke?.beginFrame(this.renderScale);
     try {
       this.draw(drawHands, opticFrame);
     } finally {
+      endSmokeFrame?.();
       endQuery?.();
       this.scene.background = background;
     }

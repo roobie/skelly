@@ -44,21 +44,41 @@ vec3 smokeSurface(vec2 uv) {
   return (uWorld * vec4(view.xyz / view.w, 1.0)).xyz;
 }`;
 
-interface CpuSample {
-  readonly resolution: number;
+interface SmokeFrameSample {
+  readonly frame: number;
+  readonly path: GraphicsTuningDef['smoke']['defaultPath'];
+  readonly resolution: number | null;
+  readonly renderScale: number;
   readonly width: number;
   readonly height: number;
-  readonly cpuRealMs: number;
-}
-interface GpuSample {
-  readonly resolution: number;
-  readonly gpuRealMs: number;
+  readonly frameRealMs: number | null;
+  cpuRealMs: number;
+  gpuRealMs: number | null;
 }
 
 /** Splits only the world scene: item pictures, hands and reflection bakes never inherit its medium. */
 export class SmokePass {
   resolution: number;
-  debug = false;
+  private recording = false;
+  private readonly renderer: WebGLRenderer;
+  private readonly frameRows: (SmokeFrameSample | undefined)[];
+  private readonly cursors = [0, 0];
+  private frame = 0;
+  private previousStartRealMs: number | undefined;
+  private previousPath: GraphicsTuningDef['smoke']['defaultPath'] | undefined;
+  private previousResolution: number | null = null;
+  private gpuFrame: SmokeFrameSample | undefined;
+  private readonly drawingSize = new Vector2();
+
+  get debug(): boolean {
+    return this.recording;
+  }
+  set debug(value: boolean) {
+    this.recording = value;
+    this.previousStartRealMs = undefined;
+    this.gpu?.dispose();
+    this.gpu = undefined;
+  }
   private readonly tuning: GraphicsTuningDef['smoke'];
   private readonly opaque = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
@@ -123,8 +143,6 @@ void main() {
   });
   private readonly quad = new FullScreenQuad(this.march);
   private gpu: GpuFrameTime | undefined;
-  private readonly cpuRows: CpuSample[] = [];
-  private readonly gpuRows: GpuSample[] = [];
   private readonly restore: () => void;
   private readonly atlas: DataTexture;
   private readonly billboards: SmokeBillboards;
@@ -137,7 +155,7 @@ void main() {
   setPath(path: GraphicsTuningDef['smoke']['defaultPath']): void {
     this.selectedPath = path;
     smokeUniforms.uSmokeMarchEnabled.value = Number(path === 'march');
-    this.billboards.mesh.visible = path === 'billboards';
+    this.billboards.mesh.visible = path === 'billboards' && this.billboards.mesh.geometry.instanceCount > 0;
   }
 
   sync(field: World['smoke'], blockSize: number, calendarGameSeconds: number): void {
@@ -148,6 +166,8 @@ void main() {
 
   constructor(renderer: WebGLRenderer, scene: Scene, tuning: GraphicsTuningDef['smoke']) {
     this.tuning = tuning;
+    this.renderer = renderer;
+    this.frameRows = new Array(tuning.timingSamples * 2);
     this.resolution = tuning.resolution;
     if (
       tuning.frames.frameSize * tuning.frames.frameCount > renderer.capabilities.maxTextureSize ||
@@ -166,6 +186,9 @@ void main() {
     const original = renderer.render;
     const draw = original.bind(renderer);
     const wrapped: WebGLRenderer['render'] = (object, camera) => {
+      if (object === scene && this.path === 'billboards' && this.billboards.mesh.visible) {
+        this.billboards.prepare(camera);
+      }
       if (
         object === scene &&
         this.path === 'march' &&
@@ -185,15 +208,72 @@ void main() {
     };
   }
 
-  timings(): { cpu: readonly CpuSample[]; gpu: readonly GpuSample[] } {
-    return { cpu: this.cpuRows, gpu: this.gpuRows };
+  timings(): { frames: readonly SmokeFrameSample[] } {
+    return {
+      frames: this.frameRows
+        .filter((row): row is SmokeFrameSample => row !== undefined)
+        .sort((a, b) => a.frame - b.frame),
+    };
   }
 
   clearTimings(): void {
     this.gpu?.dispose();
     this.gpu = undefined;
-    this.cpuRows.length = 0;
-    this.gpuRows.length = 0;
+    this.gpuFrame = undefined;
+    this.frameRows.fill(undefined);
+    this.cursors.fill(0);
+    this.previousStartRealMs = undefined;
+  }
+
+  /** One recorder, partitioned by path so recording the second walk cannot erase the first. */
+  beginFrame(renderScale: number): (() => void) | undefined {
+    if (!this.recording) {
+      return;
+    }
+    const startRealMs = performance.now();
+    const resolution = this.path === 'march' ? this.resolution : null;
+    this.renderer.getDrawingBufferSize(this.drawingSize);
+    const row: SmokeFrameSample = {
+      frame: this.frame,
+      path: this.path,
+      resolution,
+      renderScale,
+      width: this.drawingSize.x,
+      height: this.drawingSize.y,
+      frameRealMs:
+        this.previousStartRealMs !== undefined &&
+        this.previousPath === this.path &&
+        this.previousResolution === resolution
+          ? startRealMs - this.previousStartRealMs
+          : null,
+      cpuRealMs: 0,
+      gpuRealMs: null,
+    };
+    this.frame += 1;
+    this.previousStartRealMs = startRealMs;
+    this.previousPath = this.path;
+    this.previousResolution = resolution;
+    const partition = this.path === 'billboards' ? 0 : 1;
+    const slot = partition * this.tuning.timingSamples + this.cursors[partition]!;
+    this.cursors[partition] = (this.cursors[partition]! + 1) % this.tuning.timingSamples;
+    this.frameRows[slot] = row;
+    this.gpu ??= new GpuFrameTime(this.renderer.getContext() as WebGL2RenderingContext);
+    const endGpu = this.gpu.begin(
+      () => slot,
+      (gpuRealMs, completedSlot) => {
+        const completed = this.frameRows[completedSlot];
+        if (completed && completed === this.gpuFrame) {
+          completed.gpuRealMs = gpuRealMs;
+        }
+      },
+    );
+    if (endGpu) {
+      this.gpuFrame = row;
+    }
+    return () => {
+      endGpu?.();
+      row.cpuRealMs = performance.now() - startRealMs;
+    };
   }
 
   private render(renderer: WebGLRenderer, scene: Scene, camera: Camera, draw: WebGLRenderer['render']): void {
@@ -220,7 +300,9 @@ void main() {
         const drawn = (object as Mesh).material;
         for (const material of Array.isArray(drawn) ? drawn : [drawn]) {
           materials.set(material, material.visible);
-          blendedSmoke.install(material);
+          if (material !== this.billboards.mesh.material) {
+            blendedSmoke.install(material);
+          }
         }
       }
     });
@@ -252,41 +334,12 @@ void main() {
       renderer.setRenderTarget(this.opaque);
       renderer.autoClear = true;
       draw(scene, camera);
-      const start = this.debug ? performance.now() : undefined;
-      let endGpu: (() => void) | undefined;
-      if (this.debug) {
-        this.gpu ??= new GpuFrameTime(renderer.getContext() as WebGL2RenderingContext);
-        endGpu = this.gpu.begin(
-          () => this.resolution,
-          (gpuRealMs, resolution) => {
-            this.gpuRows.push({ resolution, gpuRealMs });
-            if (this.gpuRows.length > this.tuning.timingSamples) {
-              this.gpuRows.shift();
-            }
-          },
-        );
-      }
-      try {
-        renderer.setRenderTarget(this.transmission);
-        this.quad.material = this.march;
-        this.quad.render(renderer);
-        renderer.setRenderTarget(target);
-        this.quad.material = this.composite;
-        this.quad.render(renderer);
-      } finally {
-        endGpu?.();
-      }
-      if (start !== undefined) {
-        this.cpuRows.push({
-          resolution: this.resolution,
-          width: size.x,
-          height: size.y,
-          cpuRealMs: performance.now() - start,
-        });
-        if (this.cpuRows.length > this.tuning.timingSamples) {
-          this.cpuRows.shift();
-        }
-      }
+      renderer.setRenderTarget(this.transmission);
+      this.quad.material = this.march;
+      this.quad.render(renderer);
+      renderer.setRenderTarget(target);
+      this.quad.material = this.composite;
+      this.quad.render(renderer);
       for (const [material, visible] of materials) {
         material.visible = visible && material.transparent;
       }

@@ -1908,8 +1908,21 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           smoke.debug = !smoke.debug;
           drawSmokeTimings();
         }}>Record timings</label>
-      <div>Resolution ${smoke.resolution}; CPU p95 ${p95(timings.cpu.map((row) => row.cpuRealMs))} ms;
-        GPU p95 ${p95(timings.gpu.map((row) => row.gpuRealMs))} ms</div>
+      ${(['billboards', 'march'] as const).map(
+        (path) =>
+          html`<button type="button" @click=${() => {
+            smoke.setPath(path);
+            drawSmokeTimings();
+          }}>${path}</button>`,
+      )}
+      <div>Path ${smoke.path}; march resolution ${smoke.resolution}</div>
+      ${(['billboards', 'march'] as const).map((path) => {
+        const rows = timings.frames.filter((row) => row.path === path);
+        return html`<div>${path}: ${rows.length} frames;
+          frame interval p95 ${p95(rows.flatMap((row) => (row.frameRealMs === null ? [] : [row.frameRealMs])))} ms;
+          GPU frame p95 ${p95(rows.flatMap((row) => (row.gpuRealMs === null ? [] : [row.gpuRealMs])))} ms;
+          CPU draw p95 ${p95(rows.map((row) => row.cpuRealMs))} ms</div>`;
+      })}
       ${[
         { resolution: 1, label: 'Full' },
         { resolution: 0.5, label: 'Half' },
@@ -1918,7 +1931,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
         ({ resolution, label }) =>
           html`<button type="button" @click=${() => {
             smoke.resolution = resolution;
-            smoke.clearTimings();
             drawSmokeTimings();
           }}>${label}</button>`,
       )}
@@ -1933,6 +1945,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
             {
               build: getBuildRevision(),
               url: location.href,
+              path: smoke.path,
               resolution: smoke.resolution,
               renderer: hooks.engine.renderer?.getContext().getParameter(hooks.engine.renderer.getContext().VERSION),
               ...smoke.timings(),
@@ -1941,8 +1954,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
             2,
           ),
         )}>Export timings</button>
-      <div>CPU measures submission, not GPU completion. GPU unavailable means timer queries are unsupported or busy.
-        Timings cover the march and depth-aware composite, not scene drawing or transparent materials.</div>
+      <div>Recording holds adaptive render scale. Frame intervals include the whole game frame;
+        GPU queries cover the whole draw, including hands and post effects. CPU draw time is submission only.
+        GPU unavailable means timer queries are unsupported or busy. Switch paths without clearing;
+        one export retains a bounded sample window for each path. The first interval after a switch is omitted.</div>
     </details>`,
       root,
     );

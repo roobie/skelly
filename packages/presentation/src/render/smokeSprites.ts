@@ -79,7 +79,9 @@ export class SmokeSprites {
         }
       }
     }
-    this.activeOrder = this.order.subarray(0, this.count);
+    if (this.activeOrder.length !== this.count) {
+      this.activeOrder = this.order.subarray(0, this.count);
+    }
     this.field = field;
     this.version = field.version;
     this.blockSize = blockSize;

@@ -96,16 +96,19 @@ diffuseColor.a *= vSmokeOpacity;`,
     this.mesh = new Mesh(geometry, material);
     this.mesh.name = 'smoke-billboards';
     this.mesh.frustumCulled = false;
-    this.mesh.onBeforeRender = (_renderer, _scene, camera) => this.prepare(camera);
+    this.mesh.receiveShadow = true;
   }
 
   sync(field: World['smoke'], blockSize: number, calendarGameSeconds: number): void {
-    this.clock.value = calendarGameSeconds;
+    this.clock.value = calendarGameSeconds % this.tuning.frames.loopGameSeconds;
     this.sprites.sync(field, blockSize);
     this.mesh.geometry.instanceCount = this.sprites.count;
+    this.mesh.visible = this.sprites.count > 0;
   }
 
-  private prepare(camera: Camera): void {
+  /** Prepare before renderer.render collects/uploads geometry, not in an object's late draw hook. */
+  prepare(camera: Camera): void {
+    camera.updateWorldMatrix(true, false);
     this.sprites.update(
       camera.matrixWorldInverse.elements,
       this.clock.value,
