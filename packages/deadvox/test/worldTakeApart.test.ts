@@ -161,8 +161,9 @@ it.each(Object.keys(refusals) as (keyof typeof refusals)[])(
     expect(refusal).toBeDefined();
     const job = runtime.sim.actions.job && { ...runtime.sim.actions.job };
     const before = { inventory: runtime.inventory.snapshotState(), entities: runtime.entities.snapshotState() };
-    expect(runtime.session.crafting.previewTakeApartEntity(piece.uid).refusal).toBe(refusal);
-    expect(runtime.session.crafting.takeApartEntity(piece.uid)).toBe(refusal);
+    const actual = runtime.session.crafting.previewTakeApartEntity(piece.uid).refusal;
+    expect(typeof actual === 'string' ? actual : actual?.reason).toBe(refusal);
+    expect(runtime.session.crafting.takeApartEntity(piece.uid)).toEqual(actual);
     expect({ inventory: runtime.inventory.snapshotState(), entities: runtime.entities.snapshotState() }).toEqual(
       before,
     );

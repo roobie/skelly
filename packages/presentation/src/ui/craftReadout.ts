@@ -18,8 +18,9 @@ import {
 } from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import type { CraftCharacter, LongJob, ReachSnapshot } from '@skelly/engine/sim';
-import { decimalText, fillText, volumeText } from '@skelly/engine/text';
+import { type ActionRefusal, decimalText, fillText, volumeText } from '@skelly/engine/text';
 import type { BlockEntity, WorldDestination } from '@skelly/engine/world';
+import { recipeForDestination } from '@skelly/engine/world';
 import type { TimedActionPresentation } from './hud.ts';
 
 export const craftingText = (registry: Registry): ScreenText['crafting'] =>
@@ -113,7 +114,7 @@ export interface CraftRow {
   where?: string;
   /** Take apart's read-only yield; crafting and repair choose inputs instead. */
   yields?: { name: string; count: number }[];
-  reason: string | undefined;
+  reason: ActionRefusal | undefined;
   components: {
     group: number;
     preferred: string;
@@ -148,13 +149,13 @@ const recipeStartReason = (
     startReason,
     noRepairTarget,
     ceiling,
-  }: { startReason: string | undefined; noRepairTarget: string; ceiling: number },
-): string | undefined => {
+  }: { startReason: ActionRefusal | undefined; noRepairTarget: string; ceiling: number },
+): ActionRefusal | undefined => {
   if (startReason) {
     return startReason;
   }
   if ('missing' in result) {
-    return result.missing.reason;
+    return result.refusal;
   }
   if (
     recipe.kind === 'repair' &&
@@ -260,7 +261,7 @@ const placementRow = (
     prefer: CraftPreference | undefined;
     sources: CraftSources | undefined;
   },
-): { placement: NonNullable<CraftRow['placement']>; reason: string | undefined } | undefined => {
+): { placement: NonNullable<CraftRow['placement']>; reason: ActionRefusal | undefined } | undefined => {
   const order = registry.recipes.get(id)?.placementReviewOrder;
   if (!order) {
     return undefined;
@@ -294,7 +295,7 @@ export const craftRows = ({
   reach: ReachSnapshot;
   preferences: Readonly<Record<string, CraftPreference>>;
   sources?: Readonly<Record<string, CraftSources>>;
-  startReason: string | undefined;
+  startReason: ActionRefusal | undefined;
   entityRepair?: { target: BlockEntity; crafting: Pick<CraftCommands, 'previewEntityRepair'> };
   /** The selected placement recipe's pinned spot, judged live; a spot-first recipe without one reviews as its Pick-a-spot. */
   placementPreview?: {
@@ -328,7 +329,7 @@ export const craftRows = ({
     })
     .sort(compareCodeUnits)
     .map((id) => {
-      const recipe = registry.recipes.get(id)!;
+      const recipe = recipeForDestination(registry.recipes.get(id)!, placementPreview?.destination);
       const prefer = preferences[id];
       const result = planCraft(recipe, reach, character, { prefer, sources: sources[id] });
       const status = requirementStatus(recipe, reach, character);
@@ -338,7 +339,7 @@ export const craftRows = ({
       const world = previewWorld(id, prefer);
       const placement = placementRow(registry, id, { preview: placementPreview, prefer, sources: sources[id] });
       /** A review's own reason: a world repair's live refusal, a placement's spot answer, or the plan's. */
-      const rowReason = (): string | undefined => {
+      const rowReason = (): ActionRefusal | undefined => {
         if (world) {
           return world.refusal;
         }

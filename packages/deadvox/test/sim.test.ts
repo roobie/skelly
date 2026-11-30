@@ -173,7 +173,7 @@ describe('Simulation', () => {
     (kind) => {
       const sim = new Simulation({ seed: 1 });
       const notices: string[] = [];
-      sim.actions.notice = (text) => notices.push(text);
+      sim.actions.notice = (text) => notices.push(typeof text === 'string' ? text : text.reason);
       const refused = kind === 'wait' ? sim.actions.startWait() : sim.actions.startRest(kind, -10, 1);
       expect(refused).toBeUndefined();
       expect(sim.compression.active).toBe(true);

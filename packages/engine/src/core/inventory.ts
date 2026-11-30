@@ -10,7 +10,7 @@ import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter } from './
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal } from './coreText.ts';
+import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, RefusalError } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
 import {
   disassemblyLiquidOutputs,
@@ -108,7 +108,7 @@ import {
   type VehicleWorkTarget,
   validVehicleWorkPlacement,
 } from './vehicleInstances.ts';
-import { copyWorldDestination, validWorldDestination } from './worldDestination.ts';
+import { copyWorldDestination, recipeForDestination, validWorldDestination } from './worldDestination.ts';
 import type { WorldPlacement } from './worldPlacement.ts';
 
 export const handlingWeights = (registry: Registry) => claimed(registry.inventory, 'player')!.handling;
@@ -247,7 +247,7 @@ type Place =
 
 export type Plan =
   | { ok: true; durationSimSeconds: number; merge?: Item; at?: Spot; swap?: Item }
-  | { ok: false; reason: string; key?: CoreMessageKey };
+  | { ok: false; reason: string; key?: CoreMessageKey; refusal?: import('./coreText.ts').Refusal };
 
 export const SIDES: readonly HandSide[] = ['right', 'left'];
 const other = (side: HandSide): HandSide => (side === 'right' ? 'left' : 'right');
@@ -357,6 +357,7 @@ export class Inventory {
   canReachEntity: (entity: BlockEntity) => boolean = () => true;
   /** Whether a terrain cell is within reach; the game sets it from the player's position. */
   canReachCell: (cell: Readonly<Vec3>) => boolean = () => true;
+  cellDistance: (cell: Readonly<Vec3>) => number = () => 0;
   /** The world's say over repairing a damaged terrain cell; the game binds it to its world, so cell work refuses without it. */
   cellRepair: CellRepair | undefined;
   buried: () => boolean = () => false;
@@ -897,7 +898,7 @@ export class Inventory {
     if (entity && wear !== undefined) {
       if (wear === 1) {
         // A fixture starts at a retained ruin, not at a new destruction event that releases its internals.
-        this.entities.bash(entity, this.entities.defOf(entity).breach.durability);
+        this.entities.ruin(entity);
       } else {
         this.entities.wear(entity, wear);
       }
@@ -943,10 +944,10 @@ export class Inventory {
       item.slots![slot]!.cartridges = [...rounds];
     }
     if (charge !== undefined) {
-      for (const battery of [item, ...Object.values(item.slots ?? {})]) {
-        const capacity = defOf(this.registry, battery.type).battery?.capacity;
+      for (const consumable of [item, ...Object.values(item.slots ?? {})]) {
+        const capacity = defOf(this.registry, consumable.type).consumable?.capacity;
         if (capacity !== undefined) {
-          battery.charges = charge * capacity;
+          consumable.charges = charge * capacity;
         }
       }
     }
@@ -971,6 +972,14 @@ export class Inventory {
       });
     }
     return walkItemTree(roots());
+  }
+
+  /** Items in hand or worn, with what they carry: the ones a tool job can use, in definition-id order so the pick is stable. */
+  carriedTools(): Item[] {
+    return [...this.items()]
+      .filter(({ path }) => path.startsWith('inventory.hands.') || path.startsWith('inventory.worn.'))
+      .map(({ item }) => item)
+      .sort((a, b) => compareCodeUnits(a.type, b.type));
   }
 
   itemByUid(uid: number): Item | undefined {
@@ -1704,9 +1713,6 @@ export class Inventory {
     if (!(recipe && validWorldDestination(plan.destination, recipe))) {
       return false;
     }
-    if (plan.destination && (!this.worldPlacement || this.worldPlacement.refusal(recipe, plan.destination))) {
-      return false;
-    }
     if (repair && !this.validRepairPlan(plan, repair)) {
       return false;
     }
@@ -1747,14 +1753,8 @@ export class Inventory {
       );
     }
     if (repair.target.kind === 'cell') {
-      // A damaged cell holds no work item, so nothing reserves it: the world's say over the pinned damage episode and
-      // reach gate the job directly.
-      return Boolean(
-        this.cellRepair?.refusal(repair.target.cell, repair.target.epoch, recipe.repair?.block, {
-          amount: repair.amount,
-          ceiling: repairCeiling(this.registry, recipe),
-        }) === undefined && this.canReachCell(repair.target.cell),
-      );
+      // Craft admission has the world's one answer; escrow validates only its own references.
+      return Boolean(this.cellRepair && recipe.repair?.block);
     }
     const target = this.itemByUid(repair.target.uid);
     return Boolean(
@@ -1805,13 +1805,10 @@ export class Inventory {
     );
   }
 
-  /** Ownership only: the cell holds no work item, so the world's say over the pinned episode and reach gate the job. */
+  /** Admission has already asked the world; escrow owns references, not a second reach or episode check. */
   private validCellDisassemblyPlan(plan: CellDisassemblyPlan): boolean {
     return Boolean(
-      this.rubble &&
-        this.rubble.standing(plan.cell) === plan.block &&
-        this.rubble.refusal(plan.cell, plan.epoch) === undefined &&
-        this.canReachCell(plan.cell),
+      this.rubble && this.registry.blockIds.has(plan.block) && Number.isSafeInteger(plan.epoch) && plan.epoch > 0,
     );
   }
 
@@ -2331,7 +2328,10 @@ export class Inventory {
       ? this.worldPlacement.place(this.registry.recipes.get(payload.recipe)!, payload.destination, work)
       : 'Missing world placement owner';
     if (refusal) {
-      throw new Error(refusal);
+      if (typeof refusal === 'string') {
+        throw new Error(refusal);
+      }
+      throw new RefusalError(refusal);
     }
   }
 
@@ -2671,7 +2671,7 @@ export class Inventory {
           return coreRefusal(this.registry, 'insideItself');
         }
         if (!this.locate(target.owner)) {
-          return coreRefusal(this.registry, 'cantReach');
+          return coreRefusal(this.registry, 'outOfReach');
         }
         return this.storagePlacement(item, count, this.layoutOf(target), target);
       }
@@ -3672,7 +3672,7 @@ const validateCraftLiquidDraws = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
 ) => {
-  const recipe = registry.recipes.get(work.recipe)!;
+  const recipe = recipeForDestination(registry.recipes.get(work.recipe)!, work.destination);
   const liquidGroups = new Map<number, NonNullable<typeof work.liquids>[number]>();
   const perUnit = new Map<string, number>();
   for (const draw of work.liquids ?? []) {
@@ -3740,7 +3740,8 @@ const validateCraftWorkItem = (
   registry: Registry,
   work: Extract<NonNullable<ItemState['work']>, { kind: 'craft' }>,
 ): void => {
-  const recipe = registry.recipes.get(work.recipe);
+  const sourceRecipe = registry.recipes.get(work.recipe);
+  const recipe = sourceRecipe && recipeForDestination(sourceRecipe, work.destination);
   if (
     !(recipe && validWorldDestination(work.destination, recipe)) ||
     (recipe.kind === 'repair') !== (work.repairTarget !== undefined && work.repairAmount !== undefined) ||
