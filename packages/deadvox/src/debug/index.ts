@@ -1908,8 +1908,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           smoke.debug = !smoke.debug;
           drawSmokeTimings();
         }}>Record timings</label>
-      <div>Resolution ${smoke.resolution}; CPU p95 ${p95(timings.cpu.map((row) => row.cpuMs))} ms;
-        GPU p95 ${p95(timings.gpu.map((row) => row.gpuMs))} ms</div>
+      <div>Resolution ${smoke.resolution}; CPU p95 ${p95(timings.cpu.map((row) => row.cpuRealMs))} ms;
+        GPU p95 ${p95(timings.gpu.map((row) => row.gpuRealMs))} ms</div>
       ${[
         { resolution: 1, label: 'Full' },
         { resolution: 0.5, label: 'Half' },

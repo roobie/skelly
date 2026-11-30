@@ -43,11 +43,11 @@ interface CpuSample {
   readonly resolution: number;
   readonly width: number;
   readonly height: number;
-  readonly cpuMs: number;
+  readonly cpuRealMs: number;
 }
 interface GpuSample {
   readonly resolution: number;
-  readonly gpuMs: number;
+  readonly gpuRealMs: number;
 }
 
 /** Splits only the world scene: item pictures, hands and reflection bakes never inherit its medium. */
@@ -215,8 +215,8 @@ void main() {
         this.gpu ??= new GpuFrameTime(renderer.getContext() as WebGL2RenderingContext);
         endGpu = this.gpu.begin(
           () => this.resolution,
-          (gpuMs, resolution) => {
-            this.gpuRows.push({ resolution, gpuMs });
+          (gpuRealMs, resolution) => {
+            this.gpuRows.push({ resolution, gpuRealMs });
             if (this.gpuRows.length > this.tuning.timingSamples) {
               this.gpuRows.shift();
             }
@@ -238,7 +238,7 @@ void main() {
           resolution: this.resolution,
           width: size.x,
           height: size.y,
-          cpuMs: performance.now() - start,
+          cpuRealMs: performance.now() - start,
         });
         if (this.cpuRows.length > this.tuning.timingSamples) {
           this.cpuRows.shift();
