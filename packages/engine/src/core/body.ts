@@ -306,7 +306,12 @@ export class Body {
   }
 
   get staminaRules(): StaminaRules {
-    return { ...this.tuning.needs.stamina, critical: this.tuning.needs.critical };
+    return {
+      ...this.tuning.needs.stamina,
+      critical: this.tuning.needs.critical,
+      staminaRegenDelaySimSeconds: this.tuning.staminaRegenDelaySimSeconds,
+      costPerStamina: this.tuning.needs.costPerStamina,
+    };
   }
 
   get nourishmentScale(): NourishmentScale {
