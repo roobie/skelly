@@ -111,6 +111,7 @@ const BEGIN = '#include <lights_fragment_begin>';
 export class CapsuleShadows {
   enabled = true;
   fixtures = false;
+  cpuRealMs = 0;
   readonly counts: { value: Int32Array };
   private readonly starts: { value: Vector4[] };
   private readonly ends: { value: Vector4[] };
@@ -239,8 +240,10 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
   }
 
   update(lights: readonly PointLight[], bodies: readonly CapsuleBody[], view: import('three').Matrix4): void {
+    const startedRealMs = performance.now();
     this.counts.value.fill(0);
     if (!this.enabled) {
+      this.cpuRealMs = performance.now() - startedRealMs;
       return;
     }
     for (let slot = 0; slot < lights.length; slot++) {
@@ -255,5 +258,6 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
       }
       this.counts.value[slot] = count;
     }
+    this.cpuRealMs = performance.now() - startedRealMs;
   }
 }

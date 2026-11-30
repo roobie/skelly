@@ -41,6 +41,7 @@ import { DebugAimOverlay } from './aimOverlay.ts';
 import { formatFacing, formatPosition, projectPositiveAxes } from './axisGizmo.ts';
 import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
+import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
 import {
   actionsByGroup,
   type GroupedAction,
@@ -644,6 +645,7 @@ interface ActionContext {
   exportInputReplay: () => void;
   restartInputReplay: () => void;
   chooseInputReplay: () => void;
+  measureFixtureShadows: () => void;
   look: LookControls;
 }
 
@@ -699,6 +701,7 @@ export const createDebugActions = ({
   impactLaser,
   interactionRay,
   shadowRedraws,
+  measureFixtureShadows,
   exportInputReplay,
   restartInputReplay,
   chooseInputReplay,
@@ -998,6 +1001,12 @@ export const createDebugActions = ({
         run: () => hooks.capsuleShadows?.setEnabled(!hooks.capsuleShadows.enabled),
       },
       {
+        id: 'debug.fixture-shadow-measure',
+        label: 'Measure ceiling-lamp capsules (JSON)',
+        group: 'lighting',
+        run: measureFixtureShadows,
+      },
+      {
         id: 'debug.capsule-fixture-toggle',
         label: 'Fixture capsule shadows',
         group: 'lighting',
@@ -1289,6 +1298,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     pointLights: () => ({
       mode: hooks.capsuleShadows?.enabled ? 'capsules' : 'maps',
       fixtures: hooks.capsuleShadows?.fixtures ?? false,
+      liveFixtureLights: hooks.fixtureLightSlots?.().filter((light) => light.intensity > 0).length ?? 0,
+      liveFixtureCapsules: Array.from(hooks.capsuleShadows?.counts.value ?? [])
+        .slice(hooks.itemLightSlots?.().length ?? 0)
+        .reduce((sum, count) => sum + count, 0),
+      capsuleCpuRealMs: hooks.capsuleShadows?.cpuRealMs ?? 0,
       capsules: Array.from(hooks.capsuleShadows?.counts.value ?? []),
       redraws: [...(shadows?.itemStats.redraws ?? [])],
       redrawCount: shadows?.itemStats.redraws.reduce((sum, count) => sum + count, 0) ?? 0,
@@ -1461,6 +1475,20 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       phase: () => shadowRedraws?.phase,
       cyclePhase: () => shadowRedraws?.cyclePhase(),
     },
+    measureFixtureShadows: fixtureShadowMeasurement(
+      hooks,
+      shadowRedraws,
+      {
+        get: () => gameFrozen,
+        set: (value) => {
+          gameFrozen = value;
+        },
+      },
+      {
+        download: (json) => downloadJson('skelly-fixture-shadows.json', json),
+        address: () => ({ build: getBuildRevision(), url: pageHref(location.href, pageUrl().query, pageUrl().hash) }),
+      },
+    ),
     exportInputReplay,
     restartInputReplay,
     chooseInputReplay,

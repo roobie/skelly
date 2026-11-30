@@ -7,7 +7,7 @@ read_if:
 
 # Lamp-crowd look
 
-Open the [fixture](/?start-mod=skelly.deadvox.scenario.test-house.lamp-crowd-look#{debug:true}).
+Open the [fixture](/?start-mod=skelly.deadvox.scenario.test-house.lamp-crowd-look#{debug:true,radius:64}).
 
 The passive figures keep the comparison free of pursuit and combat. Each station has a dark room
 with a broad doorway so the same lamp lights both figures and a nearby interior. The start kit
@@ -26,6 +26,30 @@ supplies maximum skills and a lit lamp in each hand; the off-hand lamp is ready 
 5. For each comparison, keep position, bearing, lamp placement and scene time the same. Use the
    debug game freeze for still-picture captures. Record separately at each station rather than
    averaging different views together.
+
+## Ceiling-lamp measurement
+
+The authored rooms west of spawn use powered strip lights from the real content. The doorway joins
+an occupied room and an empty room whose selected lamps are out of reach of that crowd. The original
+outdoor comparison stations remain unchanged.
+
+In the debug panel's lighting group, choose **Measure ceiling-lamp capsules (JSON)** once. The action
+visits the fixed poses with fixture capsules off then on and downloads one recording after discarding
+each group's warm-up. It turns player item lights and the flashlight off during the run, freezes the
+scene and holds the current render scale fixed. Do not move or operate controls until the download.
+Position, lights and freeze state are restored afterwards; render scale remains fixed. Keep the same
+viewport for the whole run.
+
+The JSON reuses the shadow-redraw ring. Its labelled rows report active fixture slots, active fixture
+capsules, frame intervals, map-shadow CPU, capsule selection/upload CPU and the latest asynchronous
+whole-frame GPU query. The per-run summary contains median and p95 for each pose and fixture mode;
+missing GPU queries remain null, not zero. Adapter, viewport and scale accompany the export so a
+software-rendered run cannot be mistaken for laptop evidence. Lamp slots are not a count of lamps
+whose contribution reaches a particular pixel; compare the same pose off and on.
+
+See `packages/deadvox/src/debug/fixtureShadowMeasurement.ts`, `fixtureShadowMeasurement`, and
+`packages/deadvox/src/debug/shadowRedraws.ts`, `ShadowRedrawRecorder`. The authored run lives in
+`starts.jsonnet`, `fixtureShadowMeasurement`.
 
 ## Capsule comparison
 

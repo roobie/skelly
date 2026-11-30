@@ -5,6 +5,26 @@
       "debugOnly": true,
       "defaultForSite": true,
       "density": null,
+      "fixtureShadowMeasurement": {
+        "poses": [
+          {
+            "crowd": "near",
+            "id": "crowded_room",
+            "pitch": 0.14999999999999999,
+            "position": [-30, 21, -30],
+            "yaw": 0
+          },
+          {
+            "crowd": "out-of-reach",
+            "id": "empty_room",
+            "pitch": 0.14999999999999999,
+            "position": [-14, 21, -30],
+            "yaw": 0
+          }
+        ],
+        "sampleFrames": 120,
+        "warmupFrames": 30
+      },
       "id": "lampcrowdlook",
       "kit": [
         {

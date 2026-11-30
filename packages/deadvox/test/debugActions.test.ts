@@ -304,6 +304,7 @@ const makeActions = (
   const replayCalls: string[] = [];
   const actions = createDebugActions({
     hooks,
+    measureFixtureShadows: () => undefined,
     actorTypes,
     look,
     build,

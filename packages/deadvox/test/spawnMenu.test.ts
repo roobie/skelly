@@ -176,6 +176,7 @@ describe('spawnMenuViewModel', () => {
       exportInputReplay: () => undefined,
       restartInputReplay: () => undefined,
       chooseInputReplay: () => undefined,
+    measureFixtureShadows: () => undefined,
     });
 
     expect(dispatchDebugAction(actions, 'debug.spawn-menu-toggle')).toBe(true);

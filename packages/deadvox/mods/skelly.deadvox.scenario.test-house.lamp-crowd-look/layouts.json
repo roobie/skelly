@@ -111,6 +111,36 @@
           "chance": 1,
           "position": [4, 21, -22],
           "type": "crawler"
+        },
+        {
+          "chance": 1,
+          "position": [-31, 21, -36],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [-30, 21, -36],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [-29, 21, -36],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [-31, 21, -37],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [-30, 21, -37],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [-29, 21, -37],
+          "type": "shambler"
         }
       ],
       "attemptPolicy": {
@@ -219,6 +249,11 @@
           "position": [32, 20.5, -23],
           "rotation": 0,
           "template": "lamp_crowd_room"
+        },
+        {
+          "position": [-38, 20.5, -40],
+          "rotation": 0,
+          "template": "lamp_crowd_ceiling_rooms"
         }
       ],
       "demo": true,
