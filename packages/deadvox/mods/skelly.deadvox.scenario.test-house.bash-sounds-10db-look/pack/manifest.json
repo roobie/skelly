@@ -1,0 +1,20 @@
+{
+  "dependencies": ["skelly.deadvox.scenario.test-house.bash-sounds-look"],
+  "files": [
+    {
+      "kind": "content",
+      "path": "level.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.test-house.bash-sounds-10db-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "sounds:bash_no_damage",
+      "pack": "skelly.natural-world"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}
