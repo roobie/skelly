@@ -234,15 +234,6 @@ export const applyWeatheringConfig = (
   config.weathering = weathering?.settings;
 };
 
-const applyStartConfig = (config: GameConfig, hash: DeveloperState, start: StartDef): void => {
-  config.startId = start.id;
-  config.site = start.site;
-  config.seed = hash.seed === undefined ? (start.seed ?? crypto.getRandomValues(new Int32Array(1))[0]!) : hash.seed | 0;
-  config.storeys = start.storeys ?? 1;
-  config.density = start.density ?? null;
-  config.start = start.startTimeGameTimeOfDay ?? defaultStart(config.content);
-};
-
 /**
  * Starts the run from its start row (site, time of day and seed), then reads the developer state the product read
  * from its hash, falling back to defaults. A site uses its authored weathering profile or the default; a debug hash can tune its
@@ -260,22 +251,23 @@ export const startConfigFromUrl = (
   if (startRefusal(entryStart)) {
     return entryStart;
   }
+  const debug = hash.debug === true;
+  const selectedStart = selectStart(content, runStartId(content), debug);
+  if (startRefusal(selectedStart)) {
+    return selectedStart;
+  }
   const { radius } = hash;
   const config = configForStart({
-    seed: (hash.seed ?? 0) | 0,
+    seed:
+      hash.seed === undefined ? (selectedStart.seed ?? crypto.getRandomValues(new Int32Array(1))[0]!) : hash.seed | 0,
     radiusM:
       radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max
         ? radius
         : defaultViewRadiusM(content),
     content,
-    selectedStart: entryStart,
+    selectedStart,
   });
-  config.debug = hash.debug === true;
-  const selectedStart = selectStart(content, runStartId(content), config.debug);
-  if (startRefusal(selectedStart)) {
-    return selectedStart;
-  }
-  applyStartConfig(config, hash, selectedStart);
+  config.debug = debug;
   config.authoredDecals = hash.decals !== false;
   Object.assign(config, sweepFromUrl(query, hash.ragdollSweep, config, ragdollSweepViewer));
   applyWeatheringConfig(config, hash);
