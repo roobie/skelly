@@ -157,6 +157,11 @@ const inheritedStartRows = (
   return rows;
 };
 
+const debugPackRequirement = (packs: readonly PackInput[], debug: boolean): Pick<BundledSelection, 'debugOnlyPack'> => {
+  const id = debug ? undefined : packs.find(({ manifest }) => manifest.debugOnly)?.manifest.id;
+  return id === undefined ? {} : { debugOnlyPack: id };
+};
+
 /**
  * Admits the named bundled mods in the order given: an opt-in folder pack with its closure through pack admission, a
  * single-file mod through the same intake as player mods. Unknown ids are issues. The start mod is admitted last,
@@ -169,7 +174,7 @@ export const selectBundledMods = (
   additional: readonly BundledMod[] = [],
   selection: SelectionOptions = {},
 ): BundledSelection => {
-  const { startMod, debug: debug = false } = selection;
+  const { startMod, debug = false } = selection;
   const { availablePackInputs, bundledPackInputs } = intake.content;
   const optInIds = availablePackInputs.filter(({ manifest }) => manifest.optIn).map(({ manifest }) => manifest.id);
   const issues: ContentIssue[] = [];
@@ -226,11 +231,8 @@ export const selectBundledMods = (
   const startRows =
     ownRows?.length === 0 ? inheritedStartRows(result, startMod, startFile, intake.content.entryPack) : ownRows;
   const inline = startMod?.form === 'inline' ? startFile : undefined;
-  const debugOnlyPack = debug
-    ? undefined
-    : result.admittedPacks.find(({ manifest }) => manifest.debugOnly)?.manifest.id;
   return {
-    ...(debugOnlyPack === undefined ? {} : { debugOnlyPack }),
+    ...debugPackRequirement(result.admittedPacks, debug),
     content: startRows?.length === 1 ? { ...result.content, startModStart: startRows[0] } : result.content,
     admitted: result.admittedInOrder
       .filter((mod) => mod !== inline)

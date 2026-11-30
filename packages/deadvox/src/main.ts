@@ -169,9 +169,7 @@ if (linkStartupRefusal) {
 const browserSelection = showMods ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake) : undefined;
 const browserDebugPack = browserSelection?.admittedPacks.find(({ manifest }) => manifest.debugOnly);
 if (hash.debug !== true && browserDebugPack) {
-  await stopStartup(
-    startupRefusalText(bundledStartupText, { kind: 'debug-pack', name: browserDebugPack.manifest.id }),
-  );
+  await stopStartup(startupRefusalText(bundledStartupText, { kind: 'debug-pack', name: browserDebugPack.manifest.id }));
 }
 const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;

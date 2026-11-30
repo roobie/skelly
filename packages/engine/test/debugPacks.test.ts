@@ -34,7 +34,7 @@ const root = pack('fixture.root', [middle.manifest.id]);
 const ordinary = pack('fixture.ordinary.debug');
 const intake: ModIntake = {
   bundledMods: [],
-  maxModBytes: 10000,
+  maxModBytes: 10_000,
   content: {
     entryPack: 'fixture.entry',
     bundledPackInputs: [],
@@ -49,9 +49,13 @@ const intake: ModIntake = {
 };
 
 describe('debug-only pack selection', () => {
-  it.each(['named', 'start-mod', 'dependency'] as const)('requires debug for a pack reached by %s', (route) => {
-    const ids = route === 'named' ? [marked.manifest.id] : route === 'dependency' ? [root.manifest.id] : [];
-    const selection = route === 'start-mod' ? { startMod: { form: 'id' as const, id: marked.manifest.id } } : {};
+  it.each([
+    { route: 'named', ids: [marked.manifest.id], startId: undefined },
+    { route: 'start-mod', ids: [], startId: marked.manifest.id },
+    { route: 'mods dependency', ids: [root.manifest.id], startId: undefined },
+    { route: 'start-mod dependency', ids: [], startId: root.manifest.id },
+  ])('requires debug for a pack reached by $route', ({ ids, startId }) => {
+    const selection = startId === undefined ? {} : { startMod: { form: 'id' as const, id: startId } };
     const refused = selectBundledMods(intake, ids, [], selection);
     expect(refused.issues).toEqual([]);
     expect(refused.debugOnlyPack).toBe(marked.manifest.id);
@@ -70,8 +74,13 @@ describe('debug-only pack selection', () => {
 
   it('keeps an inline mod’s debug-only metadata at the admission boundary', () => {
     const data = {
-      id: 'fixture.upload', version: '1', tier: 'scenario', product: false,
-      dependencies: [], overrides: [], debugOnly: true,
+      id: 'fixture.upload',
+      version: '1',
+      tier: 'scenario',
+      product: false,
+      dependencies: [],
+      overrides: [],
+      debugOnly: true,
     };
     const selection = { startMod: { form: 'inline' as const, text: JSON.stringify(data) } };
     const refused = selectBundledMods(intake, [], [], selection);

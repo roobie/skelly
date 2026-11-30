@@ -380,7 +380,7 @@ try {
       ),
     );
     await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
-    assert.ok((await page.locator('#errors').textContent()).includes(debugPack));
+    assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
     assert.equal(await page.locator('#mods-screen').isHidden(), true);
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
     assert.deepEqual(pageErrors, /** @type {string[]} */ ([]));
