@@ -263,8 +263,8 @@ describe('shared furniture spatial planner', () => {
         fixed: messages.fastened,
         partial: messages.floorOnly,
         unsupported: messages.floorOnly,
-        wall: messages.noRoom,
-        piece: messages.noRoom,
+        wall: messages.taken,
+        piece: messages.taken,
       }[obstacle];
       expect(planFurnitureSlide(context, entity, [1, 0])).toBe(expected);
       expect(entity.pos).toEqual(before);
@@ -569,7 +569,7 @@ describe('floor furniture steps', () => {
     advance(tuning.stepSimSeconds);
     expect(entity.pos).toEqual(spec.pos);
     expect(session.playerAudio.vocalNoise).toBeUndefined();
-    expect(session.slideFurniture(entity.uid, 'push')).toBe(messages.noRoom);
+    expect(session.slideFurniture(entity.uid, 'push')).toBe(messages.taken);
     expect(session.queue.busy).toBe(false);
   });
 
@@ -617,7 +617,7 @@ describe('floor furniture steps', () => {
         facing: 'n',
       }),
     ).toBeDefined();
-    expect(slideFurniture(mover, entity, 'push')).toBe(messages.noRoom);
+    expect(slideFurniture(mover, entity, 'push')).toBe(messages.taken);
   });
 
   it('pushes a piece off an edge through the ruin landing plan', () => {
@@ -691,7 +691,7 @@ describe('floor furniture steps', () => {
     expect(wide.pos).toEqual([15, 1, 5]);
 
     const step = (x: number, y: number, z: number) => y === 0 || (x === 9 && y === 1 && z === 5);
-    expect(slideFurniture({ ...mover, terrainSolid: step }, entity, 'push')).toBe(messages.noRoom);
+    expect(slideFurniture({ ...mover, terrainSolid: step }, entity, 'push')).toBe(messages.taken);
     expect(entity.pos).toEqual(spec.pos);
 
     const edge = mover.inventory.furnish({

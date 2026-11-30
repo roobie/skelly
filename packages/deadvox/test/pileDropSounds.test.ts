@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
 
 import { buildFixtureRegistry } from './economyFixtures.ts';
+import { fixtureResistance } from './fixtures/damageKinds.ts';
 
 const ids = { item: 'fixture_drop', part: 'fixture_part', family: 'fixture_character', material: 'fixture_surface' };
 const fixture = () => {
@@ -48,7 +49,12 @@ const fixture = () => {
           },
         ],
         furnitureMaterials: [
-          { id: ids.material, blowSounds: { noDamage: sound.id, damage: sound.id }, drops: { default: events[2]! } },
+          {
+            id: ids.material,
+            blowSounds: { noDamage: sound.id, damage: sound.id },
+            resistance: fixtureResistance(),
+            drops: { default: events[2]! },
+          },
         ],
         furniture: [
           {

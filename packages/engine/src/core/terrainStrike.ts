@@ -1,5 +1,6 @@
-import { type BlockBlow, bashBlock } from './blockDamage.ts';
+import { bashBlock } from './blockDamage.ts';
 import type { BlockEntity } from './blockEntities.ts';
+import type { Blow } from './blow.ts';
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import { claimed } from './capabilities.ts';
 import type { createColumnSupply } from './columnSupply.ts';
@@ -157,7 +158,7 @@ const preStrikeRefusal = (
 export const strikeTerrain = (
   context: TerrainEventContext,
   cell: Vec3,
-  blow: BlockBlow,
+  blow: Blow,
 ): TerrainStrikeResult | undefined => {
   const { terrain, mover } = context;
   const { world } = terrain;

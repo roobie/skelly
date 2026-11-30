@@ -13,7 +13,7 @@ local cylinder = (import 'packages/skelly-assets/built/skelly.firearms/gungen/re
       },
       { id: 'rounds', item: 'cartridge_357_h_magnum', count: 50, destination: { kind: 'pocket', parent: 'jeans', pocket: 1 } },
       { id: 'cutter', item: 'blowtorch', condition: 1, destination: { kind: 'hand', role: 'off' } },
-      { id: 'fuel', item: 'gas_canister', destination: { kind: 'slot', parent: 'cutter', slot: 'canister' } },
+      { id: 'fuel', item: 'gas_canister', destination: { kind: 'slot', parent: 'cutter', slot: 'consumable' } },
     ],
   }],
 }

@@ -90,7 +90,7 @@ export type { SiteTerrainPlan, TerrainPlan } from './core/terrainPlan.ts';
 export { NOT_LOADED, type TerrainRead } from './core/terrainRead.ts';
 export { type WindowPart, windowParts } from './core/windowParts.ts';
 export { isEnclosed, World } from './core/world.ts';
-export type { DoorSide, WorldDestination } from './core/worldDestination.ts';
+export { type DoorSide, placementCells, recipeForDestination, type WorldDestination } from './core/worldDestination.ts';
 export {
   generateColumn,
   type Surface,
