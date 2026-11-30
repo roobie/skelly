@@ -1,5 +1,7 @@
 ---
 read_if:
+  - you change explosive fuse ownership, burial or detonation locations
+  - you change shared item-source refusal or carried-item guidance
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
   - you change shared content ownership of UI density or HUD scale
   - you change holders, content forms, how loaded holders nest, how a holder is used or named or how packaged items spawn
@@ -1484,6 +1486,11 @@ item in a hand, pocket, container, or pile. Item types declare components that
 own behavior; the game must not branch on item IDs, including when drawing an
 item. See `packages/engine/src/core/schema/items.ts`, `ItemSchema`, and
 `packages/presentation/src/render/itemLook.ts`, `itemLook`.
+
+Burial must deny taking an item regardless of which action offers it. Source
+admission belongs to one shared leave-place rule, including the outer owner of
+nested items, so an offer and its deferred completion cannot disagree about an
+inaccessible source. See `packages/engine/src/core/inventory.ts`, `heldInPlace`.
 
 Grid pockets use physical footprints so a rifle reads against a shotgun as the
 guns do, and inside space cannot exceed the furniture around it. Loot may also
@@ -3214,7 +3221,7 @@ coefficient stands in for shape and tumbling. See
 A grenade thrown into the horde is meant to be the playtest's climax: the one moment the player can answer a whole crowd at once, with the gore to show it. The FOB armoury holds the grenades, and the horde outside the FOB's west wall stands within earshot of prying the armoury lock through the compound's walls, so forcing the armoury brings the crowd the grenades are for, while the key leaves the horde where it stands. It stands on the west side so the crouch passage through the east wall stays a quiet way in, away from the crowd. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `frag_grenade`; `mods/skelly.deadvox.scenario.playtest/layouts-playtest.json`, `fob_west`; and `packages/engine/src/core/agentPerception.ts`, `hearVocalNoise`, for how far a horde hears.
 
 - **Pulling the pin is an action.** The held grenade's primary action pulls the pin, or puts it back, and says which; the item's details show the pin, or a burning fuse. Arming takes a deliberate act, so a grenade is never live by accident. See `packages/engine/src/core/explosive.ts`, `Fuses.togglePin`, and `packages/engine/src/game/handUse.ts`, `togglePin`.
-- **The fuse lights when the hand lets go.** An unpinned grenade lights the moment it is anywhere but a hand: thrown, dropped, or put away, because nothing holds the lever once the grip opens. A pinned grenade that is thrown remains a dud, and re-pinning before release makes it safe. There is no cooking, and a lit fuse cannot be stopped. Pin and fuse are saved on the item, including while its presentation arc is playing. The fuse counts down in simulation time inside the zombies system's step rather than in a system of its own, because the scheduler's set of systems is part of the save. See `packages/engine/src/core/explosive.ts`, `Fuses.advance`, and `packages/engine/src/game/session.ts`, `detonate`.
+- **The fuse lights when the hand lets go.** Nothing holds the lever once the grip opens; there is no cooking and a lit fuse cannot be stopped. Burial cannot pause or reset that internal burn. Fuse tracking resolves the item's current owner by UID because collapse and clearing transfer its representation: retaining the old object would burn a detached copy and resurrect the charge on clearing. Rubble remains the burial owner, not a second timer. An internal burn changes no terrain geometry, so it must not invalidate terrain caches. The fuse shares the zombies system's step because the scheduler's set of systems is part of the save. See `packages/engine/src/core/explosive.ts`, `Fuses.advance`; `packages/engine/src/core/itemTree.ts`, `itemRoots`; and `packages/engine/src/game/session.ts`, `detonate`.
 - **The lever flying off is the only sign of a lit fuse.** When the fuse lights, the grenade is drawn without its lever and a short-lived copy of the lever springs away, because the lever flying off is how a real live grenade shows itself. There is no smoke, spark or glow: a real fragmentation fuse burns inside the body, and a visible one would look wrong and would also set the look of every fused throwable. Any fused throwable whose model names a lever part takes the same path, and its launch and lifetime are content. See `packages/engine/src/core/schema/models.ts`, `LeverModelSchema`; `packages/mods/skelly.explosives/models-explosives.jsonnet`, `lever`; and `packages/presentation/src/render/leverProps.ts`, `LeverProps`.
 - **The pin shows on the model until it is pulled; the lever stays on until release.** A pulled pin leaves the model and comes back when it is put back in, because our rules let the player re-pin a held grenade, so the model has to show which state it is in. The lever stays on after the pin is out, because on a real grenade the hand keeps the lever down; the lever flies and the fuse starts when the grip opens. See `packages/engine/src/core/schema/models.ts`, `PinModelSchema`, and `packages/presentation/src/render/itemLook.ts`, `itemLook`.
 - **It goes off where it is:** at its simulation position, whether the grenade is in a pile or with whoever picked it up. A render-only throw arc never moves its fuse or detonation point. See `detonationPoint` and `detonate` in `packages/engine/src/game/session.ts`.
