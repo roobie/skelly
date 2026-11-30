@@ -1,4 +1,4 @@
-export { assembledVehicle, type PlacedFitting, placeFitting, rollingRadius } from './core/vehicleBlueprint.ts';
+export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
   copyVehicleWorkPlacement,
   type VehicleInstance,

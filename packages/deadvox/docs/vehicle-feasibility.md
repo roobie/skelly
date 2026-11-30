@@ -51,12 +51,11 @@ A real car needs wheels, mass and a terrain collider before any handling model c
 The terrain collider reads the simulation's own terrain query, not render residency, so a car meets the ground the player stands on. Two colliders are switchable because the choice decides how the later controller feels:
 
 - Voxels read the live cells, so they follow dug and placed blocks and stamped templates, but give wheels block-sized steps.
-- A heightfield reads the same live cells: each column's top is its topmost solid block in the voxels' window, and a node at a block corner is the mean of the column tops within a kernel of it (`HEIGHTFIELD_KERNEL_BLOCKS` in `src/debug/driveSpike/terrainSurfaces.ts`, a tunable to sweep). It is smooth and sees templates and edits, but one height per column cannot show an overhang or a tunnel.
+- A heightfield reads the same live cells: each column's top is its topmost solid block in the voxels' window, and a node at a block corner is the mean of the column tops within a kernel of it (see `src/debug/driveSpike/terrainSurfaces.ts`, `HEIGHTFIELD_KERNEL_BLOCKS`, a tunable to sweep). It is smooth and sees templates and edits, but one height per column cannot show an overhang or a tunnel.
 
 Both colliders are rebuilt when the car nears the window's edge and when an edit lands inside what they were built from, so a dug block shows in either on the next step.
 
-A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox need their own operability capabilities. Shipped content puts `steered` and `driven` on the steering wheel and the gearbox, so until it is retagged to this rule no wheel reads as steered or driven.
-
+A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox need their own operability capabilities.
 ### Still open
 
 The obligations in `SLICE-6.md`, "Driving and unattended motion" remain open: unattended coasting after regional departure, including budget and deterministic coarse-transition proof; loaded hoist; and exit from a moving vehicle together with unattended motion. The probes implement no regional departure, bystander damage, occupant exit, suspended load, save/replay continuation or production residency seam. Engine selection does not waive these obligations.

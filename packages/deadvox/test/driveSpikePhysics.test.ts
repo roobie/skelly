@@ -267,25 +267,31 @@ describe('terrain colliders against their source', () => {
   it('puts the voxel collider top at the source ground over each sampled block', () => {
     const patch = terrainPatch('voxels', sourceOf(TERRACED), centre, reach);
     const probe = new ColliderProbe(patch);
-    for (const [dx, dz] of [
-      [0, 0],
-      [-5, 2],
-      [4, -6],
-      [7, 7],
-      [-7, -3],
+    const originX = Math.floor(centre.x / s);
+    const originZ = Math.floor(centre.z / s);
+    // TERRACED steps every 8 blocks in x and 10 in z: the blocks either side of a step differ in height, so a
+    // one-block shift along either axis lands on the wrong terrace.
+    const stepX = Math.round(originX / 8) * 8;
+    const stepZ = Math.round(originZ / 10) * 10;
+    for (const [bx, bz] of [
+      [originX, originZ],
+      [originX - 5, originZ + 2],
+      [originX + 4, originZ - 6],
+      [stepX - 1, originZ],
+      [stepX, originZ],
+      [originX, stepZ - 1],
+      [originX, stepZ],
     ] as const) {
-      const bx = Math.floor(centre.x / s) + dx;
-      const bz = Math.floor(centre.z / s) + dz;
       const top = probe.top((bx + 0.5) * s, (bz + 0.5) * s, 12 * s * 2);
       expect(top, `block ${bx},${bz}`).toBeCloseTo(topOfColumn(bx, bz), 6);
     }
     probe.free();
   });
 
-  it('puts the heightfield collider top at the mean of the four adjacent column tops at each sampled corner', () => {
-    expect(HEIGHTFIELD_KERNEL_BLOCKS).toBe(1);
+  it('puts the heightfield collider top at the mean of the column tops within the kernel at each sampled corner', () => {
     const patch = terrainPatch('heightfield', sourceOf(TERRACED), centre, reach);
     const probe = new ColliderProbe(patch);
+    const columns = 2 * HEIGHTFIELD_KERNEL_BLOCKS;
     for (const [dx, dz] of [
       [0, 0],
       [-5, 2],
@@ -295,8 +301,13 @@ describe('terrain colliders against their source', () => {
     ] as const) {
       const cx = Math.floor(centre.x / s) + dx;
       const cz = Math.floor(centre.z / s) + dz;
-      const mean =
-        (topOfColumn(cx - 1, cz - 1) + topOfColumn(cx, cz - 1) + topOfColumn(cx - 1, cz) + topOfColumn(cx, cz)) / 4;
+      let sum = 0;
+      for (let ix = 0; ix < columns; ix++) {
+        for (let iz = 0; iz < columns; iz++) {
+          sum += topOfColumn(cx - HEIGHTFIELD_KERNEL_BLOCKS + ix, cz - HEIGHTFIELD_KERNEL_BLOCKS + iz);
+        }
+      }
+      const mean = sum / (columns * columns);
       const top = probe.top(cx * s, cz * s, 12 * s * 2);
       expect(top, `corner ${cx},${cz}`).toBeDefined();
       expect(Math.abs(top! - mean)).toBeLessThan(PLACEMENT_TOLERANCE_METRES);
@@ -317,7 +328,7 @@ describe('terrain colliders against their source', () => {
         },
       };
       terrainPatch(kind, guarded, lowCentre, reach);
-      expect(Math.min(...queried), kind).toBeGreaterThanOrEqual(source.minBlockY - 1);
+      expect(Math.min(...queried), kind).toBeGreaterThanOrEqual(source.minBlockY);
     }
   });
 });
