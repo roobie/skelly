@@ -170,6 +170,19 @@ const AgentSchema = strictObject({
   hordeSpacing: strictObject({ innerMetres: NonNegative, stepMetres: Positive }),
   /** How far a horde of this type strays around its last attention while nothing draws it. */
   hordeStrayRadiusMetres: Positive,
+  hordeWanderLeashMetres: Positive,
+  hordeRiledSimSeconds: PositiveSimSeconds,
+  hordeRiledNearMetres: Positive,
+  /**
+   * Per situation, how often an actor held up by a bashable piece may land a blow: `0` bashes on every attack
+   * cooldown, a positive value waits at least that many sim seconds between landed blows, and `null` never bashes.
+   */
+  obstacleBashIntervalSimSeconds: strictObject({
+    chase: nullable(union([literal(0), PositiveSimSeconds])),
+    noise: nullable(union([literal(0), PositiveSimSeconds])),
+    release: nullable(union([literal(0), PositiveSimSeconds])),
+    investigate: nullable(union([literal(0), PositiveSimSeconds])),
+  }),
   /** How near a horde of this type must come to a sound it follows to have arrived; arrival is near the sound, not at its source. */
   hordeArrivalRadiusMetres: Positive,
   /** How long a horde within its arrival radius may gain no ground before it has arrived. */

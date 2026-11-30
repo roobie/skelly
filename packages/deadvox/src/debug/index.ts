@@ -38,6 +38,7 @@ import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import type { HashState } from '../hashState.ts';
 import { pageHref, pageUrl, replacePageUrl } from '../pageUrl.ts';
+import { ActorPoseTraceRecorder, actorPoseTraceTemplate } from './actorPoseTrace.ts';
 import { DebugAimOverlay } from './aimOverlay.ts';
 import { formatFacing, formatPosition, projectPositiveAxes } from './axisGizmo.ts';
 import { BuildMode } from './build.ts';
@@ -536,6 +537,7 @@ const panelTemplate = ({
   return html`
   <div id="sky-route-root"></div>
   <div id="shadow-redraws-root"></div>
+  <div id="actor-pose-trace-root"></div>
   <div id="debug-ui-root">
     <div id="debug-center-x" ?hidden=${!crosshairVisible} aria-hidden="true"></div>
     <div class="debug-marker" ?hidden=${open} @click=${toggleOpen}>DEBUG · ${labelForAction('debug.panel-toggle')}</div>
@@ -1272,6 +1274,17 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let shadowRedrawsOpen = pageUrl().hash.shadowredraws === true;
   let shadowRedrawsStatus = '';
   const lookDefaults = lookDefaultsOf(hooks.engine.registry);
+  const actorPoseTrace =
+    hooks.engine.config.debug && hooks.actorRenderer.poseTrace
+      ? new ActorPoseTraceRecorder({
+          renderer: hooks.actorRenderer,
+          centre: () => hooks.engine.camera.position.toArray(),
+          tuning: lookDefaults.mobActors.poseTrace,
+        })
+      : undefined;
+  if (actorPoseTrace && pageUrl().hash.actorposetrace === true) {
+    actorPoseTrace.toggle();
+  }
   const look = new LookControls(hooks.engine.renderer, hooks.engine.meshes, hooks.engine.mood, {
     defaults: lookDefaults,
     sunShadow: sunShadowTuning,
@@ -1829,6 +1842,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       render(f3OverlayTemplate(readout, f3Open, hooks.input.yaw, hooks.input.pitch), f3Root);
     }
     drawShadowRedraws();
+    drawActorPoseTrace();
   }
   async function copyViewLink(): Promise<void> {
     syncCamUrl(true);
@@ -1927,6 +1941,40 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       root,
     );
   }
+  function drawActorPoseTrace(): void {
+    const root = host.querySelector<HTMLElement>('#actor-pose-trace-root');
+    if (!root) {
+      return;
+    }
+    render(
+      actorPoseTrace && (actorPoseTrace.enabled || actorPoseTrace.frameCount > 0 || panelOpen)
+        ? actorPoseTraceTemplate({
+            enabled: actorPoseTrace.enabled,
+            frames: actorPoseTrace.frameCount,
+            toggle: () => {
+              actorPoseTrace.toggle();
+              drawShell();
+            },
+            download: () => {
+              const { query, hash } = lookAddress();
+              downloadJson(
+                `skelly-actor-pose-trace-${new Date().toISOString().replaceAll(/[:.]/g, '-')}.json`,
+                JSON.stringify(
+                  actorPoseTrace.export({
+                    build: getBuildRevision(),
+                    url: pageHref(location.href, query, hash),
+                    start: hooks.engine.config.startId,
+                    seed: hooks.engine.config.seed,
+                  }),
+                ),
+              );
+            },
+          })
+        : nothing,
+      root,
+    );
+  }
+
   async function copyShadowRedraws(recorder: ShadowRedrawRecorder, fallbackHost: HTMLElement): Promise<void> {
     const copied = await copyTextOrSelect(shadowRedrawsExport(recorder), globalThis.navigator.clipboard, fallbackHost);
     shadowRedrawsStatus = copied ? 'JSON copied' : COPY_BLOCKED_STATUS;
@@ -2146,7 +2194,12 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       transientDraw.point(marker, frame);
     },
     updateTransientDraw: (nowMs) => transientDraw.update(nowMs),
-    frameDrawn: (now) => shadowRedraws?.frameDrawn(now),
+    frameDrawn: (now) => {
+      shadowRedraws?.frameDrawn(now);
+      if (actorPoseTrace?.enabled) {
+        actorPoseTrace.frameDrawn(now);
+      }
+    },
     advanceRagdollSweep,
     click: (button, eye, dir) => build.click(button, eye, dir),
     wheel: (delta) => build.wheel(delta),
