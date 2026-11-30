@@ -68,6 +68,7 @@ export type LookDefaults = Omit<LookState & MoodState, 'bloomClip'> & {
     readonly rollSettleRealSeconds: number;
   };
   readonly mobActors: {
+    readonly poseTrace: { readonly windowRealSeconds: number; readonly radiusMetres: number };
     readonly corpseLieSimSeconds: number;
     readonly corpseSinkSimSeconds: number;
     readonly corpseSinkDepthMetres: number;

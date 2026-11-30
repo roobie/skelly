@@ -10,7 +10,7 @@ export { setHeightFogTuning } from './render/heightFog.ts';
 export { HOT_CATEGORIES, HOT_KINDS, hotCheckOn, setHotCheck } from './render/hotCheck.ts';
 export { LightPool } from './render/lightPool.ts';
 export { applyLook, TONE_MODES } from './render/look.ts';
-export { type ActorRenderer, MobActorMeshes } from './render/mobActors.ts';
+export { type ActorPoseTraceSample, type ActorRenderer, MobActorMeshes } from './render/mobActors.ts';
 export { ModelLibrary } from './render/models.ts';
 export { Mood } from './render/mood.ts';
 export { createNightVisionFlareUpdate } from './render/nightVisionFlare.ts';

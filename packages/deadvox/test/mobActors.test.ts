@@ -474,6 +474,7 @@ const makeActor = (
       wayAroundProbeWait: 0,
       obstacleSlideSide: 0,
       bashResisted: false,
+      obstacleBashWait: 0,
       bodyLookTarget: 0,
       headYawTarget: 0,
       lookTimer: 0,
@@ -647,6 +648,42 @@ describe('feet at body.pos.y (built pose convention)', () => {
 });
 
 describe('MobActorMeshes', () => {
+  it('traces distinct walk-idle blends at positive speeds with the actual packed root and radius filter', () => {
+    const renderer = new MobActorMeshes(0.5, 2, { actors: registry.actors, poolSize: 1 });
+    try {
+      const store = new MapEntityStore<Actor>();
+      const actor = makeActor([0, 0, 0]);
+      actor.agent!.mode = 'stroll';
+      const figure = actorFigure(FIGURES, actor.type, actor.figureSeed);
+      const walk = figure.clips.standing!.walk!;
+      if (!('kind' in walk) || walk.kind !== 'pose' || walk.idleBlendSpeed === undefined) {
+        throw new Error('The fixture needs a standing walk with an idle blend');
+      }
+      const radius = LOOK_FIXTURE.mobActors.poseTrace.radiusMetres;
+      const id = store.add(actor);
+      store.add(makeActor([radius * 4, 0, 0]));
+      actor.horizontalSpeed = walk.idleBlendSpeed / 4;
+      renderer.sync(store, 0, 1);
+      const first = renderer.poseTrace([0, 0, 0], radius);
+      expect(first.map((sample) => sample.id)).toEqual([id]);
+      expect(first[0]!.speed).toBeGreaterThan(0);
+      expect(first[0]!.idleBlendSpeed).toBe(walk.idleBlendSpeed);
+      expect(first[0]!.idleBlendWeight).toBeCloseTo(1 - actor.horizontalSpeed / walk.idleBlendSpeed);
+      expect(first[0]!.rootTransform).toEqual(renderer.boneMatrix(id, figure.body.bones[0]!.id));
+      const heldRoot = [...first[0]!.rootTransform];
+      actor.horizontalSpeed = (walk.idleBlendSpeed * 3) / 4;
+      actor.body.pos[0] += radius / 4;
+      renderer.sync(store, 0, 1);
+      const second = renderer.poseTrace([0, 0, 0], radius)[0]!;
+      expect(second.speed).toBeGreaterThan(0);
+      expect(second.idleBlendWeight).toBeLessThan(first[0]!.idleBlendWeight!);
+      expect(second.rootTransform).not.toEqual(heldRoot);
+      expect(first[0]!.rootTransform).toEqual(heldRoot);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
   it('repacks only the actors whose pose inputs changed since the last sync', () => {
     const renderer = new MobActorMeshes(0.5, 3, { actors: registry.actors });
     const packed: number[] = [];

@@ -49,7 +49,7 @@ const TOTAL_SIM_SECONDS = 10 + hordeResistedBashHoldSimSeconds + 3 * hordeArriva
  * One shambler drawn by a hum beyond a door it bashes, every blow ending as `outcome`, until `TOTAL_SIM_SECONDS`:
  * where it stands, how many blows it landed and when its horde first left the sound, if it did.
  */
-const bashAtDoor = (outcome: BashOutcome) => {
+const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, seconds = TOTAL_SIM_SECONDS } = {}) => {
   // A wall along z = 0 whose only gap, x = 4 to x = 5, a door fills; the hum sounds beyond it.
   const entities = new BlockEntities(registry);
   entities.add({ type: 'bash_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' });
@@ -71,43 +71,57 @@ const bashAtDoor = (outcome: BashOutcome) => {
     soundSources: [hum],
   });
   let blows = 0;
-  const system = new ActorSystem({
-    player: sense,
-    isSolid: solid,
-    isOpaque: solid,
-    isSoundBlocking: FLOOR,
-    dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
-    blockSize: SCALE.blockSize,
-    physics: physicsFor(SCALE),
-    tuning: TEST_SENSE_TUNING,
-    actorFigureFiles: stackActorFigureFiles(registry),
-    // Every member stays on the active tier, where bashing happens, though the player is far out of sense.
-    activeActorRadiusMetres: 10_000,
-    hurtPlayer: () => undefined,
-    bashObstacle: () => {
-      blows += 1;
-      return outcome;
-    },
-    bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
-  });
+  let elapsed = 0;
+  const blowTimes: number[] = [];
+  const createSystem = () =>
+    new ActorSystem({
+      player: sense,
+      isSolid: solid,
+      isOpaque: solid,
+      isSoundBlocking: FLOOR,
+      dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
+      blockSize: SCALE.blockSize,
+      physics: physicsFor(SCALE),
+      tuning: TEST_SENSE_TUNING,
+      actorFigureFiles: stackActorFigureFiles(registry),
+      // Every member stays on the active tier, where bashing happens, though the player is far out of sense.
+      activeActorRadiusMetres: 10_000,
+      hurtPlayer: () => undefined,
+      bashObstacle: () => {
+        blows += 1;
+        blowTimes.push(elapsed);
+        return outcome;
+      },
+      bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
+    });
+  let system = createSystem();
   system.addHorde('bash-fixture', type, home, 1);
   const horde = () => system.snapshotState().hordes.find(({ id }) => id === 'bash-fixture')!;
   const framesPerBackground = Math.round(BACKGROUND_SIM_SECONDS * 60);
   let nowSimSeconds = 0;
   let leftSoundAt: number | undefined;
-  for (let frame = 0; frame < TOTAL_SIM_SECONDS * 60; frame++) {
+  let restored = false;
+  for (let frame = 0; frame < seconds * 60; frame++) {
+    elapsed = frame / 60;
     system.tick(1 / 60);
+    if (restoreAfterFirstBlow && blows === 1 && !restored) {
+      const snapshot = system.snapshotState();
+      system = createSystem();
+      system.restoreState(snapshot, (id) => (id === type.id ? type : registry.actors.get(id)));
+      restored = true;
+    }
     if (frame % framesPerBackground === 0) {
       nowSimSeconds += BACKGROUND_SIM_SECONDS;
       system.tickBackground(BACKGROUND_SIM_SECONDS, nowSimSeconds);
       if (leftSoundAt === undefined && blows > 0 && horde().mode !== 'noise') {
         leftSoundAt = nowSimSeconds;
+        break;
       }
     }
   }
   const [[, member]] = [...system.store.entries()] as [[number, Actor]];
   const metres = Math.hypot(member!.body.pos[0] - hum.pos[0], member!.body.pos[2] - hum.pos[2]) * SCALE.blockSize;
-  return { member: member!, metres, hordeArrivalRadiusMetres, blows, leftSoundAt, horde: horde() };
+  return { member: member!, metres, hordeArrivalRadiusMetres, blows, blowTimes, leftSoundAt, horde: horde() };
 };
 
 it('keeps a horde committed to a hum while a member damages the door that holds it from the source', () => {
@@ -119,6 +133,15 @@ it('keeps a horde committed to a hum while a member damages the door that holds 
   expect(blows).toBeGreaterThan(TOTAL_SIM_SECONDS / hordeArrivalStallSimSeconds);
   expect(leftSoundAt).toBeUndefined();
   expect(horde).toMatchObject({ mode: 'noise', habituated: [] });
+});
+
+it('spaces noise-mode blows by the content interval even across a save and restore', () => {
+  const interval = SHAMBLER.agent!.obstacleBashIntervalSimSeconds.noise!;
+  const { blowTimes } = bashAtDoor('damaged', { restoreAfterFirstBlow: true, seconds: 10 + interval * 4 });
+  expect(blowTimes.length).toBeGreaterThan(1);
+  for (let index = 1; index < blowTimes.length; index++) {
+    expect(blowTimes[index]! - blowTimes[index - 1]! + 1e-6).toBeGreaterThanOrEqual(interval);
+  }
 });
 
 it('lets a horde give up a hum once blows that do the door no harm have held it past the resisted hold', () => {

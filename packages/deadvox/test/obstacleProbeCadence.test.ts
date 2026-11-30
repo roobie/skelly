@@ -71,7 +71,9 @@ const chaseHeldUp = (
   const system = new ActorSystem({
     player: sense,
     isSolid: solid,
-    isOpaque: solid,
+    // Nothing is opaque, so the actor keeps the prey in sight and stays a chaser, the one mode that bashes on
+    // every attack cooldown; behind an opaque wall it would only investigate and bash intermittently.
+    isOpaque: () => false,
     dayPhase: () => dayPhaseAt(requireDayCycle(registry), 12 * 3600),
     blockSize: SCALE.blockSize,
     physics: physicsFor(SCALE),
@@ -148,6 +150,7 @@ it('keeps landed blows on the attack cooldown when the probe interval outlasts i
     type,
   });
   expect(actor.body.pos[2]).toBeGreaterThan(0);
+  expect(actor.agent!.mode).toBe('chase');
   // The probe wait gates only the probe: blows land on the attack cooldown regardless of the interval.
   expect(blows).toBeGreaterThanOrEqual(Math.floor(seconds / cooldown) - 1);
   expect(blows).toBeLessThanOrEqual(Math.floor(seconds / cooldown) + 2);

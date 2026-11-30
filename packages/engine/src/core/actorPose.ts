@@ -5,6 +5,7 @@ import {
   applyOverlay,
   decodeFrame,
   idleBase,
+  idleBlendWeight,
   sampleClip,
   stanceFit,
   stanceMotion,
@@ -344,6 +345,22 @@ export const advanceStanceWeight = (current: number, target: number, dt: number)
   const delta = target - current;
   const maxDelta = dt / STANCE_CROSSFADE_SECONDS;
   return Math.abs(delta) <= maxDelta + 1e-12 ? target : current + Math.sign(delta) * maxDelta;
+};
+
+export const actorLocomotionTrace = (input: ActorPoseInput) => {
+  const model = bodyPlanModel(input.model ?? 'humanoid');
+  const clipSet =
+    model === 'leaper' ? leaperGaitOf(input.lostLegs ?? { left: false, right: false }).set : locomotionOf(input);
+  const blendSpeed =
+    model === 'humanoid' && clipSet === 'standing'
+      ? (clipOf(clipSetOf(input, 'standing'), 'walk', 'pose').idleBlendSpeed ?? null)
+      : null;
+  return {
+    clipSet: model === 'fused-mass' ? 'body-rest' : clipSet,
+    idleBlendSpeed: blendSpeed,
+    idleBlendWeight: blendSpeed === null ? null : idleBlendWeight(input.speed, blendSpeed),
+    stanceWeight: input.stanceWeight ?? targetStanceWeight(input),
+  };
 };
 
 // ---- composition ----

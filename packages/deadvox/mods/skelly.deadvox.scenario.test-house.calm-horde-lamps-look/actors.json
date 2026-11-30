@@ -1,0 +1,389 @@
+{
+  "actors": [
+    {
+      "abilities": [],
+      "agent": {
+        "hearing": 0,
+        "hearingModel": {
+          "alertCooldownSimSeconds": 60,
+          "bearingErrorRadians": 0.60999999999999999,
+          "chainChance": 0.34999999999999998,
+          "chainRadiusMetres": 8,
+          "farMultiplier": 2,
+          "hesitationSimSeconds": {
+            "max": 5,
+            "min": 5
+          },
+          "investigationDistanceMetres": 8,
+          "loudNoiseRadiusMetres": 30,
+          "refusalLean": 0.75,
+          "refusalSuspicionSimSeconds": 20,
+          "searchRadiusMetres": 4,
+          "searchSimSeconds": {
+            "max": 8,
+            "min": 6
+          },
+          "searchStrollSimSeconds": {
+            "max": 3,
+            "min": 1
+          }
+        },
+        "hearingRange": {
+          "jog": 8,
+          "sprint": 15,
+          "walk": 3
+        },
+        "hordeArrivalProgressMetres": 0.5,
+        "hordeArrivalRadiusMetres": 30,
+        "hordeArrivalStallSimSeconds": 10,
+        "hordeHabituationCoolOffSimSeconds": 300,
+        "hordeResistedBashHoldSimSeconds": 30,
+        "hordeRiledNearMetres": 20,
+        "hordeRiledSimSeconds": 180,
+        "hordeSpacing": {
+          "innerMetres": 0.34999999999999998,
+          "stepMetres": 0.38
+        },
+        "hordeStrayRadiusMetres": 6,
+        "hordeWanderLeashMetres": 18,
+        "idleSound": {
+          "density": {
+            "penaltyPerNeighbour": 0.25,
+            "radiusMetres": 8
+          },
+          "intervalSimSeconds": {
+            "max": 180,
+            "min": 60
+          }
+        },
+        "nightSight": 0.01,
+        "obstacleBashIntervalSimSeconds": {
+          "chase": 0,
+          "investigate": 4,
+          "noise": 4,
+          "release": 4
+        },
+        "sight": 0.01,
+        "sightCone": 60,
+        "speed": {
+          "backgroundStepMetres": 1
+        },
+        "stimulusMemorySimSeconds": 20,
+        "wander": {
+          "bodyLookArcDegrees": 150,
+          "headLookArcDegrees": 100,
+          "idleSimSeconds": {
+            "max": 10,
+            "min": 3
+          },
+          "leashMetres": 12,
+          "lookIntervalSimSeconds": {
+            "max": 1.8,
+            "min": 0.80000000000000004
+          },
+          "obstacleWanderChance": 0.25,
+          "obstacleWanderDistanceMetres": 10,
+          "strollSimSeconds": {
+            "max": 12,
+            "min": 3
+          },
+          "wayAroundMinGainFraction": 0.25,
+          "wayAroundProbeIntervalSimSeconds": 0.5,
+          "wayAroundReachMetres": 2
+        }
+      },
+      "attack": {
+        "cooldownSimSeconds": 1.5,
+        "grabBandMetres": 1.7,
+        "moves": [
+          {
+            "damage": 9,
+            "damageKind": "blunt",
+            "hitRegions": [
+              {
+                "region": "torso",
+                "weight": 6
+              },
+              {
+                "region": "head",
+                "weight": 2
+              },
+              {
+                "region": "leftArm",
+                "weight": 1
+              },
+              {
+                "region": "rightArm",
+                "weight": 1
+              }
+            ],
+            "id": "clobber",
+            "motion": "swing",
+            "weight": 3
+          },
+          {
+            "damage": 5,
+            "damageKind": "pierce",
+            "hitRegions": [
+              {
+                "region": "leftArm",
+                "weight": 3
+              },
+              {
+                "region": "rightArm",
+                "weight": 3
+              },
+              {
+                "region": "torso",
+                "weight": 2
+              },
+              {
+                "region": "head",
+                "weight": 1
+              }
+            ],
+            "id": "bite",
+            "motion": "wrestle",
+            "weight": 1
+          }
+        ],
+        "reach": 1.2,
+        "windupSimSeconds": 0.29999999999999999
+      },
+      "bashKind": "blunt",
+      "breathes": false,
+      "canJumpObstacles": true,
+      "capability": ["settlementHorde", "settlementWanderer"],
+      "cause": "a shambler",
+      "chaseMotion": {
+        "lurchSimSeconds": 1,
+        "speedMultiplier": {
+          "max": 1.2,
+          "min": 0.59999999999999998
+        },
+        "stumbleChancePerSimSecond": 0.16,
+        "stumbleDecelerationMetresPerSimSecondSquared": 14,
+        "stumbleDurationSimSeconds": {
+          "max": 0.75,
+          "min": 0.55000000000000004
+        },
+        "stumbleEaseSimSeconds": 0.20000000000000001,
+        "stumbleSpeedFraction": 0.040000000000000001,
+        "swayDegrees": 25,
+        "swayIntervalSimSeconds": {
+          "max": 1.1000000000000001,
+          "min": 0.69999999999999996
+        }
+      },
+      "damageResistance": {
+        "acid": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "blast": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "blunt": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "breach": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "crush": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "cut": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "fragment": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        },
+        "pierce": {
+          "head": 0,
+          "leftArm": 0,
+          "leftLeg": 0,
+          "rightArm": 0,
+          "rightLeg": 0,
+          "torso": 0
+        }
+      },
+      "deathFall": "ragdoll",
+      "dismember": {
+        "chance": 0.14999999999999999,
+        "headOnKillChance": 0.25
+      },
+      "downed": {
+        "dismember": {
+          "level": 1,
+          "quality": "cutting",
+          "simSeconds": 15
+        },
+        "finishOff": {
+          "simSeconds": 3
+        }
+      },
+      "earHeightMetres": 1.3,
+      "eyeHeightMetres": 1.3,
+      "figureSeeds": [1, 2, 3, 4, 5, 6, 7, 8],
+      "footstepSound": "shambler",
+      "id": "shambler",
+      "jumpMetresPerSimSecond": 4.6760999999999999,
+      "loot": "shambler_pockets",
+      "model": "humanoid",
+      "motion": {
+        "bodyTurnDegreesPerSimSecond": 90,
+        "headTurnDegreesPerSimSecond": 120,
+        "movementAccelerationMetresPerSimSecondSquared": 4
+      },
+      "name": "Shambler",
+      "regions": {
+        "head": 60,
+        "leftArm": 24,
+        "leftLeg": 24,
+        "rightArm": 24,
+        "rightLeg": 24,
+        "torso": 60
+      },
+      "severedImpulseScale": 1.3,
+      "severedItems": {
+        "forearm.L": [
+          {
+            "item": "shambler_forearm_l",
+            "without": []
+          },
+          {
+            "item": "shambler_forearm_l_without_hand_l",
+            "without": ["hand.L"]
+          }
+        ],
+        "forearm.R": [
+          {
+            "item": "shambler_forearm_r",
+            "without": []
+          },
+          {
+            "item": "shambler_forearm_r_without_hand_r",
+            "without": ["hand.R"]
+          }
+        ],
+        "hand.L": [
+          {
+            "item": "shambler_hand_l",
+            "without": []
+          }
+        ],
+        "hand.R": [
+          {
+            "item": "shambler_hand_r",
+            "without": []
+          }
+        ],
+        "head": [
+          {
+            "item": "shambler_head",
+            "without": []
+          }
+        ],
+        "thigh.L": [
+          {
+            "item": "shambler_thigh_l",
+            "without": []
+          }
+        ],
+        "thigh.R": [
+          {
+            "item": "shambler_thigh_r",
+            "without": []
+          }
+        ],
+        "upperArm.L": [
+          {
+            "item": "shambler_upper_arm_l",
+            "without": []
+          },
+          {
+            "item": "shambler_upper_arm_l_without_hand_l",
+            "without": ["hand.L"]
+          },
+          {
+            "item": "shambler_upper_arm_l_without_forearm_l",
+            "without": ["forearm.L"]
+          }
+        ],
+        "upperArm.R": [
+          {
+            "item": "shambler_upper_arm_r",
+            "without": []
+          },
+          {
+            "item": "shambler_upper_arm_r_without_hand_r",
+            "without": ["hand.R"]
+          },
+          {
+            "item": "shambler_upper_arm_r_without_forearm_r",
+            "without": ["forearm.R"]
+          }
+        ]
+      },
+      "severedSpurt": {
+        "droplets": 14,
+        "lifetimeRealSeconds": 4.5,
+        "partVelocityShare": 0.80000000000000004,
+        "speedMetresPerRealSecond": 5,
+        "spreadFraction": 1.5
+      },
+      "sounds": {
+        "alert": "shambler_alert",
+        "attack": "shambler_attack",
+        "hurt": "shambler_hurt",
+        "idle": "shambler_idle"
+      },
+      "spawnWeight": 1,
+      "speed": {
+        "chaseMetresPerSimSecond": 2.7999999999999998,
+        "crawlMetresPerSimSecond": 0.40000000000000002,
+        "wanderMetresPerSimSecond": 0.80000000000000004
+      },
+      "stagger": {
+        "durationSimSeconds": 0.80000000000000004,
+        "impulseThreshold": 12
+      },
+      "stepLength": 0.59999999999999998,
+      "strength": 5
+    }
+  ]
+}

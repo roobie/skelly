@@ -1024,7 +1024,9 @@ describe('supply-aware terrain destruction', () => {
 
 /**
  * An actor shut in a pocket of one-cell-thick terrain walls, authored into the terrain plan so they reach the
- * session's collision shape, with the player pacing outside so footsteps give the actor a target past the wall.
+ * session's collision shape, with the player pacing outside in plain sight (nothing is opaque) so the actor chases
+ * prey past the wall: a chaser bashes on every attack cooldown, where one only investigating a sound bashes
+ * intermittently and would need far longer than a test can afford.
  */
 const pocket = (actorType: string, wallType: string) => {
   const registry = fixtureRegistry();
@@ -1072,7 +1074,7 @@ const pocket = (actorType: string, wallType: string) => {
     spawn: [(x0 + x1) / 2, 1, z1 + 4],
     terrainDestruction: { terrain: canonical, source },
     isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
-    isOpaque: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
+    isOpaque: () => false,
     ready: () => true,
     controls: {
       active: () => true,

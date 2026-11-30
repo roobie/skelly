@@ -16,6 +16,7 @@ export {
   type ActorPoseScene,
   acidSpitWindupProgress,
   actorCrawls,
+  actorLocomotionTrace,
   actorPoseInputFor,
   posedActor,
   pounceCharge,
