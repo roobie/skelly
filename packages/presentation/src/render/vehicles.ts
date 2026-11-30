@@ -13,6 +13,7 @@ import { type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D
 import { itemFinishLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
+import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import { addSkyCellAnchors, skyAnchoredCopy } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import type { VehicleFinishes } from './vehicleFinishes.ts';
@@ -94,6 +95,7 @@ export class VehicleMeshes {
     blockSize: number,
     finishes?: Pick<VehicleFinishes, 'enabled' | 'dress'>,
   ) {
+    setShadowCasterClass(this.group, 'vehicles');
     this.registry = registry;
     this.models = models;
     this.blockSize = blockSize;
