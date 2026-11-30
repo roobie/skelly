@@ -50,12 +50,20 @@ export class SmokeBillboards {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uSmokeCalendarGameSeconds = this.clock;
       shader.uniforms.uSmokeLoopGameSeconds = { value: tuning.frames.loopGameSeconds };
-      shader.vertexShader = `attribute vec3 smokeCentre;
+      shader.uniforms.uSmokeNearFade = {
+        value: [tuning.billboards.nearFadeStartMetres, tuning.billboards.nearFadeEndMetres],
+      };
+      shader.vertexShader = `uniform vec2 uSmokeNearFade;
+attribute vec3 smokeCentre;
 attribute float smokeSize;
 attribute float smokeOpacity;
 attribute float smokePhase;
 varying float vSmokeOpacity;
 varying float vSmokePhase;\n${shader.vertexShader}`
+        .replace(
+          '#include <defaultnormal_vertex>',
+          '#include <defaultnormal_vertex>\ntransformedNormal = vec3(0.0, 0.0, 1.0);',
+        )
         .replace(
           '#include <begin_vertex>',
           'vec3 transformed = smokeCentre; vSmokeOpacity = smokeOpacity; vSmokePhase = smokePhase;',
@@ -63,6 +71,7 @@ varying float vSmokePhase;\n${shader.vertexShader}`
         .replace(
           '#include <project_vertex>',
           `vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+vSmokeOpacity *= smoothstep(uSmokeNearFade.x, uSmokeNearFade.y, length(mvPosition.xyz));
 mvPosition.xy += position.xy * smokeSize;
 gl_Position = projectionMatrix * mvPosition;`,
         );

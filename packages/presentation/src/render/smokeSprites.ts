@@ -118,7 +118,8 @@ export class SmokeSprites {
       this.centres[output * 3 + 2] =
         (this.cells[input * 3 + 2]! + margin + span * (0.5 + 0.5 * Math.cos(angle))) * this.blockSize;
       this.sizes[output] = size * this.blockSize;
-      this.opacities[output] = this.baseOpacity[input]!;
+      const edge = this.tuning.motionFadeFraction;
+      this.opacities[output] = this.baseOpacity[input]! * Math.min(1, phase / edge, (1 - phase) / edge);
       this.phases[output] = this.seeds[input]!;
     }
   }

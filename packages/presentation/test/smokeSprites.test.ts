@@ -58,7 +58,9 @@ describe('smoke field billboards', () => {
     dense.update(view, 1, 2);
     expect(dense.count).toBeGreaterThanOrEqual(sparse.count);
     expect(dense.sizes[0]).toBeGreaterThan(sparse.sizes[0]!);
-    expect(dense.opacities[0]).toBeGreaterThan(sparse.opacities[0]!);
+    expect(Math.max(...dense.opacities.subarray(0, dense.count))).toBeGreaterThan(
+      Math.max(...sparse.opacities.subarray(0, sparse.count)),
+    );
     const limited = new SmokeSprites({ ...tuning, maxSprites: 2 });
     limited.sync(
       field([
@@ -69,6 +71,19 @@ describe('smoke field billboards', () => {
     );
     expect(limited.count).toBeLessThanOrEqual(2);
     expect(limited.count).toBeGreaterThan(0);
+  });
+
+  it('holds motion when the game clock is held and changes it when the clock advances', () => {
+    const sprites = new SmokeSprites(tuning);
+    sprites.sync(field([{ cell: [0, 0, -2], density: 1 }]), 1);
+    sprites.update(view, 1, 2);
+    const held = sprites.centres.slice();
+    const opacity = sprites.opacities.slice();
+    sprites.update(view, 1, 2);
+    expect(sprites.centres).toEqual(held);
+    expect(sprites.opacities).toEqual(opacity);
+    sprites.update(view, 1.2, 2);
+    expect(sprites.centres).not.toEqual(held);
   });
 
   it('sorts the occupied instances back to front for the current camera', () => {
