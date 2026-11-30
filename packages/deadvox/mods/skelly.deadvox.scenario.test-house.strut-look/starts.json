@@ -125,7 +125,7 @@
           "destination": {
             "kind": "slot",
             "parent": "cutter",
-            "slot": "canister"
+            "slot": "consumable"
           },
           "id": "fuel",
           "item": "gas_canister"

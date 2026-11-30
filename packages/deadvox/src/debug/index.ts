@@ -1247,7 +1247,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let noclip = false;
   const build = new BuildMode(hooks.engine, hooks.body, hooks.engine.config.scale.blockSize, {
     rayCells: hooks.solidity.rayCells,
-    strikeTerrainCell: hooks.strikeTerrainCell,
+    strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow) !== undefined,
     igniteTerrainCell: hooks.igniteTerrainCell,
     repairCell: (cell) => {
       const refusal = hooks.repairCell(cell);
