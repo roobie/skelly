@@ -55,6 +55,8 @@ export interface WorldSetup extends ColumnSource {
   skyFields: SkyFields;
   site: Site | undefined;
   groundAt: (xm: number, zm: number) => number;
+  /** `groundAt` before block rounding, in continuous metres; see `packages/engine/src/core/worldgen.ts`, `worldSmoothGroundAt`. */
+  smoothGroundAt: (xm: number, zm: number) => number;
   isSolid: (x: number, y: number, z: number) => boolean;
   isOpaque: (x: number, y: number, z: number) => boolean;
   isLightBlocking: LightBlocking;
@@ -164,7 +166,7 @@ export function createWorldSetup(
     }),
     debug,
   );
-  const { groundAt } = terrain;
+  const { groundAt, smoothGroundAt } = terrain;
   const simulationWorld = new SimulationTerrain(terrain);
   const canonicalTerrain = simulationWorld.canonical;
   simulationWorld.blockDamage.bindGenerated(templateDamageSource(canonicalTerrain, registry, simulationWorld));
@@ -244,6 +246,7 @@ export function createWorldSetup(
     ),
     site: built,
     groundAt,
+    smoothGroundAt,
     isSolid,
     isOpaque: worldOpaque(simulationWorld, registry, entities),
     isLightBlocking: worldLightBlocking(simulationWorld, registry, entities),

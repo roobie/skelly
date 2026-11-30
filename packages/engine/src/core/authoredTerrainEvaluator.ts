@@ -231,22 +231,20 @@ export function createAuthoredGround(data: AuthoredGroundData) {
     }
     return undefined;
   };
-  const height = (x: number, z: number, natural: number): number => {
-    const xm = (x + 0.5) * s;
-    const zm = (z + 0.5) * s;
+  /** The ground's continuous height in metres at a point, before `height` rounds it to blocks. */
+  const metresAt = (xm: number, zm: number, naturalMetres: number): number => {
     const steps = stepsAt(xm, zm);
     if (steps) {
       // The doorstep is the door's own ground; each half-metre of run away from it drops one block, clamped at the
       // connection, and no noise moves a tread.
-      const metres = Math.max(
-        steps.flight.connection,
-        steps.flight.approach.floor - s * Math.floor(steps.fromDoor / s),
-      );
-      return catalogue ? catalogueHeight(catalogue, x, z, Math.round(metres / s)) : Math.round(metres / s);
+      return Math.max(steps.flight.connection, steps.flight.approach.floor - s * Math.floor(steps.fromDoor / s));
     }
-    const profile = layoutHeight(layout, lots, [xm, zm], natural * s);
+    const profile = layoutHeight(layout, lots, [xm, zm], naturalMetres);
     const noise = simplexNoise2(seed + 0x51_7e, xm / topography.wavelengthMetres, zm / topography.wavelengthMetres);
-    const ground = Math.round((profile + noise * topography.amplitudeMetres * noiseWeight(x, z, xm, zm)) / s);
+    return profile + noise * topography.amplitudeMetres * noiseWeight(Math.floor(xm / s), Math.floor(zm / s), xm, zm);
+  };
+  const height = (x: number, z: number, natural: number): number => {
+    const ground = Math.round(metresAt((x + 0.5) * s, (z + 0.5) * s, natural * s) / s);
     return catalogue ? catalogueHeight(catalogue, x, z, ground) : ground;
   };
   const trackAt = (x: number, z: number) =>
@@ -256,6 +254,7 @@ export function createAuthoredGround(data: AuthoredGroundData) {
   const { water, sandy } = siteWater(layout, s, height);
   return {
     height,
+    metresAt,
     ...(water && { water }),
     sandy,
     trackAt,
@@ -275,6 +274,7 @@ export function createAuthoredTerrain(data: {
   const index = new TreeIndex(trees);
   const surface: Surface = {
     height: ground.height,
+    metresAt: ground.metresAt,
     ...(ground.water && { water: ground.water }),
     top: (x, z) => {
       const floor = catalogue && catalogueTop(catalogue, x, z);
