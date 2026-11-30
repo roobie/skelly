@@ -1088,8 +1088,11 @@ export const createSession = (options: SessionOptions) => {
   inventory.rubble = rubbleClearing;
   /** Clears a pinned rubble episode's cell once its yield is planned; a refusal keeps the job paused. */
   const clearRubbleCell = (cell: Readonly<Vec3>): string | undefined => {
-    world.rubble.release(cell);
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
+    if (edited.length === 0) {
+      return coreMessage(registry, 'noRoom');
+    }
+    world.rubble.release(cell);
     world.support.lost(registry, [...cell], s);
     options.onTerrainEdited?.(edited, 'rubbleClearing');
     return undefined;
