@@ -116,6 +116,8 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/schedulerIds.ts':
     'Reached only through the excluded save controller; test/saveSchedulerIds.test.ts keeps it equal to the fingerprinted registrations, so it cannot change without them.',
   'engine/core/temporalFields.ts': 'Authored-field catalogue used by the time linter, not game runtime.',
+  'engine/core/facePicking.ts':
+    'Live-input face selection; replay applies recorded item.place anchors, not the pointing ray.',
   'engine/core/interactionAffordance.ts':
     'Presentation projection of the interaction highlight; replay applies recorded payloads, not the highlight.',
   'engine/core/stageMarks.ts':
