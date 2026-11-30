@@ -1,0 +1,33 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 60,
+        "minimumStrength": 3.5
+      },
+      "color": "#554f43",
+      "container": {
+        "pockets": [
+          {
+            "grid": [6, 4],
+            "handlingSimSeconds": 1.2
+          }
+        ]
+      },
+      "corpse": {
+        "figure": "player",
+        "worn": ["jacket", "jeans", "rubber_boots"]
+      },
+      "id": "dressed_corpses_fixture_body",
+      "massKg": 16,
+      "material": "wood",
+      "moveSounds": {
+        "drag": "furniture_drag",
+        "lift": "furniture_scrape"
+      },
+      "name": "Dead body",
+      "size": [4, 1, 2],
+      "solid": false
+    }
+  ]
+}

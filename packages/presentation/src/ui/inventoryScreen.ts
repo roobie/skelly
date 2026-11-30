@@ -2061,7 +2061,22 @@ export class InventoryScreen {
           !def.container || entity.searched || this.hooks.searching(entity)
             ? undefined
             : secs(text, this.inv.scaleHandlingTime(searchTime(def, reachTuning(this.inv.registry)))),
-        grids: searchedGrids,
+        grids: [
+          ...searchedGrids,
+          ...(entity.searched
+            ? Object.entries(entity.worn ?? {}).flatMap(([slot, item]) =>
+                item
+                  ? [
+                      {
+                        label: this.inv.registry.wearSlots.get(slot)!.label,
+                        grid: this.storageViewModel(undefined, [{ item }], ''),
+                      },
+                      ...this.pocketsViewModel(item),
+                    ]
+                  : [],
+              )
+            : []),
+        ],
       };
     });
     const vehicle = this.vehicleViewModel();

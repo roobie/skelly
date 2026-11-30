@@ -10,9 +10,8 @@ import {
   type LegSegment,
   type ModelDef,
   type Registry,
-  type WearSlot,
 } from '@skelly/engine/content';
-import { defOf, type HandSide, type Inventory, type Item } from '@skelly/engine/inventory';
+import { defOf, type HandSide, type Inventory, type Item, type WornItems } from '@skelly/engine/inventory';
 import {
   FIGURE_BOXES,
   type FigureBox,
@@ -33,7 +32,7 @@ import {
 } from '@skelly/engine/pose';
 import { type BodyRegion, dominantSide } from '@skelly/engine/sim';
 import type { Body, Vec3 } from '@skelly/engine/world';
-import { Group, type Material, Mesh, type MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import { Group, Mesh, Object3D, Quaternion, Vector3 } from 'three';
 import { ActorAnimator, type HeldHandlingFrame } from './actorAnimator.ts';
 import { HeldPresentation } from './heldPresentation.ts';
 import { LENS, type ModelLibrary } from './models.ts';
@@ -88,7 +87,7 @@ export const PLAYER_REGION_BOXES: Readonly<Record<BodyRegion, FigureBox>> = {
 
 export interface WornPresentation {
   registry: Registry;
-  worn: Readonly<Partial<Record<WearSlot, Item>>>;
+  worn: Readonly<WornItems<Item>>;
 }
 
 type FigurePartName = 'body' | FigureLimb;
@@ -286,51 +285,6 @@ const hangFromPivots = (
   });
 };
 
-type Outfit = FigureDef['outfits'][string];
-type DressedMaterials = Map<Material, Map<string, Material>>;
-
-/** How a figure other than the player's own is drawn: in an outfit, and on a layer other than the player's. */
-interface FigureDress {
-  outfit: Outfit;
-  layer: number;
-}
-
-/**
- * Temporary corpse role tint; delete with #1366. Parts share skin materials, so repaint copies by colour rather
- * than changing the shared material or letting one part's tint leak into another's.
- */
-const dress = (scene: Object3D, outfit: Outfit, dressed: DressedMaterials): void => {
-  const repaint = (material: Material, colour: string): Material => {
-    let colours = dressed.get(material);
-    if (!colours) {
-      colours = new Map();
-      dressed.set(material, colours);
-    }
-    let copy = colours.get(colour);
-    if (!copy) {
-      copy = material.clone();
-      (copy as MeshStandardMaterial).color.set(colour);
-      colours.set(colour, copy);
-    }
-    return copy;
-  };
-  scene.traverse((part) => {
-    const slots = typeof part.userData.part === 'string' ? outfit[part.userData.part] : undefined;
-    if (!slots) {
-      return;
-    }
-    part.traverse((object) => {
-      if (!(object instanceof Mesh) || Array.isArray(object.material)) {
-        return;
-      }
-      const { slot } = object.geometry.userData;
-      if (typeof slot === 'string' && Object.hasOwn(slots, slot)) {
-        object.material = repaint(object.material, slots[slot]!);
-      }
-    });
-  });
-};
-
 const hiddenWornGroupNames = new WeakMap<Registry, ReadonlySet<string>>();
 const hiddenWornGroupNamesOf = (registry: Registry): ReadonlySet<string> => {
   let names = hiddenWornGroupNames.get(registry);
@@ -383,8 +337,6 @@ export class PlayerMeshes {
   private readonly shownPose: StancePose = { ...STANDING_POSE };
   /** Set by `holdPose`: the drawn pose stays put whatever stance a sync names. */
   private fixedPose = false;
-  private outfit: Outfit | undefined;
-  private readonly dressed: DressedMaterials = new Map();
 
   constructor(
     blockSize: number,
@@ -440,13 +392,6 @@ export class PlayerMeshes {
   /** Whether every part's model has loaded and is drawn. */
   get loaded(): boolean {
     return this.drawn.size === this.layout.parts.length;
-  }
-
-  /** Dresses a figure other than the player's own. Parts take it as they load, so it comes before the first sync. */
-  dress({ outfit, layer }: FigureDress): void {
-    this.outfit = outfit;
-    this.layer = layer;
-    this.group.layers.set(layer);
   }
 
   /** Draws `pose` from now on, at once and whatever stance later syncs name, as a body that no longer moves. */
@@ -536,6 +481,7 @@ export class PlayerMeshes {
   }
 
   dispose(): void {
+    this.worn.sync();
     this.animator?.dispose();
     this.animator = undefined;
     this.presentation = undefined;
@@ -694,9 +640,6 @@ export class PlayerMeshes {
       const model = new Group();
       model.name = `figure-${part.name}`;
       const scene = this.models.part(part.model)!;
-      if (this.outfit) {
-        dress(scene, this.outfit, this.dressed);
-      }
       const chain = this.pivotedParts[pivotedKind(part.name)];
       this.pivots.set(part, hangFromPivots(scene, this.modelDefs.get(part.model)?.anchors ?? {}, chain));
       this.addNeckSkin(part);

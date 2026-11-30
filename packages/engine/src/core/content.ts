@@ -1736,8 +1736,15 @@ const checkCorpse = (registry: Registry, furniture: FurnitureDef, report: Report
   const figure = registry.figures.get(corpse.figure);
   if (!figure) {
     report('furniture', furniture.id, '.corpse.figure', `no figure "${corpse.figure}"`);
-  } else if (!Object.hasOwn(figure.outfits, corpse.outfit)) {
-    report('furniture', furniture.id, '.corpse.outfit', `figure "${figure.id}" has no outfit "${corpse.outfit}"`);
+  }
+  const slots = new Set<string>();
+  for (const type of corpse.worn) {
+    const slot = registry.items.get(type)?.wearable?.slot;
+    if (!slot || slots.has(slot)) {
+      report('furniture', furniture.id, '.corpse.worn', `invalid or overlapping garment "${type}"`);
+    } else {
+      slots.add(slot);
+    }
   }
 };
 

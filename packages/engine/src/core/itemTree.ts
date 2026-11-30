@@ -13,7 +13,10 @@ interface PileShape<Node> {
   readonly pos: Vec3;
   readonly items: PlacedItem<Node>[];
 }
+export type WornItems<Node> = Partial<Record<WearSlot, Node>>;
+
 interface EntityShape<Node> {
+  readonly worn?: WornItems<Node>;
   readonly pockets?: PlacedItem<Node>[][];
   /** The world job on this piece, running or paused (`packages/deadvox/DESIGN.md`, "World repair selection"). */
   readonly work?: Node | undefined;
@@ -42,6 +45,7 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'hand'; side: HandSide }
   | { kind: 'vehicle'; vehicleId: number; fittingId: string; origin: Vec3 }
   | { kind: 'worn'; slot: WearSlot }
+  | { kind: 'corpseWorn'; entity: Entity; slot: WearSlot }
   | { kind: 'work'; owner: Node }
   | { kind: 'slot'; owner: Node; slot: string }
   | { kind: 'pocket'; owner: Node; pocket: number; placed: PlacedItem<Node> }
@@ -64,7 +68,7 @@ export const isInHeldItemSlotTree = (path: string): boolean => HELD_ITEM_SLOT_TR
 export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends EntityShape<Node>>(
   forest: {
     readonly hands: Partial<Record<HandSide, Node>>;
-    readonly worn: Partial<Record<WearSlot, Node>>;
+    readonly worn: WornItems<Node>;
     readonly piles: Iterable<Pile>;
     readonly entities: Iterable<Entity>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
@@ -103,6 +107,7 @@ function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
 ): Generator<TreeEntry<Node, Pile, Entity>> {
   let entityIndex = 0;
   for (const entity of entities) {
+    yield* entityWornRoots<Node, Entity>(entity, prefix, entityIndex);
     if (entity.work) {
       yield {
         item: entity.work,
@@ -158,6 +163,18 @@ const pocketChildren = <Node extends NodeShape<Node>, Pile, Entity>(
       path: `${root.path}.pockets[${pocket}][${index}].item`,
     })),
   );
+
+function* entityWornRoots<Node, Entity extends EntityShape<Node>>(entity: Entity, prefix: string, entityIndex: number) {
+  for (const [slot, item] of Object.entries(entity.worn ?? {}) as [WearSlot, Node][]) {
+    if (item) {
+      yield {
+        item,
+        location: { kind: 'corpseWorn' as const, entity, slot },
+        path: `${prefix}.entities[${entityIndex}].worn.${slot}`,
+      };
+    }
+  }
+}
 
 /** Preorder, so validation sees a duplicate/cycle before following its children. */
 export function* walkItemTree<Node extends NodeShape<Node>, Pile, Entity>(

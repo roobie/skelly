@@ -376,10 +376,10 @@ export const FurnitureSchema = pipe(
       }),
     ),
     /**
-     * A dead human, drawn as the figure lying in its corpse pose and dressed in the named outfit of that figure
+     * A dead human, drawn as the figure lying in its corpse pose and wearing its owned items
      * (`packages/deadvox/DESIGN.md`, "Dead humans").
      */
-    corpse: optional(strictObject({ figure: Id, outfit: Id })),
+    corpse: optional(strictObject({ figure: Id, worn: array(Id) })),
     /** Boxes in cell coordinates that the piece is drawn as. */
     shape: optional(ShapeBoxes),
     /**
