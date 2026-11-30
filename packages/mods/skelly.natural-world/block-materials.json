@@ -1,7 +1,10 @@
 {
   "blockMaterials": [
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "breakable": true,
       "broken": {
         "strength": 0.59999999999999998,
@@ -66,7 +69,10 @@
       "structural": false
     },
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "breakable": true,
       "broken": {
         "strength": 0.59999999999999998,
@@ -131,7 +137,10 @@
       "structural": false
     },
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "breakable": true,
       "broken": {
         "strength": 0.59999999999999998,
@@ -201,7 +210,10 @@
       "structural": true
     },
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "breakable": true,
       "broken": {
         "strength": 0.59999999999999998,
@@ -266,7 +278,10 @@
       "structural": true
     },
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "breakable": true,
       "broken": {
         "strength": 0.59999999999999998,
@@ -331,7 +346,10 @@
       "structural": false
     },
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "breakable": false,
       "broken": {
         "strength": 0.59999999999999998,
@@ -378,7 +396,10 @@
       "structural": false
     },
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "breakable": true,
       "broken": {
         "strength": 0.59999999999999998,
@@ -443,7 +464,10 @@
       "structural": true
     },
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "breakable": true,
       "broken": {
         "strength": 0.59999999999999998,

@@ -415,7 +415,7 @@ local unshaped = [
 {
   furnitureMaterials: [
     {
-      id: 'plastic', drops: { default: 'item_drop_wood' }, blowSound: 'door_bash',
+      id: 'plastic', drops: { default: 'item_drop_wood' }, blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
       damaged: [
         { from: 0.01, tint: '#4a4a44', strength: 0.15 },
         { from: 0.4, tint: '#4a4a44', strength: 0.35 },

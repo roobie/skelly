@@ -1707,10 +1707,14 @@ export const createSession = (options: SessionOptions) => {
    */
   const worldSoundFor = (sound: boolean): ((event: SoundId, position: Vec3) => void) =>
     sound ? playNoisyWorldSound : () => undefined;
-  const bashPieceSound = (target: BlockEntity, sound: boolean): void => {
+  const blowSound = (
+    sounds: { readonly noDamage: SoundId; readonly damage: SoundId },
+    outcome: BashOutcome | TerrainStrikeResult['outcome'],
+  ): SoundId => (outcome === 'resisted' || outcome === 'refused' ? sounds.noDamage : sounds.damage);
+  const bashPieceSound = (target: BlockEntity, outcome: BashOutcome, sound: boolean): void => {
     if (sound) {
       playNoisyWorldSound(
-        registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSound,
+        blowSound(registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSounds, outcome),
         boxCentre(target.pos, target.size),
       );
     }
@@ -1745,7 +1749,7 @@ export const createSession = (options: SessionOptions) => {
     if (!(target && outcome)) {
       return undefined;
     }
-    bashPieceSound(target, sound);
+    bashPieceSound(target, outcome, sound);
     if (outcome === 'ruined') {
       for (const piece of ruinFurniture(furnitureMover(), target) ?? []) {
         forgetPiece(piece);
@@ -1786,7 +1790,10 @@ export const createSession = (options: SessionOptions) => {
       forgetPiece(destroyed);
     }
     if (block?.solid && sound) {
-      playNoisyWorldSound(registry.blockMaterials.get(block.material)!.blowSound, boxCentre(cell, [1, 1, 1]));
+      playNoisyWorldSound(
+        blowSound(registry.blockMaterials.get(block.material)!.blowSounds, result.outcome),
+        boxCentre(cell, [1, 1, 1]),
+      );
     }
     return result;
   };

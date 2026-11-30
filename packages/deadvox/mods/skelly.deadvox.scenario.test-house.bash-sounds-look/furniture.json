@@ -1,0 +1,26 @@
+{
+  "furniture": [
+    {
+      "breach": {
+        "durability": 999,
+        "minimumStrength": 999
+      },
+      "color": "#76543a",
+      "id": "bash_sound_resisted",
+      "material": "wood",
+      "name": "Resisted strike post",
+      "size": [1, 2, 1]
+    },
+    {
+      "breach": {
+        "durability": 100,
+        "minimumStrength": 1
+      },
+      "color": "#76543a",
+      "id": "bash_sound_damaged",
+      "material": "wood",
+      "name": "Damaged strike post",
+      "size": [1, 2, 1]
+    }
+  ]
+}

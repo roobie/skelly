@@ -26,15 +26,27 @@ export const fixtureBreach = () => ({ minimumStrength: 1, durability: 1 });
 export const FIXTURE_MATERIAL = 'fixture_material';
 /** The material table entry `FIXTURE_MATERIAL` names, for a fixture registry built without base content. */
 export const fixtureMaterials = () => [
-  { id: FIXTURE_MATERIAL, blowSound: FIXTURE_BLOW_SOUND, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
+  { id: FIXTURE_MATERIAL, blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_DAMAGE_SOUND }, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
 ];
 /** The sound a blow on fixture furniture makes; materials must name one that alerts hearing. */
 export const FIXTURE_BLOW_SOUND = 'fixture_blow';
+export const FIXTURE_DAMAGE_SOUND = 'fixture_damage';
 export const fixtureSounds = () => [
   {
     id: FIXTURE_BLOW_SOUND,
     description: 'fixture blow',
     variants: ['assets/audio/fixture-blow.ogg'],
+    gain: 1,
+    pitchJitter: [1, 1] as [number, number],
+    gainJitter: [1, 1] as [number, number],
+    minIntervalSimSeconds: simSeconds(0),
+    category: 'world' as const,
+    noise: { enabled: true, radiusMetres: 10 },
+  },
+  {
+    id: FIXTURE_DAMAGE_SOUND,
+    description: 'fixture damage',
+    variants: ['assets/audio/fixture-damage.ogg'],
     gain: 1,
     pitchJitter: [1, 1] as [number, number],
     gainJitter: [1, 1] as [number, number],

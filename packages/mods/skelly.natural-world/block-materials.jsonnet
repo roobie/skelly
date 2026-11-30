@@ -15,7 +15,7 @@ local cracks = {
 local material(id, minimum, durability, mass, span, resist, tint, yield, clearTime) = {
   id: id, minimumStrength: minimum, durability: durability, massKg: mass, span: span,
   resistance: resist, structural: false, fallsTo: { block: id + '_rubble' }, crumblesUnderLoad: false, breakable: true, rubble: [{ item: yield, count: 1 }],
-  rubbleClearTimeGameMinutes: clearTime, blowSound: 'door_bash',
+  rubbleClearTimeGameMinutes: clearTime, blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
   broken: { tint: tint, strength: 0.6 },
   cracks: cracks,
 };

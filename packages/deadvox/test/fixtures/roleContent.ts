@@ -42,7 +42,7 @@ export const fixtureRoleItemsSource = (): ContentSource => ({
     furnitureMaterials: [
       {
         id: FIXTURE_DOOR_MATERIAL,
-        blowSound: FIXTURE_BLOW_SOUND,
+        blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_BLOW_SOUND },
         drops: { default: FIXTURE_BLOW_SOUND },
         methods: ['pry'],
       },

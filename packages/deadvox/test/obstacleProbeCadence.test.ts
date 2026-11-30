@@ -17,7 +17,7 @@ const { registry, issues } = buildRegistry([
     source: 'probe-fixture',
     data: {
       furnitureMaterials: [
-        { id: 'probe_fixture', blowSound: FIXTURE_BLOW_SOUND, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
+        { id: 'probe_fixture', blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_BLOW_SOUND }, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
       ],
       sounds: fixtureSounds(),
       furniture: [

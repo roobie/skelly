@@ -31,7 +31,7 @@ const { registry, issues } = buildFixtureRegistry([
     source: 'breach-fixture',
     data: {
       furnitureMaterials: [
-        { id: 'breach_fixture', blowSound: FIXTURE_BLOW_SOUND, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
+        { id: 'breach_fixture', blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_BLOW_SOUND }, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
       ],
       furniture: [fixtureDoor('breach_door')],
       boardings: [
@@ -126,7 +126,7 @@ it('builds the breach fixture without issues and rejects any piece, door or not,
           furnitureMaterials: [
             {
               id: 'breach_fixture',
-              blowSound: FIXTURE_BLOW_SOUND,
+              blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_BLOW_SOUND },
               drops: { default: FIXTURE_BLOW_SOUND },
               methods: [],
             },

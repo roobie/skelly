@@ -80,18 +80,18 @@ const {
 // newly required material or sound field is met by the content rather than by this file.
 /** @param {string} file */
 const baseContent = (file) => JSON.parse(readFileSync(resolve(root, '../mods/skelly.natural-world', file), 'utf8'));
-const { blowSound } = baseContent('furniture-materials.json').furnitureMaterials[0];
-const blowSoundDefinition = baseContent('sounds-furniture.json').sounds.find(
-  (/** @type {{ id: string }} */ { id }) => id === blowSound,
+const { blowSounds } = baseContent('furniture-materials.json').furnitureMaterials[0];
+const blowSoundDefinitions = blowSounds && Object.values(blowSounds).map((sound) =>
+  baseContent('sounds-furniture.json').sounds.find((/** @type {{ id: string }} */ { id }) => id === sound),
 );
-if (!blowSoundDefinition) {
-  throw new Error(`Base content lacks the blow sound ${blowSound}`);
+if (!blowSoundDefinitions?.every(Boolean)) {
+  throw new Error('Base content lacks a blow sound');
 }
 const refusalSound = {
   source: 'inventory-scroll-sounds',
   data: {
     sounds: [
-      blowSoundDefinition,
+      ...blowSoundDefinitions,
       {
         id: 'player_nope',
         description: 'fixture refusal',
@@ -120,7 +120,7 @@ const content = [
         inventory: { visibility: 'occupied', order },
         selfView: 'frame',
       })),
-      furnitureMaterials: [{ id: 'scroll_material', blowSound, drops: { default: blowSound } }],
+      furnitureMaterials: [{ id: 'scroll_material', blowSounds, drops: { default: blowSounds.noDamage } }],
       furniture: [
         {
           id: 'scroll_rack',

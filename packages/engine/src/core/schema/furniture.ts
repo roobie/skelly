@@ -48,8 +48,8 @@ const FiniteBlocks = pipe(number(), finite());
 export const FurnitureMaterialSchema = pipe(
   strictObject({
     id: Id,
-    /** What a blow on a piece of this material sounds like; it must alert hearing, since every blow is heard. */
-    blowSound: Id,
+    /** The sounds for blows that resist and those that damage; both must alert hearing, since every blow is heard. */
+    blowSounds: strictObject({ noDamage: Id, damage: Id }),
     drops: optional(record(Id, Id)),
     /** Forcing methods a door of this material admits; a door's material must list them. */
     methods: optional(array(Id)),

@@ -124,7 +124,7 @@ export const BlockMaterialSchema = strictObject({
   rubble: array(BlockYieldSchema),
   /** Game minutes to take apart one rubble cell of this material's fallen form. */
   rubbleClearTimeGameMinutes: PositiveGameMinutes,
-  blowSound: Id,
+  blowSounds: strictObject({ noDamage: Id, damage: Id }),
   broken: strictObject({ tint: Color, strength: Fraction }),
   cracks: CrackPatternSchema,
 });

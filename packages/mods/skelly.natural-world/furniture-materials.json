@@ -1,7 +1,10 @@
 {
   "furnitureMaterials": [
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "broken": {
         "strength": 0.59999999999999998,
         "tint": "#d8c9a6"
@@ -31,7 +34,10 @@
       "methods": ["pry", "hammer"]
     },
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "broken": {
         "strength": 0.55000000000000004,
         "tint": "#9a4a28"

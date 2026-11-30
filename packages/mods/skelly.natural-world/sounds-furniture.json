@@ -30,17 +30,117 @@
     },
     {
       "category": "world",
-      "description": "Strike a door or any piece of furniture in melee, or let a chasing zombie bash one in its way.",
+      "description": "Land a blow on a block or piece without damaging it.",
       "gain": 0.90000000000000002,
       "gainJitter": [0.90000000000000002, 1.1000000000000001],
-      "id": "door_bash",
+      "id": "bash_no_damage",
       "minIntervalSimSeconds": 0,
       "noise": {
         "enabled": true,
         "radiusMetres": 40
       },
       "pitchJitter": [0.55000000000000004, 0.65000000000000002],
-      "variants": ["assets/audio/door_blocked_close-01.ogg"]
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Dull thud",
+            "_version": 1,
+            "amplification": 35,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 1,
+            "decay": 0.17999999999999999,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 120,
+            "frequencyDeltaSweep": 0,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": -60,
+            "harmonics": 1,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 0,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 700,
+            "lowPassCutoffSweep": 0,
+            "normalization": false,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 0.02,
+            "sustainPunch": 20,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 0,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "brownnoise"
+          },
+          "recipe": "dull_thud"
+        }
+      ]
+    },
+    {
+      "category": "world",
+      "description": "Damage a block or piece with a blow.",
+      "gain": 0.90000000000000002,
+      "gainJitter": [0.90000000000000002, 1.1000000000000001],
+      "id": "bash_damage",
+      "minIntervalSimSeconds": 0,
+      "noise": {
+        "enabled": true,
+        "radiusMetres": 40
+      },
+      "pitchJitter": [0.55000000000000004, 0.65000000000000002],
+      "variants": [
+        {
+          "jfxr": {
+            "_locked": [],
+            "_name": "Crash",
+            "_version": 1,
+            "amplification": 100,
+            "attack": 0,
+            "bitCrush": 16,
+            "bitCrushSweep": 0,
+            "compression": 0.90000000000000002,
+            "decay": 0.45000000000000001,
+            "flangerOffset": 0,
+            "flangerOffsetSweep": 0,
+            "frequency": 800,
+            "frequencyDeltaSweep": -1800,
+            "frequencyJump1Amount": 0,
+            "frequencyJump1Onset": 33,
+            "frequencyJump2Amount": 0,
+            "frequencyJump2Onset": 66,
+            "frequencySweep": -1200,
+            "harmonics": 3,
+            "harmonicsFalloff": 0.5,
+            "highPassCutoff": 80,
+            "highPassCutoffSweep": 0,
+            "interpolateNoise": true,
+            "lowPassCutoff": 8000,
+            "lowPassCutoffSweep": -6000,
+            "normalization": true,
+            "repeatFrequency": 0,
+            "sampleRate": 44100,
+            "squareDuty": 50,
+            "squareDutySweep": 0,
+            "sustain": 0.040000000000000001,
+            "sustainPunch": 50,
+            "tremoloDepth": 0,
+            "tremoloFrequency": 0,
+            "vibratoDepth": 0,
+            "vibratoFrequency": 10,
+            "waveform": "pinknoise"
+          },
+          "recipe": "crash"
+        }
+      ]
     }
   ]
 }

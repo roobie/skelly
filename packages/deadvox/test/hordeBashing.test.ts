@@ -15,7 +15,7 @@ const { registry, issues } = buildRegistry([
     source: 'horde-bash-fixture',
     data: {
       furnitureMaterials: [
-        { id: 'bash_fixture', blowSound: FIXTURE_BLOW_SOUND, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
+        { id: 'bash_fixture', blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_BLOW_SOUND }, drops: { default: FIXTURE_BLOW_SOUND }, methods: [] },
       ],
       sounds: fixtureSounds(),
       furniture: [
