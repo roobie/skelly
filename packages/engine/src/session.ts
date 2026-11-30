@@ -23,4 +23,14 @@ export {
   type InputReplayVerification,
   inputReplayStoppedStatus,
 } from './game/simulationStepper.ts';
-export { isPracticeStart, requireStart, runStartId, startForSite } from './game/startSelection.ts';
+export {
+  isPracticeStart,
+  requireStart,
+  runStartId,
+  type StartRefusal,
+  type StartSelection,
+  selectStart,
+  selectStartForSite,
+  startForSite,
+  startRefusal,
+} from './game/startSelection.ts';

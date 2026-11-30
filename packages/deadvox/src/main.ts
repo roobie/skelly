@@ -17,7 +17,11 @@ import {
   defaultViewRadiusM,
   isPracticeStart,
   makeConfig,
+  runStartId,
+  type StartRefusal,
   savingEnabledFromUrl,
+  selectStart,
+  startRefusal,
 } from '@skelly/engine/session';
 import { countText, fillText } from '@skelly/engine/text';
 import type { StreamerStats } from '@skelly/engine/world';
@@ -132,6 +136,21 @@ const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;
 applyUiTokens(content.registry, document.documentElement, { report: appendError, files: assets.cursors });
 const { screenText } = claimed(content.registry.ui, 'interface')!;
+const startRefusalText = (refusal: StartRefusal): string => {
+  const startupText = screenText.startup;
+  switch (refusal.kind) {
+    case 'missing-entry-default':
+      return startupText.missingEntryDefault;
+    case 'unknown-start':
+      return fillText(startupText.unknownStart, { name: refusal.id });
+    case 'debug-only-start':
+      return fillText(startupText.debugStart, { name: refusal.id });
+    case 'site-default':
+      return fillText(startupText.siteDefault, { name: refusal.site });
+    default:
+      throw new Error(`Unknown start refusal ${(refusal as { kind: string }).kind}`);
+  }
+};
 inputBindings.setPointerLabels(screenText.pointerButtonLabels);
 inputBindings.setSpawnActorNames(content.registry.actors.values());
 const menuCard = document.querySelector<HTMLElement>('#overlay .card');
@@ -196,6 +215,14 @@ if (bench === 'report') {
     shamblers: benchHref(content, 'shamblers'),
   });
 } else if (bench === null) {
+  const entryStart = selectStart(content, content.defaultStart, hash.debug === true);
+  const selectedStart = startRefusal(entryStart)
+    ? entryStart
+    : selectStart(content, runStartId(content), hash.debug === true);
+  if (startRefusal(selectedStart)) {
+    showStartupFailure(startRefusalText(selectedStart));
+    await new Promise<never>(() => undefined);
+  }
   keyboardInput.install();
   void inputBindings.loadLayout();
   let config = configFromUrl(params, hash, content, ragdollSweepViewer);

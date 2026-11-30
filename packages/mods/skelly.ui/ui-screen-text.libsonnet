@@ -84,7 +84,14 @@
     restored: 'Defaults restored',
   },
   worldLoading: { loading: 'Loading world…', failed: 'Unable to load the world: {error}', reload: 'Reload game' },
-  startup: { linkRefused: 'Unknown link setting: {name}', startModRows: 'Start mod start rows: {count}, need 1' },
+  startup: {
+    linkRefused: 'Unknown link setting: {name}',
+    startModRows: 'Start mod start rows: {count}, need 1',
+    missingEntryDefault: 'No entry start is available.',
+    unknownStart: 'Start not found: {name}',
+    debugStart: 'Start needs debug: {name}',
+    siteDefault: 'Site needs one default start: {name}',
+  },
   menu: { play: 'Play', continue: 'Continue' },
   credits: {
     heading: 'Credits',

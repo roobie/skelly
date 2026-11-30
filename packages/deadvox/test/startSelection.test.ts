@@ -1,6 +1,14 @@
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import { gameTimeOfDay } from '@skelly/engine/internal/core/time.ts';
-import { configFromUrl, makeConfig, requireStart, startForSite } from '@skelly/engine/session';
+import {
+  configFromUrl,
+  makeConfig,
+  requireStart,
+  selectStart,
+  selectStartForSite,
+  startForSite,
+  startRefusal,
+} from '@skelly/engine/session';
 import { expect, it } from 'vitest';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { content } from './fixtures/startupContent.ts';
@@ -63,6 +71,20 @@ it('refuses a missing entry or start mod start instead of synthesizing a kit', (
   const absent = { ...supplied, startModStart: 'fixture_absent_start' };
   expect(() => configFromUrl(new URLSearchParams(), {}, absent, ragdollSweepViewer)).toThrow('fixture_absent_start');
   expect(() => startForSite(supplied, 'fixture_absent_site')).toThrow('one authored default start');
+});
+
+it('returns every link-start refusal without a fallback start', () => {
+  const supplied = fixture();
+  const debug = makeStart({ id: 'fixture_start_debug', debugOnly: true, defaultForSite: undefined });
+  supplied.registry.starts.set(debug.id, debug);
+  const selections = [
+    selectStart(supplied, undefined),
+    selectStart(supplied, 'fixture_absent_start'),
+    selectStart(supplied, debug.id),
+    selectStartForSite(supplied, 'fixture_absent_site'),
+  ];
+  expect(selections.every(startRefusal)).toBe(true);
+  expect(selectStart(supplied, supplied.defaultStart)).toBe(supplied.registry.starts.get(supplied.defaultStart));
 });
 
 it('requires a single normal site default and protects debug-only row selection', () => {

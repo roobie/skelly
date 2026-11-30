@@ -989,8 +989,12 @@
           "version": "{build} · {digest}"
         },
         "startup": {
+          "debugStart": "Start needs debug: {name}",
           "linkRefused": "Unknown link setting: {name}",
-          "startModRows": "Start mod start rows: {count}, need 1"
+          "missingEntryDefault": "No entry start is available.",
+          "siteDefault": "Site needs one default start: {name}",
+          "startModRows": "Start mod start rows: {count}, need 1",
+          "unknownStart": "Start not found: {name}"
         },
         "stats": {
           "bleeding": "{tier} — {region}",
