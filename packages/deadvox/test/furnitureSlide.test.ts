@@ -263,8 +263,8 @@ describe('shared furniture spatial planner', () => {
         fixed: messages.fastened,
         partial: messages.floorOnly,
         unsupported: messages.floorOnly,
-        wall: messages.noRoom,
-        piece: messages.noRoom,
+        wall: messages.taken,
+        piece: messages.taken,
       }[obstacle];
       expect(planFurnitureSlide(context, entity, [1, 0])).toBe(expected);
       expect(entity.pos).toEqual(before);
