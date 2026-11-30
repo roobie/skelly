@@ -1758,7 +1758,10 @@ try {
     await findField.fill('fixture-filter-no-match');
     await pressAction(page, 'inventory.control-next');
     assert.equal(
-      await page.locator('#inventory .inv-help summary').evaluate((node) => document.activeElement === node),
+      await page
+        .locator('#inventory [data-put-target]')
+        .first()
+        .evaluate((node) => document.activeElement === node),
       true,
       'bound next control leaves a text field for the next visible control',
     );
