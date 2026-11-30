@@ -1,8 +1,8 @@
-import type { SaveBackendPreference } from '@skelly/engine/save';
+import type { SaveBackendPreference, SaveSnapshot } from '@skelly/engine/save';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SaveStorage } from '../src/presentation/saveStorage.ts';
 
-type Operation = 'probe' | 'read' | 'commit';
+type Operation = 'probe' | 'read' | 'encode' | 'commit';
 interface Request {
   id: number;
   operation: Operation;
@@ -69,7 +69,11 @@ afterEach(() => {
 
 const DEADLINE = 100;
 const PAYLOAD = new Uint8Array([1, 2, 3]);
-const beginRequest = async (operation: Operation = 'commit', backend: SaveBackendPreference = 'indexeddb') => {
+const beginRequest = async (
+  operation: Operation = 'commit',
+  backend: SaveBackendPreference = 'indexeddb',
+  forSave = false,
+) => {
   const clock = createMainClock();
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   vi.spyOn(performance, 'now').mockImplementation(() => clock.nowRealMs);
@@ -82,6 +86,7 @@ const beginRequest = async (operation: Operation = 'commit', backend: SaveBacken
     },
   });
   let worker: FakeWorker | undefined;
+  let blocked = false;
   let requestPosted: ((request: Request) => void) | undefined;
   const whenRequest = new Promise<Request>((resolve) => {
     requestPosted = resolve;
@@ -99,12 +104,18 @@ const beginRequest = async (operation: Operation = 'commit', backend: SaveBacken
       worker = this;
     }
     postMessage(message: Request): void {
-      if (message.operation === operation) {
+      if (message.operation === operation && !blocked) {
+        blocked = true;
         this.target = message;
         requestPosted!(message);
         return;
       }
-      const result = message.operation === 'probe' ? { backend } : { a: null, b: null };
+      const result = {
+        probe: { backend },
+        read: { a: null, b: null },
+        encode: PAYLOAD,
+        commit: { generation: message.generation, slot: message.slot },
+      }[message.operation];
       queueMicrotask(() => this.deliver({ id: message.id, result }));
     }
     queueCommitReply(): void {
@@ -142,8 +153,20 @@ const beginRequest = async (operation: Operation = 'commit', backend: SaveBacken
       throw new Error('Startup retained a timer');
     }
   }
+  const encode = (generation: number) =>
+    operation === 'encode'
+      ? // Transport-only fixture: the fake worker returns bytes without interpreting the snapshot.
+        storage.encodeSnapshot({} as SaveSnapshot, generation, {
+          worldOptions: { blockSize: 1, site: 'fixture', storeys: 1, density: null },
+          version: { schemaVersion: 1, simulationHash: 'a'.repeat(64), contentPacks: [], generators: {} },
+          buildRevision: 'fixture',
+        })
+      : Promise.resolve(PAYLOAD);
+  const save = () => storage.save('a'.repeat(64), encode);
   let pending: Promise<unknown>;
-  if (operation === 'probe') {
+  if (forSave) {
+    pending = save();
+  } else if (operation === 'probe') {
     pending = storage.status();
   } else if (operation === 'read') {
     pending = storage.readRawSlots('a'.repeat(64));
@@ -158,7 +181,7 @@ const beginRequest = async (operation: Operation = 'commit', backend: SaveBacken
   if (!worker || request.operation !== operation || clock.pendingTimers !== 1) {
     throw new Error('Fixture did not reach its pending worker request');
   }
-  return { clock, worker, outcome, request, warning };
+  return { clock, worker, outcome, request, warning, save };
 };
 
 const timeoutError = async (outcome: Awaited<ReturnType<typeof beginRequest>>['outcome']): Promise<Error> => {
@@ -170,6 +193,18 @@ const timeoutError = async (outcome: Awaited<ReturnType<typeof beginRequest>>['o
 };
 
 describe('save worker deadlines', () => {
+  it.each(['read', 'encode'] as const)(
+    'a %s deadline before commit stays retryable and Retry saves',
+    async (operation) => {
+      const { clock, outcome, save } = await beginRequest(operation, 'indexeddb', true);
+      clock.advanceWithoutTasks(DEADLINE);
+      expect(clock.runDue()).toBe(1);
+      const error = await timeoutError(outcome);
+      expect(error).toMatchObject({ kind: 'request-timeout' });
+      await expect(save()).resolves.toMatchObject({ generation: 1 });
+    },
+  );
+
   it.each(['waiting', 'grace'] as const)('a matching queued reply cancels the %s timer', async (phase) => {
     const { clock, worker, outcome, warning } = await beginRequest();
     clock.advanceWithoutTasks(10);

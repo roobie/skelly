@@ -151,7 +151,7 @@ export class SaveStorage implements SaveStore {
           stallGraceApplied,
         };
         const error = new SaveStorageError(
-          'timeout',
+          message.operation === 'commit' ? 'timeout' : 'request-timeout',
           `Save worker timed out; completion was not acknowledged: ${JSON.stringify(details)}`,
           { cause: details },
         );

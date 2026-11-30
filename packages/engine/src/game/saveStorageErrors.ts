@@ -1,4 +1,4 @@
-export type SaveStorageErrorKind = 'lock' | 'conflict' | 'stale' | 'timeout';
+export type SaveStorageErrorKind = 'lock' | 'conflict' | 'stale' | 'timeout' | 'request-timeout';
 
 /** A save storage failure the caller handles by kind; the worker sends `kind` beside the message. */
 export class SaveStorageError extends Error {
