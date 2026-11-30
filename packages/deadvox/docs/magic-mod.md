@@ -174,7 +174,8 @@ Each effect an attribute feeds declares its shape in content:
 - **Contest:** content gives the thing acted on a difficulty on the attribute's scale, and
   a content curve over attribute / difficulty sets the outcome: intellect against a text's
   complexity, perception against concealment, strength against furniture mass, grit
-  against pain.
+  against pain. Only an effect whose mechanism names a difficulty takes a contest, so a
+  curve with nothing to compare against fails at load, not in the middle of an action.
 
 Contests stand where attribute gates would. A threshold gate is a cliff, while in a ratio
 contest doubling the attribute equals halving the difficulty, so even an attribute with no

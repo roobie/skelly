@@ -175,3 +175,43 @@ describe('attribute names in content', () => {
     expect(misspelled([])).toEqual([]);
   });
 });
+
+describe('attribute shapes in content', () => {
+  it('refuses a contest on an effect whose mechanism names no difficulty, for damage and impulse alike', () => {
+    const contest = {
+      strength: {
+        contest: [
+          { ratio: 0.5, factor: 0.5 },
+          { ratio: 2, factor: 2 },
+        ],
+      },
+    };
+    const { issues } = buildRegistry([
+      {
+        source: 'fixture.json',
+        data: {
+          meleeClasses: [
+            {
+              id: 'fixture_club',
+              pose: 'blunt',
+              damageVariance: 0,
+              headDamageMultiplier: 1,
+              limbDamageMultiplier: 1,
+              speedMultiplier: 1,
+              attributes: { damage: contest, impulse: contest },
+            },
+          ],
+        },
+      },
+    ]);
+    const refused = issues.filter(({ message }) => message.includes('takes no contest curve'));
+    const paths = refused.map(({ path }) => path);
+    expect(paths).toHaveLength(2);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('attributes.damage.strength'),
+        expect.stringContaining('attributes.impulse.strength'),
+      ]),
+    );
+  });
+});

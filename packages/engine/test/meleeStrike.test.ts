@@ -44,16 +44,19 @@ describe('resolveMeleeStrike', () => {
     expect(shallow.damage).toBeCloseTo(BASE.damage * 2 ** 0.5);
   });
 
-  it('applies an attribute and a direct modifier once each, tracing each effect once', () => {
+  it('applies an innate attribute, an attribute modifier and a direct modifier once each, tracing each effect once', () => {
     const trace: EffectTrace = new Map();
     const striker: EffectActor = {
       attributes: { strength: 2 * ATTRIBUTE_AVERAGE },
-      modifiers: [{ effect: 'melee.damage', multiply: 3, source: 'fixture' }],
+      modifiers: [
+        { attribute: 'strength', multiply: 1.5, source: 'fixture ring' },
+        { effect: 'melee.damage', multiply: 3, source: 'fixture' },
+      ],
       trace,
     };
     const resolved = resolveMeleeStrike(BASE, meleeClass(1, 1), striker);
-    expect(resolved.damage).toBeCloseTo(BASE.damage * 2 * 3);
-    expect(resolved.impulse).toBeCloseTo(BASE.impulse * 2);
+    expect(resolved.damage).toBeCloseTo(BASE.damage * 2 * 1.5 * 3);
+    expect(resolved.impulse).toBeCloseTo(BASE.impulse * 2 * 1.5);
     expect([...trace.keys()].sort()).toEqual(['melee.damage', 'melee.impulse']);
     expect(trace.get('melee.damage')?.steps.map(({ stage }) => stage)).toEqual(['attribute', 'modifier']);
   });

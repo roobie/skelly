@@ -11,6 +11,8 @@ interface EffectRule {
   readonly bound: keyof typeof BOUNDS;
   /** The way practice moves the value; only an effect with one takes skill curves. */
   readonly better?: 'lower' | 'higher';
+  /** The mechanism names a difficulty, so an attribute may feed the effect as a contest against it. */
+  readonly contested?: true;
 }
 
 /**
@@ -77,7 +79,7 @@ const MODIFIED_EFFECTS = {
   /** Amount a resource pool moves toward its maximum per Game second. */
   'pool.recoveryPerGameSecond': { bound: 'nonNegative', better: 'higher' },
   /** Share of a furniture piece's weight the mover bears; only a whole share lifts it off the floor. */
-  'furniture.liftShare': { bound: 'fraction', better: 'higher' },
+  'furniture.liftShare': { bound: 'fraction', better: 'higher', contested: true },
 } as const satisfies Record<string, EffectRule>;
 export type ModifiedEffect = keyof typeof MODIFIED_EFFECTS;
 /** An effect skills and attributes can feed: one whose better direction the engine knows. */
@@ -92,6 +94,9 @@ export const DIRECTED_EFFECTS = (Object.keys(MODIFIED_EFFECTS) as ModifiedEffect
 export const MODIFIED_EFFECT_NAMES = Object.keys(MODIFIED_EFFECTS) as readonly ModifiedEffect[];
 
 export const effectDirection = (effect: DirectedEffect): 'lower' | 'higher' => MODIFIED_EFFECTS[effect].better;
+
+export const effectContested = (effect: DirectedEffect): boolean =>
+  (MODIFIED_EFFECTS[effect] as EffectRule).contested === true;
 
 export const effectBounds = (effect: ModifiedEffect): readonly [number, number] =>
   BOUNDS[MODIFIED_EFFECTS[effect].bound];
