@@ -68,6 +68,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -453,6 +454,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -838,6 +840,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -1223,6 +1226,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -1608,6 +1612,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -1993,6 +1998,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -2375,6 +2381,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -2755,6 +2762,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -3102,6 +3110,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,
@@ -3450,6 +3459,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 180,
         "wander": {
           "bodyLookArcDegrees": 150,

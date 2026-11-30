@@ -4,7 +4,7 @@ import type { Vec3 } from './coords.ts';
 import type { ActorFootstepClock } from './footsteps.ts';
 import { protectedCoreCell } from './fusedMassCarving.ts';
 import type { FusedMassFigure } from './fusedMassFigure.ts';
-import type { LightSpot } from './lightMemory.ts';
+import type { LightSpot, SpentLight } from './lightMemory.ts';
 import type { Modifier } from './modifiers.ts';
 import type { Body } from './physics.ts';
 import type { Rng, RngState } from './random.ts';
@@ -83,7 +83,8 @@ export interface AgentState {
   lookTimer: number;
   lastPerceived?: Vec3 | undefined;
   activeLight?: LightSpot | undefined;
-  finishedLight?: LightSpot | undefined;
+  /** Every lamp finished with and neither forgotten nor seen dark since, oldest first. */
+  spentLights: SpentLight[];
   stimulusAt?: number | undefined;
   lastAlertAt?: number | undefined;
 }

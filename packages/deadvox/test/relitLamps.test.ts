@@ -19,6 +19,7 @@ const base = startupContent().registry;
 const scale = makeScale(0.5);
 const shambler = base.actors.get('shambler')!;
 const PATIENCE_SIM_SECONDS = 3;
+const MEMORY_SIM_SECONDS = 60;
 /** Stands where it spawned and, unless it looks around, keeps facing the lamp, so only the lamp's own state changes. */
 const watcher = (sightCone: number, looksAround: boolean): typeof shambler => ({
   ...shambler,
@@ -30,6 +31,7 @@ const watcher = (sightCone: number, looksAround: boolean): typeof shambler => ({
   agent: {
     ...shambler.agent!,
     stimulusMemorySimSeconds: PATIENCE_SIM_SECONDS,
+    spentLightMemorySimSeconds: MEMORY_SIM_SECONDS,
     sightCone,
     wander: {
       ...shambler.agent!.wander,
@@ -41,6 +43,7 @@ const watcher = (sightCone: number, looksAround: boolean): typeof shambler => ({
 
 const EYE: Vec3 = [3, 1, 4.5];
 const LAMP: Vec3 = [26, 1, 4];
+const BESIDE_LAMP: Vec3 = [26, 1, 6];
 const WALL_X = 14;
 const FLOOR = base.blockIds.get('concrete')!;
 const device = (type: string, pos: Vec3): PlacedPowerDevice => ({
@@ -190,10 +193,25 @@ const fixture = ({
     arrive: (cx: number, cz: number) => session.onColumn(cx, cz, source),
     breaker: (on: boolean) => control(BREAKER, on),
     generator: (on: boolean) => control(GENERATOR, on),
-    dropLamp: (): Item => {
+    dropLamp: (pos: Vec3 = LAMP): Item => {
       const lamp = session.inventory.create('oil_lamp');
-      expect(session.inventory.add(lamp, { kind: 'pile', pos: [...LAMP] })).toBe(true);
+      expect(session.inventory.add(lamp, { kind: 'pile', pos: [...pos] })).toBe(true);
       return lamp;
+    },
+    /** When the one remembered lamp is due to be forgotten. */
+    forgetAt: () => {
+      const { spentLights } = actor().agent!;
+      expect(spentLights).toHaveLength(1);
+      return spentLights[0]!.finishedAt + MEMORY_SIM_SECONDS;
+    },
+    /** The sim time the watcher was next drawn, stepping `step` until it is. */
+    drawnAt: (step: () => void, until: number) => {
+      while (session.sim.time < until + 2 && !attending()) {
+        expect(actor().agent!.spentLights.length > 0 || session.sim.time >= until).toBe(true);
+        step();
+      }
+      expect(attending()).toBe(true);
+      return actor().agent!.stimulusAt!;
     },
     toggle: (lamp: Item) => expect(toggleLight(registry, lamp, session.sim.calendar)).toBeUndefined(),
     /** Well outside the cone, so a look may turn a little within one tick. */
@@ -211,7 +229,7 @@ const fixture = ({
       expect(mode()).toBe('investigate');
       run(PATIENCE_SIM_SECONDS + 2);
       expect(attending()).toBe(false);
-      expect(actor().agent!.finishedLight).toBeDefined();
+      expect(actor().agent!.spentLights).toHaveLength(1);
     },
     snapshot: () => session.snapshot({ worldId: 'relit-lamps', characterId: 'survivor' }),
   };
@@ -226,7 +244,7 @@ const renews = (f: Fixture) => {
 const staysSpent = (f: Fixture) => {
   f.run(1);
   expect(f.attending()).toBe(false);
-  expect(f.actor().agent!.finishedLight).toBeDefined();
+  expect(f.actor().agent!.spentLights).toHaveLength(1);
 };
 const lampInPile = (options: Options = {}) => {
   const f = fixture(options);
@@ -288,7 +306,8 @@ describe('a spent lamp seen dark', () => {
     let darkTicks = 0;
     let looksBack = 0;
     let wasAway = false;
-    for (let tick = 0; tick < 1200; tick++) {
+    const until = f.forgetAt() - 1;
+    while (f.session.sim.time < until) {
       const away = f.facesAway();
       if (away) {
         f.toggle(f.lamp);
@@ -301,7 +320,7 @@ describe('a spent lamp seen dark', () => {
       if (away) {
         f.toggle(f.lamp);
       }
-      expect(f.actor().agent!.finishedLight).toBeDefined();
+      expect(f.actor().agent!.spentLights).toHaveLength(1);
       expect(f.attending()).toBe(false);
     }
     expect(darkTicks).toBeGreaterThan(0);
@@ -369,15 +388,13 @@ describe('a spent lamp seen dark', () => {
 
   it('clears only the spot, not the work at another lamp', () => {
     const f = lampInPile();
-    const second = f.session.inventory.create('oil_lamp');
-    expect(f.session.inventory.add(second, { kind: 'pile', pos: [LAMP[0], 1, LAMP[2] + 2] })).toBe(true);
-    f.toggle(second);
+    f.toggle(f.dropLamp(BESIDE_LAMP));
     f.look();
     const work = f.actor().agent!.activeLight;
     expect(work).toBeDefined();
     f.toggle(f.lamp);
     f.run(0.5);
-    expect(f.actor().agent!.finishedLight).toBeUndefined();
+    expect(f.actor().agent!.spentLights).toEqual([]);
     expect(f.actor().agent!.activeLight).toEqual(work);
     expect(f.mode()).toBe('investigate');
   });
@@ -387,7 +404,7 @@ describe('a spent lamp seen dark', () => {
     const { snapshot } = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
     const restored = fixture({ restore: snapshot });
     const restoredLamp = restored.session.inventory.itemByUid(f.lamp.uid)!;
-    expect(restored.actor().agent!.finishedLight).toEqual(f.actor().agent!.finishedLight);
+    expect(restored.actor().agent!.spentLights).toEqual(f.actor().agent!.spentLights);
     for (const [played, lamp] of [
       [f, f.lamp],
       [restored, restoredLamp],
@@ -399,5 +416,46 @@ describe('a spent lamp seen dark', () => {
     }
     expect(restored.actor().agent!.behaviorRng.state()).toEqual(f.actor().agent!.behaviorRng.state());
     expect(restored.actor().agent!.activeLight).toEqual(f.actor().agent!.activeLight);
+  });
+});
+
+describe('every lamp finished with', () => {
+  it('is remembered, so two lit lamps do not draw in turn', () => {
+    const f = lampInPile();
+    f.toggle(f.dropLamp(BESIDE_LAMP));
+    renews(f);
+    f.run(PATIENCE_SIM_SECONDS + 2);
+    const oldest = Math.min(...f.actor().agent!.spentLights.map(({ finishedAt }) => finishedAt));
+    while (f.session.sim.time < oldest + MEMORY_SIM_SECONDS - 2) {
+      f.look();
+      expect(f.attending()).toBe(false);
+      expect(f.actor().agent!.spentLights).toHaveLength(2);
+    }
+  });
+
+  it.each(['active', 'background', 'asleep'] as const)('is forgotten after its own time and draws again, %s', (how) => {
+    const f = lampInPile(how === 'active' ? {} : { background: true, sightCone: 180 });
+    const due = f.forgetAt();
+    if (how === 'asleep') {
+      const bed = [...base.furniture.values()].find(({ rest }) => rest?.sleep)!;
+      const placed = f.session.entities.add({ type: bed.id, pos: [4, 1, 200], size: [...bed.size], facing: 'n' })!;
+      expect(f.session.rest.start('sleep', placed.uid)).toBeUndefined();
+    }
+    const at = f.drawnAt(() => (how === 'asleep' ? f.session.frame(1 / 500) : f.run(0.1)), due);
+    expect(at).toBeGreaterThanOrEqual(due);
+    expect(at).toBeLessThan(due + 1);
+    expect(f.session.sim.actions.asleep).toBe(how === 'asleep');
+  });
+
+  it('keeps what is left of its time across a save', async () => {
+    const f = lampInPile();
+    const due = f.forgetAt();
+    f.run(MEMORY_SIM_SECONDS / 2);
+    const { snapshot } = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
+    const restored = fixture({ restore: snapshot });
+    expect(restored.forgetAt()).toBe(due);
+    const at = f.drawnAt(() => f.run(0.1), due);
+    expect(restored.drawnAt(() => restored.run(0.1), due)).toBe(at);
+    expect(at).toBeGreaterThanOrEqual(due);
   });
 });

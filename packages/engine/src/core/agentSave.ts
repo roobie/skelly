@@ -8,7 +8,7 @@ import {
   validVec3State,
 } from './actorState.ts';
 import type { Vec3 } from './coords.ts';
-import { lightSpotOf, sameLightPlace, validLightMemory } from './lightMemory.ts';
+import { copySpentLights, lightSpotOf, sameLightPlace, validLightMemory } from './lightMemory.ts';
 import type { RngState } from './random.ts';
 
 export const validObstacleWanderState = (actor: ActorState): boolean =>
@@ -96,7 +96,7 @@ const agentSnapshotProjectors = {
   lookTimer: (actor) => actor.lookTimer,
   lastPerceived: (actor) => (actor.lastPerceived === undefined ? undefined : [...actor.lastPerceived]),
   activeLight: (actor) => (actor.activeLight === undefined ? undefined : lightSpotOf(actor.activeLight)),
-  finishedLight: (actor) => (actor.finishedLight === undefined ? undefined : lightSpotOf(actor.finishedLight)),
+  spentLights: (actor) => copySpentLights(actor.spentLights),
   stimulusAt: (actor) => actor.stimulusAt,
   lastAlertAt: (actor) => actor.lastAlertAt,
 } satisfies {

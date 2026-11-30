@@ -415,13 +415,13 @@ it.each([1, 2])('completes one calm light search through cone loss and restore, 
   expect(f.member().agent!.stimulusAt).toBe(stimulusAt);
   f.reach('return');
   expect(f.lostConeDuringSearch()).toBe(true);
-  expect(f.member().agent!.finishedLight!.pos).toEqual(f.source.pos);
+  expect(f.member().agent!.spentLights).toMatchObject([{ pos: f.source.pos }]);
   expect(f.member().agent!.activeLight).toBeUndefined();
   expect(f.member().agent!.stimulusAt).toBe(stimulusAt);
   f.tick();
   expect(f.member().agent!.lastPerceived).toBeUndefined();
   f.restore();
-  expect(f.member().agent!.finishedLight!.pos).toEqual(f.source.pos);
+  expect(f.member().agent!.spentLights).toMatchObject([{ pos: f.source.pos }]);
   f.awaitCone();
   f.run(f.budget);
   expect(f.entries.get('investigate')).toBe(1);
@@ -445,7 +445,7 @@ it.each(['calm', 'lone'] as const)('gives up an unreachable lamp once and goes h
   f.tick();
   expect(f.member().agent!.mode).toBe('investigate');
   f.run(type.agent!.stimulusMemorySimSeconds);
-  expect(f.member().agent!.finishedLight!.pos).toEqual(f.source.pos);
+  expect(f.member().agent!.spentLights).toMatchObject([{ pos: f.source.pos }]);
   f.run(f.budget);
   expect(f.touchedFence()).toBe(true);
   expect(f.entries.get('investigate')).toBe(1);
@@ -460,12 +460,14 @@ it('refuses a saved lamp memory that no play could leave', () => {
   const f = finishedLightFixture('calm');
   f.reach('search');
   f.reach('return');
-  const spot = f.member().agent!.finishedLight!;
+  const spot = f.member().agent!.spentLights[0]!;
   for (const invalid of [
-    { finishedLight: { ...spot, pos: [Number.NaN, 1, 0] } },
-    { finishedLight: { ...spot, seenFrom: 0 } },
-    { finishedLight: { ...spot, heightMetres: Number.POSITIVE_INFINITY } },
-    { finishedLight: { ...spot, carried: undefined } },
+    { spentLights: [{ ...spot, pos: [Number.NaN, 1, 0] }] },
+    { spentLights: [{ ...spot, seenFrom: 0 }] },
+    { spentLights: [{ ...spot, heightMetres: Number.POSITIVE_INFINITY }] },
+    { spentLights: [{ ...spot, carried: undefined }] },
+    { spentLights: [{ ...spot, finishedAt: -1 }] },
+    { spentLights: [spot, spot] },
     { activeLight: spot, lastPerceived: spot.pos, mode: 'search' },
   ]) {
     expect(() => f.restore(invalid as Partial<SavedAgentState>)).toThrow('Invalid actor state');
@@ -480,10 +482,10 @@ it('near hearing interrupts a live light without retiring either the lamp or the
   f.tick();
   expect(f.member().agent!.mode).toBe('investigate');
   expect(f.member().agent!.activeLight).toBeUndefined();
-  expect(f.member().agent!.finishedLight).toBeUndefined();
+  expect(f.member().agent!.spentLights).toEqual([]);
   f.reach('search');
   f.reach('return');
-  expect(f.member().agent!.finishedLight).toBeUndefined();
+  expect(f.member().agent!.spentLights).toEqual([]);
 });
 
 for (const tier of ['active', 'background'] as const) {
