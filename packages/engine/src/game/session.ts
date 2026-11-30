@@ -78,6 +78,7 @@ import {
   fragmentHitsOnBody,
   inSight,
 } from '../core/explosive.ts';
+import { type FacePosition, solidPiecesInCell } from '../core/faceAnchor.ts';
 import { isLongGun } from '../core/firearmFitting.ts';
 import {
   type FirearmsCombatTuning,
@@ -2256,7 +2257,16 @@ export const createSession = (options: SessionOptions) => {
     }
     return location ? bodyCentre(body) : undefined;
   };
-  const explosiveTerrainTargets = (at: Vec3, spec: ExplosiveSpec, directions: readonly Vec3[]) => {
+  const explosiveTerrainTargets = (
+    at: Vec3,
+    spec: ExplosiveSpec,
+    directions: readonly Vec3[],
+    support?: FacePosition,
+  ) => {
+    const leaves = new Set<BlockEntity>();
+    if (support?.piece && entities.breachable(support.piece)) {
+      leaves.add(support.piece);
+    }
     const material = blastMaterialTargets({
       origin: at,
       blast: spec.blast,
@@ -2267,16 +2277,34 @@ export const createSession = (options: SessionOptions) => {
         inSight(at, boxCentre(piece.pos, piece.size), (x, y, z) =>
           entities.at(x, y, z) === piece ? false : physicalSolid(x, y, z),
         ),
-      piecesInCell: ([x, y, z]) => {
-        const piece = entities.at(x, y, z);
-        return piece ? [piece] : [];
+      piecesInCell: (cell) => {
+        const pieces = solidPiecesInCell(cell, entities, s);
+        for (const piece of pieces) {
+          if (entities.breachable(piece)) {
+            leaves.add(piece);
+          }
+        }
+        return pieces;
       },
+      ...(support ? { support } : {}),
     });
     const fragments = directions.flatMap((direction) => {
       const hit = raycast(at, direction, spec.fragments.rangeMetres / s, apertureRay);
       return hit ? [{ cell: hit.block, blow: { strength: spec.fragments.damage, kind: 'fragment' } }] : [];
     });
-    return { cells: [...material.cells, ...fragments], pieces: material.pieces };
+    return { cells: [...material.cells, ...fragments], pieces: material.pieces, leaves };
+  };
+  const strikeExplosivePiece = (
+    { piece, blow }: { piece: BlockEntity; blow: Readonly<Blow> },
+    leaves: ReadonlySet<BlockEntity>,
+    sound: boolean,
+  ): BashOutcome | undefined => {
+    if (entities.byUid(piece.uid) !== piece) {
+      return undefined;
+    }
+    return leaves.has(piece)
+      ? settlePiece(piece, entities.bash(piece, blow, 'leaf'), sound)
+      : bashPiece(piece, blow, undefined, sound);
   };
   const strikeExplosiveTerrain = (targets: ReturnType<typeof explosiveTerrainTargets>, soundLimit: number): void => {
     let sounds = 0;
@@ -2286,11 +2314,8 @@ export const createSession = (options: SessionOptions) => {
         sounds += 1;
       }
     }
-    for (const { piece, blow } of targets.pieces) {
-      if (entities.byUid(piece.uid) !== piece) {
-        continue;
-      }
-      if (bashPiece(piece, blow, undefined, sound()) && sound()) {
+    for (const contact of targets.pieces) {
+      if (strikeExplosivePiece(contact, targets.leaves, sound()) && sound()) {
         sounds += 1;
       }
     }
@@ -2302,13 +2327,15 @@ export const createSession = (options: SessionOptions) => {
     if (!(spec && at)) {
       return;
     }
+    const location = inventory.locate(item);
+    const support = location?.kind === 'face' ? inventory.resolveFace(location.mounted.anchor) : undefined;
+    const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
+    const { damage, impulse, rangeMetres } = spec.fragments;
+    const terrainTargets = explosiveTerrainTargets(at, spec, directions, support);
     const consumed = inventory.consume(item);
     if (!consumed) {
       return;
     }
-    const directions = fragmentDirections(sim.rng(`fragments:${item.uid}`), spec.fragments.count);
-    const { damage, impulse, rangeMetres } = spec.fragments;
-    const terrainTargets = explosiveTerrainTargets(at, spec, directions);
     actorSystem.detonate({
       blast: spec.blast,
       fragments: { origin: at, directions, damage, impulse, rangeMetres, damageKind: spec.fragments.damageKind },

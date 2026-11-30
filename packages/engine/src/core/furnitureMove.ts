@@ -275,7 +275,7 @@ export const movableRefusal = (inventory: Inventory, entity: BlockEntity): strin
   if (fastened(inventory, entity)) {
     return messages.fastened;
   }
-  return liftsWhole(inventory, entity) ? undefined : messages.tooHeavy;
+  return inventory.entities.liftRefusal(entity) ?? (liftsWhole(inventory, entity) ? undefined : messages.tooHeavy);
 };
 
 /** Whether a furniture definition can lift or drag when its placement is not fixed. */
@@ -898,9 +898,11 @@ export const releaseFaceSupports = (mover: FurnitureMover, loss: FaceSupportLoss
 export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorLocked = false): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
-  const refusal = floorLocked
-    ? slideRefusal(mover, entity)
-    : (inventory.entities.useRefusal(entity) ?? movableRefusal(inventory, entity));
+  const refusal =
+    inventory.entities.liftRefusal(entity) ??
+    (floorLocked
+      ? slideRefusal(mover, entity)
+      : (inventory.entities.useRefusal(entity) ?? movableRefusal(inventory, entity)));
   if (refusal) {
     return refusal;
   }

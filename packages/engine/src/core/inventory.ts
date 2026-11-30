@@ -579,6 +579,10 @@ export class Inventory {
     this.character = character;
     this.factory = factory;
     this.entities = entities;
+    entities.liftRefusal = (entity) =>
+      this.mountsOn({ kind: 'piece', uid: entity.uid }).length > 0
+        ? claimed(this.registry.ui, 'interface')!.furnitureMoveMessages.charged
+        : undefined;
     entities.beforeSupportLoss = (entity, part) =>
       this.releaseSupports({
         kind: 'piece',

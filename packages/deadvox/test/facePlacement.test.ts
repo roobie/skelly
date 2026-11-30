@@ -1,4 +1,4 @@
-import { type FaceAnchor, facePosition } from '@skelly/engine/internal/core/faceAnchor.ts';
+import { type FaceAnchor, facePosition, solidPiecesInCell } from '@skelly/engine/internal/core/faceAnchor.ts';
 import { pickFace } from '@skelly/engine/internal/core/facePicking.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { createFacePlacement } from '@skelly/engine/internal/game/facePlacement.ts';
@@ -28,6 +28,7 @@ const registry = {
   furniture: new Map(base.furniture).set(shapeId, {
     ...base.furniture.get('crate')!,
     id: shapeId,
+    solid: false,
     size: [2, 2, 1] as Vec3,
     shape: [{ position: [0, 0, 0] as Vec3, size: [0.25, 2, 1] as Vec3 }],
   }),
@@ -88,6 +89,8 @@ it('picks the solid box of a shaped piece and refuses its broad-bounds air', () 
   expect(resolved.normal).toEqual([0, 0, -1]);
   expect(pickFace({ ...ray, origin: [3, 1, -2] })).toBeUndefined();
   expect(pickFace({ ...ray, blockers: (_x, _y, z) => z === -1 })).toBeUndefined();
+  expect(solidPiecesInCell([2, 1, 0], inventory.entities, 0.5)).toEqual([piece]);
+  expect(solidPiecesInCell([3, 1, 0], inventory.entities, 0.5)).toEqual([]);
 });
 
 it('picks a swung leaf at its live face and cannot pick it after it breaks', () => {

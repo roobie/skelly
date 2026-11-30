@@ -1,6 +1,7 @@
 import { type BlockEntities, type BlockEntity, isBodyDoor, panelFor } from './blockEntities.ts';
 import type { FurnitureDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import { doorSwing } from './furniturePick.ts';
 import { rotatedPoint, rotationOf } from './orientation.ts';
 import type { SolidAt } from './raycast.ts';
 
@@ -61,12 +62,12 @@ const hostCell = (point: Vec3, normal: Vec3): Vec3 =>
 
 const hasBodySurface = (definition: FurnitureDef): boolean =>
   !(
-    definition.solid === false ||
+    (definition.solid === false && !definition.shape) ||
     (definition.door && !isBodyDoor(definition)) ||
     definition.window ||
     definition.vehicle ||
     definition.corpse ||
-    definition.stockAppearance
+    (definition.stockAppearance && !definition.shape)
   );
 
 /** Resolves only surviving solid surfaces, using the same body boxes and leaf pose as drawing and picking. */
@@ -118,4 +119,37 @@ export const facePosition = (
     rotation.reduce((sum, basis, own) => sum + basis[axis]! * anchor.normal[own]!, 0),
   ) as Vec3;
   return { point, normal, cell: hostCell(point, normal), piece };
+};
+
+const pieceOverlapsCell = (piece: BlockEntity, cell: Vec3, entities: BlockEntities, blockSize: number): boolean => {
+  const definition = entities.defOf(piece);
+  const parts: { part: 'body' | 'leaf'; count: number }[] = [
+    { part: 'body', count: definition.shape?.length ?? 1 },
+    ...(definition.door ? [{ part: 'leaf' as const, count: 1 }] : []),
+  ];
+  return parts.some(({ part, count }) =>
+    Array.from({ length: count }, (_, box) => box).some((box) => {
+      const base = { kind: 'piece' as const, uid: piece.uid, part, box };
+      const low = facePosition({ ...base, point: [0, 0, 0], normal: [-1, 0, 0] }, entities, blockSize, () => false);
+      const high = facePosition({ ...base, point: [1, 1, 1], normal: [1, 0, 0] }, entities, blockSize, () => false);
+      // Body poses and door panels use signed quarter turns, so opposite corners bound the solid box exactly.
+      return (
+        low !== undefined &&
+        high !== undefined &&
+        cell.every(
+          (value, axis) =>
+            Math.min(low.point[axis]!, high.point[axis]!) < value + 1 - 1e-9 &&
+            Math.max(low.point[axis]!, high.point[axis]!) > value + 1e-9,
+        )
+      );
+    }),
+  );
+};
+
+/** Broad-phase bounds find candidates; only a surviving solid part can receive a face-neighbour contact. */
+export const solidPiecesInCell = (cell: Vec3, entities: BlockEntities, blockSize: number): BlockEntity[] => {
+  const swing = doorSwing(entities);
+  return entities
+    .near(cell.map((value) => value - swing) as Vec3, cell.map((value) => value + 1 + swing) as Vec3)
+    .filter((piece) => pieceOverlapsCell(piece, cell, entities, blockSize));
 };

@@ -1,6 +1,11 @@
 import { Fuses } from '@skelly/engine/internal/core/explosive.ts';
 import { type FaceAnchor, facePosition } from '@skelly/engine/internal/core/faceAnchor.ts';
-import { type FurnitureMover, releaseFaceSupports, ruinFurniture } from '@skelly/engine/internal/core/furnitureMove.ts';
+import {
+  type FurnitureMover,
+  liftFurniture,
+  releaseFaceSupports,
+  ruinFurniture,
+} from '@skelly/engine/internal/core/furnitureMove.ts';
 import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
@@ -232,6 +237,27 @@ describe('admitted face-support loss', () => {
     expect(ruinFurniture({ ...context, terrainSolid: () => true }, piece)).toBeUndefined();
     expect(inventory.snapshotState()).toEqual(before);
     expect(charge.fuseRemainingSimSeconds).toBe(burning);
+  });
+
+  it('refuses both carry admissions while charged and clears that refusal on ordinary recovery', () => {
+    const { inventory, charge, context, fuses } = releaseFixture();
+    const piece = crateSupport(inventory);
+    fuses.togglePin(charge);
+    mountOnPiece(inventory, charge, piece.uid, 'body');
+    fuses.advance(1, () => false);
+    const reason = inventory.entities.liftRefusal(piece);
+    expect(reason).toBeDefined();
+    const before = inventory.snapshotState();
+    const { version } = inventory.entities;
+    for (const floorLocked of [false, true]) {
+      expect(liftFurniture(context, piece, floorLocked)).toBe(reason);
+    }
+    expect(() => inventory.entities.lift(piece)).toThrow(reason);
+    expect(inventory.snapshotState()).toEqual(before);
+    expect(inventory.entities.version).toBe(version);
+    expect(inventory.move(charge, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    expect(inventory.entities.liftRefusal(piece)).toBeUndefined();
+    expect(fuses.state(charge)).toBe('burning');
   });
 
   it('keeps an attachment on a surviving piece as it falls after its floor piece is ruined', () => {

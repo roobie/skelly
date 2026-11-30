@@ -525,6 +525,7 @@
         "barricaded": "Something's in the doorway",
         "blocksLadder": "It would block the ladder",
         "carryInstead": "I can carry it instead",
+        "charged": "There's a charge on it",
         "coversHatch": "It would cover the hatch",
         "emptyHands": "I'm not carrying anything",
         "fallsOnOther": "What's on top would fall on someone",

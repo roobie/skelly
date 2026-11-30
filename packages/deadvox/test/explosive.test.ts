@@ -18,6 +18,7 @@ import {
 } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { dominantSide, selectPrimaryAction } from '@skelly/engine/sim';
+import type { SoundEmission } from '@skelly/engine/sound';
 import { makeScale, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { itemLook } from '@skelly/presentation/internal/render/itemLook.ts';
 import { ModelLibrary, PlayerMeshes } from '@skelly/presentation/render';
@@ -69,12 +70,14 @@ const runtime = (
   {
     onDetonation,
     onFuseLit,
+    onSound,
     intent,
     terrainDestruction,
     world = new World(),
   }: {
     onDetonation?: (position: Vec3, radiusMetres: number) => void;
     onFuseLit?: (item: Item) => void;
+    onSound?: (sound: Readonly<SoundEmission>) => void;
     intent?: () => MoveIntent;
     terrainDestruction?: Parameters<typeof createSession>[0]['terrainDestruction'];
     world?: World;
@@ -99,7 +102,7 @@ const runtime = (
       walking: () => false,
       descending: () => false,
     },
-    audio: { play: () => undefined },
+    audio: { play: onSound ?? (() => undefined) },
     notice: () => undefined,
     onRead: () => undefined,
     ...(onDetonation ? { onDetonation } : {}),
@@ -169,7 +172,13 @@ const destructible = (
   world: World,
   restore?: Readonly<SaveSnapshot>,
   content = registry,
-  onDetonation?: (position: Vec3, radiusMetres: number) => void,
+  {
+    onDetonation,
+    onSound,
+  }: {
+    onDetonation?: (position: Vec3, radiusMetres: number) => void;
+    onSound?: (sound: Readonly<SoundEmission>) => void;
+  } = {},
 ): Runtime => {
   const terrain = {
     world,
@@ -189,6 +198,7 @@ const destructible = (
     terrainDestruction: { terrain, source },
     world,
     ...(onDetonation ? { onDetonation } : {}),
+    ...(onSound ? { onSound } : {}),
   });
 };
 
@@ -343,6 +353,160 @@ describe('buried ownership', () => {
     expect(session.queue.busy).toBe(false);
     expect(gun.slots?.[SLING_SLOT]).toBeUndefined();
     expect(session.inventory.itemByUid(sling.uid)).toBe(buried);
+  });
+});
+
+const supportedId = 'fixture_supported_charge';
+const supportedDoorId = 'fixture_supported_door';
+const supportedChargeContent = (radiusMetres = 0.1) => {
+  const material = 'fixture_charge_material';
+  const door = [...registry.furniture.values()].find(
+    (definition) => definition.door && !definition.window && !definition.container,
+  )!;
+  const wallMaterial = registry.blocks[PLANK_WALL]!.material;
+  const item = faceChargeContent(supportedId).items.get(supportedId)!;
+  return {
+    ...registry,
+    items: new Map(registry.items).set(supportedId, {
+      ...item,
+      explosive: {
+        ...item.explosive!,
+        fuseSimSeconds: simSeconds(0.5),
+        blast: {
+          ...item.explosive!.blast,
+          radiusMetres,
+          materialStrength: 40,
+          materialKind: 'breach',
+          damage: 5,
+          strikeSoundLimit: 0,
+        },
+        fragments: { ...item.explosive!.fragments, count: 1, rangeMetres: 0.01 },
+      },
+    }),
+    blockMaterials: new Map(registry.blockMaterials).set(wallMaterial, {
+      ...registry.blockMaterials.get(wallMaterial)!,
+      minimumStrength: 1,
+      durability: 1,
+      breakable: true,
+      resistance: { ...registry.blockMaterials.get(wallMaterial)!.resistance, breach: 0, fragment: 1 },
+    }),
+    furnitureMaterials: new Map(registry.furnitureMaterials).set(material, {
+      ...registry.furnitureMaterials.get(door.material)!,
+      id: material,
+      resistance: { ...registry.furnitureMaterials.get(door.material)!.resistance, breach: 0, fragment: 1 },
+    }),
+    furniture: new Map(registry.furniture).set(supportedDoorId, {
+      ...door,
+      id: supportedDoorId,
+      material,
+      breach: { minimumStrength: 1, durability: 1 },
+    }),
+  };
+};
+
+const mountLiveCharge = (
+  session: Runtime,
+  anchor: import('@skelly/engine/internal/core/faceAnchor.ts').FaceAnchor,
+): Item => {
+  const charge = session.inventory.create(supportedId);
+  if (!session.inventory.add(charge, { kind: 'hand', side: 'right' })) {
+    throw new Error('Cannot hold fixture charge');
+  }
+  session.fuses.togglePin(charge);
+  const refusal = session.facePlacement.place(charge.uid, anchor);
+  if (refusal) {
+    throw new Error(refusal);
+  }
+  return charge;
+};
+
+const supportedWallAnchor = {
+  kind: 'cell' as const,
+  cell: [0, 2, 0] as Vec3,
+  point: [0, 0.5, 0.5] as Vec3,
+  normal: [-1, 0, 0] as Vec3,
+};
+
+describe('supported detonation', () => {
+  it('freezes ordinary material targets before the support and its inward neighbour are breached', () => {
+    const content = supportedChargeContent(6);
+    const world = new World();
+    fill(world, [-5, 0, -5], [5, 0, 5], FLOOR);
+    fill(world, [0, 1, -3], [2, 6, 3], PLANK_WALL);
+    const session = destructible(world, undefined, content);
+    session.body.pos = [-1, 1, 0.5];
+    const charge = mountLiveCharge(session, supportedWallAnchor);
+    session.body.pos = [-10, 1, -10];
+    session.sim.scheduler.advance(1.25);
+    expect(session.inventory.itemByUid(charge.uid)).toBeUndefined();
+    expect(world.getBlock(0, 2, 0)).toBe(0);
+    expect(world.getBlock(1, 2, 0)).toBe(0);
+    expect(world.getBlock(2, 2, 0)).toBe(PLANK_WALL);
+    expect(world.blockDamage.get([2, 2, 0])).toBeUndefined();
+  });
+
+  it('resolves actor and player shielding before breaching the charged wall', () => {
+    const content = supportedChargeContent(6);
+    const world = new World();
+    fill(world, [-8, 0, -8], [8, 0, 8], FLOOR);
+    fill(world, [0, 1, -8], [0, 10, 8], PLANK_WALL);
+    const session = destructible(world, undefined, content);
+    session.body.pos = [-1, 1, 0.5];
+    mountLiveCharge(session, supportedWallAnchor);
+    session.body.pos = [3, 1, -4];
+    const sheltered = session.actorStore.get(session.actors.add(SHAMBLER, [3, 1, 4]))!;
+    const open = session.actorStore.get(session.actors.add(SHAMBLER, [-3, 1, 0.5]))!;
+    const before = { ...sheltered.regions };
+    const exposed = { ...open.regions };
+    const { health } = session.sim.body;
+    session.sim.scheduler.advance(1.25);
+    expect(world.getBlock(0, 2, 0)).toBe(0);
+    expect(session.sim.body.health).toBe(health);
+    expect(healthLost(before, sheltered.regions)).toBe(0);
+    expect(healthLost(exposed, open.regions)).toBeGreaterThan(0);
+  });
+
+  it.each([false, true])('consumes a charge on a live leaf and conserves its pinned sibling (open %s)', (open) => {
+    const content = supportedChargeContent();
+    const world = new World();
+    fill(world, [-5, 0, -5], [5, 0, 5], FLOOR);
+    const sounds: Readonly<SoundEmission>[] = [];
+    const session = destructible(world, undefined, content, { onSound: (sound) => sounds.push(sound) });
+    session.body.pos = [1, 1, -1];
+    const piece = session.inventory.entities.add({
+      type: supportedDoorId,
+      pos: [2, 1, 0],
+      size: content.furniture.get(supportedDoorId)!.size,
+      facing: 'n',
+    })!;
+    const anchor = {
+      kind: 'piece' as const,
+      uid: piece.uid,
+      part: 'leaf' as const,
+      box: 0,
+      point: [0.5, 0.5, 0] as Vec3,
+      normal: [0, 0, -1] as Vec3,
+    };
+    const charge = mountLiveCharge(session, anchor);
+    const pinned = session.inventory.create(supportedId);
+    expect(session.inventory.add(pinned, { kind: 'hand', side: 'right' })).toBe(true);
+    expect(session.facePlacement.place(pinned.uid, anchor)).toBeUndefined();
+    if (open) {
+      expect(session.inventory.entities.setOpen(piece, true)).toBeUndefined();
+    }
+    const position = session.inventory.resolveFace(anchor)!.point;
+    session.body.pos = [10, 1, 10];
+    session.sim.scheduler.advance(2);
+    expect(piece.broken).toBe(true);
+    expect(session.inventory.itemByUid(charge.uid)).toBeUndefined();
+    expect(session.inventory.itemByUid(pinned.uid)).toBe(pinned);
+    expect(session.inventory.locate(pinned)?.kind).toBe('pile');
+    expect(session.fuses.state(pinned)).toBe('in');
+    const noise = sounds.filter(
+      ({ event, emittedAsNoise }) => event === content.items.get(supportedId)!.explosive!.sound && emittedAsNoise,
+    );
+    expect(noise).toHaveLength(1);
+    expect(Math.hypot(...noise[0]!.position.map((value, axis) => value - position[axis]!))).toBeLessThan(1e-5);
   });
 });
 
@@ -535,7 +699,7 @@ describe('hand grenade', () => {
     fill(world, [-2, 0, -2], [2, 0, 2], FLOOR);
     world.setBlock(0, 3, 0, FLOOR);
     const detonations: Vec3[] = [];
-    const session = destructible(world, undefined, registry, (at) => detonations.push(at));
+    const session = destructible(world, undefined, registry, { onDetonation: (at) => detonations.push(at) });
     session.body.pos = [4, 1, 4];
     const grenade = landedGrenade(session, [0, 1, 0]);
     session.sim.scheduler.advance(0.25);
@@ -600,7 +764,7 @@ describe('hand grenade', () => {
       const saved = (await decodeSave(bytes, { version, contentLookup })).snapshot;
       const detonations: Vec3[] = [];
       const resumedWorld = new World();
-      const resumed = destructible(resumedWorld, saved, content, (at) => detonations.push(at));
+      const resumed = destructible(resumedWorld, saved, content, { onDetonation: (at) => detonations.push(at) });
       resumed.sim.paused = false;
       const restored = resumed.inventory.itemByUid(grenade.uid)!;
       expect(restored.fuseRemainingSimSeconds).toBe(owned.fuseRemainingSimSeconds);
