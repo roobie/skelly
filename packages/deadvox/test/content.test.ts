@@ -12,6 +12,7 @@ import { BindingRegistry } from '@skelly/engine/input';
 import { resolveSpawnTime } from '@skelly/engine/internal/core/clock.ts';
 import { validateContent } from '@skelly/engine/internal/core/content.ts';
 import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
+import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { blockPatterns, blockWeatherability } from '@skelly/engine/internal/core/meshInput.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
 import {
@@ -579,16 +580,19 @@ describe('content', () => {
   it('keeps runner attack damage within the shambler damage ceilings', () => {
     const shambler = baseRegistry.actors.get('shambler')!;
     const runner = baseRegistry.actors.get('runner')!;
-    type Moves = NonNullable<typeof shambler.attack>['moves'];
-    const damageOf = (move: Moves[number]) => baseRegistry.meleeClasses.get(move.strike)!.body!.damage;
-    const highestShamblerDamage = Math.max(...shambler.attack!.moves.map(damageOf));
-    const weightedDamage = (moves: Moves) =>
-      moves.reduce((total, move) => total + damageOf(move) * move.weight, 0) /
-      moves.reduce((total, { weight }) => total + weight, 0);
+    type Actor = typeof shambler;
+    type Move = NonNullable<Actor['attack']>['moves'][number];
+    // Innate strength scales each strike, so the ceilings compare what each type actually deals.
+    const damageOf = (actor: Actor) => (move: Move) =>
+      resolveBodyStrike(baseRegistry.meleeClasses, move.strike, actor).damage;
+    const highestShamblerDamage = Math.max(...shambler.attack!.moves.map(damageOf(shambler)));
+    const weightedDamage = (actor: Actor) =>
+      actor.attack!.moves.reduce((total, move) => total + damageOf(actor)(move) * move.weight, 0) /
+      actor.attack!.moves.reduce((total, { weight }) => total + weight, 0);
 
     expect(runner.attack!.moves.length).toBeGreaterThan(0);
-    expect(Math.max(...runner.attack!.moves.map(damageOf))).toBeLessThanOrEqual(highestShamblerDamage);
-    expect(weightedDamage(runner.attack!.moves)).toBeLessThanOrEqual(weightedDamage(shambler.attack!.moves));
+    expect(Math.max(...runner.attack!.moves.map(damageOf(runner)))).toBeLessThanOrEqual(highestShamblerDamage);
+    expect(weightedDamage(runner)).toBeLessThanOrEqual(weightedDamage(shambler));
   });
 
   it('rejects negative and unknown bleeding region factors', () => {
