@@ -10,12 +10,12 @@ local rake = {
 };
 {
   meleeClasses: [
-    strike('leaper_rake', 'cut', 8, 4),
-    strike('leaper_bash', 'blunt', 8, 3),
+    strike('leaper_rake', 'cut', 32 / 3, 4),
+    strike('leaper_bash', 'blunt', 32 / 3, 4),
   ],
   actors: [shambler + {
     id: 'leaper', name: 'Leaper', cause: 'a leaper', model: 'leaper', figureSeeds: [body.seed],
-    authoredOnly: true, bashStrike: 'leaper_bash',
+    authoredOnly: true, bashStrike: 'leaper_bash', attributes: { strength: 75 },
     capability:: null, loot:: null, stagger:: null,
     severedItems: null,
     regions: { head: 40, torso: 45, leftArm: 18, rightArm: 18, leftLeg: 18, rightLeg: 18 },

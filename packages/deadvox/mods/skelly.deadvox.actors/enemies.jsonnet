@@ -72,7 +72,7 @@ local bite = {
 };
 local shambler = {
   id: 'shambler', name: 'Shambler', cause: 'a shambler', model: 'humanoid', breathes: false,
-  figureSeeds: figureSeeds, bashStrike: 'shambler_clobber', canJumpObstacles: true, spawnWeight: 1,
+  figureSeeds: figureSeeds, attributes: { strength: 125 }, bashStrike: 'shambler_clobber', canJumpObstacles: true, spawnWeight: 1,
   footstepSound: 'shambler',
   sounds: { idle: 'shambler_idle', alert: 'shambler_alert', attack: 'shambler_attack', hurt: 'shambler_hurt' },
   regions: { head: 60, torso: 60, leftArm: 24, rightArm: 24, leftLeg: 24, rightLeg: 24 },
@@ -100,7 +100,7 @@ local actors = [
   shambler + { id: 'worker_shambler', name: 'Worker shambler', cause: 'a worker shambler', authoredOnly: true, loot: 'worker_pockets' },
   shambler + { id: 'medic_shambler', name: 'Medic shambler', cause: 'a medic shambler', authoredOnly: true, loot: 'medic_pockets' },
   shambler + {
-    id: 'brute_shambler', name: 'Brute shambler', cause: 'a brute shambler', figure: 'broad-humanoid', bashStrike: 'brute_slam', authoredOnly: true,
+    id: 'brute_shambler', name: 'Brute shambler', cause: 'a brute shambler', figure: 'broad-humanoid', attributes: { strength: 300 }, bashStrike: 'brute_slam', authoredOnly: true,
     // Heavy-hit response belongs to this figure's content (`docs/stagger.md`, "Which types stagger").
     stagger:: null,
     regions: { head: 120, torso: 120, leftArm: 48, rightArm: 48, leftLeg: 48, rightLeg: 48 },
@@ -109,7 +109,7 @@ local actors = [
               moves: [clobber('brute_slam', 5), bite + { strike: 'brute_bite' }] },
   },
   shambler + {
-    id: 'runner', name: 'Runner', cause: 'a runner', figure: 'slim-humanoid', bashStrike: 'runner_clobber', spawnWeight: 0.12,
+    id: 'runner', name: 'Runner', cause: 'a runner', figure: 'slim-humanoid', attributes: { strength: 100 }, bashStrike: 'runner_clobber', spawnWeight: 0.12,
     footstepSound:: null, stagger:: null,
     sounds: { idle: 'runner_idle', alert: 'runner_alert', attack: 'runner_attack', hurt: 'runner_hurt' },
     regions: { head: 35, torso: 38, leftArm: 18, rightArm: 18, leftLeg: 18, rightLeg: 18 },
@@ -122,7 +122,7 @@ local actors = [
   },
   shambler + {
     id: 'crawler', name: 'Crawler', cause: 'a crawler', figure: 'legless-humanoid', figureSeeds: crawlerFigureSeeds,
-    bashStrike: 'crawler_bash', spawnWeight: 0.08, footstepSound:: null, stagger:: null,
+    attributes: { strength: 75 }, bashStrike: 'crawler_bash', spawnWeight: 0.08, footstepSound:: null, stagger:: null,
     sounds: { idle: 'crawler_idle', alert: 'crawler_alert', attack: 'crawler_attack', hurt: 'crawler_hurt' },
     regions: { head: 40, torso: 50, leftArm: 18, rightArm: 18, leftLeg: 10, rightLeg: 10 },
     speed: { wanderMetresPerSimSecond: 0.35, chaseMetresPerSimSecond: 1.1 }, stepLength: 0.45,
@@ -136,7 +136,7 @@ local actors = [
   },
   shambler + {
     id: 'amalgam', name: 'Amalgam', cause: 'an amalgam', model: 'fused-mass', breathes: false, canJumpObstacles: false,
-    bashStrike:: null, locomotion: 'omnidirectional', bodyScale: 4, soundPitchMultiplier: 0.5, authoredOnly: true,
+    attributes: { strength: 100 }, bashStrike:: null, locomotion: 'omnidirectional', bodyScale: 4, soundPitchMultiplier: 0.5, authoredOnly: true,
     // A fused mass of bodies collapses as one janky physics prop, so its corpse freezes where it died (#1679).
     deathFall: 'frozen',
     // The built body's collision box; `validate` fails when it no longer matches the pinned body.

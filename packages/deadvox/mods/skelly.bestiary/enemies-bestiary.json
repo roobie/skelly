@@ -128,6 +128,9 @@
         "reach": 1.1000000000000001,
         "windupSimSeconds": 0.5
       },
+      "attributes": {
+        "strength": 75
+      },
       "authoredOnly": true,
       "bashStrike": "leaper_bash",
       "breathes": false,
@@ -335,7 +338,7 @@
         }
       },
       "body": {
-        "damage": 8,
+        "damage": 10.666666666666666,
         "damageKind": "cut",
         "impulse": 4
       },
@@ -359,9 +362,9 @@
         }
       },
       "body": {
-        "damage": 8,
+        "damage": 10.666666666666666,
         "damageKind": "blunt",
-        "impulse": 3
+        "impulse": 4
       },
       "damageVariance": 0,
       "headDamageMultiplier": 1,

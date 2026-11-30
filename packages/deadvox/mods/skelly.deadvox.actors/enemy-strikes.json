@@ -14,9 +14,9 @@
         }
       },
       "body": {
-        "damage": 9,
+        "damage": 7.2000000000000002,
         "damageKind": "blunt",
-        "impulse": 5
+        "impulse": 4
       },
       "damageVariance": 0,
       "headDamageMultiplier": 1,
@@ -38,7 +38,7 @@
         }
       },
       "body": {
-        "damage": 5,
+        "damage": 4,
         "damageKind": "pierce",
         "impulse": 4
       },
@@ -62,9 +62,9 @@
         }
       },
       "body": {
-        "damage": 14,
+        "damage": 4.666666666666667,
         "damageKind": "blunt",
-        "impulse": 12
+        "impulse": 4
       },
       "damageVariance": 0,
       "headDamageMultiplier": 1,
@@ -86,7 +86,7 @@
         }
       },
       "body": {
-        "damage": 5,
+        "damage": 1.6666666666666667,
         "damageKind": "pierce",
         "impulse": 4
       },
@@ -158,7 +158,7 @@
         }
       },
       "body": {
-        "damage": 6,
+        "damage": 8,
         "damageKind": "pierce",
         "impulse": 4
       },
@@ -182,9 +182,9 @@
         }
       },
       "body": {
-        "damage": 6,
+        "damage": 8,
         "damageKind": "blunt",
-        "impulse": 3
+        "impulse": 4
       },
       "damageVariance": 0,
       "headDamageMultiplier": 1,

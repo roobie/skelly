@@ -148,6 +148,9 @@
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
@@ -537,6 +540,9 @@
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
+      },
+      "attributes": {
+        "strength": 125
       },
       "authoredOnly": true,
       "bashStrike": "shambler_clobber",
@@ -928,6 +934,9 @@
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "authoredOnly": true,
       "bashStrike": "shambler_clobber",
       "breathes": false,
@@ -1317,6 +1326,9 @@
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
+      },
+      "attributes": {
+        "strength": 125
       },
       "authoredOnly": true,
       "bashStrike": "shambler_clobber",
@@ -1708,6 +1720,9 @@
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "authoredOnly": true,
       "bashStrike": "shambler_clobber",
       "breathes": false,
@@ -2098,6 +2113,9 @@
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 300
+      },
       "authoredOnly": true,
       "bashStrike": "brute_slam",
       "breathes": false,
@@ -2485,6 +2503,9 @@
         "reach": 1.2,
         "windupSimSeconds": 0.25
       },
+      "attributes": {
+        "strength": 100
+      },
       "bashStrike": "runner_clobber",
       "breathes": false,
       "canJumpObstacles": true,
@@ -2837,6 +2858,9 @@
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.40000000000000002
+      },
+      "attributes": {
+        "strength": 75
       },
       "bashStrike": "crawler_bash",
       "breathes": false,
@@ -3197,6 +3221,9 @@
         ],
         "reach": 2.2000000000000002,
         "windupSimSeconds": 1
+      },
+      "attributes": {
+        "strength": 100
       },
       "authoredOnly": true,
       "bodyScale": 4,
@@ -3575,6 +3602,9 @@
         ],
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
+      },
+      "attributes": {
+        "strength": 125
       },
       "authoredOnly": true,
       "bashStrike": "shambler_clobber",

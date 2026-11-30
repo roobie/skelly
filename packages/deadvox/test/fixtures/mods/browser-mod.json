@@ -148,6 +148,9 @@
         "reach": 1.2,
         "windupSimSeconds": 0.29999999999999999
       },
+      "attributes": {
+        "strength": 125
+      },
       "bashStrike": "shambler_clobber",
       "breathes": false,
       "canJumpObstacles": true,
