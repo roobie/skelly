@@ -236,6 +236,7 @@ export interface WorkRelease {
 }
 
 type Place =
+  | { kind: 'buried'; cell: Vec3 }
   | { kind: 'pile'; pile: Pile }
   | { kind: 'furniture'; entity: BlockEntity }
   | { kind: 'vehicle'; origin: Vec3; vehicleId: number; fittingId: string };
@@ -261,7 +262,15 @@ const chargingBattery = (from: Location): boolean =>
 /** A part an assembly owns leaves it only through that assembly's transfer, never as a craft input. */
 const assemblyPart = (from: Location): boolean => from.kind === 'vehicle' || from.kind === 'housing';
 
-const heldInPlace = (registry: Registry, item: Item, from: Location): string | undefined => {
+const heldInPlace = (
+  registry: Registry,
+  item: Item,
+  from: Location,
+  root: Location | undefined,
+): string | undefined => {
+  if (root?.kind === 'buried') {
+    return coreMessage(registry, 'tooFar');
+  }
   if (from.kind === 'work' || from.kind === 'pieceWork' || chargingBattery(from)) {
     return coreMessage(registry, 'inWork');
   }
@@ -350,6 +359,7 @@ export class Inventory {
   worldPlacement: WorldPlacement | undefined;
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
+  burial: import('./rubble.ts').Rubble | undefined;
   /** Where a pile put down in a block comes to rest, or undefined with nowhere to land; the game sets it. */
   landing: (pos: Vec3) => Vec3 | undefined = (pos) => pos;
   /** The block a drop is made from, at the player's feet; the game sets it. */
@@ -588,9 +598,14 @@ export class Inventory {
    * Why an item can't leave where it is to be fitted into a vehicle site or a housing slot. Asked before the
    * receiving owner publishes it, since only an item its owner lets go of can then leave through `remove`.
    */
-  fittingSourceRefusal(item: Item): string | undefined {
-    const from = this.locate(item);
-    return from ? heldInPlace(this.registry, item, from) : coreMessage(this.registry, 'gone');
+  fittingSourceRefusal(
+    item: Item,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): string | undefined {
+    const from = lookup(item);
+    return from
+      ? heldInPlace(this.registry, item, from, this.rootOf(from, lookup))
+      : coreMessage(this.registry, 'gone');
   }
 
   /** Engine validation text names internals, so a rejected build is refused with the operation's content line. */
@@ -948,6 +963,7 @@ export class Inventory {
           return inventory.entities.records;
         },
         vehicles: inventory.vehicles.records,
+        buried: inventory.burial?.itemRoots ?? [],
       });
     }
     return walkItemTree(roots());
@@ -1012,6 +1028,8 @@ export class Inventory {
         };
       case 'corpseWorn':
         throw new Error('Corpse garments have no receiving target');
+      case 'buried':
+        throw new Error('Buried items have no handling target');
       case 'work':
         throw new Error('Work inputs have no independent target');
       case 'pieceWork':
@@ -1170,10 +1188,13 @@ export class Inventory {
   }
 
   /** The top-level place a nested location belongs to; undefined when its owner is in no place. */
-  private rootOf(location: Location): Location | undefined {
+  private rootOf(
+    location: Location,
+    lookup: (item: Item) => Location | undefined = (owned) => this.locate(owned),
+  ): Location | undefined {
     let at: Location | undefined = location;
     while (at && (at.kind === 'pocket' || at.kind === 'slot' || at.kind === 'work')) {
-      at = this.locate(at.owner);
+      at = lookup(at.owner);
     }
     return at;
   }
@@ -1291,7 +1312,7 @@ export class Inventory {
     if (!this.reachable(place)) {
       return 'unreachable';
     }
-    if (heldInPlace(this.registry, item, at) || this.accessRefusal(place, undefined)) {
+    if (heldInPlace(this.registry, item, at, this.rootOf(at)) || this.accessRefusal(place, undefined)) {
       return 'inaccessible';
     }
     return undefined;
@@ -1522,7 +1543,7 @@ export class Inventory {
     if (!from) {
       return coreRefusal(this.registry, 'gone');
     }
-    const held = heldInPlace(this.registry, item, from);
+    const held = heldInPlace(this.registry, item, from, this.rootOf(from));
     if (held) {
       return refuse(held);
     }
@@ -2430,6 +2451,8 @@ export class Inventory {
 
   placeOf(location: Location): Place | undefined {
     switch (location.kind) {
+      case 'buried':
+        return { kind: 'buried', cell: location.cell };
       case 'vehicle':
         return {
           kind: 'vehicle',
@@ -2563,6 +2586,9 @@ export class Inventory {
   private reachable(place: Place | undefined): boolean {
     if (!place) {
       return true;
+    }
+    if (place.kind === 'buried') {
+      return false;
     }
     if (place.kind === 'vehicle') {
       return this.canReachVehicle(place.vehicleId);
@@ -3294,6 +3320,10 @@ export class Inventory {
     ) {
       return false;
     }
+    const root = this.rootOf(at);
+    if (root?.kind === 'buried' && (at.kind !== 'buried' || count < item.count)) {
+      this.burial!.contentsChanged(root.cell);
+    }
     if (count < item.count) {
       item.count -= count;
       if (at.kind === 'furniture') {
@@ -3333,6 +3363,9 @@ export class Inventory {
       this.settleFood(leaving, from);
     }
     switch (from.kind) {
+      case 'buried':
+        this.burial!.consume(from.cell, from.placed);
+        return;
       case 'hand':
         delete this.hands[from.side];
         return;
