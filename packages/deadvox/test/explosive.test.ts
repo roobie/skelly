@@ -466,6 +466,62 @@ describe('supported detonation', () => {
     expect(healthLost(exposed, open.regions)).toBeGreaterThan(0);
   });
 
+  it.each([
+    { cell: [1, 2, 1] as Vec3, hits: true },
+    { cell: [2, 2, 0] as Vec3, hits: false },
+  ])('reaches only live open-leaf geometry in a support neighbour ($hits)', ({ cell, hits }) => {
+    const content = supportedChargeContent();
+    const definition = content.furniture.get(supportedDoorId)!;
+    content.furniture.set(supportedDoorId, {
+      ...definition,
+      size: [2, 4, 1],
+      shape: [
+        { position: [0, 0, 0], size: [0.25, 4, 1] },
+        { position: [1.75, 0, 0], size: [0.25, 4, 1] },
+      ],
+    });
+    const world = new World();
+    fill(world, [-5, 0, -5], [5, 0, 5], FLOOR);
+    world.setBlock(...cell, PLANK_WALL);
+    const session = destructible(world, undefined, content);
+    const piece = session.inventory.entities.add({
+      type: supportedDoorId,
+      pos: [0, 1, 0],
+      size: [2, 4, 1],
+      facing: 'n',
+    })!;
+    expect(piece).toBeDefined();
+    expect(session.inventory.entities.setOpen(piece, true)).toBeUndefined();
+    for (const point of [
+      [0, 0, 0],
+      [1, 1, 1],
+    ] as Vec3[]) {
+      const leaf = session.inventory.resolveFace({
+        kind: 'piece',
+        uid: piece.uid,
+        part: 'leaf',
+        box: 0,
+        point,
+        normal: [point[0] === 0 ? -1 : 1, 0, 0],
+      });
+      expect(leaf).toBeDefined();
+      expect(leaf!.point[0]).toBeLessThan(1);
+    }
+    session.body.pos = [4, 1, 1];
+    const charge = mountLiveCharge(session, {
+      kind: 'cell',
+      cell,
+      point: [1, 0.5, 0.5],
+      normal: [1, 0, 0],
+    });
+    session.body.pos = [10, 1, 10];
+    session.sim.scheduler.advance(1.25);
+    expect(session.inventory.itemByUid(charge.uid)).toBeUndefined();
+    expect(world.getBlock(...cell)).toBe(0);
+    expect(Boolean(piece.broken)).toBe(hits);
+    expect(session.inventory.entities.byUid(piece.uid)).toBe(piece);
+  });
+
   it.each([false, true])('consumes a charge on a live leaf and conserves its pinned sibling (open %s)', (open) => {
     const content = supportedChargeContent();
     const world = new World();
