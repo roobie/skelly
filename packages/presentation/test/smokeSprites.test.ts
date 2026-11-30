@@ -19,7 +19,7 @@ const tuning = {
 const smokeTuning = fire.fireTuning[0]!.smoke;
 const field = (entries: { cell: Vec3; density: number }[]) => {
   const smoke = new Smoke();
-  smoke.restoreState({ remainderGameSeconds: 0, pending: [], entries }, smokeTuning);
+  smoke.restoreState({ noiseSeed: 1, transportPhase: 0, remainderGameSeconds: 0, pending: [], entries }, smokeTuning);
   return smoke;
 };
 const view = new Matrix4().elements;

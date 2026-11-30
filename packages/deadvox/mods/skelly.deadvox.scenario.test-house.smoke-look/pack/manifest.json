@@ -4,6 +4,14 @@
     {
       "kind": "content",
       "path": "starts.json"
+    },
+    {
+      "kind": "content",
+      "path": "layouts.json"
+    },
+    {
+      "kind": "content",
+      "path": "props.json"
     }
   ],
   "id": "skelly.deadvox.scenario.test-house.smoke-look",

@@ -3,6 +3,6 @@ manifest(
   id='skelly.deadvox.scenario.test-house.smoke-look',
   tier='scenario',
   optIn=true,
-  content=['starts'],
+  content=['starts', 'layouts', 'props'],
   dependencies=['skelly.deadvox.scenario.test-house.fire-look'],
 )

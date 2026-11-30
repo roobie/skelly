@@ -102,7 +102,13 @@ describe('smoke screen pass', () => {
     f.pass.setPath('billboards');
     const smoke = new Smoke();
     smoke.restoreState(
-      { remainderGameSeconds: 0, pending: [], entries: [{ cell: [0, 0, -2], density: 1 }] },
+      {
+        noiseSeed: 1,
+        transportPhase: 0,
+        remainderGameSeconds: 0,
+        pending: [],
+        entries: [{ cell: [0, 0, -2], density: 1 }],
+      },
       fire.fireTuning[0]!.smoke,
     );
     f.pass.sync(smoke, 1, 0);

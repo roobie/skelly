@@ -25,6 +25,7 @@ import { MELEE_PROFILES } from './meleePose.ts';
 import type { PlayerCombatState } from './playerCombat.ts';
 import { PLAYER_STANCES } from './playerStance.ts';
 import type { SaveSnapshot } from './saveState.ts';
+import { makeScale } from './scale.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
@@ -179,7 +180,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 74;
+export const SAVE_SCHEMA_VERSION = 75;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -992,9 +993,11 @@ const fireSchema = obj({
 });
 
 const smokeSchema = obj({
-  remainderGameSeconds: num(),
-  entries: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), density: num() })),
-  pending: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), density: num() })),
+  noiseSeed: num({ integer: true, min: 0, max: 0xff_ff_ff_ff }),
+  transportPhase: num({ integer: true, min: 0, max: 0xff_ff_ff_ff }),
+  remainderGameSeconds: num({ min: 0 }),
+  entries: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), density: positive })),
+  pending: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), density: positive })),
 });
 
 const rubbleSchema = obj({
@@ -1748,6 +1751,17 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     spawnKeys.add(key);
   }
   const snapshot = restoreWirePayload(wire);
+  const smokeScale = makeScale(worldOptions.blockSize);
+  for (const samples of [snapshot.world.smoke.entries, snapshot.world.smoke.pending]) {
+    const cells = new Set<string>();
+    for (const { cell } of samples) {
+      const key = cell.join(',');
+      if (cells.has(key) || cell[1] < smokeScale.minCy * CHUNK || cell[1] >= (smokeScale.maxCy + 1) * CHUNK) {
+        throw new Error('Invalid saved smoke cell');
+      }
+      cells.add(key);
+    }
+  }
   assertVehicleState(snapshot.world.vehicles);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);

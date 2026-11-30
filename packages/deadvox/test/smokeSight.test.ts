@@ -25,6 +25,8 @@ const fixture = (cells: Vec3[] = []) => {
   const smoke = new Smoke();
   smoke.restoreState(
     {
+      noiseSeed: 1,
+      transportPhase: 0,
       remainderGameSeconds: 0,
       pending: [],
       entries: cells.map((cell) => ({

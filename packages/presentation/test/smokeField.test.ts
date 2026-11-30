@@ -7,6 +7,9 @@ const tuning = {
   stepGameSeconds: 0.25,
   emissionPerGameSecond: 2,
   riseFraction: 0.12,
+  risingShare: 0.08,
+  blockedShare: 1,
+  spreadNoise: 0.65,
   decayFraction: 0.002,
   cutoff: 0.001,
   sightDepth: 3,
@@ -15,6 +18,8 @@ const field = (density: number) => {
   const world = new World();
   world.smoke.restoreState(
     {
+      noiseSeed: 1,
+      transportPhase: 0,
       remainderGameSeconds: 0,
       pending: [],
       entries: [

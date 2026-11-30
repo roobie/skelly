@@ -348,12 +348,18 @@ describe('cell fire owner', () => {
     expect(restored.world.smoke.snapshotState()).toEqual(live.world.smoke.snapshotState());
   });
 
-  it('rises only one layer per step and pools below a solid ceiling without sideways transfer', () => {
+  it('moves one face per step and removes smoke enclosed by a ceiling edit', () => {
     const f = fixture();
     const tuning = [...f.registry.fireTuning.values()][0]!.smoke;
     const initial: Vec3 = [OTHER[0], OTHER[1] + 1, OTHER[2]];
     f.world.smoke.restoreState(
-      { remainderGameSeconds: 0, entries: [{ cell: initial, density: 2 }], pending: [] },
+      {
+        noiseSeed: 1,
+        transportPhase: 0,
+        remainderGameSeconds: 0,
+        entries: [{ cell: initial, density: 2 }],
+        pending: [],
+      },
       tuning,
     );
     const step = () => f.world.fire.tick(f.terrain, f.registry, gameSeconds(tuning.stepGameSeconds), 1);
@@ -361,7 +367,7 @@ describe('cell fire owner', () => {
     const risen = f.world.smoke.snapshotState().entries;
     expect(risen.some(({ cell }) => cell[1] === initial[1] + 1)).toBe(true);
     expect(
-      risen.every(({ cell }) => cell[1] <= initial[1] + 1 && cell[0] === initial[0] && cell[2] === initial[2]),
+      risen.every(({ cell }) => cell.reduce((sum, value, axis) => sum + Math.abs(value - initial[axis]!), 0) <= 1),
     ).toBe(true);
     const ceiling: Vec3 = [initial[0], initial[1] + 1, initial[2]];
     f.world.setBlock(...ceiling, f.registry.blockIds.get(METAL)!);
@@ -370,9 +376,8 @@ describe('cell fire owner', () => {
     }
     const pooled = f.world.smoke.snapshotState().entries;
     expect(pooled.length).toBeGreaterThan(0);
-    expect(pooled.every(({ cell }) => cell[1] < ceiling[1] && cell[0] === initial[0] && cell[2] === initial[2])).toBe(
-      true,
-    );
+    expect(pooled.some(({ cell }) => cell.every((value, axis) => value === ceiling[axis]))).toBe(false);
+    expect(pooled.some(({ cell }) => cell[0] !== initial[0] || cell[2] !== initial[2])).toBe(true);
   });
 
   it('integrates additive optical depth including both endpoints without changing terrain', () => {
@@ -380,6 +385,8 @@ describe('cell fire owner', () => {
     const tuning = [...f.registry.fireTuning.values()][0]!.smoke;
     f.world.smoke.restoreState(
       {
+        noiseSeed: 1,
+        transportPhase: 0,
         remainderGameSeconds: 0,
         pending: [],
         entries: [

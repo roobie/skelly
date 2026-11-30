@@ -11,22 +11,25 @@ const tuning: SmokeTuning = {
   stepGameSeconds: 0.25,
   emissionPerGameSecond: 2,
   riseFraction: 0.21,
+  risingShare: 0.17,
+  blockedShare: 0.8,
+  spreadNoise: 0.7,
   decayFraction: 0.037,
   cutoff: 0.0001,
   sightDepth: 3,
 };
-
-const fixture = () => {
+const saved = (entries: SavedSmoke['entries'], pending: SavedSmoke['pending'] = []): SavedSmoke => ({
+  noiseSeed: 17,
+  transportPhase: 0,
+  remainderGameSeconds: 0,
+  entries,
+  pending,
+});
+const fixture = (settings: Partial<SmokeTuning> = {}) => {
   const world = new World();
   const { registry } = buildRegistry([]);
   const wall = registry.blocks.length;
-  registry.blocks.push({
-    id: 'fixture_wall',
-    name: 'Fixture wall',
-    material: 'fixture',
-    solid: true,
-    color: '#555555',
-  });
+  registry.blocks.push({ id: 'fixture_wall', name: 'Wall', material: 'fixture', solid: true, color: '#555555' });
   const terrain = new CanonicalTerrain(
     world,
     createTerrainEvaluator({
@@ -46,146 +49,162 @@ const fixture = () => {
     }),
   );
   const smoke = new Smoke();
+  const config = { ...tuning, ...settings };
   const advance = (
     sources: { cell: Vec3; remainingGameSeconds: number }[] = [],
-    elapsedGameSeconds = tuning.stepGameSeconds,
-  ) => smoke.advance({ terrain, registry, tuning, elapsedGameSeconds, sources });
-  return { world, registry, terrain, smoke, wall, advance };
-};
-
-const byCell = (a: SavedSmoke['entries'][number], b: SavedSmoke['entries'][number]) =>
-  a.cell[0] - b.cell[0] || a.cell[1] - b.cell[1] || a.cell[2] - b.cell[2];
-
-/** Independent prototype step: the optional sort is the removed operation, not a runtime quality switch. */
-const referenceStep = (state: Readonly<SavedSmoke>, sorted: boolean, solid: (cell: Vec3) => boolean): SavedSmoke => {
-  const entries = new Map(state.entries.map((sample) => [sample.cell.join(','), structuredClone(sample)]));
-  const next = new Map<string, SavedSmoke['entries'][number]>();
-  const add = (target: typeof next, cell: Vec3, density: number) => {
-    if (density <= 0) {
-      return;
-    }
-    const key = cell.join(',');
-    const prior = target.get(key);
-    if (prior) {
-      prior.density += density;
-    } else {
-      target.set(key, { cell, density });
-    }
+    elapsedGameSeconds = config.stepGameSeconds,
+  ) => smoke.advance({ terrain, registry, tuning: config, elapsedGameSeconds, sources });
+  const block = (x: number, y: number, z: number, id = wall) => {
+    terrain.ensureCell(x, y, z);
+    world.setBlock(x, y, z, id);
   };
-  const pending = [...state.pending];
-  for (const { cell, density } of sorted ? pending.sort(byCell) : pending.reverse()) {
-    add(entries, cell, density);
-  }
-  const samples = [...entries.values()];
-  for (const { cell, density } of sorted ? samples.sort(byCell) : samples.reverse()) {
-    if (solid(cell)) {
-      continue;
-    }
-    const remaining = density * (1 - tuning.decayFraction);
-    const above: Vec3 = [cell[0], cell[1] + 1, cell[2]];
-    const rising = solid(above) ? 0 : remaining * tuning.riseFraction;
-    add(next, cell, remaining - rising);
-    add(next, above, rising);
-  }
-  return {
-    remainderGameSeconds: 0,
-    pending: [],
-    entries: [...next.values()].filter(({ density }) => density >= tuning.cutoff).sort(byCell),
-  };
+  const density = (cell: Vec3) =>
+    [...smoke.samples()].find((sample) => sample.cell.every((v, axis) => v === cell[axis]))?.density ?? 0;
+  return { world, registry, terrain, smoke, config, advance, wall, block, density };
 };
+const total = (smoke: Smoke) => [...smoke.samples()].reduce((sum, sample) => sum + sample.density, 0);
 
-const densityBytes = (state: Readonly<SavedSmoke>) =>
-  new Uint8Array(new Float64Array(state.entries.map(({ density }) => density)).buffer);
+describe('shared smoke flux', () => {
+  it('conserves converging current and pending donors before named losses and cuts off only after gathering', () => {
+    const f = fixture({ cutoff: 0.1, riseFraction: 0, risingShare: 1 });
+    const entries = [-1, 1].map((x) => ({ cell: [x, 3, 0] as Vec3, density: 0.3 }));
+    f.smoke.restoreState(saved(entries, [{ cell: [0, 3, 0], density: 0.2 }]), f.config);
+    f.advance();
+    expect(f.density([0, 3, 0])).toBeGreaterThan(0);
+    expect(total(f.smoke) + f.smoke.losses.solid + f.smoke.losses.decay + f.smoke.losses.cutoff).toBeCloseTo(0.8, 12);
+    expect([...f.smoke.samples()].every(({ density }) => Number.isFinite(density) && density > 0)).toBe(true);
+    expect(f.smoke.losses.cutoff).toBeGreaterThan(0);
+  });
 
-describe('smoke column storage', () => {
-  it('matches sorted and reverse-order prototype field bytes for overlapping sources and restored column orders', () => {
+  it('moves at most one face per step in a corridor and never sinks an overhead layer', () => {
+    const f = fixture({ decayFraction: 0, cutoff: Number.MIN_VALUE, riseFraction: 0, risingShare: 0.5 });
+    for (let x = 0; x <= 2; x++) {
+      f.block(x, 4, 0);
+      f.block(x, 3, -1);
+      f.block(x, 3, 1);
+    }
+    f.block(-1, 3, 0);
+    f.block(3, 3, 0);
+    f.smoke.restoreState(saved([{ cell: [0, 3, 0], density: 1 }]), f.config);
+    f.advance();
+    expect(f.density([1, 3, 0])).toBeGreaterThan(0);
+    expect(f.density([2, 3, 0])).toBe(0);
+    expect([...f.smoke.samples()].every(({ cell }) => cell[1] === 3)).toBe(true);
+    f.advance();
+    expect(f.density([2, 3, 0])).toBeGreaterThan(0);
+    expect(total(f.smoke)).toBeCloseTo(1, 12);
+  });
+
+  it('redirects denied rise sideways and retains the unredirected budget, including at the world top', () => {
+    const run = (blockedShare: number, y = 3) => {
+      const f = fixture({ blockedShare, decayFraction: 0, cutoff: Number.MIN_VALUE });
+      if (y + 1 < CHUNK) f.block(0, y + 1, 0);
+      f.smoke.restoreState(saved([{ cell: [0, y, 0], density: 1 }]), f.config);
+      f.advance();
+      return { side: total(f.smoke) - f.density([0, y, 0]), retained: f.density([0, y, 0]), f };
+    };
+    const baseline = run(0);
+    const redirected = run(1);
+    const top = run(1, CHUNK - 1);
+    expect(redirected.side).toBeGreaterThan(baseline.side);
+    expect(redirected.retained).toBeLessThan(baseline.retained);
+    expect(total(redirected.f.smoke)).toBeCloseTo(1, 12);
+    expect(top.side).toBeCloseTo(redirected.side, 12);
+    const f = fixture({ decayFraction: 0 });
+    for (const [dx, dy, dz] of [
+      [0, 1, 0],
+      [-1, 0, 0],
+      [1, 0, 0],
+      [0, 0, -1],
+      [0, 0, 1],
+    ])
+      f.block(dx!, 3 + dy!, dz!);
+    f.smoke.restoreState(saved([{ cell: [0, 3, 0], density: 1 }]), f.config);
+    f.advance();
+    expect(f.density([0, 3, 0])).toBe(1);
+  });
+
+  it('is independent of source and column insertion order and continues a partial-step save with its noise phase', () => {
     const a = fixture();
     const b = fixture();
-    const initial: SavedSmoke = {
-      remainderGameSeconds: 0,
-      pending: [],
-      entries: [
-        { cell: [2, 3, 1], density: 0.7 },
-        { cell: [1, 3, 1], density: 2.1 },
-        { cell: [1, 2, 1], density: 0.03 },
-        { cell: [-1, 2, 1], density: 0.0003 },
-      ],
-    };
-    a.smoke.restoreState(initial, tuning);
-    b.smoke.restoreState({ ...initial, entries: [...initial.entries].reverse() }, tuning);
+    const entries: SavedSmoke['entries'] = [
+      { cell: [1, 3, 1], density: 2 },
+      { cell: [2, 3, 1], density: 1 },
+    ];
+    a.smoke.restoreState(saved(entries), tuning);
+    b.smoke.restoreState(saved([...entries].reverse()), tuning);
     const sources = [
-      { cell: [1, 1, 1] as Vec3, remainingGameSeconds: 0.0001 },
-      { cell: [3, 1, 1] as Vec3, remainingGameSeconds: 0.1 },
-      { cell: [2, 1, 0] as Vec3, remainingGameSeconds: 1 },
-      { cell: [2, 1, 2] as Vec3, remainingGameSeconds: 0.03 },
-      { cell: [2, 0, 1] as Vec3, remainingGameSeconds: 1 },
+      { cell: [1, 1, 1] as Vec3, remainingGameSeconds: 0.1 },
+      { cell: [2, 1, 1] as Vec3, remainingGameSeconds: 0.2 },
     ];
     a.advance(sources, tuning.stepGameSeconds / 2);
     b.advance([...sources].reverse(), tuning.stepGameSeconds / 2);
-    const emitted = a.smoke.snapshotState();
-    expect(emitted.pending.length).toBeGreaterThan(sources.length);
-    expect(b.smoke.snapshotState()).toEqual(emitted);
-    const solid = (cell: Vec3) =>
-      cell[1] < 0 || cell[1] >= CHUNK || a.registry.blocks[a.terrain.getBlock(...cell)]!.solid;
-    let sorted = referenceStep(emitted, true, solid);
-    let unsorted = referenceStep(emitted, false, solid);
-    a.advance([], tuning.stepGameSeconds / 2);
-    b.advance([], tuning.stepGameSeconds / 2);
-    for (let step = 0; step < 8; step++) {
-      expect(sorted.entries.length).toBeGreaterThan(0);
-      expect(unsorted).toEqual(sorted);
-      expect(densityBytes(unsorted)).toEqual(densityBytes(sorted));
-      expect(a.smoke.snapshotState()).toEqual(sorted);
-      expect(densityBytes(a.smoke.snapshotState())).toEqual(densityBytes(sorted));
-      expect(b.smoke.snapshotState()).toEqual(sorted);
-      sorted = referenceStep(sorted, true, solid);
-      unsorted = referenceStep(unsorted, false, solid);
-      a.advance();
-      b.advance();
+    expect(a.smoke.snapshotState()).toEqual(b.smoke.snapshotState());
+    const c = fixture();
+    c.smoke.restoreState(a.smoke.snapshotState(), tuning);
+    for (const f of [a, b, c]) f.advance([], tuning.stepGameSeconds / 2);
+    for (let step = 0; step < 3; step++) {
+      expect(b.smoke.snapshotState()).toEqual(a.smoke.snapshotState());
+      expect(c.smoke.snapshotState()).toEqual(a.smoke.snapshotState());
+      for (const f of [a, b, c]) f.advance();
     }
+    const sides = [...a.smoke.samples()].filter(({ cell }) => cell[1] === 3).map(({ density }) => density);
+    expect(Math.max(...sides)).toBeGreaterThan(Math.min(...sides));
   });
 
-  it('reuses ceiling spans until edits, then refreshes only the affected chunk columns and respects multiple floors', () => {
-    const f = fixture();
-    const left: Vec3 = [-1, 2, 1];
-    const right: Vec3 = [CHUNK + 1, 2, 1];
-    f.terrain.ensureCell(...left);
-    f.terrain.ensureCell(...right);
-    f.world.setBlock(left[0], 8, left[2], f.wall);
-    f.smoke.restoreState(
-      {
-        remainderGameSeconds: 0,
-        pending: [],
-        entries: [
-          { cell: left, density: 2 },
-          { cell: right, density: 2 },
-          { cell: [left[0], 7, left[2]], density: 2 },
-        ],
-      },
-      tuning,
-    );
+  it('invalidates an edited boundary column, opens a roof on the next step and explicitly removes newly enclosed amount', () => {
+    const f = fixture({ risingShare: 0, blockedShare: 0, decayFraction: 0 });
+    const x = CHUNK;
+    f.block(x, 4, 0);
+    f.smoke.restoreState(saved([{ cell: [x, 3, 0], density: 1 }]), f.config);
+    f.advance();
     const read = vi.spyOn(f.terrain, 'getBlock');
     f.advance();
-    expect(read).toHaveBeenCalled();
-    read.mockClear();
-    f.advance();
     expect(read).not.toHaveBeenCalled();
-    f.world.setBlock(left[0], 3, left[2], f.wall);
+    const version = f.smoke.version;
+    f.block(x, 4, 0, 0);
+    expect(f.smoke.version).toBe(version);
+    expect(f.density([x, 4, 0])).toBe(0);
     f.advance();
-    expect(read).toHaveBeenCalled();
-    expect(read.mock.calls.every(([x, , z]) => x === left[0] && z === left[2])).toBe(true);
-    for (let step = 0; step < 3; step++) {
-      f.advance();
-    }
-    const samples = [...f.smoke.samples()].filter(({ cell }) => cell[0] === left[0]);
-    expect(samples.some(({ cell }) => cell[1] === left[1])).toBe(true);
-    expect(samples.some(({ cell }) => cell[1] === 7)).toBe(true);
-    expect(samples.filter(({ cell }) => cell[1] >= 8 || cell[1] === 3)).toEqual([]);
-    read.mockClear();
-    f.world.setBlock(left[0], 3, left[2], 0);
+    expect(f.density([x, 4, 0])).toBeGreaterThan(0);
+    const enclosed = f.density([x, 3, 0]);
+    f.block(x, 3, 0);
     f.advance();
-    expect(read).toHaveBeenCalled();
-    expect([...f.smoke.samples()].some(({ cell }) => cell[0] === left[0] && cell[1] === 3)).toBe(true);
-    read.mockRestore();
+    expect(f.smoke.losses.solid).toBeCloseTo(enclosed, 12);
+    expect(f.density([x, 3, 0])).toBe(0);
+  });
+
+  it('does not allocate solid probes, grows recipients across a boundary and prunes drained columns', () => {
+    const f = fixture({ decayFraction: 1 });
+    f.block(CHUNK, 3, 0);
+    f.smoke.restoreState(saved([{ cell: [CHUNK - 1, 3, 0], density: 1 }]), f.config);
+    f.advance();
+    expect([...f.smoke.densityColumns()]).toEqual([]);
+    const empty = f.smoke.snapshotState();
+    f.advance();
+    expect(f.smoke.snapshotState().transportPhase).not.toBe(empty.transportPhase);
+    expect(f.smoke.active).toBe(false);
+    const g = fixture({ decayFraction: 0 });
+    g.smoke.restoreState(saved([{ cell: [CHUNK - 1, 3, 0], density: 1 }]), g.config);
+    g.advance();
+    expect(g.density([CHUNK, 3, 0])).toBeGreaterThan(0);
+  });
+
+  it('rejects invalid noise state, duplicate samples and out-of-height samples', () => {
+    const f = fixture();
+    expect(() => f.smoke.restoreState({ ...saved([]), transportPhase: -1 }, tuning)).toThrow('noise');
+    const g = fixture();
+    expect(() =>
+      g.smoke.restoreState(
+        saved([
+          { cell: [0, 3, 0], density: 1 },
+          { cell: [0, 3, 0], density: 1 },
+        ]),
+        tuning,
+      ),
+    ).toThrow('Duplicate');
+    const h = fixture();
+    h.smoke.restoreState(saved([{ cell: [0, CHUNK, 0], density: 1 }]), tuning);
+    expect(() => h.advance()).toThrow('height');
   });
 });

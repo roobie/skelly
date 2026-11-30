@@ -111,7 +111,7 @@ export const smokePictureProbe = (runtime: Pick<PlayTestHandle, 'engine' | 'view
       }
     }
     const tuning = [...runtime.engine.registry.fireTuning.values()][0]!.smoke;
-    field.restoreState({ remainderGameSeconds: 0, pending: [], entries }, tuning);
+    field.restoreState({ noiseSeed: 1, transportPhase: 0, remainderGameSeconds: 0, pending: [], entries }, tuning);
     const uploadStart = performance.now();
     smokeField.sync(field, 0.5);
     const uploadCpuMs = performance.now() - uploadStart;
@@ -229,7 +229,7 @@ const billboardPixels = (runtime: Pick<PlayTestHandle, 'engine'>) => {
     }
   }
   field.restoreState(
-    { remainderGameSeconds: 0, pending: [], entries },
+    { noiseSeed: 1, transportPhase: 0, remainderGameSeconds: 0, pending: [], entries },
     [...runtime.engine.registry.fireTuning.values()][0]!.smoke,
   );
   const target = new WebGLRenderTarget(32, 32);

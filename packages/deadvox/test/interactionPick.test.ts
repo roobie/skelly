@@ -70,7 +70,13 @@ describe('F interaction target selection', () => {
     const pick = () => pickInteractionTarget(options(inventory, origin, direction, view.isSolid));
     expect(describeLookedAt(view, origin, direction).length).toBeGreaterThan(0);
     world.smoke.restoreState(
-      { remainderGameSeconds: 0, pending: [], entries: [{ cell: [1, 0, 0], density: tuning.sightDepth * 8 }] },
+      {
+        noiseSeed: 1,
+        transportPhase: 0,
+        remainderGameSeconds: 0,
+        pending: [],
+        entries: [{ cell: [1, 0, 0], density: tuning.sightDepth * 8 }],
+      },
       tuning,
     );
     expect(describeLookedAt(view, origin, direction)).toBe('');

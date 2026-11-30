@@ -178,7 +178,10 @@ describe('powered fixed lamps in the light sense', () => {
             ] as Vec3,
             density: tuning.sightDepth * 8,
           }));
-          f.world.smoke.restoreState({ remainderGameSeconds: 0, pending: [], entries }, tuning);
+          f.world.smoke.restoreState(
+            { noiseSeed: 1, transportPhase: 0, remainderGameSeconds: 0, pending: [], entries },
+            tuning,
+          );
         }
         const id = f.addShambler(pos, facing);
         if (tier === 'active') {

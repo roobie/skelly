@@ -208,6 +208,7 @@ export const applyStartState = (
     damageCell: (cell: Vec3, damage: number) => void;
     /** Ignites an authored cell through the session's fire owner. */
     igniteCell?: (cell: Vec3, strength: number) => boolean;
+    seedSmoke?: (entries: readonly { cell: Vec3; density: number }[]) => void;
     loseSupport?: (cell: Vec3) => void;
   },
 ): void => {
@@ -245,4 +246,12 @@ export const applyStartState = (
     }
   }
   applyStartFires(inventory, start, context.igniteCell);
+  if (start.smoke?.length) {
+    try {
+      if (!context.seedSmoke) throw new Error('Smoky start needs a smoke owner');
+      context.seedSmoke(start.smoke);
+    } catch (error) {
+      startFailure(inventory, start, 'smoke', error);
+    }
+  }
 };

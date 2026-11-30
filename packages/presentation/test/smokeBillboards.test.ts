@@ -25,7 +25,13 @@ const tuning = {
 const field = (cells: Vec3[]) => {
   const smoke = new Smoke();
   smoke.restoreState(
-    { remainderGameSeconds: 0, pending: [], entries: cells.map((cell) => ({ cell, density: 1 })) },
+    {
+      noiseSeed: 1,
+      transportPhase: 0,
+      remainderGameSeconds: 0,
+      pending: [],
+      entries: cells.map((cell) => ({ cell, density: 1 })),
+    },
     fire.fireTuning[0]!.smoke,
   );
   return smoke;

@@ -322,19 +322,23 @@ implementation selects; this plan retains only the cross-system obligations.
 - **Smoke effects:** smoke is an amount, not a blocking shape: thin layers must add
   optical depth while isolated wisps need not hide someone. The sparse density owner
   is separate from fire because residual smoke must continue after the last flame.
-  It rises and pools below a ceiling without sideways flow; burnt or extinguished
-  rooms should remain a sight hazard rather than clear instantly. Source time settles
-  before capped exhaustion removes a flame, so queue pressure cannot prolong emission.
+  A straight indoor cross hides nobody beyond the source columns. Shared sideways
+  transport gives both outdoor plume width and room-wide ceiling smoke without a sky
+  test or a second visible field. Denied rise feeds sideways spread rather than
+  inventing an indoor rule. This does not make an overhead layer sink: downward
+  mixing remains an open gameplay decision under #2061. Residual smoke must not
+  disappear with the last flame, and queue pressure must not prolong emission.
   See `packages/engine/src/core/smoke.ts`, `Smoke`, and
   `packages/engine/src/core/fire.ts`, `Fire.tick`.
-  Fast storage precedes changes in grain or time stepping: vertical-only transfer
-  makes columns independent, so repeated sample allocation, sorting and terrain reads
-  needlessly consume simulation headroom. Cached ceilings describe separate air
-  intervals so a multi-storey column cannot bridge a floor; terrain edits invalidate
-  those derived facts. Per-step global sorting is unnecessary because each cell
-  receives only its own retained amount and one rise contribution from below;
-  emission reduction remains ordered where several sources can meet. See
-  `packages/engine/src/core/smoke.ts`, `Smoke.stepColumn` and `Smoke.refreshCeilings`.
+  Reusing buffers and ceiling information leaves simulation headroom for transport
+  rather than repeated allocation and terrain reads. Simultaneous fixed-neighbour
+  gathering prevents a newly received amount from moving twice, without global
+  sample sorting. Separate air intervals protect storeys from floor leakage.
+  Canonical terrain and the entity solidity owner keep doors, windows and furniture
+  independent of rendering; completing authored supply before reads prevents the
+  player's exploration path from choosing where smoke can pass. See
+  `packages/engine/src/core/smoke.ts`, `Smoke.step` and `Smoke.prepareFrontier`,
+  and `packages/engine/src/core/columnSupply.ts`, `createColumnSupply`.
   Under #2061, coarser grain and fast-forward wait for a measurement showing need
   after the storage change. A per-step work cap is rejected because smoke speed
   would depend on load. The far rule remains open for an explicit decision, not

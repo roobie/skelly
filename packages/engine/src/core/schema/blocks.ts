@@ -133,15 +133,27 @@ export const FireTuningSchema = strictObject({
   id: Id,
   capability: capabilityField('fireTuning'),
   cellsPerTick: pipe(Count, minValue(1)),
-  smoke: strictObject({
-    grainBlocks: literal(1),
-    stepGameSeconds: Positive,
-    emissionPerGameSecond: NonNegative,
-    riseFraction: Fraction,
-    decayFraction: pipe(Fraction, gtValue(0)),
-    cutoff: Positive,
-    sightDepth: Positive,
-  }),
+  smoke: pipe(
+    strictObject({
+      grainBlocks: literal(1),
+      stepGameSeconds: Positive,
+      emissionPerGameSecond: NonNegative,
+      riseFraction: Fraction,
+      risingShare: Fraction,
+      blockedShare: Fraction,
+      spreadNoise: pipe(
+        Fraction,
+        check((value) => value < 1, 'Smoke noise must be less than one'),
+      ),
+      decayFraction: pipe(Fraction, gtValue(0)),
+      cutoff: Positive,
+      sightDepth: Positive,
+    }),
+    check(
+      (smoke) => smoke.riseFraction + smoke.risingShare <= 1,
+      'Smoke rise and lateral shares exceed the donor budget',
+    ),
+  ),
 });
 
 /** How a support cascade paces itself (`packages/deadvox/SLICE-5.md`, "Support"). */
