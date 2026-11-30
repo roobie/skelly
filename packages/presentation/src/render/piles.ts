@@ -14,6 +14,7 @@ import {
   SPENT_CASE_SCATTER_CAP,
 } from '@skelly/engine/inventory';
 import type { ColumnReveal } from '@skelly/engine/mesh';
+import type { Vec3 } from '@skelly/engine/world';
 import {
   Box3,
   BoxGeometry,
@@ -169,7 +170,7 @@ export class PileMeshes {
   sync(inventory: Inventory, hiddenItemUids: ReadonlySet<number> = new Set()): void {
     const hidden = [...hiddenItemUids].sort((a, b) => a - b).join(',');
     const modelsVersion = this.models?.version ?? 0;
-    const version = `${inventory.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion ?? 0}`;
+    const version = `${inventory.version}:${inventory.entities.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion ?? 0}`;
     if (version === this.drawn) {
       return;
     }
@@ -197,6 +198,7 @@ export class PileMeshes {
       present.add(key);
       this.drawPile(inventory, key, display, casePlans);
     }
+    this.drawMounted(inventory, hiddenItemUids, present);
     this.releaseRecords((key) => !present.has(key));
     const visibleCaseVisuals = new Set<string>();
     for (const plan of casePlans.values()) {
@@ -279,6 +281,54 @@ export class PileMeshes {
       }
     }
     this.planSpentCases(inventory, key, display.scatter, casePlans);
+  }
+
+  private drawMounted(inventory: Inventory, hidden: ReadonlySet<number>, present: Set<string>): void {
+    for (const { item, anchor } of inventory.mounted) {
+      const support = inventory.resolveFace(anchor);
+      if (
+        !support ||
+        hidden.has(item.uid) ||
+        (this.reveal && !this.reveal.isRevealed(support.cell[0], support.cell[2]))
+      ) {
+        continue;
+      }
+      const key = `mounted:${item.uid}`;
+      const look = itemLook(inventory.registry, item);
+      if (!look) {
+        continue;
+      }
+      present.add(key);
+      const signature = JSON.stringify([look, support.point, support.normal]);
+      let record = this.records.get(key);
+      if (record?.signature !== signature) {
+        if (record) {
+          this.releaseRecord(record);
+          this.records.delete(key);
+        }
+        const model = this.models?.groundLook(look);
+        if (!model) {
+          continue;
+        }
+        applyItemStateLook(model, look, inventory.registry);
+        model.position.set(...(support.point.map((value) => value * this.blockSize) as Vec3));
+        model.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...support.normal));
+        castsAndReceives(model);
+        freezeMatrices(model);
+        const bounds = new Box3().setFromObject(model);
+        record = {
+          signature,
+          objects: [model],
+          models: [{ uid: item.uid, model, bounds, lenses: [], flame: undefined }],
+          bundle: undefined,
+        };
+        this.records.set(key, record);
+        this.group.add(model);
+      }
+      const drawn = record.models[0]!;
+      this.itemModels.set(item.uid, drawn.model);
+      this.itemBounds.set(item.uid, drawn.bounds.clone());
+    }
   }
 
   private releaseRecords(which: (key: string) => boolean): void {

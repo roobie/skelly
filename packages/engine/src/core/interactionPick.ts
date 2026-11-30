@@ -50,7 +50,7 @@ interface RayBox {
 
 interface InteractionPickOptions extends FurniturePickOptions {
   readonly isOpaque: SolidAt;
-  readonly inventory: Pick<Inventory, 'registry' | 'piles'>;
+  readonly inventory: Pick<Inventory, 'registry' | 'piles' | 'mounted' | 'resolveFace'>;
   readonly worldSeed: number;
   readonly hasModel: (id: string) => boolean;
   /** Downed bodies, which F clears. */
@@ -205,6 +205,23 @@ const hitPile = (options: {
 
 const nearestGroundItem = (options: InteractionPickOptions, direction: Vec3): ItemHit | undefined => {
   let nearest: ItemHit | undefined;
+  for (const { item, anchor } of options.inventory.mounted) {
+    const support = options.inventory.resolveFace(anchor);
+    if (!support) {
+      continue;
+    }
+    const [w, h] = footprint(options.inventory.registry.items.get(item.type)!, false);
+    const radius = Math.max(0.15, w / PILE_GRID.w, h / PILE_GRID.h) / 2;
+    const center = support.point.map((value, axis) => value + support.normal[axis]! * radius) as Vec3;
+    const distanceBlocks = rayBoxDistance({
+      origin: options.origin,
+      direction,
+      low: center.map((value) => value - radius) as Vec3,
+      high: center.map((value) => value + radius) as Vec3,
+      maxDistance: options.maxDistance,
+    });
+    nearest = nearerItem(nearest, distanceBlocks === undefined ? undefined : { item, distanceBlocks });
+  }
   for (const pile of options.inventory.piles.values()) {
     nearest = nearerItem(
       nearest,

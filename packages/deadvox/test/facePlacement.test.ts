@@ -1,0 +1,168 @@
+import { type FaceAnchor, facePosition } from '@skelly/engine/internal/core/faceAnchor.ts';
+import { pickFace } from '@skelly/engine/internal/core/facePicking.ts';
+import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
+import { createFacePlacement } from '@skelly/engine/internal/game/facePlacement.ts';
+import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
+import { Inventory } from '@skelly/engine/inventory';
+import type { Vec3 } from '@skelly/engine/world';
+import type { ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
+import { PileMeshes } from '@skelly/presentation/render';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { expect, it } from 'vitest';
+import { baseRegistry } from './baseRegistry.ts';
+
+const base = baseRegistry();
+const id = 'fixture_placement_charge';
+const shapeId = 'fixture_placement_shape';
+const grenade = base.items.get('frag_grenade')!;
+const registry = {
+  ...base,
+  items: new Map(base.items).set(id, {
+    ...grenade,
+    id,
+    explosive: {
+      ...grenade.explosive!,
+      blast: { ...grenade.explosive!.blast, materialTargets: 'face-neighbours' as const },
+    },
+  }),
+  furniture: new Map(base.furniture).set(shapeId, {
+    ...base.furniture.get('crate')!,
+    id: shapeId,
+    size: [2, 2, 1] as Vec3,
+    shape: [{ position: [0, 0, 0] as Vec3, size: [0.25, 2, 1] as Vec3 }],
+  }),
+};
+const anchor: FaceAnchor = { kind: 'cell', cell: [0, 0, 0], point: [0.5, 0.5, 0], normal: [0, 0, -1] };
+const fixture = () => {
+  const inventory = new Inventory(registry);
+  inventory.faceEnvironment = { blockSize: 0.5, isTerrain: (x, y, z) => x === 0 && y === 0 && z === 0 };
+  const item = inventory.create(id);
+  if (!inventory.add(item, { kind: 'hand', side: 'right' })) {
+    throw new Error('Cannot hold fixture charge');
+  }
+  return { inventory, item };
+};
+
+it('separates held-mode denial from a bad face and spends nothing on either refusal', () => {
+  const { inventory, item } = fixture();
+  let blocked: string | undefined;
+  const owner = createFacePlacement(inventory, () => blocked);
+  const before = inventory.snapshotState();
+  expect(owner.admission(item.uid).refusal).toBeUndefined();
+  expect(owner.preview(item.uid, undefined).refusal).toBeDefined();
+  expect(owner.preview(item.uid, anchor).refusal).toBeUndefined();
+  blocked = 'fixture hands unavailable';
+  expect(owner.place(item.uid, anchor)).toBe(blocked);
+  expect(inventory.snapshotState()).toEqual(before);
+  blocked = undefined;
+  expect(owner.place(item.uid, anchor)).toBeUndefined();
+  expect(owner.admission(item.uid).refusal).toBeDefined();
+  expect(inventory.locate(item)?.kind).toBe('face');
+  expect(isReplayActionPayload({ kind: 'item.place', itemUid: item.uid, anchor })).toBe(true);
+  expect(
+    isReplayActionPayload({ kind: 'item.place', itemUid: item.uid, anchor: { ...anchor, normal: [0, 0, 0] } }),
+  ).toBe(false);
+});
+
+it('picks the solid box of a shaped piece and refuses its broad-bounds air', () => {
+  const { inventory } = fixture();
+  const piece = inventory.entities.add({
+    type: shapeId,
+    pos: [2, 0, 0],
+    size: registry.furniture.get(shapeId)!.size,
+    facing: 'n',
+  })!;
+  const ray = {
+    entities: inventory.entities,
+    origin: [2.125, 1, -2] as Vec3,
+    direction: [0, 0, 1] as Vec3,
+    maxDistance: 5,
+    blockSize: 0.5,
+    isSolid: () => false,
+    blockers: () => false,
+  };
+  const hit = pickFace(ray)!;
+  expect(hit).toMatchObject({ kind: 'piece', uid: piece.uid, part: 'body', box: 0 });
+  const resolved = inventory.resolveFace(hit)!;
+  expect(resolved.point[0]).toBeCloseTo(ray.origin[0]);
+  expect(resolved.normal).toEqual([0, 0, -1]);
+  expect(pickFace({ ...ray, origin: [3, 1, -2] })).toBeUndefined();
+  expect(pickFace({ ...ray, blockers: (_x, _y, z) => z === -1 })).toBeUndefined();
+});
+
+it('picks a swung leaf at its live face and cannot pick it after it breaks', () => {
+  const { inventory } = fixture();
+  const door = [...registry.furniture.values()].find((definition) => definition.door && !definition.window)!;
+  const piece = inventory.entities.add({ type: door.id, pos: [2, 0, 0], size: door.size, facing: 'n' })!;
+  expect(inventory.entities.setOpen(piece, true)).toBeUndefined();
+  const leaf: FaceAnchor = {
+    kind: 'piece',
+    uid: piece.uid,
+    part: 'leaf',
+    box: 0,
+    point: [0.5, 0.5, 0],
+    normal: [0, 0, -1],
+  };
+  const at = facePosition(leaf, inventory.entities, 0.5, () => false)!;
+  const ray = {
+    entities: inventory.entities,
+    origin: at.point.map((value, axis) => value + at.normal[axis]! * 2) as Vec3,
+    direction: at.normal.map((value) => -value) as Vec3,
+    maxDistance: 5,
+    blockSize: 0.5,
+    isSolid: () => false,
+    blockers: () => false,
+  };
+  expect(pickFace(ray)).toMatchObject({ kind: 'piece', uid: piece.uid, part: 'leaf' });
+  expect(inventory.entities.setOpen(piece, false)).toBeUndefined();
+  expect(inventory.entities.ruin(piece)).toBe('broken');
+  expect(pickFace(ray)).toBeUndefined();
+});
+
+it('renders and picks an attachment at the live support, then releases its face model on recovery', () => {
+  const { inventory, item } = fixture();
+  const definition = [...registry.furniture.values()].find((entry) => entry.door && !entry.window)!;
+  const piece = inventory.entities.add({ type: definition.id, pos: [2, 0, 0], size: definition.size, facing: 'n' })!;
+  const leaf: FaceAnchor = {
+    kind: 'piece',
+    uid: piece.uid,
+    part: 'leaf',
+    box: 0,
+    point: [0.5, 0.5, 0],
+    normal: [0, 0, -1],
+  };
+  expect(createFacePlacement(inventory, () => undefined).place(item.uid, leaf)).toBeUndefined();
+  const source = new Group();
+  const geometry = new BoxGeometry(0.1, 0.1, 0.1);
+  const material = new MeshBasicMaterial();
+  source.add(new Mesh(geometry, material));
+  const models = { version: 1, has: () => true, groundLook: () => source.clone() } as unknown as ModelLibrary;
+  const meshes = new PileMeshes(0.5, models);
+  meshes.sync(inventory);
+  const before = meshes.drawnModel(item.uid)!.position.clone();
+  expect(inventory.entities.setOpen(piece, true)).toBeUndefined();
+  meshes.sync(inventory);
+  const after = meshes.drawnModel(item.uid)!;
+  expect(after.position.distanceTo(before)).toBeGreaterThan(0);
+  const support = inventory.resolveFace(leaf)!;
+  expect(after.position.distanceTo(new Vector3(...support.point).multiplyScalar(0.5))).toBeLessThan(1e-8);
+  const target = pickInteractionTarget({
+    entities: inventory.entities,
+    inventory,
+    origin: support.point.map((value, axis) => value + support.normal[axis]! * 2) as Vec3,
+    direction: support.normal.map((value) => -value) as Vec3,
+    maxDistance: 5,
+    blockSize: 0.5,
+    isSolid: () => false,
+    isOpaque: () => false,
+    worldSeed: 1,
+    hasModel: () => true,
+  });
+  expect(target).toMatchObject({ kind: 'item', item });
+  expect(inventory.move(item, { kind: 'hand', side: 'right' }).ok).toBe(true);
+  meshes.sync(inventory);
+  expect(meshes.drawnModel(item.uid)).toBeUndefined();
+  meshes.dispose();
+  geometry.dispose();
+  material.dispose();
+});

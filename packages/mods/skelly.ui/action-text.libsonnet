@@ -174,6 +174,7 @@
     igniterDetail: 'Fuel for lighting a light held in the other hand',
   },
   itemActions: {
+    place: 'Place',
     stripRound: 'Strip a round',
     swing: 'Swing',
     use: 'Use',

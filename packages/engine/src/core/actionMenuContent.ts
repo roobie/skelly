@@ -9,7 +9,7 @@ import { Positive } from './schema/primitives.ts';
 export const ACTION_MENU_ACTIONS = {
   furniture: ['push', 'drag', 'lift', 'lift_bar', 'repair', 'continue', 'take_apart', 'board_up'],
   cell: ['cut', 'repair', 'take_apart'],
-  held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat'],
+  held: ['own', 'sharpen', 'open-can', 'magazine:strip', 'consumable:unload', 'continue-work', 'treat', 'place'],
   /** The emote ring's modes, each opening a child ring of the emotes content places under it. */
   emote: ['gun'],
 } as const;

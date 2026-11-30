@@ -62,6 +62,8 @@ Picking has one exception: a confirm tap on a refused spot shows the reason and 
 not the admitted pick, and another aim can answer it; ending picking would make a near miss cost a restart.
 See `packages/presentation/src/presentation/play.ts`, `confirmPlacementPicking`.
 
+Held items and construction share that picker so cancellation, revalidation and confirm refusal cannot grow different rules. Item placement has no turn command: its face fixes the orientation. The existing spatial ghost marks the contact, not a second HUD mode. Piece selection intersects the surviving boxes and live door panel, preserving nearer world obstructions; a broad piece bound cannot manufacture a supporting face. See `packages/presentation/src/presentation/placementPicking.ts`, `PlacementSubject`; `packages/engine/src/game/facePlacement.ts`, `createFacePlacement`; and `packages/engine/src/core/facePicking.ts`, `pickFace`.
+
 ## Condition
 
 Every solid block, placeable and fitted vehicle part has a condition. Air and water have none and show nothing, because nothing can damage them. A condition shows as its band's colour blip alone wherever it appears: the look-target line, the action hints, lists, slots, the repair review and a container's title in the inventory panes, top band included. The band word shows beside the blip only on the card of the item selected in the inventory, and nowhere else, not even in a tooltip. The blip is the compact cue that fits every surface; the word needs the room and focus of the selected item's card. Elsewhere the word is only the blip's accessible name.

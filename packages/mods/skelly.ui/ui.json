@@ -31,6 +31,7 @@
             "magazine:strip": 135,
             "open-can": 90,
             "own": 0,
+            "place": 315,
             "sharpen": 45,
             "treat": 270
           },
@@ -158,6 +159,7 @@
         },
         "itemActions": {
           "openCan": "Open can",
+          "place": "Place",
           "stripRound": "Strip a round",
           "swing": "Swing",
           "use": "Use"

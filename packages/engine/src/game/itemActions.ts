@@ -26,6 +26,7 @@ export interface ItemAction {
   readonly consumable?: 'unload';
   readonly opening?: true;
   readonly sharpening?: true;
+  readonly placing?: true;
   /** Resuming a held, paused craft: the action menu is where a paused craft's status lives. */
   readonly continuing?: true;
   readonly workUid?: number;
@@ -108,7 +109,14 @@ const ordinaryItemActions = (item: Item, inventory: Inventory, body: Body): read
   if (canUnloadConsumable(inventory.registry, item) && deviceInHands(inventory, item)) {
     return deviceActions(item, inventory);
   }
-  const { treatment } = defOf(inventory.registry, item.type);
+  const { treatment, explosive } = defOf(inventory.registry, item.type);
+  if (explosive?.blast.materialTargets === 'face-neighbours' && inventory.locate(item)?.kind === 'hand') {
+    const labels = actionText(inventory.registry).itemActions;
+    return [
+      { id: 'own', label: labels.use },
+      { id: 'place', label: labels.place, placing: true },
+    ];
+  }
   if (!treatment) {
     return [];
   }

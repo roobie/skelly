@@ -205,6 +205,7 @@ import {
 import type { DebugNoclipStep } from './debugNoclipStep.ts';
 import { registerDoorAction } from './doorAction.ts';
 import { type DownedBodyWay, downedBodyPlan, queueDownedBody, registerDownedBodyAction } from './downedBody.ts';
+import { createFacePlacement } from './facePlacement.ts';
 import { FirearmAttachmentHandling, isAttachmentWorkAction } from './firearmAttachmentHandling.ts';
 import {
   FirearmMechanics,
@@ -3376,6 +3377,7 @@ export const createSession = (options: SessionOptions) => {
     firearmShotInput,
     firearmAttachments,
     magazines,
+    facePlacement: createFacePlacement(inventory, () => sim.body.actionRefusal),
     /** Explosives' pins and burning fuses; a pin is pulled here, and the fuse lights once the item leaves the hand. */
     fuses,
     aim,
