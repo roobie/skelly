@@ -261,6 +261,9 @@ export class HandlingQueue {
       return plan.reason;
     }
     const from = this.inventory.locate(item)!;
+    if (from.kind === 'buried') {
+      return coreMessage(registry, 'tooFar');
+    }
     if (from.kind === 'work' || from.kind === 'pieceWork') {
       return coreMessage(registry, 'inWork');
     }

@@ -228,6 +228,7 @@ export interface WorkRelease {
 }
 
 type Place =
+  | { kind: 'buried'; cell: Vec3 }
   | { kind: 'pile'; pile: Pile }
   | { kind: 'furniture'; entity: BlockEntity }
   | { kind: 'vehicle'; origin: Vec3; vehicleId: number; fittingId: string };
@@ -342,6 +343,7 @@ export class Inventory {
   worldPlacement: WorldPlacement | undefined;
   /** The world's say over clearing a rubble cell; the game binds it to its world, so cell work refuses without it. */
   rubble: RubbleClearing | undefined;
+  burial: import('./rubble.ts').Rubble | undefined;
   /** Where a pile put down in a block comes to rest, or undefined with nowhere to land; the game sets it. */
   landing: (pos: Vec3) => Vec3 | undefined = (pos) => pos;
   /** The block a drop is made from, at the player's feet; the game sets it. */
@@ -925,6 +927,7 @@ export class Inventory {
           return inventory.entities.records;
         },
         vehicles: inventory.vehicles.records,
+        buried: inventory.burial?.itemRoots ?? [],
       });
     }
     return walkItemTree(roots());
@@ -987,6 +990,8 @@ export class Inventory {
           pocket: location.pocket,
           ...(spotOf(location) ? { at: spotOf(location)! } : {}),
         };
+      case 'buried':
+        throw new Error('Buried items have no handling target');
       case 'work':
         throw new Error('Work inputs have no independent target');
       case 'pieceWork':
@@ -1151,6 +1156,14 @@ export class Inventory {
       at = this.locate(at.owner);
     }
     return at;
+  }
+
+  itemChanged(item: Item): void {
+    const at = this.locate(item);
+    const root = at && this.rootOf(at);
+    if (root?.kind === 'buried') {
+      this.burial!.contentsChanged(root.cell);
+    }
   }
 
   /** Food in no place, as between leaving one owner and joining another, ages ambiently. */
@@ -2401,6 +2414,8 @@ export class Inventory {
 
   placeOf(location: Location): Place | undefined {
     switch (location.kind) {
+      case 'buried':
+        return { kind: 'buried', cell: location.cell };
       case 'vehicle':
         return {
           kind: 'vehicle',
@@ -2532,6 +2547,9 @@ export class Inventory {
   private reachable(place: Place | undefined): boolean {
     if (!place) {
       return true;
+    }
+    if (place.kind === 'buried') {
+      return false;
     }
     if (place.kind === 'vehicle') {
       return this.canReachVehicle(place.vehicleId);
@@ -3259,6 +3277,7 @@ export class Inventory {
     ) {
       return false;
     }
+    this.itemChanged(item);
     if (count < item.count) {
       item.count -= count;
       if (at.kind === 'furniture') {
@@ -3295,6 +3314,9 @@ export class Inventory {
       this.settleFood(leaving, from);
     }
     switch (from.kind) {
+      case 'buried':
+        this.burial!.consume(from.cell, from.placed);
+        return;
       case 'hand':
         delete this.hands[from.side];
         return;

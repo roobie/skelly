@@ -992,9 +992,14 @@ export const createSession = (options: SessionOptions) => {
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
   const columnSupply = createColumnSupply(inventory, rolledColumns, seed, scale.blockSize);
+  inventory.burial = world.rubble;
   const fuses = new Fuses(
     registry,
-    Array.from(inventory.items(), ({ item }) => item),
+    {
+      items: () => Array.from(inventory.items(), ({ item }) => item),
+      resolve: (uid) => inventory.itemByUid(uid),
+      changed: (item) => inventory.itemChanged(item),
+    },
     () => {
       inventory.version += 1; // The item now draws with or without its pin.
     },
@@ -2221,6 +2226,9 @@ export const createSession = (options: SessionOptions) => {
     while (location?.kind === 'pocket' || location?.kind === 'slot' || location?.kind === 'work') {
       location = inventory.locate(location.owner);
     }
+    if (location?.kind === 'buried') {
+      return location.cell.map((value) => value + 0.5) as Vec3;
+    }
     if (location?.kind === 'pile') {
       const [x, y, z] = location.pile.pos;
       return [x + 0.5, y + 0.25, z + 0.5];
@@ -2318,7 +2326,10 @@ export const createSession = (options: SessionOptions) => {
         options.onFuseLit?.(item);
       };
       for (const item of fuses.advance(dt, (live) => inventory.locate(live)?.kind === 'hand', lit)) {
-        detonate(item);
+        const current = inventory.itemByUid(item.uid);
+        if (current) {
+          detonate(current);
+        }
       }
       actorTickPlayerSense = playerSense();
       try {
