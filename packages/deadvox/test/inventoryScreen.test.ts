@@ -191,7 +191,7 @@ describe('inventory bound control navigation', () => {
       expect(key('PageDown').defaultPrevented).toBe(false);
       expect(document.activeElement).toBe(field);
       expect(key('Insert').defaultPrevented).toBe(true);
-      expect(document.activeElement).toBe(root.querySelector('.inv-help summary'));
+      expect(document.activeElement).toBe(root.querySelector('[data-put-target]'));
       field.focus();
       expect(key('Enter', true).defaultPrevented).toBe(true);
       expect(document.activeElement).not.toBe(field);

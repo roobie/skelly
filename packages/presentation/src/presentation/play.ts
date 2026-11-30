@@ -1600,6 +1600,7 @@ const startPlayWith = (
     targetView: worldTargetView(),
     pickSpot: (recipeId) => enterPlacementPicking(recipeId),
   });
+  hooks.activeFind = () => (screen.activeTab === 'crafting' ? craftPanel.find() : undefined);
 
   const syncCraftPanel = () => {
     const reviewing = screen.activeTab === 'repair';

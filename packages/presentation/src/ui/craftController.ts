@@ -518,6 +518,14 @@ export const mountCraftPanel = (
     }
   };
   return {
+    /** The catalogue owns its query; world-work reviews have no Find. */
+    find: () =>
+      open && !(world || cellWorld)
+        ? {
+            focus: () => panel.querySelector<HTMLInputElement>('.craft-query')?.focus(),
+            clear: () => actions.browse!({ query: '', page: 0 }),
+          }
+        : undefined,
     /** Pins a spot a placement recipe's picking confirmed, and points the review at its recipe. */
     pinPlacement: (recipeId: string, destination: WorldDestination, spot?: string) => {
       if (session.character.knownRecipes.has(recipeId)) {

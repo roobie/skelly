@@ -175,7 +175,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
     'Put selected item into the chosen container; hold to select or clear put-target',
     'inventory.select-target',
   ),
-  inventoryGesture('inventory.find', 'Find items by name or keyword; hold to clear filter', 'inventory.clear-find'),
+  inventoryGesture('inventory.find', 'Find; hold to clear this Find', 'inventory.clear-find'),
   inventoryGesture('inventory.hands', 'Wield selected item; hold to hold in offhand', 'inventory.offhand'),
   row('inventory.wear', 'Wear or remove', ['inventory']),
   row('inventory.drop', 'Drop selected item', ['inventory']),
