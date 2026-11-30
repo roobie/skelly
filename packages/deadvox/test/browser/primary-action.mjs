@@ -1552,12 +1552,15 @@ const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
     const inputContext = () => page.evaluate(() => globalThis.primaryActionTest.keyboardInput.context().context);
     const releaseBoardUp = await holdAction(page, 'world.interact');
     try {
-      await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
-      assert.equal(await actionRingShown(page), false, 'a lone Board up entry starts picking without a ring');
+      await waitForActionRing(page);
+      assert.equal(await inputContext(), 'play', 'a lone Board up entry starts no picking before it is chosen');
+      await pointActionMenu(page, 'board_up');
     } finally {
       await releaseBoardUp();
     }
-    assert.equal(await inputContext(), 'picking', 'releasing the starting hold leaves Board up picking');
+    assert.equal(await inputContext(), 'picking', 'choosing Board up starts its spot picking');
+    await pressAction(page, 'handling.stop');
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'play');
     await page.mouse.click(640, 450);
     await page.waitForFunction(
       (uid) => globalThis.primaryActionTest.inventory.entities.byUid(uid)?.bar !== undefined,

@@ -712,6 +712,7 @@
           "bar": "Bar",
           "barDoor": "Bar the {name}",
           "blocked": "{action} — {reason}",
+          "cancel": "{key}: cancel",
           "climb": "climb the {name}",
           "close": "close the {name}",
           "conditioned": "{condition} {name}",

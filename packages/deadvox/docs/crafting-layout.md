@@ -297,6 +297,12 @@ must not enable carried-piece actions that would falsely refuse empty hands. The
 see `packages/engine/src/core/inputActions.ts`, `INPUT_ACTIONS`, and
 `packages/mods/skelly.controls/controls.jsonnet`, `controls`.
 
+The stop key leaves any picking, and the prompt names it. A player who entered picking without asking, or who
+started it on purpose and changed their mind, needs an obvious way out; reusing the stop key adds none to learn,
+and it still stops what the hands were doing. A lone entry that would start picking shows its ring rather than
+picking at once, so picking is never entered unasked; see `packages/deadvox/CONTROLS.md`, "Action choices". See
+`packages/presentation/src/presentation/placementPicking.ts`, `PlacementPicking`.
+
 The refusal belongs to the placement engine, not a screen's copy of its rules,
 and lives in the prompt under the interaction-hint setting so a refused ghost
 explains itself without defeating the player's chosen hint visibility. See

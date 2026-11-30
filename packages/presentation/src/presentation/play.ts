@@ -146,7 +146,6 @@ import {
   registerLayoutVehicles,
   rotatedSize,
   rotationOf,
-  turnFacing,
   type Vec3,
   type WorldDestination,
   windowParts,
@@ -241,6 +240,7 @@ import {
   shouldCancelInputForViewerFocus,
 } from './inputBindings.ts';
 import { OpticZoom } from './opticZoom.ts';
+import { PlacementPicking } from './placementPicking.ts';
 import { bleedingStatusRows } from './playStatus.ts';
 import { createAttemptRecording, type PlaytestObserver } from './playtestObserver.ts';
 import { createSnapshotHistory, downloadFile, type HandBackFile, replayFile } from './playtestTools.ts';
@@ -1071,17 +1071,7 @@ const startPlayWith = (
       },
       debugCommand: (action, at) => handleDebugCommand(action, at),
       hintCommand: (action, phase, at) => handleHintCommand(action, phase, at),
-      pickingCommand: (action) => {
-        if (!placementPicking) {
-          return false;
-        }
-        if (action === 'carry.turn') {
-          placementPicking.facing ??= builderFacing();
-          placementPicking.turns += 1;
-          return true;
-        }
-        return false;
-      },
+      pickingCommand: (action) => placementPicking.command(action),
     },
     active: () => worldLoading.ready && (Boolean(options.replay) || (input.locked && !input.menuPointer)),
     worldReady: () => worldLoading.ready,
@@ -2248,7 +2238,7 @@ const startPlayWith = (
   };
   const playContext = (): InputContext => (mainMenuOpen || sim.dead || session.won ? 'menu' : activePlayContext());
   const footContext = (): InputContext => {
-    if (placementPicking) {
+    if (placementPicking.current) {
       return 'picking';
     }
     return entities.carrying() ? 'carrying' : 'play';
@@ -2686,11 +2676,11 @@ const startPlayWith = (
     }
     const target = interactionPressTarget;
     interactionPressTarget = undefined;
-    if (placementPicking && mode === 'pocket') {
+    if (placementPicking.current && mode === 'pocket') {
       confirmPlacementPicking();
       return;
     }
-    placementPicking = undefined;
+    placementPicking.end();
     let payload: ReplayActionPayload | undefined;
     if (entities.carrying()) {
       payload = { kind: 'furniture.place', pos: aimedCell() };
@@ -2824,9 +2814,6 @@ const startPlayWith = (
   };
   // ---- placement picking ----
 
-  /** The placement recipe whose spot the crosshair picks, with its ghost's turn steps. */
-  let placementPicking: { recipeId: string; turns: number; facing?: Facing } | undefined;
-
   /** Each facing's own front in world x and z: a north-facing piece's front is its local −z (`packages/engine/src/core/orientation.ts`, `Tip`). */
   const FacingFronts: Readonly<Record<Facing, readonly [number, number]>> = {
     n: [0, -1],
@@ -2845,15 +2832,7 @@ const startPlayWith = (
     }, 'n');
   };
 
-  /** The facing a ghost's turn steps stand it on, a quarter clockwise per step from its builder-facing front. */
-  const turnedFacing = (turns: number): Facing => {
-    // Once turned, looking around must not rotate the player's chosen orientation underneath it.
-    let facing = placementPicking?.facing ?? builderFacing();
-    for (let turn = 0; turn < turns % 4; turn += 1) {
-      facing = turnFacing(facing, 1);
-    }
-    return facing;
-  };
+  const placementPicking = new PlacementPicking(builderFacing);
 
   /** The face a turn step flips a boarding to. */
   const flipSide = (side: DoorSide): DoorSide => (side === 'front' ? 'back' : 'front');
@@ -2871,9 +2850,9 @@ const startPlayWith = (
   };
 
   /** The aimed cell, with the result's front facing its builder and its box centred on the aim. */
-  const pieceDestination = (entityId: string, turns: number): WorldDestination => {
+  const pieceDestination = (entityId: string): WorldDestination => {
     const aimed = aimedCell();
-    const facing = turnedFacing(turns);
+    const facing = placementPicking.facing();
     const def = registry.furniture.get(entityId)!;
     const size = rotatedSize(def.size, rotationOf({ facing }));
     return {
@@ -2899,20 +2878,20 @@ const startPlayWith = (
     if (!('entity' in result)) {
       return { kind: 'opening', uid: 0, side: 'front' };
     }
-    return pieceDestination(result.entity, turns);
+    return pieceDestination(result.entity);
   };
 
   /** The live pick: its recipe, where it aims, and the engine's own refusal for that destination. */
   const placementPick = ():
     | { recipe: RecipeDef; destination: WorldDestination; refusal: string | undefined }
     | undefined => {
-    const picking = placementPicking;
+    const picking = placementPicking.current;
     if (!picking) {
       return undefined;
     }
     const recipe = registry.recipes.get(picking.recipeId);
     if (!recipe?.placementReviewOrder) {
-      placementPicking = undefined;
+      placementPicking.end();
       return undefined;
     }
     const destination = placementDestination(recipe, picking.turns);
@@ -2927,7 +2906,7 @@ const startPlayWith = (
   const enterPlacementPicking = (recipeId: string): void => {
     if (registry.recipes.get(recipeId)?.placementReviewOrder !== undefined) {
       closeInventoryScreen();
-      placementPicking = { recipeId, turns: 0 };
+      placementPicking.enter(recipeId);
     }
   };
 
@@ -2941,7 +2920,7 @@ const startPlayWith = (
       showRefusal(pick.refusal, sim.time);
       return;
     }
-    placementPicking = undefined;
+    placementPicking.end();
     const leaf = pick.destination.kind === 'opening' ? entities.byUid(pick.destination.uid) : undefined;
     craftPanel.pinPlacement(pick.recipe.id, pick.destination, leaf && entities.defOf(leaf).name);
     screen.openOnTab('crafting');
@@ -3037,8 +3016,8 @@ const startPlayWith = (
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
   ): ReturnType<typeof placementPick> => {
-    if (placementPicking && (screen.isOpen || sim.dead || reading.isOpen)) {
-      placementPicking = undefined;
+    if (screen.isOpen || sim.dead || reading.isOpen) {
+      placementPicking.end();
     }
     const pick = placementPick();
     if (pick) {

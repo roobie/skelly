@@ -28,6 +28,10 @@ const radians = (degrees: number): number => (degrees * Math.PI) / 180;
  */
 const LONE_ENTRY_ACTS: Readonly<Record<ActionMenuSource, boolean>> = { furniture: true, held: true, emote: false };
 
+/** A lone entry that starts placement picking shows its ring, so the player never enters that mode unasked. */
+const actsAlone = (source: ActionMenuSource, entry: RadialAction): boolean =>
+  LONE_ENTRY_ACTS[source] && entry.placementRecipe === undefined;
+
 /**
  * Each action at its authored direction, so a menu's entries keep their places whatever else it shows. `key` names
  * the direction an action takes, its id unless the menu places entries by something else.
@@ -151,17 +155,17 @@ export class ActionMenu {
       return undefined;
     }
     const sole = actions.length === 1 ? actions[0] : undefined;
-    if (sole && !sole.children) {
+    if (sole && !sole.children && actsAlone(source, sole)) {
       return sole;
     }
-    if (sole?.children?.length === 1) {
+    if (sole?.children?.length === 1 && actsAlone(source, sole.children[0]!)) {
       return sole.children[0];
     }
     if (actions.length === 0 || sole?.children?.length === 0) {
       return undefined;
     }
     this.target = { source, uid: target?.uid };
-    if (sole) {
+    if (sole?.children) {
       this.enter(sole.id);
     }
     return undefined;
@@ -193,7 +197,7 @@ export class ActionMenu {
       return undefined;
     }
     const ring = this.childOpen ? actions.find((action) => action.id === this.parentId)?.children : actions;
-    if (ring && ring.length > (LONE_ENTRY_ACTS[this.target.source] ? 1 : 0)) {
+    if (ring && (ring.length > 1 || (ring.length === 1 && !actsAlone(this.target.source, ring[0]!)))) {
       return ring;
     }
     this.close();
