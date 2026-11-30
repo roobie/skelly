@@ -29,6 +29,7 @@ const fixtureGraphics = {
   playerViewFovDegrees: 75,
   cameraWallPadMetres: 0,
   opticLens: { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 },
+  smoke: { resolution: 0.5, timingSamples: 600 },
 };
 const tuning: GraphicsOptions = {
   renderScale: {

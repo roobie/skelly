@@ -22,6 +22,7 @@ const scale = { label: 'Fixture scale', min: 0.2, max: 1, default: 0.7 };
 const toggle = { label: 'Fixture toggle', options: [false, true], default: true };
 const tuning = {
   opticLens: { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 },
+  smoke: { resolution: 0.5, timingSamples: 600 },
   renderScale: {
     ...scale,
     adaptive: {
