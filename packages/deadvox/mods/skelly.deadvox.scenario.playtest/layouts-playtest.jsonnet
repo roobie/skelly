@@ -752,6 +752,10 @@
                 {
                   "item": "frag_grenade",
                   "count": 3
+                },
+                {
+                  "item": "breach_charge",
+                  "count": 2
                 }
               ]
             },

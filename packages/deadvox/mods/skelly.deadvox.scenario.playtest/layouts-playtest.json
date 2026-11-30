@@ -978,6 +978,10 @@
                 {
                   "count": 3,
                   "item": "frag_grenade"
+                },
+                {
+                  "count": 2,
+                  "item": "breach_charge"
                 }
               ]
             },

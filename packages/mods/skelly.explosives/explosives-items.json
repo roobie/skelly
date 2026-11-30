@@ -29,6 +29,36 @@
       "name": "Hand grenade",
       "size": [1, 1],
       "workInProgress": false
+    },
+    {
+      "category": "weapon",
+      "description": "An explosive charge. Its fuse lights when released with the pin pulled.",
+      "explosive": {
+        "blast": {
+          "damage": 240,
+          "damageKind": "blunt",
+          "impulse": 45,
+          "materialKind": "breach",
+          "materialStrength": 720,
+          "materialTargets": "face-neighbours",
+          "radiusMetres": 9,
+          "strikeSoundLimit": 8
+        },
+        "fragments": {
+          "count": 600,
+          "damage": 30,
+          "damageKind": "pierce",
+          "impulse": 0.5,
+          "rangeMetres": 18
+        },
+        "fuseSimSeconds": 8,
+        "sound": "grenade_blast"
+      },
+      "id": "breach_charge",
+      "model": "frag_grenade",
+      "name": "Breach charge",
+      "size": [2, 2],
+      "workInProgress": false
     }
   ]
 }

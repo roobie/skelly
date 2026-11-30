@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you change explosive placement, charged-piece lifting, fuse ownership, burial, detonation locations or material targeting
+  - you change explosive tuning, placement, charged-piece lifting, fuse ownership, burial, detonation locations or material targeting
   - you change shared item-source refusal or carried-item guidance
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
   - you change shared content ownership of UI density or HUD scale
@@ -3238,6 +3238,10 @@ A grenade thrown into the horde is meant to be the playtest's climax: the one mo
 - **The blast sounds like an explosion; the flash is a placeholder.** The sound is a recorded explosion, because a pitched-down gunshot read as a gun rather than the climax the grenade is for. See `packages/mods/skelly.explosives/explosives-sounds.jsonnet`, `grenade_blast`, and `packages/presentation/src/render/blastFlashes.ts`, `BlastFlashes`.
 
 Grenade previews use the spawn menu or a mod-owned start row; a restored inventory remains save-owned. See `docs/url-mods.md`, "Start state in mods".
+
+## Breach charge
+
+A planted charge starts within touching distance, so its fuse leaves time to back away without requiring a throw. Its loose blast is a larger grenade hazard, while the supported material blow is strong enough to open ordinary masonry rather than merely mark it. The body blast stays radial: breaching a wall must not grant the same penetration to bodies. Fragment severity and count share the grenade's established hazard and simulation cost; the wider reach and stronger push make the larger explosion matter without multiplying its ray workload. The inventory footprint makes carrying several charges a deliberate kit choice. Military armoury stock makes obtaining a wall-opening explosive deliberate rather than ordinary residential scavenging. The existing explosion recording and strike-sound cap keep one detonation intelligible rather than stacking a sound for every damaged neighbour. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `breach_charge`, and `packages/mods/skelly.explosives/explosives-sounds.jsonnet`, `grenade_blast`.
 
 ## Zombies
 
