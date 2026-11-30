@@ -79,9 +79,9 @@
           "position": [-8, 21, 14]
         },
         {
-          "blueprint": "pickup",
+          "blueprint": "classic_4x4",
           "facing": "n",
-          "placementKey": "driveSpike.pickup",
+          "placementKey": "driveSpike.classic4x4",
           "position": [6, 21, 14]
         }
       ],

@@ -33,7 +33,7 @@ local bounds = { x0: -40, z0: -80, x1: 140, z1: 60 };
     // Facing north puts a vehicle's nose along world +x, down the lanes.
     vehicles: [
       { blueprint: 'hatchback', placementKey: 'driveSpike.hatchback', position: [-8, 21, 14], facing: 'n' },
-      { blueprint: 'pickup', placementKey: 'driveSpike.pickup', position: [6, 21, 14], facing: 'n' },
+      { blueprint: 'classic_4x4', placementKey: 'driveSpike.classic4x4', position: [6, 21, 14], facing: 'n' },
     ],
     actors: [],
     player: { position: [0, 21, 7], bearing: 180 },
