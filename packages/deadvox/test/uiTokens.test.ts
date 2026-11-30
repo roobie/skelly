@@ -59,6 +59,7 @@ const tuning = {
       'floorOnly',
       'slideTired',
       'fastened',
+      'charged',
       'handsFull',
       'tired',
       'standingOn',
