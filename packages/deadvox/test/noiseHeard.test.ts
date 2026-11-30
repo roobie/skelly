@@ -18,7 +18,7 @@ import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
 import { PerspectiveCamera } from 'three';
 import { expect, it } from 'vitest';
-import { spawnUnawareShambler } from '../src/debug/shamblerSpawning.ts';
+import { spawnUnawareShambler } from './shamblerSpawning.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';

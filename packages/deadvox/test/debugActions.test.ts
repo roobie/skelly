@@ -311,7 +311,6 @@ const makeActions = (
     toggleNoclip: () => {
       noclip = !noclip;
     },
-    spawnUnawareShambler: () => undefined,
     shamblerCount: () => shamblerCount,
     spawnShambler(count) {
       spawnCounts.push(count);

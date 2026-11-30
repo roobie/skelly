@@ -830,14 +830,6 @@
       ]
     },
     {
-      "id": "debug.spawn-unaware-actor",
-      "keys": [
-        {
-          "code": "Numpad3"
-        }
-      ]
-    },
-    {
       "id": "debug.test-noise",
       "keys": [
         {

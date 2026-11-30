@@ -66,7 +66,6 @@ import {
   type SpawnContext,
   spawnActorType,
   spawnShamblers,
-  spawnUnawareShambler as spawnUnawareShamblerBehindWall,
 } from './shamblerSpawning.ts';
 
 import { measureSessionSnapshot } from './snapshotMeasurement.ts';
@@ -660,7 +659,6 @@ interface ActionContext {
   takeApartTarget: DebugHooks['takeApartTarget'];
   isNoclip: () => boolean;
   toggleNoclip: () => void;
-  spawnUnawareShambler: () => void;
   shamblerCount: () => number;
   spawnShambler: (count: number) => void;
   spawnActor: (typeId: string, count: number) => void;
@@ -723,7 +721,6 @@ export const createDebugActions = ({
   takeApartTarget,
   isNoclip,
   toggleNoclip,
-  spawnUnawareShambler,
   shamblerCount,
   spawnShambler,
   spawnActor,
@@ -878,12 +875,6 @@ export const createDebugActions = ({
         label: 'Spawn shamblers',
         group: 'shamblers',
         run: () => spawnShambler(shamblerCount()),
-      },
-      {
-        id: 'debug.spawn-unaware-actor',
-        label: 'Spawn unaware shambler behind wall',
-        group: 'shamblers',
-        run: spawnUnawareShambler,
       },
       {
         id: 'debug.test-noise',
@@ -1492,14 +1483,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     isNoclip: () => noclip,
     toggleNoclip: () => {
       noclip = !noclip;
-    },
-    spawnUnawareShambler: () => {
-      const actors = hooks.actors();
-      const placed = actors ? spawnUnawareShamblerBehindWall(spawnContext(actors)) : false;
-      spawnStatus = placed ? 'Placed an unaware shambler behind a wall' : 'No nearby wall could hide a shambler';
-      if (placed) {
-        hooks.showNotice('An unaware shambler is nearby');
-      }
     },
     shamblerCount: () => shamblerCount,
     isAimEnabled: () => aimEnabled,
