@@ -1567,7 +1567,7 @@ const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
       (uid) => globalThis.primaryActionTest.inventory.entities.byUid(uid)?.bar !== undefined,
       fixture.doorUid,
     );
-    // The fitted bar left the hands free, so Board up now starts picking and the stop key must leave it.
+    // Free hands cannot make a barred door accept boarding: a denied choice must own no mode.
     const releasePick = await holdAction(page, 'world.interact');
     try {
       await waitForActionRing(page);
@@ -1575,9 +1575,8 @@ const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
     } finally {
       await releasePick();
     }
-    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
-    await pressAction(page, 'handling.stop');
-    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'play');
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await inputContext(), 'play', 'Board up refused for the chosen barred door starts no picking');
     const releaseLift = await holdAction(page, 'world.interact');
     try {
       await waitForActionRing(page);
@@ -1592,6 +1591,26 @@ const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
       },
       { uid: fixture.doorUid, hand: fixture.barHand },
     );
+    // Free the hands through input, then the now unbarred choice enters picking.
+    const releaseDrop = await holdAction(page, 'player.throw');
+    try {
+      await page.waitForFunction(() =>
+        Object.values(globalThis.primaryActionTest.inventory.hands).every((item) => !item),
+      );
+    } finally {
+      await releaseDrop();
+    }
+    await aimAtPiece(page, fixture.doorUid);
+    const releaseFreePick = await holdAction(page, 'world.interact');
+    try {
+      await waitForActionRing(page);
+      await pointActionMenu(page, 'board_up');
+    } finally {
+      await releaseFreePick();
+    }
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
+    await pressAction(page, 'handling.stop');
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'play');
     assert.deepEqual(pageErrors, []);
   } finally {
     await page.close();

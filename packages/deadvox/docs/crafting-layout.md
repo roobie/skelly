@@ -309,10 +309,12 @@ explains itself without defeating the player's chosen hint visibility. See
 `packages/engine/src/core/craftCommands.ts`, `CraftCommands.previewPlacement`, and
 `packages/presentation/src/presentation/play.ts`, `interactionHintFor`.
 
-Picking stays on for a refusal another spot or turn could answer, or one that passes by itself, such as a busy
-handling queue. Hands that cannot start work, full or buried, refuse picking with one refusal, and end it when that
-arises mid-pick: nothing the pick offers answers them, so a pick left running would only offer keys that change
-nothing. See `packages/engine/src/core/craftCommands.ts`, `CraftCommands.handsReason`, and
+Picking follows `packages/deadvox/INTERFACE.md`, "Action admission", including its refused-confirm exception.
+A ring choice names its opening, so its admission keeps answering for that piece even after the aim moves.
+Crafting-screen entry names no piece, leaving the player free to find one. The spot preview remains separate:
+reach, line of aim and a busy handling queue can change without restarting the admitted pick. A turn is offered
+only when the engine admits changing that destination. See `packages/engine/src/core/craftCommands.ts`,
+`CraftCommands.pickingAdmission` and `CraftCommands.pickingCanTurn`, and
 `packages/presentation/src/presentation/play.ts`, `enterPlacementPicking` and `syncPlacementPicking`.
 
 Boarding belongs on the door's or opening's hold ring as well as in crafting,

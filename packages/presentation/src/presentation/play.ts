@@ -882,12 +882,12 @@ const furnitureChoicePlanner =
     screen: { openWorldWork: (uid: number, operation: WorldOperation) => void };
     cancelQuickbar: () => void;
     closeMainMenu: () => void;
-    enterPlacementPicking: (recipeId: string) => void;
+    enterPlacementPicking: (recipeId: string, chosenUid: number) => void;
   }) =>
   (entity: BlockEntity, selected: ItemAction): ReplayActionPayload | undefined => {
     if (selected.placementRecipe !== undefined) {
       owners.cancelQuickbar();
-      owners.enterPlacementPicking(selected.placementRecipe);
+      owners.enterPlacementPicking(selected.placementRecipe, entity.uid);
       owners.closeMainMenu();
       return undefined;
     }
@@ -2558,7 +2558,7 @@ const startPlayWith = (
       mainMenuOpen = false;
       syncMenuState();
     },
-    enterPlacementPicking: (recipeId) => enterPlacementPicking(recipeId),
+    enterPlacementPicking: (recipeId, chosenUid) => enterPlacementPicking(recipeId, chosenUid),
   });
   const confirmFurnitureAction = (entity: BlockEntity): ReplayActionPayload | undefined => {
     const selected = actionMenu.confirm(furnitureMenuEntries(entity));
@@ -2832,7 +2832,7 @@ const startPlayWith = (
     }, 'n');
   };
 
-  const placementPicking = new PlacementPicking(builderFacing);
+  const placementPicking = new PlacementPicking(builderFacing, (reason) => showRefusal(reason, sim.time));
 
   /** The face a turn step flips a boarding to. */
   const flipSide = (side: DoorSide): DoorSide => (side === 'front' ? 'back' : 'front');
@@ -2895,6 +2895,7 @@ const startPlayWith = (
       return undefined;
     }
     const destination = placementDestination(recipe, picking.turns);
+    placementPicking.canTurn = session.crafting.pickingCanTurn(picking.recipeId, destination);
     return {
       recipe,
       destination,
@@ -2902,21 +2903,15 @@ const startPlayWith = (
     };
   };
 
-  /**
-   * Enters spot picking for a placement recipe: the screen closes while the crosshair picks its spot. Hands that
-   * cannot start work refuse it instead, since no spot would answer them.
-   */
-  const enterPlacementPicking = (recipeId: string): void => {
+  /** The screen closes only after the engine admits the chosen action. */
+  const enterPlacementPicking = (recipeId: string, chosenUid?: number): void => {
     if (registry.recipes.get(recipeId)?.placementReviewOrder === undefined) {
       return;
     }
-    const refusal = session.crafting.handsReason();
-    if (refusal !== undefined) {
-      showRefusal(refusal, sim.time);
-      return;
+    const admission = session.crafting.pickingAdmission(recipeId, chosenUid);
+    if (placementPicking.enter(recipeId, admission, chosenUid)) {
+      closeInventoryScreen();
     }
-    closeInventoryScreen();
-    placementPicking.enter(recipeId);
   };
 
   /** Pins the picked spot and opens its review; a refused spot stays picked, with its reason. */
@@ -3016,11 +3011,7 @@ const startPlayWith = (
     );
   };
 
-  /**
-   * Each frame's pick: an open screen, a lost grip or death ends picking, and so do hands that can no longer start
-   * work, with their refusal, since no spot would answer them. Then the pick's ghost and outline stand where its piece
-   * would. The pick it returns feeds the prompt line.
-   */
+  /** Revalidate the action independently of the aimed spot, which may still be changed after a refused preview. */
   const syncPlacementPicking = (
     visible: Readonly<HudOptionsState>,
     target: InteractionTarget | undefined,
@@ -3029,10 +3020,9 @@ const startPlayWith = (
     if (screen.isOpen || sim.dead || reading.isOpen) {
       placementPicking.end();
     }
-    const handsRefusal = placementPicking.current && session.crafting.handsReason();
-    if (handsRefusal) {
-      placementPicking.end();
-      showRefusal(handsRefusal, sim.time);
+    const active = placementPicking.current;
+    if (active) {
+      placementPicking.admit(session.crafting.pickingAdmission(active.recipeId, active.chosenUid));
     }
     const pick = placementPick();
     if (pick) {
@@ -3110,6 +3100,7 @@ const startPlayWith = (
         pick.refusal ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
         screenText.interaction,
         inputBindings,
+        placementPicking.canTurn,
       );
     }
     if (carry) {

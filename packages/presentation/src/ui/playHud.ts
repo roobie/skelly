@@ -284,8 +284,13 @@ export const playCarryText = (setDown: HintText, text: InteractionText, keys: Ke
   html`${setDown} · ${fillHint(text.turn, { key: keyCap(keys, 'carry.turn') })} · ${fillHint(text.tip, { key: keyCap(keys, 'carry.tip') })}`;
 
 /** The placement pick's line: what it would build or why it can't, with the keys that turn its ghost and leave picking. */
-export const playPickingText = (build: HintText, text: InteractionText, keys: KeyLabels): TemplateResult =>
-  html`${build} · ${fillHint(text.turn, { key: keyCap(keys, 'carry.turn') })} · ${fillHint(text.cancel, { key: keyCap(keys, 'handling.stop') })}`;
+export const playPickingText = (
+  build: HintText,
+  text: InteractionText,
+  keys: KeyLabels,
+  canTurn: boolean,
+): TemplateResult =>
+  html`${build}${canTurn ? html` · ${fillHint(text.turn, { key: keyCap(keys, 'carry.turn') })}` : ''} · ${fillHint(text.cancel, { key: keyCap(keys, 'handling.stop') })}`;
 
 /** Describes an already selected target; never selects/executes the interaction. */
 export const playInteractionText = (

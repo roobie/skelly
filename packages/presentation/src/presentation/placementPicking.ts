@@ -3,6 +3,7 @@ import { type Facing, turnFacing } from '@skelly/engine/world';
 interface Pick {
   readonly recipeId: string;
   readonly turns: number;
+  readonly chosenUid?: number;
   /** Fixed at the first turn, so looking around never rotates a chosen orientation underneath it. */
   readonly facing?: Facing;
 }
@@ -11,22 +12,41 @@ interface Pick {
 export class PlacementPicking {
   private pick: Pick | undefined;
   private readonly builderFacing: () => Facing;
+  private readonly showRefusal: (reason: string) => void;
+  canTurn = false;
 
   /** `builderFacing` is the facing whose front points back along the look. */
-  constructor(builderFacing: () => Facing) {
+  constructor(builderFacing: () => Facing, showRefusal: (reason: string) => void) {
     this.builderFacing = builderFacing;
+    this.showRefusal = showRefusal;
   }
 
   get current(): Pick | undefined {
     return this.pick;
   }
 
-  enter(recipeId: string): void {
-    this.pick = { recipeId, turns: 0 };
+  enter(recipeId: string, admission: { refusal: string | undefined }, chosenUid?: number): boolean {
+    if (!this.admit(admission)) {
+      return false;
+    }
+    this.canTurn = false;
+    this.pick = { recipeId, turns: 0, ...(chosenUid === undefined ? {} : { chosenUid }) };
+    return true;
+  }
+
+  /** Entry and live revalidation share the denial path, so a refused action never owns input. */
+  admit({ refusal }: { refusal: string | undefined }): boolean {
+    if (refusal !== undefined) {
+      this.end();
+      this.showRefusal(refusal);
+      return false;
+    }
+    return true;
   }
 
   end(): void {
     this.pick = undefined;
+    this.canTurn = false;
   }
 
   /** The facing the ghost's turn steps stand it on, a quarter clockwise per step from its builder-facing front. */
@@ -47,6 +67,9 @@ export class PlacementPicking {
       return false;
     }
     if (action === 'carry.turn') {
+      if (!this.canTurn) {
+        return true;
+      }
       this.pick = { ...this.pick, facing: this.pick.facing ?? this.builderFacing(), turns: this.pick.turns + 1 };
       return true;
     }
