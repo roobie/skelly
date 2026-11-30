@@ -520,6 +520,8 @@ const panelTemplate = ({
         <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
       </fieldset>
       <div id="debug-kit-root"></div>
+      <a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Download replay</a>
+      <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
     `,
     attributes: html`
       <div class="debug-attributes">${attributeRows.map((row) => attributeInput(row, changeAttribute))}</div>
@@ -593,23 +595,16 @@ const panelTemplate = ({
     <div class="debug-readout"><button id="copy-view-link" type="button" @click=${copyViewLink}>Copy view link</button><span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
     <div id="debug-readout" class="debug-readout"></div>
     <p class="debug-last-hit" aria-live="polite" ?hidden=${lastHitText === ''}>${lastHitText}</p>
+    <input id="input-replay-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
+      const field = event.currentTarget as HTMLInputElement;
+      const file = field.files?.[0];
+      field.value = '';
+      if (file) {
+        importInputReplay(file);
+      }
+    }} />
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
-    <a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Download replay</a>
-    <div class="debug-actions" aria-label="Input replay">
-      <button type="button" @click=${exportInputReplay}>Export recent replay</button>
-      <button type="button" @click=${restartInputReplay}>Restart recording</button>
-      <button type="button" @click=${chooseInputReplay}>Import and replay</button>
-      <input id="input-replay-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
-        const field = event.currentTarget as HTMLInputElement;
-        const file = field.files?.[0];
-        field.value = '';
-        if (file) {
-          importInputReplay(file);
-        }
-      }} />
-      <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
-    </div>
     <div id="debug-sound-log-root"></div>
     <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </section>
