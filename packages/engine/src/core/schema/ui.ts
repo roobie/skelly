@@ -315,6 +315,7 @@ const UiScreenTextSchema = strictObject({
     lookIn: ['name'],
     conditioned: ['condition', 'name'],
     turn: ['key'],
+    cancel: ['key'],
     tip: ['key'],
   }),
   primaryAction: slottedTable({ nothingToDo: ['item'] }),

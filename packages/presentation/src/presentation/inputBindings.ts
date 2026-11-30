@@ -190,6 +190,8 @@ export const shouldCancelInputForViewerFocus = (reason: InputCancellationReason,
       reason === 'modifier-state-lost')
   );
 
+const keepsGate = (action: string): boolean => action === 'debug.gate';
+
 export class KeyboardInput {
   private readonly down = new Set<string>();
   private readonly blocked = new Set<string>();
@@ -308,24 +310,28 @@ export class KeyboardInput {
   sync(): void {
     const next = this.context();
     if (next.context !== this.state.context || next.debug !== this.state.debug) {
-      const continuingMovement = [...this.active].filter(
-        ([, action]) =>
-          action.startsWith('movement.') && this.registry.binding(action)?.contexts.includes(next.context),
-      );
-      this.cancel(true, false, 'context-change');
-      // Movement remains valid across the reading-to-play transition, so its initiating key must pass through.
-      for (const [code, action] of continuingMovement) {
-        this.blocked.delete(code);
-        this.active.set(code, action);
-      }
+      // Movement remains valid across the reading-to-play transition, so its initiating key must pass through. A
+      // world-interaction hold itself moves between play, picking and carrying, so cancelling it there would drop the
+      // hold that keeps its choice list open.
+      const continues = (action: string): boolean =>
+        keepsGate(action) ||
+        ((action.startsWith('movement.') || action === 'world.interact') &&
+          this.registry.binding(action)?.contexts.includes(next.context) === true);
+      this.cancel(continues, false, 'context-change');
       this.state = next;
       this.recordTrace('context');
     }
   }
-  cancel(keepGate = false, preservePointer = false, reason: InputCancellationReason = 'manual'): void {
+  /** Forgets every held key but those whose action `keeps` and, with `preservePointer`, the mouse buttons. */
+  cancel(
+    keeps: (action: string) => boolean = () => false,
+    preservePointer = false,
+    reason: InputCancellationReason = 'manual',
+  ): void {
     this.captureModifier = undefined;
     for (const code of this.down) {
-      if ((keepGate && this.active.get(code) === 'debug.gate') || (preservePointer && code.startsWith('Mouse'))) {
+      const action = this.active.get(code);
+      if ((action !== undefined && keeps(action)) || (preservePointer && code.startsWith('Mouse'))) {
         continue;
       }
       this.blocked.add(code);
@@ -485,7 +491,7 @@ export class KeyboardInput {
       if (!this.active.has(event.code)) {
         this.active.set(event.code, selectedBinding.id);
         if (selectedBinding.id === 'debug.gate') {
-          this.cancel(true, true);
+          this.cancel(keepsGate, true);
         }
       }
       this.command({ action: selectedBinding.id, phase: 'down', at: event.timeStamp });
@@ -509,7 +515,7 @@ export class KeyboardInput {
    * blocked: a block lasts until a release this document may never see, refusing the key's next press.
    */
   private focusLost(reason: InputCancellationReason): void {
-    this.cancel(false, false, reason);
+    this.cancel(undefined, false, reason);
     this.down.clear();
     this.blocked.clear();
     this.active.clear();
@@ -619,7 +625,7 @@ export class KeyboardInput {
     const focus = (event: FocusEvent) => {
       this.recordTrace('focus', { focus: editable(event.target) ? 'editable' : 'other' });
       if (editable(event.target)) {
-        this.cancel(true);
+        this.cancel(keepsGate);
       }
     };
     const click = (event: MouseEvent) => {
