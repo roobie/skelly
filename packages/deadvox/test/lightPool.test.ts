@@ -25,6 +25,7 @@ import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE, dayStateAtHour } from './dayPhaseFixture.ts';
 import { withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -174,7 +175,8 @@ describe('made-light point pool', () => {
     const chunks = { selectShadowCasters: () => 0, shadowInputs: () => [] } as unknown as ConstructorParameters<
       typeof Shadows
     >[3];
-    const shadows = new Shadows(renderer, scene, { light: new DirectionalLight(), rig: new Group() }, chunks);
+    const sun = { light: new DirectionalLight(), rig: new Group(), redraw: SUN_SHADOW_FIXTURE.redraw };
+    const shadows = new Shadows(renderer, scene, sun, chunks);
     shadows.attachItems(
       pool.lights,
       () => pool.shadowBodies,

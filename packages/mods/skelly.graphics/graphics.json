@@ -126,7 +126,17 @@
       "streamHysteresisM": 16,
       "sunShadow": {
         "debugReachMetres": [12, 16, 24, 36, 40, 64],
-        "defaultReachMetres": 36
+        "defaultReachMetres": 36,
+        "redraw": {
+          "directionChordSquared": 1e-8,
+          "idleFrames": 2,
+          "meshFrames": 2,
+          "positionTexels": 8
+        },
+        "redrawTrace": {
+          "rowCap": 10800,
+          "windowFrames": 300
+        }
       },
       "terrainWorkers": {
         "count": 1,

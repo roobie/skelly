@@ -1,7 +1,7 @@
 ---
 read_if:
   - you're planning or implementing Holding ground construction, electricity or fire
-  - you're changing cell-fire ownership, burn-out support, charred clearing or its fire-look fixture
+  - you're changing cell-fire ownership, material load crumbling, burn-out support, charred clearing or its fire-look fixture
   - you're deciding Slice 5 scope, BR gates, technical spikes or play acceptance
   - you're integrating base appliances, door bashing, its decision-code ownership or unattended simulation
   - you're implementing bear traps, data-driven events or the playtest waves
@@ -13,7 +13,8 @@ read_if:
   - you're changing collapse displacement, burial, suffocation, continuous-damage audio or buried-player presentation
   - you're changing window clearance, condition feedback, panes, latches, glass impacts or floor-glass ownership
   - you're integrating terrain repair or rubble clearing with the shared world-work review
-  - you're changing structure support, bent span reach, cascade landing, buried contents or their clearing
+  - you're changing structure support, beam clear-span calibration, bent reach, cascade landing or buried contents
+  - you're changing strut geometry, material admission or ray passage
 ---
 
 # Slice 5 — Holding ground
@@ -136,19 +137,27 @@ unbuilt. Unanswered gates block only their dependent work.
   openings, not glass or replacement wall cells. Wood and sheet boarding protect the
   opening; a curtain blocks sight and light when closed, not bodies, and can be opened.
   Keeping protection distinct from textile occlusion makes the defence choice legible.
-- **Support:** natural terrain anchors structure; a face-adjacent solid path may bend
-  on its own row, within the querying cell's material span, to a standing or natural
-  cell. Bending fixes corners without a corner-specific rule or another tunable.
-  Merely sideways-held cells cannot anchor another run: otherwise chained beams would
-  cantilever without end. Ending at a standing cell keeps dependencies on the same row
-  and rows below, preserving memo termination. The material span bounds both the search
-  and the cascade's same-row diamond, keeping invalidation local. This avoids floating
-  walls without simulating physical stress; see
-  `packages/engine/src/core/structureSupport.ts`, `createSupport` and `SupportState.enqueueSideways`.
-  A roof deck bears on a separate beam layer, and beams bear on columns or wall tops.
-  A sideways-held beam can carry the cell above it, so separating those layers gives
-  a clear working bay without raising material span. Joists in the deck's own layer
-  cannot extend its reach; see `packages/deadvox/mods/skelly.deadvox.buildings/templates-workshop.libsonnet`.
+- **Support:** binary gravity support prevents floating walls without claiming to
+  simulate physical stress. Metre-authored limits keep calibration independent of world
+  resolution. A beam is a member carried at both ends, not a cantilever: it needs standing
+  bearings on both sides, and only its own axis can carry its clear span. A sideways-held
+  cell cannot become a bearing for another run, so decks stand on beams rather than hang
+  beside them. Non-beam bending accommodates corners without a corner-specific tunable.
+  The beam cell fixes the member section; a cited material span-to-depth ratio therefore
+  gives its clear-span limit without choosing a separate member. Grade and reinforcement
+  assumptions stay with that content calibration. Steel's hall is the limit, not a reason
+  to raise a span for a failing building. See
+  `packages/mods/skelly.natural-world/beam-calibration.libsonnet`.
+  Downward bearing preserves memo termination and query-order independence without
+  ports or a second support graph. Struts move the bearing point geometrically, not
+  by granting a span bonus. Reverse bearing reach matters because losing a diagonal
+  foot must invalidate its receiver even when no block stands straight above it.
+  Bounding the bending search separately from straight members keeps a long beam from
+  expanding every cascade into a wide neighbourhood. See
+  `packages/engine/src/core/structureSupport.ts`, `createSupport`, `SupportState.lost`
+  and `SupportState.enqueueSideways`. The prepared bay comparison leaves both bearings
+  intact so its collapse proves the clear-span boundary rather than a missing end; see
+  `packages/deadvox/mods/skelly.deadvox.scenario.test-house.beam-look/README.md`.
   A canopy-bearing trunk refuses a blow until felling exists: canopy reduced to rubble
   or left floating both read wrong, and refusal keeps timber yield open. An exhausted
   search has not cleared the trunk; see
@@ -159,9 +168,16 @@ unbuilt. Unanswered gates block only their dependent work.
   before spending inputs so the player learns why first; see
   `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement`.
   Falling rubble makes collapse visible rather than leaving rubble suspended where
-  structure stood. Occupied vehicle fittings stop rubble because vehicle impact damage
-  has no owner. Collapse is danger, not arbitrary deletion: conserve anything it did not
-  break through the shared ruin and buried-content owners; see
+  structure stood. The view masks a landed rubble cell until its recorded drop lands,
+  because cascades otherwise expose their result before the source arrives. A thin member
+  instead leaves salvage: a rubble cube would invent a doorway-blocking mass where a slim
+  brace fell. Block overrides and material defaults share one failure selection, and yields
+  reuse the break planner so falling, cutting and later char failure cannot disagree about
+  salvage. Scrap and offcuts remain useful; a placeable strut item waits for player strut
+  construction rather than offering an item with no way back into the world. Occupied vehicle
+  fittings stop rubble because vehicle impact damage has no owner. Collapse is danger, not
+  arbitrary deletion: conserve anything it did not break through the shared ruin and
+  buried-content owners; see
   `packages/engine/src/core/terrainStrike.ts`, `fallCell` and `cascadeSupport`.
   Walls stay walls: evacuation through solids would let collapse breach a sealed base
   by teleporting its occupants. Burial and content-owned breathing let collapse kill
@@ -182,6 +198,30 @@ unbuilt. Unanswered gates block only their dependent work.
   frontier preserves interrupted work; see
   `packages/engine/src/core/structureSupport.ts`, `SupportState`, and
   `packages/engine/src/core/terrainStrike.ts`, `cascadeSupport`.
+- **Strut geometry:** shape belongs to a construction block, not to a material whitelist,
+  so another structural material can reuse the same mechanism. A single load-path field
+  keeps support reading one load description rather than competing shape-specific fields;
+  see `packages/engine/src/core/schema/blocks.ts`, `BlockSchema`. Beam rows share a generator
+  so material variants cannot lose an orientation; see
+  `packages/mods/skelly.natural-world/beams.libsonnet`. A burnt beam loses its axis because
+  char cannot bridge a gap. Strut content instead derives oriented burn replacements to
+  avoid turning an open member into a cube. The bounded prism keeps
+  mesh ownership inside its cell; explicit vertex ownership avoids inferring a cell from
+  a sloping face normal. Open members opt out of cube-face cracks in content so damage
+  cannot paint their empty gaps; see `packages/presentation/src/render/terrainCracks.ts`,
+  `TerrainCracks.sync`. See `packages/engine/src/core/strutShape.ts`, `strutFaces`;
+  `packages/engine/src/core/mesher.ts`, `emitStruts`; and
+  `packages/mods/skelly.natural-world/struts.libsonnet`.
+  Shots and aim use the visible member because stopping a bullet on its empty gap is
+  misleading. Sight uses opacity independently. Bodies remain whole-cell because exact
+  body contact also needs sweep and step-up work; templates keep members above head
+  height rather than adding a temporary player-height placement restriction. Wire keeps
+  its existing passage policy pending the shared wire passage work in #2062. See
+  `packages/engine/src/core/raycast.ts`, `raycast`; and
+  `packages/engine/src/core/blockRay.ts`, `blockRayQuery`.
+  The prepared review keeps the check on passage, carrying and salvage rather than
+  collecting tools; see
+  `packages/deadvox/mods/skelly.deadvox.scenario.test-house.strut-look/README.md`.
 - **Removal contents:** see `DESIGN.md`, "Edits persist".
 - **Interrupted deconstruction:** the reservation is in `DESIGN.md`, "Edits persist".
   Keep resumable work and snapshotted yields under `INTERACTIONS.md`, "Crafting";
@@ -261,15 +301,23 @@ implementation selects; this plan retains only the cross-system obligations.
   rubble and support, because leaving the view must not pause a burning site or
   erase its remaining burn. See `packages/engine/src/core/world.ts`, `World`, and
   `packages/engine/src/core/fire.ts`, `Fire`.
-- **Burnt material:** exhaustion leaves authored charred terrain, clearable through
-  take-apart, because a burnt structure should leave a consequential remnant.
-  Binary span support already distinguishes a grounded burnt post from a burnt
-  beam or cantilever; burning must not introduce a second support rule. Falling
-  and burning need separate authored results because gravity and exhaustion are
-  different events. A shared char material suffices without restricting which
-  materials may burn. See `packages/engine/src/core/schema/blocks.ts`, `BlockMaterialSchema`;
-  `packages/engine/src/core/structureSupport.ts`, `SupportState.replaced`; and
-  `packages/engine/src/core/rubble.ts`, `rubbleClearWork`.
+- **Burnt material:** char holds nothing up or sideways; unloaded, supported char
+  stays as consequential remains for take-apart. This is a material fact, not a
+  burn event, so other remains can select the same rule. Loaded means held by
+  support, and only terrain cells are support load. The support reader denies
+  bearing; the terrain landing reader breaks crumbling material through ordinary
+  ruin when a falling cell reaches it. One definition of load avoids a second
+  predicate disagreeing with support about what a cell carries. See
+  `packages/engine/src/core/structureSupport.ts`, `createSupport` and `SupportState.replaced`,
+  and `packages/engine/src/core/terrainStrike.ts`, `landingCell` and `fallCell`.
+  Placement already asks support whether the proposed block holds, so it refuses
+  placement on char as unsupported; overriding that answer for one material would
+  create a second path. See `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement`.
+  Whether furniture, piles or bodies on char should break the floor is a separate
+  question, outside this terrain-support rule.
+  Falling and burning retain separate authored results because gravity and
+  exhaustion are different events; see `packages/engine/src/core/schema/blocks.ts`,
+  `BlockMaterialSchema`.
 - **Smoke effects:** smoke is a visual, sight-blocking field, so visible smoke has
   a sensory consequence rather than being decoration. Smoke inhalation levels are
   deferred to #1074; reconsider them when a shared body-effect model exists for

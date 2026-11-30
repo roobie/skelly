@@ -52,6 +52,7 @@ const HASH_KEYS = {
   weatheringMossColor: 'string',
   weatheringSplit: 'number',
   interactionray: 'boolean',
+  shadowredraws: 'boolean',
   ragdollSweep: 'number',
   wobbleFlat: 'number',
   wobbleNoiseScale: 'number',

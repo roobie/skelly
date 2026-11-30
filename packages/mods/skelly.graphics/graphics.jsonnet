@@ -35,6 +35,8 @@ local toggle(label, default=false) = { label: label, default: default, options: 
     sunShadow: {
       defaultReachMetres: 36,
       debugReachMetres: [12, 16, 24, 36, 40, 64],
+      redraw: { positionTexels: 8, directionChordSquared: 1e-8, idleFrames: 2, meshFrames: 2 },
+      redrawTrace: { windowFrames: 300, rowCap: 10800 },
     },
     itemViewer: {
       framing: 1.1,

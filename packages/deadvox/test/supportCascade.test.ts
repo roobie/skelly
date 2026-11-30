@@ -7,11 +7,15 @@ import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { createTerrainEvaluator, type TerrainPlan, type Vec3, World } from '@skelly/engine/world';
+import { ActorMeshes } from '@skelly/presentation/internal/render/actors.ts';
+import { ChunkMeshes } from '@skelly/presentation/render';
 import { contentLookup } from '@skelly/presentation/ui';
+import { Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { blockMaterialFixture, fixtureBlockMaterial } from './blockMaterialFixture.ts';
+import { MobActorMeshes } from './mobActorsFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 const scale = { blockSize: 0.5, minCy: 0, maxCy: 0 };
@@ -23,6 +27,7 @@ const RUBBLE = 'support_cascade_rubble';
 const STOCK = 'support_cascade_stock';
 const PIECE = 'support_cascade_piece';
 const VEHICLE = 'support_cascade_vehicle';
+const STRUT = 'support_cascade_strut';
 
 const fixtureRegistry = (cascadeCellsPerTick?: number, breathes = false) => {
   const registry = baseRegistry();
@@ -73,7 +78,7 @@ const fixtureRegistry = (cascadeCellsPerTick?: number, breathes = false) => {
     registry.blockMaterials.set(id, { ...fixtureBlockMaterial(RUBBLE), id, span, breakable: true });
   };
   material('support_cascade_post_material', 0);
-  material('support_cascade_beam_material', 2);
+  material('support_cascade_beam_material', 1);
   for (const [id, of] of [
     [GROUND, 'support_cascade_post_material'],
     [POST, 'support_cascade_post_material'],
@@ -83,6 +88,18 @@ const fixtureRegistry = (cascadeCellsPerTick?: number, breathes = false) => {
     registry.blockIds.set(id, registry.blocks.length);
     registry.blocks.push({ id, name: id, material: of, solid: true, color: '#888888' });
   }
+  registry.blockIds.set(STRUT, registry.blocks.length);
+  registry.blocks.push({
+    id: STRUT,
+    name: STRUT,
+    material: 'support_cascade_post_material',
+    solid: true,
+    opaque: false,
+    color: '#888888',
+    strut: { rise: '+x', widthBlocks: 0.2 },
+    loadPath: { kind: 'strut', bearing: '-x' },
+    fallsTo: { yields: [{ item: STOCK, count: 2 }] },
+  });
   for (const sound of blockMaterialFixture(RUBBLE).sounds) {
     registry.sounds.set(sound.id, {
       ...sound,
@@ -254,7 +271,77 @@ const settle = (f: Fixture) => {
   }
 };
 
+const knee: typeof structures = (registry) => [
+  column(2, 2, registry.blockIds.get(POST)!),
+  row(3, 3, 3, registry.blockIds.get(STRUT)!),
+  row(3, 4, 4, registry.blockIds.get(BEAM)!),
+];
+
 describe('support cascade', () => {
+  it('cutting a two-ended beam drops the remaining one-ended run and its deck', () => {
+    const layout: typeof structures = (registry) => {
+      const beam = registry.blockIds.get(BEAM)!;
+      const post = registry.blockIds.get(POST)!;
+      registry.blocks[beam]!.loadPath = { kind: 'beam', axis: 'x', span: 1.5 };
+      return [column(2, 3, post), column(6, 3, post), row(3, 5, 3, beam), row(3, 5, 4, post)];
+    };
+    const f = fixture(undefined, undefined, false, { layout });
+    expect(createSupport(f.registry, terrainSupportView(f.canonical)).holds([4, 4, Z])).toBe(true);
+    expect(f.strike([3, 3, Z])).toBe(true);
+    settle(f);
+    expect(f.block([4, 3, Z])).not.toBe(BEAM);
+    expect(f.block([5, 3, Z])).not.toBe(BEAM);
+    expect(f.block([4, 4, Z])).not.toBe(POST);
+  });
+  it.each([
+    ['strut', [3, 3, Z]],
+    ['diagonal foot', [2, 2, Z]],
+  ] as const)('cutting the %s reaches the knee beam', (_name, cell) => {
+    const f = fixture(undefined, undefined, false, { layout: knee });
+    expect(createSupport(f.registry, terrainSupportView(f.canonical)).holds([4, 4, Z])).toBe(true);
+    expect(f.strike([...cell])).toBe(true);
+    settle(f);
+    expect(f.block([3, 3, Z])).not.toBe(STRUT);
+    expect(f.block([3, 4, Z])).not.toBe(BEAM);
+    expect(f.block([4, 4, Z])).not.toBe(BEAM);
+    const loose = [...f.session.inventory.items()].map(({ item }) => item);
+    const buried = f.world.rubble
+      .snapshotState()
+      .entries.flatMap((entry) => (entry.buried ?? []).map(({ item }) => item));
+    expect([...loose, ...buried].filter((item) => item.type === STOCK).reduce((sum, item) => sum + item.count, 0)).toBe(
+      2,
+    );
+  });
+
+  it('restores a capped diagonal cascade to the same result as an uninterrupted cascade', async () => {
+    const direct = fixture(undefined, undefined, false, { layout: knee });
+    const capped = fixture(1, undefined, false, { layout: knee });
+    expect(direct.strike([2, 2, Z])).toBe(true);
+    expect(capped.strike([2, 2, Z])).toBe(true);
+    capped.tick();
+    expect(capped.world.support.cascading).toBe(true);
+    const restored = await reload(capped, 1);
+    settle(direct);
+    settle(restored);
+    expect(direct.block([4, 4, Z])).not.toBe(BEAM);
+    expect(rowBlocks(restored)).toEqual(rowBlocks(direct));
+  });
+
+  it('an unsupported strut settles as its yields pile without a rubble cell', () => {
+    const layout: typeof structures = (registry) => knee(registry, false).slice(0, 2);
+    const f = fixture(undefined, undefined, false, { layout });
+    expect(f.strike([2, 2, Z])).toBe(true);
+    settle(f);
+    expect(f.canonical.getBlock(3, 3, Z)).toBe(0);
+    expect(f.canonical.getBlock(3, 1, Z)).toBe(0);
+    const pile = f.session.inventory.pileAt([3, 1, Z]);
+    expect(pile).toBeDefined();
+    expect(
+      [...f.session.inventory.items()]
+        .filter(({ item }) => item.type === STOCK)
+        .reduce((sum, { item }) => sum + item.count, 0),
+    ).toBe(2);
+  });
   it('saves a trapped player and suffocates it over simulation time, without allowing self clearing', async () => {
     const f = fixture(undefined, undefined, false, { layout: chamber, spawn: [4.5, 1, Z + 0.5] });
     expect(f.strike([2, 6, Z])).toBe(true);
@@ -272,6 +359,69 @@ describe('support cascade', () => {
     const damage = reader.read().filter((event) => event.kind === 'damage');
     expect(damage.length).toBeGreaterThan(0);
     expect(damage.every((event) => event.continuous)).toBe(true);
+  });
+
+  it('reveals the exposed part after digging one of two body-covering cells, not the still-covered part', () => {
+    const layout: typeof structures = (registry, neighbour) => [
+      ...chamber(registry, neighbour),
+      row(4, 4, 9, registry.blockIds.get(BEAM)!),
+    ];
+    const f = fixture(undefined, undefined, false, { layout, spawn: [7.65, 1, Z + 0.5] });
+    const id = f.session.actors.add(f.registry.actors.get('shambler')!, [4.5, 1, Z + 0.5]);
+    expect(f.strike([2, 6, Z])).toBe(true);
+    settle(f);
+    const actor = f.session.actors.store.get(id)!;
+    const cells = [...actor.body.buried!].sort((a, b) => b[1] - a[1]);
+    expect(cells).toHaveLength(2);
+    const [cleared, covered] = cells as [Vec3, Vec3];
+    const preview = f.session.crafting.previewTakeApartCell(cleared);
+    expect(preview.identity).toBeDefined();
+    expect(f.session.crafting.takeApartCell(cleared, preview.identity!)).toBeUndefined();
+    const work = f.session.inventory.hands.right?.work;
+    expect(work?.kind).toBe('cellDisassembly');
+    f.session.sim.scheduler.advance(work!.duration / f.session.sim.clock.ratio + 1);
+    expect(f.canonical.getBlock(...cleared)).toBe(0);
+    expect(actor.body.buried).toEqual([covered]);
+    const figures = new MobActorMeshes(scale.blockSize, 1, {
+      actors: new Map([[actor.type.id, actor.type]]),
+      actorFigureFiles: stackActorFigureFiles(f.registry),
+      poolSize: 1,
+    });
+    figures.sync(f.session.actors.store);
+    expect(figures.isTracked(id)).toBe(true);
+    figures.dispose();
+    const actors = new ActorMeshes(scale.blockSize);
+    actors.sync(f.session.actors.store);
+    actors.group.updateMatrixWorld(true);
+    const terrain = new ChunkMeshes(scale.blockSize, f.registry);
+    const cover = terrain.blockModel(f.canonical.getBlock(...covered), f.registry);
+    cover.position.set(...(covered.map((value) => value * scale.blockSize) as Vec3));
+    cover.updateMatrixWorld(true);
+    const bodyObjects = new Set(actors.group.children);
+    const visibleBodyRays = (cell: Vec3, objects = [...actors.group.children, cover]) => {
+      let visible = 0;
+      for (const x of [0.2, 0.4, 0.6, 0.8]) {
+        for (const y of [0.2, 0.4, 0.6, 0.8]) {
+          const ray = new Raycaster(
+            new Vector3(
+              (cell[0] + x) * scale.blockSize,
+              (cell[1] + y) * scale.blockSize,
+              (cell[2] - 2) * scale.blockSize,
+            ),
+            new Vector3(0, 0, 1),
+          );
+          const [first] = ray.intersectObjects(objects);
+          if (first && bodyObjects.has(first.object)) {
+            visible += 1;
+          }
+        }
+      }
+      return visible;
+    };
+    expect(visibleBodyRays(cleared)).toBeGreaterThan(0);
+    expect(visibleBodyRays(covered, actors.group.children)).toBeGreaterThan(0);
+    expect(visibleBodyRays(covered)).toBe(0);
+    terrain.dispose();
   });
 
   it('frees an unbreathing victim when another actor takes its rubble apart', async () => {
@@ -318,10 +468,22 @@ describe('support cascade', () => {
     );
     expect(f.session.actors.store.get(id)).toBeUndefined();
   });
-  it('drops broken dependants onto the first solid below instead of leaving rubble suspended', () => {
+  it('reports source blocks for falling dependants and lands their rubble on solid ground', () => {
     const f = fixture();
+    const falls = f.world.falls.reader();
     expect(f.strike([2, 1, Z])).toBe(true);
     settle(f);
+    const records = falls.read();
+    expect(records).toEqual(
+      expect.arrayContaining([
+        { kind: 'terrain', block: f.registry.blockIds.get(BEAM), from: [3, 3, Z], to: [3, 1, Z] },
+      ]),
+    );
+    for (const record of records) {
+      expect(record.kind).toBe('terrain');
+      expect(record.from[1]).toBeGreaterThan(record.to[1]);
+      expect(f.block(record.to)).toBe(RUBBLE);
+    }
     for (const cell of [
       [2, 1, Z],
       [2, 2, Z],

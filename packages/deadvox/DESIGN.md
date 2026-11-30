@@ -34,12 +34,14 @@ read_if:
   - you change build-time bundle validation stamps or trusted admission
   - you decide how sunlight, shadows or interior sky should read during discovery and edit revalidation
   - you trade near-player shadow detail against distance
+  - you change sun shadow redraw coalescing, movement thresholds or CPU cost attribution
   - you're choosing world scale, view distance, performance targets or the default render scale
   - you change player movement, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
   - you change standing water, basins, the flooded-lot check, water evaluation ownership or how liquids are meshed
   - you're changing ladders, roof hatches or where the player can climb above a fight
   - you change furniture lifting, carrying, placement, floor movement or stack support
+  - you change body visibility beneath rubble or during a gravity drop
   - you change furniture repair admission or the boundary between repair and replacement
   - you change world-target repair selection or target identity ownership
   - 'you change the shared crafting and world-work review or its target identity'
@@ -727,7 +729,18 @@ because rearranging a room should not require destroying its contents. See `pack
   rule as lifting: what remains supported stays, and what loses support settles
   instead of riding the piece. Unpublished terrain blocks placement, and settling
   without a reachable landing is refused rather than letting a piece fall out of
-  the known world. See `packages/engine/src/core/furnitureMove.ts`, `settle`.
+  the known world. Piles fall independently because the model has no riding
+  relation. Landed state must wait for its source to arrive, whether terrain,
+  furniture or loose items, so a cascade cannot show floating rubble or a second
+  copy waiting underneath a drop. Terrain masking belongs at the mesh-input
+  boundary: restoring remembered block values would overwrite later simulation
+  edits, and a later column publication must not reveal an unfinished landing.
+  Digging reveals a body bit by bit: a body popping into view only when its last
+  covering cell is cleared reads wrong. Burial alone must not hide the body;
+  only its unfinished landing needs that temporary protection.
+  See `packages/engine/src/core/furnitureMove.ts`, `settle`,
+  `packages/engine/src/game/renderWorld.ts`, `RenderWorld.meshChunk`, and
+  `packages/presentation/src/render/fallDrops.ts`, `FallDrops`.
 - **Nothing moves from under a body.** Movement and removal share one support
   query so no parallel rule can drift. Clearing a body off a piece needs a
   separate decision rather than making furniture movement a weapon. See
@@ -3987,8 +4000,21 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   (#1273).
 - **Sun shadows:** Favor a stable edge near the player over sharp shadows far
   beyond them. The remaining jaggedness is accepted; do not pursue further
-  refinement without a new decision. See `sunShadowTexelSize` and
-  `Shadows.update` in `packages/presentation/src/render/shadows.ts`.
+  refinement without a new decision. See `packages/presentation/src/render/shadows.ts`,
+  `sunShadowTexelSize` and `Shadows.update`.
+  Movement-triggered redraws may lag coverage at the far edge: three.js samples
+  with the matrix stored at the last draw, so delaying the draw cannot make near
+  shadows swim. Larger movement steps halve replayed walking draws without
+  reducing near detail. Mesh arrivals share a bounded window rather
+  than postponing on every arrival, so one break's consecutive chunks can draw
+  together without starving a lone edit. Mesh freshness must not depend on idle
+  refresh; this keeps a slower idle refresh safe to tune later. See
+  `packages/mods/skelly.graphics/graphics.jsonnet`, `redraw`, and
+  `packages/presentation/src/render/shadows.ts`, `Shadows.update`.
+  Cost profiling must measure CPU service, including culling and draw submission,
+  because the measured frame is CPU-bound rather than waiting for the GPU.
+  Attribution by caster class must not substitute post-cull object submission time
+  for that full cost.
 - **Sealed rooms stay dark at every hour (#562):** darkness must not end where
   detailed sun shadows stop. Beyond the near shadow box, a surface with no diffuse
   sky light or an unknown sky field gets no direct sun, because this keeps distant
