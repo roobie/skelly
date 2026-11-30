@@ -4,5 +4,6 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
     id: 'holdoutworkshopsupportlook',
     site: 'testHouseHoldoutWorkshopSupportLook',
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
+    supportLoss: [[69, 47, 57]],
   }],
 }

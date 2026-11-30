@@ -113,6 +113,11 @@
           "position": [20, 20.5, 28],
           "rotation": 0,
           "template": "workshop_hall"
+        },
+        {
+          "position": [34, 20.5, 28],
+          "rotation": 0,
+          "template": "holdout_workshop_over_limit"
         }
       ],
       "demo": true,
@@ -206,6 +211,105 @@
           "profile": "woodland"
         }
       ]
+    }
+  ],
+  "templates": [
+    {
+      "id": "holdout_workshop_over_limit",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k"
+        ],
+        [
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k"
+        ],
+        [
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k"
+        ],
+        [
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k"
+        ],
+        [
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k"
+        ],
+        [
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k",
+          "k......................k"
+        ],
+        [
+          "k......................k",
+          "kssssssssssssssssssssssk",
+          "k......................k",
+          "kssssssssssssssssssssssk",
+          "k......................k",
+          "kssssssssssssssssssssssk",
+          "k......................k"
+        ],
+        [
+          "dddddddddddddddddddddddd",
+          "dddddddddddddddddddddddd",
+          "dddddddddddddddddddddddd",
+          "dddddddddddddddddddddddd",
+          "dddddddddddddddddddddddd",
+          "dddddddddddddddddddddddd",
+          "dddddddddddddddddddddddd"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "d": "slab_deck",
+        "k": "concrete",
+        "s": "steel_beam_x"
+      },
+      "size": [24, 9, 7]
     }
   ]
 }

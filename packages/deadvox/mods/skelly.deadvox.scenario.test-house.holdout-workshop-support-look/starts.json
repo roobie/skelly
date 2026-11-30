@@ -102,6 +102,7 @@
       "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
+      "supportLoss": [[69, 47, 57]],
       "wounds": []
     }
   ]
