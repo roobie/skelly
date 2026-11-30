@@ -350,6 +350,11 @@ try {
       browserStageUrl('firefox-ui', `http://127.0.0.1:${port}/?${queryAndHash}`),
     );
     await page.goto(
+      browserStageUrl('firefox-ui', gameUrl(`http://127.0.0.1:${port}`, { harness: { mods: 1, unreadable: 1 } })),
+    );
+    await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+    assert.equal(await page.locator('#mods-screen').isHidden(), true);
+    await page.goto(
       browserStageUrl(
         'firefox-ui',
         gameUrl(`http://127.0.0.1:${port}`, {

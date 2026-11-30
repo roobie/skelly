@@ -115,30 +115,13 @@ type StartupRefusal =
   | { kind: 'link-setting'; name: string }
   | { kind: 'start-mod-rows'; count: number }
   | { kind: 'start'; refusal: StartRefusal; name: string };
-if (bundled.issues.length > 0) {
-  showStartupFailure(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
-  // Refused mods must not start a game with other content; stop the module here.
-  await new Promise<never>(() => undefined);
-}
-let linkStartupRefusal: StartupRefusal | undefined;
-if (refused !== undefined) {
-  linkStartupRefusal = { kind: 'link-setting', name: refused };
-} else if (bundled.startModRows !== undefined) {
-  linkStartupRefusal = { kind: 'start-mod-rows', count: bundled.startModRows };
-}
-// The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
-const browserSelection = showMods
-  ? await chooseMods(modsScreen, claimed(bundled.content.registry.ui, 'interface')!.screenText.mods, productModIntake)
-  : undefined;
-const content = browserSelection?.content ?? bundled.content;
-startupScreen.hidden = false;
-applyUiTokens(content.registry, document.documentElement, { report: appendError, files: assets.cursors });
-const { screenText } = claimed(content.registry.ui, 'interface')!;
+const bundledScreenText = claimed(bundled.content.registry.ui, 'interface')!.screenText;
+const bundledStartupText = bundledScreenText.startup;
+type StartupText = typeof bundledStartupText;
 const exhaustive = (value: never): never => {
   throw new Error(`Unhandled startup refusal ${JSON.stringify(value)}`);
 };
-const startupRefusalText = (refusal: StartupRefusal): string => {
-  const startupText = screenText.startup;
+const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): string => {
   switch (refusal.kind) {
     case 'link-setting':
       return fillText(startupText.linkRefused, { name: refusal.name });
@@ -159,11 +142,28 @@ const startupRefusalText = (refusal: StartupRefusal): string => {
       return exhaustive(refusal);
   }
 };
+if (bundled.issues.length > 0) {
+  showStartupFailure(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
+  // Refused mods must not start a game with other content; stop the module here.
+  await new Promise<never>(() => undefined);
+}
+let linkStartupRefusal: StartupRefusal | undefined;
+if (refused !== undefined) {
+  linkStartupRefusal = { kind: 'link-setting', name: refused };
+} else if (bundled.startModRows !== undefined) {
+  linkStartupRefusal = { kind: 'start-mod-rows', count: bundled.startModRows };
+}
 if (linkStartupRefusal) {
-  showStartupFailure(startupRefusalText(linkStartupRefusal));
+  showStartupFailure(startupRefusalText(bundledStartupText, linkStartupRefusal));
   // A link the game cannot read must not start a game that ignores part of it; stop the module here.
   await new Promise<never>(() => undefined);
 }
+// The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
+const browserSelection = showMods ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake) : undefined;
+const content = browserSelection?.content ?? bundled.content;
+startupScreen.hidden = false;
+applyUiTokens(content.registry, document.documentElement, { report: appendError, files: assets.cursors });
+const { screenText } = claimed(content.registry.ui, 'interface')!;
 inputBindings.setPointerLabels(screenText.pointerButtonLabels);
 inputBindings.setSpawnActorNames(content.registry.actors.values());
 const menuCard = document.querySelector<HTMLElement>('#overlay .card');
@@ -234,7 +234,7 @@ if (bench === 'report') {
     if (startup.kind !== 'missing-entry-default') {
       name = startMod?.form === 'id' ? startMod.id : startup.id;
     }
-    showStartupFailure(startupRefusalText({ kind: 'start', refusal: startup, name }));
+    showStartupFailure(startupRefusalText(screenText.startup, { kind: 'start', refusal: startup, name }));
     await new Promise<never>(() => undefined);
     throw new Error('Unreachable startup refusal');
   }
