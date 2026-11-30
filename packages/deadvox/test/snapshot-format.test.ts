@@ -679,15 +679,20 @@ describe('canonical save format', () => {
       left: source.inventory.hands.left?.uid ?? null,
     };
     expect(
-      startPlayerMelee(source.session.playerCombat, source.sim.needs, {
-        origin,
-        direction,
-        weapon: weaponWithContentFields,
-        profile: 'blunt',
-        hand: 'right',
-        twoHanded: false,
-        hands,
-      }),
+      startPlayerMelee(
+        source.session.playerCombat,
+        source.sim.needs,
+        {
+          origin,
+          direction,
+          weapon: weaponWithContentFields,
+          profile: 'blunt',
+          hand: 'right',
+          twoHanded: false,
+          hands,
+        },
+        source.sim.body.staminaRules,
+      ),
     ).toBe('started');
     const initialHealth = actor.regions.head!;
     const action = source.session.playerCombat.activeMeleeAction!;

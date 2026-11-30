@@ -2,6 +2,7 @@
   "dependencies": [
     "skelly.basic-recipes",
     "skelly.containers",
+    "skelly.deadvox.scenario.debug",
     "skelly.deadvox.scenario.holdout.restoration",
     "skelly.electric-power",
     "skelly.hand-tools",
