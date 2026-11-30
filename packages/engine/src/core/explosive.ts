@@ -19,23 +19,27 @@ export type PinState = 'in' | 'pulled' | 'burning';
  * picks up the ones it finds in `items` where they left off.
  */
 export class Fuses {
-  private readonly burning = new Set<Item>();
+  private readonly burning = new Set<number>();
   /** Pin pulled, fuse waiting for the item to leave the hand. */
-  private readonly live = new Set<Item>();
+  private readonly live = new Set<number>();
   private readonly registry: Registry;
   private readonly pinMoved: () => void;
+  private readonly resolve: (uid: number) => Item | undefined;
+  private initialItems: (() => Iterable<Item>) | undefined;
 
   /** `pinMoved` hears each pull or push of a pin, which changes how the item draws. */
-  constructor(registry: Registry, items: Iterable<Item>, pinMoved: () => void) {
+  constructor(
+    registry: Registry,
+    owner: {
+      items: () => Iterable<Item>;
+      resolve: (uid: number) => Item | undefined;
+    },
+    pinMoved: () => void,
+  ) {
     this.registry = registry;
+    this.resolve = owner.resolve;
     this.pinMoved = pinMoved;
-    for (const item of items) {
-      if (item.fuseRemainingSimSeconds !== undefined) {
-        this.burning.add(item);
-      } else if (item.pinPulled) {
-        this.live.add(item);
-      }
-    }
+    this.initialItems = owner.items;
   }
 
   /** The pin's state, or undefined for an item that isn't an explosive. */
@@ -54,17 +58,29 @@ export class Fuses {
     const state = this.state(item);
     if (state === 'in') {
       item.pinPulled = true;
-      this.live.add(item);
+      this.live.add(item.uid);
       this.pinMoved();
       return 'pulled';
     }
     if (state === 'pulled') {
       item.pinPulled = undefined;
-      this.live.delete(item);
+      this.live.delete(item.uid);
       this.pinMoved();
       return 'in';
     }
     return state;
+  }
+
+  private discover(): void {
+    // World owners finish restoring after session construction, before the first scheduler step.
+    for (const item of this.initialItems?.() ?? []) {
+      if (item.fuseRemainingSimSeconds !== undefined) {
+        this.burning.add(item.uid);
+      } else if (item.pinPulled) {
+        this.live.add(item.uid);
+      }
+    }
+    this.initialItems = undefined;
   }
 
   /**
@@ -72,19 +88,30 @@ export class Fuses {
    * longer `held`, telling `lit` about each. Returns the explosives whose fuse ran out, by uid.
    */
   advance(dt: number, held: (item: Item) => boolean, lit?: (item: Item) => void): Item[] {
+    this.discover();
     const done: Item[] = [];
-    for (const item of this.burning) {
-      item.fuseRemainingSimSeconds = Math.max(0, item.fuseRemainingSimSeconds! - dt);
+    for (const uid of this.burning) {
+      const item = this.resolve(uid);
+      if (item?.fuseRemainingSimSeconds === undefined) {
+        this.burning.delete(uid);
+        continue;
+      }
+      item.fuseRemainingSimSeconds = Math.max(0, item.fuseRemainingSimSeconds - dt);
       if (item.fuseRemainingSimSeconds === 0) {
-        this.burning.delete(item);
+        this.burning.delete(uid);
         done.push(item);
       }
     }
-    for (const item of this.live) {
+    for (const uid of this.live) {
+      const item = this.resolve(uid);
+      if (!item?.pinPulled || item.fuseRemainingSimSeconds !== undefined) {
+        this.live.delete(uid);
+        continue;
+      }
       if (!held(item)) {
-        this.live.delete(item);
+        this.live.delete(uid);
         item.fuseRemainingSimSeconds = this.registry.items.get(item.type)!.explosive!.fuseSimSeconds;
-        this.burning.add(item);
+        this.burning.add(uid);
         lit?.(item);
       }
     }
