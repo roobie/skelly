@@ -167,7 +167,7 @@ const ownClosureFaults = ({ manifest, files }: PackInput): string[] => {
 describe('authored debug scenario mod', () => {
   it('loads a debug start kit only for a debug run', () => {
     const ordinary = withReusedBuilds(() => selectBundledMods(productModIntake, []));
-    const debug = withReusedBuilds(() => selectBundledMods(productModIntake, [], [], { debugStartKit: true }));
+    const debug = withReusedBuilds(() => selectBundledMods(productModIntake, [], [], { debug: true }));
     expect([...ordinary.content.registry.items.values()].find((item) => item.debugStartKit)).toBeUndefined();
     expect([...debug.content.registry.items.values()].filter((item) => item.debugStartKit)).toHaveLength(1);
     expect(debug.admitted.map(({ id }) => id)).toContain(productDebugManifest.id);

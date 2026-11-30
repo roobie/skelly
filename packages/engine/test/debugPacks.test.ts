@@ -55,7 +55,7 @@ describe('debug-only pack selection', () => {
     const refused = selectBundledMods(intake, ids, [], selection);
     expect(refused.issues).toEqual([]);
     expect(refused.debugOnlyPack).toBe(marked.manifest.id);
-    const allowed = selectBundledMods(intake, ids, [], { ...selection, debugStartKit: true });
+    const allowed = selectBundledMods(intake, ids, [], { ...selection, debug: true });
     expect(allowed.issues).toEqual([]);
     expect(allowed.debugOnlyPack).toBeUndefined();
     expect(allowed.admitted.map(({ id }) => id)).toContain(marked.manifest.id);
@@ -77,7 +77,7 @@ describe('debug-only pack selection', () => {
     const refused = selectBundledMods(intake, [], [], selection);
     expect(refused.issues).toEqual([]);
     expect(refused.debugOnlyPack).toBe(data.id);
-    expect(selectBundledMods(intake, [], [], { ...selection, debugStartKit: true }).debugOnlyPack).toBeUndefined();
+    expect(selectBundledMods(intake, [], [], { ...selection, debug: true }).debugOnlyPack).toBeUndefined();
   });
 
   it('refuses a kit pack whose manifest omits the debug-only marker', () => {

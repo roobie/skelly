@@ -90,7 +90,7 @@ const registryBuildStart = markLoad('registry build start');
 const startMod = startModFromUrl(params);
 const bundled = selectBundledMods(productModIntake, showMods ? [] : bundledModIdsFromUrl(params), [], {
   ...(startMod === undefined ? {} : { startMod }),
-  debugStartKit: hash.debug === true,
+  debug: hash.debug === true,
 });
 measureLoad('registry build', registryBuildStart, markLoad('registry build end'));
 const saveStatus = document.getElementById('save-status')!;

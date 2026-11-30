@@ -70,7 +70,7 @@ type StartModRequest =
 export interface SelectionOptions {
   startMod?: StartModRequest | undefined;
   /** Debug mode permits debug-only packs and automatically selects the kit pack. */
-  debugStartKit?: boolean;
+  debug?: boolean;
 }
 
 export const startModFromUrl = (params: URLSearchParams): StartModRequest | undefined => {
@@ -169,7 +169,7 @@ export const selectBundledMods = (
   additional: readonly BundledMod[] = [],
   selection: SelectionOptions = {},
 ): BundledSelection => {
-  const { startMod, debugStartKit = false } = selection;
+  const { startMod, debug: debug = false } = selection;
   const { availablePackInputs, bundledPackInputs } = intake.content;
   const optInIds = availablePackInputs.filter(({ manifest }) => manifest.optIn).map(({ manifest }) => manifest.id);
   const issues: ContentIssue[] = [];
@@ -195,7 +195,7 @@ export const selectBundledMods = (
   };
   const requestedPacks = [
     ...ids.map((id) => [id, `mods=${id}`] as const),
-    ...(debugStartKit
+    ...(debug
       ? availablePackInputs
           .filter(({ manifest }) => manifest.debugStartKit)
           .map(({ manifest }) => [manifest.id, `debug start kit=${manifest.id}`] as const)
@@ -226,7 +226,7 @@ export const selectBundledMods = (
   const startRows =
     ownRows?.length === 0 ? inheritedStartRows(result, startMod, startFile, intake.content.entryPack) : ownRows;
   const inline = startMod?.form === 'inline' ? startFile : undefined;
-  const debugOnlyPack = debugStartKit
+  const debugOnlyPack = debug
     ? undefined
     : result.admittedPacks.find(({ manifest }) => manifest.debugOnly)?.manifest.id;
   return {
