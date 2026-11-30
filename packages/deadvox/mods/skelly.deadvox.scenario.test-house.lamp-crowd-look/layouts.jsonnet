@@ -1,0 +1,22 @@
+local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
+local stations = [0, 16, 32];
+local front = [[-1, -2], [0, -2], [1, -2], [-1, -3], [0, -3], [1, -3]];
+local around = [[-2, -2], [0, -2], [2, -2], [-2, 0], [2, 0], [-2, 2], [0, 2], [2, 2]];
+local behind = [[-1, 2], [0, 2], [1, 2], [-1, 3], [0, 3], [1, 3]];
+{
+  layouts: [layout + {
+    id: 'testHouseLampCrowdLook',
+    terrain: [], water: [], woodlands: [],
+    buildings: layout.buildings + [
+      { template: 'lamp_crowd_room', position: [x, 20.5, -23], rotation: 0 }
+      for x in stations
+    ],
+    player: { position: [3, 21, -15], bearing: 0 },
+    showroom: layout.showroom + { slots: [] },
+    actors: std.flattenArrays([
+      [{ type: 'shambler', position: [stations[i] + 3 + p[0], 21, -15 + p[1]], chance: 1 }
+       for p in [front, around, behind][i]]
+      for i in std.range(0, 2)
+    ]),
+  }],
+}
