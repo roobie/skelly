@@ -413,6 +413,7 @@ const panelTemplate = ({
   attributeRows,
   changeAttribute,
   attributeStatus,
+  timeStatus,
   snapshotStatus,
   snapshotCopyStatus,
   revealActors,
@@ -459,10 +460,11 @@ const panelTemplate = ({
   spawnStatus: string;
   lastHitText: string;
   setShamblerCount: (count: number) => void;
-  setTimeOfDay: (hour: number, minute: number) => void;
+  setTimeOfDay: (entered: string) => boolean;
   attributeRows: readonly AttributeRow[];
   changeAttribute: (id: string, entered: string) => number;
   attributeStatus: string;
+  timeStatus: string;
   snapshotStatus: string;
   snapshotCopyStatus: string;
   revealActors: boolean;
@@ -584,29 +586,17 @@ const panelTemplate = ({
         label: 'Set time',
         labelControl: true,
         description: 'Move the clock to the next occurrence of this 24-hour time without simulating the skipped time.',
-        control: html`<input id="debug-time" type="text" inputmode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" maxlength="5" value=${clockInputValue} /> <button id="set-debug-time" type="button" @click=${(
+        control: html`<input id="debug-time" type="text" inputmode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" maxlength="5" value=${clockInputValue} aria-describedby="debug-time-status" /> <button id="set-debug-time" type="button" @click=${(
           event: Event,
         ) => {
           const root = (event.currentTarget as HTMLElement).parentElement;
-          const value = root?.querySelector<HTMLInputElement>('#debug-time')?.value ?? '';
-          if (!CLOCK_ENTRY.test(value)) {
-            return;
-          }
-          const [hour, minute] = value.split(':').map(Number);
-          if (
-            hour !== undefined &&
-            minute !== undefined &&
-            Number.isInteger(hour) &&
-            Number.isInteger(minute) &&
-            hour >= 0 &&
-            hour < 24 &&
-            minute >= 0 &&
-            minute < 60
-          ) {
-            setTimeOfDay(hour, minute);
+          const field = root?.querySelector<HTMLInputElement>('#debug-time');
+          if (field) {
+            field.setAttribute('aria-invalid', String(!setTimeOfDay(field.value)));
           }
         }}>Apply</button>`,
       })}
+      <output id="debug-time-status" aria-live="polite">${timeStatus}</output>
     `,
     diagnostics: html`
       ${button({ id: 'measure-snapshot', label: 'Measure snapshot', description: 'Measure snapshot capture cost without changing the saved state.' }, measureSnapshot)}
@@ -1408,6 +1398,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let shamblerCount = readShamblerCount();
   let spawnStatus = '';
   let attributeStatus = '';
+  let timeStatus = '';
   /** Groups the operator collapsed; remembered per browser. */
   const closedGroups = readClosedGroups();
   const { shadows } = hooks.engine;
@@ -1821,6 +1812,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       f3Open,
       attributes,
       attributeStatus,
+      timeStatus,
       revealActors,
       snapshotStatus,
       keyTraceEnabled,
@@ -1849,10 +1841,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           spawnStatus,
           lastHitText: performance.now() < lastHitUntil ? lastHitText : '',
           setShamblerCount: changeShamblerCount,
-          setTimeOfDay: hooks.setTimeOfDay,
+          setTimeOfDay: changeTime,
           attributeRows: attributes,
           changeAttribute,
           attributeStatus,
+          timeStatus,
           snapshotStatus,
           snapshotCopyStatus,
           revealActors,
@@ -2141,6 +2134,18 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       name,
       value: hooks.character.attributes[id]!,
     }));
+  }
+  function changeTime(entered: string): boolean {
+    const [hour, minute] = entered.split(':').map(Number);
+    const accepted = CLOCK_ENTRY.test(entered) && hour !== undefined && minute !== undefined &&
+      hour >= 0 && hour < 24 && minute >= 0 && minute < 60;
+    if (accepted) {
+      hooks.setTimeOfDay(hour!, minute!);
+    }
+    timeStatus = accepted ? `Time set to ${entered}` : `Time unchanged: ${entered || 'empty'} is not HH:MM (00:00–23:59).`;
+    shellKey = '';
+    drawShell();
+    return accepted;
   }
   function changeAttribute(id: string, entered: string): number {
     const accepted = entered.trim() !== '' && hooks.setAttribute(id, Number(entered));

@@ -770,6 +770,19 @@ try {
     return rows.length > 0 && rows.every((row) => row?.querySelector('.debug-row-value')?.textContent === clock);
   }), true, 'time row values follow clock changes made outside their own action handlers');
   assert.equal(await attribute('#reveal-actors', 'aria-pressed'), 'true');
+  const refusedTime = await page.evaluate(() => {
+    const calendar = skellyPlayTest.session.sim.calendar;
+    const status = uiContract.element('#debug-time-status').textContent;
+    uiContract.input('#debug-time').value = '25:00';
+    uiContract.element('#set-debug-time').click();
+    return {
+      unchanged: skellyPlayTest.session.sim.calendar === calendar,
+      refused: uiContract.input('#debug-time').getAttribute('aria-invalid') === 'true',
+      feedback: Boolean(uiContract.element('#debug-time-status').textContent?.trim()) &&
+        uiContract.element('#debug-time-status').textContent !== status,
+    };
+  });
+  assert.deepEqual(refusedTime, { unchanged: true, refused: true, feedback: true }, 'a refused time keeps the clock and explains the refusal');
   const snapshotBefore = await text('#snapshot-measurement-result');
   await page.evaluate(() => {
     const { hooks } = uiContractDebug;
