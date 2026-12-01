@@ -25,7 +25,6 @@ export const CORE_MESSAGE_SLOTS = {
   noConsumable: ['item'],
   headlampOnHead: [],
   notInHands: ['item'],
-  cantUse: ['item'],
   noActivation: ['item'],
   cannotAttach: ['item'],
   notWearable: [],

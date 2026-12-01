@@ -17,7 +17,6 @@
     noConsumable: "There's no {item} in it",
     headlampOnHead: "I can't change its battery on my head",
     notInHands: "I'm not holding the {item}",
-    cantUse: "I can't use the {item}",
     noActivation: "There's nothing to activate on the {item}",
     cannotAttach: "There's nothing to fasten the {item} with",
     notWearable: "It isn't made to be worn",
