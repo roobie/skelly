@@ -1,9 +1,10 @@
+import { Quaternion, Vector3 } from 'three';
 import type { RevoluteImpulseJoint } from '../../core/rapier.ts';
-import { dot, LEFT, rotate, sub, toWorld, vec } from './bodyFrame.ts';
 import type { WheelFitting } from './carModel.ts';
 import type { ContactContext, ContactModel } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
+import { LEFT } from './vehicleFrame.ts';
 
 const TUNING = {
   topSpeed: 10,
@@ -25,14 +26,15 @@ const QUARTER_TURN_ABOUT_Z = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
  */
 export const createJointedModel = ({ api, world, body, car }: ContactContext): ContactModel => {
   const { RigidBodyDesc, ColliderDesc, JointData } = api;
-  const q = body.rotation();
-  const position = vec(body.translation());
+  const { x: qx, y: qy, z: qz, w: qw } = body.rotation();
+  const q = new Quaternion(qx, qy, qz, qw);
+  const position = new Vector3().copy(body.translation());
   const spins = car.wheels.map(() => 0);
 
   const rigs = car.wheels.map((wheel) => {
-    const [x, y, z] = toWorld(position, q, wheel.axle);
+    const { x, y, z } = new Vector3(...wheel.axle).applyQuaternion(q).add(position);
     const wheelBody = world.createRigidBody(
-      RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(q).setCcdEnabled(true),
+      RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(body.rotation()).setCcdEnabled(true),
     );
     world.createCollider(
       ColliderDesc.cylinder(wheel.widthMetres / 2, wheel.rollingRadiusMetres)
@@ -73,10 +75,12 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
       for (const { wheel, joint } of rigs) {
         joint.configureMotorVelocity(...motorFor(wheel, input));
       }
-      const axis = rotate(body.rotation(), LEFT);
-      const hullSpin = vec(body.angvel());
+      const { x, y, z, w } = body.rotation();
+      const axis = LEFT.clone().applyQuaternion(new Quaternion(x, y, z, w));
+      const hullSpin = new Vector3().copy(body.angvel());
       rigs.forEach(({ wheelBody }, index) => {
-        spins[index] = spins[index]! + dot(sub(vec(wheelBody.angvel()), hullSpin), axis) * STEP_SECONDS;
+        const relative = new Vector3().copy(wheelBody.angvel()).sub(hullSpin);
+        spins[index] = spins[index]! + relative.dot(axis) * STEP_SECONDS;
       });
     },
     wheelPoses(): readonly WheelPose[] {

@@ -1,4 +1,12 @@
-import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, type Scene } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  LineBasicMaterial,
+  LineSegments,
+  Quaternion,
+  type Scene,
+  Vector3,
+} from 'three';
 import type { CarModel } from './carModel.ts';
 import type { CarPose } from './spikeWorld.ts';
 import type { HeightfieldPatch, TerrainPatch, VoxelPatch } from './terrainSurfaces.ts';
@@ -33,16 +41,11 @@ const cornerOf = (min: readonly number[], max: readonly number[], corner: number
 ];
 
 /** A body-frame point in the world for a body at `pose`. */
-const toWorld = ({ position, rotation: q }: CarPose, [x, y, z]: readonly [number, number, number]) => {
-  const tx = 2 * (q.y * z - q.z * y);
-  const ty = 2 * (q.z * x - q.x * z);
-  const tz = 2 * (q.x * y - q.y * x);
-  return [
-    position.x + x + q.w * tx + (q.y * tz - q.z * ty),
-    position.y + y + q.w * ty + (q.z * tx - q.x * tz),
-    position.z + z + q.w * tz + (q.x * ty - q.y * tx),
-  ] as const;
-};
+const toWorld = ({ position, rotation: q }: CarPose, local: readonly [number, number, number]): number[] =>
+  new Vector3(...local)
+    .applyQuaternion(new Quaternion(q.x, q.y, q.z, q.w))
+    .add(new Vector3(position.x, position.y, position.z))
+    .toArray();
 
 const gridSegments = ({
   heights,

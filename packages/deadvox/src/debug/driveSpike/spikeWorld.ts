@@ -13,6 +13,7 @@ import {
   terrainPatch,
   type WindowCentre,
 } from './terrainSurfaces.ts';
+import { GRAVITY } from './vehicleFrame.ts';
 
 /** @internal Exported for tests. */
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
@@ -26,8 +27,6 @@ const MAX_STEPS_PER_ADVANCE = 8;
 
 /** Float error in a sum of simulation ticks must not cost a step. */
 const STEP_TOLERANCE = 1e-9;
-
-const GRAVITY = 9.81;
 
 /** The terrain window follows the car, and is rebuilt once the car comes within `REBUILD_MARGIN` of its edge. */
 const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };

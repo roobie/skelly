@@ -56,19 +56,19 @@
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, -2.5],
+          "at": [0, 0, -0.40000000000000002],
           "id": "engine",
           "part": "hatchback_engine",
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, -2.5],
+          "at": [0, 0, -0.40000000000000002],
           "id": "gearbox",
           "part": "hatchback_gearbox",
           "supportedBy": ["engine"]
         },
         {
-          "at": [0, 0, -2.5],
+          "at": [0, 0, 0],
           "id": "radiator",
           "part": "hatchback_radiator",
           "supportedBy": ["shell"]
@@ -80,7 +80,7 @@
           "supportedBy": ["shell"]
         },
         {
-          "at": [0, 0, -2.5],
+          "at": [0, 0, 0],
           "id": "exhaust",
           "part": "hatchback_exhaust",
           "supportedBy": ["engine", "shell"]
@@ -316,13 +316,13 @@
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.55000000000000004, 1.54],
+          "at": [-0.41999999999999998, 0.55000000000000004, 1.1400000000000001],
           "id": "battery_tray",
           "part": "battery_tray",
           "supportedBy": ["shell"]
         },
         {
-          "at": [-0.41999999999999998, 0.58000000000000007, 1.54],
+          "at": [-0.41999999999999998, 0.58000000000000007, 1.1400000000000001],
           "id": "battery",
           "part": "car_battery",
           "supportedBy": ["battery_tray"]

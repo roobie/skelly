@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
+import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
-import { cross, dot, FORWARD, rotate } from '../src/debug/driveSpike/bodyFrame.ts';
+import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { FORWARD } from '../src/debug/driveSpike/vehicleFrame.ts';
 import {
   api,
   driveSpikeRegistry,
@@ -16,9 +19,12 @@ import {
   parkedCars,
   sourceOf,
 } from './driveSpikeSupport.ts';
+import { scale } from './snapshotTestSupport.ts';
 
 const LIFT_METRES = 0.2;
 const SETTLE_SECONDS = 2;
+const BRAKE_LIMIT_SECONDS = 10;
+const STOPPED_SPEED = 0.05;
 const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield'];
 
 interface Trial {
@@ -42,41 +48,67 @@ interface Outcome {
   readonly lowest: number;
   /** Radians the first wheel turned about its axle, as the drawing turns it: positive rolls the car forwards. */
   readonly spin: number;
+  /** The highest speed the car reached during the input. */
+  readonly fastest: number;
 }
 
-const noseOf = (pose: CarPose) => rotate(pose.rotation, FORWARD);
+const quaternionOf = ({ rotation: q }: CarPose) => new Quaternion(q.x, q.y, q.z, q.w);
+const positionOf = ({ position: p }: CarPose) => new Vector3(p.x, p.y, p.z);
+const noseOf = (pose: CarPose) => FORWARD.clone().applyQuaternion(quaternionOf(pose));
 
-/** Parks the car, lets it settle, then applies `input` for `seconds`. */
-const run = ({ car, contact, ground = FLAT, surface = 'voxels', input = {}, seconds }: Trial): Outcome => {
+/** Parks the car on `ground`, level with its start and settled, in the spike world. */
+const park = ({ car, contact, ground = FLAT, surface = 'voxels' }: Omit<Trial, 'input' | 'seconds'>): SpikeWorld => {
   const spike = new SpikeWorld({ api, source: sourceOf(ground), surface });
   spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, CONTACT_MODELS[contact]);
   for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
     spike.step();
   }
+  return spike;
+};
+
+/** Parks the car, lets it settle, then applies `input` for `seconds`. */
+const run = ({ input = {}, seconds, ...parking }: Trial): Outcome => {
+  const spike = park(parking);
   const start = spike.carPose()!;
   spike.driveInput = { ...IDLE_INPUT, ...input };
   let lowest = 0;
+  let fastest = 0;
   const spun = spike.wheelPoses()[0]?.spinRadians ?? 0;
   for (let tick = 0; tick < seconds / STEP_SECONDS; tick++) {
     spike.step();
     lowest = Math.min(lowest, spike.carPose()!.position.y - start.position.y);
+    fastest = Math.max(fastest, spike.carPose()!.speed);
   }
   const end = spike.carPose()!;
   const spin = (spike.wheelPoses()[0]?.spinRadians ?? 0) - spun;
   spike.dispose();
   const [startNose, endNose] = [noseOf(start), noseOf(end)];
-  const moved: [number, number, number] = [
-    end.position.x - start.position.x,
-    end.position.y - start.position.y,
-    end.position.z - start.position.z,
-  ];
+  const moved = positionOf(end).sub(positionOf(start));
   return {
-    along: dot(moved, startNose),
-    turn: Math.atan2(cross(startNose, endNose)[1], dot(startNose, endNose)),
-    drift: Math.hypot(moved[0], moved[2]),
+    along: moved.dot(startNose),
+    turn: Math.atan2(startNose.clone().cross(endNose).y, startNose.dot(endNose)),
+    drift: Math.hypot(moved.x, moved.z),
     lowest,
     spin,
+    fastest,
   };
+};
+
+/** From a standing start at full throttle for `accelerateSeconds`, then on the brake: its speed and its stopping distance. */
+const stoppingFrom = (car: ParkedCar, contact: ContactModelName, accelerateSeconds: number) => {
+  const spike = park({ car, contact });
+  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  for (let tick = 0; tick < accelerateSeconds / STEP_SECONDS; tick++) {
+    spike.step();
+  }
+  const start = spike.carPose()!;
+  spike.driveInput = { ...IDLE_INPUT, brake: 1 };
+  for (let tick = 0; tick < BRAKE_LIMIT_SECONDS / STEP_SECONDS && spike.carPose()!.speed > STOPPED_SPEED; tick++) {
+    spike.step();
+  }
+  const metres = positionOf(spike.carPose()!).distanceTo(positionOf(start));
+  spike.dispose();
+  return { speed: start.speed, metres };
 };
 
 beforeAll(async () => {
@@ -94,7 +126,10 @@ const extremes = (): ParkedCar[] => {
   return [byMass[0]!, byMass.at(-1)!];
 };
 
+/** Rises along the car's nose. */
 const terraces: Ground = (_x, z) => GROUND_BLOCK + Math.floor(z / 6);
+/** Rises across the car's nose, so a parked car has the slope at its side. */
+const crossTerraces: Ground = (x) => GROUND_BLOCK + Math.floor(x / 6);
 
 describe('contact models drive a steerable car', () => {
   const cars = extremes();
@@ -133,7 +168,7 @@ describe('contact models drive a steerable car', () => {
   }
 });
 
-describe('the raycast model feels the weight placement of the build', () => {
+describe('the raycast model sizes its springs to the weight placement of the build', () => {
   const pair = parkedCars(driveSpikeRegistry()).filter(({ blueprint }) => blueprint.startsWith('hatchback'));
   const [centred, aft] = ['hatchback', 'hatchback_engine_aft'].map(
     (blueprint) => pair.find((car) => car.blueprint === blueprint)!,
@@ -141,13 +176,17 @@ describe('the raycast model feels the weight placement of the build', () => {
 
   it('has a pair of equal mass whose centres of mass sit at different lengths', () => {
     expect(aft!.model.massKg).toBeCloseTo(centred!.model.massKg, 6);
-    expect(aft!.model.centreOfMass[2]).toBeLessThan(centred!.model.centreOfMass[2] - 0.1);
+    expect(aft!.model.centreOfMass[2]).toBeLessThan(centred!.model.centreOfMass[2] - 0.04);
   });
 
-  it('turns in more with the weight aft than with it centred, under the same input', () => {
-    const input = { throttle: 0.5, steer: 0.2 };
-    const turned = (car: ParkedCar) => Math.abs(run({ car, contact: 'raycast', input, seconds: 2 }).turn);
-    expect(turned(aft!)).toBeGreaterThan(turned(centred!) * 1.03);
+  it('sits level at rest whichever end carries the weight, as each spring is sized to its load', () => {
+    const levelMargin = 0.03;
+    for (const car of [centred!, aft!]) {
+      const spike = park({ car, contact: 'raycast' });
+      const pitch = noseOf(spike.carPose()!).y;
+      spike.dispose();
+      expect(Math.abs(pitch), car.blueprint).toBeLessThan(levelMargin);
+    }
   });
 });
 
@@ -173,23 +212,80 @@ describe('the arcade model keeps to its ground', () => {
   });
 });
 
-describe('an idle car on a slope', () => {
+describe('a parked car on a slope', () => {
   const creepMetres = 0.5;
   // The jointed model has no parking brake, so it is not held to a bound: a heavy car rolls down.
   const held: readonly ContactModelName[] = ['arcade', 'raycast'];
+  const slopes = [
+    ['along', terraces],
+    ['across', crossTerraces],
+  ] as const;
 
   // Heightfield only: the same terraces on voxels are walls shorter than a long car, not a slope to rest on.
   for (const contact of held) {
-    for (const [how, input] of [
-      ['let go', {}],
-      ['on the handbrake alone', PARKED_INPUT],
-    ] as const) {
-      it(`${contact}: stays within a creep bound ${how}`, () => {
-        for (const car of extremes()) {
-          const outcome = run({ car, contact, ground: terraces, surface: 'heightfield', input, seconds: 6 });
-          expect(outcome.drift).toBeLessThan(creepMetres);
-        }
-      });
+    for (const [direction, ground] of slopes) {
+      for (const [how, input] of [
+        ['let go', {}],
+        ['on the handbrake alone', PARKED_INPUT],
+      ] as const) {
+        it(`${contact}: stays within a creep bound with the slope ${direction} it, ${how}`, () => {
+          for (const car of extremes()) {
+            const outcome = run({ car, contact, ground, surface: 'heightfield', input, seconds: 6 });
+            expect(outcome.drift).toBeLessThan(creepMetres);
+          }
+        });
+      }
     }
+  }
+});
+
+describe('braking', () => {
+  const braking = { arcade: ARCADE_TUNING.brakeDecel, raycast: RAYCAST_TUNING.brakeDecel } as const;
+  const accelerateSeconds = 3;
+  const [car] = extremes();
+
+  for (const [contact, decel] of Object.entries(braking) as [keyof typeof braking, number][]) {
+    it(`${contact}: stops within a factor of two of the distance its own deceleration implies`, () => {
+      const { speed, metres } = stoppingFrom(car!, contact, accelerateSeconds);
+      const implied = speed ** 2 / (2 * decel);
+      expect(speed).toBeGreaterThan(3);
+      expect(metres).toBeGreaterThan(implied / 2);
+      expect(metres).toBeLessThan(implied * 2);
+    });
+  }
+});
+
+describe('part throttle', () => {
+  const tops = { arcade: ARCADE_TUNING.topSpeed, raycast: RAYCAST_TUNING.topSpeed } as const;
+  const overshoot = 1.15;
+  const [car] = extremes();
+
+  for (const [contact, top] of Object.entries(tops) as [keyof typeof tops, number][]) {
+    it(`${contact}: never takes the car past the model's top speed`, () => {
+      const { fastest } = run({ car: car!, contact, input: { throttle: 0.5 }, seconds: 15 });
+      expect(fastest).toBeLessThan(top * overshoot);
+    });
+  }
+});
+
+describe('the arcade model draws its wheels on the ground', () => {
+  const touchingMetres = 0.02;
+
+  for (const surface of SURFACES) {
+    it(`rests every wheel on ${surface} ground`, () => {
+      const ground = (GROUND_BLOCK + 1) * scale.blockSize;
+      for (const car of extremes()) {
+        const spike = park({ car, contact: 'arcade', surface });
+        const pose = spike.carPose()!;
+        const up = new Vector3(0, 1, 0).applyQuaternion(quaternionOf(pose));
+        spike.wheelPoses().forEach(({ suspensionMetres }, index) => {
+          const { axle, rollingRadiusMetres } = car.model.wheels[index]!;
+          const centre = new Vector3(...axle).applyQuaternion(quaternionOf(pose)).add(positionOf(pose));
+          const bottom = centre.addScaledVector(up, suspensionMetres).y - rollingRadiusMetres;
+          expect(Math.abs(bottom - ground)).toBeLessThan(touchingMetres);
+        });
+        spike.dispose();
+      }
+    });
   }
 });
