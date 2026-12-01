@@ -26,6 +26,23 @@ describe('page-leave confirmation', () => {
     expect(shouldConfirmPageLeave({ ...common, lastSaveCompletedAtRealTimestamp: undefined })).toBe(true);
   });
 
+  it('does not confirm before play starts or after the player dies', () => {
+    const common = {
+      gameRunning: true,
+      gameDead: false,
+      mainMenuOpen: false,
+      replaying: false,
+      savingEnabled: true,
+      saveAvailable: true,
+      lastSaveCompletedAtRealTimestamp: undefined,
+      nowRealTimestamp: realTimestamp(100),
+      confirmationWindowRealSeconds: confirmationWindow,
+    };
+
+    expect(shouldConfirmPageLeave({ ...common, gameRunning: false })).toBe(false);
+    expect(shouldConfirmPageLeave({ ...common, gameDead: true })).toBe(false);
+  });
+
   it('keeps the recent-save rule while the main menu is open', () => {
     const common = {
       gameRunning: true,
@@ -41,7 +58,20 @@ describe('page-leave confirmation', () => {
     expect(
       shouldConfirmPageLeave({ ...common, lastSaveCompletedAtRealTimestamp: realTimestamp(100 - confirmationWindow) }),
     ).toBe(false);
+    expect(
+      shouldConfirmPageLeave({
+        ...common,
+        lastSaveCompletedAtRealTimestamp: realTimestamp(100 - confirmationWindow - 0.001),
+      }),
+    ).toBe(true);
     expect(shouldConfirmPageLeave({ ...common, lastSaveCompletedAtRealTimestamp: undefined })).toBe(true);
+    expect(
+      shouldConfirmPageLeave({
+        ...common,
+        saveAvailable: false,
+        lastSaveCompletedAtRealTimestamp: undefined,
+      }),
+    ).toBe(false);
   });
 
   it('does not confirm replay and distinguishes saving being off from unavailable', () => {

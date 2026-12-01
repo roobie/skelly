@@ -103,13 +103,13 @@ const stubLiveRecord = (controller: SaveController, record: SaveLoadResult) => {
   vi.spyOn(controller.storage, 'load').mockResolvedValue(record);
 };
 
-const title = (mods: readonly ActiveBrowserMod[] = []) => {
+const title = (mods: readonly ActiveBrowserMod[] = [], options: { readonly savingEnabled?: boolean } = {}) => {
   const body = readFileSync('index.html', 'utf8').match(BODY_MARKUP)?.[1];
   if (!body) {
     throw new Error('Title fixture needs the actual body markup');
   }
   document.body.innerHTML = body.replace(SCRIPT_MARKUP, '');
-  return new SaveController(screenText, {}, { browserMods: mods });
+  return new SaveController(screenText, options, { browserMods: mods });
 };
 
 const browserMods = [{ id: 'fixture-mod', version: '1', data: { items: [] } }];
@@ -260,7 +260,7 @@ it('confirms page leave immediately after a saved world finishes loading', async
         gameDead: false,
         mainMenuOpen: false,
         replaying: false,
-        savingEnabled: true,
+        savingEnabled: controller.savesEnabled,
         saveAvailable: controller.canSaveCurrentGame,
         lastSaveCompletedAtRealTimestamp: lastCompletedSaveRealTimestamp,
         nowRealTimestamp: realTimestamp(loadedAtRealSeconds),
@@ -273,7 +273,7 @@ it('confirms page leave immediately after a saved world finishes loading', async
         gameDead: false,
         mainMenuOpen: true,
         replaying: false,
-        savingEnabled: true,
+        savingEnabled: controller.savesEnabled,
         saveAvailable: controller.canSaveCurrentGame,
         lastSaveCompletedAtRealTimestamp: lastCompletedSaveRealTimestamp,
         nowRealTimestamp: realTimestamp(loadedAtRealSeconds),
@@ -283,6 +283,29 @@ it('confirms page leave immediately after a saved world finishes loading', async
   } finally {
     now.mockRestore();
   }
+});
+
+it('distinguishes saving disabled by the link from an unsupported save environment', async () => {
+  const savingOff = title([], { savingEnabled: false });
+  Object.defineProperty(globalThis, 'isSecureContext', { configurable: true, value: false });
+  const unavailable = title();
+  await unavailable.prepare();
+
+  expect(savingOff.savesEnabled).toBe(false);
+  expect(unavailable.savesEnabled).toBe(true);
+  expect(unavailable.observation.storageUnavailable).toBe(true);
+  const common = {
+    gameRunning: true,
+    gameDead: false,
+    mainMenuOpen: false,
+    replaying: false,
+    saveAvailable: false,
+    lastSaveCompletedAtRealTimestamp: undefined,
+    nowRealTimestamp: realTimestamp(100),
+    confirmationWindowRealSeconds: BUNDLED_CONTENT.registry.saves.get('autosave')!.leaveConfirmationRealSeconds,
+  };
+  expect(shouldConfirmPageLeave({ ...common, savingEnabled: savingOff.savesEnabled })).toBe(false);
+  expect(shouldConfirmPageLeave({ ...common, savingEnabled: unavailable.savesEnabled })).toBe(true);
 });
 
 it('keeps the marker for a same-world save and clears it after another world saves', async () => {

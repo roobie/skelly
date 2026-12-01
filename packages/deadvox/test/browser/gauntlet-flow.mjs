@@ -3,7 +3,6 @@
 // biome-ignore-all lint/performance/noAwaitInLoops: route segments and save boundaries run in order.
 import assert from 'node:assert/strict';
 import { readHash, writeHash } from '../../src/hashState.ts';
-import { acceptBeforeUnload } from './beforeUnload.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { installSaveStatusTrace, saveLockSnapshot } from './save-lock-diagnostics.mjs';
 import { installWorldMeshControl } from './world-mesh-fixture.mjs';
@@ -133,7 +132,6 @@ export const gauntletFlow = async (browser, baseUrl) => {
     await context.addInitScript(installSaveStatusTrace);
     await context.addInitScript(useRouteFixture);
     const page = await context.newPage();
-    acceptBeforeUnload(page);
     const url = new URL(baseUrl);
     url.searchParams.delete('start-mod');
     url.searchParams.set('mods', GAUNTLET_PLAY);
