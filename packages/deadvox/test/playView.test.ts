@@ -1000,7 +1000,7 @@ describe('play presentation ownership', () => {
     };
     view.updateCamera(frame, damage);
     expect(mood.setNightVision).toHaveBeenLastCalledWith(nightVision);
-    view.updateCamera({ ...frame, spectator: { position: [2, 4, 6], yaw: 0, pitch: 0 } }, damage);
+    view.updateCamera({ ...frame, detachedView: { position: [2, 4, 6], yaw: 0, pitch: 0 } }, damage);
     expect(mood.setNightVision).toHaveBeenLastCalledWith(undefined);
     view.dispose();
   });

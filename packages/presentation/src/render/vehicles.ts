@@ -79,10 +79,19 @@ const posedHolder = (pose: PartPose): Group => {
   return posed;
 };
 
+/** A build drawn away from where it is parked, as world-metre transforms over how it is drawn parked. */
+export interface VehicleCarry {
+  /** Moves the whole build. */
+  readonly body: Matrix4;
+  /** Moves single parts by fitting id before `body` does, such as a wheel turned about its axle. */
+  readonly parts: ReadonlyMap<string, Matrix4>;
+}
+
 /** Occupied production vehicle parts, grouped per instance so one changed build leaves its neighbours intact. */
 export class VehicleMeshes {
   readonly group = new Group();
   private readonly rendered = new Map<number, RenderedVehicle>();
+  private readonly carries = new Map<number, VehicleCarry>();
   private readonly registry: Registry;
   private readonly models: ModelLibrary;
   private readonly blockSize: number;
@@ -104,6 +113,45 @@ export class VehicleMeshes {
 
   groupFor(id: number): Object3D | undefined {
     return this.rendered.get(id)?.group;
+  }
+
+  /**
+   * Draws build `id` carried by `carry` until another call changes it, or where it is parked once `carry` is
+   * undefined. A rebuild keeps the carry, so the build does not jump back while it is carried.
+   */
+  carry(id: number, carry: VehicleCarry | undefined): void {
+    const rendered = this.rendered.get(id);
+    if (carry) {
+      this.carries.set(id, carry);
+    } else {
+      this.carries.delete(id);
+      // The parked matrices are composed again from the untouched position, rotation and scale.
+      if (rendered) {
+        freezeMatrices(rendered.group);
+      }
+    }
+    if (rendered) {
+      this.applyCarry(id, rendered);
+    }
+  }
+
+  /** Writes the carry into the frozen matrices alone, so the parked pose stays in each node's position and rotation. */
+  private applyCarry(id: number, { group, posed }: RenderedVehicle): void {
+    const carry = this.carries.get(id);
+    if (!carry) {
+      return;
+    }
+    group.matrix.copy(carry.body);
+    group.matrixWorldNeedsUpdate = true;
+    for (const [fittingId, part] of posed) {
+      const moved = carry.parts.get(fittingId);
+      if (moved) {
+        part.matrix.compose(part.position, part.quaternion, part.scale).premultiply(moved);
+      } else {
+        part.updateMatrix();
+      }
+      part.matrixWorldNeedsUpdate = true;
+    }
   }
 
   /** Draws `vehicles` as they stand at sim second `time`, which a part swinging open or shut is timed by. */
@@ -133,6 +181,7 @@ export class VehicleMeshes {
     const previous = this.rendered.get(id);
     if (previous?.signature === signature) {
       this.swing(previous, vehicle, time);
+      this.applyCarry(id, previous);
       return;
     }
     const posed = new Map<string, Group>();
@@ -188,6 +237,7 @@ export class VehicleMeshes {
     };
     this.rendered.set(id, rendered);
     this.swing(rendered, vehicle, time);
+    this.applyCarry(id, rendered);
   }
 
   private openingOf(type: string) {
@@ -309,6 +359,7 @@ export class VehicleMeshes {
       if (!live.has(id)) {
         this.drop(rendered);
         this.rendered.delete(id);
+        this.carries.delete(id);
       }
     }
   }
@@ -319,5 +370,6 @@ export class VehicleMeshes {
     }
     this.group.clear();
     this.rendered.clear();
+    this.carries.clear();
   }
 }

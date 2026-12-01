@@ -56,6 +56,15 @@ The terrain collider reads the simulation's own terrain query, not render reside
 Both colliders are rebuilt when the car nears the window's edge and when an edit lands inside what they were built from, so a dug block shows in either on the next step.
 
 A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox need their own operability capabilities.
+
+### Drive spike driver and views
+
+Driving is a debug-only input context, so the drive keys need no debug gate and the player's walking, looking and use stay silent while they drive. The controls read held keys once per physics step, not per frame, so one key sequence gives one drive on any machine and a recorded lap replays the same.
+
+The taken build's own meshes are carried to the car's pose rather than drawn again, so one car shows and the authored look is what is tested. The pose is interpolated between the last two physics steps, so a frame drawn between steps does not stutter. Leaving the car leaves it where it stopped; the player steps back to where they took the wheel, because the spike moves no avatar.
+
+The seat view stands in for the game's first-person driving and sits above the hips of the seat nearest a steered fitting, as the steering wheel makes a seat the driver's. The chase view is a debugging aid only.
+
 ### Still open
 
 The obligations in `SLICE-6.md`, "Driving and unattended motion" remain open: unattended coasting after regional departure, including budget and deterministic coarse-transition proof; loaded hoist; and exit from a moving vehicle together with unattended motion. The probes implement no regional departure, bystander damage, occupant exit, suspended load, save/replay continuation or production residency seam. Engine selection does not waive these obligations.

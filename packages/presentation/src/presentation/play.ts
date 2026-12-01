@@ -253,7 +253,7 @@ import { createAttemptRecording, type PlaytestObserver } from './playtestObserve
 import { createSnapshotHistory, downloadFile, type HandBackFile, replayFile } from './playtestTools.ts';
 import { QuickbarInput } from './quickbarInput.ts';
 import { realNow, startRealFrames } from './realFrames.ts';
-import { SpectatorCamera } from './spectatorCamera.ts';
+import { SpectatorCamera, silenceAvatar } from './spectatorCamera.ts';
 import {
   isOrbitResetMovementAction,
   isPlayerFigureWhole,
@@ -951,7 +951,7 @@ const startPlayWith = (
   const shouldCancelForViewerFocus = (reason: InputCancellationReason): boolean =>
     shouldCancelInputForViewerFocus(reason, replayPlayer !== undefined);
   const input = new Input(inputTarget, keyboardInput, {
-    dominantUseAllowed: () => !debugTools?.buildOn,
+    dominantUseAllowed: () => !(debugTools?.buildOn || debugTools?.driveView),
     cancelOnBlurAllowed: () => shouldCancelForViewerFocus('window-blur'),
     viewerInputAllowed: () => worldLoading.ready && replayPlayer === undefined,
   });
@@ -1030,6 +1030,8 @@ const startPlayWith = (
     dispatchReplayAction(action, sample),
   );
   const spectator = new SpectatorCamera();
+  /** Whether the camera has left the player's eyes, so the avatar stands whole where it was left. */
+  const cameraDetached = (): boolean => spectator.enabled || debugTools?.driveView !== undefined;
   const debugGunPose = new DebugGunPose(config.debug);
   let thirdPersonViewEnabled = false;
   const thirdPersonOrbit = new ThirdPersonOrbit();
@@ -1198,7 +1200,9 @@ const startPlayWith = (
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
-    controls: debugGunPose.guard(spectator.guard(router.controls)),
+    controls: debugGunPose.guard(
+      silenceAvatar(spectator.guard(router.controls), () => debugTools?.driveView !== undefined),
+    ),
     // The session works in blocks; playback is in metres.
     audio: {
       play: playSessionSound,
@@ -1463,10 +1467,14 @@ const startPlayWith = (
       actionMenu.point(entries, { x: movementX, y: movementY }, actionMenuTuning);
       return true;
     }
+    // The drive camera follows the car, so the mouse has nothing to turn.
+    if (debugTools?.driveView) {
+      return true;
+    }
     return thirdPersonOrbit.rotate(
       movementX,
       movementY,
-      isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled),
+      isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()),
     );
   });
   input.setHeldUseOverride({
@@ -1900,6 +1908,7 @@ const startPlayWith = (
     roll: () => view.cameraRoll,
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
+    vehicleMeshes: view.vehicles,
     spectatorCamera: {
       enabled: () => spectator.enabled,
       toggle: () => {
@@ -2251,6 +2260,9 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
+    if (debugTools?.driveView) {
+      return 'driving';
+    }
     if (debugTools?.buildOn) {
       return 'build';
     }
@@ -2323,7 +2335,7 @@ const startPlayWith = (
       backquoteGesture,
       debugTools,
       facingYaw: input.controls.yaw,
-      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled),
+      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()),
       toggleReviewMap,
       syncMenuState,
     });
@@ -2331,7 +2343,7 @@ const startPlayWith = (
     routeBackquoteInput(backquoteGesture, action, {
       phase,
       at,
-      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled),
+      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()),
       debugPanelAvailable: keyboardInput.held('debug.gate'),
       facingYaw: input.controls.yaw,
     });
@@ -3251,8 +3263,18 @@ const startPlayWith = (
     }
   };
 
+  /** The debug drive camera over the spectator's, as driving puts the camera in the car wherever the spectator was. */
+  const detachedViewFrame = (): Pick<PlayCameraFrame, 'detachedView'> => {
+    const driving = debugTools?.driveView;
+    if (driving) {
+      return { detachedView: driving };
+    }
+    return spectator.body
+      ? { detachedView: { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch } }
+      : {};
+  };
   const cameraFrame = (dt: number, held: ReturnType<typeof drawnFirearm>): PlayCameraFrame => {
-    const orbitAngle = thirdPersonOrbit.angle(isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled));
+    const orbitAngle = thirdPersonOrbit.angle(isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()));
     const look = heldLook(held);
     return {
       dt,
@@ -3270,10 +3292,8 @@ const startPlayWith = (
       adsAim: adsAimShown,
       eye: eye(),
       clearHeldPoint,
-      ...(spectator.body
-        ? { spectator: { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch } }
-        : {}),
-      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled),
+      ...detachedViewFrame(),
+      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()),
       ...thirdPersonOrbitFrame(orbitAngle),
       sightImpaired: sim.body.consequences.sightImpaired,
       drugVignette: sim.body.drugVignette,
@@ -3621,7 +3641,7 @@ const startPlayWith = (
         soleLiftMetres: session.playerSoleLiftMetres,
         yaw: spectator.avatarYaw(input.controls.yaw),
         drip: playerDrip,
-        thirdPerson: isPlayerFigureWhole(thirdPersonViewEnabled, spectator.enabled),
+        thirdPerson: isPlayerFigureWhole(thirdPersonViewEnabled, cameraDetached()),
       },
       fusedMass: goreFusedMass,
     });
@@ -3875,8 +3895,7 @@ const startPlayWith = (
     const carry = carryPreview();
     const pick = syncPlacementPicking(visible, affordance.target, carry);
     const opticReticleVisible =
-      !isPlayerFigureWhole(thirdPersonViewEnabled, spectator.enabled) &&
-      view.held.opticLensFrame?.reticle !== undefined;
+      !isPlayerFigureWhole(thirdPersonViewEnabled, cameraDetached()) && view.held.opticLensFrame?.reticle !== undefined;
     const pressChecking = session.pressCheckedFirearm() !== undefined;
     const crosshair = playCrosshairFrame(visible.crosshair, bore !== undefined, crosshairScreenPosition(bore), {
       opticReticle: opticReticleVisible,

@@ -8,6 +8,7 @@ export const INPUT_CONTEXTS = {
   'review-map': true,
   build: true,
   noclip: true,
+  driving: true,
   play: false,
   carrying: false,
   picking: false,
@@ -51,6 +52,7 @@ const entered: readonly InputContext[] = [
   'spawn',
   'debug-panel',
   ...moving,
+  'driving',
   'interrupted',
 ];
 const all: readonly InputContext[] = ['title', ...entered];
@@ -133,6 +135,15 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('carry.turn', 'Turn the carried piece', ['carrying', 'picking']),
   row('noclip.ascend', 'Ascend while flying', ['noclip'], 'held-state'),
   row('noclip.descend', 'Descend while flying', ['noclip'], 'held-state'),
+  // Driving is debug-only by its context, so its keys need no gate.
+  row('debug.drive-throttle', 'Drive: accelerate', ['driving'], 'held-state'),
+  row('debug.drive-brake', 'Drive: brake; reverse once stopped', ['driving'], 'held-state'),
+  row('debug.drive-steer-left', 'Drive: steer left', ['driving'], 'held-state'),
+  row('debug.drive-steer-right', 'Drive: steer right', ['driving'], 'held-state'),
+  row('debug.drive-handbrake', 'Drive: handbrake', ['driving'], 'held-state'),
+  row('debug.drive-reset', 'Drive: set the car upright where it is', ['driving']),
+  row('debug.drive-camera', 'Drive: switch chase and seat view', ['driving']),
+  row('debug.drive-leave', 'Drive: leave the car', ['driving']),
   row('hand.use-off', 'Use off hand', world, 'tap-or-hold'),
   row('light.worn-toggle', 'Hold to switch worn lights on or off', world, 'hold'),
   row(
