@@ -666,6 +666,8 @@ interface ActionContext {
     | 'stepRampRun'
     | 'cycleModel'
     | 'toggleRecording'
+    | 'togglePerfRecording'
+    | 'perfState'
     | 'replay'
     | 'saveLap'
     | 'loadLap'
@@ -781,6 +783,13 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.lapState,
         run: driveSpike.toggleRecording,
+      },
+      {
+        id: 'debug.drive-spike-perf',
+        label: 'Record performance',
+        group: 'drive',
+        detail: () => driveSpike.perfState,
+        run: driveSpike.togglePerfRecording,
       },
       {
         id: 'debug.drive-spike-replay',

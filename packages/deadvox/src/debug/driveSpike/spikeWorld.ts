@@ -42,6 +42,26 @@ export interface CarPose {
   readonly angularSpeed: number;
 }
 
+/**
+ * Why the terrain collider was rebuilt: the car neared the window's edge (travel), an edit landed in what it was
+ * built from (edit), or the world was set up or changed under the car (other).
+ */
+export type RebuildCause = 'travel' | 'edit' | 'other';
+
+/** One terrain rebuild: where the window was centred, and its real time split between collecting and creating. */
+export interface RebuildTiming {
+  readonly cause: RebuildCause;
+  readonly centre: WindowCentre;
+  readonly collectRealMs: number;
+  readonly collidersRealMs: number;
+}
+
+/** The real time one `step` spent, for measuring only: nothing here feeds back into the simulation. */
+export interface StepTiming {
+  readonly solverRealMs: number;
+  readonly contactRealMs: number;
+}
+
 export interface SpikeWorldOptions {
   readonly api: SpikeApi;
   readonly source: TerrainSource;
@@ -105,6 +125,12 @@ export class SpikeWorld {
   /** Runs before each step that moves a car, so the driver's input changes on simulation steps, not drawn frames. */
   beforeStep: (() => void) | undefined;
 
+  /** Told after each step that moves a car, with what it cost; the perf recording listens here. */
+  onStepTiming: ((timing: StepTiming) => void) | undefined;
+
+  /** Told after every terrain rebuild, whether a step or a change of car, surface or ramp length caused it. */
+  onRebuild: ((timing: RebuildTiming) => void) | undefined;
+
   /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
   get stepShare(): number {
     return Math.min(1, Math.max(0, this.owed / STEP_SECONDS));
@@ -140,7 +166,7 @@ export class SpikeWorld {
       ccd: true,
     });
     this.body = body;
-    this.rebuildTerrain();
+    this.rebuildTerrain('other');
     this.contact = contact?.({
       api: this.options.api,
       world: this.world,
@@ -163,7 +189,7 @@ export class SpikeWorld {
   setSurface(kind: SurfaceKind): void {
     this.surfaceKind = kind;
     if (this.body) {
-      this.rebuildTerrain();
+      this.rebuildTerrain('other');
     }
   }
 
@@ -174,7 +200,7 @@ export class SpikeWorld {
     }
     this.rampRunCells = cells;
     if (this.body && this.surfaceKind === 'ramps') {
-      this.rebuildTerrain();
+      this.rebuildTerrain('other');
     }
   }
 
@@ -207,19 +233,22 @@ export class SpikeWorld {
     const at = this.carPose()!.position;
     const rebuilt = this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES);
     if (rebuilt) {
-      this.rebuildTerrain();
+      this.rebuildTerrain(this.stale ? 'edit' : 'travel');
     }
     this.beforeStep?.();
     // A collider joins the query structures at the next step, so a ray cast now would miss the ground just built.
+    const contactStarted = performance.now();
     if (!rebuilt) {
       this.contact?.step(this.driveInput);
     }
-    const started = performance.now();
+    const solverStarted = performance.now();
     this.world.step();
-    this.solverRealMs.push(performance.now() - started);
+    const solverRealMs = performance.now() - solverStarted;
+    this.solverRealMs.push(solverRealMs);
     if (this.solverRealMs.length > SOLVER_WINDOW_STEPS) {
       this.solverRealMs.shift();
     }
+    this.onStepTiming?.({ solverRealMs, contactRealMs: solverStarted - contactStarted });
     return rebuilt;
   }
 
@@ -289,17 +318,27 @@ export class SpikeWorld {
     return body;
   }
 
-  private rebuildTerrain(): void {
+  private rebuildTerrain(cause: RebuildCause): void {
     const centre = this.carPose()!.position;
+    const started = performance.now();
     for (const collider of this.terrain) {
       this.world.removeCollider(collider, false);
     }
+    const removed = performance.now();
     this.patch = terrainPatch(this.surfaceKind, this.options.source, centre, {
       ...this.reach,
       rampRunCells: this.rampRunCells,
     });
+    const collected = performance.now();
     this.terrain = patchColliders(this.options.api, this.patch).map((desc) => this.world.createCollider(desc));
+    const finished = performance.now();
     this.built = centre;
     this.stale = false;
+    this.onRebuild?.({
+      cause,
+      centre,
+      collectRealMs: collected - removed,
+      collidersRealMs: removed - started + (finished - collected),
+    });
   }
 }

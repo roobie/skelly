@@ -112,6 +112,7 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     { id: 'debug.drive-spike-ramp-run-increase', keys: [shifted('Period')] },
     { id: 'debug.drive-spike-model', keys: [shifted('KeyM')] },
     { id: 'debug.drive-spike-record', keys: [shifted('KeyL')] },
+    { id: 'debug.drive-spike-perf', keys: [shifted('KeyJ')] },
     { id: 'debug.drive-spike-replay', keys: [shifted('KeyP')] },
     { id: 'debug.drive-spike-save', keys: [shifted('KeyK')] },
     { id: 'debug.drive-spike-load', keys: [shifted('KeyO')] },
