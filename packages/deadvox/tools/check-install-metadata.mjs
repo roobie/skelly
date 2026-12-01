@@ -28,6 +28,7 @@ const manifestBytes = readFileSync('public/manifest.webmanifest');
 if (!readFileSync('dist/manifest.webmanifest').equals(manifestBytes)) {
   throw new Error('the build must include the public manifest unchanged');
 }
+/** @type {{ display?: string; scope: string; start_url: string; icons?: { src: string; sizes: string }[] }} */
 const manifest = JSON.parse(manifestBytes.toString('utf8'));
 if (manifest.display !== 'standalone') {
   throw new Error('the manifest must open the game in a standalone window');
