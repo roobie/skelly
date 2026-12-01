@@ -27,6 +27,8 @@ export const PackManifestSchema = strictObject({
   product: boolean(),
   defaultStart: optional(name),
   optIn: optional(literal(true)),
+  /** Select this opt-in pack automatically for a debug run. */
+  debugStartKit: optional(literal(true)),
   dependencies: array(name),
   overrides: array(strictObject({ pack: name, entry: name })),
   files: array(strictObject({ path: filePath, kind: picklist(['content', 'json', 'asset']) })),

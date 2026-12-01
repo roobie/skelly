@@ -85,12 +85,11 @@ if (showMods) {
   modsScreen.hidden = false;
 }
 const registryBuildStart = markLoad('registry build start');
-const bundled = selectBundledMods(
-  productModIntake,
-  showMods ? [] : bundledModIdsFromUrl(params),
-  [],
-  startModFromUrl(params),
-);
+const startMod = startModFromUrl(params);
+const bundled = selectBundledMods(productModIntake, showMods ? [] : bundledModIdsFromUrl(params), [], {
+  ...(startMod === undefined ? {} : { startMod }),
+  debugStartKit: hash.debug === true,
+});
 measureLoad('registry build', registryBuildStart, markLoad('registry build end'));
 const saveStatus = document.getElementById('save-status')!;
 const saveStatusHome = saveStatus.parentElement!;

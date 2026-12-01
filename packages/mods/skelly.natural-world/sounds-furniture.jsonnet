@@ -19,7 +19,7 @@
       description: 'Land a blow on a block or piece without damaging it.',
       variants: [{
         recipe: 'dull_thud',
-        jfxr: { _version: 1, _name: 'Dull thud', _locked: [], sampleRate: 44100, attack: 0, sustain: 0.02, sustainPunch: 20, decay: 0.18, tremoloDepth: 0, tremoloFrequency: 0, frequency: 120, frequencySweep: -60, frequencyDeltaSweep: 0, repeatFrequency: 0, frequencyJump1Onset: 33, frequencyJump1Amount: 0, frequencyJump2Onset: 66, frequencyJump2Amount: 0, harmonics: 1, harmonicsFalloff: 0.5, waveform: 'brownnoise', interpolateNoise: true, vibratoDepth: 0, vibratoFrequency: 10, squareDuty: 50, squareDutySweep: 0, flangerOffset: 0, flangerOffsetSweep: 0, bitCrush: 16, bitCrushSweep: 0, lowPassCutoff: 700, lowPassCutoffSweep: 0, highPassCutoff: 0, highPassCutoffSweep: 0, compression: 1, normalization: false, amplification: 35 },
+        jfxr: { _version: 1, _name: 'Dull thud', _locked: [], sampleRate: 44100, attack: 0, sustain: 0.02, sustainPunch: 20, decay: 0.18, tremoloDepth: 0, tremoloFrequency: 0, frequency: 120, frequencySweep: -60, frequencyDeltaSweep: 0, repeatFrequency: 0, frequencyJump1Onset: 33, frequencyJump1Amount: 0, frequencyJump2Onset: 66, frequencyJump2Amount: 0, harmonics: 1, harmonicsFalloff: 0.5, waveform: 'brownnoise', interpolateNoise: true, vibratoDepth: 0, vibratoFrequency: 10, squareDuty: 50, squareDutySweep: 0, flangerOffset: 0, flangerOffsetSweep: 0, bitCrush: 16, bitCrushSweep: 0, lowPassCutoff: 700, lowPassCutoffSweep: 0, highPassCutoff: 0, highPassCutoffSweep: 0, compression: 1, normalization: true, amplification: 110 },
       }],
       gain: 0.9, pitchJitter: [0.55, 0.65], gainJitter: [0.9, 1.1], minIntervalSimSeconds: 0,
       category: 'world', noise: { enabled: true, radiusMetres: 40 },
