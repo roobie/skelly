@@ -13,7 +13,7 @@ import baseCursor from '../../../mods/skelly.ui/cursor.json' with { type: 'json'
 import baseUi from '../../../mods/skelly.ui/ui.json' with { type: 'json' };
 import { launchChromium } from './chromium.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
-import { cdpKey, pressCdpAction } from './input-actions.mjs';
+import { cdpKey, pressAction, pressCdpAction } from './input-actions.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove, pressWithDrawnCursor } from './menu-pointer.mjs';
 import { browserStageArgs, browserStageMode, browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
@@ -512,23 +512,19 @@ try {
     page.evaluate(() => {
       uiContract.metricsBlob = undefined;
       const createObjectURL = URL.createObjectURL.bind(URL);
-      const revokeObjectURL = URL.revokeObjectURL.bind(URL);
+      const anchorClick = HTMLAnchorElement.prototype.click;
       URL.createObjectURL = (blob) => {
         if (!(blob instanceof Blob) || blob.type !== 'application/json') {
           return createObjectURL(blob);
         }
         uiContract.metricsBlob = blob;
-        return 'blob:playtest-metrics';
-      };
-      URL.revokeObjectURL = (url) => {
-        if (url !== 'blob:playtest-metrics') {
-          revokeObjectURL(url);
-        }
+        return createObjectURL(blob);
       };
       HTMLAnchorElement.prototype.click = /** @this {HTMLAnchorElement} */ function () {
         if (this.download) {
           uiContract.metricsFilename = this.download;
         }
+        anchorClick.call(this);
       };
     });
   const downloadedMetrics = () =>
@@ -1991,28 +1987,49 @@ try {
     'choosing with the drawn cursor applies the profile without a blur, an unlock or the pause card',
   );
   assert.equal(await paused(), false, 'play keeps running through the combo box choice');
-  const toolsHeader = '#debug-group-player';
-  await scrollIntoView(toolsHeader);
-  if ((await attribute(toolsHeader, 'aria-expanded')) === 'false') {
-    await clickAt(toolsHeader);
-  }
-  await page.evaluate((selector) => uiContract.element(selector).click(), toolsHeader);
-  await waitFor(
-    () => attribute(toolsHeader, 'aria-expanded').then((expanded) => expanded === 'false'),
-    'collapsed Player group',
-  );
   await page.evaluate(() => {
     const header = uiContract.element('#debug-group-capture');
-    if (header.getAttribute('aria-expanded') === 'false') {
+    if (header.getAttribute('aria-expanded') === 'true') {
       header.click();
     }
   });
-  assert.ok(await text('[data-group="capture"] #input-replay-status'), 'Capture keeps recording feedback available');
-  assert.equal(
-    await attribute(toolsHeader, 'aria-expanded'),
-    'false',
-    'replay feedback remains in Capture while Player is collapsed',
+  await pressAction(page, 'debug.input-replay-export');
+  await waitFor(
+    () => page.locator('#replay-download').isVisible(),
+    'chorded replay export offers a visible download with Capture collapsed',
   );
+  assert.equal(
+    await page.locator('#input-replay-status').isVisible(),
+    true,
+    'replay export status remains visible with Capture collapsed',
+  );
+  assert.ok(await text('#input-replay-status'), 'replay export supplies feedback');
+  assert.equal(await attribute('#debug-group-capture', 'aria-expanded'), 'false', 'export leaves Capture collapsed');
+  const replayFilename = await attribute('#replay-download', 'download');
+  assert.ok(replayFilename, 'replay link has a download filename');
+  const [replayFile] = await Promise.all([
+    page.waitForEvent('download'),
+    page.evaluate(() => uiContract.element('#replay-download').click()),
+  ]);
+  assert.equal(replayFile.suggestedFilename(), replayFilename, 'the visible link downloads the prepared replay');
+  assert.equal(await replayFile.failure(), null, 'the replay download completes');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => {
+    for (const header of document.querySelectorAll('.debug-group-header[aria-expanded="true"]')) {
+      if (header instanceof HTMLElement && header.isConnected) {
+        header.click();
+      }
+    }
+  });
+  assert.equal(
+    await page.evaluate(() => {
+      const panel = uiContract.element('.debug-panel-scroll');
+      return panel.scrollHeight <= panel.clientHeight;
+    }),
+    true,
+    'all closed groups and prepared replay feedback fit at 720p',
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
   await action('debug.panel-toggle');
 
   // With a menu open and pointer locked, move the drawn cursor, dispatch a click to its target,
@@ -2126,6 +2143,13 @@ try {
   // The init script defines the handle's property before play publishes it, so wait for a value.
   await waitFor(() => page.evaluate(() => Boolean(globalThis.skellyPlayTest)), 'independent-world session');
   assert.equal(await page.evaluate(() => skellyPlayTest.session.scenarioRun), null);
+  await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    const header = uiContract.element('#debug-group-capture');
+    if (header.getAttribute('aria-expanded') === 'false') {
+      header.click();
+    }
+  });
   await click('#export-metrics');
   const sandboxMetrics = /** @type {SessionMetricsV1} */ (await downloadedMetrics());
   assert.equal(sandboxMetrics.schemaVersion, 1, 'independent-world metrics download is valid versioned JSON');

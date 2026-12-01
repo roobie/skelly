@@ -130,6 +130,17 @@ describe('debug group ownership', () => {
     const extraOnly = actionsByGroup([], extras);
     expect(extraOnly.some((group) => group.children.some((child) => child.def.id === 'weathering'))).toBe(true);
   });
+  it('omits a render-free branch without eligible actions or extras but retains an extra-only child', () => {
+    const { actions } = fixture();
+    const withoutExtras = actionsByGroup(actions, new Set(), false);
+    expect(withoutExtras.some((group) => group.def.id === 'rendering')).toBe(false);
+    expect(withoutExtras.some((group) => group.def.id === 'player')).toBe(true);
+    const withWeathering = actionsByGroup(actions, new Set(['weathering']), false);
+    const rendering = withWeathering.find((group) => group.def.id === 'rendering');
+    expect(rendering).toBeDefined();
+    expect(rendering!.children.some((group) => group.def.id === 'weathering')).toBe(true);
+    expect(rendering!.children.every((group) => !group.def.requiresRendering)).toBe(true);
+  });
   it('reads the shared current count through every actor spawn action on each invocation', () => {
     const { actions, calls, types, setCount } = fixture();
     const rows = ['debug.spawn-actors', ...types.map((type) => `debug.spawn-actor.${type.id}`)];

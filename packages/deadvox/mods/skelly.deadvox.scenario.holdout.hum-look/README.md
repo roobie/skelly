@@ -14,8 +14,8 @@ the Holdout debug look. Its release point stays inside the reach at which the wa
 whichever edge the wave appears at, the hum is what it follows; see `starts.jsonnet`, `reach`, and
 `packages/deadvox/test/holdoutHumLook.test.ts`. The site authors one module, so the look shows one source.
 
-No debug overlay draws a horde's target, so the wave's path is the readout. The debug panel's sound log is a history
-of recently started sounds, not a list of what plays now: a stopped hum can stay listed, and a running one can drop
+No debug overlay draws a horde's target, so the wave's path is the readout. Open Diagnostics → Live readouts in the
+debug panel for the sound log. It is a history of recently started sounds, not a list of what plays now: a stopped hum can stay listed, and a running one can drop
 out as other sounds fill it. Use it only to see that the hum started; whether the module runs is the audible hum and
 the lamp.
 

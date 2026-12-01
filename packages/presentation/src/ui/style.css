@@ -2416,7 +2416,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root .debug-panel .debug-actor-count button {
   cursor: pointer;
 }
-/* A group: a full-width header button (title left, keys right) over its buttons. */
 #debug-ui-root .debug-panel .debug-group {
   margin-top: calc(var(--ui-spacing) * 0.375rem);
 }
@@ -2647,13 +2646,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 .debug-actor-pose-trace-button {
   font: inherit;
   cursor: pointer;
-}
-
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="look"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="post"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="lighting"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="atmosphere"] {
-  display: none;
 }
 
 #reading {

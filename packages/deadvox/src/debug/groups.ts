@@ -19,6 +19,7 @@ interface GroupDef {
   readonly parent?: GroupId;
   readonly defaultClosed?: boolean;
   readonly headerReadout?: 'fps';
+  readonly requiresRendering?: boolean;
 }
 
 /** @internal Exported for grouping contract tests. */
@@ -27,10 +28,10 @@ export const DEBUG_GROUPS: readonly GroupDef[] = [
   { id: 'spawn-ai', title: 'Spawn and AI' },
   { id: 'time', title: 'Time' },
   { id: 'rendering', title: 'Rendering' },
-  { id: 'look', title: 'Look', parent: 'rendering' },
-  { id: 'post', title: 'Post', parent: 'rendering' },
-  { id: 'lighting', title: 'Lighting', parent: 'rendering' },
-  { id: 'atmosphere', title: 'Atmosphere', parent: 'rendering' },
+  { id: 'look', title: 'Look', parent: 'rendering', requiresRendering: true },
+  { id: 'post', title: 'Post', parent: 'rendering', requiresRendering: true },
+  { id: 'lighting', title: 'Lighting', parent: 'rendering', requiresRendering: true },
+  { id: 'atmosphere', title: 'Atmosphere', parent: 'rendering', requiresRendering: true },
   { id: 'weathering', title: 'Weathering', parent: 'rendering' },
   { id: 'diagnostics', title: 'Diagnostics', headerReadout: 'fps' },
   { id: 'live-readouts', title: 'Live readouts', parent: 'diagnostics', defaultClosed: true },
@@ -54,9 +55,10 @@ export interface ActionGroup<T> {
 export const actionsByGroup = <T extends { readonly group: GroupId }>(
   actions: readonly T[],
   extras: ReadonlySet<GroupId> = new Set(),
+  rendering = true,
 ): ActionGroup<T>[] => {
   const childrenOf = (parent?: GroupId): ActionGroup<T>[] =>
-    DEBUG_GROUPS.filter((def) => def.parent === parent).flatMap((def) => {
+    DEBUG_GROUPS.filter((def) => def.parent === parent && (rendering || !def.requiresRendering)).flatMap((def) => {
       const owned = actions.filter((action) => action.group === def.id);
       const children = childrenOf(def.id);
       return owned.length > 0 || children.length > 0 || extras.has(def.id) ? [{ def, actions: owned, children }] : [];

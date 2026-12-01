@@ -608,7 +608,7 @@ const panelTemplate = ({
         })}
       </div>
       <p id="shambler-spawn-status" aria-live="polite" ?hidden=${spawnStatus === ''}>${spawnStatus}</p>
-      ${button({ id: 'reveal-actors', label: 'Reveal zombies', description: 'List zombie positions in the panel readout, including those behind walls.' }, toggleReveal, revealActors ? 'ON' : 'OFF')}
+      ${button({ id: 'reveal-actors', label: 'Reveal zombies', description: 'List zombie positions in Diagnostics → Live readouts, including those behind walls.' }, toggleReveal, revealActors ? 'ON' : 'OFF')}
     `,
     time: html`
       ${debugRow({
@@ -641,17 +641,6 @@ const panelTemplate = ({
       <div class="debug-readout">${button({ id: 'copy-view-link', label: 'Copy view link', description: 'Copy a URL containing the current camera view.' }, copyViewLink)}<span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
       ${button({ id: 'debug-look-download', label: 'Download look settings', description: 'Download the live rendering settings as JSON.' }, dumpLook)}
       ${button({ id: 'export-metrics', label: 'Download metrics', description: 'Download recorded session performance measurements.' }, exportMetrics)}
-      <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
-      ${
-        replayDownload
-          ? debugRow({
-              id: 'replay-download',
-              label: 'Download replay',
-              description: 'Save the prepared input replay file.',
-              control: html`<a id="replay-download" href=${replayDownload.url} download=${replayDownload.name}>Save</a>`,
-            })
-          : nothing
-      }
     `,
     diagnostics: html`
       ${debugRow({
@@ -696,6 +685,17 @@ const panelTemplate = ({
       }
     }} />
     ${groups(new Set((Object.keys(extras) as GroupId[]).filter((id) => extras[id] !== nothing))).map((group) => groupTemplate(group, extras))}
+    ${inputReplayStatus ? html`<span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>` : nothing}
+    ${
+      replayDownload
+        ? debugRow({
+            id: 'replay-download',
+            label: 'Download replay',
+            description: 'Save the prepared input replay file.',
+            control: html`<a id="replay-download" href=${replayDownload.url} download=${replayDownload.name}>Save</a>`,
+          })
+        : nothing
+    }
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
     <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
@@ -1716,8 +1716,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     shellKey = '';
     drawShell();
   }
-  function groupViews(extras: ReadonlySet<GroupId>): GroupView[] {
-    const views = new Map(actionViews().map((view) => [view.id, view]));
+  function groupViews(extras: ReadonlySet<GroupId>, all: readonly ActionView[]): GroupView[] {
+    const views = new Map(all.map((view) => [view.id, view]));
     const toView = ({
       def,
       actions: inGroup,
@@ -1734,7 +1734,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       children: children.map(toView),
       toggle: () => toggleGroup(def.id),
     });
-    return actionsByGroup(actions, extras).map(toView);
+    return actionsByGroup(actions, extras, Boolean(hooks.engine.renderer)).map(toView);
   }
   function updateAxisGizmo(): void {
     axisAnimation = undefined;
@@ -1853,7 +1853,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Shell rendering keeps UI wiring and readout refresh together.
   function drawShell(): void {
-    const groups = groupViews;
+    const views = actionViews();
     const firearmsSkillZeroHandling = hooks.firearmsSkillZeroHandling();
     const firearmsSkillZeroTarget = hooks.firearmsSkillZeroTarget();
     const inputReplayState = hooks.inputReplay.state();
@@ -1878,7 +1878,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       replayStatus,
       inputReplayState,
       [...closedGroups],
-      actionViews().map((view) => [view.label, view.state, view.value]),
+      views.map((view) => [view.label, view.state, view.value]),
     ]);
     if (key !== shellKey) {
       shellKey = key;
@@ -1886,7 +1886,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
         panelTemplate({
           labelForAction,
           open: panelOpen,
-          groups,
+          groups: (extras) => groupViews(extras, views),
           gameFrozen,
           spawnOpen: spawnMenu.isOpen,
           shamblerCount,
@@ -1994,9 +1994,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
         }),
         host,
       );
-      host.querySelector<HTMLElement>('#debug-ui-root')!.dataset.rendering = hooks.engine.renderer
-        ? 'available'
-        : 'unavailable';
       const kitRoot = host.querySelector<HTMLElement>('#debug-kit-root');
       if (kitRoot) {
         kitOverlay.mount(kitRoot);
