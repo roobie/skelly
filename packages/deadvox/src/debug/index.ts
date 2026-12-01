@@ -649,7 +649,7 @@ interface ActionContext {
   restartInputReplay: () => void;
   chooseInputReplay: () => void;
   look: LookControls;
-  driveSpike: Pick<DriveSpike, 'takeNearestCar' | 'cycleSurface' | 'surface' | 'car'>;
+  driveSpike: Pick<DriveSpike, 'takeNearestCar' | 'cycleSurface' | 'cycleModel' | 'surface' | 'model' | 'car'>;
 }
 
 const GUN_POSES = [
@@ -728,6 +728,13 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.surface,
         run: driveSpike.cycleSurface,
+      },
+      {
+        id: 'debug.drive-spike-model',
+        label: 'Contact model',
+        group: 'drive',
+        detail: () => driveSpike.model,
+        run: driveSpike.cycleModel,
       },
       {
         id: 'debug.review-map-toggle',
