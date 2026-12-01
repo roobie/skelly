@@ -132,7 +132,7 @@ export class Character implements HandedCharacter, SkilledActor {
   private recipeKnowledge: { levels: string; learnedCount: number; recipes: ReadonlySet<string> } | undefined;
 
   get knownRecipes(): ReadonlySet<string> {
-    // Skills also have direct debug/effect writers; compare here rather than requiring every writer to invalidate.
+    // Starts, practice awards and explicit learning share one cache validity check rather than separate invalidation rules.
     const levels = Object.values(this.skills).join(',');
     if (this.recipeKnowledge?.levels !== levels || this.recipeKnowledge.learnedCount !== this.learnedRecipes.size) {
       const recipes = new Set(this.learnedRecipes);

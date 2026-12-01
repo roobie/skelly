@@ -4,7 +4,15 @@ import { disassemblyOutputs } from '@skelly/engine/internal/core/disassembly.ts'
 import { repairCeiling } from '@skelly/engine/internal/core/items.ts';
 import { SKILL_LEVEL_LEGENDARY } from '@skelly/engine/internal/core/skillLevels.ts';
 import { FirearmAttachmentHandling } from '@skelly/engine/internal/game/firearmAttachmentHandling.ts';
-import { CraftCommands, HandlingQueue, type HandSide, Inventory, options, SLING_SLOT } from '@skelly/engine/inventory';
+import {
+  CraftCommands,
+  HandlingQueue,
+  type HandSide,
+  Inventory,
+  options,
+  planCraft,
+  SLING_SLOT,
+} from '@skelly/engine/inventory';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { bindReach, Character, dominantSide, offSide, practiceForNextLevel } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
@@ -227,17 +235,18 @@ describe('live craft commands', () => {
     expect(recipe.result).toMatchObject({ item: r.inventory.hands.right?.type });
   });
 
-  it('native begin rechecks level-derived knowledge after planning before any escrow or compression', () => {
+  it('native begin checks its own character knowledge before any escrow or compression', () => {
     const id = 'fixture_gated_recipe';
     const recipe = { ...registry.recipes.get(CRAFT)!, id, skillUnlock: { skill: 'crafting' as const, level: 1 } };
-    const r = make(undefined, { ...registry, recipes: new Map(registry.recipes).set(id, recipe) });
-    const skill = r.character.skillForCapability(recipe.skillUnlock.skill)!;
-    r.character.initializeProgression({ [skill]: 1 }, []);
-    const result = r.commands.preview(id)!;
+    const content = { ...registry, recipes: new Map(registry.recipes).set(id, recipe) };
+    const r = make(undefined, content);
+    const knowing = new Character(content);
+    knowing.learnRecipes([id]);
+    const result = planCraft(recipe, r.reach(), knowing);
     if (!('plan' in result)) {
       throw new Error(result.missing.reason);
     }
-    r.character.skills[skill] = 0;
+    expect(r.character.knownRecipes.has(id)).toBe(false);
     const before = r.inventory.snapshotState();
     expect(r.sim.actions.beginCraft(result.plan)).toBeDefined();
     expect(r.sim.compression.active).toBe(false);

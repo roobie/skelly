@@ -15,7 +15,7 @@ read_if:
   - you change salvage, non-destructive disassembly, intact part recovery or physical settling after vehicle removal
   - you author recipes or item take-apart yields
   - you change liquid recovery destinations or spill consent
-  - you change recipe discovery through skill progression or books
+  - you change recipe knowledge ownership, skill entitlement or explicit acquisition
   - you're changing fixed-reservoir lamp fuel, burn accounting or service admission
   - you decide how realism should trade off against tedium
   - you change food exposure ownership or ambient catch-up
@@ -1961,15 +1961,9 @@ Solid recipe alternatives are checked, including recipes with several inputs;
 recipes requiring a liquid-only component group are outside this item-stock rule.
 See `packages/engine/src/core/content.ts`, `checkMaterialCycles`.
 
-Recipe knowledge may come from a book, a skill level, either, or the starting
-set. A book shortcuts the skill grind; a skilled character does not need the
-book. Knowledge does not waive crafting requirements. See `packages/engine/src/core/schema/recipes.ts`,
-`RecipeSchema`, and `packages/engine/src/core/crafting.ts`, `requirementStatus`.
-
-Skill discovery writes to existing recipe knowledge on level-up rather than
-being derived by the readout, so learned recipes remain self-describing in a
-save just like book-taught recipes. See `packages/engine/src/core/character.ts`,
-`Character.awardPractice`, and `packages/engine/src/core/bookReading.ts`, `bookReadingHooks`.
+Knowledge does not waive crafting requirements. See
+`packages/engine/src/core/crafting.ts`, `requirementStatus`. Recipe knowledge
+ownership and its rationale belong in `docs/crafting.md`, "Work and progression".
 
 Treatment, crafting, and reading remain available at real-time pace when
 bleeding refuses compression so the player can still respond.

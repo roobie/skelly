@@ -66,7 +66,7 @@ const make = () => {
   return { registry, character: new Character(registry) };
 };
 
-it('learns at the skill unlock threshold, not below, and retains knowledge through save round-trip', () => {
+it('refreshes cached knowledge at the practice unlock threshold and retains it through save round-trip', () => {
   const { registry, character } = make();
   expect(character.knownRecipes.has('fixture_recipe')).toBe(false);
   character.awardPractice('fixture_skill', practiceForNextLevel(registry, 0));
@@ -112,19 +112,19 @@ it('keeps below-level recipes unknown across restore', () => {
   expect(Character.restoreState(registry, character.snapshotState()).knownRecipes.has('fixture_recipe')).toBe(false);
 });
 
-it('follows direct level changes and caches unchanged knowledge without making entitlement permanent', () => {
-  const { character } = make();
-  const below = character.knownRecipes;
-  expect(character.knownRecipes).toBe(below);
-  character.skills.fixture_skill = 2;
-  expect(character.knownRecipes.has('fixture_recipe')).toBe(true);
-  const open = character.knownRecipes;
-  expect(character.knownRecipes).toBe(open);
-  character.skills.fixture_skill = 1;
-  expect(character.knownRecipes.has('fixture_recipe')).toBe(false);
-  character.learnRecipes(['fixture_recipe']);
-  expect(character.knownRecipes.has('fixture_recipe')).toBe(true);
-});
+it.each([false, true])(
+  'retains only acquired knowledge when a restored unlock level rises: explicit=%s',
+  (explicit) => {
+    const { character } = make();
+    character.initializeProgression({ [SKILL]: 2 }, explicit ? ['fixture_recipe'] : []);
+    expect(character.knownRecipes.has('fixture_recipe')).toBe(true);
+    const running = fixture('crafting', 3);
+    expect(running.issues).toEqual([]);
+    const restored = Character.restoreState(running.registry, JSON.parse(JSON.stringify(character.snapshotState())));
+    expect(restored.skills.fixture_skill).toBe(character.skills.fixture_skill);
+    expect(restored.knownRecipes.has('fixture_recipe')).toBe(explicit);
+  },
+);
 
 it('saves only explicitly acquired recipes, including explicit learning while level-qualified', () => {
   const { character } = make();
