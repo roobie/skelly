@@ -69,7 +69,8 @@ const car: CarModel = {
 const WEAVE_TICKS = 180;
 
 /**
- * Full throttle with a weave, so the car meets the step and the kerbs at an angle and every wheel loads differently.
+ * Full throttle with a weave, so a car that reaches the step or the kerbs meets them at an angle and every wheel
+ * loads differently. Not every model gets that far; the stage holds each only to moving.
  * The weave is a triangle wave because engines round `Math.sin` differently, and the input must not be what differs.
  */
 const inputAt = (tick: number): DriveInput => ({
@@ -80,11 +81,17 @@ const inputAt = (tick: number): DriveInput => ({
   reverse: false,
 });
 
-/** Every contact model on every surface, each a per-step trace of the car's pose. */
+/** One model on one surface: the per-step trace of the car's pose, and how far the car ended from its start. */
+export interface ContactReplay {
+  readonly trace: Trace[];
+  readonly movedMetres: number;
+}
+
+/** Every contact model on every surface, keyed `"<model> <surface>"`. */
 export function runContactReplay(
   api: Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'JointData'>,
 ) {
-  const traces: Record<string, Trace[]> = {};
+  const replays: Record<string, ContactReplay> = {};
   for (const contact of CONTACT_MODEL_NAMES) {
     for (const surface of SURFACE_KINDS) {
       const spike = new SpikeWorld({ api, source: ground, surface });
@@ -102,9 +109,13 @@ export function runContactReplay(
           ]),
         );
       }
+      const { x, z } = spike.carPose()!.position;
       spike.dispose();
-      traces[`${contact} ${surface}`] = trace;
+      replays[`${contact} ${surface}`] = {
+        trace,
+        movedMetres: Math.hypot(x - start.position[0], z - start.position[2]),
+      };
     }
   }
-  return traces;
+  return replays;
 }

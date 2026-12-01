@@ -56,11 +56,13 @@ const behaviours = {
   },
 };
 /**
- * Contact models that call a transcendental `Math` function, which engines round differently, so their replays may
- * part from Node's until the deterministic math seam lands; see `packages/deadvox/docs/vehicle-feasibility.md`,
- * "Missing production seams". Their divergence is reported rather than failed, and every other model must agree.
+ * Engine and contact model pairs whose replay parts from Node's because the model calls a `Math` function the engine
+ * rounds differently; see `packages/deadvox/docs/vehicle-feasibility.md`, "Missing production seams". Their
+ * divergence is reported rather than failed, and every other pair must agree.
  */
-const engineRoundedModels = new Set(['arcade']);
+const engineRoundedPairs = new Set(['chromium arcade']);
+/** Every replayed car must get at least this far, so a car that never moves cannot agree vacuously. */
+const REPLAY_MOVED_METRES = 2;
 /**
  * @param {DrivingSuite} baseline
  * @param {typeof Driving.driving} driving
@@ -109,10 +111,13 @@ export async function runDrivingProbes(vite, engines, selected) {
   );
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
   const replays = runContactReplay(api);
+  for (const [cell, { movedMetres }] of Object.entries(replays)) {
+    assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
+  }
   /** @param {ReturnType<typeof runContactReplay>} other */
   const replayDivergences = (other) =>
     Object.entries(replays).flatMap(([cell, expected]) => {
-      const divergence = firstDivergence(expected, other[cell] ?? []);
+      const divergence = firstDivergence(expected.trace, other[cell]?.trace ?? []);
       return divergence ? [{ cell, ...divergence }] : [];
     });
   assert.deepEqual(replayDivergences(runContactReplay(api)), [], 'Node repeat of the contact replays agrees');
@@ -164,7 +169,7 @@ export async function runDrivingProbes(vite, engines, selected) {
       assert.deepEqual(result.bits, bits, `${engine}: all trajectory fields agree bit-for-bit with Node`);
       process.stdout.write(`${engine} ${browser.version()}: driving trajectories agree bit-for-bit\n`);
       const divergences = replayDivergences(result.replays);
-      const rounded = divergences.filter(({ cell }) => engineRoundedModels.has(cell.split(' ')[0] ?? ''));
+      const rounded = divergences.filter(({ cell }) => engineRoundedPairs.has(`${engine} ${cell.split(' ')[0]}`));
       assert.deepEqual(
         divergences.filter((divergence) => !rounded.includes(divergence)),
         [],
