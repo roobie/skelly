@@ -1,0 +1,78 @@
+import { buildRegistry, type Registry } from '@skelly/engine/content';
+import { ColliderDesc, JointData, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
+import {
+  type CarModel,
+  carModelOf,
+  type ParkedPlacement,
+  parkedPlacementOf,
+} from '../src/debug/driveSpike/carModel.ts';
+import type { BlockWindow, TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { driveSpikeSources } from './baseContentFiles.ts';
+import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
+
+// biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed to the spike world under their own names.
+export const api = { World, RigidBodyDesc, ColliderDesc, Ray, JointData };
+// biome-ignore-end lint/style/useNamingConvention: see above.
+
+export const GROUND_BLOCK = 10;
+
+export type Ground = (x: number, z: number) => number;
+
+/** Terrain whose solid blocks reach `ground(x, z)` in each column, from the bottom of the world up. */
+export const sourceOf = (ground: Ground): TerrainSource & { fire: (changed: BlockWindow) => void } => {
+  const watchers = new Set<(changed: BlockWindow) => void>();
+  return {
+    blockSize: scale.blockSize,
+    minBlockY: 0,
+    solid: (x, y, z) => y <= ground(x, z),
+    watch: (changed) => {
+      watchers.add(changed);
+      return () => watchers.delete(changed);
+    },
+    fire: (changed) => {
+      for (const watcher of watchers) {
+        watcher(changed);
+      }
+    },
+  };
+};
+
+export const FLAT: Ground = () => GROUND_BLOCK;
+/** Rises along x and, at a different pitch, along z, so a transposed axis or a half-block offset moves the heights. */
+export const TERRACED: Ground = (x, z) => GROUND_BLOCK + Math.floor(x / 8) + Math.floor(z / 10);
+
+export interface ParkedCar {
+  readonly blueprint: string;
+  readonly model: CarModel;
+  readonly placement: ParkedPlacement;
+}
+
+/** The content the drive spike's start mod loads: the base stack and the pack's own cars. */
+export const driveSpikeRegistry = (): Registry => {
+  const { registry: built, issues } = buildRegistry(driveSpikeSources());
+  if (issues.length > 0) {
+    throw new Error(`Drive spike content has issues: ${JSON.stringify(issues)}`);
+  }
+  return built;
+};
+
+/** Every parked build of `content`, read as a car; `filter` picks by property. */
+export const parkedCars = (content: Registry = registry): ParkedCar[] => {
+  const { inventory } = createRuntime(undefined, false, undefined, { registry: content });
+  return [...content.vehicleBlueprints.keys()].map((blueprint) => {
+    const id = inventory.registerVehicle({
+      placementKey: `spike.${blueprint}`,
+      blueprint,
+      origin: [0, GROUND_BLOCK + 1, 0],
+      facing: 'n',
+    });
+    const vehicle = inventory.vehicles.get(id)!;
+    return { blueprint, model: carModelOf(content, vehicle), placement: parkedPlacementOf(vehicle, scale.blockSize) };
+  });
+};
+
+/** Parked builds that have wheels, read from the shipped content by that property rather than by id. */
+export const wheeledCars = (count: number): ParkedCar[] =>
+  parkedCars()
+    .filter(({ model }) => model.wheels.length >= 3)
+    .slice(0, count);
