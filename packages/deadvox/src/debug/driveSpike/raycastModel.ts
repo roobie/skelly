@@ -46,6 +46,11 @@ const QUARTER_TURN_ABOUT_Z = new Quaternion().setFromAxisAngle(new Vector3(0, 0,
 const RIGHT = LEFT.clone().negate();
 /** Ground whose normal leans further from the suspension axis than this is a wall, not support. */
 const MIN_NORMAL_ALIGNMENT = 0.1;
+/**
+ * The share of a tyre's sideways slip that one step's impulse takes out; Rapier's `resolve_single_unilateral` in
+ * `ray_cast_vehicle_controller.rs` scales the side impulse by its `contact_damping` of this size.
+ */
+const SIDE_IMPULSE_DAMPING = 0.2;
 /** The controller counts the push along a tyre at this fraction when it weighs it against the push across. */
 const FORWARD_GRIP_WEIGHT = 0.5;
 
@@ -151,12 +156,9 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     return witness.clone().addScaledVector(axis, -witness.clone().sub(hub).dot(axis));
   };
 
-  /**
-   * The wheel's cylinder swept down from `start`. A hit at once, or on a face that leans away from the suspension axis,
-   * is a wall beside the wheel, not ground to stand on, and its normal would push the car sideways.
-   */
-  const castTyre = (frame: BodyFrame, index: number, start: Vector3): WheelContact | undefined => {
-    const hit = world.castShape(
+  /** The wheel's cylinder swept down from `start`, to the first thing it meets. */
+  const sweepTyre = (frame: BodyFrame, index: number, start: Vector3) =>
+    world.castShape(
       start,
       steeredFrame(frame, index).multiply(QUARTER_TURN_ABOUT_Z),
       frame.up.clone().negate(),
@@ -169,8 +171,19 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       undefined,
       body,
     );
-    const normal = hit && new Vector3().copy(hit.normal1);
-    if (!(hit && normal && hit.time_of_impact > 0 && normal.dot(frame.up) >= MIN_NORMAL_ALIGNMENT)) {
+
+  /**
+   * The ground a sweep met. A hit at once, or on a face that leans away from the suspension axis, is a wall beside the
+   * wheel, not ground to stand on, and its normal would push the car sideways.
+   */
+  const groundOf = (
+    frame: BodyFrame,
+    index: number,
+    start: Vector3,
+    hit: NonNullable<ReturnType<typeof sweepTyre>>,
+  ): WheelContact | undefined => {
+    const normal = new Vector3().copy(hit.normal1);
+    if (hit.time_of_impact <= 0 || normal.dot(frame.up) < MIN_NORMAL_ALIGNMENT) {
       return undefined;
     }
     const hub = start.clone().addScaledVector(frame.up, -hit.time_of_impact);
@@ -204,7 +217,9 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       .applyQuaternion(frame.q)
       .add(frame.position);
     const start = mount.addScaledVector(frame.up, reach);
-    return castTyre(frame, index, start) ?? castUnderHub(frame, index, start);
+    const hit = sweepTyre(frame, index, start);
+    // A ray reaches no further than the cylinder, so it is only a way past a wall that was hit.
+    return hit ? (groundOf(frame, index, start, hit) ?? castUnderHub(frame, index, start)) : undefined;
   };
 
   /** Pushes the car up off the ground by the wheel's spring and damper, and returns the force, which bounds its grip. */
@@ -251,7 +266,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   /** The impulse that would stop a tyre sliding sideways at its contact. */
   const sideImpulse = (frame: BodyFrame, contact: WheelContact): number => {
     const { axle } = tyreAxes(frame, contact);
-    return -speedAt(contact.point, axle) * effectiveMass(frame, contact.point, axle);
+    return -speedAt(contact.point, axle) * effectiveMass(frame, contact.point, axle) * SIDE_IMPULSE_DAMPING;
   };
 
   /**
