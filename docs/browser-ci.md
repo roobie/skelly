@@ -84,22 +84,6 @@ live loop; the firearm unit suites do not replace the audio and input routing. K
 through `packages/deadvox/package.json`, "test:browser:chromium:full-auto". Reinstatement needs
 the stage to fit its budget with margin by locating the slow phases, not a larger timeout.
 
-The reading consumer stage is quarantined under #2142 because a held walk intermittently
-stops short of its target. The quarantine removes CI proof that a live player's input reaches
-a found reading: searching for it, choosing its row, quickbar hold, reading while the world
-runs, progress kept over a close, and darkness refusing it until a lamp admits it. It removes
-the same joined proof for rest and sleep keys and the sleep ring, for a rebound key and HUD
-choices kept over a reload, for opened map sheets, and for the live error panel and its
-save protection. No other enabled stage proves those flows. The reading lifecycle stage
-stays enabled, but it opens the surface directly, so it proves layout, paging and closing
-without finding or handling; `packages/deadvox/test/browser/pump-handling.mjs` proves wait
-interruption for another task only, and the unit suites do not join input to the interface.
-Keep it runnable through `packages/deadvox/package.json`,
-"test:browser:chromium:reading-consumer". Reinstatement needs #2142's cause and a fix, with
-evidence that the fix removes that cause, not a retry or a larger timeout. Reinstatement
-restores the workflow step and lifts the quarantine in `test/browser-ci-manifest.mjs`,
-`quarantinedScripts`.
-
 The gauntlet save flow is quarantined under #2112 because the page reloaded after a death
 intermittently never reaches readiness. The quarantine removes CI proof that an ordinary body
 can walk the default start from the roof to the objective and win, that the win checkpoint is
