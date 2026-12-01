@@ -175,7 +175,9 @@ export const BodyTuningSchema = pipe(
     knockoutSimSeconds: PositiveSimSeconds,
     /** Why the player can't act while unconscious. */
     knockoutRefusal: Name,
+    /** Body-owned resources share the character's pool store rather than duplicating needs. */
     resources: strictObject({ exertion: Id }),
+    /** Admission and spending stay separate from the pool's capacity and recovery. */
     exertion: strictObject({ sprintPerSimSecond: SimRate, windedBelow: NeedPercent }),
     /** Player eye height in metres while unconscious and prone. */
     proneEyeHeightMetres: Positive,

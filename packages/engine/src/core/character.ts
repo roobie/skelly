@@ -11,7 +11,6 @@ import type { AbilityDef } from './schema/abilities.ts';
 import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
-import type { GameSeconds, SimSeconds } from './time.ts';
 
 /** The character view inventory mechanisms read: which hand leads, and what effects resolve against. */
 export interface HandedCharacter extends EffectActor {
@@ -260,14 +259,6 @@ export class Character implements HandedCharacter, SkilledActor {
     const gained = Math.min(def.progression.maximumLevel - state.level, Math.floor(remaining / threshold));
     state.level += gained;
     state.practice = state.level >= def.progression.maximumLevel ? 0 : remaining % threshold;
-  }
-
-  /**
-   * Moves each pool toward its maximum at its recovery rate, in closed form so one long step and many short ones
-   * agree; an amount above the maximum drains toward it at the same rate.
-   */
-  recoverPools(span: GameSeconds, sim: SimSeconds): void {
-    this.resources.recover(span, sim);
   }
 
   private knownAbility(ability: string): AbilityState {
