@@ -439,7 +439,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     readout() {
       const pose = world?.carPose();
       if (!(driving && world && pose)) {
-        return undefined;
+        return;
       }
       const wheels = world.wheelPoses();
       const solver = world.meanSolverRealMs;

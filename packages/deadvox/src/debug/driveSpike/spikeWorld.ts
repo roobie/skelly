@@ -128,7 +128,12 @@ export class SpikeWorld {
    */
   addCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
     this.removeCar();
-    const body = this.createBody(model, contact ? model.hullBoxes : model.boxes, placement, liftMetres, true);
+    const body = this.createBody(model, {
+      boxes: contact ? model.hullBoxes : model.boxes,
+      placement,
+      liftMetres,
+      ccd: true,
+    });
     this.body = body;
     this.rebuildTerrain();
     this.contact = contact?.({
@@ -147,7 +152,7 @@ export class SpikeWorld {
    */
   addParked(model: CarModel, placement: ParkedPlacement, liftMetres: number): void {
     // A resting build moves too slowly to tunnel, so it pays for no swept collision.
-    this.parked.push(this.createBody(model, model.boxes, placement, liftMetres, false));
+    this.parked.push(this.createBody(model, { boxes: model.boxes, placement, liftMetres, ccd: false }));
   }
 
   setSurface(kind: SurfaceKind): void {
@@ -231,10 +236,12 @@ export class SpikeWorld {
 
   private createBody(
     model: CarModel,
-    boxes: CarModel['boxes'],
-    placement: ParkedPlacement,
-    liftMetres: number,
-    ccd: boolean,
+    {
+      boxes,
+      placement,
+      liftMetres,
+      ccd,
+    }: { boxes: CarModel['boxes']; placement: ParkedPlacement; liftMetres: number; ccd: boolean },
   ): SpikeBody {
     const { RigidBodyDesc, ColliderDesc } = this.options.api;
     const [x, y, z] = placement.position;
