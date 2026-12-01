@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
@@ -17,7 +17,7 @@ const PINNED_DOWNLOADS_USES = `./${PINNED_DOWNLOADS_ACTION}`;
 // `npm run setup` is the root script that runs every setup below, as developers and the browser shards do.
 // `keyFiles` are every file whose change must miss the cache: the pin, a binary's setup script, and for the archives
 // the mod manifests that choose which archives setup fetches.
-/** @type {{ input: string, setup: RegExp, path: string, keyFiles: string[] }[]} */
+/** @type {{ input: string, setup: RegExp, rootInstall?: true, path: string, keyFiles: string[] }[]} */
 const PINNED_DOWNLOADS = [
   {
     input: 'jsonnet',
@@ -26,9 +26,10 @@ const PINNED_DOWNLOADS = [
     keyFiles: ['tools/jsonnet/runtime.json', 'tools/jsonnet/setup.mjs'],
   },
   {
-    // The root postinstall installs the submodule's go-jsonnet, so every `npm ci` needs it.
+    // The root postinstall installs the submodule's go-jsonnet, so every install of the repository root needs it.
     input: 'submodule-jsonnet',
-    setup: /\bnpm ci\b(?! --prefix)|\bnpm run setup\b/,
+    setup: /\bnpm run setup\b/,
+    rootInstall: true,
     path: 'packages/skelly-assets/tools/jsonnet/bin',
     keyFiles: ['packages/skelly-assets/tools/jsonnet/runtime.json', 'packages/skelly-assets/tools/jsonnet/setup.mjs'],
   },
@@ -52,11 +53,12 @@ const PINNED_DOWNLOADS = [
 const PREFIX_INSTALL = /\bnpm\s+ci\s+--prefix(?:=|\s+)([^\s\\]+)/g;
 const CACHE_PATH_SEPARATOR = /\s+/;
 const MARKDOWN_GLOB = /\.md$/;
-/** @typedef {{ uses?: string, run?: string, with?: Record<string, unknown> }} WorkflowStep */
+const NPM_CI = /\bnpm\s+ci\b(?:\s+--prefix(?:=|\s+)([^\s\\]+))?/g;
+/** @typedef {{ uses?: string, run?: string, 'working-directory'?: string, with?: Record<string, unknown> }} WorkflowStep */
 /**
  * @typedef {{
  *   on?: Record<string, { paths?: string[], 'paths-ignore'?: string[] }>,
- *   jobs?: Record<string, { steps?: WorkflowStep[] }>,
+ *   jobs?: Record<string, { defaults?: { run?: { 'working-directory'?: string } }, steps?: WorkflowStep[] }>,
  * }} Workflow
  */
 
@@ -203,7 +205,16 @@ for (const download of PINNED_DOWNLOADS) {
       for (const [jobId, job] of Object.entries(readWorkflow(path).jobs ?? {})) {
         const steps = job.steps ?? [];
         steps.forEach((step, index) => {
-          if (typeof step.run !== 'string' || !download.setup.test(step.run)) {
+          if (typeof step.run !== 'string') {
+            return;
+          }
+          const directory = step['working-directory'] ?? job.defaults?.run?.['working-directory'] ?? '.';
+          const installsRoot =
+            download.rootInstall &&
+            [...step.run.matchAll(NPM_CI)].some(
+              ([, prefix]) => resolve(ROOT, directory, prefix ?? '.') === resolve(ROOT),
+            );
+          if (!(installsRoot || download.setup.test(step.run))) {
             return;
           }
           installs += 1;
