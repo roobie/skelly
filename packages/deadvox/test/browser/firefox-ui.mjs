@@ -195,7 +195,9 @@ const checkDebugModAdmission = async (browserInstance, port) => {
       (await page.locator('#mods-screen [role=alert]').allTextContents()).some((text) => text.includes(id)),
       'the refusal names the marked pack',
     );
-    await page.goto(url(true));
+    // The address differs only in its hash, so goto resolves before the page's own hashchange reload; only the
+    // reloaded document shows what debug admits.
+    await Promise.all([page.waitForEvent('load'), page.goto(url(true))]);
     await row.waitFor();
     assert.equal(await row.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
     assert.equal(await page.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
