@@ -183,9 +183,10 @@ export class SpikeWorld {
     return steps;
   }
 
-  step(): void {
+  /** Steps the world once; true when the step first rebuilt the terrain collider, which costs far more than a step. */
+  step(): boolean {
     if (!this.body) {
-      return;
+      return false;
     }
     const at = this.carPose()!.position;
     const rebuilt = this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES);
@@ -203,6 +204,7 @@ export class SpikeWorld {
     if (this.solverRealMs.length > SOLVER_WINDOW_STEPS) {
       this.solverRealMs.shift();
     }
+    return rebuilt;
   }
 
   carPose(): CarPose | undefined {

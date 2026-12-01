@@ -42,7 +42,7 @@ const ROUTE: readonly { readonly at: readonly [number, number]; readonly stretch
 ];
 /**
  * The canned lap is driven on the heightfield because there the arcade follower climbs the step and runs furthest
- * without flipping; on voxels the step stops it, and on ramps it tumbles at the kerbs.
+ * without flipping; on voxels the step stops it, and on ramps it leaves the lane coming off the step's wedges.
  */
 const CANNED_SURFACE: SurfaceKind = 'heightfield';
 const CRUISE_SPEED = 8;
@@ -57,6 +57,18 @@ const LAP_STEPS_MAX = Math.ceil(90 / STEP_SECONDS);
 const STALL_STEPS = Math.ceil(5 / STEP_SECONDS);
 /** Progress counts once it is this far on, so a car rocking against an obstacle is still stalled. */
 const STALL_GAIN_METRES = 1;
+/**
+ * A car whose mean speed over its last `STOPPED_STEPS` is below this, in metres per second, has stopped. The mean,
+ * not each step's speed, so a car rocking or bouncing in place still counts.
+ */
+const STOPPED_SPEED = 0.5;
+const STOPPED_STEPS = Math.ceil(3 / STEP_SECONDS);
+/**
+ * A car counts as inverted once its up axis points this far down, and upright again once it points this far up, so a
+ * car rocking on its side is not counted as flipping on every step.
+ */
+const FLIP_ENTER_UP = -0.5;
+const FLIP_EXIT_UP = 0.5;
 /** No wheel touching for this long counts as a launch; a single step's bounce does not. */
 const LAUNCH_STEPS = Math.ceil(0.2 / STEP_SECONDS);
 
@@ -225,46 +237,98 @@ const cannedLap = ({ placementKey, car }: LayoutCar, surface: SurfaceKind): Lap 
 
 interface CellRun {
   readonly final: CarPose;
+  /** How far along the route the car got while inside the corridor, and the stretch it got to. */
   readonly progress: number;
   readonly stretch: string;
+  /** How far the car ended from the route. */
+  readonly offRoute: number;
+  /** The car's speed on each of the last `STOPPED_STEPS`. */
+  readonly lastSpeeds: readonly number[];
   readonly flips: number;
+  readonly invertedSteps: number;
   readonly launches: number;
   readonly meanMs: number;
+  /** The slowest step that kept the terrain collider, and the slowest that rebuilt it first. */
   readonly maxMs: number;
+  readonly rebuildMaxMs: number;
 }
 
 const replay = (car: ParkedCar, lap: Lap, contact: ContactModelName, surface: SurfaceKind): CellRun => {
   const spike = openSpike(car, surface, contact, lap.start);
   let progress = 0;
   let { stretch } = ROUTE[0]!;
+  const lastSpeeds: number[] = [];
   let flips = 0;
-  let upsideDown = false;
+  let inverted = false;
+  let invertedSteps = 0;
   let launches = 0;
   let airborne = 0;
   let totalMs = 0;
   let maxMs = 0;
+  let rebuildMaxMs = 0;
   for (const input of lap.steps) {
     spike.driveInput = input;
     const started = performance.now();
-    spike.step();
+    const rebuilt = spike.step();
     const took = performance.now() - started;
     totalMs += took;
-    maxMs = Math.max(maxMs, took);
+    if (rebuilt) {
+      rebuildMaxMs = Math.max(rebuildMaxMs, took);
+    } else {
+      maxMs = Math.max(maxMs, took);
+    }
     const pose = spike.carPose()!;
     const place = onRoute(groundPoint(pose));
     if (place.off < ON_ROUTE_METRES && place.along > progress) {
       ({ along: progress, stretch } = place);
     }
-    const flipped = upOf(pose).y < 0;
-    flips += flipped && !upsideDown ? 1 : 0;
-    upsideDown = flipped;
+    lastSpeeds.push(pose.speed);
+    if (lastSpeeds.length > STOPPED_STEPS) {
+      lastSpeeds.shift();
+    }
+    const up = upOf(pose).y;
+    if (inverted ? up > FLIP_EXIT_UP : up < FLIP_ENTER_UP) {
+      inverted = !inverted;
+      flips += inverted ? 1 : 0;
+    }
+    invertedSteps += inverted ? 1 : 0;
     const touching = spike.wheelPoses().some(({ inContact }) => inContact);
     airborne = touching ? 0 : airborne + 1;
     launches += airborne === LAUNCH_STEPS ? 1 : 0;
   }
   const final = spike.carPose()!;
   spike.dispose();
-  return { final, progress, stretch, flips, launches, meanMs: totalMs / lap.steps.length, maxMs };
+  return {
+    final,
+    progress,
+    stretch,
+    offRoute: onRoute(groundPoint(final)).off,
+    lastSpeeds,
+    flips,
+    invertedSteps,
+    launches,
+    meanMs: totalMs / lap.steps.length,
+    maxMs,
+    rebuildMaxMs,
+  };
+};
+
+/** How the replay ended, judged in this order: overturned, off the lane, through, stopped, or still going. */
+const endOf = (run: CellRun): string => {
+  if (upOf(run.final).y < 0) {
+    return 'overturned';
+  }
+  if (run.offRoute >= ON_ROUTE_METRES) {
+    return `left the lane, ${decimalText(run.final.speed)} m/s at the end`;
+  }
+  if (run.progress >= routeLength - FINISH_METRES) {
+    return 'completed';
+  }
+  const meanSpeed = run.lastSpeeds.reduce((sum, speed) => sum + speed, 0) / run.lastSpeeds.length;
+  if (run.lastSpeeds.length === STOPPED_STEPS && meanSpeed < STOPPED_SPEED) {
+    return 'stopped on route';
+  }
+  return `still moving on route, ${decimalText(run.final.speed)} m/s`;
 };
 
 const headingDegrees = (from: CarPose, to: CarPose): number => {
@@ -344,37 +408,37 @@ sweepGroup('drive spike matrix', () => {
     const reference = rows.get(`${lap.recorded.model} ${lap.recorded.surface}`)!;
     const report = [
       `Lap: ${driver.blueprint}, ${countText(lap.steps.length)} steps, route ${decimalText(routeLength)} m`,
-      '| Model | Surface | Lap | Off the reference | Flips | Launches | Step ms mean / max |',
-      '|---|---|---|---|---|---|---|',
+      '| Model | Surface | End | Along the route | Feature | Final (x, z) | Diverged from the recording | Flips | Steps inverted | Launches | Step ms mean / max / max rebuilding |',
+      '|---|---|---|---|---|---|---|---|---|---|---|',
     ];
     for (const [cell, run] of rows) {
       const [contact, surface] = cell.split(' ');
-      const done = run.progress >= routeLength - FINISH_METRES;
-      const lapText = done
-        ? 'completed'
-        : `stalled on ${run.stretch} at ${decimalText(run.progress)} m (${decimalText(run.final.position.x)}, ${decimalText(run.final.position.z)})`;
       const off = Math.hypot(
         run.final.position.x - reference.final.position.x,
         run.final.position.y - reference.final.position.y,
         run.final.position.z - reference.final.position.z,
       );
       report.push(
-        `| ${contact} | ${surface} | ${lapText} | ${decimalText(off)} m, ${countText(Math.round(headingDegrees(reference.final, run.final)))}° | ${countText(run.flips)} | ${countText(run.launches)} | ${hundredthsText(run.meanMs)} / ${hundredthsText(run.maxMs)} |`,
+        `| ${contact} | ${surface} | ${endOf(run)} | ${decimalText(run.progress)} m | ${run.stretch} | ` +
+          `(${decimalText(run.final.position.x)}, ${decimalText(run.final.position.z)}) | ` +
+          `${decimalText(off)} m, ${countText(Math.round(headingDegrees(reference.final, run.final)))}° | ` +
+          `${countText(run.flips)} | ${countText(run.invertedSteps)} | ${countText(run.launches)} | ` +
+          `${hundredthsText(run.meanMs)} / ${hundredthsText(run.maxMs)} / ${hundredthsText(run.rebuildMaxMs)} |`,
       );
       expect(Number.isFinite(run.final.position.x + run.final.position.y + run.final.position.z), cell).toBe(true);
     }
 
     const builds = fixture.layoutCars.map(({ car }) => car);
     const alone = streetCost(driver, []);
-    const parked = streetCost(
-      driver,
-      Array.from({ length: STREET_BUILDS }, (_, index) => builds[index % builds.length]!),
-    );
+    const street = Array.from({ length: STREET_BUILDS }, (_, index) => builds[index % builds.length]!);
+    const parked = streetCost(driver, street);
+    const boxes = street.reduce((sum, { model }) => sum + model.boxes.length, 0);
     report.push(
       '',
-      `Street: step ms mean / max ${hundredthsText(alone.meanMs)} / ${hundredthsText(alone.maxMs)} alone, ` +
-        `${hundredthsText(parked.meanMs)} / ${hundredthsText(parked.maxMs)} beside ${countText(STREET_BUILDS)} parked builds, ` +
-        `${countText(parked.asleep)} of them asleep`,
+      `Street, timed after ${countText(STREET_SETTLE_STEPS)} settling steps: step ms mean / max ` +
+        `${hundredthsText(alone.meanMs)} / ${hundredthsText(alone.maxMs)} alone, ` +
+        `${hundredthsText(parked.meanMs)} / ${hundredthsText(parked.maxMs)} beside ${countText(STREET_BUILDS)} parked builds ` +
+        `of ${countText(boxes)} collider boxes in all, ${countText(parked.asleep)} of them asleep`,
     );
     expect(Number.isFinite(parked.pose.position.y)).toBe(true);
     process.stdout.write(`${report.join('\n')}\n`);
