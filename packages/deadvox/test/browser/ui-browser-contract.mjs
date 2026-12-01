@@ -801,7 +801,7 @@ try {
   const correctedTime = await page.evaluate(() => {
     const { calendar } = skellyPlayTest.session.sim;
     const status = uiContract.element('#debug-time-status').textContent;
-    uiContract.input('#debug-time').value = '23:59';
+    uiContract.input('#debug-time').value = '9:30';
     uiContract.element('#set-debug-time').click();
     return {
       advanced: skellyPlayTest.session.sim.calendar > calendar,

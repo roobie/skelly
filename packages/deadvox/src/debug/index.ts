@@ -2180,7 +2180,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   }
   function changeTime(entered: string): boolean {
     const parsedGameSeconds = parseTimeOfDay(entered);
-    const accepted = parsedGameSeconds !== undefined && entered === formatClock(parsedGameSeconds).slice(-5);
+    const accepted = parsedGameSeconds !== undefined;
     if (accepted) {
       hooks.setTimeOfDay(Math.floor(parsedGameSeconds / SECONDS_PER_HOUR), (parsedGameSeconds % SECONDS_PER_HOUR) / 60);
     }
