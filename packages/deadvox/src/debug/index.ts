@@ -278,6 +278,11 @@ const soundLogTemplate = (readout: DebugReadout): TemplateResult => html`
   </section>
 `;
 
+const keyChord = (key: string): TemplateResult => {
+  const parts = key.split(' + ');
+  return html`${parts.map((part, index) => html`<span class="debug-chord">${part}${index < parts.length - 1 ? ' +' : ''}</span>${index < parts.length - 1 ? html`<wbr> ` : nothing}`)}`;
+};
+
 const PRESSED_STATE: Readonly<Record<string, 'true' | 'false' | undefined>> = { ON: 'true', OFF: 'false' };
 /** @internal Exported for row rendering tests. */
 export const actionButton = (action: ActionView): TemplateResult => {
@@ -288,7 +293,7 @@ export const actionButton = (action: ActionView): TemplateResult => {
     label: action.label,
     description: action.description,
     key: next
-      ? html`<span>Decrease: ${action.key || 'no key'}</span><span>Increase: ${next.key || 'no key'}</span>`
+      ? html`<span>Decrease: ${keyChord(action.key || 'no key')}</span><span>Increase: ${keyChord(next.key || 'no key')}</span>`
       : action.key,
     value: action.state || action.value,
     control: html`<button id=${action.id} type="button" aria-label=${next ? `${action.label}: decrease` : action.label} aria-pressed=${PRESSED_STATE[action.state] ?? 'undefined'} data-debug-action=${action.id} @click=${action.run}>${next ? '−' : verb}</button>`,

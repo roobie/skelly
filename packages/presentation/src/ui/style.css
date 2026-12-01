@@ -2520,15 +2520,16 @@ body.inventory-open #debug-ui-root #debug-center-x {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
-#debug-ui-root .debug-panel .debug-row-key span {
+#debug-ui-root .debug-panel .debug-row-key > span {
   display: block;
+}
+#debug-ui-root .debug-panel .debug-row-key .debug-chord {
   white-space: nowrap;
-  overflow-x: auto;
-  font-size: 0.625rem;
 }
 #debug-ui-root .debug-panel .debug-row-key {
   color: var(--muted);
   overflow-wrap: anywhere;
+  font-size: 0.625rem;
 }
 #debug-ui-root .debug-snapshot-result-row {
   flex-wrap: wrap;
