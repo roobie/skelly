@@ -1203,9 +1203,7 @@ const startPlayWith = (
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
-    controls: debugGunPose.guard(
-      silenceAvatar(spectator.guard(router.controls), cameraDetached),
-    ),
+    controls: debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)),
     // The session works in blocks; playback is in metres.
     audio: {
       play: playSessionSound,
