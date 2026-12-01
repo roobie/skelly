@@ -211,6 +211,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -238,6 +242,8 @@ jobs:
             const pullRequest = context.payload.pull_request;
             const headSha = pullRequest?.head?.sha ?? context.sha;
             const branch = pullRequest?.head?.ref ?? context.ref.replace('refs/heads/', '');
+            const sinceDays = 30;
+            const created = `>=${new Date(Date.now() - sinceDays * 86_400_000).toISOString()}`;
             const { data: head } = await github.rest.repos.getCommit({ ...context.repo, ref: headSha });
             await checkRerunEvidence({
               head: { message: head.commit.message, tree: head.commit.tree.sha },
@@ -245,7 +251,7 @@ jobs:
               lookups: {
                 completedRuns: async () => {
                   const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
-                    ...context.repo, workflow_id: 'deadvox.yml', branch, status: 'completed', per_page: 100
+                    ...context.repo, workflow_id: 'deadvox.yml', branch, status: 'completed', created, per_page: 100
                   });
                   return runs.map((run) => ({
                     id: run.id, url: run.html_url, conclusion: run.conclusion, treeId: run.head_commit?.tree_id ?? ''

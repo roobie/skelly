@@ -3,43 +3,52 @@ import { describe, it } from 'node:test';
 import { checkRerunEvidence, parseRerunEvidence } from '../tools/browser-ci-rerun-evidence.mjs';
 
 const missingEvidence = /no Rerun-Evidence in the final trailer block[\s\S]*incident[\s\S]*job/;
-const outsideWindow = /outside incident \w+'s time window/;
 const notActions = /does not affect Actions/;
-const ownStep = /failed in a step of ours/;
+const excusesNothing = /excuses no failed job/;
+const notCovered = /job (\d+) \(job \1\) is not covered/;
+const thirteenCovered = /job 13 \(job 13\) is not covered/;
 const notAnnotated = /no failure annotation containing the quoted text/;
 const noPattern = /matches no runner or service error pattern/;
-const notFailed = /not an unsuccessful job/;
+const notFailed = /not a failed job/;
 
 const rules = {
   runnerErrorPatterns: [{ pattern: 'fixture-runner-fault' }],
   setupStepPatterns: ['^Fixture setup$'],
+  ignoredCancellationPatterns: [{ pattern: 'fixture-superseded' }],
+  timeoutPatterns: [{ pattern: 'fixture-timeout' }],
   aggregateJobName: 'fixture-aggregate',
 };
 const fault = 'fixture-runner-fault: the runner went away';
 const tree = 'tree-a';
 const runAtOtherSha = { id: 7, url: 'https://example.org/runs/7', conclusion: 'failure', treeId: tree };
 
-/** @param {number} id @param {string} stepName @param {string} stepConclusion */
-const job = (id, stepName, stepConclusion = 'failure') => ({
-  id,
-  name: `job ${id}`,
-  conclusion: stepConclusion === 'success' ? 'success' : 'failure',
-  startedAt: '2026-12-01T10:10:00Z',
-  completedAt: '2026-12-01T10:20:00Z',
-  steps: [{ name: stepName, conclusion: stepConclusion }],
-});
-const setupJob = job(12, 'Fixture setup');
-const testJob = job(13, 'Fixture test');
-const passedJob = job(11, 'Fixture setup', 'success');
+/**
+ * @param {number} id
+ * @param {{ step?: string, conclusion?: string, hour?: number }} [shape] the failing step, the
+ *   job's conclusion and the hour (UTC, 2026-12-01) at which it ran
+ */
+function job(id, { step = 'Fixture test', conclusion = 'failure', hour = 10 } = {}) {
+  const at = (/** @type {number} */ minute) => `2026-12-01T${hour}:${minute}:00Z`;
+  return {
+    id,
+    name: `job ${id}`,
+    conclusion,
+    startedAt: at(10),
+    completedAt: at(20),
+    steps: [{ name: step, conclusion: conclusion === 'success' ? 'success' : 'failure' }],
+  };
+}
+const setupJob = job(12, { step: 'Fixture setup' });
+const testJob = job(13);
+const passedJob = job(11, { conclusion: 'success' });
 
-/** @param {Record<string, unknown>} fields the status API's snake_case fields */
-const incident = (fields = {}) => ({
-  components: [{ name: 'Actions' }],
+/** @param {number} fromHour @param {number} toHour a window in 2026-12-01 UTC */
+const incident = (fromHour, toHour, component = 'Actions') => ({
+  components: [{ name: component }],
   // biome-ignore lint/style/useNamingConvention: the status API's field.
-  created_at: '2026-12-01T10:15:00Z',
+  created_at: `2026-12-01T${String(fromHour).padStart(2, '0')}:00:00Z`,
   // biome-ignore lint/style/useNamingConvention: the status API's field.
-  resolved_at: '2026-12-01T11:00:00Z',
-  ...fields,
+  resolved_at: `2026-12-01T${String(toHour).padStart(2, '0')}:00:00Z`,
 });
 
 /**
@@ -70,22 +79,29 @@ function check({
     },
   });
 }
-const withEvidence = (/** @type {string} */ evidence) => `Retry\n\nRerun-Evidence: ${evidence}`;
+const withEvidence = (/** @type {string[]} */ ...evidence) =>
+  `Retry\n\n${evidence.map((line) => `Rerun-Evidence: ${line}`).join('\n')}`;
 
 describe('rerun evidence for a head whose tree already failed CI', () => {
   it('fails without a trailer when an earlier run at another SHA failed on the same tree', async () => {
     await assert.rejects(check(), missingEvidence);
   });
 
-  it('ignores a new tree, a green run, and the current run', async () => {
+  it('ignores a new tree, a green run, the current run and a run cancelled by a newer push', async () => {
+    const superseded = job(14, { conclusion: 'cancelled' });
     const results = await Promise.all([
       check({ runs: [{ ...runAtOtherSha, treeId: 'tree-b' }] }),
       check({ runs: [{ ...runAtOtherSha, conclusion: 'success' }] }),
       check({ runs: [{ ...runAtOtherSha, id: 99 }] }),
+      check({
+        runs: [{ ...runAtOtherSha, conclusion: 'cancelled' }],
+        jobs: [superseded],
+        annotations: { 14: ['fixture-superseded'] },
+      }),
     ]);
     assert.deepEqual(
       results.map(({ applies }) => applies),
-      [false, false, false],
+      [false, false, false, false],
     );
   });
 
@@ -97,7 +113,7 @@ describe('rerun evidence for a head whose tree already failed CI', () => {
   });
 
   it('accepts an Actions incident, by URL or id, covering a job that failed in a setup step', async () => {
-    const incidents = { abc123: incident() };
+    const incidents = { abc123: incident(10, 11) };
     const results = await Promise.all(
       ['abc123', 'https://www.githubstatus.com/incidents/abc123'].map((ref) =>
         check({ message: withEvidence(`incident ${ref}`), incidents }),
@@ -110,25 +126,31 @@ describe('rerun evidence for a head whose tree already failed CI', () => {
   });
 
   it('rejects an incident outside the failed job window or not on Actions', async () => {
-    // biome-ignore lint/style/useNamingConvention: the status API's fields.
-    const early = incident({ created_at: '2026-12-01T08:00:00Z', resolved_at: '2026-12-01T09:00:00Z' });
-    const pages = incident({ components: [{ name: 'Pages' }] });
-    await assert.rejects(check({ message: withEvidence('incident early'), incidents: { early } }), outsideWindow);
-    await assert.rejects(check({ message: withEvidence('incident pages'), incidents: { pages } }), notActions);
+    const incidents = { early: incident(8, 9), pages: incident(10, 11, 'Pages') };
+    await assert.rejects(check({ message: withEvidence('incident early'), incidents }), excusesNothing);
+    await assert.rejects(check({ message: withEvidence('incident pages'), incidents }), notActions);
   });
 
-  it('rejects an incident for a job that failed in a test step of ours', async () => {
-    const incidents = { abc123: incident() };
+  it('does not let an incident excuse a job that failed in an install step of ours', async () => {
+    const jobs = [job(13, { step: 'Fixture install' })];
     await assert.rejects(
-      check({ message: withEvidence('incident abc123'), incidents, jobs: [setupJob, testJob] }),
-      ownStep,
+      check({ message: withEvidence('incident abc123'), incidents: { abc123: incident(10, 11) }, jobs }),
+      excusesNothing,
+    );
+  });
+
+  it('does not let an incident excuse a job that timed out', async () => {
+    const jobs = [job(13, { conclusion: 'cancelled' })];
+    const annotations = { 13: ['fixture-timeout'] };
+    await assert.rejects(
+      check({ message: withEvidence('incident abc123'), incidents: { abc123: incident(10, 11) }, jobs, annotations }),
+      excusesNothing,
     );
   });
 
   it('accepts a quote from a failure annotation of an unsuccessful job', async () => {
-    const annotations = { 13: [fault] };
     const message = withEvidence(`job 13 "${fault}"`);
-    assert.equal((await check({ message, jobs: [testJob], annotations })).applies, true);
+    assert.equal((await check({ message, jobs: [testJob], annotations: { 13: [fault] } })).applies, true);
   });
 
   it('rejects a quote absent from the annotations, matching no pattern, or from a passed job', async () => {
@@ -140,5 +162,22 @@ describe('rerun evidence for a head whose tree already failed CI', () => {
       noPattern,
     );
     await assert.rejects(check({ message: withEvidence(`job 11 "${fault}"`), jobs, annotations }), notFailed);
+  });
+
+  it('refuses a quote for one failed job while another failed job is uncovered', async () => {
+    const message = withEvidence(`job 13 "${fault}"`);
+    await assert.rejects(check({ message, jobs: [testJob, setupJob], annotations: { 13: [fault] } }), (error) => {
+      assert.match(String(error), notCovered);
+      assert.doesNotMatch(String(error), thirteenCovered);
+      return true;
+    });
+  });
+
+  it('accepts two incidents that together cover two failures', async () => {
+    const jobs = [setupJob, job(15, { step: 'Fixture setup', hour: 12 })];
+    const incidents = { first: incident(10, 11), second: incident(12, 13) };
+    const message = withEvidence('incident first', 'incident second');
+    assert.equal((await check({ message, jobs, incidents })).applies, true);
+    await assert.rejects(check({ message: withEvidence('incident first'), jobs, incidents }), notCovered);
   });
 });

@@ -1,4 +1,10 @@
-import { aggregateJobName, runnerErrorPatterns, setupStepPatterns } from './browser-ci-runner-errors.mjs';
+import {
+  aggregateJobName,
+  ignoredCancellationPatterns,
+  runnerErrorPatterns,
+  setupStepPatterns,
+  timeoutPatterns,
+} from './browser-ci-runner-errors.mjs';
 
 /** @typedef {{ name: string, conclusion: string | null }} Step */
 /** @typedef {{ id: number, name: string, conclusion: string | null, startedAt: string | null, completedAt: string | null, steps: Step[] }} Job */
@@ -13,10 +19,13 @@ import { aggregateJobName, runnerErrorPatterns, setupStepPatterns } from './brow
  * }} Lookups
  */
 /** @typedef {{ rules: Rules, lookups: Lookups }} Context */
+/** @typedef {Set<number>} Covered */
 /**
  * @typedef {{
  *   runnerErrorPatterns: { pattern: string }[],
  *   setupStepPatterns: string[],
+ *   ignoredCancellationPatterns: { pattern: string }[],
+ *   timeoutPatterns: { pattern: string }[],
  *   aggregateJobName: string,
  * }} Rules
  */
@@ -57,18 +66,35 @@ const matchesAny = (text, patterns) => patterns.some(({ pattern }) => new RegExp
 /**
  * @param {Job} job
  * @param {Context} context
+ * @returns {Promise<boolean>} whether the job still counts as a failure of ours to retry
  */
-async function excusableByInfrastructure(job, { rules, lookups }) {
-  if (job.conclusion === 'cancelled') {
-    return true;
+async function countsAsFailure(job, { rules, lookups }) {
+  if (job.name === rules.aggregateJobName || !unsuccessful.has(job.conclusion ?? '')) {
+    return false;
   }
-  const failing = job.steps.filter((step) => step.conclusion === 'failure');
-  const setup = rules.setupStepPatterns.map((pattern) => ({ pattern }));
-  if (failing.length > 0 && failing.every((step) => matchesAny(step.name, setup))) {
+  if (job.conclusion !== 'cancelled') {
     return true;
   }
   const annotations = await lookups.annotations(job.id);
-  return annotations.some((text) => matchesAny(text, rules.runnerErrorPatterns));
+  return !annotations.some((text) => matchesAny(text, rules.ignoredCancellationPatterns));
+}
+
+/**
+ * @param {Job} job
+ * @param {Context} context
+ * @returns {Promise<boolean>} whether GitHub, not our own step, caused the job's failure
+ */
+async function causedByInfrastructure(job, { rules, lookups }) {
+  const annotations = await lookups.annotations(job.id);
+  if (annotations.some((text) => matchesAny(text, rules.runnerErrorPatterns))) {
+    return true;
+  }
+  if (job.conclusion === 'cancelled') {
+    return !annotations.some((text) => matchesAny(text, rules.timeoutPatterns));
+  }
+  const failing = job.steps.filter((step) => step.conclusion === 'failure');
+  const setup = rules.setupStepPatterns.map((pattern) => ({ pattern }));
+  return failing.length > 0 && failing.every((step) => matchesAny(step.name, setup));
 }
 
 /**
@@ -84,66 +110,56 @@ function affectsActions(incident) {
 }
 
 /**
- * Every unsuccessful job but the aggregate must be an infrastructure failure that the incident
- * covers in time, so a real test failure beside an incident is not excused.
  * @param {string} cited
  * @param {Job[]} jobs
  * @param {Context} context
- * @returns {Promise<string | null>}
+ * @returns {Promise<{ problem: string | null, covered: Covered }>} the jobs this incident excuses
  */
-async function incidentProblem(cited, jobs, context) {
-  const { rules, lookups } = context;
+async function incidentCoverage(cited, jobs, context) {
   const id = incidentEvidence.exec(cited)?.[1];
-  const incident = id ? await lookups.incident(id) : null;
+  const incident = id ? await context.lookups.incident(id) : null;
   if (!incident) {
-    return `incident not found: ${cited}`;
+    return { problem: `incident not found: ${cited}`, covered: new Set() };
   }
   if (!affectsActions(incident)) {
-    return `incident ${id} does not affect Actions`;
+    return { problem: `incident ${id} does not affect Actions`, covered: new Set() };
   }
   const start = Date.parse(incident.started_at ?? incident.created_at);
   const end = incident.resolved_at ? Date.parse(incident.resolved_at) : Number.POSITIVE_INFINITY;
-  const causes = jobs.filter((job) => job.name !== rules.aggregateJobName);
-  if (causes.length === 0) {
-    return `no failed job besides the aggregate for incident ${id} to excuse`;
-  }
-  const problems = await Promise.all(
-    causes.map(async (job) => {
-      if (!(await excusableByInfrastructure(job, context))) {
-        return `job ${job.id} failed in a step of ours: an incident cannot excuse it`;
-      }
-      const overlaps =
-        job.startedAt && job.completedAt && Date.parse(job.startedAt) <= end && Date.parse(job.completedAt) >= start;
-      return overlaps ? null : `job ${job.id} ran outside incident ${id}'s time window`;
-    }),
+  const overlapping = jobs.filter(
+    (job) =>
+      job.startedAt && job.completedAt && Date.parse(job.startedAt) <= end && Date.parse(job.completedAt) >= start,
   );
-  return problems.find((problem) => problem !== null) ?? null;
+  const excused = await Promise.all(overlapping.map((job) => causedByInfrastructure(job, context)));
+  const covered = new Set(overlapping.filter((_, index) => excused[index]).map((job) => job.id));
+  return { problem: covered.size === 0 ? `incident ${id} excuses no failed job` : null, covered };
 }
 
 /**
  * @param {{ jobId: number, quote: string }} cited
  * @param {Job[]} jobs
  * @param {Context} context
- * @returns {Promise<string | null>}
+ * @returns {Promise<{ problem: string | null, covered: Covered }>}
  */
-async function jobProblem({ jobId, quote }, jobs, { rules, lookups }) {
+async function jobCoverage({ jobId, quote }, jobs, { rules, lookups }) {
+  const none = new Set();
   if (!jobs.some((job) => job.id === jobId)) {
-    return `job ${jobId} is not an unsuccessful job of an earlier run at this tree`;
+    return { problem: `job ${jobId} is not a failed job of an earlier run at this tree`, covered: none };
   }
   const annotations = await lookups.annotations(jobId);
   if (!annotations.some((text) => text.includes(quote))) {
-    return `job ${jobId} has no failure annotation containing the quoted text`;
+    return { problem: `job ${jobId} has no failure annotation containing the quoted text`, covered: none };
   }
   if (!matchesAny(quote, rules.runnerErrorPatterns)) {
-    return `quoted text for job ${jobId} matches no runner or service error pattern`;
+    return { problem: `quoted text for job ${jobId} matches no runner or service error pattern`, covered: none };
   }
-  return null;
+  return { problem: null, covered: new Set([jobId]) };
 }
 
 /**
- * Gate on the head commit's tree: a completed unsuccessful run of an earlier commit with the same
- * tree (an amend, a revert, an empty commit, a reopen) is a retry of unchanged code, so the head
- * must carry verified `Rerun-Evidence`. A commit that changes the tree matches no earlier run.
+ * Gate on the head commit's tree: an earlier unsuccessful deadvox run with the same tree (an
+ * amend, a revert, an empty commit, a reopen) is a retry of unchanged code, so the head must carry
+ * `Rerun-Evidence` that together covers every failed job of those runs.
  * @param {{
  *   head: { message: string, tree: string },
  *   currentRunId: number,
@@ -155,41 +171,63 @@ async function jobProblem({ jobId, quote }, jobs, { rules, lookups }) {
 export async function checkRerunEvidence({
   head,
   currentRunId,
-  lookups,
-  rules = { runnerErrorPatterns, setupStepPatterns, aggregateJobName },
+  lookups: uncached,
+  rules = { runnerErrorPatterns, setupStepPatterns, ignoredCancellationPatterns, timeoutPatterns, aggregateJobName },
 }) {
+  const annotationLookups = new Map();
+  const lookups = {
+    ...uncached,
+    annotations: (/** @type {number} */ jobId) => {
+      if (!annotationLookups.has(jobId)) {
+        annotationLookups.set(jobId, uncached.annotations(jobId));
+      }
+      return annotationLookups.get(jobId);
+    },
+  };
   const context = { rules, lookups };
   const runs = (await lookups.completedRuns()).filter(
     (run) => run.id !== currentRunId && run.treeId === head.tree && unsuccessful.has(run.conclusion ?? ''),
   );
-  if (runs.length === 0) {
+  const runJobs = await Promise.all(runs.map((run) => lookups.jobs(run.id)));
+  const counting = await Promise.all(
+    runJobs.map(async (jobs) => {
+      const counts = await Promise.all(jobs.map((job) => countsAsFailure(job, context)));
+      return jobs.filter((_, index) => counts[index]);
+    }),
+  );
+  const failedJobs = counting.flat();
+  if (failedJobs.length === 0) {
     return { applies: false };
   }
   const trailers = parseRerunEvidence(head.message);
   if (trailers.length === 0) {
+    const urls = runs.filter((_, index) => (counting[index]?.length ?? 0) > 0).map((run) => run.url);
     throw new Error(
-      `Unsuccessful CI at an earlier commit with this tree (${runs.map((run) => run.url).join(', ')}) ` +
+      `Unsuccessful CI at an earlier commit with this tree (${urls.join(', ')}) ` +
         'and no Rerun-Evidence in the final trailer block. Add one of:\n' +
         `  ${rerunEvidenceSyntax.incident}\n  ${rerunEvidenceSyntax.job}`,
     );
   }
-  const jobs = (await Promise.all(runs.map((run) => lookups.jobs(run.id)))).flat();
-  const failedJobs = jobs.filter((job) => unsuccessful.has(job.conclusion ?? ''));
-  const checked = await Promise.all(
-    trailers.map(async (trailer) => {
+  const coverages = await Promise.all(
+    trailers.map((trailer) => {
       const jobMatch = jobEvidence.exec(trailer);
-      let problem;
       if (jobMatch) {
-        problem = await jobProblem({ jobId: Number(jobMatch[1]), quote: jobMatch[2] ?? '' }, failedJobs, context);
-      } else if (incidentEvidence.test(trailer)) {
-        problem = await incidentProblem(trailer, failedJobs, context);
-      } else {
-        problem = `unrecognised evidence (expected "${rerunEvidenceSyntax.incident}" or "${rerunEvidenceSyntax.job}")`;
+        return jobCoverage({ jobId: Number(jobMatch[1]), quote: jobMatch[2] ?? '' }, failedJobs, context);
       }
-      return problem ? `Rerun-Evidence: ${trailer}: ${problem}` : null;
+      if (incidentEvidence.test(trailer)) {
+        return incidentCoverage(trailer, failedJobs, context);
+      }
+      const problem = `unrecognised evidence (expected "${rerunEvidenceSyntax.incident}" or "${rerunEvidenceSyntax.job}")`;
+      return Promise.resolve({ problem, covered: new Set() });
     }),
   );
-  const problems = checked.filter((problem) => problem !== null);
+  const problems = coverages.flatMap(({ problem }, index) =>
+    problem ? [`Rerun-Evidence: ${trailers[index]}: ${problem}`] : [],
+  );
+  const covered = new Set(coverages.flatMap(({ covered: jobIds }) => [...jobIds]));
+  for (const job of failedJobs.filter(({ id }) => !covered.has(id))) {
+    problems.push(`job ${job.id} (${job.name}) is not covered by any Rerun-Evidence`);
+  }
   if (problems.length > 0) {
     throw new Error(`Invalid Rerun-Evidence:\n${problems.join('\n')}`);
   }
