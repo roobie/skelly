@@ -16,7 +16,13 @@ export interface Lap {
   readonly start: ParkedPlacement;
   readonly steps: readonly DriveInput[];
   /** What the recording ran on, and its final pose's trace hash, for telling whether a replay reproduced it. */
-  readonly recorded: { readonly model: ContactModelName; readonly surface: SurfaceKind; readonly finish: string };
+  readonly recorded: {
+    readonly model: ContactModelName;
+    readonly surface: SurfaceKind;
+    /** The ramp run length in force, which shapes the ramps surface and so the drive. */
+    readonly rampRunCells: number;
+    readonly finish: string;
+  };
 }
 
 /** A lap sets its car down this far above its start, so the car settles onto the ground instead of starting in it. */
@@ -75,6 +81,7 @@ export const parseLap = (text: string): Lap => {
       Array.isArray(data.steps) &&
       isModel(recorded?.model) &&
       isSurface(recorded.surface) &&
+      isNumber(recorded.rampRunCells) &&
       typeof recorded.finish === 'string'
     )
   ) {
@@ -84,7 +91,12 @@ export const parseLap = (text: string): Lap => {
     car: data.car,
     start: { position: [position[0]!, position[1]!, position[2]!], yaw: start.yaw },
     steps: data.steps.map(stepOf),
-    recorded: { model: recorded.model, surface: recorded.surface, finish: recorded.finish },
+    recorded: {
+      model: recorded.model,
+      surface: recorded.surface,
+      rampRunCells: recorded.rampRunCells,
+      finish: recorded.finish,
+    },
   };
 };
 

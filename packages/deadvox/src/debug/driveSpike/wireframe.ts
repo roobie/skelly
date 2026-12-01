@@ -11,6 +11,7 @@ import type { CarModel } from './carModel.ts';
 import type { CarPose } from './spikeWorld.ts';
 import {
   type HeightfieldPatch,
+  RAMP_WEDGE_INTS,
   type RampPatch,
   type TerrainPatch,
   type VoxelPatch,
@@ -102,7 +103,7 @@ const openTopSegments = ({ cells, cellMetres: size }: VoxelPatch | RampPatch): n
 /** The sloped face of each wedge, outlined above the surface like the voxel tops. */
 const wedgeSegments = (patch: RampPatch): number[] => {
   const out: number[] = [];
-  for (let at = 0; at < patch.wedges.length; at += 4) {
+  for (let at = 0; at < patch.wedges.length; at += RAMP_WEDGE_INTS) {
     const points = wedgePoints(patch, at);
     // The top points sit at odd slots of the corner pairs; corners run (0,0), (0,1), (1,0), (1,1), so a ring is 0, 1, 3, 2.
     const ring = [0, 1, 3, 2].map((corner) => [

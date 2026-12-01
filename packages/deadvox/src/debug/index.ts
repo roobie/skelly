@@ -663,12 +663,14 @@ interface ActionContext {
     DriveSpike,
     | 'takeNearestCar'
     | 'cycleSurface'
+    | 'stepRampRun'
     | 'cycleModel'
     | 'toggleRecording'
     | 'replay'
     | 'saveLap'
     | 'loadLap'
     | 'surface'
+    | 'rampRunCells'
     | 'model'
     | 'car'
     | 'lapState'
@@ -751,6 +753,20 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.surface,
         run: driveSpike.cycleSurface,
+      },
+      {
+        id: 'debug.drive-spike-ramp-run-decrease',
+        label: 'Ramp length −',
+        group: 'drive',
+        detail: () => `${driveSpike.rampRunCells} cells`,
+        run: () => driveSpike.stepRampRun(-1),
+      },
+      {
+        id: 'debug.drive-spike-ramp-run-increase',
+        label: 'Ramp length +',
+        group: 'drive',
+        detail: () => `${driveSpike.rampRunCells} cells`,
+        run: () => driveSpike.stepRampRun(1),
       },
       {
         id: 'debug.drive-spike-model',

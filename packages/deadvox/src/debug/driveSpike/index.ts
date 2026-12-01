@@ -14,7 +14,15 @@ import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import { type BlockWindow, SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
+import {
+  type BlockWindow,
+  DEFAULT_RAMP_RUN_CELLS,
+  RAMP_RUN_CELLS_RANGE,
+  SURFACE_KINDS,
+  type SurfaceKind,
+  surfaceName,
+  type TerrainSource,
+} from './terrainSurfaces.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;
@@ -98,6 +106,8 @@ export interface DriveSpike {
   /** Lifts the parked build nearest the player into the spike world, drops it there and puts the player at the wheel. */
   takeNearestCar: () => Promise<void>;
   cycleSurface: () => void;
+  /** Lengthens (1) or shortens (-1) the run a ramp spreads a one-block rise over, within `RAMP_RUN_CELLS_RANGE`. */
+  stepRampRun: (direction: 1 | -1) => void;
   /** Puts the taken car down again, where it is, under the next contact model. */
   cycleModel: () => void;
   /** Starts recording a lap from where the car stands, or stops and keeps the one being recorded. */
@@ -117,6 +127,8 @@ export interface DriveSpike {
   /** The recorder's state and the kept lap, for the panel. */
   readonly lapState: string;
   readonly surface: SurfaceKind;
+  /** The cells the ramps surface spreads a one-block rise over. */
+  readonly rampRunCells: number;
   readonly model: ContactModelName;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
@@ -139,6 +151,7 @@ const DRIVE_KEYS = {
  */
 export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpike => {
   let surface: SurfaceKind = SURFACE_KINDS[0];
+  let rampRunCells = DEFAULT_RAMP_RUN_CELLS;
   let contact: ContactModelName = CONTACT_MODEL_NAMES[0]!;
   let world: SpikeWorld | undefined;
   let source: TerrainSource | undefined;
@@ -215,9 +228,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     recorder = IDLE;
     controls.reset();
     const pose = spike.carPose();
-    const { model, surface: recordedOn, finish } = played.recorded;
-    if (!pose || model !== contact || recordedOn !== surface) {
-      hooks.showNotice(`Replay done on ${contact} over ${surface}`);
+    const { model, surface: recordedOn, rampRunCells: recordedRun, finish } = played.recorded;
+    const ranOn = surfaceName(surface, rampRunCells);
+    if (!pose || model !== contact || surfaceName(recordedOn, recordedRun) !== ranOn) {
+      hooks.showNotice(`Replay done on ${contact} over ${ranOn}`);
     } else if (finishOf(pose) === finish) {
       hooks.showNotice('Replay matches the recording');
     } else {
@@ -240,7 +254,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const openWorld = (): SpikeWorld => {
     source ??= sourceOf(hooks);
-    const spike = new SpikeWorld({ api: rapier, source, surface });
+    const spike = new SpikeWorld({ api: rapier, source, surface, rampRunCells });
     spike.beforeStep = () => {
       const pose = spike.carPose();
       if (pose) {
@@ -287,7 +301,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const { car, start, steps } = recorder;
-    lap = { car, start, steps, recorded: { model: contact, surface, finish: finishOf(pose) } };
+    lap = { car, start, steps, recorded: { model: contact, surface, rampRunCells, finish: finishOf(pose) } };
     recorder = IDLE;
     hooks.showNotice(`Lap recorded: ${countText(steps.length)} steps; ${label('debug.drive-spike-replay')} replays`);
   };
@@ -351,6 +365,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       world?.setSurface(surface);
       hooks.showNotice(`Spike terrain: ${surface}`);
     },
+    stepRampRun(direction) {
+      rampRunCells = Math.min(RAMP_RUN_CELLS_RANGE.max, Math.max(RAMP_RUN_CELLS_RANGE.min, rampRunCells + direction));
+      world?.setRampRunCells(rampRunCells);
+    },
     cycleModel() {
       const pose = world?.carPose();
       if (!(world && taken && pose && source)) {
@@ -394,7 +412,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       restartAt(take(build), lap.start);
       recorder = { kind: 'replaying', lap, at: 0 };
       driving = true;
-      hooks.showNotice(`Replaying a lap on ${contact} over ${surface}`);
+      hooks.showNotice(`Replaying a lap on ${contact} over ${surfaceName(surface, rampRunCells)}`);
     },
     saveLap() {
       if (!lap) {
@@ -458,7 +476,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         `wheels ${countText(wheels.filter(({ inContact }) => inContact).length)}/${countText(wheels.length)}`,
         `solver ${solver === undefined ? '-' : hundredthsText(solver)} ms`,
         contact,
-        surface,
+        surfaceName(surface, rampRunCells),
         recorderText(),
       ].join(' · ');
     },
@@ -467,6 +485,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     get surface() {
       return surface;
+    },
+    get rampRunCells() {
+      return rampRunCells;
     },
     get model() {
       return contact;

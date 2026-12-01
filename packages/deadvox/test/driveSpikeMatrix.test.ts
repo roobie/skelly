@@ -15,7 +15,12 @@ import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../s
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, parseLap } from '../src/debug/driveSpike/lap.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import {
+  DEFAULT_RAMP_RUN_CELLS,
+  SURFACE_KINDS,
+  type SurfaceKind,
+  type TerrainSource,
+} from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
@@ -42,7 +47,7 @@ const ROUTE: readonly { readonly at: readonly [number, number]; readonly stretch
 ];
 /**
  * The canned lap is driven on the heightfield because there the arcade follower climbs the step and runs furthest
- * without flipping; on voxels the step stops it, and on ramps it leaves the lane coming off the step's wedges.
+ * without flipping; on voxels the step stops it, and on ramps it climbs the step as far as on the heightfield.
  */
 const CANNED_SURFACE: SurfaceKind = 'heightfield';
 const CRUISE_SPEED = 8;
@@ -232,7 +237,12 @@ const cannedLap = ({ placementKey, car }: LayoutCar, surface: SurfaceKind): Lap 
   }
   const finish = finishOf(spike.carPose()!);
   spike.dispose();
-  return { car: placementKey, start, steps, recorded: { model: 'arcade', surface, finish } };
+  return {
+    car: placementKey,
+    start,
+    steps,
+    recorded: { model: 'arcade', surface, rampRunCells: DEFAULT_RAMP_RUN_CELLS, finish },
+  };
 };
 
 interface CellRun {

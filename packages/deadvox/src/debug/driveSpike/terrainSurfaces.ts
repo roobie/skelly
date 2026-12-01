@@ -30,6 +30,10 @@ export const SURFACE_KINDS = ['voxels', 'heightfield', 'ramps'] as const;
 
 export type SurfaceKind = (typeof SURFACE_KINDS)[number];
 
+/** A surface as a drive is labelled: the ramps surface names its run length, since that shapes what the car met. */
+export const surfaceName = (kind: SurfaceKind, rampRunCells: number): string =>
+  kind === 'ramps' ? `ramps, ${rampRunCells} cells` : kind;
+
 /** Where a window of terrain is centred, in metres. */
 export interface WindowCentre {
   readonly x: number;
@@ -63,12 +67,16 @@ export interface HeightfieldPatch extends PatchBase {
   readonly originZ: number;
 }
 
-/** The voxel patch plus a wedge over each exposed top face that meets a column exactly one block higher. */
+/** The voxel patch plus the wedges that spread each one-block rise over its flat run-up. */
 export interface RampPatch extends PatchBase {
   readonly kind: 'ramps';
   readonly cells: Int32Array;
   readonly cellMetres: number;
-  /** Four per wedge: the block coordinates of the cell it sits on, then an index into `RAMP_DIRECTIONS` for the way it rises. */
+  /**
+   * `RAMP_WEDGE_INTS` per wedge: the block coordinates of the cell it sits on, an index into `RAMP_DIRECTIONS` for the
+   * way it rises, how many cells the rise still is from this one's near edge (0 beside the rise), and how many cells
+   * the whole ramp spans.
+   */
   readonly wedges: Int32Array;
 }
 
@@ -85,14 +93,32 @@ export const RAMP_DIRECTIONS: readonly (readonly [number, number])[] = [
   [0, -1],
 ];
 
+/**
+ * How many cells of flat run-up one block of rise is spread over, where the ground allows, until it is tuned. A low
+ * car's bumper overhang is longer than a one-cell wedge, so the approach angle must be gentler than 45 degrees for the
+ * bumper to clear it.
+ */
+export const DEFAULT_RAMP_RUN_CELLS = 4;
+
+/** The run lengths worth trying: 1 is the one-cell wedge, and a run past the top is longer than any run-up worth building. */
+export const RAMP_RUN_CELLS_RANGE = { min: 1, max: 8 } as const;
+
+/** Ints per wedge in `RampPatch.wedges`. */
+export const RAMP_WEDGE_INTS = 6;
+
 /** How far past the voxel patch's reads a wedge looks: the voxel reads end one block above the window, and a wedge on its top row checks the block over its neighbour's top. */
 const RAMP_READ_ABOVE_BLOCKS = 1;
+
+/** How far past the window a wedge looks sideways: the rise can lie as far from a window cell as the run is long, and the run behind it only shortens that reach. The voxel reads already cover one cell. */
+const rampReadAsideCells = (runCells: number): number => runCells - 1;
 
 /** How far a patch reaches from its centre, and how far its centre may lag the car before it is rebuilt. */
 export interface PatchReach {
   readonly halfMetres: number;
   readonly belowMetres: number;
   readonly aboveMetres: number;
+  /** The cells the ramps surface spreads a one-block rise over; `DEFAULT_RAMP_RUN_CELLS` when absent. */
+  readonly rampRunCells?: number;
 }
 
 /** The blocks both surfaces cover around `centre`, in whole blocks and never below the world's floor. */
@@ -164,14 +190,38 @@ const voxelPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchRea
   };
 };
 
+interface Cell {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+const exposedTop = (source: TerrainSource, { x, y, z }: Cell): boolean =>
+  source.solid(x, y, z) && !source.solid(x, y + 1, z);
+
+/** Whether the column across the face of the exposed top at (`x`, `y`, `z`) is exactly one block higher. */
+const risesAcross = (source: TerrainSource, { x, y, z }: Cell, [dx, dz]: readonly [number, number]) =>
+  source.solid(x + dx, y, z + dz) && source.solid(x + dx, y + 1, z + dz) && !source.solid(x + dx, y + 2, z + dz);
+
+/** The cells of flat, exposed top that run away from the rise starting at the cell beside it, up to `runCells`. */
+const runBehind = (source: TerrainSource, runCells: number, beside: Cell, [dx, dz]: readonly [number, number]) => {
+  let cells = 1;
+  while (cells < runCells && exposedTop(source, { ...beside, x: beside.x - cells * dx, z: beside.z - cells * dz })) {
+    cells += 1;
+  }
+  return cells;
+};
+
 /**
- * The voxel patch with a wedge for each way a cell's open top meets a column exactly one block higher, so the surface
- * climbs where the terrain steps by one block. One wedge per higher neighbour, not one hull over all the raised edges:
- * two raised sides then give the valley the ground has, where a joint hull would fill it to a box. A rise of two or
- * more blocks gets no wedge and stays a wall. It reads the live cells only, so a dug hole or a placed block grows or
- * loses its wedges like any other terrain.
+ * The voxel patch with the climb up each one-block rise spread over the flat cells before it: a run of up to
+ * `runCells` cells, each a wedge whose top rises linearly to the rise's top edge. A short run-up gives a steeper
+ * ramp over the cells that exist. One run per higher neighbour, not one hull over all the raised edges: two raised sides
+ * then give the valley the ground has, where a joint hull would fill it to a box. A rise of two or more blocks gets no
+ * wedge and stays a wall. It reads the live cells only, so a dug hole or a placed block grows or loses its wedges like
+ * any other terrain.
  */
 const rampPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): RampPatch => {
+  const rampRunCells = reach.rampRunCells ?? DEFAULT_RAMP_RUN_CELLS;
   const { cells, cellMetres, reads } = voxelPatch(source, centre, reach);
   const wedges: number[] = [];
   for (let i = 0; i < cells.length; i += 3) {
@@ -179,19 +229,29 @@ const rampPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReac
     if (source.solid(x, y + 1, z)) {
       continue;
     }
-    RAMP_DIRECTIONS.forEach(([dx, dz], direction) => {
-      const [nx, nz] = [x + dx, z + dz];
-      if (source.solid(nx, y, nz) && source.solid(nx, y + 1, nz) && !source.solid(nx, y + 2, nz)) {
-        wedges.push(x, y, z, direction);
+    RAMP_DIRECTIONS.forEach((way, direction) => {
+      for (let index = 0; index < rampRunCells; index++) {
+        const beside = { x: x + index * way[0], y, z: z + index * way[1] };
+        if (!exposedTop(source, beside)) {
+          return;
+        }
+        if (risesAcross(source, beside, way)) {
+          wedges.push(x, y, z, direction, index, runBehind(source, rampRunCells, beside, way));
+          return;
+        }
       }
     });
   }
+  const aside = rampReadAsideCells(rampRunCells);
   return {
     kind: 'ramps',
     cells,
     cellMetres,
     wedges: Int32Array.from(wedges),
-    reads: { min: reads.min, max: [reads.max[0], reads.max[1] + RAMP_READ_ABOVE_BLOCKS, reads.max[2]] },
+    reads: {
+      min: [reads.min[0] - aside, reads.min[1], reads.min[2] - aside],
+      max: [reads.max[0] + aside, reads.max[1] + RAMP_READ_ABOVE_BLOCKS, reads.max[2] + aside],
+    },
   };
 };
 
@@ -276,24 +336,33 @@ export const terrainPatch = (
 ): TerrainPatch => PATCH_BUILDERS[kind](source, centre, reach);
 
 /**
- * The points of one wedge, `at` its first index in `patch.wedges`, as xyz pairs of a bottom and a top point per corner: the cell's top face, raised one block along the edge it rises toward, and a block of depth
+ * The points of one wedge, `at` its first index in `patch.wedges`, as xyz pairs of a bottom and a top point per corner:
+ * the cell's top face, tilted so it climbs its share of one block along the edge it rises toward, and a block of depth
  * under it so the far edge is not a knife blade. The depth lies inside the cell below, which the voxels already fill.
  */
 export const wedgePoints = (patch: RampPatch, at: number): Float64Array => {
   const size = patch.cellMetres;
-  const [x, y, z, direction] = [0, 1, 2, 3].map((k) => patch.wedges[at + k]!) as [number, number, number, number];
+  const [x, y, z, direction, index, run] = Array.from({ length: RAMP_WEDGE_INTS }, (_, k) => patch.wedges[at + k]!) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
   const [dx, dz] = RAMP_DIRECTIONS[direction]!;
   const top = (y + 1) * size;
+  const heightAt = (cellsFromRise: number) => top + size * (1 - cellsFromRise / run);
   const points: number[] = [];
   for (const cx of [0, 1]) {
     for (const cz of [0, 1]) {
-      const raised = (dx === 0 || cx === (dx > 0 ? 1 : 0)) && (dz === 0 || cz === (dz > 0 ? 1 : 0));
+      const nearRise = (dx === 0 || cx === (dx > 0 ? 1 : 0)) && (dz === 0 || cz === (dz > 0 ? 1 : 0));
       points.push(
         (x + cx) * size,
         top - size,
         (z + cz) * size,
         (x + cx) * size,
-        raised ? top + size : top,
+        heightAt(nearRise ? index : index + 1),
         (z + cz) * size,
       );
     }
@@ -318,7 +387,7 @@ export const patchColliders = (api: Pick<RapierApi, 'ColliderDesc'>, patch: Terr
   const size = patch.cellMetres;
   const colliders = [api.ColliderDesc.voxels(patch.cells, { x: size, y: size, z: size })];
   if (patch.kind === 'ramps') {
-    for (let at = 0; at < patch.wedges.length; at += 4) {
+    for (let at = 0; at < patch.wedges.length; at += RAMP_WEDGE_INTS) {
       colliders.push(api.ColliderDesc.convexHull(wedgePoints(patch, at))!);
     }
   }
