@@ -158,6 +158,8 @@ describe('spawnMenuViewModel', () => {
         stepRampRun: () => undefined,
         cycleModel: () => undefined,
         toggleRecording: () => undefined,
+        togglePerfRecording: () => undefined,
+        perfState: 'off',
         replay: async () => undefined,
         saveLap: () => undefined,
         loadLap: async () => undefined,

@@ -244,6 +244,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.drive-spike-ramp-run-increase', 'Lengthen the drive spike ramps'),
   debugRow('debug.drive-spike-model', 'Cycle the drive spike contact model'),
   debugRow('debug.drive-spike-record', 'Start or stop recording a drive spike lap'),
+  debugRow('debug.drive-spike-perf', 'Start or stop recording drive spike performance'),
   debugRow('debug.drive-spike-replay', 'Replay the drive spike lap'),
   debugRow('debug.drive-spike-save', 'Save the drive spike lap'),
   debugRow('debug.drive-spike-load', 'Load a drive spike lap'),

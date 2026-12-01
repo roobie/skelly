@@ -940,6 +940,15 @@
       ]
     },
     {
+      "id": "debug.drive-spike-perf",
+      "keys": [
+        {
+          "code": "KeyJ",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.drive-spike-replay",
       "keys": [
         {

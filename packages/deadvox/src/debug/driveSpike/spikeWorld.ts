@@ -42,6 +42,20 @@ export interface CarPose {
   readonly angularSpeed: number;
 }
 
+/** What one terrain rebuild cost in real time, split between collecting the patch and (re)creating the colliders. */
+export interface RebuildCost {
+  readonly collectRealMs: number;
+  readonly collidersRealMs: number;
+}
+
+/** The real time one `step` spent, for measuring only: nothing here feeds back into the simulation. */
+export interface StepTiming {
+  readonly solverRealMs: number;
+  readonly contactRealMs: number;
+  /** Present on the step that rebuilt the terrain collider first. */
+  readonly rebuild: RebuildCost | undefined;
+}
+
 export interface SpikeWorldOptions {
   readonly api: SpikeApi;
   readonly source: TerrainSource;
@@ -104,6 +118,9 @@ export class SpikeWorld {
 
   /** Runs before each step that moves a car, so the driver's input changes on simulation steps, not drawn frames. */
   beforeStep: (() => void) | undefined;
+
+  /** Told after each step that moves a car, with what it cost; the perf recording listens here. */
+  onStepTiming: ((timing: StepTiming) => void) | undefined;
 
   /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
   get stepShare(): number {
@@ -206,20 +223,21 @@ export class SpikeWorld {
     }
     const at = this.carPose()!.position;
     const rebuilt = this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES);
-    if (rebuilt) {
-      this.rebuildTerrain();
-    }
+    const rebuild = rebuilt ? this.rebuildTerrain() : undefined;
     this.beforeStep?.();
     // A collider joins the query structures at the next step, so a ray cast now would miss the ground just built.
+    const contactStarted = performance.now();
     if (!rebuilt) {
       this.contact?.step(this.driveInput);
     }
-    const started = performance.now();
+    const solverStarted = performance.now();
     this.world.step();
-    this.solverRealMs.push(performance.now() - started);
+    const solverRealMs = performance.now() - solverStarted;
+    this.solverRealMs.push(solverRealMs);
     if (this.solverRealMs.length > SOLVER_WINDOW_STEPS) {
       this.solverRealMs.shift();
     }
+    this.onStepTiming?.({ solverRealMs, contactRealMs: solverStarted - contactStarted, rebuild });
     return rebuilt;
   }
 
@@ -289,17 +307,22 @@ export class SpikeWorld {
     return body;
   }
 
-  private rebuildTerrain(): void {
+  private rebuildTerrain(): RebuildCost {
     const centre = this.carPose()!.position;
+    const started = performance.now();
     for (const collider of this.terrain) {
       this.world.removeCollider(collider, false);
     }
+    const removed = performance.now();
     this.patch = terrainPatch(this.surfaceKind, this.options.source, centre, {
       ...this.reach,
       rampRunCells: this.rampRunCells,
     });
+    const collected = performance.now();
     this.terrain = patchColliders(this.options.api, this.patch).map((desc) => this.world.createCollider(desc));
+    const finished = performance.now();
     this.built = centre;
     this.stale = false;
+    return { collectRealMs: collected - removed, collidersRealMs: removed - started + (finished - collected) };
   }
 }

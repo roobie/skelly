@@ -5,6 +5,7 @@ import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
 import * as rapier from '../../core/rapier.ts';
+import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { carryOf } from './carDrawing.ts';
 import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } from './carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
@@ -12,6 +13,7 @@ import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
+import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
 import {
@@ -93,6 +95,7 @@ type Recorder =
 const IDLE: Recorder = { kind: 'idle' };
 
 const LAP_FILE_NAME = 'drive-spike-lap.json';
+const PERF_FILE_NAME = 'drive-spike-perf.json';
 
 /** The debug panel's file hand-off, which renders the link and the file field the browser needs. */
 export interface JsonFiles {
@@ -112,6 +115,8 @@ export interface DriveSpike {
   cycleModel: () => void;
   /** Starts recording a lap from where the car stands, or stops and keeps the one being recorded. */
   toggleRecording: () => void;
+  /** Starts recording real frame and step costs, or stops and offers the report as a JSON file. */
+  togglePerfRecording: () => void;
   /** Drives the last lap again from its start, on the current contact model and terrain collider. */
   replay: () => Promise<void>;
   /** Keeps the last lap in browser storage and offers it as a JSON file. */
@@ -126,6 +131,7 @@ export interface DriveSpike {
   readout: () => string | undefined;
   /** The recorder's state and the kept lap, for the panel. */
   readonly lapState: string;
+  readonly perfState: string;
   readonly surface: SurfaceKind;
   /** The cells the ramps surface spreads a one-block rise over. */
   readonly rampRunCells: number;
@@ -161,6 +167,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let clock: number | undefined;
   let recorder: Recorder = IDLE;
   let lap: Lap | undefined;
+  let perf: PerfRecorder | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
@@ -255,6 +262,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   const openWorld = (): SpikeWorld => {
     source ??= sourceOf(hooks);
     const spike = new SpikeWorld({ api: rapier, source, surface, rampRunCells });
+    spike.onStepTiming = (timing) => perf?.step(timing);
     spike.beforeStep = () => {
       const pose = spike.carPose();
       if (pose) {
@@ -306,9 +314,40 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     hooks.showNotice(`Lap recorded: ${countText(steps.length)} steps; ${label('debug.drive-spike-replay')} replays`);
   };
 
+  const perfText = (): string => (perf ? `recording ${countText(perf.frames)} frames` : 'off');
+
+  /** Ends a performance recording and offers its report; what it measured depends on the settings it started with. */
+  const stopPerf = (): void => {
+    if (!perf) {
+      return;
+    }
+    const recording = perf;
+    perf = undefined;
+    if (recording.frames === 0) {
+      hooks.showNotice('Performance recording kept no frames');
+      return;
+    }
+    files.offer(PERF_FILE_NAME, perfReportJson(recording.report()));
+    hooks.showNotice(`Performance report of ${countText(recording.frames)} frames offered`);
+  };
+
+  const startPerf = (): void => {
+    const { renderer } = hooks.engine;
+    perf = new PerfRecorder({
+      surface,
+      rampRunCells,
+      contactModel: contact,
+      car: taken?.name ?? '',
+      userAgent: navigator.userAgent,
+      gpuRenderer: renderer && String(skyRendererIdentity(renderer).renderer),
+    });
+    hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);
+  };
+
   /** Hands the view back to the avatar, which stood untouched meanwhile, and leaves the car held where it stopped. */
   const leave = (): void => {
     interrupt();
+    stopPerf();
     driving = false;
     view = undefined;
   };
@@ -354,6 +393,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       await rapier.awaitRapier();
       world ??= openWorld();
       interrupt();
+      stopPerf();
       const car = take(build);
       putDown(world, car, car.parked, LIFT_METRES);
       driving = true;
@@ -361,6 +401,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     cycleSurface() {
       interrupt();
+      stopPerf();
       surface = SURFACE_KINDS[(SURFACE_KINDS.indexOf(surface) + 1) % SURFACE_KINDS.length]!;
       world?.setSurface(surface);
       hooks.showNotice(`Spike terrain: ${surface}`);
@@ -369,6 +410,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       const stepped = Math.min(RAMP_RUN_CELLS_RANGE.max, Math.max(RAMP_RUN_CELLS_RANGE.min, rampRunCells + direction));
       if (stepped !== rampRunCells && surface === 'ramps') {
         interrupt();
+        stopPerf();
       }
       rampRunCells = stepped;
       world?.setRampRunCells(rampRunCells);
@@ -381,6 +423,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         return;
       }
       interrupt();
+      stopPerf();
       contact = CONTACT_MODEL_NAMES[(CONTACT_MODEL_NAMES.indexOf(contact) + 1) % CONTACT_MODEL_NAMES.length]!;
       putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
       hooks.showNotice(`Spike contact model: ${contact}`);
@@ -400,6 +443,15 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       recorder = { kind: 'recording', car: taken.key, start, steps: [] };
       driving = true;
       hooks.showNotice(`Recording a lap; ${label('debug.drive-spike-record')} stops`);
+    },
+    togglePerfRecording() {
+      if (perf) {
+        stopPerf();
+      } else if (taken && world?.carPresent) {
+        startPerf();
+      } else {
+        hooks.showNotice('Take a car before recording performance');
+      }
     },
     async replay() {
       stopRecording();
@@ -463,11 +515,17 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       const simSeconds = hooks.sim.time - (clock ?? hooks.sim.time);
       clock = hooks.sim.time;
+      const startedRealMs = performance.now();
       world.advance(hooks.sim.time);
       if (taken) {
         draw(world, taken, simSeconds);
       }
-      wireframe.update(taken?.model, world.carPose(), world.terrainPatch);
+      const pose = world.carPose();
+      wireframe.update(taken?.model, pose, world.terrainPatch);
+      if (perf && pose) {
+        const finishedRealMs = performance.now();
+        perf.frame(finishedRealMs, finishedRealMs - startedRealMs, pose);
+      }
     },
     readout() {
       const pose = world?.carPose();
@@ -483,10 +541,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         contact,
         surfaceName(surface, rampRunCells),
         recorderText(),
+        ...(perf ? [`perf ${countText(perf.frames)}`] : []),
       ].join(' · ');
     },
     get lapState() {
       return recorderText();
+    },
+    get perfState() {
+      return perfText();
     },
     get surface() {
       return surface;
