@@ -13307,8 +13307,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -13321,8 +13321,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -13412,8 +13412,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -13426,8 +13426,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -14927,8 +14927,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -14941,8 +14941,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -15032,8 +15032,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -15046,8 +15046,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -16278,8 +16278,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -16292,8 +16292,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -16383,8 +16383,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -16397,8 +16397,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -16647,7 +16647,7 @@
             "RASSSSAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "SSAAAAAARRRRRR"
           ],
           [
@@ -16661,7 +16661,7 @@
             "RASSSSAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "SSAAAAAARRRRRR"
           ],
           [
@@ -16675,7 +16675,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16689,7 +16689,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16703,7 +16703,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16717,7 +16717,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16731,7 +16731,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ]
         ]
@@ -16915,7 +16915,7 @@
             "RSASSSSSRRRRRR",
             "...........RRR",
             "...........RRR",
-            "SSRSSSSARRRRRR",
+            "SSASSSSARRRRRR",
             "SSAAAAAARRRRRR"
           ],
           [
@@ -16929,7 +16929,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "SSRSSSSARRRRRR",
+            "SSASSSSARRRRRR",
             "SSAAAAAARRRRRR"
           ],
           [
@@ -16943,7 +16943,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16957,7 +16957,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16971,7 +16971,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16985,7 +16985,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -16999,7 +16999,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ]
         ]
@@ -17191,7 +17191,7 @@
             "RASSSSSSRRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARASSSSRRRRRR",
+            "AAAASSSSRRRRRR",
             "SSSSSSSSRRRRRR"
           ],
           [
@@ -17205,7 +17205,7 @@
             "RASSSASSRRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "SSSSAAAARRRRRR"
           ],
           [
@@ -17219,7 +17219,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17233,7 +17233,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17247,7 +17247,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17261,7 +17261,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17275,7 +17275,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ]
         ]
@@ -17362,8 +17362,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -17376,8 +17376,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -17467,8 +17467,8 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "SSRAAAAARRRRRR",
-            "SSAAAASSRRRRRR"
+            "AASSAAAARRRRRR",
+            "AASSAASSRRRRRR"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -17481,8 +17481,8 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "SSRAAAAARRRRRR",
-            "SSAAAASSRRRRRR"
+            "AASSAAAARRRRRR",
+            "AASSAASSRRRRRR"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -17495,7 +17495,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17509,7 +17509,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17523,7 +17523,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17537,7 +17537,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ],
           [
@@ -17551,7 +17551,7 @@
             "RAAAAAAARRRRRR",
             "...........RRR",
             "...........RRR",
-            "AARAAAAARRRRRR",
+            "AAAAAAAARRRRRR",
             "AAAAAAAARRRRRR"
           ]
         ]
@@ -18982,8 +18982,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -18996,8 +18996,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -19087,8 +19087,8 @@
             "RAAAAAAARRRRRR",
             "RRRRRRRRRRRRRR",
             "RRRRRRRRRRRRRR",
-            "SSAAAAAARRRRRR",
-            "SSAAAASSRRRRRR"
+            "AASSAAAARRRRRR",
+            "AASSAASSRRRRRR"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -19101,8 +19101,8 @@
             "RAAAAAAARRRRRR",
             "RRRRRRRRRRRRRR",
             "RRRRRRRRRRRRRR",
-            "SSAAAAAARRRRRR",
-            "SSAAAASSRRRRRR"
+            "AASSAAAARRRRRR",
+            "AASSAASSRRRRRR"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -20333,8 +20333,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -20347,8 +20347,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -20438,8 +20438,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -20452,8 +20452,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -25630,8 +25630,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -25644,8 +25644,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -25735,8 +25735,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRAAAA",
@@ -25749,8 +25749,8 @@
             "RAAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSAAAAAA......",
-            "SSAAAASS......"
+            "AASSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRAAAA",
@@ -26003,7 +26003,7 @@
             "RRSSSSSS......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRSSSS......",
+            "RRAASSSS......",
             "SSSSSSSS......"
           ],
           [
@@ -26017,7 +26017,7 @@
             "RRSSSASS......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "SSSSAAAA......"
           ],
           [
@@ -26031,7 +26031,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -26045,7 +26045,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -26059,7 +26059,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -26073,7 +26073,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -26087,7 +26087,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ]
         ]
@@ -26174,8 +26174,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -26188,8 +26188,8 @@
           "..............",
           "..............",
           "..............",
-          "aa............",
-          "aa....bb......"
+          "..aa..........",
+          "..aa..bb......"
         ],
         [
           "..............",
@@ -26279,8 +26279,8 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSRRAAAA......",
-            "SSAAAASS......"
+            "RRSSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -26293,8 +26293,8 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "SSRRAAAA......",
-            "SSAAAASS......"
+            "RRSSAAAA......",
+            "AASSAASS......"
           ],
           [
             "RRRRRRRRRRRRRR",
@@ -26307,7 +26307,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -26321,7 +26321,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -26335,7 +26335,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -26349,7 +26349,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ],
           [
@@ -26363,7 +26363,7 @@
             "RRAAAAAA......",
             "RRRRRRRR......",
             "RRRRRRRR......",
-            "AARRAAAA......",
+            "RRAAAAAA......",
             "AAAAAAAA......"
           ]
         ]

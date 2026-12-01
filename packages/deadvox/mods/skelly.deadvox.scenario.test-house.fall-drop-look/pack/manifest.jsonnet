@@ -6,6 +6,9 @@ manifest(
   optIn=true,
   content=['furniture', 'layouts', 'starts'],
   dependencies=kit.dependencies([
-    'skelly.deadvox.actors', 'skelly.deadvox.scenario.test-house', 'skelly.manufactured-blocks', 'skelly.natural-world',
+    'skelly.deadvox.actors',
+    'skelly.deadvox.scenario.test-house',
+    'skelly.manufactured-blocks',
+    'skelly.natural-world',
   ]),
 )

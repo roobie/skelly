@@ -487,7 +487,7 @@ describe('content-owned city building types', () => {
         expect(evidence.standing).toBeGreaterThan(0);
         // Fixed stock is an incidental bonus that validation checks. The building promises the rolled loot on the
         // storeys it declares; rolled loot below them (a bonus room) must still admit a real table, but need not be reached.
-        const rolled = evidence.sources.filter(({ stocked }) => !stocked);
+        const rolled = evidence.sources.filter(({ rolled: tableSource }) => tableSource);
         expect(rolled.filter(({ onStorey }) => onStorey).length, template.id).toBeGreaterThan(0);
         for (const source of rolled) {
           if (source.onStorey) {
