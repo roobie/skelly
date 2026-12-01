@@ -20,6 +20,7 @@ import {
 } from 'valibot';
 import { POWER_UNITS, unitCount } from '../powerContent.ts';
 import { shapeBlocks } from '../shapeSolid.ts';
+import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilitySelection } from './capability.ts';
 import { ContainerSchema, ReadableSchema, RecoveryWorkSchema } from './items.ts';
 import { PlantInstrumentsSchema } from './plantInstruments.ts';
@@ -48,8 +49,7 @@ const FiniteBlocks = pipe(number(), finite());
 export const FurnitureMaterialSchema = pipe(
   strictObject({
     id: Id,
-    /** What a blow on a piece of this material sounds like; it must alert hearing, since every blow is heard. */
-    blowSound: Id,
+    blowSounds: BlowSoundsSchema,
     /** Per damage kind, the share of a blow's strength a piece of this material shrugs off, read as a block material's. */
     resistance: record(Id, Fraction),
     drops: optional(record(Id, Id)),
@@ -378,10 +378,10 @@ export const FurnitureSchema = pipe(
       }),
     ),
     /**
-     * A dead human, drawn as the figure lying in its corpse pose and dressed in the named outfit of that figure
+     * A dead human, drawn as the figure lying in its corpse pose and wearing its owned items
      * (`packages/deadvox/DESIGN.md`, "Dead humans").
      */
-    corpse: optional(strictObject({ figure: Id, outfit: Id })),
+    corpse: optional(strictObject({ figure: Id, worn: array(Id) })),
     /** Boxes in cell coordinates that the piece is drawn as. */
     shape: optional(ShapeBoxes),
     /**

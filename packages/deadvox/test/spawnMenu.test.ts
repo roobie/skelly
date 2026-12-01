@@ -155,7 +155,6 @@ describe('spawnMenuViewModel', () => {
       takeApartTarget: () => 'no piece under the crosshair',
       isNoclip: () => false,
       toggleNoclip: () => undefined,
-      spawnUnawareShambler: () => undefined,
       shamblerCount: () => 1,
       spawnShambler: () => undefined,
       spawnActor: () => undefined,
@@ -176,6 +175,7 @@ describe('spawnMenuViewModel', () => {
       exportInputReplay: () => undefined,
       restartInputReplay: () => undefined,
       chooseInputReplay: () => undefined,
+      measureFixtureShadows: () => undefined,
     });
 
     expect(dispatchDebugAction(actions, 'debug.spawn-menu-toggle')).toBe(true);

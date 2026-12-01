@@ -16,7 +16,9 @@ import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 const playLook = () => {
   const query = new URLSearchParams({ 'start-mod': pushLookManifest.id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id: pushLookManifest.id }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
+      startMod: { form: 'id', id: pushLookManifest.id },
+    }),
   );
   if (linked.content.issues.length > 0) {
     throw new Error(JSON.stringify(linked.content.issues));

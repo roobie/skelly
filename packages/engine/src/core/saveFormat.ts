@@ -180,7 +180,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 77;
+export const SAVE_SCHEMA_VERSION = 79;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -647,6 +647,12 @@ const blockEntitySchema = obj({
   bar: opt(obj({ side: enumeration(['front', 'back']), item: str({ id: true }) })),
   boarding: opt(obj({ side: enumeration(['front', 'back']), type: str({ id: true }), open: opt(enumeration([true])) })),
   pockets: opt(arr(arr(pocketEntrySchema))),
+  worn: opt(
+    record(
+      lazy(() => itemSchema),
+      str({ id: true }),
+    ),
+  ),
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
@@ -771,7 +777,12 @@ const horde = obj({
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
+const lightSpot = { pos: vec3, seenFrom: positive, heightMetres: nonNegative, carried: bool };
 const actor = obj({
+  worn: record(
+    lazy(() => itemSchema),
+    str({ id: true }),
+  ),
   agent: opt(
     obj({
       hordeId: opt(str({ nonEmpty: true })),
@@ -803,8 +814,8 @@ const actor = obj({
       headYawTarget: finite,
       lookTimer: finite,
       lastPerceived: opt(vec3),
-      activeLight: opt(vec3),
-      finishedLight: opt(vec3),
+      activeLight: opt(obj(lightSpot)),
+      spentLights: arr(obj({ ...lightSpot, finishedAt: nonNegative })),
       stimulusAt: opt(nonNegative),
     }),
   ),
@@ -1260,13 +1271,13 @@ async function gunzipBounded(bytes: Uint8Array<ArrayBuffer>, maxBytes: number): 
   return inflated;
 }
 
-function validateVersion(version: SaveVersionComponents): void {
+function validateVersion(version: SaveVersionComponents, requireCurrentSchema = true): void {
   validateSchema(versionComponentsSchema, version, 'version');
+  if (requireCurrentSchema && version.schemaVersion !== SAVE_SCHEMA_VERSION) {
+    throw new Error(`Unsupported save schema version ${version.schemaVersion}`);
+  }
   if (!HASH.test(version.simulationHash)) {
     throw new Error('Invalid simulation source hash');
-  }
-  if (version.schemaVersion !== SAVE_SCHEMA_VERSION) {
-    throw new Error(`Unsupported save schema version ${version.schemaVersion}`);
   }
   const packIds = new Set<string>();
   for (const pack of version.contentPacks) {
@@ -1283,48 +1294,78 @@ function validateVersion(version: SaveVersionComponents): void {
 export function contentPackDifferences(
   saved: SaveVersionComponents['contentPacks'],
   running: SaveVersionComponents['contentPacks'],
-): string[] {
-  const differences: string[] = [];
+): SaveVersionDifference[] {
+  const differences: SaveVersionDifference[] = [];
   for (const pack of saved) {
     const loaded = running.find(({ id }) => id === pack.id);
     if (!loaded) {
-      differences.push(`Missing mod: ${pack.id}`);
+      differences.push({ kind: 'missing-mod', id: pack.id });
     } else if (loaded.version !== pack.version || loaded.canonicalHash !== pack.canonicalHash) {
-      differences.push(`Different mod: ${pack.id}`);
+      differences.push({ kind: 'different-mod', id: pack.id });
     }
   }
   for (const pack of running) {
     if (!saved.some(({ id }) => id === pack.id)) {
-      differences.push(`Additional mod: ${pack.id}`);
+      differences.push({ kind: 'additional-mod', id: pack.id });
     }
   }
   if (differences.length === 0 && saved.some((pack, index) => pack.id !== running[index]?.id)) {
-    differences.push('Different mod order');
+    differences.push({ kind: 'mod-order' });
   }
   return differences;
 }
 
-function versionDifferences(saved: SaveVersionComponents, running: SaveVersionComponents): string[] {
-  const differences: string[] = [];
+export type SaveVersionDifference =
+  | { readonly kind: 'missing-mod' | 'different-mod' | 'additional-mod'; readonly id: string }
+  | { readonly kind: 'simulation' | 'schema' | 'mod-order' }
+  | { readonly kind: 'generator'; readonly name: string };
+
+export function saveVersionDifferenceText(difference: SaveVersionDifference): string {
+  switch (difference.kind) {
+    case 'missing-mod':
+      return `Missing mod: ${difference.id}`;
+    case 'different-mod':
+      return `Different mod: ${difference.id}`;
+    case 'additional-mod':
+      return `Additional mod: ${difference.id}`;
+    case 'mod-order':
+      return 'Different mod order';
+    case 'simulation':
+      return 'simulation source hashes differ';
+    case 'schema':
+      return 'schema versions differ';
+    default:
+      return `generator versions differ for ${difference.name}`;
+  }
+}
+
+export class SaveCompatibilityError extends Error {
+  readonly differences: readonly SaveVersionDifference[];
+  constructor(differences: readonly SaveVersionDifference[], detail: string) {
+    super(`Save version mismatch (${differences.map(saveVersionDifferenceText).join('; ')}): ${detail}`);
+    this.differences = differences;
+    this.name = 'SaveCompatibilityError';
+  }
+}
+
+export function versionDifferences(
+  saved: SaveVersionComponents,
+  running: SaveVersionComponents,
+): SaveVersionDifference[] {
+  const differences: SaveVersionDifference[] = [];
   if (saved.simulationHash !== running.simulationHash) {
-    differences.push('simulation source hashes differ');
+    differences.push({ kind: 'simulation' });
   }
   if (saved.schemaVersion !== running.schemaVersion) {
-    differences.push(`schema versions differ (${saved.schemaVersion} vs ${running.schemaVersion})`);
+    differences.push({ kind: 'schema' });
   }
   const generatorNames = [...new Set([...Object.keys(saved.generators), ...Object.keys(running.generators)])].sort();
-  const changedGenerators = generatorNames.filter((name) => saved.generators[name] !== running.generators[name]);
-  if (changedGenerators.length > 0) {
-    differences.push(`generator versions differ for ${changedGenerators.join(', ')}`);
+  for (const name of generatorNames) {
+    if (saved.generators[name] !== running.generators[name]) {
+      differences.push({ kind: 'generator', name });
+    }
   }
-  if (canonicalStringify(saved.contentPacks) !== canonicalStringify(running.contentPacks)) {
-    differences.push(
-      `content packs differ: ${contentPackDifferences(saved.contentPacks, running.contentPacks).join('; ')}`,
-    );
-  }
-  if (differences.length === 0) {
-    differences.push('identity digests differ');
-  }
+  differences.push(...contentPackDifferences(saved.contentPacks, running.contentPacks));
   return differences;
 }
 
@@ -1774,16 +1815,8 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   assertBreathHoldState(snapshot.character.aim.breath);
   validateActionReferences(snapshot);
   assertCastState(snapshot);
-  collectItemIds(
-    savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', snapshot.world.rubble),
-    snapshot.character.inventory.nextItemUid,
-  );
-  for (const { item, path } of savedItemTree(
-    snapshot.character.inventory,
-    snapshot.world.vehicles,
-    'character.inventory',
-    snapshot.world.rubble,
-  )) {
+  collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
+  for (const { item, path } of savedForest(snapshot)) {
     if (item.firearm) {
       if (item.count !== 1) {
         throw new Error(`Mechanical firearm state needs one item at ${path}`);
@@ -1897,14 +1930,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   ) {
     throw new Error('Running forcing action cannot use compression');
   }
-  const tree = [
-    ...savedItemTree(
-      snapshot.character.inventory,
-      snapshot.world.vehicles,
-      'character.inventory',
-      snapshot.world.rubble,
-    ),
-  ];
+  const tree = [...savedForest(snapshot)];
   validateFoodWatermarks(snapshot, tree);
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
   validateWorkItems(tree, itemsByUid);
@@ -1954,13 +1980,17 @@ function validatePieceDisassemblyReferences(
   });
 }
 
+const savedForest = (snapshot: SaveSnapshot) =>
+  savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', {
+    rubble: snapshot.world.rubble,
+    actors: snapshot.world.actors.actors,
+  });
+
 function validateItemContentReferences(
-  state: SaveSnapshot['character']['inventory'],
-  vehicles: VehicleInstancesState,
-  rubble: SaveSnapshot['world']['rubble'],
+  snapshot: SaveSnapshot,
   check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string, item?: ItemState) => void,
 ): void {
-  for (const { item, path } of savedItemTree(state, vehicles, 'character.inventory', rubble)) {
+  for (const { item, path } of savedForest(snapshot)) {
     check('item', item.type, `${path}.type`, item);
     if (item.firearm?.roundType) {
       check('item', item.firearm.roundType, `${path}.firearm.roundType`);
@@ -2040,10 +2070,14 @@ function validateProgressionReferences(
   }
 }
 
-function validateWornReferences(worn: SaveSnapshot['character']['inventory']['worn'], lookup: SaveContentLookup): void {
+function validateWornReferences(
+  worn: SaveSnapshot['character']['inventory']['worn'],
+  lookup: SaveContentLookup,
+  path = 'character.inventory.worn',
+): void {
   for (const [slot, item] of Object.entries(worn)) {
     if (item === undefined || !lookup('wearSlot', slot, item)) {
-      throw new Error(`Invalid wearSlot content id "${slot}" or occupant at character.inventory.worn.${slot}`);
+      throw new Error(`Invalid wearSlot content id "${slot}" or occupant at ${path}.${slot}`);
     }
   }
 }
@@ -2068,7 +2102,7 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   validateProgressionReferences(snapshot.character.progression, check);
   validateDamageReferences(snapshot, check);
-  validateItemContentReferences(snapshot.character.inventory, snapshot.world.vehicles, snapshot.world.rubble, check);
+  validateItemContentReferences(snapshot, check);
   for (const { id, vehicle } of snapshot.world.vehicles.instances) {
     if (vehicle.blueprint !== undefined) {
       check('vehicleBlueprint', vehicle.blueprint, `world.vehicles.${id}.blueprint`);
@@ -2081,6 +2115,7 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   for (const [ei, entity] of snapshot.character.inventory.entities.entities.entries()) {
     check('furniture', entity.type, `character.inventory.entities[${ei}].type`);
+    validateWornReferences(entity.worn ?? {}, lookup, `character.inventory.entities[${ei}].worn`);
   }
   const grabbed = grabbedLadder(snapshot);
   if (grabbed) {
@@ -2102,6 +2137,7 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
     check('actor', savedActor.actor.type, `world.actors[${index}].type`);
+    validateWornReferences(savedActor.actor.worn, lookup, `world.actors[${index}].worn`);
   }
   for (const [index, [id]] of snapshot.character.inventory.looted.entries()) {
     check('item', id, `character.inventory.looted[${index}][0]`);
@@ -2213,10 +2249,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
     }
   }
   assertVehicleState(snapshot.world.vehicles);
-  collectItemIds(
-    savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', snapshot.world.rubble),
-    snapshot.character.inventory.nextItemUid,
-  );
+  collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   const blockEntities = snapshot.character.inventory.entities;
   if (blockEntities.nextUid <= Math.max(0, ...blockEntities.entities.map(({ uid }) => uid))) {
     throw new Error('Invalid next block entity id');
@@ -2334,24 +2367,27 @@ export async function decodeSave(input: Uint8Array | ArrayBuffer, options: Decod
   validateSchema(headerSchema, envelope, 'envelope', true);
   const parsed = envelope as unknown as Envelope;
   if (parsed.schemaVersion !== SAVE_SCHEMA_VERSION) {
-    throw new Error(`Save schema mismatch: saved ${parsed.schemaVersion}, running ${SAVE_SCHEMA_VERSION}`);
+    throw new SaveCompatibilityError(
+      [{ kind: 'schema' }],
+      `Save schema mismatch: saved ${parsed.schemaVersion}, running ${SAVE_SCHEMA_VERSION}`,
+    );
   }
-  validateVersion(parsed.versionIdentity.components);
+  validateVersion(parsed.versionIdentity.components, false);
   if (
     !HASH.test(parsed.versionIdentity.digest) ||
     (await versionDigest(parsed.versionIdentity.components)) !== parsed.versionIdentity.digest
   ) {
     throw new Error('Invalid save version identity digest');
   }
-  validateVersion(running);
-  const runningDigest = await versionDigest(running);
-  if (
-    parsed.versionIdentity.digest !== runningDigest ||
-    canonicalStringify(identityTuple(parsed.versionIdentity.components)) !== canonicalStringify(identityTuple(running))
-  ) {
-    const differences = versionDifferences(parsed.versionIdentity.components, running);
-    throw new Error(
-      `Save version mismatch (${differences.join('; ')}): saved simulation ${parsed.versionIdentity.components.simulationHash} (build ${parsed.versionIdentity.buildRevision}), running simulation ${running.simulationHash} (build ${runningBuildRevision ?? getBuildRevision()})`,
+  if (parsed.versionIdentity.components.schemaVersion !== parsed.schemaVersion) {
+    throw new SaveCompatibilityError([{ kind: 'schema' }], 'Save identity schema does not match its envelope');
+  }
+  validateVersion(running, false);
+  const differences = versionDifferences(parsed.versionIdentity.components, running);
+  if (differences.length > 0) {
+    throw new SaveCompatibilityError(
+      differences,
+      `saved simulation ${parsed.versionIdentity.components.simulationHash} (build ${parsed.versionIdentity.buildRevision}), running simulation ${running.simulationHash} (build ${runningBuildRevision ?? getBuildRevision()})`,
     );
   }
   const payloadBytes = canonicalBytes(parsed.payload, { acceptTaggedNegativeZero: true });

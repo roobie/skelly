@@ -32,7 +32,9 @@ const availableAt = (
     case 'pile':
       return inventory.canReach(location.pile.pos);
     case 'furniture':
+    case 'corpseWorn':
       return inventory.canReachEntity(location.entity);
+    case 'actorWorn':
     case 'buried':
     case 'vehicle':
     case 'slot':
@@ -51,8 +53,15 @@ const available = (
   inventory: Inventory,
   item: Item,
   lookup: (item: Item) => Location | undefined = (owned) => inventory.locate(owned),
-): boolean =>
-  inventory.fittingSourceRefusal(item, lookup) === undefined && availableAt(inventory, lookup(item), lookup);
+): boolean => {
+  const location = lookup(item);
+  // A corpse garment has no receiving target for a failed fitting's rollback; loot it first.
+  return (
+    location?.kind !== 'corpseWorn' &&
+    inventory.fittingSourceRefusal(item, lookup) === undefined &&
+    availableAt(inventory, location, lookup)
+  );
+};
 
 const rootTarget = (inventory: Inventory, location: Location): Target => inventory.targetForLocation(location);
 

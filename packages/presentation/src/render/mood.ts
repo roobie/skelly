@@ -109,6 +109,8 @@ export class Mood {
   private renderScaleValue: number;
   private readonly adaptiveScale: AdaptiveScale;
   private gpuProbe: GpuFrameTime | undefined;
+  gpuProbeEnabled = false;
+  gpuFrameRealMs: number | undefined;
   externalGpuTiming = false;
   smoke: SmokePass | undefined;
 
@@ -344,6 +346,7 @@ export class Mood {
   }
 
   recordGpuTime(ms: number, measuredScale: number): void {
+    this.gpuFrameRealMs = ms;
     this.applyRenderScale(this.adaptiveScale.sample(ms, measuredScale));
   }
 
@@ -391,7 +394,7 @@ export class Mood {
     }
     let endQuery: (() => void) | undefined;
     if (
-      this.adaptiveScale.active &&
+      (this.adaptiveScale.active || this.gpuProbeEnabled) &&
       !this.externalGpuTiming &&
       !this.smoke?.debug &&
       typeof document !== 'undefined' &&

@@ -56,6 +56,7 @@ import { ActorMeshes } from './actors.ts';
 import { createAvatarMannequin, type MannequinRequest } from './avatarMannequin.ts';
 import { createAvatarStudy } from './avatarStudy.ts';
 import { BlastFlashes } from './blastFlashes.ts';
+import { CapsuleShadows } from './capsuleShadows.ts';
 import { CarriedPiece } from './carriedPiece.ts';
 import { CaseEffects } from './caseEffects.ts';
 import { CastShots } from './castShots.ts';
@@ -488,6 +489,8 @@ export const createPlayView = (
   );
   let cameraDaylightScale = 1;
   const lightPool = new LightPool(scene, lightTuning, held.warmUpTarget.scene);
+  const capsuleShadows = new CapsuleShadows(lightPool.size, lightPool.itemSlots, lightTuning.capsuleShadow);
+  engine.materialPatches.add(capsuleShadows.patch);
   const lampViewFrustum = new Frustum();
   const lampViewMatrix = new Matrix4();
   const lampViewPoint = new Vector3();
@@ -682,6 +685,7 @@ export const createPlayView = (
     held,
     flashlight,
     lightPool,
+    capsuleShadows,
     actorMeshes,
     weather,
     dispose,
@@ -883,6 +887,13 @@ export const createPlayView = (
         glows: [...acidGlows(actorMeshes.anchors?.() ?? []), ...castShots.glows()],
       });
       fixtureReach?.update(lightPool.reachSlots);
+      const capsuleStartedRealMs = performance.now();
+      capsuleShadows.update(
+        lightPool.lights,
+        actorMeshes.capsuleBodies?.() ?? [],
+        camera.matrixWorldInverse,
+        capsuleStartedRealMs,
+      );
       updateFlare(nightVision, dt);
     },
     /** Poses the held views after the camera, so they follow this frame's view rather than the last one's. */

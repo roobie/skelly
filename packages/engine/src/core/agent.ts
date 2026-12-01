@@ -32,10 +32,12 @@ import {
   hearVocalNoise,
   sameInvestigationFloor,
   seesPlayer,
+  seesSpotDark,
   visibleLightTarget,
 } from './agentPerception.ts';
 import type { Vec3 } from './coords.ts';
 import type { EntityStore } from './entities.ts';
+import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from './lightMemory.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 
@@ -112,19 +114,25 @@ export class AgentController {
     perception.isSunExposedAt = this.options.isSunExposedAt;
     perception.tuning = this.options.tuning;
     scratch.sees = seesPlayer(perception);
-    scratch.lightTarget = visibleLightTarget({
+    const lightView = {
       def: type,
       from: pos,
       facing: actor.facing,
-      player,
-      finishedLight: actor.agent!.finishedLight,
       dayPhase: dayState.phase,
       blockSize,
       isOpaque,
       smokeClear: this.options.smokeClear,
       isSunExposedAt: this.options.isSunExposedAt,
       tuning: this.options.tuning,
-    });
+    };
+    renewSpentLights(
+      actor.agent!,
+      (finishedAt) => time - finishedAt >= type.agent!.spentLightMemorySimSeconds,
+      (spot) => seesSpotDark(lightView, spot, player.lightPlace),
+    );
+    scratch.lightTarget = visibleLightTarget(lightView, player.lightSources, (place) =>
+      isSpentLight(actor.agent!, place),
+    );
     if (scratch.sees && actor.agent!.obstacleWanderRemaining > 0) {
       actor.agent!.obstacleWanderRemaining = 0;
       actor.agent!.obstacleWanderHeading = undefined;
@@ -270,8 +278,8 @@ export class AgentController {
   private resolveAttention(): void {
     const scratch = this.tickScratch;
     const { actor, player, pos, tier, sees, vocal, blockSize, lightTarget } = scratch;
-    const sameLightTarget =
-      lightTarget && actor.agent!.activeLight?.every((coordinate, axis) => coordinate === lightTarget[axis]);
+    const { activeLight } = actor.agent!;
+    const sameLightTarget = lightTarget && activeLight && sameLightPlace(activeLight.pos, lightTarget.pos);
     if (sees) {
       actor.agent!.activeLight = undefined;
       actor.agent!.mode = 'chase';
@@ -299,9 +307,9 @@ export class AgentController {
         actor.agent!.searchAnchor = undefined;
         actor.agent!.searchTimer = 0;
         actor.agent!.searchStrolling = false;
-        actor.agent!.lastPerceived = copy(lightTarget);
-        actor.agent!.activeLight = copy(lightTarget);
+        actor.agent!.lastPerceived = copy(lightTarget.pos);
       }
+      actor.agent!.activeLight = lightTarget;
     } else if (
       tier === 'far' &&
       (actor.agent!.mode === 'idle' ||
@@ -363,13 +371,6 @@ export class AgentController {
     }
   }
 
-  private finishLightWork(actor: Actor): void {
-    if (actor.agent!.activeLight) {
-      actor.agent!.finishedLight = copy(actor.agent!.activeLight);
-      actor.agent!.activeLight = undefined;
-    }
-  }
-
   forgetIndividualStimulus(actor: Actor, time: number): void {
     if (
       (actor.agent!.hordeId !== undefined && actor.agent!.activeLight === undefined) ||
@@ -379,7 +380,7 @@ export class AgentController {
     ) {
       return;
     }
-    this.finishLightWork(actor);
+    spendActiveLight(actor.agent!, time);
     actor.agent!.stimulusAt = undefined;
     actor.agent!.lastPerceived = undefined;
     actor.agent!.investigationTier = undefined;
@@ -661,7 +662,7 @@ export class AgentController {
     const { actor, type, dt, obstacleDirection, pos } = scratch;
     actor.agent!.searchTimer -= dt;
     if (actor.agent!.searchTimer <= 0) {
-      this.finishLightWork(actor);
+      spendActiveLight(actor.agent!, scratch.time);
       actor.agent!.mode = 'return';
       setActorChaseStance(actor, false);
       actor.agent!.searchAnchor = undefined;

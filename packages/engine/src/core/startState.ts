@@ -7,9 +7,12 @@ import { type Item, setInitialCylinder } from './items.ts';
 import { toggleLight } from './lights.ts';
 import type { StartDef, StartKitEntry } from './schema/starts.ts';
 
+export const DEBUG_START_KIT_ID = 'debug_start_kit';
+
 export const startKitOrder = (
   kit: readonly StartKitEntry[],
   fail: (entry: StartKitEntry, suffix: string, message: string) => void,
+  externalParents: ReadonlySet<string> = new Set(),
 ): StartKitEntry[] | undefined => {
   // Kit rows are keyed, so the schema has already refused a repeated id.
   const parents = new Map(kit.map((entry) => [entry.id, entry]));
@@ -32,7 +35,7 @@ export const startKitOrder = (
       const parent = parents.get(destination.parent);
       if (parent) {
         visit(parent);
-      } else {
+      } else if (!externalParents.has(destination.parent)) {
         fail(entry, '.destination.parent', `missing parent "${destination.parent}"`);
         valid = false;
       }
@@ -165,11 +168,23 @@ const applyStartFires = (
   }
 };
 
-export const applyStartKit = (inventory: Inventory, start: StartDef, calendar = 0): void => {
+export const applyStartKit = (
+  inventory: Inventory,
+  start: StartDef,
+  calendar = 0,
+  externalParents: ReadonlyMap<string, Item> = new Map(),
+): void => {
   const fail = (entry: StartKitEntry, reason: unknown): never =>
     startFailure(inventory, start, `kit entry "${entry.id}"`, reason);
-  const ordered = startKitOrder(start.kit, (entry, _suffix, message) => fail(entry, message))!;
+  const ordered = startKitOrder(
+    start.kit,
+    (entry, _suffix, message) => fail(entry, message),
+    new Set(externalParents.keys()),
+  )!;
   const parents = assembleStartKit(inventory, ordered, fail)!;
+  for (const [id, item] of externalParents) {
+    parents.set(id, item);
+  }
   for (const entry of ordered) {
     try {
       const item = parents.get(entry.id)!;
@@ -218,11 +233,49 @@ const applyStartSmoke = (
   }
 };
 
+export const debugStartKitFor = (registry: Pick<Inventory['registry'], 'items'>, start: StartDef) => {
+  const kit = [...registry.items.values()].find((item) => item.debugStartKit);
+  if (!kit?.wearable) {
+    return;
+  }
+  const { slot } = kit.wearable;
+  return start.kit.some(
+    (entry) => entry.destination.kind === 'worn' && registry.items.get(entry.item)?.wearable?.slot === slot,
+  )
+    ? undefined
+    : kit;
+};
+
+const applyDebugStartKit = (inventory: Inventory, start: StartDef, calendar: number | undefined): Item | undefined => {
+  const kit = debugStartKitFor(inventory.registry, start);
+  if (kit?.wearable && !inventory.worn[kit.wearable.slot]) {
+    applyStartKit(
+      inventory,
+      { ...start, kit: [{ id: DEBUG_START_KIT_ID, item: kit.id, destination: { kind: 'worn' } }] },
+      calendar,
+    );
+    return inventory.worn[kit.wearable.slot];
+  }
+  return undefined;
+};
+
+const debugStartParents = (
+  inventory: Inventory,
+  start: StartDef,
+  enabled: boolean | undefined,
+  calendar: number | undefined,
+): ReadonlyMap<string, Item> => {
+  const debugKit = enabled ? applyDebugStartKit(inventory, start, calendar) : undefined;
+  return debugKit === undefined ? new Map() : new Map([[DEBUG_START_KIT_ID, debugKit]]);
+};
+
 export const applyStartState = (
   inventory: Inventory,
   start: StartDef,
   context: {
     fresh: boolean;
+    /** Wears the content-selected debug kit before the start kit, when its wear slot is free. */
+    debugStartKit?: boolean;
     calendar?: number;
     character: Character;
     body: Body;
@@ -237,7 +290,12 @@ export const applyStartState = (
   if (!context.fresh) {
     return;
   }
-  applyStartKit(inventory, start, context.calendar);
+  applyStartKit(
+    inventory,
+    start,
+    context.calendar,
+    debugStartParents(inventory, start, context.debugStartKit, context.calendar),
+  );
   for (const cell of start.supportLoss ?? []) {
     if (!context.loseSupport) {
       throw new Error('A collapsing start needs a support owner');

@@ -28,7 +28,8 @@ read_if:
   - you change zombie hesitation, refusal, interest chaining, attention phase ordering, body queries or decision-code ownership
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
-  - you add a dead human, change figure outfits or the corpse pose, or remove the temporary corpse role tint
+  - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
+  - you change live actor equipment ownership, saved item roots, death-generated kit or the fixture-only equipped death guard
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -596,15 +597,28 @@ must be replaced because a ruined thing is mostly fragments. See
 Dead humans share the player's figure because a box shaped like a body reads as a
 prop, not a person. One body plan lets figure improvements serve every human.
 
-Until corpse-owned equipment is drawn under #1366, role colours tint the corpse's
-non-lootable underwear base so dead police and soldiers remain readable. The tint is
-not lootable clothing and never applies to the player. Delete the tint path and its
-content palettes when #1366 merges, rather than keeping a second clothing appearance
-beside owned equipment. See `packages/mods/skelly.body/figures-player.jsonnet`, `outfits`,
-`packages/presentation/src/render/playerFigure.ts`, `dress`, and `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+Visible equipment must be loot, not a decorative uniform: a silhouette promises an
+item the player can take. The shared base is exposed body and non-lootable underwear;
+removing equipment reveals it again, rather than leaving a painted uniform behind.
+Corpses therefore own the same worn item trees as the player, including pocket contents,
+and use the same garment presentation in the world and while carried. See
+`packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
+`packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
+`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+
+Worn eligibility has one boundary for content admission and saved owners so an
+item cannot be admitted as a garment by one path and refused by another. Owner
+policy stays separate: furniture without a corpse cannot acquire worn trees. See
+`packages/engine/src/core/wornState.ts`, `validateWornState`, and
+`packages/engine/src/core/inventory.ts`, `validateCorpseWornState`.
+
+Clothing should make a body's role readable. Existing garments serve that purpose
+without a decorative tint; dedicated lab-coat or uniform art can replace the choices
+without changing item ownership.
 
 The body stays furniture so its gameplay identity does not depend on its drawing.
-See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and `FigureSchema`.
+See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
+`packages/engine/src/core/schema/figures.ts`, `FigureSchema`.
 
 A dead human shows no material damage steps because its look belongs to the figure;
 the hint still names the damage band so the player can judge its condition.
@@ -2147,9 +2161,13 @@ tools. See `packages/presentation/src/render/avatarMannequin.ts`, `createAvatarM
 `avatarPoses`; `packages/presentation/src/render/heldPresentation.ts`, `heldItemPoses`; and
 `src/debug/groups.ts`, `DEBUG_GROUPS`.
 
-Needs are calories, hydration, fatigue, stamina, and body temperature; rates use
-game time. Body temperature is not simulated; #366 is the trigger for deciding
-how the heat property serves it.
+Exertion must consume nourishment and recovery, rather than letting activity cost
+nothing beyond a short pause for breath. Resting metabolism remains independent
+of exertion, so idle and sleeping time do not pay for activity that never happened.
+See `packages/engine/src/core/needs.ts`, `spendStamina` and `stepNeeds`, and
+`packages/mods/skelly.body/body.jsonnet`, `costPerStamina` and `drainPerGameHour`.
+Body temperature is not simulated; #366 is the trigger for deciding how the heat
+property serves it.
 
 Fatigue is unbounded sleep debt, not a percentage: a person can remain awake
 long after becoming tired. Sleep quality scales recovery, while resting clears
@@ -2937,8 +2955,16 @@ This is a presentation cue, not extra reach or lit cells for the rules. See
 
 Every point light uses a wall check in the picture: a room the rules call dark must not look lit from behind brick.
 A powered fixture uses the rules' reach grid, which keeps one truth instead of a second wall model in the shader.
-A held or dropped item lamp casts a cube shadow map instead, because a map follows a moving source and every
-blocker, including a door, a model or a crowd figure.
+Item-lamp mob shadows use the approved capsule approximation rather than mapped silhouettes. Nearest
+reachable mobs only and no own-body occlusion are accepted picture trade-offs for removing live-mob pose
+changes from lamp cube-map redraws; keeping a second mob-map path would preserve an unneeded alternative.
+Sun maps, flashlight maps and rules-side light queries keep their own contracts. Incapacitated mobs remain
+crowd; walls, corpses, debris, the player, carried models and vehicles remain mapped, subject to the holder
+exclusion below. Fixture capsules stay debug-only and off by default pending the adoption decision
+on #2141.
+See `packages/presentation/src/render/capsuleShadows.ts`, `CapsuleShadows`, and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.updateCapsules`.
+The look fixture is in `mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/README.md`, "Capsule look".
 A lamp costs shadow work only when its light lands on something the camera can see; otherwise its cube faces buy
 no visible light. A glow borrowing an item slot must not bypass the cost gate merely because it is not an item.
 Its whole influence sphere missing the view proves it needs no map, even while moving. A sphere meeting the
@@ -2956,7 +2982,7 @@ so block-cell reuse is not a safe shortcut.
 Keeping the last answer while work is pending prevents a visible light blinking off when another candidate
 spends the frame's budget. See `packages/engine/src/core/lampReach.ts`, `LampReachCache.meetsView`.
 Returning to view must refresh the map before it is sampled, rather than reveal a stale shadow.
-Every changed emitter or caster within a lamp's radius must reach its visible map: a stale shadow can show light
+Every changed emitter or mapped caster within a lamp's radius must reach its visible map: a stale shadow can show light
 through a shut door. Carrying alone does not change a shadow; unchanged drawn inputs can reuse it regardless of
 who holds the source. Unprovable caster stability stays on every-frame redraw rather than risk that leak. A held lamp's map
 leaves out its holder, and a dropped lamp's includes the player.
@@ -2975,8 +3001,8 @@ address a light by shader order, so the pool, the reach grid and the sky fade al
 the first fixture always sits right after the item slots. See `packages/engine/src/core/schema/senses.ts`,
 `heldLamps` and `droppedLamps`; `packages/presentation/src/render/lightPool.ts`, `LightPool`; and
 `packages/deadvox/test/lightPoolOrder.test.ts`, "addresses the first fixture at the first slot past the content-sized item slots".
-A crowd figure blocks a lamp only when the cube pass draws it with a point-light material that reads the same packed
-pose and carved cells as the figure, because three.js draws a point light's faces with the distance material and not
+A mapped crowd figure blocks a lamp only when the cube pass draws it with a point-light material that reads the
+same packed pose and carved cells as the figure, because three.js draws a point light's faces with the distance material and not
 the depth one; a figure drawn with the stock distance material stays in its bind pose at the origin.
 Nearby construction must still change the rules' reach for base building to work. Bulk terrain access avoids the
 per-cell world-query cost of exact-pose rebuilds, while furniture and vehicles retain their obstruction authority:
@@ -3262,9 +3288,40 @@ mechanism lands, because a content value no system reads is a silent no-op.
 
 Each zombie type with a mob in the asset release is named as the release titles that mob, because the release titles each part cut from a mob after it, so a severed arm names the zombie the player met. Zombie types are content definitions used by shared systems; choose behavior through content properties rather than type-id cases. `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, defines those properties, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.emitFootsteps`, uses the declared footstep family. The military shambler appears only at military-camp markers, explicit camp spawns, the crisis HQ's markers and the lab's research level, because the HQ is a military site whose threat should be mostly military shamblers and the research level is where the lab's threat changes kind (`DESIGN.md`, "Gauntlet"); no other place that merely looks military takes them; `packages/engine/src/core/settlementSpawns.ts`, `ordinarySpawnWeights`, excludes authored-only kinds from ordinary selection.
 
-A shambler's kit is the loot table its type names in `loot`, rolled when it dies from the world seed and the zombie's id (see `packages/engine/src/game/session.ts`, `onDeath`), so it is deterministic and needs no state of its own: the drop is an ordinary pile that saves already cover. Kit belongs to the kind and lives in content, not in code, because a kind such as the farmer, worker or medic shambler then differs from a plain shambler by one more type and one more table, never by a branch on its id. Kinds with a kit are authored-only and spawn only where their place puts them. Kit uses ordinary items; military loot remains restricted to site containers. A corpse drops only what its loot context admits, so a base kit item outside that context is dead content and a base-content test rejects it; validate does not, because a table supplies weights, not a second geography authority (`DESIGN.md`, "Loot"). For #487, defer rendering what a kind wears and carries, the military clothing palette, armour, and body searching; until then clothes and tools appear only as drops.
+A zombie's kit is its kind's loot table, rolled at death from the world seed and actor
+id, so the kit needs no state of its own: the resulting ordinary pile already saves.
+Kit lives in content so another kit-bearing kind needs a type and table, not a branch
+on its id. See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
+bypass the loot economy: military-only loot stays restricted to site containers
+(`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
+`packages/deadvox/test/content.test.ts`, "gives every zombie kind only kit items its corpse can drop",
+rejects it. Validate does not enforce that rule because a loot table supplies weights,
+not a second geography authority.
+
+For #487, outfit selection must become independent of body and behaviour rather than
+multiply occupations by body kinds. Production kit remains death-generated until that
+work supplies conserved ownership through death and its visible equipment/search contract.
 
 The cellar's brute shambler uses a distinct body so it reads as a different threat in the dark. Its authored placement introduces that silhouette before the evolution line introduces brutes, without granting the later door breaking and knockback. Those abilities belong together under `packages/deadvox/EPIC.md`, "5. Holding ground". See `packages/deadvox/docs/content.md`, "City building types", and `packages/engine/src/core/schema/actors.ts`, `BODY_PLAN`.
+
+### Equipment ownership
+
+A live actor's garments and their pocket contents have one owner in the same item forest
+as player and furniture items. A separate outfit bag or allocator would permit duplicate
+identity and bypass the shared save guards. Naked actors still state empty ownership;
+load must not invent or redraw stock. Incapacitation does not retire that owner. See
+`packages/engine/src/core/actorState.ts`, `Actor` and `snapshotActor`,
+`packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
+`packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
+
+This ownership seam is fixture-only until #487 chooses a conserved death destination.
+The spawn factory creates naked actors; restored equipped fixtures reject lethal damage
+and finishing before retirement rather than silently discard items. Rendering, armour
+and movement do not read this fixture equipment. Live enemy stock is neither reachable,
+searchable nor player tool supply. The equipped-owner projection avoids scanning naked
+crowds during inventory traversal. See `packages/engine/src/core/actorSystem.ts`,
+`ActorSystem.add`, `ActorSystem.assertDeathAllowed` and `ActorSystem.itemOwners`, and
+`packages/engine/src/core/inventory.ts`, `Inventory.placeOf` and `Inventory.carriedTools`.
 
 ### Obstacle hops
 
@@ -3499,18 +3556,34 @@ members, without expiring a search already begun or applying that timeout to gro
 heard/release goals. Giving up must spend the lamp too, or the same unchanged light
 immediately starts another attempt. Higher-priority claims interrupt without spending
 the lamp; completing their non-light search cannot spend it by mistake.
-Both live work and the last spent spot survive save/load so restoring cannot restart
+Both live work and spent spots survive save/load so restoring cannot restart
 or forget an attempt. Spent candidates are excluded before nearest-light ranking so
 a nearer old lamp cannot hide a farther new one; hesitation and attention share that
-selection. One remembered spot can be overwritten by another completed lamp, so
-multiple lamps can alternate. Renewal requires perceived darkness, not merely looking
-away or an unseen switch: an agent reacts to what it perceived, without making an
-unobserved switch a cheap lure. Without an owner-backed absence observation, the spot
-is retained: the lit-source list cannot distinguish darkness from unavailable sources.
-See `packages/engine/src/core/agent.ts`, `AgentController.finishLightWork`,
+selection.
+
+Every finished lamp is remembered, because a fixed number of spots only lengthens the
+cycle in which lit lamps draw in turn. Each is forgotten after its own content time,
+which models an agent getting bored and keeps lamps that were carried off from piling
+up. That time is apart from stimulus memory, which is how long an agent chases
+something it lost: sharing it would bring the agent back to each lamp as often. It runs
+on sim time, so background agents, rest and time compression agree.
+
+A spent spot seen dark is new at once: an agent reacts to what it perceived, and an
+unseen switch is no cheap lure. Seen dark means that a lamp lit there would be seen from
+here, and is not. The light test itself answers that for the lamp's last lit shape, so
+the glow's reach and not night sight bounds it, and a later look counts as much as
+watching the switch. The sense is of light and not of lamps, so an empty place and an
+unlit lamp look the same, and any lit lamp at the place means it is not dark. A place the
+light owners do not cover in full is unknown and never dark, because an unarrived lamp
+is also missing from the lit sources. See `packages/engine/src/core/lightMemory.ts`;
+`packages/engine/src/core/agent.ts`, `AgentController.updatePerception`,
 `AgentController.resolveAttention` and `AgentController.forgetIndividualStimulus`;
-`packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`; and
-`packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
+`packages/engine/src/core/agentPerception.ts`, `seesSpotDark` and `visibleLightTarget`;
+`packages/engine/src/core/sitePower.ts`, `SitePower.lampPlace`;
+`packages/engine/src/core/columnSupply.ts`, `createColumnSupply`;
+`packages/engine/src/game/session.ts`, `lightPlaceAt`;
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`; and
+`mods/skelly.deadvox.actors/enemies.jsonnet`, `spentLightMemorySimSeconds`.
 
 CPU profiles show where animation work runs, not which pose a member displays.
 A flicker capture therefore needs the rendered locomotion blend and packed root,
@@ -3626,7 +3699,7 @@ cannot be authored, blended or added to without a code change per animation.
   bypass support through destruction cascades. See `packages/engine/src/core/furnitureMove.ts`,
   `removalRefusal`.
 - **Doors and locks.** A matching key is the quiet route. The noisy fallback needs the door's forcing tool, not always a crowbar, so finding that tool is part of the trade. How a door yields follows from its material and its own resistance; flimsy and burglary-safe leaves need not yield alike. Forced entry destroys the lock so the breach is one-way. A leaf shows its state, because the player has to see which doors no longer hold, and how close the rest are to giving way, before trusting one: damage repaints it in steps as it grows toward breaking, and a broken leaf has its own look. The leaf's material in the shared furniture material table authors both, so a mod retunes them; the steps and redraws work as for any piece (`DESIGN.md`, "Block entities").
-- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. Zombie strength and a melee weapon's impulse share one scale, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the blow is heard in the sound its material names. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
+- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. Zombie strength and a melee weapon's impulse share one scale, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
 - **Door bar.** Barring holds a door shut at the player's choice, so where to bar is a decision about which side to be on. A bar set on a shut door lies on the setter's side: that side must lift it before opening, and the far side is refused. Setting and lifting take time and both hands. The barred side is door state beside the lock, not item state, so a bar on a door survives a save and a bar item is just the thing that sets it; setting spends the item and lifting gives one back. A broken leaf loses its bar with its lock, and boarded doors take no bar. See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.setBar` and `BlockEntities.liftBar`, `packages/engine/src/core/options.ts`, `heldDoorBar`, and `packages/engine/src/core/schema/items.ts`, `ItemSchema`.
 - **Forcing routes trade time against noise.** A door offers more than one forcing method so the player chooses how to pay: the crowbar's prying is slow and the quieter route, the sledgehammer's hammering is fast and the louder one, and it is heavy and two-handed to carry. Each method names its own strike sound and times, so the choice is content, and the noise reaches zombies through the same hearing as any sound. Forcing by method and destroying a leaf by damage stay separate, so boarded doors and bashing leave this choice alone. See `packages/engine/src/core/prying.ts`, `pryPlan`, and `packages/engine/src/core/agentPerception.ts`, `hearPlayer`.
 - **Cutting.** A torch strike is an ordinary blow everywhere: a cutting tool strikes with its own strength and damage kind, and the target's resistance to that kind, reduced in the one step terrain and pieces share (`DESIGN.md`, "Damage, destruction and dismemberment"), decides what it cuts. So a cut has no authored time; it follows from the blows against the target's durability. Other cutters are values, not rules: each tool strikes with its own kind and strength, and metal's cut resistance and minimum strength already keep a hacksaw off steel cells. Every metal block cuts, with no opt-out, because a block that should not is honestly a different material, which is content and changes no code. Steel shrugs off the hand-struck kinds so that only heat really gets in, and a brute's bash holds against a steel door or roof hatch, since one that bashed through would make that false. An actor strong enough to rip a steel door off gets through by its own blow strength, never by lowering steel's resistance (#2056). Plastic takes heat whole, so a torch melts through it fastest, as players expect. Timber resists heat fully, and wood offers a door no cut method, only because a torch does not yet set timber burning through the cell-fire owner (#2046).
@@ -4168,6 +4241,7 @@ decoration.
   noise; see `packages/engine/src/core/actorSystem.ts`, `ACTOR_FOOTSTEP_VOICE_CAP`. The MVP reuses pitched-down
   player footstep recordings as an explicit stand-in; body size also shifts
   their playback pitch.
+- **Resisted blows** must be audible beside a shambler's step on headphones so a barricade attack cannot sound like silence; see `packages/mods/skelly.natural-world/sounds-furniture.jsonnet`, `bash_no_damage`.
 - **Your own sounds:** footsteps by surface and speed, doors, the inventory
   (zips, cans), and heavy breathing when stamina is low. You hear how much
   noise you're making.

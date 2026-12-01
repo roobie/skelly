@@ -65,6 +65,19 @@ The stage clears the `pageshow` marker before Back, because the destination page
 
 The eviction's cause is unproven. Chromium reports it as `masked` with an `about:blank` child, which matches the hidden debug review-map iframe that start-up creates. The eviction did not return when the frame was put back, so the frame is not established as the cause and eviction depends on something that varies between runs. Do not lift the quarantine on the frame alone: it needs before, after and restored-before runs in which the restored-before runs evict again. See `packages/presentation/src/presentation/play.ts`, `createReviewMapFrame`.
 
+Firefox save navigation is quarantined under #2158 because CI Firefox, on software
+GL, spends 25 to 57 s loading the first world, mostly on shader warm-up. With the
+stage waiting for that load correctly, it runs past its two-minute step limit.
+Chromium navigation is quarantined too (#706), so neither browser has navigation
+proof in CI. The quarantine removes CI proof of Firefox's navigation save and
+restore on the production bundle; the unit lifecycle checks cannot replace it. Keep
+it runnable through `packages/deadvox/package.json`,
+"test:browser:firefox:navigation". Reinstatement needs #2158 resolved: a measurement
+showing that players with a real GPU do not pay the cost, so the step limit is sized
+from evidence, or a fix to the warm-up. A retry or a larger limit alone does not
+qualify. Reinstatement restores the workflow step and lifts the quarantine in
+`test/browser-ci-manifest.mjs`, `quarantinedScripts`.
+
 Full-auto fire is quarantined under #1781 because its ordinary run nearly fills its CI step
 budget, so runner variance alone fails it. The quarantine removes CI proof of held-trigger cadence, case ejection and cold-start audio under the
 live loop; the firearm unit suites do not replace the audio and input routing. Keep it runnable
@@ -99,3 +112,11 @@ Optic pixel readbacks can dominate even when startup and ordinary frame observat
 ## Step time warning
 
 A browser step that uses more than three quarters of its bound gets a warning annotation on the run, and every step logs its share. A step sized at about twice its measured time sits near half its bound, so passing three quarters means its work has grown well past that sizing, and a slower runner can then fail it at the bound with no error. The warning flags the creep on the pull request that causes it, without failing it. The limits are read from the workflow file and the times from the run's own job record, so the bound has one source. See `tools/browser-ci-step-time.mjs`, `WARNING_SHARE`.
+
+## Rerun evidence
+
+A new run cannot hide a failure either. Retrying unchanged code is only for GitHub trouble, so the aggregate keys on the head commit's tree: when a completed, unsuccessful deadvox run of any earlier commit has the same tree (an amend, a revert, an empty commit, a reopen), the head's final trailer block must carry `Rerun-Evidence`, and the aggregate verifies it through the GitHub API. See `tools/browser-ci-rerun-evidence.mjs`, `checkRerunEvidence` and `rerunEvidenceSyntax`. The gate covers only this workflow; other workflows are not gated. Any change to the tree counts as a real change, an accepted limit. The evidence is in the commit message because it is short-lived, and a tracked doc would only add bloat.
+
+- A run counts only if a non-aggregate job failed or timed out, or was cancelled for a reason other than a newer push or a person cancelling it. Every such job must be covered by some trailer, and a trailer may cover one job or several.
+- An incident covers a job only when its Actions component and its time window match the job, and GitHub, not our own step, caused the failure: the job failed only in a step that runs GitHub's or a third party's code or a pure browser download, was cancelled without running out of time, or carries a runner-lost annotation. A job that failed in a test, a build or an install step that runs our code, or that exceeded its time limit, is a flake, however slow the runner.
+- A job quote must lie in a failure annotation of that job, because a lost runner often leaves no log, and must match a pattern naming GitHub's runner or service. The patterns, the setup steps, the ignored cancellations, the timeout text and the aggregate job's name are data in `tools/browser-ci-runner-errors.mjs`. Runs are looked up for the last 30 days.

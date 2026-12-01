@@ -6,7 +6,7 @@
 
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
-import type { PlayerMovement, VocalNoise } from '../core/actorSense.ts';
+import type { LightPlace, LightPlaceQuery, PlayerMovement, VocalNoise } from '../core/actorSense.ts';
 import { ActorSpawner } from '../core/actorSpawns.ts';
 import { type Actor, PLAYER_ARM_REACH_M } from '../core/actorState.ts';
 import {
@@ -118,7 +118,12 @@ import { climb, LadderHold } from '../core/ladders.ts';
 import { LampReachCache } from '../core/lampReach.ts';
 import { advanceLean, createLeanGuard, leanFrame } from '../core/lean.ts';
 import { playerLeanBoxes } from '../core/leanCollision.ts';
-import { fixedLightSenseSourceFor, inventoryLightSources, SunExposureCache } from '../core/lights.ts';
+import {
+  fixedLightSenseSourceFor,
+  inventoryLightSources,
+  type LightSenseSource,
+  SunExposureCache,
+} from '../core/lights.ts';
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
@@ -153,6 +158,7 @@ import type { Scale } from '../core/scale.ts';
 import { nearDiscoveryBox, type ScenarioDiscovery } from '../core/scenarioDiscovery.ts';
 import { assertScenarioRun, ScenarioRun } from '../core/scenarioRun.ts';
 import type { ActorBody } from '../core/schema/actors.ts';
+import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
@@ -961,6 +967,7 @@ export const createSession = (options: SessionOptions) => {
     ? Inventory.restoreState(registry, restored.character.inventory, options.entities, {
         character,
         vehicles: restored.world.vehicles,
+        actors: restored.world.actors.actors,
       })
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
@@ -1254,7 +1261,7 @@ export const createSession = (options: SessionOptions) => {
     if (block.absorbed <= 0) {
       return damage;
     }
-    spendStamina(sim.needs, block.staminaCost, bodyTuning.staminaRegenDelaySimSeconds);
+    spendStamina(sim.needs, block.staminaCost, sim.body.staminaRules);
     if (meleeSkillId !== undefined) {
       const training = skillActivityPractice(registry, meleeSkillId, 'block');
       character.awardPractice(meleeSkillId, training.practice * block.absorbed, training.tier);
@@ -1623,6 +1630,35 @@ export const createSession = (options: SessionOptions) => {
       }
     }
   };
+  const lightPlaceAt = ({ pos: [x, y, z], heightMetres }: Parameters<LightPlaceQuery>[0]): LightPlace => {
+    const fixed = power?.lampPlace([x, y, z]) ?? { kind: 'dark' };
+    if (fixed.kind !== 'dark') {
+      return fixed;
+    }
+    const source = options.terrainDestruction?.source;
+    if (!(source && actorReadinessFor(options)(x, z) && columnSupply.furnishedAt(x, z, source))) {
+      return { kind: 'unknown' };
+    }
+    // The sight ray never tests the cell it ends in, so a block put there would pass for a clear view of the place.
+    const cell = [x, y + heightMetres / s, z].map(Math.floor) as Vec3;
+    const { body: fixture } = fixed;
+    const inFixture = fixture && cell.every((value, axis) => value >= fixture.min[axis]! && value < fixture.max[axis]!);
+    return isOpaque(...cell) && !inFixture ? { kind: 'unknown' } : fixed;
+  };
+  /** Answers each place once per sense, so every agent in a pass reads one settled fact. */
+  const lightPlaceQuery = (sources: readonly LightSenseSource[]): LightPlaceQuery => {
+    const lit = new Set(sources.map(({ pos }) => pos.join()));
+    const places = new Map<string, LightPlace>();
+    return (place) => {
+      if (lit.has(place.pos.join())) {
+        return { kind: 'lit' };
+      }
+      const key = [...place.pos, place.heightMetres].join();
+      const known = places.get(key) ?? lightPlaceAt(place);
+      places.set(key, known);
+      return known;
+    };
+  };
   const playerSense = () => {
     const { yaw } = sampledInput();
     const eyeHeightMetres = playerEyeHeightMetres();
@@ -1653,6 +1689,7 @@ export const createSession = (options: SessionOptions) => {
       eyeHeightMetres,
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
+      lightPlace: lightPlaceQuery(lightSources),
       soundSources: power?.sounds().map(({ key, pos, radiusMetres }) => ({ key, pos, radiusMetres })),
     };
   };
@@ -1712,16 +1749,16 @@ export const createSession = (options: SessionOptions) => {
     blockSize: s,
   });
   /**
-   * One blow on a piece, an actor's bash or the player's strike; every blow is heard, whatever it does, in the sound
-   * its material names. A blow that ruins a piece destroys it, and whatever came down with it, with the work that
-   * names them; where what it held has no room to fall, the piece stands until a blow finds room.
+   * A pane has its own strike sound; other blows use their material's sound for whether the blow recorded damage.
    */
   const worldSoundFor = (sound: boolean): ((event: SoundId, position: Vec3) => void) =>
     sound ? playNoisyWorldSound : () => undefined;
-  const bashPieceSound = (target: BlockEntity, sound: boolean): void => {
+  const blowSound = (sounds: BlowSounds, recordedDamage: boolean): SoundId =>
+    recordedDamage ? sounds.damage : sounds.noDamage;
+  const bashPieceSound = (target: BlockEntity, outcome: BashOutcome, sound: boolean): void => {
     if (sound) {
       playNoisyWorldSound(
-        registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSound,
+        blowSound(registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSounds, outcome !== 'resisted'),
         boxCentre(target.pos, target.size),
       );
     }
@@ -1762,7 +1799,7 @@ export const createSession = (options: SessionOptions) => {
     if (!outcome) {
       return undefined;
     }
-    bashPieceSound(target, sound);
+    bashPieceSound(target, outcome, sound);
     if (outcome === 'ruined') {
       for (const piece of ruinFurniture(furnitureMover(), target) ?? []) {
         forgetPiece(piece);
@@ -1804,7 +1841,10 @@ export const createSession = (options: SessionOptions) => {
       forgetPiece(destroyed);
     }
     if (block?.solid && sound) {
-      playNoisyWorldSound(registry.blockMaterials.get(block.material)!.blowSound, boxCentre(cell, [1, 1, 1]));
+      playNoisyWorldSound(
+        blowSound(registry.blockMaterials.get(block.material)!.blowSounds, result.recordedDamage),
+        boxCentre(cell, [1, 1, 1]),
+      );
     }
     return result;
   };
@@ -2020,6 +2060,7 @@ export const createSession = (options: SessionOptions) => {
   const smokeClear = (origin: Vec3, target: Vec3): boolean =>
     !smokeTuning || world.smoke.opticalDepth(origin, target, smokeTuning.grainBlocks, s) < smokeTuning.sightDepth;
   const actorSystem = new ActorSystem({
+    inventory,
     rayCells,
     smokeClear,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
@@ -2158,6 +2199,7 @@ export const createSession = (options: SessionOptions) => {
       options.actorEffects?.onDeath?.(id, actor);
     },
   });
+  inventory.actorItems = () => actorSystem.itemOwners();
   const playerCombat = new PlayerCombat(
     {
       playPlayerMeleeSwing: (origin, weapon) => actorSystem.playPlayerMeleeSwing(origin, weapon),
@@ -2189,7 +2231,7 @@ export const createSession = (options: SessionOptions) => {
       onCompletedSwing: (isFist) => options.onCompletedSwing?.(isFist),
       payChargeStamina: (wanted) => {
         const paid = Math.min(wanted, Math.max(0, sim.needs.stamina));
-        spendStamina(sim.needs, paid, bodyTuning.staminaRegenDelaySimSeconds);
+        spendStamina(sim.needs, paid, sim.body.staminaRules);
         return paid;
       },
     },
@@ -2432,7 +2474,7 @@ export const createSession = (options: SessionOptions) => {
     spendStamina(
       sim.needs,
       furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift'),
-      bodyTuning.staminaRegenDelaySimSeconds,
+      sim.body.staminaRules,
     );
     const sound = entities.defOf(entity).moveSounds?.[floorLocked ? 'drag' : 'lift'];
     if (sound !== undefined) {
@@ -2455,7 +2497,7 @@ export const createSession = (options: SessionOptions) => {
     }
     const reason = slideFurniture(furnitureMover(), entity, params.way, { destination: params.destination as Vec3 });
     if (!reason) {
-      spendStamina(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'), bodyTuning.staminaRegenDelaySimSeconds);
+      spendStamina(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'), sim.body.staminaRules);
       const sound = entities.defOf(entity).moveSounds?.drag;
       if (sound !== undefined) {
         playNoisyWorldSound(sound, boxCentre(entity.pos, entity.size));
@@ -2889,11 +2931,7 @@ export const createSession = (options: SessionOptions) => {
     if (carried === undefined || (intent.forward === 0 && intent.right === 0 && !intent.jump)) {
       return;
     }
-    spendStamina(
-      sim.needs,
-      furnitureMoveStamina(inventory, carried, 'carry') * dt,
-      bodyTuning.staminaRegenDelaySimSeconds,
-    );
+    spendStamina(sim.needs, furnitureMoveStamina(inventory, carried, 'carry') * dt, sim.body.staminaRules);
     if (sim.needs.stamina <= 0) {
       putDownWornOut();
     }
@@ -2909,16 +2947,9 @@ export const createSession = (options: SessionOptions) => {
     if (carrying) {
       advanceCarriedFurnitureStamina(dt, intent);
     } else if (aim.breathHeld) {
-      spendStamina(
-        sim.needs,
-        currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt,
-        bodyTuning.staminaRegenDelaySimSeconds,
-      );
+      spendStamina(sim.needs, currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt, sim.body.staminaRules);
     } else {
-      stepStamina(sim.needs, dt, sprinting, {
-        ...sim.body.staminaRules,
-        staminaRegenDelaySimSeconds: bodyTuning.staminaRegenDelaySimSeconds,
-      });
+      stepStamina(sim.needs, dt, sprinting, sim.body.staminaRules);
     }
     const readyFirearm = primaryFirearm();
     const readyMovementFactor =

@@ -22,6 +22,8 @@ export interface TerrainStrikeResult {
   readonly outcome: 'resisted' | 'damaged' | 'broken' | 'refused';
   /** Why a refusal came before any damage: the trunk carries canopy. A refusal for want of room has none. */
   readonly cause?: 'canopy';
+  /** Whether the strike left damage on the cell, including a break that could not make room for its yields. */
+  readonly recordedDamage: boolean;
   readonly destroyed: readonly BlockEntity[];
   readonly edited: Vec3[];
 }
@@ -145,10 +147,10 @@ const preStrikeRefusal = (
   breakable: boolean,
 ): TerrainStrikeResult | undefined => {
   if (rubbleBlockIds(registry).has(registry.blocks[terrain.getBlock(...cell)]!.id)) {
-    return { outcome: 'refused', destroyed: [], edited: [] };
+    return { outcome: 'refused', recordedDamage: false, destroyed: [], edited: [] };
   }
   if (carriesCanopy(terrain, registry, cell, breakable)) {
-    return { outcome: 'refused', cause: 'canopy', destroyed: [], edited: [] };
+    return { outcome: 'refused', cause: 'canopy', recordedDamage: false, destroyed: [], edited: [] };
   }
   return undefined;
 };
@@ -172,7 +174,7 @@ export const strikeTerrain = (
   }
   const bash = bashBlock({ material, damage: world.blockDamage.get(cell)?.damage ?? 0 }, blow);
   if (bash.outcome === 'resisted') {
-    return { outcome: 'resisted', destroyed: [], edited: [] };
+    return { outcome: 'resisted', recordedDamage: false, destroyed: [], edited: [] };
   }
   const supply = context.project();
   const ensure = (cx: number, cz: number): void => terrain.ensureColumn(cx, cz);
@@ -181,7 +183,7 @@ export const strikeTerrain = (
     supply.publish(supply.revision, ensure, () => {
       world.blockDamage.record(terrain, registry, cell, bash.damage);
     });
-    return { outcome: 'damaged', destroyed: [], edited: [] };
+    return { outcome: 'damaged', recordedDamage: true, destroyed: [], edited: [] };
   }
   return breakCell({ ...context, supply }, cell, blockBreakYields(registry, block), bash.damage);
 };
@@ -210,7 +212,7 @@ const breakCell = (
         if (damage !== undefined) {
           world.blockDamage.record(terrain, registry, cell, damage);
         }
-        return { outcome: 'refused', destroyed: [], edited: [] };
+        return { outcome: 'refused', recordedDamage: damage !== undefined, destroyed: [], edited: [] };
       }
       let destroyed: BlockEntity[] = [];
       let edited: Vec3[] = [];
@@ -220,7 +222,7 @@ const breakCell = (
         edited = world.setBlock(...cell, 0);
       });
       world.support.lost(registry, cell, terrain.terrain.scale.blockSize);
-      return { outcome: 'broken', destroyed, edited };
+      return { outcome: 'broken', recordedDamage: true, destroyed, edited };
     } catch (error) {
       if (error !== expanded) {
         throw error;

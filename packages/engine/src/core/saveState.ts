@@ -149,7 +149,7 @@ export const snapshotSession = ({
       rubble: world.rubble.snapshotState() as SavedRubble,
       support: world.support.snapshotState() as SavedSupport,
       vehicles: inventory.vehicles.snapshotState(foodTimestamp) as VehicleInstancesState,
-      actors: actors.snapshotState() as ActorSystemState,
+      actors: actors.snapshotState(foodTimestamp) as ActorSystemState,
       spawned: [...spawner.snapshotState()],
       rolledColumns: [...rolledColumns],
     },

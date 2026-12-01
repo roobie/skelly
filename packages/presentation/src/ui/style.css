@@ -2458,6 +2458,14 @@ body.inventory-open #debug-ui-root #debug-center-x {
   color: var(--text);
   font-size: 0.625rem;
 }
+#debug-ui-root .debug-panel .debug-attributes {
+  display: grid;
+  grid-template-columns: minmax(6.5625rem, 1fr) minmax(5.625rem, 1.2fr);
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 0.25rem) calc(var(--ui-spacing) * 0.5rem);
+  color: var(--text);
+  font-size: 0.625rem;
+}
 #debug-ui-root .debug-panel .debug-firearms-skill-tuning legend {
   color: var(--muted);
 }

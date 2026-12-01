@@ -369,6 +369,7 @@ export const TEMPORAL_FIELDS = [
     unit: 'PerSecondSquared',
     dimension: 'acceleration',
   },
+  { path: 'actors.agent.spentLightMemorySimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'actors.agent.stimulusMemorySimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'actors.agent.hordeArrivalStallSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'actors.agent.hordeRiledSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },

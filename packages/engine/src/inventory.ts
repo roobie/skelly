@@ -70,8 +70,6 @@ export {
   spotOf,
   type Target,
   type TargetState,
-  wornOccupancyIssue,
-  wornSlotOf,
 } from './core/inventory.ts';
 export { GRID_CELL_REM } from './core/inventoryGridName.ts';
 export { PILE_GRID } from './core/inventoryScale.ts';
@@ -102,7 +100,7 @@ export {
   settleOnWorld,
   throwDistanceForItem,
 } from './core/itemThrow.ts';
-export { isInHeldItemSlotTree } from './core/itemTree.ts';
+export { isInHeldItemSlotTree, type WornItems } from './core/itemTree.ts';
 export {
   chargeOf,
   chargeShare,
@@ -161,6 +159,7 @@ export type { Readable, ReadRequest } from './core/readable.ts';
 export { recipeSkillLevel, recipeSkillRequirements } from './core/recipeSkills.ts';
 export { type PileScatterPlacement, pileScatterPlacements, SPENT_CASE_SCATTER_CAP } from './core/scatterPile.ts';
 export { playerWearHooks, wearMeleeWeaponOnHit } from './core/wear.ts';
+export { wornOccupancyIssue, wornSlotOf } from './core/wornState.ts';
 export {
   ammoMatchesCalibre,
   type FirearmCycleFrame,
