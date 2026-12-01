@@ -8,7 +8,7 @@ read_if:
 
 Open the [fixture](/?start-mod=skelly.deadvox.scenario.test-house.enemy-hits-look#{debug:true}). Open it again to reset.
 
-A guard has to feel different from an open stance against every enemy, and the brute has to hit hardest. This fixture puts the shambler, the runner, the brute and the crawler each in its own closed arena along one walkway, at noon, with production actors and a sledgehammer in your hands, so each fight comes when you open its door and not before. The arenas stand farther apart than any of them hears the loudest blow a fight can make through its walls, so an earlier fight never wakes a later actor; `layouts.jsonnet` derives that spacing from the content. The strip's shared parts come from `../skelly.deadvox.scenario.test-house/look-strip.libsonnet`. The actors' blows belong to `packages/engine/src/core/agent.ts`, `AgentController`.
+A guard has to feel different from an open stance against every enemy, and the brute has to hit hardest. This fixture puts the shambler, the runner, the brute and the crawler each in its own closed arena along one walkway, at noon, with production actors and a sledgehammer in your hands, so each fight comes when you open its door and not before. The arenas stand farther apart than any of them hears the loudest blow a fight can make through its walls, so an earlier fight never wakes a later actor; `packages/deadvox/test/furnitureShoveLook.test.ts` holds the authored spacing to the engine's hearing rule. The strip's shared parts come from `../skelly.deadvox.scenario.test-house/look-strip.libsonnet`. The actors' blows belong to `packages/engine/src/core/agent.ts`, `AgentController`.
 
 ## Check
 

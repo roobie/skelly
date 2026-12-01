@@ -1,12 +1,4 @@
 local strip = import '../skelly.deadvox.scenario.test-house/look-strip.libsonnet';
-local only(rows, id) = [row for row in rows if row.id == id][0];
-local blocks = (import 'packages/mods/skelly.manufactured-blocks/manufactured-blocks.jsonnet').blocks;
-local blockMaterials = (import 'packages/mods/skelly.natural-world/block-materials.jsonnet').blockMaterials;
-local furniture = (import 'packages/mods/skelly.structures/structures-furniture.jsonnet').furniture;
-local furnitureMaterials = (import 'packages/mods/skelly.natural-world/furniture-materials.jsonnet').furnitureMaterials;
-local sounds = (import 'packages/mods/skelly.natural-world/sounds-furniture.jsonnet').sounds;
-local enemies = (import '../skelly.deadvox.actors/enemies.jsonnet').actors;
-local wall = [sense for sense in (import 'packages/mods/skelly.senses/senses.jsonnet').senses if sense.capability == 'player'][0].wall;
 
 // Each actor waits behind a closed door and a baffle, so it neither strays nor sees out until the player opens the door
 // and steps round the baffle.
@@ -19,20 +11,9 @@ local arenaCell(x, y, z) =
   else if z == 3 && x <= 3 then 'k'
   else '.';
 
-// The loudest sound a fight here makes is a blow on the arena itself. Arenas stand farther apart than any arena's actor
-// hears that blow through its walls, as `packages/engine/src/core/agentPerception.ts`, `soundTier`, ranks it, so an
-// earlier fight never wakes a later actor.
-local blowRadius(sound) = only(sounds, sound).noise.radiusMetres;
-local loudestBlow = std.max(
-  blowRadius(only(blockMaterials, only(blocks, strip.wallBlock).material).blowSound),
-  blowRadius(only(furnitureMaterials, only(furniture, door).material).blowSound),
-);
-local walledReach(type) =
-  local agent = only(enemies, type).agent;
-  loudestBlow * agent.hearing * wall.hearingRangeScale * agent.hearingModel.farMultiplier;
-local reach = std.foldl(std.max, [walledReach(type) for type in arenas], 0);
-local arenaWidth = arenaSize[0] * strip.blockSize;
-local pitch = arenaWidth + std.ceil(reach);
+// Arenas stand far enough apart that no actor hears another arena's fight through the walls, so an earlier fight never
+// wakes a later actor; `packages/deadvox/test/furnitureShoveLook.test.ts` holds the spacing to that.
+local pitch = 43.5;
 local firstX = -20;
 local arenaX(i) = firstX + pitch * i;
 
