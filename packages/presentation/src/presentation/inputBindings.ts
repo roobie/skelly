@@ -335,6 +335,9 @@ export class KeyboardInput {
   }
   sync(): void {
     const next = this.context();
+    if (next.context !== 'debug-panel') {
+      this.escapeLeftDebugPanelField = false;
+    }
     if (next.context !== this.state.context || next.debug !== this.state.debug) {
       // Movement remains valid across the reading-to-play transition, so its initiating key must pass through. A
       // world-interaction hold itself moves between play, picking and carrying, so cancelling it there would drop the
@@ -375,7 +378,7 @@ export class KeyboardInput {
     return true;
   }
   debugPanelPointerUnlocked(): boolean {
-    return this.escapeLeftDebugPanelField || this.leaveDebugPanelField();
+    return this.context().context === 'debug-panel' && (this.escapeLeftDebugPanelField || this.leaveDebugPanelField());
   }
   private escapePressed(event: KeyEvent): false {
     if (!event.repeat) {

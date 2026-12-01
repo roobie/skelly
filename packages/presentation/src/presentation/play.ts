@@ -2036,13 +2036,15 @@ const startPlayWith = (
       debugTools?.closeMenus();
     }
   };
-  const syncMenuState = (pointerLockChanged = false) => {
-    const state = computeMenuState({
+  let debugMenuWasOpen = false;
+  const currentMenuState = (pointerLockChanged = false) =>
+    computeMenuState({
       started,
       mainMenuOpen,
       inventoryOpen: screen.isOpen,
       readingOpen: reading.isOpen,
       debugMenuOpen: debugTools?.menuOpen ?? false,
+      debugMenuWasOpen,
       reviewMapOpen,
       pointerLocked: input.locked || Boolean(options.replay),
       dead: sim.dead !== undefined || session.won,
@@ -2052,7 +2054,10 @@ const startPlayWith = (
       goLabels: screenText.menu,
       titleActive: Boolean(options.saveController && !options.saveController.isEntered),
     });
+  const syncMenuState = (pointerLockChanged = false) => {
+    const state = currentMenuState(pointerLockChanged);
     ({ started, mainMenuOpen } = state);
+    debugMenuWasOpen = state.debugMenuOpen;
     if (pointerLockChanged || state.closeOtherMenus) {
       resumeRequested = false;
     }
@@ -2279,7 +2284,9 @@ const startPlayWith = (
     }
     return debugTools?.noclip || spectator.enabled ? 'noclip' : footContext();
   };
-  const playContext = (): InputContext => (mainMenuOpen || sim.dead || session.won ? 'menu' : activePlayContext());
+  // A close button can remove a debug menu before frame reconciliation; input must already see its new owner.
+  const playContext = (): InputContext =>
+    currentMenuState().mainMenuOpen || sim.dead || session.won ? 'menu' : activePlayContext();
   const footContext = (): InputContext => {
     if (placementPicking.current) {
       return 'picking';
@@ -2340,8 +2347,9 @@ const startPlayWith = (
       router.modalCommand('ui.main-menu-toggle');
     } else if (reviewMapOpen) {
       toggleReviewMap(false);
-    } else if (debugTools?.menuOpen && !debugTools.spawnOpen && !input.locked) {
-      openUnlockedMainMenu();
+    } else if (debugTools?.menuOpen && !input.locked) {
+      debugTools.closeMenus();
+      syncMenuState();
     } else {
       reading.close();
     }

@@ -293,6 +293,30 @@ it('coalesces key-before-unlock and ignores repeats after a browser-owned unlock
   }
 });
 
+it('forgets a held Escape field leave when the debug panel closes', () => {
+  const keyboard = new KeyboardInput(new BindingRegistry([]));
+  let panelOpen = true;
+  keyboard.context = () => ({ context: panelOpen ? 'debug-panel' : 'menu', debug: true });
+  const panel = document.createElement('section');
+  panel.dataset.debugControls = '';
+  const field = document.createElement('input');
+  panel.append(field);
+  document.body.append(panel);
+  try {
+    field.focus();
+    keyboard.press(new KeyboardEvent('keydown', { code: 'Escape' }));
+    expect(keyboard.debugPanelPointerUnlocked()).toBe(true);
+    panelOpen = false;
+    expect(keyboard.debugPanelPointerUnlocked()).toBe(false);
+    keyboard.sync();
+    panelOpen = true;
+    keyboard.sync();
+    expect(keyboard.debugPanelPointerUnlocked()).toBe(false);
+  } finally {
+    panel.remove();
+  }
+});
+
 it('classifies only the requested unlock event, before earlier menu listeners run, and clears abandoned requests', async () => {
   const target = document.createElement('canvas');
   let locked: Element | null = target;

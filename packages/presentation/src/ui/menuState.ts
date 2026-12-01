@@ -31,6 +31,7 @@ export interface MenuStateInput {
   inventoryOpen: boolean;
   readingOpen?: boolean;
   debugMenuOpen: boolean;
+  debugMenuWasOpen?: boolean;
   reviewMapOpen?: boolean;
   pointerLocked: boolean;
   dead: boolean;
@@ -83,14 +84,13 @@ const titleMenuState = (input: MenuStateInput): MenuState => ({
 
 const activeMenuState = (input: MenuStateInput): MenuState => {
   const started = input.started || input.pointerLocked;
-  const pointerUnlocked = Boolean(
-    input.pointerLockChanged && started && !input.pointerLocked && !input.dead && !input.reviewMapOpen,
-  );
+  const pointerUnlocked = pointerUnlockNeedsPause(input, started);
+  const debugMenuClosed = debugMenuExitNeedsPause(input);
   const resumed = Boolean(input.pointerLocked && input.resumeRequested && !input.dead);
   const { mainMenuOpen: requestedMainMenuOpen } = input;
-  const closeOtherMenus = pointerUnlocked || resumed || mainMenuHasConflict(input);
+  const closeOtherMenus = pointerUnlocked || debugMenuClosed || resumed || mainMenuHasConflict(input);
   let mainMenuOpen = requestedMainMenuOpen;
-  if (pointerUnlocked) {
+  if (pointerUnlocked || debugMenuClosed) {
     mainMenuOpen = true;
   } else if (resumed) {
     mainMenuOpen = false;
@@ -123,3 +123,21 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
 /** Derives menu, overlay, pointer-cursor and pause presentation without reading game state. */
 export const computeMenuState = (input: MenuStateInput): MenuState =>
   input.titleActive && !input.started ? titleMenuState(input) : activeMenuState(input);
+
+function pointerUnlockNeedsPause(input: MenuStateInput, started: boolean) {
+  return Boolean(input.pointerLockChanged && started && !input.pointerLocked && !input.dead && !input.reviewMapOpen);
+}
+
+function debugMenuExitNeedsPause(input: MenuStateInput) {
+  return Boolean(
+    input.debugMenuWasOpen &&
+      !(
+        input.debugMenuOpen ||
+        input.pointerLocked ||
+        input.dead ||
+        input.reviewMapOpen ||
+        input.inventoryOpen ||
+        input.readingOpen
+      ),
+  );
+}

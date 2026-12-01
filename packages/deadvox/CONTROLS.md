@@ -8,7 +8,7 @@ read_if:
   - you change optic zoom or its wheel ownership
   - you change free look, head/body input separation or its action refusals
   - you diagnose native keyboard delivery, swallowed releases or input refusal
-  - you change Escape or classify pointer unlocks from game requests, blur or page visibility
+  - you change Escape, debug-menu exits or pointer-unlock classification
   - you move the shared action catalogue or default-key validation boundary
 ---
 
@@ -36,6 +36,8 @@ Default keys remain base-pack content while startup reads only that pack's defau
 ## Pointer-lock Escape
 
 The browser does not identify an unlock's cause and can hide both Escape edges. Debug editing therefore relies on game-owned unlock intent and focus or visibility evidence, not reconstructed key events or elapsed time. A non-repeat Escape keydown after an unlock is a fresh intent: inventing a missing release would swallow the next press. Escape repeats cannot turn leaving a field into closing its panel. See `packages/presentation/src/presentation/input.ts`, `requestInputUnlock` and `isOwnInputUnlock`, and `packages/presentation/src/presentation/inputBindings.ts`, `KeyboardInput`.
+
+A debug-menu exit must not leave the pause card accepting world actions. The menu-state owner arbitrates that handoff so keyboard chords, buttons and menu commands cannot disagree about who owns attention. A replacement surface keeps its own ownership rather than being replaced by the pause card. See `packages/presentation/src/ui/menuState.ts`, `activeMenuState`, and `packages/presentation/src/presentation/play.ts`, `currentMenuState`.
 
 ## Settled controls
 

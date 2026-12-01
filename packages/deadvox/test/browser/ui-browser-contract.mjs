@@ -1859,6 +1859,98 @@ try {
   await nextFrame(inputFrame, 'focused debug-panel input-surface resume');
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after leaving a debug-panel field');
 
+  const unlockedExitRoutes = ['panel chord', 'spawn chord twice', 'spawn Escape', 'close button'];
+  /** @type {unknown[]} */
+  const unlockedExitStates = [];
+  for (const route of unlockedExitRoutes) {
+    await action('debug.panel-toggle');
+    await page.evaluate(() => uiContract.element('#debug-time').focus());
+    inputFrame = await frames();
+    await setPointerLocked(false);
+    await nextFrame(inputFrame, `${route} unlocked-field setup`);
+    assert.equal(await shown('.debug-panel'), true, `${route} starts with the unlocked editing panel`);
+    if (route === 'panel chord') {
+      await action('debug.panel-toggle');
+    } else if (route === 'close button') {
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const keyboard = skellyPlayTest.keyboardInput;
+          const original = keyboard.command;
+          /** @type {string[]} */
+          const commands = [];
+          keyboard.command = (command) => commands.push(command.action);
+          try {
+            uiContract.element('.debug-panel-header button').click();
+            // No animation frame between the UI close and the next press.
+            document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'KeyF', key: 'f' }));
+            document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'KeyF', key: 'f' }));
+            return { context: keyboard.context().context, commands };
+          } finally {
+            keyboard.command = original;
+          }
+        }),
+        { context: 'menu', commands: [] },
+        'the close button hands input to pause before frame reconciliation',
+      );
+    } else {
+      await action('debug.spawn-menu-toggle');
+      assert.equal(await hidden('.debug-panel'), true, `${route} replaces the panel`);
+      assert.equal(await shown('#spawn'), true, `${route} opens the spawn menu`);
+      if (route === 'spawn Escape') {
+        await press('Escape', 'Escape', 27);
+      } else {
+        await action('debug.spawn-menu-toggle');
+      }
+    }
+    inputFrame = await frames();
+    await nextFrame(inputFrame, `${route} exit`);
+    unlockedExitStates.push({
+      route,
+      state: await page.evaluate(() => {
+        const keyboard = skellyPlayTest.keyboardInput;
+        const original = keyboard.command;
+        /** @type {string[]} */
+        const commands = [];
+        keyboard.command = (command) => commands.push(command.action);
+        try {
+          for (const code of ['KeyF', 'KeyR', 'KeyC', 'Digit1', 'Tab']) {
+            document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
+            document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
+          }
+          return {
+            debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            mainMenuOpen: skellyPlayTest.mainMenuOpen,
+            overlayHidden: uiContract.element('#overlay').hidden,
+            paused: skellyPlayTest.session.sim.paused,
+            context: keyboard.context().context,
+            commands,
+          };
+        } finally {
+          keyboard.command = original;
+        }
+      }),
+    });
+    inputFrame = await frames();
+    await page.evaluate(() => uiContract.element('#go').click());
+    await nextFrame(inputFrame, `resume after ${route}`);
+    assert.equal(await hidden('#overlay'), true, `resume after ${route} starts the next case cleanly`);
+  }
+  assert.deepEqual(
+    unlockedExitStates,
+    unlockedExitRoutes.map((route) => ({
+      route,
+      state: {
+        debugMenuOpen: false,
+        mainMenuOpen: true,
+        overlayHidden: false,
+        paused: true,
+        context: 'menu',
+        commands: [],
+      },
+    })),
+    'every unlocked debug-menu exit closes one menu into pause without accepting gameplay commands',
+  );
+
   await action('debug.panel-toggle');
   await page.evaluate(() => uiContract.element('#debug-time').focus());
   inputFrame = await frames();
