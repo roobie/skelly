@@ -20,7 +20,7 @@ const LIFT_METRES = 1;
 const RESET_LIFT_METRES = 0.2;
 /** A reset looks for ground from this many blocks above the car down, so a car sunk into a slope comes up onto it. */
 const RESET_SEARCH_BLOCKS = 4;
-const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield'];
+const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield', 'ramps'];
 
 /** The terrain the simulation itself reads, so the spike's ground is what the player stands on. */
 const sourceOf = (hooks: DebugHooks): TerrainSource => {

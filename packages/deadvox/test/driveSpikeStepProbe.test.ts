@@ -1,4 +1,4 @@
-// Drives each wheeled build at full throttle at a one-block step in the ground, on both terrain colliders and under
+// Drives each wheeled build at full throttle at a one-block step in the ground, on each terrain collider and under
 // each contact model, and prints what each did: climbed, snagged at the step, or tunnelled into the ground. What a
 // model does at a step is a result of the model, so the verdicts are reported, not asserted; the one property checked
 // is that every run ends in a finite pose, which a solver blow-up would break.
@@ -9,7 +9,7 @@ import { awaitRapier, Ray, rapierWasmUrl, World } from '../src/core/rapier.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { patchCollider, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { patchColliders, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { api, GROUND_BLOCK, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
@@ -21,9 +21,9 @@ const APPROACH_SECONDS = 12;
 const LIFT_METRES = 0.2;
 const CLIMBED_METRES = BLOCK * 0.8;
 const STALLED_SPEED = 0.3;
-/** The body's origin this far below the ground's top counts as inside it. */
+/** The body's origin this far below the ground's top at the end counts as inside it; mid-climb a low origin is on a slope, not inside. */
 const TUNNEL_METRES = 0.25;
-const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield'];
+const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield', 'ramps'];
 
 const ground = (_x: number, z: number) => GROUND_BLOCK + (z >= STEP_AT_BLOCK ? 1 : 0);
 
@@ -49,12 +49,17 @@ const approach = ({ model, placement }: ParkedCar, surface: SurfaceKind, contact
   spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
   const terrain = new World({ x: 0, y: 0, z: 0 });
   let probed: unknown;
+  let current: ReturnType<typeof terrain.createCollider>[] = [];
   let tunnelled = false;
   for (let tick = 0; tick < APPROACH_SECONDS / STEP_SECONDS; tick++) {
     spike.step();
     if (spike.terrainPatch !== probed) {
       probed = spike.terrainPatch;
-      terrain.createCollider(patchCollider(api, spike.terrainPatch!));
+      // The previous window goes, as in the spike's own world, or its edges would stand in the way of the check.
+      for (const collider of current) {
+        terrain.removeCollider(collider, false);
+      }
+      current = patchColliders(api, spike.terrainPatch!).map((desc) => terrain.createCollider(desc));
       terrain.step();
     }
     const { position } = spike.carPose()!;
@@ -63,7 +68,7 @@ const approach = ({ model, placement }: ParkedCar, surface: SurfaceKind, contact
       40,
       true,
     );
-    tunnelled ||= hit === null || hit.timeOfImpact < 4 - TUNNEL_METRES;
+    tunnelled = hit === null || hit.timeOfImpact < 4 - TUNNEL_METRES;
   }
   const pose = spike.carPose()!;
   spike.dispose();

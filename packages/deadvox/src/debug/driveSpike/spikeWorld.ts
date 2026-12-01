@@ -4,7 +4,7 @@ import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorld
 import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import {
   type PatchReach,
-  patchCollider,
+  patchColliders,
   patchCovers,
   patchReads,
   type SurfaceKind,
@@ -58,7 +58,7 @@ export class SpikeWorld {
   private surfaceKind: SurfaceKind;
   private body: SpikeBody | undefined;
   private contact: ContactModel | undefined;
-  private terrain: ReturnType<InstanceType<SpikeApi['World']>['createCollider']> | undefined;
+  private terrain: ReturnType<InstanceType<SpikeApi['World']>['createCollider']>[] = [];
   private patch: TerrainPatch | undefined;
   private built: WindowCentre | undefined;
   private clock: number | undefined;
@@ -224,11 +224,11 @@ export class SpikeWorld {
 
   private rebuildTerrain(): void {
     const centre = this.carPose()!.position;
-    if (this.terrain) {
-      this.world.removeCollider(this.terrain, false);
+    for (const collider of this.terrain) {
+      this.world.removeCollider(collider, false);
     }
     this.patch = terrainPatch(this.surfaceKind, this.options.source, centre, this.reach);
-    this.terrain = this.world.createCollider(patchCollider(this.options.api, this.patch));
+    this.terrain = patchColliders(this.options.api, this.patch).map((desc) => this.world.createCollider(desc));
     this.built = centre;
     this.stale = false;
   }

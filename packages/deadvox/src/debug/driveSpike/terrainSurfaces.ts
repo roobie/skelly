@@ -25,7 +25,7 @@ export interface TerrainSource {
  */
 export const HEIGHTFIELD_KERNEL_BLOCKS = 1;
 
-export type SurfaceKind = 'voxels' | 'heightfield';
+export type SurfaceKind = 'voxels' | 'heightfield' | 'ramps';
 
 /** Where a window of terrain is centred, in metres. */
 export interface WindowCentre {
@@ -60,7 +60,30 @@ export interface HeightfieldPatch extends PatchBase {
   readonly originZ: number;
 }
 
-export type TerrainPatch = VoxelPatch | HeightfieldPatch;
+/** The voxel patch plus a wedge over each exposed top face that meets a column exactly one block higher. */
+export interface RampPatch extends PatchBase {
+  readonly kind: 'ramps';
+  readonly cells: Int32Array;
+  readonly cellMetres: number;
+  /** Four per wedge: the block coordinates of the cell it sits on, then an index into `RAMP_DIRECTIONS` for the way it rises. */
+  readonly wedges: Int32Array;
+}
+
+export type TerrainPatch = VoxelPatch | HeightfieldPatch | RampPatch;
+
+/**
+ * The four ways a wedge can rise, as block offsets. Diagonal neighbours do not count: a rise there is not across a face.
+ * @internal Exported for tests.
+ */
+export const RAMP_DIRECTIONS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+/** How far a wedge reads above the voxel window: it looks at the neighbour's block above the cell and the one over that. */
+const RAMP_READ_ABOVE_BLOCKS = 2;
 
 /** How far a patch reaches from its centre, and how far its centre may lag the car before it is rebuilt. */
 export interface PatchReach {
@@ -138,6 +161,37 @@ const voxelPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchRea
   };
 };
 
+/**
+ * The voxel patch with a wedge for each way a cell's open top meets a column exactly one block higher, so the surface
+ * climbs where the terrain steps by one block. One wedge per higher neighbour, not one hull over all the raised edges:
+ * two raised sides then give the valley the ground has, where a joint hull would fill it to a box. A rise of two or
+ * more blocks gets no wedge and stays a wall. It reads the live cells only, so a dug hole or a placed block grows or
+ * loses its wedges like any other terrain.
+ */
+const rampPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): RampPatch => {
+  const { cells, cellMetres, reads } = voxelPatch(source, centre, reach);
+  const wedges: number[] = [];
+  for (let i = 0; i < cells.length; i += 3) {
+    const [x, y, z] = [cells[i]!, cells[i + 1]!, cells[i + 2]!];
+    if (source.solid(x, y + 1, z)) {
+      continue;
+    }
+    RAMP_DIRECTIONS.forEach(([dx, dz], direction) => {
+      const [nx, nz] = [x + dx, z + dz];
+      if (source.solid(nx, y, nz) && source.solid(nx, y + 1, nz) && !source.solid(nx, y + 2, nz)) {
+        wedges.push(x, y, z, direction);
+      }
+    });
+  }
+  return {
+    kind: 'ramps',
+    cells,
+    cellMetres,
+    wedges: Int32Array.from(wedges),
+    reads: { min: reads.min, max: [reads.max[0], reads.max[1] + RAMP_READ_ABOVE_BLOCKS, reads.max[2]] },
+  };
+};
+
 /** The top of each column of a `span` square from (`xStart`, `zStart`), in metres; the window's floor when a column has no solid block. */
 const columnTops = (
   source: TerrainSource,
@@ -202,27 +256,70 @@ const heightfieldPatch = (source: TerrainSource, centre: WindowCentre, reach: Pa
   };
 };
 
+const PATCH_BUILDERS: Record<
+  SurfaceKind,
+  (source: TerrainSource, centre: WindowCentre, reach: PatchReach) => TerrainPatch
+> = {
+  voxels: voxelPatch,
+  heightfield: heightfieldPatch,
+  ramps: rampPatch,
+};
+
 export const terrainPatch = (
   kind: SurfaceKind,
   source: TerrainSource,
   centre: WindowCentre,
   reach: PatchReach,
-): TerrainPatch => (kind === 'voxels' ? voxelPatch(source, centre, reach) : heightfieldPatch(source, centre, reach));
+): TerrainPatch => PATCH_BUILDERS[kind](source, centre, reach);
 
-/** The static collider for a patch. Rapier's voxel grid puts cell `i` at `[i * size, (i + 1) * size]`, as blocks are. */
-export const patchCollider = (api: Pick<RapierApi, 'ColliderDesc'>, patch: TerrainPatch) => {
-  if (patch.kind === 'voxels') {
-    const size = patch.cellMetres;
-    return api.ColliderDesc.voxels(patch.cells, { x: size, y: size, z: size });
+/**
+ * The points of one wedge, `at` its first index in `patch.wedges`, as xyz pairs of a bottom and a top point per corner: the cell's top face, raised one block along the edge it rises toward, and a block of depth
+ * under it so the far edge is not a knife blade. The depth lies inside the cell below, which the voxels already fill.
+ */
+export const wedgePoints = (patch: RampPatch, at: number): Float64Array => {
+  const size = patch.cellMetres;
+  const [x, y, z, direction] = [0, 1, 2, 3].map((k) => patch.wedges[at + k]!) as [number, number, number, number];
+  const [dx, dz] = RAMP_DIRECTIONS[direction]!;
+  const top = (y + 1) * size;
+  const points: number[] = [];
+  for (const cx of [0, 1]) {
+    for (const cz of [0, 1]) {
+      const raised = (dx === 0 || cx === (dx > 0 ? 1 : 0)) && (dz === 0 || cz === (dz > 0 ? 1 : 0));
+      points.push(
+        (x + cx) * size,
+        top - size,
+        (z + cz) * size,
+        (x + cx) * size,
+        raised ? top + size : top,
+        (z + cz) * size,
+      );
+    }
   }
-  const width = patch.columns * patch.spacingMetres;
-  const depth = patch.rows * patch.spacingMetres;
-  // Rapier lays the heights out as `rows` along z and `columns` along x, centred on the collider's origin.
-  return api.ColliderDesc.heightfield(patch.rows, patch.columns, patch.heights, {
-    x: width,
-    y: 1,
-    z: depth,
-  }).setTranslation(patch.originX + width / 2, 0, patch.originZ + depth / 2);
+  return Float64Array.from(points);
+};
+
+/** The static colliders for a patch. Rapier's voxel grid puts cell `i` at `[i * size, (i + 1) * size]`, as blocks are. */
+export const patchColliders = (api: Pick<RapierApi, 'ColliderDesc'>, patch: TerrainPatch) => {
+  if (patch.kind === 'heightfield') {
+    const width = patch.columns * patch.spacingMetres;
+    const depth = patch.rows * patch.spacingMetres;
+    // Rapier lays the heights out as `rows` along z and `columns` along x, centred on the collider's origin.
+    return [
+      api.ColliderDesc.heightfield(patch.rows, patch.columns, patch.heights, {
+        x: width,
+        y: 1,
+        z: depth,
+      }).setTranslation(patch.originX + width / 2, 0, patch.originZ + depth / 2),
+    ];
+  }
+  const size = patch.cellMetres;
+  const colliders = [api.ColliderDesc.voxels(patch.cells, { x: size, y: size, z: size })];
+  if (patch.kind === 'ramps') {
+    for (let at = 0; at < patch.wedges.length; at += 4) {
+      colliders.push(api.ColliderDesc.convexHull(wedgePoints(patch, at))!);
+    }
+  }
+  return colliders;
 };
 
 /** Whether an edit to `changed` could alter what `patch` was built from. */

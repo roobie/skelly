@@ -5,7 +5,7 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import {
   HEIGHTFIELD_KERNEL_BLOCKS,
-  patchCollider,
+  patchColliders,
   type SurfaceKind,
   type TerrainPatch,
   type TerrainSource,
@@ -30,7 +30,9 @@ const s = scale.blockSize;
 class ColliderProbe {
   private readonly world = new World({ x: 0, y: 0, z: 0 });
   constructor(patch: TerrainPatch) {
-    this.world.createCollider(patchCollider(api, patch));
+    for (const desc of patchColliders(api, patch)) {
+      this.world.createCollider(desc);
+    }
     // Rays see only what a step has put in the query pipeline.
     this.world.step();
   }
