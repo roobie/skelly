@@ -203,6 +203,95 @@ describe('the raycast model sizes its springs to the weight placement of the bui
   });
 });
 
+describe('the raycast model rides a wheel up the lip of a step', () => {
+  const block = scale.blockSize;
+  const approachMetres = 5;
+  const climbSeconds = 8;
+
+  /** Whether everything of the hull ahead of the front wheels sits above the step, so only a wheel can meet it first. */
+  const hullClearsStep = ({ model }: ParkedCar) => {
+    const frontEdge = Math.max(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[2] + rollingRadiusMetres));
+    return model.hullBoxes.filter((box) => box.max[2] > frontEdge).every((box) => box.min[1] > block * 1.1);
+  };
+
+  it('drives a car whose hull clears a one-block step up onto it, on voxels', () => {
+    const [car] = parkedCars()
+      .filter((candidate) => candidate.model.wheels.length >= 4 && hullClearsStep(candidate))
+      .sort((a, b) => a.model.massKg - b.model.massKg);
+    expect(car, 'a car whose hull clears the step').toBeDefined();
+    const stepBlock = Math.ceil((car!.placement.position[2] + approachMetres) / block);
+    const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
+    const spike = park({ car: car!, contact: 'raycast', ground });
+    const start = spike.carPose()!.position;
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    for (let tick = 0; tick < climbSeconds / STEP_SECONDS; tick++) {
+      spike.step();
+    }
+    const end = spike.carPose()!.position;
+    spike.dispose();
+    expect(end.z).toBeGreaterThan(stepBlock * block);
+    expect(end.y - start.y).toBeGreaterThan(block * 0.8);
+  });
+});
+
+describe('the raycast model beside a wall', () => {
+  const wallBlocks = 6;
+  const gapMetres = 0.1;
+  const driveSeconds = 5;
+  const liftBound = 0.05;
+
+  it('keeps a wall beside a wheel from lifting the car off flat ground', () => {
+    const block = scale.blockSize;
+    for (const car of parkedCars().filter(({ model }) => model.wheels.length >= 4)) {
+      const halfSpan = Math.max(
+        ...car.model.wheels.map(({ axle, widthMetres }) => Math.abs(axle[0]) + widthMetres / 2),
+      );
+      const wallBlock = Math.ceil((car.placement.position[0] + halfSpan + gapMetres) / block);
+      const ground: Ground = (x) => GROUND_BLOCK + (x >= wallBlock ? wallBlocks : 0);
+      const spike = park({ car, contact: 'raycast', ground });
+      const startHeight = spike.carPose()!.position.y;
+      spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: -1 };
+      let highest = 0;
+      for (let tick = 0; tick < driveSeconds / STEP_SECONDS; tick++) {
+        spike.step();
+        highest = Math.max(highest, spike.carPose()!.position.y - startHeight);
+      }
+      spike.dispose();
+      expect(highest, car.blueprint).toBeLessThan(liftBound);
+    }
+  });
+});
+
+describe('the jointed model settles', () => {
+  const settleSeconds = 4;
+  const quietSeconds = 1;
+  const quietBound = 0.05;
+  const uprightMargin = 0.9;
+
+  it('lets a car parked on flat ground come to rest upright, whatever its wheels weigh against its hull', () => {
+    const wheeled = parkedCars().filter(({ model }) => model.wheels.length >= 4);
+    expect(wheeled.length, 'wheeled cars to park').toBeGreaterThan(0);
+    for (const car of wheeled) {
+      const spike = park({ car, contact: 'jointed' });
+      let fastest = 0;
+      let spinning = 0;
+      for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
+        spike.step();
+        if (tick >= (settleSeconds - quietSeconds) / STEP_SECONDS) {
+          const { speed, angularSpeed } = spike.carPose()!;
+          fastest = Math.max(fastest, speed);
+          spinning = Math.max(spinning, angularSpeed);
+        }
+      }
+      const up = new Vector3(0, 1, 0).applyQuaternion(quaternionOf(spike.carPose()!)).y;
+      spike.dispose();
+      expect(fastest, car.blueprint).toBeLessThan(quietBound);
+      expect(spinning, car.blueprint).toBeLessThan(quietBound);
+      expect(up, car.blueprint).toBeGreaterThan(uprightMargin);
+    }
+  });
+});
+
 describe('the arcade model keeps to its ground', () => {
   const plateauMetres = 8;
   const dropBlocks = 8;

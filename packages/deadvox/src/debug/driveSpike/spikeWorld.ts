@@ -230,7 +230,7 @@ export class SpikeWorld {
   }
 
   private removeCar(): void {
-    this.contact?.dispose();
+    this.contact?.dispose?.();
     this.contact = undefined;
     if (this.body) {
       this.world.removeRigidBody(this.body);

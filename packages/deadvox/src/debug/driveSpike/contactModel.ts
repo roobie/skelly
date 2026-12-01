@@ -3,7 +3,7 @@ import type { CarModel } from './carModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
 
 /** What the spike takes from the Rapier seam: the world, bodies, shapes, rays and joints a contact model builds with. */
-export type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'JointData'>;
+export type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'JointData' | 'Cylinder'>;
 export type SpikeWorldHandle = InstanceType<SpikeApi['World']>;
 export type SpikeBody = ReturnType<SpikeWorldHandle['createRigidBody']>;
 
@@ -29,8 +29,8 @@ export interface ContactModel {
   step: (input: DriveInput) => void;
   /** Where each wheel is drawn, indexed like `CarModel.wheels`. */
   wheelPoses: () => readonly WheelPose[];
-  /** Takes back what the model added to the world; the car's body stays. */
-  dispose: () => void;
+  /** Takes back what the model added to the world, if it added anything; the car's body stays. */
+  dispose?: () => void;
 }
 
 export type ContactModelFactory = (context: ContactContext) => ContactModel;
