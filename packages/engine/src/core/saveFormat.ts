@@ -736,6 +736,7 @@ const longAction = obj({
         cell: tuple(safeInt, safeInt, safeInt),
         strikeIntervalSimSeconds: positive,
         sinceStrike: nonNegative,
+        strikeGameSeconds: nonNegative,
       }),
     ),
   ),

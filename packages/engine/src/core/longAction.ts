@@ -2,6 +2,7 @@
 
 import type { BlockEntity } from './blockEntities.ts';
 import { BODY_REGIONS, type BodyRegion } from './body.ts';
+import type { StrikeProgress } from './cellCutting.ts';
 import { calendarAt } from './clock.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -70,6 +71,8 @@ export type LongJob =
       strikeIntervalSimSeconds: number;
       /** Sim seconds since the last strike; the cut's progress is the cell's retained damage, not kept here. */
       sinceStrike: number;
+      /** Game seconds those Sim seconds were worked over, at the pace they ran at. */
+      strikeGameSeconds: number;
     }
   | {
       jobType: 'vehicleWork';
@@ -172,7 +175,7 @@ export type CutStrikeResult = 'cut' | 'going' | { stop: string };
 export interface CellCuttingHooks {
   /** Why the tool can't go on cutting the cell; Start, resume and every tick ask it. */
   validate: (cell: Readonly<Vec3>, toolUid: number) => string | undefined;
-  strike: (cell: Readonly<Vec3>, toolUid: number) => CutStrikeResult;
+  strike: (cell: Readonly<Vec3>, toolUid: number, workedGameSeconds: number) => CutStrikeResult;
 }
 export interface TreatmentActionHooks {
   validate: (region: BodyRegion, itemUid: number, itemType: string) => string | undefined;
@@ -283,7 +286,9 @@ const validateCutting = (job: Extract<LongJob, { jobType: 'cutCell' }>): void =>
     job.strikeIntervalSimSeconds <= 0 ||
     !Number.isFinite(job.sinceStrike) ||
     job.sinceStrike < 0 ||
-    job.sinceStrike >= job.strikeIntervalSimSeconds
+    job.sinceStrike >= job.strikeIntervalSimSeconds ||
+    !Number.isFinite(job.strikeGameSeconds) ||
+    job.strikeGameSeconds < 0
   ) {
     throw new Error('Invalid cutting descriptor');
   }
@@ -686,14 +691,7 @@ export class LongActions {
     if (!Number.isFinite(strikeIntervalSimSeconds) || strikeIntervalSimSeconds <= 0) {
       return 'Invalid cutting time';
     }
-    const previous = this.current;
-    const sinceStrike =
-      previous?.jobType === 'cutCell' &&
-      previous.toolUid === toolUid &&
-      previous.strikeIntervalSimSeconds === strikeIntervalSimSeconds &&
-      previous.cell.every((value, axis) => value === cell[axis])
-        ? previous.sinceStrike
-        : 0;
+    const progress = this.strikeProgress(cell, toolUid, strikeIntervalSimSeconds);
     const refusal = this.startTiming('cutCell');
     if (refusal) {
       return refusal;
@@ -705,7 +703,8 @@ export class LongActions {
       cell: [cell[0], cell[1], cell[2]],
       toolUid,
       strikeIntervalSimSeconds,
-      sinceStrike,
+      sinceStrike: progress?.simSeconds ?? 0,
+      strikeGameSeconds: progress?.gameSeconds ?? 0,
     };
     return undefined;
   }
@@ -1060,7 +1059,7 @@ export class LongActions {
       return job.elapsed === job.duration;
     }
     if (job.jobType === 'cutCell') {
-      return this.advanceCutting(job, seconds);
+      return this.advanceCutting(job, seconds, fromTime);
     }
     if (job.jobType === 'craft') {
       return this.craft!.advance(job.workUid, seconds);
@@ -1096,23 +1095,40 @@ export class LongActions {
     return wakeAtGameTimestamp === undefined && this.sim.needs.fatigue <= 0;
   }
   /** Lands each strike due in `seconds`; the job ends when a strike breaks the cell, and stops when one is refused. */
-  private advanceCutting(job: Extract<LongJob, { jobType: 'cutCell' }>, seconds: number): boolean {
-    let since = job.sinceStrike + seconds;
+  private advanceCutting(job: Extract<LongJob, { jobType: 'cutCell' }>, seconds: number, fromTime: number): boolean {
+    const { clock } = this.sim;
+    let time = fromTime;
+    let left = seconds;
     // Tick lengths sum with rounding error, so a strike due within the scheduler's epsilon lands now.
-    while (since >= job.strikeIntervalSimSeconds - SCHEDULER_TIME_EPSILON) {
-      since = Math.max(0, since - job.strikeIntervalSimSeconds);
-      const result = this.cutting!.strike(job.cell, job.toolUid);
+    while (job.sinceStrike + left >= job.strikeIntervalSimSeconds - SCHEDULER_TIME_EPSILON) {
+      const worked = Math.min(left, job.strikeIntervalSimSeconds - job.sinceStrike);
+      time += worked;
+      left -= worked;
+      const strikeGameSeconds = job.strikeGameSeconds + gameSecondsOver(clock, worked, time);
+      job.sinceStrike = 0;
+      job.strikeGameSeconds = 0;
+      const result = this.cutting!.strike(job.cell, job.toolUid, strikeGameSeconds);
       if (result === 'cut') {
         return true;
       }
       if (result !== 'going') {
-        job.sinceStrike = 0;
         this.stopWithNotice(job, result.stop);
         return false;
       }
     }
-    job.sinceStrike = since;
+    job.sinceStrike += left;
+    job.strikeGameSeconds += gameSecondsOver(clock, left, time + left);
     return false;
+  }
+  /** What the cut under way or stopped has worked towards its next strike, for this tool on this cell. */
+  strikeProgress(cell: Readonly<Vec3>, toolUid: number, strikeIntervalSimSeconds: number): StrikeProgress | undefined {
+    const job = this.current;
+    return job?.jobType === 'cutCell' &&
+      job.toolUid === toolUid &&
+      job.strikeIntervalSimSeconds === strikeIntervalSimSeconds &&
+      job.cell.every((value, axis) => value === cell[axis])
+      ? { simSeconds: job.sinceStrike, gameSeconds: job.strikeGameSeconds }
+      : undefined;
   }
   private finishJob(job: LongJob): void {
     try {

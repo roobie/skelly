@@ -3175,13 +3175,20 @@ export const createSession = (options: SessionOptions) => {
       return broken;
     },
   };
+  const cutPlan = (cell: Readonly<Vec3>, toolUid?: number) =>
+    cellCutPlan(inventory, world, cell, {
+      clock: sim.clock,
+      toolUid,
+      progressOf: (tool, interval) => sim.actions.strikeProgress(cell, tool, interval),
+    });
   sim.actions.cutting = {
     validate: (cell, toolUid) => {
-      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+      const plan = cutPlan(cell, toolUid);
       return plan.ok ? undefined : plan.reason;
     },
-    strike: (cell, toolUid) => {
-      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+    strike: (cell, toolUid, workedGameSeconds) => {
+      const progressOf = (_tool: number, simSeconds: number) => ({ simSeconds, gameSeconds: workedGameSeconds });
+      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid, progressOf });
       if (!plan.ok) {
         return { stop: plan.reason };
       }
@@ -3197,7 +3204,7 @@ export const createSession = (options: SessionOptions) => {
       if (result.outcome === 'broken') {
         return 'cut';
       }
-      return consumableCovers(registry, plan.tool, plan.strikeFuel)
+      return consumableCovers(registry, plan.tool, plan.wholeStrikeFuel)
         ? 'going'
         : { stop: consumableRefusal(registry, [plan.tool]) };
     },
@@ -3433,7 +3440,7 @@ export const createSession = (options: SessionOptions) => {
     },
     /** Starts cutting a terrain cell with a carried tool, or says why not. */
     cutCell: (cell: Vec3, toolUid?: number) => {
-      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+      const plan = cutPlan(cell, toolUid);
       return plan.ok ? sim.actions.beginCutting(cell, plan.tool.uid, plan.strikeIntervalSimSeconds) : plan.reason;
     },
     downedBodyPlan: (id: EntityId, way: DownedBodyWay) => downedBodyPlan(reachPlayer, actorStore.get(id), way),
