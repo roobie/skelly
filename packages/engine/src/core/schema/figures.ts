@@ -17,7 +17,7 @@ import {
 } from 'valibot';
 import { Degrees } from './layouts.ts';
 import { Point, UnitVector } from './models.ts';
-import { Color, Fraction, Id, NonNegative, Positive, PositiveRealSeconds } from './primitives.ts';
+import { Fraction, Id, NonNegative, Positive, PositiveRealSeconds } from './primitives.ts';
 
 /** A lowered stance's drawn pose, pivoting about the hip; `packages/deadvox/DESIGN.md`, "Crouching and lying prone". */
 const StancePoseSchema = strictObject({
@@ -237,11 +237,6 @@ export const FigureSchema = strictObject({
   }),
   /** The prone body while aiming down sights: chest raised and propped on the elbows (`packages/deadvox/DESIGN.md`, "Character"). */
   proneAdsPose: StancePoseSchema,
-  /**
-   * Temporary corpse role tint by outfit id, with a colour per model part's material slot. Omitted slots keep the
-   * model colour. This is not clothing; delete with #1366 (`packages/deadvox/DESIGN.md`, "Dead humans").
-   */
-  outfits: record(Id, record(Id, record(Id, Color))),
   /** How a dead body lies. It rests on its lowest point, so it has no hip drop. */
   corpsePose: omit(StancePoseSchema, ['hipDropMetres']),
 });
