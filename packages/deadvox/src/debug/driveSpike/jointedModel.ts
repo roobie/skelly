@@ -1,0 +1,91 @@
+import type { RevoluteImpulseJoint } from '../../core/rapier.ts';
+import { dot, LEFT, rotate, sub, toWorld, vec } from './bodyFrame.ts';
+import type { WheelFitting } from './carModel.ts';
+import type { ContactContext, ContactModel } from './contactModel.ts';
+import type { DriveInput, WheelPose } from './driveInput.ts';
+import { STEP_SECONDS } from './spikeWorld.ts';
+
+const TUNING = {
+  topSpeed: 10,
+  reverseTopSpeed: 4,
+  /** How hard a driven wheel's motor holds its target speed, and how hard any wheel's brake holds it still. */
+  motorFactor: 4000,
+  brakeFactor: 6000,
+  maxMotorTorque: 6000,
+  friction: 1.2,
+} as const;
+
+const QUARTER_TURN_ABOUT_Z = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
+
+/**
+ * A probe, not a driving model: each wheel a cylinder body on a revolute joint to the hull, spun by a velocity motor.
+ * It has no springs and no steering. What it answers is whether solid wheels climb, snag on or tunnel through a step
+ * in the terrain colliders, which a ray cast model cannot show. The hull body keeps the whole car's mass, so each
+ * wheel's mass counts twice.
+ */
+export const createJointedModel = ({ api, world, body, car }: ContactContext): ContactModel => {
+  const { RigidBodyDesc, ColliderDesc, JointData } = api;
+  const q = body.rotation();
+  const position = vec(body.translation());
+  const spins = car.wheels.map(() => 0);
+
+  const rigs = car.wheels.map((wheel) => {
+    const [x, y, z] = toWorld(position, q, wheel.axle);
+    const wheelBody = world.createRigidBody(
+      RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(q).setCcdEnabled(true),
+    );
+    world.createCollider(
+      ColliderDesc.cylinder(wheel.widthMetres / 2, wheel.rollingRadiusMetres)
+        .setRotation(QUARTER_TURN_ABOUT_Z)
+        .setMass(wheel.massKg)
+        .setFriction(TUNING.friction),
+      wheelBody,
+    );
+    const [ax, ay, az] = wheel.axle;
+    const joint = world.createImpulseJoint(
+      JointData.revolute({ x: ax, y: ay, z: az }, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }),
+      body,
+      wheelBody,
+      true,
+    ) as RevoluteImpulseJoint;
+    joint.setMotorMaxForce(TUNING.maxMotorTorque);
+    // The hull carries no wheel boxes, but a wheel still overlaps its arch, so the pair must not push each other apart.
+    joint.setContactsEnabled(false);
+    return { wheel, wheelBody, joint };
+  });
+
+  /** The motor's target and strength: a brake holds the wheel still, a driven wheel chases the throttle's speed. */
+  const motorFor = (wheel: WheelFitting, input: DriveInput): readonly [number, number] => {
+    const braking = input.brake > 0 || input.handbrake || input.throttle === 0;
+    if (braking) {
+      return [0, TUNING.brakeFactor];
+    }
+    if (!wheel.driven) {
+      return [0, 0];
+    }
+    const direction = input.reverse ? -1 : 1;
+    const top = direction > 0 ? TUNING.topSpeed : TUNING.reverseTopSpeed;
+    return [(input.throttle * direction * top) / wheel.rollingRadiusMetres, TUNING.motorFactor];
+  };
+
+  return {
+    step(input: DriveInput) {
+      for (const { wheel, joint } of rigs) {
+        joint.configureMotorVelocity(...motorFor(wheel, input));
+      }
+      const axis = rotate(body.rotation(), LEFT);
+      const hullSpin = vec(body.angvel());
+      rigs.forEach(({ wheelBody }, index) => {
+        spins[index] = spins[index]! + dot(sub(vec(wheelBody.angvel()), hullSpin), axis) * STEP_SECONDS;
+      });
+    },
+    wheelPoses(): readonly WheelPose[] {
+      return rigs.map((_, index) => ({ steerRadians: 0, spinRadians: spins[index]!, suspensionMetres: 0 }));
+    },
+    dispose() {
+      for (const { wheelBody } of rigs) {
+        world.removeRigidBody(wheelBody);
+      }
+    },
+  };
+};
