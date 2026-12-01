@@ -12,7 +12,7 @@ base + {
     breach: { minimumStrength: 1, durability: 1 }, material: 'fixture_material',
   }],
   furnitureMaterials: [{
-    id: 'fixture_material', blowSound: 'fixture_blow', drops: { default: 'fixture_blow' },
+    id: 'fixture_material', blowSounds: { noDamage: 'fixture_blow', damage: 'fixture_blow' }, drops: { default: 'fixture_blow' },
     resistance: base.blockMaterials[0].resistance,
   }],
   sounds: [{
