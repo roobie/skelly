@@ -905,7 +905,7 @@ export const createDebugActions = ({
       },
       {
         id: 'debug.test-noise',
-        label: 'Test noise (player_hurt_light)',
+        label: 'Test hurt noise',
         group: 'shamblers',
         run: () => {
           hooks.emitTestNoise();
@@ -924,7 +924,7 @@ export const createDebugActions = ({
       },
       {
         id: 'debug.freeze-actors',
-        label: 'Freeze shamblers',
+        label: 'Freeze zombies',
         group: 'shamblers',
         state: isFrozen,
         run: toggleFrozen,
@@ -1548,7 +1548,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     return actions.map((action) => ({
       id: action.id,
       key: action.key,
-      label: action.id === 'debug.spawn-actors' ? `Spawn ${shamblerCount} shamblers` : action.label,
+      label: action.id === 'debug.spawn-actors' ? `Spawn ${shamblerCount} ${shamblerCount === 1 ? 'shambler' : 'shamblers'}` : action.label,
       description: action.label,
       value: action.detail?.() ?? '',
       step: action.step,
