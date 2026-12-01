@@ -2,7 +2,6 @@
 // each contact model, and prints what each did: climbed, snagged at the step, or tunnelled into the ground. What a
 // model does at a step is a result of the model, so the verdicts are reported, not asserted; the one property checked
 // is that every run ends in a finite pose, which a solver blow-up would break.
-// Run: `SKELLY_SWEEPS=1 npx vitest run test/driveSpikeStepProbe.test.ts` from packages/deadvox.
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { beforeAll, expect, it } from 'vitest';
@@ -85,7 +84,9 @@ beforeAll(async () => {
 sweepGroup('one-block step probe', () => {
   it('reports how each wheeled build meets a one-block step under each contact model', () => {
     const report: string[] = [];
-    for (const car of parkedCars().filter(({ model }) => model.wheels.length >= 3)) {
+    const wheeled = parkedCars().filter(({ model }) => model.wheels.length >= 3);
+    expect(wheeled.length, 'a wheeled car to probe').toBeGreaterThan(0);
+    for (const car of wheeled) {
       const radii = [...new Set(car.model.wheels.map(({ rollingRadiusMetres }) => rollingRadiusMetres.toFixed(2)))];
       report.push(`${car.blueprint} (wheel radius ${radii.join('/')} m, step ${BLOCK} m)`);
       for (const contact of CONTACT_MODEL_NAMES) {
