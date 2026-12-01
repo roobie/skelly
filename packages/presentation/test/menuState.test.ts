@@ -16,7 +16,10 @@ type TransitionInput = MenuStateInput & { pointerLockChanged?: boolean; resumeRe
 const cases: {
   name: string;
   input: TransitionInput;
-  expected: Omit<ReturnType<typeof computeMenuState>, 'goLabel' | 'inputContext'>;
+  expected: Omit<
+    ReturnType<typeof computeMenuState>,
+    'goLabel' | 'inputContext' | 'allowsDebugMenus' | 'pauseOnAttentionLoss'
+  >;
 }[] = [
   {
     name: 'start: not started shows the overlay and pauses',
@@ -440,7 +443,7 @@ describe('save controls flow through the shared menu state', () => {
 });
 
 describe('menu and pause state transitions', () => {
-  it('derives menu input for every visible pause card regardless of menu or lock intent', () => {
+  it('derives the same input and menu admission for every visible card regardless of remembered intent', () => {
     const flags = [
       'started',
       'mainMenuOpen',
@@ -466,22 +469,25 @@ describe('menu and pause state transitions', () => {
       if (!state.overlayHidden) {
         expect(state.inputContext, JSON.stringify(input)).toBe(input.loading || input.titleActive ? 'title' : 'menu');
         expect(state.menuPointer).toBe(true);
-        visibleIntents.add(`${state.inputContext}:${input.mainMenuOpen}`);
+        expect(state.allowsDebugMenus, JSON.stringify(input)).toBe(false);
+        expect(state.pauseOnAttentionLoss).toBe(false);
+        visibleIntents.add(`${state.inputContext}:${input.mainMenuOpen}:${state.allowsDebugMenus}`);
       }
     }
-    expect(visibleIntents).toContain('menu:false');
-    expect(visibleIntents).toContain('menu:true');
+    expect(visibleIntents).toContain('menu:false:false');
+    expect(visibleIntents).toContain('menu:true:false');
   });
 
   it.each([
-    { owner: { debugMenuOpen: true }, context: 'debug-panel' },
-    { owner: { debugMenuOpen: true, spawnMenuOpen: true }, context: 'spawn' },
-    { owner: { pointerLocked: true }, context: undefined },
-    { owner: { inventoryOpen: true }, context: 'inventory' },
-    { owner: { readingOpen: true }, context: 'reading' },
-    { owner: { reviewMapOpen: true }, context: 'review-map' },
-    { owner: { dead: true }, context: 'menu' },
-  ])('keeps the active or terminal input owner when the pause card is hidden: %j', ({ owner, context }) => {
+    { owner: { debugMenuOpen: true }, context: 'debug-panel', attention: true },
+    { owner: { debugMenuOpen: true, pointerLocked: true }, context: 'debug-panel', attention: false },
+    { owner: { debugMenuOpen: true, spawnMenuOpen: true }, context: 'spawn', attention: true },
+    { owner: { pointerLocked: true }, context: undefined, attention: false },
+    { owner: { inventoryOpen: true }, context: 'inventory', attention: false },
+    { owner: { readingOpen: true }, context: 'reading', attention: false },
+    { owner: { reviewMapOpen: true }, context: 'review-map', attention: false },
+    { owner: { dead: true }, context: 'menu', attention: false },
+  ])('keeps the active or terminal input owner when the pause card is hidden: %j', ({ owner, context, attention }) => {
     expect(
       computeMenuState({
         ...base,
@@ -490,7 +496,13 @@ describe('menu and pause state transitions', () => {
         debugMenuOpen: false,
         ...owner,
       }),
-    ).toMatchObject({ mainMenuOpen: false, overlayHidden: true, paused: false, inputContext: context });
+    ).toMatchObject({
+      mainMenuOpen: false,
+      overlayHidden: true,
+      paused: false,
+      inputContext: context,
+      pauseOnAttentionLoss: attention,
+    });
   });
 
   it('keeps an unlocked editing panel active until the unlock is applied as a pause intent', () => {
@@ -553,6 +565,12 @@ describe('menu and pause state transitions', () => {
   });
 
   it.each(cases)('$name', ({ input, expected }) => {
-    expect(computeMenuState(input)).toMatchObject({ ...expected, goLabel: expect.any(String) });
+    const {
+      inputContext: _owner,
+      allowsDebugMenus: _admission,
+      pauseOnAttentionLoss: _attention,
+      ...presentation
+    } = computeMenuState(input);
+    expect(presentation).toEqual({ ...expected, goLabel: expect.any(String) });
   });
 });

@@ -1867,10 +1867,24 @@ try {
     'review-map refused lock',
     'toggle over pause card',
     'spawn confirm',
+    'inventory blur',
+    'inventory hidden',
+    'reading blur',
+    'reading hidden',
   ];
   /** @type {unknown[]} */
   const unlockedExitStates = [];
+  /** @type {unknown[]} */
+  const cardAdmissions = [];
   for (const route of unlockedExitRoutes) {
+    const [surface, signal] = route.split(' ');
+    if (surface === 'inventory') {
+      await action('ui.inventory-toggle');
+    } else if (surface === 'reading') {
+      await page.evaluate(() =>
+        skellyPlayTest.reading.open({ kind: 'text', readable: { title: 'Fixture attention', text: 'Fixture note' } }),
+      );
+    }
     await action('debug.panel-toggle');
     await page.evaluate(() => uiContract.element('#debug-time').focus());
     inputFrame = await frames();
@@ -1930,6 +1944,24 @@ try {
       await press('Escape', 'Escape', 27);
       assert.equal(await shown('#overlay'), true, 'the toggle starts over a visible unlocked pause card');
       await pressBinding(keyBindings.mainMenu);
+    } else if (surface === 'inventory' || surface === 'reading') {
+      await page.evaluate((attentionSignal) => {
+        if (attentionSignal === 'blur') {
+          globalThis.dispatchEvent(new Event('blur'));
+        } else {
+          const descriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+          try {
+            Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+          } finally {
+            if (descriptor) {
+              Object.defineProperty(document, 'hidden', descriptor);
+            } else {
+              Reflect.deleteProperty(document, 'hidden');
+            }
+          }
+        }
+      }, signal);
     } else {
       await action('debug.spawn-menu-toggle');
       assert.equal(await hidden('.debug-panel'), true, `${route} replaces the panel`);
@@ -1959,6 +1991,8 @@ try {
           }
           return {
             debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            inventoryOpen: skellyPlayTest.screen.isOpen,
+            readingOpen: skellyPlayTest.reading.isOpen,
             overlayHidden: uiContract.element('#overlay').hidden,
             paused: skellyPlayTest.session.sim.paused,
             context: keyboard.context().context,
@@ -1969,6 +2003,23 @@ try {
         }
       }),
     });
+    for (const command of ['debug.panel-toggle', 'debug.spawn-menu-toggle']) {
+      await action(command);
+      inputFrame = await frames();
+      await nextFrame(inputFrame, `${route} card admission`);
+      cardAdmissions.push({
+        route,
+        command,
+        state: await page.evaluate(() => ({
+          card: !uiContract.element('#overlay').hidden,
+          paused: skellyPlayTest.session.sim.paused,
+          context: skellyPlayTest.keyboardInput.context().context,
+          debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+        })),
+      });
+      // Restore the card through its owner so an admitted candidate cannot contaminate the next probe.
+      await press('Escape', 'Escape', 27);
+    }
     inputFrame = await frames();
     if (route === 'review-map refused lock') {
       await setPointerLocked(true);
@@ -1991,6 +2042,8 @@ try {
       route,
       state: {
         debugMenuOpen: false,
+        inventoryOpen: false,
+        readingOpen: false,
         overlayHidden: false,
         paused: true,
         context: 'menu',
@@ -1998,6 +2051,17 @@ try {
       },
     })),
     'every unlocked debug-menu exit closes one menu into pause without accepting gameplay commands',
+  );
+  assert.deepEqual(
+    cardAdmissions,
+    unlockedExitRoutes.flatMap((route) =>
+      ['debug.panel-toggle', 'debug.spawn-menu-toggle'].map((command) => ({
+        route,
+        command,
+        state: { card: true, paused: true, context: 'menu', debugMenuOpen: false },
+      })),
+    ),
+    'identical visible cards refuse debug-menu admission independently of remembered intent',
   );
 
   await action('debug.panel-toggle');

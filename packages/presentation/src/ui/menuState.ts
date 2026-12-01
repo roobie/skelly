@@ -49,6 +49,8 @@ export interface MenuStateInput {
 }
 
 export interface MenuState {
+  allowsDebugMenus: boolean;
+  pauseOnAttentionLoss: boolean;
   inputContext: 'title' | 'menu' | 'review-map' | 'spawn' | 'debug-panel' | 'reading' | 'inventory' | undefined;
   started: boolean;
   mainMenuOpen: boolean;
@@ -68,10 +70,22 @@ const saveState = (input: MenuStateInput): Pick<MenuState, 'saveMenu'> =>
 
 const goVisibility = (dead: boolean): Pick<MenuState, 'showGo'> => (dead ? { showGo: false } : {});
 
-const mainMenuHasConflict = (input: MenuStateInput): boolean =>
+const ATTENTION_PAUSES: Record<NonNullable<MenuState['inputContext']>, boolean> = {
+  title: false,
+  menu: false,
+  'review-map': false,
+  spawn: true,
+  'debug-panel': true,
+  reading: false,
+  inventory: false,
+};
+
+const requestedMainMenuHasConflict = (input: MenuStateInput): boolean =>
   !input.dead && input.mainMenuOpen && Boolean(input.inventoryOpen || input.readingOpen || input.debugMenuOpen);
 
 const titleMenuState = (input: MenuStateInput): MenuState => ({
+  allowsDebugMenus: false,
+  pauseOnAttentionLoss: false,
   inputContext: 'title',
   started: false,
   mainMenuOpen: true,
@@ -90,7 +104,7 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
   const pointerUnlocked = pointerUnlockNeedsPause(input, started);
   const resumed = Boolean(input.pointerLocked && input.resumeRequested && !input.dead);
   const { mainMenuOpen: requestedMainMenuOpen } = input;
-  const closeOtherMenus = pointerUnlocked || resumed || mainMenuHasConflict(input);
+  const closeOtherMenus = pointerUnlocked || resumed || requestedMainMenuHasConflict(input);
   let mainMenuOpen = requestedMainMenuOpen;
   if (pointerUnlocked) {
     mainMenuOpen = true;
@@ -107,8 +121,11 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
     readingOpen ||
     debugMenuOpen ||
     (input.dead && !mainMenuOpen);
+  const inputContext = menuInputContext(input, { overlayHidden, debugMenuOpen, readingOpen, inventoryOpen });
   return {
-    inputContext: menuInputContext(input, { overlayHidden, debugMenuOpen, readingOpen, inventoryOpen }),
+    allowsDebugMenus: overlayHidden,
+    pauseOnAttentionLoss: !input.pointerLocked && inputContext !== undefined && ATTENTION_PAUSES[inputContext],
+    inputContext,
     started,
     mainMenuOpen,
     inventoryOpen,
@@ -117,7 +134,6 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
     menuPointer:
       Boolean(input.loading) ||
       !overlayHidden ||
-      mainMenuOpen ||
       inventoryOpen ||
       readingOpen ||
       debugMenuOpen ||

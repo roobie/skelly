@@ -1073,7 +1073,7 @@ const startPlayWith = (
           mainMenuOpen = !mainMenuOpen;
           syncMenuState();
         },
-        mainMenuOpen: () => mainMenuOpen,
+        mainMenuOpen: () => !currentMenuState().overlayHidden,
         readingOpen: () => reading.isOpen,
         readingAction: (command) => reading.onAction(command),
         readingMovementAction: () => {
@@ -1878,6 +1878,7 @@ const startPlayWith = (
   debugTools = debugModule?.attachDebugTools({
     engine,
     keyboard: keyboardInput,
+    admitMenu: (): boolean => currentMenuState().allowsDebugMenus,
     weather,
     flashlight,
     solidity: { isSolid: session.physicalSolid, isOpaque: session.isOpaque, rayCells: session.rayCells },
@@ -2077,6 +2078,12 @@ const startPlayWith = (
     }
     return state;
   };
+  const loseAttention = () => {
+    if (currentMenuState().pauseOnAttentionLoss) {
+      closeMenusFor({ paused: true, closeOtherMenus: true });
+      syncMenuState();
+    }
+  };
   let preparingDraw = false;
   const updateWorldLoading = (now: RealTimestamp) => {
     const wasReady = worldLoading.ready;
@@ -2122,7 +2129,7 @@ const startPlayWith = (
   });
   const menuPointer = mountMenuPointer({ input, canvas: inputTarget, cursor: gameCursor });
   inputTarget.addEventListener('click', () => {
-    if (mainMenuOpen) {
+    if (!currentMenuState().overlayHidden) {
       resume();
       return;
     }
@@ -2282,9 +2289,8 @@ const startPlayWith = (
   keyboardInput.context = () => ({ debug: config.debug, context: inputContext() });
   keyboardInput.pointerTarget = (event) => menuPointer.target(event.target);
   keyboardInput.cancelled = (preservePointer, reason) => {
-    if ((reason === 'window-blur' || reason === 'document-hidden') && !input.locked && debugTools?.menuOpen) {
-      debugTools.closeMenus();
-      syncMenuState();
+    if (reason === 'window-blur' || reason === 'document-hidden') {
+      loseAttention();
     }
     if (!shouldCancelForViewerFocus(reason ?? 'manual')) {
       return;
@@ -2367,7 +2373,7 @@ const startPlayWith = (
   globalThis.addEventListener(
     'wheel',
     (e) => {
-      if (input.locked && mainMenuOpen) {
+      if (input.locked && !currentMenuState().overlayHidden) {
         $('overlay').querySelector<HTMLElement>('.card')!.scrollTop += e.deltaY;
         e.preventDefault();
       } else if (input.locked && !input.menuPointer && !spectator.enabled) {
@@ -2778,7 +2784,12 @@ const startPlayWith = (
 
   const displayCalendar = (): number => sim.calendar;
   const throwStanceCueVisible = (interactionVisible: boolean): boolean =>
-    router.throwingStance() && interactionVisible && input.locked && !screen.isOpen && !reading.isOpen && !mainMenuOpen;
+    router.throwingStance() &&
+    interactionVisible &&
+    input.locked &&
+    !screen.isOpen &&
+    !reading.isOpen &&
+    currentMenuState().overlayHidden;
 
   /** A preparing cast's gauge; none while it waits for handling to finish, since nothing prepares yet. */
   const castChargePresentation = (): HandlingPresentationSource['castCharge'] => {
@@ -3595,7 +3606,7 @@ const startPlayWith = (
       input.controls.reload.advance(now, router.reloadBinding());
     }
     const inputLocked = replaySample?.inputLocked ?? compression.locksInput;
-    if (screen.isOpen || mainMenuOpen || inputLocked || sim.dead || actionRefusal || freeLooking) {
+    if (screen.isOpen || !currentMenuState().overlayHidden || inputLocked || sim.dead || actionRefusal || freeLooking) {
       quickbarInput.cancel();
       interactInput.cancel();
       wornLightInput.cancel();
@@ -3655,7 +3666,7 @@ const startPlayWith = (
 
   const showFocusNotice = focusNoticeOnce(lines, playerStart.unknownFocus);
   const observeScenarioFrame = (seconds: number): void => {
-    const live = worldLoading.ready && started && !mainMenuOpen && document.visibilityState === 'visible';
+    const live = worldLoading.ready && started && !currentMenuState().paused && document.visibilityState === 'visible';
     showFocusNotice(live, showNotice);
     session.observeRunFrame(seconds, live);
   };
@@ -3692,7 +3703,7 @@ const startPlayWith = (
         observe.hands?.every((type) => Object.values(inventory.hands).some((item) => item?.type === type)) === true,
       lightOn: survival.lit?.type === observe.light && survival.lit?.on === true,
       litType: survival.lit?.on === true ? survival.lit.type : undefined,
-      paused: mainMenuOpen && started,
+      paused: currentMenuState().paused && started,
     });
     drawGuidance?.({
       inventory,
@@ -3941,7 +3952,7 @@ const startPlayWith = (
     debug: debugTools!,
     active: () =>
       started &&
-      !mainMenuOpen &&
+      currentMenuState().overlayHidden &&
       input.locked &&
       !screen.isOpen &&
       !reading.isOpen &&
