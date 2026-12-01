@@ -163,7 +163,9 @@ interface Fixture {
 const fixtureOf = (): Fixture => {
   const query = new URLSearchParams({ 'start-mod': spikeManifest.id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id: spikeManifest.id }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
+      startMod: { form: 'id', id: spikeManifest.id },
+    }),
   );
   const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
   const { registry } = linked.content;
