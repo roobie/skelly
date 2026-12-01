@@ -684,8 +684,7 @@ const panelTemplate = ({
         importInputReplay(file);
       }
     }} />
-    ${groups(new Set((Object.keys(extras) as GroupId[]).filter((id) => extras[id] !== nothing))).map((group) => groupTemplate(group, extras))}
-    ${inputReplayStatus ? html`<span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>` : nothing}
+    <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
     ${
       replayDownload
         ? debugRow({
@@ -696,6 +695,7 @@ const panelTemplate = ({
           })
         : nothing
     }
+    ${groups(new Set((Object.keys(extras) as GroupId[]).filter((id) => extras[id] !== nothing))).map((group) => groupTemplate(group, extras))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
     <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>

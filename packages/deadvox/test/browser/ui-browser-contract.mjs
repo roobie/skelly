@@ -1987,12 +1987,17 @@ try {
     'choosing with the drawn cursor applies the profile without a blur, an unlock or the pause card',
   );
   assert.equal(await paused(), false, 'play keeps running through the combo box choice');
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => {
-    const header = uiContract.element('#debug-group-capture');
-    if (header.getAttribute('aria-expanded') === 'true') {
+    let header = document.querySelector('.debug-group-header[aria-expanded="false"]');
+    while (header instanceof HTMLElement) {
       header.click();
+      header = document.querySelector('.debug-group-header[aria-expanded="false"]');
     }
+    uiContract.element('#debug-group-capture').click();
+    uiContract.element('.debug-panel-scroll').scrollTop = 0;
   });
+  const replayStatusBeforeExport = await text('#input-replay-status');
   await pressAction(page, 'debug.input-replay-export');
   await waitFor(
     () => page.locator('#replay-download').isVisible(),
@@ -2003,7 +2008,41 @@ try {
     true,
     'replay export status remains visible with Capture collapsed',
   );
-  assert.ok(await text('#input-replay-status'), 'replay export supplies feedback');
+  assert.notEqual(
+    await text('#input-replay-status'),
+    replayStatusBeforeExport,
+    'the export replaces recording feedback',
+  );
+  const replayPlacement = await page.evaluate(() => {
+    const panel = uiContract.element('.debug-panel-scroll');
+    const bounds = panel.getBoundingClientRect();
+    return {
+      scrollTop: panel.scrollTop,
+      scrolls: panel.scrollHeight > panel.clientHeight,
+      otherGroupsOpen: [...panel.querySelectorAll(':scope > .debug-group > .debug-group-header')]
+        .filter((header) => header.id !== 'debug-group-capture')
+        .every((header) => header.getAttribute('aria-expanded') === 'true'),
+      clipped: ['#input-replay-status', '#replay-download'].filter((selector) => {
+        const rect = uiContract.element(selector).getBoundingClientRect();
+        return (
+          rect.width <= 0 ||
+          rect.height <= 0 ||
+          rect.top < bounds.top ||
+          rect.bottom > bounds.bottom ||
+          rect.left < bounds.left ||
+          rect.right > bounds.right
+        );
+      }),
+    };
+  });
+  assert.equal(replayPlacement.scrollTop, 0, 'the export does not depend on scrolling to feedback');
+  assert.equal(replayPlacement.scrolls, true, 'the placement check exercises a panel taller than its visible area');
+  assert.equal(replayPlacement.otherGroupsOpen, true, 'other task groups remain open for the placement check');
+  assert.deepEqual(
+    replayPlacement.clipped,
+    [],
+    'replay status and download are inside the visible panel scroll rectangle',
+  );
   assert.equal(await attribute('#debug-group-capture', 'aria-expanded'), 'false', 'export leaves Capture collapsed');
   const replayFilename = await attribute('#replay-download', 'download');
   assert.ok(replayFilename, 'replay link has a download filename');
@@ -2013,7 +2052,6 @@ try {
   ]);
   assert.equal(replayFile.suggestedFilename(), replayFilename, 'the visible link downloads the prepared replay');
   assert.equal(await replayFile.failure(), null, 'the replay download completes');
-  await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => {
     for (const header of document.querySelectorAll('.debug-group-header[aria-expanded="true"]')) {
       if (header instanceof HTMLElement && header.isConnected) {
