@@ -923,6 +923,26 @@ const furnitureChoicePlanner =
       : { kind: 'furniture.slide', entityUid: entity.uid, way: 'push' };
   };
 
+const observeDebugOverlayBottom = (debugTools: DebugRuntime | undefined, quickbar: HTMLElement): void => {
+  const debugOverlayRoot = document.getElementById('debug-overlay-root');
+  if (!(debugTools && debugOverlayRoot)) {
+    return;
+  }
+  const syncDebugOverlayBottom = () => {
+    const box = quickbar.getBoundingClientRect();
+    const style = getComputedStyle(quickbar);
+    if (quickbar.hidden || style.display === 'none' || box.height === 0) {
+      debugOverlayRoot.style.removeProperty('--debug-overlay-bottom');
+      return;
+    }
+    debugOverlayRoot.style.setProperty('--debug-overlay-bottom', `${window.innerHeight - box.top}px`);
+  };
+  const quickbarObserver = new ResizeObserver(syncDebugOverlayBottom);
+  quickbarObserver.observe(quickbar);
+  syncDebugOverlayBottom();
+  globalThis.addEventListener('pagehide', () => quickbarObserver.disconnect(), { once: true });
+};
+
 const startPlayWith = (
   engine: Engine,
   debugModule: DebugModule | undefined,
@@ -1993,6 +2013,7 @@ const startPlayWith = (
     firearmsSkillZeroTarget: () => session.firearmsSkillZeroTarget,
     setFirearmsSkillZeroHandling: (value) => session.setFirearmsSkillZeroHandling(value),
   });
+  observeDebugOverlayBottom(debugTools, quickbarBox);
 
   let started = options.restore !== undefined;
   globalThis.addEventListener('beforeunload', (event) => {

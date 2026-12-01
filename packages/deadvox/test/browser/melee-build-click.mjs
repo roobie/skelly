@@ -485,6 +485,22 @@ try {
       );
     });
     await page.mouse.click(640, 360);
+    const toggleQuickbarHudOption = async () => {
+      const quickbarOption = page.locator('#hud-options [data-hud-option="quickbar"] input');
+      await quickbarOption.scrollIntoViewIfNeeded();
+      const optionBounds = await quickbarOption.boundingBox();
+      assert.ok(optionBounds, 'quickbar HUD option has a box');
+      const cursor = await page.evaluate(() => {
+        const { input } = globalThis.skellyPlayTest;
+        return { x: input.cursorX, y: input.cursorY };
+      });
+      await page.evaluate(dispatchMenuPointerMove, {
+        canvasSelector: '#view',
+        movementX: optionBounds.x + optionBounds.width / 2 - cursor.x,
+        movementY: optionBounds.y + optionBounds.height / 2 - cursor.y,
+      });
+      await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+    };
     for (const viewport of [
       { width: 1280, height: 720 },
       { width: 1920, height: 1080 },
@@ -648,6 +664,86 @@ try {
         assert.equal(closedLayout.markerHit, true, 'debug marker receives pointer hits');
       });
     }
+    await pressAction(page, 'ui.main-menu-toggle');
+    await toggleQuickbarHudOption();
+    await page.waitForFunction(() => document.querySelector('#quickbar')?.hidden === true);
+    await pressAction(page, 'ui.main-menu-toggle');
+    await pressAction(page, 'ui.inventory-toggle');
+    const spareItem = page.locator('#inventory .inv-item').nth(1);
+    await spareItem.scrollIntoViewIfNeeded();
+    const spareBounds = await spareItem.boundingBox();
+    assert.ok(spareBounds, 'inventory has an unbound item to drop');
+    const spareCursor = await page.evaluate(() => {
+      const { input } = globalThis.skellyPlayTest;
+      return { x: input.cursorX, y: input.cursorY };
+    });
+    await page.evaluate(dispatchMenuPointerMove, {
+      canvasSelector: '#view',
+      movementX: spareBounds.x + spareBounds.width / 2 - spareCursor.x,
+      movementY: spareBounds.y + spareBounds.height / 2 - spareCursor.y,
+    });
+    await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+    const inventoryVersion = await page.evaluate(() => globalThis.skellyPlayTest.session.inventory.version);
+    await pressAction(page, 'inventory.drop');
+    await page.waitForFunction(
+      (before) => globalThis.skellyPlayTest.session.inventory.version > before,
+      inventoryVersion,
+    );
+    await pressAction(page, 'ui.inventory-toggle');
+    await page.locator('#inventory').waitFor({ state: 'hidden' });
+    const hiddenQuickbarLayout = await page.evaluate(() => {
+      const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map((selector) => {
+        const element = document.querySelector(selector);
+        if (!element) {
+          throw new Error(`Missing ${selector}`);
+        }
+        return element.getBoundingClientRect();
+      });
+      return { width: window.innerWidth, height: window.innerHeight, overlays };
+    });
+    await test('Debug overlays stay on screen while a changed inventory redraws a hidden quickbar', () => {
+      for (const overlay of hiddenQuickbarLayout.overlays) {
+        assert.ok(
+          overlay.width > 0 &&
+            overlay.height > 0 &&
+            overlay.left >= 0 &&
+            overlay.right <= hiddenQuickbarLayout.width &&
+            overlay.top >= 0 &&
+            overlay.bottom <= hiddenQuickbarLayout.height,
+          'overlay is on screen',
+        );
+      }
+    });
+    await pressAction(page, 'ui.main-menu-toggle');
+    await toggleQuickbarHudOption();
+    await page.waitForFunction(() => document.querySelector('#quickbar')?.hidden === false);
+    await pressAction(page, 'ui.main-menu-toggle');
+    const shownQuickbarLayout = await page.evaluate(() => {
+      const quickbar = document.querySelector('#quickbar');
+      if (!quickbar) {
+        throw new Error('Missing quickbar');
+      }
+      const quickbarBox = quickbar.getBoundingClientRect();
+      const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map((selector) => {
+        const element = document.querySelector(selector);
+        if (!element) {
+          throw new Error(`Missing ${selector}`);
+        }
+        return element.getBoundingClientRect();
+      });
+      return { quickbar: quickbarBox, overlays };
+    });
+    await test('Debug overlays clear a shown quickbar without another inventory change', () => {
+      for (const overlay of shownQuickbarLayout.overlays) {
+        assert.ok(
+          overlay.right <= shownQuickbarLayout.quickbar.left ||
+            overlay.left >= shownQuickbarLayout.quickbar.right ||
+            overlay.bottom <= shownQuickbarLayout.quickbar.top ||
+            overlay.top >= shownQuickbarLayout.quickbar.bottom,
+          'overlay does not meet the quickbar',
+        );
+      }
+    });
     await pressAction(page, 'ui.main-menu-toggle');
     await page.locator('#overlay').waitFor();
     const pausedButtonHit = await page.evaluate(() => {

@@ -15,6 +15,7 @@
   --ui-layer-item-viewer: 24;
   --ui-layer-reading: 40;
   --ui-layer-debug-ui: 50;
+  --ui-layer-debug-ui-content: 1;
   --ui-layer-debug-diagnostics: 1000;
   --ui-layer-unconscious: 2000;
   --ui-layer-menu-overlay: 2001;
@@ -2572,7 +2573,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
 
 #f3-debug-overlay {
   position: fixed;
-  z-index: var(--ui-layer-debug-diagnostics);
+  z-index: var(--ui-layer-debug-ui-content);
   top: 0.5rem;
   left: 0.5rem;
   max-width: min(48rem, calc(100vw - 1rem));
