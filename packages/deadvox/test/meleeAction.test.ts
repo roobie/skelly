@@ -34,6 +34,8 @@ import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { BODY_TUNING_FIXTURE } from './simulationFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
+const staminaBody = new Body(BODY_TUNING_FIXTURE);
+const { staminaRules } = staminaBody;
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);
 const SHAMBLER = registry.actors.get('shambler')!;
@@ -338,6 +340,33 @@ describe('melee pose and contact contract', () => {
 });
 
 describe('player melee action', () => {
+  it('charges melee and sprint equally for equal actual stamina, but not rejected swings', () => {
+    const melee = staminaBody.spawnNeeds;
+    const sprint = staminaBody.spawnNeeds;
+    const combat = combatFor(makeSystem());
+    const swing = {
+      origin: [0, 2, 2] as Vec3,
+      direction: [1, 0, 0] as Vec3,
+      weapon: BASE_WEAPON,
+      profile: 'blunt' as const,
+      twoHanded: false,
+      hands: { right: 11, left: null },
+    };
+    expect(startPlayerMelee(combat, melee, swing, staminaRules)).toBe('started');
+    stepStamina(sprint, BASE_WEAPON.stamina / staminaRules.sprintPerSimSecond, true, staminaRules);
+    expect(melee).toEqual(sprint);
+    expect(melee.calories).toBeLessThan(staminaBody.spawnNeeds.calories);
+    expect(melee.hydration).toBeLessThan(staminaBody.spawnNeeds.hydration);
+    expect(melee.fatigue).toBeGreaterThan(staminaBody.spawnNeeds.fatigue);
+    const before = { ...melee };
+    expect(startPlayerMelee(combat, melee, swing, staminaRules)).toBe('busy');
+    expect(melee).toEqual(before);
+    const tired = { ...staminaBody.spawnNeeds, stamina: BASE_WEAPON.stamina / 2 };
+    const tiredBefore = { ...tired };
+    expect(startPlayerMelee(combat, tired, swing, staminaRules)).toBe('too-tired');
+    expect(tired).toEqual(tiredBefore);
+  });
+
   it('does no damage before contact, then resolves exactly once at the bounded contact tick using click-time aim', () => {
     const results: string[] = [];
     const system = makeSystem(FLOOR, results);
@@ -345,16 +374,21 @@ describe('player melee action', () => {
     const ray = headRay(actor, id);
     expect(system.aimAt(ray.origin, ray.direction, BASE_WEAPON)?.inReach).toBe(true);
     const initialHealth = actor.regions.head!;
-    const needs = { stamina: 100, staminaRegenDelayRemainingSimSeconds: 0 };
+    const needs = staminaBody.spawnNeeds;
     expect(
-      startPlayerMelee(combatFor(system), needs, {
-        ...ray,
-        weapon: BASE_WEAPON,
-        profile: 'blunt',
-        hand: 'right',
-        twoHanded: false,
-        hands: { right: 11, left: null },
-      }),
+      startPlayerMelee(
+        combatFor(system),
+        needs,
+        {
+          ...ray,
+          weapon: BASE_WEAPON,
+          profile: 'blunt',
+          hand: 'right',
+          twoHanded: false,
+          hands: { right: 11, left: null },
+        },
+        staminaRules,
+      ),
     ).toBe('started');
     expect(needs.stamina).toBe(96);
     expect(actor.regions.head).toBe(initialHealth);
@@ -397,20 +431,25 @@ describe('player melee action', () => {
     const missRay = { origin: [0, 2, 2] as Vec3, direction: [1, 0, 0] as Vec3 };
 
     expect(
-      startPlayerMelee(combatFor(system), needs, {
-        ...missRay,
-        weapon: { ...BASE_WEAPON, stamina: 0 },
-        profile: 'blunt',
-        twoHanded: false,
-        hands: { right: 11, left: null },
-      }),
+      startPlayerMelee(
+        combatFor(system),
+        needs,
+        {
+          ...missRay,
+          weapon: { ...BASE_WEAPON, stamina: 0 },
+          profile: 'blunt',
+          twoHanded: false,
+          hands: { right: 11, left: null },
+        },
+        rules,
+      ),
     ).toBe('too-tired');
     expect(combatFor(system).activeMeleeAction).toBeUndefined();
     expect(needs.stamina).toBe(0);
   });
 
   it('starts the authored regeneration delay when a melee cost empties stamina', () => {
-    const needs = { stamina: BASE_WEAPON.stamina!, staminaRegenDelayRemainingSimSeconds: 0 };
+    const needs = { ...staminaBody.spawnNeeds, stamina: BASE_WEAPON.stamina! };
     const system = makeSystem();
     const missRay = { origin: [0, 2, 2] as Vec3, direction: [1, 0, 0] as Vec3 };
 
@@ -425,7 +464,7 @@ describe('player melee action', () => {
           twoHanded: false,
           hands: { right: 11, left: null },
         },
-        BODY_TUNING_FIXTURE.staminaRegenDelaySimSeconds,
+        staminaRules,
       ),
     ).toBe('started');
     expect(needs.stamina).toBe(0);
@@ -438,28 +477,38 @@ describe('player melee action', () => {
     const missSystem = makeSystem(FLOOR, results, sounds);
     makeTarget(missSystem);
     const missRay = { origin: [0, 2, 2] as Vec3, direction: [1, 0, 0] as Vec3 };
-    const needs = { stamina: 3, staminaRegenDelayRemainingSimSeconds: 0 };
+    const needs = { ...staminaBody.spawnNeeds, stamina: 3 };
     expect(
-      startPlayerMelee(combatFor(missSystem), needs, {
-        ...missRay,
-        weapon: BASE_WEAPON,
-        profile: 'fists',
-        twoHanded: false,
-        hands: { right: 11, left: null },
-      }),
+      startPlayerMelee(
+        combatFor(missSystem),
+        needs,
+        {
+          ...missRay,
+          weapon: BASE_WEAPON,
+          profile: 'fists',
+          twoHanded: false,
+          hands: { right: 11, left: null },
+        },
+        staminaRules,
+      ),
     ).toBe('too-tired');
     expect(needs.stamina).toBe(3);
     expect(combatFor(missSystem).activeMeleeAction).toBeUndefined();
     needs.stamina = 100;
     expect(
-      startPlayerMelee(combatFor(missSystem), needs, {
-        ...missRay,
-        weapon: BASE_WEAPON,
-        profile: 'blunt',
-        hand: 'right',
-        twoHanded: false,
-        hands: { right: 11, left: null },
-      }),
+      startPlayerMelee(
+        combatFor(missSystem),
+        needs,
+        {
+          ...missRay,
+          weapon: BASE_WEAPON,
+          profile: 'blunt',
+          hand: 'right',
+          twoHanded: false,
+          hands: { right: 11, left: null },
+        },
+        staminaRules,
+      ),
     ).toBe('started');
     expect(needs.stamina).toBe(96);
     expect(start(missSystem, missRay)).toBe(false);

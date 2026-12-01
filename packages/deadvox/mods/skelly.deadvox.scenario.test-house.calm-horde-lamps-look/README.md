@@ -15,13 +15,9 @@ The noon calm and arrival looks are separate and unchanged.
    At the end they can wander or attend the farther lamp even while the nearer spent lamp remains visible.
 2. Watch the group facing the fenced lamp. Members should try to reach it, then give up and wander
    without bashing the fence or immediately starting the same attempt again.
-3. The open lamp beside the observer can be switched off and lit again through its ordinary item actions,
-   from beside a member looking at it or after moving behind that member. Switching is optional for the
-   completion check, not setup. A missing light-source entry is not proof that a member saw darkness:
-   observed-dark renewal needs an owner-backed absence contract before this is a renewal check.
 
-The one remembered spot can be replaced by another completed lamp, so multiple lamps can alternate.
-This look does not claim to fix that memory-capacity boundary.
+Switching, removal and two lamps in turn are checked in
+`packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/README.md`, "Calm horde, relit lamps".
 Review-only patience is shorter so completion and fence departure fit one check; the sight cone and
 look-around remain shared. See `actors.jsonnet`; placement belongs to `layouts.jsonnet` and `starts.jsonnet`.
 If the motion churns, press **Export** in **Actor pose trace** and send the capture.

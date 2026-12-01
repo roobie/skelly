@@ -14,6 +14,7 @@ import type { Weather } from '@skelly/engine/sky';
 import type { HeardSound } from '@skelly/engine/sound';
 import type { ActionRefusal } from '@skelly/engine/text';
 import type { Body, RayAt, SolidAt, Vec3 } from '@skelly/engine/world';
+import type { CapsuleShadows } from '../render/capsuleShadows.ts';
 import type { DrawSubmission } from '../render/drawCounters.ts';
 import type { FrameSummary } from '../render/frameTimes.ts';
 import type { ActorRenderer } from '../render/mobActors.ts';
@@ -48,6 +49,13 @@ export interface DebugHooks {
   readonly weather: Weather;
   /** The held light's beam; the debug look controls set its strength multiplier. */
   readonly flashlight: { strength: number };
+  readonly capsuleShadows?: CapsuleShadows;
+  readonly itemLightSlots?: () => readonly {
+    readonly carried: boolean;
+    readonly intensity: number;
+    readonly position: readonly number[];
+  }[];
+  readonly fixtureLightSlots?: () => readonly { readonly intensity: number; readonly position: readonly number[] }[];
   /** The session's solid and sight rule, which counts parked vehicles; the engine's own queries do not. */
   readonly solidity: { readonly isSolid: SolidAt; readonly isOpaque: SolidAt; readonly rayCells: RayAt };
   readonly body: Body;
@@ -74,6 +82,8 @@ export interface DebugHooks {
   /** Fast-forwards through compression; real interruptions still end the skip. */
   readonly skipGameHours: (hours: number) => void;
   readonly setTimeOfDay: (hour: number, minute: number) => void;
+  /** Sets one of the character's innate attributes through its owner; false when refused, so the panel keeps the old value. */
+  readonly setAttribute: (id: string, value: number) => boolean;
   readonly revealActors: (enabled: boolean) => void;
   readonly measureSnapshot: () => SnapshotMeasurement;
   readonly impactLaser: { enabled: () => boolean; toggle: () => void };

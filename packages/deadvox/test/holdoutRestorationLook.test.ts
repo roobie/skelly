@@ -14,7 +14,12 @@ import { advance, createRuntime } from './snapshotTestSupport.ts';
 const mod = 'skelly.deadvox.scenario.holdout.restoration-look';
 
 it('restores the look module from the kit spare once its one seeded failure is fitted', () => {
-  const selected = withReusedBuilds(() => selectBundledMods(productModIntake, [mod]));
+  const selected = withReusedBuilds(() =>
+    selectBundledMods(productModIntake, [], [], {
+      startMod: { form: 'id', id: mod },
+      debugStartKit: true,
+    }),
+  );
   expect(selected.issues).toEqual([]);
   const { registry } = selected.content;
   const start = registry.starts.get('holdoutrestorationlook');
@@ -55,6 +60,7 @@ it('restores the look module from the kit spare once its one seeded failure is f
   }
   applyStartState(inventory, start!, {
     fresh: true,
+    debugStartKit: true,
     calendar: runtime.sim.calendar,
     character: runtime.session.character,
     body: runtime.sim.body,
