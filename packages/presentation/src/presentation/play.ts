@@ -2036,7 +2036,6 @@ const startPlayWith = (
       debugTools?.closeMenus();
     }
   };
-  let debugMenuWasOpen = false;
   const currentMenuState = (pointerLockChanged = false) =>
     computeMenuState({
       started,
@@ -2044,7 +2043,7 @@ const startPlayWith = (
       inventoryOpen: screen.isOpen,
       readingOpen: reading.isOpen,
       debugMenuOpen: debugTools?.menuOpen ?? false,
-      debugMenuWasOpen,
+      spawnMenuOpen: debugTools?.spawnOpen ?? false,
       reviewMapOpen,
       pointerLocked: input.locked || Boolean(options.replay),
       dead: sim.dead !== undefined || session.won,
@@ -2053,16 +2052,16 @@ const startPlayWith = (
       ...titleMenuOptions(),
       goLabels: screenText.menu,
       titleActive: Boolean(options.saveController && !options.saveController.isEntered),
+      loading: !worldLoading.ready,
     });
   const syncMenuState = (pointerLockChanged = false) => {
     const state = currentMenuState(pointerLockChanged);
     ({ started, mainMenuOpen } = state);
-    debugMenuWasOpen = state.debugMenuOpen;
     if (pointerLockChanged || state.closeOtherMenus) {
       resumeRequested = false;
     }
     closeMenusFor(state);
-    input.menuPointer = state.menuPointer || !worldLoading.ready;
+    input.menuPointer = state.menuPointer;
     keyboardInput.sync();
     const overlayOpened = overlay.hidden && !state.overlayHidden;
     overlay.hidden = state.overlayHidden;
@@ -2132,7 +2131,6 @@ const startPlayWith = (
     }
     resume();
   });
-  const openUnlockedMainMenu = () => syncMenuState(true);
   document.addEventListener('pointerlockchange', (event) => {
     const leftDebugPanelField =
       !(input.locked || document.hidden || isOwnInputUnlock(event)) &&
@@ -2141,11 +2139,7 @@ const startPlayWith = (
     if (!input.locked) {
       menuPointer.releaseCaptures();
     }
-    if (leftDebugPanelField) {
-      syncMenuState();
-    } else {
-      openUnlockedMainMenu();
-    }
+    syncMenuState(!leftDebugPanelField);
   });
   document.addEventListener('pointerlockerror', () => {
     resumeRequested = false;
@@ -2270,12 +2264,6 @@ const startPlayWith = (
   });
 
   const activePlayContext = (): InputContext => {
-    if (reading.isOpen) {
-      return 'reading';
-    }
-    if (screen.isOpen) {
-      return 'inventory';
-    }
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
@@ -2284,38 +2272,19 @@ const startPlayWith = (
     }
     return debugTools?.noclip || spectator.enabled ? 'noclip' : footContext();
   };
-  // A close button can remove a debug menu before frame reconciliation; input must already see its new owner.
-  const playContext = (): InputContext =>
-    currentMenuState().mainMenuOpen || sim.dead || session.won ? 'menu' : activePlayContext();
   const footContext = (): InputContext => {
     if (placementPicking.current) {
       return 'picking';
     }
     return entities.carrying() ? 'carrying' : 'play';
   };
-  const inputContext = (): InputContext => {
-    if (!worldLoading.ready) {
-      return 'title';
-    }
-    if (reviewMapOpen) {
-      return 'review-map';
-    }
-    if (options.saveController && !options.saveController.isEntered) {
-      return 'title';
-    }
-    if (debugTools?.spawnOpen) {
-      return 'spawn';
-    }
-    if (debugTools?.menuOpen) {
-      return 'debug-panel';
-    }
-    return playContext();
-  };
+  const inputContext = (): InputContext => currentMenuState().inputContext ?? activePlayContext();
   keyboardInput.context = () => ({ debug: config.debug, context: inputContext() });
   keyboardInput.pointerTarget = (event) => menuPointer.target(event.target);
   keyboardInput.cancelled = (preservePointer, reason) => {
     if ((reason === 'window-blur' || reason === 'document-hidden') && !input.locked && debugTools?.menuOpen) {
-      openUnlockedMainMenu();
+      debugTools.closeMenus();
+      syncMenuState();
     }
     if (!shouldCancelForViewerFocus(reason ?? 'manual')) {
       return;

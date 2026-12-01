@@ -8,7 +8,7 @@ read_if:
   - you change optic zoom or its wheel ownership
   - you change free look, head/body input separation or its action refusals
   - you diagnose native keyboard delivery, swallowed releases or input refusal
-  - you change Escape, debug-menu exits or pointer-unlock classification
+  - you change Escape, pause-card input ownership or pointer-unlock classification
   - you move the shared action catalogue or default-key validation boundary
 ---
 
@@ -37,7 +37,7 @@ Default keys remain base-pack content while startup reads only that pack's defau
 
 The browser does not identify an unlock's cause and can hide both Escape edges. Debug editing therefore relies on game-owned unlock intent and focus or visibility evidence, not reconstructed key events or elapsed time. A non-repeat Escape keydown after an unlock is a fresh intent: inventing a missing release would swallow the next press. Escape repeats cannot turn leaving a field into closing its panel. See `packages/presentation/src/presentation/input.ts`, `requestInputUnlock` and `isOwnInputUnlock`, and `packages/presentation/src/presentation/inputBindings.ts`, `KeyboardInput`.
 
-A debug-menu exit must not leave the pause card accepting world actions. The menu-state owner arbitrates that handoff so keyboard chords, buttons and menu commands cannot disagree about who owns attention. A replacement surface keeps its own ownership rather than being replaced by the pause card. See `packages/presentation/src/ui/menuState.ts`, `activeMenuState`, and `packages/presentation/src/presentation/play.ts`, `currentMenuState`.
+Pause-card visibility and input ownership are one decision: a card that blocks play must not offer world actions, regardless of the path that exposed it. Loading and the unentered title screen retain title ownership; they are not the pause card. Other visible surfaces retain their own input context. See `packages/presentation/src/ui/menuState.ts`, `menuInputContext`, and `packages/presentation/src/presentation/play.ts`, `currentMenuState`.
 
 ## Settled controls
 
@@ -69,7 +69,7 @@ A debug-menu exit must not leave the pause card accepting world actions. The men
 - **Charged strikes** have no binding of their own: hold the dominant use through a melee swing's wind-up to charge, and release to strike. A tap stays the ordinary strike, and a raised block leaves the charge held. See [charged attacks](docs/charged-attacks.md).
 - **Continue** is shared after interruption or a stopped craft.
 - **Crouch and prone** share one rebindable key: tap to crouch and hold to lie down or rise. Both actions answer one key so the stance keys stay together and a rebind moves both.
-- **Carrying** uses a context because it occupies the hands that conflicting actions would need. Keeping its gestures in the registry preserves shared rebinding, labels and replay. Mutually exclusive modes may use contexts; overlapping states need precedence rather than a context per pair. See `packages/engine/src/core/inputActions.ts`, "carry.turn", and `packages/presentation/src/presentation/play.ts`, `playContext`.
+- **Carrying** needs a context because it occupies the hands that conflicting actions would need. Mutually exclusive modes may use contexts; overlapping states need precedence rather than a context per pair. See `packages/engine/src/core/inputActions.ts`, "carry.turn", and `packages/presentation/src/presentation/play.ts`, `footContext`.
 
 ## Remaining questions
 

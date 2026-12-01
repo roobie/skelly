@@ -1842,12 +1842,12 @@ try {
           document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
           document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
         }
-        return { context: keyboard.context().context, commands, mainMenuOpen: skellyPlayTest.mainMenuOpen };
+        return { context: keyboard.context().context, commands };
       } finally {
         keyboard.command = original;
       }
     }),
-    { context: 'menu', commands: [], mainMenuOpen: true },
+    { context: 'menu', commands: [] },
     'closing the unlocked panel gives input to the main menu, not gameplay',
   );
   assert.equal(await shown('#overlay'), true, 'closing the unlocked panel shows the pause card');
@@ -1859,7 +1859,15 @@ try {
   await nextFrame(inputFrame, 'focused debug-panel input-surface resume');
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after leaving a debug-panel field');
 
-  const unlockedExitRoutes = ['panel chord', 'spawn chord twice', 'spawn Escape', 'close button'];
+  const unlockedExitRoutes = [
+    'panel chord',
+    'spawn chord twice',
+    'spawn Escape',
+    'close button',
+    'review-map refused lock',
+    'toggle over pause card',
+    'spawn confirm',
+  ];
   /** @type {unknown[]} */
   const unlockedExitStates = [];
   for (const route of unlockedExitRoutes) {
@@ -1892,12 +1900,44 @@ try {
         { context: 'menu', commands: [] },
         'the close button hands input to pause before frame reconciliation',
       );
+    } else if (route === 'review-map refused lock') {
+      await page.evaluate(() => {
+        const tools = uiContract.element('[data-group="tools"] .debug-group-header');
+        if (tools.getAttribute('aria-expanded') === 'false') {
+          tools.click();
+        }
+      });
+      const [mapFrame] = await Promise.all([
+        page.waitForEvent('framenavigated', (frame) => new URL(frame.url()).pathname === '/map.html'),
+        page.evaluate(() => uiContract.element('[data-debug-action="debug.review-map-toggle"]').click()),
+      ]);
+      assert.equal(await hidden('.debug-panel'), true, 'the review map replaces the unlocked panel');
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'review-map',
+        'the review map owns input until it closes',
+      );
+      const errorsBefore = await page.evaluate(() => {
+        uiContract.rejectNextPointerLock = true;
+        return uiContract.pointerLockErrors;
+      });
+      await mapFrame.evaluate(() => parent.postMessage({ type: 'skelly-review-map-close' }, location.origin));
+      await waitFor(
+        () => page.evaluate((before) => uiContract.pointerLockErrors > before, errorsBefore),
+        'review-map resume lock refusal',
+      );
+    } else if (route === 'toggle over pause card') {
+      await press('Escape', 'Escape', 27);
+      assert.equal(await shown('#overlay'), true, 'the toggle starts over a visible unlocked pause card');
+      await pressBinding(keyBindings.mainMenu);
     } else {
       await action('debug.spawn-menu-toggle');
       assert.equal(await hidden('.debug-panel'), true, `${route} replaces the panel`);
       assert.equal(await shown('#spawn'), true, `${route} opens the spawn menu`);
       if (route === 'spawn Escape') {
         await press('Escape', 'Escape', 27);
+      } else if (route === 'spawn confirm') {
+        await action('spawn.confirm');
       } else {
         await action('debug.spawn-menu-toggle');
       }
@@ -1919,7 +1959,6 @@ try {
           }
           return {
             debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
-            mainMenuOpen: skellyPlayTest.mainMenuOpen,
             overlayHidden: uiContract.element('#overlay').hidden,
             paused: skellyPlayTest.session.sim.paused,
             context: keyboard.context().context,
@@ -1931,9 +1970,20 @@ try {
       }),
     });
     inputFrame = await frames();
-    await page.evaluate(() => uiContract.element('#go').click());
+    if (route === 'review-map refused lock') {
+      await setPointerLocked(true);
+    } else {
+      await page.evaluate(() => uiContract.element('#go').click());
+    }
     await nextFrame(inputFrame, `resume after ${route}`);
     assert.equal(await hidden('#overlay'), true, `resume after ${route} starts the next case cleanly`);
+    if (route === 'review-map refused lock') {
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'play',
+        'a later lock grant after map refusal restores play',
+      );
+    }
   }
   assert.deepEqual(
     unlockedExitStates,
@@ -1941,7 +1991,6 @@ try {
       route,
       state: {
         debugMenuOpen: false,
-        mainMenuOpen: true,
         overlayHidden: false,
         paused: true,
         context: 'menu',

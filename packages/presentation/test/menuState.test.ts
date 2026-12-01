@@ -16,7 +16,7 @@ type TransitionInput = MenuStateInput & { pointerLockChanged?: boolean; resumeRe
 const cases: {
   name: string;
   input: TransitionInput;
-  expected: Omit<ReturnType<typeof computeMenuState>, 'goLabel'>;
+  expected: Omit<ReturnType<typeof computeMenuState>, 'goLabel' | 'inputContext'>;
 }[] = [
   {
     name: 'start: not started shows the overlay and pauses',
@@ -180,7 +180,7 @@ const cases: {
     },
   },
   {
-    name: 'a frame between resume request and pointer lock does not reopen the pause menu',
+    name: 'pending resume keeps the visible pause card interactive until lock arrives',
     input: { ...base, started: true, mainMenuOpen: false, resumeRequested: true },
     expected: {
       started: true,
@@ -188,7 +188,7 @@ const cases: {
       inventoryOpen: false,
       debugMenuOpen: false,
       closeOtherMenus: false,
-      menuPointer: false,
+      menuPointer: true,
       overlayHidden: false,
       paused: true,
     },
@@ -440,36 +440,57 @@ describe('save controls flow through the shared menu state', () => {
 });
 
 describe('menu and pause state transitions', () => {
-  it('gives an unlocked debug-menu exit to the pause menu without a pointer-lock event', () => {
-    expect(
-      computeMenuState({
-        ...base,
-        started: true,
-        mainMenuOpen: false,
-        debugMenuWasOpen: true,
-        debugMenuOpen: false,
-      }),
-    ).toMatchObject({ mainMenuOpen: true, overlayHidden: false, paused: true, menuPointer: true });
+  it('derives menu input for every visible pause card regardless of menu or lock intent', () => {
+    const flags = [
+      'started',
+      'mainMenuOpen',
+      'inventoryOpen',
+      'readingOpen',
+      'debugMenuOpen',
+      'spawnMenuOpen',
+      'reviewMapOpen',
+      'pointerLocked',
+      'dead',
+      'pointerLockChanged',
+      'resumeRequested',
+      'titleActive',
+      'loading',
+    ] as const;
+    const visibleIntents = new Set<string>();
+    for (let bits = 0; bits < 2 ** flags.length; bits += 1) {
+      const input = { ...base };
+      for (const [index, flag] of flags.entries()) {
+        input[flag] = Boolean(bits & (1 << index));
+      }
+      const state = computeMenuState(input);
+      if (!state.overlayHidden) {
+        expect(state.inputContext, JSON.stringify(input)).toBe(input.loading || input.titleActive ? 'title' : 'menu');
+        expect(state.menuPointer).toBe(true);
+        visibleIntents.add(`${state.inputContext}:${input.mainMenuOpen}`);
+      }
+    }
+    expect(visibleIntents).toContain('menu:false');
+    expect(visibleIntents).toContain('menu:true');
   });
 
   it.each([
-    { debugMenuOpen: true },
-    { pointerLocked: true },
-    { inventoryOpen: true },
-    { readingOpen: true },
-    { reviewMapOpen: true },
-    { dead: true },
-  ])('does not replace another owner with pause when a debug menu changes: %j', (owner) => {
+    { owner: { debugMenuOpen: true }, context: 'debug-panel' },
+    { owner: { debugMenuOpen: true, spawnMenuOpen: true }, context: 'spawn' },
+    { owner: { pointerLocked: true }, context: undefined },
+    { owner: { inventoryOpen: true }, context: 'inventory' },
+    { owner: { readingOpen: true }, context: 'reading' },
+    { owner: { reviewMapOpen: true }, context: 'review-map' },
+    { owner: { dead: true }, context: 'menu' },
+  ])('keeps the active or terminal input owner when the pause card is hidden: %j', ({ owner, context }) => {
     expect(
       computeMenuState({
         ...base,
         started: true,
         mainMenuOpen: false,
-        debugMenuWasOpen: true,
         debugMenuOpen: false,
         ...owner,
       }),
-    ).toMatchObject({ mainMenuOpen: false, overlayHidden: true, paused: false });
+    ).toMatchObject({ mainMenuOpen: false, overlayHidden: true, paused: false, inputContext: context });
   });
 
   it('keeps an unlocked editing panel active until the unlock is applied as a pause intent', () => {
@@ -532,6 +553,6 @@ describe('menu and pause state transitions', () => {
   });
 
   it.each(cases)('$name', ({ input, expected }) => {
-    expect(computeMenuState(input)).toEqual({ ...expected, goLabel: expect.any(String) });
+    expect(computeMenuState(input)).toMatchObject({ ...expected, goLabel: expect.any(String) });
   });
 });

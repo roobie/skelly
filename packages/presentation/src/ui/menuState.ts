@@ -31,7 +31,7 @@ export interface MenuStateInput {
   inventoryOpen: boolean;
   readingOpen?: boolean;
   debugMenuOpen: boolean;
-  debugMenuWasOpen?: boolean;
+  spawnMenuOpen?: boolean;
   reviewMapOpen?: boolean;
   pointerLocked: boolean;
   dead: boolean;
@@ -44,10 +44,12 @@ export interface MenuStateInput {
   goLabels: { readonly play: string; readonly continue: string };
   /** Keeps the title screen modal until the player explicitly enters a world. */
   titleActive?: boolean;
+  loading?: boolean;
   saveMenu?: SaveMenuInput;
 }
 
 export interface MenuState {
+  inputContext: 'title' | 'menu' | 'review-map' | 'spawn' | 'debug-panel' | 'reading' | 'inventory' | undefined;
   started: boolean;
   mainMenuOpen: boolean;
   inventoryOpen: boolean;
@@ -70,6 +72,7 @@ const mainMenuHasConflict = (input: MenuStateInput): boolean =>
   !input.dead && input.mainMenuOpen && Boolean(input.inventoryOpen || input.readingOpen || input.debugMenuOpen);
 
 const titleMenuState = (input: MenuStateInput): MenuState => ({
+  inputContext: 'title',
   started: false,
   mainMenuOpen: true,
   inventoryOpen: false,
@@ -85,12 +88,11 @@ const titleMenuState = (input: MenuStateInput): MenuState => ({
 const activeMenuState = (input: MenuStateInput): MenuState => {
   const started = input.started || input.pointerLocked;
   const pointerUnlocked = pointerUnlockNeedsPause(input, started);
-  const debugMenuClosed = debugMenuExitNeedsPause(input);
   const resumed = Boolean(input.pointerLocked && input.resumeRequested && !input.dead);
   const { mainMenuOpen: requestedMainMenuOpen } = input;
-  const closeOtherMenus = pointerUnlocked || debugMenuClosed || resumed || mainMenuHasConflict(input);
+  const closeOtherMenus = pointerUnlocked || resumed || mainMenuHasConflict(input);
   let mainMenuOpen = requestedMainMenuOpen;
-  if (pointerUnlocked || debugMenuClosed) {
+  if (pointerUnlocked) {
     mainMenuOpen = true;
   } else if (resumed) {
     mainMenuOpen = false;
@@ -106,12 +108,20 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
     debugMenuOpen ||
     (input.dead && !mainMenuOpen);
   return {
+    inputContext: menuInputContext(input, { overlayHidden, debugMenuOpen, readingOpen, inventoryOpen }),
     started,
     mainMenuOpen,
     inventoryOpen,
     debugMenuOpen,
     closeOtherMenus,
-    menuPointer: mainMenuOpen || inventoryOpen || readingOpen || debugMenuOpen || Boolean(input.reviewMapOpen),
+    menuPointer:
+      Boolean(input.loading) ||
+      !overlayHidden ||
+      mainMenuOpen ||
+      inventoryOpen ||
+      readingOpen ||
+      debugMenuOpen ||
+      Boolean(input.reviewMapOpen),
     overlayHidden,
     paused: !overlayHidden,
     goLabel: started ? input.goLabels.continue : (input.titleNewWorldLabel ?? input.goLabels.play),
@@ -128,16 +138,27 @@ function pointerUnlockNeedsPause(input: MenuStateInput, started: boolean) {
   return Boolean(input.pointerLockChanged && started && !input.pointerLocked && !input.dead && !input.reviewMapOpen);
 }
 
-function debugMenuExitNeedsPause(input: MenuStateInput) {
-  return Boolean(
-    input.debugMenuWasOpen &&
-      !(
-        input.debugMenuOpen ||
-        input.pointerLocked ||
-        input.dead ||
-        input.reviewMapOpen ||
-        input.inventoryOpen ||
-        input.readingOpen
-      ),
-  );
+function menuInputContext(
+  input: MenuStateInput,
+  state: { overlayHidden: boolean; debugMenuOpen: boolean; readingOpen: boolean; inventoryOpen: boolean },
+): MenuState['inputContext'] {
+  if (input.loading || input.titleActive) {
+    return 'title';
+  }
+  if (!state.overlayHidden) {
+    return 'menu';
+  }
+  if (input.reviewMapOpen) {
+    return 'review-map';
+  }
+  if (state.debugMenuOpen) {
+    return input.spawnMenuOpen ? 'spawn' : 'debug-panel';
+  }
+  if (input.dead) {
+    return 'menu';
+  }
+  if (state.readingOpen) {
+    return 'reading';
+  }
+  return state.inventoryOpen ? 'inventory' : undefined;
 }
