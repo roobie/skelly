@@ -143,6 +143,7 @@ import {
 } from 'three';
 import { figureVariants } from './actorFigureVariants.ts';
 import { BLOOD_STAIN_COLOR_FRAGMENT, BLOOD_STAIN_FRAGMENT_DECLARATIONS } from './bloodStain.ts';
+import type { CapsuleBody } from './capsuleShadows.ts';
 import { corpseFallPose, deathClip } from './corpsePose.ts';
 import {
   CROWD_BEGIN_VERTEX,
@@ -220,11 +221,12 @@ export interface ActorRenderer {
   actorCarved?: (id: EntityId, actor: Actor) => void;
   /** Picks the instanced figures each shadow pass draws, per light (render/shadows.ts): the crowd twins'
    * selection, or a no-op where three.js already culls (ActorMeshes' boxes). */
-  selectShadowCasters: (slot: number, casts: (box: Box3) => boolean) => void;
+  selectShadowCasters: (slot: number, casts: (box: Box3) => boolean, excludeLiveMobs?: boolean) => void;
+  capsuleBodies?: () => readonly CapsuleBody[];
   /** Makes `slots` per-pass shadow selections available (one per light that can cast in a renderer
    * frame); render/shadows.ts calls it before the first render. No-op where three.js already culls. */
   reserveShadowSlots: (slots: number) => void;
-  shadowInputs: (casts: (box: Box3) => boolean) => readonly unknown[];
+  shadowInputs: (casts: (box: Box3) => boolean, excludeLiveMobs?: boolean) => readonly unknown[];
 }
 
 const DEFAULT_CAPACITY = 64; // matches ActorMeshes' own default
@@ -259,6 +261,14 @@ export const fallDirectionAwayFromPlayer = (facing: Vec3, actorPos: Vec3, player
   const towardPlayerZ = playerPos[2] - actorPos[2];
   const facingTowardPlayer = facing[0] * towardPlayerX + facing[2] * towardPlayerZ;
   return facingTowardPlayer > 0 ? -1 : 1;
+};
+
+const packedCapsulePoint = (data: Float32Array, index: number, point: readonly number[], target: Vector3): void => {
+  target.set(
+    data[index]! * point[0]! + data[index + 1]! * point[1]! + data[index + 2]! * point[2]! + data[index + 3]!,
+    data[index + 4]! * point[0]! + data[index + 5]! * point[1]! + data[index + 6]! * point[2]! + data[index + 7]!,
+    data[index + 8]! * point[0]! + data[index + 9]! * point[1]! + data[index + 10]! * point[2]! + data[index + 11]!,
+  );
 };
 
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
@@ -432,6 +442,7 @@ export const hearingGazeTarget = (
 
 /** A dead actor keeps its live slot after the simulation has forgotten it. */
 interface Corpse extends SlotHolder {
+  readonly shadowCapsules: readonly { readonly bone: string; readonly radius: number }[];
   /** Permanent incapacitation uses the fall pose but remains a saved simulation entity and is never evicted. */
   readonly incapacitated: boolean;
   /** The death fall its type's content selected, frozen on the corpse: physics admission, pose and
@@ -604,6 +615,7 @@ interface DrawnActorType {
   readonly model: string;
   readonly bodyScale?: number | undefined;
   readonly figureSeeds?: readonly number[] | undefined;
+  readonly shadowCapsules?: readonly { readonly bone: string; readonly radius: number }[];
   readonly carving?: { readonly interiorColor: string } | undefined;
 }
 
@@ -745,6 +757,7 @@ const crowdMaterials = (
     }
   };
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  material.userData.capsuleCrowd = true;
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (shader) => {
     uniforms(shader);
@@ -791,6 +804,7 @@ export class MobActorMeshes implements ActorRenderer {
   private readonly textureUpdates: PoseTextureUpdates;
   private readonly material: MeshLambertMaterial;
   private readonly states = new Map<EntityId, ActorRenderState>();
+  private readonly capsuleRows: CapsuleBody[] = [];
   private readonly corpses = new Map<EntityId, Corpse>();
   private readonly tentacles = new Map<EntityId, TentacleMeshes>();
   private readonly tentacleGeometry: CylinderGeometry | undefined;
@@ -950,6 +964,77 @@ export class MobActorMeshes implements ActorRenderer {
       } satisfies Variant;
     });
     this.variantIndexByFigure = new Map(built.flatMap(({ keys }, index) => keys.map((key) => [key, index])));
+    for (let row = 0; row < this.hiddenRow; row++) {
+      this.capsuleRows.push({ active: false, owner: row + 1, position: new Vector3(), capsules: [] });
+    }
+  }
+
+  capsuleBodies(): readonly CapsuleBody[] {
+    for (const row of this.capsuleRows) {
+      row.active = false;
+    }
+    for (const state of this.states.values()) {
+      if (state.actor) {
+        this.updateCapsules(state, state.actor.type.shadowCapsules);
+      }
+    }
+    for (const corpse of this.corpses.values()) {
+      if (corpse.incapacitated) {
+        this.updateCapsules(corpse, corpse.shadowCapsules);
+      }
+    }
+    return this.capsuleRows;
+  }
+
+  private hasCapsuleCells(variant: Variant, localSlot: number, boneIndex: number): boolean {
+    if (!variant.cells) {
+      return true;
+    }
+    const carved = variant.cells.carved[localSlot]!;
+    for (let cell = 0; cell < variant.cells.grid.owner.length; cell++) {
+      if (variant.cells.grid.owner[cell] === boneIndex + 1 && !carved.includes(cell)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private updateCapsules(
+    holder: SlotHolder,
+    specs: readonly { readonly bone: string; readonly radius: number }[],
+  ): void {
+    const variant = this.variants[holder.variantIndex]!;
+    const row = this.capsuleRows[holder.globalRow]!;
+    if (variant.crowdSlotAttr.getX(holder.instanceIndex) === this.hiddenRow) {
+      return;
+    }
+    row.active = true;
+    const capsules = row.capsules as { start: Vector3; end: Vector3; radius: number }[];
+    while (capsules.length < specs.length) {
+      capsules.push({ start: new Vector3(), end: new Vector3(), radius: 0 });
+    }
+    capsules.length = specs.length;
+    for (let capsuleIndex = 0; capsuleIndex < specs.length; capsuleIndex++) {
+      const spec = specs[capsuleIndex]!;
+      const boneIndex = variant.boneIndexById.get(spec.bone);
+      if (boneIndex === undefined) {
+        throw new Error(`Unknown capsule bone ${spec.bone}`);
+      }
+      const bone = variant.body.bones[boneIndex]!;
+      const index = crowdTexelIndex(this.layout, holder.globalRow, boneIndex);
+      const data = this.textureData;
+      const capsule = capsules[capsuleIndex]!;
+      capsule.radius =
+        data[index] === 0 && data[index + 1] === 0 && data[index + 2] === 0 ? 0 : spec.radius * variant.scale;
+      if (capsule.radius > 0 && !this.hasCapsuleCells(variant, holder.localSlot, boneIndex)) {
+        capsule.radius = 0;
+      }
+      packedCapsulePoint(data, index, bone.head, capsule.start);
+      packedCapsulePoint(data, index, bone.tail, capsule.end);
+    }
+    const placement = this.textureData;
+    const first = crowdTexelIndex(this.layout, holder.globalRow, 0);
+    row.position.set(placement[first + 3]!, placement[first + 7]!, placement[first + 11]!);
   }
 
   async whenCorpsesReady(): Promise<void> {
@@ -1548,6 +1633,7 @@ export class MobActorMeshes implements ActorRenderer {
     const basePose = this.posedFrame(state, actor, this.currentRenderPlacement(actor), { dt: 0 }).pose;
     this.corpses.set(id, {
       incapacitated: true,
+      shadowCapsules: actor.type.shadowCapsules,
       deathFall: actor.type.deathFall,
       variantIndex: state.variantIndex,
       localSlot: state.localSlot,
@@ -1616,6 +1702,7 @@ export class MobActorMeshes implements ActorRenderer {
     this.burst(this.variants[state.variantIndex]!, posed.transforms, posed.placement, actor);
     this.corpses.set(id, {
       incapacitated: false,
+      shadowCapsules: actor.type.shadowCapsules,
       deathFall: actor.type.deathFall,
       variantIndex: state.variantIndex,
       localSlot: state.localSlot,
@@ -2861,13 +2948,13 @@ export class MobActorMeshes implements ActorRenderer {
    * mesh draws (`crowdSlotAttr` at the holder's live instance), so hidden figures stay hidden here too.
    * Only this slot's twin stays visible, so the pass about to draw sees its own rows and no other pass's.
    */
-  selectShadowCasters(slot: number, casts: (box: Box3) => boolean): void {
+  selectShadowCasters(slot: number, casts: (box: Box3) => boolean, excludeLiveMobs = false): void {
     for (const variant of this.variants) {
       const twin = variant.shadowPasses[slot];
       if (!twin) {
         throw new RangeError(`shadow slot ${slot} was not reserved (reserveShadowSlots)`);
       }
-      twin.mesh.count = this.packShadowRows(variant, twin.slots, casts);
+      twin.mesh.count = this.packShadowRows(variant, twin.slots, casts, excludeLiveMobs);
       for (const other of variant.shadowPasses) {
         other.mesh.visible = false;
       }
@@ -2879,10 +2966,22 @@ export class MobActorMeshes implements ActorRenderer {
   /** Writes the rows of every holder that can cast into the selected volume, densely from 0; returns
    * how many. A holder whose position is not yet known (first sync pending) stays selected rather than
    * lose a shadow. */
-  private packShadowRows(variant: Variant, slots: InstancedBufferAttribute, casts: (box: Box3) => boolean): number {
+  private packShadowRows(
+    variant: Variant,
+    slots: InstancedBufferAttribute,
+    casts: (box: Box3) => boolean,
+    excludeLiveMobs: boolean,
+  ): number {
     const rows = slots.array as Float32Array;
     let count = 0;
     for (const key of variant.liveIds) {
+      if (
+        excludeLiveMobs &&
+        typeof key === 'number' &&
+        (this.states.has(key) || this.corpses.get(key)?.incapacitated)
+      ) {
+        continue;
+      }
       const holder = typeof key === 'number' ? (this.states.get(key) ?? this.corpses.get(key)) : this.debris.get(key);
       if (!holder) {
         continue;
@@ -2897,10 +2996,17 @@ export class MobActorMeshes implements ActorRenderer {
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Sample packed poses and carved cells together, before the renderer uploads either.
-  shadowInputs(casts: (box: Box3) => boolean): readonly unknown[] {
+  shadowInputs(casts: (box: Box3) => boolean, excludeLiveMobs = false): readonly unknown[] {
     const inputs: unknown[] = [];
     for (const variant of this.variants) {
       for (const key of variant.liveIds) {
+        if (
+          excludeLiveMobs &&
+          typeof key === 'number' &&
+          (this.states.has(key) || this.corpses.get(key)?.incapacitated)
+        ) {
+          continue;
+        }
         const holder = typeof key === 'number' ? (this.states.get(key) ?? this.corpses.get(key)) : this.debris.get(key);
         if (!holder) {
           continue;

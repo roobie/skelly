@@ -211,6 +211,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -228,6 +232,54 @@ jobs:
                   ...context.repo, run_id: context.runId, attempt_number: attempt
                 });
                 return { conclusion: data.conclusion, url: data.html_url };
+              }
+            });
+      - name: Require evidence for a retry of an unchanged tree
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { checkRerunEvidence } = await import(`${process.env.GITHUB_WORKSPACE}/tools/browser-ci-rerun-evidence.mjs`);
+            const pullRequest = context.payload.pull_request;
+            const headSha = pullRequest?.head?.sha ?? context.sha;
+            const branch = pullRequest?.head?.ref ?? context.ref.replace('refs/heads/', '');
+            const sinceDays = 30;
+            const created = `>=${new Date(Date.now() - sinceDays * 86_400_000).toISOString()}`;
+            const { data: head } = await github.rest.repos.getCommit({ ...context.repo, ref: headSha });
+            await checkRerunEvidence({
+              head: { message: head.commit.message, tree: head.commit.tree.sha },
+              currentRunId: context.runId,
+              lookups: {
+                completedRuns: async () => {
+                  const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+                    ...context.repo, workflow_id: 'deadvox.yml', branch, status: 'completed', created, per_page: 100
+                  });
+                  return runs.map((run) => ({
+                    id: run.id, url: run.html_url, conclusion: run.conclusion, treeId: run.head_commit?.tree_id ?? ''
+                  }));
+                },
+                jobs: async (runId) => {
+                  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                    ...context.repo, run_id: runId, filter: 'all', per_page: 100
+                  });
+                  return jobs.map((job) => ({
+                    id: job.id,
+                    name: job.name,
+                    conclusion: job.conclusion,
+                    startedAt: job.started_at,
+                    completedAt: job.completed_at,
+                    steps: (job.steps ?? []).map((step) => ({ name: step.name, conclusion: step.conclusion }))
+                  }));
+                },
+                incident: async (id) => {
+                  const response = await fetch(`https://www.githubstatus.com/api/v2/incidents/${id}.json`);
+                  return response.ok ? (await response.json()).incident : null;
+                },
+                annotations: async (jobId) => {
+                  const annotations = await github.paginate(github.rest.checks.listAnnotations, {
+                    ...context.repo, check_run_id: jobId, per_page: 100
+                  });
+                  return annotations.filter((note) => note.annotation_level === 'failure').map((note) => ({ path: note.path, message: note.message ?? '' }));
+                }
               }
             });
       - name: Report earlier same-SHA runs

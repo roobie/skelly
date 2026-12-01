@@ -5,6 +5,7 @@ local figureSeeds = std.range(1, 8);
 local crawlerFigureSeeds = [1, 2, 3, 5, 6, 7, 11];
 local acidFigureSeeds = [1, 2, 3, 4, 6, 8];
 local severed = import 'tools/jsonnet/lib/severed-parts.libsonnet';
+local capsules = import 'shadow-capsules.libsonnet';
 local resistanceFor(amount) = { [region]: amount for region in ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] };
 local neutralDamageResistance = {
   [kind]: resistanceFor(0) for kind in ['blunt', 'cut', 'pierce', 'acid', 'blast', 'fragment', 'breach', 'crush', 'heat']
@@ -72,6 +73,7 @@ local bite = {
 };
 local shambler = {
   id: 'shambler', name: 'Shambler', cause: 'a shambler', model: 'humanoid', breathes: false,
+  shadowCapsules: capsules.humanoid,
   figureSeeds: figureSeeds, strength: 5, bashKind: 'blunt', canJumpObstacles: true, spawnWeight: 1,
   footstepSound: 'shambler',
   sounds: { idle: 'shambler_idle', alert: 'shambler_alert', attack: 'shambler_attack', hurt: 'shambler_hurt' },
@@ -122,6 +124,7 @@ local actors = [
   },
   shambler + {
     id: 'crawler', name: 'Crawler', cause: 'a crawler', figure: 'legless-humanoid', figureSeeds: crawlerFigureSeeds,
+    shadowCapsules: capsules.crawler,
     strength: 3, spawnWeight: 0.08, footstepSound:: null, stagger:: null,
     sounds: { idle: 'crawler_idle', alert: 'crawler_alert', attack: 'crawler_attack', hurt: 'crawler_hurt' },
     regions: { head: 40, torso: 50, leftArm: 18, rightArm: 18, leftLeg: 10, rightLeg: 10 },
@@ -136,6 +139,7 @@ local actors = [
   },
   shambler + {
     id: 'amalgam', name: 'Amalgam', cause: 'an amalgam', model: 'fused-mass', breathes: false, canJumpObstacles: false,
+    shadowCapsules: capsules.fusedMass,
     strength: 0, locomotion: 'omnidirectional', bodyScale: 4, soundPitchMultiplier: 0.5, authoredOnly: true,
     // A fused mass of bodies collapses as one janky physics prop, so its corpse freezes where it died (#1679).
     deathFall: 'frozen',
@@ -154,6 +158,7 @@ local actors = [
   shambler + {
     id: 'acid_zombie', name: 'Acid zombie', cause: 'an acid zombie', model: 'acid', breathes: false, figureSeeds: acidFigureSeeds, authoredOnly: true,
     deathFall: 'baked',
+    shadowCapsules: capsules.acid,
     acidBody: {
       color: '#9ad21e', charge: { idle: 0.5, charged: 2.5 }, light: { intensity: 0.31, radiusMetres: 3 },
       drips: { perRealSecond: 1.5, sizeMetres: 0.012 },
