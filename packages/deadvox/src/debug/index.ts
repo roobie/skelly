@@ -1113,12 +1113,15 @@ export const createDebugActions = ({
       {
         id: 'debug.fixture-shadow-measure',
         label: 'Measure ceiling-lamp capsules (JSON)',
+        description:
+          'Download lamp-crowd shadow measurements. Temporarily freeze the game, move the view and turn off player lights, then restore them.',
         group: 'lighting',
         run: measureFixtureShadows,
       },
       {
         id: 'debug.capsule-fixture-toggle',
         label: 'Fixture capsule shadows',
+        description: 'Cast capsule shadows from actors under ceiling lamps.',
         group: 'lighting',
         state: () => hooks.capsuleShadows?.fixtures ?? false,
         run: () => {
