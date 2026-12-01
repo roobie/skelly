@@ -1,7 +1,7 @@
 ---
 read_if:
   - you add, move or remove a Deadvox game-entry URL parameter or hash key
-  - you change debug-only pack permission or the order of startup refusals
+  - you change debug-only pack permission, mods-screen admission or the order of startup refusals
   - you change how practice links replace other start packs or handle dropped-pack warnings when storage is blocked
   - you author a demo mod or change how a URL selects mods
   - you name a run's start in a link or test with `start-mod`, or add a committed scenario pack
@@ -60,9 +60,11 @@ URL mods and panel mods combine, so a demo can be tried with a player's own mods
 
 ## Debug packs
 
-Debug mode is one switch, so a debug run means one thing: tools are enabled and debug packs are allowed. A link selecting a debug pack requires `#{debug:true}`, including when a dependency brings it in. Otherwise startup refuses the run and names the pack rather than silently enabling tools. Pack metadata, not id spelling, owns this requirement; see `packages/engine/src/core/packAdmission.ts`, `PackManifestSchema`, and `packages/engine/src/game/bundledMods.ts`, `selectBundledMods`. Kit packs must also declare the requirement so automatic kit selection cannot contradict it.
+Debug mode is one switch, so a debug run means one thing: tools are enabled and debug packs are allowed. A link selecting a debug pack requires `#{debug:true}`, including when a dependency brings it in. Otherwise startup refuses the run and names the pack rather than silently enabling tools. Pack metadata, not id spelling, owns this requirement; see `packages/engine/src/core/packAdmission.ts`, `PackManifestSchema`, and `packages/engine/src/game/browserMods.ts`, `evaluateMods`. Kit packs must also declare the requirement so automatic kit selection cannot contradict it.
 
-The refusal uses the same startup path as other refused links, before mod choice or save loading; see `src/main.ts`, `startupRefusalText`. A pack refusal precedes a start-row refusal when both apply, so one bad link produces one reason.
+Link refusals precede mod choice and save loading; a pack refusal precedes a start-row refusal so one bad link produces one reason. See `src/main.ts`, `startupRefusalText`.
+
+The mods screen consumes the same admission rule and refusal text, leaving Start disabled with the pack's reason until debug permits the selection; see `packages/presentation/src/ui/modsPanel.ts`, `chooseMods`.
 
 ## Start mod
 
