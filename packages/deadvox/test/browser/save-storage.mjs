@@ -83,6 +83,7 @@ const BUSY_LOCK_START = inlineStartMod('fixture.save-storage.busy-lock', {
   wounds: [],
 });
 const STAGE_TIMEOUT_MS = 30_000;
+const WORLD_BUILD_TIMEOUT_MS = 90_000;
 const OVERALL_TIMEOUT_MS = 180_000;
 const browserName = process.argv[2] ?? 'chromium';
 const autosaveOnly = process.env.SAVE_AUTOSAVE_ONLY === '1';
@@ -140,12 +141,13 @@ const withTimeout = async (label, task, timeoutMs = STAGE_TIMEOUT_MS) => {
  * @template T
  * @param {string} label
  * @param {() => Promise<T>} action
+ * @param {number} [timeoutMs]
  */
-const navigationPhase = async (label, action) => {
+const navigationPhase = async (label, action, timeoutMs = STAGE_TIMEOUT_MS) => {
   const startedRealMs = performance.now();
   process.stdout.write(`SAVE_NAV_PHASE ${JSON.stringify({ label, event: 'start', at: Date.now() })}\n`);
   try {
-    const result = await withTimeout(label, action());
+    const result = await withTimeout(label, action(), timeoutMs);
     process.stdout.write(
       `SAVE_NAV_PHASE ${JSON.stringify({ label, event: 'end', elapsedRealMs: performance.now() - startedRealMs, at: Date.now() })}\n`,
     );
@@ -1215,17 +1217,26 @@ try {
       }
     });
     await page.waitForSelector('#view', { timeout: STAGE_TIMEOUT_MS });
-    await navigationPhase('new world entry', async () => {
-      await page.click('#go', { timeout: STAGE_TIMEOUT_MS });
-      await page.waitForFunction(
-        () => {
-          const marker = document.querySelector('.debug-frozen');
-          return marker instanceof HTMLElement && !marker.hidden;
-        },
-        undefined,
-        { timeout: STAGE_TIMEOUT_MS },
-      );
-    });
+    await navigationPhase(
+      'new world entry',
+      async () => {
+        await page.click('#go', { timeout: STAGE_TIMEOUT_MS });
+        await page.waitForFunction(
+          () => {
+            const marker = document.querySelector('.debug-frozen');
+            return marker instanceof HTMLElement && !marker.hidden;
+          },
+          undefined,
+          { timeout: STAGE_TIMEOUT_MS },
+        );
+        // The frozen marker shows while the world is still being built on the main thread, where every page.evaluate
+        // queues, and a 2-CPU CI runner spends most of a stage timeout there. The session binds when the build is done.
+        await page.waitForFunction(() => globalThis.skellySaveTest.saveState().sessionBound, undefined, {
+          timeout: WORLD_BUILD_TIMEOUT_MS,
+        });
+      },
+      WORLD_BUILD_TIMEOUT_MS,
+    );
     await navigationPhase('checkpoint instrumentation', instrumentNavigationSave);
     await navigationPhase('checkpoint capture', () =>
       page.evaluate(() => globalThis.skellySaveTest.controller.beforeSleep()),
