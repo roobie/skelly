@@ -69,11 +69,11 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
 
   /** The motor's target and strength: a brake holds the wheel still, a driven wheel chases the throttle's speed. */
   const motorFor = (wheel: WheelFitting, input: DriveInput): readonly [number, number] => {
-    const braking = input.brake > 0 || input.handbrake || input.throttle === 0;
-    if (braking) {
+    if (input.brake > 0 || input.handbrake) {
       return [0, TUNING.brakeFactor];
     }
-    if (!wheel.driven) {
+    // A lifted throttle coasts, as it does under the other models, rather than braking.
+    if (!wheel.driven || input.throttle === 0) {
       return [0, 0];
     }
     const direction = input.reverse ? -1 : 1;
