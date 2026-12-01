@@ -2551,19 +2551,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root #spawn {
   pointer-events: auto;
 }
-#debug-ui-root .debug-axis-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--ui-spacing) * 0.375rem);
-  margin: 0 0 calc(var(--ui-spacing) * 0.5rem);
-  color: var(--text);
-  font:
-    0.6875rem ui-monospace,
-    monospace;
-}
-#debug-ui-root .debug-axis-toggle input {
-  margin: 0;
-}
 #debug-axis-gizmo {
   position: fixed;
   right: var(--debug-corner-inset);
