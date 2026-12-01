@@ -82,8 +82,8 @@ export const RAMP_DIRECTIONS: readonly (readonly [number, number])[] = [
   [0, -1],
 ];
 
-/** How far a wedge reads above the voxel window: it looks at the neighbour's block above the cell and the one over that. */
-const RAMP_READ_ABOVE_BLOCKS = 2;
+/** How far past the voxel patch's reads a wedge looks: the voxel reads end one block above the window, and a wedge on its top row checks the block over its neighbour's top. */
+const RAMP_READ_ABOVE_BLOCKS = 1;
 
 /** How far a patch reaches from its centre, and how far its centre may lag the car before it is rebuilt. */
 export interface PatchReach {

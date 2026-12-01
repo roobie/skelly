@@ -80,51 +80,59 @@ describe('ramp cells', () => {
     await awaitRapier(readFileSync(rapierWasmUrl()));
   });
 
-  it('gives flat ground no wedge', () => {
-    expect(rampsOf(() => GROUND_BLOCK).wedges).toHaveLength(0);
-  });
-
-  it('puts a wedge on exactly the faces that meet a column one block higher', () => {
-    // A step, a one-block pillar and a one-block pit: the pillar and pit give every side its own direction.
-    for (const ground of [rise(1), pillar(1), pillar(-1)]) {
-      expect(innerOnly(wedgesOf(rampsOf(ground)))).toEqual(expectedWedges(ground));
+  it('puts a wedge on exactly the faces that meet a column one block higher, and on no other', () => {
+    // Flat ground and rises of two or more blocks expect none; a step, a pillar and a pit give each side its own
+    // direction. The rule is read from the ground function alone.
+    const grounds: Record<string, Ground> = {
+      flat: () => GROUND_BLOCK,
+      step: rise(1),
+      pillar: pillar(1),
+      pit: pillar(-1),
+      cliff: rise(2),
+      'tall cliff': rise(3),
+      'tall pillar': pillar(2),
+    };
+    for (const [name, ground] of Object.entries(grounds)) {
+      expect(innerOnly(wedgesOf(rampsOf(ground))), name).toEqual(expectedWedges(ground));
     }
     expect(expectedWedges(rise(1)).size, 'a vacuous rule').toBeGreaterThan(0);
   });
 
-  it('leaves a rise of two or more blocks a wall', () => {
-    for (const ground of [rise(2), rise(3), pillar(2)]) {
-      expect(rampsOf(ground).wedges).toHaveLength(0);
-    }
-  });
-
-  it('rises along its wedge from the cell top to the higher neighbour top and stays level at the far edge', () => {
+  it('rises toward the pillar on each of its four sides and stays level at the far edge', () => {
     const terrain = new World({ x: 0, y: 0, z: 0 });
-    for (const desc of patchColliders(api, rampsOf(rise(1)))) {
+    for (const desc of patchColliders(api, rampsOf(pillar(1)))) {
       terrain.createCollider(desc);
     }
     // Rays see only what a step has put in the query pipeline.
     terrain.step();
-    const surface = (z: number) =>
+    const surface = (x: number, z: number) =>
       RAY_FROM -
-      terrain.castRay(new Ray({ x: 0.5 * s, y: RAY_FROM, z }, { x: 0, y: -1, z: 0 }), 2 * RAY_FROM, true)!.timeOfImpact;
+      terrain.castRay(new Ray({ x, y: RAY_FROM, z }, { x: 0, y: -1, z: 0 }), 2 * RAY_FROM, true)!.timeOfImpact;
     const flatTop = (GROUND_BLOCK + 1) * s;
-    const rampStart = (RISE_AT - 1) * s;
-    for (const along of [0.05, 0.5, 0.95]) {
-      expect(surface(rampStart + along * s), `${along} of the way across the wedge`).toBeCloseTo(
-        flatTop + along * s,
-        4,
-      );
+    for (const [dx, dz] of RAMP_DIRECTIONS) {
+      // The cell beside the pillar on the side it rises from, and the unit step across it toward the pillar.
+      const cell = [-dx, -dz] as const;
+      for (const along of [0.05, 0.5, 0.95]) {
+        const x = (cell[0] + 0.5 + (along - 0.5) * dx) * s;
+        const z = (cell[1] + 0.5 + (along - 0.5) * dz) * s;
+        expect(surface(x, z), `${along} of the way across the wedge toward (${dx}, ${dz})`).toBeCloseTo(
+          flatTop + along * s,
+          4,
+        );
+      }
     }
-    expect(surface((RISE_AT + 0.5) * s)).toBeCloseTo(flatTop + s, 4);
     terrain.free();
   });
 
-  it('is stale when a block changes two above the window the voxels cover', () => {
-    const patch = rampsOf(rise(1));
-    const above = patch.reads.max[1] - 1;
-    const edit = { min: [0, above, 0], max: [1, above + 1, 1] } as const;
-    expect(patchReads(patch, edit)).toBe(true);
-    expect(patchReads(terrainPatch('voxels', sourceOf(rise(1)), CENTRE, REACH), edit)).toBe(false);
+  it('is stale when a block changes in the reach the wedges need above the window the voxels cover', () => {
+    const source = sourceOf(rise(1));
+    const ramps = rampsOf(rise(1));
+    const voxels = terrainPatch('voxels', source, CENTRE, REACH);
+    const first = voxels.reads.max.at(1)!;
+    const edit = { min: [0, first, 0], max: [1, first + 1, 1] } as const;
+    expect(patchReads(voxels, edit), 'the voxels read that far').toBe(false);
+    expect(patchReads(ramps, edit)).toBe(true);
+    const beyond = { min: [0, ramps.reads.max[1], 0], max: [1, ramps.reads.max[1] + 1, 1] } as const;
+    expect(patchReads(ramps, beyond), 'a ramp patch reads more than its wedges need').toBe(false);
   });
 });
