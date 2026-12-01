@@ -1,0 +1,48 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.building-blocks",
+    "skelly.deadvox.actors",
+    "skelly.deadvox.labs.underground",
+    "skelly.deadvox.scenario.test-house",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "enemies.json"
+    },
+    {
+      "kind": "content",
+      "path": "templates.json"
+    },
+    {
+      "kind": "content",
+      "path": "layouts.json"
+    },
+    {
+      "kind": "content",
+      "path": "starts.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.test-house.lamp-crowd-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "actors:shambler",
+      "pack": "skelly.deadvox.actors"
+    },
+    {
+      "entry": "actors:crawler",
+      "pack": "skelly.deadvox.actors"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

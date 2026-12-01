@@ -7,6 +7,6 @@ manifest(
   optIn=true,
   content=['starts'],
   dependencies=kit.dependencies([
-    'skelly.deadvox.scenario.test-house', 'skelly.body', 'skelly.electric-power', 'skelly.flame-tools', 'skelly.materials',
+    'skelly.deadvox.scenario.debug', 'skelly.deadvox.scenario.test-house', 'skelly.body', 'skelly.electric-power', 'skelly.flame-tools', 'skelly.materials',
   ]),
 )

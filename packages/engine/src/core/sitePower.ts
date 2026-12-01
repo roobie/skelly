@@ -1,4 +1,4 @@
-import type { ContinuousSound } from './actorSense.ts';
+import type { ContinuousSound, LightPlace } from './actorSense.ts';
 import { BatteryChargers, type ChargerEndpoint } from './batteryChargers.ts';
 import type { BlockEntity, EntitySpec } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
@@ -42,6 +42,13 @@ export interface PoweredSound extends ContinuousSound {
   readonly sound: SoundId;
 }
 
+interface FixedLamp {
+  readonly id: string;
+  readonly device: PlacedPowerDevice;
+  readonly light: PoweredLight;
+  readonly lit: () => boolean;
+}
+
 const identity = ({ type, pos }: PlacedPowerDevice): string => `${type}:${pos.join(',')}`;
 
 /** The one place a fixture's light position is worked out, so the renderer and the rules cannot disagree on it. */
@@ -67,8 +74,10 @@ export class SitePower {
   readonly network: PowerNetwork;
   readonly chargers: BatteryChargers | undefined;
   private readonly chargerEndpoints = new Map<string, ChargerEndpoint>();
-  private readonly lamps: { id: string; light: PoweredLight }[] = [];
-  private readonly runLamps: { id: string; light: PoweredLight }[] = [];
+  private readonly lamps: FixedLamp[] = [];
+  private readonly runLamps: FixedLamp[] = [];
+  /** Every lamp by its emitter's place, lit or not. */
+  private readonly lampsByPlace = new Map<string, FixedLamp[]>();
   private readonly hums: PoweredSound[] = [];
   private readonly inventory: Inventory | undefined;
   private readonly arrived: ((origin: Readonly<Vec3>) => boolean) | undefined;
@@ -108,13 +117,15 @@ export class SitePower {
         const size = rotatedSize(def.size, rotationOf(device.entitySpec ?? { facing: 'n' }));
         const body = { min: device.pos, max: device.pos.map((value, axis) => value + size[axis]!) as Vec3 };
         const offset = position.map((value, axis) => value + spec.instruments!.offset[axis]!) as Vec3;
-        this.runLamps.push({ id, light: { pos: emitterOf(device, def.size, offset), body, color, intensity, radius } });
+        const light = { pos: emitterOf(device, def.size, offset), body, color, intensity, radius };
+        this.runLamps.push({ id, device, light, lit: () => this.network.isProducing(id) });
       }
       if (spec.light) {
         const { offset, ...shine } = spec.light;
         const size = rotatedSize(def.size, rotationOf(device.entitySpec ?? { facing: 'n' }));
         const body = { min: device.pos, max: device.pos.map((value, axis) => value + size[axis]!) as Vec3 };
-        this.lamps.push({ id, light: { pos: emitterOf(device, def.size, offset), body, ...shine } });
+        const light = { pos: emitterOf(device, def.size, offset), body, ...shine };
+        this.lamps.push({ id, device, light, lit: () => this.network.isPowered(id) });
       }
       const source = registry.powerDevices.get(spec.device)!;
       if (source.kind === 'inexhaustible' && source.hum) {
@@ -133,6 +144,10 @@ export class SitePower {
         restartBlocked: false,
       };
     });
+    for (const lamp of [...this.lamps, ...this.runLamps]) {
+      const place = lamp.light.pos.join();
+      this.lampsByPlace.set(place, [...(this.lampsByPlace.get(place) ?? []), lamp]);
+    }
     const kind = (device: (typeof states)[number]) => registry.powerDevices.get(device.type)!.kind;
     const sources = states.filter((device) => !['consumer', 'switch'].includes(kind(device)));
     const switches = states.filter((device) => kind(device) === 'switch');
@@ -226,6 +241,16 @@ export class SitePower {
     this.modules.set(identity(device), device);
   }
 
+  private standsAsPlaced(device: PlacedPowerDevice, entity: BlockEntity): boolean {
+    return (
+      entity.type === device.type &&
+      this.inventory!.entities.stands(entity) &&
+      entity.pos.every((value, axis) => value === device.pos[axis]) &&
+      !entity.tip &&
+      (device.entitySpec === undefined || entity.facing === device.entitySpec.facing)
+    );
+  }
+
   /**
    * Whether a source's parts let it produce now: its housing stands where and as it was placed, unruined, holds no
    * service job, and fails no requirement. A housing that fell, slid or was set down elsewhere keeps its origin
@@ -244,11 +269,7 @@ export class SitePower {
     let view: readonly HousingSlotView[];
     if (entity) {
       const ruined = (entity.damage ?? 0) >= entities.defOf(entity).breach.durability;
-      const placed =
-        entity.pos.every((value, axis) => value === device.pos[axis]) &&
-        !entity.tip &&
-        (device.entitySpec === undefined || entity.facing === device.entitySpec.facing);
-      if (!(entity.type === device.type && entities.stands(entity) && placed) || entity.work || ruined) {
+      if (!this.standsAsPlaced(device, entity) || entity.work || ruined) {
         return false;
       }
       view = entities.housingView(entity);
@@ -360,10 +381,27 @@ export class SitePower {
   }
 
   lights(): PoweredLight[] {
-    return [
-      ...this.lamps.filter(({ id }) => this.network.isPowered(id)),
-      ...this.runLamps.filter(({ id }) => this.network.isProducing(id)),
-    ].map(({ light }) => light);
+    return [...this.lamps, ...this.runLamps].filter(({ lit }) => lit()).map(({ light }) => light);
+  }
+
+  /**
+   * Whether a fixed lamp shines from a place, with or without a lure's reach, and the body of one that stands there as
+   * placed. A lamp whose column has not arrived is `unknown` unless it shines. A lamp that is gone leaves no body, so a
+   * wall built in its place still blocks sight.
+   */
+  lampPlace(pos: Readonly<Vec3>): LightPlace {
+    const lamps = this.lampsByPlace.get(pos.join()) ?? [];
+    if (lamps.some(({ lit }) => lit())) {
+      return { kind: 'lit' };
+    }
+    if (lamps.some(({ device }) => !this.arrived?.(device.pos))) {
+      return { kind: 'unknown' };
+    }
+    const standing = lamps.find(({ device }) => {
+      const entity = this.inventory?.entities.atOrigin(device.pos);
+      return entity !== undefined && this.standsAsPlaced(device, entity);
+    });
+    return { kind: 'dark', body: standing?.light.body };
   }
 
   /** One hum per module that produces now, so a switched-off, serviced or failed module is silent at that boundary. */
