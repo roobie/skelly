@@ -119,6 +119,10 @@ type StartupRefusal =
   | { kind: 'link-setting'; name: string }
   | { kind: 'start-mod-rows'; count: number }
   | { kind: 'start'; refusal: StartRefusal; name: string };
+if (bundled.issues.length > 0) {
+  // Refused mods must not start a game with other content; stop the module here.
+  await stopStartup(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
+}
 const bundledScreenText = claimed(bundled.content.registry.ui, 'interface')!.screenText;
 const bundledStartupText = bundledScreenText.startup;
 type StartupText = typeof bundledStartupText;
@@ -146,10 +150,6 @@ const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): 
       return exhaustive(refusal);
   }
 };
-if (bundled.issues.length > 0) {
-  // Refused mods must not start a game with other content; stop the module here.
-  await stopStartup(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
-}
 let linkStartupRefusal: StartupRefusal | undefined;
 if (refused !== undefined) {
   linkStartupRefusal = { kind: 'link-setting', name: refused };
