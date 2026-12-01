@@ -1,4 +1,5 @@
 :root {
+  --debug-panel-side: min(27.5rem, calc(100vw - 1.5rem));
   --ui-layer-startup-content: 1;
   --ui-layer-card-scroll-cue: 2;
   --ui-layer-perception-labels: 4;
@@ -360,12 +361,8 @@ body.unconscious::after {
   background: radial-gradient(ellipse at center, transparent 45%, rgb(190 0 0 / 82%) 100%);
 }
 
-.debug-aim-readout {
-  position: fixed;
-  left: 50%;
-  top: calc(50% + 1.125rem);
-  z-index: var(--ui-layer-debug-aim-readout);
-  transform: translateX(-50%);
+.debug-aim-readout,
+.debug-overlay-readout {
   padding: calc(var(--ui-spacing) * 0.125rem) calc(var(--ui-spacing) * 0.375rem);
   border-radius: 0.1875rem;
   pointer-events: none;
@@ -377,19 +374,20 @@ body.unconscious::after {
   white-space: nowrap;
   text-shadow: 0 1px 2px #000;
 }
-.debug-aim-readout:empty {
+.debug-aim-readout {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 1.125rem);
+  z-index: var(--ui-layer-debug-aim-readout);
+  transform: translateX(-50%);
+}
+.debug-aim-readout:empty,
+.debug-overlay-readout:empty {
   display: none;
 }
 #debug-ui-root #debug-look-readout {
   top: auto;
   bottom: 0;
-}
-#debug-ui-root #debug-mouse-readout {
-  top: auto;
-  right: var(--debug-corner-inset);
-  bottom: calc(var(--debug-corner-inset) + var(--debug-axis-gizmo-size) + var(--bottom-hud-gap));
-  left: auto;
-  transform: none;
 }
 
 #crosshair {
@@ -2261,21 +2259,31 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
 
 /* Dynamically inserted by src/debug; absent outside a debug run. */
 #debug-ui-root {
-  --debug-panel-side: min(27.5rem, calc(100vw - 1.5rem));
-  --debug-overlay-right: 0;
   position: fixed;
   inset: 0;
   z-index: var(--ui-layer-debug-ui);
   pointer-events: none;
 }
-/* The panel claims the right side; this owner gives every debug overlay the remaining space. */
-#debug-ui-root:has(.debug-panel:not([hidden])) {
-  --debug-overlay-right: calc(var(--debug-panel-side) + 1.5rem);
-}
-#debug-ui-root #debug-overlay-root {
-  position: fixed;
-  inset: 0 var(--debug-overlay-right) 0 0;
+#debug-overlay-root {
+  position: absolute;
+  inset: 0 0 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--ui-spacing) * 0.5rem);
+  padding: var(--debug-corner-inset);
   pointer-events: none;
+}
+/* The panel claims the right side; this owner gives every debug overlay the remaining space. */
+#debug-ui-root:has(.debug-panel:not([hidden])) + #debug-overlay-root {
+  right: calc(var(--debug-panel-side) + 1.5rem);
+}
+#actor-pose-trace-root {
+  position: relative;
+  z-index: var(--ui-layer-debug-shadow-redraws);
+}
+#actor-pose-trace-root[hidden] {
+  display: none;
 }
 #debug-ui-root #debug-center-x {
   position: fixed;
@@ -2530,31 +2538,30 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root .debug-axis-toggle input {
   margin: 0;
 }
-#debug-overlay-root #debug-axis-gizmo {
-  position: absolute;
-  right: var(--debug-corner-inset);
-  bottom: var(--debug-corner-inset);
-  width: var(--debug-axis-gizmo-size);
-  height: var(--debug-axis-gizmo-size);
-  pointer-events: none;
+#debug-axis-gizmo-root {
+  flex: none;
 }
-#debug-axis-gizmo[hidden] {
-  display: none;
-}
-#debug-overlay-root #debug-target-range {
-  position: absolute;
-  right: 5.75rem;
-  bottom: 2.25rem;
-  padding: calc(var(--ui-spacing) * 0.1875rem) calc(var(--ui-spacing) * 0.3125rem);
+.debug-axis-overlay {
+  display: grid;
+  justify-items: end;
   color: #eee;
-  background: rgb(0 0 0 / 65%);
   font:
     0.6875rem ui-monospace,
     monospace;
   pointer-events: none;
 }
+.debug-axis-overlay[hidden],
+#debug-axis-gizmo[hidden],
 #debug-target-range[hidden] {
   display: none;
+}
+#debug-axis-gizmo {
+  width: var(--debug-axis-gizmo-size);
+  height: var(--debug-axis-gizmo-size);
+}
+#debug-target-range {
+  padding: calc(var(--ui-spacing) * 0.1875rem) calc(var(--ui-spacing) * 0.3125rem);
+  background: rgb(0 0 0 / 65%);
 }
 
 #f3-debug-overlay {
@@ -2582,8 +2589,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
   color: #ffcf7a;
 }
 
-.debug-shadow-redraws,
-#debug-overlay-root .debug-actor-pose-trace {
+.debug-shadow-redraws {
   position: fixed;
   z-index: var(--ui-layer-debug-shadow-redraws);
   bottom: 4rem;
@@ -2599,10 +2605,16 @@ body.inventory-open #debug-ui-root #debug-center-x {
     monospace;
   pointer-events: auto;
 }
-#debug-overlay-root .debug-actor-pose-trace {
-  position: absolute;
-  left: auto;
-  right: 0.5rem;
+.debug-actor-pose-trace {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 0.2rem);
+  padding: calc(var(--ui-spacing) * 0.5rem) calc(var(--ui-spacing) * 0.65rem);
+  color: #d7f7c7;
+  background: rgb(0 0 0 / 78%);
+  font:
+    0.75rem / 1.35 ui-monospace,
+    monospace;
+  pointer-events: auto;
 }
 .debug-shadow-redraws-actions {
   display: flex;
@@ -2613,10 +2625,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 .debug-actor-pose-trace-button {
   font: inherit;
   cursor: pointer;
-}
-
-#debug-overlay-root #debug-mouse-readout {
-  position: absolute;
 }
 
 #debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="look"],

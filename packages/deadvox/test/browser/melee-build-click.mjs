@@ -15,11 +15,8 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
 
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const groups = ['window', 'native-inputs', 'build-strike'];
-const [, , group, screenshotDirectory] = process.argv;
-assert(
-  group !== undefined && groups.includes(group),
-  `usage: melee-build-click.mjs <${groups.join('|')}> [screenshot-directory]`,
-);
+const [, , group] = process.argv;
+assert(group !== undefined && groups.includes(group), `usage: melee-build-click.mjs <${groups.join('|')}>`);
 const vite = await createStageServer({
   root: projectRoot,
   configFile: fileURLToPath(new URL('../../vite.config.ts', import.meta.url)),
@@ -482,6 +479,7 @@ try {
           return { left, right, top, bottom, width, height };
         };
         const panel = box('.debug-panel');
+        const quickbar = box('#quickbar');
         const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map(box);
         const button = document.querySelector('.debug-actor-pose-trace-button');
         if (!button) {
@@ -492,7 +490,7 @@ try {
           buttonBox.left + buttonBox.width / 2,
           buttonBox.top + buttonBox.height / 2,
         );
-        return { panel, overlays, buttonHit: atButton === button || button.contains(atButton) };
+        return { panel, quickbar, overlays, buttonHit: atButton === button || button.contains(atButton) };
       });
       await test(`Debug overlays clear the panel at ${viewport.width}×${viewport.height}`, () => {
         for (const overlay of openLayout.overlays) {
@@ -511,36 +509,92 @@ try {
               overlay.top >= openLayout.panel.bottom,
             'overlay does not meet the panel',
           );
+          assert.ok(
+            overlay.right <= openLayout.quickbar.left ||
+              overlay.left >= openLayout.quickbar.right ||
+              overlay.bottom <= openLayout.quickbar.top ||
+              overlay.top >= openLayout.quickbar.bottom,
+            'overlay does not meet the quickbar',
+          );
+        }
+        for (const [index, overlay] of openLayout.overlays.entries()) {
+          for (const other of openLayout.overlays.slice(index + 1)) {
+            assert.ok(
+              overlay.right <= other.left ||
+                overlay.left >= other.right ||
+                overlay.bottom <= other.top ||
+                overlay.top >= other.bottom,
+              'overlays do not meet each other',
+            );
+          }
         }
         assert.equal(openLayout.buttonHit, true, 'pose trace button receives pointer hits');
       });
-      if (screenshotDirectory) {
-        await page.screenshot({
-          path: `${screenshotDirectory}/debug-overlays-open-${viewport.width}x${viewport.height}.png`,
-        });
-      }
       await page.evaluate(() => {
         globalThis.skellyPlayTest.debugTools?.handleAction('debug.panel-toggle');
       });
       await page.locator('.debug-panel').waitFor({ state: 'hidden' });
-      const closedButtonHit = await page.evaluate(() => {
+      const closedLayout = await page.evaluate(() => {
+        const box = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) {
+            throw new Error(`Missing ${selector}`);
+          }
+          const { left, right, top, bottom } = element.getBoundingClientRect();
+          return { left, right, top, bottom };
+        };
+        const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map(box);
         const button = document.querySelector('.debug-actor-pose-trace-button');
         if (!button) {
           throw new Error('Missing pose trace button');
         }
-        const box = button.getBoundingClientRect();
-        const atButton = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        return atButton === button || button.contains(atButton);
+        const buttonBox = button.getBoundingClientRect();
+        const atButton = document.elementFromPoint(
+          buttonBox.left + buttonBox.width / 2,
+          buttonBox.top + buttonBox.height / 2,
+        );
+        return {
+          overlays,
+          quickbar: box('#quickbar'),
+          buttonHit: atButton === button || button.contains(atButton),
+        };
       });
-      await test(`Pose trace buttons receive pointer hits with the panel closed at ${viewport.width}×${viewport.height}`, () => {
-        assert.equal(closedButtonHit, true);
+      await test(`Debug overlays stack clear of the quickbar with the panel closed at ${viewport.width}×${viewport.height}`, () => {
+        for (const [index, overlay] of closedLayout.overlays.entries()) {
+          assert.ok(
+            overlay.right <= closedLayout.quickbar.left ||
+              overlay.left >= closedLayout.quickbar.right ||
+              overlay.bottom <= closedLayout.quickbar.top ||
+              overlay.top >= closedLayout.quickbar.bottom,
+            'overlay does not meet the quickbar',
+          );
+          for (const other of closedLayout.overlays.slice(index + 1)) {
+            assert.ok(
+              overlay.right <= other.left ||
+                overlay.left >= other.right ||
+                overlay.bottom <= other.top ||
+                overlay.top >= other.bottom,
+              'overlays do not meet each other',
+            );
+          }
+        }
+        assert.equal(closedLayout.buttonHit, true, 'pose trace button receives pointer hits');
       });
-      if (screenshotDirectory) {
-        await page.screenshot({
-          path: `${screenshotDirectory}/debug-overlays-closed-${viewport.width}x${viewport.height}.png`,
-        });
-      }
     }
+    await pressAction(page, 'ui.main-menu-toggle');
+    await page.locator('#overlay').waitFor();
+    const pausedButtonHit = await page.evaluate(() => {
+      const button = document.querySelector('.debug-actor-pose-trace-button');
+      if (!button) {
+        throw new Error('Missing pose trace button');
+      }
+      const box = button.getBoundingClientRect();
+      const atButton = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return atButton === button || button.contains(atButton);
+    });
+    await test('Pose trace buttons receive pointer hits over the pause menu', () => {
+      assert.equal(pausedButtonHit, true);
+    });
   } else if (group === 'build-strike') {
     await pressAction(page, 'debug.build-toggle');
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.buildOn), true);

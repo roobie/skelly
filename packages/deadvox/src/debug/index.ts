@@ -184,8 +184,10 @@ const f3OverlayTemplate = (readout: DebugReadout, visible: boolean, yaw: number,
 `;
 
 const axisGizmoTemplate = (visible: boolean, targetRange: string): TemplateResult => html`
-  <canvas id="debug-axis-gizmo" width="144" height="144" ?hidden=${!visible} role="img" aria-label="World axes: positive X red, Y green, Z blue"></canvas>
-  <span id="debug-target-range" ?hidden=${targetRange === ''} aria-label="Range to crosshair hit">${targetRange}</span>
+  <div class="debug-axis-overlay" ?hidden=${!visible && targetRange === ''}>
+    <canvas id="debug-axis-gizmo" width="144" height="144" ?hidden=${!visible} role="img" aria-label="World axes: positive X red, Y green, Z blue"></canvas>
+    <span id="debug-target-range" ?hidden=${targetRange === ''} aria-label="Range to crosshair hit">${targetRange}</span>
+  </div>
 `;
 
 function paintAxisGizmo(canvas: HTMLCanvasElement, quaternion: readonly [number, number, number, number]): void {
@@ -578,11 +580,6 @@ const panelTemplate = ({
     <div class="debug-marker debug-frozen" ?hidden=${!gameFrozen}>FROZEN · ${labelForAction('debug.freeze-game')}</div>
     <div id="debug-aim-readout" class="debug-aim-readout" aria-live="polite"></div>
     <div id="debug-look-readout" class="debug-aim-readout debug-look-readout"></div>
-    <div id="debug-overlay-root">
-      <div id="actor-pose-trace-root"></div>
-      <div id="debug-mouse-readout" class="debug-aim-readout"></div>
-      <div id="debug-axis-gizmo-root"></div>
-    </div>
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
@@ -620,6 +617,11 @@ const panelTemplate = ({
     <div id="hotbar" hidden></div>
     <div id="spawn" ?hidden=${!spawnOpen}></div>
     <div id="f3-overlay-root"></div>
+  </div>
+  <div id="debug-overlay-root">
+    <div id="actor-pose-trace-root"></div>
+    <div id="debug-mouse-readout" class="debug-overlay-readout"></div>
+    <div id="debug-axis-gizmo-root"></div>
   </div>
 `;
 };
@@ -1990,8 +1992,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     if (!root) {
       return;
     }
+    const visible = Boolean(actorPoseTrace && (actorPoseTrace.enabled || actorPoseTrace.frameCount > 0 || panelOpen));
+    root.hidden = !visible;
     render(
-      actorPoseTrace && (actorPoseTrace.enabled || actorPoseTrace.frameCount > 0 || panelOpen)
+      visible && actorPoseTrace
         ? actorPoseTraceTemplate({
             enabled: actorPoseTrace.enabled,
             frames: actorPoseTrace.frameCount,
