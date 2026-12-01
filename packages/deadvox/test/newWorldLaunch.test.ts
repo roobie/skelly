@@ -10,6 +10,7 @@ import {
   decodeSave,
   encodeSave,
   type SaveSnapshot,
+  sealSaveSlot,
 } from '@skelly/engine/save';
 import { Character, realTimestamp } from '@skelly/engine/sim';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -706,7 +707,12 @@ it('lifts a refused restore for the tab once the player starts fresh and the fre
   const controller = title();
   stubLiveRecord(controller, record);
   sessionStorage.setItem(`skelly.restore-refusal:${identity.digest}`, 'fixture refusal');
-  const { events } = freshStartFixture(controller, { a: record.payload, b: null }, { a: null, b: null });
+  const storedRecord = await sealSaveSlot(identity.digest, record.generation, record.payload);
+  const { events } = freshStartFixture(
+    controller,
+    { a: storedRecord, b: null },
+    { a: storedRecord.slice().buffer, b: null },
+  );
   await controller.prepare();
   expect(await controller.validateContent(saveFixtureRegistry)).toBeUndefined();
   const overlay = document.getElementById('overlay')!;

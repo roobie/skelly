@@ -3,7 +3,7 @@
 import type { SaveVersionComponents, SaveWorldOptions } from '../core/saveFormat.ts';
 import type { SaveSnapshot } from '../core/saveState.ts';
 import type { BrowserMod } from './browserMods.ts';
-import type { RawSaveSlots } from './saveStorageProtocol.ts';
+import type { RawSaveSlots, SaveWriteOptions } from './saveStorageProtocol.ts';
 
 export type SaveBackend = 'opfs' | 'indexeddb';
 export type SaveBackendPreference = 'auto' | SaveBackend;
@@ -58,7 +58,7 @@ export interface SaveStore {
   save: (
     namespace: string,
     encodePayload: (generation: number) => Promise<Uint8Array>,
-    options?: { readonly replaceCorrupt?: boolean },
+    options?: SaveWriteOptions,
   ) => Promise<SaveCommitResult>;
   close: () => void;
 }
