@@ -23,7 +23,12 @@
   ],
   "id": "skelly.deadvox.scenario.test-house.stance-look",
   "optIn": true,
-  "overrides": [],
+  "overrides": [
+    {
+      "entry": "player:player",
+      "pack": "skelly.body"
+    }
+  ],
   "product": false,
   "tier": "scenario",
   "version": "1"

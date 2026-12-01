@@ -78,6 +78,9 @@ describe('movement effects', () => {
     const moved = body();
     steer(moved, scale, { yaw: 0, intent: { ...IDLE, forward: 1, jump: true }, actor }, jumpTuning);
     const launch = [...moved.vel];
+    expect(moved.vel[1] * scale.blockSize).toBe(
+      modified('movement.jumpSpeed', jumpTuning.jump, actor, jumpTuning.jumpEffects),
+    );
     const resolution = trace.get('movement.jumpSpeed');
     expect(resolution).toBeDefined();
     moved.onGround = false;

@@ -5,7 +5,7 @@ read_if:
   - you change parking bays or where the test house places vehicles
   - you change the haven's rooms, landscape, lake or south-facing view
   - you add a feature demonstration near the test-house spawn
-  - you change the paired stance-timing looks or their normal/debug boundary
+  - you change the stance or movement comparison looks or their normal/debug boundary
   - you change the opt-in ragdoll sample's staging or normal/debug boundary
   - you change the liquid-service demonstration's normal-mode boundary or the authored liquid-recovery look
   - you benchmark the test house at a different block scale
@@ -195,10 +195,24 @@ The stance looks require explicit debug start selection: prepared skill levels a
 a timing modifier are comparison tools, not ordinary rewards. The faster companion
 feeds the same transition durations rather than replacing them, so the look can
 expose modifier sampling without maintaining a second timing table. Shared authored
-geometry keeps clearance comparisons independent of the selected timing. See
+geometry keeps clearance comparisons independent of the selected timing. Fixture
+rise timing leaves room to close the overhead hatch during a switch: judging a
+blocked rise must not depend on a near-simultaneous pair of presses. See
 `mods/skelly.deadvox.scenario.test-house.stance-look/layouts.jsonnet`, `layouts`;
 `mods/skelly.deadvox.scenario.test-house.stance-look/starts.jsonnet`, `starts`; and
 `mods/skelly.deadvox.scenario.test-house.stance-fast-look/starts.jsonnet`, `starts`.
+
+## Movement comparison look
+
+The movement comparison requires explicit debug start selection because its
+prepared gear and paired actors exist to reveal effect ownership, not to reward
+ordinary play. A fixture-only jump limit makes the reach comparison independent
+of the baseline Athletics tuning. The actor pair uses separate owned attributes
+rather than changing the observer, so faster player gear cannot explain a faster
+zombie. Keep the staged actors separated from the player's runway so they cannot
+turn an obstacle check into combat setup. See
+`mods/skelly.deadvox.scenario.test-house.movement-look/layouts.jsonnet`, `layouts`, and
+`mods/skelly.deadvox.scenario.test-house.movement-look/starts.jsonnet`, `starts`.
 
 ## Showroom
 

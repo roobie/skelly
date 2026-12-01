@@ -4,7 +4,7 @@ local hoodie = std.filter(function(row) row.id == 'hoodie', (import 'packages/mo
 {
   items: [hoodie + {
     id: 'stance_timing_hoodie', name: 'Timing hoodie',
-    modifiers: [{ effect: 'movement.stanceChangeSimSeconds', multiply: 0.05, while: 'worn' }],
+    modifiers: [{ effect: 'movement.stanceChangeSimSeconds', multiply: 0.2, while: 'worn' }],
   }],
   starts: [start + kit.notSiteDefault + {
     id: 'stancefastlook',
