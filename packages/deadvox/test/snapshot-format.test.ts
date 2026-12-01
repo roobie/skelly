@@ -12,7 +12,7 @@ import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { meleeWeaponFromContent, startPlayerMelee } from '@skelly/engine/internal/game/melee.ts';
 import { Inventory, PILE_GRID, SLING_SLOT } from '@skelly/engine/inventory';
 import { actorPoseInputFor } from '@skelly/engine/pose';
-import { decodeSave, encodeSave, type SaveSnapshot } from '@skelly/engine/save';
+import { decodeSave, encodeSave, SaveCompatibilityError, type SaveSnapshot } from '@skelly/engine/save';
 import { CHUNK, chunksFor, toChunk } from '@skelly/engine/world';
 import { contentLookup as registryContentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
@@ -939,6 +939,15 @@ describe('canonical save format', () => {
     expect(decoded.versionIdentity.components.simulationHash).toBe(formatVersion.simulationHash);
   });
 
+  it('refuses a tampered self-digest even when the components match the running identity', async () => {
+    const bytes = await encodeFixture(capture(createRuntime()));
+    const envelope = JSON.parse(gunzipSync(bytes).toString());
+    envelope.versionIdentity.digest = '0'.repeat(64);
+    await expect(decodeSave(await sealEnvelope(envelope), { version: formatVersion, contentLookup })).rejects.toThrow(
+      'identity digest',
+    );
+  });
+
   it('refuses an exact version mismatch before content lookup and never mutates the input bytes', async () => {
     const bytes = await encodeSave(capture(createRuntime()), {
       generation: 1,
@@ -994,8 +1003,10 @@ describe('canonical save format', () => {
       mismatch = error;
     }
     expect(mismatch).toBeInstanceOf(Error);
-    expect((mismatch as Error).message).toContain('content packs');
-    expect((mismatch as Error).message).toContain('deadvox.base');
+    expect(mismatch).toBeInstanceOf(SaveCompatibilityError);
+    expect((mismatch as SaveCompatibilityError).differences).toEqual(
+      savedVersion.contentPacks.map(({ id }) => ({ kind: 'different-mod', id })),
+    );
     expect((mismatch as Error).message).toContain(formatVersion.simulationHash);
   });
 
