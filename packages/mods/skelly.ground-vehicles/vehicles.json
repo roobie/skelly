@@ -3838,7 +3838,7 @@
       "name": "Steering wheel",
       "size": [4, 4],
       "vehicle": {
-        "capabilities": ["steered"],
+        "capabilities": [],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4133,7 +4133,7 @@
       "name": "Hatchback front strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4161,7 +4161,7 @@
       "name": "Hatchback rear axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["driven", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4210,7 +4210,7 @@
       "name": "Hatchback gearbox",
       "size": [3, 3],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": [],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -5504,7 +5504,7 @@
       "name": "Front strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -5546,7 +5546,7 @@
       "name": "Inline gearbox",
       "size": [4, 3],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": [],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -27892,7 +27892,7 @@
           "id": "front_wheel_near",
           "part": "wheel_265_75r16",
           "spin": true,
-          "supportedBy": ["front_axle"]
+          "supportedBy": ["front_strut_near"]
         },
         {
           "at": [0.755, 0.40200000000000002, 1.3400000000000001],
@@ -27901,7 +27901,7 @@
           "mirror": true,
           "part": "wheel_265_75r16",
           "spin": true,
-          "supportedBy": ["front_axle"]
+          "supportedBy": ["front_strut_far"]
         },
         {
           "at": [-0.755, 0.40200000000000002, -1.2],

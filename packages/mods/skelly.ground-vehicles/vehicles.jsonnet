@@ -391,7 +391,7 @@ local classic4x4Supports = {
   front_door: ['shell'],
   tail_lamp: ['shell'],
   front_strut: ['front_axle'],
-  front_wheel: ['front_axle'],
+  front_wheel: ['front_strut'],
   rear_wheel: ['rear_axle'],
   front_seat: ['shell'],
   door_mirror: ['shell'],
@@ -719,7 +719,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('wheel_205_55r16', 'Wheel 205/55 R16', [6, 6], ['wheel']) + { vehicle+: { mount: 'hatchback_wheel' } },
     part('front_seat', 'Front seat', [5, 10], ['seat']),
     part('door_mirror', 'Door mirror', [2, 2], []),
-    part('steering_wheel', 'Steering wheel', [4, 4], ['steered']),
+    part('steering_wheel', 'Steering wheel', [4, 4], []),
     part('gear_lever', 'Gear lever', [1, 3], []),
     // A body panel is larger than a floor pile; until carrying one is designed, panels take the pile's whole size.
     // A part names the work sites it provides, per side where a site has a twin.
@@ -735,14 +735,14 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hatchback_front_bumper', 'Hatchback front bumper', pileSize, ['protection']),
     part('hatchback_rear_bumper', 'Hatchback rear bumper', pileSize, ['protection']),
     part('hatchback_tail_lamp', 'Hatchback tail lamp', [3, 2], ['light']),
-    part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['structure']) + {
+    part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['steered', 'structure']) + {
       vehicle+: { mount: 'hatchback_front_strut', sites: { wheel: { near: 'Near front wheel', far: 'Far front wheel' } } },
     },
-    part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['structure']) + {
+    part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['driven', 'structure']) + {
       vehicle+: { mount: 'hatchback_rear_axle', sites: { wheel: { near: 'Near rear wheel', far: 'Far rear wheel' } } },
     },
     part('hatchback_engine', 'Hatchback engine', [6, 5], ['power']),
-    part('hatchback_gearbox', 'Hatchback gearbox', [3, 3], ['driven']),
+    part('hatchback_gearbox', 'Hatchback gearbox', [3, 3], []),
     part('hatchback_radiator', 'Hatchback radiator', [10, 4], []),
     part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']),
     part('hatchback_exhaust', 'Hatchback exhaust', [12, 2], []),
@@ -819,9 +819,9 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('engine_v8_petrol', 'V8 petrol engine', [8, 6], ['power']),
     part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
-    part('front_strut', 'Front strut', [4, 6], ['structure']),
+    part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']),
     part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']),
-    part('gearbox_inline', 'Inline gearbox', [4, 3], ['driven']),
+    part('gearbox_inline', 'Inline gearbox', [4, 3], []),
     part('gearbox_transaxle', 'Transaxle gearbox', [4, 3], ['driven']),
     part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], opening=opens.lid),
     part('muscle_car_dashboard', 'Muscle car dashboard', pileSize, ['structure']),
