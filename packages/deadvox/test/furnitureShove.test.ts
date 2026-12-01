@@ -270,9 +270,9 @@ const playerStrikes = (strength: number, type: string, wall = false) => {
 };
 
 /** An actor south of the doorway chases the player north of it, bashing with an impulse of `strength`. */
-const actorChases = (strength: number) => {
+const actorChases = (strength: number, type = 'shove_soft') => {
   const fixture = content(strength);
-  const run = runtime(fixture);
+  const run = runtime(fixture, { type });
   const id = run.session.actors.add(fixture.bashing, [5, 1, 5], [0, 0, -1]);
   return { ...run, fixture, actor: () => run.session.actorStore.get(id)! };
 };
@@ -285,17 +285,13 @@ describe('a blow shoves', () => {
     { striker: 'actor', at: 'at', factor: 1, shoves: true },
   ])('passes the same gate for the $striker with a blow $at it: $shoves', ({ striker, factor, shoves }) => {
     const strength = AT_GATE * factor;
-    if (striker === 'player') {
-      const { entity, blows } = playerStrikes(strength, 'shove_braced');
-      expect(blows()).toBe(1);
-      expect(entity!.pos).toEqual(shoves ? SHOVED : DOORWAY);
-      // Too weak to mark the braced piece either way: the shove reads the blow apart from its damage.
-      expect(entity!.damage).toBeUndefined();
-      return;
-    }
-    const { entity, blows, advanceUntil } = actorChases(strength);
+    const { entity, blows, advanceUntil } =
+      striker === 'player' ? playerStrikes(strength, 'shove_braced') : actorChases(strength, 'shove_braced');
+    // The player's swing has landed by now; the actor first walks up to the piece.
     expect(advanceUntil(30, () => blows() > 0)).toBe(true);
     expect(entity!.pos).toEqual(shoves ? SHOVED : DOORWAY);
+    // Too weak to mark the braced piece either way: the shove reads the blow apart from its damage.
+    expect(entity!.damage).toBeUndefined();
   });
 
   it('does a blow its full damage whether it shoves the piece or a piece behind braces it', () => {
