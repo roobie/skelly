@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "category": "bag",
+      "container": {
+        "maxMassGrams": 1000000,
+        "pockets": [
+          {
+            "handlingSimSeconds": 1.5,
+            "layout": "pile",
+            "name": "holding"
+          }
+        ],
+        "stockpile": true
+      },
+      "debugStartKit": true,
+      "figureModels": [
+        {
+          "at": [0, 0, 0],
+          "frame": "torso",
+          "model": "hiking_backpack_worn",
+          "overTorso": {
+            "jacket": "hiking_backpack_worn_jacket"
+          },
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        }
+      ],
+      "id": "bag_of_holding",
+      "model": "hiking_backpack",
+      "name": "Bag of holding",
+      "size": [4, 5],
+      "wearable": {
+        "encumbrance": 12,
+        "slot": "back"
+      },
+      "workInProgress": false
+    }
+  ]
+}

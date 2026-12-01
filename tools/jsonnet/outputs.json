@@ -529,6 +529,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.debug/catalogue.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.debug/debug-items.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.debug/debug-items.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.json"
     },
@@ -885,6 +889,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.all-known-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.bag-of-holding-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.bag-of-holding-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.bag-of-holding-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.bag-of-holding-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.battery-slot-look/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.battery-slot-look/pack/manifest.json"
     },
@@ -971,6 +983,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/actors.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/actors.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.carried-lamp-day-look/pack/manifest.jsonnet",
@@ -1089,6 +1117,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.darkness-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug-attributes-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug-attributes-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug-attributes-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug-attributes-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug-attributes-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug-attributes-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug/layouts.json"
     },
@@ -1099,6 +1139,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.debug/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/bodies.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/bodies.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.fall-drop-look/furniture.jsonnet",
@@ -1227,6 +1283,26 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.item-light-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.item-light-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/enemies.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/enemies.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/templates.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.lamp-cube-many/layouts.jsonnet",

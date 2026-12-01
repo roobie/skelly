@@ -3,6 +3,7 @@ import type { Actor } from './actorState.ts';
 import type { Vec3 } from './coords.ts';
 import type { DayPhaseState } from './dayPhase.ts';
 import type { EntityId } from './entities.ts';
+import type { LightSpot } from './lightMemory.ts';
 import type { Rng } from './random.ts';
 import type { SolidAt } from './raycast.ts';
 import type { ActorDef } from './schema.ts';
@@ -28,7 +29,7 @@ export interface ActorTickScratch {
   perception: PerceptionInput;
   hearingInput: HearingInput;
   sees: boolean;
-  lightTarget?: Vec3 | undefined;
+  lightTarget?: LightSpot | undefined;
   vocal?: HeardNoise | undefined;
   tier?: HearingTier | undefined;
   target: Vec3;

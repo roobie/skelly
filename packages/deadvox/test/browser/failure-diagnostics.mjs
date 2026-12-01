@@ -102,8 +102,13 @@ const dumpingOnFailure = (method, original, dump) =>
  * @param {BrowserContext} context
  * @param {Browser} browser
  * @param {ChildProcess | undefined} child
+ * @param {{ tracePath?: string }} [options] `tracePath`: where the first failure saves the context's Playwright trace.
  */
-export async function observeFailures(context, browser, child) {
+export async function observeFailures(context, browser, child, { tracePath } = {}) {
+  let traced = tracePath === undefined;
+  if (tracePath !== undefined) {
+    await context.tracing.start({ screenshots: false, snapshots: false });
+  }
   const initial = { parent: await cgroup(process.pid), child: child?.pid ? await cgroup(child.pid) : undefined };
   const tails = { stdout: '', stderr: '' };
   for (const stream of /** @type {const} */ (['stdout', 'stderr'])) {
@@ -236,6 +241,24 @@ export async function observeFailures(context, browser, child) {
               canvasState,
               canvases,
               frames: globalThis.browserFailureFrames,
+              worldLoading: globalThis.skellyPlayTest && {
+                state: globalThis.skellyPlayTest.worldLoading.state,
+                error: globalThis.skellyPlayTest.worldLoading.error,
+                phaseMarks: performance
+                  .getEntriesByType('mark')
+                  .filter((mark) => mark.name.startsWith('deadvox load:'))
+                  .map((mark) => ({
+                    name: mark.name,
+                    at: Math.round(mark.startTime),
+                    detail: /** @type {PerformanceMark} */ (mark).detail,
+                  })),
+                unmeshedColumns: (({ session, engine }) =>
+                  engine.streamer.unmeshedColumns(
+                    session.body.pos[0],
+                    session.body.pos[2],
+                    engine.config.readyRadiusChunks,
+                  ))(globalThis.skellyPlayTest),
+              },
               simTime: globalThis.skellySaveTest?.saveState().simSeconds,
             };
           })
@@ -287,6 +310,10 @@ export async function observeFailures(context, browser, child) {
         }),
       ]);
       clearTimeout(diagnosticTimer);
+      if (!(traced || tracePath === undefined)) {
+        traced = true;
+        await context.tracing.stop({ path: tracePath }).catch(() => undefined);
+      }
       const current = { parent: await cgroup(process.pid), child: child?.pid ? await cgroup(child.pid) : undefined };
       process.stderr.write(
         `BROWSER_FAILURE ${JSON.stringify({

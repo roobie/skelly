@@ -1401,6 +1401,7 @@ const startPlayWith = (
   if (!options.restore) {
     applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
       fresh: true,
+      debugStartKit: config.debug,
       calendar: sim.calendar,
       character: session.character,
       body: sim.body,
@@ -1910,6 +1911,18 @@ const startPlayWith = (
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
     vehicleMeshes: view.vehicles,
+    capsuleShadows: view.capsuleShadows,
+    fixtureLightSlots: () =>
+      view.lightPool.lights.slice(view.lightPool.itemSlots).map((light) => ({
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
+    itemLightSlots: () =>
+      view.lightPool.lights.slice(0, view.lightPool.itemSlots).map((light) => ({
+        carried: light.userData.carried === true,
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
     spectatorCamera: {
       enabled: () => spectator.enabled,
       toggle: () => {
@@ -1991,6 +2004,7 @@ const startPlayWith = (
       sim.setDebugCalendarTime(nextTimeOfDay(sim.calendar, timeOfDay));
       options.saveController?.rearmAutosaveAfterTimeSeek();
     },
+    setAttribute: (id, value) => !replayPlayer && session.character.setAttribute(id, value),
     revealActors: (enabled) => {
       revealActors = enabled;
     },

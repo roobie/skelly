@@ -16,6 +16,16 @@ export interface VocalNoise extends SoundSource {
   id: number;
   expiresAt: number;
 }
+/**
+ * What the light owners report of one place. `unknown` is a place they do not cover in full, so it is never taken for
+ * dark; a dark place names the body still standing there, which does not hide its own emitter.
+ */
+export type LightPlace =
+  | { readonly kind: 'lit' }
+  | { readonly kind: 'unknown' }
+  | { readonly kind: 'dark'; readonly body?: LightBody | undefined };
+/** The light owners' answer for a place, from one settled read of them; `heightMetres` is the emitter's height over it. */
+export type LightPlaceQuery = (place: { readonly pos: Readonly<Vec3>; readonly heightMetres: number }) => LightPlace;
 /** A sound heard on every tick while it is listed; `key` names it stably across ticks. */
 export interface ContinuousSound extends SoundSource {
   key: string;
@@ -35,9 +45,15 @@ export interface PlayerSense {
   /** Direct sunlight at the player's position; omitted by isolated perception fixtures. */
   sunlit?: boolean | undefined;
   lightSources?: readonly SensedLightSource[] | undefined;
+  /** Omitted by isolated perception fixtures, where no place is known to be dark. */
+  lightPlace?: LightPlaceQuery | undefined;
   /** World sounds the session lets actors hear, beside the player's own vocal noise. */
   soundSources?: readonly ContinuousSound[] | undefined;
   vocalNoise?: VocalNoise | undefined;
+}
+interface LightBody {
+  readonly min: Vec3;
+  readonly max: Vec3;
 }
 export interface SensedLightSource {
   pos: Vec3;
@@ -48,7 +64,7 @@ export interface SensedLightSource {
   /** Player-carried light uses the darkness gate; independent sources use lure tuning. */
   carried: boolean;
   /** The fixture's own body, whose cells never stop the sense ray to its emitter. */
-  body?: { readonly min: Vec3; readonly max: Vec3 } | undefined;
+  body?: LightBody | undefined;
 }
 export interface PerceptionInput {
   def: ActorDef;

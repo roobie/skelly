@@ -984,14 +984,6 @@
       ]
     },
     {
-      "id": "debug.spawn-unaware-actor",
-      "keys": [
-        {
-          "code": "Numpad3"
-        }
-      ]
-    },
-    {
       "id": "debug.test-noise",
       "keys": [
         {
@@ -1188,6 +1180,24 @@
       "keys": [
         {
           "code": "Backslash"
+        }
+      ]
+    },
+    {
+      "id": "debug.capsule-fixture-toggle",
+      "keys": [
+        {
+          "code": "Home",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.fixture-shadow-measure",
+      "keys": [
+        {
+          "code": "End",
+          "modifier": "shift"
         }
       ]
     },

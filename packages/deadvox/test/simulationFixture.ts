@@ -134,6 +134,7 @@ export const BODY_TUNING_FIXTURE: BodyTuningDef = {
   needs: {
     spawn: { calories: 40, hydration: 35, fatigue: 70, stamina: 100 },
     drainPerGameHour: { calories: gamePerHour(3), hydration: gamePerHour(5) },
+    costPerStamina: { calories: 0.02, hydration: 0.01, fatigue: 0.02 },
     healthLossPerGameHour: { starving: gamePerHour(4), dehydrated: gamePerHour(8) },
     stamina: {
       sprintPerSimSecond: simRate(5),

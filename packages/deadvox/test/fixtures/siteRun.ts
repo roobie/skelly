@@ -30,7 +30,7 @@ export const siteRun = (
   const start = { ...startForSite(content, site, true), id: 'test_site_start' };
   query.set('start-mod', linkStartMod('test.site-start', start, time));
   const { issues, content: admitted } = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), additional, startModFromUrl(query)),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), additional, { startMod: startModFromUrl(query) }),
   );
   if (issues.length > 0) {
     throw new Error(`Run on ${site} refused: ${JSON.stringify(issues)}`);

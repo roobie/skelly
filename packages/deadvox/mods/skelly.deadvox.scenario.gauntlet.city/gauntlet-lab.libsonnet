@@ -33,10 +33,9 @@ local cabinetShape = [
   loot: entry.loot + administration.loot + research.loot + special.loot,
   items: entry.items + administration.items + research.items + special.items,
   furniture: [
-    // The level-three card's body: the officer body's pockets in a lab coat, under a name that fits a lab.
     [f for f in (import 'packages/deadvox/mods/skelly.deadvox.rural-sites/rural-police.jsonnet').furniture if f.id == 'dead_officer_body'][0] + {
       id: 'gauntlet_lab_dead_researcher', name: 'Dead researcher', color: '#c8c9c0',
-      corpse: { figure: 'player', outfit: 'lab_coat' },
+      corpse: { figure: 'player', worn: ['jacket', 'jeans', 'sneakers'] },
     },
     [f for f in (import 'packages/mods/skelly.household-electrical/household-electrical-furniture.jsonnet').furniture if f.id == 'fridge'][0] + {
       id: 'gauntlet_lab_fridge', power: { device: 'lab_machine', fuelLitres: 0, enabled: true },

@@ -12,7 +12,6 @@ import { fixturePack, folderChain } from './fixtures/folderPacks.ts';
 import { capture, contentLookup, createRuntime, formatWorldOptions } from './snapshotTestSupport.ts';
 
 const base = productContent.buildBundledContent().registry;
-const PACKS_DIFFER = /content packs differ/;
 // Admitted once; every case below reads it and none changes it.
 const BEGINNER_ID = 'skelly.deadvox.beginner';
 const beginner = withReusedBuilds(() => selectBundledMods(productModIntake, [BEGINNER_ID]));
@@ -120,13 +119,19 @@ describe('beginner mode saves', () => {
     });
     const decoded = await decodeSave(bytes, { version: easy.components, contentLookup });
     expect(decoded.versionIdentity.digest).toBe(easy.digest);
-    await expect(decodeSave(bytes, { version: normal.components, contentLookup })).rejects.toThrow(PACKS_DIFFER);
+    await expect(decodeSave(bytes, { version: normal.components, contentLookup })).rejects.toMatchObject({
+      name: 'SaveCompatibilityError',
+      differences: expect.arrayContaining([{ kind: 'missing-mod', id: `bundled.${BEGINNER_ID}` }]),
+    });
     const normalBytes = await encodeSave(capture(createRuntime()), {
       generation: 1,
       version: normal.components,
       worldOptions: formatWorldOptions,
     });
-    await expect(decodeSave(normalBytes, { version: easy.components, contentLookup })).rejects.toThrow(PACKS_DIFFER);
+    await expect(decodeSave(normalBytes, { version: easy.components, contentLookup })).rejects.toMatchObject({
+      name: 'SaveCompatibilityError',
+      differences: expect.arrayContaining([{ kind: 'additional-mod', id: `bundled.${BEGINNER_ID}` }]),
+    });
   });
 });
 
