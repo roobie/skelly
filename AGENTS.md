@@ -165,6 +165,16 @@ So:
 - **No flaky tests.** A test that fails and then passes on a rerun is a flake. Fix it. If
   it cannot be made un-flaky, disable it from CI, investigate the cause and file an issue
   for its root cause; never retry until green or raise its timeout.
+- **Rerun a CI job only for evidenced GitHub trouble.** GitHub Actions itself sometimes
+  fails, and that failure says nothing about our code. A rerun is allowed only when one of
+  these shows the cause lies outside the repository, and the rerun's PR comment cites it:
+  - a GitHub Status incident for Actions that covers the failed run;
+  - the job's log shows a runner or service error, not a test failure: the runner lost
+    or shut down, a job cancelled by GitHub, or a network failure fetching an action,
+    a package or a browser.
+
+  A test that times out or fails on a slow runner is not evidence: it is a flake, handled
+  as above.
 - Mutation proof is for tricky invariants only (ordering, reach, persistence, concurrency):
   show one mutant its test catches. Plain mappings and data-driven rows don't need one.
 - Browser stages stay few: a handful of smoke flows plus the stages that must check
