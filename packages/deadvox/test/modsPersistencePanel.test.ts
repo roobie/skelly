@@ -27,7 +27,11 @@ test('unavailable storage names the failure and starts with an empty mod set', a
   vi.spyOn(storage, 'load').mockRejectedValue(new Error('blocked'));
   const root = document.createElement('div');
   document.body.append(root);
-  const result = chooseMods(root, baseScreenText().mods, intake, { debug: false, debugPackText: (name) => name, storage });
+  const result = chooseMods(root, baseScreenText().mods, intake, {
+    debug: false,
+    debugPackText: (name) => name,
+    storage,
+  });
   await Promise.resolve();
   const alert = root.querySelector('[role=alert]');
   expect(alert).not.toBeNull();
@@ -60,7 +64,11 @@ test('an invalid stored selection is refused with a discard control, and adding 
   const storage = new ModStorage(factory);
   const root = document.createElement('div');
   document.body.append(root);
-  const result = chooseMods(root, baseScreenText().mods, intake, { debug: false, debugPackText: (name) => name, storage });
+  const result = chooseMods(root, baseScreenText().mods, intake, {
+    debug: false,
+    debugPackText: (name) => name,
+    storage,
+  });
   await vi.waitFor(() => expect(root.querySelector('#mods-discard')).not.toBeNull());
   expect(root.querySelector('[role=alert]')!.textContent).not.toBe('');
   expect(root.querySelector<HTMLTextAreaElement>('textarea')!.disabled).toBe(true);
@@ -83,7 +91,11 @@ test('a failed save keeps the mods already stored and drops only the change that
   vi.spyOn(storage, 'save').mockRejectedValue(new Error('quota'));
   const root = document.createElement('div');
   document.body.append(root);
-  const result = chooseMods(root, baseScreenText().mods, intake, { debug: false, debugPackText: (name) => name, storage });
+  const result = chooseMods(root, baseScreenText().mods, intake, {
+    debug: false,
+    debugPackText: (name) => name,
+    storage,
+  });
   await vi.waitFor(() => expect(root.querySelectorAll('[data-mod-source]')).toHaveLength(1));
   const textarea = root.querySelector<HTMLTextAreaElement>('textarea')!;
   textarea.value = '{"id":"second"}';
