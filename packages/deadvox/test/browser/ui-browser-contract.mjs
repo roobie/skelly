@@ -761,6 +761,14 @@ try {
       }),
     'debug readout follows the owner clock',
   );
+  assert.equal(await page.evaluate(async () => {
+    const { formatClock } = await import('/@stage/@skelly/engine/sim');
+    const clock = formatClock(skellyPlayTest.session.sim.calendar);
+    const rows = [...document.querySelectorAll('[data-group="time"] [data-debug-action]')]
+      .map((control) => control.closest('[data-debug-row]'))
+      .filter((row) => row?.querySelector('.debug-row-value'));
+    return rows.length > 0 && rows.every((row) => row?.querySelector('.debug-row-value')?.textContent === clock);
+  }), true, 'time row values follow clock changes made outside their own action handlers');
   assert.equal(await attribute('#reveal-actors', 'aria-pressed'), 'true');
   const snapshotBefore = await text('#snapshot-measurement-result');
   await page.evaluate(() => {

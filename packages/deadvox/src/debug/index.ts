@@ -1827,7 +1827,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       firearmsSkillZeroHandling,
       replayStatus,
       inputReplayState,
-      groups.map((group) => [group.id, group.open, group.actions.map((view) => [view.label, view.state])]),
+      groups.map((group) => [group.id, group.open, group.actions.map((view) => [view.label, view.state, view.value])]),
     ]);
     if (key !== shellKey) {
       shellKey = key;
