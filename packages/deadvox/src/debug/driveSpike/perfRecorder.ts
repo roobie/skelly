@@ -53,12 +53,15 @@ export interface PerfContext {
   readonly hardware: ReturnType<typeof skyRendererIdentity> | undefined;
 }
 
-/** A frame is a hitch when it takes this many times the median frame, so the bar follows the display's refresh. */
+/**
+ * A frame is a hitch when it takes this many times the median frame, so the bar follows the display's refresh.
+ * @internal Exported for tests.
+ */
 export const HITCH_FACTOR = 2;
 const WORST_FRAME_COUNT = 10;
-export const PERCENTILES = [50, 90, 95, 99] as const;
+const PERCENTILES = [50, 90, 95, 99] as const;
 
-export interface PerfSummary {
+interface PerfSummary {
   readonly frames: number;
   readonly meanFrameRealMs: number;
   readonly maxFrameRealMs: number;
@@ -90,6 +93,7 @@ export interface PerfReport {
 const mean = (values: readonly number[]): number =>
   values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
 
+/** @internal Exported for tests. */
 export const summarise = (samples: readonly PerfSample[], rebuilds: readonly PerfRebuild[]): PerfSummary => {
   const times = samples.map(({ frameRealMs }) => frameRealMs);
   const hitchThresholdRealMs = HITCH_FACTOR * percentile(times, 0.5);
