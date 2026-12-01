@@ -184,6 +184,32 @@ describe('content-owned item and world policies', () => {
     }
   });
 
+  it('rejects an actor above the player capsule budget before rendering', () => {
+    const actor = { ...baseRegistry.actors.get('shambler')!, id: 'fixture_capsule_actor', capability: undefined };
+    const budget = baseRegistry.senses.get('player')!.light.capsuleShadow.capsulesPerMob;
+    const capsule = { bone: 'fixture_bone', radius: 0.1 };
+    const source = 'capsule-budget.json';
+    const budgetIssues = (count: number) =>
+      buildRegistry([
+        ...base,
+        {
+          source,
+          data: {
+            actors: [{ ...actor, shadowCapsules: Array.from({ length: count }, () => capsule) }],
+            actorFigures: fixtureActorFigures(actor),
+          },
+        },
+      ]).issues;
+    expect(budgetIssues(budget)).toEqual([]);
+    expect(budgetIssues(budget + 1)).toEqual([
+      {
+        source,
+        path: 'actors[0].shadowCapsules',
+        message: `actor type "${actor.id}" has ${budget + 1} shadow capsules, exceeding capsulesPerMob ${budget}`,
+      },
+    ]);
+  });
+
   it('validates severed-item references', () => {
     const actor = { ...structuredClone(baseRegistry.actors.get('shambler')!), loot: undefined };
     const bone = Object.keys(actor.severedItems!)[0]!;

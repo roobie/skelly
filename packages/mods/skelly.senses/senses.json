@@ -25,6 +25,11 @@
       },
       "id": "player",
       "light": {
+        "capsuleShadow": {
+          "capsulesPerMob": 11,
+          "emitterRadiusMetres": 0.080000000000000002,
+          "mobsPerLight": 2
+        },
         "droppedLamps": 2,
         "groundLight": {
           "renderLiftMetres": 0.40000000000000002,

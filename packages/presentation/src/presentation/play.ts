@@ -1903,6 +1903,18 @@ const startPlayWith = (
     roll: () => view.cameraRoll,
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
+    capsuleShadows: view.capsuleShadows,
+    fixtureLightSlots: () =>
+      view.lightPool.lights.slice(view.lightPool.itemSlots).map((light) => ({
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
+    itemLightSlots: () =>
+      view.lightPool.lights.slice(0, view.lightPool.itemSlots).map((light) => ({
+        carried: light.userData.carried === true,
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
     spectatorCamera: {
       enabled: () => spectator.enabled,
       toggle: () => {
