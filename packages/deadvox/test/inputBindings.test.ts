@@ -783,6 +783,56 @@ describe('keyboard registry', () => {
     expect(defaultKeySetIssues(defaults)).toEqual([]);
     expect(defaultKeySetIssues(defaults.set(id, taken))).not.toEqual([]);
   });
+  it('keeps modifier admission consistent across capture, captured press, live press, storage and content', () => {
+    const binding: Binding = { ...fixture[1]!, defaults: [{ code: 'KeyJ' }] };
+    const callers: readonly { name: string; accepts: (chord: Chord) => boolean }[] = [
+      { name: 'capture', accepts: (chord) => typeof capturedChord(event(chord.code, chord)) !== 'string' },
+      {
+        name: 'captured press',
+        accepts: (chord) => {
+          const keyboard = new KeyboardInput(new BindingRegistry([binding], storage()));
+          keyboard.capture = () => undefined;
+          return keyboard.press(event(chord.code, chord));
+        },
+      },
+      {
+        name: 'live press',
+        accepts: (chord) => {
+          const registry = new BindingRegistry([binding], storage());
+          if (!chordIssue(chord)) {
+            expect(registry.rebind(binding.id, [chord])).toBeUndefined();
+          }
+          const keyboard = new KeyboardInput(registry);
+          keyboard.context = () => ({ context: 'play', debug: false });
+          return keyboard.press(event(chord.code, chord));
+        },
+      },
+      {
+        name: 'storage',
+        accepts: (chord) => {
+          const preferences = storage();
+          preferences.setItem('skelly.input-bindings', JSON.stringify({ [binding.id]: [chord] }));
+          return new BindingRegistry([binding], preferences).diagnostics.length === 0;
+        },
+      },
+      { name: 'content', accepts: (chord) => controlRowIssue('view.free-look', [chord], new Map()) === undefined },
+    ];
+    const cases: readonly { chord: Chord; allowed: boolean }[] = [
+      { chord: { code: 'KeyJ' }, allowed: true },
+      { chord: { code: 'KeyJ', modifier: 'shift' }, allowed: true },
+      { chord: { code: 'AltLeft' }, allowed: true },
+      { chord: { code: 'KeyJ', modifier: 'alt' }, allowed: false },
+      { chord: { code: 'KeyJ', modifier: 'ctrl' }, allowed: false },
+      { chord: { code: 'KeyJ', modifier: 'meta' }, allowed: false },
+      { chord: { code: 'ControlLeft' }, allowed: false },
+      { chord: { code: 'MetaLeft' }, allowed: false },
+    ];
+    for (const { name, accepts } of callers) {
+      for (const { chord, allowed } of cases) {
+        expect(accepts(chord), `${name}: ${JSON.stringify(chord)}`).toBe(allowed);
+      }
+    }
+  });
   it('rejects browser-owned modifiers for every game binding', () => {
     const bindings = new BindingRegistry(INPUT_BINDINGS, storage());
     for (const binding of INPUT_BINDINGS) {
