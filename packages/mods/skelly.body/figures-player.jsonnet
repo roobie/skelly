@@ -3,13 +3,6 @@
 local digit(name) = [name, name + '2', name + '3'];
 local fingerParts = std.flattenArrays([digit(finger) for finger in ['index', 'middle', 'ring', 'little']]);
 local thumbParts = digit('thumb');
-// Temporary role readability on the underwear base; delete with corpse-owned equipment in #1366.
-local outfit(skin, shirt, pants, shoe) = {
-  torso: { skin: shirt }, pelvis: { underwear: pants },
-  neck: { skin: skin }, head: { skin: skin },
-  upper: { skin: shirt }, fore: { skin: skin }, palm: { skin: skin },
-  thigh: { skin: pants }, shin: { skin: pants }, foot: { skin: shoe },
-} + { [part]: { skin: skin } for part in fingerParts + thumbParts };
 local segment(part, pivot) = { part: part, pivot: pivot };
 local armSegment(parts, pivot) = { parts: parts, pivot: pivot };
 local limb(model, joint) = { model: model, joint: joint };
@@ -182,11 +175,6 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         armsForwardDegrees: 0,
         elbowBendDegrees: 0,
         headUpDegrees: 0,
-      },
-      outfits: {
-        police_uniform: outfit('#b39e8f', '#33415e', '#232937', '#121212'),
-        special_ops_uniform: outfit('#a99a8b', '#3d4434', '#363b2e', '#17140f'),
-        lab_coat: outfit('#b6a597', '#d9d9d1', '#585b62', '#2d2622'),
       },
       // On its back, legs out and a little bent, feet fallen outward and the head tipped back.
       corpsePose: {
