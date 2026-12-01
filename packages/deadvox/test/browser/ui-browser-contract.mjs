@@ -1822,8 +1822,38 @@ try {
     false,
     'unlock leaves the debug-panel field',
   );
+  await page.evaluate(() => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, code: 'Escape', key: 'Escape', repeat: true }),
+    );
+  });
+  assert.equal(await shown('.debug-panel'), true, 'a repeat after the browser-owned Escape unlock keeps the panel');
   await press('Escape', 'Escape', 27);
   assert.equal(await hidden('.debug-panel'), true, 'the next Escape closes the debug panel');
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const keyboard = skellyPlayTest.keyboardInput;
+      const original = keyboard.command;
+      /** @type {string[]} */
+      const commands = [];
+      keyboard.command = ({ action: sentAction }) => commands.push(sentAction);
+      try {
+        for (const code of ['KeyF', 'KeyR', 'KeyC', 'Digit1', 'Tab']) {
+          document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
+          document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
+        }
+        return { context: keyboard.context().context, commands, mainMenuOpen: skellyPlayTest.mainMenuOpen };
+      } finally {
+        keyboard.command = original;
+      }
+    }),
+    { context: 'menu', commands: [], mainMenuOpen: true },
+    'closing the unlocked panel gives input to the main menu, not gameplay',
+  );
+  assert.equal(await shown('#overlay'), true, 'closing the unlocked panel shows the pause card');
+  inputFrame = await frames();
+  await nextFrame(inputFrame, 'unlocked panel pause');
+  assert.equal(await paused(), true, 'closing the unlocked panel pauses play');
   inputFrame = await frames();
   await clickInputSurface();
   await nextFrame(inputFrame, 'focused debug-panel input-surface resume');

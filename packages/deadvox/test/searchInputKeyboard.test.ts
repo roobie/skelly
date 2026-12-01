@@ -2,6 +2,8 @@
 
 import { BindingRegistry } from '@skelly/engine/input';
 import { KeyboardInput } from '@skelly/presentation/internal/presentation/inputBindings.ts';
+import { comboBox } from '@skelly/presentation/ui';
+import { html, render } from 'lit-html';
 import { expect, it } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 
@@ -186,7 +188,7 @@ it('runs gated chords and ordinary range bindings without taking native text ent
   }
 });
 
-it('leaves a focused debug-panel field before closing the panel', () => {
+it('leaves each debug-panel field and its open combo list once per held Escape', () => {
   const keyboard = new KeyboardInput(new BindingRegistry([]));
   keyboard.context = () => ({ context: 'debug-panel', debug: true });
   const closes: string[] = [];
@@ -200,9 +202,20 @@ it('leaves a focused debug-panel field before closing the panel', () => {
     panel.append(field);
     return field;
   });
-  const combo = document.createElement('input');
-  combo.setAttribute('role', 'combobox');
-  panel.append(combo);
+  const comboHost = document.createElement('div');
+  panel.append(comboHost);
+  render(
+    html`${comboBox({
+      label: 'Fixture choice',
+      emptyLabel: 'Fixture empty',
+      value: 'fixture',
+      options: [{ value: 'fixture', label: 'Fixture' }],
+      choose: () => undefined,
+    })}`,
+    comboHost,
+  );
+  const combo = comboHost.querySelector<HTMLInputElement>('[role="combobox"]')!;
+  const list = comboHost.querySelector<HTMLElement>('[role="listbox"]')!;
   document.body.append(panel);
   const pressEscape = (target: EventTarget) =>
     target.dispatchEvent(
@@ -211,11 +224,20 @@ it('leaves a focused debug-panel field before closing the panel', () => {
   try {
     for (const field of [...fields, combo]) {
       field.focus();
+      if (field === combo) {
+        combo.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown', code: 'ArrowDown' }));
+        expect(list.hidden).toBe(false);
+      }
       pressEscape(field);
       expect(document.activeElement).not.toBe(field);
       expect(closes).toEqual([]);
+      expect(list.hidden).toBe(true);
+      panel.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'Escape', repeat: true }));
+      expect(closes).toEqual([]);
+      panel.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'Escape' }));
       pressEscape(panel);
       expect(closes).toEqual(['close']);
+      panel.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'Escape' }));
       closes.length = 0;
     }
   } finally {
@@ -224,7 +246,7 @@ it('leaves a focused debug-panel field before closing the panel', () => {
   }
 });
 
-it('leaves a focused debug-panel field when pointer unlock hides Escape', () => {
+it('coalesces key-before-unlock and ignores repeats after a browser-owned unlock', () => {
   const keyboard = new KeyboardInput(new BindingRegistry([]));
   keyboard.context = () => ({ context: 'debug-panel', debug: true });
   const panel = document.createElement('section');
@@ -234,10 +256,32 @@ it('leaves a focused debug-panel field when pointer unlock hides Escape', () => 
   document.body.append(panel);
   const remove = keyboard.install();
   try {
+    const closes: string[] = [];
+    keyboard.escape = () => closes.push('close');
+    const escapeEdge = (type: 'keydown' | 'keyup', repeat = false) =>
+      panel.dispatchEvent(new KeyboardEvent(type, { bubbles: true, code: 'Escape', repeat }));
     field.focus();
-    expect(keyboard.leaveDebugPanelField()).toBe(true);
+    escapeEdge('keydown');
     expect(document.activeElement).not.toBe(field);
-    expect(keyboard.leaveDebugPanelField()).toBe(false);
+    expect(keyboard.debugPanelPointerUnlocked()).toBe(true);
+    document.dispatchEvent(new Event('pointerlockchange'));
+    escapeEdge('keydown', true);
+    expect(closes).toEqual([]);
+    escapeEdge('keyup');
+    escapeEdge('keydown');
+    expect(closes).toEqual(['close']);
+    escapeEdge('keyup');
+
+    closes.length = 0;
+    field.focus();
+    expect(keyboard.debugPanelPointerUnlocked()).toBe(true);
+    expect(document.activeElement).not.toBe(field);
+    document.dispatchEvent(new Event('pointerlockchange'));
+    escapeEdge('keydown', true);
+    expect(closes).toEqual([]);
+    // The browser may hide both edges; a new non-repeat down must not be swallowed.
+    escapeEdge('keydown');
+    expect(closes).toEqual(['close']);
   } finally {
     remove();
     panel.remove();

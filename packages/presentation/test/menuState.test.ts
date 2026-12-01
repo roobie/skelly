@@ -440,6 +440,25 @@ describe('save controls flow through the shared menu state', () => {
 });
 
 describe('menu and pause state transitions', () => {
+  it('keeps an unlocked editing panel active until the unlock is applied as a pause intent', () => {
+    const editing = { ...base, started: true, mainMenuOpen: false, debugMenuOpen: true, pointerLocked: false };
+    expect(computeMenuState(editing)).toMatchObject({
+      mainMenuOpen: false,
+      debugMenuOpen: true,
+      overlayHidden: true,
+      paused: false,
+      menuPointer: true,
+    });
+    expect(computeMenuState({ ...editing, pointerLockChanged: true })).toMatchObject({
+      mainMenuOpen: true,
+      debugMenuOpen: false,
+      closeOtherMenus: true,
+      overlayHidden: false,
+      paused: true,
+      menuPointer: true,
+    });
+  });
+
   it('keeps an unentered title screen visible and paused despite inventory or debug requests', () => {
     const state = computeMenuState({
       ...base,

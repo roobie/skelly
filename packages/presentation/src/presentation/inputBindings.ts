@@ -209,7 +209,7 @@ export class KeyboardInput {
   private readonly active = new Map<string, string>();
   /** A modifier pressed during binding capture: it may start a chord, so it is captured alone only on its release. */
   private captureModifier: KeyEvent | undefined;
-  private panelFieldFocused = false;
+  private escapeLeftDebugPanelField = false;
   private state: KeyboardState = { context: 'title', debug: false };
   private removeListeners: (() => void) | undefined;
   trace: ((entry: KeyTraceEntry) => void) | undefined;
@@ -367,22 +367,22 @@ export class KeyboardInput {
     this.cancelled(preservePointer, reason);
   }
   /** Leaves a debug-panel edit without applying its Escape to the panel itself. */
-  leaveDebugPanelField(): boolean {
-    if (
-      this.context().context !== 'debug-panel' ||
-      !this.panelFieldFocused ||
-      !debugPanelField(document.activeElement)
-    ) {
-      this.panelFieldFocused = false;
+  private leaveDebugPanelField(): boolean {
+    if (this.context().context !== 'debug-panel' || !debugPanelField(document.activeElement)) {
       return false;
     }
-    this.panelFieldFocused = false;
     document.activeElement.blur();
     return true;
   }
-  private escapePressed(): false {
-    if (!this.leaveDebugPanelField()) {
-      this.escape();
+  debugPanelPointerUnlocked(): boolean {
+    return this.escapeLeftDebugPanelField || this.leaveDebugPanelField();
+  }
+  private escapePressed(event: KeyEvent): false {
+    if (!event.repeat) {
+      this.escapeLeftDebugPanelField = this.leaveDebugPanelField();
+      if (!this.escapeLeftDebugPanelField) {
+        this.escape();
+      }
     }
     return false;
   }
@@ -393,6 +393,9 @@ export class KeyboardInput {
     this.release(new KeyboardEvent('keyup', event));
   }
   release(event: KeyEvent): void {
+    if (browserEscape(event)) {
+      this.escapeLeftDebugPanelField = false;
+    }
     if (this.captureModifier?.code === event.code) {
       const modifier = this.captureModifier;
       this.captureModifier = undefined;
@@ -475,7 +478,7 @@ export class KeyboardInput {
       return this.traceDown(event, this.capturePress(event), 'binding-capture');
     }
     if (browserEscape(event)) {
-      return this.escapePressed();
+      return this.escapePressed(event);
     }
     const step = CHOICE_STEPS.get(event.code);
     if (!text && step !== undefined && this.choiceStep(step)) {
@@ -560,6 +563,9 @@ export class KeyboardInput {
    * blocked: a block lasts until a release this document may never see, refusing the key's next press.
    */
   private focusLost(reason: InputCancellationReason): void {
+    if (reason !== 'pointer-lock-lost') {
+      this.escapeLeftDebugPanelField = false;
+    }
     this.cancel(undefined, false, reason);
     this.down.clear();
     this.blocked.clear();
@@ -673,15 +679,9 @@ export class KeyboardInput {
       }
     };
     const focus = (event: FocusEvent) => {
-      this.panelFieldFocused = debugPanelField(event.target);
       this.recordTrace('focus', { focus: editable(event.target) ? 'editable' : 'other' });
       if (editable(event.target)) {
         this.cancel(keepsGate);
-      }
-    };
-    const focusOut = (event: FocusEvent) => {
-      if (debugPanelField(event.target)) {
-        this.panelFieldFocused = debugPanelField(event.relatedTarget);
       }
     };
     const click = (event: MouseEvent) => {
@@ -702,7 +702,6 @@ export class KeyboardInput {
     document.addEventListener('visibilitychange', visibility);
     document.addEventListener('pointerlockchange', lock);
     document.addEventListener('focusin', focus);
-    document.addEventListener('focusout', focusOut);
     this.removeListeners = () => {
       for (const type of ['mousemove', 'mousedown', 'mouseup', 'wheel'] as const) {
         globalThis.removeEventListener(type, pointerModifiers, true);
@@ -716,8 +715,7 @@ export class KeyboardInput {
       document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('pointerlockchange', lock);
       document.removeEventListener('focusin', focus);
-      document.removeEventListener('focusout', focusOut);
-      this.panelFieldFocused = false;
+      this.escapeLeftDebugPanelField = false;
       this.removeListeners = undefined;
       this.cancel();
     };

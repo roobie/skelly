@@ -2127,12 +2127,18 @@ const startPlayWith = (
     }
     resume();
   });
+  const openUnlockedMainMenu = () => syncMenuState(true);
   document.addEventListener('pointerlockchange', () => {
-    const leftDebugPanelField = !input.locked && keyboardInput.leaveDebugPanelField();
+    const leftDebugPanelField =
+      !(input.locked || document.hidden) && document.hasFocus() && keyboardInput.debugPanelPointerUnlocked();
     if (!input.locked) {
       menuPointer.releaseCaptures();
     }
-    syncMenuState(!leftDebugPanelField);
+    if (leftDebugPanelField) {
+      syncMenuState();
+    } else {
+      openUnlockedMainMenu();
+    }
   });
   document.addEventListener('pointerlockerror', () => {
     resumeRequested = false;
@@ -2299,6 +2305,9 @@ const startPlayWith = (
   keyboardInput.context = () => ({ debug: config.debug, context: inputContext() });
   keyboardInput.pointerTarget = (event) => menuPointer.target(event.target);
   keyboardInput.cancelled = (preservePointer, reason) => {
+    if ((reason === 'window-blur' || reason === 'document-hidden') && !input.locked && debugTools?.menuOpen) {
+      openUnlockedMainMenu();
+    }
     if (!shouldCancelForViewerFocus(reason ?? 'manual')) {
       return;
     }
@@ -2319,10 +2328,7 @@ const startPlayWith = (
     }
   };
   keyboardInput.escape = () => {
-    if (debugTools?.menuOpen) {
-      debugTools.closeMenus();
-      syncMenuState();
-    } else if (actionMenu.opened) {
+    if (actionMenu.opened) {
       heldActionPress.cancel();
       actionMenu.close();
     } else if (sim.dead) {
@@ -2332,6 +2338,8 @@ const startPlayWith = (
       router.modalCommand('ui.main-menu-toggle');
     } else if (reviewMapOpen) {
       toggleReviewMap(false);
+    } else if (debugTools?.menuOpen && !debugTools.spawnOpen && !input.locked) {
+      openUnlockedMainMenu();
     } else {
       reading.close();
     }
