@@ -1247,6 +1247,52 @@ try {
   assert.equal(await hidden('#spawn'), true, 'Tab closes spawn menu');
   await action('debug.panel-toggle');
   assert.equal(await shown('.debug-panel'), true, 'gated panel action opens debug panel');
+  const rowContract = await page.evaluate(async () => {
+    const { inputBindings } = await import('/src/product/input.ts');
+    const panel = uiContract.element('.debug-panel');
+    for (const header of panel.querySelectorAll('.debug-group-header[aria-expanded="false"]')) {
+      if (header instanceof HTMLElement) {
+        header.click();
+      }
+    }
+    const rows = [...panel.querySelectorAll('[data-debug-row]')];
+    const actions = [...panel.querySelectorAll('[data-debug-action]')];
+    return {
+      hasRows: rows.length > 0,
+      hasActions: actions.length > 0,
+      incompleteRows: rows
+        .filter(
+          (row) =>
+            !(
+              row.querySelector('.debug-row-label')?.textContent?.trim() &&
+              row.querySelector('.debug-row-description')?.textContent?.trim() &&
+              row.querySelector('.debug-row-key')?.textContent?.trim()
+            ),
+        )
+        .map((row) => row.getAttribute('data-debug-row')),
+      wrongKeys: actions
+        .filter((button) => {
+          const id = button.getAttribute('data-debug-action') ?? '';
+          const key = inputBindings.binding(id) ? inputBindings.label(id) : 'no key';
+          return !button.closest('[data-debug-row]')?.querySelector('.debug-row-key')?.textContent?.includes(key);
+        })
+        .map((button) => button.getAttribute('data-debug-action')),
+      outsideRows: [...panel.querySelectorAll('button, input, a')]
+        .filter(
+          (control) =>
+            !(
+              control.hasAttribute('hidden') ||
+              control.closest('[data-debug-row], .debug-panel-header') ||
+              control.classList.contains('debug-group-header')
+            ),
+        )
+        .map((control) => control.id || control.tagName),
+    };
+  });
+  assert.equal(rowContract.hasRows && rowContract.hasActions, true, 'the row contract exercises rendered controls');
+  assert.deepEqual(rowContract.incompleteRows, [], 'every debug row has a label, description and key marker');
+  assert.deepEqual(rowContract.wrongKeys, [], 'every action row shows its effective binding or no key');
+  assert.deepEqual(rowContract.outsideRows, [], 'panel controls share the row grammar');
   const debugScroll = await page.evaluate(() => {
     const panel = uiContract.element('.debug-panel');
     panel.scrollTop = 0;
@@ -1277,7 +1323,8 @@ try {
   const spawnActionLabel = async () =>
     page.evaluate(async (count) => {
       const { inputBindings } = await import('/src/product/input.ts');
-      const label = uiContract.element('[data-debug-action="debug.spawn-actors"]').textContent ?? '';
+      const label =
+        uiContract.element('[data-debug-action="debug.spawn-actors"]').closest('[data-debug-row]')?.textContent ?? '';
       return (
         label.includes(inputBindings.label('debug.spawn-actors')) &&
         label.includes(uiContract.element(count).textContent ?? '')
@@ -1689,6 +1736,49 @@ try {
   if ((await attribute(weatheringHeader, 'aria-expanded')) !== 'true') {
     await clickAt(weatheringHeader);
   }
+  const weatheringRows = await page.evaluate(() => {
+    const sliders = [...document.querySelectorAll('[data-group="weathering"] input[type="range"]')];
+    return {
+      hasSliders: sliders.length > 0,
+      missingValues: sliders
+        .filter((slider) => {
+          const output = slider.closest('[data-debug-row]')?.querySelector('output');
+          return !(output?.textContent?.trim() && Number.isFinite(Number(output.textContent)));
+        })
+        .map((slider) => slider.id),
+    };
+  });
+  assert.equal(weatheringRows.hasSliders, true, 'weathering value checks exercise sliders');
+  assert.deepEqual(weatheringRows.missingValues, [], 'weathering sliders show their values');
+  const sliderSelector = '[data-group="weathering"] input[type="range"]';
+  await scrollIntoView(sliderSelector);
+  cursor = await drawnCursorTip();
+  await moveCursorTo(await centreOf(sliderSelector));
+  assert.equal(
+    await page.evaluate((selector) => {
+      const slider = uiContract.input(selector);
+      const detail = slider.closest('[data-debug-row]')?.querySelector('.debug-row-description');
+      return slider.classList.contains('game-cursor-hover') && detail && getComputedStyle(detail).display !== 'none';
+    }, sliderSelector),
+    true,
+    'drawn-cursor hover exposes the row description without a click',
+  );
+  await pressWithDrawnCursor(page, sliderSelector);
+  await waitFor(
+    () =>
+      page.evaluate((selector) => {
+        const slider = uiContract.input(selector);
+        const row = slider.closest('[data-debug-row]');
+        const detail = row?.querySelector('.debug-row-description');
+        return (
+          document.activeElement === slider &&
+          detail &&
+          getComputedStyle(detail).display !== 'none' &&
+          Number(row?.querySelector('output')?.textContent) === Number(Number(slider.value).toPrecision(3))
+        );
+      }, sliderSelector),
+    'a focused weathering slider exposes its description and live value',
+  );
   const pointerExitsBeforeChoice = await page.evaluate(() => {
     uiContract.windowBlurs = 0;
     addEventListener('blur', () => {
@@ -1739,7 +1829,7 @@ try {
   );
   await page.waitForFunction(() => {
     const panel = document.querySelector('.debug-panel');
-    const link = panel?.querySelector(':scope > #replay-download');
+    const link = panel?.querySelector('[data-debug-row="replay-download"] #replay-download');
     const status = panel?.querySelector(':scope > #input-replay-status');
     return link instanceof HTMLAnchorElement && status instanceof HTMLElement;
   });

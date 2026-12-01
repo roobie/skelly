@@ -254,7 +254,9 @@ const soundLogTemplate = (readout: DebugReadout): TemplateResult => html`
 `;
 
 const CLOCK_ENTRY = /^\d{2}:\d{2}$/;
-const actionButton = (action: ActionView, next?: ActionView): TemplateResult => {
+const PRESSED_STATE: Readonly<Record<string, 'true' | 'false' | undefined>> = { ON: 'true', OFF: 'false' };
+/** @internal Exported for row rendering tests. */
+export const actionButton = (action: ActionView, next?: ActionView): TemplateResult => {
   const verb = action.state ? 'Toggle' : 'Run';
   return debugRow({
     id: action.id,
@@ -262,7 +264,7 @@ const actionButton = (action: ActionView, next?: ActionView): TemplateResult => 
     description: action.description,
     key: next ? `− ${action.key || 'no key'} / + ${next.key || 'no key'}` : action.key,
     value: action.state || action.value,
-    control: html`<button id=${action.id} type="button" aria-label=${action.label} data-debug-action=${action.id} @click=${action.run}>${action.step ? '−' : verb}</button>`,
+    control: html`<button id=${action.id} type="button" aria-label=${action.label} aria-pressed=${PRESSED_STATE[action.state] ?? 'undefined'} data-debug-action=${action.id} @click=${action.run}>${action.step ? '−' : verb}</button>`,
     afterValue: next
       ? html`<button id=${next.id} type="button" aria-label=${next.label} data-debug-action=${next.id} @click=${next.run}>+</button>`
       : undefined,
@@ -387,6 +389,7 @@ const weatheringColorInput = (
   return debugRow({
     id,
     label,
+    value: state.settings[field],
     description: `Set the ${label.toLowerCase()} on weathered surfaces.`,
     control: html`<input id=${id} type="color" .value=${live(state.settings[field])}
       @input=${(event: Event) => change(field, (event.currentTarget as HTMLInputElement).value)} />`,
@@ -506,7 +509,7 @@ const panelTemplate = ({
     debugRow({
       ...row,
       value,
-      control: html`<button id=${row.id} type="button" ?disabled=${disabled} @click=${run}>${value === 'ON' || value === 'OFF' ? 'Toggle' : 'Run'}</button>`,
+      control: html`<button id=${row.id} type="button" aria-pressed=${PRESSED_STATE[value] ?? 'undefined'} ?disabled=${disabled} @click=${run}>${value === 'ON' || value === 'OFF' ? 'Toggle' : 'Run'}</button>`,
     });
   const extras: Partial<Record<GroupId, TemplateResult | typeof nothing>> = {
     weathering: weatheringState
@@ -647,7 +650,14 @@ const panelTemplate = ({
         importInputReplay(file);
       }
     }} />
-    <a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Download replay</a>
+    <div ?hidden=${!replayDownload}>
+      ${debugRow({
+        id: 'replay-download',
+        label: 'Download replay',
+        description: 'Save the prepared input replay file.',
+        control: html`<a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Save</a>`,
+      })}
+    </div>
     <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
@@ -1500,10 +1510,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   const changeWeatheringNumber = (field: WeatheringNumberField, value: number): void => {
     look.setWeatheringNumber(field, value);
     syncLookUrl();
+    shellKey = '';
+    drawShell();
   };
   const changeWeatheringColor = (field: WeatheringColorField, value: string): void => {
     look.setWeatheringColor(field, value);
     syncLookUrl();
+    shellKey = '';
+    drawShell();
   };
   const copyWeatheringValues = async (): Promise<void> => {
     const state = look.weatheringState;
@@ -1511,7 +1525,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return;
     }
     const content = JSON.stringify({ weathering: [state.settings] }, null, 2);
-    const fallbackHost = host.querySelector<HTMLElement>('#copy-weathering-values')?.parentElement;
+    const fallbackHost = host
+      .querySelector<HTMLElement>('#copy-weathering-values')
+      ?.closest<HTMLElement>('.debug-actions');
     if (!fallbackHost) {
       return;
     }
@@ -1903,7 +1919,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           },
           copyFirearmsSkillZeroHandling: async () => {
             const values = JSON.stringify(hooks.firearmsSkillZeroHandling(), null, 2);
-            const fallbackHost = host.querySelector<HTMLElement>('#copy-firearms-skill-tuning')?.parentElement;
+            const fallbackHost = host
+              .querySelector<HTMLElement>('#copy-firearms-skill-tuning')
+              ?.closest<HTMLElement>('.debug-firearms-skill-tuning');
             if (!fallbackHost) {
               return;
             }
@@ -1970,7 +1988,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   }
   async function copyViewLink(): Promise<void> {
     syncCamUrl(true);
-    const fallbackHost = host.querySelector<HTMLElement>('#copy-view-link')?.parentElement;
+    const fallbackHost = host.querySelector<HTMLElement>('#copy-view-link')?.closest<HTMLElement>('.debug-readout');
     if (!fallbackHost) {
       return;
     }

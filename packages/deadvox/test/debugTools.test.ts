@@ -1,11 +1,15 @@
+// @vitest-environment happy-dom
+import { BindingRegistry } from '@skelly/engine/input';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import { actorPoseInputFor, mountedOptic, opticViewSettings } from '@skelly/engine/pose';
 import { BlockEntities, makeScale, stepBody, type Vec3 } from '@skelly/engine/world';
 import { Window } from 'happy-dom';
+import { render } from 'lit-html';
 import { afterAll, describe, expect, it } from 'vitest';
-import { copyTextOrSelect, formatMeleeResult } from '../src/debug/index.ts';
+import { actionButton, copyTextOrSelect, createDebugActions, formatMeleeResult } from '../src/debug/index.ts';
 import { stepNoclip } from '../src/debug/noclip.ts';
+import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
@@ -51,6 +55,66 @@ const copyHost = (): HTMLElement => {
   return host;
 };
 afterAll(() => copyDom.happyDOM.abort());
+
+describe('debug control rows', () => {
+  it('gives every action a label, description and live bound key or explicit no-key marker', () => {
+    const bindings = new BindingRegistry(INPUT_BINDINGS);
+    const toggle = { enabled: () => false, toggle: () => undefined };
+    // Rendering the records needs no world: none of these callbacks are invoked.
+    const actions = createDebugActions({
+      hooks: {
+        keyboard: { registry: bindings },
+        reviewMap: { isOpen: () => false, toggle: () => undefined },
+        spectatorCamera: toggle,
+        thirdPerson: toggle,
+        perceptionLabels: toggle,
+        mannequin: { pose: { name: 'fixture pose' }, step: () => undefined, place: () => undefined },
+      },
+      impactLaser: toggle,
+      interactionRay: toggle,
+      shadowRedraws: toggle,
+      actorTypes: [{ id: 'fixture_actor', name: 'Fixture actor' }],
+    } as unknown as Parameters<typeof createDebugActions>[0]);
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.some((action) => !bindings.binding(action.id))).toBe(true);
+    const bound = actions.find((action) => bindings.binding(action.id))!;
+    expect(bindings.rebind(bound.id, [{ code: 'F13' }])).toBeUndefined();
+    const host = document.createElement('div');
+    for (const action of actions) {
+      render(actionButton({ ...action, state: '', value: '' }), host);
+      const row = host.querySelector('[data-debug-row]')!;
+      expect(row.querySelector('.debug-row-label')?.textContent?.trim()).toBeTruthy();
+      const description = row.querySelector('.debug-row-description')!;
+      expect(description.textContent?.trim()).toBeTruthy();
+      expect(row.getAttribute('title')).toBe(description.textContent);
+      expect(row.querySelector('.debug-row-control')?.getAttribute('aria-describedby')).toBe(description.id);
+      expect(row.querySelector('.debug-row-key')?.textContent).toBe(
+        bindings.binding(action.id) ? bindings.label(action.id) : 'no key',
+      );
+    }
+  });
+
+  it('puts a paired stepper value once between its buttons and preserves both handlers', () => {
+    const calls: string[] = [];
+    const view = { label: 'Fixture −', description: 'Change the fixture.', state: '', value: 'fixture value' };
+    const host = document.createElement('div');
+    render(
+      actionButton(
+        { ...view, id: 'fixture-minus', key: '', step: -1, run: () => calls.push('minus') },
+        { ...view, label: 'Fixture +', id: 'fixture-plus', key: '', step: 1, run: () => calls.push('plus') },
+      ),
+      host,
+    );
+    const control = host.querySelector('.debug-row-control')!;
+    expect([...control.children].map((element) => element.tagName)).toEqual(['BUTTON', 'OUTPUT', 'BUTTON']);
+    expect(control.querySelectorAll('output')).toHaveLength(1);
+    expect(control.querySelector('output')?.textContent).toBe(view.value);
+    for (const button of control.querySelectorAll('button')) {
+      button.click();
+    }
+    expect(calls).toEqual(['minus', 'plus']);
+  });
+});
 
 describe('debug snapshot result copying', () => {
   it('uses the Clipboard API when available', async () => {

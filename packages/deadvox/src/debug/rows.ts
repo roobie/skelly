@@ -11,7 +11,7 @@ export interface DebugRow {
 }
 
 export const debugRow = (row: DebugRow): TemplateResult => html`
-  <div class="debug-row" data-debug-row=${row.id} title=${row.description}>
+  <div class="debug-row" data-debug-row=${row.id} title=${row.description} role="group" aria-label=${row.label} aria-describedby=${`${row.id}-description`}>
     <label class="debug-row-label" for=${row.id}>${row.label}</label>
     <div class="debug-row-control" aria-label=${row.label} aria-describedby=${`${row.id}-description`}>
       ${row.control}
