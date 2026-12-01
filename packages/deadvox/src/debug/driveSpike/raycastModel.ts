@@ -283,7 +283,8 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const rolling = thrust === 0 ? clamp(stopping, -brake, brake) : thrust;
     // Grip is a circle: the push along (weighed at half) and across the tyre together cannot exceed what the spring presses it on with.
     const grab = RAYCAST_TUNING.frictionSlip * pressing * world.timestep;
-    const demand = Math.hypot(rolling * FORWARD_GRIP_WEIGHT, side);
+    // Not `Math.hypot`, which engines round differently; a square root of a sum is exact arithmetic in every engine.
+    const demand = Math.sqrt((rolling * FORWARD_GRIP_WEIGHT) ** 2 + side ** 2);
     const scale = demand > grab ? grab / demand : 1;
     body.applyImpulseAtPoint(forward.clone().multiplyScalar(rolling * scale), point, false);
     body.applyImpulseAtPoint(axle.multiplyScalar(side * scale), leveredAt(frame, point), false);
