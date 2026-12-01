@@ -571,13 +571,13 @@ const panelTemplate = ({
         })}
       </div>
       <p id="shambler-spawn-status" aria-live="polite" ?hidden=${spawnStatus === ''}>${spawnStatus}</p>
-      ${button({ id: 'reveal-actors', label: 'Reveal zombies', description: 'Show zombie names and positions through walls.' }, toggleReveal, revealActors ? 'ON' : 'OFF')}
+      ${button({ id: 'reveal-actors', label: 'Reveal zombies', description: 'List zombie positions in the panel readout, including those behind walls.' }, toggleReveal, revealActors ? 'ON' : 'OFF')}
     `,
     time: html`
       ${debugRow({
         id: 'debug-time',
         label: 'Set time',
-        description: 'Advance the game clock to the next occurrence of this 24-hour time.',
+        description: 'Move the clock to the next occurrence of this 24-hour time without simulating the skipped time.',
         control: html`<input id="debug-time" type="text" inputmode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" maxlength="5" value=${clockInputValue} /> <button id="set-debug-time" type="button" @click=${(
           event: Event,
         ) => {
@@ -765,7 +765,7 @@ const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key
         {
           id: 'debug.mannequin-place',
           label: 'Place here',
-          description: 'Move the mannequin to the current placement target.',
+          description: 'Stand the mannequin ahead and aside of the character, facing back.',
           group: 'mannequin',
           run: () => mannequin.place(),
         },
@@ -826,7 +826,7 @@ export const createDebugActions = ({
       {
         id: 'debug.input-replay-export',
         label: 'Export input replay',
-        description: 'Download the recent input recording for replay.',
+        description: 'Prepare the recent input recording for download.',
         group: 'tools',
         run: exportInputReplay,
       },
@@ -847,7 +847,7 @@ export const createDebugActions = ({
       {
         id: 'debug.impact-laser',
         label: 'Impact laser',
-        description: 'Mark the aimed impact point in the world.',
+        description: 'Briefly draw the resolved path of each fired shot.',
         group: 'tools',
         state: impactLaser.enabled,
         run: impactLaser.toggle,
@@ -982,7 +982,7 @@ export const createDebugActions = ({
       {
         id: 'debug.melee-aim-toggle',
         label: 'Melee aim boxes',
-        description: 'Draw zombie region boxes used by melee aiming.',
+        description: 'Draw melee region boxes on the aimed zombie only.',
         group: 'shamblers',
         state: isAimEnabled,
         run: toggleAim,
@@ -990,7 +990,7 @@ export const createDebugActions = ({
       {
         id: 'debug.freeze-actors',
         label: 'Freeze zombies',
-        description: 'Pause zombie simulation while the rest of the world runs.',
+        description: 'Pause living zombie AI; incapacitated zombies continue to advance.',
         group: 'shamblers',
         state: isFrozen,
         run: toggleFrozen,
@@ -1225,7 +1225,7 @@ export const createDebugActions = ({
       {
         id: 'debug.skip-long',
         label: 'Skip +23 h (−1 h tomorrow)',
-        description: 'Advance world time by twenty-three game hours.',
+        description: 'Simulate twenty-three game hours of world time.',
         group: 'time',
         detail: () => formatClock(hooks.sim.calendar),
         run: () => hooks.skipGameHours(SKIP_LONG_HOURS),
@@ -1233,7 +1233,7 @@ export const createDebugActions = ({
       {
         id: 'debug.skip-hour',
         label: 'Skip +1 h',
-        description: 'Advance world time by one game hour.',
+        description: 'Simulate one game hour of world time.',
         group: 'time',
         detail: () => formatClock(hooks.sim.calendar),
         run: () => hooks.skipGameHours(SKIP_SHORT_HOURS),
