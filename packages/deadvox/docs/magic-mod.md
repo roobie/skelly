@@ -169,8 +169,9 @@ floor an action would run forever as the value nears zero.
 Each effect an attribute feeds declares its shape in content:
 
 - **Rate or capacity:** base × (attribute / 100)^k. The exponent k is one, so doubling an
-  attribute doubles what it drives, and lower only where the physics is sublinear, as
-  sprint speed is.
+  attribute doubles what it drives, and lower only where the effect is sublinear, as
+  sprint speed is and a blade's or point's damage is, since an edge leans less on the
+  arm behind it.
 - **Contest:** content gives the thing acted on a difficulty on the attribute's scale, and
   a content curve over attribute / difficulty sets the outcome: intellect against a text's
   complexity, perception against concealment, strength against furniture mass, grit

@@ -2473,8 +2473,12 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   enemy's, so strength feeds damage and impulse for everyone and a stronger enemy
   hits harder through the same rule as a stronger player. A second description of an
   enemy's blow on its moves would drift from the class and be tech debt
-  (`GLOSSARY.md`, "Tech debt"), so each move names one strike entry and carries no
-  damage of its own. A strike resolves once, when the player's action begins or
+  (`GLOSSARY.md`, "Tech debt"), so each move, a pounce included, names one strike
+  entry and carries no damage of its own. A strike's base is the blow at strength 100,
+  and strength scales it by one curve for player and enemy: an enemy strike takes the
+  player's class of its damage kind, since a second curve for one concept is a special
+  case. A strong enemy says so in its strength attribute, not in a bigger base, because
+  every later reader of strength reads the attribute. A strike resolves once, when the player's action begins or
   contact with a target is admitted, so a saved strike never resolves again and
   loading cannot change a blow. An enemy strikes with its own body entries, never the
   player's fists, so its claws and bite tune without touching the player. A type with
