@@ -1,63 +1,107 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkRerunEvidence } from '../tools/browser-ci-rerun-evidence.mjs';
+import { checkRerunEvidence, parseRerunEvidence } from '../tools/browser-ci-rerun-evidence.mjs';
 
-const failedRun = {
-  id: 7,
-  url: 'https://example.org/runs/7',
-  jobs: [
-    { id: 11, conclusion: 'success', startedAt: '2026-12-01T10:00:00Z', completedAt: '2026-12-01T10:05:00Z' },
-    { id: 12, conclusion: 'failure', startedAt: '2026-12-01T10:10:00Z', completedAt: '2026-12-01T10:20:00Z' },
-  ],
-};
-const missingEvidence = /no Rerun-Evidence[\s\S]*Rerun-Evidence: incident[\s\S]*Rerun-Evidence: job/;
-const outsideWindow = /outside the failed jobs' time window/;
+const missingEvidence = /no Rerun-Evidence in the final trailer block[\s\S]*incident[\s\S]*job/;
+const outsideWindow = /outside incident \w+'s time window/;
 const notActions = /does not affect Actions/;
-const notInLog = /log does not contain the quoted line/;
+const ownStep = /failed in a step of ours/;
+const notAnnotated = /no failure annotation containing the quoted text/;
 const noPattern = /matches no runner or service error pattern/;
-const passedJob = /not an unsuccessful job/;
-const runnerLoss = 'The hosted runner lost communication with the server.';
-/** @param {Record<string, unknown>} [overrides] the status API's snake_case fields */
-const incident = (overrides = {}) => ({
-  ...JSON.parse('{"created_at":"2026-12-01T10:15:00Z","resolved_at":"2026-12-01T11:00:00Z"}'),
+const notFailed = /not an unsuccessful job/;
+
+const rules = {
+  runnerErrorPatterns: [{ pattern: 'fixture-runner-fault' }],
+  setupStepPatterns: ['^Fixture setup$'],
+  aggregateJobName: 'fixture-aggregate',
+};
+const fault = 'fixture-runner-fault: the runner went away';
+const tree = 'tree-a';
+const runAtOtherSha = { id: 7, url: 'https://example.org/runs/7', conclusion: 'failure', treeId: tree };
+
+/** @param {number} id @param {string} stepName @param {string} stepConclusion */
+const job = (id, stepName, stepConclusion = 'failure') => ({
+  id,
+  name: `job ${id}`,
+  conclusion: stepConclusion === 'success' ? 'success' : 'failure',
+  startedAt: '2026-12-01T10:10:00Z',
+  completedAt: '2026-12-01T10:20:00Z',
+  steps: [{ name: stepName, conclusion: stepConclusion }],
+});
+const setupJob = job(12, 'Fixture setup');
+const testJob = job(13, 'Fixture test');
+const passedJob = job(11, 'Fixture setup', 'success');
+
+/** @param {Record<string, unknown>} fields the status API's snake_case fields */
+const incident = (fields = {}) => ({
   components: [{ name: 'Actions' }],
-  ...overrides,
+  // biome-ignore lint/style/useNamingConvention: the status API's field.
+  created_at: '2026-12-01T10:15:00Z',
+  // biome-ignore lint/style/useNamingConvention: the status API's field.
+  resolved_at: '2026-12-01T11:00:00Z',
+  ...fields,
 });
 
-/** @param {{ message?: string, failedRuns?: unknown[], incidents?: Record<string, unknown>, log?: string }} [scenario] */
-function check({ message = 'Retry', failedRuns = [failedRun], incidents = {}, log = `x\n${runnerLoss}\n` } = {}) {
+/**
+ * @param {{
+ *   message?: string,
+ *   runs?: unknown[],
+ *   jobs?: unknown[],
+ *   incidents?: Record<string, unknown>,
+ *   annotations?: Record<number, string[]>,
+ * }} [scenario]
+ */
+function check({
+  message = 'Retry',
+  runs = [runAtOtherSha],
+  jobs = [setupJob, passedJob],
+  incidents = {},
+  annotations = {},
+} = {}) {
   return checkRerunEvidence({
-    head: { message, tree: 'tree-a' },
-    parent: { sha: 'parent', tree: 'tree-a' },
+    head: { message, tree },
+    currentRunId: 99,
+    rules,
     lookups: {
-      failedRuns: async () => /** @type {never} */ (failedRuns),
+      completedRuns: async () => /** @type {never} */ (runs),
+      jobs: async () => /** @type {never} */ (jobs),
       incident: async (id) => /** @type {never} */ (incidents[id] ?? null),
-      jobLog: async () => log,
+      annotations: async (jobId) => annotations[jobId] ?? [],
     },
   });
 }
+const withEvidence = (/** @type {string} */ evidence) => `Retry\n\nRerun-Evidence: ${evidence}`;
 
-describe('rerun evidence for an empty commit after failed CI', () => {
-  it('fails an empty commit without a trailer and names what is missing', async () => {
+describe('rerun evidence for a head whose tree already failed CI', () => {
+  it('fails without a trailer when an earlier run at another SHA failed on the same tree', async () => {
     await assert.rejects(check(), missingEvidence);
   });
 
-  it('leaves a commit that changes the tree, or follows green CI, unchecked', async () => {
-    const lookups = { failedRuns: async () => [failedRun], incident: async () => null, jobLog: async () => '' };
-    const changed = await checkRerunEvidence({
-      head: { message: 'Fix', tree: 'tree-b' },
-      parent: { sha: 'parent', tree: 'tree-a' },
-      lookups,
-    });
-    assert.equal(changed.applies, false);
-    assert.equal((await check({ failedRuns: [] })).applies, false);
+  it('ignores a new tree, a green run, and the current run', async () => {
+    const results = await Promise.all([
+      check({ runs: [{ ...runAtOtherSha, treeId: 'tree-b' }] }),
+      check({ runs: [{ ...runAtOtherSha, conclusion: 'success' }] }),
+      check({ runs: [{ ...runAtOtherSha, id: 99 }] }),
+    ]);
+    assert.deepEqual(
+      results.map(({ applies }) => applies),
+      [false, false, false],
+    );
   });
 
-  it('accepts an Actions incident, by URL or id, that overlaps the failed job', async () => {
+  it('counts Rerun-Evidence only in the final trailer block', () => {
+    assert.deepEqual(parseRerunEvidence('Rerun-Evidence: incident abc\n\nBody text\n\nCo-Authored-By: A <a@b>'), []);
+    assert.deepEqual(parseRerunEvidence('Subject\n\nBody\n\nRerun-Evidence: incident abc\nCo-Authored-By: A <a@b>'), [
+      'incident abc',
+    ]);
+  });
+
+  it('accepts an Actions incident, by URL or id, covering a job that failed in a setup step', async () => {
     const incidents = { abc123: incident() };
-    const cited = ['abc123', 'https://www.githubstatus.com/incidents/abc123'];
     const results = await Promise.all(
-      cited.map((ref) => check({ message: `Retry\n\nRerun-Evidence: incident ${ref}`, incidents })),
+      ['abc123', 'https://www.githubstatus.com/incidents/abc123'].map((ref) =>
+        check({ message: withEvidence(`incident ${ref}`), incidents }),
+      ),
     );
     assert.deepEqual(
       results.map(({ applies }) => applies),
@@ -66,23 +110,35 @@ describe('rerun evidence for an empty commit after failed CI', () => {
   });
 
   it('rejects an incident outside the failed job window or not on Actions', async () => {
-    const early = incident(JSON.parse('{"created_at":"2026-12-01T08:00:00Z","resolved_at":"2026-12-01T09:00:00Z"}'));
+    // biome-ignore lint/style/useNamingConvention: the status API's fields.
+    const early = incident({ created_at: '2026-12-01T08:00:00Z', resolved_at: '2026-12-01T09:00:00Z' });
     const pages = incident({ components: [{ name: 'Pages' }] });
-    await assert.rejects(check({ message: 'Rerun-Evidence: incident early', incidents: { early } }), outsideWindow);
-    await assert.rejects(check({ message: 'Rerun-Evidence: incident pages', incidents: { pages } }), notActions);
+    await assert.rejects(check({ message: withEvidence('incident early'), incidents: { early } }), outsideWindow);
+    await assert.rejects(check({ message: withEvidence('incident pages'), incidents: { pages } }), notActions);
   });
 
-  it('accepts a quoted runner-error line found in the log of a failed job', async () => {
-    const message = `Retry\n\nRerun-Evidence: job 12 "${runnerLoss}"`;
-    assert.equal((await check({ message })).applies, true);
+  it('rejects an incident for a job that failed in a test step of ours', async () => {
+    const incidents = { abc123: incident() };
+    await assert.rejects(
+      check({ message: withEvidence('incident abc123'), incidents, jobs: [setupJob, testJob] }),
+      ownStep,
+    );
   });
 
-  it('rejects a quote missing from the log, matching no pattern, or from a job that passed', async () => {
-    const unquoted = 'Rerun-Evidence: job 12 "The runner has received a shutdown signal."';
-    await assert.rejects(check({ message: unquoted }), notInLog);
-    const testFailure = 'Rerun-Evidence: job 12 "expected 3 to equal 4"';
-    await assert.rejects(check({ message: testFailure, log: 'expected 3 to equal 4' }), noPattern);
-    const onPassedJob = `Rerun-Evidence: job 11 "${runnerLoss}"`;
-    await assert.rejects(check({ message: onPassedJob }), passedJob);
+  it('accepts a quote from a failure annotation of an unsuccessful job', async () => {
+    const annotations = { 13: [fault] };
+    const message = withEvidence(`job 13 "${fault}"`);
+    assert.equal((await check({ message, jobs: [testJob], annotations })).applies, true);
+  });
+
+  it('rejects a quote absent from the annotations, matching no pattern, or from a passed job', async () => {
+    const annotations = { 13: [fault, 'expected 3 to equal 4'], 11: [fault] };
+    const jobs = [testJob, passedJob];
+    await assert.rejects(check({ message: withEvidence('job 13 "never printed"'), jobs, annotations }), notAnnotated);
+    await assert.rejects(
+      check({ message: withEvidence('job 13 "expected 3 to equal 4"'), jobs, annotations }),
+      noPattern,
+    );
+    await assert.rejects(check({ message: withEvidence(`job 11 "${fault}"`), jobs, annotations }), notFailed);
   });
 });

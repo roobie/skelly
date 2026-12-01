@@ -1,62 +1,74 @@
-import { runnerErrorPatterns } from './browser-ci-runner-errors.mjs';
+import { aggregateJobName, runnerErrorPatterns, setupStepPatterns } from './browser-ci-runner-errors.mjs';
 
-/** @typedef {{ id: number, conclusion: string | null, startedAt: string | null, completedAt: string | null }} FailedJob */
-/** @typedef {{ id: number, url: string, jobs: FailedJob[] }} FailedRun */
-/** @typedef {{ components?: { name: string }[], incident_updates?: { affected_components?: { name: string }[] | null }[], created_at: string, resolved_at: string | null }} Incident */
-/** @typedef {{ start: number, end: number }} Window */
+/** @typedef {{ name: string, conclusion: string | null }} Step */
+/** @typedef {{ id: number, name: string, conclusion: string | null, startedAt: string | null, completedAt: string | null, steps: Step[] }} Job */
+/** @typedef {{ id: number, url: string, conclusion: string | null, treeId: string }} Run */
+/** @typedef {{ components?: { name: string }[], incident_updates?: { affected_components?: { name: string }[] | null }[], started_at?: string | null, created_at: string, resolved_at: string | null }} Incident */
 /**
  * @typedef {{
- *   failedRuns: (sha: string) => Promise<FailedRun[]>,
+ *   completedRuns: () => Promise<Run[]>,
+ *   jobs: (runId: number) => Promise<Job[]>,
  *   incident: (id: string) => Promise<Incident | null>,
- *   jobLog: (jobId: number) => Promise<string>,
+ *   annotations: (jobId: number) => Promise<string[]>,
  * }} Lookups
  */
+/** @typedef {{ rules: Rules, lookups: Lookups }} Context */
+/**
+ * @typedef {{
+ *   runnerErrorPatterns: { pattern: string }[],
+ *   setupStepPatterns: string[],
+ *   aggregateJobName: string,
+ * }} Rules
+ */
 
-/** A trailer line in a commit message; see `rerunEvidenceSyntax`. */
-const trailerLine = /^Rerun-Evidence:[ \t]*(.*?)[ \t]*$/gm;
+const unsuccessful = new Set(['failure', 'cancelled', 'timed_out']);
+const trailerLine = /^Rerun-Evidence:[ \t]*(.*?)[ \t]*$/;
+const paragraphBreak = /\n[ \t]*\n/;
+const continuation = /^[ \t]/;
+const anyTrailer = /^[A-Za-z][A-Za-z-]*:[ \t]/;
 const incidentEvidence = /^incident[ \t]+(?:https:\/\/www\.githubstatus\.com\/incidents\/)?([a-z0-9]+)\/?$/i;
 const jobEvidence = /^job[ \t]+(\d+)[ \t]+"(.+)"$/;
 
 export const rerunEvidenceSyntax = {
   incident: 'Rerun-Evidence: incident <githubstatus.com incident URL or id>',
-  job: 'Rerun-Evidence: job <job id of a failed job at the parent SHA> "<quoted log line>"',
+  job: 'Rerun-Evidence: job <job id of an unsuccessful job> "<quoted failure annotation text>"',
 };
 
-/** @param {string} message */
+/**
+ * Only the message's final paragraph counts, and only when it is all trailers.
+ * @param {string} message
+ * @returns {string[]}
+ */
 export function parseRerunEvidence(message) {
-  return [...message.matchAll(trailerLine)].map((match) => match[1] ?? '');
+  const paragraphs = message.trim().split(paragraphBreak);
+  const lines = paragraphs.length > 1 ? (paragraphs.at(-1) ?? '').split('\n') : [];
+  if (!lines.every((line) => anyTrailer.test(line) || continuation.test(line))) {
+    return [];
+  }
+  return lines.flatMap((line) => trailerLine.exec(line)?.[1] ?? []);
 }
 
 /**
- * @param {FailedRun[]} runs
- * @returns {Map<number, FailedJob>}
+ * @param {string} text
+ * @param {{ pattern: string }[]} patterns
  */
-function unsuccessfulJobs(runs) {
-  const jobs = new Map();
-  for (const run of runs) {
-    for (const job of run.jobs) {
-      if (job.conclusion !== 'success' && job.conclusion !== 'skipped') {
-        jobs.set(job.id, job);
-      }
-    }
-  }
-  return jobs;
-}
+const matchesAny = (text, patterns) => patterns.some(({ pattern }) => new RegExp(pattern, 'i').test(text));
 
 /**
- * @param {Iterable<FailedJob>} jobs
- * @returns {Window | null}
+ * @param {Job} job
+ * @param {Context} context
  */
-function jobWindow(jobs) {
-  const starts = [];
-  const ends = [];
-  for (const { startedAt, completedAt } of jobs) {
-    if (startedAt && completedAt) {
-      starts.push(Date.parse(startedAt));
-      ends.push(Date.parse(completedAt));
-    }
+async function excusableByInfrastructure(job, { rules, lookups }) {
+  if (job.conclusion === 'cancelled') {
+    return true;
   }
-  return starts.length > 0 ? { start: Math.min(...starts), end: Math.max(...ends) } : null;
+  const failing = job.steps.filter((step) => step.conclusion === 'failure');
+  const setup = rules.setupStepPatterns.map((pattern) => ({ pattern }));
+  if (failing.length > 0 && failing.every((step) => matchesAny(step.name, setup))) {
+    return true;
+  }
+  const annotations = await lookups.annotations(job.id);
+  return annotations.some((text) => matchesAny(text, rules.runnerErrorPatterns));
 }
 
 /**
@@ -72,12 +84,15 @@ function affectsActions(incident) {
 }
 
 /**
+ * Every unsuccessful job but the aggregate must be an infrastructure failure that the incident
+ * covers in time, so a real test failure beside an incident is not excused.
  * @param {string} cited
- * @param {Window} window
- * @param {Lookups} lookups
- * @returns {Promise<string | null>} the problem, or null when the incident is valid evidence
+ * @param {Job[]} jobs
+ * @param {Context} context
+ * @returns {Promise<string | null>}
  */
-async function incidentProblem(cited, window, lookups) {
+async function incidentProblem(cited, jobs, context) {
+  const { rules, lookups } = context;
   const id = incidentEvidence.exec(cited)?.[1];
   const incident = id ? await lookups.incident(id) : null;
   if (!incident) {
@@ -86,71 +101,83 @@ async function incidentProblem(cited, window, lookups) {
   if (!affectsActions(incident)) {
     return `incident ${id} does not affect Actions`;
   }
-  const start = Date.parse(incident.created_at);
+  const start = Date.parse(incident.started_at ?? incident.created_at);
   const end = incident.resolved_at ? Date.parse(incident.resolved_at) : Number.POSITIVE_INFINITY;
-  if (start > window.end || end < window.start) {
-    return `incident ${id} is outside the failed jobs' time window`;
+  const causes = jobs.filter((job) => job.name !== rules.aggregateJobName);
+  if (causes.length === 0) {
+    return `no failed job besides the aggregate for incident ${id} to excuse`;
   }
-  return null;
+  const problems = await Promise.all(
+    causes.map(async (job) => {
+      if (!(await excusableByInfrastructure(job, context))) {
+        return `job ${job.id} failed in a step of ours: an incident cannot excuse it`;
+      }
+      const overlaps =
+        job.startedAt && job.completedAt && Date.parse(job.startedAt) <= end && Date.parse(job.completedAt) >= start;
+      return overlaps ? null : `job ${job.id} ran outside incident ${id}'s time window`;
+    }),
+  );
+  return problems.find((problem) => problem !== null) ?? null;
 }
 
 /**
- * @param {number} jobId
- * @param {string} quote
- * @param {Map<number, FailedJob>} failedJobs
- * @param {Lookups} lookups
+ * @param {{ jobId: number, quote: string }} cited
+ * @param {Job[]} jobs
+ * @param {Context} context
  * @returns {Promise<string | null>}
  */
-async function jobProblem(jobId, quote, failedJobs, lookups) {
-  if (!failedJobs.has(jobId)) {
-    return `job ${jobId} is not an unsuccessful job of the parent SHA's run`;
+async function jobProblem({ jobId, quote }, jobs, { rules, lookups }) {
+  if (!jobs.some((job) => job.id === jobId)) {
+    return `job ${jobId} is not an unsuccessful job of an earlier run at this tree`;
   }
-  if (!(await lookups.jobLog(jobId)).includes(quote)) {
-    return `job ${jobId} log does not contain the quoted line`;
+  const annotations = await lookups.annotations(jobId);
+  if (!annotations.some((text) => text.includes(quote))) {
+    return `job ${jobId} has no failure annotation containing the quoted text`;
   }
-  if (!runnerErrorPatterns.some(({ pattern }) => new RegExp(pattern, 'i').test(quote))) {
-    return `quoted line for job ${jobId} matches no runner or service error pattern`;
+  if (!matchesAny(quote, rules.runnerErrorPatterns)) {
+    return `quoted text for job ${jobId} matches no runner or service error pattern`;
   }
   return null;
 }
 
 /**
- * Gate for an empty head commit placed on a parent whose CI failed: a same-SHA rerun never
- * counts, so a new commit that changes nothing must carry verified `Rerun-Evidence`.
+ * Gate on the head commit's tree: a completed unsuccessful run of an earlier commit with the same
+ * tree (an amend, a revert, an empty commit, a reopen) is a retry of unchanged code, so the head
+ * must carry verified `Rerun-Evidence`. A commit that changes the tree matches no earlier run.
  * @param {{
  *   head: { message: string, tree: string },
- *   parent: { sha: string, tree: string },
+ *   currentRunId: number,
  *   lookups: Lookups,
- * }} commits
+ *   rules?: Rules,
+ * }} observed
  * @returns {Promise<{ applies: boolean }>}
  */
-export async function checkRerunEvidence({ head, parent, lookups }) {
-  if (head.tree !== parent.tree) {
-    return { applies: false };
-  }
-  const failedRuns = await lookups.failedRuns(parent.sha);
-  if (failedRuns.length === 0) {
+export async function checkRerunEvidence({ head, currentRunId, lookups, rules = { runnerErrorPatterns, setupStepPatterns, aggregateJobName } }) {
+  const context = { rules, lookups };
+  const runs = (await lookups.completedRuns()).filter(
+    (run) => run.id !== currentRunId && run.treeId === head.tree && unsuccessful.has(run.conclusion ?? ''),
+  );
+  if (runs.length === 0) {
     return { applies: false };
   }
   const trailers = parseRerunEvidence(head.message);
   if (trailers.length === 0) {
     throw new Error(
-      `Empty commit after unsuccessful CI at ${parent.sha} has no Rerun-Evidence. Add one of:\n` +
+      `Unsuccessful CI at an earlier commit with this tree (${runs.map((run) => run.url).join(', ')}) ` +
+        'and no Rerun-Evidence in the final trailer block. Add one of:\n' +
         `  ${rerunEvidenceSyntax.incident}\n  ${rerunEvidenceSyntax.job}`,
     );
   }
-  const failedJobs = unsuccessfulJobs(failedRuns);
-  const window = jobWindow(failedJobs.values());
+  const jobs = (await Promise.all(runs.map((run) => lookups.jobs(run.id)))).flat();
+  const failedJobs = jobs.filter((job) => unsuccessful.has(job.conclusion ?? ''));
   const checked = await Promise.all(
     trailers.map(async (trailer) => {
       const jobMatch = jobEvidence.exec(trailer);
       let problem;
       if (jobMatch) {
-        problem = await jobProblem(Number(jobMatch[1]), jobMatch[2] ?? '', failedJobs, lookups);
+        problem = await jobProblem({ jobId: Number(jobMatch[1]), quote: jobMatch[2] ?? '' }, failedJobs, context);
       } else if (incidentEvidence.test(trailer)) {
-        problem = window
-          ? await incidentProblem(trailer, window, lookups)
-          : 'the failed jobs have no start and end times to compare with an incident';
+        problem = await incidentProblem(trailer, failedJobs, context);
       } else {
         problem = `unrecognised evidence (expected "${rerunEvidenceSyntax.incident}" or "${rerunEvidenceSyntax.job}")`;
       }

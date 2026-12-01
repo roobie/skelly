@@ -230,48 +230,49 @@ jobs:
                 return { conclusion: data.conclusion, url: data.html_url };
               }
             });
-      - name: Require evidence for an empty retry commit
+      - name: Require evidence for a retry of an unchanged tree
         uses: actions/github-script@v7
         with:
           script: |
             const { checkRerunEvidence } = await import(`${process.env.GITHUB_WORKSPACE}/tools/browser-ci-rerun-evidence.mjs`);
-            const headSha = context.payload.pull_request?.head?.sha ?? context.sha;
-            const commit = async (ref) => (await github.rest.repos.getCommit({ ...context.repo, ref })).data;
-            const head = await commit(headSha);
-            const parentSha = head.parents[0]?.sha;
-            if (!parentSha) return;
-            const parent = await commit(parentSha);
+            const pullRequest = context.payload.pull_request;
+            const headSha = pullRequest?.head?.sha ?? context.sha;
+            const branch = pullRequest?.head?.ref ?? context.ref.replace('refs/heads/', '');
+            const { data: head } = await github.rest.repos.getCommit({ ...context.repo, ref: headSha });
             await checkRerunEvidence({
               head: { message: head.commit.message, tree: head.commit.tree.sha },
-              parent: { sha: parentSha, tree: parent.commit.tree.sha },
+              currentRunId: context.runId,
               lookups: {
-                failedRuns: async (sha) => {
+                completedRuns: async () => {
                   const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
-                    ...context.repo, workflow_id: 'deadvox.yml', head_sha: sha, status: 'completed', per_page: 100
+                    ...context.repo, workflow_id: 'deadvox.yml', branch, status: 'completed', per_page: 100
                   });
-                  const failed = runs.filter((run) => ['failure', 'cancelled', 'timed_out'].includes(run.conclusion));
-                  return Promise.all(failed.map(async (run) => {
-                    const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                      ...context.repo, run_id: run.id, filter: 'all', per_page: 100
-                    });
-                    return {
-                      id: run.id,
-                      url: run.html_url,
-                      jobs: jobs.map((job) => ({
-                        id: job.id, conclusion: job.conclusion, startedAt: job.started_at, completedAt: job.completed_at
-                      }))
-                    };
+                  return runs.map((run) => ({
+                    id: run.id, url: run.html_url, conclusion: run.conclusion, treeId: run.head_commit?.tree_id ?? ''
+                  }));
+                },
+                jobs: async (runId) => {
+                  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                    ...context.repo, run_id: runId, filter: 'all', per_page: 100
+                  });
+                  return jobs.map((job) => ({
+                    id: job.id,
+                    name: job.name,
+                    conclusion: job.conclusion,
+                    startedAt: job.started_at,
+                    completedAt: job.completed_at,
+                    steps: (job.steps ?? []).map((step) => ({ name: step.name, conclusion: step.conclusion }))
                   }));
                 },
                 incident: async (id) => {
                   const response = await fetch(`https://www.githubstatus.com/api/v2/incidents/${id}.json`);
                   return response.ok ? (await response.json()).incident : null;
                 },
-                jobLog: async (jobId) => {
-                  const { data } = await github.rest.actions.downloadJobLogsForWorkflowRun({
-                    ...context.repo, job_id: jobId
+                annotations: async (jobId) => {
+                  const annotations = await github.paginate(github.rest.checks.listAnnotations, {
+                    ...context.repo, check_run_id: jobId, per_page: 100
                   });
-                  return String(data);
+                  return annotations.filter((note) => note.annotation_level === 'failure').map((note) => note.message ?? '');
                 }
               }
             });

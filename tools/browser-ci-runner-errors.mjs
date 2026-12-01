@@ -1,6 +1,7 @@
 /**
- * Log lines that show GitHub's runner or services failing, not our code. Each entry is a
- * case-insensitive pattern; add a line here to widen what a job-log `Rerun-Evidence` may cite.
+ * Failure-annotation text that names GitHub's runner or service, or a failed download in a
+ * setup step. Case-insensitive; add a line to widen what a job `Rerun-Evidence` may quote.
+ * Generic errno or HTTP 5xx text stays out: our own servers and tests print it too.
  * @type {{ kind: string, pattern: string }[]}
  */
 export const runnerErrorPatterns = [
@@ -9,9 +10,15 @@ export const runnerErrorPatterns = [
   { kind: 'lost communication with the server', pattern: 'lost communication with the server' },
   { kind: 'job cancelled by GitHub', pattern: '(canceled|cancelled) by github' },
   { kind: 'job cancelled by GitHub', pattern: 'github actions has encountered an internal error' },
-  { kind: 'fetch failure', pattern: 'failed to download (action|archive)' },
-  { kind: 'fetch failure', pattern: 'unable to (resolve|download) action' },
-  { kind: 'fetch failure', pattern: '(getaddrinfo|eai_again|econnreset|etimedout|enotfound)' },
-  { kind: 'fetch failure', pattern: '(download|fetch)\\w* .{0,120}(http|status( code)?|error:?) 5\\d\\d' },
-  { kind: 'fetch failure', pattern: 'http(error)?:? 5\\d\\d' },
+  { kind: 'download failure', pattern: 'failed to download (action|archive|browser|package)' },
+  { kind: 'download failure', pattern: 'unable to (resolve|download) action' },
 ];
+
+/**
+ * Step names of a job that run no code of ours: a failure there is the infrastructure's.
+ * @type {string[]}
+ */
+export const setupStepPatterns = ['^Set up job$', '^Run actions/', '^Cache ', '^Install ', '^Post '];
+
+/** The aggregate job fails because other jobs did, so it never counts as a cause. */
+export const aggregateJobName = 'check';
