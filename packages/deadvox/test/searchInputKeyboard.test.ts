@@ -186,6 +186,64 @@ it('runs gated chords and ordinary range bindings without taking native text ent
   }
 });
 
+it('leaves a focused debug-panel field before closing the panel', () => {
+  const keyboard = new KeyboardInput(new BindingRegistry([]));
+  keyboard.context = () => ({ context: 'debug-panel', debug: true });
+  const closes: string[] = [];
+  keyboard.escape = () => closes.push('close');
+  const remove = keyboard.install();
+  const panel = document.createElement('section');
+  panel.dataset.debugControls = '';
+  const fields = ['text', 'number', 'time', 'color', 'range', 'checkbox'].map((type) => {
+    const field = document.createElement('input');
+    field.type = type;
+    panel.append(field);
+    return field;
+  });
+  const combo = document.createElement('input');
+  combo.setAttribute('role', 'combobox');
+  panel.append(combo);
+  document.body.append(panel);
+  const pressEscape = (target: EventTarget) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Escape', key: 'Escape' }),
+    );
+  try {
+    for (const field of [...fields, combo]) {
+      field.focus();
+      pressEscape(field);
+      expect(document.activeElement).not.toBe(field);
+      expect(closes).toEqual([]);
+      pressEscape(panel);
+      expect(closes).toEqual(['close']);
+      closes.length = 0;
+    }
+  } finally {
+    remove();
+    panel.remove();
+  }
+});
+
+it('leaves a focused debug-panel field when pointer unlock hides Escape', () => {
+  const keyboard = new KeyboardInput(new BindingRegistry([]));
+  keyboard.context = () => ({ context: 'debug-panel', debug: true });
+  const panel = document.createElement('section');
+  panel.dataset.debugControls = '';
+  const field = document.createElement('input');
+  panel.append(field);
+  document.body.append(panel);
+  const remove = keyboard.install();
+  try {
+    field.focus();
+    expect(keyboard.leaveDebugPanelField()).toBe(true);
+    expect(document.activeElement).not.toBe(field);
+    expect(keyboard.leaveDebugPanelField()).toBe(false);
+  } finally {
+    remove();
+    panel.remove();
+  }
+});
+
 it('routes inventory toggle and tab keys from a focused combo box unless they type into its filter', () => {
   const bindings = new BindingRegistry(INPUT_BINDINGS, undefined);
   const keyboard = new KeyboardInput(bindings);

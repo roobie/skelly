@@ -180,6 +180,10 @@ const editable = (target: EventTarget | null): boolean =>
   !target.closest('[hidden]') &&
   !target.matches(`${CHOICE_INPUT},${RANGE_INPUT},input[type="color"]`) &&
   (target.isContentEditable || Boolean(target.closest('input,textarea,select,[contenteditable="true"]')));
+const debugPanelField = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement &&
+  Boolean(target.closest('[data-debug-controls]')) &&
+  target.matches('input,textarea,select,[role="combobox"]');
 export type InputCancellationReason =
   | 'manual'
   | 'context-change'
@@ -205,6 +209,7 @@ export class KeyboardInput {
   private readonly active = new Map<string, string>();
   /** A modifier pressed during binding capture: it may start a chord, so it is captured alone only on its release. */
   private captureModifier: KeyEvent | undefined;
+  private panelFieldFocused = false;
   private state: KeyboardState = { context: 'title', debug: false };
   private removeListeners: (() => void) | undefined;
   trace: ((entry: KeyTraceEntry) => void) | undefined;
@@ -361,6 +366,26 @@ export class KeyboardInput {
     this.recordTrace('cancel', { reason });
     this.cancelled(preservePointer, reason);
   }
+  /** Leaves a debug-panel edit without applying its Escape to the panel itself. */
+  leaveDebugPanelField(): boolean {
+    if (
+      this.context().context !== 'debug-panel' ||
+      !this.panelFieldFocused ||
+      !debugPanelField(document.activeElement)
+    ) {
+      this.panelFieldFocused = false;
+      return false;
+    }
+    this.panelFieldFocused = false;
+    document.activeElement.blur();
+    return true;
+  }
+  private escapePressed(): false {
+    if (!this.leaveDebugPanelField()) {
+      this.escape();
+    }
+    return false;
+  }
   pressForwarded(event: ForwardedKey): boolean {
     return this.press(new KeyboardEvent('keydown', event));
   }
@@ -450,8 +475,7 @@ export class KeyboardInput {
       return this.traceDown(event, this.capturePress(event), 'binding-capture');
     }
     if (browserEscape(event)) {
-      this.escape();
-      return false;
+      return this.escapePressed();
     }
     const step = CHOICE_STEPS.get(event.code);
     if (!text && step !== undefined && this.choiceStep(step)) {
@@ -649,9 +673,15 @@ export class KeyboardInput {
       }
     };
     const focus = (event: FocusEvent) => {
+      this.panelFieldFocused = debugPanelField(event.target);
       this.recordTrace('focus', { focus: editable(event.target) ? 'editable' : 'other' });
       if (editable(event.target)) {
         this.cancel(keepsGate);
+      }
+    };
+    const focusOut = (event: FocusEvent) => {
+      if (debugPanelField(event.target)) {
+        this.panelFieldFocused = debugPanelField(event.relatedTarget);
       }
     };
     const click = (event: MouseEvent) => {
@@ -672,6 +702,7 @@ export class KeyboardInput {
     document.addEventListener('visibilitychange', visibility);
     document.addEventListener('pointerlockchange', lock);
     document.addEventListener('focusin', focus);
+    document.addEventListener('focusout', focusOut);
     this.removeListeners = () => {
       for (const type of ['mousemove', 'mousedown', 'mouseup', 'wheel'] as const) {
         globalThis.removeEventListener(type, pointerModifiers, true);
@@ -685,6 +716,8 @@ export class KeyboardInput {
       document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('pointerlockchange', lock);
       document.removeEventListener('focusin', focus);
+      document.removeEventListener('focusout', focusOut);
+      this.panelFieldFocused = false;
       this.removeListeners = undefined;
       this.cancel();
     };

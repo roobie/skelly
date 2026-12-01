@@ -2128,10 +2128,11 @@ const startPlayWith = (
     resume();
   });
   document.addEventListener('pointerlockchange', () => {
+    const leftDebugPanelField = !input.locked && keyboardInput.leaveDebugPanelField();
     if (!input.locked) {
       menuPointer.releaseCaptures();
     }
-    syncMenuState(true);
+    syncMenuState(!leftDebugPanelField);
   });
   document.addEventListener('pointerlockerror', () => {
     resumeRequested = false;
@@ -2318,7 +2319,10 @@ const startPlayWith = (
     }
   };
   keyboardInput.escape = () => {
-    if (actionMenu.opened) {
+    if (debugTools?.menuOpen) {
+      debugTools.closeMenus();
+      syncMenuState();
+    } else if (actionMenu.opened) {
       heldActionPress.cancel();
       actionMenu.close();
     } else if (sim.dead) {

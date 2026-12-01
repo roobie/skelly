@@ -103,6 +103,7 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
     (input.pointerLocked && !mainMenuOpen) ||
     inventoryOpen ||
     readingOpen ||
+    debugMenuOpen ||
     (input.dead && !mainMenuOpen);
   return {
     started,

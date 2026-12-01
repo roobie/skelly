@@ -1808,6 +1808,28 @@ try {
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after inventory unlock');
 
   await action('debug.panel-toggle');
+  await page.evaluate(() => uiContract.element('#debug-time').focus());
+  inputFrame = await frames();
+  await setPointerLocked(false);
+  await nextFrame(inputFrame, 'focused debug-panel pointer unlock');
+  assert.equal(
+    await shown('.debug-panel'),
+    true,
+    'unlock leaves the focused debug-panel field and keeps its panel open',
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement === uiContract.element('#debug-time')),
+    false,
+    'unlock leaves the debug-panel field',
+  );
+  await press('Escape', 'Escape', 27);
+  assert.equal(await hidden('.debug-panel'), true, 'the next Escape closes the debug panel');
+  inputFrame = await frames();
+  await clickInputSurface();
+  await nextFrame(inputFrame, 'focused debug-panel input-surface resume');
+  assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after leaving a debug-panel field');
+
+  await action('debug.panel-toggle');
   inputFrame = await frames();
   await setPointerLocked(false);
   await nextFrame(inputFrame, 'debug-panel pointer unlock');
