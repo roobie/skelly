@@ -511,6 +511,7 @@ try {
       });
       await page.locator('.debug-panel').waitFor();
       const openLayout = await page.evaluate(() => {
+        /** @param {string} selector */
         const box = (selector) => {
           const element = document.querySelector(selector);
           if (!element) {
@@ -593,6 +594,7 @@ try {
       });
       await page.locator('.debug-panel').waitFor({ state: 'hidden' });
       const closedLayout = await page.evaluate(() => {
+        /** @param {string} selector */
         const box = (selector) => {
           const element = document.querySelector(selector);
           if (!element) {
@@ -666,7 +668,10 @@ try {
     }
     await pressAction(page, 'ui.main-menu-toggle');
     await toggleQuickbarHudOption();
-    await page.waitForFunction(() => document.querySelector('#quickbar')?.hidden === true);
+    await page.waitForFunction(() => {
+      const quickbar = document.querySelector('#quickbar');
+      return quickbar instanceof HTMLElement && quickbar.hidden;
+    });
     await pressAction(page, 'ui.main-menu-toggle');
     await pressAction(page, 'ui.inventory-toggle');
     const spareItem = page.locator('#inventory .inv-item').nth(1);
@@ -716,7 +721,10 @@ try {
     });
     await pressAction(page, 'ui.main-menu-toggle');
     await toggleQuickbarHudOption();
-    await page.waitForFunction(() => document.querySelector('#quickbar')?.hidden === false);
+    await page.waitForFunction(() => {
+      const quickbar = document.querySelector('#quickbar');
+      return quickbar instanceof HTMLElement && !quickbar.hidden;
+    });
     await pressAction(page, 'ui.main-menu-toggle');
     const shownQuickbarLayout = await page.evaluate(() => {
       const quickbar = document.querySelector('#quickbar');

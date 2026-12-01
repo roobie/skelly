@@ -5,6 +5,7 @@
   --ui-layer-perception-labels: 4;
   --ui-layer-damage: 8;
   --ui-layer-debug-aim-readout: 9;
+  --ui-layer-debug-ui-overlay: 10;
   --ui-layer-inventory: 20;
   --ui-layer-inventory-feedback: 21;
   --ui-layer-crafting: 21;
@@ -15,7 +16,6 @@
   --ui-layer-item-viewer: 24;
   --ui-layer-reading: 40;
   --ui-layer-debug-ui: 50;
-  --ui-layer-debug-ui-overlay: 10;
   --ui-layer-debug-diagnostics: 1000;
   --ui-layer-unconscious: 2000;
   --ui-layer-menu-overlay: 2001;
