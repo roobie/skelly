@@ -59,9 +59,9 @@ A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/
 
 ### Drive spike driver and views
 
-Driving is a debug-only input context, so the drive keys need no debug gate and the player's walking, looking and use stay silent while they drive. The controls read held keys once per physics step, not per frame, so one key sequence gives one drive on any machine and a recorded lap replays the same.
+Driving is a debug-only input context, so the drive keys need no debug gate. While the drive camera holds the view, every input that would act for the avatar is silenced, so the avatar stands where the player took the wheel. The controls advance once per physics step, not per frame, so how fast the wheel turns does not depend on the frame rate.
 
-The taken build's own meshes are carried to the car's pose rather than drawn again, so one car shows and the authored look is what is tested. The pose is interpolated between the last two physics steps, so a frame drawn between steps does not stutter. Leaving the car leaves it where it stopped; the player steps back to where they took the wheel, because the spike moves no avatar.
+The taken build's own meshes are carried to the car's pose rather than drawn again, so one car shows and the authored look is what is tested. The pose is interpolated between the last two physics steps, so a frame drawn between steps does not stutter. Leaving hands the view back to the avatar wherever it now is, as the game may have moved it meanwhile, and holds the car with its handbrake where it stopped, so a car left on a slope stays there. Death ends driving, so the death screen gets the input.
 
 The seat view stands in for the game's first-person driving and sits above the hips of the seat nearest a steered fitting, as the steering wheel makes a seat the driver's. The chase view is a debugging aid only.
 

@@ -8,8 +8,7 @@ import { carryOf } from './carDrawing.ts';
 import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } from './carModel.ts';
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
-import { IDLE_INPUT } from './driveInput.ts';
-import { DriverPlace } from './driverPlace.ts';
+import { PARKED_INPUT } from './driveInput.ts';
 import { type Placement, PoseTrail } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
 import type { BlockWindow, SurfaceKind, TerrainSource } from './terrainSurfaces.ts';
@@ -104,12 +103,12 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
   let source: TerrainSource | undefined;
   let taken: TakenCar | undefined;
   let view: DetachedView | undefined;
+  let driving = false;
   let clock: number | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
   const camera = new DriveCamera();
-  const place = new DriverPlace();
   const { blockSize } = hooks.engine.config.scale;
   const { registry } = hooks.engine;
 
@@ -149,13 +148,14 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
       if (pose) {
         trail.record(pose);
       }
-      spike.driveInput = place.driving ? controls.step(heldKeys(), trail.forwardSpeed()) : IDLE_INPUT;
+      spike.driveInput = driving ? controls.step(heldKeys(), trail.forwardSpeed()) : PARKED_INPUT;
     };
     return spike;
   };
 
+  /** Hands the view back to the avatar, which stood untouched meanwhile, and leaves the car held where it stopped. */
   const leave = (): void => {
-    place.leave(hooks.body, hooks.input);
+    driving = false;
     view = undefined;
   };
 
@@ -182,7 +182,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     }
     const drawn = trail.drawn(pose, spike.stepShare);
     hooks.vehicleMeshes.carry(car.id, carryOf(car.parked, drawn, car.model.wheels, spike.wheelPoses()));
-    if (!place.driving) {
+    if (!driving) {
       return;
     }
     const { position, yaw, pitch, roll } = camera.view(drawn, car.eye, simSeconds);
@@ -210,7 +210,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
         eye: driverEyeOf(registry, vehicle),
       };
       putDown(world, taken, taken.parked, LIFT_METRES);
-      place.enter(hooks.body, hooks.input);
+      driving = true;
       hooks.showNotice(`Driving ${taken.name}; ${hooks.keyboard.registry.label('debug.drive-leave')} leaves`);
     },
     cycleSurface() {
@@ -232,6 +232,10 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
       return true;
     },
     advance() {
+      // A dead player drives nothing, so the game's menus get the input back.
+      if (hooks.sim.dead) {
+        leave();
+      }
       if (!world) {
         return;
       }

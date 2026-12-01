@@ -20,10 +20,7 @@ const SELECT_SPEED = 0.5;
 const toward = (from: number, to: number, by: number): number =>
   from < to ? Math.min(to, from + by) : Math.max(to, from - by);
 
-/**
- * Turns held keys into a `DriveInput` once per physics step. Its state moves only on `step`, so the same keys on the
- * same steps give the same input whatever the frame rate, and a recorded lap replays the same.
- */
+/** Turns held keys into a `DriveInput` once per physics step, so the steering ramp's rate does not depend on frame rate. */
 export class DriveControls {
   private steer = 0;
   private reverse = false;

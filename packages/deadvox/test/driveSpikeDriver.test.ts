@@ -5,7 +5,6 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { DriveCamera } from '../src/debug/driveSpike/driveCamera.ts';
 import { DriveControls, type DriveKeys } from '../src/debug/driveSpike/driveControls.ts';
 import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
-import { DriverPlace } from '../src/debug/driveSpike/driverPlace.ts';
 import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 
@@ -113,24 +112,6 @@ describe('pose trail', () => {
 
     expect(forwards.forwardSpeed()).toBeCloseTo(0.5 / STEP_SECONDS, CLOSE);
     expect(backwards.forwardSpeed()).toBeCloseTo(-0.5 / STEP_SECONDS, CLOSE);
-  });
-});
-
-describe('driver place', () => {
-  it('hands the player back at rest where they took the wheel, however many cars they took', () => {
-    const body = { pos: [1, 2, 3] as [number, number, number], vel: [0, 0, 0] as [number, number, number] };
-    const look = { yaw: 0.5, pitch: -0.2 };
-    const place = new DriverPlace();
-    place.enter(body, look);
-    body.pos = [9, 9, 9];
-    body.vel = [4, 0, 4];
-    Object.assign(look, { yaw: 2, pitch: 1 });
-    place.enter(body, look);
-    place.leave(body, look);
-
-    expect(place.driving).toBe(false);
-    expect(body).toEqual({ pos: [1, 2, 3], vel: [0, 0, 0] });
-    expect(look).toEqual({ yaw: 0.5, pitch: -0.2 });
   });
 });
 
