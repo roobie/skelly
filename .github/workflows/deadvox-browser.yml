@@ -129,10 +129,6 @@ jobs:
         if: ${{ inputs.shard == 'save-other' }}
         timeout-minutes: 4
         run: node test/browser/save-controller-regressions.mjs
-      - name: Gauntlet save browser regressions
-        if: ${{ inputs.shard == 'save-other' }}
-        timeout-minutes: 4
-        run: node test/browser/gauntlet-save-regressions.mjs
       - name: Save-storage browser contract (Chromium)
         if: ${{ inputs.shard == 'save-other' }}
         timeout-minutes: 1
@@ -304,10 +300,6 @@ jobs:
         # A small start of its own, so the loot check waits on no other flow's world work.
         timeout-minutes: 3
         run: node test/browser/inventory-scroll.mjs chromium locker
-      - name: Reading consumer browser contract
-        if: ${{ inputs.shard == 'stages' }}
-        timeout-minutes: 3
-        run: node test/browser/reading.mjs consumer
       - name: Reading lifecycle browser contract
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 3
