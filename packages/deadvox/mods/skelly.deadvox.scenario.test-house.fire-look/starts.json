@@ -89,12 +89,30 @@
           "item": "bandage"
         },
         {
-          "count": 18,
+          "count": 6,
           "destination": {
             "kind": "pile",
             "pos": [-8, 42, 34]
           },
-          "id": "fire_planks",
+          "id": "fire_planks_0",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-7, 42, 34]
+          },
+          "id": "fire_planks_1",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-6, 42, 34]
+          },
+          "id": "fire_planks_2",
           "item": "wooden_plank"
         },
         {
