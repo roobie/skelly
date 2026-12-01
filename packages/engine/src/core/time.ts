@@ -96,16 +96,20 @@ export const simTimeAtElapsed = (clock: ClockConversion, gameTime: number): numb
  * save interrupted, counts each part at the pace it ran at.
  */
 export const gameSecondsOver = (clock: ClockConversion, span: number, endsAtSimTime: number): GameSeconds => {
-  let elapsed = span * clock.ratio;
-  let from = 0;
+  let elapsed = 0;
+  let from = endsAtSimTime - span;
+  let left = span;
   for (const { ratio, untilSimTimestamp } of clock.earlierPaces ?? []) {
-    const ran = Math.min(untilSimTimestamp, endsAtSimTime) - Math.max(from, endsAtSimTime - span);
-    if (ran > 0) {
-      elapsed += ran * (ratio - clock.ratio);
+    if (endsAtSimTime <= untilSimTimestamp) {
+      return gameSeconds(elapsed + left * ratio);
     }
-    from = untilSimTimestamp;
+    if (untilSimTimestamp > from) {
+      elapsed += (untilSimTimestamp - from) * ratio;
+      from = untilSimTimestamp;
+      left = endsAtSimTime - untilSimTimestamp;
+    }
   }
-  return gameSeconds(elapsed);
+  return gameSeconds(elapsed + left * clock.ratio);
 };
 
 /** Span conversion at the clock's present pace; a span that already ran takes `gameSecondsOver`. */

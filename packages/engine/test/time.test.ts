@@ -35,6 +35,14 @@ describe('clock-branded time values', () => {
     expect(gameToSimTimestamp(clock, gameInstant)).toBe(3);
   });
 
+  it.each([1, 1e20, 1e-20])(
+    'prices a span that ended before a change at its own pace, whatever pace %s follows',
+    (ratio) => {
+      const clock = { ratio, start: 0, earlierPaces: [{ ratio: 1, untilSimTimestamp: 1 }] };
+      expect(gameSecondsOver(clock, 1, 1)).toBe(1);
+    },
+  );
+
   it('maps every instant and span of a clock whose pace changed, at the pace that ran then', () => {
     const earlierPaces = [
       { ratio: 2, untilSimTimestamp: 10 },
