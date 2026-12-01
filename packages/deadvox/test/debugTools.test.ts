@@ -87,7 +87,7 @@ describe('debug control rows', () => {
       const description = row.querySelector('.debug-row-description')!;
       expect(description.textContent?.trim()).toBeTruthy();
       expect(row.hasAttribute('title')).toBe(false);
-      expect(row.querySelector('.debug-row-control')?.getAttribute('aria-describedby')).toBe(description.id);
+      expect(row.getAttribute('aria-describedby')).toBe(description.id);
       expect(row.querySelector('.debug-row-key')?.textContent).toBe(
         bindings.binding(action.id) ? bindings.label(action.id) : 'no key',
       );
@@ -96,22 +96,26 @@ describe('debug control rows', () => {
 
   it('puts a paired stepper value once between its buttons and preserves both handlers', () => {
     const calls: string[] = [];
-    const view = { label: 'Fixture −', description: 'Change the fixture.', state: '', value: 'fixture value' };
+    const view = { label: 'Fixture', description: 'Change the fixture.', state: '', value: 'fixture value' };
     const host = document.createElement('div');
     render(
-      actionButton(
-        { ...view, id: 'fixture-minus', key: '', step: -1, run: () => calls.push('minus') },
-        { ...view, label: 'Fixture +', id: 'fixture-plus', key: '', step: 1, run: () => calls.push('plus') },
-      ),
+      actionButton({
+        ...view,
+        id: 'fixture-minus',
+        key: '',
+        run: () => calls.push('minus'),
+        increase: { id: 'fixture-plus', key: '', run: () => calls.push('plus') },
+      }),
       host,
     );
     document.body.append(host);
     host.querySelector<HTMLElement>('.debug-row-label')!.click();
     expect(calls).toEqual([]);
     const control = host.querySelector('.debug-row-control')!;
-    expect([...control.children].map((element) => element.tagName)).toEqual(['BUTTON', 'OUTPUT', 'BUTTON']);
-    expect(control.querySelectorAll('output')).toHaveLength(1);
-    expect(control.querySelector('output')?.textContent).toBe(view.value);
+    expect([...control.children].map((element) => element.tagName)).toEqual(['BUTTON', 'SPAN', 'BUTTON']);
+    expect(control.querySelectorAll('.debug-row-value')).toHaveLength(1);
+    expect(control.querySelector('.debug-row-value')?.textContent).toBe(view.value);
+    expect(control.querySelector('.debug-row-value')?.hasAttribute('aria-live')).toBe(false);
     for (const button of control.querySelectorAll('button')) {
       button.click();
     }

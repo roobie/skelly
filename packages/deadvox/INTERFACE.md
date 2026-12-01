@@ -100,7 +100,7 @@ Bleeding feedback names each region's tier when messages are enabled. A content 
 
 The hash `debug` key (`#{debug:true}`) selects a development profile whose tools and readouts may be instructional. Testers hand back metrics and replays through the menu, not the debug panel. The shipped profile has no debug tools and leaves HUD options enabled by default.
 
-Debug controls share a row form so testers learn the tool's effect rather than a different interface for each tool. The explanation stays with the control, on hover and keyboard focus; see `src/debug/rows.ts`, `debugRow`.
+Debug controls share a row form so testers learn the tool's effect rather than a different interface for each tool. The explanation stays with the control, on hover and keyboard focus, without obscuring neighbouring controls. Pointer activation clears the explanation so it does not linger over the tester's work; see `src/debug/rows.ts`, `debugRow`.
 
 A debug run neither saves nor loads a save unless the hash `save` key is also set, because debug runs are ephemeral tests where progress is not worth keeping, and a stale save would stop each run starting fresh. The title card says saves are off, through the same path as other unsaved sessions. See `packages/engine/src/game/config.ts`, `savingEnabledFromUrl`, and `packages/presentation/src/ui/saveController.ts`, `SaveController`.
 

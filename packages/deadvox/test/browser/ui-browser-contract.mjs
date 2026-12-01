@@ -761,28 +761,38 @@ try {
       }),
     'debug readout follows the owner clock',
   );
-  assert.equal(await page.evaluate(async () => {
-    const { formatClock } = await import('/@stage/@skelly/engine/sim');
-    const clock = formatClock(skellyPlayTest.session.sim.calendar);
-    const rows = [...document.querySelectorAll('[data-group="time"] [data-debug-action]')]
-      .map((control) => control.closest('[data-debug-row]'))
-      .filter((row) => row?.querySelector('.debug-row-value'));
-    return rows.length > 0 && rows.every((row) => row?.querySelector('.debug-row-value')?.textContent === clock);
-  }), true, 'time row values follow clock changes made outside their own action handlers');
+  assert.equal(
+    await page.evaluate(async () => {
+      const { formatClock } = await import('/@stage/@skelly/engine/sim');
+      const clock = formatClock(skellyPlayTest.session.sim.calendar);
+      const rows = [...document.querySelectorAll('[data-group="time"] [data-debug-action]')]
+        .filter((control) => control.getAttribute('aria-pressed') === 'undefined')
+        .map((control) => control.closest('[data-debug-row]'))
+        .filter((row) => row?.querySelector('.debug-row-value'));
+      return rows.length > 0 && rows.every((row) => row?.querySelector('.debug-row-value')?.textContent === clock);
+    }),
+    true,
+    'time row values follow clock changes made outside their own action handlers',
+  );
   assert.equal(await attribute('#reveal-actors', 'aria-pressed'), 'true');
   const refusedTime = await page.evaluate(() => {
-    const calendar = skellyPlayTest.session.sim.calendar;
+    const { calendar } = skellyPlayTest.session.sim;
     const status = uiContract.element('#debug-time-status').textContent;
     uiContract.input('#debug-time').value = '25:00';
     uiContract.element('#set-debug-time').click();
     return {
       unchanged: skellyPlayTest.session.sim.calendar === calendar,
       refused: uiContract.input('#debug-time').getAttribute('aria-invalid') === 'true',
-      feedback: Boolean(uiContract.element('#debug-time-status').textContent?.trim()) &&
+      feedback:
+        Boolean(uiContract.element('#debug-time-status').textContent?.trim()) &&
         uiContract.element('#debug-time-status').textContent !== status,
     };
   });
-  assert.deepEqual(refusedTime, { unchanged: true, refused: true, feedback: true }, 'a refused time keeps the clock and explains the refusal');
+  assert.deepEqual(
+    refusedTime,
+    { unchanged: true, refused: true, feedback: true },
+    'a refused time keeps the clock and explains the refusal',
+  );
   const snapshotBefore = await text('#snapshot-measurement-result');
   await page.evaluate(() => {
     const { hooks } = uiContractDebug;
@@ -1345,7 +1355,7 @@ try {
     'shared cursor route scrolls the debug panel once, normalizing line units',
   );
   assert.equal(await page.evaluate(() => scrollY), 0, 'debug wheel does not scroll the page');
-  const shamblerCount = '.debug-actor-count output';
+  const shamblerCount = '.debug-actor-count .debug-row-value';
   assert.equal(
     await page.evaluate((selector) => Boolean(document.querySelector(selector)), shamblerCount),
     true,
@@ -1777,7 +1787,7 @@ try {
       hasSliders: sliders.length > 0,
       missingValues: sliders
         .filter((slider) => {
-          const output = slider.closest('[data-debug-row]')?.querySelector('output');
+          const output = slider.closest('[data-debug-row]')?.querySelector('.debug-row-value');
           return !(output?.textContent?.trim() && Number.isFinite(Number(output.textContent)));
         })
         .map((slider) => slider.id),
@@ -1809,7 +1819,7 @@ try {
           document.activeElement === slider &&
           detail &&
           getComputedStyle(detail).display === 'none' &&
-          Number(row?.querySelector('output')?.textContent) === Number(Number(slider.value).toPrecision(3))
+          Number(row?.querySelector('.debug-row-value')?.textContent) === Number(Number(slider.value).toPrecision(3))
         );
       }, sliderSelector),
     'a pointer-focused slider updates its value without leaving its description open',
@@ -1819,16 +1829,24 @@ try {
     const row = uiContract.input(selector).closest('[data-debug-row]');
     const detail = row?.querySelector('.debug-row-description');
     const box = detail?.getBoundingClientRect();
-    if (!(detail && box && box.height > 0)) return { visible: false, overlaps: [] };
-    const overlaps = [...document.querySelectorAll('[data-debug-row]')].filter((other) => other !== row)
+    if (!(detail && box && box.height > 0)) {
+      return { visible: false, overlaps: [] };
+    }
+    const overlaps = [...document.querySelectorAll('[data-debug-row]')]
+      .filter((other) => other !== row)
       .flatMap((other) => [...other.querySelectorAll('.debug-row-control, .debug-row-label, .debug-row-key')])
       .filter((element) => {
         const other = element.getBoundingClientRect();
         return box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
-      }).map((element) => element.closest('[data-debug-row]')?.getAttribute('data-debug-row'));
+      })
+      .map((element) => element.closest('[data-debug-row]')?.getAttribute('data-debug-row'));
     return { visible: getComputedStyle(detail).display !== 'none', overlaps };
   }, sliderSelector);
-  assert.deepEqual(descriptionLayout, { visible: true, overlaps: [] }, 'keyboard details are readable without covering another row');
+  assert.deepEqual(
+    descriptionLayout,
+    { visible: true, overlaps: [] },
+    'keyboard details are readable without covering another row',
+  );
   const pointerExitsBeforeChoice = await page.evaluate(() => {
     uiContract.windowBlurs = 0;
     addEventListener('blur', () => {

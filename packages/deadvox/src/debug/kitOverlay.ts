@@ -88,16 +88,16 @@ export class KitOverlay {
         labelControl: true,
         description: 'Select the authored kit placement whose ownership cells are shown.',
         value: `${placement.template.id} · turn ${placement.turn}`,
-        control: html`<input id="debug-kit-placement" aria-label="Kit placement" type="number" min="0" max=${this.placements.length - 1} .value=${String(this.selected)} @change=${this.select} />`,
+        control: html`<input id="debug-kit-placement" type="number" min="0" max=${this.placements.length - 1} .value=${String(this.selected)} @change=${this.select} />`,
       })}
       ${debugRow({
         id: 'debug-kit-layer',
         label: 'Local Y',
         labelControl: true,
-        description:
-          'Select the horizontal ownership slice; blue is occupancy, green air, magenta reserved and grey unclaimed.',
-        control: html`<input id="debug-kit-layer" aria-label="Kit layer" type="number" min="0" max=${placement.template.size[1] - 1} .value=${String(this.layer)} @change=${this.changeLayer} />`,
+        description: 'Select the horizontal ownership slice.',
+        control: html`<input id="debug-kit-layer" type="number" min="0" max=${placement.template.size[1] - 1} .value=${String(this.layer)} @change=${this.changeLayer} />`,
       })}
+      <p>Blue occupancy · green air · magenta reserved · grey unclaimed</p>
       <canvas aria-label="Compiled kit ownership slice" title="Point at a cell for compiler provenance" style="max-width:100%;max-height:45vh;image-rendering:pixelated"></canvas>
       <pre style="white-space:pre-wrap;margin:4px 0"></pre>
     `;
