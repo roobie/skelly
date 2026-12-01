@@ -248,7 +248,7 @@ describe('live craft commands', () => {
     }
     expect(r.character.knownRecipes.has(id)).toBe(false);
     const before = r.inventory.snapshotState();
-    expect(r.sim.actions.beginCraft(result.plan)).toBeDefined();
+    expect(r.sim.actions.beginCraft(result.plan)).toMatchObject({ key: 'recipeUnknown' });
     expect(r.sim.compression.active).toBe(false);
     expect(r.inventory.snapshotState()).toEqual(before);
   });
