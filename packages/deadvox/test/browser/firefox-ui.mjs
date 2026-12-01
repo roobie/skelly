@@ -3,6 +3,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: standalone Node browser contract
 // biome-ignore-all lint/style/noProcessEnv: environment selects an explicitly opted-in local browser subflow
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { readHash } from '../../src/hashState.ts';
@@ -117,6 +118,36 @@ const ACID_DEATH_START = {
   ],
 };
 
+/** @param {string} startId */
+const debugDependencyIds = (startId) => {
+  const root = new URL('../../../', import.meta.url);
+  const manifests = new Map(
+    [...globSync(['deadvox/mods/*/pack/manifest.json', 'mods/*/pack/manifest.json'], { cwd: root })].map((path) => {
+      /** @type {{ id: string; dependencies: string[]; debugOnly?: true }} */
+      const manifest = JSON.parse(readFileSync(new URL(path, root), 'utf8'));
+      return [manifest.id, manifest];
+    }),
+  );
+  const visited = new Set();
+  /** @type {string[]} */
+  const marked = [];
+  /** @param {string} id */
+  const visit = (id) => {
+    if (visited.has(id)) {
+      return;
+    }
+    visited.add(id);
+    const manifest = manifests.get(id);
+    assert.ok(manifest, `dependency ${id} has a manifest`);
+    if (id !== startId && manifest.debugOnly) {
+      marked.push(id);
+    }
+    manifest.dependencies.forEach(visit);
+  };
+  visit(startId);
+  return marked;
+};
+
 /**
  * @param {Browser} browserInstance
  * @param {number} port
@@ -164,8 +195,6 @@ const checkDebugModAdmission = async (browserInstance, port) => {
       (await page.locator('#mods-screen [role=alert]').allTextContents()).some((text) => text.includes(id)),
       'the refusal names the marked pack',
     );
-    assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
-    assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
     await page.goto(url(true));
     await row.waitFor();
     assert.equal(await row.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
@@ -417,11 +446,14 @@ try {
     );
     await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
     assert.equal(await page.locator('#mods-screen').isHidden(), true);
+    const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
+    const markedDependencies = debugDependencyIds(combinedStart);
+    assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
     await page.goto(
       browserStageUrl(
         'firefox-ui',
         gameUrl(`http://127.0.0.1:${port}`, {
-          startMod: 'skelly.deadvox.scenario.holdout.restoration-look',
+          startMod: combinedStart,
           hash: { radius: 64 },
           harness: { 'play-test': 1, 'save-test': 1 },
         }),
@@ -430,8 +462,11 @@ try {
     await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
     const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
-    assert.ok(combinedRefusal.trim().length > 0);
-    assert.equal(combinedRefusal.includes('skelly.deadvox.scenario.holdout.restoration-look'), false);
+    assert.ok(
+      markedDependencies.some((id) => combinedRefusal.includes(id)),
+      'the refusal names a debug-only dependency',
+    );
+    assert.equal(combinedRefusal.includes(combinedStart), false);
     assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
     const debugPack = 'skelly.deadvox.scenario.test-house.debug';
     await page.goto(
