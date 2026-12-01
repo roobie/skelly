@@ -200,17 +200,16 @@ describe('snapshot state components', () => {
     const actor = runtime.session.character;
     expect(Object.keys(actor.skills).sort()).toEqual([...registry.skills.keys()].sort());
     expect(Object.values(actor.skills).every((level) => level === 0)).toBe(true);
-    const removedRecipe = [...registry.recipes.values()].find((recipe) => !recipe.skillUnlock)?.id;
-    if (removedRecipe === undefined) {
+    const acquiredRecipe = [...registry.recipes.values()].find((recipe) => !recipe.skillUnlock)?.id;
+    if (acquiredRecipe === undefined) {
       throw new Error('Snapshot fixture needs a recipe without a skill unlock');
     }
-    actor.initializeProgression({}, [removedRecipe]);
+    actor.initializeProgression({}, [acquiredRecipe]);
     const firstThreshold = practiceForNextLevel(registry, actor.skills.crafting!);
     const award = firstThreshold + practiceForNextLevel(registry, actor.skills.crafting! + 1) / 2;
     actor.awardPractice('crafting', award, SKILL_LEVEL_LEGENDARY);
     const savedLevel = actor.skills.crafting!;
     const savedPractice = actor.practice.crafting;
-    actor.knownRecipes.delete(removedRecipe);
     const combatId = fixtureIds.firearmsCombat;
     const steadinessId = [...registry.skills.values()].find(
       (skill) => skill.capability === firearmsCombatTuning(registry).longGunSteadinessRole,
@@ -232,8 +231,8 @@ describe('snapshot state components', () => {
     delete mismatched.skills[steadinessId];
     delete mismatched.practice[steadinessId];
     expect(() => Character.restoreState(registry, mismatched)).toThrow('Saved skills do not match');
-    expect(loaded.knownRecipes).toEqual(new Set(actor.knownRecipes));
-    expect(loaded.knownRecipes.has(removedRecipe)).toBe(false);
+    expect(loaded.snapshotState().learnedRecipes).toEqual(snapshot.character.progression.learnedRecipes);
+    expect(loaded.knownRecipes.has(acquiredRecipe)).toBe(true);
     expect(actor.skills.crafting).toBe(savedLevel + 1);
   });
 

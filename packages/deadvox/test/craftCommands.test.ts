@@ -36,10 +36,10 @@ const stockFor = (recipeId: string): [string, number][] => {
 // The recipe's three component types in order, then the tool type that provides its qualities.
 const [OTHER, LAST, TOOL] = ((stock) => [stock[0]![0], stock.at(-2)![0], stock.at(-1)![0]] as const)(stockFor(CRAFT));
 const REPAIR = 'repair_crowbar';
-const make = (handedness?: HandSide) => {
-  const character = new Character(registry, handedness ? { handedness } : {});
+const make = (handedness?: HandSide, content = registry) => {
+  const character = new Character(content, handedness ? { handedness } : {});
   character.initializeProgression({}, [CRAFT, SECOND_CRAFT, REPAIR, 'door_bar']);
-  const inventory = new Inventory(registry, undefined, undefined, character);
+  const inventory = new Inventory(content, undefined, undefined, character);
   const queue = new HandlingQueue(inventory);
   const sim = new Simulation({ seed: 1 });
   const position: [number, number, number] = [0, 0, 0];
@@ -227,13 +227,17 @@ describe('live craft commands', () => {
     expect(recipe.result).toMatchObject({ item: r.inventory.hands.right?.type });
   });
 
-  it('native begin rechecks knowledge after planning before any escrow or compression', () => {
-    const r = make();
-    const result = r.commands.preview(CRAFT)!;
+  it('native begin rechecks level-derived knowledge after planning before any escrow or compression', () => {
+    const id = 'fixture_gated_recipe';
+    const recipe = { ...registry.recipes.get(CRAFT)!, id, skillUnlock: { skill: 'crafting' as const, level: 1 } };
+    const r = make(undefined, { ...registry, recipes: new Map(registry.recipes).set(id, recipe) });
+    const skill = r.character.skillForCapability(recipe.skillUnlock.skill)!;
+    r.character.initializeProgression({ [skill]: 1 }, []);
+    const result = r.commands.preview(id)!;
     if (!('plan' in result)) {
       throw new Error(result.missing.reason);
     }
-    r.character.knownRecipes.delete(CRAFT);
+    r.character.skills[skill] = 0;
     const before = r.inventory.snapshotState();
     expect(r.sim.actions.beginCraft(result.plan)).toBeDefined();
     expect(r.sim.compression.active).toBe(false);

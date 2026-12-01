@@ -5,7 +5,9 @@ import { Character, practiceForNextLevel } from '@skelly/engine/sim';
 import { expect, it } from 'vitest';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 
-const fixture = (skill = 'crafting', level = 2, taughtRecipe = 'fixture_recipe') =>
+const SKILL = 'fixture_skill';
+
+const fixture = (skill = 'crafting', level = 2, taughtRecipe = 'fixture_recipe', includeRecipe = true) =>
   buildFixtureRegistry([
     {
       source: 'recipe-knowledge-fixture.json',
@@ -34,20 +36,24 @@ const fixture = (skill = 'crafting', level = 2, taughtRecipe = 'fixture_recipe')
             category: 'book',
             weight: 1,
             size: [1, 1],
-            book: { title: 'Fixture book', recipes: [taughtRecipe], readingGameMinutes: 1 },
+            ...(includeRecipe
+              ? { book: { title: 'Fixture book', recipes: [taughtRecipe], readingGameMinutes: 1 } }
+              : {}),
           },
         ],
-        recipes: [
-          {
-            id: 'fixture_recipe',
-            result: { item: 'fixture_result', count: 1 },
-            timeGameMinutes: 1,
-            skills: {},
-            qualities: {},
-            components: [[{ item: 'fixture_material_item', count: 1 }]],
-            skillUnlock: { skill, level },
-          },
-        ],
+        recipes: includeRecipe
+          ? [
+              {
+                id: 'fixture_recipe',
+                result: { item: 'fixture_result', count: 1 },
+                timeGameMinutes: 1,
+                skills: {},
+                qualities: {},
+                components: [[{ item: 'fixture_material_item', count: 1 }]],
+                skillUnlock: { skill, level },
+              },
+            ]
+          : [],
       },
     },
   ]);
@@ -82,6 +88,52 @@ it('learns the same recipe from a book below its skill threshold', () => {
   hooks.finish(book.uid);
   expect(character.skills.fixture_skill).toBe(0);
   expect(character.knownRecipes.has('fixture_recipe')).toBe(true);
+  const restored = Character.restoreState(registry, JSON.parse(JSON.stringify(character.snapshotState())));
+  expect(restored.skills.fixture_skill).toBe(0);
+  expect(restored.knownRecipes.has('fixture_recipe')).toBe(true);
+});
+
+it('derives an added recipe after restore without another level-up', () => {
+  const saving = fixture('crafting', 2, 'fixture_recipe', false);
+  const running = fixture();
+  expect(saving.issues).toEqual([]);
+  expect(running.issues).toEqual([]);
+  expect(saving.registry.recipes.has('fixture_recipe')).toBe(false);
+  const character = new Character(saving.registry);
+  character.initializeProgression({ [SKILL]: 5 }, []);
+  const restored = Character.restoreState(running.registry, JSON.parse(JSON.stringify(character.snapshotState())));
+  expect(restored.skills.fixture_skill).toBe(5);
+  expect(restored.knownRecipes.has('fixture_recipe')).toBe(true);
+});
+
+it('keeps below-level recipes unknown across restore', () => {
+  const { registry, character } = make();
+  character.initializeProgression({ [SKILL]: 1 }, []);
+  expect(Character.restoreState(registry, character.snapshotState()).knownRecipes.has('fixture_recipe')).toBe(false);
+});
+
+it('follows direct level changes and caches unchanged knowledge without making entitlement permanent', () => {
+  const { character } = make();
+  const below = character.knownRecipes;
+  expect(character.knownRecipes).toBe(below);
+  character.skills.fixture_skill = 2;
+  expect(character.knownRecipes.has('fixture_recipe')).toBe(true);
+  const open = character.knownRecipes;
+  expect(character.knownRecipes).toBe(open);
+  character.skills.fixture_skill = 1;
+  expect(character.knownRecipes.has('fixture_recipe')).toBe(false);
+  character.learnRecipes(['fixture_recipe']);
+  expect(character.knownRecipes.has('fixture_recipe')).toBe(true);
+});
+
+it('saves only explicitly acquired recipes, including explicit learning while level-qualified', () => {
+  const { character } = make();
+  character.initializeProgression({ [SKILL]: 2 }, []);
+  expect(character.knownRecipes.has('fixture_recipe')).toBe(true);
+  expect(character.snapshotState()).toMatchObject({ learnedRecipes: [] });
+  expect(character.snapshotState()).not.toHaveProperty('knownRecipes');
+  character.learnRecipes(['fixture_recipe']);
+  expect(character.snapshotState()).toMatchObject({ learnedRecipes: ['fixture_recipe'] });
 });
 
 it('learns level-zero unlocks on creation and crossed unlocks in a multi-level award', () => {
