@@ -13,12 +13,13 @@ tags: [deadvox, adr, vehicles, driving, terrain, voxels]
 
 ## Context
 
-A voxel step stops almost every wheeled car under every contact model; only a wheel
-about as tall as the step gets over it. A better contact model does not help. The
+Arcade and jointed cars stop at a voxel step, and the raycast model climbs it only
+where the hull clears a block, so a contact model alone does not make voxel ground
+drivable. The
 spike compared voxels, a smoothed heightfield and ramp cells; see
 `docs/vehicle-feasibility.md`, "Drive spike physics world". A heightfield cannot show
 an overhang or a tunnel, and ramp cells keep the voxel solids and ease only the rises.
-BR drove them and ruled ramps the winner.
+Ramps drove best.
 
 ## Decision
 
@@ -29,8 +30,9 @@ plinths and highway rails. A rise takes its N from the block that forms the step
 default run is 8 cells.
 
 Where blocks of differing N meet at a corner, or three levels meet, no single height
-fits, so a step of up to a block remains there; the geometry is explained in
-`docs/vehicle-feasibility.md`, "Drive spike physics world". A rise of two blocks or
+fits, so a step of up to a block remains there. That follows from the three-level
+geometry in `docs/vehicle-feasibility.md`, "Drive spike physics world"; the spike
+never built differing N. A rise of two blocks or
 more gets no ramp and stays a wall, so a car cannot climb a cliff.
 
 ## Reasons and limits

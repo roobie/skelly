@@ -85,11 +85,11 @@ export interface RampPatch extends PatchBase {
 export type TerrainPatch = VoxelPatch | HeightfieldPatch | RampPatch;
 
 /**
- * How many cells of flat run-up one block of rise is spread over, where the ground allows, until it is tuned. A low
+ * How many cells of flat run-up one block of rise is spread over, where the ground allows; the length that drove best. A low
  * car's bumper overhang is longer than a one-cell ramp, so the approach angle must be gentler than 45 degrees for the
  * bumper to clear it.
  */
-export const DEFAULT_RAMP_RUN_CELLS = 4;
+export const DEFAULT_RAMP_RUN_CELLS = 8;
 
 /** The run lengths worth trying: 1 is the one-cell ramp, and a run past the top is longer than any run-up worth building. */
 export const RAMP_RUN_CELLS_RANGE = { min: 1, max: 8 } as const;

@@ -134,7 +134,7 @@ describe('ramp cells', () => {
   });
 
   it('climbs toward the rise from every side of a pillar, whatever the run length', () => {
-    for (const runCells of [1, DEFAULT_RAMP_RUN_CELLS + 1]) {
+    for (const runCells of [1, RAMP_RUN_CELLS_RANGE.max]) {
       const surface = surfaceOf(pillar(1), runCells);
       // The pillar fills the cell [0, 1]; a cell beside it spans one cell away, and `along` runs from its rise edge outward.
       const along = (d: number, fromRise: number) => {

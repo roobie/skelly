@@ -198,7 +198,7 @@ driven-axle choices rather than identical handling behind different meshes, and 
 heft: suspension sway and roll at speed, and momentum under throttle and brake. A
 constrained road controller needs explicit, tested boundaries for unsafe drops and
 rollover situations; it must not accidentally promise full airborne motion and
-recovery. The arcade model has none, so it stops dead at a ledge. Greater realism
+recovery. The arcade model has no airborne handling, so it refuses drops and stops at a ledge. Greater realism
 remains the long-term direction, not a reason to delay the playable loop. Fuel and
 electricity retain pools rather than cable and pipe graphs.
 
@@ -209,7 +209,7 @@ rebuild showed as a hitch on the reference hardware, and the drive spike's rebui
 the thing to replace; see `docs/vehicle-feasibility.md`, "Drive spike measurements".
 A parked street's cost follows its collider count, so parked builds need a coarse
 collision proxy. The chase camera is never base-game; third person comes only through
-an opt-in mod. A jointed-wheel car is not an option: it gains energy at rest.
+an opt-in mod. Jointed wheels are not built; see the same ADR.
 
 Driving and parked collision use the project-owned Rapier f64 build; ragdolls
 migrate to that same build rather than retaining npm Rapier. The build and upgrade
@@ -341,10 +341,10 @@ and reason-doc update rather than leaving saves to an integration finale.
   unneeded, rather than keeping a second implementation to maintain.
 - **Raycast heft:** the Slice 6 implementation under #322. Tune body sway and roll on
   soft suspension and weight transfer under throttle and brake, with arcade as the feel
-  reference; BR's drive judges it.
-- **Arcade airborne state:** the Slice 6 implementation under #322. The arcade model
-  stops dead at a ledge because it cannot leave the ground; it needs one before it can
-  drive off a drop, within the constrained-controller boundaries above.
+  reference; play judges it.
+- **Arcade airborne handling:** the Slice 6 implementation under #322. The arcade model
+  refuses drops, so it stops at a ledge; it needs airborne handling before it can drive
+  off one, within the constrained-controller boundaries above.
 - **Ramp length per block type:** the Slice 6 implementation under #322, replacing the
   spike's single tunable run. Block content carries each type's run in cells, with 0 for
   a hard edge.
@@ -353,15 +353,12 @@ and reason-doc update rather than leaving saves to an integration finale.
   projectiles follow the slope, and slope texturing.
 - **Incremental terrain colliders and a parked collision proxy:** the Slice 6
   implementation under #322, when driving leaves the spike's whole-window rebuild.
-- **Portable replay math:** the deterministic math seam in
-  `docs/vehicle-feasibility.md`, "Missing production seams", before either contact
-  model's replay is claimed across engines.
-- **Complete pickup and retagged drive roles:** the Slice 6 content round under #322.
-  The game's pickup blueprint is only a bed kit, with no cab, chassis or wheels. The
-  steered and driven roles sit on controls and gearboxes for the vehicles the spike did
-  not retag; they belong on axles, knuckles and differentials, with controls given
-  their own operability capabilities.
-- **Camera work:** the drive camera work after the spike. Free look in the chase view
+- **Portable replay math:** #322, before either contact model's replay is claimed
+  across engines. The seam is in
+  `docs/vehicle-feasibility.md`, "Missing production seams".
+- **Complete pickup:** the Slice 6 content round under #322. The game's pickup
+  blueprint is only a bed kit, with no cab, chassis or wheels.
+- **Camera work:** #322, after the spike. Free look in the chase view
   stays where the player leaves it and eases into the centre when steered back near it;
   a collision-wireframe toggle joins the debug panel with it.
 - **Full VAT UI and public launcher:** #323 after the export contract is proven.
