@@ -26,6 +26,7 @@ interface SchedulerCursor {
 
 export interface SchedulerState {
   time: number;
+  registrations: readonly string[];
   systems: readonly SchedulerCursor[];
 }
 
@@ -55,6 +56,7 @@ export class Scheduler {
     }
     return Object.freeze({
       time: this.time,
+      registrations: Object.freeze(this.entries.map(({ spec }) => spec.id)),
       systems: Object.freeze(this.entries.map(({ spec, done, ticks }) => Object.freeze({ id: spec.id, done, ticks }))),
     });
   }
@@ -70,18 +72,23 @@ export class Scheduler {
       throw new Error('Invalid scheduler time');
     }
     const byId = new Map(state.systems.map((cursor) => [cursor.id, cursor]));
-    if (byId.size !== state.systems.length || byId.size !== this.entries.length) {
+    if (
+      new Set(state.registrations).size !== state.registrations.length ||
+      byId.size !== state.systems.length ||
+      byId.size !== this.entries.length ||
+      byId.size !== state.registrations.length ||
+      state.registrations.some((id) => !(byId.has(id) && this.entries.some((entry) => entry.spec.id === id)))
+    ) {
       throw new Error('Scheduler system set does not match snapshot');
     }
-    for (const entry of this.entries) {
-      const cursor = byId.get(entry.spec.id);
+    for (const cursor of byId.values()) {
       if (
         !(cursor && Number.isFinite(cursor.done)) ||
         cursor.done < 0 ||
         !Number.isSafeInteger(cursor.ticks) ||
         cursor.ticks < 0
       ) {
-        throw new Error(`Invalid scheduler cursor for ${entry.spec.id}`);
+        throw new Error(`Invalid scheduler cursor for ${cursor.id}`);
       }
     }
     for (const entry of this.entries) {

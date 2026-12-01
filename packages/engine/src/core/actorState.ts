@@ -202,7 +202,7 @@ export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'las
 export type ActorState = Omit<
   Actor,
   'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers'
-> & { agent?: SavedAgentState; type: string; dismemberRng: RngState; spitRng: RngState };
+> & { attributeMembers: string[]; agent?: SavedAgentState; type: string; dismemberRng: RngState; spitRng: RngState };
 
 export const validRngState = (state: unknown): state is RngState =>
   Array.isArray(state) && state.length === 4 && state.every((word) => Number.isSafeInteger(word));
@@ -284,6 +284,7 @@ const actorSnapshotFields = [
   'carved',
   'agent',
   'chaseStance',
+  'attributeMembers',
   'attributes',
 ] as const satisfies readonly (keyof ActorState)[];
 type ActorSnapshotField = (typeof actorSnapshotFields)[number];
@@ -351,6 +352,7 @@ const actorSnapshotProjectors = {
   severed: (actor) => [...actor.severed],
   carved: (actor) => [...actor.carved],
   chaseStance: (actor) => actor.chaseStance,
+  attributeMembers: (actor) => Object.keys(actor.attributes).sort(),
   attributes: (actor) => ({ ...actor.attributes }),
 } satisfies Omit<ActorSnapshotProjectors, 'agent'>;
 

@@ -1,5 +1,5 @@
 import type { ActorSystem } from './actorSystem.ts';
-import { type SpawnTimeWindow, spawnWindowOpen } from './clock.ts';
+import { SECONDS_PER_DAY, type SpawnTimeWindow, spawnWindowOpen } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { type Registry, requireDayCycle } from './content.ts';
 import type { ActorSpawn, Site } from './site.ts';
@@ -26,9 +26,55 @@ interface PendingSpawn {
   cz: number;
 }
 
+export interface ActorSpawnEligibility {
+  members: string[];
+  instances: (PendingSpawn & { key: string })[];
+}
+
 export class ActorSpawner {
   private readonly spawned = new Set<string>();
   private readonly pending = new Map<string, PendingSpawn>();
+  private readonly eligible = new Map<string, PendingSpawn>();
+
+  snapshotEligibility(): ActorSpawnEligibility {
+    const entries = [...this.eligible].sort(([a], [b]) => compareCodeUnits(a, b));
+    return freezeSnapshot({
+      members: entries.map(([key]) => key),
+      instances: entries.map(([key, instance]) => ({ key, ...structuredClone(instance) })),
+    });
+  }
+
+  restoreEligibility(state: ActorSpawnEligibility, knownActor: (id: string) => boolean): void {
+    const instances = new Map(state.instances.map(({ key, ...instance }) => [key, instance]));
+    const validTime = (time: unknown): boolean =>
+      ['midnight', 'noon', 'dawn', 'dusk'].includes(time as string) ||
+      (typeof time === 'number' && Number.isFinite(time) && time >= 0 && time < SECONDS_PER_DAY);
+    if (
+      new Set(state.members).size !== state.members.length ||
+      instances.size !== state.instances.length ||
+      instances.size !== state.members.length ||
+      state.members.some((key) => !instances.has(key)) ||
+      state.instances.some(
+        ({ key, spawn, cx, cz }) =>
+          this.spawned.has(key) ||
+          !Number.isSafeInteger(cx) ||
+          !Number.isSafeInteger(cz) ||
+          !knownActor(spawn.type) ||
+          spawn.pos.length !== 3 ||
+          spawn.pos.some((value) => !Number.isFinite(value)) ||
+          key !== `${spawn.type}:${spawn.pos.join(',')}` ||
+          !validTime(spawn.window.fromGameTimeOfDay) ||
+          (spawn.window.toGameTimeOfDay !== undefined && !validTime(spawn.window.toGameTimeOfDay)),
+      )
+    ) {
+      throw new Error('Invalid delayed actor eligibility');
+    }
+    this.pending.clear();
+    this.eligible.clear();
+    for (const [key, instance] of instances) {
+      this.eligible.set(key, structuredClone(instance));
+    }
+  }
 
   snapshotState(): readonly string[] {
     return freezeSnapshot([...this.spawned].sort());
@@ -40,12 +86,18 @@ export class ActorSpawner {
     }
     this.spawned.clear();
     this.pending.clear();
+    this.eligible.clear();
     for (const key of state) {
       this.spawned.add(key);
     }
   }
 
   onColumn({ cx, cz, site, registry, actors }: ActorColumnLoad): void {
+    for (const [key, instance] of this.eligible) {
+      if (instance.cx === cx && instance.cz === cz) {
+        this.pending.set(key, instance);
+      }
+    }
     for (const spawn of site.actorsIn(cx, cz)) {
       this.consider(spawn, { cx, cz, registry, actors });
     }
@@ -95,7 +147,9 @@ export class ActorSpawner {
       return;
     }
     if (spawn.window) {
-      this.pending.set(key, { spawn: { ...spawn, window: spawn.window }, cx, cz });
+      const instance = this.eligible.get(key) ?? { spawn: structuredClone({ ...spawn, window: spawn.window }), cx, cz };
+      this.eligible.set(key, instance);
+      this.pending.set(key, instance);
       return;
     }
     this.spawnOnce(key, spawn, registry, actors);
@@ -105,6 +159,7 @@ export class ActorSpawner {
     const type = registry.actors.get(spawn.type);
     if (type) {
       this.spawned.add(key);
+      this.eligible.delete(key);
       actors.add(type, spawn.pos, [1, 0, 0]);
     }
   }

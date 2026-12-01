@@ -65,6 +65,8 @@ export const contentLookup = (registry: Registry, ...[kind, id, item]: SaveConte
       return KNOWN_SCHEDULER_IDS.has(id);
     case 'skill':
       return registry.skills.has(id);
+    case 'attribute':
+      return registry.attributes.has(id);
     case 'recipe':
       return registry.recipes.has(id);
     case 'ability':

@@ -16,6 +16,8 @@ export interface ScenarioRunState {
   firstFurnitureReadAtGameTimestamp: number | null;
   firstLadderUseAtGameTimestamp: number | null;
   discovery: ScenarioDiscoveryState;
+  ruleMembers: string[];
+  ruleAnchorsAtGameTimestamp: Record<string, number>;
   /** When each one-shot event rule fired, by rule id; absence means not yet. */
   eventsFiredAtGameTimestamp: Record<string, number>;
 }
@@ -27,11 +29,22 @@ const discoveryTimestamps = (state: ScenarioDiscoveryState): (number | null)[] =
   return DISCOVERY_EVENTS.map((event) => state[event]);
 };
 
-const firedTimestamps = (fired: Record<string, number>): number[] => {
+const ruleTimestamps = (state: ScenarioRunState): number[] => {
+  const { ruleMembers: members, ruleAnchorsAtGameTimestamp: anchors, eventsFiredAtGameTimestamp: fired } = state;
   if (!fired || typeof fired !== 'object') {
     throw new Error('Invalid scenario events');
   }
-  return Object.values(fired);
+  if (
+    !Array.isArray(members) ||
+    new Set(members).size !== members.length ||
+    !anchors ||
+    Object.keys(anchors).length !== members.length ||
+    members.some((id) => !(id && Object.hasOwn(anchors, id))) ||
+    Object.entries(fired).some(([id, timestamp]) => !members.includes(id) || timestamp < anchors[id]!)
+  ) {
+    throw new Error('Invalid scenario rule membership');
+  }
+  return [...Object.values(anchors), ...Object.values(fired)];
 };
 
 export const assertScenarioRun = (
@@ -60,7 +73,7 @@ export const assertScenarioRun = (
   }
   for (const timestamp of [
     ...discoveryTimestamps(state.discovery),
-    ...firedTimestamps(state.eventsFiredAtGameTimestamp),
+    ...ruleTimestamps(state),
     state.completedAtGameTimestamp,
     state.firstFurnitureReadAtGameTimestamp,
     state.firstLadderUseAtGameTimestamp,
@@ -82,7 +95,16 @@ export const assertScenarioRun = (
 
 export class ScenarioRun {
   private readonly state: ScenarioRunState;
-  constructor(scenario: string, calendar: number, restored?: ScenarioRunState) {
+  constructor(scenario: string, calendar: number, restored?: ScenarioRunState, rules: readonly string[] = []) {
+    if (new Set(rules).size !== rules.length || rules.some((id) => !id)) {
+      throw new Error('Invalid scenario rule definitions');
+    }
+    if (restored) {
+      assertScenarioRun(restored, { calendar, dead: false, scenario });
+      if (restored.ruleMembers.some((id) => !rules.includes(id))) {
+        throw new Error('Unknown scenario rule member');
+      }
+    }
     this.state = restored
       ? structuredClone(restored)
       : {
@@ -94,6 +116,8 @@ export class ScenarioRun {
           firstFurnitureReadAtGameTimestamp: null,
           firstLadderUseAtGameTimestamp: null,
           discovery: emptyDiscovery(),
+          ruleMembers: [...rules],
+          ruleAnchorsAtGameTimestamp: Object.fromEntries(rules.map((id) => [id, calendar])),
           eventsFiredAtGameTimestamp: {},
         };
   }
@@ -103,10 +127,18 @@ export class ScenarioRun {
   get startedAt(): number {
     return this.state.startedAtGameTimestamp;
   }
+  ruleAnchor(rule: string): number | undefined {
+    return Object.hasOwn(this.state.ruleAnchorsAtGameTimestamp, rule)
+      ? this.state.ruleAnchorsAtGameTimestamp[rule]
+      : undefined;
+  }
   fired(rule: string): boolean {
     return Object.hasOwn(this.state.eventsFiredAtGameTimestamp, rule);
   }
   fire(rule: string, calendar: number): void {
+    if (!this.state.ruleMembers.includes(rule)) {
+      throw new Error(`Unadmitted scenario rule ${rule}`);
+    }
     if (!this.won) {
       this.state.eventsFiredAtGameTimestamp[rule] ??= calendar;
     }

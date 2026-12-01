@@ -834,7 +834,12 @@ const restoreScenarioRun = (options: SessionOptions, sim: Simulation): ScenarioR
     throw new Error('Unexpected scenario run');
   }
   const run = options.scenario
-    ? new ScenarioRun(options.scenario.id, sim.calendar, restored?.character.scenarioRun ?? undefined)
+    ? new ScenarioRun(
+        options.scenario.id,
+        sim.calendar,
+        restored?.character.scenarioRun ?? undefined,
+        options.scenario.eventRules?.map((rule) => rule.id) ?? [],
+      )
     : undefined;
   if (run?.won) {
     sim.paused = true;
@@ -2049,6 +2054,7 @@ export const createSession = (options: SessionOptions) => {
     return 'discarded';
   };
   const actorSystem = new ActorSystem({
+    attributes: registry.attributes,
     rayCells,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
@@ -3232,6 +3238,7 @@ export const createSession = (options: SessionOptions) => {
     actorSystem.restoreState(restored.world.actors, (id) => registry.actors.get(id));
     playerCombat.restoreState(restored.character.playerCombat, registry);
     spawner.restoreState(restored.world.spawned);
+    spawner.restoreEligibility(restored.world.actorSpawnEligibility, (id) => registry.actors.has(id));
     sim.restoreState(restored.character.simulation);
     const schedulerState = sim.scheduler.snapshotState();
     lastActorStep = schedulerState.systems.find(({ id }) => id === 'actors')?.done ?? sim.time;
