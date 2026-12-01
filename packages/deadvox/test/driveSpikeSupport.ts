@@ -1,6 +1,6 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
 import type { VehicleInstance } from '@skelly/engine/vehicles';
-import { ColliderDesc, JointData, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
+import { ColliderDesc, Cylinder, JointData, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
 import {
   type CarModel,
   carModelOf,
@@ -12,7 +12,7 @@ import { driveSpikeSources } from './baseContentFiles.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
 // biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed to the spike world under their own names.
-export const api = { World, RigidBodyDesc, ColliderDesc, Ray, JointData };
+export const api = { World, RigidBodyDesc, ColliderDesc, Ray, JointData, Cylinder };
 // biome-ignore-end lint/style/useNamingConvention: see above.
 
 export const GROUND_BLOCK = 10;

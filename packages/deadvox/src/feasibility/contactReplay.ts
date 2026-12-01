@@ -1,5 +1,5 @@
-import type { RapierApi } from '../core/rapier.ts';
 import type { CarModel, WheelFitting } from '../debug/driveSpike/carModel.ts';
+import type { SpikeApi } from '../debug/driveSpike/contactModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../debug/driveSpike/contactModels.ts';
 import type { DriveInput } from '../debug/driveSpike/driveInput.ts';
 import { LAP_LIFT_METRES } from '../debug/driveSpike/lap.ts';
@@ -88,9 +88,7 @@ export interface ContactReplay {
 }
 
 /** Every contact model on every surface, keyed `"<model> <surface>"`. */
-export function runContactReplay(
-  api: Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc' | 'Ray' | 'JointData'>,
-) {
+export function runContactReplay(api: SpikeApi) {
   const replays: Record<string, ContactReplay> = {};
   for (const contact of CONTACT_MODEL_NAMES) {
     for (const surface of SURFACE_KINDS) {

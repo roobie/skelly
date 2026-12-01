@@ -280,6 +280,5 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         inContact: grounded[index]!,
       }));
     },
-    dispose: () => undefined,
   };
 };
