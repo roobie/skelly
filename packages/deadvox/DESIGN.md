@@ -29,6 +29,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
+  - you change live actor equipment ownership, saved item roots, death-generated kit or the fixture-only equipped death guard
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -604,6 +605,12 @@ and use the same garment presentation in the world and while carried. See
 `packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
 `packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
 `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+
+Worn eligibility has one boundary for content admission and saved owners so an
+item cannot be admitted as a garment by one path and refused by another. Owner
+policy stays separate: furniture without a corpse cannot acquire worn trees. See
+`packages/engine/src/core/wornState.ts`, `validateWornState`, and
+`packages/engine/src/core/inventory.ts`, `validateCorpseWornState`.
 
 Clothing should make a body's role readable. Existing garments serve that purpose
 without a decorative tint; dedicated lab-coat or uniform art can replace the choices
@@ -3282,9 +3289,40 @@ mechanism lands, because a content value no system reads is a silent no-op.
 
 Each zombie type with a mob in the asset release is named as the release titles that mob, because the release titles each part cut from a mob after it, so a severed arm names the zombie the player met. Zombie types are content definitions used by shared systems; choose behavior through content properties rather than type-id cases. `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, defines those properties, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.emitFootsteps`, uses the declared footstep family. The military shambler appears only at military-camp markers, explicit camp spawns, the crisis HQ's markers and the lab's research level, because the HQ is a military site whose threat should be mostly military shamblers and the research level is where the lab's threat changes kind (`DESIGN.md`, "Gauntlet"); no other place that merely looks military takes them; `packages/engine/src/core/settlementSpawns.ts`, `ordinarySpawnWeights`, excludes authored-only kinds from ordinary selection.
 
-A shambler's kit is the loot table its type names in `loot`, rolled when it dies from the world seed and the zombie's id (see `packages/engine/src/game/session.ts`, `onDeath`), so it is deterministic and needs no state of its own: the drop is an ordinary pile that saves already cover. Kit belongs to the kind and lives in content, not in code, because a kind such as the farmer, worker or medic shambler then differs from a plain shambler by one more type and one more table, never by a branch on its id. Kinds with a kit are authored-only and spawn only where their place puts them. Kit uses ordinary items; military loot remains restricted to site containers. A corpse drops only what its loot context admits, so a base kit item outside that context is dead content and a base-content test rejects it; validate does not, because a table supplies weights, not a second geography authority (`DESIGN.md`, "Loot"). For #487, defer rendering what a kind wears and carries, the military clothing palette, armour, and body searching; until then clothes and tools appear only as drops.
+A zombie's kit is its kind's loot table, rolled at death from the world seed and actor
+id, so the kit needs no state of its own: the resulting ordinary pile already saves.
+Kit lives in content so another kit-bearing kind needs a type and table, not a branch
+on its id. See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
+bypass the loot economy: military-only loot stays restricted to site containers
+(`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
+`packages/deadvox/test/content.test.ts`, "gives every zombie kind only kit items its corpse can drop",
+rejects it. Validate does not enforce that rule because a loot table supplies weights,
+not a second geography authority.
+
+For #487, outfit selection must become independent of body and behaviour rather than
+multiply occupations by body kinds. Production kit remains death-generated until that
+work supplies conserved ownership through death and its visible equipment/search contract.
 
 The cellar's brute shambler uses a distinct body so it reads as a different threat in the dark. Its authored placement introduces that silhouette before the evolution line introduces brutes, without granting the later door breaking and knockback. Those abilities belong together under `packages/deadvox/EPIC.md`, "5. Holding ground". See `packages/deadvox/docs/content.md`, "City building types", and `packages/engine/src/core/schema/actors.ts`, `BODY_PLAN`.
+
+### Equipment ownership
+
+A live actor's garments and their pocket contents have one owner in the same item forest
+as player and furniture items. A separate outfit bag or allocator would permit duplicate
+identity and bypass the shared save guards. Naked actors still state empty ownership;
+load must not invent or redraw stock. Incapacitation does not retire that owner. See
+`packages/engine/src/core/actorState.ts`, `Actor` and `snapshotActor`,
+`packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
+`packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
+
+This ownership seam is fixture-only until #487 chooses a conserved death destination.
+The spawn factory creates naked actors; restored equipped fixtures reject lethal damage
+and finishing before retirement rather than silently discard items. Rendering, armour
+and movement do not read this fixture equipment. Live enemy stock is neither reachable,
+searchable nor player tool supply. The equipped-owner projection avoids scanning naked
+crowds during inventory traversal. See `packages/engine/src/core/actorSystem.ts`,
+`ActorSystem.add`, `ActorSystem.assertDeathAllowed` and `ActorSystem.itemOwners`, and
+`packages/engine/src/core/inventory.ts`, `Inventory.placeOf` and `Inventory.carriedTools`.
 
 ### Obstacle hops
 
@@ -3662,7 +3700,7 @@ cannot be authored, blended or added to without a code change per animation.
   bypass support through destruction cascades. See `packages/engine/src/core/furnitureMove.ts`,
   `removalRefusal`.
 - **Doors and locks.** A matching key is the quiet route. The noisy fallback needs the door's forcing tool, not always a crowbar, so finding that tool is part of the trade. How a door yields follows from its material and its own resistance; flimsy and burglary-safe leaves need not yield alike. Forced entry destroys the lock so the breach is one-way. A leaf shows its state, because the player has to see which doors no longer hold, and how close the rest are to giving way, before trusting one: damage repaints it in steps as it grows toward breaking, and a broken leaf has its own look. The leaf's material in the shared furniture material table authors both, so a mod retunes them; the steps and redraws work as for any piece (`DESIGN.md`, "Block entities").
-- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. Zombie strength and a melee weapon's impulse share one scale, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the blow is heard in the sound its material names. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
+- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. Zombie strength and a melee weapon's impulse share one scale, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
 - **Door bar.** Barring holds a door shut at the player's choice, so where to bar is a decision about which side to be on. A bar set on a shut door lies on the setter's side: that side must lift it before opening, and the far side is refused. Setting and lifting take time and both hands. The barred side is door state beside the lock, not item state, so a bar on a door survives a save and a bar item is just the thing that sets it; setting spends the item and lifting gives one back. A broken leaf loses its bar with its lock, and boarded doors take no bar. See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.setBar` and `BlockEntities.liftBar`, `packages/engine/src/core/options.ts`, `heldDoorBar`, and `packages/engine/src/core/schema/items.ts`, `ItemSchema`.
 - **Forcing routes trade time against noise.** A door offers more than one forcing method so the player chooses how to pay: the crowbar's prying is slow and the quieter route, the sledgehammer's hammering is fast and the louder one, and it is heavy and two-handed to carry. Each method names its own strike sound and times, so the choice is content, and the noise reaches zombies through the same hearing as any sound. Forcing by method and destroying a leaf by damage stay separate, so boarded doors and bashing leave this choice alone. See `packages/engine/src/core/prying.ts`, `pryPlan`, and `packages/engine/src/core/agentPerception.ts`, `hearPlayer`.
 - **Cutting.** A torch strike is an ordinary blow everywhere: a cutting tool strikes with its own strength and damage kind, and the target's resistance to that kind, reduced in the one step terrain and pieces share (`DESIGN.md`, "Damage, destruction and dismemberment"), decides what it cuts. So a cut has no authored time; it follows from the blows against the target's durability. Other cutters are values, not rules: each tool strikes with its own kind and strength, and metal's cut resistance and minimum strength already keep a hacksaw off steel cells. Every metal block cuts, with no opt-out, because a block that should not is honestly a different material, which is content and changes no code. Steel shrugs off the hand-struck kinds so that only heat really gets in, and a brute's bash holds against a steel door or roof hatch, since one that bashed through would make that false. An actor strong enough to rip a steel door off gets through by its own blow strength, never by lowering steel's resistance (#2056). Plastic takes heat whole, so a torch melts through it fastest, as players expect. Timber resists heat fully, and wood offers a door no cut method, only because a torch does not yet set timber burning through the cell-fire owner (#2046).
@@ -4201,6 +4239,7 @@ decoration.
   noise; see `packages/engine/src/core/actorSystem.ts`, `ACTOR_FOOTSTEP_VOICE_CAP`. The MVP reuses pitched-down
   player footstep recordings as an explicit stand-in; body size also shifts
   their playback pitch.
+- **Resisted blows** must be audible beside a shambler's step on headphones so a barricade attack cannot sound like silence; see `packages/mods/skelly.natural-world/sounds-furniture.jsonnet`, `bash_no_damage`.
 - **Your own sounds:** footsteps by surface and speed, doors, the inventory
   (zips, cans), and heavy breathing when stamina is low. You hear how much
   noise you're making.
