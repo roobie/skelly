@@ -460,8 +460,27 @@ describe('debug and fixture starts', () => {
   });
 });
 
+it('lands the placement look kit through ordinary inventory capacity before play', () => {
+  const { inventory, start } = fixtureLookKit('skelly.deadvox.scenario.test-house.placement-look', 'placementlook');
+  const expected = new Map<string, number>();
+  for (const entry of start.kit) {
+    expected.set(entry.item, (expected.get(entry.item) ?? 0) + (entry.count ?? 1));
+  }
+  expect(expected.size).toBeGreaterThan(0);
+  const actual = new Map<string, number>();
+  for (const { item } of inventory.items()) {
+    if (expected.has(item.type)) {
+      actual.set(item.type, (actual.get(item.type) ?? 0) + item.count);
+    }
+  }
+  expect(actual).toEqual(expected);
+});
+
 it('keeps the breach look release-check pile full through ordinary placement admission', () => {
-  const { inventory, registry } = breachLookKit();
+  const { inventory, registry } = fixtureLookKit(
+    'skelly.deadvox.scenario.test-house.breach-charge-look',
+    'breachchargelook',
+  );
   const pile = [...inventory.piles.values()].find(({ items }) =>
     items.some(({ item }) => registry.items.get(item.type)?.explosive),
   )!;
@@ -471,7 +490,10 @@ it('keeps the breach look release-check pile full through ordinary placement adm
 });
 
 it('can project a charge taken from the breach look kit after pulling its pin', () => {
-  const { inventory, registry } = breachLookKit();
+  const { inventory, registry } = fixtureLookKit(
+    'skelly.deadvox.scenario.test-house.breach-charge-look',
+    'breachchargelook',
+  );
   const bag = Object.values(inventory.worn).find((item) =>
     item?.pockets?.some((pocket) => pocket.some(({ item: child }) => registry.items.get(child.type)?.explosive)),
   )!;
@@ -965,10 +987,10 @@ describe('new-game application', () => {
   });
 });
 
-function breachLookKit() {
+function fixtureLookKit(startMod: string, startId: string) {
   const available = readAvailablePacks('.');
   const packs = selectFolderClosure(
-    ['skelly.deadvox.scenario.test-house.breach-charge-look'],
+    [startMod],
     available,
     available.filter(({ manifest }) => !manifest.optIn),
   );
@@ -979,9 +1001,9 @@ function breachLookKit() {
         .map(({ path }) => pack.files.find(({ source }) => source === path)!),
     ),
   );
-  const start = registry.starts.get('breachchargelook');
+  const start = registry.starts.get(startId);
   if (!start) {
-    throw new Error('Missing authored breach look start');
+    throw new Error(`Missing authored look start "${startId}"`);
   }
   const character = new Character(registry);
   const inventory = new Inventory(registry, undefined, undefined, character);
@@ -993,5 +1015,5 @@ function breachLookKit() {
       throw new Error('Unexpected start cell damage');
     },
   });
-  return { inventory, registry };
+  return { inventory, registry, start };
 }
