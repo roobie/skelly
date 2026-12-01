@@ -25,7 +25,7 @@ const playLook = (buried = false) => {
   // The look's link names only the start mod, as a tester opens it.
   const query = new URLSearchParams({ 'start-mod': id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id } }),
   );
   if (linked.content.issues.length > 0) {
     throw new Error(JSON.stringify(linked.content.issues));

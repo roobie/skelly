@@ -1,6 +1,12 @@
 import { admitWithFolderPacks, selectFolderClosure } from '@skelly/engine/internal/core/packAdmission.ts';
 import { admitPacks, packContentHash } from '@skelly/engine/packs';
-import { contentPackDifferences, currentSaveVersionIdentity, decodeSave, encodeSave } from '@skelly/engine/save';
+import {
+  contentPackDifferences,
+  currentSaveVersionIdentity,
+  decodeSave,
+  encodeSave,
+  saveVersionDifferenceText,
+} from '@skelly/engine/save';
 import { expect, test } from 'vitest';
 import { availablePackInputs, bundledPackInputs } from '../src/product/content.ts';
 import { folderChain } from './fixtures/folderPacks.ts';
@@ -50,8 +56,10 @@ test('Continue refuses missing, changed and reordered mods with the first pack d
     const running = await currentSaveVersionIdentity([], selected);
     const [reason] = contentPackDifferences(saved, running.components.contentPacks);
     expect(reason).toBeDefined();
-    expect(reason!.includes(firstId)).toBe(namesFirst);
-    await expect(decodeSave(bytes, { version: running.components, contentLookup })).rejects.toThrow(reason);
+    expect('id' in reason! && reason.id === firstId).toBe(namesFirst);
+    await expect(decodeSave(bytes, { version: running.components, contentLookup })).rejects.toThrow(
+      saveVersionDifferenceText(reason!),
+    );
   }
 });
 

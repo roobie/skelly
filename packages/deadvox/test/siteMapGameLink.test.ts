@@ -20,7 +20,7 @@ describe('site map debug-game link', () => {
     const href = new URL(debugGameHref('https://example.test/skelly/map.html', { start, seed: 73 }, at));
     const { query, hash, refused } = readPageUrl(href.search, href.hash);
     expect(refused).toBeUndefined();
-    const selection = selectBundledMods(productModIntake, [], [], startModFromUrl(query));
+    const selection = selectBundledMods(productModIntake, [], [], { startMod: startModFromUrl(query) });
     expect(selection.issues).toEqual([]);
     const linked = selection.content.registry.starts.get(selection.content.startModStart!)!;
     expect(linked).toMatchObject({ site: start.site, kit: start.kit });

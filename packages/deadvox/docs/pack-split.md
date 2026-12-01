@@ -12,7 +12,7 @@ read_if:
   - you change skill providers, combat policy, starts or pack save identity
   - you change the browser, validation or build-stamp pack closure
   - you validate one pack while iterating on it, or change which selection that checks
-  - you add a debug mod, change how opt-in folder mods are selected or add catalogue rows
+  - you add a debug mod, change automatic debug-kit or opt-in folder mod selection, or add catalogue rows
   - you plan SkellyEngine runtime and content extraction
   - you place a recipe or its category, a key model, power tuning, a manual or a household electrical device in a mod
   - you change when a stack needs site generation or how shared-pack closures validate
@@ -360,7 +360,7 @@ profiles to their shared and product topics; capability selection does not move
 content.
 
 Setting-name schema picklists and body/render branches remain part of #1532's
-extraction. Debug kits use the spawn menu or mod-owned start rows; see `docs/url-mods.md`, "Start state in mods". Mechanism names describe behavior rather than setting or
+extraction. Debug kit ownership follows `docs/url-mods.md`, "Start state in mods". Mechanism names describe behavior rather than setting or
 scenario identity; see `docs/decisions/0009-content-defined-products.md`,
 "Vocabulary". #393 owns the bounded tunables inventory, not a parallel list here.
 
@@ -437,11 +437,10 @@ privilege and is never inferred from the id; ordinary dependencies still determi
 what a selected pack needs. See `packages/engine/src/core/packAdmission.ts`,
 `PackManifestSchema`.
 
-A marked pack loads only when `?mods=` or a CLI stack names it. Selection walks the named
-pack's dependencies over every shipped pack and drops those the default set already
-holds, so a marked pack may depend on another marked pack and each loads once.
-Selection invents nothing: ordinary admission then refuses a missing dependency or a
-cycle, and folder packs never pass through the single-file mod reader. See
+Opt-in selection must preserve declared dependencies without duplicate admission, whether
+requested explicitly or through the automatic debug kit described in `docs/url-mods.md`,
+"Start state in mods". A missing dependency or cycle must fail ordinary admission rather
+than inventing content, and folder packs must not pass through the single-file mod reader. See
 `packages/engine/src/core/packAdmission.ts`, `selectFolderClosure`, and `packages/engine/src/game/bundledMods.ts`,
 `selectBundledMods`.
 

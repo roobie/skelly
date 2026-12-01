@@ -560,9 +560,12 @@ try {
          * @param {SaveStorage} storage
          * @param {string} namespace
          * @param {string} value
+         * @param {number | null} [expectedGeneration]
          */
-        const saveValue = (storage, namespace, value) =>
-          storage.save(namespace, async (generation) => encoder.encode(`${generation}:${value}`));
+        const saveValue = (storage, namespace, value, expectedGeneration = null) =>
+          storage.save(namespace, async (generation) => encoder.encode(`${generation}:${value}`), {
+            expectedGeneration,
+          });
         /** @param {SaveBackend} backend */
         const testRoundTrip = async (backend) => {
           const storage = create(backend);
@@ -572,7 +575,7 @@ try {
           }
           const namespace = await namespaceFor(`round-trip:${backend}`);
           await stage(`${backend} first generation write`, saveValue(storage, namespace, 'first'));
-          await stage(`${backend} second generation write`, saveValue(storage, namespace, 'second'));
+          await stage(`${backend} second generation write`, saveValue(storage, namespace, 'second', 1));
           const loaded = await stage(`${backend} read newest generation`, storage.load(namespace));
           if (loaded?.generation !== 2 || decoder.decode(loaded?.payload ?? new Uint8Array()) !== '2:second') {
             throw new Error(`${backend} did not load its newest complete record`);
@@ -587,15 +590,37 @@ try {
           const left = create(backend);
           const right = create(backend);
           await stage(`${backend} two-tab capability probes`, Promise.all([left.status(), right.status()]));
+          const locksDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks');
+          if (backend === 'indexeddb') {
+            Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+          }
           const results = await stage(
             `${backend} two-tab concurrent commits`,
-            Promise.all([saveValue(left, namespace, 'tab-left'), saveValue(right, namespace, 'tab-right')]),
-          );
+            Promise.allSettled([saveValue(left, namespace, 'tab-left'), saveValue(right, namespace, 'tab-right')]),
+          ).finally(() => {
+            if (backend === 'indexeddb') {
+              if (locksDescriptor) {
+                Object.defineProperty(navigator, 'locks', locksDescriptor);
+              } else {
+                Reflect.deleteProperty(navigator, 'locks');
+              }
+            }
+          });
           const loaded = await stage(`${backend} two-tab final read`, left.load(namespace));
-          const generations = results.map(({ generation }) => generation).sort((a, b) => a - b);
-          if (generations[0] !== 1 || generations[1] !== 2 || loaded?.generation !== 2) {
-            throw new Error(`${backend} two-tab writes were not serialized: ${generations.join(',')}`);
+          const successes = results.filter((result) => result.status === 'fulfilled');
+          const failure = results.find((result) => result.status === 'rejected');
+          if (successes.length !== 1 || failure?.reason.kind !== 'stale' || loaded?.generation !== 1) {
+            throw new Error(`${backend} stale session overwrote another session`);
           }
+          const stale = results[0]?.status === 'rejected' ? left : right;
+          const laterRefusal = await saveValue(stale, namespace, 'stale-retry').then(
+            () => undefined,
+            (error) => error.kind,
+          );
+          if (laterRefusal !== 'stale' || (await left.load(namespace))?.generation !== loaded.generation) {
+            throw new Error(`${backend} stale session overwrote progress on retry`);
+          }
+          const generations = successes.map(({ value }) => value.generation);
           left.close();
           right.close();
           return { backend, generations };
@@ -615,11 +640,15 @@ try {
           /** @type {PromiseWithResolvers<void>} */
           const { promise: payloadGate, resolve: releasePayload } = Promise.withResolvers();
           try {
-            const write = writer.save(namespace, async (generation) => {
-              markEncodingStarted();
-              await payloadGate;
-              return encoder.encode(`${generation}:new`);
-            });
+            const write = writer.save(
+              namespace,
+              async (generation) => {
+                markEncodingStarted();
+                await payloadGate;
+                return encoder.encode(`${generation}:new`);
+              },
+              { expectedGeneration: 1 },
+            );
             await stage('OPFS writer holds exclusive lock', encodingStarted);
             const read = reader.load(namespace);
             const readFinishedEarly = await Promise.race([
@@ -699,7 +728,7 @@ try {
             }
             release();
             await stage('original writer commits after its waiter expires', write);
-            await stage('later writer can acquire normally', saveValue(waiting, namespace, 'later'));
+            await stage('later writer can acquire normally', saveValue(waiting, namespace, 'later', 1));
             const loaded = await stage('load later committed generation', waiting.load(namespace));
             if (loaded?.generation !== 2 || decoder.decode(loaded.payload) !== '2:later') {
               throw new Error('Acquisition deadline interfered with serialized commits');
@@ -712,6 +741,14 @@ try {
             waiting.close();
           }
         };
+        /**
+         * @param {string} payload
+         * @param {boolean} writeFailed
+         * @param {CrashStage} crashAt
+         */
+        const validCrashOutcome = (payload, writeFailed, crashAt) =>
+          ['1:old', '2:new'].includes(payload) &&
+          (writeFailed ? !['after-flush', 'after-commit'].includes(crashAt) : payload === '2:new');
         /**
          * @param {SaveBackend} backend
          * @param {CrashStage} crashAt
@@ -727,24 +764,22 @@ try {
           await stage(`${backend}/${crashAt} crash probe`, crashedStorage.status());
           let writeFailed = false;
           try {
-            await stage(`${backend}/${crashAt} injected write`, saveValue(crashedStorage, namespace, 'new'));
+            await stage(`${backend}/${crashAt} injected write`, saveValue(crashedStorage, namespace, 'new', 1));
           } catch {
             writeFailed = true;
           }
           crashedStorage.close();
-          if (!writeFailed) {
-            throw new Error(`${backend} crash injection at ${crashAt} reported success`);
-          }
-
           const reader = create(backend);
           await stage(`${backend}/${crashAt} recovery probe`, reader.status());
           const loaded = await stage(`${backend}/${crashAt} recovery read`, reader.load(namespace));
           const payload = loaded ? decoder.decode(loaded.payload) : '';
-          if (!(loaded && ['1:old', '2:new'].includes(payload))) {
-            throw new Error(`${backend} crash at ${crashAt} left no whole generation (${payload})`);
+          if (!(loaded && validCrashOutcome(payload, writeFailed, crashAt))) {
+            throw new Error(
+              `${backend} crash at ${crashAt} returned an invalid recovery (${payload}, failure=${writeFailed})`,
+            );
           }
           reader.close();
-          return { backend, stage: crashAt, loadedGeneration: loaded.generation, payload };
+          return { backend, stage: crashAt, loadedGeneration: loaded.generation, payload, writeFailed };
         };
 
         const autoStorage = create('auto');

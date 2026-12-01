@@ -33,6 +33,7 @@ import {
   snapshotPlaced,
   weightOf,
 } from './items.ts';
+import type { WornItems } from './itemTree.ts';
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
 import { BLOCK_SIZE } from './scale.ts';
@@ -70,6 +71,7 @@ export interface BlockEntity {
   readonly fixed?: true;
   /** One grid per pocket of the furniture's container. */
   pockets?: Placed[][];
+  worn?: WornItems<Item>;
   /** The world job on this piece, running or paused, which reserves it (`BlockEntities.useRefusal`). */
   work?: Item | undefined;
   /**
@@ -132,6 +134,7 @@ export interface BlockEntityState {
   damage?: number;
   broken?: true;
   pockets?: PlacedState[][];
+  worn?: WornItems<ItemState>;
   work?: ItemState;
   housing?: HousingOverride<ItemState>[];
   charging?: ChargingState;
@@ -509,7 +512,11 @@ export class BlockEntities {
     const contentsKg = (entity.pockets ?? [])
       .flat()
       .reduce((total, { item }) => total + weightOf(this.registry, item) / 1000, 0);
-    return ownMassKg + contentsKg;
+    const wornKg = Object.values(entity.worn ?? {}).reduce(
+      (total, item) => total + (item ? weightOf(this.registry, item) / 1000 : 0),
+      0,
+    );
+    return ownMassKg + contentsKg + wornKg;
   }
 
   /** Every piece, the carried one too, so what it holds stays owned while it travels. */
@@ -604,10 +611,21 @@ export class BlockEntities {
         ...(entity.pockets === undefined
           ? {}
           : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
+        ...this.wornSnapshot(entity, foodAt),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
       })),
     });
+  }
+
+  private wornSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'worn'> {
+    return entity.worn === undefined
+      ? {}
+      : {
+          worn: Object.fromEntries(
+            Object.entries(entity.worn).flatMap(([slot, item]) => (item ? [[slot, snapshotItem(item, foodAt)]] : [])),
+          ),
+        };
   }
 
   private housingSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'housing'> {
@@ -690,7 +708,7 @@ export class BlockEntities {
 
   /** Inventory changes only restage pieces whose look depends on their contents. */
   contentsChanged(entity: BlockEntity): void {
-    if (this.defOf(entity).stockAppearance) {
+    if (this.defOf(entity).stockAppearance || this.defOf(entity).corpse) {
       this.version += 1;
       this.standingChanged(entity);
     }
@@ -753,6 +771,11 @@ export class BlockEntities {
     }
     if (saved.pockets) {
       entity.pockets = saved.pockets.map((grid) => grid.map((placed) => restorePlaced(this.registry, placed)));
+    }
+    if (saved.worn) {
+      entity.worn = Object.fromEntries(
+        Object.entries(saved.worn).map(([slot, item]) => [slot, restoreItem(this.registry, item!)]),
+      );
     }
     if (saved.work) {
       if (saved.carried) {
@@ -1179,7 +1202,11 @@ export class BlockEntities {
    */
   removalRefusal(entity: BlockEntity): string | undefined {
     const messages = claimed(this.registry.ui, 'interface')!.furnitureMoveMessages;
-    if (entity.pockets?.some((grid) => grid.length > 0) || this.housingView(entity).some(({ part }) => part)) {
+    if (
+      Object.values(entity.worn ?? {}).some(Boolean) ||
+      entity.pockets?.some((grid) => grid.length > 0) ||
+      this.housingView(entity).some(({ part }) => part)
+    ) {
       return messages.holdsItems;
     }
     const barricaded = this.inDoorway(entity) && [...placementCells(entity)].some((pos) => this.cells.has(key(...pos)));

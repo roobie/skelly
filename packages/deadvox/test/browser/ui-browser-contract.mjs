@@ -639,6 +639,9 @@ try {
         throw new Error('The UI probe frame did not load its button');
       }
       const core = ui.ui.find((row) => row.id === 'core');
+      if (!(core && typeof core === 'object' && !Array.isArray(core))) {
+        throw new Error('The UI probe has no core row');
+      }
       /** @param {{ spacing: number; hudScale: number }} tuning */
       const measure = (tuning) => {
         const sound = {
@@ -846,7 +849,22 @@ try {
     `skelly-attempt-${exportedMetrics.characterId}.json`,
     'attempt download is named for its character',
   );
-  await action('debug.panel-toggle');
+  const panelGate = cdpKey('F2');
+  const panelClose = cdpKey('Backquote');
+  const panelCloseFrame = await frames();
+  await page.evaluate(() => uiContract.input('#debug-time').focus());
+  /** @type {{ type: 'keyDown' | 'keyUp', keyEvent: ReturnType<typeof cdpKey> }[]} */
+  const panelEdges = [
+    { type: 'keyDown', keyEvent: panelGate },
+    { type: 'keyDown', keyEvent: panelClose },
+    { type: 'keyUp', keyEvent: panelClose },
+    { type: 'keyUp', keyEvent: panelGate },
+  ];
+  for (const { type, keyEvent } of panelEdges) {
+    await send('Input.dispatchKeyEvent', { type, ...keyEvent });
+  }
+  await nextFrame(panelCloseFrame, 'focused debug field panel close');
+  assert.equal(await hidden('.debug-panel'), true, 'focused time field passes F2+Backquote to close the debug panel');
   await page.evaluate(() => {
     uiContract.element('#go').click();
     uiContract.pointerCalls.request = 0;
@@ -1709,6 +1727,27 @@ try {
     'choosing with the drawn cursor applies the profile without a blur, an unlock or the pause card',
   );
   assert.equal(await paused(), false, 'play keeps running through the combo box choice');
+  const toolsHeader = '.debug-group[data-group="tools"] .debug-group-header';
+  await scrollIntoView(toolsHeader);
+  if ((await attribute(toolsHeader, 'aria-expanded')) === 'false') {
+    await clickAt(toolsHeader);
+  }
+  await page.evaluate((selector) => uiContract.element(selector).click(), toolsHeader);
+  await waitFor(
+    () => attribute(toolsHeader, 'aria-expanded').then((expanded) => expanded === 'false'),
+    'collapsed Tools group',
+  );
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('.debug-panel');
+    const link = panel?.querySelector(':scope > #replay-download');
+    const status = panel?.querySelector(':scope > #input-replay-status');
+    return link instanceof HTMLAnchorElement && status instanceof HTMLElement;
+  });
+  assert.equal(
+    await attribute(toolsHeader, 'aria-expanded'),
+    'false',
+    'replay feedback survives a collapsed Tools group',
+  );
   await action('debug.panel-toggle');
 
   // With a menu open and pointer locked, move the drawn cursor, dispatch a click to its target,
