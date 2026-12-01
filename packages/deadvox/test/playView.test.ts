@@ -379,8 +379,9 @@ it('renders a hand beam and a worn beam together while both contribute to zombie
 const STUB_RENDERER = { autoClear: true, render: () => undefined } as unknown as WebGLRenderer;
 
 const RECEIVER_SCALE = /getSpotLightInfo\([^;]+\);\s*directLight.color \*= ([^;]+);/;
+// Other point-light patches can insert code before the fixture-only attenuation block.
 const FIXTURE_RECEIVER_SCALE =
-  /getPointLightInfo\([^;]+\);\s*#if UNROLLED_LOOP_INDEX >= \d+\s*directLight.color \*= ([^;]+);/;
+  /#if UNROLLED_LOOP_INDEX >= \d+\s*directLight.color \*= ([^;]*\breceiverSkyFade\b[^;]*);/;
 
 /** A spot just off the surface the camera looks at, which sees less sky than the camera does. */
 function shadedSpot(f: ReturnType<typeof litWorld>): Vec3 {
