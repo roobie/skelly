@@ -1,6 +1,6 @@
 import type { PlayerStance } from '../core/playerStance.ts';
+import { nextStance, type StanceToggle } from '../core/playerStance.ts';
 import type { StanceTransitionState } from '../core/playerState.ts';
-import { nextStance, type StanceToggle } from './player.ts';
 
 interface StanceEnvironment {
   heights: Readonly<Record<PlayerStance, number>>;
@@ -105,8 +105,8 @@ export class StanceController {
       progress = t.progress + ((returning ? -1 : 1) * spent) / t.durationSimSeconds;
     }
     const height = this.heightAt(t, progress);
-    // Fixed feet and width make the swept volume the taller box, not merely the new endpoint.
-    if (!this.environment.clear(Math.max(this.height, height))) {
+    // Lowering only removes volume; testing the old box would prevent escape from an existing overlap.
+    if (height > this.height && !this.environment.clear(height)) {
       this.deny(t);
       return dt;
     }

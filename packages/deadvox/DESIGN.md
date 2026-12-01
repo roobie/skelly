@@ -39,7 +39,7 @@ read_if:
   - you trade near-player shadow detail against distance
   - you change sun shadow redraw coalescing, movement thresholds or CPU cost attribution
   - you're choosing world scale, view distance, performance targets or the default render scale
-  - you change player movement, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
+  - you change player or walking-actor movement effects, launch limits, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
   - you change standing water, basins, the flooded-lot check, water evaluation ownership or how liquids are meshed
   - you're changing ladders, roof hatches or where the player can climb above a fight
@@ -231,7 +231,7 @@ no-room notice and no pending press. A blocked return holds the last safe pose
 until a fresh press retries the return, rather than pushing into a solid.
 Commitment is tuning, not a prone special case, so duration is content per
 transition, sampled on departure through the actor's effects. See
-`packages/engine/src/game/player.ts`, `nextStance`, and
+`packages/engine/src/core/playerStance.ts`, `nextStance`, and
 `packages/engine/src/game/stance.ts`, `StanceController`.
 
 Hearing and sight treat a prone player as they treat a crouched one, through
@@ -252,7 +252,8 @@ camera offset budget. See
 The drawn pose must follow the simulation's blend, not a second render-time
 clock: a delayed drawing would disagree with collision and shots. Aim, readiness,
 firing and handling survive a switch; prone steadiness belongs only to settled
-prone. A grab refuses a new switch but lets an existing one finish. See
+prone. Using the less steady endpoint during a switch avoids an aiming benefit
+before the body arrives. A grab refuses a new switch but lets an existing one finish. See
 `packages/engine/src/game/session.ts`, `createSession`, and
 `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 
@@ -2192,6 +2193,28 @@ counts distinct item units taken from containers, not inventory actions, so
 returning and retaking an item is not another find. See `die` in
 `packages/presentation/src/presentation/play.ts`, `showDeath` in `packages/presentation/src/ui/death.ts`, and `Inventory.countLooted`
 in `packages/engine/src/core/inventory.ts`.
+
+### Movement effects
+
+One speed effect serves every player gait, keeping proportional gains in proportion
+instead of privileging one control mode. Resolve the chosen base before downstream
+movement penalties so an additive effect changes speed, not a dimensionless factor.
+Every walking actor reads the same effect with its own attributes and authored skills:
+an effect carried by an actor must not be inert or borrow the player's character.
+Crawling and pounce travel remain separate authored locomotion, not running gains.
+See `packages/engine/src/game/player.ts`, `steer`, and
+`packages/engine/src/core/agent.ts`, `AgentController`.
+
+Jump limits belong to the final resolved launch speed because jump height decides
+reach: a skill-only bound would let attributes or gear bypass it. Resolve only on
+takeoff so an in-flight progression or equipment change cannot accelerate a body
+with nothing to push against. See `packages/engine/src/core/schema/player.ts`,
+`PlayerSchema`, and `packages/engine/src/game/player.ts`, `steer`.
+
+Walking is a hot actor path, so ordinary effect reads avoid allocating debug
+explanations and feed-entry arrays. Traced reads share the same arithmetic rather
+than a second resolver that could disagree with the debug view. See
+`packages/engine/src/core/modifiers.ts`, `modified`, `resolve` and `applyFeeds`.
 
 ### Moving in the air
 

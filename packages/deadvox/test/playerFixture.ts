@@ -4,7 +4,7 @@ import { movementPace as paceWith, steer as steerWith } from '@skelly/engine/int
 import { createPlayerBody as bodyFor, physicsFor as paramsFor } from '@skelly/engine/sim';
 import playerContent from '../../mods/skelly.body/player.json' with { type: 'json' };
 
-export type { StanceToggle } from '@skelly/engine/internal/game/player.ts';
+export type { StanceToggle } from '@skelly/engine/internal/core/playerStance.ts';
 export type { MoveIntent } from '@skelly/engine/sim';
 
 export const PLAYER: PlayerDef = {

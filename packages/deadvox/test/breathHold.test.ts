@@ -8,7 +8,7 @@ import {
 } from '@skelly/engine/internal/core/aim.ts';
 import type { PlayerStance } from '@skelly/engine/pose';
 import type { SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE } from '@skelly/engine/session';
+import { createSession, IDLE, PHYSICS_RATE } from '@skelly/engine/session';
 import { firearmsCombatTuning } from '@skelly/engine/sim';
 import type { SoundEmission } from '@skelly/engine/sound';
 import { makeScale, type Vec3, World } from '@skelly/engine/world';
@@ -21,7 +21,7 @@ const registry = baseRegistry();
 const firearmsTuning = firearmsCombatTuning(registry);
 const { breathHold } = firearmsTuning;
 const { windedBelow } = registry.body.get('player')!.needs.stamina;
-const DT = 1 / 60;
+const DT = 1 / PHYSICS_RATE;
 
 const aimWith = (sigmaRadiansPerSqrtSecond: number) => {
   const wobbleNoise: AimWobbleNoiseTuning = {
@@ -267,7 +267,7 @@ describe('holding breath in play', () => {
     let ticks = 0;
     runtime.advance(1);
     let staminaAtGiveOut = session.sim.needs.stamina;
-    while (session.aim.breathHeld && ticks < 60 * 60) {
+    while (session.aim.breathHeld && ticks < 60 * PHYSICS_RATE) {
       staminaAtGiveOut = session.sim.needs.stamina;
       runtime.advance(1);
       ticks += 1;

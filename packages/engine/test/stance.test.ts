@@ -66,31 +66,16 @@ describe('stance commitment', () => {
     expect(f.notices).toEqual(['standing']);
   });
 
-  it('freezes a blocked return at the last clear pose and retries only on a fresh press', () => {
-    let allowedHeight = 3;
-    let height = 3;
-    const c = new StanceController('standing', {
-      heights: { standing: 3, crouching: 2, prone: 1 },
-      durationSimSeconds: () => 1,
-      clear: (swept) => swept <= allowedHeight,
-      apply: (value) => {
-        height = value;
-      },
-      blocked: () => undefined,
-    });
-    c.request('prone', false);
-    c.advance(0.5, false);
-    expect(height).toBe(2);
-    allowedHeight = 1.9;
-    c.advance(0.1, false);
-    expect(c.transition?.phase).toBe('stuck');
-    allowedHeight = 3;
-    c.advance(10, false);
-    expect(height).toBe(2);
-    c.request('crouch', false);
-    c.advance(1, false);
-    expect(c.transition).toBeNull();
-    expect(c.settled).toBe('standing');
+  it('can lower out of an overlap rather than denying a shrinking collider', () => {
+    const f = fixture();
+    f.ceiling();
+    expect(bodyOverlapsTerrain(f.body, f.solid)).toBe(true);
+    f.controller.request('prone', false);
+    f.controller.advance(1, false);
+    expect(bodyOverlapsTerrain(f.body, f.solid)).toBe(false);
+    expect(f.controller.settled).toBe('prone');
+    expect(f.controller.transition).toBeNull();
+    expect(f.notices).toEqual([]);
   });
 
   it('samples duration at departure, allows zero, and lets an in-flight switch finish during a grab', () => {

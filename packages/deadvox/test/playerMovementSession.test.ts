@@ -32,7 +32,7 @@ import {
   playerLookPose,
 } from '@skelly/engine/pose';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
-import { createSession, IDLE } from '@skelly/engine/session';
+import { createSession, IDLE, PHYSICS_RATE } from '@skelly/engine/session';
 import { type Actor, type EntityId, firearmsCombatTuning, practiceForNextLevel, reachTuning } from '@skelly/engine/sim';
 import { BLOCK_SIZE, footprint, makeScale, type Placement, type SolidAt, type Vec3, World } from '@skelly/engine/world';
 import { contentLookup } from '@skelly/presentation/ui';
@@ -131,7 +131,7 @@ const makeRuntime = ({
   });
   const advance = (frames: number) => {
     for (let i = 0; i < frames; i++) {
-      session.frame(1 / 60);
+      session.frame(1 / PHYSICS_RATE);
     }
   };
   return {
@@ -933,7 +933,9 @@ describe('session movement consequences', () => {
     expect(session.playerEyeHeightMetres - barefootHeight).toBeCloseTo(lift);
     expect((session.playerEye()[1] - barefootEye[1]) * BLOCK_SIZE).toBeCloseTo(lift);
     runtime.toggleProne();
-    runtime.advance(Math.ceil(session.inventory.registry.player.get('player')!.stanceChange.standing.prone * 60) + 2);
+    runtime.advance(
+      Math.ceil(session.inventory.registry.player.get('player')!.stanceChange.standing.prone * PHYSICS_RATE) + 2,
+    );
     expect(session.stance).toBe('prone');
     expect(session.playerSoleLiftMetres).toBe(0);
   });
@@ -1452,7 +1454,7 @@ describe('clearing a downed shambler', () => {
 
 describe('timed stance session', () => {
   const content = baseRegistry();
-  const frames = (seconds: number) => Math.ceil(seconds * 60) + 2;
+  const frames = (seconds: number) => Math.ceil(seconds * PHYSICS_RATE) + 2;
 
   it('continues a saved mid-switch pending press through the same controller', async () => {
     const runtime = makeRuntime({ content });
@@ -1489,6 +1491,18 @@ describe('timed stance session', () => {
     }
     expect(runtime.session.stance).toBe('crouching');
     expect(runtime.session.stanceTransition).toBeNull();
+  });
+
+  it('uses the less steady endpoint while the body is switching', () => {
+    const runtime = makeRuntime({ content });
+    runtime.advance(2);
+    const observed = vi.spyOn(runtime.session.aim, 'advance');
+    runtime.toggleCrouch();
+    runtime.advance(1);
+    expect(runtime.session.stanceTransition).not.toBeNull();
+    const scales = firearmsCombatTuning(content).wobbleStanceDriftScale;
+    expect(observed.mock.lastCall?.[0].stanceDriftScale).toBe(Math.max(scales.standing, scales.crouching));
+    observed.mockRestore();
   });
 
   it('keeps the slower endpoint pace but refuses sprint and jump until settled', () => {

@@ -1,4 +1,3 @@
-import { nextStance } from '../game/player.ts';
 import { BODY_PLANS } from './actorModels.ts';
 import type { ActorState } from './actorState.ts';
 import type { ActorSystemState } from './actorSystem.ts';
@@ -24,7 +23,7 @@ import { alwaysRunsAt1x, isStrikeJob, validateLongJob } from './longAction.ts';
 import { MELEE_MOTIONS } from './meleeMotion.ts';
 import { MELEE_PROFILES } from './meleePose.ts';
 import type { PlayerCombatState } from './playerCombat.ts';
-import { PLAYER_STANCES } from './playerStance.ts';
+import { nextStance, PLAYER_STANCES } from './playerStance.ts';
 import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';

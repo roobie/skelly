@@ -133,7 +133,7 @@ import { type Body, bodyOverlapsTerrain, CONTACT_SKIN, type PhysicsParams, stepB
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
 import { figureStancePose, playerEyePosition, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
-import type { PlayerStance } from '../core/playerStance.ts';
+import type { PlayerStance, StanceToggle } from '../core/playerStance.ts';
 import { pryPlan } from '../core/prying.ts';
 import { Rng } from '../core/random.ts';
 import { raycast, type SolidAt } from '../core/raycast.ts';
@@ -225,7 +225,6 @@ import {
   playerSenseTuning,
   playerTuning,
   restorePlayer,
-  type StanceToggle,
   snapshotPlayer,
   steer,
 } from './player.ts';
@@ -658,12 +657,8 @@ interface RestoredLook {
   walk: boolean;
 }
 
-const resolvePlayerEyeHeight = (
-  unconscious: boolean,
-  proneHeight: number,
-  eyeDrop: number | undefined,
-  eye: number,
-): number => (unconscious ? proneHeight : eye - (eyeDrop ?? 0));
+const resolvePlayerEyeHeight = (unconscious: boolean, proneHeight: number, eye: number): number =>
+  unconscious ? proneHeight : eye;
 
 const movementIntent = (refusal: string | undefined, intent: MoveIntent): MoveIntent => (refusal ? IDLE : intent);
 
@@ -1458,7 +1453,6 @@ export const createSession = (options: SessionOptions) => {
     resolvePlayerEyeHeight(
       sim.body.unconscious,
       sim.body.tuning.proneEyeHeightMetres,
-      undefined,
       (playerEye()[1] - body.pos[1]) * s,
     );
   /** Where the player's figure stands: its body's feet raised by the worn soles. */
@@ -1534,10 +1528,19 @@ export const createSession = (options: SessionOptions) => {
     playerMovementForIntent(movementIntent(sim.body.actionRefusal, currentIntent()), playerStance, sprinting);
   const updateAim = (dt: number, firing: boolean, breathWanted: boolean): void => {
     const firearm = primaryFirearm();
+    const tuning = heldFirearmTuning(registry, currentFirearmsCombatTuning(), firearm);
+    const { transition } = stanceController;
+    let aimStance = playerStance;
+    if (transition) {
+      aimStance =
+        tuning.wobbleStanceDriftScale[transition.to] > tuning.wobbleStanceDriftScale[transition.from]
+          ? transition.to
+          : transition.from;
+    }
     advanceSessionAim({
       aim,
       firearms,
-      tuning: heldFirearmTuning(registry, currentFirearmsCombatTuning(), firearm),
+      tuning,
       skills: character,
       firearmUid: firearm?.uid,
       timeSimSeconds: sim.time,
@@ -1547,7 +1550,7 @@ export const createSession = (options: SessionOptions) => {
       yaw: sampledInput().yaw,
       pitch: sampledInput().pitch,
       aimSway: sim.body.consequences.aimSway * sim.body.pain.effects.aimSway,
-      stance: stanceController.transition ? 'crouching' : playerStance,
+      stance: aimStance,
       firing,
       stridePhase: footstepClock.stridePhase,
       breath: {
@@ -2648,7 +2651,12 @@ export const createSession = (options: SessionOptions) => {
       castCharge.active;
     const steered = ladderHold.on && acting ? { ...pacedIntent, forward: 0, right: 0 } : pacedIntent;
     const ladder = holdLadder(pacedIntent.jump || sim.body.actionRefusal !== undefined);
-    steer(body, scale, { yaw: sampledInput().yaw, intent: { ...steered, onLadder: ladder !== undefined } }, Player);
+    steer(
+      body,
+      scale,
+      { yaw: sampledInput().yaw, intent: { ...steered, onLadder: ladder !== undefined }, actor: character },
+      Player,
+    );
     if (jumpStarted) {
       playPlayerSound(bodyTuning.sounds.strain, time);
     }

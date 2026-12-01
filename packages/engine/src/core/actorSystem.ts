@@ -1176,6 +1176,9 @@ export class ActorSystem {
           }
         : {}),
       type,
+      skillLevel(role) {
+        return this.type.skills?.[role as keyof NonNullable<ActorDef['skills']>] ?? 0;
+      },
       modifiers: [],
       attributes: { ...type.attributes },
       tier: this.tierAt(position, this.options.player()),
