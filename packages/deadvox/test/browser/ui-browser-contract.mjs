@@ -1365,6 +1365,11 @@ try {
     }
   });
   await moveCursorTo({ x: 8, y: 8 });
+  await waitFor(() => text('.debug-detail-text').then((value) => value === ''), 'detail clears before measuring hover');
+  const hoveredDescription = await page.evaluate(
+    () => document.querySelector('[data-group="survival"] .debug-row-description')?.textContent,
+  );
+  assert.ok(hoveredDescription, 'hover geometry has a nonempty description to display');
   const survivalRects = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('[data-group="survival"] .debug-row-control')].map((control) =>
@@ -1374,6 +1379,10 @@ try {
   const beforeHover = await survivalRects();
   assert.ok(beforeHover.length > 1, 'hover geometry exercises neighbouring controls');
   await moveCursorTo(await centreOf('[data-group="survival"] .debug-row-control button'));
+  await waitFor(
+    () => text('.debug-detail-text').then((value) => value === hoveredDescription),
+    'hover description appears before measuring controls',
+  );
   assert.deepEqual(await survivalRects(), beforeHover, 'showing a description moves no control');
   await page.evaluate(() => {
     const buttons = [...document.querySelectorAll('[data-group="survival"] .debug-row-control button')];
@@ -1393,8 +1402,12 @@ try {
       }),
     'hovering even inert row text wins over a different focused row',
   );
+  const focusedDescription = await page.evaluate(
+    () => document.activeElement?.closest('.debug-row')?.querySelector('.debug-row-description')?.textContent,
+  );
+  assert.ok(focusedDescription, 'focus supplies a fallback description');
+  assert.notEqual(focusedDescription, hoveredDescription, 'leaving hover must visibly change the description');
   await moveCursorTo({ x: 8, y: 8 });
-  assert.deepEqual(await survivalRects(), beforeHover, 'hiding a description moves no control');
   await waitFor(
     () =>
       page.evaluate(() => {
@@ -1405,6 +1418,7 @@ try {
       }),
     'leaving hover restores the focused row detail',
   );
+  assert.deepEqual(await survivalRects(), beforeHover, 'leaving hover moves no control');
   const debugScroll = await page.evaluate(() => {
     const panel = uiContract.element('.debug-panel-scroll');
     panel.scrollTop = 0;
