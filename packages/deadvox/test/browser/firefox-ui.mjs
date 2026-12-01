@@ -118,6 +118,69 @@ const ACID_DEATH_START = {
 };
 
 /**
+ * @param {Browser} browserInstance
+ * @param {number} port
+ */
+const checkDebugModAdmission = async (browserInstance, port) => {
+  const page = await browserInstance.newPage();
+  const id = 'fixture.firefox-ui.debug-pack';
+  const url = (debug = false) =>
+    browserStageUrl(
+      'firefox-ui',
+      gameUrl(`http://127.0.0.1:${port}`, {
+        hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
+        harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
+      }),
+    );
+  try {
+    await page.goto(url());
+    await page.locator('#mods-start').waitFor();
+    await page.locator('#mods-screen input[type=file]').setInputFiles({
+      name: 'debug-pack.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          id,
+          version: '1',
+          tier: 'scenario',
+          product: false,
+          debugOnly: true,
+          dependencies: [],
+          overrides: [],
+        }),
+      ),
+    });
+    const row = page.locator('[data-mod-source="mod-1/debug-pack.json"]');
+    await row.waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('#mods-screen input[type=file]')?.hasAttribute('disabled') === false,
+    );
+    assert.equal(
+      await page.locator('#mods-start').isDisabled(),
+      true,
+      'a marked file cannot offer Start without debug',
+    );
+    assert.ok(
+      (await page.locator('#mods-screen [role=alert]').allTextContents()).some((text) => text.includes(id)),
+      'the refusal names the marked pack',
+    );
+    assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+    assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+    await page.goto(url(true));
+    await row.waitFor();
+    assert.equal(await row.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
+    assert.equal(await page.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
+    await page.locator('#mods-start').click();
+    await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false', null, {
+      timeout: 30_000,
+    });
+    assert.equal(await page.locator('#mods-screen').isHidden(), true);
+  } finally {
+    await page.close();
+  }
+};
+
+/**
  * The acid body draws as its own model, dripping and lighting a shared slot, and the player's head shot bursts its
  * sac into a splash that leaves the world as the death left it.
  * @param {Browser} browserInstance
@@ -390,6 +453,7 @@ try {
   } else if (group === 'acid-death') {
     await checkAcidDeath(browser, port);
   } else if (group === 'mods') {
+    await checkDebugModAdmission(browser, port);
     await page.goto(
       browserStageUrl(
         'firefox-ui',
