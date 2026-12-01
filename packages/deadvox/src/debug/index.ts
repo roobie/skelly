@@ -572,14 +572,17 @@ const panelTemplate = ({
   return html`
   <div id="sky-route-root"></div>
   <div id="shadow-redraws-root"></div>
-  <div id="actor-pose-trace-root"></div>
   <div id="debug-ui-root">
     <div id="debug-center-x" ?hidden=${!crosshairVisible} aria-hidden="true"></div>
     <div class="debug-marker" ?hidden=${open} @click=${toggleOpen}>DEBUG · ${labelForAction('debug.panel-toggle')}</div>
     <div class="debug-marker debug-frozen" ?hidden=${!gameFrozen}>FROZEN · ${labelForAction('debug.freeze-game')}</div>
     <div id="debug-aim-readout" class="debug-aim-readout" aria-live="polite"></div>
     <div id="debug-look-readout" class="debug-aim-readout debug-look-readout"></div>
-    <div id="debug-mouse-readout" class="debug-aim-readout"></div>
+    <div id="debug-overlay-root">
+      <div id="actor-pose-trace-root"></div>
+      <div id="debug-mouse-readout" class="debug-aim-readout"></div>
+      <div id="debug-axis-gizmo-root"></div>
+    </div>
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
@@ -614,7 +617,6 @@ const panelTemplate = ({
     <div id="debug-sound-log-root"></div>
     <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </section>
-    <div id="debug-axis-gizmo-root"></div>
     <div id="hotbar" hidden></div>
     <div id="spawn" ?hidden=${!spawnOpen}></div>
     <div id="f3-overlay-root"></div>

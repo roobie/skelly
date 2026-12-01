@@ -15,8 +15,11 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
 
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const groups = ['window', 'native-inputs', 'build-strike'];
-const [, , group] = process.argv;
-assert(group !== undefined && groups.includes(group), `usage: melee-build-click.mjs <${groups.join('|')}>`);
+const [, , group, screenshotDirectory] = process.argv;
+assert(
+  group !== undefined && groups.includes(group),
+  `usage: melee-build-click.mjs <${groups.join('|')}> [screenshot-directory]`,
+);
 const vite = await createStageServer({
   root: projectRoot,
   configFile: fileURLToPath(new URL('../../vite.config.ts', import.meta.url)),
@@ -459,6 +462,85 @@ try {
         ),
       );
     });
+    await page.mouse.click(640, 360);
+    for (const viewport of [
+      { width: 1280, height: 720 },
+      { width: 1920, height: 1080 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => {
+        globalThis.skellyPlayTest.debugTools?.handleAction('debug.panel-toggle');
+      });
+      await page.locator('.debug-panel').waitFor();
+      const openLayout = await page.evaluate(() => {
+        const box = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) {
+            throw new Error(`Missing ${selector}`);
+          }
+          const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+          return { left, right, top, bottom, width, height };
+        };
+        const panel = box('.debug-panel');
+        const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map(box);
+        const button = document.querySelector('.debug-actor-pose-trace-button');
+        if (!button) {
+          throw new Error('Missing pose trace button');
+        }
+        const buttonBox = button.getBoundingClientRect();
+        const atButton = document.elementFromPoint(
+          buttonBox.left + buttonBox.width / 2,
+          buttonBox.top + buttonBox.height / 2,
+        );
+        return { panel, overlays, buttonHit: atButton === button || button.contains(atButton) };
+      });
+      await test(`Debug overlays clear the panel at ${viewport.width}×${viewport.height}`, () => {
+        for (const overlay of openLayout.overlays) {
+          assert.ok(overlay.width > 0 && overlay.height > 0, 'overlay has a box');
+          assert.ok(
+            overlay.left >= 0 &&
+              overlay.right <= viewport.width &&
+              overlay.top >= 0 &&
+              overlay.bottom <= viewport.height,
+            'overlay is on screen',
+          );
+          assert.ok(
+            overlay.right <= openLayout.panel.left ||
+              overlay.left >= openLayout.panel.right ||
+              overlay.bottom <= openLayout.panel.top ||
+              overlay.top >= openLayout.panel.bottom,
+            'overlay does not meet the panel',
+          );
+        }
+        assert.equal(openLayout.buttonHit, true, 'pose trace button receives pointer hits');
+      });
+      if (screenshotDirectory) {
+        await page.screenshot({
+          path: `${screenshotDirectory}/debug-overlays-open-${viewport.width}x${viewport.height}.png`,
+        });
+      }
+      await page.evaluate(() => {
+        globalThis.skellyPlayTest.debugTools?.handleAction('debug.panel-toggle');
+      });
+      await page.locator('.debug-panel').waitFor({ state: 'hidden' });
+      const closedButtonHit = await page.evaluate(() => {
+        const button = document.querySelector('.debug-actor-pose-trace-button');
+        if (!button) {
+          throw new Error('Missing pose trace button');
+        }
+        const box = button.getBoundingClientRect();
+        const atButton = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return atButton === button || button.contains(atButton);
+      });
+      await test(`Pose trace buttons receive pointer hits with the panel closed at ${viewport.width}×${viewport.height}`, () => {
+        assert.equal(closedButtonHit, true);
+      });
+      if (screenshotDirectory) {
+        await page.screenshot({
+          path: `${screenshotDirectory}/debug-overlays-closed-${viewport.width}x${viewport.height}.png`,
+        });
+      }
+    }
   } else if (group === 'build-strike') {
     await pressAction(page, 'debug.build-toggle');
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.buildOn), true);

@@ -2261,9 +2261,20 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
 
 /* Dynamically inserted by src/debug; absent outside a debug run. */
 #debug-ui-root {
+  --debug-panel-side: min(27.5rem, calc(100vw - 1.5rem));
+  --debug-overlay-right: 0;
   position: fixed;
   inset: 0;
   z-index: var(--ui-layer-debug-ui);
+  pointer-events: none;
+}
+/* The panel claims the right side; this owner gives every debug overlay the remaining space. */
+#debug-ui-root:has(.debug-panel:not([hidden])) {
+  --debug-overlay-right: calc(var(--debug-panel-side) + 1.5rem);
+}
+#debug-ui-root #debug-overlay-root {
+  position: fixed;
+  inset: 0 var(--debug-overlay-right) 0 0;
   pointer-events: none;
 }
 #debug-ui-root #debug-center-x {
@@ -2316,7 +2327,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
   position: fixed;
   top: 2.25rem;
   right: 0.75rem;
-  width: min(27.5rem, calc(100vw - 1.5rem));
+  width: var(--debug-panel-side);
   max-height: calc(100vh - 3rem);
   overflow: auto;
   padding: calc(var(--ui-spacing) * 0.75rem);
@@ -2519,8 +2530,8 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root .debug-axis-toggle input {
   margin: 0;
 }
-#debug-axis-gizmo {
-  position: fixed;
+#debug-overlay-root #debug-axis-gizmo {
+  position: absolute;
   right: var(--debug-corner-inset);
   bottom: var(--debug-corner-inset);
   width: var(--debug-axis-gizmo-size);
@@ -2530,8 +2541,8 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-axis-gizmo[hidden] {
   display: none;
 }
-#debug-target-range {
-  position: fixed;
+#debug-overlay-root #debug-target-range {
+  position: absolute;
   right: 5.75rem;
   bottom: 2.25rem;
   padding: calc(var(--ui-spacing) * 0.1875rem) calc(var(--ui-spacing) * 0.3125rem);
@@ -2572,7 +2583,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
 }
 
 .debug-shadow-redraws,
-.debug-actor-pose-trace {
+#debug-overlay-root .debug-actor-pose-trace {
   position: fixed;
   z-index: var(--ui-layer-debug-shadow-redraws);
   bottom: 4rem;
@@ -2588,7 +2599,8 @@ body.inventory-open #debug-ui-root #debug-center-x {
     monospace;
   pointer-events: auto;
 }
-.debug-actor-pose-trace {
+#debug-overlay-root .debug-actor-pose-trace {
+  position: absolute;
   left: auto;
   right: 0.5rem;
 }
@@ -2601,6 +2613,10 @@ body.inventory-open #debug-ui-root #debug-center-x {
 .debug-actor-pose-trace-button {
   font: inherit;
   cursor: pointer;
+}
+
+#debug-overlay-root #debug-mouse-readout {
+  position: absolute;
 }
 
 #debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="look"],
