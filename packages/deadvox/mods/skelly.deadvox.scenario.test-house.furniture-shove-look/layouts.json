@@ -1,0 +1,856 @@
+{
+  "layouts": [
+    {
+      "actors": [
+        {
+          "chance": 1,
+          "position": [4.5, 21, 17],
+          "type": "brute_shambler"
+        },
+        {
+          "chance": 1,
+          "position": [6, 21, 17],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [7.5, 21, 17],
+          "type": "brute_shambler"
+        },
+        {
+          "chance": 1,
+          "position": [9, 21, 17],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [10.5, 21, 17],
+          "type": "brute_shambler"
+        },
+        {
+          "chance": 1,
+          "position": [12, 21, 17],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [13.5, 21, 17],
+          "type": "brute_shambler"
+        },
+        {
+          "chance": 1,
+          "position": [15, 21, 17],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [-3, 21, 15],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [18.25, 21, 15.5],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [21.25, 21, 15.5],
+          "type": "runner"
+        },
+        {
+          "chance": 1,
+          "position": [24.25, 21, 15.5],
+          "type": "brute_shambler"
+        },
+        {
+          "chance": 1,
+          "position": [27.25, 21, 15.5],
+          "type": "crawler"
+        }
+      ],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bays": [
+        {
+          "facing": "e",
+          "position": [-19, 21, -7]
+        },
+        {
+          "facing": "e",
+          "position": [-14, 21, -7]
+        }
+      ],
+      "bounds": {
+        "x0": -240,
+        "x1": 270,
+        "z0": -80,
+        "z1": 340
+      },
+      "buildings": [
+        {
+          "position": [4, 20.5, -4.5],
+          "rotation": 0,
+          "template": "test_house_home"
+        },
+        {
+          "position": [-5, 20.5, -7],
+          "rotation": 0,
+          "template": "test_house_shed"
+        },
+        {
+          "position": [-22, 20.5, -12],
+          "rotation": 0,
+          "template": "test_house_garage"
+        },
+        {
+          "position": [-22.5, 20.5, -8.5],
+          "rotation": 0,
+          "template": "test_house_garage_ladder"
+        },
+        {
+          "position": [-2, 20.5, 4.5],
+          "rotation": 0,
+          "template": "test_house_garden_wall"
+        },
+        {
+          "position": [-4, 20.5, -1],
+          "rotation": 0,
+          "template": "test_house_path"
+        },
+        {
+          "position": [3, 20.5, -1.5],
+          "rotation": 0,
+          "template": "test_house_step"
+        },
+        {
+          "position": [2, 20.5, 0.5],
+          "rotation": 0,
+          "template": "test_house_outdoor_stock"
+        },
+        {
+          "position": [-2, 20.5, 0.5],
+          "rotation": 0,
+          "template": "test_house_sign"
+        },
+        {
+          "position": [-2, 20.5, -3],
+          "rotation": 0,
+          "template": "test_house_loose_wardrobe"
+        },
+        {
+          "position": [-12.5, 20.5, -3],
+          "rotation": 0,
+          "template": "test_house_showroom"
+        },
+        {
+          "position": [0, 20.5, -11.5],
+          "rotation": 0,
+          "template": "test_house_reading_booth"
+        },
+        {
+          "position": [-22, 20.5, 12.5],
+          "rotation": 0,
+          "template": "test_house_furniture_shove_yard"
+        },
+        {
+          "position": [-12, 20.5, 12.5],
+          "rotation": 0,
+          "template": "test_house_furniture_shove_row"
+        },
+        {
+          "position": [-6.5, 20.5, 12.5],
+          "rotation": 0,
+          "template": "test_house_furniture_shove_backed"
+        },
+        {
+          "position": [-1, 20.5, 12.5],
+          "rotation": 0,
+          "template": "test_house_furniture_shove_edges"
+        },
+        {
+          "position": [3.5, 20.5, 12.5],
+          "rotation": 0,
+          "template": "test_house_furniture_shove_lanes"
+        },
+        {
+          "position": [16.5, 20.5, 12.5],
+          "rotation": 0,
+          "template": "test_house_furniture_shove_arenas"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "hordes": [
+        {
+          "id": "calm_yard",
+          "position": [-17.5, 21, 15.5]
+        }
+      ],
+      "id": "testHouseFurnitureShoveLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 270,
+        "position": [-11, 21, 11.25]
+      },
+      "showroom": {
+        "capacity": 3,
+        "facing": "s",
+        "focusDistance": 1,
+        "row": [-12, 21.5, -1],
+        "slots": [],
+        "spacing": 1
+      },
+      "terrain": [
+        {
+          "centre": [-48, -25],
+          "kind": "hill",
+          "radii": [30, 24],
+          "rise": 5
+        },
+        {
+          "centre": [40, -12],
+          "kind": "hill",
+          "radii": [25, 24],
+          "rise": 3
+        },
+        {
+          "centre": [-60, 38],
+          "kind": "hill",
+          "radii": [45, 32],
+          "rise": 5
+        },
+        {
+          "centre": [30, 115],
+          "depth": 9,
+          "kind": "basin",
+          "radii": [190, 95]
+        },
+        {
+          "kind": "ridge",
+          "points": [[-200, 210], [-90, 235], [60, 230], [225, 205]],
+          "rise": 26,
+          "width": 70
+        },
+        {
+          "centre": [115, 235],
+          "kind": "hill",
+          "radii": [65, 48],
+          "rise": 36
+        }
+      ],
+      "tracks": [
+        {
+          "points": [[-4, -0.5], [3.5, -0.5]],
+          "surface": "dressed_stone",
+          "width": 1
+        },
+        {
+          "points": [[6, 6], [6, 12], [12, 25]],
+          "surface": "dressed_stone",
+          "width": 1
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "e",
+          "placementKey": "testHouse.parked-hatchback",
+          "position": [-19, 21, -7]
+        }
+      ],
+      "water": [
+        {
+          "level": 19.5,
+          "polygon": [[-165, 115], [-120, 35], [25, 20], [165, 35], [225, 115], [165, 195], [25, 215], [-120, 195]],
+          "shore": 2
+        }
+      ],
+      "weatheringProfile": "proper",
+      "woodlands": [
+        {
+          "polygon": [[-85, -65], [-32, -65], [-28, -18], [-26, 45], [-80, 65]],
+          "profile": "woodland"
+        }
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "id": "test_house_furniture_shove_lanes",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kCCkCCk..k..kLLkLLkBBkBBk",
+          "kCCkCCkSSkSSkLLkLLkBBkBBk",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kCCkCCk..k..kLLkLLkBBkBBk",
+          "kCCkCCkSSkSSkLLkLLkBBkBBk",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..kSSkSSk..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..kSSkSSk..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "k..k..k..k..k..k..k..k..k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "B": {
+          "facing": "n",
+          "furniture": "camp_sandbag_barricade"
+        },
+        "C": {
+          "facing": "n",
+          "furniture": "crate"
+        },
+        "L": {
+          "facing": "n",
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 10,
+              "item": "canned_beans",
+              "placement": "container"
+            }
+          ]
+        },
+        "S": {
+          "facing": "n",
+          "furniture": "shelf"
+        },
+        "W": {
+          "facing": "n",
+          "furniture": "wardrobe"
+        },
+        "k": "concrete"
+      },
+      "size": [25, 7, 12]
+    },
+    {
+      "id": "test_house_furniture_shove_row",
+      "layers": [
+        [
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk"
+        ],
+        [
+          "..........",
+          "..........",
+          ".CC....LL.",
+          ".CC.SS.LL.",
+          "..........",
+          "..........",
+          "..........",
+          ".........."
+        ],
+        [
+          "..........",
+          "..........",
+          ".CC....LL.",
+          ".CC.SS.LL.",
+          "..........",
+          "..........",
+          "..........",
+          ".........."
+        ],
+        [
+          "..........",
+          "..........",
+          "..........",
+          "....SS....",
+          "..........",
+          "..........",
+          "..........",
+          ".........."
+        ],
+        ["..........", "..........", "..........", "....SS....", "..........", "..........", "..........", ".........."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "B": {
+          "facing": "n",
+          "furniture": "camp_sandbag_barricade"
+        },
+        "C": {
+          "facing": "n",
+          "furniture": "crate"
+        },
+        "L": {
+          "facing": "n",
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 10,
+              "item": "canned_beans",
+              "placement": "container"
+            }
+          ]
+        },
+        "S": {
+          "facing": "n",
+          "furniture": "shelf"
+        },
+        "W": {
+          "facing": "n",
+          "furniture": "wardrobe"
+        },
+        "k": "concrete"
+      },
+      "size": [10, 5, 8]
+    },
+    {
+      "id": "test_house_furniture_shove_backed",
+      "layers": [
+        [
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk",
+          "kkkkkkkkkk"
+        ],
+        [
+          "..........",
+          "..........",
+          ".CC..kCCk.",
+          ".CC..kCCk.",
+          "kkkk.k..k.",
+          ".....k..k.",
+          ".....kkkk.",
+          ".........."
+        ],
+        [
+          "..........",
+          "..........",
+          ".CC..kCCk.",
+          ".CC..kCCk.",
+          "kkkk.k..k.",
+          ".....k..k.",
+          ".....kkkk.",
+          ".........."
+        ],
+        [
+          "..........",
+          "..........",
+          ".....kkkk.",
+          ".....kkkk.",
+          "kkkk.k..k.",
+          ".....k..k.",
+          ".....kkkk.",
+          ".........."
+        ],
+        ["..........", "..........", ".....kkkk.", ".....kkkk.", ".....k..k.", ".....k..k.", ".....kkkk.", ".........."]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "B": {
+          "facing": "n",
+          "furniture": "camp_sandbag_barricade"
+        },
+        "C": {
+          "facing": "n",
+          "furniture": "crate"
+        },
+        "L": {
+          "facing": "n",
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 10,
+              "item": "canned_beans",
+              "placement": "container"
+            }
+          ]
+        },
+        "S": {
+          "facing": "n",
+          "furniture": "shelf"
+        },
+        "W": {
+          "facing": "n",
+          "furniture": "wardrobe"
+        },
+        "k": "concrete"
+      },
+      "size": [10, 5, 8]
+    },
+    {
+      "id": "test_house_furniture_shove_edges",
+      "layers": [
+        ["kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk"],
+        ["kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", ".....WW.", "........", "........", "........", "........"],
+        ["........", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", ".....WW.", "........", "........", "........", "........"],
+        ["........", "........", "........", ".SS..SS.", ".....WW.", "........", "........", "........", "........"],
+        ["........", "........", "........", ".SS..SS.", ".....WW.", "........", "........", "........", "........"],
+        ["........", "........", "........", ".SS..SS.", "........", "........", "........", "........", "........"],
+        ["........", "........", "........", ".SS..SS.", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "B": {
+          "facing": "n",
+          "furniture": "camp_sandbag_barricade"
+        },
+        "C": {
+          "facing": "n",
+          "furniture": "crate"
+        },
+        "L": {
+          "facing": "n",
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 10,
+              "item": "canned_beans",
+              "placement": "container"
+            }
+          ]
+        },
+        "S": {
+          "facing": "n",
+          "furniture": "shelf"
+        },
+        "W": {
+          "facing": "n",
+          "furniture": "wardrobe"
+        },
+        "k": "concrete"
+      },
+      "size": [8, 7, 9]
+    },
+    {
+      "id": "test_house_furniture_shove_arenas",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kDDkkkkDDkkkkDDkkkkDDkkkk",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkk..kkkk..kkkk..kkkk..k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kDDkkkkDDkkkkDDkkkkDDkkkk",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkk..kkkk..kkkk..kkkk..k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kDDkkkkDDkkkkDDkkkkDDkkkk",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkk..kkkk..kkkk..kkkk..k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kDDkkkkDDkkkkDDkkkkDDkkkk",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkk..kkkk..kkkk..kkkk..k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkk..kkkk..kkkk..kkkk..k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "k.....k.....k.....k.....k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkk"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "D": {
+          "facing": "n",
+          "fixed": true,
+          "furniture": "wood_door"
+        },
+        "k": "concrete"
+      },
+      "size": [25, 6, 9]
+    },
+    {
+      "id": "test_house_furniture_shove_yard",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k.CC..........SS.k",
+          "k.CC.............k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k.............CC.k",
+          "k.............CC.k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k.CC..........SS.k",
+          "k.CC.............k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k.............CC.k",
+          "k.............CC.k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k.............SS.k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k.............SS.k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "B": {
+          "facing": "n",
+          "furniture": "camp_sandbag_barricade"
+        },
+        "C": {
+          "facing": "n",
+          "furniture": "crate"
+        },
+        "L": {
+          "facing": "n",
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 10,
+              "item": "canned_beans",
+              "placement": "container"
+            }
+          ]
+        },
+        "S": {
+          "facing": "n",
+          "furniture": "shelf"
+        },
+        "W": {
+          "facing": "n",
+          "furniture": "wardrobe"
+        },
+        "k": "concrete"
+      },
+      "size": [18, 6, 12]
+    }
+  ]
+}
