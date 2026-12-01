@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   gameHours,
   gameMinutes,
+  gameSecondsOver,
   gameSecondsToMinutes,
   gameToSimSeconds,
   gameToSimTimestamp,
@@ -32,5 +33,28 @@ describe('clock-branded time values', () => {
     const gameInstant = simToGameTimestamp(clock, simTimestamp(3));
     expect(gameInstant).toBe(1012);
     expect(gameToSimTimestamp(clock, gameInstant)).toBe(3);
+  });
+
+  it('maps every instant and span of a clock whose pace changed, at the pace that ran then', () => {
+    const earlierPaces = [
+      { ratio: 2, untilSimTimestamp: 10 },
+      { ratio: 8, untilSimTimestamp: 14 },
+    ];
+    const clock = { ratio: 4, start: 1000, earlierPaces };
+    const dates = [4, 10, 12, 14, 20].map((at) => [at, simToGameTimestamp(clock, simTimestamp(at))] as const);
+    expect(dates.map(([, date]) => date)).toEqual([1008, 1020, 1036, 1052, 1076]);
+    for (const [at, date] of dates) {
+      expect(gameToSimTimestamp(clock, date)).toBe(at);
+    }
+    for (const [from, to] of [
+      [4, 8],
+      [8, 12],
+      [8, 20],
+      [14, 20],
+    ] as const) {
+      expect(gameSecondsOver(clock, to - from, to)).toBe(
+        simToGameTimestamp(clock, simTimestamp(to)) - simToGameTimestamp(clock, simTimestamp(from)),
+      );
+    }
   });
 });

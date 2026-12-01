@@ -330,12 +330,22 @@ for their detail.
 
 Temporal fields state both their clock and unit so simulation time, game time,
 and wall-clock time cannot be silently confused. The pure simulation accepts
-Sim time only; Game time derives from it through the saved clock ratio, while
+Sim time only; Game time derives from it through the world's clock, while
 Real time stays at the frame, input, and presentation boundary. Duration and
 rate conversions use named helpers, and content rates use the Game clock so
 clock-ratio tuning does not retune content. See `packages/engine/src/core/time.ts`,
 `packages/engine/src/core/temporalFields.ts`, and the `lint:time` contract in
 `packages/deadvox/tools/time-lint.mjs`.
+
+A mod may change the pace of days in an old world, from its load on. The
+player's date must not jump, and nothing happened while the world was not
+played. So the clock remembers the paces it ran at, and every instant and every
+span already run converts at the pace of its own time: a tick or a power
+interval the save interrupted still counts its earlier part as played. A single
+ratio and a moved start would also round the date at the load, which the exact
+comparisons of saved stamps refuse. See `packages/engine/src/core/clock.ts`,
+`continueClock`, and `packages/engine/src/core/time.ts`, `elapsedGameSeconds`
+and `gameSecondsOver`.
 
 Advancing never moves Sim time back; only a seek can. A system tick may end up to the scheduler's epsilon
 past an advance's target, and a Game timestamp recorded inside that tick (a

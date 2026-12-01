@@ -44,14 +44,71 @@ export const gameSecondsToMinutes = (value: GameSeconds): number => value / 60;
 export const simPerMinute = (value: number): SimRate => simRate(finiteNonNegative(value, 'SimPerMinute') / 60);
 export const gamePerHour = (value: number): GameRate => (finiteNonNegative(value, 'GamePerHour') / 3600) as GameRate;
 
+/** A pace the world ran at before its latest change. */
+interface EarlierPace {
+  readonly ratio: number;
+  readonly untilSimTimestamp: number;
+}
+
 export interface ClockConversion {
-  /** Game seconds per simulation second. */
+  /** Game seconds per simulation second, since the last earlier pace ended. */
   readonly ratio: number;
   /** Game seconds at simulation timestamp zero. */
   readonly start: number;
+  /** Paces the world has run at before, oldest first; absent in a world whose pace never changed. */
+  readonly earlierPaces?: readonly EarlierPace[];
 }
 
-/** Explicit span conversion; the Game clock starts at a different origin, so this is not for instants. */
+/**
+ * Game seconds the world has run by a simulation time. At the time a pace ends this is the same float before and after
+ * the change, because stamps saved at that time are compared with it exactly.
+ */
+export const elapsedGameSeconds = (clock: ClockConversion, simTime: number): number => {
+  let elapsed = 0;
+  let from = 0;
+  for (const { ratio, untilSimTimestamp } of clock.earlierPaces ?? []) {
+    if (simTime <= untilSimTimestamp) {
+      return elapsed + (simTime - from) * ratio;
+    }
+    elapsed += (untilSimTimestamp - from) * ratio;
+    from = untilSimTimestamp;
+  }
+  return elapsed + (simTime - from) * clock.ratio;
+};
+
+/** The simulation time at which the world has run `gameTime` game seconds. */
+export const simTimeAtElapsed = (clock: ClockConversion, gameTime: number): number => {
+  let elapsed = 0;
+  let from = 0;
+  for (const { ratio, untilSimTimestamp } of clock.earlierPaces ?? []) {
+    const ended = elapsed + (untilSimTimestamp - from) * ratio;
+    if (gameTime <= ended) {
+      return from + (gameTime - elapsed) / ratio;
+    }
+    elapsed = ended;
+    from = untilSimTimestamp;
+  }
+  return from + (gameTime - elapsed) / clock.ratio;
+};
+
+/**
+ * Game seconds in the simulation span that ends at a time. A span begun before a change of pace, such as the tick a
+ * save interrupted, counts each part at the pace it ran at.
+ */
+export const gameSecondsOver = (clock: ClockConversion, span: number, endsAtSimTime: number): GameSeconds => {
+  let elapsed = span * clock.ratio;
+  let from = 0;
+  for (const { ratio, untilSimTimestamp } of clock.earlierPaces ?? []) {
+    const ran = Math.min(untilSimTimestamp, endsAtSimTime) - Math.max(from, endsAtSimTime - span);
+    if (ran > 0) {
+      elapsed += ran * (ratio - clock.ratio);
+    }
+    from = untilSimTimestamp;
+  }
+  return gameSeconds(elapsed);
+};
+
+/** Span conversion at the clock's present pace; a span that already ran takes `gameSecondsOver`. */
 export const simToGameSeconds = (clock: ClockConversion, span: SimSeconds): GameSeconds =>
   gameSeconds(span * clock.ratio);
 export const gameToSimSeconds = (clock: ClockConversion, span: GameSeconds): SimSeconds =>
@@ -59,6 +116,6 @@ export const gameToSimSeconds = (clock: ClockConversion, span: GameSeconds): Sim
 
 /** Explicit instant conversion includes the saved clock origin. */
 export const simToGameTimestamp = (clock: ClockConversion, instant: SimTimestamp): GameTimestamp =>
-  finiteNonNegative(clock.start + instant * clock.ratio, 'GameTimestamp') as GameTimestamp;
+  finiteNonNegative(clock.start + elapsedGameSeconds(clock, instant), 'GameTimestamp') as GameTimestamp;
 export const gameToSimTimestamp = (clock: ClockConversion, instant: GameTimestamp): SimTimestamp =>
-  simTimestamp((instant - clock.start) / clock.ratio);
+  simTimestamp(simTimeAtElapsed(clock, instant - clock.start));

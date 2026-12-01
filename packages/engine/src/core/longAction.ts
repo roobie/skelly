@@ -11,6 +11,7 @@ import { SCHEDULER_TIME_EPSILON } from './scheduler.ts';
 import type { CompressionCaps } from './schema.ts';
 import type { Simulation } from './sim.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import { gameSecondsOver } from './time.ts';
 import {
   copyVehicleWorkPlacement,
   sameVehiclePlacement,
@@ -1177,7 +1178,7 @@ export class LongActions {
     const elapsed =
       isStrikeJob(job.jobType) || job.jobType === 'treatment' || job.jobType === 'vehicleWork'
         ? simSecondsElapsed
-        : simSecondsElapsed * this.sim.clock.ratio;
+        : gameSecondsOver(this.sim.clock, simSecondsElapsed, time);
     job.last = time;
     if (this.advanceJob(job, elapsed, fromTime)) {
       this.complete(job);
