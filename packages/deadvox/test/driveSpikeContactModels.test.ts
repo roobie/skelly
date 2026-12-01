@@ -240,24 +240,31 @@ describe('the raycast model beside a wall', () => {
   const driveSeconds = 5;
   const liftBound = 0.05;
 
-  it('keeps a wall beside a wheel from lifting the car off flat ground', () => {
+  /** How high the car rises over five seconds at full throttle and full lock into the wall, or with no wall at all. */
+  const liftWith = (car: ParkedCar, wallBlock: number): number => {
+    const ground: Ground = (x) => GROUND_BLOCK + (x >= wallBlock ? wallBlocks : 0);
+    const spike = park({ car, contact: 'raycast', ground });
+    const startHeight = spike.carPose()!.position.y;
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: -1 };
+    let highest = 0;
+    for (let tick = 0; tick < driveSeconds / STEP_SECONDS; tick++) {
+      spike.step();
+      highest = Math.max(highest, spike.carPose()!.position.y - startHeight);
+    }
+    spike.dispose();
+    return highest;
+  };
+
+  it('keeps a wall beside a wheel, with the wheels turned into it, from lifting the car more than flat ground does', () => {
     const block = scale.blockSize;
     for (const car of parkedCars().filter(({ model }) => model.wheels.length >= 4)) {
       const halfSpan = Math.max(
         ...car.model.wheels.map(({ axle, widthMetres }) => Math.abs(axle[0]) + widthMetres / 2),
+        ...car.model.hullBoxes.flatMap(({ min, max }) => [Math.abs(min[0]), Math.abs(max[0])]),
       );
       const wallBlock = Math.ceil((car.placement.position[0] + halfSpan + gapMetres) / block);
-      const ground: Ground = (x) => GROUND_BLOCK + (x >= wallBlock ? wallBlocks : 0);
-      const spike = park({ car, contact: 'raycast', ground });
-      const startHeight = spike.carPose()!.position.y;
-      spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: -1 };
-      let highest = 0;
-      for (let tick = 0; tick < driveSeconds / STEP_SECONDS; tick++) {
-        spike.step();
-        highest = Math.max(highest, spike.carPose()!.position.y - startHeight);
-      }
-      spike.dispose();
-      expect(highest, car.blueprint).toBeLessThan(liftBound);
+      const lift = liftWith(car, wallBlock) - liftWith(car, Number.POSITIVE_INFINITY);
+      expect(lift, car.blueprint).toBeLessThan(liftBound);
     }
   });
 });

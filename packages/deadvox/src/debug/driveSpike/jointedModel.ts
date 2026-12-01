@@ -14,7 +14,7 @@ const TUNING = {
   brakeFactor: 6000,
   maxMotorTorque: 6000,
   friction: 1.2,
-  /** Solver passes within each iteration, for this model's world only: its light wheels on a heavy hull gain energy at the default. */
+  /** Solver passes within each iteration, while this model is active: its light wheels on a heavy hull gain energy at the default. */
   internalPgsIterations: 16,
 } as const;
 
