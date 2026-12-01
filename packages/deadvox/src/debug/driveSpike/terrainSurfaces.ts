@@ -261,7 +261,7 @@ const squaredAlongRows = (mask: Uint8Array, span: number, points: number, reach:
 
 /**
  * The distance in cells from each point of the window's corner-and-middle grid to the nearest point of the nearest
- * column in `mask`, `Infinity` past `runCells`. It runs along rows and then down columns, so each point looks at
+ * column in `mask`, `Infinity` past `runCells` along either axis. It runs along rows and then down columns, so each point looks at
  * 2 * `runCells` columns twice, not at every column in reach.
  */
 const distanceField = (mask: Uint8Array, span: number, points: number, runCells: number) => {
