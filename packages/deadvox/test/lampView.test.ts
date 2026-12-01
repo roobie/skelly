@@ -89,6 +89,27 @@ function shadowPass(visible: () => boolean) {
 }
 
 describe('item lamp reach meets the view', () => {
+  it('reuses a settled item map through mob motion but redraws for a mapped corpse', () => {
+    const pass = shadowPass(() => true);
+    let pose = 0;
+    let corpsePose = 0;
+    const select = vi.fn();
+    pass.shadows.attachCrowd({
+      reserveShadowSlots: vi.fn(),
+      selectShadowCasters: select,
+      shadowInputs: (_casts, excluded) => [corpsePose, ...(excluded ? [] : [pose])],
+    });
+    pass.frame();
+    const settled = pass.draws();
+    expect(settled).toBeGreaterThan(0);
+    pose += 1;
+    pass.frame();
+    expect(pass.draws()).toBe(settled);
+    expect(select.mock.calls.at(-1)?.[2]).toBe(true);
+    corpsePose += 1;
+    pass.frame();
+    expect(pass.draws()).toBeGreaterThan(settled);
+  });
   it.each([
     { state: 'stationary', doorX: 1, pos: [-4.5, 2.5, 4.5] as Vec3, next: undefined },
     { state: 'after sub-block motion', doorX: 0, pos: [-6.5, 2.5, 6.5] as Vec3, next: [-6.25, 2.5, 6.5] as Vec3 },

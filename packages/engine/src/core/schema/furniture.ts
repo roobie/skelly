@@ -20,6 +20,7 @@ import {
 } from 'valibot';
 import { POWER_UNITS, unitCount } from '../powerContent.ts';
 import { shapeBlocks } from '../shapeSolid.ts';
+import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilitySelection } from './capability.ts';
 import { ContainerSchema, ReadableSchema, RecoveryWorkSchema } from './items.ts';
 import { PlantInstrumentsSchema } from './plantInstruments.ts';
@@ -48,8 +49,7 @@ const FiniteBlocks = pipe(number(), finite());
 export const FurnitureMaterialSchema = pipe(
   strictObject({
     id: Id,
-    /** What a blow on a piece of this material sounds like; it must alert hearing, since every blow is heard. */
-    blowSound: Id,
+    blowSounds: BlowSoundsSchema,
     /** Per damage kind, the share of a blow's strength a piece of this material shrugs off, read as a block material's. */
     resistance: record(Id, Fraction),
     drops: optional(record(Id, Id)),
