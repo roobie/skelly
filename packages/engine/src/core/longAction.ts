@@ -2,6 +2,7 @@
 
 import type { BlockEntity } from './blockEntities.ts';
 import { BODY_REGIONS, type BodyRegion } from './body.ts';
+import { calendarAt } from './clock.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreMessage, RefusalError, refusalText } from './coreText.ts';
@@ -31,8 +32,8 @@ export interface RestAction {
   furnitureUid: number;
   rate: number;
   startFatigue: number;
-  /** The Sim time a sleep set with an alarm ends at; without one, sleep ends once rested. */
-  wakeAt?: number;
+  /** The calendar moment a sleep set with an alarm ends at; without one, sleep ends once rested. */
+  wakeAtGameTimestamp?: number;
   /** Saved Game-second progress before sleep begins; absent once the player is asleep. */
   sleepOnset?: { durationGameSeconds: number; elapsedGameSeconds: number } | undefined;
 }
@@ -94,7 +95,7 @@ export type LongJob =
       duration: number;
     };
 export interface RestStartOptions {
-  wakeAt?: number;
+  wakeAtGameTimestamp?: number;
   sleepOnsetGameSeconds?: number;
 }
 const RESTING_JOBS: ReadonlySet<LongJob['jobType']> = new Set(['rest', 'sleep']);
@@ -141,10 +142,10 @@ const restActionRefusal = (registry: Pick<Registry, 'ui'>, job: LongJob | undefi
 };
 const restStartTimingRefusal = (
   kind: RestKind,
-  simTime: number,
-  { wakeAt, sleepOnsetGameSeconds }: RestStartOptions,
+  calendar: number,
+  { wakeAtGameTimestamp, sleepOnsetGameSeconds }: RestStartOptions,
 ): string | undefined => {
-  if (wakeAt !== undefined && (kind !== 'sleep' || !(wakeAt > simTime))) {
+  if (wakeAtGameTimestamp !== undefined && (kind !== 'sleep' || !(wakeAtGameTimestamp > calendar))) {
     return 'Invalid wake time';
   }
   if (
@@ -231,7 +232,7 @@ const validateRest = (job: Extract<LongJob, { jobType: RestKind }>): void => {
     !Number.isFinite(rest.rate) ||
     !Number.isFinite(rest.startFatigue) ||
     rest.startFatigue < 0 ||
-    (rest.wakeAt !== undefined && (rest.kind !== 'sleep' || !Number.isFinite(rest.wakeAt))) ||
+    (rest.wakeAtGameTimestamp !== undefined && (rest.kind !== 'sleep' || !Number.isFinite(rest.wakeAtGameTimestamp))) ||
     (rest.sleepOnset !== undefined &&
       (rest.kind !== 'sleep' ||
         !Number.isFinite(rest.sleepOnset.durationGameSeconds) ||
@@ -510,14 +511,13 @@ export class LongActions {
     this.current = { jobType: 'wait', stopped: false, last: this.sim.time };
     return undefined;
   }
-  /** `wakeAt` is Sim time; `sleepOnsetGameSeconds` is a saved Game-time delay before sleep. */
   startRest(kind: RestKind, rate: number, furnitureUid: number, options: RestStartOptions = {}): string | undefined {
-    const { wakeAt, sleepOnsetGameSeconds } = options;
-    const actionRefusal = this.bodyActionRefusal() ?? restStartTimingRefusal(kind, this.sim.time, options);
+    const { wakeAtGameTimestamp, sleepOnsetGameSeconds } = options;
+    const actionRefusal = this.bodyActionRefusal() ?? restStartTimingRefusal(kind, this.sim.calendar, options);
     if (actionRefusal) {
       return actionRefusal;
     }
-    if (wakeAt === undefined && this.sim.needs.fatigue <= 0) {
+    if (wakeAtGameTimestamp === undefined && this.sim.needs.fatigue <= 0) {
       return coreMessage(this.sim.registry, 'notTired');
     }
     const currentActionRefusal = restActionRefusal(this.sim.registry, this.current);
@@ -538,7 +538,7 @@ export class LongActions {
         furnitureUid,
         rate,
         startFatigue: this.sim.needs.fatigue,
-        ...(wakeAt === undefined ? {} : { wakeAt }),
+        ...(wakeAtGameTimestamp === undefined ? {} : { wakeAtGameTimestamp }),
         ...(sleepOnsetGameSeconds === undefined
           ? {}
           : {
@@ -1072,7 +1072,12 @@ export class LongActions {
     if (job.jobType === 'wait') {
       return false;
     }
-    if (job.jobType === 'sleep' && job.rest.wakeAt !== undefined && job.last >= job.rest.wakeAt) {
+    const { wakeAtGameTimestamp } = job.rest;
+    // Tick lengths sum with rounding error, so an alarm due within the scheduler's epsilon rings now.
+    if (
+      wakeAtGameTimestamp !== undefined &&
+      calendarAt(this.sim.clock, job.last + SCHEDULER_TIME_EPSILON) >= wakeAtGameTimestamp
+    ) {
       return true;
     }
     if (job.rest.sleepOnset !== undefined) {
@@ -1088,7 +1093,7 @@ export class LongActions {
     }
     job.elapsed += seconds;
     // An alarm wakes you at its time, with fatigue held at its floor of 0 once rested.
-    return job.rest.wakeAt === undefined ? this.sim.needs.fatigue <= 0 : job.last >= job.rest.wakeAt;
+    return wakeAtGameTimestamp === undefined && this.sim.needs.fatigue <= 0;
   }
   /** Lands each strike due in `seconds`; the job ends when a strike breaks the cell, and stops when one is refused. */
   private advanceCutting(job: Extract<LongJob, { jobType: 'cutCell' }>, seconds: number): boolean {

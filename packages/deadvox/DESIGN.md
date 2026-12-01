@@ -439,8 +439,9 @@ prompt; no ruling has set any of them apart from starving. The prompt's form is 
 Without an alarm-bearing item, sleep ends when fatigue reaches zero. With an
 alarm, sleep continues after fatigue reaches zero and ends when the chosen wake
 hour arrives. The alarm overrides fatigue-based completion, and ordinary
-interruptions still wake the sleeper. The wake choice is saved. See
-`LongActions.advanceJob`, `LongActions.wakeGameHour` and `RestAction.wakeAt`.
+interruptions still wake the sleeper. The wake choice is saved. The alarm is kept
+as a calendar moment, so a change in the pace of days cannot move the hour. See
+`LongActions.advanceJob`, `LongActions.wakeGameHour` and `RestAction.wakeAtGameTimestamp`.
 
 Starting sleep has a content-tuned onset that shortens as fatigue rises. The
 player remains awake and may cancel it; sleep recovery begins only when onset

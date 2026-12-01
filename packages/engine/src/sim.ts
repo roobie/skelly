@@ -45,7 +45,6 @@ export {
   calendarAt,
   formatClock,
   hourOfDay,
-  nextSimTimeAt,
   nextTimeOfDay,
   parseTimeOfDay,
   SECONDS_PER_HOUR,

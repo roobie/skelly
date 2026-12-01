@@ -722,7 +722,7 @@ const longJob = (jobType: Schema, extra: Record<string, Schema> = {}) =>
         furnitureUid: positiveInt,
         rate: finite,
         startFatigue: nonNegative,
-        wakeAt: opt(finite),
+        wakeAtGameTimestamp: opt(finite),
         sleepOnset: opt(obj({ durationGameSeconds: positive, elapsedGameSeconds: nonNegative })),
       }),
     ),
