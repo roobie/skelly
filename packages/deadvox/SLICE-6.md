@@ -7,6 +7,8 @@ read_if:
   - you're building the heavy-part-hoist vehicle or impact detachment
   - you're integrating the selected Rapier f64 build across driving, parked collision and presentation physics
   - you're retiring the TypeScript vehicle spike or building a vehicle without a blueprint
+  - you're building the driving contact models, the driving surface or driven-car terrain colliders
+  - you're removing the drive spike's debug comparison bench
 ---
 
 # Slice 6 — Wheels
@@ -189,13 +191,25 @@ movement, navigation, picking, sight, sound and light together.
 
 ### Driving and unattended motion
 
-Road-going arcade handling is sufficient for v1 beta, with meaningful mass placement,
-steering and driven-axle choices rather than identical handling behind different
-meshes. A constrained road controller needs explicit, tested boundaries for unsafe
-drops and rollover situations; it must not accidentally promise full airborne
-motion and recovery. Greater realism remains the long-term direction, not a reason
-to delay the playable loop. Fuel and electricity retain pools rather than cable
-and pipe graphs.
+Slice 6 builds two contact models, raycast and arcade, and each mod selects which
+applies; see `docs/decisions/0012-driving-contact-models.md`, "Decision". Road-going
+handling is sufficient for v1 beta, with meaningful mass placement, steering and
+driven-axle choices rather than identical handling behind different meshes, and with
+heft: suspension sway and roll at speed, and momentum under throttle and brake. A
+constrained road controller needs explicit, tested boundaries for unsafe drops and
+rollover situations; it must not accidentally promise full airborne motion and
+recovery. The arcade model has none, so it stops dead at a ledge. Greater realism
+remains the long-term direction, not a reason to delay the playable loop. Fuel and
+electricity retain pools rather than cable and pipe graphs.
+
+The driving surface is eased ramps over voxel steps, with the run set per block type;
+see `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision". A driven car's
+terrain colliders must be built incrementally or off the frame: every whole-window
+rebuild showed as a hitch on the reference hardware, and the drive spike's rebuild is
+the thing to replace; see `docs/vehicle-feasibility.md`, "Drive spike measurements".
+A parked street's cost follows its collider count, so parked builds need a coarse
+collision proxy. The chase camera is never base-game; third person comes only through
+an opt-in mod. A jointed-wheel car is not an option: it gains energy at rest.
 
 Driving and parked collision use the project-owned Rapier f64 build; ragdolls
 migrate to that same build rather than retaining npm Rapier. The build and upgrade
@@ -259,8 +273,9 @@ and reason-doc update rather than leaving saves to an integration finale.
    lost reach and absent output space preserve single ownership. Show a shared part
    moving between hosts and an add-on at a legal player-chosen placement.
 4. **Cabin, cargo and driving.** Add seated access, animated doors, channel-specific
-   glazing, fitted storage and resource handling. Integrate the selected solver,
-   controls and engine noise. Prove blocked entry/exit and swing refusal, moving-to-
+   glazing, fitted storage and resource handling. Build both contact models and the
+   ramp surface, with the controls and engine noise, and remove the drive spike code
+   they replace. Prove blocked entry/exit and swing refusal, moving-to-
    parked handoff, braking, lost propulsion and save/load in motion. Include safe
    placement when exiting a moving vehicle without arresting the vehicle. BR checks
    interior visibility. Compare mass-placement variants while holding
@@ -296,7 +311,7 @@ and reason-doc update rather than leaving saves to an integration finale.
   inside a plausible interior is an important long-term requirement; seated access
   is a scope limit for the first loop, not a permanent restriction.
 - **Greater driving realism:** the #322 post-v1-beta driving follow-up, after the
-  arcade loop is accepted. Aim for as much realism as feasible, judged by play and
+  first loop is accepted. Aim for as much realism as feasible, judged by play and
   the deterministic performance contract rather than detail for its own sake.
 - **Handed parts:** the #322 content expansion that first needs physical left/right
   incompatibility. Unhanded recovered parts leave that expansion open rather than ruling
@@ -321,6 +336,34 @@ and reason-doc update rather than leaving saves to an integration finale.
 - **Pipes, wiring topology, trailers, mounted weapons and mobile workshops:** #322
   expansion work when a player decision needs that topology or interaction. The
   mobile hoist is in the first loop; it does not imply a complete mobile workshop.
+- **Drive spike removal:** the Slice 6 implementation under #322. The spike merges as a
+  debug comparison bench; remove whatever of it the real models and colliders leave
+  unneeded, rather than keeping a second implementation to maintain.
+- **Raycast heft:** the Slice 6 implementation under #322. Tune body sway and roll on
+  soft suspension and weight transfer under throttle and brake, with arcade as the feel
+  reference; BR's drive judges it.
+- **Arcade airborne state:** the Slice 6 implementation under #322. The arcade model
+  stops dead at a ledge because it cannot leave the ground; it needs one before it can
+  drive off a drop, within the constrained-controller boundaries above.
+- **Ramp length per block type:** the Slice 6 implementation under #322, replacing the
+  spike's single tunable run. Block content carries each type's run in cells, with 0 for
+  a hard edge.
+- **Terrain that looks the way ramps act:** #2147, designed after the spike closes. It
+  needs the mesher to border the ramp run, a decision on whether feet, AI and
+  projectiles follow the slope, and slope texturing.
+- **Incremental terrain colliders and a parked collision proxy:** the Slice 6
+  implementation under #322, when driving leaves the spike's whole-window rebuild.
+- **Portable replay math:** the deterministic math seam in
+  `docs/vehicle-feasibility.md`, "Missing production seams", before either contact
+  model's replay is claimed across engines.
+- **Complete pickup and retagged drive roles:** the Slice 6 content round under #322.
+  The game's pickup blueprint is only a bed kit, with no cab, chassis or wheels. The
+  steered and driven roles sit on controls and gearboxes for the vehicles the spike did
+  not retag; they belong on axles, knuckles and differentials, with controls given
+  their own operability capabilities.
+- **Camera work:** the drive camera work after the spike. Free look in the chase view
+  stays where the player leaves it and eases into the centre when steered back near it;
+  a collision-wireframe toggle joins the debug panel with it.
 - **Full VAT UI and public launcher:** #323 after the export contract is proven.
   Productionising a tool is separate from declaring its output authoritative.
 
@@ -328,7 +371,8 @@ and reason-doc update rather than leaving saves to an integration finale.
 
 Mass placement deserves a playable comparison because a build should change driving,
 not only acceleration. A contact-count score is a poor proxy: changing the contact
-solver can reverse its apparent handling result. Use trajectory properties and
+solver can reverse its apparent handling result, and a ballast shift between the
+engine bay and the boot barely changes a raycast car's turn-in. Use trajectory properties and
 controlled comparisons alongside BR's play judgment; do not freeze a prototype's
 constants or grid size.
 
