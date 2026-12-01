@@ -83,6 +83,12 @@
           "facing": "n",
           "placementKey": "driveSpike.classic4x4",
           "position": [6, 21, 14]
+        },
+        {
+          "blueprint": "hatchback_engine_aft",
+          "facing": "n",
+          "placementKey": "driveSpike.hatchbackEngineAft",
+          "position": [-8, 21, 10]
         }
       ],
       "woodlands": [

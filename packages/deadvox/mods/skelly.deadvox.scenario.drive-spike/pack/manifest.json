@@ -24,6 +24,10 @@
     {
       "kind": "content",
       "path": "templates.json"
+    },
+    {
+      "kind": "content",
+      "path": "vehicles.json"
     }
   ],
   "id": "skelly.deadvox.scenario.drive-spike",

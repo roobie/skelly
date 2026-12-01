@@ -8,3 +8,5 @@ read_if:
 Open the [start](/?start-mod=skelly.deadvox.scenario.drive-spike#{debug:true}).
 
 The spike compares arcade and realistic driving on voxel ground. The ground is bare, gently noisy and free of doodads, and the start narrows the view, so the world loads quickly and repeatably. The track's ground features are the block-scale cases that tell the two driving models apart; see `layouts.jsonnet`, `tracks`, and `templates.jsonnet`. The cars, the start and the view radius are content in this pack, so a driving experiment changes none of them in code; see `starts.jsonnet`.
+
+The pad carries a mass-placement pair: the hatchback and its twin with the engine bay moved aft, equal in mass and different in where it sits; see `vehicles.jsonnet`. The contact models and what they found are in `packages/deadvox/docs/vehicle-feasibility.md`, "Drive spike contact models".
