@@ -28,7 +28,7 @@ read_if:
   - you change zombie hesitation, refusal, interest chaining, attention phase ordering, body queries or decision-code ownership
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
-  - you add a dead human, change figure outfits or the corpse pose, or remove the temporary corpse role tint
+  - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -596,15 +596,22 @@ must be replaced because a ruined thing is mostly fragments. See
 Dead humans share the player's figure because a box shaped like a body reads as a
 prop, not a person. One body plan lets figure improvements serve every human.
 
-Until corpse-owned equipment is drawn under #1366, role colours tint the corpse's
-non-lootable underwear base so dead police and soldiers remain readable. The tint is
-not lootable clothing and never applies to the player. Delete the tint path and its
-content palettes when #1366 merges, rather than keeping a second clothing appearance
-beside owned equipment. See `packages/mods/skelly.body/figures-player.jsonnet`, `outfits`,
-`packages/presentation/src/render/playerFigure.ts`, `dress`, and `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+Visible equipment must be loot, not a decorative uniform: a silhouette promises an
+item the player can take. The shared base is exposed body and non-lootable underwear;
+removing equipment reveals it again, rather than leaving a painted uniform behind.
+Corpses therefore own the same worn item trees as the player, including pocket contents,
+and use the same garment presentation in the world and while carried. See
+`packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
+`packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
+`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+
+Clothing should make a body's role readable. Existing garments serve that purpose
+without a decorative tint; dedicated lab-coat or uniform art can replace the choices
+without changing item ownership.
 
 The body stays furniture so its gameplay identity does not depend on its drawing.
-See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and `FigureSchema`.
+See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
+`packages/engine/src/core/schema/figures.ts`, `FigureSchema`.
 
 A dead human shows no material damage steps because its look belongs to the figure;
 the hint still names the damage band so the player can judge its condition.
@@ -3514,18 +3521,34 @@ members, without expiring a search already begun or applying that timeout to gro
 heard/release goals. Giving up must spend the lamp too, or the same unchanged light
 immediately starts another attempt. Higher-priority claims interrupt without spending
 the lamp; completing their non-light search cannot spend it by mistake.
-Both live work and the last spent spot survive save/load so restoring cannot restart
+Both live work and spent spots survive save/load so restoring cannot restart
 or forget an attempt. Spent candidates are excluded before nearest-light ranking so
 a nearer old lamp cannot hide a farther new one; hesitation and attention share that
-selection. One remembered spot can be overwritten by another completed lamp, so
-multiple lamps can alternate. Renewal requires perceived darkness, not merely looking
-away or an unseen switch: an agent reacts to what it perceived, without making an
-unobserved switch a cheap lure. Without an owner-backed absence observation, the spot
-is retained: the lit-source list cannot distinguish darkness from unavailable sources.
-See `packages/engine/src/core/agent.ts`, `AgentController.finishLightWork`,
+selection.
+
+Every finished lamp is remembered, because a fixed number of spots only lengthens the
+cycle in which lit lamps draw in turn. Each is forgotten after its own content time,
+which models an agent getting bored and keeps lamps that were carried off from piling
+up. That time is apart from stimulus memory, which is how long an agent chases
+something it lost: sharing it would bring the agent back to each lamp as often. It runs
+on sim time, so background agents, rest and time compression agree.
+
+A spent spot seen dark is new at once: an agent reacts to what it perceived, and an
+unseen switch is no cheap lure. Seen dark means that a lamp lit there would be seen from
+here, and is not. The light test itself answers that for the lamp's last lit shape, so
+the glow's reach and not night sight bounds it, and a later look counts as much as
+watching the switch. The sense is of light and not of lamps, so an empty place and an
+unlit lamp look the same, and any lit lamp at the place means it is not dark. A place the
+light owners do not cover in full is unknown and never dark, because an unarrived lamp
+is also missing from the lit sources. See `packages/engine/src/core/lightMemory.ts`;
+`packages/engine/src/core/agent.ts`, `AgentController.updatePerception`,
 `AgentController.resolveAttention` and `AgentController.forgetIndividualStimulus`;
-`packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`; and
-`packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
+`packages/engine/src/core/agentPerception.ts`, `seesSpotDark` and `visibleLightTarget`;
+`packages/engine/src/core/sitePower.ts`, `SitePower.lampPlace`;
+`packages/engine/src/core/columnSupply.ts`, `createColumnSupply`;
+`packages/engine/src/game/session.ts`, `lightPlaceAt`;
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`; and
+`mods/skelly.deadvox.actors/enemies.jsonnet`, `spentLightMemorySimSeconds`.
 
 CPU profiles show where animation work runs, not which pose a member displays.
 A flicker capture therefore needs the rendered locomotion blend and packed root,

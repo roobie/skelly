@@ -102,7 +102,7 @@ export {
   settleOnWorld,
   throwDistanceForItem,
 } from './core/itemThrow.ts';
-export { isInHeldItemSlotTree } from './core/itemTree.ts';
+export { isInHeldItemSlotTree, type WornItems } from './core/itemTree.ts';
 export {
   chargeOf,
   chargeShare,

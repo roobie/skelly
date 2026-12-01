@@ -639,6 +639,9 @@ try {
         throw new Error('The UI probe frame did not load its button');
       }
       const core = ui.ui.find((row) => row.id === 'core');
+      if (!(core && typeof core === 'object' && !Array.isArray(core))) {
+        throw new Error('The UI probe has no core row');
+      }
       /** @param {{ spacing: number; hudScale: number }} tuning */
       const measure = (tuning) => {
         const sound = {
@@ -846,7 +849,22 @@ try {
     `skelly-attempt-${exportedMetrics.characterId}.json`,
     'attempt download is named for its character',
   );
-  await action('debug.panel-toggle');
+  const panelGate = cdpKey('F2');
+  const panelClose = cdpKey('Backquote');
+  const panelCloseFrame = await frames();
+  await page.evaluate(() => uiContract.input('#debug-time').focus());
+  /** @type {{ type: 'keyDown' | 'keyUp', keyEvent: ReturnType<typeof cdpKey> }[]} */
+  const panelEdges = [
+    { type: 'keyDown', keyEvent: panelGate },
+    { type: 'keyDown', keyEvent: panelClose },
+    { type: 'keyUp', keyEvent: panelClose },
+    { type: 'keyUp', keyEvent: panelGate },
+  ];
+  for (const { type, keyEvent } of panelEdges) {
+    await send('Input.dispatchKeyEvent', { type, ...keyEvent });
+  }
+  await nextFrame(panelCloseFrame, 'focused debug field panel close');
+  assert.equal(await hidden('.debug-panel'), true, 'focused time field passes F2+Backquote to close the debug panel');
   await page.evaluate(() => {
     uiContract.element('#go').click();
     uiContract.pointerCalls.request = 0;

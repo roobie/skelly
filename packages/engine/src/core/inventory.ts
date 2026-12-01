@@ -3,12 +3,12 @@
 // handling time is up (handling.ts). `packages/deadvox/DESIGN.md`, "Items and inventory"; `packages/deadvox/DESIGN.md`, "Hands".
 
 import type { CellRepair } from './blockDamage.ts';
-import { BlockEntities, type BlockEntity } from './blockEntities.ts';
+import { BlockEntities, type BlockEntity, type BlockEntityState } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import { cargoGrid, cargoSpaceItem, fitIssue } from './cargoSpace.ts';
 import { DEFAULT_HANDED_CHARACTER, dominantSide, type HandedCharacter } from './character.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
-import type { ItemDef, RecipeDef, Registry } from './content.ts';
+import type { FurnitureDef, ItemDef, RecipeDef, Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage, coreRefusal, RefusalError } from './coreText.ts';
 import type { WorkPlan } from './crafting.ts';
@@ -71,7 +71,15 @@ import {
   stackRoom,
   weightOf,
 } from './items.ts';
-import { itemIds, itemRoots, savedItemTree, subtreeItems, type TreeLocation, walkItemTree } from './itemTree.ts';
+import {
+  itemIds,
+  itemRoots,
+  savedItemTree,
+  subtreeItems,
+  type TreeLocation,
+  type WornItems,
+  walkItemTree,
+} from './itemTree.ts';
 import {
   type LiquidAmount,
   type LiquidRecoveryChoices,
@@ -119,7 +127,11 @@ export const wornSlotOf = (registry: Registry, item: Pick<Item, 'type'>): WearSl
 };
 
 // Persistence checks eligibility, not whether the character can perform an equip action now.
-export const wornOccupancyIssue = (registry: Registry, slot: WearSlot, item: Item | ItemState): string | undefined => {
+export const wornOccupancyIssue = (
+  registry: Registry,
+  slot: WearSlot,
+  item: Pick<Item | ItemState, 'type' | 'slots'>,
+): string | undefined => {
   const definition = registry.wearSlots.get(slot);
   if (!definition) {
     return 'unknown wear slot';
@@ -192,7 +204,7 @@ export interface InventoryState {
   nextItemUid: number;
   mounted: { item: ItemState; anchor: FaceAnchor }[];
   hands: Partial<Record<HandSide, ItemState>>;
-  worn: Partial<Record<WearSlot, ItemState>>;
+  worn: WornItems<ItemState>;
   piles: { pos: Vec3; items: ReturnType<typeof snapshotPlaced>[] }[];
   looted: [string, number][];
   quickbarOrigins: [number, TargetState][];
@@ -342,7 +354,7 @@ export class Inventory {
   readonly character: HandedCharacter;
   readonly factory: ItemFactory;
   readonly hands: Partial<Record<HandSide, Item>> = {};
-  readonly worn: Partial<Record<WearSlot, Item>> = Object.create(null);
+  readonly worn: WornItems<Item> = Object.create(null);
   readonly piles = new Map<string, Pile>();
   readonly mounted: { item: Item; anchor: FaceAnchor }[] = [];
   faceEnvironment: { blockSize: number; isTerrain: SolidAt } | undefined;
@@ -926,12 +938,7 @@ export class Inventory {
     }
   }
 
-  /**
-   * Adds a piece of furniture with the items worldgen rolled for it, filling its
-   * pockets in order; a rolled item that doesn't fit is left out, but the first
-   * `fixedCount` items are required stock and throw instead. Returns undefined if
-   * it's already there.
-   */
+  /** Required stock must fit rather than silently losing an authored item; origin claims prevent re-seeding. */
   furnish(
     spec: Parameters<BlockEntities['add']>[0],
     loot: readonly Rolled[] = [],
@@ -942,9 +949,14 @@ export class Inventory {
     if (!entity) {
       return undefined;
     }
+    this.furnishWorn(entity);
     for (const [index, rolled] of loot.entries()) {
       const item = this.createRolled(rolled);
-      const placed = (entity.pockets ?? []).some((_, pocket) => this.add(item, { kind: 'furniture', entity, pocket }));
+      const placed =
+        Object.values(entity.worn ?? {}).some(
+          (owner) =>
+            owner && (owner.pockets ?? []).some((_, pocket) => this.add(item, { kind: 'pocket', owner, pocket })),
+        ) || (entity.pockets ?? []).some((_, pocket) => this.add(item, { kind: 'furniture', entity, pocket }));
       if (!placed && index < fixedCount) {
         throw new Error(`fixed item "${rolled.type}" does not fit in its furniture "${spec.type}"`);
       }
@@ -958,6 +970,21 @@ export class Inventory {
       }
     }
     return entity;
+  }
+
+  private furnishWorn(entity: BlockEntity) {
+    const garments = this.entities.defOf(entity).corpse?.worn;
+    if (garments) {
+      entity.worn = Object.create(null) as WornItems<Item>;
+      for (const type of garments) {
+        const item = this.create(type);
+        const slot = wornSlotOf(this.registry, item);
+        if (!slot || wornOccupancyIssue(this.registry, slot, item) || entity.worn[slot]) {
+          throw new Error(`Invalid corpse garment "${type}"`);
+        }
+        entity.worn[slot] = item;
+      }
+    }
   }
 
   /** Places a worldgen furniture spawn whole: its piece, its loot and its starting wear. */
@@ -1112,6 +1139,8 @@ export class Inventory {
           pocket: location.pocket,
           ...(spotOf(location) ? { at: spotOf(location)! } : {}),
         };
+      case 'corpseWorn':
+        throw new Error('Corpse garments have no receiving target');
       case 'buried':
         throw new Error('Buried items have no handling target');
       case 'work':
@@ -1326,6 +1355,11 @@ export class Inventory {
 
   /** Settles a piece's pockets before it is relocated or destroyed; see `furnitureMove.ts`, `beforeRelocating`. */
   settleFurnitureFood(entity: BlockEntity): void {
+    for (const [slot, item] of Object.entries(entity.worn ?? {})) {
+      if (item) {
+        this.settleFood(item, { kind: 'corpseWorn', entity, slot });
+      }
+    }
     for (const [pocket, grid] of (entity.pockets ?? []).entries()) {
       for (const placed of grid) {
         this.settleFood(placed.item, { kind: 'furniture', entity, pocket, placed });
@@ -1677,15 +1711,14 @@ export class Inventory {
     if (plan.swap) {
       return this.moveSwap({ item, otherItem: plan.swap, from, target, plan });
     }
-    const origin =
-      from.kind === 'hand' ? this.quickbarOrigins.get(item.uid) : this.targetState(this.targetForLocation(from));
+    const origin = this.quickbarOriginOf(item, from);
     let moving = item;
     if (count < item.count) {
       moving = this.split(item, count, from);
     } else {
       this.remove(from);
     }
-    if (from.kind === 'furniture' && target.kind !== 'furniture') {
+    if ((from.kind === 'furniture' || from.kind === 'corpseWorn') && target.kind !== 'furniture') {
       this.countLooted(moving);
     }
     this.version += 1;
@@ -2542,6 +2575,7 @@ export class Inventory {
       case 'furniture':
       case 'pieceWork':
       case 'housing':
+      case 'corpseWorn':
         return { kind: 'furniture', entity: location.entity };
       case 'work':
       case 'slot':
@@ -2576,6 +2610,7 @@ export class Inventory {
         case 'hand':
           return 0;
         case 'worn':
+        case 'corpseWorn':
           return weights.wearSimSeconds;
         case 'pocket':
           return this.pocketHandling(from.owner, from.pocket) + perCell;
@@ -2781,7 +2816,7 @@ export class Inventory {
 
   private planSwap(item: Item, target: Target, count: number, from: Location): { swap: Item; at?: Spot } | undefined {
     // A batch's reserved spot taken meanwhile fails the move; only a spot the player chose asks for a swap.
-    if (count !== item.count || ('reserved' in target && target.reserved)) {
+    if (from.kind === 'corpseWorn' || count !== item.count || ('reserved' in target && target.reserved)) {
       return undefined;
     }
     const otherItem = this.itemAtTarget(target, item);
@@ -2852,6 +2887,7 @@ export class Inventory {
       from.kind === 'slot' ||
       from.kind === 'vehicle' ||
       from.kind === 'housing' ||
+      source.kind === 'corpseWorn' ||
       chargingBattery(from)
     ) {
       return false;
@@ -3013,6 +3049,9 @@ export class Inventory {
   }
 
   private quickbarOriginOf(item: Item, from: Location): TargetState | undefined {
+    if (from.kind === 'corpseWorn') {
+      return undefined;
+    }
     if (from.kind === 'hand') {
       return this.quickbarOrigins.get(item.uid);
     }
@@ -3020,7 +3059,7 @@ export class Inventory {
   }
 
   private countSwapLoot(item: Item, from: Location, target: Target): void {
-    if (from.kind === 'furniture' && target.kind !== 'furniture') {
+    if ((from.kind === 'furniture' || from.kind === 'corpseWorn') && target.kind !== 'furniture') {
       this.countLooted(item);
     }
   }
@@ -3450,6 +3489,9 @@ export class Inventory {
     if (from.kind === 'pieceWork') {
       return from.entity.work;
     }
+    if (from.kind === 'corpseWorn') {
+      return from.entity.worn?.[from.slot];
+    }
     return from.kind === 'worn' ? this.worn[from.slot] : undefined;
   }
 
@@ -3470,6 +3512,10 @@ export class Inventory {
         return;
       case 'worn':
         delete this.worn[from.slot];
+        return;
+      case 'corpseWorn':
+        delete from.entity.worn![from.slot];
+        this.entities.contentsChanged(from.entity);
         return;
       case 'pocket': {
         const grid = from.owner.pockets![from.pocket]!;
@@ -3727,6 +3773,7 @@ const validateInventoryTree = (registry: Registry, state: InventoryState, vehicl
     if (!def) {
       throw new Error(`Unknown furniture ${entity.type}`);
     }
+    validateCorpseWornState(entity, def, registry);
     pockets(entity.type, entity.pockets, def.container?.pockets, def.container);
   }
 };
@@ -4076,3 +4123,14 @@ export const describeTarget = (inventory: Inventory, target: Target): string => 
       return coreLabel(inventory.registry, 'toFloor');
   }
 };
+
+function validateCorpseWornState(entity: BlockEntityState, def: FurnitureDef, registry: Registry) {
+  if (entity.worn !== undefined) {
+    if (!def.corpse) {
+      throw new Error('Only a corpse owns worn items');
+    }
+    validateWornState(registry, entity.worn);
+  } else if (def.corpse?.worn.length) {
+    throw new Error('Missing corpse worn ownership');
+  }
+}
