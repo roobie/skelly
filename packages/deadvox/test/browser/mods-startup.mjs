@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { writeHash } from '../../src/hashState.ts';
 
 /** @import { Page } from 'playwright' */
 /**
@@ -122,13 +123,13 @@ const startupContentPacks = async (page, url) => {
  * @param {(queryAndHash: string) => string} urlFor
  */
 export const assertOptInModIdentity = async (page, urlFor) => {
-  const queryAndHash = 'save-test=1#{seed:1,radius:64,post:false,sunshadow:false,torchshadow:false}';
+  const hash = { seed: 1, radius: 64, post: false, sunshadow: false, torchshadow: false };
   const selected = await startupContentPacks(
     page,
-    urlFor(`mods=${OPT_IN_MOD}&${queryAndHash.replace('#{', '#{debug:true,save:true,')}`),
+    urlFor(`mods=${OPT_IN_MOD}&save-test=1#${writeHash({ ...hash, debug: true, save: true })}`),
   );
   assert.equal(selected.filter((id) => id === OPT_IN_MOD).length, 1, 'a selected opt-in pack is in the identity once');
-  const normal = await startupContentPacks(page, urlFor(queryAndHash));
+  const normal = await startupContentPacks(page, urlFor(`save-test=1#${writeHash(hash)}`));
   assert.equal(normal.includes(OPT_IN_MOD), false, 'a normal startup identity names no opt-in pack');
 };
 

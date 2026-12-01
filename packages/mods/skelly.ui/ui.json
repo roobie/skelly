@@ -989,7 +989,7 @@
           "version": "{build} · {digest}"
         },
         "startup": {
-          "debugPack": "Pack {name}: debug must be on",
+          "debugPack": "Pack needs debug: {name}",
           "debugStart": "Start needs debug: {name}",
           "linkRefused": "Unknown link setting: {name}",
           "missingEntryDefault": "No entry start is available",
