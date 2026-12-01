@@ -267,13 +267,14 @@ export class HandlingQueue {
     if (from.kind === 'slot' || from.kind === 'vehicle' || from.kind === 'housing') {
       return coreMessage(registry, 'fitted');
     }
-    let current = this.inventory.targetState(this.inventory.targetForLocation(from));
+    let current =
+      from.kind === 'corpseWorn' ? undefined : this.inventory.targetState(this.inventory.targetForLocation(from));
     // An automatic grid target means this container/pile; an explicit spot still permits rearranging it.
-    if ('at' in current && !('at' in job.target && job.target.at)) {
+    if (current && 'at' in current && !('at' in job.target && job.target.at)) {
       const { at: _spot, ...owner } = current;
       current = owner;
     }
-    if (job.count === item.count && canonicalJson(current) === canonicalJson(job.target)) {
+    if (current && job.count === item.count && canonicalJson(current) === canonicalJson(job.target)) {
       return coreMessage(registry, 'alreadyThere');
     }
     job.duration = plan.durationSimSeconds;

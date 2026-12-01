@@ -1,6 +1,6 @@
 import { type ActorDef, requireDayCycle, type WeatheringDef } from '@skelly/engine/content';
 import { debugSpawnActorRow, INPUT_REPLAY_MAX_BYTES } from '@skelly/engine/input';
-import { graphicsTuningOf, lookDefaultsOf, SHADOW_DISTANCE_RANGE, type ShadowState } from '@skelly/engine/look';
+import { graphicsTuningOf, lookDefaultsOf, type ShadowState } from '@skelly/engine/look';
 import { getBuildRevision } from '@skelly/engine/packs';
 import type { DebugNoclipStep } from '@skelly/engine/session';
 import {
@@ -44,6 +44,7 @@ import { formatFacing, formatPosition, projectPositiveAxes } from './axisGizmo.t
 import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
 import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
+import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
 import {
   actionsByGroup,
   type GroupedAction,
@@ -63,12 +64,7 @@ import { stepNoclip } from './noclip.ts';
 import { stageRagdollSweep } from './ragdollSweep.ts';
 import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
 import { readShamblerCount, writeShamblerCount } from './shamblerCount.ts';
-import {
-  type SpawnContext,
-  spawnActorType,
-  spawnShamblers,
-  spawnUnawareShambler as spawnUnawareShamblerBehindWall,
-} from './shamblerSpawning.ts';
+import { type SpawnContext, spawnActorType, spawnShamblers } from './shamblerSpawning.ts';
 
 import { measureSessionSnapshot } from './snapshotMeasurement.ts';
 
@@ -301,6 +297,31 @@ const firearmsSkillEffectSlider = (
   `;
 };
 
+/** One attribute the loaded content defines, with the character's innate value. */
+export interface AttributeRow {
+  readonly id: string;
+  readonly name: string;
+  readonly value: number;
+}
+
+/**
+ * An attribute's innate value. The binding sets the value attribute, not the property, so a redraw leaves an
+ * entry the operator has typed but not committed. `commit` returns the value the owner holds after the entry,
+ * accepted or refused, and the field shows it, so a refused value does not stay in it.
+ * @internal Exported for tests.
+ */
+export const attributeInput = (row: AttributeRow, commit: (id: string, entered: string) => number): TemplateResult => {
+  const id = `debug-attribute-${row.id}`;
+  return html`
+    <label for=${id}>${row.name}</label>
+    <input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} value=${String(row.value)}
+      @change=${(event: Event) => {
+        const field = event.currentTarget as HTMLInputElement;
+        field.value = String(commit(row.id, field.value));
+      }} />
+  `;
+};
+
 type WeatheringNumberField = keyof typeof WEATHERING_RANGES;
 type WeatheringColorField = 'tintColor' | 'streakColor' | 'mossColor';
 
@@ -357,6 +378,9 @@ const panelTemplate = ({
   lastHitText,
   setShamblerCount,
   setTimeOfDay,
+  attributeRows,
+  changeAttribute,
+  attributeStatus,
   snapshotStatus,
   snapshotCopyStatus,
   revealActors,
@@ -376,9 +400,6 @@ const panelTemplate = ({
   copyStatus,
   inputReplayStatus,
   inputReplayState,
-  exportInputReplay,
-  restartInputReplay,
-  chooseInputReplay,
   importInputReplay,
   replayDownload,
   firearmsSkillZeroHandling,
@@ -407,6 +428,9 @@ const panelTemplate = ({
   lastHitText: string;
   setShamblerCount: (count: number) => void;
   setTimeOfDay: (hour: number, minute: number) => void;
+  attributeRows: readonly AttributeRow[];
+  changeAttribute: (id: string, entered: string) => number;
+  attributeStatus: string;
   snapshotStatus: string;
   snapshotCopyStatus: string;
   revealActors: boolean;
@@ -427,9 +451,6 @@ const panelTemplate = ({
   copyStatus: string;
   inputReplayStatus: string;
   inputReplayState: InputReplayStatusState;
-  exportInputReplay: () => void;
-  restartInputReplay: () => void;
-  chooseInputReplay: () => void;
   importInputReplay: (file: File) => void;
   replayDownload: { url: string; name: string } | undefined;
   firearmsSkillZeroHandling: FirearmsSkillZeroHandling;
@@ -492,6 +513,10 @@ const panelTemplate = ({
       </fieldset>
       <div id="debug-kit-root"></div>
     `,
+    attributes: html`
+      <div class="debug-attributes">${attributeRows.map((row) => attributeInput(row, changeAttribute))}</div>
+      <output id="debug-attribute-status" aria-live="polite">${attributeStatus}</output>
+    `,
     shamblers: html`
       <div class="debug-actor-count" role="group" aria-label="Shambler spawn count">
         <span>Shambler count</span>
@@ -529,7 +554,7 @@ const panelTemplate = ({
         <button type="button" aria-pressed=${keyTraceEnabled} @click=${toggleKeyTrace}>Key trace · ${keyTraceEnabled ? 'ON' : 'OFF'}</button>
         <button type="button" @click=${exportKeyTrace}>Download key trace (JSON)</button>
       </div>
-      <p class="debug-hot-legend">Hot-pixel check (PgDn) colour = material:
+      <p class="debug-hot-legend">Hot-pixel check (${labelForAction('debug.hot-pixel-check-toggle')}) colour = material:
         ${Object.values(HOT_CATEGORIES).map((c) => html`<span style="color:${c.css}">${c.label}</span> `)}
         · brightness = kind: ${HOT_KINDS.join('; ')}.</p>
     `,
@@ -549,7 +574,7 @@ const panelTemplate = ({
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
-    <p>F4 toggles the performance overlay.</p>
+    <p>${labelForAction('debug.performance-toggle')} toggles the performance overlay.</p>
     <div class="debug-snapshot-result-row">
       <p id="snapshot-measurement-result" class="debug-snapshot-result" aria-live="polite" tabindex="0">${snapshotStatus || 'No snapshot measurement yet.'}</p>
       <button id="copy-snapshot-result" type="button" ?disabled=${snapshotStatus === ''} @click=${copySnapshotResult}>Copy</button>
@@ -560,23 +585,18 @@ const panelTemplate = ({
     <div class="debug-readout"><button id="copy-view-link" type="button" @click=${copyViewLink}>Copy view link</button><span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
     <div id="debug-readout" class="debug-readout"></div>
     <p class="debug-last-hit" aria-live="polite" ?hidden=${lastHitText === ''}>${lastHitText}</p>
+    <input id="input-replay-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
+      const field = event.currentTarget as HTMLInputElement;
+      const file = field.files?.[0];
+      field.value = '';
+      if (file) {
+        importInputReplay(file);
+      }
+    }} />
+    <a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Download replay</a>
+    <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
-    <a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Download replay</a>
-    <div class="debug-actions" aria-label="Input replay">
-      <button type="button" @click=${exportInputReplay}>Export recent replay</button>
-      <button type="button" @click=${restartInputReplay}>Restart recording</button>
-      <button type="button" @click=${chooseInputReplay}>Import and replay</button>
-      <input id="input-replay-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
-        const field = event.currentTarget as HTMLInputElement;
-        const file = field.files?.[0];
-        field.value = '';
-        if (file) {
-          importInputReplay(file);
-        }
-      }} />
-      <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
-    </div>
     <div id="debug-sound-log-root"></div>
     <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-handbrake')} handbrake, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} switches chase and seat view, ${labelForAction('debug.drive-leave')} leaves. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </section>
@@ -626,7 +646,6 @@ interface ActionContext {
   takeApartTarget: DebugHooks['takeApartTarget'];
   isNoclip: () => boolean;
   toggleNoclip: () => void;
-  spawnUnawareShambler: () => void;
   shamblerCount: () => number;
   spawnShambler: (count: number) => void;
   spawnActor: (typeId: string, count: number) => void;
@@ -648,6 +667,7 @@ interface ActionContext {
   exportInputReplay: () => void;
   restartInputReplay: () => void;
   chooseInputReplay: () => void;
+  measureFixtureShadows: () => void;
   look: LookControls;
   driveSpike: Pick<DriveSpike, 'takeNearestCar' | 'cycleSurface' | 'surface' | 'car'>;
 }
@@ -666,7 +686,6 @@ const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key
           id: 'debug.mannequin-previous',
           label: 'Pose −',
           group: 'mannequin',
-          param: 'mannequin:',
           detail: () => mannequin.pose.name,
           run: () => mannequin.step(-1),
         },
@@ -674,7 +693,6 @@ const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key
           id: 'debug.mannequin-next',
           label: 'Pose +',
           group: 'mannequin',
-          param: 'mannequin:',
           detail: () => mannequin.pose.name,
           run: () => mannequin.step(1),
         },
@@ -690,7 +708,6 @@ export const createDebugActions = ({
   takeApartTarget,
   isNoclip,
   toggleNoclip,
-  spawnUnawareShambler,
   shamblerCount,
   spawnShambler,
   spawnActor,
@@ -704,6 +721,7 @@ export const createDebugActions = ({
   impactLaser,
   interactionRay,
   shadowRedraws,
+  measureFixtureShadows,
   exportInputReplay,
   restartInputReplay,
   chooseInputReplay,
@@ -848,7 +866,7 @@ export const createDebugActions = ({
       },
       {
         id: 'debug.interruption-test',
-        label: 'Emit noise',
+        label: 'Interrupt long action',
         group: 'survival',
         run: () => hooks.sim.emit({ kind: 'interrupt', reason: 'You hear something outside' }),
       },
@@ -863,12 +881,6 @@ export const createDebugActions = ({
         label: 'Spawn shamblers',
         group: 'shamblers',
         run: () => spawnShambler(shamblerCount()),
-      },
-      {
-        id: 'debug.spawn-unaware-actor',
-        label: 'Spawn unaware shambler behind wall',
-        group: 'shamblers',
-        run: spawnUnawareShambler,
       },
       {
         id: 'debug.test-noise',
@@ -900,7 +912,6 @@ export const createDebugActions = ({
         id: 'debug.freeze-game',
         label: 'Freeze game',
         group: 'time',
-        param: 'freeze:true',
         state: isGameFrozen,
         run: toggleGameFrozen,
       },
@@ -908,7 +919,6 @@ export const createDebugActions = ({
         id: 'debug.tone-cycle',
         label: 'Tone mapping',
         group: 'look',
-        param: 'tone:auto/neutral/aces/agx/none',
         detail: () => look.toneMappingName,
         run: () => look.cycleToneMapping(),
       },
@@ -916,7 +926,6 @@ export const createDebugActions = ({
         id: 'debug.exposure-decrease',
         label: 'Exposure −',
         group: 'look',
-        param: 'exposure:0.2..3',
         detail: () => look.exposure.toFixed(1),
         run: () => look.stepExposure(-1),
       },
@@ -924,7 +933,6 @@ export const createDebugActions = ({
         id: 'debug.exposure-increase',
         label: 'Exposure +',
         group: 'look',
-        param: 'exposure:0.2..3',
         detail: () => look.exposure.toFixed(1),
         run: () => look.stepExposure(1),
       },
@@ -932,7 +940,6 @@ export const createDebugActions = ({
         id: 'debug.linear-colours-toggle',
         label: 'sRGB block colours',
         group: 'look',
-        param: 'srgb:false',
         state: () => look.linearColors,
         run: () => look.toggleLinearColors(),
       },
@@ -940,7 +947,6 @@ export const createDebugActions = ({
         id: 'debug.patterns-toggle',
         label: 'Surface patterns',
         group: 'look',
-        param: 'patterns:false',
         state: () => look.patterns,
         run: () => look.togglePatterns(),
       },
@@ -948,7 +954,6 @@ export const createDebugActions = ({
         id: 'debug.ambient-occlusion-toggle',
         label: 'Wide ambient occlusion',
         group: 'lighting',
-        param: 'vao:false',
         state: () => look.occlusion,
         run: () => look.toggleOcclusion(),
       },
@@ -956,7 +961,6 @@ export const createDebugActions = ({
         id: 'debug.post-toggle',
         label: 'Mood post-processing (all)',
         group: 'post',
-        param: 'post:false',
         state: () => look.moodState.post,
         run: () => look.togglePost(),
       },
@@ -964,7 +968,6 @@ export const createDebugActions = ({
         id: 'debug.bloom-toggle',
         label: 'Bloom',
         group: 'post',
-        param: 'bloom:false',
         state: () => look.moodState.bloom,
         run: () => look.toggleBloom(),
       },
@@ -974,7 +977,6 @@ export const createDebugActions = ({
         id: 'debug.bloom-clip-decrease',
         label: 'Bloom clip −',
         group: 'post',
-        param: 'bloomclip:1..8',
         detail: () => bloomClipDetail(look),
         run: () => look.stepBloomClip(-1),
       },
@@ -982,7 +984,6 @@ export const createDebugActions = ({
         id: 'debug.bloom-clip-increase',
         label: 'Bloom clip +',
         group: 'post',
-        param: 'bloomclip:1..8',
         detail: () => bloomClipDetail(look),
         run: () => look.stepBloomClip(1),
       },
@@ -991,7 +992,6 @@ export const createDebugActions = ({
         id: 'debug.torch-decrease',
         label: 'Flashlight strength −',
         group: 'lighting',
-        param: 'torch:0.1..16',
         detail: () => `×${look.torch}`,
         run: () => look.stepTorch(-1),
       },
@@ -999,7 +999,6 @@ export const createDebugActions = ({
         id: 'debug.torch-increase',
         label: 'Flashlight strength +',
         group: 'lighting',
-        param: 'torch:0.1..16',
         detail: () => `×${look.torch}`,
         run: () => look.stepTorch(1),
       },
@@ -1007,17 +1006,32 @@ export const createDebugActions = ({
         id: 'debug.film-toggle',
         label: 'Film (vignette, grain)',
         group: 'post',
-        param: 'film:false',
         state: () => look.moodState.film,
         run: () => look.toggleFilm(),
       },
       // Shadows (render/shadows.ts). Every letter is taken or planned (CONTROLS.md), so these use 0 and the navigation
       // cluster, which nothing else binds. Toggling a light's shadows rebuilds shader programs once: expect a hitch.
       {
+        id: 'debug.fixture-shadow-measure',
+        label: 'Measure ceiling-lamp capsules (JSON)',
+        group: 'lighting',
+        run: measureFixtureShadows,
+      },
+      {
+        id: 'debug.capsule-fixture-toggle',
+        label: 'Fixture capsule shadows',
+        group: 'lighting',
+        state: () => hooks.capsuleShadows?.fixtures ?? false,
+        run: () => {
+          if (hooks.capsuleShadows) {
+            hooks.capsuleShadows.fixtures = !hooks.capsuleShadows.fixtures;
+          }
+        },
+      },
+      {
         id: 'debug.sun-shadow-toggle',
         label: 'Sun shadows',
         group: 'lighting',
-        param: 'sunshadow:false',
         state: () => look.shadowState.sun,
         run: () => look.toggleSunShadows(),
       },
@@ -1025,7 +1039,6 @@ export const createDebugActions = ({
         id: 'debug.torch-shadow-toggle',
         label: 'Flashlight shadows',
         group: 'lighting',
-        param: 'torchshadow:false',
         state: () => look.shadowState.torch,
         run: () => look.toggleTorchShadows(),
       },
@@ -1033,7 +1046,6 @@ export const createDebugActions = ({
         id: 'debug.shadow-distance-cycle',
         label: 'Sun shadow distance',
         group: 'lighting',
-        param: `shadowdist:${SHADOW_DISTANCE_RANGE.min}..${SHADOW_DISTANCE_RANGE.max}`,
         detail: () => `${look.shadowState.distance} m`,
         run: () => look.stepShadowDistance(),
       },
@@ -1064,7 +1076,6 @@ export const createDebugActions = ({
         id: 'debug.crack-check-toggle',
         label: 'Crack check (magenta background)',
         group: 'diagnostics',
-        param: 'crackcheck:true',
         state: () => look.crackCheck,
         run: () => look.toggleCrackCheck(),
       },
@@ -1072,7 +1083,6 @@ export const createDebugActions = ({
         id: 'debug.hot-pixel-check-toggle',
         label: 'Hot-pixel check (coloured)',
         group: 'diagnostics',
-        param: 'hotcheck:true',
         state: () => look.hotCheck,
         run: () => look.toggleHotCheck(),
       },
@@ -1081,7 +1091,6 @@ export const createDebugActions = ({
         id: 'debug.fog-decrease',
         label: 'Fogginess −',
         group: 'atmosphere',
-        param: 'fog:0..1',
         detail: () => look.weatherState.fogginess.toFixed(1),
         run: () => look.stepFogginess(-1),
       },
@@ -1089,7 +1098,6 @@ export const createDebugActions = ({
         id: 'debug.fog-increase',
         label: 'Fogginess +',
         group: 'atmosphere',
-        param: 'fog:0..1',
         detail: () => look.weatherState.fogginess.toFixed(1),
         run: () => look.stepFogginess(1),
       },
@@ -1097,7 +1105,6 @@ export const createDebugActions = ({
         id: 'debug.grade-decrease',
         label: 'Grade −',
         group: 'post',
-        param: 'grade:0..1',
         detail: () => look.moodState.grade.toFixed(1),
         run: () => look.stepGrade(-1),
       },
@@ -1105,7 +1112,6 @@ export const createDebugActions = ({
         id: 'debug.grade-increase',
         label: 'Grade +',
         group: 'post',
-        param: 'grade:0..1',
         detail: () => look.moodState.grade.toFixed(1),
         run: () => look.stepGrade(1),
       },
@@ -1287,11 +1293,34 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   );
   let shamblerCount = readShamblerCount();
   let spawnStatus = '';
+  let attributeStatus = '';
   /** Groups the operator collapsed; remembered per browser. */
   const closedGroups = readClosedGroups();
   const { shadows } = hooks.engine;
   const sunShadowTuning = graphicsTuningOf(hooks.engine.registry).sunShadow;
-  const shadowRedraws = attachShadowRedraws({ engine: hooks.engine, sim: hooks.sim, tuning: sunShadowTuning });
+  if (hooks.engine.mood) {
+    hooks.engine.mood.gpuProbeEnabled = true;
+  }
+  const shadowRedraws = attachShadowRedraws({
+    engine: hooks.engine,
+    sim: hooks.sim,
+    tuning: sunShadowTuning,
+    pointLights: () => ({
+      fixtures: hooks.capsuleShadows?.fixtures ?? false,
+      liveFixtureLights: hooks.fixtureLightSlots?.().filter((light) => light.intensity > 0).length ?? 0,
+      liveFixtureCapsules: Array.from(hooks.capsuleShadows?.counts.value ?? [])
+        .slice(hooks.itemLightSlots?.().length ?? 0)
+        .reduce((sum, count) => sum + count, 0),
+      capsuleCpuRealMs: hooks.capsuleShadows?.cpuRealMs ?? 0,
+      capsules: Array.from(hooks.capsuleShadows?.counts.value ?? []),
+      redraws: [...(shadows?.itemStats.redraws ?? [])],
+      redrawCount: shadows?.itemStats.redraws.reduce((sum, count) => sum + count, 0) ?? 0,
+      items: hooks.itemLightSlots?.() ?? [],
+      faces: shadows?.itemStats.faces ?? 0,
+      cpuRealMs: shadows?.itemStats.cpuRealMs ?? 0,
+      gpuFrameRealMs: hooks.engine.mood?.gpuFrameRealMs ?? null,
+    }),
+  });
   let shadowRedrawsOpen = pageUrl().hash.shadowredraws === true;
   let shadowRedrawsStatus = '';
   const lookDefaults = lookDefaultsOf(hooks.engine.registry);
@@ -1466,6 +1495,20 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       phase: () => shadowRedraws?.phase,
       cyclePhase: () => shadowRedraws?.cyclePhase(),
     },
+    measureFixtureShadows: fixtureShadowMeasurement(
+      hooks,
+      shadowRedraws,
+      {
+        get: () => gameFrozen,
+        set: (value) => {
+          gameFrozen = value;
+        },
+      },
+      {
+        download: (json) => downloadJson('skelly-fixture-shadows.json', json),
+        address: () => ({ build: getBuildRevision(), url: pageHref(location.href, pageUrl().query, pageUrl().hash) }),
+      },
+    ),
     exportInputReplay,
     restartInputReplay,
     chooseInputReplay,
@@ -1478,14 +1521,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     isNoclip: () => noclip,
     toggleNoclip: () => {
       noclip = !noclip;
-    },
-    spawnUnawareShambler: () => {
-      const actors = hooks.actors();
-      const placed = actors ? spawnUnawareShamblerBehindWall(spawnContext(actors)) : false;
-      spawnStatus = placed ? 'Placed an unaware shambler behind a wall' : 'No nearby wall could hide a shambler';
-      if (placed) {
-        hooks.showNotice('An unaware shambler is nearby');
-      }
     },
     shamblerCount: () => shamblerCount,
     isAimEnabled: () => aimEnabled,
@@ -1693,9 +1728,12 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     const firearmsSkillZeroHandling = hooks.firearmsSkillZeroHandling();
     const firearmsSkillZeroTarget = hooks.firearmsSkillZeroTarget();
     const inputReplayState = hooks.inputReplay.state();
+    const attributes = attributeRows();
     const key = JSON.stringify([
       panelOpen,
       f3Open,
+      attributes,
+      attributeStatus,
       revealActors,
       snapshotStatus,
       keyTraceEnabled,
@@ -1725,6 +1763,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           lastHitText: performance.now() < lastHitUntil ? lastHitText : '',
           setShamblerCount: changeShamblerCount,
           setTimeOfDay: hooks.setTimeOfDay,
+          attributeRows: attributes,
+          changeAttribute,
+          attributeStatus,
           snapshotStatus,
           snapshotCopyStatus,
           revealActors,
@@ -1782,9 +1823,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           copyStatus,
           inputReplayStatus: replayStatus || hooks.inputReplay.status(),
           inputReplayState,
-          exportInputReplay,
-          restartInputReplay,
-          chooseInputReplay,
           importInputReplay,
           replayDownload,
           firearmsSkillZeroHandling,
@@ -1844,7 +1882,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       render(aimReadoutTemplate(pose ? `Gun pose: ${pose.label}` : ''), gunPoseRoot);
     }
     const shadowText = shadows
-      ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn`
+      ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameRealMs?.toFixed(2) ?? 'unavailable'} ms`
       : '3D rendering unavailable (render-free mode)';
     const root = host.querySelector<HTMLElement>('#debug-readout');
     if (root) {
@@ -2007,6 +2045,22 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     spawnStatus = '';
     shellKey = '';
     drawShell();
+  }
+  function attributeRows(): AttributeRow[] {
+    return [...hooks.engine.registry.attributes.values()].map(({ id, name }) => ({
+      id,
+      name,
+      value: hooks.character.attributes[id]!,
+    }));
+  }
+  function changeAttribute(id: string, entered: string): number {
+    const accepted = entered.trim() !== '' && hooks.setAttribute(id, Number(entered));
+    const name = hooks.engine.registry.attributes.get(id)?.name ?? id;
+    const value = hooks.character.attributes[id]!;
+    attributeStatus = accepted ? `${name} set to ${value}` : `${name} kept at ${value}; ${entered || 'empty'} refused`;
+    shellKey = '';
+    drawShell();
+    return value;
   }
   function togglePanel(): void {
     panelOpen = !panelOpen;

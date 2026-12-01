@@ -94,6 +94,7 @@ import { carveAround, centralCell, fleshHit, type MissingFlesh, missingFlesh } f
 import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.ts';
 import { FusedMassShape } from './fusedMassShape.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
+import { copySpentLights, lightSpotOf } from './lightMemory.ts';
 import type { MeleeMotion } from './meleeMotion.ts';
 import { modified } from './modifiers.ts';
 import {
@@ -1088,8 +1089,10 @@ export class ActorSystem {
                     ? {}
                     : { hordeOffset: [...actor.agent.hordeOffset] as Vec3 }),
                   ...(actor.agent.lastPerceived === undefined ? {} : { lastPerceived: [...actor.agent.lastPerceived] }),
-                  ...(actor.agent.activeLight === undefined ? {} : { activeLight: [...actor.agent.activeLight] }),
-                  ...(actor.agent.finishedLight === undefined ? {} : { finishedLight: [...actor.agent.finishedLight] }),
+                  ...(actor.agent.activeLight === undefined
+                    ? {}
+                    : { activeLight: lightSpotOf(actor.agent.activeLight) }),
+                  spentLights: copySpentLights(actor.agent.spentLights),
                 },
               }),
           ...fields,
@@ -1156,6 +1159,7 @@ export class ActorSystem {
               idleSoundTimer: 8,
               modeTimer: 0,
               searchAnchor: undefined,
+              spentLights: [],
               searchTimer: 0,
               searchStrolling: false,
               searchHeading: copy(direction),

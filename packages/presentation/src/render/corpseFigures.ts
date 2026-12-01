@@ -1,5 +1,5 @@
 // Dead humans (`packages/deadvox/DESIGN.md`, "Dead humans"): each corpse piece drawn as its figure lying in the figure's corpse pose,
-// dressed in the outfit its furniture row names. Only the drawing lives here; the piece stays furniture for loot,
+// wearing the items its block entity owns. Only the drawing lives here; the piece stays furniture for loot,
 // picking and saves.
 
 import type { FurnitureDef, Registry } from '@skelly/engine/content';
@@ -8,7 +8,7 @@ import { type BlockEntities, type BlockEntity, type Body, rotationOf } from '@sk
 import { Group, Matrix4, Vector3 } from 'three';
 import { bakeMeshes, disposeBaked } from './bakedMeshes.ts';
 import { type ModelLibrary, visibleBounds } from './models.ts';
-import { FIGURE_PIVOT, PlayerMeshes } from './playerFigure.ts';
+import { FIGURE_PIVOT, PlayerMeshes, type WornPresentation } from './playerFigure.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 
 /** The world's default layer: a corpse blocks the flashlight's shadow like any other piece. */
@@ -19,6 +19,8 @@ interface Corpse {
   group: Group;
   laid: Group;
   meshes: PlayerMeshes;
+  worn: WornPresentation;
+  key: string;
   /** Whether the figure is laid out and can be shown. */
   settled: boolean;
   /** The settled figure merged in place of `laid`, so a body in the world costs a few draws, not one per part. */
@@ -45,6 +47,7 @@ const settle = (corpse: Corpse): void => {
     stance: 'standing',
     dt: 0,
     thirdPerson: true,
+    wornItems: corpse.worn,
   });
   if (!meshes.loaded) {
     return;
@@ -98,6 +101,7 @@ export class CorpseFigures {
   private readonly reveal: ColumnReveal | undefined;
   private corpses = new Map<BlockEntity, Corpse>();
   private drawn = '';
+  private carried: Corpse | undefined;
 
   constructor(blockSize: number, registry: Registry, models: ModelLibrary, reveal?: ColumnReveal) {
     this.blockSize = blockSize;
@@ -119,7 +123,9 @@ export class CorpseFigures {
       if (!def.corpse) {
         continue;
       }
-      const corpse = this.corpses.get(entity) ?? this.corpse(def.corpse);
+      const corpseKey = JSON.stringify([entity.worn, this.models.version]);
+      const previous = this.corpses.get(entity);
+      const corpse = previous?.key === corpseKey ? previous : this.corpse(entity, def.corpse, corpseKey);
       settle(corpse);
       bake(corpse);
       place(corpse, entity, def, this.blockSize);
@@ -146,6 +152,10 @@ export class CorpseFigures {
 
   /** Frees what the drawn bodies own; the shared models and their materials stay with the model library. */
   dispose(): void {
+    if (this.carried) {
+      dispose(this.carried);
+      this.carried = undefined;
+    }
     for (const corpse of this.corpses.values()) {
       dispose(corpse);
     }
@@ -156,22 +166,34 @@ export class CorpseFigures {
 
   /**
    * A corpse built as it lies where `entity` stands, for drawing it away from the world, such as carried. It stays
-   * unbaked: its holder drops it without freeing anything, and one body is no draw cost worth owning geometry for.
+   * unbaked: one carried body is no draw cost worth owning merged geometry for. Its item-state materials stay
+   * owned here until the next carried figure replaces it or this renderer is disposed.
    */
   figure(entity: BlockEntity, def: FurnitureDef): Group {
-    const corpse = this.corpse(def.corpse!);
+    if (this.carried) {
+      dispose(this.carried);
+    }
+    const corpse = this.corpse(entity, def.corpse!, '');
+    this.carried = corpse;
     settle(corpse);
     place(corpse, entity, def, this.blockSize);
     corpse.group.visible = corpse.settled;
     return corpse.group;
   }
 
-  private corpse({ figure: figureId, outfit }: NonNullable<FurnitureDef['corpse']>): Corpse {
+  private corpse(entity: BlockEntity, { figure: figureId }: NonNullable<FurnitureDef['corpse']>, key: string): Corpse {
     const figure = this.registry.figures.get(figureId)!;
     const meshes = new PlayerMeshes(this.blockSize, figure, this.registry.models, this.models);
-    meshes.dress({ outfit: figure.outfits[outfit]!, layer: WORLD_LAYER });
+    meshes.setLayer(WORLD_LAYER);
     meshes.holdPose(figure.corpsePose);
     const laid = new Group().add(meshes.group);
-    return { group: new Group().add(laid), laid, meshes, settled: false };
+    return {
+      group: new Group().add(laid),
+      laid,
+      meshes,
+      worn: { registry: this.registry, worn: entity.worn ?? {} },
+      key,
+      settled: false,
+    };
   }
 }

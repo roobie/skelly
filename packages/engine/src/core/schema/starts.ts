@@ -111,6 +111,24 @@ export const StartSchema = strictObject({
       fixedLoot: optional(array(FixedLootOverride)),
     }),
   ),
+  fixtureShadowMeasurement: optional(
+    strictObject({
+      warmupFrames: pipe(Count, minValue(1)),
+      sampleFrames: pipe(Count, minValue(1)),
+      poses: pipe(
+        array(
+          strictObject({
+            id: Id,
+            crowd: picklist(['near', 'out-of-reach']),
+            position: tuple([number(), number(), number()]),
+            yaw: number(),
+            pitch: number(),
+          }),
+        ),
+        minLength(1),
+      ),
+    }),
+  ),
   kit: keyedRows(StartKitEntrySchema, START_ROW_KEYS.kit),
   wounds: array(strictObject({ region: picklist(BODY_REGIONS), bleeding: Id })),
   /** Terrain cells the start ships already damaged, in world blocks; the damage amount is content, not code. */

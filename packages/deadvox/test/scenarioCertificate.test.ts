@@ -35,6 +35,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { startupContent } from './baseRegistry.ts';
 import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
+import { fixtureDamageContent } from './fixtures/damageKinds.ts';
 import { defaultStartOf } from './fixtures/scenario.ts';
 import { cyclicSite, traverseScenario } from './fixtures/scenarioCertificate.ts';
 import { terrainFor, withTerrainBoxes } from './fixtures/terrain.ts';
@@ -451,6 +452,7 @@ describe('final composed body-route certificate', () => {
       {
         source: 'owned-boundary.json',
         data: {
+          ...fixtureDamageContent(),
           furnitureMaterials: fixtureMaterials(),
           sounds: fixtureSounds(),
           furniture: [
