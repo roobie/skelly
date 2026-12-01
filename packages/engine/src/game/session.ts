@@ -897,7 +897,7 @@ export const createSession = (options: SessionOptions) => {
         crouching: Player.crouch.bodyHeightMetres / s,
         prone: Player.prone.bodyHeightMetres / s,
       },
-      duration: (from, to) =>
+      durationSimSeconds: (from, to) =>
         modified(
           'movement.stanceChangeSimSeconds',
           (Player.stanceChange[from] as Partial<Record<PlayerStance, number>>)[to]!,

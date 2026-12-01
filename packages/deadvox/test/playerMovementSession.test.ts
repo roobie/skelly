@@ -1560,10 +1560,10 @@ describe('timed stance session', () => {
       }
       runtime.toggleProne();
       runtime.advance(1);
-      const sampled = runtime.session.stanceTransition!.duration;
+      const sampled = runtime.session.stanceTransition!.durationSimSeconds;
       expect(character.setAttribute(attribute, character.attributes[attribute]! * 2)).toBe(true);
       runtime.advance(1);
-      expect(runtime.session.stanceTransition!.duration).toBe(sampled);
+      expect(runtime.session.stanceTransition!.durationSimSeconds).toBe(sampled);
       return sampled;
     });
     expect(durations[1]).toBeLessThan(durations[0]!);

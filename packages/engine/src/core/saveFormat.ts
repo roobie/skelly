@@ -869,7 +869,7 @@ const playerState = obj({
       from: enumeration(PLAYER_STANCES),
       to: enumeration(PLAYER_STANCES),
       progress: num({ min: 0, max: 1 }),
-      duration: nonNegative,
+      durationSimSeconds: nonNegative,
       pending: nullable(enumeration(['crouch', 'prone'])),
       phase: enumeration(['outbound', 'returning', 'stuck']),
     }),

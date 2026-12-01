@@ -4,7 +4,7 @@ import { nextStance, type StanceToggle } from './player.ts';
 
 interface StanceEnvironment {
   heights: Readonly<Record<PlayerStance, number>>;
-  duration: (from: PlayerStance, to: PlayerStance) => number;
+  durationSimSeconds: (from: PlayerStance, to: PlayerStance) => number;
   clear: (height: number) => boolean;
   apply: (height: number) => void;
   blocked: (to: PlayerStance) => void;
@@ -58,7 +58,7 @@ export class StanceController {
       from: this.settled,
       to,
       progress: 0,
-      duration: this.environment.duration(this.settled, to),
+      durationSimSeconds: this.environment.durationSimSeconds(this.settled, to),
       pending: null,
       phase: 'outbound',
     };
@@ -99,10 +99,10 @@ export class StanceController {
     const returning = t.phase === 'returning';
     const endpoint = returning ? 0 : 1;
     const distance = Math.abs(endpoint - t.progress);
-    const spent = Math.min(dt, distance * t.duration);
+    const spent = Math.min(dt, distance * t.durationSimSeconds);
     let progress = endpoint;
-    if (spent < distance * t.duration) {
-      progress = t.progress + ((returning ? -1 : 1) * spent) / t.duration;
+    if (spent < distance * t.durationSimSeconds) {
+      progress = t.progress + ((returning ? -1 : 1) * spent) / t.durationSimSeconds;
     }
     const height = this.heightAt(t, progress);
     // Fixed feet and width make the swept volume the taller box, not merely the new endpoint.

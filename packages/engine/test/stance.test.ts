@@ -12,7 +12,7 @@ const fixture = (settled: PlayerStance = 'standing') => {
   let duration = 1;
   const controller = new StanceController(settled, {
     heights,
-    duration: () => duration,
+    durationSimSeconds: () => duration,
     clear: (height) => !bodyOverlapsTerrain({ ...body, height }, solid),
     apply: (height) => {
       body.height = height;
@@ -71,7 +71,7 @@ describe('stance commitment', () => {
     let height = 3;
     const c = new StanceController('standing', {
       heights: { standing: 3, crouching: 2, prone: 1 },
-      duration: () => 1,
+      durationSimSeconds: () => 1,
       clear: (swept) => swept <= allowedHeight,
       apply: (value) => {
         height = value;

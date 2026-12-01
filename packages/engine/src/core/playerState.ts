@@ -6,7 +6,7 @@ export interface StanceTransitionState {
   from: PlayerStance;
   to: PlayerStance;
   progress: number;
-  duration: number;
+  durationSimSeconds: number;
   pending: 'crouch' | 'prone' | null;
   phase: 'outbound' | 'returning' | 'stuck';
 }
