@@ -176,8 +176,10 @@ export const steer = (
   body.vel[0] = (-sin * forward + cos * right) * speed;
   body.vel[2] = (-cos * forward - sin * right) * speed;
   if (intent.jump && body.onGround) {
-    const launch = modified('movement.jumpSpeed', tuning.jump, actor, tuning.jumpEffects);
-    body.vel[1] =
-      Math.min(launch, tuning.jumpEffects?.maximumMetresPerSimSecond ?? Number.POSITIVE_INFINITY) / scale.blockSize;
+    const launch = modified('movement.jumpSpeed', tuning.jump, actor, {
+      ...tuning.jumpEffects,
+      maximum: tuning.jumpEffects?.maximumMetresPerSimSecond,
+    });
+    body.vel[1] = launch / scale.blockSize;
   }
 };

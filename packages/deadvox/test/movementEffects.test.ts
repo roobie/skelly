@@ -1,4 +1,4 @@
-import { type EffectActor, modified, resolve } from '@skelly/engine/internal/core/modifiers.ts';
+import { type EffectActor, type EffectTrace, modified, resolve } from '@skelly/engine/internal/core/modifiers.ts';
 import { simRate } from '@skelly/engine/internal/core/time.ts';
 import { movementPace, steer } from '@skelly/engine/internal/game/player.ts';
 import { IDLE } from '@skelly/engine/session';
@@ -92,7 +92,9 @@ describe('movement effects', () => {
 
   it('holds the authored launch-speed limit after extreme attributes, skills and gear', () => {
     const maximum = simRate(PLAYER.jump * 1.5);
+    const trace: EffectTrace = new Map();
     const actor: EffectActor = {
+      trace,
       attributes: { [attribute]: 1_000_000 },
       skillLevel: () => 10,
       modifiers: [{ source: 'fixture extreme gear', effect: 'movement.jumpSpeed', multiply: 100, add: 1000 }],
@@ -109,6 +111,7 @@ describe('movement effects', () => {
     );
     expect(moved.vel[1] * scale.blockSize).toBeGreaterThan(PLAYER.jump);
     expect(moved.vel[1] * scale.blockSize).toBeLessThanOrEqual(maximum);
+    expect(trace.get('movement.jumpSpeed')?.value).toBe(moved.vel[1] * scale.blockSize);
   });
 
   it('does not feed ladder steering through the walking-speed effect', () => {
@@ -122,9 +125,11 @@ describe('movement effects', () => {
   });
 
   it('keeps traced and allocation-free resolution on the same feed pipeline', () => {
-    const fast = modified('movement.speed', PLAYER.walk, boosted, feeds);
-    const traced = resolve('movement.speed', PLAYER.walk, boosted, feeds);
+    const boundedFeeds = { ...feeds, maximum: PLAYER.walk };
+    const fast = modified('movement.speed', PLAYER.walk, boosted, boundedFeeds);
+    const traced = resolve('movement.speed', PLAYER.walk, boosted, boundedFeeds);
     expect(fast).toBe(traced.value);
+    expect(fast).toBeLessThanOrEqual(boundedFeeds.maximum);
     expect(traced.steps.some((step) => step.stage === 'attribute')).toBe(true);
     expect(traced.steps.some((step) => step.stage === 'skill')).toBe(true);
     expect(traced.steps.some((step) => step.stage === 'modifier')).toBe(true);

@@ -140,6 +140,7 @@ export interface EffectFeeds {
   readonly skills?: SkillFeeds | undefined;
   /** What a contest attribute is against, on the attribute's scale. */
   readonly difficulty?: number | undefined;
+  readonly maximum?: number | undefined;
 }
 
 type ModifierTarget =
@@ -288,8 +289,7 @@ export const resolve = (
   const steps: EffectStep[] = [];
   const scaled = applyFeeds(base, actor, feeds, steps);
   const modified = applyModifiers(scaled, actor.modifiers ?? EMPTY_MODIFIERS, effect, steps);
-  const [min, max] = effectBounds(effect);
-  const resolution = { base, value: Math.min(max, Math.max(min, modified)), steps };
+  const resolution = { base, value: boundedValue(effect, modified, feeds.maximum), steps };
   actor.trace?.set(effect, resolution);
   return resolution;
 };
@@ -309,8 +309,12 @@ export const modified = (
   }
   const scaled = applyFeeds(base, actor, feeds, undefined);
   const value = applyModifiers(scaled, actor.modifiers ?? EMPTY_MODIFIERS, effect, undefined);
+  return boundedValue(effect, value, feeds.maximum);
+};
+
+const boundedValue = (effect: ModifiedEffect, value: number, maximum: number | undefined): number => {
   const [min, max] = effectBounds(effect);
-  return Math.min(max, Math.max(min, value));
+  return Math.max(min, Math.min(max, maximum ?? max, value));
 };
 
 const applyFeeds = (base: number, actor: EffectActor, feeds: EffectFeeds, steps: EffectStep[] | undefined): number => {
