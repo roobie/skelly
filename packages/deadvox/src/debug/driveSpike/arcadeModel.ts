@@ -109,6 +109,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   let steer = 0;
   const spins = wheels.map(() => 0);
   const offsets = wheels.map(() => -ARCADE_TUNING.travelMetres);
+  const grounded = wheels.map(() => false);
   const loads = staticLoadShares(
     car.wheels.map(({ axle }) => axle),
     car.centreOfMass,
@@ -159,7 +160,8 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     wheels.forEach(({ axle, radius }, index) => {
       const point = axle.clone().applyQuaternion(frame.q).add(frame.position);
       const ground = cast(point, down, radius + ARCADE_TUNING.travelMetres);
-      if (!ground || ground.normal.y < ARCADE_TUNING.steepestDriveable) {
+      grounded[index] = ground !== undefined && ground.normal.y >= ARCADE_TUNING.steepestDriveable;
+      if (!(ground && grounded[index])) {
         offsets[index] = -ARCADE_TUNING.travelMetres;
         return;
       }
@@ -275,6 +277,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         steerRadians: steered ? -steer * MAX_STEER_RADIANS : 0,
         spinRadians: spins[index]!,
         suspensionMetres: offsets[index]!,
+        inContact: grounded[index]!,
       }));
     },
     dispose: () => undefined,

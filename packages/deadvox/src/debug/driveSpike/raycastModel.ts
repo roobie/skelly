@@ -108,6 +108,7 @@ export const createRaycastModel = ({ world, body, car }: ContactContext): Contac
         steerRadians: steerAngles[index]!,
         spinRadians: controller.wheelRotation(index) ?? 0,
         suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - (controller.wheelSuspensionLength(index) ?? rest),
+        inContact: controller.wheelIsInContact(index),
       }));
     },
     dispose() {

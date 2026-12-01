@@ -28,4 +28,6 @@ export interface WheelPose {
   readonly spinRadians: number;
   /** How far the wheel's centre sits above its axle point, negative when it hangs below. */
   readonly suspensionMetres: number;
+  /** Whether the wheel met the ground on the last step. */
+  readonly inContact: boolean;
 }

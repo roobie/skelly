@@ -36,7 +36,7 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
     const wheelBody = world.createRigidBody(
       RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(body.rotation()).setCcdEnabled(true),
     );
-    world.createCollider(
+    const collider = world.createCollider(
       ColliderDesc.cylinder(wheel.widthMetres / 2, wheel.rollingRadiusMetres)
         .setRotation(QUARTER_TURN_ABOUT_Z)
         .setMass(wheel.massKg)
@@ -53,8 +53,19 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
     joint.setMotorMaxForce(TUNING.maxMotorTorque);
     // The hull carries no wheel boxes, but a wheel still overlaps its arch, so the pair must not push each other apart.
     joint.setContactsEnabled(false);
-    return { wheel, wheelBody, joint };
+    return { wheel, wheelBody, collider, joint };
   });
+
+  /** A pair whose boxes overlap may still have no contact points, so only a manifold with points counts. */
+  const touches = (collider: (typeof rigs)[number]['collider']): boolean => {
+    let touching = false;
+    world.contactPairsWith(collider, (other) => {
+      world.contactPair(collider, other, (manifold) => {
+        touching ||= manifold.numContacts() > 0;
+      });
+    });
+    return touching;
+  };
 
   /** The motor's target and strength: a brake holds the wheel still, a driven wheel chases the throttle's speed. */
   const motorFor = (wheel: WheelFitting, input: DriveInput): readonly [number, number] => {
@@ -84,7 +95,12 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
       });
     },
     wheelPoses(): readonly WheelPose[] {
-      return rigs.map((_, index) => ({ steerRadians: 0, spinRadians: spins[index]!, suspensionMetres: 0 }));
+      return rigs.map(({ collider }, index) => ({
+        steerRadians: 0,
+        spinRadians: spins[index]!,
+        suspensionMetres: 0,
+        inContact: touches(collider),
+      }));
     },
     dispose() {
       for (const { wheelBody } of rigs) {

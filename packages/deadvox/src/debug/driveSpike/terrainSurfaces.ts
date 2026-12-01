@@ -25,7 +25,10 @@ export interface TerrainSource {
  */
 export const HEIGHTFIELD_KERNEL_BLOCKS = 1;
 
-export type SurfaceKind = 'voxels' | 'heightfield' | 'ramps';
+/** The terrain colliders the spike compares, in the order the debug action cycles them. */
+export const SURFACE_KINDS = ['voxels', 'heightfield', 'ramps'] as const;
+
+export type SurfaceKind = (typeof SURFACE_KINDS)[number];
 
 /** Where a window of terrain is centred, in metres. */
 export interface WindowCentre {
