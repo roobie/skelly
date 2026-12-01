@@ -10,7 +10,7 @@
     "predev:https": "npm --prefix ../.. run content:compile",
     "dev:https": "SKELLY_HTTPS=1 vite --host 0.0.0.0 --port 5173",
     "prebuild": "npm --prefix ../.. run content:compile",
-    "build": "tsc && vite build && node tools/check-favicon.mjs",
+    "build": "tsc && vite build && node tools/check-install-metadata.mjs",
     "typecheck": "tsc",
     "publish:playtest": "node tools/publish-playtest.mjs",
     "lint:time": "node tools/time-lint.mjs",
