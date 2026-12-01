@@ -37,23 +37,26 @@ beforeAll(async () => {
 });
 
 describe('drive spike lap', () => {
-  it.each(CONTACT_MODEL_NAMES)('replays a lap read back from its JSON onto the recorded pose bit for bit, %s', (contact) => {
-    const [car] = wheeledCars(1);
-    const steps = Array.from({ length: STEPS }, (_, index) => varied(index));
-    const recorded = drive(car!, contact, steps);
-    const lap: Lap = {
-      car: car!.blueprint,
-      start: car!.placement,
-      steps,
-      recorded: { model: contact, surface: 'voxels', finish: finishOf(recorded) },
-    };
-    const loaded = parseLap(lapJson(lap));
-    const replayed = drive(car!, contact, loaded.steps);
+  it.each(CONTACT_MODEL_NAMES)(
+    'replays a lap read back from its JSON onto the recorded pose bit for bit, %s',
+    (contact) => {
+      const [car] = wheeledCars(1);
+      const steps = Array.from({ length: STEPS }, (_, index) => varied(index));
+      const recorded = drive(car!, contact, steps);
+      const lap: Lap = {
+        car: car!.blueprint,
+        start: car!.placement,
+        steps,
+        recorded: { model: contact, surface: 'voxels', finish: finishOf(recorded) },
+      };
+      const loaded = parseLap(lapJson(lap));
+      const replayed = drive(car!, contact, loaded.steps);
 
-    const [x, , z] = car!.placement.position;
-    expect(Math.hypot(recorded.position.x - x, recorded.position.z - z)).toBeGreaterThan(MOVED_METRES);
-    expect(finishOf(replayed)).toBe(loaded.recorded.finish);
-  });
+      const [x, , z] = car!.placement.position;
+      expect(Math.hypot(recorded.position.x - x, recorded.position.z - z)).toBeGreaterThan(MOVED_METRES);
+      expect(finishOf(replayed)).toBe(loaded.recorded.finish);
+    },
+  );
 
   it('refuses a lap whose step holds a value of the wrong kind', () => {
     const [car] = wheeledCars(1);
