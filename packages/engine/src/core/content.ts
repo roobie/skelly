@@ -24,6 +24,7 @@ import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassF
 import { guidanceIssues } from './guidance.ts';
 import { admitsType, packingRefusal } from './holders.ts';
 import { housingContentIssues } from './housing.ts';
+import { wornOccupancyIssue, wornSlotOf } from './inventory.ts';
 import { visibleGridName } from './inventoryGridName.ts';
 import {
   footprintScaleIssue,
@@ -1773,8 +1774,16 @@ const checkCorpse = (registry: Registry, furniture: FurnitureDef, report: Report
   const figure = registry.figures.get(corpse.figure);
   if (!figure) {
     report('furniture', furniture.id, '.corpse.figure', `no figure "${corpse.figure}"`);
-  } else if (!Object.hasOwn(figure.outfits, corpse.outfit)) {
-    report('furniture', furniture.id, '.corpse.outfit', `figure "${figure.id}" has no outfit "${corpse.outfit}"`);
+  }
+  const slots = new Set<string>();
+  for (const type of corpse.worn) {
+    const item = { type };
+    const slot = registry.items.has(type) ? wornSlotOf(registry, item) : undefined;
+    if (!slot || wornOccupancyIssue(registry, slot, item) || slots.has(slot)) {
+      report('furniture', furniture.id, '.corpse.worn', `invalid or overlapping garment "${type}"`);
+    } else {
+      slots.add(slot);
+    }
   }
 };
 
