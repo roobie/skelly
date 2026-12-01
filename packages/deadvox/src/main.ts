@@ -167,7 +167,10 @@ if (linkStartupRefusal) {
 }
 // The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
 const browserSelection = showMods
-  ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake, { debug: hash.debug === true })
+  ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake, {
+      debug: hash.debug === true,
+      debugPackText: (name) => startupRefusalText(bundledStartupText, { kind: 'debug-pack', name }),
+    })
   : undefined;
 const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;
