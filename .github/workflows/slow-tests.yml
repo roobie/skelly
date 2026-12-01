@@ -100,6 +100,8 @@ jobs:
         run: npm --prefix ../.. run jsonnet:setup
       - name: Install pinned skelly-assets release
         run: npm --prefix ../.. run assets:setup
+      - run: npm ci --prefix ../../tools/lit-check --no-audit --no-fund --prefer-offline
+        timeout-minutes: 3
       - name: Unit suite, cases shuffled
         run: |
           echo "::notice title=Shuffle seed::$SEED; replay by running this workflow with seed $SEED"
