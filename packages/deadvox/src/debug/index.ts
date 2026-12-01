@@ -100,7 +100,8 @@ const snapshotMeasurementStatus = (result: SnapshotMeasurement): string => {
 export interface Action extends GroupedAction {
   readonly id: string;
   readonly state?: () => boolean;
-  /** Current value, appended to the label in the panel. */
+  readonly step?: -1 | 1;
+  /** Current value shown in the panel row. */
   readonly detail?: () => string;
   readonly run: () => void;
 }
@@ -112,6 +113,7 @@ interface ActionView {
   readonly state: string;
   readonly description: string;
   readonly value: string;
+  readonly step?: -1 | 1 | undefined;
   readonly run: () => void;
 }
 
@@ -250,14 +252,15 @@ const soundLogTemplate = (readout: DebugReadout): TemplateResult => html`
   </section>
 `;
 
-const actionButton = (action: ActionView): TemplateResult =>
+const actionButton = (action: ActionView, next?: ActionView): TemplateResult =>
   debugRow({
     id: action.id,
-    label: action.label,
+    label: action.step ? action.label.replace(/ [−+]$/, '') : action.label,
     description: action.description,
-    key: action.key,
+    key: next ? `− ${action.key || 'no key'} / + ${next.key || 'no key'}` : action.key,
     value: action.state || action.value,
-    control: html`<button id=${action.id} type="button" data-debug-action=${action.id} @click=${action.run}>${action.state ? 'Toggle' : 'Run'}</button>`,
+    control: html`<button id=${action.id} type="button" aria-label=${action.label} data-debug-action=${action.id} @click=${action.run}>${action.step ? '−' : action.state ? 'Toggle' : 'Run'}</button>`,
+    afterValue: next ? html`<button id=${next.id} type="button" aria-label=${next.label} data-debug-action=${next.id} @click=${next.run}>+</button>` : undefined,
   });
 
 /** A collapsible group: the header shows the keys, so a closed group still says what it holds. */
@@ -270,7 +273,7 @@ const groupTemplate = (group: GroupView, extra: TemplateResult | typeof nothing)
       group.open
         ? html`
       <div class="debug-group-body">
-        ${group.actions.length > 0 ? html`<div class="debug-actions">${group.actions.map(actionButton)}</div>` : nothing}
+        ${group.actions.length > 0 ? html`<div class="debug-actions">${group.actions.filter((action) => action.step !== 1).map((action) => actionButton(action, action.step === -1 ? group.actions[group.actions.indexOf(action) + 1] : undefined))}</div>` : nothing}
         ${extra}
       </div>`
         : nothing
@@ -358,6 +361,7 @@ const weatheringSlider = (
   const { min, max, step } = WEATHERING_RANGES[field];
   return debugRow({
     id,
+    value: String(Number(value.toPrecision(3))),
     label: WEATHERING_LABELS[field],
     description: `Adjust ${WEATHERING_LABELS[field].toLowerCase()} on weathered surfaces.`,
     control: html`<input id=${id} type="range" min=${min} max=${max} step=${step} .value=${live(String(value))}
@@ -560,7 +564,7 @@ const panelTemplate = ({
         id: 'debug-time',
         label: 'Set time',
         description: 'Advance the game clock to the next occurrence of this 24-hour time.',
-        control: html`<input id="debug-time" type="time" value=${clockInputValue} /> <button id="set-debug-time" type="button" @click=${(
+        control: html`<input id="debug-time" type="text" inputmode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" maxlength="5" value=${clockInputValue} /> <button id="set-debug-time" type="button" @click=${(
           event: Event,
         ) => {
           const root = (event.currentTarget as HTMLElement).parentElement;
@@ -719,6 +723,7 @@ const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key
         {
           id: 'debug.mannequin-previous',
           label: 'Pose −',
+          step: -1,
           group: 'mannequin',
           detail: () => mannequin.pose.name,
           run: () => mannequin.step(-1),
@@ -726,6 +731,7 @@ const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key
         {
           id: 'debug.mannequin-next',
           label: 'Pose +',
+          step: 1,
           group: 'mannequin',
           detail: () => mannequin.pose.name,
           run: () => mannequin.step(1),
@@ -940,6 +946,7 @@ export const createDebugActions = ({
       {
         id: 'debug.exposure-decrease',
         label: 'Exposure −',
+        step: -1,
         group: 'look',
         detail: () => look.exposure.toFixed(1),
         run: () => look.stepExposure(-1),
@@ -947,6 +954,7 @@ export const createDebugActions = ({
       {
         id: 'debug.exposure-increase',
         label: 'Exposure +',
+        step: 1,
         group: 'look',
         detail: () => look.exposure.toFixed(1),
         run: () => look.stepExposure(1),
@@ -991,6 +999,7 @@ export const createDebugActions = ({
       {
         id: 'debug.bloom-clip-decrease',
         label: 'Bloom clip −',
+        step: -1,
         group: 'post',
         detail: () => bloomClipDetail(look),
         run: () => look.stepBloomClip(-1),
@@ -998,6 +1007,7 @@ export const createDebugActions = ({
       {
         id: 'debug.bloom-clip-increase',
         label: 'Bloom clip +',
+        step: 1,
         group: 'post',
         detail: () => bloomClipDetail(look),
         run: () => look.stepBloomClip(1),
@@ -1006,6 +1016,7 @@ export const createDebugActions = ({
       {
         id: 'debug.torch-decrease',
         label: 'Flashlight strength −',
+        step: -1,
         group: 'lighting',
         detail: () => `×${look.torch}`,
         run: () => look.stepTorch(-1),
@@ -1013,6 +1024,7 @@ export const createDebugActions = ({
       {
         id: 'debug.torch-increase',
         label: 'Flashlight strength +',
+        step: 1,
         group: 'lighting',
         detail: () => `×${look.torch}`,
         run: () => look.stepTorch(1),
@@ -1088,6 +1100,7 @@ export const createDebugActions = ({
       {
         id: 'debug.fog-decrease',
         label: 'Fogginess −',
+        step: -1,
         group: 'atmosphere',
         detail: () => look.weatherState.fogginess.toFixed(1),
         run: () => look.stepFogginess(-1),
@@ -1095,6 +1108,7 @@ export const createDebugActions = ({
       {
         id: 'debug.fog-increase',
         label: 'Fogginess +',
+        step: 1,
         group: 'atmosphere',
         detail: () => look.weatherState.fogginess.toFixed(1),
         run: () => look.stepFogginess(1),
@@ -1102,6 +1116,7 @@ export const createDebugActions = ({
       {
         id: 'debug.grade-decrease',
         label: 'Grade −',
+        step: -1,
         group: 'post',
         detail: () => look.moodState.grade.toFixed(1),
         run: () => look.stepGrade(-1),
@@ -1109,6 +1124,7 @@ export const createDebugActions = ({
       {
         id: 'debug.grade-increase',
         label: 'Grade +',
+        step: 1,
         group: 'post',
         detail: () => look.moodState.grade.toFixed(1),
         run: () => look.stepGrade(1),
@@ -1535,6 +1551,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       label: action.id === 'debug.spawn-actors' ? `Spawn ${shamblerCount} shamblers` : action.label,
       description: action.label,
       value: action.detail?.() ?? '',
+      step: action.step,
       state: viewState(action),
       run: () => {
         action.run();

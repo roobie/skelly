@@ -6,7 +6,7 @@ export interface DebugRow {
   readonly description: string;
   readonly control: TemplateResult;
   readonly value?: string;
-  readonly afterValue?: TemplateResult;
+  readonly afterValue?: TemplateResult | undefined;
   readonly key?: string;
 }
 
