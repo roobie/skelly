@@ -731,10 +731,19 @@ try {
         }
         return element.getBoundingClientRect();
       });
-      return { quickbar: quickbarBox, overlays };
+      return { width: window.innerWidth, height: window.innerHeight, quickbar: quickbarBox, overlays };
     });
     await test('Debug overlays clear a shown quickbar without another inventory change', () => {
       for (const overlay of shownQuickbarLayout.overlays) {
+        assert.ok(
+          overlay.width > 0 &&
+            overlay.height > 0 &&
+            overlay.left >= 0 &&
+            overlay.right <= shownQuickbarLayout.width &&
+            overlay.top >= 0 &&
+            overlay.bottom <= shownQuickbarLayout.height,
+          'overlay is on screen',
+        );
         assert.ok(
           overlay.right <= shownQuickbarLayout.quickbar.left ||
             overlay.left >= shownQuickbarLayout.quickbar.right ||

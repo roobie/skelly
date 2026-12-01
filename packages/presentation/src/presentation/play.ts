@@ -933,9 +933,11 @@ const observeDebugOverlayBottom = (debugTools: DebugRuntime | undefined, quickba
     const style = getComputedStyle(quickbar);
     if (quickbar.hidden || style.display === 'none' || box.height === 0) {
       debugOverlayRoot.style.removeProperty('--debug-overlay-bottom');
+      debugOverlayRoot.style.setProperty('--debug-overlay-gap', '0px');
       return;
     }
     debugOverlayRoot.style.setProperty('--debug-overlay-bottom', `${window.innerHeight - box.top}px`);
+    debugOverlayRoot.style.removeProperty('--debug-overlay-gap');
   };
   const quickbarObserver = new ResizeObserver(syncDebugOverlayBottom);
   quickbarObserver.observe(quickbar);

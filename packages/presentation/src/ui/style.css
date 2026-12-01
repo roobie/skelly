@@ -15,7 +15,7 @@
   --ui-layer-item-viewer: 24;
   --ui-layer-reading: 40;
   --ui-layer-debug-ui: 50;
-  --ui-layer-debug-ui-content: 1;
+  --ui-layer-debug-ui-overlay: 10;
   --ui-layer-debug-diagnostics: 1000;
   --ui-layer-unconscious: 2000;
   --ui-layer-menu-overlay: 2001;
@@ -2274,7 +2274,10 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   justify-content: flex-end;
   gap: calc(var(--ui-spacing) * 0.5rem);
   padding: var(--debug-corner-inset);
-  padding-bottom: calc(var(--debug-overlay-bottom, var(--bottom-hud-inset)) + var(--bottom-hud-gap));
+  padding-bottom: calc(
+    var(--debug-overlay-bottom, var(--bottom-hud-inset)) +
+    var(--debug-overlay-gap, var(--bottom-hud-gap))
+  );
   pointer-events: none;
 }
 /* The panel claims the right side; this owner gives every debug overlay the remaining space. */
@@ -2573,7 +2576,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
 
 #f3-debug-overlay {
   position: fixed;
-  z-index: var(--ui-layer-debug-ui-content);
+  z-index: var(--ui-layer-debug-ui-overlay);
   top: 0.5rem;
   left: 0.5rem;
   max-width: min(48rem, calc(100vw - 1rem));
