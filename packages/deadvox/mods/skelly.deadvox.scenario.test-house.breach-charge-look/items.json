@@ -533,7 +533,7 @@
           "materialKind": "breach",
           "materialStrength": 720,
           "materialTargets": "face-neighbours",
-          "radiusMetres": 9,
+          "radiusMetres": 4.5,
           "strikeSoundLimit": 8
         },
         "fragments": {
@@ -563,7 +563,7 @@
           "materialKind": "breach",
           "materialStrength": 720,
           "materialTargets": "face-neighbours",
-          "radiusMetres": 9,
+          "radiusMetres": 4.5,
           "strikeSoundLimit": 8
         },
         "fragments": {

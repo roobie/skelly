@@ -42,7 +42,7 @@
           damageKind: 'blunt',
           materialTargets: 'face-neighbours',
           materialKind: 'breach',
-          radiusMetres: 9,
+          radiusMetres: 4.5,
           damage: 240,
           materialStrength: 720,
           strikeSoundLimit: 8,
