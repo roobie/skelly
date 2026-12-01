@@ -66,6 +66,7 @@ export type SaveContentKind =
   | 'boarding'
   | 'climbable'
   | 'actor'
+  | 'actorOutfit'
   | 'sound'
   | 'damageKind'
   | 'meleeDamageKind'
@@ -178,7 +179,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 78;
+export const SAVE_SCHEMA_VERSION = 79;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -777,6 +778,8 @@ const horde = obj({
 });
 const lightSpot = { pos: vec3, seenFrom: positive, heightMetres: nonNegative, carried: bool };
 const actor = obj({
+  outfit: opt(str({ id: true })),
+  carry: arr(lazy(() => itemSchema)),
   worn: record(
     lazy(() => itemSchema),
     str({ id: true }),
@@ -2111,10 +2114,13 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
     check('ability', projectile.abilityId, `world.actors.castProjectiles[${index}].abilityId`);
     check('damageKind', projectile.damageKind, `world.actors.castProjectiles[${index}].damageKind`);
   }
-  for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
+  snapshot.world.actors.actors.forEach((savedActor, index) => {
     check('actor', savedActor.actor.type, `world.actors[${index}].type`);
+    if (savedActor.actor.outfit !== undefined) {
+      check('actorOutfit', savedActor.actor.outfit, `world.actors[${index}].outfit`);
+    }
     validateWornReferences(savedActor.actor.worn, lookup, `world.actors[${index}].worn`);
-  }
+  });
   for (const [index, [id]] of snapshot.character.inventory.looted.entries()) {
     check('item', id, `character.inventory.looted[${index}][0]`);
   }
