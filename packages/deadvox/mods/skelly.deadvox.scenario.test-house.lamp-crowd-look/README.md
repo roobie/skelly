@@ -30,7 +30,7 @@ bone's coarse capsule until none of that bone's cells remain. The accepted trade
 
 The authored rooms northwest of spawn use powered strip lights from the real content. Their doorway
 joins an occupied room to an empty room whose selected lamps are out of reach of that crowd. Fixture
-capsules stay off by default pending the measurement and adoption decision on #2092.
+capsules stay off by default pending the adoption decision on #2141.
 
 In the debug panel's lighting group, choose **Measure ceiling-lamp capsules (JSON)** once. The action
 visits the fixed poses with fixture capsules off then on and downloads one recording after discarding
