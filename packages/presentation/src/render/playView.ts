@@ -169,7 +169,7 @@ const leanCameraRoll = (frame: PlayCameraFrame, feedbackRoll: number): number =>
 const damageOpacity = (detached: boolean, vignette: number, sightImpaired: boolean): string =>
   detached ? '0' : String(Math.max(vignette, sightImpaired ? 0.2 : 0));
 
-/** The drug vignette and night vision belong to the player's eyes, so a spectator gets neither. */
+/** The drug vignette and night vision belong to the player's eyes, so a detached view gets neither. */
 const setViewEffects = (mood: Engine['mood'], frame: PlayCameraFrame): NightVision | undefined => {
   const player = frame.detachedView === undefined;
   const nightVision = player ? frame.nightVision : undefined;
@@ -560,7 +560,7 @@ export const createPlayView = (
   let cameraRoll = 0;
   let sourceEyeMetres: Vec3 | undefined;
   let thirdPerson = false;
-  /** The spectator camera leaves the player's own view (arms, held item, vignettes) with the avatar. */
+  /** A detached view leaves the player's own view (arms, held item, vignettes) with the avatar. */
   let detached = false;
   let meleeRecoilStrength = 0;
   let meleeRecoilTime = 0;
@@ -648,9 +648,9 @@ export const createPlayView = (
   });
 
   /** Steps the hit and pain cues; a paused game starts no new pain pulse, and the one under way fades out. */
-  const stepBodyCues = (dt: number, paused: boolean, spectator: boolean, painTier: PlayCameraFrame['painTier']) => {
+  const stepBodyCues = (dt: number, paused: boolean, viewDetached: boolean, painTier: PlayCameraFrame['painTier']) => {
     const pain = painCue.step(dt, paused ? undefined : painTier);
-    engine.mood?.setPainDesaturation(spectator ? 0 : pain.desaturation);
+    engine.mood?.setPainDesaturation(viewDetached ? 0 : pain.desaturation);
     return damageFeedback.step(dt, pain.settle);
   };
 

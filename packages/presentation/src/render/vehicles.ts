@@ -359,6 +359,11 @@ export class VehicleMeshes {
       if (!live.has(id)) {
         this.drop(rendered);
         this.rendered.delete(id);
+      }
+    }
+    // A carry may outlive its build, or name one never drawn, so it goes with the builds it names.
+    for (const id of this.carries.keys()) {
+      if (!live.has(id)) {
         this.carries.delete(id);
       }
     }
