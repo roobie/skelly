@@ -1,4 +1,4 @@
-import { html, nothing, type TemplateResult } from 'lit-html';
+import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { ifDefined } from 'lit-html/directives/if-defined.js';
 
 export interface DebugRow {
@@ -13,25 +13,29 @@ export interface DebugRow {
   readonly announceValue?: boolean;
 }
 
-const pointerFocus = (event: Event): void => {
-  (event.currentTarget as HTMLElement).setAttribute('data-pointer-focus', '');
-};
-const keyboardFocus = (event: Event): void => {
-  (event.currentTarget as HTMLElement).removeAttribute('data-pointer-focus');
-};
-const leaveFocus = {
-  capture: true,
-  handleEvent(event: FocusEvent): void {
-    const row = event.currentTarget as HTMLElement;
-    if (!(event.relatedTarget instanceof Node && row.contains(event.relatedTarget))) {
-      row.removeAttribute('data-pointer-focus');
-    }
-  },
+export const updateDebugDetail = (root: HTMLElement): void => {
+  const panel = root.querySelector('.debug-panel');
+  const detail = panel?.querySelector<HTMLElement>('.debug-detail-text');
+  if (!(panel && detail)) {
+    return;
+  }
+  const cursor = root.ownerDocument.getElementById('game-cursor');
+  // The hand sprite has a margin; its transform is the pointer hotspot.
+  const point = cursor && !cursor.hidden ? new DOMMatrixReadOnly(cursor.style.transform) : undefined;
+  const hovered = point
+    ? root.ownerDocument.elementFromPoint(point.m41, point.m42)?.closest('.debug-row')
+    : panel.querySelector('.debug-row:hover');
+  const focused = root.ownerDocument.activeElement?.closest('.debug-row');
+  const candidate = hovered && panel.contains(hovered) ? hovered : focused;
+  const row = candidate && panel.contains(candidate) ? candidate : null;
+  const text = row?.querySelector('.debug-row-description')?.textContent ?? '';
+  if (detail.textContent !== text) {
+    render(text, detail);
+  }
 };
 
 export const debugRow = (row: DebugRow): TemplateResult => html`
-  <div class="debug-row" data-debug-row=${row.id} role="group" aria-label=${row.label} aria-describedby=${`${row.id}-description`}
-    @pointerdown=${pointerFocus} @keydown=${keyboardFocus} @blur=${leaveFocus}>
+  <div class="debug-row" data-debug-row=${row.id} role="group" aria-label=${row.label} aria-describedby=${`${row.id}-description`}>
     ${
       row.labelControl
         ? html`<label class="debug-row-label" for=${row.id}>${row.label}</label>`
@@ -43,6 +47,6 @@ export const debugRow = (row: DebugRow): TemplateResult => html`
       ${row.afterValue ?? nothing}
     </div>
     <span class="debug-row-key">${row.key || 'no key'}</span>
-    <span class="debug-row-description" id=${`${row.id}-description`}>${row.description}</span>
+    <span class="debug-row-description" id=${`${row.id}-description`} hidden>${row.description}</span>
   </div>
 `;

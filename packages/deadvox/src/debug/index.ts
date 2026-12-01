@@ -60,7 +60,7 @@ import { type LookUrlState, parseLookParams, writeLookParams } from './lookUrl.t
 import { attachMouseDiag, formatMouseDiag } from './mouseDiag.ts';
 import { stepNoclip } from './noclip.ts';
 import { stageRagdollSweep } from './ragdollSweep.ts';
-import { debugRow } from './rows.ts';
+import { debugRow, updateDebugDetail } from './rows.ts';
 import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
 import { readShamblerCount, writeShamblerCount } from './shamblerCount.ts';
 import { type SpawnContext, spawnActorType, spawnShamblers } from './shamblerSpawning.ts';
@@ -649,6 +649,7 @@ const panelTemplate = ({
     <div id="debug-mouse-readout" class="debug-aim-readout"></div>
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
+    <div class="debug-panel-scroll">
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
     <p>${labelForAction('debug.performance-toggle')} toggles the performance overlay.</p>
     <div class="debug-snapshot-result-row">
@@ -687,7 +688,8 @@ const panelTemplate = ({
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
     <div id="debug-sound-log-root"></div>
-    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    </div>
+    <div class="debug-detail-area"><span class="debug-detail-text"></span><span class="debug-detail-default">Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</span></div>
     </section>
     <div id="debug-axis-gizmo-root"></div>
     <div id="hotbar" hidden></div>
@@ -1964,6 +1966,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     }
     drawShadowRedraws();
     drawActorPoseTrace();
+    updateDebugDetail(host);
   }
   async function copyViewLink(): Promise<void> {
     syncCamUrl(true);
