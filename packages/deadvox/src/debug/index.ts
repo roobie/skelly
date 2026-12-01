@@ -381,6 +381,7 @@ const panelTemplate = ({
   chooseInputReplay,
   importInputReplay,
   replayDownload,
+  settleJsonChoice,
   firearmsSkillZeroHandling,
   firearmsSkillZeroTarget,
   crosshairVisible,
@@ -432,6 +433,8 @@ const panelTemplate = ({
   chooseInputReplay: () => void;
   importInputReplay: (file: File) => void;
   replayDownload: { url: string; name: string } | undefined;
+  /** Hands the JSON file field's choice, or none, to whoever asked for a file. */
+  settleJsonChoice: (file: File | undefined) => void;
   firearmsSkillZeroHandling: FirearmsSkillZeroHandling;
   firearmsSkillZeroTarget: string | undefined;
   crosshairVisible: boolean;
@@ -563,6 +566,12 @@ const panelTemplate = ({
     <p class="debug-last-hit" aria-live="polite" ?hidden=${lastHitText === ''}>${lastHitText}</p>
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
+    <input id="debug-json-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
+      const field = event.currentTarget as HTMLInputElement;
+      const file = field.files?.[0];
+      field.value = '';
+      settleJsonChoice(file);
+    }} />
     <a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Download replay</a>
     <div class="debug-actions" aria-label="Input replay">
       <button type="button" @click=${exportInputReplay}>Export recent replay</button>
@@ -1255,7 +1264,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     restored: !hooks.newGame,
     groundAt: (x, z) => hooks.engine.groundAt(x * s, z * s) / s,
   });
-  const driveSpike = createDriveSpike(hooks);
+  const driveSpike = createDriveSpike(hooks, { offer: downloadJson, choose: chooseJson });
   const keyboardInput = hooks.keyboard;
   const inputBindings = keyboardInput.registry;
   const labelForAction = (actionId: string): string => inputBindings.label(actionId);
@@ -1277,6 +1286,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let lookReadout: HTMLElement | null = null;
   let download: { url: string; name: string } | undefined;
   let replayDownload: { url: string; name: string } | undefined;
+  /** Settles the pending `chooseJson` with the chosen file's text, which rejects if the file cannot be read. */
+  let jsonChoice: ((text: Promise<string> | undefined) => void) | undefined;
   let replayStatus = '';
   /** The aim readout is showing a shambler, which the looked-at readout then yields to. */
   let actorAimShown = false;
@@ -1706,6 +1717,24 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     host.querySelector<HTMLInputElement>('#input-replay-file')?.click();
   }
 
+  /**
+   * Asks for a JSON file through the panel's file field. A cancelled pick fires no event the field reliably reports,
+   * so the next ask settles a pending one with none.
+   */
+  function chooseJson(): Promise<string | undefined> {
+    settleJsonChoice(undefined);
+    return new Promise((resolve) => {
+      jsonChoice = resolve;
+      host.querySelector<HTMLInputElement>('#debug-json-file')?.click();
+    });
+  }
+
+  function settleJsonChoice(file: File | undefined): void {
+    const settle = jsonChoice;
+    jsonChoice = undefined;
+    settle?.(file?.text());
+  }
+
   async function importInputReplay(file: File): Promise<void> {
     if (file.size > INPUT_REPLAY_MAX_BYTES) {
       replayStatus = 'Replay file exceeds the supported size';
@@ -1823,6 +1852,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           chooseInputReplay,
           importInputReplay,
           replayDownload,
+          settleJsonChoice,
           firearmsSkillZeroHandling,
           firearmsSkillZeroTarget,
           crosshairVisible,

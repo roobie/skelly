@@ -11,8 +11,7 @@ import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './co
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
-import { finishOf, LAP_LIFT_METRES, type Lap, storedLap, storeLap } from './lap.ts';
-import { chooseLap, downloadLap } from './lapFile.ts';
+import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
 import { type BlockWindow, SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
@@ -85,6 +84,16 @@ type Recorder =
 
 const IDLE: Recorder = { kind: 'idle' };
 
+const LAP_FILE_NAME = 'drive-spike-lap.json';
+
+/** The debug panel's file hand-off, which renders the link and the file field the browser needs. */
+export interface JsonFiles {
+  /** Offers `json` to the player as a file download named `name`. */
+  readonly offer: (name: string, json: string) => void;
+  /** Asks the player for a JSON file and reads it; resolves undefined when none is chosen. */
+  readonly choose: () => Promise<string | undefined>;
+}
+
 export interface DriveSpike {
   /** Lifts the parked build nearest the player into the spike world, drops it there and puts the player at the wheel. */
   takeNearestCar: () => Promise<void>;
@@ -128,7 +137,7 @@ const DRIVE_KEYS = {
  * builds. The taken build's own meshes follow the car, so one car shows; the wireframes stay as a debugging overlay.
  * It saves nothing and the simulation never reads it.
  */
-export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
+export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpike => {
   let surface: SurfaceKind = SURFACE_KINDS[0];
   let contact: ContactModelName = CONTACT_MODEL_NAMES[0]!;
   let world: SpikeWorld | undefined;
@@ -392,13 +401,14 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
         hooks.showNotice('No lap to save');
         return;
       }
-      downloadLap(lap);
+      files.offer(LAP_FILE_NAME, lapJson(lap));
       hooks.showNotice(storeLap(lap) ? 'Lap saved' : 'Lap offered as a file; browser storage refused it');
     },
     async loadLap() {
       try {
-        const chosen = await chooseLap();
-        if (chosen) {
+        const text = await files.choose();
+        if (text !== undefined) {
+          const chosen = parseLap(text);
           lap = chosen;
           storeLap(chosen);
           hooks.showNotice(`Lap loaded; ${label('debug.drive-spike-replay')} replays`);
