@@ -159,6 +159,36 @@ describe('ramp cells', () => {
     }
   });
 
+  it('climbs toward the rise from every side of a pillar, whatever the run length', () => {
+    const flatTop = (GROUND_BLOCK + 1) * s;
+    for (const runCells of [1, DEFAULT_RAMP_RUN_CELLS + 1]) {
+      const terrain = new World({ x: 0, y: 0, z: 0 });
+      for (const desc of patchColliders(api, rampsOf(pillar(1), runCells))) {
+        terrain.createCollider(desc);
+      }
+      terrain.step();
+      const surface = (x: number, z: number) =>
+        RAY_FROM -
+        terrain.castRay(new Ray({ x, y: RAY_FROM, z }, { x: 0, y: -1, z: 0 }), 2 * RAY_FROM, true)!.timeOfImpact;
+      // The pillar fills the cell [0, s]; a cell beside it spans one cell away, and `along` runs from its rise edge outward.
+      const along = (d: number, fromRise: number) => {
+        if (d === 0) {
+          return 0.5 * s;
+        }
+        return d > 0 ? -fromRise * s : s + fromRise * s;
+      };
+      for (const [dx, dz] of RAMP_DIRECTIONS) {
+        for (const fromRise of [0.25, 0.75]) {
+          expect(
+            surface(along(dx, fromRise), along(dz, fromRise)),
+            `${dx},${dz} at ${fromRise} over ${runCells}`,
+          ).toBeCloseTo(flatTop + (1 - fromRise / runCells) * s, 4);
+        }
+      }
+      terrain.free();
+    }
+  });
+
   it('is stale when a block changes in the reach the wedges need above the window the voxels cover', () => {
     const source = sourceOf(rise(1));
     const ramps = rampsOf(rise(1));

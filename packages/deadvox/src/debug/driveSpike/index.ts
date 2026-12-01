@@ -366,8 +366,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       hooks.showNotice(`Spike terrain: ${surface}`);
     },
     stepRampRun(direction) {
-      rampRunCells = Math.min(RAMP_RUN_CELLS_RANGE.max, Math.max(RAMP_RUN_CELLS_RANGE.min, rampRunCells + direction));
+      const stepped = Math.min(RAMP_RUN_CELLS_RANGE.max, Math.max(RAMP_RUN_CELLS_RANGE.min, rampRunCells + direction));
+      if (stepped !== rampRunCells && surface === 'ramps') {
+        interrupt();
+      }
+      rampRunCells = stepped;
       world?.setRampRunCells(rampRunCells);
+      hooks.showNotice(`Spike ramp length: ${countText(rampRunCells)} ${rampRunCells === 1 ? 'cell' : 'cells'}`);
     },
     cycleModel() {
       const pose = world?.carPose();

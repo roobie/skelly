@@ -19,6 +19,7 @@ import {
   DEFAULT_RAMP_RUN_CELLS,
   SURFACE_KINDS,
   type SurfaceKind,
+  surfaceName,
   type TerrainSource,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { productModIntake } from '../src/product/mods.ts';
@@ -207,8 +208,13 @@ const startOfRoute = (): ParkedPlacement => {
   return { position: [x, groundAt([x, z]), z], yaw: Math.atan2(nx - x, nz - z) };
 };
 
-const openSpike = (car: ParkedCar, surface: SurfaceKind, contact: ContactModelName, start: ParkedPlacement) => {
-  const spike = new SpikeWorld({ api, source, surface });
+const openSpike = (
+  car: ParkedCar,
+  { surface, rampRunCells }: Pick<Lap['recorded'], 'surface' | 'rampRunCells'>,
+  contact: ContactModelName,
+  start: ParkedPlacement,
+) => {
+  const spike = new SpikeWorld({ api, source, surface, rampRunCells });
   spike.addCar(car.model, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   return spike;
 };
@@ -216,7 +222,7 @@ const openSpike = (car: ParkedCar, surface: SurfaceKind, contact: ContactModelNa
 /** The canned lap: the route driven by `followRoute` on the arcade model over `surface`, its input kept per step. */
 const cannedLap = ({ placementKey, car }: LayoutCar, surface: SurfaceKind): Lap => {
   const start = startOfRoute();
-  const spike = openSpike(car, surface, 'arcade', start);
+  const spike = openSpike(car, { surface, rampRunCells: DEFAULT_RAMP_RUN_CELLS }, 'arcade', start);
   const steps: DriveInput[] = [];
   let progress = 0;
   let gained = { at: 0, progress: 0 };
@@ -264,7 +270,7 @@ interface CellRun {
 }
 
 const replay = (car: ParkedCar, lap: Lap, contact: ContactModelName, surface: SurfaceKind): CellRun => {
-  const spike = openSpike(car, surface, contact, lap.start);
+  const spike = openSpike(car, { surface, rampRunCells: lap.recorded.rampRunCells }, contact, lap.start);
   let progress = 0;
   let { stretch } = ROUTE[0]!;
   const lastSpeeds: number[] = [];
@@ -409,27 +415,26 @@ sweepGroup('drive spike matrix', () => {
     ({ source } = fixture);
     const { lap, driver } = lapToReplay(fixture.layoutCars);
 
-    const rows = new Map<string, CellRun>();
+    const rows = new Map<string, { contact: ContactModelName; surface: SurfaceKind; run: CellRun }>();
     for (const contact of CONTACT_MODEL_NAMES) {
       for (const surface of SURFACE_KINDS) {
-        rows.set(`${contact} ${surface}`, replay(driver, lap, contact, surface));
+        rows.set(`${contact} ${surface}`, { contact, surface, run: replay(driver, lap, contact, surface) });
       }
     }
-    const reference = rows.get(`${lap.recorded.model} ${lap.recorded.surface}`)!;
+    const reference = rows.get(`${lap.recorded.model} ${lap.recorded.surface}`)!.run;
     const report = [
       `Lap: ${driver.blueprint}, ${countText(lap.steps.length)} steps, route ${decimalText(routeLength)} m`,
       '| Model | Surface | End | Along the route | Feature | Final (x, z) | Diverged from the recording | Flips | Steps inverted | Launches | Step ms mean / max / max rebuilding |',
       '|---|---|---|---|---|---|---|---|---|---|---|',
     ];
-    for (const [cell, run] of rows) {
-      const [contact, surface] = cell.split(' ');
+    for (const [cell, { contact, surface, run }] of rows) {
       const off = Math.hypot(
         run.final.position.x - reference.final.position.x,
         run.final.position.y - reference.final.position.y,
         run.final.position.z - reference.final.position.z,
       );
       report.push(
-        `| ${contact} | ${surface} | ${endOf(run)} | ${decimalText(run.progress)} m | ${run.stretch} | ` +
+        `| ${contact} | ${surfaceName(surface, lap.recorded.rampRunCells)} | ${endOf(run)} | ${decimalText(run.progress)} m | ${run.stretch} | ` +
           `(${decimalText(run.final.position.x)}, ${decimalText(run.final.position.z)}) | ` +
           `${decimalText(off)} m, ${countText(Math.round(headingDegrees(reference.final, run.final)))}° | ` +
           `${countText(run.flips)} | ${countText(run.invertedSteps)} | ${countText(run.launches)} | ` +

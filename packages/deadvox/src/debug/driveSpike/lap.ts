@@ -3,7 +3,7 @@ import type { ParkedPlacement } from './carModel.ts';
 import { CONTACT_MODEL_NAMES, type ContactModelName } from './contactModels.ts';
 import type { DriveInput } from './driveInput.ts';
 import type { CarPose } from './spikeWorld.ts';
-import { SURFACE_KINDS, type SurfaceKind } from './terrainSurfaces.ts';
+import { RAMP_RUN_CELLS_RANGE, SURFACE_KINDS, type SurfaceKind } from './terrainSurfaces.ts';
 
 /**
  * One recorded drive: the build that drove it, where it was set down, and the driver's input on every physics step
@@ -52,6 +52,10 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 const isFlag = (value: unknown): value is 0 | 1 => value === 0 || value === 1;
 const isModel = (value: unknown): value is ContactModelName =>
   (CONTACT_MODEL_NAMES as readonly unknown[]).includes(value);
+const isRunLength = (value: unknown): value is number =>
+  Number.isInteger(value) &&
+  (value as number) >= RAMP_RUN_CELLS_RANGE.min &&
+  (value as number) <= RAMP_RUN_CELLS_RANGE.max;
 const isSurface = (value: unknown): value is SurfaceKind => (SURFACE_KINDS as readonly unknown[]).includes(value);
 
 const stepOf = (row: unknown): DriveInput => {
@@ -81,7 +85,7 @@ export const parseLap = (text: string): Lap => {
       Array.isArray(data.steps) &&
       isModel(recorded?.model) &&
       isSurface(recorded.surface) &&
-      isNumber(recorded.rampRunCells) &&
+      isRunLength(recorded.rampRunCells) &&
       typeof recorded.finish === 'string'
     )
   ) {
