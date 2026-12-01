@@ -1,7 +1,7 @@
-import type { VehicleInstance } from '@skelly/engine/vehicles';
+import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
 import { CHUNK, terrainSolid } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
-import { Vector3 } from 'three';
+import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
 import * as rapier from '../../core/rapier.ts';
 import { carryOf } from './carDrawing.ts';
@@ -9,7 +9,7 @@ import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } fr
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { PARKED_INPUT } from './driveInput.ts';
-import { type Placement, PoseTrail } from './poseTrail.ts';
+import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
 import type { BlockWindow, SurfaceKind, TerrainSource } from './terrainSurfaces.ts';
 import { SpikeWireframe } from './wireframe.ts';
@@ -53,7 +53,7 @@ const groundUnder = (source: TerrainSource, at: Vector3): number | undefined => 
 
 /** The car upright where `pose` is, facing its heading. */
 const uprightAt = (source: TerrainSource, { position, rotation }: Placement): ParkedPlacement => {
-  const forward = new Vector3(0, 0, 1).applyQuaternion(rotation);
+  const forward = forwardOf(rotation);
   return {
     position: [position.x, groundUnder(source, position) ?? position.y, position.z],
     yaw: Math.atan2(forward.x, forward.z),
@@ -164,7 +164,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     if (!(world && taken && pose && source)) {
       return;
     }
-    putDown(world, taken, uprightAt(source, trail.drawn(pose, 1)), RESET_LIFT_METRES);
+    putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
   };
 
   const toggleCamera = (): void => {
@@ -204,7 +204,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
       const { id, vehicle } = build;
       taken = {
         id,
-        name: vehicle.blueprint ?? vehicle.placementKey,
+        name: vehicleName(registry, vehicle),
         parked: parkedPlacementOf(vehicle, blockSize),
         model: carModelOf(registry, vehicle),
         eye: driverEyeOf(registry, vehicle),

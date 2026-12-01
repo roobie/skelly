@@ -99,7 +99,7 @@ export class SpikeWorld {
 
   /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
   get stepShare(): number {
-    return Math.min(1, this.owed / STEP_SECONDS);
+    return Math.min(1, Math.max(0, this.owed / STEP_SECONDS));
   }
 
   /** The wheels as the contact model left them; empty while no model places wheels. */

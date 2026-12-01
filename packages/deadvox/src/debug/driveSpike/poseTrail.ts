@@ -7,13 +7,13 @@ export interface Placement {
   readonly rotation: Quaternion;
 }
 
-const placementOf = ({ position, rotation }: CarPose): Placement => ({
+export const placementOf = ({ position, rotation }: CarPose): Placement => ({
   position: new Vector3(position.x, position.y, position.z),
   rotation: new Quaternion(rotation.x, rotation.y, rotation.z, rotation.w),
 });
 
-/** The vehicle frame's forward axis. */
-const FORWARD = new Vector3(0, 0, 1);
+/** The vehicle frame's forward axis, +z, turned by `rotation` into the world. */
+export const forwardOf = (rotation: Quaternion): Vector3 => new Vector3(0, 0, 1).applyQuaternion(rotation);
 
 /**
  * The car's pose at the start of the last two physics steps, so a frame drawn between steps shows it part way
@@ -53,7 +53,6 @@ export class PoseTrail {
     if (!(before && after)) {
       return 0;
     }
-    const forward = FORWARD.clone().applyQuaternion(after.rotation);
-    return after.position.clone().sub(before.position).dot(forward) / STEP_SECONDS;
+    return after.position.clone().sub(before.position).dot(forwardOf(after.rotation)) / STEP_SECONDS;
   }
 }

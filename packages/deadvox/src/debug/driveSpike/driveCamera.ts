@@ -1,7 +1,7 @@
 import type { Registry } from '@skelly/engine/content';
 import { type PlacedFitting, placedFittings, type VehicleInstance } from '@skelly/engine/vehicles';
-import { Euler, Quaternion, Vector3 } from 'three';
-import type { Placement } from './poseTrail.ts';
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { forwardOf, type Placement } from './poseTrail.ts';
 
 type Vec3 = readonly [number, number, number];
 
@@ -58,11 +58,9 @@ const lookOf = (rotation: Quaternion): Pick<CameraPose, 'yaw' | 'pitch' | 'roll'
   return { yaw: y, pitch: x, roll: z };
 };
 
-/** The heading of a vehicle-frame forward axis turned by `rotation`, flattened so a rolling car does not swing the view. */
-const headingOf = (rotation: Quaternion): Vector3 => {
-  const forward = new Vector3(0, 0, 1).applyQuaternion(rotation).setY(0);
-  return forward.lengthSq() > 0 ? forward.normalize() : new Vector3(0, 0, 1);
-};
+/** The look of a camera at `from` aimed at `to`, kept level as the game's camera is. */
+const lookAt = (from: Vector3, to: Vector3): Pick<CameraPose, 'yaw' | 'pitch' | 'roll'> =>
+  lookOf(new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(from, to, UP)));
 
 /**
  * The drive spike's two cameras. The chase camera is a debugging aid only: the game itself is first person, which
@@ -73,8 +71,10 @@ export class DriveCamera {
   mode: DriveCameraMode = 'chase';
   private chase: Vector3 | undefined;
 
+  /** Switches views; the chase camera comes back straight in place, not easing over from where it was left. */
   toggle(): void {
     this.mode = this.mode === 'chase' ? 'seat' : 'chase';
+    this.snap();
   }
 
   /** Puts the chase camera straight in place, as when the car is put down somewhere new. */
@@ -88,20 +88,16 @@ export class DriveCamera {
       const rotation = car.rotation.clone().multiply(FACING_FORWARD);
       return { position: new Vector3(...eye).applyQuaternion(car.rotation).add(car.position), ...lookOf(rotation) };
     }
-    const heading = headingOf(car.rotation);
+    // Flattened, so a car pitching or rolling does not swing the camera.
+    const heading = forwardOf(car.rotation).setY(0);
     const wanted = car.position
       .clone()
-      .addScaledVector(heading, -CHASE_BACK_METRES)
+      .addScaledVector(heading.lengthSq() > 0 ? heading.normalize() : heading, -CHASE_BACK_METRES)
       .addScaledVector(UP, CHASE_UP_METRES);
     this.chase = this.chase
       ? this.chase.lerp(wanted, 1 - Math.exp(-Math.max(0, simSeconds) / CHASE_LAG_SECONDS))
       : wanted;
-    const aim = car.position.clone().addScaledVector(UP, CHASE_AIM_UP_METRES).sub(this.chase);
-    return {
-      position: this.chase.clone(),
-      yaw: Math.atan2(-aim.x, -aim.z),
-      pitch: Math.atan2(aim.y, Math.hypot(aim.x, aim.z)),
-      roll: 0,
-    };
+    const aim = car.position.clone().addScaledVector(UP, CHASE_AIM_UP_METRES);
+    return { position: this.chase.clone(), ...lookAt(this.chase, aim) };
   }
 }

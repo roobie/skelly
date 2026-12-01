@@ -96,6 +96,7 @@ describe('pose trail', () => {
 
   it('draws the start of the last step at share 0 and where the step left the car at share 1', () => {
     const trail = new PoseTrail();
+    trail.record(poseAt(start.clone().addScaledVector(forwardOf(rotation), -0.5), rotation));
     trail.record(poseAt(start, rotation));
 
     expect(trail.drawn(poseAt(moved, rotation), 0).position.distanceTo(start)).toBeCloseTo(0, CLOSE);
