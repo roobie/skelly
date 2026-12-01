@@ -16,7 +16,7 @@
       },
       "corpse": {
         "figure": "player",
-        "outfit": "police_uniform"
+        "worn": ["stab_vest", "jeans", "rubber_boots"]
       },
       "id": "dead_officer_body",
       "massKg": 16,

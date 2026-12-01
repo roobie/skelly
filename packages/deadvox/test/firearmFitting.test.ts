@@ -308,6 +308,36 @@ describe('certified firearm fitting', () => {
     expect(large).toBeLessThanOrEqual(medium * 2.2);
   });
 
+  it('offers attachments in corpse garment pockets but requires looting a worn attachment before fitting', () => {
+    const fixture = makeCandidateFixture(1);
+    const garmentId = 'fixture_wearable_attachment';
+    fixture.registry.items.set(garmentId, {
+      ...defOf(fixture.registry, fixture.foregrip.type),
+      id: garmentId,
+      wearable: defOf(fixture.registry, 'jacket').wearable,
+      container: { pockets: [{ grid: [40, 4], handlingSimSeconds: simSeconds(0) }] },
+    });
+    const body = [...fixture.registry.furniture.values()].find((definition) => definition.corpse)!;
+    const corpse = {
+      ...body,
+      id: 'fixture_attachment_corpse',
+      corpse: { figure: body.corpse!.figure, worn: [garmentId] },
+    };
+    fixture.registry.furniture.set(corpse.id, corpse);
+    const entity = fixture.inventory.furnish({ type: corpse.id, pos: [0, 0, 1], size: corpse.size, facing: 'n' }, [
+      { type: fixture.foregrip.type, count: 1, condition: 1 },
+    ])!;
+    fixture.inventory.entities.markSearched(entity);
+    const garment = Object.values(entity.worn!)[0]!;
+    const attachment = garment.pockets![0]![0]!.item;
+
+    const candidates = fixture.handling.candidates(fixture.firearm.uid, fixture.slot);
+    expect(candidates).toContain(attachment);
+    expect(candidates).not.toContain(garment);
+    expect(fixture.inventory.move(garment, { kind: 'pile', pos: [0, 0, 0] }).ok).toBe(true);
+    expect(fixture.handling.candidates(fixture.firearm.uid, fixture.slot)).toContain(garment);
+  });
+
   it('returns native reachable attachments and slings but excludes out-of-reach candidates', () => {
     const fixture = makeCandidateFixture(2, true);
     expect(fixture.remoteAttachment).toBeDefined();
