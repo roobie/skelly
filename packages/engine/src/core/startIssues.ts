@@ -4,7 +4,7 @@ import type { ElementPath, Registry } from './content.ts';
 import { setInitialFill } from './fill.ts';
 import { GENERATED_SITES } from './generatedSites.ts';
 import { Inventory, wornOccupancyIssue, wornSlotOf } from './inventory.ts';
-import { assertItemCount, type Item, ItemFactory, setInitialCylinder } from './items.ts';
+import { type Item, ItemFactory, setInitialCylinder } from './items.ts';
 import { toggleLight } from './lights.ts';
 import { knownItemSlot, magazineContentsReason } from './magazine.ts';
 import { assertPaperMapItem } from './paperMap.ts';
@@ -12,7 +12,13 @@ import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
 import type { StartDef, StartKitEntry, StartRowList } from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
-import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
+import {
+  assembleStartKit,
+  assertStartKitQuantity,
+  DEBUG_START_KIT_ID,
+  debugStartKitFor,
+  startKitOrder,
+} from './startState.ts';
 
 interface StartIssue {
   id: string;
@@ -77,16 +83,17 @@ type RowFail = (path: string, message: string) => void;
 const validKitCount = (
   registry: Registry,
   entry: StartKitEntry,
-  parents: ReadonlyMap<string, StartKitEntry>,
+  kit: { parents: ReadonlyMap<string, StartKitEntry>; parentIds: ReadonlySet<string> },
   fail: RowFail,
 ): boolean => {
+  const { parents, parentIds } = kit;
   const parent = entry.destination.kind === 'pocket' ? parents.get(entry.destination.parent) : undefined;
   const stockpile = parent !== undefined && registry.items.get(parent.item)?.container?.stockpile === true;
   try {
-    assertItemCount(registry.items.get(entry.item)!, entry.count ?? 1, stockpile);
+    assertStartKitQuantity(registry, entry, parentIds.has(entry.id), stockpile);
     return true;
   } catch (error) {
-    fail('.count', `${String(error)}. Use separate kit entries for additional instances.`);
+    fail('.count', String(error));
     return false;
   }
 };
@@ -94,7 +101,7 @@ const validKitCount = (
 const kitRowIssues = (
   registry: Registry,
   entry: StartKitEntry,
-  kit: { parents: ReadonlyMap<string, StartKitEntry>; hands: Set<string> },
+  kit: { parents: ReadonlyMap<string, StartKitEntry>; hands: Set<string>; parentIds: ReadonlySet<string> },
   fail: RowFail,
 ): void => {
   const def = registry.items.get(entry.item);
@@ -102,13 +109,14 @@ const kitRowIssues = (
     fail('.item', `no item "${entry.item}"`);
     return;
   }
-  if (!validKitCount(registry, entry, kit.parents, fail)) {
-    return;
-  }
   try {
     assertPaperMapItem(def, entry.count ?? 1, entry.paperMap);
   } catch (error) {
     fail('.paperMap', String(error));
+    return;
+  }
+  if (!validKitCount(registry, entry, kit, fail)) {
+    return;
   }
   if (entry.cartridges !== undefined) {
     const reason = magazineContentsReason(registry, entry.item, entry.cartridges);
@@ -138,12 +146,12 @@ const kitRowIssues = (
 const assembledKitIssues = (
   registry: Registry,
   ordered: readonly StartKitEntry[],
-  items: ReadonlyMap<string, Item>,
+  items: ReadonlyMap<string, Item[]>,
   failRow: (entry: StartKitEntry) => RowFail,
 ): void => {
   const worn = new Set<string>();
   for (const entry of ordered) {
-    const item = items.get(entry.id)!;
+    const item = items.get(entry.id)![0]!;
     const fail = failRow(entry);
     litIssue(registry, entry, item, (message) => fail('.lit', message));
     if (entry.destination.kind !== 'worn') {
@@ -190,6 +198,11 @@ const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
       ...externalParents,
     ]),
     hands: new Set<string>(),
+    parentIds: new Set(
+      start.kit.flatMap(({ destination }) =>
+        destination.kind === 'pocket' || destination.kind === 'slot' ? [destination.parent] : [],
+      ),
+    ),
   };
   let valid = true;
   for (const entry of start.kit) {

@@ -304,7 +304,10 @@ it('rejects a core template that drops or invents a slot', () => {
     source: 'bad-slots.json',
     data: { ui: [{ ...tuning, coreMessages: { ...coreMessages, noActivation: 'fixture', tooFar: 'fixture {item}' } }] },
   });
-  expect(issues.map(({ path }) => path).sort()).toEqual(['ui[0].coreMessages.noActivation', 'ui[0].coreMessages.tooFar']);
+  expect(issues.map(({ path }) => path).sort()).toEqual([
+    'ui[0].coreMessages.noActivation',
+    'ui[0].coreMessages.tooFar',
+  ]);
 });
 
 const leafPaths = (table: TextTable, prefix: string[] = []): string[][] =>

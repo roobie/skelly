@@ -3,8 +3,9 @@ import { type Character, dominantSide, offSide } from './character.ts';
 import type { Vec3 } from './coords.ts';
 import { setInitialFill } from './fill.ts';
 import type { Inventory, Target } from './inventory.ts';
-import { type Item, setInitialCylinder } from './items.ts';
+import { assertItemQuantity, type Item, itemStackLimit, setInitialCylinder } from './items.ts';
 import { toggleLight } from './lights.ts';
+import { assertPaperMapItem } from './paperMap.ts';
 import type { StartDef, StartKitEntry } from './schema/starts.ts';
 
 export const DEBUG_START_KIT_ID = 'debug_start_kit';
@@ -50,23 +51,62 @@ export const startKitOrder = (
   return valid ? ordered : undefined;
 };
 
-const createStartItem = (inventory: Inventory, entry: StartKitEntry, parents: ReadonlyMap<string, Item>): Item => {
-  const parent = entry.destination.kind === 'pocket' ? parents.get(entry.destination.parent) : undefined;
-  const item = inventory.factory.create(inventory.registry, entry.item, entry.count, {
+export const assertStartKitQuantity = (
+  registry: Inventory['registry'],
+  entry: StartKitEntry,
+  referencedAsParent: boolean,
+  stockpile: boolean,
+): void => {
+  const count = entry.count ?? 1;
+  assertItemQuantity(count);
+  const def = registry.items.get(entry.item)!;
+  if (count <= itemStackLimit(def, stockpile)) {
+    return;
+  }
+  let reason: string | undefined;
+  if (entry.destination.kind === 'hand' || entry.destination.kind === 'worn' || entry.destination.kind === 'slot') {
+    reason = `the ${entry.destination.kind} destination takes one instance`;
+  } else if (referencedAsParent) {
+    reason = 'another kit entry names this row as its parent';
+  } else if (
+    [entry.cartridges, entry.cylinder, entry.fill, entry.paperMap, entry.lit, def.vessel].some(
+      (state) => state !== undefined,
+    )
+  ) {
+    reason = 'this row carries per-instance state';
+  }
+  if (reason !== undefined) {
+    throw new Error(`Kit quantity ${count} cannot be batched: ${reason}. Use separate kit entries.`);
+  }
+};
+
+const createStartItems = (
+  inventory: Inventory,
+  entry: StartKitEntry,
+  parents: ReadonlyMap<string, Item[]>,
+  referencedAsParent: boolean,
+): Item[] => {
+  const parent = entry.destination.kind === 'pocket' ? parents.get(entry.destination.parent)?.[0] : undefined;
+  const stockpile = parent !== undefined && inventory.registry.items.get(parent.type)?.container?.stockpile === true;
+  assertPaperMapItem(inventory.registry.items.get(entry.item)!, entry.count ?? 1, entry.paperMap);
+  assertStartKitQuantity(inventory.registry, entry, referencedAsParent, stockpile);
+  const items = inventory.factory.createMany(inventory.registry, entry.item, entry.count ?? 1, {
     condition: entry.condition ?? 1,
-    stockpile: parent !== undefined && inventory.registry.items.get(parent.type)?.container?.stockpile === true,
+    stockpile,
     ...(entry.paperMap === undefined ? {} : { paperMap: entry.paperMap }),
   });
-  if (entry.cartridges !== undefined) {
-    item.cartridges = [...entry.cartridges];
+  for (const item of items) {
+    if (entry.cartridges !== undefined) {
+      item.cartridges = [...entry.cartridges];
+    }
+    if (entry.cylinder !== undefined) {
+      setInitialCylinder(inventory.registry, item, entry.cylinder);
+    }
+    if (entry.fill !== undefined) {
+      setInitialFill(inventory.registry, item, entry.fill);
+    }
   }
-  if (entry.cylinder !== undefined) {
-    setInitialCylinder(inventory.registry, item, entry.cylinder);
-  }
-  if (entry.fill !== undefined) {
-    setInitialFill(inventory.registry, item, entry.fill);
-  }
-  return item;
+  return items;
 };
 
 /** Fittings must exist before a root's persistent worn eligibility can be checked. */
@@ -75,7 +115,7 @@ export const assembleStartKit = (
   ordered: readonly StartKitEntry[],
   fail: (entry: StartKitEntry, reason: unknown) => void,
   externalParents: ReadonlyMap<string, Item> = new Map(),
-): Map<string, Item> | undefined => {
+): Map<string, Item[]> | undefined => {
   const fittings = ordered.flatMap((entry) =>
     entry.destination.kind === 'slot' ? [{ entry, destination: entry.destination }] : [],
   );
@@ -89,10 +129,15 @@ export const assembleStartKit = (
     slots.add(destination.slot);
     assigned.set(destination.parent, slots);
   }
-  const items = new Map(externalParents);
+  const parentIds = new Set(
+    ordered.flatMap(({ destination }) =>
+      destination.kind === 'pocket' || destination.kind === 'slot' ? [destination.parent] : [],
+    ),
+  );
+  const items = new Map([...externalParents].map(([id, item]) => [id, [item]]));
   for (const entry of ordered) {
     try {
-      items.set(entry.id, createStartItem(inventory, entry, items));
+      items.set(entry.id, createStartItems(inventory, entry, items, parentIds.has(entry.id)));
     } catch (error) {
       fail(entry, error);
       return undefined;
@@ -101,7 +146,7 @@ export const assembleStartKit = (
   // Replaced defaults must not veto siblings that are certified together in the completed kit.
   for (const { entry, destination } of fittings) {
     try {
-      inventory.fitSlot(items.get(destination.parent)!, destination.slot, undefined);
+      inventory.fitSlot(items.get(destination.parent)![0]!, destination.slot, undefined);
     } catch (error) {
       fail(entry, error);
       return undefined;
@@ -109,7 +154,7 @@ export const assembleStartKit = (
   }
   for (const { entry, destination } of fittings) {
     try {
-      inventory.fitSlot(items.get(destination.parent)!, destination.slot, items.get(entry.id)!);
+      inventory.fitSlot(items.get(destination.parent)![0]!, destination.slot, items.get(entry.id)![0]!);
     } catch (error) {
       fail(entry, error);
       return undefined;
@@ -122,7 +167,7 @@ const placeEntry = (
   inventory: Inventory,
   entry: StartKitEntry,
   item: Item,
-  parents: ReadonlyMap<string, Item>,
+  parents: ReadonlyMap<string, Item[]>,
 ): void => {
   const { destination } = entry;
   if (destination.kind === 'slot') {
@@ -137,7 +182,7 @@ const placeEntry = (
   } else if (destination.kind === 'pile') {
     target = { kind: 'pile', pos: destination.pos };
   } else if (destination.kind === 'pocket') {
-    const parent = parents.get(destination.parent);
+    const parent = parents.get(destination.parent)?.[0];
     if (!parent) {
       throw new Error(`missing parent "${destination.parent}"`);
     }
@@ -187,12 +232,13 @@ export const applyStartKit = (
   const parents = assembleStartKit(inventory, ordered, fail, externalParents)!;
   for (const entry of ordered) {
     try {
-      const item = parents.get(entry.id)!;
-      placeEntry(inventory, entry, item, parents);
-      if (entry.lit) {
-        const refusal = toggleLight(inventory.registry, item, calendar);
-        if (refusal !== undefined) {
-          throw new Error(refusal);
+      for (const item of parents.get(entry.id)!) {
+        placeEntry(inventory, entry, item, parents);
+        if (entry.lit) {
+          const refusal = toggleLight(inventory.registry, item, calendar);
+          if (refusal !== undefined) {
+            throw new Error(refusal);
+          }
         }
       }
     } catch (error) {

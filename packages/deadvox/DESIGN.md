@@ -3,7 +3,7 @@ read_if:
   - you change explosive tuning, placement, charged-piece lifting, fuse ownership, burial, detonation locations or material targeting
   - you change held activation across inventory, quickbar and primary hand use
   - you change shared item-source refusal or carried-item guidance
-  - you change item-instance stack limits or bulk item creation
+  - you change item-instance stack limits, bulk item creation or start-kit quantities
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
   - you change shared content ownership of UI density or HUD scale
   - you change holders, content forms, how loaded holders nest, how a holder is used or named or how packaged items spawn
@@ -1499,7 +1499,17 @@ item. See `packages/engine/src/core/schema/items.ts`, `ItemSchema`, and
 Stack limits protect identity: a quantity must not make one object's pin or
 contents stand for several objects. Creating or restoring stock cannot bypass
 that rule by avoiding a merge. See `packages/engine/src/core/items.ts`,
-`assertItemCount`.
+`assertItemCount`. Map-specific failures must remain distinguishable from ordinary
+stock errors so authors can fix the broken sheet contract; see
+`packages/engine/src/core/paperMap.ts`, `assertPaperMapItem`.
+
+A start-kit quantity supplies stock, not an oversized instance. It uses shared
+bounded creation so authoring more stock cannot bypass identity or change the
+landing order. A row that identifies a parent, takes a single-instance
+destination or carries authored instance state must stay unambiguous: choosing
+one of several parents or copying that state would hide an authoring mistake.
+See `packages/engine/src/core/items.ts`, `ItemFactory.createMany`, and
+`packages/engine/src/core/startState.ts`, `assertStartKitQuantity` and `applyStartKit`.
 
 Burial must deny taking an item regardless of which action offers it. Source
 admission belongs to one shared leave-place rule, including the outer owner of
@@ -3260,7 +3270,7 @@ Grenade previews use the spawn menu or a mod-owned start row; a restored invento
 
 ## Breach charge
 
-A planted charge starts within touching distance, so its fuse leaves time to back away without requiring a throw. Its loose blast is a larger grenade hazard, while the supported material blow is strong enough to open ordinary masonry rather than merely mark it. The body blast stays radial: breaching a wall must not grant the same penetration to bodies. Fragment severity and count share the grenade's established hazard and simulation cost; the wider reach and stronger push make the larger explosion matter without multiplying its ray workload. The inventory footprint makes carrying several charges a deliberate kit choice. Military armoury stock makes obtaining a wall-opening explosive deliberate rather than ordinary residential scavenging. The existing explosion recording and strike-sound cap keep one detonation intelligible rather than stacking a sound for every damaged neighbour. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `breach_charge`, and `packages/mods/skelly.explosives/explosives-sounds.jsonnet`, `grenade_blast`.
+A planted charge starts within touching distance, so its fuse leaves time to back away without requiring a throw. The supported material blow must open ordinary masonry rather than merely mark it, independently of the loose body hazard. The body blast stays radial: breaching a wall must not grant the same penetration to bodies. Fragments remain a separate hazard beyond the body blast, so backing clear of the blast alone does not establish safety. The shared fragment workload keeps the planted explosive from multiplying simulation cost. The inventory footprint makes carrying several charges a deliberate kit choice. Military armoury stock makes obtaining a wall-opening explosive deliberate rather than ordinary residential scavenging. The existing explosion recording and strike-sound cap keep one detonation intelligible rather than stacking a sound for every damaged neighbour. See `packages/mods/skelly.explosives/explosives-items.jsonnet`, `breach_charge`, and `packages/mods/skelly.explosives/explosives-sounds.jsonnet`, `grenade_blast`.
 
 A review start isolates material shielding, recovery, support release and moving hosts so checking one ownership rule does not require console setup or a combat encounter. Timed checks use fixture-owned variants instead of retuning the production fuse. See `packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/README.md` and `packages/deadvox/test/browser/breach-charge-case.mjs`, `verifyBreachCharge`.
 

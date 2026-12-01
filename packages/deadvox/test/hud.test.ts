@@ -114,8 +114,17 @@ describe('quickbarViewModel', () => {
   });
 
   it('shows the count when there is more than one', () => {
-    const inv = new Inventory(registry);
-    const beans = inv.create('canned_beans', 3);
+    const stock = {
+      id: 'fixture_hud_stock',
+      name: 'Fixture stock',
+      category: 'material' as const,
+      size: [1, 1] as [number, number],
+      weight: 1,
+      workInProgress: false,
+      stack: 3,
+    };
+    const inv = new Inventory({ ...registry, items: new Map([...registry.items, [stock.id, stock]]) });
+    const beans = inv.create(stock.id, stock.stack);
     expect(inv.add(beans, { kind: 'hand', side: 'right' })).toBe(true);
     const bar = new Quickbar();
     bar.assign(0, beans);

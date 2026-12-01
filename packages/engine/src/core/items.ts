@@ -481,6 +481,12 @@ export const assertCraftedLiquids = (registry: Registry, state: ItemState): void
 export const itemStackLimit = (def: ItemDef, stockpile = false): number =>
   (stockpile ? (def.stockpileStack ?? def.stack) : def.stack) ?? 1;
 
+export const assertItemQuantity = (count: number): void => {
+  if (!Number.isSafeInteger(count) || count < 1) {
+    throw new Error(`Invalid item quantity ${count}`);
+  }
+};
+
 export const assertItemCount = (def: ItemDef, count: number, stockpile = false): void => {
   const limit = itemStackLimit(def, stockpile);
   if (!Number.isSafeInteger(count) || count < 1 || count > limit) {
@@ -490,6 +496,7 @@ export const assertItemCount = (def: ItemDef, count: number, stockpile = false):
 
 export const restoreItem = (registry: Registry, state: ItemState, stockpile = false): Item => {
   const def = defOf(registry, state.type);
+  assertPaperMapItem(def, state.count, state.paperMap);
   assertItemCount(def, state.count, stockpile);
   assertFoodExposure(registry, state);
   assertSavedLiquidContents(registry, state);
@@ -501,7 +508,6 @@ export const restoreItem = (registry: Registry, state: ItemState, stockpile = fa
   assertSavedCargo(def, state);
   assertSavedFinish(def, state);
   assertBatteryEnergy(registry, state);
-  assertPaperMapItem(def, state.count, state.paperMap);
   const firearm = restoreFirearmState(registry, def, state);
   const magazineReason =
     magazineContentsReason(registry, state.type, state.cartridges) ?? slotsReason(registry, state.type, state.slots);
@@ -643,8 +649,8 @@ export class ItemFactory {
     } = {},
   ): Item {
     const def = defOf(registry, type);
-    assertItemCount(def, count, stockpile);
     assertPaperMapItem(def, count, paperMap);
+    assertItemCount(def, count, stockpile);
     const item: Item = {
       uid: this.nextUid,
       type,
@@ -695,9 +701,7 @@ export class ItemFactory {
     count: number,
     options: Parameters<ItemFactory['create']>[3] = {},
   ): Item[] {
-    if (!Number.isSafeInteger(count) || count < 1) {
-      throw new Error(`Invalid item quantity ${count}`);
-    }
+    assertItemQuantity(count);
     const limit = itemStackLimit(defOf(registry, type), options.stockpile);
     const items: Item[] = [];
     for (let remaining = count; remaining > 0; remaining -= limit) {
