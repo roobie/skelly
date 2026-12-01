@@ -1,53 +1,4 @@
 {
-  "items": [
-    {
-      "category": "misc",
-      "description": "A cast iron block bolted down to hold weight where it is wanted.",
-      "id": "tractor_front_weight",
-      "model": "tractor_front_weight",
-      "name": "Ballast weight",
-      "size": [4, 3],
-      "vehicle": {
-        "capabilities": [],
-        "drops": {
-          "brass_case": "brass_case_9mm_on_metal",
-          "default": "item_drop_wood"
-        },
-        "obstruction": {
-          "combat": true,
-          "light": 0.34999999999999998,
-          "sight": true,
-          "sound": true
-        }
-      },
-      "workInProgress": false
-    }
-  ],
-  "models": [
-    {
-      "anchors": {},
-      "file": "assets/models/tractor_front_weight.glb",
-      "id": "tractor_front_weight",
-      "parts": {
-        "body": {
-          "centreOfMass": [0, 0.72007978723404253, 2.0001108156028367],
-          "collision": [
-            {
-              "max": [0.4375, 0.875, 2.09375],
-              "min": [-0.4375, 0.5625, 1.90625]
-            },
-            {
-              "max": [0.03125, 0.9375, 2.0625],
-              "min": [-0.03125, 0.875, 1.96875]
-            }
-          ],
-          "massKg": 160,
-          "node": "body:compound",
-          "voxelGrain": 0.03125
-        }
-      }
-    }
-  ],
   "vehicleBlueprints": [
     {
       "fittings": [
@@ -377,9 +328,9 @@
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [0, -0.26250000000000001, -1],
+          "at": [0, 0.29999999999999999, 1],
           "id": "ballast",
-          "part": "tractor_front_weight",
+          "part": "gearbox_truck",
           "supportedBy": ["shell"]
         }
       ],
@@ -714,9 +665,9 @@
           "supportedBy": ["battery_tray"]
         },
         {
-          "at": [0, -0.0625, -3.5],
+          "at": [0, 0.5, -1.5],
           "id": "ballast",
-          "part": "tractor_front_weight",
+          "part": "gearbox_truck",
           "supportedBy": ["shell"]
         }
       ],
