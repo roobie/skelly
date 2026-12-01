@@ -49,7 +49,12 @@ const fixture = () => {
           },
         ],
         furnitureMaterials: [
-          { id: ids.material, blowSound: sound.id, resistance: fixtureResistance(), drops: { default: events[2]! } },
+          {
+            id: ids.material,
+            blowSounds: { noDamage: sound.id, damage: sound.id },
+            resistance: fixtureResistance(),
+            drops: { default: events[2]! },
+          },
         ],
         furniture: [
           {
