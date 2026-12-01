@@ -11,6 +11,7 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readHash, writeHash } from '../../src/hashState.ts';
 import { launchChromium } from './chromium.mjs';
+import { observeFailures } from './failure-diagnostics.mjs';
 import { inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { auditModelLoads } from './model-load-audit.mjs';
@@ -39,6 +40,8 @@ const { decodeSave } = await import('@skelly/engine/save');
 const { metricsStorageKey } = await import(
   pathToFileURL(`${root}/../presentation/src/presentation/playtestTools.ts`).href
 );
+/** @param {string} name */
+const traceOf = (name) => resolvePath(root, `test-results/save-controller-regressions/${name}-trace.zip`);
 const { server, address } = await saveControllerServer();
 const browser = await launchChromium('save-controller-regressions', { headless: true });
 const url = browserStageUrl('save-controller-regressions', address);
@@ -830,6 +833,9 @@ try {
   await test('title, loading mask, periodic checkpoint, and visible save-failure recovery', async (t) => {
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
     t.after(() => context.close());
+    await observeFailures(context, browser, undefined, {
+      tracePath: traceOf('loading'),
+    });
     await context.addInitScript(installWorldMeshControl);
     const page = await context.newPage();
     /** @type {string[]} */
@@ -1126,56 +1132,6 @@ try {
     );
     assert.deepEqual(kinds, { metrics: true, replay: true }, 'each export reads back as its own kind of file');
 
-    const rowless = await context.newPage();
-    rowless.on('pageerror', (error) => pageErrors.push(error.message));
-    const rowlessUrl = new URL(url);
-    rowlessUrl.searchParams.set('start-mod', JSON.stringify(WEATHERING_TEST_START));
-    const rowlessHash = { ...hashOf(rowlessUrl.hash), debug: true };
-    rowlessUrl.hash = writeHash(rowlessHash);
-    await rowless.addInitScript((key) => {
-      globalThis.metricsStorageCalls = [];
-      for (const method of /** @type {const} */ (['getItem', 'setItem'])) {
-        const original = Storage.prototype[method];
-        Object.defineProperty(Storage.prototype, method, {
-          /**
-           * @this {Storage}
-           * @param {string[]} args
-           */
-          value(...args) {
-            if (args[0] === key) {
-              globalThis.metricsStorageCalls.push(method);
-              throw new Error('rowless run accessed attempt metrics storage');
-            }
-            return Reflect.apply(original, this, args);
-          },
-        });
-      }
-    }, metricsStorageKey(rowlessHash.seed));
-    await rowless.goto(rowlessUrl.href);
-    await rowless.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-    await rowless.click('#go');
-    await rowless.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
-    const unrecorded = await rowless.evaluate(async () => {
-      const { realTimestamp } = await import('/@stage/@skelly/engine/sim');
-      const witness = globalThis.skellyPlayTest;
-      witness.interceptFrames(() => true);
-      witness.frame(realTimestamp(performance.now() + 10_000));
-      const measurement = witness.measureSnapshot();
-      return {
-        policy: witness.engine.attemptPolicy,
-        recorderAbsent: witness.recording === undefined,
-        storageCalls: globalThis.metricsStorageCalls,
-        diagnosticWorked: measurement.batchCount > 0 && measurement.netStateUnchanged,
-      };
-    });
-    assert.equal(unrecorded.policy, undefined);
-    assert.equal(unrecorded.recorderAbsent, true, 'a rowless run allocates no attempt recorder');
-    assert.deepEqual(unrecorded.storageCalls, [], 'neither startup nor periodic frames access metrics storage');
-    assert.equal(unrecorded.diagnosticWorked, true, 'snapshot diagnostics remain available without a recorder');
-    assert.equal(await rowless.locator('#playtest-metrics-export').isDisabled(), true);
-    assert.equal(await rowless.locator('#playtest-replay-export').isEnabled(), true);
-    await rowless.close();
-
     await page.evaluate(async () => {
       const { SaveStorageError } = await import('/@stage/@skelly/engine/save');
       const { controller } = skellySaveTest;
@@ -1255,6 +1211,65 @@ try {
     assert.equal(await faultPage.locator('#world-loading').isVisible(), true, 'failed loading never exposes the scene');
     assert.equal(await faultPage.locator('#world-loading-reload').isVisible(), true, 'failed loading offers recovery');
     assert.match((await faultPage.locator('#world-loading-message').textContent()) ?? '', LOADING_WORKER_FAILURE);
+  });
+
+  // The rowless run boots in a context of its own: beside another live world, a slow runner stalls its loading.
+  // biome-ignore lint/style/noDoneCallback: Node's TestContext registers cleanup, not a done callback.
+  await test('a run without a layout row allocates no attempt recorder and never touches metrics storage', async (t) => {
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    t.after(() => context.close());
+    await observeFailures(context, browser, undefined, { tracePath: traceOf('rowless') });
+    const rowless = await context.newPage();
+    /** @type {string[]} */
+    const pageErrors = [];
+    rowless.on('pageerror', (error) => pageErrors.push(error.message));
+    const rowlessUrl = new URL(url);
+    rowlessUrl.searchParams.set('start-mod', JSON.stringify(WEATHERING_TEST_START));
+    const rowlessHash = { ...hashOf(rowlessUrl.hash), debug: true };
+    rowlessUrl.hash = writeHash(rowlessHash);
+    await rowless.addInitScript((key) => {
+      globalThis.metricsStorageCalls = [];
+      for (const method of /** @type {const} */ (['getItem', 'setItem'])) {
+        const original = Storage.prototype[method];
+        Object.defineProperty(Storage.prototype, method, {
+          /**
+           * @this {Storage}
+           * @param {string[]} args
+           */
+          value(...args) {
+            if (args[0] === key) {
+              globalThis.metricsStorageCalls.push(method);
+              throw new Error('rowless run accessed attempt metrics storage');
+            }
+            return Reflect.apply(original, this, args);
+          },
+        });
+      }
+    }, metricsStorageKey(rowlessHash.seed));
+    await rowless.goto(rowlessUrl.href);
+    await rowless.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+    await rowless.click('#go');
+    await rowless.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
+    const unrecorded = await rowless.evaluate(async () => {
+      const { realTimestamp } = await import('/@stage/@skelly/engine/sim');
+      const witness = globalThis.skellyPlayTest;
+      witness.interceptFrames(() => true);
+      witness.frame(realTimestamp(performance.now() + 10_000));
+      const measurement = witness.measureSnapshot();
+      return {
+        policy: witness.engine.attemptPolicy,
+        recorderAbsent: witness.recording === undefined,
+        storageCalls: globalThis.metricsStorageCalls,
+        diagnosticWorked: measurement.batchCount > 0 && measurement.netStateUnchanged,
+      };
+    });
+    assert.equal(unrecorded.policy, undefined);
+    assert.equal(unrecorded.recorderAbsent, true, 'a rowless run allocates no attempt recorder');
+    assert.deepEqual(unrecorded.storageCalls, [], 'neither startup nor periodic frames access metrics storage');
+    assert.equal(unrecorded.diagnosticWorked, true, 'snapshot diagnostics remain available without a recorder');
+    assert.equal(await rowless.locator('#playtest-metrics-export').isDisabled(), true);
+    assert.equal(await rowless.locator('#playtest-replay-export').isEnabled(), true);
+    assert.deepEqual(pageErrors, []);
   });
 
   await test('retry saves the latest capture rather than restoring an older failed snapshot', async () => {
