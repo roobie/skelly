@@ -3,7 +3,7 @@ read_if:
   - you change explosive tuning, placement, charged-piece lifting, fuse ownership, burial, detonation locations or material targeting
   - you change held activation across inventory, quickbar and primary hand use
   - you change shared item-source refusal or carried-item guidance
-  - you change item-instance stack limits, bulk item creation or start-kit quantities
+  - you change item-instance stack limits, bulk item creation or start-kit quantity and destination admission
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
   - you change shared content ownership of UI density or HUD scale
   - you change holders, content forms, how loaded holders nest, how a holder is used or named or how packaged items spawn
@@ -1503,15 +1503,21 @@ that rule by avoiding a merge. See `packages/engine/src/core/items.ts`,
 stock errors so authors can fix the broken sheet contract; see
 `packages/engine/src/core/paperMap.ts`, `assertPaperMapItem`.
 
-A start-kit quantity supplies stock, not an oversized instance. It uses shared
-bounded creation so authoring more stock cannot bypass identity or change the
-landing order. A row referenced as a parent, taking a single-instance
+A start-kit quantity supplies stock, not an oversized instance: authoring more
+stock must not bypass identity or change landing order. A row referenced as a parent, taking a single-instance
 destination or carrying authored instance state must stay unambiguous: choosing
 one of several parents or copying that state would hide an authoring mistake.
 Default contents do not create that ambiguity: each vessel owns an independent
 initial copy, while authored fill must still identify one instance.
 See `packages/engine/src/core/items.ts`, `ItemFactory.create` and `ItemFactory.createMany`, and
 `packages/engine/src/core/startState.ts`, `assertStartKitQuantity` and `applyStartKit`.
+
+An otherwise valid kit can still overfill its destination once its quantity is
+represented honestly. Authors must see a row-attributed validation issue rather
+than a boot refusal. Validation and startup share inventory placement so capacity
+policy cannot drift; world-owned start work stays outside that inventory-only
+proof. See `packages/engine/src/core/startIssues.ts`, `kitIssues`, and
+`packages/engine/src/core/startState.ts`, `placeEntry`.
 
 Burial must deny taking an item regardless of which action offers it. Source
 admission belongs to one shared leave-place rule, including the outer owner of

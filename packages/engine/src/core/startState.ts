@@ -163,7 +163,7 @@ export const assembleStartKit = (
   return items;
 };
 
-const placeEntry = (
+export const placeEntry = (
   inventory: Inventory,
   entry: StartKitEntry,
   item: Item,

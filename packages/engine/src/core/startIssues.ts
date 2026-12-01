@@ -17,6 +17,7 @@ import {
   assertStartKitQuantity,
   DEBUG_START_KIT_ID,
   debugStartKitFor,
+  placeEntry,
   startKitOrder,
 } from './startState.ts';
 
@@ -222,8 +223,25 @@ const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
     (entry, reason) => failRow(entry)('.destination', String(reason)),
     externalItems,
   );
-  if (items) {
-    assembledKitIssues(registry, ordered, items, failRow);
+  if (!items) {
+    return;
+  }
+  assembledKitIssues(registry, ordered, items, (entry) => (path, message) => {
+    valid = false;
+    failRow(entry)(path, message);
+  });
+  if (!valid) {
+    return;
+  }
+  for (const entry of [...externalParents.values(), ...ordered]) {
+    try {
+      for (const item of items.get(entry.id)!) {
+        placeEntry(inventory, entry, item, items);
+      }
+    } catch (error) {
+      failRow(entry)('.destination', `kit entry "${entry.id}": ${String(error)}`);
+      return;
+    }
   }
 };
 

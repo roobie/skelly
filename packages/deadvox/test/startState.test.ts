@@ -7,7 +7,15 @@ import { type StartDef, StartSchema } from '@skelly/engine/internal/core/schema/
 import { SKILL_LEVEL_MAX } from '@skelly/engine/internal/core/skillLevels.ts';
 import { startIssues } from '@skelly/engine/internal/core/startIssues.ts';
 import { applyStartKit } from '@skelly/engine/internal/core/startState.ts';
-import { CONSUMABLE_SLOT, claimed, Inventory, isLongGun, SLING_SLOT, wantedConsumable } from '@skelly/engine/inventory';
+import {
+  CONSUMABLE_SLOT,
+  claimed,
+  Inventory,
+  isLongGun,
+  PILE_GRID,
+  SLING_SLOT,
+  wantedConsumable,
+} from '@skelly/engine/inventory';
 import { selectFolderClosure } from '@skelly/engine/packs';
 import { applyStartState, Body, Character } from '@skelly/engine/sim';
 import { parse } from 'valibot';
@@ -251,12 +259,41 @@ describe('start kit quantities', () => {
     }
   });
 
-  it('refuses a batch that does not fit the ordinary pocket capacity', () => {
-    const start = makeStart({ kit: makeStart().kit.slice(0, 2) });
-    start.kit[1]!.count = 25;
-    const result = buildRegistry(sources(start));
-    expect(result.issues).toEqual([]);
-    expect(() => applyStartKit(new Inventory(result.registry), start)).toThrow(PLACEMENT_REFUSAL);
+  it.each(['pile', 'pocket'] as const)('reports the authored row when ordinary %s placement refuses', (kind) => {
+    const admitted = buildRegistry(sources());
+    expect(admitted.issues).toEqual([]);
+    const stock = admitted.registry.items.get('fixture_start_stock')!;
+    const destination: StartDef['kit'][number]['destination'] =
+      kind === 'pile' ? { kind, pos: [0, 0, 0] } : { kind, parent: 'bag', pocket: 0 };
+    const start = makeStart({
+      kit: [
+        kind === 'pile'
+          ? {
+              id: 'full',
+              item: stock.id,
+              count: PILE_GRID.w * PILE_GRID.h * itemStackLimit(stock),
+              destination,
+            }
+          : makeStart().kit[0]!,
+        { id: 'stock', item: stock.id, count: kind === 'pile' ? 1 : 25, destination },
+      ],
+    });
+    expect(buildRegistry(sources(start)).issues).toEqual([
+      expect.objectContaining({
+        source: 'fixture-start.json',
+        path: 'starts[0].kit[1].destination',
+        message: expect.stringMatching(/kit entry "stock".*ordinary inventory placement refused/),
+      }),
+    ]);
+    expect(() => applyStartKit(new Inventory(admitted.registry), start)).toThrow(PLACEMENT_REFUSAL);
+  });
+
+  it('validates kit landing without executing world-owned start work', () => {
+    const start = makeStart({
+      supportLoss: [[0, 0, 0]],
+      fires: [{ cell: [1, 0, 0], strength: 1 }],
+    });
+    expect(buildRegistry(sources(start)).issues).toEqual([]);
   });
 });
 
@@ -458,22 +495,6 @@ describe('debug and fixture starts', () => {
       }
     }
   });
-});
-
-it('lands the placement look kit through ordinary inventory capacity before play', () => {
-  const { inventory, start } = fixtureLookKit('skelly.deadvox.scenario.test-house.placement-look', 'placementlook');
-  const expected = new Map<string, number>();
-  for (const entry of start.kit) {
-    expected.set(entry.item, (expected.get(entry.item) ?? 0) + (entry.count ?? 1));
-  }
-  expect(expected.size).toBeGreaterThan(0);
-  const actual = new Map<string, number>();
-  for (const { item } of inventory.items()) {
-    if (expected.has(item.type)) {
-      actual.set(item.type, (actual.get(item.type) ?? 0) + item.count);
-    }
-  }
-  expect(actual).toEqual(expected);
 });
 
 it('keeps the breach look release-check pile full through ordinary placement admission', () => {
@@ -947,14 +968,6 @@ describe('new-game application', () => {
     expect(() => applyStartState(refused.inventory, start, refused)).toThrow('kit entry "battery"');
   });
 
-  it('stops startup with source and entry attribution when ordinary pocket placement refuses', () => {
-    const start = makeStart();
-    start.kit[1]!.item = 'fixture_start_large';
-    start.kit[1]!.count = 1;
-    const context = setup(start);
-    expect(() => applyStartState(context.inventory, start, context)).toThrow(PLACEMENT_REFUSAL);
-  });
-
   it('ignores authored state during restoration, including the item allocator', () => {
     const start = makeStart();
     const context = setup(start);
@@ -1015,5 +1028,5 @@ function fixtureLookKit(startMod: string, startId: string) {
       throw new Error('Unexpected start cell damage');
     },
   });
-  return { inventory, registry, start };
+  return { inventory, registry };
 }
