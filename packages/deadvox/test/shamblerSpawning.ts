@@ -1,15 +1,7 @@
-import type { ActorSystem } from '@skelly/engine/sim';
-import { type Body, raycast, type Vec3 } from '@skelly/engine/world';
-import type { Engine } from '@skelly/presentation/play';
+import { raycast, type Vec3 } from '@skelly/engine/world';
 import { placementWorldOf } from '../src/bench/placementWorld.ts';
-import { type PlacementQueries, placeShamblerRing } from '../src/bench/shamblerPlacement.ts';
-
-interface SpawnContext {
-  readonly engine: Omit<Engine, 'isSolid' | 'isOpaque'>;
-  readonly queries: PlacementQueries;
-  readonly player: Body;
-  readonly actors: ActorSystem;
-}
+import { placeShamblerRing } from '../src/bench/shamblerPlacement.ts';
+import type { SpawnContext } from '../src/debug/shamblerSpawning.ts';
 
 /** Places a shambler behind solid geometry for the hearing-gaze fixture. */
 export const spawnUnawareShambler = ({ engine, queries, player, actors }: SpawnContext): boolean => {

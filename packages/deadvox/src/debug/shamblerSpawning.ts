@@ -40,5 +40,6 @@ export const spawnActorType = (
   }
   return positions.length;
 };
+
 export const spawnShamblers = (context: SpawnContext, count: number): number =>
   spawnActorType(context, { typeId: 'shambler', count });
