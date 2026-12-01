@@ -166,11 +166,9 @@ if (linkStartupRefusal) {
   await stopStartup(startupRefusalText(bundledStartupText, linkStartupRefusal));
 }
 // The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
-const browserSelection = showMods ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake) : undefined;
-const browserDebugPack = browserSelection?.admittedPacks.find(({ manifest }) => manifest.debugOnly);
-if (hash.debug !== true && browserDebugPack) {
-  await stopStartup(startupRefusalText(bundledStartupText, { kind: 'debug-pack', name: browserDebugPack.manifest.id }));
-}
+const browserSelection = showMods
+  ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake, { debug: hash.debug === true })
+  : undefined;
 const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;
 applyUiTokens(content.registry, document.documentElement, { report: appendError, files: assets.cursors });

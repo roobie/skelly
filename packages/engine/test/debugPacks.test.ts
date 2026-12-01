@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildRegistry } from '../src/core/content.ts';
 import { admitPacks, type PackInput } from '../src/core/packAdmission.ts';
-import type { ModIntake } from '../src/game/browserMods.ts';
+import { evaluateMods, type ModIntake } from '../src/game/browserMods.ts';
 import { selectBundledMods } from '../src/game/bundledMods.ts';
 
 vi.mock('../src/game/bundledContent.ts', async (original) => ({
@@ -87,6 +87,49 @@ describe('debug-only pack selection', () => {
     expect(refused.issues).toEqual([]);
     expect(refused.debugOnlyPack).toBe(data.id);
     expect(selectBundledMods(intake, [], [], { ...selection, debug: true }).debugOnlyPack).toBeUndefined();
+  });
+
+  it('admits browser files only with debug permission and ignores disabled marked files', () => {
+    const mod = {
+      source: 'fixture.json',
+      enabled: true,
+      text: JSON.stringify({
+        id: 'fixture.browser',
+        version: '1',
+        tier: 'scenario',
+        product: false,
+        dependencies: [],
+        overrides: [],
+        debugOnly: true,
+      }),
+    };
+    const refused = evaluateMods(intake, [mod]);
+    expect(refused.issues.size).toBe(0);
+    expect(refused.debugOnlyPack).toBe('fixture.browser');
+    expect(refused.canStart).toBe(false);
+    const allowed = evaluateMods(intake, [mod], true);
+    expect(allowed.debugOnlyPack).toBeUndefined();
+    expect(allowed.canStart).toBe(true);
+    const disabled = evaluateMods(intake, [{ ...mod, enabled: false }]);
+    expect(disabled.debugOnlyPack).toBeUndefined();
+    expect(disabled.canStart).toBe(true);
+  });
+
+  it('adds the debug kit and its dependencies through browser admission only once', () => {
+    const kit = pack('fixture.kit', [marked.manifest.id], true);
+    kit.manifest.debugStartKit = true;
+    const withKit = {
+      ...intake,
+      content: { ...intake.content, availablePackInputs: [...intake.content.availablePackInputs, kit] },
+    };
+    expect(evaluateMods(withKit, []).admittedPacks).not.toContain(kit);
+    const selected = evaluateMods(withKit, [kit, marked], true);
+    expect(selected.admittedPacks.filter(({ manifest }) => manifest.id === kit.manifest.id)).toEqual([kit]);
+    const automatic = evaluateMods(withKit, [], true);
+    expect(automatic.admittedPacks).toContain(kit);
+    expect(automatic.admittedPacks).toContain(marked);
+    expect(automatic.admittedInOrder).toContain(kit);
+    expect(automatic.canStart).toBe(true);
   });
 
   it('refuses a kit pack whose manifest omits the debug-only marker', () => {

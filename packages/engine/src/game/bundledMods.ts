@@ -157,11 +157,6 @@ const inheritedStartRows = (
   return rows;
 };
 
-const debugPackRequirement = (packs: readonly PackInput[], debug: boolean): Pick<BundledSelection, 'debugOnlyPack'> => {
-  const id = debug ? undefined : packs.find(({ manifest }) => manifest.debugOnly)?.manifest.id;
-  return id === undefined ? {} : { debugOnlyPack: id };
-};
-
 /**
  * Admits the named bundled mods in the order given: an opt-in folder pack with its closure through pack admission, a
  * single-file mod through the same intake as player mods. Unknown ids are issues. The start mod is admitted last,
@@ -198,14 +193,7 @@ export const selectBundledMods = (
     }
     mods.push({ source, text: JSON.stringify(found.data), enabled: true });
   };
-  const requestedPacks = [
-    ...ids.map((id) => [id, `mods=${id}`] as const),
-    ...(debug
-      ? availablePackInputs
-          .filter(({ manifest }) => manifest.debugStartKit)
-          .map(({ manifest }) => [manifest.id, `debug start kit=${manifest.id}`] as const)
-      : []),
-  ];
+  const requestedPacks = ids.map((id) => [id, `mods=${id}`] as const);
   const selectedIds = new Set<string>();
   for (const [id, source] of requestedPacks) {
     if (!selectedIds.has(id)) {
@@ -222,7 +210,7 @@ export const selectBundledMods = (
   } else if (startMod?.form === 'inline') {
     mods.push({ source: startSource!, text: startMod.text, enabled: true });
   }
-  const result = evaluateMods(intake, mods);
+  const result = evaluateMods(intake, mods, debug);
   for (const list of result.issues.values()) {
     issues.push(...list);
   }
@@ -232,7 +220,7 @@ export const selectBundledMods = (
     ownRows?.length === 0 ? inheritedStartRows(result, startMod, startFile, intake.content.entryPack) : ownRows;
   const inline = startMod?.form === 'inline' ? startFile : undefined;
   return {
-    ...debugPackRequirement(result.admittedPacks, debug),
+    ...(result.debugOnlyPack === undefined ? {} : { debugOnlyPack: result.debugOnlyPack }),
     content: startRows?.length === 1 ? { ...result.content, startModStart: startRows[0] } : result.content,
     admitted: result.admittedInOrder
       .filter((mod) => mod !== inline)

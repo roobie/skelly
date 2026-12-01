@@ -86,8 +86,9 @@ export const chooseMods = async (
   root: HTMLElement,
   text: ModsText,
   intake: ModIntake,
-  storage: ModStore = new ModStorage(),
+  options: { debug: boolean; storage?: ModStore },
 ): Promise<ModEvaluation> => {
+  const storage = options.storage ?? new ModStorage();
   let initial: BrowserMod[] = [];
   let storageFailed = false;
   let invalidSelection = false;
@@ -178,7 +179,7 @@ export const chooseMods = async (
       await update();
     };
     const draw = () => {
-      const result = evaluateMods(intake, mods);
+      const result = evaluateMods(intake, mods, options.debug);
       const storageIssue = invalidSelection ? text.invalidSelection : text.storageFailed;
       render(
         html`
@@ -217,7 +218,7 @@ export const chooseMods = async (
         )}
         </ol>
         <button type="button" id="mods-start" ?disabled=${busy || !result.canStart} @click=${() => {
-          const selected = evaluateMods(intake, mods);
+          const selected = evaluateMods(intake, mods, options.debug);
           if (!busy && selected.canStart) {
             root.hidden = true;
             resolve(selected);
