@@ -1,11 +1,11 @@
-import type { CarModel, WheelFitting } from '../debug/driveSpike/carModel.ts';
-import type { SpikeApi } from '../debug/driveSpike/contactModel.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../debug/driveSpike/contactModels.ts';
-import type { DriveInput } from '../debug/driveSpike/driveInput.ts';
-import { LAP_LIFT_METRES } from '../debug/driveSpike/lap.ts';
-import { SpikeWorld } from '../debug/driveSpike/spikeWorld.ts';
-import { SURFACE_KINDS, type TerrainSource } from '../debug/driveSpike/terrainSurfaces.ts';
-import { fieldTrace, type Trace } from './trace.ts';
+import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
+import type { CarModel, WheelFitting } from './carModel.ts';
+import type { SpikeApi } from './contactModel.ts';
+import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from './contactModels.ts';
+import type { DriveInput } from './driveInput.ts';
+import { LAP_LIFT_METRES } from './lap.ts';
+import { SpikeWorld } from './spikeWorld.ts';
+import { SURFACE_KINDS, type TerrainSource } from './terrainSurfaces.ts';
 
 /**
  * The drive spike's contact models replayed from one input sequence over block-scale ground, traced every step, so

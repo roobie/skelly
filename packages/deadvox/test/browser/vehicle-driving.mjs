@@ -11,7 +11,7 @@ import { listeningPort } from './stageServer.mjs';
  * @import { ViteDevServer } from 'vite'
  * @import { RapierApi } from '../../src/core/rapier.ts'
  * @import * as Driving from '../../src/feasibility/driving.ts'
- * @import * as ContactReplay from '../../src/feasibility/contactReplay.ts'
+ * @import * as ContactReplay from '../../src/debug/driveSpike/contactReplay.ts'
  * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as RawRapier from '../../vendor/rapier-f64/rapier_wasm3d.js'
  */
@@ -107,7 +107,7 @@ export async function runDrivingProbes(vite, engines, selected) {
   const bits = traceBits(baseline);
   assert.deepEqual(traceBits(runDriving(api)), bits, 'Node repeat agrees at every field');
   const { runContactReplay } = /** @type {typeof ContactReplay} */ (
-    await vite.ssrLoadModule('/src/feasibility/contactReplay.ts')
+    await vite.ssrLoadModule('/src/debug/driveSpike/contactReplay.ts')
   );
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
   const replays = runContactReplay(api);
@@ -159,7 +159,7 @@ export async function runDrivingProbes(vite, engines, selected) {
           rawUrl: '/vendor/rapier-f64/rapier_wasm3d.js',
           apiUrl: '/vendor/rapier-f64/rapier.js',
           drivingUrl: '/src/feasibility/driving.ts',
-          replayUrl: '/src/feasibility/contactReplay.ts',
+          replayUrl: '/src/debug/driveSpike/contactReplay.ts',
         },
       );
       await writeFile(
