@@ -174,6 +174,8 @@ it('meshes around a detached view while the avatar column stays resident and pub
   settle(0, 0, view);
   expect(streamer.unmeshedColumns((view[0] + 0.5) * CHUNK, 0.5 * CHUNK, RADIUS)).toBe(0);
   // Moving the view on makes the unload pass run while the avatar's columns are published.
+  streamer.update(0.5 * CHUNK, 0.5 * CHUNK, [(-3 * RADIUS + 0.5) * CHUNK, 0.5 * CHUNK]);
+  expect(streamer.hasGeneratedColumn(0, 0)).toBe(true);
   settle(0, 0, [-3 * RADIUS, 0]);
   expect(streamer.hasGeneratedColumn(0, 0)).toBe(true);
   expect(published).toContain('0,0');

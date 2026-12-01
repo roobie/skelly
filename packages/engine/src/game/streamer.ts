@@ -551,8 +551,8 @@ export class Streamer {
 
   private restartScans({ avatar, view, avatarMoved }: StreamFrame): void {
     this.viewScan.at = 0;
-    this.avatarScan.at = 0;
     if (avatarMoved) {
+      this.avatarScan.at = 0;
       this.publishedPrefix = 0;
     }
     this.jobs?.retain((cx, cz) =>
