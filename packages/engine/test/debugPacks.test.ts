@@ -132,6 +132,29 @@ describe('debug-only pack selection', () => {
     expect(automatic.canStart).toBe(true);
   });
 
+  it.each(['link', 'screen'])('admits the start mod last after the debug kit on the %s path', (route) => {
+    const kit = pack('fixture.kit', [marked.manifest.id], true);
+    kit.manifest.debugStartKit = true;
+    const withKit = {
+      ...intake,
+      content: { ...intake.content, availablePackInputs: [...intake.content.availablePackInputs, kit] },
+    };
+    const result =
+      route === 'link'
+        ? selectBundledMods(withKit, [ordinary.manifest.id], [], {
+            debug: true,
+            startMod: { form: 'id', id: root.manifest.id },
+          })
+        : evaluateMods(withKit, [ordinary, marked, middle, root], true);
+    expect([...result.issues.values()].flat()).toEqual([]);
+    const ids =
+      'admittedPacks' in result
+        ? result.admittedPacks.map(({ manifest }) => manifest.id)
+        : result.admitted.map(({ id }) => id);
+    expect(ids).toContain(kit.manifest.id);
+    expect(ids.at(-1)).toBe(root.manifest.id);
+  });
+
   it('refuses a kit pack whose manifest omits the debug-only marker', () => {
     const kit = pack('fixture.kit');
     kit.manifest.debugStartKit = true;

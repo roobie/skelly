@@ -103,10 +103,13 @@ const debugKitPacks = (
   debug: boolean,
 ): PackInput[] => {
   const { availablePackInputs, bundledPackInputs } = intake.content;
-  const kits = availablePackInputs
-    .filter(({ manifest }) => debug && manifest.debugStartKit)
-    .map(({ manifest }) => manifest.id);
-  return selectFolderClosure(kits, availablePackInputs, [...bundledPackInputs, ...entries.filter(isFolderPack)]);
+  return debug
+    ? selectFolderClosure(
+        availablePackInputs.filter(({ manifest }) => manifest.debugStartKit).map(({ manifest }) => manifest.id),
+        availablePackInputs,
+        [...bundledPackInputs, ...entries.filter(isFolderPack)],
+      )
+    : [];
 };
 
 const debugPackRequirement = (packs: readonly PackInput[], debug: boolean): string | undefined =>
@@ -124,7 +127,7 @@ export const evaluateMods = (
   const { buildBundledContent, bundledPackInputs } = intake.content;
   const kits = debugKitPacks(intake, entries, debug);
   const mods = entries.filter((entry): entry is BrowserMod => !isFolderPack(entry));
-  const folderPacks = [...entries.filter(isFolderPack), ...kits];
+  const folderPacks = [...kits, ...entries.filter(isFolderPack)];
   const issues = new Map<string, ContentIssue[]>();
   const selected: IdentifiedSource[] = [];
   const selectedFrom = new Map<BrowserMod, IdentifiedSource>();
@@ -154,7 +157,7 @@ export const evaluateMods = (
       selectedFrom.set(mod, parsed);
     }
   }
-  const ordered = [...entries, ...kits].flatMap((entry): PackInput[] => {
+  const ordered = [...kits, ...entries].flatMap((entry): PackInput[] => {
     const pack = isFolderPack(entry) ? entry : selectedFrom.get(entry);
     return pack ? [pack] : [];
   });
