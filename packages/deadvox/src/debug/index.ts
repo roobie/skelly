@@ -20,7 +20,7 @@ import {
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
-import { refusalText } from '@skelly/engine/text';
+import { countText, refusalText } from '@skelly/engine/text';
 import { raycast, type Vec3 } from '@skelly/engine/world';
 import {
   type DebugHooks,
@@ -736,14 +736,14 @@ export const createDebugActions = ({
         id: 'debug.drive-spike-ramp-run-decrease',
         label: 'Ramp length −',
         group: 'drive',
-        detail: () => `${driveSpike.rampRunCells} cells`,
+        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
         run: () => driveSpike.stepRampRun(-1),
       },
       {
         id: 'debug.drive-spike-ramp-run-increase',
         label: 'Ramp length +',
         group: 'drive',
-        detail: () => `${driveSpike.rampRunCells} cells`,
+        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
         run: () => driveSpike.stepRampRun(1),
       },
       {

@@ -1,3 +1,4 @@
+import { countText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
 import { CHUNK, terrainSolid } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
@@ -237,6 +238,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     stepRampRun(direction) {
       rampRunCells = Math.min(RAMP_RUN_CELLS_RANGE.max, Math.max(RAMP_RUN_CELLS_RANGE.min, rampRunCells + direction));
       world?.setRampRunCells(rampRunCells);
+      hooks.showNotice(`Spike ramp length: ${countText(rampRunCells)} ${rampRunCells === 1 ? 'cell' : 'cells'}`);
     },
     cycleModel() {
       const pose = world?.carPose();

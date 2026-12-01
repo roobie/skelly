@@ -102,7 +102,11 @@ export const RAMP_WEDGE_INTS = 6;
 /** How far past the voxel patch's reads a wedge looks: the voxel reads end one block above the window, and a wedge on its top row checks the block over its neighbour's top. */
 const RAMP_READ_ABOVE_BLOCKS = 1;
 
-/** How far past the window a wedge looks sideways: the rise can lie as far from a window cell as the run is long, and the run behind it only shortens that reach. The voxel reads already cover one cell. */
+/**
+ * How far past the window a wedge reads sideways. A window cell's wedge belongs to a rise up to `runCells - 1`
+ * cells away, and an edit anywhere along that way changes it, so the reads reach that far. The run behind the
+ * rise, which `runBehind` reads backwards, stays inside the window's own reads and the voxel reads' extra cell.
+ */
 const rampReadAsideCells = (runCells: number): number => runCells - 1;
 
 /** How far a patch reaches from its centre, and how far its centre may lag the car before it is rebuilt. */

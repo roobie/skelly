@@ -160,13 +160,13 @@ export class SpikeWorld {
     }
   }
 
-  /** Rebuilds the terrain when the run length changes, so a patch's reads are always those of the length it was built with. */
+  /** Rebuilds the terrain when the run length changes under ramps, so a patch's reads are always those of the length it was built with; other surfaces ignore it. */
   setRampRunCells(cells: number): void {
     if (cells === this.rampRunCells) {
       return;
     }
     this.rampRunCells = cells;
-    if (this.body) {
+    if (this.body && this.surfaceKind === 'ramps') {
       this.rebuildTerrain();
     }
   }
