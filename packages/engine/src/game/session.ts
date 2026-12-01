@@ -61,7 +61,7 @@ import {
 import { createColumnSupply } from '../core/columnSupply.ts';
 import { consumableCovers, consumableRefusal, spendConsumable } from '../core/consumableSlot.ts';
 import { type RecipeDef, type Registry, requireDayCycle } from '../core/content.ts';
-import { CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
+import { boxCentre, CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
 import { type ActionRefusal, coreMessage } from '../core/coreText.ts';
 import { CraftCommands } from '../core/craftCommands.ts';
 import { type CraftPreference, planCraft } from '../core/crafting.ts';
@@ -2454,11 +2454,6 @@ export const createSession = (options: SessionOptions) => {
     crush: crushBodies,
     beforeRelocate: (entity) => power?.beforeRemove(simTimestamp(sim.time), entity),
   });
-  const boxCentre = (pos: Readonly<Vec3>, size: Readonly<Vec3>): Vec3 => [
-    pos[0] + size[0] / 2,
-    pos[1] + size[1] / 2,
-    pos[2] + size[2] / 2,
-  ];
   const liftPiece = (uid: number, floorLocked = false): string | undefined => {
     const entity = entities.byUid(uid);
     if (!entity) {
