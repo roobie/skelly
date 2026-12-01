@@ -21,6 +21,7 @@ export interface TerrainSource {
  * How many blocks each side of a heightfield node its height averages over: the node is the mean of the column tops
  * within this many blocks, so 1 is the four columns that meet at the corner. A wider kernel rounds off block-sized
  * steps and ridges, at the price of cutting corners and lifting pits. At least 1: a kernel of 0 averages no columns.
+ * @internal Exported for tests.
  */
 export const HEIGHTFIELD_KERNEL_BLOCKS = 1;
 
