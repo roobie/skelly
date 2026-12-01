@@ -30,6 +30,7 @@ const layout = makeAttemptLayout({ player: { position: [0, 0.5, 0], bearing: 0 }
 const FIXTURE_SKILL = 'fixture_start_skill';
 const MISSING_SKILL = 'fixture_missing_skill';
 const PLACEMENT_REFUSAL = /fixture-start.json.*kit entry "stock".*refused/;
+const KIT_PLACEMENT_REFUSAL = /kit entry "stock".*ordinary inventory placement refused/;
 const makeStart = (overrides: Partial<StartDef> = {}): StartDef => ({
   id: 'fixture_start',
   site: layout.id,
@@ -282,7 +283,7 @@ describe('start kit quantities', () => {
       expect.objectContaining({
         source: 'fixture-start.json',
         path: 'starts[0].kit[1].destination',
-        message: expect.stringMatching(/kit entry "stock".*ordinary inventory placement refused/),
+        message: expect.stringMatching(KIT_PLACEMENT_REFUSAL),
       }),
     ]);
     expect(() => applyStartKit(new Inventory(admitted.registry), start)).toThrow(PLACEMENT_REFUSAL);
