@@ -4714,7 +4714,10 @@
   ],
   "furnitureMaterials": [
     {
-      "blowSound": "door_bash",
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
       "damaged": [
         {
           "from": 0.01,
