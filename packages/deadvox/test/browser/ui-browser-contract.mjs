@@ -735,6 +735,14 @@ try {
   await action('debug.performance-toggle');
   await waitFor(() => hidden('#f3-debug-overlay'), 'gated performance overlay closes');
   await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    for (const id of ['time', 'spawn-ai', 'diagnostics', 'live-readouts', 'capture']) {
+      const header = uiContract.element(`#debug-group-${id}`);
+      if (header.getAttribute('aria-expanded') === 'false') {
+        header.click();
+      }
+    }
+  });
   const requestedCalendar = await page.evaluate(async () => {
     const { nextTimeOfDay, parseTimeOfDay } = await import('/@stage/@skelly/engine/sim');
     const morning = parseTimeOfDay('08:00');
@@ -1301,13 +1309,58 @@ try {
   assert.equal(await hidden('#spawn'), true, 'Tab closes spawn menu');
   await action('debug.panel-toggle');
   assert.equal(await shown('.debug-panel'), true, 'gated panel action opens debug panel');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => {
+    for (const header of document.querySelectorAll('.debug-group-header[aria-expanded="true"]')) {
+      if (header instanceof HTMLElement && header.isConnected) {
+        header.click();
+      }
+    }
+  });
+  const closedPanel = await page.evaluate(() => {
+    const panel = uiContract.element('.debug-panel-scroll');
+    return {
+      fits: panel.scrollHeight <= panel.clientHeight,
+      fps: panel.querySelector('[data-debug-header-readout="fps"]')?.textContent,
+    };
+  });
+  assert.equal(closedPanel.fits, true, 'all closed task groups fit at 720p without panel scrolling');
+  assert.match(closedPanel.fps ?? '', /\d+ fps/, 'Diagnostics retains the smoothed fps while closed');
+  const groupGate = await page.evaluate(async () => {
+    const { inputBindings } = await import('/src/product/input.ts');
+    return inputBindings.chords('debug.gate')[0]?.code;
+  });
+  assert.ok(groupGate, 'debug header keyboard check has a bound authoring gate');
+  await page.keyboard.down(groupGate);
+  for (const selector of ['#debug-group-rendering', '#debug-group-weathering']) {
+    await page.evaluate((id) => {
+      const header = uiContract.element(id);
+      if (header.getAttribute('aria-expanded') === 'true') {
+        header.click();
+      }
+      header.focus();
+    }, selector);
+    await page.keyboard.press('Enter');
+    assert.equal(await attribute(selector, 'aria-expanded'), 'true', 'keyboard expands a header with announced state');
+    await page.evaluate((id) => uiContract.element(id).focus(), selector);
+    await page.keyboard.press('Space');
+    assert.equal(
+      await attribute(selector, 'aria-expanded'),
+      'false',
+      'keyboard collapses a header with announced state',
+    );
+    await page.evaluate((id) => uiContract.element(id).focus(), selector);
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.up(groupGate);
+  await page.setViewportSize({ width: 1280, height: 900 });
   const rowContract = await page.evaluate(async () => {
     const { inputBindings } = await import('/src/product/input.ts');
     const panel = uiContract.element('.debug-panel');
-    for (const header of panel.querySelectorAll('.debug-group-header[aria-expanded="false"]')) {
-      if (header instanceof HTMLElement) {
-        header.click();
-      }
+    let header = panel.querySelector('.debug-group-header[aria-expanded="false"]');
+    while (header instanceof HTMLElement) {
+      header.click();
+      header = panel.querySelector('.debug-group-header[aria-expanded="false"]');
     }
     const kitToggle = panel.querySelector('#debug-kit-overlay button[aria-expanded="false"]');
     if (kitToggle instanceof HTMLElement) {
@@ -1358,7 +1411,7 @@ try {
   assert.deepEqual(rowContract.wrongKeys, [], 'every action row shows its effective binding or no key');
   assert.deepEqual(rowContract.overflowingValues, [], 'control values fit without covering their key hints');
   assert.deepEqual(rowContract.outsideRows, [], 'panel controls share the row grammar');
-  await scrollIntoView('[data-group="survival"] .debug-row-control button');
+  await scrollIntoView('[id="debug.god-toggle"]');
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -1367,36 +1420,36 @@ try {
   await moveCursorTo({ x: 8, y: 8 });
   await waitFor(() => text('.debug-detail-text').then((value) => value === ''), 'detail clears before measuring hover');
   const hoveredDescription = await page.evaluate(
-    () => document.querySelector('[data-group="survival"] .debug-row-description')?.textContent,
+    () => document.querySelector('[data-debug-row="debug.god-toggle"] .debug-row-description')?.textContent,
   );
   assert.ok(hoveredDescription, 'hover geometry has a nonempty description to display');
   const survivalRects = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('[data-group="survival"] .debug-row-control')].map((control) =>
+      [...document.querySelectorAll('[data-group="player"] .debug-row-control')].map((control) =>
         control.getBoundingClientRect().toJSON(),
       ),
     );
   const beforeHover = await survivalRects();
   assert.ok(beforeHover.length > 1, 'hover geometry exercises neighbouring controls');
-  await moveCursorTo(await centreOf('[data-group="survival"] .debug-row-control button'));
+  await moveCursorTo(await centreOf('[id="debug.god-toggle"]'));
   await waitFor(
     () => text('.debug-detail-text').then((value) => value === hoveredDescription),
     'hover description appears before measuring controls',
   );
   assert.deepEqual(await survivalRects(), beforeHover, 'showing a description moves no control');
   await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll('[data-group="survival"] .debug-row-control button')];
+    const buttons = [...document.querySelectorAll('[data-group="player"] .debug-row-control button')];
     const last = buttons.at(-1);
     if (!(last instanceof HTMLElement)) {
       throw new Error('No neighbouring focus target');
     }
     last.focus({ preventScroll: true });
   });
-  await moveCursorTo(await centreOf('[data-group="survival"] .debug-row-label'));
+  await moveCursorTo(await centreOf('[data-debug-row="debug.god-toggle"] .debug-row-label'));
   await waitFor(
     () =>
       page.evaluate(() => {
-        const hovered = document.querySelector('[data-group="survival"] .debug-row');
+        const hovered = document.querySelector('[data-debug-row="debug.god-toggle"]');
         const description = hovered?.querySelector('.debug-row-description')?.textContent;
         return Boolean(description) && uiContract.element('.debug-detail-text').textContent === description;
       }),
@@ -1861,7 +1914,11 @@ try {
   await setPointerLocked(true);
   await waitFor(() => shown('#game-cursor'), 'menu cursor over the debug panel');
   cursor = await drawnCursorTip();
-  const weatheringHeader = '.debug-group[data-group="weathering"] .debug-group-header';
+  const renderingHeader = '#debug-group-rendering';
+  if ((await attribute(renderingHeader, 'aria-expanded')) !== 'true') {
+    await clickAt(renderingHeader);
+  }
+  const weatheringHeader = '#debug-group-weathering';
   if ((await attribute(weatheringHeader, 'aria-expanded')) !== 'true') {
     await clickAt(weatheringHeader);
   }
@@ -1934,7 +1991,7 @@ try {
     'choosing with the drawn cursor applies the profile without a blur, an unlock or the pause card',
   );
   assert.equal(await paused(), false, 'play keeps running through the combo box choice');
-  const toolsHeader = '.debug-group[data-group="tools"] .debug-group-header';
+  const toolsHeader = '#debug-group-player';
   await scrollIntoView(toolsHeader);
   if ((await attribute(toolsHeader, 'aria-expanded')) === 'false') {
     await clickAt(toolsHeader);
@@ -1942,18 +1999,19 @@ try {
   await page.evaluate((selector) => uiContract.element(selector).click(), toolsHeader);
   await waitFor(
     () => attribute(toolsHeader, 'aria-expanded').then((expanded) => expanded === 'false'),
-    'collapsed Tools group',
+    'collapsed Player group',
   );
-  await page.waitForFunction(() => {
-    const panel = document.querySelector('.debug-panel-scroll');
-    const link = panel?.querySelector('[data-debug-row="replay-download"] #replay-download');
-    const status = panel?.querySelector(':scope > #input-replay-status');
-    return link instanceof HTMLAnchorElement && status instanceof HTMLElement;
+  await page.evaluate(() => {
+    const header = uiContract.element('#debug-group-capture');
+    if (header.getAttribute('aria-expanded') === 'false') {
+      header.click();
+    }
   });
+  assert.ok(await text('[data-group="capture"] #input-replay-status'), 'Capture keeps recording feedback available');
   assert.equal(
     await attribute(toolsHeader, 'aria-expanded'),
     'false',
-    'replay feedback survives a collapsed Tools group',
+    'replay feedback remains in Capture while Player is collapsed',
   );
   await action('debug.panel-toggle');
 

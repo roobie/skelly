@@ -47,14 +47,7 @@ import { formatFacing, formatPosition, projectPositiveAxes } from './axisGizmo.t
 import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
 import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
-import {
-  actionsByGroup,
-  type GroupedAction,
-  type GroupId,
-  keysAtAGlance,
-  readClosedGroups,
-  writeClosedGroups,
-} from './groups.ts';
+import { actionsByGroup, type GroupedAction, type GroupId, readClosedGroups, writeClosedGroups } from './groups.ts';
 import { KeyTrace } from './keyTrace.ts';
 import { KitOverlay } from './kitOverlay.ts';
 import { LookControls } from './look.ts';
@@ -146,8 +139,8 @@ interface ActionView {
 interface GroupView {
   readonly id: GroupId;
   readonly title: string;
-  /** The group's keys, or its hint, for the header. */
-  readonly keys: string;
+  readonly children: readonly GroupView[];
+  readonly headerReadout: string | undefined;
   readonly open: boolean;
   readonly actions: readonly ActionView[];
   readonly toggle: () => void;
@@ -303,18 +296,21 @@ export const actionButton = (action: ActionView): TemplateResult => {
   });
 };
 
-/** A collapsible group: the header shows the keys, so a closed group still says what it holds. */
-const groupTemplate = (group: GroupView, extra: TemplateResult | typeof nothing): TemplateResult => html`
+const groupTemplate = (
+  group: GroupView,
+  extras: Partial<Record<GroupId, TemplateResult | typeof nothing>>,
+): TemplateResult => html`
   <section class="debug-group" data-group=${group.id}>
-    <button type="button" class="debug-group-header" aria-expanded=${group.open ? 'true' : 'false'} @click=${group.toggle}>
-      <strong>${group.title}</strong><span class="debug-group-keys">${group.keys}</span>
+    <button id=${`debug-group-${group.id}`} type="button" class="debug-group-header" aria-expanded=${group.open ? 'true' : 'false'} @click=${group.toggle}>
+      <strong>${group.title}</strong><span data-debug-header-readout=${group.headerReadout ?? nothing}></span>
     </button>
     ${
       group.open
         ? html`
       <div class="debug-group-body">
         ${group.actions.length > 0 ? html`<div class="debug-actions">${group.actions.map(actionButton)}</div>` : nothing}
-        ${extra}
+        ${extras[group.id] ?? nothing}
+        ${group.children.map((child) => groupTemplate(child, extras))}
       </div>`
         : nothing
     }
@@ -485,7 +481,7 @@ const panelTemplate = ({
 }: {
   labelForAction: (actionId: string) => string;
   open: boolean;
-  groups: readonly GroupView[];
+  groups: (extras: ReadonlySet<GroupId>) => readonly GroupView[];
   gameFrozen: boolean;
   spawnOpen: boolean;
   shamblerCount: number;
@@ -582,7 +578,7 @@ const panelTemplate = ({
           </div>
         `
       : nothing,
-    tools: html`
+    player: html`
       <fieldset class="debug-firearms-skill-tuning" ?disabled=${firearmsSkillZeroTarget === undefined}>
         <legend>${firearmsSkillZeroTarget ?? 'Hold a gun'} · skill-0 handling · runtime only</legend>
         ${firearmsSkillEffectSlider('singleShot', 'variance', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
@@ -596,17 +592,15 @@ const panelTemplate = ({
         <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
       </fieldset>
       <div id="debug-kit-root"></div>
-    `,
-    attributes: html`
       <div class="debug-attributes">${attributeRows.map((row) => attributeInput(row, changeAttribute))}</div>
       <output id="debug-attribute-status" aria-live="polite">${attributeStatus}</output>
     `,
-    shamblers: html`
+    'spawn-ai': html`
       <div class="debug-actor-count">
         ${debugRow({
           id: 'debug-actor-count',
           label: 'Shambler count',
-          description: 'Set how many shamblers to spawn.',
+          description: 'Set the number used by every actor spawn row.',
           value: String(shamblerCount),
           announceValue: true,
           control: html`<button id="debug-actor-count" type="button" aria-label="Decrease shambler count" ?disabled=${shamblerCount <= 1} @click=${() => setShamblerCount(shamblerCount - 1)}>−</button>`,
@@ -634,15 +628,48 @@ const panelTemplate = ({
       })}
       <output id="debug-time-status" aria-live="polite">${clockFeedback}</output>
     `,
-    diagnostics: html`
+    capture: html`
       ${button({ id: 'measure-snapshot', label: 'Measure snapshot', description: 'Measure snapshot capture cost without changing the saved state.' }, measureSnapshot)}
       ${button({ id: 'debug-key-trace', label: 'Key trace', description: 'Record keyboard edges for input diagnosis.' }, toggleKeyTrace, keyTraceEnabled ? 'ON' : 'OFF')}
       ${button({ id: 'debug-key-trace-download', label: 'Download key trace', description: 'Download the recorded keyboard edges as JSON.' }, exportKeyTrace)}
+      <div class="debug-snapshot-result-row">
+        <p id="snapshot-measurement-result" class="debug-snapshot-result" aria-live="polite" tabindex="0">${snapshotStatus || 'No snapshot measurement yet.'}</p>
+        ${button({ id: 'copy-snapshot-result', label: 'Copy snapshot result', description: 'Copy the last snapshot measurement for a report.' }, copySnapshotResult, '', snapshotStatus === '')}
+        <output aria-live="polite">${snapshotCopyStatus}</output>
+        <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
+      </div>
+      <div class="debug-readout">${button({ id: 'copy-view-link', label: 'Copy view link', description: 'Copy a URL containing the current camera view.' }, copyViewLink)}<span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
+      ${button({ id: 'debug-look-download', label: 'Download look settings', description: 'Download the live rendering settings as JSON.' }, dumpLook)}
+      ${button({ id: 'export-metrics', label: 'Download metrics', description: 'Download recorded session performance measurements.' }, exportMetrics)}
+      <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
+      ${
+        replayDownload
+          ? debugRow({
+              id: 'replay-download',
+              label: 'Download replay',
+              description: 'Save the prepared input replay file.',
+              control: html`<a id="replay-download" href=${replayDownload.url} download=${replayDownload.name}>Save</a>`,
+            })
+          : nothing
+      }
+    `,
+    diagnostics: html`
+      ${debugRow({
+        id: 'debug-axis-toggle',
+        label: 'Axis gizmo',
+        labelControl: true,
+        description: 'Show the world axes relative to the camera.',
+        control: html`<input id="debug-axis-toggle" type="checkbox" .checked=${axesVisible} @change=${toggleAxes} />`,
+      })}
       <p class="debug-hot-legend">Hot-pixel check (${labelForAction('debug.hot-pixel-check-toggle')}) colour = material:
         ${Object.values(HOT_CATEGORIES).map((c) => html`<span style="color:${c.css}">${c.label}</span> `)}
         · brightness = kind: ${HOT_KINDS.join('; ')}.</p>
     `,
-    share: html`${button({ id: 'debug-look-download', label: 'Download look settings', description: 'Download the live rendering settings as JSON.' }, dumpLook)}${button({ id: 'export-metrics', label: 'Download metrics', description: 'Download recorded session performance measurements.' }, exportMetrics)}`,
+    'live-readouts': html`
+      <div id="debug-readout" class="debug-readout"></div>
+      <p class="debug-last-hit" aria-live="polite" ?hidden=${lastHitText === ''}>${lastHitText}</p>
+      <div id="debug-sound-log-root"></div>
+    `,
   };
   return html`
   <div id="sky-route-root"></div>
@@ -660,22 +687,6 @@ const panelTemplate = ({
     <div class="debug-panel-scroll">
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
     <p>${labelForAction('debug.performance-toggle')} toggles the performance overlay.</p>
-    <div class="debug-snapshot-result-row">
-      <p id="snapshot-measurement-result" class="debug-snapshot-result" aria-live="polite" tabindex="0">${snapshotStatus || 'No snapshot measurement yet.'}</p>
-      ${button({ id: 'copy-snapshot-result', label: 'Copy snapshot result', description: 'Copy the last snapshot measurement for a report.' }, copySnapshotResult, '', snapshotStatus === '')}
-      <output aria-live="polite">${snapshotCopyStatus}</output>
-      <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
-    </div>
-    ${debugRow({
-      id: 'debug-axis-toggle',
-      label: 'Axis gizmo',
-      labelControl: true,
-      description: 'Show the world axes relative to the camera.',
-      control: html`<input id="debug-axis-toggle" type="checkbox" .checked=${axesVisible} @change=${toggleAxes} />`,
-    })}
-    <div class="debug-readout">${button({ id: 'copy-view-link', label: 'Copy view link', description: 'Copy a URL containing the current camera view.' }, copyViewLink)}<span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
-    <div id="debug-readout" class="debug-readout"></div>
-    <p class="debug-last-hit" aria-live="polite" ?hidden=${lastHitText === ''}>${lastHitText}</p>
     <input id="input-replay-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
       const field = event.currentTarget as HTMLInputElement;
       const file = field.files?.[0];
@@ -684,18 +695,8 @@ const panelTemplate = ({
         importInputReplay(file);
       }
     }} />
-    <div ?hidden=${!replayDownload}>
-      ${debugRow({
-        id: 'replay-download',
-        label: 'Download replay',
-        description: 'Save the prepared input replay file.',
-        control: html`<a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Save</a>`,
-      })}
-    </div>
-    <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
-    ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
+    ${groups(new Set((Object.keys(extras) as GroupId[]).filter((id) => extras[id] !== nothing))).map((group) => groupTemplate(group, extras))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
-    <div id="debug-sound-log-root"></div>
     <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
     <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
@@ -832,7 +833,7 @@ export const createDebugActions = ({
         id: 'debug.review-map-toggle',
         label: 'Review map',
         description: 'Open the world review map.',
-        group: 'tools',
+        group: 'diagnostics',
         state: hooks.reviewMap.isOpen,
         run: hooks.reviewMap.toggle,
       },
@@ -840,7 +841,7 @@ export const createDebugActions = ({
         id: 'debug.build-toggle',
         label: 'Build tools',
         description: 'Enable block placement and removal at the crosshair.',
-        group: 'tools',
+        group: 'player',
         state: () => build.on,
         run: () => build.toggle(),
       },
@@ -848,35 +849,35 @@ export const createDebugActions = ({
         id: 'debug.take-apart-target',
         label: 'Take apart target piece',
         description: 'Take apart the aimed piece through the world-work rules.',
-        group: 'tools',
+        group: 'player',
         run: () => hooks.showNotice(refusalText(takeApartTarget())),
       },
       {
         id: 'debug.input-replay-export',
         label: 'Export input replay',
         description: 'Prepare the recent input recording for download.',
-        group: 'tools',
+        group: 'capture',
         run: exportInputReplay,
       },
       {
         id: 'debug.input-replay-restart',
         label: 'Restart input recording',
         description: 'Discard the recording buffer and start recording from this state.',
-        group: 'tools',
+        group: 'capture',
         run: restartInputReplay,
       },
       {
         id: 'debug.input-replay-import',
         label: 'Import input replay',
         description: 'Choose a recorded replay file and run its inputs.',
-        group: 'tools',
+        group: 'capture',
         run: chooseInputReplay,
       },
       {
         id: 'debug.impact-laser',
         label: 'Impact laser',
         description: 'Briefly draw the resolved path of each fired shot.',
-        group: 'tools',
+        group: 'diagnostics',
         state: impactLaser.enabled,
         run: impactLaser.toggle,
       },
@@ -884,7 +885,7 @@ export const createDebugActions = ({
         id: 'debug.spawn-menu-toggle',
         label: 'Spawn item menu',
         description: 'Open the content item spawner.',
-        group: 'tools',
+        group: 'spawn-ai',
         state: () => spawnMenu.isOpen,
         run: toggleSpawn,
       },
@@ -892,7 +893,7 @@ export const createDebugActions = ({
         id: 'debug.god-toggle',
         label: 'God mode',
         description: 'Prevent damage to the character.',
-        group: 'survival',
+        group: 'player',
         state: () => hooks.sim.godMode,
         run: () => {
           hooks.sim.godMode = !hooks.sim.godMode;
@@ -902,7 +903,7 @@ export const createDebugActions = ({
         id: 'debug.noclip-toggle',
         label: 'Noclip',
         description: 'Fly through solid geometry without falling.',
-        group: 'tools',
+        group: 'player',
         state: isNoclip,
         run: toggleNoclip,
       },
@@ -910,7 +911,7 @@ export const createDebugActions = ({
         id: 'debug.spectator-camera-toggle',
         label: 'Spectator camera',
         description: 'Move a detached camera while the character stays in place.',
-        group: 'tools',
+        group: 'player',
         state: hooks.spectatorCamera.enabled,
         run: hooks.spectatorCamera.toggle,
       },
@@ -918,7 +919,7 @@ export const createDebugActions = ({
         id: 'debug.spectator-teleport',
         label: 'Teleport character to spectator camera',
         description: 'Move the character to the spectator camera unless solid ground blocks it.',
-        group: 'tools',
+        group: 'player',
         run: () => {
           const result = hooks.spectatorCamera.teleport();
           if (result === 'blocked') {
@@ -932,7 +933,7 @@ export const createDebugActions = ({
         id: 'debug.third-person-toggle',
         label: 'Third-person character view',
         description: 'View the character from an external camera.',
-        group: 'tools',
+        group: 'player',
         state: hooks.thirdPerson.enabled,
         run: hooks.thirdPerson.toggle,
       },
@@ -940,7 +941,7 @@ export const createDebugActions = ({
         id: `debug.gun-pose-${mode}`,
         label: `Gun pose: ${label}`,
         description: `Pin the held gun to its ${label.toLowerCase()} pose.`,
-        group: 'tools' as const,
+        group: 'player' as const,
         state: () => hooks.gunPose.mode() === mode,
         run: () => hooks.gunPose.toggle(mode),
       })),
@@ -949,7 +950,7 @@ export const createDebugActions = ({
         id: 'debug.perception-labels-toggle',
         label: 'Perception labels',
         description: 'Show zombie perception state above each actor.',
-        group: 'shamblers',
+        group: 'spawn-ai',
         state: hooks.perceptionLabels.enabled,
         run: hooks.perceptionLabels.toggle,
       },
@@ -957,7 +958,7 @@ export const createDebugActions = ({
         id: 'debug.compression-test',
         label: 'Compress / rest',
         description: 'Start or stop accelerated rest through the normal compression rules.',
-        group: 'survival',
+        group: 'time',
         state: () => hooks.sim.compression.active,
         run: () => {
           if (hooks.sim.compression.active) {
@@ -971,28 +972,28 @@ export const createDebugActions = ({
         id: 'debug.interruption-test',
         label: 'Interrupt long action',
         description: 'Send an interruption to the current long action without emitting world noise.',
-        group: 'survival',
+        group: 'player',
         run: () => hooks.sim.emit({ kind: 'interrupt', reason: 'You hear something outside' }),
       },
       {
         id: 'debug.hurt',
         label: 'Take 25 damage',
         description: 'Apply damage to the character through the normal injury rules.',
-        group: 'survival',
+        group: 'player',
         run: () => hooks.sim.hurt(25, 'a debug key'),
       },
       {
         id: 'debug.spawn-actors',
         label: 'Spawn shamblers',
         description: 'Spawn the selected number of shamblers near the character.',
-        group: 'shamblers',
+        group: 'spawn-ai',
         run: () => spawnShambler(shamblerCount()),
       },
       {
         id: 'debug.test-noise',
         label: 'Test hurt noise',
         description: 'Emit a light hurt sound as world noise for nearby zombies to hear.',
-        group: 'shamblers',
+        group: 'spawn-ai',
         run: () => {
           hooks.emitTestNoise();
         },
@@ -1002,16 +1003,16 @@ export const createDebugActions = ({
         return {
           id,
           label: description,
-          description: `Spawn one ${type.name.toLowerCase()} near the character.`,
-          group: 'shamblers' as const,
-          run: () => spawnActor(type.id, 1),
+          description: `Spawn the selected number of ${type.name.toLowerCase()} actors near the character.`,
+          group: 'spawn-ai' as const,
+          run: () => spawnActor(type.id, shamblerCount()),
         };
       }),
       {
         id: 'debug.melee-aim-toggle',
         label: 'Melee aim boxes',
         description: 'Draw melee region boxes on the aimed zombie only.',
-        group: 'shamblers',
+        group: 'spawn-ai',
         state: isAimEnabled,
         run: toggleAim,
       },
@@ -1019,7 +1020,7 @@ export const createDebugActions = ({
         id: 'debug.freeze-actors',
         label: 'Freeze zombies',
         description: 'Pause living zombie AI; incapacitated zombies continue to advance.',
-        group: 'shamblers',
+        group: 'spawn-ai',
         state: isFrozen,
         run: toggleFrozen,
       },
@@ -1715,23 +1716,25 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     shellKey = '';
     drawShell();
   }
-  /** The panel's groups, built from the action table: the views are in table order, so are the groups' buttons. */
-  function groupViews(): GroupView[] {
-    const all = actionViews();
-    const views = new Map(all.map((view) => [view.id, view]));
-    return actionsByGroup(actions)
-      .filter(({ def, actions: inGroup }) => !def.hideWhenEmpty || inGroup.length > 0)
-      .map(({ def, actions: inGroup }) => ({
-        id: def.id,
-        title: def.title,
-        keys: keysAtAGlance(def, inGroup),
-        open: !closedGroups.has(def.id),
-        actions: inGroup.flatMap((action) => {
-          const view = views.get(action.id);
-          return view ? [view] : [];
-        }),
-        toggle: () => toggleGroup(def.id),
-      }));
+  function groupViews(extras: ReadonlySet<GroupId>): GroupView[] {
+    const views = new Map(actionViews().map((view) => [view.id, view]));
+    const toView = ({
+      def,
+      actions: inGroup,
+      children,
+    }: ReturnType<typeof actionsByGroup<Action>>[number]): GroupView => ({
+      id: def.id,
+      title: def.title,
+      headerReadout: def.headerReadout,
+      open: !closedGroups.has(def.id),
+      actions: inGroup.flatMap((action) => {
+        const view = views.get(action.id);
+        return view ? [view] : [];
+      }),
+      children: children.map(toView),
+      toggle: () => toggleGroup(def.id),
+    });
+    return actionsByGroup(actions, extras).map(toView);
   }
   function updateAxisGizmo(): void {
     axisAnimation = undefined;
@@ -1850,7 +1853,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Shell rendering keeps UI wiring and readout refresh together.
   function drawShell(): void {
-    const groups = groupViews();
+    const groups = groupViews;
     const firearmsSkillZeroHandling = hooks.firearmsSkillZeroHandling();
     const firearmsSkillZeroTarget = hooks.firearmsSkillZeroTarget();
     const inputReplayState = hooks.inputReplay.state();
@@ -1874,7 +1877,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       firearmsSkillZeroHandling,
       replayStatus,
       inputReplayState,
-      groups.map((group) => [group.id, group.open, group.actions.map((view) => [view.label, view.state, view.value])]),
+      [...closedGroups],
+      actionViews().map((view) => [view.label, view.state, view.value]),
     ]);
     if (key !== shellKey) {
       shellKey = key;
@@ -2014,6 +2018,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     const shadowText = shadows
       ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameRealMs?.toFixed(2) ?? 'unavailable'} ms`
       : '3D rendering unavailable (render-free mode)';
+    const fps = host.querySelector<HTMLElement>('[data-debug-header-readout="fps"]');
+    const fpsText = `${readout.fps.toFixed(0)} fps`;
+    if (fps && fps.textContent !== fpsText) {
+      render(fpsText, fps);
+    }
     const root = host.querySelector<HTMLElement>('#debug-readout');
     if (root) {
       render(readoutTemplate(readout, shadowText), root);

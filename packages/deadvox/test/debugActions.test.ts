@@ -40,7 +40,9 @@ describe('debug action dispatch', () => {
       expect(binding?.gate).toBeDefined();
       expect(action.key).toBe(inputBindings.label(action.id));
     }
-    const grouped = actionsByGroup(actions).flatMap(({ actions: inGroup }) => inGroup);
+    const flatten = (groups: ReturnType<typeof actionsByGroup<Action>>): Action[] =>
+      groups.flatMap(({ actions: inGroup, children }) => [...inGroup, ...flatten(children)]);
+    const grouped = flatten(actionsByGroup(actions));
     expect(grouped).toHaveLength(actions.length);
     expect(new Set(grouped.map(({ id }) => id)).size).toBe(actions.length);
   });

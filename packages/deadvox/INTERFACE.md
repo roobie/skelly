@@ -100,6 +100,8 @@ Bleeding feedback names each region's tier when messages are enabled. A content 
 
 The hash `debug` key (`#{debug:true}`) selects a development profile whose tools and readouts may be instructional. Testers hand back metrics and replays through the menu, not the debug panel. The shipped profile has no debug tools and leaves HUD options enabled by default.
 
+A tester looks for a task, so debug groups name tasks and headers show state, not keys. Live details start closed to leave the tasks in view, while frame rate remains visible for performance checks. See `src/debug/groups.ts`, `DEBUG_GROUPS`.
+
 Debug controls share a row form so testers learn the tool's effect rather than a different interface for each tool. Explanations must follow the current target without moving or covering controls so a press lands where aimed and a stale explanation cannot imply the wrong effect. General keyboard help stays available while a row owns focus so unrelated shortcuts do not disappear. See `src/debug/rows.ts`, `debugRow` and `updateDebugDetail`.
 
 Clock entries defer to the simulation's time range so the panel cannot offer an impossible clock value; see `packages/engine/src/core/clock.ts`, `parseTimeOfDay`.
