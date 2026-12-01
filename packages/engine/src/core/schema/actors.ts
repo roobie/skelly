@@ -164,6 +164,8 @@ const AgentSchema = strictObject({
   lightSightScale: optional(Positive),
   /** Sim seconds before a heard or seen stimulus is forgotten. */
   stimulusMemorySimSeconds: Positive,
+  /** Sim seconds before a lamp it has finished with can draw it again unchanged. */
+  spentLightMemorySimSeconds: Positive,
   /** Half-angle of the sight cone, in degrees. */
   sightCone: pipe(Positive, maxValue(180, 'must be at most 180')),
   /** A horde of this type stands on a golden-angle spiral whose radius grows from `innerMetres` by `stepMetres` × √member. */
@@ -285,6 +287,8 @@ export const ActorSchema = strictObject({
   /** Innate attribute values every individual of this type spawns with; an attribute left out is average. */
   attributes: AttributeValues,
   model: BODY_PLAN,
+  /** Bone-space capsule radii; endpoints follow the rig's head and tail through its drawn pose. */
+  shadowCapsules: optional(array(strictObject({ bone: pipe(string(), nonEmpty()), radius: Positive })), []),
   breathes: optional(vBoolean(), true),
   figure: optional(picklist(Object.keys(FIGURE_VARIANTS) as ActorModel[])),
   /**

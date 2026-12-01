@@ -7,17 +7,21 @@ import {
   currentSaveVersionIdentity,
   decodeSave,
   KNOWN_SCHEDULER_IDS,
+  type RawSaveSlots,
   readSaveVersionMetadata,
   type SaveBackendPreference,
   type SaveContentQuery,
   SaveCorruptionError,
   type SaveLoadResult,
   type SaveSnapshot,
+  SaveStorageError,
   type SaveStorageStatus,
   type SaveStore,
   type SaveVersionIdentity,
   type SaveWorldIdentity,
   type SaveWorldOptions,
+  type SaveWriteOptions,
+  saveVersionDifferenceText,
 } from '@skelly/engine/save';
 import { assertFoodExposure, type HandedCharacter, type RealTimestamp, realTimestamp } from '@skelly/engine/sim';
 import { countText, fillText } from '@skelly/engine/text';
@@ -27,7 +31,6 @@ import { CheckpointSchedule } from './checkpointSchedule.ts';
 import { factDetail } from './factDetail.ts';
 import { computeMenuState } from './menuState.ts';
 
-const BROWSER_MOD_DIFFERENCE_PREFIX = /^(Missing|Different|Additional) mod: browser\./;
 const CONTINUE_KEY = 'skelly.continue-namespace';
 const RESTORE_REFUSAL_KEY = 'skelly.restore-refusal';
 const DEAD_WORLD_KEY = 'skelly.dead-world';
@@ -150,6 +153,8 @@ export class SaveController {
   private storageUnavailable = false;
   private protectedCurrent = false;
   private corruptRecords = false;
+  private corruptBase: RawSaveSlots | undefined;
+  private savesStopped = false;
   private startingFresh = false;
   private freshStart = false;
   private requestedContinue = false;
@@ -282,6 +287,7 @@ export class SaveController {
       }
     });
     $('save-retry').addEventListener('click', () => this.retrySave());
+    $('save-reload').addEventListener('click', () => location.reload());
     $('save-rescan').addEventListener('click', () => location.reload());
     $('save-export-current').addEventListener('click', () =>
       this.exportCurrentSnapshot().catch((error: unknown) => this.reportFailure(this.text.exportFailed, error)),
@@ -380,6 +386,7 @@ export class SaveController {
       }
       this.protectedCurrent = true;
       this.corruptRecords = true;
+      this.corruptBase = error.slots;
       this.failure = error.message;
       this.statusText = fillText(this.text.corrupt, { error: error.message });
       return;
@@ -462,7 +469,12 @@ export class SaveController {
           const differences = contentPackDifferences(
             saved!.components!.contentPacks,
             this.identityValue!.components.contentPacks,
-          ).map((difference) => difference.replace(BROWSER_MOD_DIFFERENCE_PREFIX, '$1 mod: '));
+          ).map((difference) => {
+            if ('id' in difference && difference.id.startsWith('browser.')) {
+              return saveVersionDifferenceText({ ...difference, id: difference.id.slice('browser.'.length) });
+            }
+            return saveVersionDifferenceText(difference);
+          });
           if (differences.length > 0) {
             this.oldVersionLabel += ` · ${differences.join('; ')}`;
           }
@@ -544,7 +556,9 @@ export class SaveController {
   }
 
   get canSaveCurrentGame(): boolean {
-    return this.entered && !this.playHalted && !this.storageUnavailable && Boolean(this.namespace);
+    return (
+      this.entered && !this.playHalted && !this.savesStopped && !this.storageUnavailable && Boolean(this.namespace)
+    );
   }
 
   get lastCompletedSaveRealTimestamp(): RealTimestamp | undefined {
@@ -662,6 +676,7 @@ export class SaveController {
     }
     if (
       this.playHalted ||
+      this.savesStopped ||
       !(this.snapshot && this.namespace && this.entered) ||
       this.protectedCurrent ||
       this.storageUnavailable
@@ -697,7 +712,7 @@ export class SaveController {
   }
 
   private async flush(): Promise<void> {
-    if (this.playHalted) {
+    if (this.playHalted || this.savesStopped) {
       this.queued = undefined;
       this.writing = false;
       return;
@@ -718,9 +733,10 @@ export class SaveController {
             version: this.identityValue!.components,
             buildRevision: this.identityValue!.buildRevision,
           }),
-        { replaceCorrupt: this.freshStart },
+        this.writeOptions(),
       );
       this.savedGeneration = result.generation;
+      this.corruptBase = undefined;
       if (this.freshStart) {
         // The refused record is no longer the newest, so the tab may offer Continue again.
         this.freshStart = false;
@@ -741,14 +757,40 @@ export class SaveController {
       this.statusText = fillText(this.text.saved, { generation: countText(result.generation), reason: task.reason });
       this.failure = '';
     } catch (error) {
-      this.failure = fillText(this.text.saveFailedFor, { reason: task.reason, error: errorMessage(error) });
-      this.statusText = this.failure;
+      this.handleWriteFailure(error, task.reason);
     }
     this.writing = false;
     this.render();
     if (this.queued) {
       this.startFlush();
     }
+  }
+
+  private writeOptions(): SaveWriteOptions {
+    return {
+      expectedGeneration: this.savedGeneration || null,
+      replaceCorrupt: this.freshStart,
+      ...(this.freshStart && this.corruptBase ? { expectedCorrupt: this.corruptBase } : {}),
+    };
+  }
+
+  private handleWriteFailure(error: unknown, reason: string): void {
+    if (
+      error instanceof SaveStorageError &&
+      (error.kind === 'stale' || error.kind === 'unacknowledged' || error.kind === 'backend-changed')
+    ) {
+      this.savesStopped = true;
+      this.queued = undefined;
+      const stoppedText = {
+        stale: this.text.staleSession,
+        unacknowledged: this.text.unacknowledgedSave,
+        'backend-changed': this.text.backendChanged,
+      };
+      this.failure = stoppedText[error.kind];
+    } else {
+      this.failure = fillText(this.text.saveFailedFor, { reason, error: errorMessage(error) });
+    }
+    this.statusText = this.failure;
   }
 
   private newWorld(event: Event): void {
@@ -875,7 +917,13 @@ export class SaveController {
   }
 
   private retrySave(): void {
-    if (this.playHalted || !(this.entered && this.snapshot) || this.protectedCurrent || this.storageUnavailable) {
+    if (
+      this.playHalted ||
+      this.savesStopped ||
+      !(this.entered && this.snapshot) ||
+      this.protectedCurrent ||
+      this.storageUnavailable
+    ) {
       return;
     }
     this.queued = { snapshot: this.snapshot(), reason: this.text.reasonRetry };
@@ -987,6 +1035,10 @@ export class SaveController {
     return this.savingEnabled && this.storage.canRequestPersistence && this.storageStatus?.persistent !== true;
   }
 
+  private get showRescan(): boolean {
+    return this.savesStopped || !(this.entered || !this.storageUnavailable || Boolean(this.environmentProblem));
+  }
+
   private render(): void {
     const status = $('save-status');
     const button = $('continue') as HTMLButtonElement;
@@ -1020,7 +1072,10 @@ export class SaveController {
     $('go').setAttribute('aria-disabled', String(!(this.entered || (this.ready && this.newWorldLauncher))));
     button.disabled = !(this.ready && controls.continueEnabled);
     button.hidden = !(controls.showTitleControls && this.restored) || this.entered;
-    $('save-rescan').hidden = this.entered || !this.storageUnavailable || Boolean(this.environmentProblem);
+    $('save-rescan').hidden = !this.showRescan;
+    $('save-retry').hidden = this.savesStopped;
+    $('save-reload').hidden = !this.savesStopped;
+    render(html`${this.text.reloadSession}`, $('save-reload'));
     const persist = $('save-persist');
     if (persist) {
       persist.hidden = !this.canOfferPersistence;

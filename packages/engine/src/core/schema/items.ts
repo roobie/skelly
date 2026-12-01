@@ -850,6 +850,8 @@ export const ItemSchema = strictObject({
   /** How the contents are found: loot and stock spawn them filled in this holder, up to `count` units. */
   packaging: optional(strictObject({ holder: Id, count: Cells })),
   wearable: optional(WearableSchema),
+  /** Worn on a fresh debug run when its slot is free. */
+  debugStartKit: optional(literal(true)),
   modifiers: optional(array(ItemModifierSchema)),
   figureModels: optional(
     array(
