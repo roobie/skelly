@@ -17,6 +17,7 @@ import { createRequestTimeline } from './requestTimeline.mjs';
 import { outgoingCancellation } from './save-request-cancellation.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { SaveBackend } from '@skelly/engine/save'
@@ -83,7 +84,6 @@ const BUSY_LOCK_START = inlineStartMod('fixture.save-storage.busy-lock', {
   wounds: [],
 });
 const STAGE_TIMEOUT_MS = 30_000;
-const WORLD_BUILD_TIMEOUT_MS = 90_000;
 const OVERALL_TIMEOUT_MS = 180_000;
 const browserName = process.argv[2] ?? 'chromium';
 const autosaveOnly = process.env.SAVE_AUTOSAVE_ONLY === '1';
@@ -1217,26 +1217,20 @@ try {
       }
     });
     await page.waitForSelector('#view', { timeout: STAGE_TIMEOUT_MS });
-    await navigationPhase(
-      'new world entry',
-      async () => {
-        await page.click('#go', { timeout: STAGE_TIMEOUT_MS });
-        await page.waitForFunction(
-          () => {
-            const marker = document.querySelector('.debug-frozen');
-            return marker instanceof HTMLElement && !marker.hidden;
-          },
-          undefined,
-          { timeout: STAGE_TIMEOUT_MS },
-        );
-        // The frozen marker shows while the world is still being built on the main thread, where every page.evaluate
-        // queues, and a 2-CPU CI runner spends most of a stage timeout there. The session binds when the build is done.
-        await page.waitForFunction(() => globalThis.skellySaveTest.saveState().sessionBound, undefined, {
-          timeout: WORLD_BUILD_TIMEOUT_MS,
-        });
-      },
-      WORLD_BUILD_TIMEOUT_MS,
-    );
+    await navigationPhase('new world entry', async () => {
+      await page.click('#go', { timeout: STAGE_TIMEOUT_MS });
+      await page.waitForFunction(
+        () => {
+          const marker = document.querySelector('.debug-frozen');
+          return marker instanceof HTMLElement && !marker.hidden;
+        },
+        undefined,
+        { timeout: STAGE_TIMEOUT_MS },
+      );
+    });
+    // The frozen marker shows as soon as the session binds, while loading still has the page busy: a page.evaluate
+    // before loading ends waits on that work, so the loading verdict comes first, on its own work-scaled deadline.
+    await navigationPhase('world loading', () => waitForWorldLoaded(page), OVERALL_TIMEOUT_MS);
     await navigationPhase('checkpoint instrumentation', instrumentNavigationSave);
     await navigationPhase('checkpoint capture', () =>
       page.evaluate(() => globalThis.skellySaveTest.controller.beforeSleep()),
