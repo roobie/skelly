@@ -165,16 +165,10 @@ So:
 - **No flaky tests.** A test that fails and then passes on a rerun is a flake. Fix it. If
   it cannot be made un-flaky, disable it from CI, investigate the cause and file an issue
   for its root cause; never retry until green or raise its timeout.
-- **Rerun a CI job only for evidenced GitHub trouble.** A same-SHA rerun never counts: the
-  aggregate check fails on any earlier unsuccessful attempt (`tools/browser-ci-result.mjs`,
-  `assertBrowserResult`). The one way to retry is an empty commit whose message carries
-  `Rerun-Evidence` trailers, which the check verifies against the GitHub API; their syntax
-  is `tools/browser-ci-rerun-evidence.mjs`, `rerunEvidenceSyntax`, and the runner errors
-  they may quote are `tools/browser-ci-runner-errors.mjs`, `runnerErrorPatterns`. A test
-  that times out or fails on a slow runner is a flake, not evidence; fix it as above.
-  GitHub trouble says nothing about our code, so it is the only failure worth a retry, and
-  by-feel claims would reopen rerun-to-green. The evidence lives in the commit message
-  because it is short-lived: a tracked doc would only add bloat.
+- **Rerun a CI job only for evidenced GitHub trouble.** A rerun or a new run of an
+  unchanged tree needs verified `Rerun-Evidence` in the head commit; a slow-runner timeout
+  is a flake, not evidence. Only the deadvox workflow is gated; other workflows are not.
+  The detail and the why are in `docs/browser-ci.md`, "Rerun evidence".
 - Mutation proof is for tricky invariants only (ordering, reach, persistence, concurrency):
   show one mutant its test catches. Plain mappings and data-driven rows don't need one.
 - Browser stages stay few: a handful of smoke flows plus the stages that must check

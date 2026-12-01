@@ -152,7 +152,12 @@ async function jobProblem({ jobId, quote }, jobs, { rules, lookups }) {
  * }} observed
  * @returns {Promise<{ applies: boolean }>}
  */
-export async function checkRerunEvidence({ head, currentRunId, lookups, rules = { runnerErrorPatterns, setupStepPatterns, aggregateJobName } }) {
+export async function checkRerunEvidence({
+  head,
+  currentRunId,
+  lookups,
+  rules = { runnerErrorPatterns, setupStepPatterns, aggregateJobName },
+}) {
   const context = { rules, lookups };
   const runs = (await lookups.completedRuns()).filter(
     (run) => run.id !== currentRunId && run.treeId === head.tree && unsuccessful.has(run.conclusion ?? ''),
