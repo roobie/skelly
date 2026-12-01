@@ -1860,6 +1860,78 @@ try {
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after leaving a debug-panel field');
 
   await action('debug.panel-toggle');
+  await page.evaluate(() => uiContract.element('#debug-time').focus());
+  inputFrame = await frames();
+  await page.evaluate(() => skellyPlayTest.input.unlock());
+  await nextFrame(inputFrame, 'game-owned focused debug-panel unlock');
+  assert.equal(await hidden('.debug-panel'), true, 'a game-owned unlock closes the focused panel');
+  assert.equal(await shown('#overlay'), true, 'a game-owned unlock opens the pause card');
+  assert.equal(await paused(), true, 'a game-owned unlock pauses play');
+  assert.equal(
+    await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+    'menu',
+    'a game-owned unlock gives input to the menu',
+  );
+  inputFrame = await frames();
+  await clickInputSurface();
+  await nextFrame(inputFrame, 'resume after game-owned unlock');
+  assert.equal(await hidden('#overlay'), true, 'a fresh click resumes after the game-owned unlock');
+
+  for (const signal of ['blur', 'hidden']) {
+    for (const beforeUnlock of [true, false]) {
+      await action('debug.panel-toggle');
+      await page.evaluate(() => uiContract.element('#debug-time').focus());
+      inputFrame = await frames();
+      await page.evaluate(
+        ({ signal: focusSignal, beforeUnlock: focusFirst }) => {
+          const property = focusSignal === 'blur' ? 'hasFocus' : 'hidden';
+          const descriptor = Object.getOwnPropertyDescriptor(document, property);
+          const loseFocus = () => {
+            Object.defineProperty(document, property, {
+              configurable: true,
+              value: focusSignal === 'blur' ? () => false : true,
+            });
+            if (focusSignal === 'blur') {
+              globalThis.dispatchEvent(new Event('blur'));
+            } else {
+              document.dispatchEvent(new Event('visibilitychange'));
+            }
+          };
+          try {
+            if (focusFirst) {
+              loseFocus();
+            }
+            uiContract.setPointerLocked(false);
+            if (!focusFirst) {
+              loseFocus();
+            }
+          } finally {
+            if (descriptor) {
+              Object.defineProperty(document, property, descriptor);
+            } else {
+              Reflect.deleteProperty(document, property);
+            }
+          }
+        },
+        { signal, beforeUnlock },
+      );
+      await nextFrame(inputFrame, `${signal} ${beforeUnlock ? 'before' : 'after'} unlock`);
+      assert.equal(await hidden('.debug-panel'), true, `${signal} closes the panel in either signal order`);
+      assert.equal(await shown('#overlay'), true, `${signal} opens the pause card in either signal order`);
+      assert.equal(await paused(), true, `${signal} pauses in either signal order`);
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'menu',
+        `${signal} restores menu input in either signal order`,
+      );
+      inputFrame = await frames();
+      await clickInputSurface();
+      await nextFrame(inputFrame, `resume after ${signal}`);
+      assert.equal(await hidden('#overlay'), true, `a fresh click resumes after ${signal}`);
+    }
+  }
+
+  await action('debug.panel-toggle');
   inputFrame = await frames();
   await setPointerLocked(false);
   await nextFrame(inputFrame, 'debug-panel pointer unlock');

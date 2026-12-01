@@ -239,7 +239,7 @@ import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
 import type { Engine } from './engine.ts';
 import { GuidedSteps } from './guidedSteps.ts';
-import { Input } from './input.ts';
+import { Input, isOwnInputUnlock } from './input.ts';
 import {
   type InputCancellationReason,
   type InputCommand,
@@ -2128,9 +2128,11 @@ const startPlayWith = (
     resume();
   });
   const openUnlockedMainMenu = () => syncMenuState(true);
-  document.addEventListener('pointerlockchange', () => {
+  document.addEventListener('pointerlockchange', (event) => {
     const leftDebugPanelField =
-      !(input.locked || document.hidden) && document.hasFocus() && keyboardInput.debugPanelPointerUnlocked();
+      !(input.locked || document.hidden || isOwnInputUnlock(event)) &&
+      document.hasFocus() &&
+      keyboardInput.debugPanelPointerUnlocked();
     if (!input.locked) {
       menuPointer.releaseCaptures();
     }

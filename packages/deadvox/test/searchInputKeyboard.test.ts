@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 
 import { BindingRegistry } from '@skelly/engine/input';
+import {
+  isOwnInputUnlock,
+  requestInputLock,
+  requestInputUnlock,
+} from '@skelly/presentation/internal/presentation/input.ts';
 import { KeyboardInput } from '@skelly/presentation/internal/presentation/inputBindings.ts';
 import { comboBox } from '@skelly/presentation/ui';
 import { html, render } from 'lit-html';
@@ -285,6 +290,81 @@ it('coalesces key-before-unlock and ignores repeats after a browser-owned unlock
   } finally {
     remove();
     panel.remove();
+  }
+});
+
+it('classifies only the requested unlock event, before earlier menu listeners run, and clears abandoned requests', async () => {
+  const target = document.createElement('canvas');
+  let locked: Element | null = target;
+  let exits = 0;
+  let throwOnExit = false;
+  const lockDescriptor = Object.getOwnPropertyDescriptor(document, 'pointerLockElement');
+  const exitDescriptor = Object.getOwnPropertyDescriptor(document, 'exitPointerLock');
+  const classified: boolean[] = [];
+  const observe = (event: Event) => classified.push(isOwnInputUnlock(event));
+  document.addEventListener('pointerlockchange', observe);
+  Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => locked });
+  Object.defineProperty(document, 'exitPointerLock', {
+    configurable: true,
+    value: () => {
+      exits += 1;
+      if (throwOnExit) {
+        throw new Error('fixture unlock failure');
+      }
+    },
+  });
+  target.requestPointerLock = () => Promise.resolve();
+  const change = () => {
+    document.dispatchEvent(new Event('pointerlockchange'));
+    return classified.at(-1);
+  };
+  try {
+    requestInputUnlock();
+    expect(exits).toBe(1);
+    // Native exit is asynchronous; the record must survive until the event.
+    locked = null;
+    expect(change()).toBe(true);
+    expect(change()).toBe(false);
+    requestInputUnlock();
+    expect(exits).toBe(1);
+
+    locked = target;
+    requestInputUnlock();
+    document.dispatchEvent(new Event('pointerlockerror'));
+    locked = null;
+    expect(change()).toBe(false);
+
+    locked = target;
+    throwOnExit = true;
+    expect(requestInputUnlock).toThrow('fixture unlock failure');
+    throwOnExit = false;
+    locked = null;
+    expect(change()).toBe(false);
+
+    locked = target;
+    requestInputUnlock();
+    // A replacement acquisition starts a new lock cycle if an exit produced no event.
+    locked = null;
+    await requestInputLock(target);
+    expect(change()).toBe(false);
+
+    locked = target;
+    requestInputUnlock();
+    expect(change()).toBe(false);
+    locked = null;
+    expect(change()).toBe(false);
+  } finally {
+    document.removeEventListener('pointerlockchange', observe);
+    for (const [property, descriptor] of [
+      ['pointerLockElement', lockDescriptor],
+      ['exitPointerLock', exitDescriptor],
+    ] as const) {
+      if (descriptor) {
+        Object.defineProperty(document, property, descriptor);
+      } else {
+        Reflect.deleteProperty(document, property);
+      }
+    }
   }
 });
 

@@ -8,6 +8,7 @@ read_if:
   - you change optic zoom or its wheel ownership
   - you change free look, head/body input separation or its action refusals
   - you diagnose native keyboard delivery, swallowed releases or input refusal
+  - you change Escape or classify pointer unlocks from game requests, blur or page visibility
   - you move the shared action catalogue or default-key validation boundary
 ---
 
@@ -31,6 +32,10 @@ The wheel is not a keyboard chord. Menus keep their scroll ownership so aiming c
 Bindings are origin-local browser-profile preferences, not saved-character or account state. Stored rows are untrusted and invalid entries are dropped rather than becoming controls. The registry receives its preference store and keyboard-layout source from its constructor, so binding data and conflict rules run without a browser; only the browser construction passes `localStorage` and `navigator.keyboard`. See `packages/engine/src/game/bindingRegistry.ts`, `BindingRegistry`, and `packages/presentation/src/presentation/inputBindings.ts`, `createKeyboardInput`.
 
 Default keys remain base-pack content while startup reads only that pack's defaults: accepting another pack's rows would promise behavior that gets ignored. Stored rebindings must win over defaults so content changes do not erase player preferences. Keep one shared action catalogue so authored references and replay agree without importing browser input handling; see `packages/engine/src/core/inputActions.ts`, `INPUT_ACTIONS`. Debug spawn actions name content actor types, so they stay out of that catalogue: a controls row makes one a keyed binding and validation checks its actor exists, while the debug panel offers one per loaded actor. Those rows live in the pack that defines the actors, so the shared controls stay valid in a stack without them. A spawn key's label takes the actor's content name once content has loaded: one name source, because an id spelling drifts on rename or translation. See `packages/engine/src/core/inputActions.ts`, `debugSpawnActorRow`; `packages/engine/src/game/bindingRegistry.ts`, `setSpawnActorNames`; and `packages/deadvox/mods/skelly.deadvox.actors/controls-actors.jsonnet`. Default-key validation uses the resolver's conflict policy at the CLI boundary rather than bringing browser dependencies into content admission. See `packages/mods/skelly.controls/controls.jsonnet`, `src/cli/controlIssues.ts`, `controlIssues`, and `packages/engine/src/game/bindingRegistry.ts`, `defaultKeySetIssues`.
+
+## Pointer-lock Escape
+
+The browser does not identify an unlock's cause and can hide both Escape edges. Debug editing therefore relies on game-owned unlock intent and focus or visibility evidence, not reconstructed key events or elapsed time. A non-repeat Escape keydown after an unlock is a fresh intent: inventing a missing release would swallow the next press. Escape repeats cannot turn leaving a field into closing its panel. See `packages/presentation/src/presentation/input.ts`, `requestInputUnlock` and `isOwnInputUnlock`, and `packages/presentation/src/presentation/inputBindings.ts`, `KeyboardInput`.
 
 ## Settled controls
 
