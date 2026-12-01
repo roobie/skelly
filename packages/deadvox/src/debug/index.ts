@@ -60,6 +60,7 @@ import { type LookUrlState, parseLookParams, writeLookParams } from './lookUrl.t
 import { attachMouseDiag, formatMouseDiag } from './mouseDiag.ts';
 import { stepNoclip } from './noclip.ts';
 import { stageRagdollSweep } from './ragdollSweep.ts';
+import { debugRow } from './rows.ts';
 import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
 import { readShamblerCount, writeShamblerCount } from './shamblerCount.ts';
 import { type SpawnContext, spawnActorType, spawnShamblers } from './shamblerSpawning.ts';
@@ -109,6 +110,8 @@ interface ActionView {
   readonly key: string;
   readonly label: string;
   readonly state: string;
+  readonly description: string;
+  readonly value: string;
   readonly run: () => void;
 }
 
@@ -247,11 +250,15 @@ const soundLogTemplate = (readout: DebugReadout): TemplateResult => html`
   </section>
 `;
 
-const actionButton = (action: ActionView): TemplateResult => html`
-  <button type="button" data-debug-action=${action.id} @click=${action.run}>
-    ${action.label}${action.key ? ` (${action.key})` : ''}${action.state ? ` · ${action.state}` : ''}
-  </button>
-`;
+const actionButton = (action: ActionView): TemplateResult =>
+  debugRow({
+    id: action.id,
+    label: action.label,
+    description: action.description,
+    key: action.key,
+    value: action.state || action.value,
+    control: html`<button id=${action.id} type="button" data-debug-action=${action.id} @click=${action.run}>${action.state ? 'Toggle' : 'Run'}</button>`,
+  });
 
 /** A collapsible group: the header shows the keys, so a closed group still says what it holds. */
 const groupTemplate = (group: GroupView, extra: TemplateResult | typeof nothing): TemplateResult => html`
@@ -287,12 +294,14 @@ const firearmsSkillEffectSlider = (
   const id = `firearms-skill-${shotKind}-${field}`;
   const value = handling[shotKind][field];
   const { min, max, step } = FIREARMS_SKILL_ZERO_RANGES[field];
-  return html`
-    <label for=${id}>${label}</label>
-    <input id=${id} type="range" min=${min} max=${max} step=${step} .value=${String(value)}
-      @input=${(event: Event) => change(shotKind, field, Number((event.currentTarget as HTMLInputElement).value))} />
-    <output for=${id}>${value.toFixed(2)}</output>
-  `;
+  return debugRow({
+    id,
+    label,
+    description: `Adjust ${effectLabel} for ${shotLabel.toLowerCase()} at zero firearms skill.`,
+    value: value.toFixed(2),
+    control: html`<input id=${id} type="range" min=${min} max=${max} step=${step} .value=${String(value)}
+      @input=${(event: Event) => change(shotKind, field, Number((event.currentTarget as HTMLInputElement).value))} />`,
+  });
 };
 
 /** One attribute the loaded content defines, with the character's innate value. */
@@ -310,14 +319,16 @@ export interface AttributeRow {
  */
 export const attributeInput = (row: AttributeRow, commit: (id: string, entered: string) => number): TemplateResult => {
   const id = `debug-attribute-${row.id}`;
-  return html`
-    <label for=${id}>${row.name}</label>
-    <input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} value=${String(row.value)}
+  return debugRow({
+    id,
+    label: row.name,
+    description: `Set the character's innate ${row.name.toLowerCase()}; saved with the character.`,
+    control: html`<input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} value=${String(row.value)}
       @change=${(event: Event) => {
         const field = event.currentTarget as HTMLInputElement;
         field.value = String(commit(row.id, field.value));
-      }} />
-  `;
+      }} />`,
+  });
 };
 
 type WeatheringNumberField = keyof typeof WEATHERING_RANGES;
@@ -345,11 +356,13 @@ const weatheringSlider = (
   const id = `weathering-${field}`;
   const value = state.settings[field];
   const { min, max, step } = WEATHERING_RANGES[field];
-  return html`
-    <label for=${id}>${WEATHERING_LABELS[field]}</label>
-    <input id=${id} type="range" min=${min} max=${max} step=${step} .value=${live(String(value))}
-      @input=${(event: Event) => change(field, Number((event.currentTarget as HTMLInputElement).value))} />
-  `;
+  return debugRow({
+    id,
+    label: WEATHERING_LABELS[field],
+    description: `Adjust ${WEATHERING_LABELS[field].toLowerCase()} on weathered surfaces.`,
+    control: html`<input id=${id} type="range" min=${min} max=${max} step=${step} .value=${live(String(value))}
+      @input=${(event: Event) => change(field, Number((event.currentTarget as HTMLInputElement).value))} />`,
+  });
 };
 
 const weatheringColorInput = (
@@ -359,11 +372,13 @@ const weatheringColorInput = (
   change: (field: WeatheringColorField, value: string) => void,
 ): TemplateResult => {
   const id = `weathering-${field}`;
-  return html`
-    <label for=${id}>${label}</label>
-    <input id=${id} type="color" .value=${live(state.settings[field])}
-      @input=${(event: Event) => change(field, (event.currentTarget as HTMLInputElement).value)} />
-  `;
+  return debugRow({
+    id,
+    label,
+    description: `Set the ${label.toLowerCase()} on weathered surfaces.`,
+    control: html`<input id=${id} type="color" .value=${live(state.settings[field])}
+      @input=${(event: Event) => change(field, (event.currentTarget as HTMLInputElement).value)} />`,
+  });
 };
 
 const panelTemplate = ({
@@ -470,18 +485,29 @@ const panelTemplate = ({
   weatheringCopyStatus: string;
   clockInputValue: string;
 }): TemplateResult => {
-  // What each group shows besides its action buttons.
+  const button = (id: string, label: string, description: string, run: () => void, value = '', disabled = false) =>
+    debugRow({
+      id,
+      label,
+      description,
+      value,
+      control: html`<button id=${id} type="button" ?disabled=${disabled} @click=${run}>${value === 'ON' || value === 'OFF' ? 'Toggle' : 'Run'}</button>`,
+    });
   const extras: Partial<Record<GroupId, TemplateResult | typeof nothing>> = {
     weathering: weatheringState
       ? html`
-          <label for="weathering-profile">Weathering profile</label>
-          ${comboBox({
+          ${debugRow({
             id: 'weathering-profile',
             label: 'Weathering profile',
-            options: weatheringProfiles.map(({ id }) => ({ value: id, label: id })),
-            value: weatheringState.profileId,
-            emptyLabel: 'No matches',
-            choose: selectWeatheringProfile,
+            description: 'Apply a content weathering profile to world surfaces.',
+            control: html`${comboBox({
+              id: 'weathering-profile',
+              label: 'Weathering profile',
+              options: weatheringProfiles.map(({ id }) => ({ value: id, label: id })),
+              value: weatheringState.profileId,
+              emptyLabel: 'No matches',
+              choose: selectWeatheringProfile,
+            })}`,
           })}
           ${Object.keys(WEATHERING_RANGES).map((field) =>
             weatheringSlider(weatheringState, field as WeatheringNumberField, changeWeatheringNumber),
@@ -490,7 +516,7 @@ const panelTemplate = ({
           ${weatheringColorInput(weatheringState, 'streakColor', 'Streak colour', changeWeatheringColor)}
           ${weatheringColorInput(weatheringState, 'mossColor', 'Moss colour', changeWeatheringColor)}
           <div class="debug-actions">
-            <button id="copy-weathering-values" type="button" @click=${copyWeatheringValues}>Copy profile as content JSON</button>
+            ${button('copy-weathering-values', 'Copy weathering profile', 'Copy the live weathering settings as content JSON.', copyWeatheringValues)}
             <output aria-live="polite">${weatheringCopyStatus}</output>
             <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
           </div>
@@ -505,7 +531,7 @@ const panelTemplate = ({
         ${firearmsSkillEffectSlider('automaticFollowup', 'variance', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('automaticFollowup', 'recoilKickScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('automaticFollowup', 'recoilRecoveryScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
-        <button id="copy-firearms-skill-tuning" type="button" @click=${copyFirearmsSkillZeroHandling}>Copy this gun's skill values</button>
+        ${button('copy-firearms-skill-tuning', 'Copy firearm skill values', 'Copy this firearm’s live zero-skill handling settings as JSON.', copyFirearmsSkillZeroHandling)}
         <output aria-live="polite">${firearmsSkillCopyStatus}</output>
         <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
       </fieldset>
@@ -516,47 +542,54 @@ const panelTemplate = ({
       <output id="debug-attribute-status" aria-live="polite">${attributeStatus}</output>
     `,
     shamblers: html`
-      <div class="debug-actor-count" role="group" aria-label="Shambler spawn count">
-        <span>Shambler count</span>
-        <button type="button" aria-label="Decrease shambler count" ?disabled=${shamblerCount <= 1} @click=${() => setShamblerCount(shamblerCount - 1)}>−</button>
-        <output aria-label="Current shambler spawn count" aria-live="polite">${shamblerCount}</output>
-        <button type="button" aria-label="Increase shambler count" ?disabled=${shamblerCount >= 100} @click=${() => setShamblerCount(shamblerCount + 1)}>+</button>
+      <div class="debug-actor-count">
+        ${debugRow({
+          id: 'debug-actor-count',
+          label: 'Shambler count',
+          description: 'Set how many shamblers the crowd spawn action creates.',
+          value: String(shamblerCount),
+          control: html`<button id="debug-actor-count" type="button" aria-label="Decrease shambler count" ?disabled=${shamblerCount <= 1} @click=${() => setShamblerCount(shamblerCount - 1)}>−</button>`,
+          afterValue: html`<button type="button" aria-label="Increase shambler count" ?disabled=${shamblerCount >= 100} @click=${() => setShamblerCount(shamblerCount + 1)}>+</button>`,
+        })}
       </div>
       <p id="shambler-spawn-status" aria-live="polite" ?hidden=${spawnStatus === ''}>${spawnStatus}</p>
-      <div class="debug-actions"><button id="reveal-actors" type="button" aria-pressed=${revealActors} @click=${toggleReveal}>Reveal zombies · ${revealActors ? 'ON' : 'OFF'}</button></div>
+      ${button('reveal-actors', 'Reveal zombies', 'Show zombie names and positions through walls.', toggleReveal, revealActors ? 'ON' : 'OFF')}
     `,
     time: html`
-      <label>Set time <input id="debug-time" type="time" value=${clockInputValue} /> <button id="set-debug-time" type="button" @click=${(
-        event: Event,
-      ) => {
-        const root = (event.currentTarget as HTMLElement).parentElement;
-        const value = root?.querySelector<HTMLInputElement>('#debug-time')?.value ?? '';
-        const [hour, minute] = value.split(':').map(Number);
-        if (
-          hour !== undefined &&
-          minute !== undefined &&
-          Number.isInteger(hour) &&
-          Number.isInteger(minute) &&
-          hour >= 0 &&
-          hour < 24 &&
-          minute >= 0 &&
-          minute < 60
-        ) {
-          setTimeOfDay(hour, minute);
-        }
-      }}>Apply</button></label>
+      ${debugRow({
+        id: 'debug-time',
+        label: 'Set time',
+        description: 'Advance the game clock to the next occurrence of this 24-hour time.',
+        control: html`<input id="debug-time" type="time" value=${clockInputValue} /> <button id="set-debug-time" type="button" @click=${(
+          event: Event,
+        ) => {
+          const root = (event.currentTarget as HTMLElement).parentElement;
+          const value = root?.querySelector<HTMLInputElement>('#debug-time')?.value ?? '';
+          const [hour, minute] = value.split(':').map(Number);
+          if (
+            hour !== undefined &&
+            minute !== undefined &&
+            Number.isInteger(hour) &&
+            Number.isInteger(minute) &&
+            hour >= 0 &&
+            hour < 24 &&
+            minute >= 0 &&
+            minute < 60
+          ) {
+            setTimeOfDay(hour, minute);
+          }
+        }}>Apply</button>`,
+      })}
     `,
     diagnostics: html`
-      <div class="debug-actions"><button id="measure-snapshot" type="button" @click=${measureSnapshot}>Measure snapshot (50×)</button></div>
-      <div class="debug-actions" aria-label="Key trace">
-        <button type="button" aria-pressed=${keyTraceEnabled} @click=${toggleKeyTrace}>Key trace · ${keyTraceEnabled ? 'ON' : 'OFF'}</button>
-        <button type="button" @click=${exportKeyTrace}>Download key trace (JSON)</button>
-      </div>
+      ${button('measure-snapshot', 'Measure snapshot', 'Measure snapshot capture cost without changing the saved state.', measureSnapshot)}
+      ${button('debug-key-trace', 'Key trace', 'Record keyboard edges for input diagnosis.', toggleKeyTrace, keyTraceEnabled ? 'ON' : 'OFF')}
+      ${button('debug-key-trace-download', 'Download key trace', 'Download the recorded keyboard edges as JSON.', exportKeyTrace)}
       <p class="debug-hot-legend">Hot-pixel check (${labelForAction('debug.hot-pixel-check-toggle')}) colour = material:
         ${Object.values(HOT_CATEGORIES).map((c) => html`<span style="color:${c.css}">${c.label}</span> `)}
         · brightness = kind: ${HOT_KINDS.join('; ')}.</p>
     `,
-    share: html`<div class="debug-actions"><button type="button" @click=${dumpLook}>Dump look settings (JSON)</button><button id="export-metrics" type="button" @click=${exportMetrics}>Export metrics</button></div>`,
+    share: html`${button('debug-look-download', 'Download look settings', 'Download the live rendering settings as JSON.', dumpLook)}${button('export-metrics', 'Export metrics', 'Download recorded session performance measurements.', exportMetrics)}`,
   };
   return html`
   <div id="sky-route-root"></div>
@@ -575,12 +608,17 @@ const panelTemplate = ({
     <p>${labelForAction('debug.performance-toggle')} toggles the performance overlay.</p>
     <div class="debug-snapshot-result-row">
       <p id="snapshot-measurement-result" class="debug-snapshot-result" aria-live="polite" tabindex="0">${snapshotStatus || 'No snapshot measurement yet.'}</p>
-      <button id="copy-snapshot-result" type="button" ?disabled=${snapshotStatus === ''} @click=${copySnapshotResult}>Copy</button>
+      ${button('copy-snapshot-result', 'Copy snapshot result', 'Copy the last snapshot measurement for a report.', copySnapshotResult, '', snapshotStatus === '')}
       <output aria-live="polite">${snapshotCopyStatus}</output>
       <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
     </div>
-    <label class="debug-axis-toggle"><input type="checkbox" .checked=${axesVisible} @change=${toggleAxes} /> Show axis gizmo</label>
-    <div class="debug-readout"><button id="copy-view-link" type="button" @click=${copyViewLink}>Copy view link</button><span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
+    ${debugRow({
+      id: 'debug-axis-toggle',
+      label: 'Axis gizmo',
+      description: 'Show the world axes relative to the camera.',
+      control: html`<input id="debug-axis-toggle" type="checkbox" .checked=${axesVisible} @change=${toggleAxes} />`,
+    })}
+    <div class="debug-readout">${button('copy-view-link', 'Copy view link', 'Copy a URL containing the current camera view.', copyViewLink)}<span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
     <div id="debug-readout" class="debug-readout"></div>
     <p class="debug-last-hit" aria-live="polite" ?hidden=${lastHitText === ''}>${lastHitText}</p>
     <input id="input-replay-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
@@ -1494,9 +1532,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     return actions.map((action) => ({
       id: action.id,
       key: action.key,
-      label:
-        (action.id === 'debug.spawn-actors' ? `Spawn ${shamblerCount} shamblers` : action.label) +
-        (action.detail ? `: ${action.detail()}` : ''),
+      label: action.id === 'debug.spawn-actors' ? `Spawn ${shamblerCount} shamblers` : action.label,
+      description: action.label,
+      value: action.detail?.() ?? '',
       state: viewState(action),
       run: () => {
         action.run();

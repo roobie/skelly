@@ -1,0 +1,24 @@
+import { html, nothing, type TemplateResult } from 'lit-html';
+
+export interface DebugRow {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly control: TemplateResult;
+  readonly value?: string;
+  readonly afterValue?: TemplateResult;
+  readonly key?: string;
+}
+
+export const debugRow = (row: DebugRow): TemplateResult => html`
+  <div class="debug-row" data-debug-row=${row.id} title=${row.description}>
+    <label class="debug-row-label" for=${row.id}>${row.label}</label>
+    <div class="debug-row-control" aria-label=${row.label} aria-describedby=${`${row.id}-description`}>
+      ${row.control}
+      ${row.value === undefined ? nothing : html`<output class="debug-row-value" for=${row.id}>${row.value}</output>`}
+      ${row.afterValue ?? nothing}
+    </div>
+    <span class="debug-row-key">${row.key || 'no key'}</span>
+    <span class="debug-row-description" id=${`${row.id}-description`}>${row.description}</span>
+  </div>
+`;
