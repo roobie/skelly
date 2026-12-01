@@ -839,6 +839,20 @@ const verifyForwardButtonReplay = async (browserInstance, port, renderOverride) 
         record: (line) => process.stdout.write(`${line}\n`),
       },
     );
+    const releaseCrouch = await holdAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.stanceTransition?.to === 'prone');
+    await releaseCrouch();
+    await page.waitForFunction(() => {
+      const { session } = globalThis.primaryActionTest;
+      return session.stance === 'prone' && session.stanceTransition === null;
+    });
+    await tapAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.stanceTransition?.from === 'prone');
+    await tapAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => {
+      const { session } = globalThis.primaryActionTest;
+      return session.stance === 'standing' && session.stanceTransition === null;
+    });
     await dispatchPlayerCommand(page, 'debug.panel-toggle');
     const liveEndSnapshot = await page.evaluate(
       async ({ id, moduleUrl }) => {

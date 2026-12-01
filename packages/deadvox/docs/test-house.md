@@ -5,6 +5,7 @@ read_if:
   - you change parking bays or where the test house places vehicles
   - you change the haven's rooms, landscape, lake or south-facing view
   - you add a feature demonstration near the test-house spawn
+  - you change the paired stance-timing looks or their normal/debug boundary
   - you change the opt-in ragdoll sample's staging or normal/debug boundary
   - you change the liquid-service demonstration's normal-mode boundary or the authored liquid-recovery look
   - you benchmark the test house at a different block scale
@@ -187,6 +188,17 @@ a generator-only fixture would hide their independence. Electrical values belong
 content so balancing the haven does not change its mechanisms. See
 `packages/mods/skelly.electric-power/electric-power-furniture.jsonnet`, `furniture`, and
 `packages/mods/skelly.electric-power/power.jsonnet`, `powerDevices`.
+
+## Stance timing look
+
+The stance looks require explicit debug start selection: prepared skill levels and
+a timing modifier are comparison tools, not ordinary rewards. The faster companion
+feeds the same transition durations rather than replacing them, so the look can
+expose modifier sampling without maintaining a second timing table. Shared authored
+geometry keeps clearance comparisons independent of the selected timing. See
+`mods/skelly.deadvox.scenario.test-house.stance-look/layouts.jsonnet`, `layouts`;
+`mods/skelly.deadvox.scenario.test-house.stance-look/starts.jsonnet`, `starts`; and
+`mods/skelly.deadvox.scenario.test-house.stance-fast-look/starts.jsonnet`, `starts`.
 
 ## Showroom
 

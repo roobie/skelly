@@ -273,12 +273,10 @@ the only near-ground exception.
 Zombies use the passage only if their ordinary collision body fits; they do not
 crouch or gain a type-specific exception.
 
-A restored stance must take its height from admitted content rather than saved
-body dimensions. See `packages/engine/src/core/saveFormat.ts`, `decodeSave`;
-`packages/engine/src/game/session.ts`, `setStanceHeight`; `packages/engine/src/core/schema/player.ts`, `PlayerSchema`
-and `SenseSchema`; `packages/engine/src/core/agentPerception.ts`, `loweredStanceTuning`;
-`mods/skelly.deadvox.camp/camp.libsonnet`, `camp_wall_run_crouch_hole`; and
-`packages/engine/src/core/spawnClearance.ts`, `actorBodyDimensions`.
+A restored switch must reconstruct its collider from admitted content and saved
+progress rather than trusting saved body dimensions, because the controller owns
+the pose throughout continuation. See `packages/engine/src/game/stance.ts`,
+`StanceController`, and `packages/engine/src/core/saveFormat.ts`, `decodeSave`.
 
 ### Block shapes
 

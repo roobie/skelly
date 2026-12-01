@@ -4,6 +4,7 @@ read_if:
   - you add a point that rides the body ahead of its collision box, or a pose that moves one
   - you add something that starts in the world from the body, such as a shot, a throw or a cast
   - you change the ADS camera wall check, the lean wall check or their margins
+  - you change timed stance poses or the collision body's relationship to its anatomical points
   - you're choosing a free-space query for the voxel world, or wondering why the engine has no shape cast
 ---
 
@@ -22,41 +23,18 @@ meaning would make every search ambiguous.
 
 ## Why the points escape
 
-Only the collision box is kept out of solid cells, and it follows the stance's height,
-not the pose; see `packages/engine/src/core/physics.ts`, `stepBody`, and
-`packages/engine/src/game/session.ts`, `settleStance`. Everything a player sees and acts
-from is a posed offset from that box:
+A collider following a timed stance still cannot enclose every anatomical or held
+point: leaning carries the eye forward, and a muzzle extends beyond the body. A
+clear body therefore does not prove a clear eye, camera, light or shot origin.
+Sharing the moving pose prevents a timing disagreement, but does not replace
+point clearance. See `packages/engine/src/game/stance.ts`, `StanceController`;
+`packages/engine/src/core/playerLookPose.ts`, `playerLookPose`; and
+`packages/engine/src/game/session.ts`, `clearPlayerPoint`.
 
-- **The eye** is the figure's anatomical eye carried through the stance, look and lean
-  pose, so a forward-leaning torso carries it ahead of the box. See
-  `packages/engine/src/core/playerLookPose.ts`, `playerLookPose` and `playerEyePosition`,
-  and `packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`, whose comment
-  records that collision deliberately does not follow the pose. Lying prone carries the
-  eye furthest, so the crouch in the issue is the mild case.
-- **Everything the simulation does from the eye** inherits it: the interaction pick,
-  the melee origin, the throw origin, the reading light and the eye a firearm is
-  seated from. They share one owner, `packages/engine/src/game/session.ts`, `playerEye`.
-- **The muzzle** is the eye plus the held firearm's transform, and it is the shot's
-  origin; see `packages/engine/src/game/firearmAim.ts`, `firearmBoreRay`, and
-  `packages/engine/src/game/firearmHandling.ts`, `FirearmMechanics`. A long barrel
-  pressed to a thin wall therefore starts its shot on the far side. The issue does not
-  list this, and it is the one case here that changes an outcome rather than a picture.
-- **The camera** is the view's own evaluation of the same eye, plus a step-smoothing
-  offset and the ADS camera offset. See `packages/presentation/src/presentation/play.ts`,
-  `heldBodyPose`, and `packages/presentation/src/render/playView.ts`, `updateCamera`.
-- **The held item, its arms and its light** hang from a frame placed at the eye, and a
-  lamp shines from its drawn model. See `packages/presentation/src/render/playerFigure.ts`,
-  `PlayerMeshes.lightPositionOf`, and `packages/presentation/src/render/lightPool.ts`,
-  `LightPool.update`. A lamp inside a wall is then hidden by the picture's own wall
-  check, working as designed from the wrong side (`DESIGN.md`, "Light").
-
-A fix per point is the pattern the maintainer's rule ends. Lateral lean is the one limit
-of its own that stays, `packages/engine/src/core/lean.ts`, `guardLean`, for the reason
-under "Where it lives".
-
-What the simulation senses of the player is already safe, because it is measured on the
-box's centre line: see `packages/engine/src/game/session.ts`, `playerSense`. So the held
-lamp's bug is in the picture alone, and the crouched eye's is in both.
+A fix per pose or per point would duplicate the same geometric rule and let a new
+consumer escape it. Lateral lean retains its own limit because it must protect the
+whole leaned body, not only an attached point; see `packages/engine/src/core/lean.ts`,
+`guardLean`, and `docs/body-point-clearance.md`, "Where it lives".
 
 ## The mechanism
 

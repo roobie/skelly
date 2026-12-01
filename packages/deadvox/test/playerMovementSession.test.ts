@@ -1491,6 +1491,24 @@ describe('timed stance session', () => {
     expect(runtime.session.stanceTransition).toBeNull();
   });
 
+  it('keeps the slower endpoint pace but refuses sprint and jump until settled', () => {
+    const runtime = makeRuntime({ content });
+    runtime.advance(2);
+    runtime.setIntent({ ...IDLE, forward: 1, sprint: true, jump: true });
+    runtime.toggleCrouch();
+    runtime.advance(1);
+    const { session } = runtime;
+    expect(session.stanceTransition).not.toBeNull();
+    expect(session.sprinting).toBe(false);
+    expect(session.body.onGround).toBe(true);
+    const pace = Math.hypot(session.body.vel[0], session.body.vel[2]) * BLOCK_SIZE;
+    expect(pace).toBeGreaterThan(0);
+    expect(pace).toBeLessThanOrEqual(content.player.get('player')!.crouch.speedMetresPerSimSecond);
+    runtime.advance(frames(content.player.get('player')!.stanceChange.standing.crouching));
+    expect(session.stanceTransition).toBeNull();
+    expect(session.body.onGround).toBe(false);
+  });
+
   it.each(['source', 'progress', 'pending-return'] as const)('rejects invalid saved stance %s', async (invalidity) => {
     const runtime = makeRuntime({ content });
     runtime.toggleProne();
