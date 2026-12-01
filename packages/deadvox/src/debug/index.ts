@@ -549,14 +549,14 @@ const panelTemplate = ({
       : nothing,
     tools: html`
       <fieldset class="debug-firearms-skill-tuning" ?disabled=${firearmsSkillZeroTarget === undefined}>
-        <legend>${firearmsSkillZeroTarget ?? 'Hold a firearm'} · skill-0 handling · runtime only</legend>
+        <legend>${firearmsSkillZeroTarget ?? 'Hold a gun'} · skill-0 handling · runtime only</legend>
         ${firearmsSkillEffectSlider('singleShot', 'variance', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('singleShot', 'recoilKickScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('singleShot', 'recoilRecoveryScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('automaticFollowup', 'variance', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('automaticFollowup', 'recoilKickScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('automaticFollowup', 'recoilRecoveryScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
-        ${button({ id: 'copy-firearms-skill-tuning', label: 'Copy firearm skill values', description: 'Copy this firearm’s live zero-skill handling settings as JSON.' }, copyFirearmsSkillZeroHandling)}
+        ${button({ id: 'copy-firearms-skill-tuning', label: 'Copy gun skill values', description: 'Copy this gun’s live zero-skill handling settings as JSON.' }, copyFirearmsSkillZeroHandling)}
         <output aria-live="polite">${firearmsSkillCopyStatus}</output>
         <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
       </fieldset>
@@ -571,7 +571,7 @@ const panelTemplate = ({
         ${debugRow({
           id: 'debug-actor-count',
           label: 'Shambler count',
-          description: 'Set how many shamblers the crowd spawn action creates.',
+          description: 'Set how many shamblers to spawn.',
           value: String(shamblerCount),
           control: html`<button id="debug-actor-count" type="button" aria-label="Decrease shambler count" ?disabled=${shamblerCount <= 1} @click=${() => setShamblerCount(shamblerCount - 1)}>−</button>`,
           afterValue: html`<button type="button" aria-label="Increase shambler count" ?disabled=${shamblerCount >= 100} @click=${() => setShamblerCount(shamblerCount + 1)}>+</button>`,
@@ -606,7 +606,7 @@ const panelTemplate = ({
         ${Object.values(HOT_CATEGORIES).map((c) => html`<span style="color:${c.css}">${c.label}</span> `)}
         · brightness = kind: ${HOT_KINDS.join('; ')}.</p>
     `,
-    share: html`${button({ id: 'debug-look-download', label: 'Download look settings', description: 'Download the live rendering settings as JSON.' }, dumpLook)}${button({ id: 'export-metrics', label: 'Export metrics', description: 'Download recorded session performance measurements.' }, exportMetrics)}`,
+    share: html`${button({ id: 'debug-look-download', label: 'Download look settings', description: 'Download the live rendering settings as JSON.' }, dumpLook)}${button({ id: 'export-metrics', label: 'Download metrics', description: 'Download recorded session performance measurements.' }, exportMetrics)}`,
   };
   return html`
   <div id="sky-route-root"></div>
@@ -885,7 +885,7 @@ export const createDebugActions = ({
       },
       {
         id: 'debug.spectator-teleport',
-        label: 'Teleport avatar to spectator camera',
+        label: 'Teleport character to spectator camera',
         description: 'Move the character to the spectator camera unless solid ground blocks it.',
         group: 'tools',
         run: () => {
@@ -899,7 +899,7 @@ export const createDebugActions = ({
       },
       {
         id: 'debug.third-person-toggle',
-        label: 'Third-person avatar view',
+        label: 'Third-person character view',
         description: 'View the character from an external camera.',
         group: 'tools',
         state: hooks.thirdPerson.enabled,
