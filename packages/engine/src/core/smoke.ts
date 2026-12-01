@@ -68,6 +68,16 @@ interface SmokeColumn {
   last: number;
 }
 
+interface SmokeTransferColumn {
+  x: number;
+  z: number;
+  column: SmokeColumn | undefined;
+  first: number;
+  outgoing: Float64Array;
+  adjacent: SmokeTransferColumn[];
+  free: Uint8Array | undefined;
+}
+
 const order = (a: Pick<Sample, 'cell'>, b: Pick<Sample, 'cell'>): number =>
   a.cell[0] - b.cell[0] || a.cell[1] - b.cell[1] || a.cell[2] - b.cell[2];
 const neighbours: readonly Vec3[] = [
@@ -533,11 +543,6 @@ export class Smoke {
     }
   }
 
-  private frozen(x: number, y: number, z: number): number {
-    const column = this.columns.get(x)?.get(z);
-    return column?.next[y - column.baseY] ?? 0;
-  }
-
   private faceWeight(x: number, y: number, z: number, face: number): number {
     const [dx, dy, dz] = faces[face]!;
     let axis = 0x5a_61_78_69;
@@ -552,20 +557,48 @@ export class Smoke {
     return 1 - noise + 2 * noise * hash3(seed, x + Math.min(dx, 0), y + Math.min(dy, 0), z + Math.min(dz, 0));
   }
 
-  private flux(x: number, y: number, z: number, face: number): number {
-    const density = this.frozen(x, y, z);
-    if (!(density > 0)) {
+  private flux(donor: SmokeTransferColumn, y: number, density: number, face: number): number {
+    const [, dy] = faces[face]!;
+    const recipient = donor.adjacent[face]!;
+    const targetY = y + dy;
+    if (!this.transferFree(recipient, targetY)) {
       return 0;
     }
-    const [dx, dy, dz] = faces[face]!;
-    if (!this.freeAt(x + dx, y + dy, z + dz)) {
-      return 0;
-    }
+    const { column } = recipient;
     const tuning = this.tuning!;
     const diffusion =
       dy === 0 ? tuning.diffusionFraction : (tuning.verticalDiffusionFraction ?? tuning.diffusionFraction);
-    const gradient = Math.max(0, density - this.frozen(x + dx, y + dy, z + dz));
-    return diffusion * this.faceWeight(x, y, z, face) * gradient + (face === 0 ? tuning.riseFraction * density : 0);
+    const gradient = Math.max(0, density - (column?.next[targetY - column.baseY] ?? 0));
+    const rise = face === 0 ? tuning.riseFraction * density : 0;
+    return gradient === 0 ? rise : diffusion * this.faceWeight(donor.x, y, donor.z, face) * gradient + rise;
+  }
+
+  private transferFree(target: SmokeTransferColumn, y: number): boolean {
+    if (y < this.minY || y >= this.maxY) {
+      return false;
+    }
+    const { column } = target;
+    if (column) {
+      this.refreshCeilings(column);
+      return column.ceilings[y - column.baseY]! > y;
+    }
+    if (!target.free) {
+      target.free = new Uint8Array(this.maxY - this.minY);
+      this.measureScratch(target.free.byteLength);
+    }
+    const { free } = target;
+    const index = y - this.minY;
+    if (free[index] === 0) {
+      free[index] = this.freeAt(target.x, y, target.z) ? 1 : 2;
+    }
+    return free[index] === 1;
+  }
+
+  private measureScratch(bytes: number): void {
+    if (this.measuring) {
+      this.measuring.allocatedBytes += bytes;
+      this.measuring.peakBufferBytes += bytes;
+    }
   }
 
   private step(tuning: SmokeTuning): void {
@@ -576,12 +609,38 @@ export class Smoke {
     for (const column of donors) {
       this.freezeColumn(column);
     }
+    const transfers = new Map<number, Map<number, SmokeTransferColumn>>();
+    const transferAt = (x: number, z: number): SmokeTransferColumn => {
+      let rows = transfers.get(x);
+      if (!rows) {
+        rows = new Map();
+        transfers.set(x, rows);
+      }
+      let entry = rows.get(z);
+      if (!entry) {
+        const column = this.columns.get(x)?.get(z);
+        entry = { x, z, column, first: 0, outgoing: new Float64Array(0), adjacent: [], free: undefined };
+        rows.set(z, entry);
+      }
+      return entry;
+    };
+    for (const column of donors) {
+      const entry = transferAt(column.x, column.z);
+      entry.first = column.first + column.baseY;
+      entry.outgoing = new Float64Array(Math.max(0, column.last - column.first + 1) * faces.length);
+      this.measureScratch(entry.outgoing.byteLength);
+      entry.adjacent = faces.map(([dx, , dz]) => transferAt(column.x + dx, column.z + dz));
+    }
     // Newly allocated recipients cannot donate until the next step.
     for (const column of donors) {
-      this.discoverRecipients(column);
+      this.discoverRecipients(transferAt(column.x, column.z));
     }
     for (const column of this.allColumns()) {
-      this.gatherColumn(column);
+      const entry = transferAt(column.x, column.z);
+      if (entry.adjacent.length === 0) {
+        entry.adjacent = faces.map(([dx, , dz]) => transferAt(column.x + dx, column.z + dz));
+      }
+      this.gatherColumn(entry);
     }
     this.occupied = 0;
     let changed = false;
@@ -617,7 +676,8 @@ export class Smoke {
     }
   }
 
-  private discoverRecipients(column: SmokeColumn): void {
+  private discoverRecipients(entry: SmokeTransferColumn): void {
+    const column = entry.column!;
     const { first, last } = column;
     if (this.measuring) {
       this.measuring.visitedSpans += 1;
@@ -629,11 +689,15 @@ export class Smoke {
         continue;
       }
       for (let face = 0; face < faces.length; face++) {
-        if (!(this.flux(column.x, y, column.z, face) > 0)) {
+        const amount = this.flux(entry, y, column.next[index]!, face);
+        entry.outgoing[(y - entry.first) * faces.length + face] = amount;
+        if (!(amount > 0)) {
           continue;
         }
         const [dx, dy, dz] = faces[face]!;
-        const recipient = this.columnAt(column.x + dx, y + dy, column.z + dz);
+        const target = entry.adjacent[face]!;
+        const recipient = target.column ?? this.columnAt(column.x + dx, y + dy, column.z + dz);
+        target.column = recipient;
         const at = y + dy - recipient.baseY;
         if (this.measuring) {
           this.measuring.positiveFaces += 1;
@@ -644,22 +708,23 @@ export class Smoke {
     }
   }
 
-  private gatherColumn(column: SmokeColumn): void {
-    const { x, z } = column;
+  private gatherColumn(entry: SmokeTransferColumn): void {
+    const column = entry.column!;
     for (let index = column.first; index <= column.last; index++) {
       const y = column.baseY + index;
-      if (!this.freeAt(x, y, z)) {
+      if (!this.transferFree(entry, y)) {
         continue;
       }
-      let retained = this.frozen(x, y, z);
+      let retained = column.next[index]!;
       for (let face = 0; face < faces.length; face++) {
-        retained -= this.flux(x, y, z, face);
+        retained -= entry.outgoing[(y - entry.first) * faces.length + face] ?? 0;
       }
       let total = retained;
       // Fixed face reduction order, with no received amount readable by flux.
       for (let face = 0; face < faces.length; face++) {
-        const [dx, dy, dz] = faces[face]!;
-        total += this.flux(x + dx, y + dy, z + dz, opposite[face]!);
+        const [, dy] = faces[face]!;
+        const donor = entry.adjacent[face]!;
+        total += donor.outgoing[(y + dy - donor.first) * faces.length + opposite[face]!] ?? 0;
       }
       column.pending[index] = total;
     }

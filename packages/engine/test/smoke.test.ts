@@ -134,6 +134,42 @@ describe('shared smoke flux', () => {
     expect(f.smoke.losses.cutoff).toBeGreaterThan(0);
   });
 
+  it('gathers a new recipient in face order from frozen donors and recomputes after donors change beside a blocked face', () => {
+    const f = fixture({ spreadNoise: 0, decayFraction: 0, cutoff: Number.MIN_VALUE });
+    const directions: Vec3[] = [
+      [0, 1, 0],
+      [-1, 0, 0],
+      [1, 0, 0],
+      [0, 0, -1],
+      [0, 0, 1],
+      [0, -1, 0],
+    ];
+    const blocked: Vec3 = [0, 8, 1];
+    f.block(...blocked);
+    const entries = [-1, 1].map((x) => ({ cell: [x, 8, 0] as Vec3, density: (x + 2) / 7 }));
+    entries.push({ cell: [0, 8, -1], density: 5 / 7 });
+    f.smoke.restoreState(saved(entries), f.config);
+    const centre: Vec3 = [0, 8, 0];
+    expect([...f.smoke.densityColumns()].some(({ x, z }) => x === 0 && z === 0)).toBe(false);
+    const exchange = (donor: number, recipient: number, upward: boolean) =>
+      f.config.diffusionFraction * Math.max(0, donor - recipient) + (upward ? f.config.riseFraction * donor : 0);
+    for (let step = 0; step < 3; step++) {
+      const before = f.density(centre);
+      const adjacent = directions.map(([dx, dy, dz]) => f.density([dx, 8 + dy, dz]));
+      let expected = before;
+      for (const [face, density] of adjacent.entries()) {
+        expected -= face === 4 ? 0 : exchange(before, density, face === 0);
+      }
+      for (const [face, density] of adjacent.entries()) {
+        expected += exchange(density, before, face === 5);
+      }
+      f.advance();
+      expect(f.density(centre)).toBe(expected);
+      expect(f.density(centre)).toBeGreaterThan(0);
+      expect(f.density(blocked)).toBe(0);
+    }
+  });
+
   it('moves at most one face per step in a corridor', () => {
     const f = fixture({ decayFraction: 0, cutoff: Number.MIN_VALUE, riseFraction: 0 });
     for (let x = 0; x <= 2; x++) {
