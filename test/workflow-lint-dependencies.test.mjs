@@ -12,9 +12,30 @@ const ROOT_CI_COMMAND = /\bnpm\s+run\s+ci(?:\s|$)/;
 const CONTENT_CHECK_COMMAND = /\bnpm run content:check\b/;
 const SHARED_CHECKS_COMMAND = /\bnpm run ci:checks\b/;
 const PRE_PUSH_SHARED_CHECKS = /run_check 'npm run ci:checks' run ci:checks/;
-const ASSETS_SETUP_COMMAND = /\bassets:setup\b/;
-const RELEASE_PIN_HASH = /hashFiles\('tools\/skelly-assets\/release\.json'\)/;
-const RELEASE_CACHE_PATHS = ['tools/skelly-assets/archives'];
+const PINNED_DOWNLOADS_ACTION = '.github/actions/pinned-downloads';
+const PINNED_DOWNLOADS_USES = `./${PINNED_DOWNLOADS_ACTION}`;
+// `npm run setup` is the root script that runs every setup below, as developers and the browser shards do.
+/** @type {{ input: string, setup: RegExp, path: string, pin: string }[]} */
+const PINNED_DOWNLOADS = [
+  {
+    input: 'jsonnet',
+    setup: /\bjsonnet:setup\b|\bnpm run setup\b/,
+    path: 'tools/jsonnet/bin',
+    pin: 'tools/jsonnet/runtime.json',
+  },
+  {
+    input: 'skelly-assets',
+    setup: /\bassets:setup\b|\bnpm run setup\b/,
+    path: 'tools/skelly-assets/archives',
+    pin: 'tools/skelly-assets/release.json',
+  },
+  {
+    input: 'workflow-linters',
+    setup: /\bworkflows:(?:setup|lint)\b|\bnpm run setup\b/,
+    path: 'tools/actionlint/bin',
+    pin: 'tools/actionlint/runtime.json',
+  },
+];
 const PREFIX_INSTALL = /\bnpm\s+ci\s+--prefix(?:=|\s+)([^\s\\]+)/g;
 const CACHE_PATH_SEPARATOR = /\s+/;
 const MARKDOWN_GLOB = /\.md$/;
@@ -146,30 +167,37 @@ test('lint runs the root typecheck on every change but Markdown, so package jobs
   }
 });
 
-test('every pinned skelly-assets install follows a release cache that lets setup skip the download', () => {
-  // A release outage must not fail CI; the cache holds the archives whose digests setup verifies against the pin (#1665).
-  let installs = 0;
-  for (const path of workflowPaths) {
-    for (const [jobId, job] of Object.entries(readWorkflow(path).jobs ?? {})) {
-      const steps = job.steps ?? [];
-      steps.forEach((step, index) => {
-        if (typeof step.run !== 'string' || !ASSETS_SETUP_COMMAND.test(step.run)) {
-          return;
-        }
-        installs += 1;
-        const cache = steps.slice(0, index).find((earlier) => {
-          if (typeof earlier.uses !== 'string' || !earlier.uses.startsWith('actions/cache@')) {
-            return false;
+for (const download of PINNED_DOWNLOADS) {
+  test(`every ${download.input} setup follows a cache of its pinned download that lets setup skip it`, () => {
+    // A GitHub releases outage must not fail CI; setup still verifies each cached file against the pin's digest.
+    const action = parse(read(`${PINNED_DOWNLOADS_ACTION}/action.yml`));
+    const cacheStep = action.runs.steps.find((/** @type {WorkflowStep} */ step) => step.with?.path === download.path);
+    assert.ok(cacheStep, `the action caches ${download.path}`);
+    assert.ok(
+      String(cacheStep.with?.key).includes(`hashFiles('${download.pin}')`),
+      `the ${download.path} cache key hashes ${download.pin}, so a pin change downloads fresh`,
+    );
+
+    let installs = 0;
+    for (const path of workflowPaths) {
+      for (const [jobId, job] of Object.entries(readWorkflow(path).jobs ?? {})) {
+        const steps = job.steps ?? [];
+        steps.forEach((step, index) => {
+          if (typeof step.run !== 'string' || !download.setup.test(step.run)) {
+            return;
           }
-          const cached = new Set(String(earlier.with?.path ?? '').split(CACHE_PATH_SEPARATOR));
-          return (
-            RELEASE_CACHE_PATHS.every((releasePath) => cached.has(releasePath)) &&
-            RELEASE_PIN_HASH.test(String(earlier.with?.key ?? ''))
-          );
+          installs += 1;
+          const restored = steps
+            .slice(0, index)
+            .some(
+              (earlier) =>
+                earlier.uses === PINNED_DOWNLOADS_USES &&
+                String(earlier.with?.[download.input] ?? action.inputs[download.input].default) === 'true',
+            );
+          assert.ok(restored, `${path} ${jobId}: setup needs a preceding ${download.input} cache restore`);
         });
-        assert.ok(cache, `${path} ${jobId}: assets:setup needs a preceding cache of the pinned release archives`);
-      });
+      }
     }
-  }
-  assert.ok(installs > 0, 'at least one workflow installs the pinned skelly-assets release');
-});
+    assert.ok(installs > 0, `at least one workflow runs the ${download.input} setup`);
+  });
+}

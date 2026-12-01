@@ -8,6 +8,7 @@ read_if:
   - you change how the Deadvox unit suite is split across CI jobs or the bound on a shard
   - a browser step shows a time-limit warning, or you change when that warning fires
   - you change how browser shards install, or what `npm run setup` runs
+  - a CI job downloads a pinned release, or a setup download fails in CI
 ---
 
 # Browser CI ownership and evidence
@@ -39,6 +40,10 @@ Camo pointer lock and route completion must also remain observable independently
 ## Setup install
 
 Browser shards install with the root `npm run setup`, the install a developer runs, rather than hand-picked pieces of it. A fault that only setup introduces then fails a browser stage in CI instead of only on developer machines: setup's own install inside the skelly-assets tools once gave the game a second valibot and failed every browser stage locally while CI, installing without it, stayed green (#1892). Every shard runs it rather than one, so the workflow keeps one install path and no shard-specific copy of the setup pieces that could drift from it; setup's extra pieces add less to a shard's install than its runner variance does. The npm environment switches on the step skip audit and fund requests and prefer the cache; they change no installed file. The Deadvox workflow's path filter covers every input setup reads, so a change to setup triggers the browser shards. See `package.json`, "setup", and `test/deadvox-browser-ci.test.mjs`.
+
+## Pinned download cache
+
+Every setup download comes from GitHub releases, and over a month of CI every download failure traced back to them, most from one outage that failed most of the failed jobs at once. Retrying a download rides out a bad response, not an outage, so an ordinary run must never contact releases: each job that runs a setup restores the setup's cache first, through one local action, and setup skips a download whose file is already present and verified. Each key hashes the file that holds the pin, so a pin bump misses and downloads fresh; setup still checks every cached file against the pinned digest, so a corrupt entry fails loudly. Only the default branch's caches reach other branches, which is why the unfiltered lint workflow's runs on main keep them filled. See `.github/actions/pinned-downloads/action.yml` and `test/workflow-lint-dependencies.test.mjs`.
 
 ## Main first-mesh reference shard
 
