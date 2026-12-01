@@ -9,7 +9,6 @@ local packs = {
 };
 local owned = [{ pack: pack, zombie: zombie } for pack in std.objectFields(packs) for zombie in packs[pack].actors];
 local strikes = [{ pack: pack, meleeClass: meleeClass } for pack in std.objectFields(packs) for meleeClass in packs[pack].meleeClasses];
-local weakenedMoves(moves) = [move + { damage: move.damage * factors.damage } for move in moves];
 
 {
   id: 'skelly.deadvox.beginner',
@@ -27,7 +26,6 @@ local weakenedMoves(moves) = [move + { damage: move.damage * factors.damage } fo
   actors: [
     local zombie = row.zombie;
     zombie + {
-      [if std.objectHas(zombie, 'pounce') then 'pounce']+: { moves: weakenedMoves(zombie.pounce.moves) },
       speed+: {
         wanderMetresPerSimSecond: zombie.speed.wanderMetresPerSimSecond * factors.speed,
         chaseMetresPerSimSecond: zombie.speed.chaseMetresPerSimSecond * factors.speed,

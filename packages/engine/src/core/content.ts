@@ -2303,7 +2303,7 @@ const checkActorFigures = (registry: Registry, report: Report) => {
   }
 };
 
-/** A move or bash strike names a body strike of its own, never the player's fists claimant. */
+/** A move, pounce or bash strike names a body strike of its own, never the player's fists claimant. */
 const checkActorStrikes = (registry: Registry, actor: ActorDef, report: Report): void => {
   const check = (path: string, id: string): void => {
     const meleeClass = registry.meleeClasses.get(id);
@@ -2315,6 +2315,9 @@ const checkActorStrikes = (registry: Registry, actor: ActorDef, report: Report):
   };
   actor.attack?.moves.forEach((move, i) => {
     check(`.attack.moves[${i}].strike`, move.strike);
+  });
+  actor.pounce?.moves.forEach((move, i) => {
+    check(`.pounce.moves[${i}].strike`, move.strike);
   });
   if (actor.bashStrike !== undefined) {
     check('.bashStrike', actor.bashStrike);

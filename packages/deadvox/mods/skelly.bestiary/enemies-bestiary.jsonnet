@@ -12,6 +12,7 @@ local rake = {
   meleeClasses: [
     strike('leaper_rake', 'cut', 8, 4),
     strike('leaper_bash', 'blunt', 11, 4),
+    strike('leaper_pounce', 'cut', 14, 4),
   ],
   actors: [shambler + {
     id: 'leaper', name: 'Leaper', cause: 'a leaper', model: 'leaper', figureSeeds: [body.seed],
@@ -27,7 +28,7 @@ local rake = {
     // The band brackets the pounce clip's baked travel, so a pounce from inside it comes down on the player.
     pounce: {
       rangeBand: { nearMetres: 3, farMetres: 4.5 }, cooldownSimSeconds: 4,
-      moves: [{ id: 'pounce', weight: 1, damage: 14, damageKind: 'cut',
+      moves: [{ id: 'pounce', weight: 1, strike: 'leaper_pounce',
                 hitRegions: [{ region: 'torso', weight: 4 }, { region: 'head', weight: 2 },
                              { region: 'leftArm', weight: 1 }, { region: 'rightArm', weight: 1 }] }],
     },

@@ -80,12 +80,11 @@ const MoveSchema = strictObject({
   ),
 });
 
-/** An ability's own blow, which names no melee class. */
-const DamageMoveSchema = strictObject({ ...MoveSchema.entries, damage: Positive, damageKind: Id });
+/** A body blow names the strike (a melee class with a body) that owns its damage, kind and impulse. */
+const StrikeMoveSchema = strictObject({ ...MoveSchema.entries, strike: Id });
 
-/** A melee move names the strike (a melee class with a body) that owns its damage, kind and impulse. */
 const MeleeMovesSchema = pipe(
-  array(strictObject({ ...MoveSchema.entries, motion: picklist(MELEE_MOTIONS), strike: Id })),
+  array(strictObject({ ...StrikeMoveSchema.entries, motion: picklist(MELEE_MOTIONS) })),
   nonEmpty('needs at least one move'),
 );
 
@@ -105,7 +104,11 @@ const AcidSpitSchema = pipe(
       splashRadiusMetres: Positive,
       splashRealSeconds: PositiveRealSeconds,
     }),
-    moves: pipe(array(DamageMoveSchema), nonEmpty('needs at least one move')),
+    /** A glob is no body blow, so it carries its own damage and kind. */
+    moves: pipe(
+      array(strictObject({ ...MoveSchema.entries, damage: Positive, damageKind: Id })),
+      nonEmpty('needs at least one move'),
+    ),
     puddle: strictObject({
       damageKind: Id,
       lifetimeSimSeconds: PositiveSimSeconds,
@@ -126,7 +129,7 @@ const PounceSchema = pipe(
   strictObject({
     rangeBand: strictObject({ nearMetres: Positive, farMetres: Positive }),
     cooldownSimSeconds: PositiveSimSeconds,
-    moves: pipe(array(DamageMoveSchema), nonEmpty('needs at least one move')),
+    moves: pipe(array(StrikeMoveSchema), nonEmpty('needs at least one move')),
   }),
   check(({ rangeBand }) => rangeBand.nearMetres < rangeBand.farMetres, 'range band near edge must be inside far edge'),
   check(({ moves }) => new Set(moves.map(({ id }) => id)).size === moves.length, 'actor move ids must be unique'),

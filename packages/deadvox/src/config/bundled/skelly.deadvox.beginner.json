@@ -264,8 +264,6 @@
         "cooldownSimSeconds": 4,
         "moves": [
           {
-            "damage": 7,
-            "damageKind": "cut",
             "hitRegions": [
               {
                 "region": "torso",
@@ -285,6 +283,7 @@
               }
             ],
             "id": "pounce",
+            "strike": "leaper_pounce",
             "weight": 1
           }
         ],
@@ -4298,6 +4297,26 @@
       "attributes": {
         "damage": {
           "strength": {
+            "exponent": 0.5
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
+      "body": {
+        "damage": 7,
+        "damageKind": "cut",
+        "impulse": 4
+      },
+      "id": "leaper_pounce"
+    },
+    {
+      "attributes": {
+        "damage": {
+          "strength": {
             "exponent": 1
           }
         },
@@ -4486,6 +4505,10 @@
     },
     {
       "entry": "meleeClasses:leaper_bash",
+      "pack": "skelly.bestiary"
+    },
+    {
+      "entry": "meleeClasses:leaper_pounce",
       "pack": "skelly.bestiary"
     },
     {

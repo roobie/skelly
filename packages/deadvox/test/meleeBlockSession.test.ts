@@ -25,11 +25,11 @@ const move: NonNullable<ActorDef['attack']>['moves'][number] = {
 const attacker: ActorDef = { ...shambler, attack: { ...shambler.attack!, moves: [move] } };
 const leaperContent = startupContent().registry;
 const leaper = leaperContent.actors.get('leaper')!;
+const POUNCE_STRIKE = bodyStrikeClass('fixture_pounce', { damage: 17 });
 const pounceMove: NonNullable<ActorDef['pounce']>['moves'][number] = {
   id: 'fixture-pounce',
   weight: 1,
-  damage: 17,
-  damageKind: 'blunt',
+  strike: POUNCE_STRIKE.id,
   hitRegions: [{ region: 'leftArm', weight: 1 }],
 };
 const pouncer: ActorDef = { ...leaper, pounce: { ...leaper.pounce!, moves: [pounceMove] } };
@@ -86,7 +86,7 @@ const strike = ({
   const sounds: string[] = [];
   const blocks: { jolt: number; full: boolean }[] = [];
   const session = createSession({
-    registry: withMeleeClasses(content, STRIKE),
+    registry: withMeleeClasses(content, STRIKE, POUNCE_STRIKE),
     actorFigureFiles: stackActorFigureFiles(content),
     world: new World(),
     isSolid: FLAT,
@@ -184,7 +184,7 @@ describe('melee blocking in a session', () => {
         simSeconds: 10,
       });
       expect(pounced.hits, `full-block chance ${chance}`).toEqual([
-        { damage: pounceMove.damage, region: 'leftArm', effects: { kind: 'blunt' } },
+        { damage: POUNCE_STRIKE.body!.damage, region: 'leftArm', effects: { kind: 'blunt' } },
       ]);
       expect(pounced.blocks, `full-block chance ${chance}`).toEqual([]);
     }

@@ -1787,11 +1787,12 @@ export class ActorSystem {
       const time = actor.pounceSimSeconds + dt;
       if (actor.pounceSimSeconds < hitAt && time >= hitAt && pounceLands(actor, pos, player.pos, this.options)) {
         const move = pickActorMove(pounce.moves, scratch.rng.next());
+        const strike = resolveBodyStrike(this.options.meleeClasses, move.strike, actor);
         this.options.hurtPlayer({
-          damage: move.damage,
+          damage: strike.damage,
           hitRegions: move.hitRegions,
           attacker: scratch.id,
-          kind: move.damageKind,
+          kind: strike.kind,
           guardable: false,
         });
       }
