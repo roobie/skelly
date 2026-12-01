@@ -14,6 +14,11 @@ const TUNING = {
   brakeFactor: 6000,
   maxMotorTorque: 6000,
   friction: 1.2,
+  /**
+   * Solver passes within each iteration, for this model only. A wheel weighs about a sixtieth of its hull, and with the
+   * default one pass a hull on four such wheels gains energy at rest, bounces and overturns; sixteen settle it.
+   */
+  internalPgsIterations: 16,
 } as const;
 
 const QUARTER_TURN_ABOUT_Z = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
@@ -30,6 +35,9 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
   const q = new Quaternion(qx, qy, qz, qw);
   const position = new Vector3().copy(body.translation());
   const spins = car.wheels.map(() => 0);
+  const { integrationParameters: solver } = world;
+  const defaultPgsIterations = solver.numInternalPgsIterations;
+  solver.numInternalPgsIterations = TUNING.internalPgsIterations;
 
   const rigs = car.wheels.map((wheel) => {
     const { x, y, z } = new Vector3(...wheel.axle).applyQuaternion(q).add(position);
@@ -87,6 +95,7 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
       return rigs.map((_, index) => ({ steerRadians: 0, spinRadians: spins[index]!, suspensionMetres: 0 }));
     },
     dispose() {
+      solver.numInternalPgsIterations = defaultPgsIterations;
       for (const { wheelBody } of rigs) {
         world.removeRigidBody(wheelBody);
       }

@@ -234,6 +234,36 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
   });
 });
 
+describe('the jointed model settles', () => {
+  const settleSeconds = 4;
+  const quietSeconds = 1;
+  const quietBound = 0.05;
+  const uprightMargin = 0.9;
+
+  it('lets a car parked on flat ground come to rest upright, whatever its wheels weigh against its hull', () => {
+    const wheeled = parkedCars().filter(({ model }) => model.wheels.length >= 4);
+    expect(wheeled.length, 'wheeled cars to park').toBeGreaterThan(0);
+    for (const car of wheeled) {
+      const spike = park({ car, contact: 'jointed' });
+      let fastest = 0;
+      let spinning = 0;
+      for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
+        spike.step();
+        if (tick >= (settleSeconds - quietSeconds) / STEP_SECONDS) {
+          const { speed, angularSpeed } = spike.carPose()!;
+          fastest = Math.max(fastest, speed);
+          spinning = Math.max(spinning, angularSpeed);
+        }
+      }
+      const up = new Vector3(0, 1, 0).applyQuaternion(quaternionOf(spike.carPose()!)).y;
+      spike.dispose();
+      expect(fastest, car.blueprint).toBeLessThan(quietBound);
+      expect(spinning, car.blueprint).toBeLessThan(quietBound);
+      expect(up, car.blueprint).toBeGreaterThan(uprightMargin);
+    }
+  });
+});
+
 describe('the arcade model keeps to its ground', () => {
   const plateauMetres = 8;
   const dropBlocks = 8;
