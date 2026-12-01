@@ -90,7 +90,7 @@ it('closes a frame at the next one, so a rebuild lands in the frame that ran it'
     buildRevision: 'rev',
     site: 'site',
     seed: 1,
-    userAgent: 'agent',
+    lapReplay: false,
     hardware: undefined,
   };
   const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4 };
@@ -104,7 +104,9 @@ it('closes a frame at the next one, so a rebuild lands in the frame that ran it'
   recorder.step({ solverRealMs: 3, contactRealMs: 1 });
   recorder.end(4, pose);
   recorder.begin(146);
-  const { samples, rebuilds } = recorder.report();
+  recorder.rebuild({ cause: 'edit', centre: { x: 9, y: 0, z: 9 }, collectRealMs: 1, collidersRealMs: 1 });
+  recorder.end(1, pose); // the last frame never closes, so it and its rebuild are dropped
+  const { samples, rebuilds, summary } = recorder.report();
   expect(samples).toHaveLength(2);
   expect(samples[0]).toMatchObject({
     frameRealMs: 30,
@@ -116,4 +118,5 @@ it('closes a frame at the next one, so a rebuild lands in the frame that ran it'
   });
   expect(samples[1]).toMatchObject({ frameRealMs: 16, steps: 1, rebuilds: 0, solverRealMs: 3 });
   expect(rebuilds).toEqual([expect.objectContaining({ frame: 0, cause: 'travel', x: 5, z: 6 })]);
+  expect(summary.rebuilds).toBe(samples.reduce((sum, { rebuilds: count }) => sum + count, 0));
 });

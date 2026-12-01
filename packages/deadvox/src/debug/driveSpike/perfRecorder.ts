@@ -1,4 +1,5 @@
 import { percentile } from '@skelly/engine/math';
+import type { skyRendererIdentity } from '../skyRouteObserver.ts';
 import type { RebuildCause, RebuildTiming, StepTiming } from './spikeWorld.ts';
 
 /**
@@ -46,9 +47,10 @@ export interface PerfContext {
   readonly buildRevision: string;
   readonly site: string;
   readonly seed: number;
-  readonly userAgent: string;
+  /** Whether a lap replay was running when recording started, so two runs can be checked for the same route. */
+  readonly lapReplay: boolean;
   /** The GPU and canvas the game draws with, as `skyRendererIdentity` reads them; undefined without a renderer. */
-  readonly hardware: object | undefined;
+  readonly hardware: ReturnType<typeof skyRendererIdentity> | undefined;
 }
 
 /** A frame is a hitch when it takes this many times the median frame, so the bar follows the display's refresh. */
@@ -153,14 +155,21 @@ const emptyPending = (): Pending => ({
  * Collects one `PerfSample` per drawn frame. The owner calls `begin` as the spike's work for a frame starts and `end`
  * when it is done, and passes the world's step and rebuild timings in between. A frame's sample is closed by the next
  * `begin`, so its time runs through the rest of the frame's work, the draw included, and a rebuild's cost lands in the
- * frame that ran it. A frame still open when recording stops is dropped, since its time is not known.
+ * frame that ran it. A frame still open when recording stops is dropped with its rebuilds, since its time is not
+ * known.
  */
 export class PerfRecorder {
   readonly context: PerfContext;
   private readonly samples: PerfSample[] = [];
   private readonly rebuilds: PerfRebuild[] = [];
   private open:
-    | { startedRealMs: number; pending: Pending; spikeRealMs: number; pose: PerfPose | undefined }
+    | {
+        startedRealMs: number;
+        pending: Pending;
+        rebuilds: Omit<PerfRebuild, 'frame'>[];
+        spikeRealMs: number;
+        pose: PerfPose | undefined;
+      }
     | undefined;
 
   constructor(context: PerfContext) {
@@ -183,8 +192,9 @@ export class PerfRecorder {
         ...position,
         speed,
       });
+      this.rebuilds.push(...open.rebuilds.map((rebuild) => ({ frame: this.samples.length - 1, ...rebuild })));
     }
-    this.open = { startedRealMs: nowRealMs, pending: emptyPending(), spikeRealMs: 0, pose: undefined };
+    this.open = { startedRealMs: nowRealMs, pending: emptyPending(), rebuilds: [], spikeRealMs: 0, pose: undefined };
   }
 
   step({ solverRealMs, contactRealMs }: StepTiming): void {
@@ -197,12 +207,12 @@ export class PerfRecorder {
   }
 
   rebuild({ cause, centre, collectRealMs, collidersRealMs }: RebuildTiming): void {
-    const pending = this.open?.pending;
-    if (pending) {
+    if (this.open) {
+      const { pending } = this.open;
       pending.rebuilds += 1;
       pending.rebuildCollectRealMs += collectRealMs;
       pending.rebuildCollidersRealMs += collidersRealMs;
-      this.rebuilds.push({ frame: this.samples.length, cause, ...centre, collectRealMs, collidersRealMs });
+      this.open.rebuilds.push({ cause, ...centre, collectRealMs, collidersRealMs });
     }
   }
 

@@ -233,7 +233,7 @@ export class SpikeWorld {
     const at = this.carPose()!.position;
     const rebuilt = this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES);
     if (rebuilt) {
-      this.rebuildTerrain(this.rebuildCause());
+      this.rebuildTerrain(this.stale ? 'edit' : 'travel');
     }
     this.beforeStep?.();
     // A collider joins the query structures at the next step, so a ray cast now would miss the ground just built.
@@ -316,13 +316,6 @@ export class SpikeWorld {
       );
     }
     return body;
-  }
-
-  private rebuildCause(): RebuildCause {
-    if (this.stale) {
-      return 'edit';
-    }
-    return this.built ? 'travel' : 'other';
   }
 
   private rebuildTerrain(cause: RebuildCause): void {

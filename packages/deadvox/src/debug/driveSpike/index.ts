@@ -306,7 +306,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       buildRevision: getBuildRevision(),
       site: config.site,
       seed: config.seed,
-      userAgent: navigator.userAgent,
+      lapReplay: recorder.kind === 'replaying',
       hardware: renderer && skyRendererIdentity(renderer),
     });
     hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);
