@@ -967,6 +967,7 @@ export const createSession = (options: SessionOptions) => {
     ? Inventory.restoreState(registry, restored.character.inventory, options.entities, {
         character,
         vehicles: restored.world.vehicles,
+        actors: restored.world.actors.actors,
       })
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
@@ -2049,6 +2050,7 @@ export const createSession = (options: SessionOptions) => {
     return 'discarded';
   };
   const actorSystem = new ActorSystem({
+    inventory,
     rayCells,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
@@ -2186,6 +2188,7 @@ export const createSession = (options: SessionOptions) => {
       options.actorEffects?.onDeath?.(id, actor);
     },
   });
+  inventory.actorItems = () => actorSystem.itemOwners();
   const playerCombat = new PlayerCombat(
     {
       playPlayerMeleeSwing: (origin, weapon) => actorSystem.playPlayerMeleeSwing(origin, weapon),
