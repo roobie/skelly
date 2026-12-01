@@ -61,11 +61,19 @@ issue's bounded diagnosis and before/after/restored-before evidence, not a retry
 timeout. See `packages/deadvox/test/browser/save-storage.mjs`, `navigationOnly`, and
 `test/browser-ci-manifest.mjs`, `quarantinedScripts`.
 
-Firefox save navigation is quarantined under #2158 because its checkpoint instrumentation queues behind first-world loading on the main thread and times out on slow runners. The quarantine removes CI proof of Firefox's navigation save and restore on the production bundle; the Chromium navigation case and the unit lifecycle checks do not replace it. Keep it runnable through `packages/deadvox/package.json`, "test:browser:firefox:navigation". Reinstatement restores the workflow step and lifts the quarantine in `test/browser-ci-manifest.mjs`, `quarantinedScripts`, with the issue's fix and before/after evidence, not a retry or a larger timeout.
-
 The stage clears the `pageshow` marker before Back, because the destination page writes the same session-storage key and would otherwise satisfy the wait while the old document is still loading. It then asserts that Back restored the cached page and, if not, fails with the navigation entry's `notRestoredReasons`. Reinstatement starts from that eviction reason: a Back that Chromium declines to restore is a bfcache eviction, not a slow save.
 
 The eviction's cause is unproven. Chromium reports it as `masked` with an `about:blank` child, which matches the hidden debug review-map iframe that start-up creates. The eviction did not return when the frame was put back, so the frame is not established as the cause and eviction depends on something that varies between runs. Do not lift the quarantine on the frame alone: it needs before, after and restored-before runs in which the restored-before runs evict again. See `packages/presentation/src/presentation/play.ts`, `createReviewMapFrame`.
+
+Firefox save navigation is quarantined under #2158 because its checkpoint
+instrumentation queues behind first-world loading on the main thread and times out
+on slow runners. Chromium navigation is quarantined too (#706), so neither browser
+has navigation proof in CI. The quarantine removes CI proof of Firefox's navigation
+save and restore on the production bundle; the unit lifecycle checks cannot replace
+it. Keep it runnable through `packages/deadvox/package.json`,
+"test:browser:firefox:navigation". Reinstatement restores the workflow step and lifts
+the quarantine in `test/browser-ci-manifest.mjs`, `quarantinedScripts`, with the
+issue's fix and before/after evidence, not a retry or a larger timeout.
 
 Full-auto fire is quarantined under #1781 because its ordinary run nearly fills its CI step
 budget, so runner variance alone fails it. The quarantine removes CI proof of held-trigger cadence, case ejection and cold-start audio under the

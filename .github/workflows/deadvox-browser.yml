@@ -221,8 +221,9 @@ jobs:
           SAVE_AUTOSAVE_SCENARIO: busy-lock
         run: xvfb-run -a node test/browser/save-storage.mjs firefox
       # Production-bundle stages serve the bundle the caller built and validated; see `docs/browser-ci.md`,
-      # "Browser CI ownership and evidence". The quarantined navigation stage (#2158) needs it back.
-      - name: Production bundle for Firefox save navigation
+      # "Browser CI ownership and evidence". Kept for the Firefox navigation stage quarantined under #2158;
+      # no CI stage serves the bundle until it is reinstated.
+      - name: Production bundle for Firefox save navigation (kept for quarantined stage)
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 1
         uses: actions/download-artifact@v4
