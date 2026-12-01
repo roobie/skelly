@@ -691,8 +691,9 @@ const panelTemplate = ({
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
     <div id="debug-sound-log-root"></div>
+    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
-    <div class="debug-detail-area"><span class="debug-detail-text"></span><span class="debug-detail-default">Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</span></div>
+    <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
     <div id="debug-axis-gizmo-root"></div>
     <div id="hotbar" hidden></div>

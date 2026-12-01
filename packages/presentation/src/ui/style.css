@@ -2346,9 +2346,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
   border-bottom: 1px solid var(--line);
   padding-bottom: 0.375rem;
 }
-#debug-ui-root .debug-detail-area:has(.debug-detail-text:not(:empty)) .debug-detail-default {
-  display: none;
-}
 #debug-ui-root .debug-panel .debug-panel-header,
 #debug-ui-root .debug-readout {
   display: flex;
