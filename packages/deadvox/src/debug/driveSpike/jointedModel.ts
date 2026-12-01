@@ -14,10 +14,7 @@ const TUNING = {
   brakeFactor: 6000,
   maxMotorTorque: 6000,
   friction: 1.2,
-  /**
-   * Solver passes within each iteration, for this model only. A wheel weighs about a sixtieth of its hull, and with the
-   * default one pass a hull on four such wheels gains energy at rest, bounces and overturns; sixteen settle it.
-   */
+  /** Solver passes within each iteration, for this model's world only: its light wheels on a heavy hull gain energy at the default. */
   internalPgsIterations: 16,
 } as const;
 
