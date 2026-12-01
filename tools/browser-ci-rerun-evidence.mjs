@@ -18,6 +18,7 @@ import {
  *   annotations: (jobId: number) => Promise<string[]>,
  * }} Lookups
  */
+/** @typedef {Omit<Lookups, 'annotations'> & { annotations: (jobId: number) => Promise<{ path: string, message: string }[]> }} ObservedLookups */
 /** @typedef {{ rules: Rules, lookups: Lookups }} Context */
 /** @typedef {Set<number>} Covered */
 /**
@@ -30,6 +31,8 @@ import {
  * }} Rules
  */
 
+/** Annotations the runner itself writes carry this path; test output points at a source file. */
+const runnerAnnotationPath = '.github';
 const unsuccessful = new Set(['failure', 'cancelled', 'timed_out']);
 const trailerLine = /^Rerun-Evidence:[ \t]*(.*?)[ \t]*$/;
 const paragraphBreak = /\n[ \t]*\n/;
@@ -72,7 +75,7 @@ async function countsAsFailure(job, { rules, lookups }) {
   if (job.name === rules.aggregateJobName || !unsuccessful.has(job.conclusion ?? '')) {
     return false;
   }
-  if (job.conclusion !== 'cancelled') {
+  if (job.conclusion !== 'cancelled' || job.steps.some((step) => step.conclusion === 'failure')) {
     return true;
   }
   const annotations = await lookups.annotations(job.id);
@@ -89,10 +92,10 @@ async function causedByInfrastructure(job, { rules, lookups }) {
   if (annotations.some((text) => matchesAny(text, rules.runnerErrorPatterns))) {
     return true;
   }
-  if (job.conclusion === 'cancelled') {
+  const failing = job.steps.filter((step) => step.conclusion === 'failure');
+  if (job.conclusion === 'cancelled' && failing.length === 0) {
     return !annotations.some((text) => matchesAny(text, rules.timeoutPatterns));
   }
-  const failing = job.steps.filter((step) => step.conclusion === 'failure');
   const setup = rules.setupStepPatterns.map((pattern) => ({ pattern }));
   return failing.length > 0 && failing.every((step) => matchesAny(step.name, setup));
 }
@@ -163,7 +166,7 @@ async function jobCoverage({ jobId, quote }, jobs, { rules, lookups }) {
  * @param {{
  *   head: { message: string, tree: string },
  *   currentRunId: number,
- *   lookups: Lookups,
+ *   lookups: ObservedLookups,
  *   rules?: Rules,
  * }} observed
  * @returns {Promise<{ applies: boolean }>}
@@ -179,7 +182,12 @@ export async function checkRerunEvidence({
     ...uncached,
     annotations: (/** @type {number} */ jobId) => {
       if (!annotationLookups.has(jobId)) {
-        annotationLookups.set(jobId, uncached.annotations(jobId));
+        annotationLookups.set(
+          jobId,
+          uncached
+            .annotations(jobId)
+            .then((found) => found.filter(({ path }) => path === runnerAnnotationPath).map(({ message }) => message)),
+        );
       }
       return annotationLookups.get(jobId);
     },

@@ -278,7 +278,7 @@ jobs:
                   const annotations = await github.paginate(github.rest.checks.listAnnotations, {
                     ...context.repo, check_run_id: jobId, per_page: 100
                   });
-                  return annotations.filter((note) => note.annotation_level === 'failure').map((note) => note.message ?? '');
+                  return annotations.filter((note) => note.annotation_level === 'failure').map((note) => ({ path: note.path, message: note.message ?? '' }));
                 }
               }
             });

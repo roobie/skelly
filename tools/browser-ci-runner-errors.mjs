@@ -1,7 +1,7 @@
 /**
  * Failure-annotation text that names GitHub's runner or service. Case-insensitive; add a line
  * to widen what a job `Rerun-Evidence` may quote. Generic errno or HTTP 5xx text stays out: our
- * own servers and tests print it too, and an annotation never carries a step's own output.
+ * own servers and tests print it too, and a test reporter can annotate with a step's own output.
  * @type {{ kind: string, pattern: string }[]}
  */
 export const runnerErrorPatterns = [

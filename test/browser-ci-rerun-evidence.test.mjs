@@ -24,10 +24,10 @@ const runAtOtherSha = { id: 7, url: 'https://example.org/runs/7', conclusion: 'f
 
 /**
  * @param {number} id
- * @param {{ step?: string, conclusion?: string, hour?: number }} [shape] the failing step, the
+ * @param {{ step?: string, conclusion?: string, stepConclusion?: string, hour?: number }} [shape] the failing step, the
  *   job's conclusion and the hour (UTC, 2026-12-01) at which it ran
  */
-function job(id, { step = 'Fixture test', conclusion = 'failure', hour = 10 } = {}) {
+function job(id, { step = 'Fixture test', conclusion = 'failure', stepConclusion = conclusion, hour = 10 } = {}) {
   const at = (/** @type {number} */ minute) => `2026-12-01T${hour}:${minute}:00Z`;
   return {
     id,
@@ -35,7 +35,7 @@ function job(id, { step = 'Fixture test', conclusion = 'failure', hour = 10 } = 
     conclusion,
     startedAt: at(10),
     completedAt: at(20),
-    steps: [{ name: step, conclusion: conclusion === 'success' ? 'success' : 'failure' }],
+    steps: [{ name: step, conclusion: stepConclusion }],
   };
 }
 const setupJob = job(12, { step: 'Fixture setup' });
@@ -58,6 +58,7 @@ const incident = (fromHour, toHour, component = 'Actions') => ({
  *   jobs?: unknown[],
  *   incidents?: Record<string, unknown>,
  *   annotations?: Record<number, string[]>,
+ *   testAnnotations?: Record<number, string[]>,
  * }} [scenario]
  */
 function check({
@@ -66,6 +67,7 @@ function check({
   jobs = [setupJob, passedJob],
   incidents = {},
   annotations = {},
+  testAnnotations = {},
 } = {}) {
   return checkRerunEvidence({
     head: { message, tree },
@@ -75,7 +77,10 @@ function check({
       completedRuns: async () => /** @type {never} */ (runs),
       jobs: async () => /** @type {never} */ (jobs),
       incident: async (id) => /** @type {never} */ (incidents[id] ?? null),
-      annotations: async (jobId) => annotations[jobId] ?? [],
+      annotations: async (jobId) => [
+        ...(annotations[jobId] ?? []).map((text) => ({ path: '.github', message: text })),
+        ...(testAnnotations[jobId] ?? []).map((text) => ({ path: 'src/example.test.ts', message: text })),
+      ],
     },
   });
 }
@@ -162,6 +167,23 @@ describe('rerun evidence for a head whose tree already failed CI', () => {
       noPattern,
     );
     await assert.rejects(check({ message: withEvidence(`job 11 "${fault}"`), jobs, annotations }), notFailed);
+  });
+
+  it('ignores a test-file annotation, even one that matches a runner pattern', async () => {
+    const message = withEvidence(`job 13 "${fault}"`);
+    await assert.rejects(check({ message, jobs: [testJob], testAnnotations: { 13: [fault] } }), notAnnotated);
+  });
+
+  it('counts a cancelled job that already has a failed step, whatever cancelled it', async () => {
+    const cancelledAfterFailure = job(16, { conclusion: 'cancelled', stepConclusion: 'failure' });
+    await assert.rejects(
+      check({
+        runs: [{ ...runAtOtherSha, conclusion: 'cancelled' }],
+        jobs: [cancelledAfterFailure],
+        annotations: { 16: ['fixture-superseded'] },
+      }),
+      missingEvidence,
+    );
   });
 
   it('refuses a quote for one failed job while another failed job is uncovered', async () => {
