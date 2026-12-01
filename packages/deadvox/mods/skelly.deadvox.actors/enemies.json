@@ -2112,7 +2112,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
-            "strike": "brute_bite",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
@@ -2503,7 +2503,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
-            "strike": "runner_bite",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],

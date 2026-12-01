@@ -12,7 +12,7 @@ import { BindingRegistry } from '@skelly/engine/input';
 import { resolveSpawnTime } from '@skelly/engine/internal/core/clock.ts';
 import { validateContent } from '@skelly/engine/internal/core/content.ts';
 import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
-import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
+import { isSwungMeleeClass, resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { blockPatterns, blockWeatherability } from '@skelly/engine/internal/core/meshInput.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
 import {
@@ -593,6 +593,19 @@ describe('content', () => {
     expect(runner.attack!.moves.length).toBeGreaterThan(0);
     expect(Math.max(...runner.attack!.moves.map(damageOf(runner)))).toBeLessThanOrEqual(highestShamblerDamage);
     expect(weightedDamage(runner)).toBeLessThanOrEqual(weightedDamage(shambler));
+  });
+
+  it("scales each enemy strike's damage by the player's class of its damage kind", () => {
+    const classes = [...baseRegistry.meleeClasses.values()];
+    const enemyStrikes = classes.filter((meleeClass) => meleeClass.body && meleeClass.capability !== 'unarmed');
+    const playerClasses = new Map(classes.filter(isSwungMeleeClass).map((meleeClass) => [meleeClass.id, meleeClass]));
+
+    expect(enemyStrikes.length).toBeGreaterThan(0);
+    for (const strike of enemyStrikes) {
+      const playerDamage = playerClasses.get(strike.body!.damageKind)?.attributes?.damage;
+      expect(playerDamage, strike.id).toBeDefined();
+      expect(strike.attributes?.damage, strike.id).toEqual(playerDamage);
+    }
   });
 
   it('rejects negative and unknown bleeding region factors', () => {

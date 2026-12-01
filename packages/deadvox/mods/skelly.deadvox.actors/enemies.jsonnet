@@ -106,7 +106,7 @@ local actors = [
     regions: { head: 120, torso: 120, leftArm: 48, rightArm: 48, leftLeg: 48, rightLeg: 48 },
     speed: { wanderMetresPerSimSecond: 0.8, chaseMetresPerSimSecond: 2.4 }, stepLength: 0.8,
     attack: { reach: 1.2, cooldownSimSeconds: 1.8, windupSimSeconds: 0.3, grabBandMetres: 1.7,
-              moves: [clobber('brute_slam', 5), bite + { strike: 'brute_bite' }] },
+              moves: [clobber('brute_slam', 5), bite] },
   },
   shambler + {
     id: 'runner', name: 'Runner', cause: 'a runner', figure: 'slim-humanoid', attributes: { strength: 100 }, bashStrike: 'runner_clobber', spawnWeight: 0.12,
@@ -117,7 +117,7 @@ local actors = [
     chaseMotion: chaseMotion + { swayDegrees: 8, swayIntervalSimSeconds: { min: 0.8, max: 1.2 },
                                 speedMultiplier: { min: 0.85, max: 1.05 }, lurchSimSeconds: 0.7, stumbleChancePerSimSecond: 0.03 },
     attack: { reach: 1.2, cooldownSimSeconds: 1.3, windupSimSeconds: 0.25, grabBandMetres: 1.7,
-              moves: [clobber('runner_clobber', 3), bite + { strike: 'runner_bite' }] },
+              moves: [clobber('runner_clobber', 3), bite] },
     dismember: { chance: 0.1, headOnKillChance: 0.2 },
   },
   shambler + {

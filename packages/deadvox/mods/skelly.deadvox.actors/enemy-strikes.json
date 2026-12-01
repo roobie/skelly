@@ -14,7 +14,7 @@
         }
       },
       "body": {
-        "damage": 7.2000000000000002,
+        "damage": 7,
         "damageKind": "blunt",
         "impulse": 4
       },
@@ -24,7 +24,7 @@
       "attributes": {
         "damage": {
           "strength": {
-            "exponent": 1
+            "exponent": 0.34999999999999998
           }
         },
         "impulse": {
@@ -34,7 +34,7 @@
         }
       },
       "body": {
-        "damage": 4,
+        "damage": 5,
         "damageKind": "pierce",
         "impulse": 4
       },
@@ -54,7 +54,7 @@
         }
       },
       "body": {
-        "damage": 4.666666666666667,
+        "damage": 5,
         "damageKind": "blunt",
         "impulse": 4
       },
@@ -74,27 +74,7 @@
         }
       },
       "body": {
-        "damage": 1.6666666666666667,
-        "damageKind": "pierce",
-        "impulse": 4
-      },
-      "id": "brute_bite"
-    },
-    {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
-      "body": {
-        "damage": 9,
+        "damage": 8,
         "damageKind": "blunt",
         "impulse": 4
       },
@@ -104,7 +84,7 @@
       "attributes": {
         "damage": {
           "strength": {
-            "exponent": 1
+            "exponent": 0.34999999999999998
           }
         },
         "impulse": {
@@ -114,27 +94,7 @@
         }
       },
       "body": {
-        "damage": 5,
-        "damageKind": "pierce",
-        "impulse": 4
-      },
-      "id": "runner_bite"
-    },
-    {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
-      "body": {
-        "damage": 8,
+        "damage": 6,
         "damageKind": "pierce",
         "impulse": 4
       },

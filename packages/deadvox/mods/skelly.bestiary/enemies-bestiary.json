@@ -329,7 +329,7 @@
       "attributes": {
         "damage": {
           "strength": {
-            "exponent": 1
+            "exponent": 0.5
           }
         },
         "impulse": {
@@ -339,7 +339,7 @@
         }
       },
       "body": {
-        "damage": 10.666666666666666,
+        "damage": 8,
         "damageKind": "cut",
         "impulse": 4
       },
@@ -359,7 +359,7 @@
         }
       },
       "body": {
-        "damage": 10.666666666666666,
+        "damage": 11,
         "damageKind": "blunt",
         "impulse": 4
       },

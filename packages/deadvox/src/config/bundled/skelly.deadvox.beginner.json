@@ -2442,7 +2442,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
-            "strike": "brute_bite",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
@@ -2834,7 +2834,7 @@
             ],
             "id": "bite",
             "motion": "wrestle",
-            "strike": "runner_bite",
+            "strike": "shambler_bite",
             "weight": 1
           }
         ],
@@ -4258,7 +4258,7 @@
       "attributes": {
         "damage": {
           "strength": {
-            "exponent": 1
+            "exponent": 0.5
           }
         },
         "impulse": {
@@ -4268,7 +4268,7 @@
         }
       },
       "body": {
-        "damage": 5.333333333333333,
+        "damage": 4,
         "damageKind": "cut",
         "impulse": 4
       },
@@ -4288,7 +4288,7 @@
         }
       },
       "body": {
-        "damage": 5.333333333333333,
+        "damage": 5.5,
         "damageKind": "blunt",
         "impulse": 4
       },
@@ -4308,7 +4308,7 @@
         }
       },
       "body": {
-        "damage": 3.6000000000000001,
+        "damage": 3.5,
         "damageKind": "blunt",
         "impulse": 4
       },
@@ -4318,7 +4318,7 @@
       "attributes": {
         "damage": {
           "strength": {
-            "exponent": 1
+            "exponent": 0.34999999999999998
           }
         },
         "impulse": {
@@ -4328,7 +4328,7 @@
         }
       },
       "body": {
-        "damage": 2,
+        "damage": 2.5,
         "damageKind": "pierce",
         "impulse": 4
       },
@@ -4348,7 +4348,7 @@
         }
       },
       "body": {
-        "damage": 2.3333333333333335,
+        "damage": 2.5,
         "damageKind": "blunt",
         "impulse": 4
       },
@@ -4368,27 +4368,7 @@
         }
       },
       "body": {
-        "damage": 0.83333333333333337,
-        "damageKind": "pierce",
-        "impulse": 4
-      },
-      "id": "brute_bite"
-    },
-    {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
-      "body": {
-        "damage": 4.5,
+        "damage": 4,
         "damageKind": "blunt",
         "impulse": 4
       },
@@ -4398,7 +4378,7 @@
       "attributes": {
         "damage": {
           "strength": {
-            "exponent": 1
+            "exponent": 0.34999999999999998
           }
         },
         "impulse": {
@@ -4408,27 +4388,7 @@
         }
       },
       "body": {
-        "damage": 2.5,
-        "damageKind": "pierce",
-        "impulse": 4
-      },
-      "id": "runner_bite"
-    },
-    {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
-      "body": {
-        "damage": 4,
+        "damage": 3,
         "damageKind": "pierce",
         "impulse": 4
       },
@@ -4541,15 +4501,7 @@
       "pack": "skelly.deadvox.actors"
     },
     {
-      "entry": "meleeClasses:brute_bite",
-      "pack": "skelly.deadvox.actors"
-    },
-    {
       "entry": "meleeClasses:runner_clobber",
-      "pack": "skelly.deadvox.actors"
-    },
-    {
-      "entry": "meleeClasses:runner_bite",
       "pack": "skelly.deadvox.actors"
     },
     {
