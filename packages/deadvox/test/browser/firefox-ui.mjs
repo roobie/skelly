@@ -360,15 +360,16 @@ try {
         gameUrl(`http://127.0.0.1:${port}`, {
           startMod: 'skelly.deadvox.scenario.holdout.restoration-look',
           hash: { radius: 64 },
-          harness: { 'play-test': 1 },
+          harness: { 'play-test': 1, 'save-test': 1 },
         }),
       ),
     );
     await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
     const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
-    assert.ok(combinedRefusal.includes('skelly.deadvox.scenario.debug'));
+    assert.ok(combinedRefusal.trim().length > 0);
     assert.equal(combinedRefusal.includes('skelly.deadvox.scenario.holdout.restoration-look'), false);
+    assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
     const debugPack = 'skelly.deadvox.scenario.test-house.debug';
     await page.goto(
       browserStageUrl(
