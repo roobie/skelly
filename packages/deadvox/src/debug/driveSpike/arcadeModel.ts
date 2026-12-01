@@ -235,10 +235,13 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const slid = (velocity: Vector3, input: DriveInput, frame: Frame, edge: Edges): Vector3 => {
     const along = velocity.dot(frame.forward);
     const across = velocity.dot(frame.left);
-    if (input.throttle === 0 && Math.hypot(along, across) < ARCADE_TUNING.holdSpeed) {
+    // Not `Math.hypot` or `Math.exp`, which engines round differently; square roots and divisions are exactly rounded in every engine.
+    if (input.throttle === 0 && Math.sqrt(along ** 2 + across ** 2) < ARCADE_TUNING.holdSpeed) {
       return velocity.clone().addScaledVector(frame.forward, -along).addScaledVector(frame.left, -across);
     }
-    const deltaAcross = -across * (1 - Math.exp(-gripRateOf(input, along) * STEP_SECONDS));
+    // The share of the slip lost in one step is 1 - exp(-x), here its [2/2] Pade approximant x / (1 + x/2 + x^2/12).
+    const decay = gripRateOf(input, along) * STEP_SECONDS;
+    const deltaAcross = -across * (decay / (1 + decay / 2 + decay ** 2 / 12));
     const deltaAlong = driving(input, along, edge) + braking(input, along) + edgeStop(along, edge);
     return velocity.clone().addScaledVector(frame.forward, deltaAlong).addScaledVector(frame.left, deltaAcross);
   };

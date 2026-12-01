@@ -55,12 +55,6 @@ const behaviours = {
     );
   },
 };
-/**
- * Engine and contact model pairs whose replay parts from Node's because the model calls a `Math` function the engine
- * rounds differently; see `packages/deadvox/docs/vehicle-feasibility.md`, "Missing production seams". Their
- * divergence is reported rather than failed, and every other pair must agree.
- */
-const engineRoundedPairs = new Set(['chromium arcade']);
 /** Every replayed car must get at least this far, so a car that never moves cannot agree vacuously. */
 const REPLAY_MOVED_METRES = 2;
 /**
@@ -169,16 +163,8 @@ export async function runDrivingProbes(vite, engines, selected) {
       assert.deepEqual(result.bits, bits, `${engine}: all trajectory fields agree bit-for-bit with Node`);
       process.stdout.write(`${engine} ${browser.version()}: driving trajectories agree bit-for-bit\n`);
       const divergences = replayDivergences(result.replays);
-      const rounded = divergences.filter(({ cell }) => engineRoundedPairs.has(`${engine} ${cell.split(' ')[0]}`));
-      assert.deepEqual(
-        divergences.filter((divergence) => !rounded.includes(divergence)),
-        [],
-        `${engine}: every contact model's replay agrees bit-for-bit with Node`,
-      );
+      assert.deepEqual(divergences, [], `${engine}: every contact model's replay agrees bit-for-bit with Node`);
       process.stdout.write(`${engine}: contact model replays agree bit-for-bit\n`);
-      for (const { cell, tick, field } of rounded) {
-        process.stdout.write(`${engine}: ${cell} replay parts from Node at tick ${tick}, ${field}\n`);
-      }
       if (engine === 'chromium') {
         await page.goto(`http://127.0.0.1:${port}/src/feasibility/driving.html`);
         await page.waitForFunction(() => document.querySelector('#state')?.textContent?.includes('"tick": 0'));
