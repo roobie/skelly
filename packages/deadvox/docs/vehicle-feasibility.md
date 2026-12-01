@@ -4,6 +4,7 @@ read_if:
   - you're building or evaluating the project-owned double-precision Rapier bindings
   - you're promoting physics into simulation identity, saves or residency
   - you're checking the driving spike's findings and remaining integration obligations
+  - you're comparing, tuning or adding a drive spike contact model, or retagging a car's steered and driven wheels
 ---
 
 # Vehicle feasibility admission
@@ -55,7 +56,22 @@ The terrain collider reads the simulation's own terrain query, not render reside
 
 Both colliders are rebuilt when the car nears the window's edge and when an edit lands inside what they were built from, so a dug block shows in either on the next step.
 
-A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox need their own operability capabilities.
+A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox are operated by the driver, so no model reads a role from them; their operability capabilities are a separate obligation. Only the hatchback and the classic 4x4 in `packages/mods/skelly.ground-vehicles/vehicles.jsonnet` carry the retag; the other cars join the comparison as they are retagged, because a wrong role would make a model drive or steer the wrong wheels without saying so.
+
+### Drive spike contact models
+
+Where the wheels meet the ground decides how a car feels, and nobody knows yet which model suits the game. Three models therefore sit behind one interface, `src/debug/driveSpike/contactModel.ts`, `ContactModel`, so the spike world calls whichever is active once per step before the solver, with the driver's `DriveInput`, and reads wheel poses back. `src/debug/driveSpike/contactModels.ts`, `CONTACT_MODELS`, lists them and the debug action that cycles them (`debug.drive-spike-model`) walks that order. A model is built from the car's `CarModel`, never from a blueprint id, so any car can try any model.
+
+- **Arcade** (`src/debug/driveSpike/arcadeModel.ts`, `createArcadeModel`) is one rigid body that is kept on the ground: a ray under each wheel finds the ground and springs hold the hull up, while grip, yaw rate and speed are tuned curves on the velocity. The weight placement shows only as a front-heavy car turning less, so a mass change is a tuning question rather than a physics one. It refuses to drive off a ledge that falls more than `dropLimitMetres` below the wheels, by cutting the throttle and braking short of the edge; it does not stop a car pushed or slid over an edge sideways. It has a parking hold, so it does not creep on a slope. It is not grounded until half its wheels find ground, and its overall speed is capped, because a car that loses most of its support or is pushed out of a wall otherwise flies off.
+- **Raycast vehicle** (`src/debug/driveSpike/raycastModel.ts`, `createRaycastModel`) uses Rapier's ray-cast vehicle controller with one wheel per `wheel` fitting at the fitting's position and rolling radius. Spring rate and damping come from each wheel's share of the mass, the share the centre of mass gives it, so a heavy or a rear-heavy build differs with no tuning. `steered` and `driven` are read from the build. It brakes when parked, so it does not creep. The controller does not wake a chassis that slept while parked, so the model does.
+- **Jointed wheels** (`src/debug/driveSpike/jointedModel.ts`, `createJointedModel`) is a probe, not a candidate: cylinder wheels on motorised revolute joints, with no steering and no suspension. Its wheels do not collide with the hull, because a wheel overlapping the hull flipped or launched the car. It has no parking brake, so it creeps down a slope and is not held to a creep bound.
+
+`test/driveSpikeContactModels.test.ts` holds the properties: throttle and steering move the arcade and raycast cars the right way on both surfaces, the arcade stops short of a drop that the raycast model drives off, the idle cars hold on a slope, and the rear-heavy twin turns in more than the centred car. The twin is `hatchback_engine_aft` from the pack's own `vehicles.jsonnet`: the hatchback with its engine bay fittings moved aft, so mass is equal and only the placement differs, as content and without a code path.
+
+#### Step probe
+
+Whether a wheeled car gets over a one-block step is what the jointed model exists to show, and a snag or a tunnel is a finding, not a failure. `test/driveSpikeStepProbe.test.ts` drives every wheeled build at a step on each surface under each model and reports whether it climbed, snagged, tunnelled or was still moving. Run it with `SKELLY_SWEEPS=1 npx vitest run test/driveSpikeStepProbe.test.ts` from `packages/deadvox`. The voxel step is a wall as tall as a block, and almost every car stops against it; only a wheel whose radius is about the step's height gets over, so voxel ground wants a ramp or a larger wheel rather than a better model. The heightfield turns the step into a ramp, which the arcade and the raycast models mostly climb, but a ray can slip through a seam in it, and the arcade can flip a car at the ramp's foot. The jointed wheels climb only some builds and are never stable.
+
 ### Still open
 
 The obligations in `SLICE-6.md`, "Driving and unattended motion" remain open: unattended coasting after regional departure, including budget and deterministic coarse-transition proof; loaded hoist; and exit from a moving vehicle together with unattended motion. The probes implement no regional departure, bystander damage, occupant exit, suspended load, save/replay continuation or production residency seam. Engine selection does not waive these obligations.
