@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Character, type MagicGrants } from '../src/core/character.ts';
 import { buildRegistry, type Registry } from '../src/core/content.ts';
 import type { Modifier } from '../src/core/modifiers.ts';
-import { gameSeconds } from '../src/core/time.ts';
+import { gameSeconds, simSeconds } from '../src/core/time.ts';
 import { FIXTURE_SHOT_LOOK } from './fixtures/shotLook.ts';
 
 const INTELLECT = 'fixture_intellect';
@@ -39,7 +39,7 @@ const registry: Registry = (() => {
             id: POOL,
             name: 'Fixture mana',
             maximum: 10,
-            recoveryPerGameHour: 2,
+            recovery: { clock: 'game', perGameHour: 2 },
             attributes: { maximum: { [INTELLECT]: { exponent: 1 } } },
           },
         ],
@@ -107,13 +107,13 @@ describe('character pools', () => {
     }
     const span = 600;
     const steps = 7;
-    once.recoverPools(gameSeconds(span));
+    once.recoverPools(gameSeconds(span), simSeconds(0));
     for (let step = 0; step < steps; step++) {
-      stepped.recoverPools(gameSeconds(span / steps));
+      stepped.recoverPools(gameSeconds(span / steps), simSeconds(0));
     }
     expect(once.poolAmount(POOL)).toBeGreaterThan(half(once));
     expect(stepped.poolAmount(POOL)).toBeCloseTo(once.poolAmount(POOL)!, 9);
-    once.recoverPools(gameSeconds(Number.MAX_SAFE_INTEGER));
+    once.recoverPools(gameSeconds(Number.MAX_SAFE_INTEGER), simSeconds(0));
     expect(once.poolAmount(POOL)).toBe(once.poolMaximum(POOL));
   });
 
@@ -123,10 +123,10 @@ describe('character pools', () => {
     const raised = character.poolAmount(POOL)!;
     modifiers.length = 0;
     expect(raised).toBeGreaterThan(character.poolMaximum(POOL)!);
-    character.recoverPools(gameSeconds(60));
+    character.recoverPools(gameSeconds(60), simSeconds(0));
     expect(character.poolAmount(POOL)).toBeLessThan(raised);
     expect(character.poolAmount(POOL)).toBeGreaterThan(character.poolMaximum(POOL)!);
-    character.recoverPools(gameSeconds(Number.MAX_SAFE_INTEGER));
+    character.recoverPools(gameSeconds(Number.MAX_SAFE_INTEGER), simSeconds(0));
     expect(character.poolAmount(POOL)).toBe(character.poolMaximum(POOL));
   });
 });
@@ -139,7 +139,7 @@ describe('ability practice', () => {
         data: {
           damageKinds: [...registry.damageKinds.values()],
           rules: [...registry.rules.values()],
-          pools: [{ id: POOL, name: 'Fixture pool', maximum: 1, recoveryPerGameHour: 1 }],
+          pools: [{ id: POOL, name: 'Fixture pool', maximum: 1, recovery: { clock: 'game', perGameHour: 1 } }],
           abilities: [
             {
               ...registry.abilities.get(ABILITY)!,

@@ -4,7 +4,6 @@ import type { MeleeWeapon } from '@skelly/engine/internal/core/actorSystem.ts';
 import type { MeleeClassDef } from '@skelly/engine/internal/core/content.ts';
 import { type MeleeProfile, meleeContactTime } from '@skelly/engine/internal/core/meleePose.ts';
 import { ATTRIBUTE_AVERAGE } from '@skelly/engine/internal/core/modifiers.ts';
-import { stepStamina } from '@skelly/engine/internal/core/needs.ts';
 import { type MeleeActionState, PlayerCombat } from '@skelly/engine/internal/core/playerCombat.ts';
 import {
   resolveMeleeWeapon,
@@ -31,11 +30,9 @@ import { dayStateAtHour } from './dayPhaseFixture.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { BODY_TUNING_FIXTURE } from './simulationFixture.ts';
+import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE, resourceBody } from './simulationFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
-const staminaBody = new Body(BODY_TUNING_FIXTURE);
-const { staminaRules } = staminaBody;
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);
 const SHAMBLER = registry.actors.get('shambler')!;
@@ -341,8 +338,10 @@ describe('melee pose and contact contract', () => {
 
 describe('player melee action', () => {
   it('charges melee and sprint equally for equal actual stamina, but not rejected swings', () => {
+    const staminaBody = resourceBody();
+    const sprintBody = resourceBody();
     const melee = staminaBody.spawnNeeds;
-    const sprint = staminaBody.spawnNeeds;
+    const sprint = sprintBody.spawnNeeds;
     const combat = combatFor(makeSystem());
     const swing = {
       origin: [0, 2, 2] as Vec3,
@@ -352,18 +351,20 @@ describe('player melee action', () => {
       twoHanded: false,
       hands: { right: 11, left: null },
     };
-    expect(startPlayerMelee(combat, melee, swing, staminaRules)).toBe('started');
-    stepStamina(sprint, BASE_WEAPON.stamina / staminaRules.sprintPerSimSecond, true, staminaRules);
+    expect(startPlayerMelee(combat, melee, swing, staminaBody)).toBe('started');
+    sprintBody.spendExertion(sprint, BASE_WEAPON.stamina, 'partial');
     expect(melee).toEqual(sprint);
     expect(melee.calories).toBeLessThan(staminaBody.spawnNeeds.calories);
     expect(melee.hydration).toBeLessThan(staminaBody.spawnNeeds.hydration);
     expect(melee.fatigue).toBeGreaterThan(staminaBody.spawnNeeds.fatigue);
     const before = { ...melee };
-    expect(startPlayerMelee(combat, melee, swing, staminaRules)).toBe('busy');
+    expect(startPlayerMelee(combat, melee, swing, staminaBody)).toBe('busy');
     expect(melee).toEqual(before);
-    const tired = { ...staminaBody.spawnNeeds, stamina: BASE_WEAPON.stamina / 2 };
+    const tiredBody = resourceBody();
+    const tired = tiredBody.spawnNeeds;
+    tiredBody.spendExertion(tired, tiredBody.exertion.amount - BASE_WEAPON.stamina / 2);
     const tiredBefore = { ...tired };
-    expect(startPlayerMelee(combat, tired, swing, staminaRules)).toBe('too-tired');
+    expect(startPlayerMelee(combat, tired, swing, tiredBody)).toBe('too-tired');
     expect(tired).toEqual(tiredBefore);
   });
 
@@ -374,6 +375,7 @@ describe('player melee action', () => {
     const ray = headRay(actor, id);
     expect(system.aimAt(ray.origin, ray.direction, BASE_WEAPON)?.inReach).toBe(true);
     const initialHealth = actor.regions.head!;
+    const staminaBody = resourceBody();
     const needs = staminaBody.spawnNeeds;
     expect(
       startPlayerMelee(
@@ -387,10 +389,10 @@ describe('player melee action', () => {
           twoHanded: false,
           hands: { right: 11, left: null },
         },
-        staminaRules,
+        staminaBody,
       ),
     ).toBe('started');
-    expect(needs.stamina).toBe(96);
+    expect(staminaBody.exertion.amount).toBe(96);
     expect(actor.regions.head).toBe(initialHealth);
     expect(combatFor(system).activeMeleeAction?.contactAt).toBe(
       meleeContactTime(BASE_WEAPON.cooldown, BASE_WEAPON.contactFraction!, BASE_WEAPON.windupCapSimSeconds!),
@@ -422,11 +424,10 @@ describe('player melee action', () => {
   });
 
   it('refuses a zero-stamina swing even when its weapon has no stamina cost', () => {
-    const fixtureBody = new Body(BODY_TUNING_FIXTURE);
-    const rules = fixtureBody.staminaRules;
+    const fixtureBody = resourceBody();
     const needs = fixtureBody.spawnNeeds;
-    stepStamina(needs, needs.stamina / rules.sprintPerSimSecond + 1, true, rules);
-    expect(needs.stamina).toBe(0);
+    fixtureBody.spendExertion(needs, fixtureBody.exertion.amount);
+    expect(fixtureBody.exertion.amount).toBe(0);
     const system = makeSystem();
     const missRay = { origin: [0, 2, 2] as Vec3, direction: [1, 0, 0] as Vec3 };
 
@@ -441,15 +442,17 @@ describe('player melee action', () => {
           twoHanded: false,
           hands: { right: 11, left: null },
         },
-        rules,
+        fixtureBody,
       ),
     ).toBe('too-tired');
     expect(combatFor(system).activeMeleeAction).toBeUndefined();
-    expect(needs.stamina).toBe(0);
+    expect(fixtureBody.exertion.amount).toBe(0);
   });
 
   it('starts the authored regeneration delay when a melee cost empties stamina', () => {
-    const needs = { ...staminaBody.spawnNeeds, stamina: BASE_WEAPON.stamina! };
+    const staminaBody = resourceBody();
+    const needs = staminaBody.spawnNeeds;
+    staminaBody.spendExertion(needs, staminaBody.exertion.amount - BASE_WEAPON.stamina);
     const system = makeSystem();
     const missRay = { origin: [0, 2, 2] as Vec3, direction: [1, 0, 0] as Vec3 };
 
@@ -464,11 +467,11 @@ describe('player melee action', () => {
           twoHanded: false,
           hands: { right: 11, left: null },
         },
-        staminaRules,
+        staminaBody,
       ),
     ).toBe('started');
-    expect(needs.stamina).toBe(0);
-    expect(needs.staminaRegenDelayRemainingSimSeconds).toBe(BODY_TUNING_FIXTURE.staminaRegenDelaySimSeconds);
+    expect(staminaBody.exertion.amount).toBe(0);
+    expect(staminaBody.exertion.delay).toBe(EXERTION_POOL_FIXTURE.depletionDelaySimSeconds);
   });
 
   it('spends stamina and cooldown on a miss or wall impact, but refuses tired and overlapping starts', () => {
@@ -477,7 +480,9 @@ describe('player melee action', () => {
     const missSystem = makeSystem(FLOOR, results, sounds);
     makeTarget(missSystem);
     const missRay = { origin: [0, 2, 2] as Vec3, direction: [1, 0, 0] as Vec3 };
-    const needs = { ...staminaBody.spawnNeeds, stamina: 3 };
+    let staminaBody = resourceBody();
+    const needs = staminaBody.spawnNeeds;
+    staminaBody.spendExertion(needs, staminaBody.exertion.amount - 3);
     expect(
       startPlayerMelee(
         combatFor(missSystem),
@@ -489,12 +494,12 @@ describe('player melee action', () => {
           twoHanded: false,
           hands: { right: 11, left: null },
         },
-        staminaRules,
+        staminaBody,
       ),
     ).toBe('too-tired');
-    expect(needs.stamina).toBe(3);
+    expect(staminaBody.exertion.amount).toBe(3);
     expect(combatFor(missSystem).activeMeleeAction).toBeUndefined();
-    needs.stamina = 100;
+    staminaBody = resourceBody();
     expect(
       startPlayerMelee(
         combatFor(missSystem),
@@ -507,12 +512,12 @@ describe('player melee action', () => {
           twoHanded: false,
           hands: { right: 11, left: null },
         },
-        staminaRules,
+        staminaBody,
       ),
     ).toBe('started');
-    expect(needs.stamina).toBe(96);
+    expect(staminaBody.exertion.amount).toBe(96);
     expect(start(missSystem, missRay)).toBe(false);
-    expect(needs.stamina).toBe(96);
+    expect(staminaBody.exertion.amount).toBe(96);
     for (let tick = 0; tick < 5; tick++) {
       advance(missSystem, 0.05);
     }

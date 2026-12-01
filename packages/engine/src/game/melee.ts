@@ -1,9 +1,9 @@
 import type { MeleeWeapon } from '../core/actorSystem.ts';
+import type { Body } from '../core/body.ts';
 import { claimed } from '../core/capabilities.ts';
 import type { ItemDef, MeleeClassDef } from '../core/content.ts';
 import { type EffectActor, modified } from '../core/modifiers.ts';
 import type { Needs } from '../core/needs.ts';
-import { type StaminaSpendRules, spendStamina } from '../core/needs.ts';
 import { type BeginMeleeSwing, copyMeleeWeapon, type PlayerCombat } from '../core/playerCombat.ts';
 
 export const meleeProfileForWeapon = (classes: ReadonlyMap<string, MeleeClassDef>, kind: string) => {
@@ -110,15 +110,15 @@ export const startPlayerMelee = (
   combat: PlayerCombat,
   needs: Needs,
   swing: BeginMeleeSwing,
-  staminaRules: StaminaSpendRules,
+  body: Body,
 ): MeleeStartResult => {
   const cost = swing.weapon.stamina;
-  if (needs.stamina <= 0 || needs.stamina < cost) {
+  if (body.exertion.amount <= 0 || body.exertion.amount < cost) {
     return 'too-tired';
   }
   if (!combat.beginMeleeSwing(swing)) {
     return 'busy';
   }
-  spendStamina(needs, cost, staminaRules);
+  body.spendExertion(needs, cost);
   return 'started';
 };

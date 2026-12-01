@@ -222,7 +222,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
         aimYaw: look.yaw,
         aimPitch: look.pitch,
       },
-      sim.body.staminaRules,
+      sim.body,
     );
     if (result === 'too-tired') {
       showRefusal(lines.melee.tooTired, sim.time);

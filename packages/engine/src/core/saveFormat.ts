@@ -263,7 +263,7 @@ const progression = obj({
   practice: record(nonNegative),
   knownRecipes: arr(str({ nonEmpty: true })),
   abilities: record(obj({ level: nonNegativeInt, practice: nonNegative })),
-  pools: record(obj({ amount: nonNegative })),
+  pools: record(obj({ amount: nonNegative, depletionDelayRemainingSimSeconds: nonNegative })),
 });
 const vec3 = tuple(finite, finite, finite);
 const acidGlob = obj({
@@ -330,8 +330,6 @@ const needs = obj({
   calories: num({ min: 0, max: 100 }),
   hydration: num({ min: 0, max: 100 }),
   fatigue: nonNegative,
-  stamina: num({ min: 0, max: 100 }),
-  staminaRegenDelayRemainingSimSeconds: nonNegative,
 });
 const bodyRegionDamage = obj({
   head: num({ min: 0, max: 100 }),

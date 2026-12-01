@@ -2842,7 +2842,7 @@ try {
       page.evaluate(() => {
         const r = globalThis.primaryActionTest;
         return {
-          stamina: r.session.sim.needs.stamina,
+          stamina: r.session.sim.body.exertion.amount,
           swings: [...r.swings],
           on: r.inventory.itemByUid(r.lightUid)?.on ?? false,
         };
@@ -2924,7 +2924,7 @@ try {
           const light = r.inventory.itemByUid(r.lightUid);
           const before = {
             swings: r.swings.length,
-            stamina: r.session.sim.needs.stamina,
+            stamina: r.session.sim.body.exertion.amount,
             lightOn: Boolean(light?.on),
           };
           r.clearNotice();
@@ -2944,7 +2944,7 @@ try {
           }
           const after = {
             swings: r.swings.length,
-            stamina: r.session.sim.needs.stamina,
+            stamina: r.session.sim.body.exertion.amount,
             lightOn: Boolean(light?.on),
           };
           const result = {

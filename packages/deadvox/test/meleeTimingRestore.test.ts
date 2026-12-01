@@ -59,7 +59,7 @@ const makeSession = (restore?: Parameters<typeof createSession>[0]['restore'], h
             twoHanded: false,
             hands: { right: null, left: null },
           },
-          session.sim.body.staminaRules,
+          session.sim.body,
         );
       },
       yaw: () => 0,

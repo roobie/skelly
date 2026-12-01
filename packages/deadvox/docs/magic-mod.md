@@ -366,22 +366,28 @@ relies on it.
 
 ### 3. Resource pools
 
-Content pools are opt-in character resources: loading their definitions grants nothing,
-so an ordinary character carries no empty mana pool. Fresh-start grants own that choice;
-see `packages/engine/src/core/startState.ts`, `applyStartState`, and
-`packages/engine/src/core/schema/pools.ts`, `PoolSchema`.
+Body bindings and explicit start grants share one actor resource store. Loading a pool
+alone grants nothing, so a body resource does not give a nonmagic character an empty mana
+meter. Start initialization follows attributes, skills and equipment because a full grant
+must use the actor's resolved capacity. See `packages/engine/src/core/startState.ts`,
+`applyStartState`, and `packages/engine/src/core/resourcePools.ts`, `ResourcePools`.
+Inventory change detection serializes only its declared view data, not the owner: the
+resource graph refers back to its actor. See `packages/presentation/src/ui/inventoryScreen.ts`, `update`.
 
-Mana's capacity and recovery use the common modifier owner, so intellect can buy more
-casts without making each cast cheaper or creating a second attribute evaluator. Recovery
-uses Game time because mana returns over the character's day, independently of the Sim
-preparation and flight of a spell. See `packages/engine/src/core/character.ts`,
-`resolvedMaximum` and `recoverPools`, and `packages/engine/src/core/modifiers.ts`, `modified`.
+Recovery content names its clock. Stamina keeps Sim time so clock-ratio changes do not
+alter recovery relative to exertion; mana uses Game time because it returns over the
+character's day. Both use the same arithmetic and modifier resolver, so later skill and
+condition feeds do not need a second implementation. Condition feeds belong to their
+consumer, not the global item modifiers: being worn must not also penalize unrelated
+learning or mana. See `packages/engine/src/core/schema/pools.ts`, `PoolSchema`, and
+`packages/engine/src/core/modifiers.ts`, `resolve`.
 
 Hunger, thirst, fatigue and blood stay with their condition owners
-(`docs/magic-mod.md`, "Effects and conditions"); battery charge stays on items. Stamina
-retains its separate Sim-time mechanism, including its recovery delay and winded gate,
-because moving it requires the condition/effect composition rather than a second spell
-payment path. See `packages/engine/src/core/needs.ts`, `spendStamina`, `stepStamina` and `canSprint`.
+(`docs/magic-mod.md`, "Effects and conditions"); battery charge stays on items. The body's
+winded threshold is a share of resolved capacity, keeping run, block and held-breath
+admission proportional as capacity changes. Costs remain absolute. A zero capacity
+disables sprint and displays an empty share rather than a nonfinite ratio. See
+`packages/engine/src/core/body.ts`, `exertion`, `windedBelow` and `canExert`.
 
 #### Spending
 
@@ -393,20 +399,20 @@ owns payment. See `packages/engine/src/core/abilities.ts`, `resolveAbilityCost`,
 
 #### State
 
-A content pool saves its amount, not a derived maximum. Excess drains gradually after a
-maximum falls, so changing an aptitude or modifier neither destroys saved effort nor
-makes the save invalid. Loading restores the saved amount without granting or refilling
-anything. The recovery scheduler stays dormant for characters without pools. See
-`packages/engine/src/core/character.ts`, `restoreMagic` and `recoverPools`, and
-`packages/engine/src/game/session.ts`, `POOL_RECOVERY_RATE`.
+A pool saves amount and remaining depletion delay, not a derived maximum. Excess drains
+gradually after a maximum falls, so changing aptitude neither destroys saved effort nor
+turns it into exertion. Loading never grants or refills resources, and a missing required
+body resource is invalid. Active exertion pauses its own refill and delay without
+suppressing other pools. See `packages/engine/src/core/resourcePools.ts`, `recover` and
+`restore`, and `packages/engine/src/game/session.ts`, `createSession`.
 
 #### Remaining composition
 
-Recovery delays, hysteresis gates, overdraw and emptying consequences depend on the
-condition/effect layer; their policy belongs to content rather than spell-id exceptions.
-Stamina is the required consumer for that generalization because its existing winded and
-critical-need behavior must survive the move. Creature pools also need their own state
-owner rather than implying that the player character's grants cover every actor.
+Creature resources need an actor-owned store and snapshot owner, not the player's grants
+or a human Character assigned to every creature. Overdraw and additional emptying
+consequences require an explicit policy before becoming pool mechanics. Climbing remains
+free: a climbing cost and exhaustion response require a maintainer decision rather than
+being inferred from exertion's other consumers.
 
 Body-resource costs must remain with `packages/engine/src/core/body.ts`, `Body`, so blood
 spent on a ritual retains ordinary shock, bleeding and recovery. Exertion-based attribute

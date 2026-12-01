@@ -88,7 +88,7 @@ export {
   type Resolution,
 } from './core/modifiers.ts';
 export type { Needs } from './core/needs.ts';
-export { canSprint, consume, spendStamina, stepStamina } from './core/needs.ts';
+export { consume } from './core/needs.ts';
 export type { PainReading } from './core/pain.ts';
 export { coneDirection, type PelletShot, pelletShotFromBasis, projectileShot } from './core/pellets.ts';
 export { type BeginMeleeSwing, copyMeleeWeapon, PlayerCombat } from './core/playerCombat.ts';
