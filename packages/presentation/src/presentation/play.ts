@@ -2076,7 +2076,8 @@ const startPlayWith = (
   let preparingDraw = false;
   const updateWorldLoading = (now: RealTimestamp) => {
     const wasReady = worldLoading.ready;
-    worldLoading.check(body.pos, now, {
+    const [viewX, viewZ] = viewCentre() ?? [body.pos[0], body.pos[2]];
+    worldLoading.check([viewX, body.pos[1], viewZ], now, {
       lightingPosition: [camera.position.x / s, camera.position.y / s, camera.position.z / s],
       warmUp: () => view.startWarmUp(),
       prepareDraw: () => {
