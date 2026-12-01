@@ -129,7 +129,7 @@ describe('paper-map instance admission', () => {
     );
   });
 
-  it.each(malformed)('rejects malformed coverage on creation: %j', (paperMap) => {
+  it.each(malformed)('rejects malformed coverage on creation: %o', (paperMap) => {
     expect(() => new ItemFactory().create(content, sheet.id, 1, { paperMap } as never)).toThrow(PAPER_MAP_ERROR);
   });
 
@@ -146,7 +146,7 @@ describe('paper-map instance admission', () => {
     expect(Object.isFrozen(saved.paperMap)).toBe(true);
   });
 
-  it.each([undefined, ...malformed])('rejects missing or malformed restored coverage: %j', (paperMap) => {
+  it.each([undefined, ...malformed])('rejects missing or malformed restored coverage: %o', (paperMap) => {
     const saved = snapshotItem(new ItemFactory().create(content, sheet.id, 1, { paperMap: { x: 0, z: 0 } }));
     expect(() => restoreItem(content, { ...saved, paperMap } as never)).toThrow(PAPER_MAP_ERROR);
   });
