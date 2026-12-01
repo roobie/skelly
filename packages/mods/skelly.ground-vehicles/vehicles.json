@@ -5520,6 +5520,27 @@
     },
     {
       "category": "misc",
+      "id": "front_strut_undriven",
+      "model": "front_strut",
+      "name": "Undriven front strut",
+      "size": [4, 6],
+      "vehicle": {
+        "capabilities": ["steered", "driven", "structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "fuel_tank_car",
       "model": "fuel_tank_car",
       "name": "Car fuel tank",
@@ -26532,14 +26553,14 @@
         {
           "at": [-0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_near",
-          "part": "front_strut",
+          "part": "front_strut_undriven",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_far",
           "mirror": true,
-          "part": "front_strut",
+          "part": "front_strut_undriven",
           "supportedBy": ["shell"]
         },
         {

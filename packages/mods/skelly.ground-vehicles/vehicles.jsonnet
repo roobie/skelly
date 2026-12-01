@@ -40,6 +40,7 @@ local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 // its origin; shared parts are placed by their own frames.
 local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
+local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'driven', 'structure']);
 local hatchback = [
   fitting('shell', 'hatchback_shell', origin),
   fitting('windscreen', 'hatchback_windscreen', origin, ['shell']),
@@ -254,8 +255,8 @@ local muscleCar = [
   fitting('tail_lamp_far', 'muscle_car_tail_lamp', origin, ['shell']),
   fitting('exhaust_near', 'exhaust_small', [-0.5, 0.2, -1.89], ['shell']),
   fitting('exhaust_far', 'exhaust_small', [0.5, 0.2, -1.89], ['shell']),
-  fitting('front_strut_near', 'front_strut', [-0.76, 0.331, 1.55], ['shell']),
-  fitting('front_strut_far', 'front_strut', [0.76, 0.331, 1.55], ['shell']),
+  fitting('front_strut_near', 'front_strut_undriven', [-0.76, 0.331, 1.55], ['shell']),
+  fitting('front_strut_far', 'front_strut_undriven', [0.76, 0.331, 1.55], ['shell']),
 ] + rolling([
   fitting('front_wheel_near', 'wheel_235_75r15', [-0.81, 0.367, 1.55], ['front_strut_near']),
   fitting('front_wheel_far', 'wheel_235_75r15', [0.81, 0.367, 1.55], ['front_strut_far']),
@@ -819,7 +820,9 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('engine_v8_petrol', 'V8 petrol engine', [8, 6], ['power']),
     part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
-    part('front_strut', 'Front strut', [4, 6], ['steered', 'driven', 'structure']),
+    frontStrut,
+    // The same strut and model without the drive, for a car whose engine drives the rear wheels.
+    frontStrut + { id: 'front_strut_undriven', name: 'Undriven front strut', vehicle+: { capabilities: std.setDiff(frontStrut.vehicle.capabilities, ['driven']) } },
     part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']),
     part('gearbox_inline', 'Inline gearbox', [4, 3], ['transmission']),
     part('gearbox_transaxle', 'Transaxle gearbox', [4, 3], ['transmission']),
