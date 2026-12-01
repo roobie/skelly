@@ -7,6 +7,7 @@ import {
 } from '@skelly/engine/internal/core/cityPlan.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
+import { templateReachableStandingPositions } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { type CompiledTemplate, compileAssembly, type PlacedPiece } from '@skelly/engine/internal/core/templates.ts';
 import { ownershipCell, placedPoint } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -43,6 +44,8 @@ it('uses template terrain and flood positions for container reach', () => {
     blocks,
     ownership: Array.from({ length: blocks.length }, () => 1),
     pieces: [target],
+    lootContext: { tier: 'Tier1', usage: ['Residential'] },
+    access: { entrance: [1, 1, 2], storeys: [{ id: 'main', floor: 1 }], stairs: [] },
   } as unknown as CompiledTemplate;
   const elevatedVisible: [number, number, number] = [3, 1, 2];
   expect(templateFurnitureReachable(registry, template, [elevatedVisible], target)).toBe(true);
@@ -51,7 +54,16 @@ it('uses template terrain and flood positions for container reach', () => {
     walled.blocks[index(4, y, 2)] = wall;
   }
   expect(templateFurnitureReachable(registry, walled, [elevatedVisible], target)).toBe(false);
-  expect(templateFurnitureReachable(registry, template, [[0.5, 1, 0.5]], target)).toBe(false);
+  const sealed = { ...template, blocks: [...blocks] } as unknown as CompiledTemplate;
+  for (let y = 1; y < 5; y += 1) {
+    for (let z = 0; z < 5; z += 1) {
+      sealed.blocks[index(3, y, z)] = wall;
+    }
+  }
+  const secluded: [number, number, number] = [4.5, 1, 2];
+  expect(templateFurnitureReachable(registry, sealed, [secluded], target)).toBe(true);
+  expect(templateReachableStandingPositions(registry, sealed)).not.toContainEqual(secluded);
+  expect(buildingLootEvidence(registry, sealed).sources[0]!.accessible).toBe(false);
 });
 
 it('resolves one repeatable variant per slot and varies city assemblies across buildings and seeds', () => {
@@ -521,7 +533,7 @@ describe('content-owned city building types', () => {
       const expectReachableRolledLoot = (template: CompiledTemplate): void => {
         const evidence = buildingLootEvidence(registry, template);
         expect(evidence.standing).toBeGreaterThan(0);
-        // Only a table promises rolled loot; fixed and empty sources are independently validated as authored stock.
+        // A source with no table rolls nothing, so the roll check has nothing to assert; validation checks fixed stock.
         // A table below a declared storey still must admit an item, but need not be reached.
         const rolled = evidence.sources.filter(({ table }) => table);
         expect(rolled.filter(({ onStorey }) => onStorey).length, template.id).toBeGreaterThan(0);
