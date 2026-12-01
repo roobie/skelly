@@ -2154,9 +2154,13 @@ tools. See `packages/presentation/src/render/avatarMannequin.ts`, `createAvatarM
 `avatarPoses`; `packages/presentation/src/render/heldPresentation.ts`, `heldItemPoses`; and
 `src/debug/groups.ts`, `DEBUG_GROUPS`.
 
-Needs are calories, hydration, fatigue, stamina, and body temperature; rates use
-game time. Body temperature is not simulated; #366 is the trigger for deciding
-how the heat property serves it.
+Exertion must consume nourishment and recovery, rather than letting activity cost
+nothing beyond a short pause for breath. Resting metabolism remains independent
+of exertion, so idle and sleeping time do not pay for activity that never happened.
+See `packages/engine/src/core/needs.ts`, `spendStamina` and `stepNeeds`, and
+`packages/mods/skelly.body/body.jsonnet`, `costPerStamina` and `drainPerGameHour`.
+Body temperature is not simulated; #366 is the trigger for deciding how the heat
+property serves it.
 
 Fatigue is unbounded sleep debt, not a percentage: a person can remain awake
 long after becoming tired. Sleep quality scales recovery, while resting clears
@@ -3506,18 +3510,34 @@ members, without expiring a search already begun or applying that timeout to gro
 heard/release goals. Giving up must spend the lamp too, or the same unchanged light
 immediately starts another attempt. Higher-priority claims interrupt without spending
 the lamp; completing their non-light search cannot spend it by mistake.
-Both live work and the last spent spot survive save/load so restoring cannot restart
+Both live work and spent spots survive save/load so restoring cannot restart
 or forget an attempt. Spent candidates are excluded before nearest-light ranking so
 a nearer old lamp cannot hide a farther new one; hesitation and attention share that
-selection. One remembered spot can be overwritten by another completed lamp, so
-multiple lamps can alternate. Renewal requires perceived darkness, not merely looking
-away or an unseen switch: an agent reacts to what it perceived, without making an
-unobserved switch a cheap lure. Without an owner-backed absence observation, the spot
-is retained: the lit-source list cannot distinguish darkness from unavailable sources.
-See `packages/engine/src/core/agent.ts`, `AgentController.finishLightWork`,
+selection.
+
+Every finished lamp is remembered, because a fixed number of spots only lengthens the
+cycle in which lit lamps draw in turn. Each is forgotten after its own content time,
+which models an agent getting bored and keeps lamps that were carried off from piling
+up. That time is apart from stimulus memory, which is how long an agent chases
+something it lost: sharing it would bring the agent back to each lamp as often. It runs
+on sim time, so background agents, rest and time compression agree.
+
+A spent spot seen dark is new at once: an agent reacts to what it perceived, and an
+unseen switch is no cheap lure. Seen dark means that a lamp lit there would be seen from
+here, and is not. The light test itself answers that for the lamp's last lit shape, so
+the glow's reach and not night sight bounds it, and a later look counts as much as
+watching the switch. The sense is of light and not of lamps, so an empty place and an
+unlit lamp look the same, and any lit lamp at the place means it is not dark. A place the
+light owners do not cover in full is unknown and never dark, because an unarrived lamp
+is also missing from the lit sources. See `packages/engine/src/core/lightMemory.ts`;
+`packages/engine/src/core/agent.ts`, `AgentController.updatePerception`,
 `AgentController.resolveAttention` and `AgentController.forgetIndividualStimulus`;
-`packages/engine/src/core/agentPerception.ts`, `visibleLightTarget`; and
-`packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`.
+`packages/engine/src/core/agentPerception.ts`, `seesSpotDark` and `visibleLightTarget`;
+`packages/engine/src/core/sitePower.ts`, `SitePower.lampPlace`;
+`packages/engine/src/core/columnSupply.ts`, `createColumnSupply`;
+`packages/engine/src/game/session.ts`, `lightPlaceAt`;
+`packages/engine/src/core/agentHorde.ts`, `AgentHorde.wanderHome`; and
+`mods/skelly.deadvox.actors/enemies.jsonnet`, `spentLightMemorySimSeconds`.
 
 CPU profiles show where animation work runs, not which pose a member displays.
 A flicker capture therefore needs the rendered locomotion blend and packed root,

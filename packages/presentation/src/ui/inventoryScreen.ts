@@ -72,12 +72,12 @@ import {
 import { vehicleName } from '@skelly/engine/vehicles';
 import { type BlockEntity, searchTime, type Vec3 } from '@skelly/engine/world';
 import { html, nothing, render, type TemplateResult } from 'lit-html';
-import { live } from 'lit-html/directives/live.js';
-import { blursFindField, type InputCommand } from '../presentation/inputBindings.ts';
+import type { InputCommand } from '../presentation/inputBindings.ts';
 import { comboBox } from './comboBox.ts';
 import { conditionMark } from './conditionMark.ts';
 import { craftingText, craftTime, workName } from './craftReadout.ts';
 import { factDetail } from './factDetail.ts';
+import { type FindActions, findField } from './findField.ts';
 import { matchesFind, queryWords } from './inventoryFind.ts';
 import { type InventoryTab, InventoryTabState, type WorldOperation } from './inventoryTabs.ts';
 import { ItemViewer, type ItemViewSource, isViewItemPress } from './itemViewer.ts';
@@ -149,6 +149,8 @@ export interface ScreenHooks {
   bindings: BindingRegistry;
   /** The existing crafting/world-work pane joins the screen's control order while that tab is active. */
   reviewControls?: () => HTMLElement;
+  /** The active external panel's Find owner, if it has one. */
+  activeFind?: () => FindActions | undefined;
   charger?: (entity: BlockEntity) => ChargerPanel | undefined;
   housingFaults?: (entity: BlockEntity) => readonly HousingFault[];
   chargerRevision?: () => number;
@@ -742,7 +744,7 @@ const inventoryTemplate = (
     wait,
     stepWake,
   }: {
-    find: { query: string; change: (query: string) => void; key: (e: Event) => void };
+    find: { query: string; change: (query: string) => void; field: (field: HTMLInputElement | undefined) => void };
     queue: (item: Item, target?: Target, operation?: WorkOperation) => void;
     search: (uid: number) => void;
     chooseTarget: (key: string) => void;
@@ -763,17 +765,6 @@ const inventoryTemplate = (
       `,
       )}
     </nav>
-    <input
-      class="inv-find"
-      type="search"
-      data-inventory-find
-      placeholder=${text.find}
-      aria-label=${text.findLabel}
-      autocomplete="off"
-      .value=${live(find.query)}
-      @input=${(e: Event) => find.change((e.target as HTMLInputElement).value)}
-      @keydown=${find.key}
-    />
     <div class="inv-needs" aria-label=${text.needsLabel}>${vm.needs}</div>
     <details class="inv-help">
       <summary>${text.controls}</summary>
@@ -795,6 +786,15 @@ const inventoryTemplate = (
     ?hidden=${tab !== 'items'}
   >
     <section class="inv-pane" data-pane="you">
+      ${findField({
+        query: find.query,
+        change: find.change,
+        label: text.findLabel,
+        placeholder: text.find,
+        list: true,
+        field: find.field,
+        className: 'inv-find',
+      })}
       <h3>${text.you}</h3>
       <div class="inv-hands">
         ${vm.hands.map(
@@ -1120,6 +1120,8 @@ export class InventoryScreen {
   private findQuery = '';
   private matchSelectionToFind = false;
   private readonly viewer: ItemViewer;
+  private readonly itemFind: FindActions;
+  private itemFindField: HTMLInputElement | undefined;
 
   constructor(
     root: HTMLElement,
@@ -1158,6 +1160,14 @@ export class InventoryScreen {
     this.queue = queue;
     this.hooks = hooks;
     this.bindings = bindings;
+    this.itemFind = {
+      focus: () => this.itemFindField?.focus(),
+      clear: () => {
+        this.findQuery = '';
+        this.drawn = '';
+        this.update();
+      },
+    };
     this.gestures = new PressHoldInput({
       holdRealMs: () => reachTuning(this.inv.registry).keyHoldRealSeconds * 1000,
       tap: (action) => this.runPressedAction(action, action),
@@ -1525,8 +1535,13 @@ export class InventoryScreen {
       this.step(action === 'inventory.next' ? 1 : -1);
       return true;
     }
-    if (action === 'inventory.find') {
-      this.root.querySelector<HTMLInputElement>('[data-inventory-find]')?.focus();
+    if (action === 'inventory.find' || action === 'inventory.clear-find') {
+      const find = this.activeFind();
+      if (action === 'inventory.find') {
+        find?.focus();
+      } else {
+        find?.clear();
+      }
       return true;
     }
     if (action === 'inventory.search') {
@@ -1536,13 +1551,11 @@ export class InventoryScreen {
       );
       return true;
     }
-    if (action === 'inventory.clear-find') {
-      this.findQuery = '';
-      this.drawn = '';
-      this.update();
-      return true;
-    }
     return false;
+  }
+
+  private activeFind(): FindActions | undefined {
+    return this.tabs.active === 'items' ? this.itemFind : this.hooks.activeFind?.();
   }
 
   private currentTargetKey(item: Item | undefined): string | undefined {
@@ -1832,12 +1845,8 @@ export class InventoryScreen {
               this.drawn = '';
               this.update();
             },
-            key: (e) => {
-              if (blursFindField(e)) {
-                (e.target as HTMLInputElement).blur();
-                e.preventDefault();
-                e.stopPropagation();
-              }
+            field: (field) => {
+              this.itemFindField = field;
             },
           },
           queue: (item, target, operation) => {

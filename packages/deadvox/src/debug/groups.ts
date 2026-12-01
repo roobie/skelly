@@ -6,6 +6,7 @@ export type GroupId =
   | 'tools'
   | 'mannequin'
   | 'survival'
+  | 'attributes'
   | 'shamblers'
   | 'time'
   | 'look'
@@ -42,6 +43,7 @@ export const DEBUG_GROUPS: readonly GroupDef[] = [
   { id: 'tools', title: 'Tools' },
   { id: 'mannequin', title: 'Mannequin', hideWhenEmpty: true },
   { id: 'survival', title: 'Survival' },
+  { id: 'attributes', title: 'Attributes', hint: 'innate values · saved' },
   { id: 'shamblers', title: 'Zombies' },
   { id: 'time', title: 'Time' },
   { id: 'look', title: 'Look' },

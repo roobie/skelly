@@ -9,6 +9,7 @@ import { conditionMark } from './conditionMark.ts';
 import type { CatalogueEntry, CataloguePage, CraftCatalogueState } from './craftCatalogue.ts';
 import type { CraftRow } from './craftReadout.ts';
 import { factDetail } from './factDetail.ts';
+import { findField } from './findField.ts';
 import { fillHint } from './keyCap.ts';
 import type { WorkSite } from './workSite.ts';
 
@@ -101,7 +102,12 @@ const catalogueTemplate = (view: CraftCatalogueView, actions: CraftPanelActions,
     ${view.tags.total ? nothing : html`<p>${text.noMatches}</p>`}
     ${pageControls(view.tags, text, (tagPage) => browse({ tagPage }))}
   </aside><section class="craft-catalogue">
-    <label>${text.find}<input class="craft-query" type="search" .value=${live(state.query)} @input=${(event: Event) => browse({ query: (event.target as HTMLInputElement).value, page: 0 })}></label>
+    <label>${text.find}${findField({
+      query: state.query,
+      change: (query) => browse({ query, page: 0 }),
+      label: text.find,
+      className: 'craft-query',
+    })}</label>
     <button type="button" @click=${() => browse({ query: '', page: 0 })}>${text.clearFind}</button>
     <label><input type="checkbox" .checked=${state.makeable} ?disabled=${state.allKnown} @change=${(event: Event) => browse({ makeable: (event.target as HTMLInputElement).checked, page: 0 })}>${text.makeable}</label>
     <label><input class="craft-all-known" type="checkbox" .checked=${state.allKnown} @change=${(event: Event) => browse({ allKnown: (event.target as HTMLInputElement).checked, page: 0 })}>${text.allKnown}</label>

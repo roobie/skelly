@@ -12,7 +12,7 @@ import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
 import type { StartDef, StartKitEntry, StartRowList } from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
-import { assembleStartKit, startKitOrder } from './startState.ts';
+import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
 
 interface StartIssue {
   id: string;
@@ -145,11 +145,33 @@ const assembledKitIssues = (
 
 const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
   const failRow = (entry: StartKitEntry) => rowFail(fail, 'kit', entry.id);
-  const ordered = startKitOrder(start.kit, (entry, suffix, message) => failRow(entry)(suffix, message));
+  const externalParents = new Map<string, StartKitEntry>();
+  const debugKit = debugStartKitFor(registry, start);
+  if (debugKit !== undefined) {
+    externalParents.set(DEBUG_START_KIT_ID, {
+      id: DEBUG_START_KIT_ID,
+      item: debugKit.id,
+      destination: { kind: 'worn' },
+    });
+  }
+  for (const entry of start.kit.filter(({ id }) => id === DEBUG_START_KIT_ID)) {
+    failRow(entry)('.id', `"${DEBUG_START_KIT_ID}" is reserved for the automatic debug kit`);
+  }
+  const ordered = startKitOrder(
+    start.kit,
+    (entry, suffix, message) => failRow(entry)(suffix, message),
+    new Set(externalParents.keys()),
+  );
   if (!ordered) {
     return;
   }
-  const kit = { parents: new Map(start.kit.map((entry) => [entry.id, entry])), hands: new Set<string>() };
+  const kit = {
+    parents: new Map<string, StartKitEntry>([
+      ...start.kit.map((entry) => [entry.id, entry] as const),
+      ...externalParents,
+    ]),
+    hands: new Set<string>(),
+  };
   let valid = true;
   for (const entry of start.kit) {
     kitRowIssues(registry, entry, kit, (path, message) => {

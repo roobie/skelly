@@ -188,6 +188,11 @@
           "below": 25,
           "message": "You're badly hurt"
         },
+        "costPerStamina": {
+          "calories": 0.02,
+          "fatigue": 0.02,
+          "hydration": 0.01
+        },
         "critical": [
           {
             "below": 10,

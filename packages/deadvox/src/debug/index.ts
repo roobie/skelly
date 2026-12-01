@@ -300,6 +300,31 @@ const firearmsSkillEffectSlider = (
   `;
 };
 
+/** One attribute the loaded content defines, with the character's innate value. */
+export interface AttributeRow {
+  readonly id: string;
+  readonly name: string;
+  readonly value: number;
+}
+
+/**
+ * An attribute's innate value. The binding sets the value attribute, not the property, so a redraw leaves an
+ * entry the operator has typed but not committed. `commit` returns the value the owner holds after the entry,
+ * accepted or refused, and the field shows it, so a refused value does not stay in it.
+ * @internal Exported for tests.
+ */
+export const attributeInput = (row: AttributeRow, commit: (id: string, entered: string) => number): TemplateResult => {
+  const id = `debug-attribute-${row.id}`;
+  return html`
+    <label for=${id}>${row.name}</label>
+    <input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} value=${String(row.value)}
+      @change=${(event: Event) => {
+        const field = event.currentTarget as HTMLInputElement;
+        field.value = String(commit(row.id, field.value));
+      }} />
+  `;
+};
+
 type WeatheringNumberField = keyof typeof WEATHERING_RANGES;
 type WeatheringColorField = 'tintColor' | 'streakColor' | 'mossColor';
 
@@ -356,6 +381,9 @@ const panelTemplate = ({
   lastHitText,
   setShamblerCount,
   setTimeOfDay,
+  attributeRows,
+  changeAttribute,
+  attributeStatus,
   snapshotStatus,
   snapshotCopyStatus,
   revealActors,
@@ -406,6 +434,9 @@ const panelTemplate = ({
   lastHitText: string;
   setShamblerCount: (count: number) => void;
   setTimeOfDay: (hour: number, minute: number) => void;
+  attributeRows: readonly AttributeRow[];
+  changeAttribute: (id: string, entered: string) => number;
+  attributeStatus: string;
   snapshotStatus: string;
   snapshotCopyStatus: string;
   revealActors: boolean;
@@ -490,6 +521,10 @@ const panelTemplate = ({
         <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
       </fieldset>
       <div id="debug-kit-root"></div>
+    `,
+    attributes: html`
+      <div class="debug-attributes">${attributeRows.map((row) => attributeInput(row, changeAttribute))}</div>
+      <output id="debug-attribute-status" aria-live="polite">${attributeStatus}</output>
     `,
     shamblers: html`
       <div class="debug-actor-count" role="group" aria-label="Shambler spawn count">
@@ -1266,6 +1301,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   );
   let shamblerCount = readShamblerCount();
   let spawnStatus = '';
+  let attributeStatus = '';
   /** Groups the operator collapsed; remembered per browser. */
   const closedGroups = readClosedGroups();
   const { shadows } = hooks.engine;
@@ -1671,9 +1707,12 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     const firearmsSkillZeroHandling = hooks.firearmsSkillZeroHandling();
     const firearmsSkillZeroTarget = hooks.firearmsSkillZeroTarget();
     const inputReplayState = hooks.inputReplay.state();
+    const attributes = attributeRows();
     const key = JSON.stringify([
       panelOpen,
       f3Open,
+      attributes,
+      attributeStatus,
       revealActors,
       snapshotStatus,
       keyTraceEnabled,
@@ -1703,6 +1742,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           lastHitText: performance.now() < lastHitUntil ? lastHitText : '',
           setShamblerCount: changeShamblerCount,
           setTimeOfDay: hooks.setTimeOfDay,
+          attributeRows: attributes,
+          changeAttribute,
+          attributeStatus,
           snapshotStatus,
           snapshotCopyStatus,
           revealActors,
@@ -1985,6 +2027,22 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     spawnStatus = '';
     shellKey = '';
     drawShell();
+  }
+  function attributeRows(): AttributeRow[] {
+    return [...hooks.engine.registry.attributes.values()].map(({ id, name }) => ({
+      id,
+      name,
+      value: hooks.character.attributes[id]!,
+    }));
+  }
+  function changeAttribute(id: string, entered: string): number {
+    const accepted = entered.trim() !== '' && hooks.setAttribute(id, Number(entered));
+    const name = hooks.engine.registry.attributes.get(id)?.name ?? id;
+    const value = hooks.character.attributes[id]!;
+    attributeStatus = accepted ? `${name} set to ${value}` : `${name} kept at ${value}; ${entered || 'empty'} refused`;
+    shellKey = '';
+    drawShell();
+    return value;
   }
   function togglePanel(): void {
     panelOpen = !panelOpen;
