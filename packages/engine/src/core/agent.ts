@@ -1,4 +1,3 @@
-import { actorFigure } from './actorFigureFiles.ts';
 import {
   angleOf,
   canStartBodyAttack,
@@ -21,8 +20,8 @@ import {
   turnActorBodyLook,
   turnActorHeadLook,
   unit,
+  WalkingSpeedOwner,
 } from './actorMotion.ts';
-import { actorHobbled } from './actorPose.ts';
 import type { PlayerSense } from './actorSense.ts';
 import { type Actor, type AgentMode, copy } from './actorState.ts';
 import type { ActorSystemOptions } from './actorSystem.ts';
@@ -40,11 +39,12 @@ import {
 import type { Vec3 } from './coords.ts';
 import type { EntityStore } from './entities.ts';
 import { isSpentLight, renewSpentLights, sameLightPlace, spendActiveLight } from './lightMemory.ts';
-import { modified } from './modifiers.ts';
 import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics.ts';
 import type { SolidAt } from './raycast.ts';
 
 export class AgentController {
+  private readonly walking: WalkingSpeedOwner;
+
   private readonly options: Pick<
     ActorSystemOptions,
     | 'isSoundBlocking'
@@ -78,55 +78,11 @@ export class AgentController {
     holdSpitGround: AgentController['holdSpitGround'];
   }) {
     this.options = options;
+    this.walking = new WalkingSpeedOwner(options);
     this.tickScratch = tickScratch;
     this.store = store;
     this.agentHorde = agentHorde;
     this.holdSpitGround = holdSpitGround;
-  }
-
-  private readonly walkingCache = new WeakMap<
-    Actor,
-    {
-      type: Actor['type'];
-      seed: number;
-      left: number | undefined;
-      right: number | undefined;
-      cuts: number;
-      allowed: boolean;
-    }
-  >();
-
-  private walkingAllowed(actor: Actor): boolean {
-    const cached = this.walkingCache.get(actor);
-    const left = actor.regions.leftLeg;
-    const right = actor.regions.rightLeg;
-    if (
-      cached &&
-      cached.type === actor.type &&
-      cached.seed === actor.figureSeed &&
-      cached.left === left &&
-      cached.right === right &&
-      cached.cuts === actor.severed.length
-    ) {
-      return cached.allowed;
-    }
-    const { body } = actorFigure(this.options.actorFigureFiles, actor.type, actor.figureSeed);
-    const allowed = body.legCut === undefined && !actorHobbled(actor, body);
-    this.walkingCache.set(actor, {
-      type: actor.type,
-      seed: actor.figureSeed,
-      left,
-      right,
-      cuts: actor.severed.length,
-      allowed,
-    });
-    return allowed;
-  }
-
-  private walkingSpeed(actor: Actor, gait: 'wander' | 'chase'): number {
-    const base =
-      gait === 'wander' ? actor.type.speed.wanderMetresPerSimSecond : actor.type.speed.chaseMetresPerSimSecond;
-    return this.walkingAllowed(actor) ? modified('movement.speed', base, actor, actor.type.speed) : base;
   }
 
   private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3 }[] = [];
@@ -507,7 +463,7 @@ export class AgentController {
       ]);
       actor.agent!.leanTarget = undefined;
     }
-    const travelSpeed = this.walkingSpeed(actor, 'wander');
+    const travelSpeed = this.walking.walkingSpeed(actor, 'wander');
     const endpoint: Vec3 = [
       body.pos[0] + (heading[0] * travelSpeed * duration) / this.options.blockSize,
       body.pos[1],
@@ -559,7 +515,7 @@ export class AgentController {
     }
     const duration = Math.min(inRange(rng, type.agent!.hearingModel.searchStrollSimSeconds), actor.agent!.searchTimer);
     let heading = headingAt(rng.range(-Math.PI, Math.PI));
-    const travelSpeed = this.walkingSpeed(actor, 'wander');
+    const travelSpeed = this.walking.walkingSpeed(actor, 'wander');
     const endpoint: Vec3 = [
       body.pos[0] + (heading[0] * travelSpeed * duration) / this.options.blockSize,
       body.pos[1],
@@ -699,7 +655,8 @@ export class AgentController {
     actor.agent!.modeTimer -= dt;
     scratch.direction = obstacleDirection ?? actor.agent!.strollHeading;
     scratch.aimDirection = scratch.direction;
-    scratch.desiredSpeed = obstacleDirection || actor.agent!.modeTimer > 0 ? this.walkingSpeed(actor, 'wander') : 0;
+    scratch.desiredSpeed =
+      obstacleDirection || actor.agent!.modeTimer > 0 ? this.walking.walkingSpeed(actor, 'wander') : 0;
     scratch.direction = steer(actor, scratch.direction, (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180);
     turnActorHeadLook(actor, type, dt, 0);
   }
@@ -722,7 +679,7 @@ export class AgentController {
         scratch.direction,
         (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180,
       );
-      scratch.desiredSpeed = this.walkingSpeed(actor, 'wander');
+      scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
     } else if (actor.agent!.searchStrolling) {
       actor.agent!.modeTimer -= dt;
       if (actor.agent!.modeTimer <= 0) {
@@ -732,7 +689,7 @@ export class AgentController {
       } else {
         scratch.direction = obstacleDirection ?? actor.agent!.searchHeading;
         scratch.aimDirection = scratch.direction;
-        scratch.desiredSpeed = this.walkingSpeed(actor, 'wander');
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
         scratch.direction = steer(
           actor,
           scratch.direction,
@@ -771,9 +728,9 @@ export class AgentController {
       if (scratch.seeking) {
         const motion = stepChaseMotion(actor, dt, actor.agent!.behaviorRng);
         scratch.direction = headingAt(angleOf(scratch.direction) + motion.sway);
-        scratch.desiredSpeed = this.walkingSpeed(actor, 'chase') * motion.speedFactor;
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'chase') * motion.speedFactor;
       } else if (!scratch.returnArrived) {
-        scratch.desiredSpeed = this.walkingSpeed(actor, 'wander');
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
       }
       const turnRadians = (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180;
       scratch.direction = steer(actor, scratch.direction, turnRadians, toward);
@@ -1007,7 +964,7 @@ export class AgentController {
       speed =
         distance > 0.5
           ? Math.min(
-              this.walkingSpeed(actor, 'chase'),
+              this.walking.walkingSpeed(actor, 'chase'),
               actor.type.agent!.speed.backgroundStepMetres / dt,
               distance / dt,
             )

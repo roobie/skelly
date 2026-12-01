@@ -2203,7 +2203,7 @@ Every walking actor reads the same effect with its own attributes and authored s
 an effect carried by an actor must not be inert or borrow the player's character.
 Crawling and pounce travel remain separate authored locomotion, not running gains.
 See `packages/engine/src/game/player.ts`, `steer`, and
-`packages/engine/src/core/agent.ts`, `AgentController`.
+`packages/engine/src/core/actorMotion.ts`, `WalkingSpeedOwner`.
 
 Jump limits belong to the final resolved launch speed because jump height decides
 reach: a skill-only bound would let attributes or gear bypass it. Resolve only on
@@ -2217,7 +2217,8 @@ from effect values so injury classification does not allocate on every speed rea
 while changing attributes, skills or modifiers still affects the next decision.
 Traced reads share the same arithmetic rather than a second resolver that could
 disagree with the debug view. See
-`packages/engine/src/core/modifiers.ts`, `modified`, `resolve` and `applyFeeds`.
+`packages/engine/src/core/modifiers.ts`, `modified`, `resolve` and `applyFeeds`, and
+`packages/engine/src/core/actorMotion.ts`, `WalkingSpeedOwner`.
 
 ### Moving in the air
 

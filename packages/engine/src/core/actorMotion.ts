@@ -1,4 +1,5 @@
 import { type ActorFigureFile, type ActorFigureFiles, actorFigure } from './actorFigureFiles.ts';
+import { actorHobbled } from './actorPose.ts';
 import type { Actor } from './actorState.ts';
 import { activeFusedMassMembers, actorAttackReachMetres, requiredGrabBand } from './actorState.ts';
 import { severedBoneSet } from './boneTree.ts';
@@ -6,6 +7,7 @@ import type { MeleeBlocker } from './collision.ts';
 import type { Vec3 } from './coords.ts';
 import { fusedMassStrikeOrigin } from './fusedMassFigure.ts';
 import type { FusedMassShape } from './fusedMassShape.ts';
+import { modified } from './modifiers.ts';
 import type { Body } from './physics.ts';
 import type { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
@@ -317,4 +319,52 @@ export function canStartBodyAttack(actor: Actor, figures: ActorFigureFiles) {
     return activeFusedMassMembers(actor, body).length > 0;
   }
   return canStillAttack(actor, body);
+}
+export class WalkingSpeedOwner {
+  private readonly options: { actorFigureFiles: import('./actorFigureFiles.ts').ActorFigureFiles };
+  constructor(options: { actorFigureFiles: import('./actorFigureFiles.ts').ActorFigureFiles }) {
+    this.options = options;
+  }
+  private readonly walkingCache = new WeakMap<
+    Actor,
+    {
+      type: Actor['type'];
+      seed: number;
+      left: number | undefined;
+      right: number | undefined;
+      cuts: number;
+      allowed: boolean;
+    }
+  >();
+  private walkingAllowed(actor: Actor): boolean {
+    const cached = this.walkingCache.get(actor);
+    const left = actor.regions.leftLeg;
+    const right = actor.regions.rightLeg;
+    if (
+      cached &&
+      cached.type === actor.type &&
+      cached.seed === actor.figureSeed &&
+      cached.left === left &&
+      cached.right === right &&
+      cached.cuts === actor.severed.length
+    ) {
+      return cached.allowed;
+    }
+    const { body } = actorFigure(this.options.actorFigureFiles, actor.type, actor.figureSeed);
+    const allowed = body.legCut === undefined && !actorHobbled(actor, body);
+    this.walkingCache.set(actor, {
+      type: actor.type,
+      seed: actor.figureSeed,
+      left,
+      right,
+      cuts: actor.severed.length,
+      allowed,
+    });
+    return allowed;
+  }
+  walkingSpeed(actor: Actor, gait: 'wander' | 'chase'): number {
+    const base =
+      gait === 'wander' ? actor.type.speed.wanderMetresPerSimSecond : actor.type.speed.chaseMetresPerSimSecond;
+    return this.walkingAllowed(actor) ? modified('movement.speed', base, actor, actor.type.speed) : base;
+  }
 }
