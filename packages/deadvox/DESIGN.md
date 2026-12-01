@@ -605,6 +605,12 @@ and use the same garment presentation in the world and while carried. See
 `packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
 `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
 
+Worn eligibility has one boundary for content admission and saved owners so an
+item cannot be admitted as a garment by one path and refused by another. Owner
+policy stays separate: furniture without a corpse cannot acquire worn trees. See
+`packages/engine/src/core/wornState.ts`, `validateWornState`, and
+`packages/engine/src/core/inventory.ts`, `validateCorpseWornState`.
+
 Clothing should make a body's role readable. Existing garments serve that purpose
 without a decorative tint; dedicated lab-coat or uniform art can replace the choices
 without changing item ownership.

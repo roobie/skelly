@@ -1,5 +1,5 @@
-import { wornSlotOf } from '@skelly/engine/internal/core/inventory.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
+import { wornSlotOf } from '@skelly/engine/internal/core/wornState.ts';
 import { HandlingQueue, Inventory } from '@skelly/engine/inventory';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';

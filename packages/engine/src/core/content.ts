@@ -24,7 +24,6 @@ import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassF
 import { guidanceIssues } from './guidance.ts';
 import { admitsType, packingRefusal } from './holders.ts';
 import { housingContentIssues } from './housing.ts';
-import { wornOccupancyIssue, wornSlotOf } from './inventory.ts';
 import { visibleGridName } from './inventoryGridName.ts';
 import {
   footprintScaleIssue,
@@ -102,6 +101,7 @@ import { compileTemplate, findPieces, pieceSize, templateLockIds, templateResolv
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
+import { validateWornState, wornSlotOf } from './wornState.ts';
 
 export type {
   ActorDef,
@@ -1775,15 +1775,20 @@ const checkCorpse = (registry: Registry, furniture: FurnitureDef, report: Report
   if (!figure) {
     report('furniture', furniture.id, '.corpse.figure', `no figure "${corpse.figure}"`);
   }
-  const slots = new Set<string>();
+  const worn: Record<string, { type: string }> = {};
   for (const type of corpse.worn) {
     const item = { type };
     const slot = registry.items.has(type) ? wornSlotOf(registry, item) : undefined;
-    if (!slot || wornOccupancyIssue(registry, slot, item) || slots.has(slot)) {
+    if (!slot || worn[slot]) {
       report('furniture', furniture.id, '.corpse.worn', `invalid or overlapping garment "${type}"`);
     } else {
-      slots.add(slot);
+      worn[slot] = item;
     }
+  }
+  try {
+    validateWornState(registry, worn);
+  } catch (error) {
+    report('furniture', furniture.id, '.corpse.worn', String(error));
   }
 };
 
