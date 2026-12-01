@@ -13,7 +13,7 @@ The badge discloses the analytics, so every page that loads the script should sh
 
 ## Installable game
 
-The game installs as an app because an installed window gives the game keys a browser tab keeps, which Ctrl+W above all would otherwise use to close the page. See `packages/deadvox/public/manifest.webmanifest`, "standalone", and `packages/deadvox/tools/check-install-metadata.mjs`.
+The game installs as an app so that a person can check whether an installed window leaves the game keys a browser tab keeps, Ctrl+W above all. Installing only enables that check; the result is settled by a person's look, not by the manifest. See `packages/deadvox/public/manifest.webmanifest`, "standalone", and `packages/deadvox/tools/check-install-metadata.mjs`.
 
 - **No `id`.** An `id` resolves against the origin, so a fixed one would merge the frozen playtests with the live game. Without it each copy is identified by its own `start_url`.
 - **Scope is the game's folder.** `start_url` and `scope` are relative, so the same file works at an origin root (preview) and under a subfolder (Pages, frozen playtests). The site launcher is a developer entry point and stays outside the scope.
