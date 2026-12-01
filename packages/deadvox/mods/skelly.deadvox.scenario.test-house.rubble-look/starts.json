@@ -69,17 +69,9 @@
           "item": "bandage"
         },
         {
-          "condition": 0.80000000000000004,
-          "destination": {
-            "kind": "worn"
-          },
-          "id": "pack",
-          "item": "school_backpack"
-        },
-        {
           "destination": {
             "kind": "pocket",
-            "parent": "pack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "repair_kit",
@@ -118,6 +110,7 @@
         "rag_to_cloth_strip",
         "build_plank_wall",
         "build_plank_floor",
+        "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
         "board_up_door",

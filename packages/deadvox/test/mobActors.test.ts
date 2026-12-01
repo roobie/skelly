@@ -466,6 +466,7 @@ const makeActor = (
       idleSoundTimer: 8,
       modeTimer: 0,
       searchAnchor: undefined,
+      spentLights: [],
       searchTimer: 0,
       searchStrolling: false,
       searchHeading: [...facing],

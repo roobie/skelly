@@ -7,9 +7,8 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
     site: 'testHouse',
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
     kit+: [
-      { id: 'backpack', item: 'hiking_backpack', destination: { kind: 'worn' } },
-      { id: 'machete', item: 'machete', condition: 0.6, destination: { kind: 'pocket', parent: 'backpack', pocket: 0 } },
-      { id: 'whetstone', item: 'whetstone', destination: { kind: 'pocket', parent: 'backpack', pocket: 0 } },
+      { id: 'machete', item: 'machete', condition: 0.6, destination: { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 } },
+      { id: 'whetstone', item: 'whetstone', destination: { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 } },
       { id: 'rag', item: 'rag', count: 2, destination: { kind: 'pocket', parent: 'jeans', pocket: 0 } },
       { id: 'flashlight', item: 'flashlight', destination: { kind: 'hand', role: 'dominant' } },
       { id: 'battery', item: 'aa_battery', destination: { kind: 'hand', role: 'off' } },

@@ -1,9 +1,11 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
+import type { Item } from '@skelly/engine/internal/core/items.ts';
+import { chargeShare } from '@skelly/engine/internal/core/lights.ts';
 import { magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
 import { type StartDef, StartSchema } from '@skelly/engine/internal/core/schema/starts.ts';
 import { SKILL_LEVEL_MAX } from '@skelly/engine/internal/core/skillLevels.ts';
 import { startIssues } from '@skelly/engine/internal/core/startIssues.ts';
-import { claimed, Inventory, isLongGun, SLING_SLOT } from '@skelly/engine/inventory';
+import { CONSUMABLE_SLOT, claimed, Inventory, isLongGun, SLING_SLOT, wantedConsumable } from '@skelly/engine/inventory';
 import { selectFolderClosure } from '@skelly/engine/packs';
 import { applyStartState, Body, Character } from '@skelly/engine/sim';
 import { parse } from 'valibot';
@@ -60,7 +62,25 @@ const sources = (start = makeStart()) =>
             wearable: { slot: 'fixture_start_carry', encumbrance: 0 },
             container: { pockets: [{ grid: [2, 2], handlingSimSeconds: 0 }] },
           },
-          { id: 'fixture_start_stock', name: 'Fixture stock', category: 'material', size: [1, 1], weight: 1, stack: 5 },
+          {
+            id: 'fixture_debug_bag',
+            name: 'Fixture debug bag',
+            category: 'bag',
+            weight: 1,
+            size: [1, 1],
+            wearable: { slot: 'fixture_start_carry', encumbrance: 0 },
+            debugStartKit: true,
+            container: { stockpile: true, maxCount: 20, pockets: [{ layout: 'pile', handlingSimSeconds: 0 }] },
+          },
+          {
+            id: 'fixture_start_stock',
+            name: 'Fixture stock',
+            category: 'material',
+            size: [1, 1],
+            weight: 1,
+            stack: 5,
+            stockpileStack: 10,
+          },
           { id: 'fixture_start_large', name: 'Fixture large item', category: 'material', size: [3, 3], weight: 1 },
         ],
         skills: [{ id: FIXTURE_SKILL, name: 'Fixture skill' }],
@@ -79,6 +99,67 @@ const sources = (start = makeStart()) =>
     },
     fixtureMagicSource(),
   ]);
+
+it('rejects every item when more than one claims the debug start kit', () => {
+  const extra = {
+    id: 'fixture_second_debug_bag',
+    name: 'Fixture second debug bag',
+    category: 'bag',
+    weight: 1,
+    size: [1, 1],
+    wearable: { slot: 'fixture_start_carry', encumbrance: 0 },
+    debugStartKit: true,
+    workInProgress: true,
+  };
+  const result = buildRegistry([...sources(), { source: 'fixture-second-debug-bag.json', data: { items: [extra] } }]);
+  expect(result.issues.filter(({ path }) => path.endsWith('.debugStartKit'))).toHaveLength(2);
+});
+
+it('rejects a non-wearable debug start kit', () => {
+  const item = {
+    id: 'fixture_nonwearable_debug_bag',
+    name: 'Fixture non-wearable debug bag',
+    category: 'bag',
+    weight: 1,
+    size: [1, 1],
+    debugStartKit: true,
+    workInProgress: true,
+  };
+  expect(
+    buildRegistry([...sources(), { source: 'fixture-nonwearable-debug-bag.json', data: { items: [item] } }]).issues,
+  ).toContainEqual(expect.objectContaining({ message: 'the debug start kit must be wearable' }));
+});
+
+it('rejects a debug-kit pocket when the start owns its wear slot', () => {
+  const start = makeStart({
+    kit: [
+      { id: 'backpack', item: 'fixture_start_bag', destination: { kind: 'worn' } },
+      {
+        id: 'stock',
+        item: 'fixture_start_stock',
+        destination: { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 },
+      },
+    ],
+  });
+  expect(buildRegistry(sources(start)).issues).toContainEqual(
+    expect.objectContaining({
+      path: 'starts[0].kit[1].destination.parent',
+      message: 'missing parent "debug_start_kit"',
+    }),
+  );
+});
+
+it('rejects a start row that claims the automatic debug-kit id', () => {
+  const start = makeStart({
+    kit: [{ id: 'debug_start_kit', item: 'fixture_start_bag', destination: { kind: 'worn' } }],
+  });
+  expect(buildRegistry(sources(start)).issues).toContainEqual(
+    expect.objectContaining({
+      path: 'starts[0].kit[0].id',
+      message: '"debug_start_kit" is reserved for the automatic debug kit',
+    }),
+  );
+});
 
 it('admits authored starts without requiring starts in a lower-layer stack', () => {
   const result = buildRegistry(sources());
@@ -253,6 +334,75 @@ describe('new-game application', () => {
     expect(context.character.practice.fixture_start_skill).toBe(0);
   });
 
+  const debugStart = () => {
+    const start = makeStart({ kit: [] });
+    const context = setup(start);
+    applyStartState(context.inventory, start, { ...context, debugStartKit: true });
+    return { context, start, bag: context.inventory.worn.fixture_start_carry! };
+  };
+
+  it('wears the debug kit on a fresh run with a free slot', () => {
+    expect(debugStart().bag.type).toBe('fixture_debug_bag');
+  });
+
+  it('joins material beyond a carried stack in the debug kit', () => {
+    const { bag, context } = debugStart();
+    const stack = context.registry.items.get('fixture_start_stock')!.stack!;
+    expect(
+      context.inventory.add(context.inventory.create('fixture_start_stock', stack), {
+        kind: 'pocket',
+        owner: bag,
+        pocket: 0,
+      }),
+    ).toBe(true);
+    expect(
+      context.inventory.add(context.inventory.create('fixture_start_stock', stack), {
+        kind: 'pocket',
+        owner: bag,
+        pocket: 0,
+      }),
+    ).toBe(true);
+    expect(bag.pockets![0]![0]!.item.count).toBeGreaterThan(stack);
+  });
+
+  it('takes debug-kit material as a carried stack', () => {
+    const { bag, context } = debugStart();
+    const stack = context.registry.items.get('fixture_start_stock')!.stack!;
+    expect(
+      context.inventory.add(context.inventory.create('fixture_start_stock', stack * 2), {
+        kind: 'pocket',
+        owner: bag,
+        pocket: 0,
+      }),
+    ).toBe(true);
+    const stocked = bag.pockets![0]![0]!.item;
+    expect(context.inventory.move(stocked, { kind: 'hand', side: 'right' }).ok).toBe(true);
+    expect(context.inventory.hands.right!.count).toBeLessThanOrEqual(stack);
+  });
+
+  it('does not add the debug kit to a restored run', () => {
+    const { context, start } = debugStart();
+    const restored = context.inventory.snapshotState();
+    applyStartState(context.inventory, start, { ...context, fresh: false, debugStartKit: true });
+    expect(context.inventory.snapshotState()).toEqual(restored);
+  });
+
+  it('does not wear the debug kit outside a debug run', () => {
+    const start = makeStart({ kit: [] });
+    const ordinary = setup(start);
+    applyStartState(ordinary.inventory, start, ordinary);
+    expect(ordinary.inventory.worn.fixture_start_carry).toBeUndefined();
+  });
+
+  it('leaves a start-owned back item worn', () => {
+    const occupied = setup(makeStart());
+    applyStartState(occupied.inventory, occupied.registry.starts.get('fixture_start')!, {
+      ...occupied,
+      debugStartKit: true,
+    });
+    expect(occupied.inventory.worn.fixture_start_carry?.type).toBe('fixture_start_bag');
+  });
+
   it('applies named wounds and explicit recipe knowledge through their owners', () => {
     const start = makeStart({ kit: [], recipes: ['fixture_start_recipe'] });
     const context = setup(start);
@@ -308,6 +458,41 @@ describe('new-game application', () => {
     applyStartState(context.inventory, start, context);
     expect(context.inventory.hands.right?.cartridges).toEqual(start.kit[0]!.cartridges);
     expect(context.inventory.hands.right?.cartridges).not.toBe(start.kit[0]!.cartridges);
+  });
+
+  it("starts a battery, a tool's consumable, a lamp and a liquid container at an authored share of their own capacity", () => {
+    const start = makeStart({ kit: [] });
+    const { registry } = setup(start);
+    const items = [...registry.items.values()];
+    const fill = 0.25;
+    const fuelled = items.find((def) => def.tool && def.consumableSlot);
+    const holders = [
+      items.find(({ consumable }) => consumable && !consumable.rechargeable),
+      items.find(({ consumable }) => consumable?.rechargeable),
+      fuelled && registry.items.get(wantedConsumable(registry, fuelled.id)),
+      items.find(({ light, vessel }) => light?.liquidFuel && vessel),
+      items.find(({ light, vessel }) => !light && vessel?.initialContents.kind === 'filled'),
+    ];
+    expect(holders.every(Boolean)).toBe(true);
+    const share = (item: Item): number | undefined => {
+      const def = registry.items.get(item.type)!;
+      return def.vessel && !def.light
+        ? (item.liquidContents?.kind === 'filled' ? item.liquidContents.volumeMicrolitres : 0) /
+            def.vessel.capacityMicrolitres
+        : chargeShare(registry, item);
+    };
+    for (const holder of holders) {
+      start.kit = [{ id: 'held', item: holder!.id, fill, destination: { kind: 'hand', role: 'dominant' } }];
+      registry.starts.set(start.id, start);
+      expect(startIssues(registry).filter(({ id }) => id === start.id)).toEqual([]);
+      const context = setup(start);
+      applyStartState(context.inventory, start, context);
+      expect(share(context.inventory.hands.right!)).toBeCloseTo(fill, 5);
+    }
+    start.kit = [{ id: 'held', item: 'fixture_start_stock', fill, destination: { kind: 'hand', role: 'dominant' } }];
+    expect(startIssues(registry)).toContainEqual(
+      expect.objectContaining({ id: start.id, path: { list: 'kit', element: 'held', path: '.fill' } }),
+    );
   });
 
   const cylinderFixture = () => {
@@ -508,22 +693,30 @@ describe('new-game application', () => {
   it('fits a named child through ordinary slot certification', () => {
     const start = makeStart({ kit: [] });
     const context = setup(start);
-    const lamp = [...context.registry.items.values()].find(({ light }) => light?.power);
+    const lamp = [...context.registry.items.values()].find(({ light, consumableSlot }) => light && consumableSlot);
     expect(lamp).toBeDefined();
-    const battery = context.registry.items.get(lamp!.light!.power!.battery)!;
+    const battery = context.registry.items.get(wantedConsumable(context.registry, lamp!.id))!;
     const fixtureLamp = {
       ...lamp!,
       id: 'fixture_start_lamp',
-      light: { ...lamp!.light!, power: { ...lamp!.light!.power!, battery: 'fixture_start_battery' } },
+      consumableSlot: {
+        ...lamp!.consumableSlot!,
+        accepts: ['fixture_start_battery'],
+        comesWith: 'fixture_start_battery',
+      },
     };
     context.registry.items.set(fixtureLamp.id, fixtureLamp);
     context.registry.items.set('fixture_start_battery', { ...battery, id: 'fixture_start_battery' });
     start.kit = [
       { id: 'lamp', item: 'fixture_start_lamp', destination: { kind: 'hand', role: 'dominant' } },
-      { id: 'battery', item: 'fixture_start_battery', destination: { kind: 'slot', parent: 'lamp', slot: 'battery' } },
+      {
+        id: 'battery',
+        item: 'fixture_start_battery',
+        destination: { kind: 'slot', parent: 'lamp', slot: CONSUMABLE_SLOT },
+      },
     ];
     applyStartState(context.inventory, start, context);
-    expect(context.inventory.hands.right?.slots?.battery?.type).toBe(start.kit[1]!.item);
+    expect(context.inventory.hands.right?.slots?.consumable?.type).toBe(start.kit[1]!.item);
     const refused = setup(start);
     refused.registry.items.set(fixtureLamp.id, fixtureLamp);
     refused.registry.items.set('fixture_start_battery', context.registry.items.get('fixture_start_battery')!);

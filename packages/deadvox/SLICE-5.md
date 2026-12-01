@@ -144,7 +144,9 @@ unbuilt. Unanswered gates block only their dependent work.
   cell cannot become a bearing for another run, so decks stand on beams rather than hang
   beside them. Non-beam bending accommodates corners without a corner-specific tunable.
   The beam cell fixes the member section; a cited material span-to-depth ratio therefore
-  gives its clear-span limit without choosing a separate member. Grade and reinforcement
+  gives its clear-span limit without choosing a separate member. Its axis follows build
+  facing so the existing placement turn selects the load path and preview makes the member
+  direction visible. Grade and reinforcement
   assumptions stay with that content calibration. Steel's hall is the limit, not a reason
   to raise a span for a failing building. See
   `packages/mods/skelly.natural-world/beam-calibration.libsonnet`.
@@ -164,8 +166,11 @@ unbuilt. Unanswered gates block only their dependent work.
   `packages/engine/src/core/terrainStrike.ts`, `strikeTerrain`.
   Authored support stays derived so saves grow with play, not exploration. Player-placed
   blocks need provenance even when they match natural ground; see
-  `packages/engine/src/core/structureSupport.ts`, `SupportState`. Placement checks support
-  before spending inputs so the player learns why first; see
+  `packages/engine/src/core/structureSupport.ts`, `SupportState`. Judging a half-built beam run as finished structure refuses it because
+  one end is in the air. That prevented bridging gaps with nowhere to stand a prop:
+  stairwells, voids and water. Building one complete run lets the beam do its job unaided,
+  without changing the support rule. Props still hold anything built on them.
+  Placement checks support before spending inputs so the player learns why first; see
   `packages/engine/src/core/worldPlacement.ts`, `createWorldPlacement`.
   Falling rubble makes collapse visible rather than leaving rubble suspended where
   structure stood. The view masks a landed rubble cell until its recorded drop lands,
@@ -692,6 +697,8 @@ rounds are tracked under #1332.
   that boundary; separate strengths let wall-cracking and body harm tune apart as melee
   terrain impulse and body damage do. Fragments strike the first solid cell on each
   existing ray by fragment resistance. Breach charges follow, then furniture knock-out.
+  The torch cuts steel cells by ordinary blows (`DESIGN.md`, "Cutting cells"); its next
+  round, under #2046, cuts steel pieces and breaks a steel door open by cutting.
 - **Built systems.** Switch and charger controls exist
   (`packages/engine/src/game/session.ts`, `powerControl` and `chargerControl`); any
   process beyond charging and lamps, and rewiring, stay under #1184. Brute knockback and
@@ -751,7 +758,7 @@ at rate changes so refrigeration or a blackout cannot rewrite earlier time.
   zombie attention; neither can stand in for the other. See `packages/engine/src/core/lights.ts`,
   `lightSenseSourceFor`, and `packages/presentation/src/render/skylight.ts`, `Skylight`. Existing consumable
   light depletion (`packages/engine/src/core/lights.ts`, `drainBurnLight`) and torch gas spending
-  (`packages/engine/src/core/torch.ts`, `spendFuel`) are not a world fire or smoke model.
+  (`packages/engine/src/core/consumableSlot.ts`, `spendConsumable`) are not a world fire or smoke model.
 
 ## Playtest questions and exit
 

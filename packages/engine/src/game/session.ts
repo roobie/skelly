@@ -6,7 +6,7 @@
 
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
-import type { PlayerMovement, VocalNoise } from '../core/actorSense.ts';
+import type { LightPlace, LightPlaceQuery, PlayerMovement, VocalNoise } from '../core/actorSense.ts';
 import { ActorSpawner } from '../core/actorSpawns.ts';
 import { type Actor, PLAYER_ARM_REACH_M } from '../core/actorState.ts';
 import {
@@ -30,7 +30,7 @@ import {
 } from '../core/aim.ts';
 import { apertureShapes } from '../core/apertureCollision.ts';
 import { BearTraps } from '../core/bearTrap.ts';
-import { type BlockBlow, worldCellRepair } from '../core/blockDamage.ts';
+import { worldCellRepair } from '../core/blockDamage.ts';
 import {
   type BashOutcome,
   BlockEntities,
@@ -39,12 +39,14 @@ import {
   searchTime,
 } from '../core/blockEntities.ts';
 import { blockRayQuery } from '../core/blockRay.ts';
+import type { Blow } from '../core/blow.ts';
 import { type BodyPointRole, clearBodyPoint } from '../core/bodyPointClearance.ts';
 import { bodySkeleton } from '../core/bones.ts';
 import { bookReadingHooks } from '../core/bookReading.ts';
 import type { CanonicalTerrain } from '../core/canonicalTerrain.ts';
 import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
+import { cellCutPlan } from '../core/cellCutting.ts';
 import { Character, dominantSide, offSide } from '../core/character.ts';
 import { hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
@@ -56,9 +58,10 @@ import {
   worldSoundBlocking,
 } from '../core/collision.ts';
 import { createColumnSupply } from '../core/columnSupply.ts';
+import { consumableCovers, consumableRefusal, spendConsumable } from '../core/consumableSlot.ts';
 import { type RecipeDef, type Registry, requireDayCycle } from '../core/content.ts';
 import { CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
-import { coreMessage } from '../core/coreText.ts';
+import { type ActionRefusal, coreMessage } from '../core/coreText.ts';
 import { CraftCommands } from '../core/craftCommands.ts';
 import { type CraftPreference, planCraft } from '../core/crafting.ts';
 import { craftActionHooks } from '../core/craftWork.ts';
@@ -115,7 +118,12 @@ import { climb, LadderHold } from '../core/ladders.ts';
 import { LampReachCache } from '../core/lampReach.ts';
 import { advanceLean, createLeanGuard, leanFrame } from '../core/lean.ts';
 import { playerLeanBoxes } from '../core/leanCollision.ts';
-import { fixedLightSenseSourceFor, inventoryLightSources, SunExposureCache } from '../core/lights.ts';
+import {
+  fixedLightSenseSourceFor,
+  inventoryLightSources,
+  type LightSenseSource,
+  SunExposureCache,
+} from '../core/lights.ts';
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
@@ -173,7 +181,6 @@ import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
 import { cascadeSupport, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { simSeconds, simTimestamp, simToGameSeconds } from '../core/time.ts';
-import { spendFuel } from '../core/torch.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
@@ -576,7 +583,7 @@ export interface SessionOptions {
   controls: SessionControls;
   audio: SessionAudio;
   /** A message that isn't an interruption, such as a completion notice. */
-  notice: (text: string) => void;
+  notice: (refusal: ActionRefusal) => void;
   /** Presentation cue for an action the handling queue refused. */
   refusal?: ((text: string) => void) | undefined;
   /** A held paper request selected by a live domain command; presentation owns its view. */
@@ -589,7 +596,7 @@ export interface SessionOptions {
   onHandlingOutcome?: (item: Item, outcome: FirearmOutcome) => void;
   onDischarge?: (item: Item, sighted: boolean) => void;
   onCompletedSwing?: (isFist: boolean) => void;
-  onBatterySwapped?: ((lightType: string) => void) | undefined;
+  onConsumableSwapped?: ((deviceType: string) => void) | undefined;
   /** An unpack opened a container in place; called with the container's type. */
   onOpened?: ((type: string) => void) | undefined;
   /** An unpack delivered its contents; called with their item type. */
@@ -1060,9 +1067,11 @@ export const createSession = (options: SessionOptions) => {
     inventory.worldPlacement = createWorldPlacement({
       inventory,
       terrain: options.terrainDestruction.terrain,
+      player: body,
       bodies: () => [body, ...[...actorStore.entries()].map(([, actor]) => actor.body)],
       supply: { owner: columnSupply, source: options.terrainDestruction.source },
       occupied: (cell) => vehicleOccupancy.isSolid(...cell),
+      onTerrainEdited: (edited) => options.onTerrainEdited?.(edited, 'worldPlacement'),
     });
   }
   /** Why something resting on a rubble cell blocks clearing it: the piece or pile would lose its floor. */
@@ -1079,11 +1088,7 @@ export const createSession = (options: SessionOptions) => {
   );
   inventory.rubble = rubbleClearing;
   /** Clears a pinned rubble episode's cell once its yield is planned; a refusal keeps the job paused. */
-  const clearRubbleCell = (cell: Readonly<Vec3>, epoch: number): string | undefined => {
-    const reason = rubbleClearing.refusal(cell, epoch);
-    if (reason) {
-      return reason;
-    }
+  const clearRubbleCell = (cell: Readonly<Vec3>): string | undefined => {
     world.rubble.release(cell);
     const edited = world.setBlock(cell[0], cell[1], cell[2], 0);
     world.support.lost(registry, [...cell], s);
@@ -1247,7 +1252,7 @@ export const createSession = (options: SessionOptions) => {
     if (block.absorbed <= 0) {
       return damage;
     }
-    spendStamina(sim.needs, block.staminaCost, bodyTuning.staminaRegenDelaySimSeconds);
+    spendStamina(sim.needs, block.staminaCost, sim.body.staminaRules);
     if (meleeSkillId !== undefined) {
       const training = skillActivityPractice(registry, meleeSkillId, 'block');
       character.awardPractice(meleeSkillId, training.practice * block.absorbed, training.tier);
@@ -1370,7 +1375,7 @@ export const createSession = (options: SessionOptions) => {
     read: options.onRead,
     readingLight: () => readingLight(),
     consumed: options.onConsumed,
-    batterySwapped: options.onBatterySwapped,
+    consumableSwapped: options.onConsumableSwapped,
     bookRead: (bookUid) => {
       const item = inventory.itemByUid(bookUid);
       const book = item && registry.items.get(item.type)?.book;
@@ -1616,6 +1621,35 @@ export const createSession = (options: SessionOptions) => {
       }
     }
   };
+  const lightPlaceAt = ({ pos: [x, y, z], heightMetres }: Parameters<LightPlaceQuery>[0]): LightPlace => {
+    const fixed = power?.lampPlace([x, y, z]) ?? { kind: 'dark' };
+    if (fixed.kind !== 'dark') {
+      return fixed;
+    }
+    const source = options.terrainDestruction?.source;
+    if (!(source && actorReadinessFor(options)(x, z) && columnSupply.furnishedAt(x, z, source))) {
+      return { kind: 'unknown' };
+    }
+    // The sight ray never tests the cell it ends in, so a block put there would pass for a clear view of the place.
+    const cell = [x, y + heightMetres / s, z].map(Math.floor) as Vec3;
+    const { body: fixture } = fixed;
+    const inFixture = fixture && cell.every((value, axis) => value >= fixture.min[axis]! && value < fixture.max[axis]!);
+    return isOpaque(...cell) && !inFixture ? { kind: 'unknown' } : fixed;
+  };
+  /** Answers each place once per sense, so every agent in a pass reads one settled fact. */
+  const lightPlaceQuery = (sources: readonly LightSenseSource[]): LightPlaceQuery => {
+    const lit = new Set(sources.map(({ pos }) => pos.join()));
+    const places = new Map<string, LightPlace>();
+    return (place) => {
+      if (lit.has(place.pos.join())) {
+        return { kind: 'lit' };
+      }
+      const key = [...place.pos, place.heightMetres].join();
+      const known = places.get(key) ?? lightPlaceAt(place);
+      places.set(key, known);
+      return known;
+    };
+  };
   const playerSense = () => {
     const { yaw } = sampledInput();
     const eyeHeightMetres = playerEyeHeightMetres();
@@ -1646,6 +1680,7 @@ export const createSession = (options: SessionOptions) => {
       eyeHeightMetres,
       sunlit: isSunExposedAt(playerLightHeight, hour),
       lightSources,
+      lightPlace: lightPlaceQuery(lightSources),
       soundSources: power?.sounds().map(({ key, pos, radiusMetres }) => ({ key, pos, radiusMetres })),
     };
   };
@@ -1721,7 +1756,7 @@ export const createSession = (options: SessionOptions) => {
   };
   const bashPiece = (
     target: BlockEntity | undefined,
-    strength: number,
+    blow: Blow,
     part?: FurniturePart,
     sound = true,
   ): BashOutcome | undefined => {
@@ -1741,12 +1776,18 @@ export const createSession = (options: SessionOptions) => {
           },
         },
         target,
-        { force: strength, continuation: 0 },
+        { force: blow.strength, continuation: 0 },
         position,
       );
     }
-    const outcome = target && entities.bash(target, strength);
-    if (!(target && outcome)) {
+    return target && settlePiece(target, entities.bash(target, blow), sound);
+  };
+  const settlePiece = (
+    target: BlockEntity,
+    outcome: BashOutcome | undefined,
+    sound: boolean,
+  ): BashOutcome | undefined => {
+    if (!outcome) {
       return undefined;
     }
     bashPieceSound(target, sound);
@@ -1757,11 +1798,12 @@ export const createSession = (options: SessionOptions) => {
     }
     return outcome;
   };
-  /** A climber a piece can't bear tears it off: it ruins as a blow of its whole durability would, and is as loud. */
+  /** A climber a piece can't bear tears it off: the load decides it, so it ruins with no blow, as loud as one. */
   const tearPiece = (piece: BlockEntity): void => {
-    bashPiece(piece, entities.defOf(piece).breach.durability);
+    settlePiece(piece, entities.ruin(piece), true);
   };
-  const applyTerrainStrike = (cell: Vec3, blow: BlockBlow, sound = true): TerrainStrikeResult | undefined => {
+  /** Lands one blow on a terrain cell; undefined when nothing there takes it. */
+  const applyTerrainStrike = (cell: Vec3, blow: Blow, sound = true): TerrainStrikeResult | undefined => {
     const context = options.terrainDestruction;
     if (!context) {
       return undefined;
@@ -1797,7 +1839,7 @@ export const createSession = (options: SessionOptions) => {
   /** The player's terrain blow; only the player hears why a trunk holding canopy refuses it. */
   const strikeTerrainCell = (
     cell: Vec3,
-    blow: BlockBlow,
+    blow: Blow,
     { sound = true, refusal = true }: { readonly sound?: boolean; readonly refusal?: boolean } = {},
   ): boolean => {
     const result = applyTerrainStrike(cell, blow, sound);
@@ -1950,15 +1992,16 @@ export const createSession = (options: SessionOptions) => {
       blockSize: s,
       isSolid: rayCells,
     });
+    const blow: Blow = { strength: weapon.impulse, kind: weapon.type };
     if (picked?.entity.window) {
-      return bashPiece(picked.entity, weapon.impulse, picked.part) !== undefined;
+      return bashPiece(picked.entity, blow, picked.part) !== undefined;
     }
     const hit = raycast(origin, direction, reachBlocks, meleeRayCells(weapon.motion));
     const piece = hit && entities.at(...hit.block);
     if (piece && entities.isSolid(...hit.block)) {
-      return bashPiece(piece, weapon.impulse) !== undefined;
+      return bashPiece(piece, blow) !== undefined;
     }
-    return hit ? strikeTerrainCell(hit.block, { strength: weapon.impulse, kind: weapon.type }) : false;
+    return hit ? strikeTerrainCell(hit.block, blow) : false;
   };
   /** Records authored start damage on a cell, admitted like a strike's retained damage: the column's supply is
    * read and published before the damage lands, so the damaged world survives streaming and saves. */
@@ -2023,7 +2066,7 @@ export const createSession = (options: SessionOptions) => {
     bashObstacle: (ahead, strength, kind) => {
       const piece = entities.pieceTouching(ahead);
       if (piece) {
-        return bashPiece(piece, strength);
+        return bashPiece(piece, { strength, kind });
       }
       const cell = terrainCellTouching(ahead);
       if (!cell) {
@@ -2170,7 +2213,7 @@ export const createSession = (options: SessionOptions) => {
       onCompletedSwing: (isFist) => options.onCompletedSwing?.(isFist),
       payChargeStamina: (wanted) => {
         const paid = Math.min(wanted, Math.max(0, sim.needs.stamina));
-        spendStamina(sim.needs, paid, bodyTuning.staminaRegenDelaySimSeconds);
+        spendStamina(sim.needs, paid, sim.body.staminaRules);
         return paid;
       },
     },
@@ -2271,7 +2314,7 @@ export const createSession = (options: SessionOptions) => {
       if (entities.byUid(piece.uid) !== piece) {
         continue;
       }
-      if (bashPiece(piece, strength, undefined, sound()) && sound()) {
+      if (bashPiece(piece, { strength, kind: 'blast' }, undefined, sound()) && sound()) {
         sounds += 1;
       }
     }
@@ -2413,7 +2456,7 @@ export const createSession = (options: SessionOptions) => {
     spendStamina(
       sim.needs,
       furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift'),
-      bodyTuning.staminaRegenDelaySimSeconds,
+      sim.body.staminaRules,
     );
     const sound = entities.defOf(entity).moveSounds?.[floorLocked ? 'drag' : 'lift'];
     if (sound !== undefined) {
@@ -2436,7 +2479,7 @@ export const createSession = (options: SessionOptions) => {
     }
     const reason = slideFurniture(furnitureMover(), entity, params.way, { destination: params.destination as Vec3 });
     if (!reason) {
-      spendStamina(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'), bodyTuning.staminaRegenDelaySimSeconds);
+      spendStamina(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'), sim.body.staminaRules);
       const sound = entities.defOf(entity).moveSounds?.drag;
       if (sound !== undefined) {
         playNoisyWorldSound(sound, boxCentre(entity.pos, entity.size));
@@ -2870,11 +2913,7 @@ export const createSession = (options: SessionOptions) => {
     if (carried === undefined || (intent.forward === 0 && intent.right === 0 && !intent.jump)) {
       return;
     }
-    spendStamina(
-      sim.needs,
-      furnitureMoveStamina(inventory, carried, 'carry') * dt,
-      bodyTuning.staminaRegenDelaySimSeconds,
-    );
+    spendStamina(sim.needs, furnitureMoveStamina(inventory, carried, 'carry') * dt, sim.body.staminaRules);
     if (sim.needs.stamina <= 0) {
       putDownWornOut();
     }
@@ -2890,16 +2929,9 @@ export const createSession = (options: SessionOptions) => {
     if (carrying) {
       advanceCarriedFurnitureStamina(dt, intent);
     } else if (aim.breathHeld) {
-      spendStamina(
-        sim.needs,
-        currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt,
-        bodyTuning.staminaRegenDelaySimSeconds,
-      );
+      spendStamina(sim.needs, currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt, sim.body.staminaRules);
     } else {
-      stepStamina(sim.needs, dt, sprinting, {
-        ...sim.body.staminaRules,
-        staminaRegenDelaySimSeconds: bodyTuning.staminaRegenDelaySimSeconds,
-      });
+      stepStamina(sim.needs, dt, sprinting, sim.body.staminaRules);
     }
     const readyFirearm = primaryFirearm();
     const readyMovementFactor =
@@ -3125,9 +3157,36 @@ export const createSession = (options: SessionOptions) => {
       }
       const broken = entities.breakLock(entity);
       if (broken === undefined && plan.fuel !== undefined) {
-        spendFuel(inventory, plan.tool, plan.fuel);
+        spendConsumable(inventory, plan.tool, plan.fuel);
       }
       return broken;
+    },
+  };
+  sim.actions.cutting = {
+    validate: (cell, toolUid) => {
+      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+      return plan.ok ? undefined : plan.reason;
+    },
+    strike: (cell, toolUid) => {
+      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+      if (!plan.ok) {
+        return { stop: plan.reason };
+      }
+      spendConsumable(inventory, plan.tool, plan.strikeFuel);
+      const result = applyTerrainStrike([...cell], plan.blow, false);
+      if (!result) {
+        return { stop: coreMessage(registry, 'gone') };
+      }
+      playNoisyWorldSound(plan.strikeSound, boxCentre([...cell], [1, 1, 1]));
+      if (result.outcome === 'refused') {
+        return { stop: coreMessage(registry, result.cause === 'canopy' ? 'trunkHoldsCanopy' : 'noRoom') };
+      }
+      if (result.outcome === 'broken') {
+        return 'cut';
+      }
+      return consumableCovers(registry, plan.tool, plan.strikeFuel)
+        ? 'going'
+        : { stop: consumableRefusal(registry, [plan.tool]) };
     },
   };
 
@@ -3358,6 +3417,11 @@ export const createSession = (options: SessionOptions) => {
             strikeIntervalSimSeconds: plan.strikeInterval,
           })
         : plan.reason;
+    },
+    /** Starts cutting a terrain cell with a carried tool, or says why not. */
+    cutCell: (cell: Vec3, toolUid?: number) => {
+      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+      return plan.ok ? sim.actions.beginCutting(cell, plan.tool.uid, plan.strikeIntervalSimSeconds) : plan.reason;
     },
     downedBodyPlan: (id: EntityId, way: DownedBodyWay) => downedBodyPlan(reachPlayer, actorStore.get(id), way),
     /** Queues finishing off or dismembering a downed body; returns why not. */

@@ -12,6 +12,7 @@ import type {
 } from '@skelly/engine/sim';
 import type { Weather } from '@skelly/engine/sky';
 import type { HeardSound } from '@skelly/engine/sound';
+import type { ActionRefusal } from '@skelly/engine/text';
 import type { Body, RayAt, SolidAt, Vec3 } from '@skelly/engine/world';
 import type { CapsuleShadows } from '../render/capsuleShadows.ts';
 import type { DrawSubmission } from '../render/drawCounters.ts';
@@ -74,13 +75,15 @@ export interface DebugHooks {
   readonly strikeTerrainCell: Session['strikeTerrainCell'];
   readonly igniteTerrainCell: Session['igniteTerrainCell'];
   /** Starts mending the damaged terrain cell with the player's known recipe that names its block; returns why not. */
-  readonly repairCell: (cell: Vec3) => string | undefined;
+  readonly repairCell: (cell: Vec3) => ActionRefusal | undefined;
   /** Starts clearing the aimed rubble cell; returns why not, so the panel can say it. */
-  readonly takeApartCell: (cell: Vec3) => string | undefined;
+  readonly takeApartCell: (cell: Vec3) => ActionRefusal | undefined;
   readonly compress: () => void;
   /** Fast-forwards through compression; real interruptions still end the skip. */
   readonly skipGameHours: (hours: number) => void;
   readonly setTimeOfDay: (hour: number, minute: number) => void;
+  /** Sets one of the character's innate attributes through its owner; false when refused, so the panel keeps the old value. */
+  readonly setAttribute: (id: string, value: number) => boolean;
   readonly revealActors: (enabled: boolean) => void;
   readonly measureSnapshot: () => SnapshotMeasurement;
   readonly impactLaser: { enabled: () => boolean; toggle: () => void };
@@ -100,7 +103,7 @@ export interface DebugHooks {
   readonly perceptionLabels: { enabled: () => boolean; toggle: () => void };
   /** Emits the existing `player_hurt_light` sound and its player-noise event; this debug action changes simulation state. */
   readonly emitTestNoise: () => boolean;
-  readonly takeApartTarget: () => string;
+  readonly takeApartTarget: () => ActionRefusal;
   readonly exportMetrics: () => void;
   readonly inputReplay: {
     readonly status: () => string;

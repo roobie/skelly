@@ -1,7 +1,7 @@
 // Lit view of completed projections. Commands and preferences arrive as explicit callbacks.
 import type { ScreenText } from '@skelly/engine/content';
 import type { ConditionBand } from '@skelly/engine/inventory';
-import { countText, fillText, volumeText } from '@skelly/engine/text';
+import { countText, fillText, refusalText, volumeText } from '@skelly/engine/text';
 import { html, nothing, render } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
@@ -9,6 +9,7 @@ import { conditionMark } from './conditionMark.ts';
 import type { CatalogueEntry, CataloguePage, CraftCatalogueState } from './craftCatalogue.ts';
 import type { CraftRow } from './craftReadout.ts';
 import { factDetail } from './factDetail.ts';
+import { findField } from './findField.ts';
 import { fillHint } from './keyCap.ts';
 import type { WorkSite } from './workSite.ts';
 
@@ -101,7 +102,12 @@ const catalogueTemplate = (view: CraftCatalogueView, actions: CraftPanelActions,
     ${view.tags.total ? nothing : html`<p>${text.noMatches}</p>`}
     ${pageControls(view.tags, text, (tagPage) => browse({ tagPage }))}
   </aside><section class="craft-catalogue">
-    <label>${text.find}<input class="craft-query" type="search" .value=${live(state.query)} @input=${(event: Event) => browse({ query: (event.target as HTMLInputElement).value, page: 0 })}></label>
+    <label>${text.find}${findField({
+      query: state.query,
+      change: (query) => browse({ query, page: 0 }),
+      label: text.find,
+      className: 'craft-query',
+    })}</label>
     <button type="button" @click=${() => browse({ query: '', page: 0 })}>${text.clearFind}</button>
     <label><input type="checkbox" .checked=${state.makeable} ?disabled=${state.allKnown} @change=${(event: Event) => browse({ makeable: (event.target as HTMLInputElement).checked, page: 0 })}>${text.makeable}</label>
     <label><input class="craft-all-known" type="checkbox" .checked=${state.allKnown} @change=${(event: Event) => browse({ allKnown: (event.target as HTMLInputElement).checked, page: 0 })}>${text.allKnown}</label>
@@ -179,7 +185,7 @@ const slotList = (parts: CraftPartsView, actions: CraftPanelActions, text: Craft
       </button></li>`,
   )}</ol>`;
 const serviceLine = (row: CraftRow, text: CraftingText) =>
-  html`${partLine(text, row.itemName, row.part?.condition)}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${row.reason}</small>`}`;
+  html`${partLine(text, row.itemName, row.part?.condition)}${row.where === undefined ? nothing : html` <span class="craft-where">${row.where}</span>`}${row.reason === undefined ? nothing : html`<small>${refusalText(row.reason)}</small>`}`;
 /**
  * The shown slot: its fault, and its services, a filled slot's part to remove or an empty slot's spares to fit. Only a
  * slot offering more than one service gets a selector; a refused service keeps its reason.
@@ -233,7 +239,7 @@ const commitment = (row: CraftRow, actions: CraftPanelActions, text: CraftingTex
             actions.start(row.id);
           }
         }}>${commitLabel(row, text)}</button>
-      ${row.reason === undefined ? nothing : html`<p id=${`craft-reason-${row.id}`} class="craft-gap craft-reason">${row.reason}</p>`}
+      ${row.reason === undefined ? nothing : html`<p id=${`craft-reason-${row.id}`} class="craft-gap craft-reason">${refusalText(row.reason)}</p>${typeof row.reason === 'string' || row.reason.detail === undefined ? nothing : html`<p class="craft-reason-detail">${row.reason.detail}</p>`}`}
     </footer>`;
 const partsReviewTemplate = (
   parts: CraftPartsView,

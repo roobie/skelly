@@ -369,18 +369,18 @@ export class SupportState {
 }
 
 /**
- * The live view of canonical terrain, with `placing` standing in for a block not yet published. It reads only inside
+ * The live view of canonical terrain, with `placing` standing in for blocks not yet published. It reads only inside
  * the world's height, which `minY` and `maxY` bound.
  */
 export const terrainSupportView = (
   terrain: CanonicalTerrain,
-  placing?: { readonly cell: Readonly<Vec3>; readonly block: number },
+  placing?: { readonly cells: readonly Readonly<Vec3>[]; readonly block: number },
 ): SupportView => {
   const { scale } = terrain.terrain;
   const minY = scale.minCy * CHUNK;
   const maxY = (scale.maxCy + 1) * CHUNK;
-  const at = (x: number, y: number, z: number): boolean =>
-    placing !== undefined && x === placing.cell[0] && y === placing.cell[1] && z === placing.cell[2];
+  const cells = new Set(placing?.cells.map((cell) => cell.join(',')));
+  const at = (x: number, y: number, z: number): boolean => cells.has(`${x},${y},${z}`);
   const block = (x: number, y: number, z: number): number => (at(x, y, z) ? placing!.block : terrain.getBlock(x, y, z));
   return {
     blockSize: scale.blockSize,

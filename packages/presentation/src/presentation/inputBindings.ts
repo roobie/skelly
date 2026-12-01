@@ -133,7 +133,7 @@ const CHOICE_STEPS: ReadonlyMap<string, number> = new Map([
   ['ArrowUp', -1],
   ['ArrowLeft', -1],
 ]);
-/** Whether a key leaves the inventory find field without changing its filter (`src/ui/inventoryScreen.ts`). */
+/** Whether a key leaves the inventory Find field without changing its filter (`src/ui/findField.ts`). */
 export const blursFindField = (event: Event): boolean =>
   event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Enter');
 const typesCharacter = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean =>
@@ -142,6 +142,7 @@ const typesCharacter = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'
 const ENTER_ACTIVATED = 'button,a[href],summary';
 /** Choices the browser toggles on Space; they take no typing. */
 const CHOICE_INPUT = 'input[type="checkbox"],input[type="radio"]';
+const RANGE_INPUT = 'input[type="range"]';
 const SPACE_ACTIVATED = `button,summary,${CHOICE_INPUT}`;
 const pageControl = (target: EventTarget | null): boolean =>
   target instanceof Element &&
@@ -151,6 +152,12 @@ const nativeControlKey = (event: KeyboardEvent): boolean =>
   nativeActivation(event) &&
   event.target instanceof Element &&
   event.target.matches(event.code === 'Enter' ? ENTER_ACTIVATED : SPACE_ACTIVATED);
+/** Native range stepping owns its navigation keys. */
+const nativeRangeKey = (event: KeyboardEvent): boolean =>
+  event.target instanceof Element &&
+  event.target.matches(RANGE_INPUT) &&
+  ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.code);
+const nativeOwnedKey = (event: KeyboardEvent): boolean => nativeControlKey(event) || nativeRangeKey(event);
 const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | undefined => {
   if (!(event.target instanceof HTMLElement)) {
     return undefined;
@@ -161,17 +168,17 @@ const focusedInventoryBindings = (event: KeyboardEvent): ReadonlySet<string> | u
   if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Backspace', 'Delete'].includes(event.code)) {
     return INVENTORY_CONTROL_BINDINGS;
   }
-  if (event.target.matches('[data-inventory-find]')) {
+  if (event.target.matches('[data-inventory-find-list]')) {
     // Vertical arrows can select an item; horizontal arrows still belong to native caret editing.
     return event.code === 'ArrowUp' || event.code === 'ArrowDown' ? INVENTORY_FIND_ARROW_BINDINGS : undefined;
   }
   return event.target.matches('[role="combobox"]') ? INVENTORY_COMBO_BOX_BINDINGS : undefined;
 };
-/** Text entry owns typed keys; a checkbox or radio is a choice, so focusing one leaves the bindings live. */
+/** Text entry owns typed keys; checkbox, radio, range and colour controls take no typing, so their bindings stay live. */
 const editable = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
   !target.closest('[hidden]') &&
-  !target.matches(CHOICE_INPUT) &&
+  !target.matches(`${CHOICE_INPUT},${RANGE_INPUT},input[type="color"]`) &&
   (target.isContentEditable || Boolean(target.closest('input,textarea,select,[contenteditable="true"]')));
 export type InputCancellationReason =
   | 'manual'
@@ -273,6 +280,15 @@ export class KeyboardInput {
       isTrusted: 'isTrusted' in event && event.isTrusted === true,
     };
   }
+  private gatedBindingHeld(code: string, bindings: readonly Binding[] = this.registry.bindings): boolean {
+    return bindings.some(
+      (binding) =>
+        binding.contexts.includes(this.state.context) &&
+        (!binding.debug || this.state.debug) &&
+        Boolean(binding.gate && this.held(binding.gate)) &&
+        this.registry.chords(binding.id).some((chord) => chord.code === code),
+    );
+  }
   private unmatchedDown(event: KeyEvent, text: boolean, allowWhileEditing?: ReadonlySet<string>): boolean {
     if (this.trace && this.state.debug) {
       this.traceDown(event, false, this.unmatchedReason(event, text, allowWhileEditing));
@@ -287,12 +303,17 @@ export class KeyboardInput {
       ['unbound', () => true],
       ['context', (binding) => binding.contexts.includes(this.state.context)],
       ['debug-only', (binding) => !binding.debug || this.state.debug],
-      ['editing', (binding) => !text || Boolean(binding.text || allowWhileEditing?.has(binding.id))],
+      [
+        'editing',
+        (binding) =>
+          !text ||
+          Boolean(binding.text || allowWhileEditing?.has(binding.id) || this.gatedBindingHeld(event.code, [binding])),
+      ],
       [
         'gate',
         (binding) =>
           binding.gate
-            ? this.held(binding.gate)
+            ? this.gatedBindingHeld(event.code, [binding])
             : !this.held('debug.gate') || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle',
       ],
     ];
@@ -453,9 +474,9 @@ export class KeyboardInput {
       (binding) =>
         binding.contexts.includes(this.state.context) &&
         (!binding.debug || this.state.debug) &&
-        (!text || binding.text || allowWhileEditing?.has(binding.id)) &&
+        (!text || binding.text || allowWhileEditing?.has(binding.id) || this.gatedBindingHeld(event.code, [binding])) &&
         (binding.gate
-          ? this.held(binding.gate)
+          ? this.gatedBindingHeld(event.code, [binding])
           : !gate || binding.id === 'debug.gate' || binding.id === 'ui.main-menu-toggle') &&
         this.registry.chords(binding.id).some(
           (chord) =>
@@ -581,7 +602,12 @@ export class KeyboardInput {
         return;
       }
       // A key blocked since before focus moved is refused by `press` instead, so a held edge clicks nothing.
-      if (nativeControlKey(event) && !this.capture && !this.blocked.has(event.code)) {
+      if (
+        nativeOwnedKey(event) &&
+        !this.capture &&
+        !this.blocked.has(event.code) &&
+        !this.gatedBindingHeld(event.code)
+      ) {
         this.traceDown(event, false, 'native-control');
         return;
       }

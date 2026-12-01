@@ -1,6 +1,7 @@
 import { buildRegistry, type Registry, requireDayCycle } from '@skelly/engine/content';
 import { placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
+import { bashBlock } from '@skelly/engine/internal/core/blockDamage.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { bindReach } from '@skelly/engine/internal/core/reach.ts';
 import { rubbleBlockIds } from '@skelly/engine/internal/core/rubble.ts';
@@ -18,6 +19,7 @@ import {
 } from '@skelly/engine/packs';
 import { makeScale, placedPoint, raycast, toChunk, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
+import productDebugManifest from '../mods/skelly.deadvox.scenario.debug/pack/manifest.json' with { type: 'json' };
 import buildKitLookManifest from '../mods/skelly.deadvox.scenario.test-house.build-kit-look/pack/manifest.json' with {
   type: 'json',
 };
@@ -30,6 +32,9 @@ import lookManifest from '../mods/skelly.deadvox.scenario.test-house.rubble-look
   type: 'json',
 };
 import supportLookManifest from '../mods/skelly.deadvox.scenario.test-house.support-look/pack/manifest.json' with {
+  type: 'json',
+};
+import torchCutLookManifest from '../mods/skelly.deadvox.scenario.test-house.torch-cut-look/pack/manifest.json' with {
   type: 'json',
 };
 import windowKitLookManifest from '../mods/skelly.deadvox.scenario.test-house.window-kit-look/pack/manifest.json' with {
@@ -65,7 +70,7 @@ const lookAim = async (id: string) => {
   const { ragdollSweepViewer } = await import('../src/product/ragdoll.ts');
   const query = new URLSearchParams({ 'start-mod': id, mods: id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id } }),
   );
   const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
   const { registry } = linked.content;
@@ -160,6 +165,14 @@ const ownClosureFaults = ({ manifest, files }: PackInput): string[] => {
 };
 
 describe('authored debug scenario mod', () => {
+  it('loads a debug start kit only for a debug run', () => {
+    const ordinary = withReusedBuilds(() => selectBundledMods(productModIntake, []));
+    const debug = withReusedBuilds(() => selectBundledMods(productModIntake, [], [], { debugStartKit: true }));
+    expect([...ordinary.content.registry.items.values()].find((item) => item.debugStartKit)).toBeUndefined();
+    expect([...debug.content.registry.items.values()].filter((item) => item.debugStartKit)).toHaveLength(1);
+    expect(debug.admitted.map(({ id }) => id)).toContain(productDebugManifest.id);
+  });
+
   const debugPacks = readAvailablePacks('.').filter(({ manifest }) => manifest.optIn);
 
   it('finds the selected debug mod among the opt-in packs', () => {
@@ -206,8 +219,7 @@ describe('authored debug scenario mod', () => {
     const { ragdollSweepViewer } = await import('../src/product/ragdoll.ts');
     const query = new URLSearchParams({ 'start-mod': debugManifest.id, mods: debugManifest.id });
     const linked = selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
-      form: 'id',
-      id: debugManifest.id,
+      startMod: { form: 'id', id: debugManifest.id },
     });
     expect(linked.issues).toEqual([]);
     const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
@@ -251,7 +263,9 @@ describe('authored debug scenario mod', () => {
   it('stages build-kit look boarded doors that refuse opening from both faces', () => {
     const query = new URLSearchParams({ 'start-mod': buildKitLookManifest.id, mods: buildKitLookManifest.id });
     const linked = withReusedBuilds(() =>
-      selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { form: 'id', id: buildKitLookManifest.id }),
+      selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
+        startMod: { form: 'id', id: buildKitLookManifest.id },
+      }),
     );
     const { registry } = linked.content;
     const layout = registry.layouts.get('testHouseBuildKitLook')!;
@@ -295,8 +309,7 @@ describe('authored debug scenario mod', () => {
     const query = new URLSearchParams({ 'start-mod': windowKitLookManifest.id, mods: windowKitLookManifest.id });
     const linked = withReusedBuilds(() =>
       selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
-        form: 'id',
-        id: windowKitLookManifest.id,
+        startMod: { form: 'id', id: windowKitLookManifest.id },
       }),
     );
     expect(linked.issues).toEqual([]);
@@ -367,6 +380,21 @@ describe('authored debug scenario mod', () => {
         .map(([x, , z]) => `${Math.sign(x - aimed.cell[0])},${Math.sign(z - aimed.cell[2])}`),
     );
     expect(directions.size, JSON.stringify(dropped)).toBeGreaterThanOrEqual(2);
+  });
+
+  // The torch-cut look's whole staging is the joist end its start aims at: the torch in hand must cut it, and its loss
+  // must leave what the run carries unheld.
+  it('aims the torch-cut look start at a cell its torch cuts and whose loss drops what it carries', async () => {
+    const { registry, site, aimed, reachable, start } = await lookAim(torchCutLookManifest.id);
+    expect(reachable, 'aimed joist out of reach').toBe(true);
+    const held = start.kit.find(({ destination }) => destination.kind === 'hand')!;
+    const cut = registry.items.get(held.item)!.tool!.cut!;
+    const material = registry.blockMaterials.get(registry.blocks[aimed.block]!.material)!;
+    expect(bashBlock({ material, damage: 0 }, { strength: cut.strength, kind: cut.damageKind }).outcome).not.toBe(
+      'resisted',
+    );
+    const placement = site.placements.find((candidate) => placedBlockAt(candidate, aimed.cell) === aimed.block)!;
+    expect(droppedByBreaking(registry, placement, aimed)).not.toEqual([]);
   });
 
   it('stays out of the default packs and content unless selected', () => {

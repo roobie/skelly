@@ -5,6 +5,8 @@ local normalSleep = 100 / normalSleepGameHours;
 local responses(blunt, cut, pierce, acid) = {
   blunt: blunt, cut: cut, pierce: pierce, acid: acid,
   blast: blunt, fragment: pierce, breach: blunt, crush: blunt,
+  // A burn eats skin and clothing as acid does.
+  heat: acid,
 };
 
 {
@@ -141,6 +143,7 @@ local responses(blunt, cut, pierce, acid) = {
     needs: {
       spawn: { calories: 40, hydration: 35, fatigue: 70, stamina: 100 },
       drainPerGameHour: { calories: 3, hydration: 5 },
+      costPerStamina: { calories: 0.02, hydration: 0.01, fatigue: 0.02 },
       healthLossPerGameHour: { starving: 4, dehydrated: 8 },
       stamina: { sprintPerSimSecond: 5, recoverPerSimSecond: 4, wornRecoveryFactor: 0.5, windedBelow: 10 },
       full: { kcal: 2500, ml: 2500 },

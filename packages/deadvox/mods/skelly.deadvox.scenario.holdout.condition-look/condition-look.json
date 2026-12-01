@@ -100,17 +100,10 @@
           "item": "bandage"
         },
         {
-          "destination": {
-            "kind": "worn"
-          },
-          "id": "backpack",
-          "item": "hiking_backpack"
-        },
-        {
           "condition": 1,
           "destination": {
             "kind": "pocket",
-            "parent": "backpack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "repairkit",
@@ -120,7 +113,7 @@
           "count": 12,
           "destination": {
             "kind": "pocket",
-            "parent": "backpack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "scrap",
@@ -130,7 +123,7 @@
           "count": 2,
           "destination": {
             "kind": "pocket",
-            "parent": "backpack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "planks",
@@ -151,6 +144,7 @@
         "rag_to_cloth_strip",
         "build_plank_wall",
         "build_plank_floor",
+        "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
         "board_up_door",

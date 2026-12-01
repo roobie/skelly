@@ -65,7 +65,7 @@ export interface HandUseDeps {
   meleeReadiness: (meleeWeaponHeld: boolean, emptyHand?: HandSide) => MeleeReadiness;
   fireWeapon: (item: Item, atSimSeconds: number) => boolean;
   enqueueDoorBar: (entity: BlockEntity, barring: boolean) => string | undefined;
-  dispatchScreenCommand: (payload: ReplayActionPayload) => string | undefined;
+  dispatchScreenCommand: (payload: ReplayActionPayload) => import('../core/coreText.ts').ActionRefusal | undefined;
 }
 
 interface MeleeSelection {
@@ -222,7 +222,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
         aimYaw: look.yaw,
         aimPitch: look.pitch,
       },
-      sim.body.tuning.staminaRegenDelaySimSeconds,
+      sim.body.staminaRules,
     );
     if (result === 'too-tired') {
       showRefusal(lines.melee.tooTired, sim.time);

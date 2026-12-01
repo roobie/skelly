@@ -62,17 +62,10 @@
           "item": "bandage"
         },
         {
-          "destination": {
-            "kind": "worn"
-          },
-          "id": "backpack",
-          "item": "hiking_backpack"
-        },
-        {
           "condition": 1,
           "destination": {
             "kind": "pocket",
-            "parent": "backpack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "screwdriver",
@@ -82,7 +75,7 @@
           "condition": 1,
           "destination": {
             "kind": "pocket",
-            "parent": "backpack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "pliers",
@@ -92,7 +85,7 @@
           "condition": 1,
           "destination": {
             "kind": "pocket",
-            "parent": "backpack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "brushes",
@@ -102,7 +95,7 @@
           "condition": 1,
           "destination": {
             "kind": "pocket",
-            "parent": "backpack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "governor",
@@ -112,7 +105,7 @@
           "condition": 1,
           "destination": {
             "kind": "pocket",
-            "parent": "backpack",
+            "parent": "debug_start_kit",
             "pocket": 0
           },
           "id": "fuse",
@@ -133,6 +126,7 @@
         "rag_to_cloth_strip",
         "build_plank_wall",
         "build_plank_floor",
+        "build_timber_beam",
         "build_wood_door",
         "build_wood_shelf",
         "board_up_door",
