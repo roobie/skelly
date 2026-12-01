@@ -2169,7 +2169,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     get spectatorCamera() {
       return hooks.spectatorCamera.enabled();
     },
-    get driveView() {
+    get detachedView() {
       return driveSpike.view;
     },
     get perceptionLabels() {

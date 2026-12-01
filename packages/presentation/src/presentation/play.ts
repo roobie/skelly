@@ -947,11 +947,17 @@ const startPlayWith = (
     focus: config.focus,
   });
   let debugTools: DebugRuntime | undefined;
+  const spectator = new SpectatorCamera();
+  /**
+   * Whether the camera has left the player's eyes: the avatar stands whole where it was left, and every input that
+   * would act for it, through the session's controls or straight from the page, is silenced.
+   */
+  const cameraDetached = (): boolean => spectator.enabled || debugTools?.detachedView !== undefined;
   let replayPlayer: InputReplayPlayer | undefined;
   const shouldCancelForViewerFocus = (reason: InputCancellationReason): boolean =>
     shouldCancelInputForViewerFocus(reason, replayPlayer !== undefined);
   const input = new Input(inputTarget, keyboardInput, {
-    dominantUseAllowed: () => !(debugTools?.buildOn || debugTools?.driveView),
+    dominantUseAllowed: () => !(debugTools?.buildOn || cameraDetached()),
     cancelOnBlurAllowed: () => shouldCancelForViewerFocus('window-blur'),
     viewerInputAllowed: () => worldLoading.ready && replayPlayer === undefined,
   });
@@ -1029,9 +1035,6 @@ const startPlayWith = (
   replayPlayer = createInputReplayPlayer(options.replay?.inputs, (action, sample) =>
     dispatchReplayAction(action, sample),
   );
-  const spectator = new SpectatorCamera();
-  /** Whether the camera has left the player's eyes, so the avatar stands whole where it was left. */
-  const cameraDetached = (): boolean => spectator.enabled || debugTools?.driveView !== undefined;
   const debugGunPose = new DebugGunPose(config.debug);
   let thirdPersonViewEnabled = false;
   const thirdPersonOrbit = new ThirdPersonOrbit();
@@ -1201,7 +1204,7 @@ const startPlayWith = (
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
     controls: debugGunPose.guard(
-      silenceAvatar(spectator.guard(router.controls), () => debugTools?.driveView !== undefined),
+      silenceAvatar(spectator.guard(router.controls), cameraDetached),
     ),
     // The session works in blocks; playback is in metres.
     audio: {
@@ -1467,8 +1470,8 @@ const startPlayWith = (
       actionMenu.point(entries, { x: movementX, y: movementY }, actionMenuTuning);
       return true;
     }
-    // The drive camera follows the car, so the mouse has nothing to turn.
-    if (debugTools?.driveView) {
+    // A debug tool's camera steers itself, so the mouse has nothing to turn.
+    if (debugTools?.detachedView) {
       return true;
     }
     return thirdPersonOrbit.rotate(
@@ -2260,8 +2263,8 @@ const startPlayWith = (
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
-    if (debugTools?.driveView) {
-      return 'driving';
+    if (debugTools?.detachedView) {
+      return 'debug-driving';
     }
     if (debugTools?.buildOn) {
       return 'build';
@@ -2377,7 +2380,7 @@ const startPlayWith = (
       if (input.locked && mainMenuOpen) {
         $('overlay').querySelector<HTMLElement>('.card')!.scrollTop += e.deltaY;
         e.preventDefault();
-      } else if (input.locked && !input.menuPointer && !spectator.enabled) {
+      } else if (input.locked && !input.menuPointer && !cameraDetached()) {
         if (stepActionMenu(e.deltaY) || opticZoom.wheel(zoomFirearm(), isAimedDownSights(), e.deltaY)) {
           e.preventDefault();
         } else {
@@ -2751,7 +2754,7 @@ const startPlayWith = (
     if (!(isForwardButton(e) && forwardPress.accept(e.timeStamp))) {
       return;
     }
-    if (!input.locked || input.menuPointer || spectator.enabled || debugTools?.buildOn || !compression.admitKey()) {
+    if (!input.locked || input.menuPointer || cameraDetached() || debugTools?.buildOn || !compression.admitKey()) {
       return;
     }
     if (router.refusePrimaryUseWhileHandling()) {
@@ -2765,7 +2768,7 @@ const startPlayWith = (
   document.addEventListener('mousedown', onForwardPress, true);
   listenForwardRelease((at) => heldActionPress.release('forward', at));
   inputTarget.addEventListener('mousedown', (e) => {
-    if (!input.locked || input.menuPointer || spectator.enabled || !debugTools?.buildOn || !compression.admitKey()) {
+    if (!input.locked || input.menuPointer || cameraDetached() || !debugTools?.buildOn || !compression.admitKey()) {
       return;
     }
     debugTools.click(e.button, eye(), lookDir());
@@ -3263,11 +3266,11 @@ const startPlayWith = (
     }
   };
 
-  /** The debug drive camera over the spectator's, as driving puts the camera in the car wherever the spectator was. */
+  /** A debug tool's camera over the spectator's, as the tool takes the view wherever the spectator was. */
   const detachedViewFrame = (): Pick<PlayCameraFrame, 'detachedView'> => {
-    const driving = debugTools?.driveView;
-    if (driving) {
-      return { detachedView: driving };
+    const debugView = debugTools?.detachedView;
+    if (debugView) {
+      return { detachedView: debugView };
     }
     return spectator.body
       ? { detachedView: { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch } }

@@ -180,8 +180,11 @@ export interface DebugRuntime {
   readonly buildOn: boolean;
   readonly noclip: boolean;
   readonly spectatorCamera: boolean;
-  /** The camera while the player drives the drive spike's car, which puts input in the driving context; undefined otherwise. */
-  readonly driveView: DetachedView | undefined;
+  /**
+   * The camera while a debug tool holds the view away from the avatar, which silences the avatar and puts input in the
+   * debug-driving context; undefined otherwise.
+   */
+  readonly detachedView: DetachedView | undefined;
   readonly perceptionLabels: boolean;
   /** The whole simulation is stopped (M): the game combines this with the pause menu's pause. */
   readonly frozen: boolean;

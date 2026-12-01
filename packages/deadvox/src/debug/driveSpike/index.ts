@@ -74,7 +74,7 @@ export interface DriveSpike {
   /** Lifts the parked build nearest the player into the spike world, drops it there and puts the player at the wheel. */
   takeNearestCar: () => Promise<void>;
   cycleSurface: () => void;
-  /** Handles a key of the driving context; false for any other action. */
+  /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Steps the spike on the simulation clock; call once per drawn frame, after the simulation has stepped. */
   advance: () => void;
