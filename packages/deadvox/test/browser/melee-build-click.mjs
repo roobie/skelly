@@ -15,7 +15,7 @@ import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
 
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
-const groups = ['window', 'native-inputs', 'build-strike'];
+const groups = ['window', 'native-inputs', 'debug-overlays', 'build-strike'];
 const [, , group] = process.argv;
 assert(group !== undefined && groups.includes(group), `usage: melee-build-click.mjs <${groups.join('|')}>`);
 const vite = await createStageServer({
@@ -46,7 +46,12 @@ try {
       gameUrl(`http://127.0.0.1:${port}`, {
         startMod: 'skelly.deadvox.scenario.test-house.window-look',
         harness: { 'play-test': 1 },
-        hash: { debug: true, seed: 73, radius: minimumViewRadiusM, actorposetrace: group === 'native-inputs' },
+        hash: {
+          debug: true,
+          seed: 73,
+          radius: minimumViewRadiusM,
+          actorposetrace: group === 'native-inputs' || group === 'debug-overlays',
+        },
       }),
     ),
     {
@@ -484,6 +489,15 @@ try {
         ),
       );
     });
+  }
+  if (group === 'debug-overlays') {
+    await pressAction(page, 'debug.build-toggle');
+    await checkCombatInputs();
+    phase('actor-pose-export');
+    await page.evaluate(() => {
+      globalThis.skellyPlayTest.debugTools?.handleAction('debug.spawn-actors');
+    });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.mouse.click(640, 360);
     const toggleQuickbarHudOption = async () => {
       const quickbarOption = page.locator('#hud-options [data-hud-option="quickbar"] input');

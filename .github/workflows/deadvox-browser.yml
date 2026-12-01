@@ -81,6 +81,10 @@ jobs:
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 1
         run: node test/browser/melee-build-click.mjs native-inputs
+      - name: Debug overlay browser contract
+        if: ${{ inputs.shard == 'input' }}
+        timeout-minutes: 1
+        run: node test/browser/melee-build-click.mjs debug-overlays
       - name: Melee/build-strike browser contract
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 1
