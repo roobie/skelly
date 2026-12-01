@@ -63,7 +63,7 @@ const baseRegistry = baseBuild.registry;
 
 describe('content-owned item and world policies', () => {
   it.each([
-    { corpse: { figure: 'fixture_figure', outfit: 'fixture_outfit' }, solid: false },
+    { corpse: { figure: 'fixture_figure', worn: [] }, solid: false },
     { vehicle: { blueprint: 'fixture_vehicle', removed: [], solidFill: 0.5 } },
   ])('refuses body glow on a separately rendered furniture path: %j', (look) => {
     const light = { color: '#ffd080', intensity: 1, radius: 2, seenFrom: 40 };
@@ -2947,6 +2947,7 @@ describe('content references', () => {
               sight: 20,
               nightSight: 10,
               stimulusMemorySimSeconds: 1,
+              spentLightMemorySimSeconds: 1,
               sightCone: 60,
               hordeSpacing: { innerMetres: 0.35, stepMetres: 0.38 },
               hordeStrayRadiusMetres: 6,

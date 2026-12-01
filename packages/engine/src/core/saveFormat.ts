@@ -178,7 +178,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 76;
+export const SAVE_SCHEMA_VERSION = 77;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -645,6 +645,12 @@ const blockEntitySchema = obj({
   bar: opt(obj({ side: enumeration(['front', 'back']), item: str({ id: true }) })),
   boarding: opt(obj({ side: enumeration(['front', 'back']), type: str({ id: true }), open: opt(enumeration([true])) })),
   pockets: opt(arr(arr(pocketEntrySchema))),
+  worn: opt(
+    record(
+      lazy(() => itemSchema),
+      str({ id: true }),
+    ),
+  ),
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
@@ -769,6 +775,7 @@ const horde = obj({
   lastNoiseId: nonNegativeInt,
   rng: tuple(safeInt, safeInt, safeInt, safeInt),
 });
+const lightSpot = { pos: vec3, seenFrom: positive, heightMetres: nonNegative, carried: bool };
 const actor = obj({
   agent: opt(
     obj({
@@ -801,8 +808,8 @@ const actor = obj({
       headYawTarget: finite,
       lookTimer: finite,
       lastPerceived: opt(vec3),
-      activeLight: opt(vec3),
-      finishedLight: opt(vec3),
+      activeLight: opt(obj(lightSpot)),
+      spentLights: arr(obj({ ...lightSpot, finishedAt: nonNegative })),
       stimulusAt: opt(nonNegative),
     }),
   ),
@@ -2016,10 +2023,14 @@ function validateProgressionReferences(
   }
 }
 
-function validateWornReferences(worn: SaveSnapshot['character']['inventory']['worn'], lookup: SaveContentLookup): void {
+function validateWornReferences(
+  worn: SaveSnapshot['character']['inventory']['worn'],
+  lookup: SaveContentLookup,
+  path = 'character.inventory.worn',
+): void {
   for (const [slot, item] of Object.entries(worn)) {
     if (item === undefined || !lookup('wearSlot', slot, item)) {
-      throw new Error(`Invalid wearSlot content id "${slot}" or occupant at character.inventory.worn.${slot}`);
+      throw new Error(`Invalid wearSlot content id "${slot}" or occupant at ${path}.${slot}`);
     }
   }
 }
@@ -2057,6 +2068,7 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   for (const [ei, entity] of snapshot.character.inventory.entities.entities.entries()) {
     check('furniture', entity.type, `character.inventory.entities[${ei}].type`);
+    validateWornReferences(entity.worn ?? {}, lookup, `character.inventory.entities[${ei}].worn`);
   }
   const grabbed = grabbedLadder(snapshot);
   if (grabbed) {

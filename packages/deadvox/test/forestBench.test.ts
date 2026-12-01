@@ -78,12 +78,9 @@ describe('forest benchmark workload identity', () => {
       const read = readPageUrl(benchHref(content, name), '');
       expect(read.refused).toBeUndefined();
       expect(read.query.get('bench')).toBe(BENCH_WORKLOADS[name].bench);
-      const selection = selectBundledMods(
-        productModIntake,
-        bundledModIdsFromUrl(read.query),
-        [],
-        startModFromUrl(read.query),
-      );
+      const selection = selectBundledMods(productModIntake, bundledModIdsFromUrl(read.query), [], {
+        startMod: startModFromUrl(read.query),
+      });
       expect(selection.issues).toEqual([]);
       const config = benchStartConfig(selection.content, 1, 64);
       expect({ site: config.site, time: timeOfDayText(config.start) }).toEqual({

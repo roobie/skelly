@@ -68,6 +68,7 @@
         "speed": {
           "backgroundStepMetres": 1
         },
+        "spentLightMemorySimSeconds": 3600,
         "stimulusMemorySimSeconds": 20,
         "wander": {
           "bodyLookArcDegrees": 150,

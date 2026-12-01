@@ -164,6 +164,8 @@ const AgentSchema = strictObject({
   lightSightScale: optional(Positive),
   /** Sim seconds before a heard or seen stimulus is forgotten. */
   stimulusMemorySimSeconds: Positive,
+  /** Sim seconds before a lamp it has finished with can draw it again unchanged. */
+  spentLightMemorySimSeconds: Positive,
   /** Half-angle of the sight cone, in degrees. */
   sightCone: pipe(Positive, maxValue(180, 'must be at most 180')),
   /** A horde of this type stands on a golden-angle spiral whose radius grows from `innerMetres` by `stepMetres` × √member. */

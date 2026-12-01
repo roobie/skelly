@@ -18,13 +18,13 @@ import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
 import { PerspectiveCamera } from 'three';
 import { expect, it } from 'vitest';
-import { spawnUnawareShambler } from '../src/debug/shamblerSpawning.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
 import type { MoveIntent } from './playerFixture.ts';
+import { spawnUnawareShambler } from './shamblerSpawning.ts';
 
 const registry = baseRegistry();
 const actorFootstepEvents = new Set<SoundId | undefined>(
@@ -179,17 +179,22 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
         useDominant: () => {
           state.swingOrigin = session.chest();
           state.meleeStarted =
-            startPlayerMelee(session.playerCombat, session.sim.needs, {
-              origin: state.swingOrigin,
-              direction: [0, 0, -1],
-              weapon: FISTS_MELEE,
-              profile: 'fists',
-              twoHanded: false,
-              hands: {
-                right: session.inventory.hands.right?.uid ?? null,
-                left: session.inventory.hands.left?.uid ?? null,
+            startPlayerMelee(
+              session.playerCombat,
+              session.sim.needs,
+              {
+                origin: state.swingOrigin,
+                direction: [0, 0, -1],
+                weapon: FISTS_MELEE,
+                profile: 'fists',
+                twoHanded: false,
+                hands: {
+                  right: session.inventory.hands.right?.uid ?? null,
+                  left: session.inventory.hands.left?.uid ?? null,
+                },
               },
-            }) === 'started';
+              session.sim.body.staminaRules,
+            ) === 'started';
         },
       },
       audio: {

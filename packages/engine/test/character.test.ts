@@ -100,6 +100,23 @@ it('maps legendary skill to ordinary-top effect level', () => {
   expect(skillEffectLevel(SKILL_LEVEL_LEGENDARY)).toBe(SKILL_LEVEL_MAX);
 });
 
+it('sets one innate attribute through its owner and refuses an unknown attribute or a value off the scale unchanged', () => {
+  const { registry, issues } = buildRegistry([
+    { source: 'attributes.json', data: { attributes: [{ id: 'fixture_attribute', name: 'Fixture attribute' }] } },
+  ]);
+  expect(issues).toEqual([]);
+  const character = new Character(registry);
+  const before = { ...character.attributes };
+  for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(character.setAttribute('fixture_attribute', value)).toBe(false);
+  }
+  expect(character.setAttribute('fixture_unknown', 50)).toBe(false);
+  expect(character.attributes).toEqual(before);
+  const raised = before.fixture_attribute! * 1000;
+  expect(character.setAttribute('fixture_attribute', raised)).toBe(true);
+  expect(character.attributes.fixture_attribute).toBe(raised);
+});
+
 it('banks more practice from the same experience for a character whose intellect feeds practice gain', () => {
   const { registry, issues } = buildRegistry([
     {

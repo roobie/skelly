@@ -16,7 +16,7 @@
       },
       "corpse": {
         "figure": "player",
-        "outfit": "lab_coat"
+        "worn": ["jacket", "jeans", "sneakers"]
       },
       "id": "gauntlet_lab_dead_researcher",
       "massKg": 16,

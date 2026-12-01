@@ -211,6 +211,40 @@ export const gauntletFlow = async (browser, baseUrl) => {
         throw new Error('Overlay lost reserved void');
       }
     });
+    await page.evaluate(() => {
+      const { session } = globalThis.skellyPlayTest;
+      const header = document.querySelector('[data-group="attributes"] .debug-group-header');
+      if (header?.getAttribute('aria-expanded') === 'false') {
+        /** @type {HTMLButtonElement} */ (header).click();
+      }
+      /** @returns {HTMLInputElement} */
+      const field = () => {
+        const input = document.querySelector('[data-group="attributes"] input[data-attribute]');
+        if (!(input instanceof HTMLInputElement)) {
+          throw new Error('The debug panel lists no attribute');
+        }
+        return input;
+      };
+      const id = field().dataset.attribute ?? '';
+      const innate = session.character.attributes[id];
+      if (innate === undefined) {
+        throw new Error(`The debug panel lists attribute ${id}, which the character does not hold`);
+      }
+      /** @param {string} value */
+      const enter = (value) => {
+        field().value = value;
+        field().dispatchEvent(new Event('change'));
+      };
+      enter('0');
+      if (field().value !== String(innate) || session.character.attributes[id] !== innate) {
+        throw new Error('A refused attribute value stayed in the field or reached the character');
+      }
+      enter(String(innate * 10));
+      if (field().value !== String(innate * 10) || session.character.attributes[id] !== innate * 10) {
+        throw new Error('An accepted attribute value did not reach the character through the panel');
+      }
+      enter(String(innate));
+    });
     await pressAction(page, 'debug.panel-toggle');
     await page.evaluate(async () => {
       const w = globalThis.skellyPlayTest;
@@ -405,6 +439,7 @@ export const gauntletFlow = async (browser, baseUrl) => {
       const { doorPlan } = await import('/@stage/@skelly/engine/internal/core/options.ts');
       const { DOOR_ACTION } = await import('/@stage/@skelly/engine/internal/game/doorAction.ts');
       const { ladderOutward } = await import('/@stage/@skelly/engine/internal/core/ladders.ts');
+      const { subtreeItems } = await import('/@stage/@skelly/engine/internal/core/itemTree.ts');
       const { descentLid, queueDescentLidOpening } = await import('/test/fixtures/descentLid.ts');
       const { IDLE } = await import('/@stage/@skelly/engine/session');
       const { CitySite } = await import('/@stage/@skelly/engine/internal/core/citySite.ts');
@@ -586,16 +621,17 @@ export const gauntletFlow = async (browser, baseUrl) => {
       const sealStock = async (seal) => {
         const holder = seal.held ? engine.entities.at(...seal.key) : undefined;
         if (!holder) {
-          return session.inventory.pileAt(seal.key)?.items ?? [];
+          return (session.inventory.pileAt(seal.key)?.items ?? []).flatMap(({ item }) => [...subtreeItems(item)]);
         }
         session.search(holder);
         await until(() => holder.searched, Math.ceil((session.queue.remaining + 1) * 60), 'keycard container search');
-        return (holder.pockets ?? []).flat();
+        const roots = [...Object.values(holder.worn ?? {}), ...(holder.pockets ?? []).flat().map(({ item }) => item)];
+        return roots.flatMap((item) => (item ? [...subtreeItems(item)] : []));
       };
       /** @param {Seal} seal */
       const takeCard = async (seal) => {
         const stock = await sealStock(seal);
-        const card = stock.find(({ item }) => engine.registry.items.get(item.type)?.key)?.item;
+        const card = stock.find((item) => engine.registry.items.get(item.type)?.key);
         if (!card) {
           throw new Error('Placed seal keycard absent');
         }

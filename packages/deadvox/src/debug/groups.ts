@@ -6,6 +6,7 @@ export type GroupId =
   | 'tools'
   | 'mannequin'
   | 'survival'
+  | 'attributes'
   | 'shamblers'
   | 'time'
   | 'look'
@@ -16,14 +17,6 @@ export type GroupId =
   | 'diagnostics'
   | 'share';
 
-/** A control or readout in a group that is not a key action: documented in the catalogue only. */
-interface GroupNote {
-  readonly label: string;
-  /** The action whose bound key the key column shows; absent for something with no key. */
-  readonly action?: string;
-  readonly param?: string;
-}
-
 export interface GroupDef {
   readonly id: GroupId;
   readonly title: string;
@@ -31,7 +24,6 @@ export interface GroupDef {
   readonly hint?: string;
   /** The panel leaves the group out while it has no action, for tools that exist only on request. */
   readonly hideWhenEmpty?: boolean;
-  readonly notes?: readonly GroupNote[];
 }
 
 /**
@@ -42,59 +34,16 @@ export const DEBUG_GROUPS: readonly GroupDef[] = [
   { id: 'tools', title: 'Tools' },
   { id: 'mannequin', title: 'Mannequin', hideWhenEmpty: true },
   { id: 'survival', title: 'Survival' },
+  { id: 'attributes', title: 'Attributes', hint: 'innate values · saved' },
   { id: 'shamblers', title: 'Zombies' },
   { id: 'time', title: 'Time' },
   { id: 'look', title: 'Look' },
-  {
-    id: 'weathering',
-    title: 'Weathering',
-    notes: [
-      { label: 'Strength', param: 'weathering' },
-      { label: 'Tint darkness', param: 'weatheringTint' },
-      { label: 'Tint colour', param: 'weatheringTintColor' },
-      { label: 'Streak strength', param: 'weatheringStreaks' },
-      { label: 'Streak length', param: 'weatheringStreakLength' },
-      { label: 'Streak colour', param: 'weatheringStreakColor' },
-      { label: 'Moss amount', param: 'weatheringMoss' },
-      { label: 'Moss colour', param: 'weatheringMossColor' },
-      { label: 'Patch size', param: 'weatheringScale' },
-      { label: 'Patch variation', param: 'weatheringVariation' },
-      { label: 'Moss threshold', param: 'weatheringMossThreshold' },
-      { label: 'Moss shelter bias', param: 'weatheringMossBias' },
-      { label: 'Mix ceiling', param: 'weatheringMixCeiling' },
-      { label: 'Weathering blend', param: 'weatheringBlend' },
-    ],
-  },
+  { id: 'weathering', title: 'Weathering' },
   { id: 'post', title: 'Post-processing' },
   { id: 'lighting', title: 'Lighting' },
-  {
-    id: 'atmosphere',
-    title: 'Atmosphere',
-    notes: [
-      { label: 'Cloudiness', param: 'clouds:0..1' },
-      { label: 'Rain', param: 'rain:0..1' },
-    ],
-  },
-  {
-    id: 'diagnostics',
-    title: 'Diagnostics',
-    notes: [
-      { label: 'Mouse readout (bottom left, always on)' },
-      { label: 'Performance overlay', action: 'debug.performance-toggle' },
-      { label: 'Interaction ray', param: 'interactionray:true' },
-      { label: 'Shadow redraws', param: 'shadowredraws:true' },
-      { label: 'Actor pose trace', param: 'actorposetrace:true' },
-    ],
-  },
-  {
-    id: 'share',
-    title: 'Share',
-    hint: 'address bar · JSON',
-    notes: [
-      { label: 'Camera pose, kept in the address bar', param: 'cam:[x,y,z,yaw,pitch,roll]' },
-      { label: 'Dump look settings (JSON), a button' },
-    ],
-  },
+  { id: 'atmosphere', title: 'Atmosphere' },
+  { id: 'diagnostics', title: 'Diagnostics' },
+  { id: 'share', title: 'Share', hint: 'address bar · JSON' },
 ];
 
 /** The part of an action the grouping needs. */
@@ -102,8 +51,6 @@ export interface GroupedAction {
   readonly key: string;
   readonly label: string;
   readonly group: GroupId;
-  /** The URL parameter or hash key this action reads and writes, with a hint of its values (`post:false`, `grade:0..1`). */
-  readonly param?: string;
 }
 
 /** The actions of each group, in the table's order; every group is listed, a group with no action with an empty list. */

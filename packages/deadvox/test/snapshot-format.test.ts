@@ -39,6 +39,36 @@ import {
 } from './snapshotTestSupport.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
 
+it('round-trips a carried corpse with its garment identity and pocket contents through the save envelope', async () => {
+  const baseBody = [...registry.furniture.values()].find((def) => def.corpse)!;
+  const body = {
+    ...baseBody,
+    id: 'fixture_saved_corpse',
+    corpse: { figure: baseBody.corpse!.figure, worn: ['jacket'] },
+  };
+  const content = { ...registry, furniture: new Map(registry.furniture).set(body.id, body) };
+  const source = createRuntime(undefined, false, undefined, { registry: content });
+  const { inventory } = source;
+  const corpse = inventory.furnish(
+    { type: body.id, pos: [100, 3, 100], size: body.size, facing: 'n' },
+    [{ type: 'bandage', count: 1, condition: 1 }],
+    [],
+    1,
+  )!;
+  inventory.entities.lift(corpse);
+  const garment = Object.values(corpse.worn!)[0]!;
+  expect(garment.pockets!.flat()).toHaveLength(1);
+  const saved = capture(source);
+  const decoded = await decodeSave(await encodeFixture(saved), {
+    version: formatVersion,
+    contentLookup: (...query) => registryContentLookup(content, ...query),
+  });
+  const restored = Inventory.restoreState(content, decoded.snapshot.character.inventory);
+  expect(restored.entities.carrying()!.worn).toEqual(corpse.worn);
+  expect(restored.itemByUid(garment.uid)).toEqual(garment);
+  expect(restored.snapshotState()).toEqual(saved.character.inventory);
+});
+
 // Bounds the decompressed envelope, which tracks saved-state growth; compression would hide it.
 const TEN_HOUR_SAVE_BUDGET_BYTES = 5 * 1024 * 1024;
 // biome-ignore lint/style/noProcessEnv: timings print only under the bench script.
@@ -679,15 +709,20 @@ describe('canonical save format', () => {
       left: source.inventory.hands.left?.uid ?? null,
     };
     expect(
-      startPlayerMelee(source.session.playerCombat, source.sim.needs, {
-        origin,
-        direction,
-        weapon: weaponWithContentFields,
-        profile: 'blunt',
-        hand: 'right',
-        twoHanded: false,
-        hands,
-      }),
+      startPlayerMelee(
+        source.session.playerCombat,
+        source.sim.needs,
+        {
+          origin,
+          direction,
+          weapon: weaponWithContentFields,
+          profile: 'blunt',
+          hand: 'right',
+          twoHanded: false,
+          hands,
+        },
+        source.sim.body.staminaRules,
+      ),
     ).toBe('started');
     const initialHealth = actor.regions.head!;
     const action = source.session.playerCombat.activeMeleeAction!;

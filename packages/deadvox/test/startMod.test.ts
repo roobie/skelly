@@ -103,9 +103,9 @@ const metadataIntake: ModIntake = {
 };
 const inline = (data: unknown) => new URLSearchParams({ 'start-mod': JSON.stringify(data) });
 const select = (query: URLSearchParams, ids: string[] = []) =>
-  selectBundledMods(intake, ids, [], startModFromUrl(query));
+  selectBundledMods(intake, ids, [], { startMod: startModFromUrl(query) });
 const selectMetadata = (query: URLSearchParams, ids: string[] = []) =>
-  selectBundledMods(metadataIntake, ids, [], startModFromUrl(query));
+  selectBundledMods(metadataIntake, ids, [], { startMod: startModFromUrl(query) });
 const startOf = (selection: ReturnType<typeof select>) =>
   configFromUrl(new URLSearchParams(), {}, selection.content, ragdollSweepViewer);
 
