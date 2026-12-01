@@ -1727,6 +1727,27 @@ try {
     'choosing with the drawn cursor applies the profile without a blur, an unlock or the pause card',
   );
   assert.equal(await paused(), false, 'play keeps running through the combo box choice');
+  const toolsHeader = '.debug-group[data-group="tools"] .debug-group-header';
+  await scrollIntoView(toolsHeader);
+  if ((await attribute(toolsHeader, 'aria-expanded')) === 'false') {
+    await clickAt(toolsHeader);
+  }
+  await page.evaluate((selector) => uiContract.element(selector).click(), toolsHeader);
+  await waitFor(
+    () => attribute(toolsHeader, 'aria-expanded').then((expanded) => expanded === 'false'),
+    'collapsed Tools group',
+  );
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('.debug-panel');
+    const link = panel?.querySelector(':scope > #replay-download');
+    const status = panel?.querySelector(':scope > #input-replay-status');
+    return link instanceof HTMLAnchorElement && status instanceof HTMLElement;
+  });
+  assert.equal(
+    await attribute(toolsHeader, 'aria-expanded'),
+    'false',
+    'replay feedback survives a collapsed Tools group',
+  );
   await action('debug.panel-toggle');
 
   // With a menu open and pointer locked, move the drawn cursor, dispatch a click to its target,
