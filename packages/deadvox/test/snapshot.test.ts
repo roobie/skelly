@@ -176,10 +176,17 @@ describe('snapshot state components', () => {
     const uninterrupted = createRuntime(undefined, true);
     expect(startRest(uninterrupted, 'rest')).toBeUndefined();
     uninterrupted.toggleStance('prone');
-    uninterrupted.session.frame(1 / 60);
+    for (
+      let frame = 0;
+      frame < Math.ceil(registry.player.get('player')!.stanceChange.standing.prone * 60) + 2;
+      frame++
+    ) {
+      uninterrupted.session.frame(1 / 60);
+    }
     expect(uninterrupted.session.stance).toBe('prone');
 
     const restored = createRuntime(capture(uninterrupted), true);
+    restored.sim.paused = false;
     expect(restored.session.stance).toBe('prone');
     expect(restored.session.body.height).toBe(uninterrupted.session.body.height);
     for (let frame = 0; frame < 30; frame++) {
@@ -189,8 +196,14 @@ describe('snapshot state components', () => {
     }
     uninterrupted.toggleStance('prone');
     restored.toggleStance('prone');
-    uninterrupted.session.frame(1 / 60);
-    restored.session.frame(1 / 60);
+    for (
+      let frame = 0;
+      frame < Math.ceil(registry.player.get('player')!.stanceChange.prone.crouching * 60) + 2;
+      frame++
+    ) {
+      uninterrupted.session.frame(1 / 60);
+      restored.session.frame(1 / 60);
+    }
     expect(uninterrupted.session.stance).toBe('crouching');
     expect(restored.session.stance).toBe('crouching');
     expect(capture(restored).character.player.stance).toBe('crouching');

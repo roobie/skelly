@@ -25,6 +25,11 @@ local body = import 'packages/skelly-assets/built/skelly.body/actors/player.1.bo
       movementSpeedScale: 0.65,
       wallMarginMetres: 0.02,
     },
+    stanceChange: {
+      standing: { crouching: 0.3, prone: 1.4 },
+      crouching: { standing: 0.3, prone: 1.1 },
+      prone: { crouching: 0.9 },
+    },
     crouch: { speedMetresPerSimSecond: 1, eyeDropMetres: 0.7, bodyHeightMetres: 1.2 },
     prone: { speedMetresPerSimSecond: 0.5, eyeDropMetres: 1.3, bodyHeightMetres: 0.6 },
     load: { light: 20000, heavy: 40000, slowest: 0.6, handlingScale: 0.5 },

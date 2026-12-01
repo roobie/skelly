@@ -1,5 +1,7 @@
 import { check, ltValue, maxValue, pipe, strictObject } from 'valibot';
-import { Fraction, Id, NonNegative, Positive, PositiveSimSeconds, SimRate } from './primitives.ts';
+import { attributeFeeds } from './attributes.ts';
+import { Fraction, Id, NonNegative, Positive, PositiveSimSeconds, SimRate, SimSeconds } from './primitives.ts';
+import { skillFeeds } from './skillFeeds.ts';
 
 export const LoweredStanceSchema = strictObject({
   hearingRangeScale: Fraction,
@@ -44,6 +46,13 @@ export const PlayerSchema = strictObject({
     returnSimSeconds: PositiveSimSeconds,
     movementSpeedScale: Fraction,
     wallMarginMetres: Positive,
+  }),
+  stanceChange: strictObject({
+    standing: strictObject({ crouching: SimSeconds, prone: SimSeconds }),
+    crouching: strictObject({ standing: SimSeconds, prone: SimSeconds }),
+    prone: strictObject({ crouching: SimSeconds }),
+    attributes: attributeFeeds('movement.stanceChangeSimSeconds'),
+    skills: skillFeeds('movement.stanceChangeSimSeconds'),
   }),
   crouch: PlayerStanceTuningSchema,
   prone: PlayerStanceTuningSchema,

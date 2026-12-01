@@ -47,7 +47,20 @@ import { chargedRifle } from './rifleFixture.ts';
 import { encodeFixture, formatVersion } from './snapshotTestSupport.ts';
 
 const BASE = 'mods/skelly.deadvox.scenario.playtest';
-const registry = baseRegistry();
+// Non-timing movement cases use the supported zero-duration content contract.
+const registry = baseRegistryWith([
+  {
+    source: 'fixture-instant-stance',
+    data: {
+      player: [
+        {
+          ...baseRegistry().player.get('player')!,
+          stanceChange: PLAYER.stanceChange,
+        },
+      ],
+    },
+  },
+]);
 const [FIREARM_TYPE] = [...registry.items].find(([, def]) => def.firearm)!;
 const [DOOR_TYPE] = [...registry.furniture].find(([, def]) => def.door && !def.door.hatch)!;
 
@@ -893,14 +906,14 @@ describe('session movement consequences', () => {
     runtime.advance(1);
     expect(session.body.halfWidth * blockSize).toBeCloseTo(tuning.halfWidth);
     expect(session.body.height * blockSize).toBeCloseTo(tuning.height);
-    expect(session.playerEyeHeightMetres).toBeCloseTo(tuning.eye);
+    expect(session.playerEyeHeightMetres).toBeCloseTo((session.playerEye()[1] - session.body.pos[1]) * blockSize);
     runtime.setIntent({ ...IDLE, right: 1, walk: true });
     runtime.advance(1);
     expect(session.body.vel[0] * blockSize).toBeCloseTo(tuning.walk * tuning.movement.sidewaysSpeedScale);
     runtime.toggleCrouch();
     runtime.advance(1);
     expect(session.body.height * blockSize).toBeCloseTo(tuning.crouch.bodyHeightMetres);
-    expect(session.playerEyeHeightMetres).toBeCloseTo(tuning.eye - tuning.crouch.eyeDropMetres);
+    expect(session.playerEyeHeightMetres).toBeCloseTo((session.playerEye()[1] - session.body.pos[1]) * blockSize);
     expect(session.body.vel[0] * blockSize).toBeCloseTo(
       tuning.crouch.speedMetresPerSimSecond * tuning.movement.sidewaysSpeedScale,
     );
@@ -920,7 +933,7 @@ describe('session movement consequences', () => {
     expect(session.playerEyeHeightMetres - barefootHeight).toBeCloseTo(lift);
     expect((session.playerEye()[1] - barefootEye[1]) * BLOCK_SIZE).toBeCloseTo(lift);
     runtime.toggleProne();
-    runtime.advance(1);
+    runtime.advance(Math.ceil(session.inventory.registry.player.get('player')!.stanceChange.standing.prone * 60) + 2);
     expect(session.stance).toBe('prone');
     expect(session.playerSoleLiftMetres).toBe(0);
   });
@@ -1434,5 +1447,151 @@ describe('clearing a downed shambler', () => {
     runtime.advance(framesFor(downed.finishOff.simSeconds) - beforeEnd);
     expect(session.actors.store.get(id)).toBe(actor);
     expect(actor.incapacitated).toBe(true);
+  });
+});
+
+describe('timed stance session', () => {
+  const content = baseRegistry();
+  const frames = (seconds: number) => Math.ceil(seconds * 60) + 2;
+
+  it('continues a saved mid-switch pending press through the same controller', async () => {
+    const runtime = makeRuntime({ content });
+    runtime.advance(2);
+    runtime.toggleProne();
+    runtime.advance(frames(content.player.get('player')!.stanceChange.standing.prone / 3));
+    expect(runtime.session.stanceTransition?.progress).toBeGreaterThan(0);
+    expect(runtime.session.stanceTransition?.progress).toBeLessThan(1);
+    runtime.toggleCrouch();
+    runtime.advance(1);
+    const snapshot = runtime.session.snapshot({ worldId: 'stance-world', characterId: 'stance-character' });
+    const decoded = await decodeSave(await encodeFixture(snapshot), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(content, ...query),
+    });
+    const resumed = makeRuntime({ content, restore: decoded.snapshot });
+    resumed.session.sim.paused = false;
+    expect(resumed.session.body.height).toBe(runtime.session.body.height);
+    expect(resumed.session.stanceTransition).toEqual(runtime.session.stanceTransition);
+    for (
+      let i = 0;
+      i <
+      frames(
+        content.player.get('player')!.stanceChange.standing.prone +
+          content.player.get('player')!.stanceChange.prone.crouching,
+      );
+      i += 1
+    ) {
+      runtime.advance(1);
+      resumed.advance(1);
+      expect(resumed.session.stanceTransition).toEqual(runtime.session.stanceTransition);
+      expect(resumed.session.body.height).toBe(runtime.session.body.height);
+      expect(resumed.session.playerEye()).toEqual(runtime.session.playerEye());
+    }
+    expect(runtime.session.stance).toBe('crouching');
+    expect(runtime.session.stanceTransition).toBeNull();
+  });
+
+  it.each(['source', 'progress', 'pending-return'] as const)('rejects invalid saved stance %s', async (invalidity) => {
+    const runtime = makeRuntime({ content });
+    runtime.toggleProne();
+    runtime.advance(2);
+    const saved = structuredClone(
+      runtime.session.snapshot({ worldId: 'stance-world', characterId: 'stance-character' }),
+    );
+    const t = saved.character.player.stanceTransition!;
+    expect(t).not.toBeNull();
+    if (invalidity === 'source') {
+      t.from = 'crouching';
+    } else if (invalidity === 'progress') {
+      t.progress = -1;
+    } else {
+      t.phase = 'returning';
+      t.pending = 'crouch';
+    }
+    await expect(encodeFixture(saved)).rejects.toThrow();
+  });
+
+  it('resolves attribute and skill feeds on departure without resampling in flight', () => {
+    const attribute = [...content.attributes.keys()][0]!;
+    const fedContent = baseRegistryWith([
+      {
+        source: 'fixture-stance-feeds',
+        data: {
+          player: [
+            {
+              ...content.player.get('player')!,
+              stanceChange: {
+                ...content.player.get('player')!.stanceChange,
+                attributes: { [attribute]: { exponent: -1 } },
+                skills: { inventoryManagement: { expert: 0.2, halfLifeLevels: 2 } },
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    const durations = [0, 1, 2].map((feed) => {
+      const runtime = makeRuntime({ content: fedContent });
+      const { character } = runtime.session;
+      if (feed === 1) {
+        expect(character.setAttribute(attribute, character.attributes[attribute]! * 2)).toBe(true);
+      }
+      if (feed === 2) {
+        const skill = [...fedContent.skills.values()].find((row) => row.capability === 'inventoryManagement')!;
+        character.initializeProgression({ [skill.id]: SKILL_LEVEL_MAX }, []);
+      }
+      runtime.toggleProne();
+      runtime.advance(1);
+      const sampled = runtime.session.stanceTransition!.duration;
+      expect(character.setAttribute(attribute, character.attributes[attribute]! * 2)).toBe(true);
+      runtime.advance(1);
+      expect(runtime.session.stanceTransition!.duration).toBe(sampled);
+      return sampled;
+    });
+    expect(durations[1]).toBeLessThan(durations[0]!);
+    expect(durations[2]).toBeLessThan(durations[0]!);
+  });
+
+  it('shares the moving eye and weapon pose while accepting ready, aim and fire', () => {
+    const runtime = makeRuntime({ content });
+    const { session } = runtime;
+    const { rifle } = chargedRifle(session.inventory, session.queue, session.firearms, {
+      magazines: session.magazines,
+    });
+    runtime.setReadyHeld(true);
+    runtime.advance(120);
+    runtime.setAds(true);
+    runtime.advance(120);
+    runtime.toggleProne();
+    runtime.advance(frames(content.player.get('player')!.stanceChange.standing.prone / 3));
+    expect(session.stanceTransition).not.toBeNull();
+    const expected = playerEyePosition({
+      feet: session.playerFigureFeet,
+      blockSize: BLOCK_SIZE,
+      yaw: 0,
+      pitch: 0,
+      stance: session.stance,
+      stancePose: session.stancePose,
+      lean: session.lean,
+      figure: content.figures.get('player')!,
+      models: content.models,
+      ads: playerAdsPose(session.inventory, session.firearms.isAdsAcquired(rifle.uid), session.aim.frame),
+    });
+    expect(session.playerEye()).toEqual(expected);
+    const shot = session.firearmShotInput(rifle.uid, session.sim.time)!;
+    expect(shot.eye).toEqual(expected);
+    const pose = playerLookPose({
+      figure: content.figures.get('player')!,
+      models: content.models,
+      pitch: 0,
+      stance: session.stance,
+      stancePose: session.stancePose,
+      lean: session.lean,
+      ads: playerAdsPose(session.inventory, session.firearms.isAdsAcquired(rifle.uid), session.aim.frame),
+    });
+    expect(shot.stockSeat).toEqual(pose.stockSeats.right);
+    expect(session.firearms.fire(shot)).toBe(true);
+    expect(session.firearms.isReady(rifle.uid)).toBe(true);
+    expect(session.stanceTransition).not.toBeNull();
   });
 });

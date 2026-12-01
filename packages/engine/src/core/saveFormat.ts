@@ -1,3 +1,4 @@
+import { nextStance } from '../game/player.ts';
 import { BODY_PLANS } from './actorModels.ts';
 import type { ActorState } from './actorState.ts';
 import type { ActorSystemState } from './actorSystem.ts';
@@ -863,6 +864,16 @@ const playerState = obj({
   pitch: finite,
   walk: bool,
   stance: enumeration(PLAYER_STANCES),
+  stanceTransition: nullable(
+    obj({
+      from: enumeration(PLAYER_STANCES),
+      to: enumeration(PLAYER_STANCES),
+      progress: num({ min: 0, max: 1 }),
+      duration: nonNegative,
+      pending: nullable(enumeration(['crouch', 'prone'])),
+      phase: enumeration(['outbound', 'returning', 'stuck']),
+    }),
+  ),
   sprinting: bool,
   firearmReadyWalking: bool,
   snipingAdsUid: opt(positiveInt),
@@ -1780,6 +1791,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     spawnKeys.add(key);
   }
   const snapshot = restoreWirePayload(wire);
+  assertStanceTransition(snapshot);
   assertVehicleState(snapshot.world.vehicles);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
@@ -2153,6 +2165,19 @@ function assertCastState(snapshot: SaveSnapshot): void {
   }
 }
 
+function assertStanceTransition(snapshot: SaveSnapshot): void {
+  const { player } = snapshot.character;
+  const t = player.stanceTransition;
+  if (
+    t &&
+    (t.from !== player.stance ||
+      (nextStance(t.from, 'crouch') !== t.to && nextStance(t.from, 'prone') !== t.to) ||
+      (t.phase !== 'outbound' && t.pending !== null))
+  ) {
+    throw new Error('Invalid stance transition');
+  }
+}
+
 function assertSnapshot(snapshot: SaveSnapshot): void {
   canonicalStringify(snapshot, 'snapshot');
   validateSchema(
@@ -2204,6 +2229,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
     snapshot,
     'snapshot',
   );
+  assertStanceTransition(snapshot);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);

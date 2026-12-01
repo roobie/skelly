@@ -41,6 +41,7 @@ const MODIFIED_EFFECTS = {
   'treatment.infectionChance': { bound: 'fraction' },
   /** Time to move an item between inventory places. */
   'inventory.handlingSimSeconds': { bound: 'nonNegative', better: 'lower' },
+  'movement.stanceChangeSimSeconds': { bound: 'nonNegative', better: 'lower' },
   /** Time to force a locked door by one method. */
   'door.forcingSimSeconds': { bound: 'positive', better: 'lower' },
   /** Chance that a melee block absorbs the whole hit. */

@@ -129,17 +129,10 @@ import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
 import { canSprint, spendStamina, stepStamina } from '../core/needs.ts';
 import { freshDropTarget } from '../core/options.ts';
-import {
-  type Body,
-  bodyOverlapsTerrain,
-  CONTACT_SKIN,
-  type PhysicsParams,
-  type ShapeOf,
-  stepBody,
-} from '../core/physics.ts';
+import { type Body, bodyOverlapsTerrain, CONTACT_SKIN, type PhysicsParams, stepBody } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
-import { playerEyePosition, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
+import { figureStancePose, playerEyePosition, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
 import type { PlayerStance } from '../core/playerStance.ts';
 import { pryPlan } from '../core/prying.ts';
 import { Rng } from '../core/random.ts';
@@ -227,7 +220,6 @@ import {
   createPlayerBody,
   type MoveIntent,
   movementPace,
-  nextStance,
   physicsFor,
   playerSenseTuning,
   playerTuning,
@@ -241,6 +233,7 @@ import { Quickbar } from './quickbar.ts';
 import { RestController } from './rest.ts';
 import { Sharpening } from './sharpening.ts';
 import { ACTIVE_ACTOR_RATE } from './simulationRates.ts';
+import { StanceController } from './stance.ts';
 import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
@@ -664,40 +657,6 @@ interface RestoredLook {
   walk: boolean;
 }
 
-interface StanceBody {
-  readonly body: Body;
-  readonly heights: Readonly<Record<PlayerStance, number>>;
-  readonly isSolid: SolidAt;
-  readonly shapeOf: ShapeOf;
-  readonly text: Pick<ReturnType<typeof actionText>, 'play'>;
-}
-
-const setStanceHeight = (stance: StanceBody, current: PlayerStance): void => {
-  stance.body.height = stance.heights[current];
-};
-
-/** A lower stance shrinks the collision body; rising is refused, keeping the stance, without room overhead. */
-const settleStance = (
-  stance: StanceBody,
-  current: PlayerStance,
-  wanted: PlayerStance,
-  refuse: (text: string) => void,
-): PlayerStance => {
-  if (wanted === current) {
-    return current;
-  }
-  const height = stance.heights[wanted];
-  const candidate = { ...stance.body, height };
-  const blocked = () =>
-    stance.shapeOf(candidate)?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, stance.isSolid);
-  if (height > stance.body.height && blocked()) {
-    refuse(wanted === 'standing' ? stance.text.play.noRoomToStand : stance.text.play.noRoomToCrouch);
-    return current;
-  }
-  setStanceHeight(stance, wanted);
-  return wanted;
-};
-
 const resolvePlayerEyeHeight = (
   unconscious: boolean,
   proneHeight: number,
@@ -930,23 +889,56 @@ export const createSession = (options: SessionOptions) => {
   const senseTuning = playerSenseTuning(registry);
   let playerStance: PlayerStance = restoredPlayer?.stance ?? 'standing';
   const body: Body = restoredPlayer?.body ?? createPlayerBody(scale, options.spawn, Player);
-  // The stance sets the collision height, so a lowered save loads lowered and retuned content applies.
-  const stanceBody: StanceBody = {
-    body,
-    heights: {
-      standing: Player.height / s,
-      crouching: Player.crouch.bodyHeightMetres / s,
-      prone: Player.prone.bodyHeightMetres / s,
+  const stanceController = new StanceController(
+    playerStance,
+    {
+      heights: {
+        standing: Player.height / s,
+        crouching: Player.crouch.bodyHeightMetres / s,
+        prone: Player.prone.bodyHeightMetres / s,
+      },
+      duration: (from, to) =>
+        modified(
+          'movement.stanceChangeSimSeconds',
+          (Player.stanceChange[from] as Partial<Record<PlayerStance, number>>)[to]!,
+          character,
+          Player.stanceChange,
+        ),
+      clear: (height) => {
+        const candidate = { ...body, height };
+        const shape = physics.shapeOf?.(candidate) ?? physics.terrainShapeOf?.(candidate);
+        return !(shape?.overlapsTerrain(candidate.pos) ?? bodyOverlapsTerrain(candidate, physicalSolid));
+      },
+      apply: (height) => {
+        body.height = height;
+      },
+      blocked: (to) =>
+        (options.refusal ?? options.notice)(to === 'standing' ? text.play.noRoomToStand : text.play.noRoomToCrouch),
     },
-    isSolid: (x, y, z) => physicalSolid(x, y, z),
-    shapeOf: (candidateBody) => physics.shapeOf?.(candidateBody) ?? physics.terrainShapeOf?.(candidateBody),
-    text,
-  };
-  setStanceHeight(stanceBody, playerStance);
+    restoredPlayer?.stanceTransition,
+  );
   const updateStance = (): void => {
     const toggle = controls.consumeStanceToggle?.();
-    const wanted = debug?.()?.noclip ? playerStance : nextStance(playerStance, toggle);
-    playerStance = settleStance(stanceBody, playerStance, wanted, options.refusal ?? options.notice);
+    if (toggle && !debug?.()?.noclip) {
+      stanceController.request(toggle, traps.holds(undefined) || ladderHold.on || sim.body.actionRefusal !== undefined);
+    }
+  };
+  const advanceStance = (dt: number): void => {
+    stanceController.advance(dt, traps.holds(undefined) || ladderHold.on);
+    playerStance = stanceController.settled;
+  };
+  const stancePose = () => {
+    const figure = claimed(registry.figures, 'player')!;
+    const ads = aimingDownSights();
+    const t = stanceController.transition;
+    const from = figureStancePose(figure, t?.from ?? playerStance, ads);
+    if (!t) {
+      return from;
+    }
+    const to = figureStancePose(figure, t.to, ads);
+    return Object.fromEntries(
+      Object.entries(from).map(([key, value]) => [key, value + (to[key as keyof typeof to] - value) * t.progress]),
+    ) as typeof from;
   };
   const loweredStance = () => loweredStanceTuning(Player, playerStance);
   const restoredLook: RestoredLook | undefined = restoredPlayer && {
@@ -1456,13 +1448,17 @@ export const createSession = (options: SessionOptions) => {
     const held = primaryFirearm();
     return held !== undefined && Boolean(controls.aimingDownSights?.()) && firearms.isAdsAcquired(held.uid);
   };
-  const soleLiftMetres = (): number => wornSoleLiftMetres(registry, inventory.worn, playerStance);
+  const soleLiftMetres = (): number => {
+    const t = stanceController.transition;
+    const from = wornSoleLiftMetres(registry, inventory.worn, t?.from ?? playerStance);
+    return t ? from + (wornSoleLiftMetres(registry, inventory.worn, t.to) - from) * t.progress : from;
+  };
   const playerEyeHeightMetres = (): number =>
     resolvePlayerEyeHeight(
       sim.body.unconscious,
       sim.body.tuning.proneEyeHeightMetres,
-      loweredStance()?.eyeDropMetres,
-      Player.eye + soleLiftMetres(),
+      undefined,
+      (playerEye()[1] - body.pos[1]) * s,
     );
   /** Where the player's figure stands: its body's feet raised by the worn soles. */
   const figureFeet = (): Vec3 => [body.pos[0], body.pos[1] + soleLiftMetres() / s, body.pos[2]];
@@ -1492,6 +1488,7 @@ export const createSession = (options: SessionOptions) => {
         yaw: look.yaw,
         pitch: look.pitch,
         stance: playerStance,
+        stancePose: stancePose(),
         lean: currentLean(),
         figure: claimed(registry.figures, 'player')!,
         models: registry.models,
@@ -1549,7 +1546,7 @@ export const createSession = (options: SessionOptions) => {
       yaw: sampledInput().yaw,
       pitch: sampledInput().pitch,
       aimSway: sim.body.consequences.aimSway * sim.body.pain.effects.aimSway,
-      stance: playerStance,
+      stance: stanceController.transition ? 'crouching' : playerStance,
       firing,
       stridePhase: footstepClock.stridePhase,
       breath: {
@@ -1701,6 +1698,7 @@ export const createSession = (options: SessionOptions) => {
       models: registry.models,
       pitch,
       stance: playerStance,
+      stancePose: stancePose(),
       lean: currentLean(),
       ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
     });
@@ -2790,6 +2788,7 @@ export const createSession = (options: SessionOptions) => {
         yaw,
         pitch,
         playerStance,
+        stanceController.transition?.progress,
         inventory.version,
         dominantSide(character),
         ...progress,
@@ -2810,6 +2809,7 @@ export const createSession = (options: SessionOptions) => {
             models: registry.models,
             pitch,
             stance: playerStance,
+            stancePose: stancePose(),
             ads,
             lean: leanFrame(at, Player.lean),
           }),
@@ -2830,7 +2830,7 @@ export const createSession = (options: SessionOptions) => {
   const updateSprinting = (intent: MoveIntent, handling: boolean, readyGait: boolean): void => {
     const carrying = entities.carrying() !== undefined;
     sprinting =
-      !(playerStance !== 'standing' || ladderHold.on || carrying) &&
+      !(stanceController.transition || playerStance !== 'standing' || ladderHold.on || carrying) &&
       intent.sprint &&
       (intent.forward !== 0 || intent.right !== 0) &&
       !handling &&
@@ -2853,6 +2853,7 @@ export const createSession = (options: SessionOptions) => {
     const tick = playerTick;
     playerTick += 1;
     playerInput = controls.sampleAtPlayerTick?.(tick, live, time, sim.compression.c) ?? live;
+    updateStance();
     const moving =
       playerInput.active &&
       !playerInput.inputLocked &&
@@ -2870,6 +2871,7 @@ export const createSession = (options: SessionOptions) => {
     }
     const handling = queue.busy || firearms.busy;
     const readyGait = advancePlayerReadiness(dt, intent, moving);
+    advanceStance(dt);
     updateSprinting(intent, handling, readyGait);
     controls.consumeDominantUse?.();
     controls.consumeOffUse?.();
@@ -2937,14 +2939,22 @@ export const createSession = (options: SessionOptions) => {
     const readyMovementFactor =
       readyGait && readyFirearm ? firearms.stanceEffectsFor(readyFirearm.uid).readyMovementFactor : 1;
     const pacedIntent = movementPace(
-      { ...intent, sprint: sprinting, jump: intent.jump && playerStance !== 'prone' },
+      { ...intent, sprint: sprinting, jump: intent.jump && !stanceController.transition && playerStance !== 'prone' },
       {
         grams: inventory.carriedWeight(),
         handling,
         readyMovementFactor,
         movementSpeed:
           sim.body.consequences.movementSpeed * (1 - Math.abs(leanAmount) * (1 - Player.lean.movementSpeedScale)),
-        stanceSpeed: loweredStance()?.speedMetresPerSimSecond,
+        stanceSpeed: stanceController.transition
+          ? Math.min(
+              ...[stanceController.transition.from, stanceController.transition.to].map(
+                (stance) =>
+                  loweredStanceTuning(Player, stance)?.speedMetresPerSimSecond ??
+                  (intent.walk ? Player.walk : Player.jog),
+              ),
+            )
+          : loweredStance()?.speedMetresPerSimSecond,
         directionalSpeed: {
           sideways: Player.movement.sidewaysSpeedScale,
           backward: Player.movement.backwardSpeedScale,
@@ -3504,6 +3514,12 @@ export const createSession = (options: SessionOptions) => {
     get stance() {
       return playerStance;
     },
+    get stancePose() {
+      return stancePose();
+    },
+    get stanceTransition() {
+      return stanceController.snapshot();
+    },
     get lean() {
       return currentLean();
     },
@@ -3664,7 +3680,6 @@ export const createSession = (options: SessionOptions) => {
       if (scenarioRun?.won) {
         return;
       }
-      updateStance();
       rest.frame(dt, until);
       for (const event of audioEvents.read()) {
         if (event.kind === 'damage') {
@@ -3676,7 +3691,6 @@ export const createSession = (options: SessionOptions) => {
       if (scenarioRun?.won) {
         return;
       }
-      updateStance();
       rest.frameReplay(realSeconds);
       for (const event of audioEvents.read()) {
         if (event.kind === 'damage') {
@@ -3701,6 +3715,7 @@ export const createSession = (options: SessionOptions) => {
           pitch: controls.pitch(),
           walk: controls.walking(),
           stance: playerStance,
+          stanceTransition: stanceController.snapshot(),
           sprinting,
           firearmReadyWalking,
           snipingAdsUid: primaryFirearm()?.uid === snipingAdsUid ? snipingAdsUid : undefined,

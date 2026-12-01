@@ -87,6 +87,7 @@ export const restorePlayer = (state: PlayerState): PlayerState => ({
   pitch: state.pitch,
   walk: state.walk,
   stance: state.stance,
+  stanceTransition: state.stanceTransition ? { ...state.stanceTransition } : null,
   sprinting: state.sprinting,
   firearmReadyWalking: state.firearmReadyWalking,
   snipingAdsUid: state.snipingAdsUid,

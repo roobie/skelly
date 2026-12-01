@@ -197,6 +197,7 @@ export interface PlayerFigurePose {
   headYaw?: number;
   headPitch?: number;
   stancePose?: FigureStancePose;
+  soleLiftMetres?: number;
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
   /** Where the body lets a held item's lead point sit, in blocks; without it a held item is drawn where its pose puts it. */
@@ -420,7 +421,7 @@ export class PlayerMeshes {
     });
     const worn = pose.wornItems ?? pose.inventory;
     this.placement.bodyPosition = pose.body.pos;
-    this.placement.soleLiftMetres = worn ? wornSoleLiftMetres(worn.registry, worn.worn, pose.stance) : 0;
+    this.placement.soleLiftMetres = pose.soleLiftMetres ?? this.soleLiftFor(worn, pose.stance);
     this.placement.yaw = pose.yaw;
     this.syncModels();
     this.worn.sync(worn);
@@ -663,6 +664,10 @@ export class PlayerMeshes {
         this.attachmentFrames.set(name, frame);
       }
     }
+  }
+
+  private soleLiftFor(worn: WornPresentation | undefined, stance: PlayerStance): number {
+    return worn ? wornSoleLiftMetres(worn.registry, worn.worn, stance) : 0;
   }
 
   private blendStance(stance: PlayerStance, dt: number, ads: boolean): void {

@@ -440,6 +440,7 @@ export const playerEyePosition = ({
   models,
   ads,
   lean,
+  stancePose,
 }: {
   /** Where the figure stands: the body's feet raised by any worn soles. */
   feet: Readonly<Vec3>;
@@ -447,12 +448,13 @@ export const playerEyePosition = ({
   yaw: number;
   pitch: number;
   stance: PlayerStance;
+  stancePose?: FigureStancePose;
   figure: FigureDef;
   models: Models;
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
 }): Vec3 => {
-  const { eye } = playerLookPose({ figure, models, pitch, stance, ads, lean });
+  const { eye } = playerLookPose({ figure, models, pitch, stance, ads, lean, ...(stancePose ? { stancePose } : {}) });
   return [
     feet[0] + (eye[0] * Math.cos(yaw) + eye[2] * Math.sin(yaw)) / blockSize,
     feet[1] + eye[1] / blockSize,

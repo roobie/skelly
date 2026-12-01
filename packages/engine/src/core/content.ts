@@ -3309,6 +3309,9 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   for (const meleeClass of registry.meleeClasses.values()) {
     named('meleeClasses', meleeClass.id, '.attributes.impulse', meleeClass.attributes?.impulse);
   }
+  for (const tuning of registry.player.values()) {
+    named('player', tuning.id, '.stanceChange.attributes', tuning.stanceChange.attributes);
+  }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);
   }

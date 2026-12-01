@@ -11,7 +11,7 @@ import { claimed, type Inventory, type Item } from '@skelly/engine/inventory';
 import { defaultShadows, graphicsTuningOf, lookDefaultsOf, lookOf, moodOf } from '@skelly/engine/look';
 import {
   adsCameraEye,
-  figureStancePose,
+  type FigureStancePose,
   type LeanFrame,
   type MeleePoseFrame,
   type PlayerAdsPose,
@@ -125,6 +125,8 @@ export interface PlayCameraFrame {
   /** How far the view has carried the aim from hip to sights; the camera slides with it. */
   readonly adsAim?: number;
   readonly stance: PlayerStance;
+  readonly stancePose?: FigureStancePose;
+  readonly soleLiftMetres?: number;
   readonly lean?: LeanFrame | undefined;
   readonly eye: Vec3;
   /** Where the body lets a held item's lead point sit, in blocks; see `PlayerFigurePose`, `clearHeldPoint`. */
@@ -601,6 +603,7 @@ export const createPlayView = (
       pitch,
       stance,
       ads: sightedAds,
+      ...(frame.stancePose ? { stancePose: frame.stancePose } : {}),
       lean: frame.lean,
     });
     const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds, pitch });
@@ -798,7 +801,8 @@ export const createPlayView = (
         gaitPhase,
         moving,
         stance,
-        stancePose: figureStancePose(playerFigure, stance, frame.ads !== undefined),
+        ...(frame.stancePose ? { stancePose: frame.stancePose } : {}),
+        ...(frame.soleLiftMetres === undefined ? {} : { soleLiftMetres: frame.soleLiftMetres }),
         ads: frame.ads,
         lean: frame.lean,
         dt,

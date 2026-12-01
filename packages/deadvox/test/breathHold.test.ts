@@ -220,7 +220,8 @@ describe('holding breath in play', () => {
       if (stance !== 'standing') {
         runtime.setStance(stance);
       }
-      runtime.advance(1);
+      const duration = Math.max(...Object.values(registry.player.get('player')!.stanceChange.standing));
+      runtime.advance(Math.ceil(duration / DT) + 2);
       expect(runtime.session.stance).toBe(stance);
       return runtime;
     });
@@ -283,6 +284,7 @@ describe('holding breath in play', () => {
   it('keeps a held breath and a recovery across save and restore', () => {
     const holding = readiedRuntime();
     holding.setStance('prone');
+    holding.advance(Math.ceil(registry.player.get('player')!.stanceChange.standing.prone / DT) + 2);
     holding.setIntent({ sprint: true });
     holding.advance(10);
     expect(holding.session.aim.breathHeld).toBe(true);

@@ -39,7 +39,7 @@ read_if:
   - you trade near-player shadow detail against distance
   - you change sun shadow redraw coalescing, movement thresholds or CPU cost attribution
   - you're choosing world scale, view distance, performance targets or the default render scale
-  - you change player movement, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
+  - you change player movement, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
   - you change standing water, basins, the flooded-lot check, water evaluation ownership or how liquids are meshed
   - you're changing ladders, roof hatches or where the player can climb above a fight
@@ -222,12 +222,17 @@ advancement even when the saved numbers are finite. See `packages/engine/src/cor
 
 ### Crouching and lying prone
 
-Lower stances trade mobility for low routes: collision and eye height must agree,
-and lying flat leaves nothing to jump from. Rising must not put the player inside
-an overhead solid or skip straight from lying flat to standing. Keep stance
-transitions in `packages/engine/src/game/player.ts`, `nextStance`, and clearance in
-`packages/engine/src/game/session.ts`, `settleStance`, rather than duplicating either rule in input
-or rendering.
+Lower stances trade mobility for low routes. Body, eye and shot must agree throughout
+a switch, so simulation time owns the moving pose and each step sweeps its collider.
+Dropping a press feels unresponsive, especially when rising from prone needs two
+presses: finish first, retain only the latest pending press, and resolve it from
+the stance reached. A key never reverses the body; an obstruction does, with one
+no-room notice and no pending press. A blocked return holds the last safe pose
+until a fresh press retries the return, rather than pushing into a solid.
+Commitment is tuning, not a prone special case, so duration is content per
+transition, sampled on departure through the actor's effects. See
+`packages/engine/src/game/player.ts`, `nextStance`, and
+`packages/engine/src/game/stance.ts`, `StanceController`.
 
 Hearing and sight treat a prone player as they treat a crouched one, through
 prone's own content fields, because how lying down should affect noticing is
@@ -244,10 +249,11 @@ along the ground does, and the twist and the lean are bounded together by the
 camera offset budget. See
 `packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`.
 
-The drawn pose must fit its collision height, so a head never pokes through a
-ceiling the body fits under. Visual blending hides the change of shape, but must
-not delay the eye used by sight and collision. See
-`packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`, and
+The drawn pose must follow the simulation's blend, not a second render-time
+clock: a delayed drawing would disagree with collision and shots. Aim, readiness,
+firing and handling survive a switch; prone steadiness belongs only to settled
+prone. A grab refuses a new switch but lets an existing one finish. See
+`packages/engine/src/game/session.ts`, `createSession`, and
 `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 
 The crouch must read as a crouch to anyone watching the avatar, not as sitting:
