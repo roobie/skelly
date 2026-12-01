@@ -58,7 +58,8 @@ const fixture = (cells: Vec3[] = []) => {
     smokeClear,
     tuning: TEST_SENSE_TUNING,
   };
-  const light = (isOpaque = input.isSolid) => visibleLightTarget({ ...input, isOpaque });
+  const light = (isOpaque = input.isSolid) =>
+    visibleLightTarget({ ...input, isOpaque }, input.player.lightSources, () => false);
   return { input, light, smokeClear };
 };
 
