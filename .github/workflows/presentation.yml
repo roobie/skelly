@@ -51,6 +51,9 @@ jobs:
         with:
           submodules: true
       - uses: ./.github/actions/pinned-downloads
+        with:
+          jsonnet: 'true'
+          submodule-jsonnet: 'true'
       - uses: actions/setup-node@v4
         with:
           node-version: 22

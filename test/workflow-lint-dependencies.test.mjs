@@ -15,25 +15,38 @@ const PRE_PUSH_SHARED_CHECKS = /run_check 'npm run ci:checks' run ci:checks/;
 const PINNED_DOWNLOADS_ACTION = '.github/actions/pinned-downloads';
 const PINNED_DOWNLOADS_USES = `./${PINNED_DOWNLOADS_ACTION}`;
 // `npm run setup` is the root script that runs every setup below, as developers and the browser shards do.
-/** @type {{ input: string, setup: RegExp, path: string, pin: string }[]} */
+// `keyFiles` are every file whose change must miss the cache: the pin, a binary's setup script, and for the archives
+// the mod manifests that choose which archives setup fetches.
+/** @type {{ input: string, setup: RegExp, path: string, keyFiles: string[] }[]} */
 const PINNED_DOWNLOADS = [
   {
     input: 'jsonnet',
     setup: /\bjsonnet:setup\b|\bnpm run setup\b/,
     path: 'tools/jsonnet/bin',
-    pin: 'tools/jsonnet/runtime.json',
+    keyFiles: ['tools/jsonnet/runtime.json', 'tools/jsonnet/setup.mjs'],
+  },
+  {
+    // The root postinstall installs the submodule's go-jsonnet, so every `npm ci` needs it.
+    input: 'submodule-jsonnet',
+    setup: /\bnpm ci\b(?! --prefix)|\bnpm run setup\b/,
+    path: 'packages/skelly-assets/tools/jsonnet/bin',
+    keyFiles: ['packages/skelly-assets/tools/jsonnet/runtime.json', 'packages/skelly-assets/tools/jsonnet/setup.mjs'],
   },
   {
     input: 'skelly-assets',
     setup: /\bassets:setup\b|\bnpm run setup\b/,
     path: 'tools/skelly-assets/archives',
-    pin: 'tools/skelly-assets/release.json',
+    keyFiles: [
+      'tools/skelly-assets/release.json',
+      'packages/mods/*/pack/manifest.json',
+      'packages/deadvox/mods/*/pack/manifest.json',
+    ],
   },
   {
     input: 'workflow-linters',
     setup: /\bworkflows:(?:setup|lint)\b|\bnpm run setup\b/,
     path: 'tools/actionlint/bin',
-    pin: 'tools/actionlint/runtime.json',
+    keyFiles: ['tools/actionlint/runtime.json', 'tools/actionlint/setup.mjs'],
   },
 ];
 const PREFIX_INSTALL = /\bnpm\s+ci\s+--prefix(?:=|\s+)([^\s\\]+)/g;
@@ -169,14 +182,21 @@ test('lint runs the root typecheck on every change but Markdown, so package jobs
 
 for (const download of PINNED_DOWNLOADS) {
   test(`every ${download.input} setup follows a cache of its pinned download that lets setup skip it`, () => {
-    // A GitHub releases outage must not fail CI; setup still verifies each cached file against the pin's digest.
+    // A GitHub releases outage must not fail CI, so a job that runs a setup restores its downloads first.
     const action = parse(read(`${PINNED_DOWNLOADS_ACTION}/action.yml`));
     const cacheStep = action.runs.steps.find((/** @type {WorkflowStep} */ step) => step.with?.path === download.path);
     assert.ok(cacheStep, `the action caches ${download.path}`);
-    assert.ok(
-      String(cacheStep.with?.key).includes(`'${download.pin}'`),
-      `the ${download.path} cache key hashes ${download.pin}, so a pin change downloads fresh`,
+    assert.equal(
+      cacheStep.if,
+      `\${{ inputs.${download.input} == 'true' }}`,
+      `the ${download.path} cache is gated on its own ${download.input} input`,
     );
+    for (const file of download.keyFiles) {
+      assert.ok(
+        String(cacheStep.with?.key).includes(`'${file}'`),
+        `the ${download.path} cache key hashes ${file}, so a change to it downloads fresh`,
+      );
+    }
 
     let installs = 0;
     for (const path of workflowPaths) {

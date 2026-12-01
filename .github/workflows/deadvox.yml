@@ -76,6 +76,8 @@ jobs:
           submodules: true
       - uses: ./.github/actions/pinned-downloads
         with:
+          jsonnet: 'true'
+          submodule-jsonnet: 'true'
           skelly-assets: 'true'
       - uses: actions/setup-node@v4
         with:
@@ -143,6 +145,8 @@ jobs:
           submodules: true
       - uses: ./.github/actions/pinned-downloads
         with:
+          jsonnet: 'true'
+          submodule-jsonnet: 'true'
           skelly-assets: 'true'
       - uses: actions/setup-node@v4
         with:

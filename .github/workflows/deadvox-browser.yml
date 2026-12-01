@@ -30,6 +30,8 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: ./.github/actions/pinned-downloads
         with:
+          jsonnet: 'true'
+          submodule-jsonnet: 'true'
           skelly-assets: 'true'
           workflow-linters: 'true'
       - uses: actions/setup-node@v4
