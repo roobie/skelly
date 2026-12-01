@@ -761,17 +761,22 @@ try {
       }),
     'debug readout follows the owner clock',
   );
-  assert.equal(
-    await page.evaluate(async () => {
-      const { formatClock } = await import('/@stage/@skelly/engine/sim');
-      const clock = formatClock(skellyPlayTest.session.sim.calendar);
-      const rows = [...document.querySelectorAll('[data-group="time"] [data-debug-action]')]
-        .filter((control) => control.getAttribute('aria-pressed') === 'undefined')
-        .map((control) => control.closest('[data-debug-row]'))
-        .filter((row) => row?.querySelector('.debug-row-value'));
-      return rows.length > 0 && rows.every((row) => row?.querySelector('.debug-row-value')?.textContent === clock);
-    }),
-    true,
+  await page.evaluate(() => {
+    // Use the clock owner's debug entry without the panel callback that forces a redraw.
+    const { sim } = skellyPlayTest.session;
+    sim.setDebugCalendarTime((Math.floor(sim.calendar / 60) + 1) * 60);
+  });
+  await waitFor(
+    () =>
+      page.evaluate(async () => {
+        const { formatClock } = await import('/@stage/@skelly/engine/sim');
+        const clock = formatClock(skellyPlayTest.session.sim.calendar);
+        const rows = [...document.querySelectorAll('[data-group="time"] [data-debug-action]')]
+          .filter((control) => control.getAttribute('aria-pressed') === 'undefined')
+          .map((control) => control.closest('[data-debug-row]'))
+          .filter((row) => row?.querySelector('.debug-row-value'));
+        return rows.length > 0 && rows.every((row) => row?.querySelector('.debug-row-value')?.textContent === clock);
+      }),
     'time row values follow clock changes made outside their own action handlers',
   );
   assert.equal(await attribute('#reveal-actors', 'aria-pressed'), 'true');
