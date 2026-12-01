@@ -15,7 +15,6 @@ import {
 } from './terrainSurfaces.ts';
 import { GRAVITY } from './vehicleFrame.ts';
 
-/** @internal Exported for tests. */
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
 /**
