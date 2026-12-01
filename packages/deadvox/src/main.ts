@@ -13,11 +13,13 @@ import {
 import type { SaveBackendPreference } from '@skelly/engine/save';
 import {
   applyWeatheringConfig,
-  configFromUrl,
   defaultViewRadiusM,
   isPracticeStart,
   makeConfig,
+  type StartRefusal,
   savingEnabledFromUrl,
+  startConfigFromUrl,
+  startRefusal,
 } from '@skelly/engine/session';
 import { countText, fillText } from '@skelly/engine/text';
 import type { StreamerStats } from '@skelly/engine/world';
@@ -109,25 +111,57 @@ const showStartupFailure = (message: string) => {
   setError(message);
   hideStartupScreen();
 };
+const stopStartup = async (message: string): Promise<never> => {
+  showStartupFailure(message);
+  return await new Promise<never>(() => undefined);
+};
+type StartupRefusal =
+  | { kind: 'link-setting'; name: string }
+  | { kind: 'start-mod-rows'; count: number }
+  | { kind: 'start'; refusal: StartRefusal; name: string };
 if (bundled.issues.length > 0) {
-  showStartupFailure(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
   // Refused mods must not start a game with other content; stop the module here.
-  await new Promise<never>(() => undefined);
+  await stopStartup(bundled.issues.map((issue) => `${issue.source} ${issue.path}: ${issue.message}`).join('\n'));
 }
-if (refused !== undefined || bundled.startModRows !== undefined) {
-  const { linkRefused, startModRows } = claimed(bundled.content.registry.ui, 'interface')!.screenText.startup;
-  showStartupFailure(
-    refused === undefined
-      ? fillText(startModRows, { count: countText(bundled.startModRows!) })
-      : fillText(linkRefused, { name: refused }),
-  );
+const bundledScreenText = claimed(bundled.content.registry.ui, 'interface')!.screenText;
+const bundledStartupText = bundledScreenText.startup;
+type StartupText = typeof bundledStartupText;
+const exhaustive = (value: never): never => {
+  throw new Error(`Unhandled startup refusal ${JSON.stringify(value)}`);
+};
+const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): string => {
+  switch (refusal.kind) {
+    case 'link-setting':
+      return fillText(startupText.linkRefused, { name: refusal.name });
+    case 'start-mod-rows':
+      return fillText(startupText.startModRows, { count: countText(refusal.count) });
+    case 'start':
+      switch (refusal.refusal.kind) {
+        case 'missing-entry-default':
+          return startupText.missingEntryDefault;
+        case 'unknown-start':
+          return fillText(startupText.unknownStart, { name: refusal.name });
+        case 'debug-only-start':
+          return fillText(startupText.debugStart, { name: refusal.name });
+        default:
+          return exhaustive(refusal.refusal);
+      }
+    default:
+      return exhaustive(refusal);
+  }
+};
+let linkStartupRefusal: StartupRefusal | undefined;
+if (refused !== undefined) {
+  linkStartupRefusal = { kind: 'link-setting', name: refused };
+} else if (bundled.startModRows !== undefined) {
+  linkStartupRefusal = { kind: 'start-mod-rows', count: bundled.startModRows };
+}
+if (linkStartupRefusal) {
   // A link the game cannot read must not start a game that ignores part of it; stop the module here.
-  await new Promise<never>(() => undefined);
+  await stopStartup(startupRefusalText(bundledStartupText, linkStartupRefusal));
 }
 // The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
-const browserSelection = showMods
-  ? await chooseMods(modsScreen, claimed(bundled.content.registry.ui, 'interface')!.screenText.mods, productModIntake)
-  : undefined;
+const browserSelection = showMods ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake) : undefined;
 const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;
 applyUiTokens(content.registry, document.documentElement, { report: appendError, files: assets.cursors });
@@ -196,9 +230,17 @@ if (bench === 'report') {
     shamblers: benchHref(content, 'shamblers'),
   });
 } else if (bench === null) {
+  const startup = startConfigFromUrl(params, hash, content, ragdollSweepViewer);
+  const startRefusalMessage = (refusal: StartRefusal): string => {
+    let name = '';
+    if (refusal.kind !== 'missing-entry-default') {
+      name = startMod?.form === 'id' ? startMod.id : refusal.id;
+    }
+    return startupRefusalText(screenText.startup, { kind: 'start', refusal, name });
+  };
+  let config = startRefusal(startup) ? await stopStartup(startRefusalMessage(startup)) : startup;
   keyboardInput.install();
   void inputBindings.loadLayout();
-  let config = configFromUrl(params, hash, content, ragdollSweepViewer);
   keyboardInput.context = () => ({ context: 'title', debug: config.debug });
   const replayStash = () => sessionStorage;
   let pendingReplay: Uint8Array | undefined;

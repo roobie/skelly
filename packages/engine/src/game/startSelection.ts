@@ -17,12 +17,34 @@ export const isPracticeStart = (registry: StartupContent['registry'], startId: s
   return start !== undefined && registry.layouts.get(start.site)?.practice !== undefined;
 };
 
+export type StartRefusal =
+  | { kind: 'missing-entry-default' }
+  | { kind: 'unknown-start'; id: string }
+  | { kind: 'debug-only-start'; id: string };
+
+export type StartSelection = StartDef | StartRefusal;
+
+export const startRefusal = <Selection>(selection: Selection): selection is Extract<Selection, StartRefusal> =>
+  typeof selection === 'object' && selection !== null && 'kind' in selection;
+
+/** Selects a link's start without turning an expected refusal into an exception. */
+export const selectStart = (content: StartupContent, id: string | undefined, debug = false): StartSelection => {
+  if (id === undefined) {
+    return { kind: 'missing-entry-default' };
+  }
+  const start = content.registry.starts.get(id);
+  if (!start) {
+    return { kind: 'unknown-start', id };
+  }
+  return start.debugOnly && !debug ? { kind: 'debug-only-start', id } : start;
+};
+
 export const requireStart = (content: StartupContent, id: string | undefined, debug = false): StartDef => {
-  const start = id === undefined ? undefined : content.registry.starts.get(id);
-  if (!start || (start.debugOnly && !debug)) {
+  const selected = selectStart(content, id, debug);
+  if (startRefusal(selected)) {
     throw new Error(`No admitted playable start "${id ?? '(entry default missing)'}"`);
   }
-  return start;
+  return selected;
 };
 
 export const startForSite = (content: StartupContent, site: string, debug = false): StartDef => {
