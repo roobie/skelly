@@ -576,6 +576,14 @@ export const templateWalkingRoutes = (
 export const templateWalkingRoute = (registry: Registry, template: CompiledTemplate, from: Vec3, to: Vec3): boolean =>
   templateWalkingRoutes(registry, template, from, [to])[0]!;
 
+export const templateReachObstacles = (registry: Registry, template: CompiledTemplate) => {
+  const space = new TemplateSpace(registry, template);
+  return {
+    blockSize: TEMPLATE_BLOCK_SIZE,
+    obstacles: { isSolid: (x: number, y: number, z: number) => space.occupied(x, y, z, true), version: 0 },
+  };
+};
+
 export const templateReachableStandingPositions = (
   registry: Registry,
   template: CompiledTemplate,
