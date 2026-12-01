@@ -16,7 +16,10 @@ import {
   firearmsCombatTuning,
   formatClock,
   type MeleeResult,
+  parseTimeOfDay,
   playerTuning,
+  SECONDS_PER_DAY,
+  SECONDS_PER_HOUR,
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
@@ -274,7 +277,6 @@ const soundLogTemplate = (readout: DebugReadout): TemplateResult => html`
   </section>
 `;
 
-const CLOCK_ENTRY = /^\d{2}:\d{2}$/;
 const PRESSED_STATE: Readonly<Record<string, 'true' | 'false' | undefined>> = { ON: 'true', OFF: 'false' };
 /** @internal Exported for row rendering tests. */
 export const actionButton = (action: ActionView): TemplateResult => {
@@ -437,7 +439,7 @@ const panelTemplate = ({
   attributeRows,
   changeAttribute,
   attributeStatus,
-  timeStatus,
+  clockFeedback,
   snapshotStatus,
   snapshotCopyStatus,
   revealActors,
@@ -488,7 +490,7 @@ const panelTemplate = ({
   attributeRows: readonly AttributeRow[];
   changeAttribute: (id: string, entered: string) => number;
   attributeStatus: string;
-  timeStatus: string;
+  clockFeedback: string;
   snapshotStatus: string;
   snapshotCopyStatus: string;
   revealActors: boolean;
@@ -614,7 +616,7 @@ const panelTemplate = ({
         label: 'Set time',
         labelControl: true,
         description: 'Move the clock to the next occurrence of this 24-hour time without simulating the skipped time.',
-        control: html`<input id="debug-time" type="text" inputmode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" maxlength="5" value=${clockInputValue} aria-describedby="debug-time-status" /> <button id="set-debug-time" type="button" @click=${(
+        control: html`<input id="debug-time" type="text" inputmode="numeric" maxlength="5" value=${clockInputValue} aria-describedby="debug-time-status" /> <button id="set-debug-time" type="button" @click=${(
           event: Event,
         ) => {
           const root = (event.currentTarget as HTMLElement).parentElement;
@@ -624,7 +626,7 @@ const panelTemplate = ({
           }
         }}>Apply</button>`,
       })}
-      <output id="debug-time-status" aria-live="polite">${timeStatus}</output>
+      <output id="debug-time-status" aria-live="polite">${clockFeedback}</output>
     `,
     diagnostics: html`
       ${button({ id: 'measure-snapshot', label: 'Measure snapshot', description: 'Measure snapshot capture cost without changing the saved state.' }, measureSnapshot)}
@@ -1367,7 +1369,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let shamblerCount = readShamblerCount();
   let spawnStatus = '';
   let attributeStatus = '';
-  let timeStatus = '';
+  let clockFeedback = '';
   /** Groups the operator collapsed; remembered per browser. */
   const closedGroups = readClosedGroups();
   const { shadows } = hooks.engine;
@@ -1793,7 +1795,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       f3Open,
       attributes,
       attributeStatus,
-      timeStatus,
+      clockFeedback,
       revealActors,
       snapshotStatus,
       keyTraceEnabled,
@@ -1826,7 +1828,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           attributeRows: attributes,
           changeAttribute,
           attributeStatus,
-          timeStatus,
+          clockFeedback,
           snapshotStatus,
           snapshotCopyStatus,
           revealActors,
@@ -2118,21 +2120,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     }));
   }
   function changeTime(entered: string): boolean {
-    const [hour, minute] = entered.split(':').map(Number);
-    const accepted =
-      CLOCK_ENTRY.test(entered) &&
-      hour !== undefined &&
-      minute !== undefined &&
-      hour >= 0 &&
-      hour < 24 &&
-      minute >= 0 &&
-      minute < 60;
+    const parsedGameSeconds = parseTimeOfDay(entered);
+    const accepted = parsedGameSeconds !== undefined && entered === formatClock(parsedGameSeconds).slice(-5);
     if (accepted) {
-      hooks.setTimeOfDay(hour!, minute!);
+      hooks.setTimeOfDay(Math.floor(parsedGameSeconds / SECONDS_PER_HOUR), (parsedGameSeconds % SECONDS_PER_HOUR) / 60);
     }
-    timeStatus = accepted
+    clockFeedback = accepted
       ? `Time set to ${entered}`
-      : `Time unchanged: ${entered || 'empty'} is not HH:MM (00:00–23:59).`;
+      : `Time unchanged: ${entered || 'empty'} is not HH:MM (${formatClock(0).slice(-5)}–${formatClock(SECONDS_PER_DAY - 1).slice(-5)}).`;
     shellKey = '';
     drawShell();
     return accepted;
