@@ -121,7 +121,9 @@ local centre(originX, cellX, cellZ) = [originX + cellX * blockSize, floorTop, fr
   ],
   layouts: [layout + {
     id: 'testHouseFurnitureShoveLook',
-    buildings: layout.buildings + [
+    // Without the test house: its lit lamp faces the lane slots, and an actor that sees it wakes the strip before
+    // the player is seen.
+    buildings: [
       building('test_house_furniture_shove_yard', yardX),
       building('test_house_furniture_shove_row', rowX),
       building('test_house_furniture_shove_backed', backedX),
