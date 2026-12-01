@@ -44,8 +44,10 @@ export const RAYCAST_TUNING = {
 const QUARTER_TURN_ABOUT_Z = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2);
 /** A wheel's own right-hand axis is -x, since the vehicle frame has its left on +x. */
 const RIGHT = LEFT.clone().negate();
-/** Ground whose normal leans further from the suspension axis than this is not pushed against along it. */
+/** Ground whose normal leans further from the suspension axis than this is a wall, not support. */
 const MIN_NORMAL_ALIGNMENT = 0.1;
+/** The controller counts the push along a tyre at this fraction when it weighs it against the push across. */
+const FORWARD_GRIP_WEIGHT = 0.5;
 
 interface WheelContact {
   /** The wheel it belongs to, indexed like `CarModel.wheels`. */
@@ -57,10 +59,11 @@ interface WheelContact {
   readonly length: number;
 }
 
-/** What one tyre has to work with: the sideways impulse that would stop its slide, and the force pressing it down. */
+/** What one tyre has to work with: the sideways impulse that would stop its slide, the force pressing it down, and how many wheels share the ground. */
 interface TyreGrab {
   readonly side: number;
   readonly pressing: number;
+  readonly grounded: number;
 }
 
 /** The body's pose for one step, read once. */
@@ -79,7 +82,10 @@ interface BodyFrame {
  * how the car grips and turns. Steering, drive and braking follow each wheel's `steered` and `driven` roles read from
  * the build. A car with no throttle, brake or handbrake is held by a parking brake, so it does not roll off a slope.
  * The spring, friction circle and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only
- * cast rays.
+ * cast rays: its side impulse from start-of-step velocities, its rolling stop shared among the wheels on the ground,
+ * its forward push weighed at half in the friction circle and applied at the contact. Only the side push acts at the
+ * raised `rollInfluence` point. A wall beside a wheel is not ground, so the cylinder's hits on one give way to a ray
+ * under the hub, which finds the ground the wheel really stands on.
  */
 export const createRaycastModel = ({ api, world, body, car }: ContactContext): ContactModel => {
   const shares = staticLoadShares(
@@ -138,16 +144,20 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const steeredFrame = (frame: BodyFrame, index: number): Quaternion =>
     frame.q.clone().multiply(new Quaternion().setFromAxisAngle(UP, steerAngles[index]!));
 
-  const cast = (frame: BodyFrame, index: number): WheelContact | undefined => {
-    const { axle } = car.wheels[index]!;
-    const orientation = steeredFrame(frame, index).multiply(QUARTER_TURN_ABOUT_Z);
-    const mount = new Vector3(axle[0], axle[1] + RAYCAST_TUNING.parkedLengthMetres, axle[2])
-      .applyQuaternion(frame.q)
-      .add(frame.position);
-    const start = mount.clone().addScaledVector(frame.up, reach);
+  /** The tyre's mid-plane touching point for a hub at `hub`, wherever along its touching line the witness is. */
+  const midPlane = (frame: BodyFrame, index: number, hub: Vector3, witness: Vector3): Vector3 => {
+    const axis = RIGHT.clone().applyQuaternion(steeredFrame(frame, index));
+    return witness.clone().addScaledVector(axis, -witness.clone().sub(hub).dot(axis));
+  };
+
+  /**
+   * The wheel's cylinder swept down from `start`. A hit at once, or on a face that leans away from the suspension axis,
+   * is a wall beside the wheel, not ground to stand on, and its normal would push the car sideways.
+   */
+  const castTyre = (frame: BodyFrame, index: number, start: Vector3): WheelContact | undefined => {
     const hit = world.castShape(
       start,
-      orientation,
+      steeredFrame(frame, index).multiply(QUARTER_TURN_ABOUT_Z),
       frame.up.clone().negate(),
       shapes[index]!,
       0,
@@ -158,15 +168,42 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       undefined,
       body,
     );
-    if (!hit) {
+    const normal = hit && new Vector3().copy(hit.normal1);
+    if (!(hit && normal && hit.time_of_impact > 0 && normal.dot(frame.up) >= MIN_NORMAL_ALIGNMENT)) {
       return undefined;
     }
-    // The witness is anywhere along the line the tyre touches; the tyre's mid-plane is where its grip acts.
-    const axis = RIGHT.clone().applyQuaternion(steeredFrame(frame, index));
     const hub = start.clone().addScaledVector(frame.up, -hit.time_of_impact);
-    const witness = new Vector3().copy(hit.witness1);
-    const point = witness.addScaledVector(axis, -witness.clone().sub(hub).dot(axis));
-    return { index, point, normal: new Vector3().copy(hit.normal1), length: hit.time_of_impact - reach };
+    const point = midPlane(frame, index, hub, new Vector3().copy(hit.witness1));
+    return { index, point, normal, length: hit.time_of_impact - reach };
+  };
+
+  /** A ray down the wheel's mid-plane from `start`, for the ground under a wheel whose cylinder cast met only a wall. */
+  const castUnderHub = (frame: BodyFrame, index: number, start: Vector3): WheelContact | undefined => {
+    const radius = Math.max(car.wheels[index]!.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
+    const hit = world.castRayAndGetNormal(
+      new api.Ray(start, frame.up.clone().negate()),
+      reach + rest + radius,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      body,
+    );
+    const normal = hit && new Vector3().copy(hit.normal);
+    if (!(hit && normal && normal.dot(frame.up) >= MIN_NORMAL_ALIGNMENT)) {
+      return undefined;
+    }
+    const point = start.clone().addScaledVector(frame.up, -hit.timeOfImpact);
+    return { index, point, normal, length: hit.timeOfImpact - radius - reach };
+  };
+
+  const cast = (frame: BodyFrame, index: number): WheelContact | undefined => {
+    const { axle } = car.wheels[index]!;
+    const mount = new Vector3(axle[0], axle[1] + RAYCAST_TUNING.parkedLengthMetres, axle[2])
+      .applyQuaternion(frame.q)
+      .add(frame.position);
+    const start = mount.addScaledVector(frame.up, reach);
+    return castTyre(frame, index, start) ?? castUnderHub(frame, index, start);
   };
 
   /** Pushes the car up off the ground by the wheel's spring and damper, and returns the force, which bounds its grip. */
@@ -185,10 +222,10 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   };
 
   /** One wheel's engine thrust and brake, each as the most impulse it may apply in one step. */
-  const driveImpulses = (input: DriveInput, wheel: WheelFitting, load: number) => {
+  const driveImpulses = (frame: BodyFrame, input: DriveInput, wheel: WheelFitting, load: number) => {
     const direction = input.reverse ? -1 : 1;
     const top = direction > 0 ? RAYCAST_TUNING.topSpeed : RAYCAST_TUNING.reverseTopSpeed;
-    const nose = FORWARD.clone().applyQuaternion(new Quaternion().copy(body.rotation()));
+    const nose = FORWARD.clone().applyQuaternion(frame.q);
     const pulling = direction * new Vector3().copy(body.linvel()).dot(nose) < top;
     const thrust =
       wheel.driven && pulling
@@ -216,24 +253,24 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     return -speedAt(contact.point, axle) * effectiveMass(frame, contact.point, axle);
   };
 
-  /** Pushes the car along and across one tyre's contact, as far as the force pressing the tyre down lets it grip. */
+  /**
+   * Pushes the car along and across one tyre's contact, as far as the force pressing the tyre down lets it grip. With
+   * `grounded` wheels on the ground, each takes its share of the impulse that would stop the car rolling.
+   */
   const grip = (frame: BodyFrame, input: DriveInput, contact: WheelContact, load: TyreGrab) => {
     const { index, point } = contact;
     const wheel = car.wheels[index]!;
     const { axle, forward } = tyreAxes(frame, contact);
-    const { thrust, brake } = driveImpulses(input, wheel, shares[index]! * car.massKg);
-    const { side, pressing } = load;
-    const rolling =
-      thrust === 0 ? clamp(-speedAt(point, forward) * effectiveMass(frame, point, forward), -brake, brake) : thrust;
-    // Grip is a circle: the push along and across the tyre together cannot exceed what the spring presses it on with.
+    const { thrust, brake } = driveImpulses(frame, input, wheel, shares[index]! * car.massKg);
+    const { side, pressing, grounded } = load;
+    const stopping = (-speedAt(point, forward) * effectiveMass(frame, point, forward)) / grounded;
+    const rolling = thrust === 0 ? clamp(stopping, -brake, brake) : thrust;
+    // Grip is a circle: the push along (weighed at half) and across the tyre together cannot exceed what the spring presses it on with.
     const grab = RAYCAST_TUNING.frictionSlip * pressing * world.timestep;
-    const demand = Math.hypot(rolling, side);
+    const demand = Math.hypot(rolling * FORWARD_GRIP_WEIGHT, side);
     const scale = demand > grab ? grab / demand : 1;
-    const impulse = forward
-      .clone()
-      .multiplyScalar(rolling * scale)
-      .addScaledVector(axle, side * scale);
-    body.applyImpulseAtPoint(impulse, leveredAt(frame, point), false);
+    body.applyImpulseAtPoint(forward.clone().multiplyScalar(rolling * scale), point, false);
+    body.applyImpulseAtPoint(axle.multiplyScalar(side * scale), leveredAt(frame, point), false);
     const radius = Math.max(wheel.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
     spins[index] = spins[index]! + (speedAt(point, forward) / radius) * world.timestep;
   };
@@ -255,7 +292,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       const sides = contacts.map((contact) => sideImpulse(frame, contact));
       contacts.forEach((contact, at) => {
         lengths[contact.index] = contact.length;
-        grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]! });
+        grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]!, grounded: contacts.length });
       });
     },
     wheelPoses(): readonly WheelPose[] {
@@ -264,9 +301,6 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
         spinRadians: spins[index]!,
         suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - lengths[index]!,
       }));
-    },
-    dispose() {
-      // The body and the shapes are the world's and the model's own; nothing was added to the world.
     },
   };
 };

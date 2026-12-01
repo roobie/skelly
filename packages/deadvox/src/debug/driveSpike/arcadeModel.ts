@@ -277,6 +277,5 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         suspensionMetres: offsets[index]!,
       }));
     },
-    dispose: () => undefined,
   };
 };

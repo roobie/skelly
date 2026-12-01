@@ -234,6 +234,34 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
   });
 });
 
+describe('the raycast model beside a wall', () => {
+  const wallBlocks = 6;
+  const gapMetres = 0.1;
+  const driveSeconds = 5;
+  const liftBound = 0.05;
+
+  it('keeps a wall beside a wheel from lifting the car off flat ground', () => {
+    const block = scale.blockSize;
+    for (const car of parkedCars().filter(({ model }) => model.wheels.length >= 4)) {
+      const halfSpan = Math.max(
+        ...car.model.wheels.map(({ axle, widthMetres }) => Math.abs(axle[0]) + widthMetres / 2),
+      );
+      const wallBlock = Math.ceil((car.placement.position[0] + halfSpan + gapMetres) / block);
+      const ground: Ground = (x) => GROUND_BLOCK + (x >= wallBlock ? wallBlocks : 0);
+      const spike = park({ car, contact: 'raycast', ground });
+      const startHeight = spike.carPose()!.position.y;
+      spike.driveInput = { ...IDLE_INPUT, throttle: 1, steer: -1 };
+      let highest = 0;
+      for (let tick = 0; tick < driveSeconds / STEP_SECONDS; tick++) {
+        spike.step();
+        highest = Math.max(highest, spike.carPose()!.position.y - startHeight);
+      }
+      spike.dispose();
+      expect(highest, car.blueprint).toBeLessThan(liftBound);
+    }
+  });
+});
+
 describe('the jointed model settles', () => {
   const settleSeconds = 4;
   const quietSeconds = 1;

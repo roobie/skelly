@@ -29,8 +29,8 @@ export interface ContactModel {
   step: (input: DriveInput) => void;
   /** Where each wheel is drawn, indexed like `CarModel.wheels`. */
   wheelPoses: () => readonly WheelPose[];
-  /** Takes back what the model added to the world; the car's body stays. */
-  dispose: () => void;
+  /** Takes back what the model added to the world, if it added anything; the car's body stays. */
+  dispose?: () => void;
 }
 
 export type ContactModelFactory = (context: ContactContext) => ContactModel;
