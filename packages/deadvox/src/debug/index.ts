@@ -2028,7 +2028,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     }
     drawShadowRedraws();
     drawActorPoseTrace();
-    updateDebugDetail(host);
   }
   async function copyViewLink(): Promise<void> {
     syncCamUrl(true);
@@ -2410,6 +2409,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     },
     updateTransientDraw: (nowMs) => transientDraw.update(nowMs),
     frameDrawn: (now) => {
+      updateDebugDetail(host);
       shadowRedraws?.frameDrawn(now);
       if (actorPoseTrace?.enabled) {
         actorPoseTrace.frameDrawn(now);
