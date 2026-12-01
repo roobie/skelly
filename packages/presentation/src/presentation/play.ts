@@ -3321,7 +3321,7 @@ const startPlayWith = (
           radius: config.radiusM,
           chunks: meshes.count,
           pending: streamer.pending,
-          holes: streamer.unmeshedColumns(body.pos[0], body.pos[2], config.radiusChunks),
+          holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
           actors: actorStore.size,
           wayAroundProbesPerSecond,
           sounds: audio.heardSounds,
@@ -3669,9 +3669,13 @@ const startPlayWith = (
     session.observeRunFrame(seconds, live);
   };
 
+  /** Where the view is drawn from while it is detached from the avatar; meshing follows it. */
+  const viewCentre = (): [number, number] | undefined =>
+    spectator.body ? [spectator.body.pos[0], spectator.body.pos[2]] : undefined;
+
   const prepareStreaming = (now: RealTimestamp): void => {
     keyboardInput.reconcileFocus();
-    streamer.update(body.pos[0], body.pos[2]);
+    streamer.update(body.pos[0], body.pos[2], viewCentre());
     if (!worldLoading.ready && replayDriver && !replayDriver.initializeColumns()) {
       worldLoading.fail('Recorded terrain could not be initialized. Reload and choose another replay.');
     }

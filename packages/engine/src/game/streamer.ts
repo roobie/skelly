@@ -145,10 +145,11 @@ export class Streamer {
   /** The generated ring, nearest first. */
   private readonly offsets: [number, number][];
   /**
-   * Every column of `offsets` before this index is generated around the scan centre, so the scan resumes here;
-   * a move or an unload resets it.
+   * Every column of `offsets` before `at` is generated around the scan centre, so the scan resumes there;
+   * a move or an unload resets it. The view and the avatar each scan their own ring.
    */
-  private generatedPrefix = 0;
+  private readonly viewScan = { at: 0 };
+  private readonly avatarScan = { at: 0 };
   private readonly offsetKeys: Set<string>;
   /** The meshed disc, nearest first. */
   private readonly meshOffsets: [number, number][];
@@ -206,7 +207,10 @@ export class Streamer {
   private get occupied(): number {
     return this.inFlight.size + this.skyReplies.size - this.pendingSky.length;
   }
+  /** The column the view is drawn from: meshing, reveal and mesh range follow it. */
   private center: [number, number] = [Number.NaN, Number.NaN];
+  /** The avatar's column: simulation residency follows it, wherever the view is. */
+  private avatar: [number, number] = [Number.NaN, Number.NaN];
   /** Publishes simulation supply and spawns on the fixed update schedule, independently of render work. */
   onColumn: (cx: number, cz: number) => void = () => undefined;
   /** Removes simulation residency on the fixed retention boundary, independently of render work. */
@@ -466,8 +470,12 @@ export class Streamer {
     }
   }
 
+  /**
+   * `x, z` is the avatar, whose columns stay generated and published for simulation. `view` is where the view is
+   * drawn from when it is detached from the avatar; meshing and the reveal follow it.
+   */
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: predates the complexity limit; split it up when next changed
-  update(x: number, z: number): void {
+  update(x: number, z: number, view: readonly [number, number] = [x, z]): void {
     if (this.generationFailed) {
       return;
     }
@@ -482,7 +490,11 @@ export class Streamer {
     }
     const pcx = toChunk(Math.floor(x));
     const pcz = toChunk(Math.floor(z));
-    const moved = pcx !== this.center[0] || pcz !== this.center[1];
+    const vcx = toChunk(Math.floor(view[0]));
+    const vcz = toChunk(Math.floor(view[1]));
+    const avatarMoved = pcx !== this.avatar[0] || pcz !== this.avatar[1];
+    const moved = avatarMoved || vcx !== this.center[0] || vcz !== this.center[1];
+    const detached = vcx !== pcx || vcz !== pcz;
 
     // Sky prebuild depends on state outside the streamer, so it runs even when the streamer is settled.
     if (this.settled && !moved) {
@@ -492,19 +504,25 @@ export class Streamer {
     }
 
     if (moved) {
-      this.generatedPrefix = 0;
+      this.viewScan.at = 0;
+      this.avatarScan.at = 0;
       this.publishedPrefix = 0;
       this.jobs?.retain((cx, cz) =>
-        this.replayControlled ? this.published.has(`${cx},${cz}`) : this.offsetKeys.has(`${cx - pcx},${cz - pcz}`),
+        this.replayControlled
+          ? this.published.has(`${cx},${cz}`)
+          : this.offsetKeys.has(`${cx - vcx},${cz - vcz}`) || this.offsetKeys.has(`${cx - pcx},${cz - pcz}`),
       );
     }
     const published = this.publishNearest(pcx, pcz);
-    this.prefetch(pcx, pcz);
-    let worked = this.generateNearest(pcx, pcz) || published || moved;
+    this.prefetch(vcx, vcz);
+    let worked = this.generateNearest(vcx, vcz, this.viewScan) || published || moved;
+    if (detached && !this.generationFailed) {
+      worked = this.generateNearest(pcx, pcz, this.avatarScan) || worked;
+    }
     if (this.generationFailed) {
       return;
     }
-    this.prefetch(pcx, pcz);
+    this.prefetch(vcx, vcz);
     if (this.jobs?.failure) {
       // A request that could not be sent fails this update, so no later admission covers it.
       this.failGeneration(new Error(this.jobs.failure));
@@ -517,8 +535,8 @@ export class Streamer {
         worked = true; // dirty chunks may remain
         break;
       }
-      const cx = pcx + dx;
-      const cz = pcz + dz;
+      const cx = vcx + dx;
+      const cz = vcz + dz;
       if (!(this.dirty.inColumn(cx, cz) && (this.replayControlled || this.neighboursGenerated(cx, cz)))) {
         continue;
       }
@@ -532,7 +550,8 @@ export class Streamer {
     }
 
     if (moved) {
-      this.center = [pcx, pcz];
+      this.center = [vcx, vcz];
+      this.avatar = [pcx, pcz];
       this.centerChanged = true;
       for (const key of [...this.opts.meshes.keys()]) {
         const [cx, cy, cz] = key.split(',').map(Number) as Vec3;
@@ -590,17 +609,17 @@ export class Streamer {
   }
 
   /** Generates the nearest missing columns within the frame budget; true when it generated any or some may remain. */
-  private generateNearest(pcx: number, pcz: number): boolean {
+  private generateNearest(pcx: number, pcz: number, scan: { at: number }): boolean {
     if (this.replayControlled) {
       return this.admitReplayNearest(pcx, pcz);
     }
     let budget = this.opts.columnsPerFrame;
     let worked = false;
-    for (; this.generatedPrefix < this.offsets.length; this.generatedPrefix++) {
+    for (; scan.at < this.offsets.length; scan.at++) {
       if (budget === 0) {
         return true; // columns may remain
       }
-      const [dx, dz] = this.offsets[this.generatedPrefix]!;
+      const [dx, dz] = this.offsets[scan.at]!;
       const [cx, cz] = [pcx + dx, pcz + dz];
       if (!this.generated.has(`${cx},${cz}`)) {
         if (!this.generate(cx, cz)) {
@@ -638,7 +657,7 @@ export class Streamer {
       yield* this.pendingReplay(pcx, pcz);
       return;
     }
-    for (let at = this.generatedPrefix; at < this.offsets.length; at++) {
+    for (let { at } = this.viewScan; at < this.offsets.length; at++) {
       const [dx, dz] = this.offsets[at]!;
       yield [pcx + dx, pcz + dz];
     }
@@ -667,7 +686,8 @@ export class Streamer {
   private ungenerate(col: string): boolean {
     const removed = this.generated.delete(col);
     if (removed) {
-      this.generatedPrefix = 0;
+      this.viewScan.at = 0;
+      this.avatarScan.at = 0;
     }
     return removed;
   }
@@ -728,14 +748,14 @@ export class Streamer {
     const { world, scale, radius, preloadRings, hysteresis } = this.opts;
     // The meshing dependency shell reaches less than a diagonal step past the preload disc.
     const keep = radius + preloadRings + Math.SQRT2 + hysteresis;
-    for (const col of farColumns(this.published, this.center, keep)) {
+    for (const col of farColumns(this.published, this.avatar, keep)) {
       const [cx, cz] = col.split(',').map(Number) as [number, number];
       this.published.delete(col);
       this.publishedPrefix = 0;
       this.opts.publication?.unload(cx, cz);
       this.onColumnUnload(cx, cz);
     }
-    for (const col of farColumns(this.generated, this.center, keep)) {
+    for (const col of farColumns(farColumns(this.generated, this.center, keep), this.avatar, keep)) {
       const [cx, cz] = col.split(',').map(Number) as [number, number];
       if (!world.isTouched(cx, cz)) {
         for (let cy = scale.minCy; cy <= scale.maxCy; cy++) {

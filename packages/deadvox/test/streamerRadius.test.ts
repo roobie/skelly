@@ -66,9 +66,13 @@ const liveStreamer = (preloadRings = 0) => {
     hysteresis: HYSTERESIS,
   });
   /** Streams around column (cx, cz) until nothing more loads. */
-  const settle = (cx: number, cz: number) => {
+  const settle = (cx: number, cz: number, view?: readonly [number, number]) => {
     for (let frame = 0; frame < 400; frame++) {
-      streamer.update((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);
+      streamer.update(
+        (cx + 0.5) * CHUNK,
+        (cz + 0.5) * CHUNK,
+        view && [(view[0] + 0.5) * CHUNK, (view[1] + 0.5) * CHUNK],
+      );
       for (const worker of AnsweringWorker.instances) {
         worker.drain();
       }
@@ -158,4 +162,19 @@ it('streams the new columns when the player crosses a column border after an idl
   expect(arrived.length).toBeGreaterThan(0);
   expect(streamer.unmeshedColumns(5.5 * CHUNK, 0.5 * CHUNK, RADIUS)).toBe(0);
   expect(drawn.has('5,0,0')).toBe(true);
+});
+
+it('meshes around a detached view while the avatar column stays resident and published', () => {
+  const { streamer, drawn, settle } = liveStreamer();
+  const published: string[] = [];
+  streamer.onColumn = (cx, cz) => published.push(`${cx},${cz}`);
+  const view: [number, number] = [3 * RADIUS, 0];
+  settle(0, 0, view);
+  expect(streamer.unmeshedColumns((view[0] + 0.5) * CHUNK, 0.5 * CHUNK, RADIUS)).toBe(0);
+  expect([...drawn.keys()].some((key) => distance(key, view) <= RADIUS)).toBe(true);
+  expect(streamer.hasGeneratedColumn(0, 0)).toBe(true);
+  expect(published).toContain('0,0');
+  expect(published.every((key) => Math.hypot(...(key.split(',').map(Number) as [number, number])) <= RADIUS + 2)).toBe(
+    true,
+  );
 });
