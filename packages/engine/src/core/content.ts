@@ -1539,10 +1539,14 @@ const checkMaterial = (registry: Registry, furniture: FurnitureDef, report: Repo
   }
 };
 
-const checkMaterialSounds = (registry: Registry, report: Report) => {
-  for (const material of registry.furnitureMaterials.values()) {
-    if (!registry.sounds.get(material.blowSound)?.noise.enabled) {
-      report('furnitureMaterials', material.id, '.blowSound', 'blows need a sound that alerts hearing');
+const checkBlowSounds = (registry: Registry, report: Report, section: 'furnitureMaterials' | 'blockMaterials') => {
+  const materials =
+    section === 'furnitureMaterials' ? registry.furnitureMaterials.values() : registry.blockMaterials.values();
+  for (const material of materials) {
+    for (const [result, sound] of Object.entries(material.blowSounds)) {
+      if (!registry.sounds.get(sound)?.noise.enabled) {
+        report(section, material.id, `.blowSounds.${result}`, 'blows need a sound that alerts hearing');
+      }
     }
   }
 };
@@ -1689,7 +1693,7 @@ const checkBoardingRecovery = (registry: Registry, qualities: ReadonlySet<string
 
 const checkFurniture = (registry: Registry, report: Report) => {
   const cellMetres = claimed(registry.inventory, 'player')?.cellMetres;
-  checkMaterialSounds(registry, report);
+  checkBlowSounds(registry, report, 'furnitureMaterials');
   const qualities = new Set([...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   for (const furniture of registry.furniture.values()) {
     if (liftableFurniture(furniture) && furniture.massKg === undefined) {
@@ -3258,6 +3262,7 @@ const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Repor
 
 const checkBlockMaterials = (registry: Registry, report: Report): void => {
   checkBurnResults(registry, report);
+  checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {
     checkBlockShape(registry, block, report);
     checkBlockBurnResult(registry, block, report);
@@ -3270,9 +3275,6 @@ const checkBlockMaterials = (registry: Registry, report: Report): void => {
   }
   for (const material of registry.blockMaterials.values()) {
     checkFallResult(registry, report, { section: 'blockMaterials', id: material.id, result: material.fallsTo });
-    if (!registry.sounds.get(material.blowSound)?.noise.enabled) {
-      report('blockMaterials', material.id, '.blowSound', 'blows need a sound that alerts hearing');
-    }
     if (material.breakable && material.rubble.length === 0) {
       report('blockMaterials', material.id, '.rubble', 'breakable materials need a yield');
     }
