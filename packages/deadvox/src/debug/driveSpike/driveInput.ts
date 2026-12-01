@@ -16,6 +16,9 @@ export interface DriveInput {
 
 export const IDLE_INPUT: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false, reverse: false };
 
+/** A car nobody drives holds itself with the handbrake, so one left on a slope stays where it was left. */
+export const PARKED_INPUT: DriveInput = { ...IDLE_INPUT, handbrake: true };
+
 /** Where a contact model put one wheel this step, for drawing it; indexed like `CarModel.wheels`. */
 export interface WheelPose {
   readonly steerRadians: number;

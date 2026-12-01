@@ -31,9 +31,6 @@ export const rotate = (q: Quaternion, v: Vec3): Vec3 => {
   return add(add(v, scale(t, q.w)), cross([q.x, q.y, q.z], t));
 };
 
-/** `v` as seen from a frame turned by `q`: the inverse turn. */
-export const unrotate = (q: Quaternion, v: Vec3): Vec3 => rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, v);
-
 /** A body-frame point in the world. */
 export const toWorld = (position: Vec3, q: Quaternion, local: Vec3): Vec3 => add(position, rotate(q, local));
 

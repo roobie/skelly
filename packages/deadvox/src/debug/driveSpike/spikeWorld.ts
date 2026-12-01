@@ -14,6 +14,7 @@ import {
   type WindowCentre,
 } from './terrainSurfaces.ts';
 
+/** @internal Exported for tests. */
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
 /**
@@ -92,6 +93,14 @@ export class SpikeWorld {
 
   /** What the driver asks of the car from the next step on. */
   driveInput: DriveInput = IDLE_INPUT;
+
+  /** Runs before each step that moves a car, so the driver's input changes on simulation steps, not drawn frames. */
+  beforeStep: (() => void) | undefined;
+
+  /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
+  get stepShare(): number {
+    return Math.min(1, Math.max(0, this.owed / STEP_SECONDS));
+  }
 
   /** The wheels as the contact model left them; empty while the car has none. */
   wheelPoses(): readonly WheelPose[] {
@@ -178,6 +187,7 @@ export class SpikeWorld {
     if (rebuilt) {
       this.rebuildTerrain();
     }
+    this.beforeStep?.();
     // A collider joins the query structures at the next step, so a ray cast now would miss the ground just built.
     if (!rebuilt) {
       this.contact?.step(this.driveInput);

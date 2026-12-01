@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { cross, dot, FORWARD, rotate } from '../src/debug/driveSpike/bodyFrame.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
-import { type DriveInput, IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import {
@@ -40,6 +40,8 @@ interface Outcome {
   readonly drift: number;
   /** The lowest height the car reached from the input's start, relative to where it began. */
   readonly lowest: number;
+  /** Radians the first wheel turned about its axle, as the drawing turns it: positive rolls the car forwards. */
+  readonly spin: number;
 }
 
 const noseOf = (pose: CarPose) => rotate(pose.rotation, FORWARD);
@@ -54,11 +56,13 @@ const run = ({ car, contact, ground = FLAT, surface = 'voxels', input = {}, seco
   const start = spike.carPose()!;
   spike.driveInput = { ...IDLE_INPUT, ...input };
   let lowest = 0;
+  const spun = spike.wheelPoses()[0]?.spinRadians ?? 0;
   for (let tick = 0; tick < seconds / STEP_SECONDS; tick++) {
     spike.step();
     lowest = Math.min(lowest, spike.carPose()!.position.y - start.position.y);
   }
   const end = spike.carPose()!;
+  const spin = (spike.wheelPoses()[0]?.spinRadians ?? 0) - spun;
   spike.dispose();
   const [startNose, endNose] = [noseOf(start), noseOf(end)];
   const moved: [number, number, number] = [
@@ -71,6 +75,7 @@ const run = ({ car, contact, ground = FLAT, surface = 'voxels', input = {}, seco
     turn: Math.atan2(cross(startNose, endNose)[1], dot(startNose, endNose)),
     drift: Math.hypot(moved[0], moved[2]),
     lowest,
+    spin,
   };
 };
 
@@ -107,6 +112,12 @@ describe('contact models drive a steerable car', () => {
           expect(run({ car, contact, surface, input: { throttle: 1, reverse: true }, seconds: 2 }).along).toBeLessThan(
             -0.5,
           );
+        }
+      });
+
+      it(`${contact} on ${surface}: a car driven forwards turns its wheels the way the drawing rolls them`, () => {
+        for (const car of cars) {
+          expect(run({ car, contact, surface, input: { throttle: 1 }, seconds: 1 }).spin).toBeGreaterThan(0);
         }
       });
 
@@ -169,11 +180,16 @@ describe('an idle car on a slope', () => {
 
   // Heightfield only: the same terraces on voxels are walls shorter than a long car, not a slope to rest on.
   for (const contact of held) {
-    it(`${contact}: stays within a creep bound`, () => {
-      for (const car of extremes()) {
-        const outcome = run({ car, contact, ground: terraces, surface: 'heightfield', seconds: 6 });
-        expect(outcome.drift).toBeLessThan(creepMetres);
-      }
-    });
+    for (const [how, input] of [
+      ['let go', {}],
+      ['on the handbrake alone', PARKED_INPUT],
+    ] as const) {
+      it(`${contact}: stays within a creep bound ${how}`, () => {
+        for (const car of extremes()) {
+          const outcome = run({ car, contact, ground: terraces, surface: 'heightfield', input, seconds: 6 });
+          expect(outcome.drift).toBeLessThan(creepMetres);
+        }
+      });
+    }
   }
 });

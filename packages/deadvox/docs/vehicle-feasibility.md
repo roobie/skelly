@@ -56,7 +56,7 @@ The terrain collider reads the simulation's own terrain query, not render reside
 
 Both colliders are rebuilt when the car nears the window's edge and when an edit lands inside what they were built from, so a dug block shows in either on the next step.
 
-A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox are operated by the driver, so no model reads a role from them; their operability capabilities are a separate obligation. Only the hatchback and the classic 4x4 in `packages/mods/skelly.ground-vehicles/vehicles.jsonnet` carry the retag; the other cars join the comparison as they are retagged, because a wrong role would make a model drive or steer the wrong wheels without saying so.
+A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox need their own operability capabilities. Only the hatchback and the classic 4x4 in `packages/mods/skelly.ground-vehicles/vehicles.jsonnet` carry the retag; the other cars join the comparison as they are retagged, because a wrong role would make a model drive or steer the wrong wheels without saying so.
 
 ### Drive spike contact models
 
@@ -71,6 +71,14 @@ Where the wheels meet the ground decides how a car feels, and nobody knows yet w
 #### Step probe
 
 Whether a wheeled car gets over a one-block step is what the jointed model exists to show, and a snag or a tunnel is a finding, not a failure. `test/driveSpikeStepProbe.test.ts` drives every wheeled build at a step on each surface under each model and reports whether it climbed, snagged, tunnelled or was still moving. Run it with `SKELLY_SWEEPS=1 npx vitest run test/driveSpikeStepProbe.test.ts` from `packages/deadvox`. The voxel step is a wall as tall as a block, and almost every car stops against it; only a wheel whose radius is about the step's height gets over, so voxel ground wants a ramp or a larger wheel rather than a better model. The heightfield turns the step into a ramp, which the arcade and the raycast models mostly climb, but a ray can slip through a seam in it, and the arcade can flip a car at the ramp's foot. The jointed wheels climb only some builds and are never stable.
+
+### Drive spike driver and views
+
+Driving is a debug-only input context, so the drive keys need no debug gate. While the drive camera holds the view, every input that would act for the avatar is silenced, so the avatar stands where the player took the wheel. The controls advance once per physics step, not per frame, so how fast the wheel turns does not depend on the frame rate.
+
+The taken build's own meshes are carried to the car's pose rather than drawn again, so one car shows and the authored look is what is tested. The pose is interpolated between the last two physics steps, so a frame drawn between steps does not stutter. Leaving hands the view back to the avatar wherever it now is, as the game may have moved it meanwhile, and holds the car with its handbrake where it stopped, so a car left on a slope stays there. Death ends driving, so the death screen gets the input.
+
+The seat view stands in for the game's first-person driving and sits above the hips of the seat nearest a steered fitting, as the steering wheel makes a seat the driver's. The chase view is a debugging aid only.
 
 ### Still open
 
