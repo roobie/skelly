@@ -56,7 +56,7 @@ The terrain collider reads the simulation's own terrain query, not render reside
 
 Both colliders are rebuilt when the car nears the window's edge and when an edit lands inside what they were built from, so a dug block shows in either on the next step.
 
-A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel and the gearbox need their own operability capabilities. Only the hatchback and the classic 4x4 in `packages/mods/skelly.ground-vehicles/vehicles.jsonnet` carry the retag; the other cars join the comparison as they are retagged, because a wrong role would make a model drive or steer the wrong wheels without saying so.
+A wheel takes its role from its support chain (wheel, hub, axle), as `src/debug/driveSpike/carModel.ts`, `resting`, reads it. `steered` therefore belongs on the steered axle or knuckle and `driven` on the driven axle or differential, never inferred from position. The steering wheel carries `steering_control` and the gearboxes `transmission`, so the driver's seat is the one nearest the wheel and no gearbox makes a wheel driven. A road car, one with a steering wheel, has at least one driven wheel and steered wheels ahead of the middle of its wheels. In `packages/mods/skelly.ground-vehicles/vehicles.jsonnet` the front struts carry `steered` and `driven`, so the hatchback and the saloon, taxi and police car drive their front wheels, as their transaxle and lack of a prop shaft say. The muscle car shares those struts with the front-driven cars, so it drives all four wheels although it has a prop shaft to the rear only; it stays wrong until a strut without `driven` ships. The light tactical vehicle's front wheels also rest on its steering box, so they steer. The tracked fighting vehicle has no steering wheel and no road-car roles, and the models do not drive it.
 
 ### Drive spike contact models
 
@@ -78,7 +78,7 @@ Driving is a debug-only input context, so the drive keys need no debug gate. Whi
 
 The taken build's own meshes are carried to the car's pose rather than drawn again, so one car shows and the authored look is what is tested. The pose is interpolated between the last two physics steps, so a frame drawn between steps does not stutter. Leaving hands the view back to the avatar wherever it now is, as the game may have moved it meanwhile, and holds the car with its handbrake where it stopped, so a car left on a slope stays there. Death ends driving, so the death screen gets the input.
 
-The seat view stands in for the game's first-person driving and sits above the hips of the seat nearest a steered fitting, as the steering wheel makes a seat the driver's. The chase view is a debugging aid only.
+The seat view stands in for the game's first-person driving and sits above the hips of the seat nearest the steering wheel, which makes a seat the driver's. The chase view is a debugging aid only.
 
 ### Still open
 

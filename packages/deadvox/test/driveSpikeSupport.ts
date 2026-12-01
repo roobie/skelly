@@ -1,4 +1,5 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
+import type { VehicleInstance } from '@skelly/engine/vehicles';
 import { ColliderDesc, JointData, Ray, RigidBodyDesc, World } from '../src/core/rapier.ts';
 import {
   type CarModel,
@@ -43,6 +44,7 @@ export const TERRACED: Ground = (x, z) => GROUND_BLOCK + Math.floor(x / 8) + Mat
 
 export interface ParkedCar {
   readonly blueprint: string;
+  readonly vehicle: VehicleInstance;
   readonly model: CarModel;
   readonly placement: ParkedPlacement;
 }
@@ -67,7 +69,12 @@ export const parkedCars = (content: Registry = registry): ParkedCar[] => {
       facing: 'n',
     });
     const vehicle = inventory.vehicles.get(id)!;
-    return { blueprint, model: carModelOf(content, vehicle), placement: parkedPlacementOf(vehicle, scale.blockSize) };
+    return {
+      blueprint,
+      vehicle,
+      model: carModelOf(content, vehicle),
+      placement: parkedPlacementOf(vehicle, scale.blockSize),
+    };
   });
 };
 

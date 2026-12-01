@@ -32,15 +32,15 @@ const FACING_FORWARD = new Quaternion().setFromAxisAngle(UP, Math.PI);
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
- * The driver's eye in the vehicle frame: above the hips of the seat nearest a steered fitting, as the steering wheel
- * makes a seat the driver's. A build with nothing steered seats its driver in the frontmost seat.
+ * The driver's eye in the vehicle frame: above the hips of the seat nearest a steering control, as the steering wheel
+ * makes a seat the driver's. A build with none seats its driver in the frontmost seat.
  */
 export const driverEyeOf = (registry: Registry, vehicle: VehicleInstance): Vec3 | undefined => {
   const placed = placedFittings(registry, vehicle);
-  const steered = placed.filter(({ capabilities }) => capabilities.includes('steered'));
+  const controls = placed.filter(({ capabilities }) => capabilities.includes('steering_control'));
   const reach = (candidate: PlacedFitting): number =>
-    steered.length > 0
-      ? Math.min(...steered.map(({ centreOfMass }) => distance(candidate.centreOfMass, centreOfMass)))
+    controls.length > 0
+      ? Math.min(...controls.map(({ centreOfMass }) => distance(candidate.centreOfMass, centreOfMass)))
       : -candidate.centreOfMass[2];
   const seat = placed
     .filter(({ capabilities }) => capabilities.includes('seat'))
