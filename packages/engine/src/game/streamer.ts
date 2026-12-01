@@ -105,6 +105,20 @@ export interface StreamerOptions {
   debug?: boolean;
 }
 
+/** Where a generation scan over `offsets` resumes. */
+interface ScanResume {
+  at: number;
+}
+
+/** One `update`'s centres, as chunk columns, and what changed since the last. */
+interface StreamFrame {
+  avatar: readonly [number, number];
+  view: readonly [number, number];
+  avatarMoved: boolean;
+  moved: boolean;
+  detached: boolean;
+}
+
 export interface StreamerStats {
   /** Main-thread milliseconds to admit each column, including any generation main does itself. */
   genMs: number[];
@@ -148,8 +162,8 @@ export class Streamer {
    * Every column of `offsets` before `at` is generated around the scan centre, so the scan resumes there;
    * a move or an unload resets it. The view and the avatar each scan their own ring.
    */
-  private readonly viewScan = { at: 0 };
-  private readonly avatarScan = { at: 0 };
+  private readonly viewScan: ScanResume = { at: 0 };
+  private readonly avatarScan: ScanResume = { at: 0 };
   private readonly offsetKeys: Set<string>;
   /** The meshed disc, nearest first. */
   private readonly meshOffsets: [number, number][];
@@ -472,12 +486,42 @@ export class Streamer {
 
   /**
    * `x, z` is the avatar, whose columns stay generated and published for simulation. `view` is where the view is
-   * drawn from when it is detached from the avatar; meshing and the reveal follow it.
+   * drawn from when it is detached from the avatar; meshing, the reveal and the sky prebuild follow it.
    */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: predates the complexity limit; split it up when next changed
   update(x: number, z: number, view: readonly [number, number] = [x, z]): void {
+    if (!this.checkHealth()) {
+      return;
+    }
+    const frame = this.frameOf(x, z, view);
+
+    // Sky prebuild depends on state outside the streamer, so it runs even when the streamer is settled.
+    if (this.settled && !frame.moved) {
+      this.onTerrainReady?.(view[0], view[1]);
+      this.dispatchSky();
+      return;
+    }
+
+    if (frame.moved) {
+      this.restartScans(frame);
+    }
+    let worked = this.admitTerrain(frame);
     if (this.generationFailed) {
       return;
+    }
+    this.onTerrainReady?.(view[0], view[1]);
+    this.dispatchSky();
+    worked = this.requestMeshes(frame.view) || worked;
+    if (frame.moved) {
+      this.moveCentres(frame);
+    }
+    this.refreshReveal();
+    this.settled = !worked;
+  }
+
+  /** False when generation has failed; throws a mesher failure like an unhandled generation failure. */
+  private checkHealth(): boolean {
+    if (this.generationFailed) {
+      return false;
     }
     if (this.failure) {
       // Escapes the frame like an unhandled generation failure: the loading mask during load, the error report after.
@@ -486,54 +530,70 @@ export class Streamer {
     if (this.jobs?.failure) {
       // Decided here, not in the worker's message handler, and before admission could cover it with main-thread work.
       this.failGeneration(new Error(this.jobs.failure));
-      return;
+      return false;
     }
-    const pcx = toChunk(Math.floor(x));
-    const pcz = toChunk(Math.floor(z));
-    const vcx = toChunk(Math.floor(view[0]));
-    const vcz = toChunk(Math.floor(view[1]));
-    const avatarMoved = pcx !== this.avatar[0] || pcz !== this.avatar[1];
-    const moved = avatarMoved || vcx !== this.center[0] || vcz !== this.center[1];
-    const detached = vcx !== pcx || vcz !== pcz;
+    return true;
+  }
 
-    // Sky prebuild depends on state outside the streamer, so it runs even when the streamer is settled.
-    if (this.settled && !moved) {
-      this.onTerrainReady?.(x, z);
-      this.dispatchSky();
-      return;
-    }
+  private frameOf(x: number, z: number, view: readonly [number, number]): StreamFrame {
+    const avatar: [number, number] = [toChunk(Math.floor(x)), toChunk(Math.floor(z))];
+    const viewColumn: [number, number] = [toChunk(Math.floor(view[0])), toChunk(Math.floor(view[1]))];
+    const avatarMoved = avatar[0] !== this.avatar[0] || avatar[1] !== this.avatar[1];
+    const viewMoved = viewColumn[0] !== this.center[0] || viewColumn[1] !== this.center[1];
+    return {
+      avatar,
+      view: viewColumn,
+      avatarMoved,
+      moved: avatarMoved || viewMoved,
+      detached: avatar[0] !== viewColumn[0] || avatar[1] !== viewColumn[1],
+    };
+  }
 
-    if (moved) {
-      this.viewScan.at = 0;
-      this.avatarScan.at = 0;
+  private restartScans({ avatar, view, avatarMoved }: StreamFrame): void {
+    this.viewScan.at = 0;
+    this.avatarScan.at = 0;
+    if (avatarMoved) {
       this.publishedPrefix = 0;
-      this.jobs?.retain((cx, cz) =>
-        this.replayControlled
-          ? this.published.has(`${cx},${cz}`)
-          : this.offsetKeys.has(`${cx - vcx},${cz - vcz}`) || this.offsetKeys.has(`${cx - pcx},${cz - pcz}`),
-      );
     }
-    const published = this.publishNearest(pcx, pcz);
-    this.prefetch(vcx, vcz);
-    let worked = this.generateNearest(vcx, vcz, this.viewScan) || published || moved;
-    if (detached && !this.generationFailed) {
-      worked = this.generateNearest(pcx, pcz, this.avatarScan) || worked;
+    this.jobs?.retain((cx, cz) =>
+      this.replayControlled
+        ? this.published.has(`${cx},${cz}`)
+        : this.offsetKeys.has(`${cx - view[0]},${cz - view[1]}`) ||
+          this.offsetKeys.has(`${cx - avatar[0]},${cz - avatar[1]}`),
+    );
+  }
+
+  /** Publishes around the avatar and generates around the view and, while detached, the avatar; true if work may remain. */
+  private admitTerrain({ avatar, view, detached, moved }: StreamFrame): boolean {
+    const published = this.publishNearest(avatar[0], avatar[1]);
+    const rings: [readonly [number, number], ScanResume][] = detached
+      ? [
+          [avatar, this.avatarScan],
+          [view, this.viewScan],
+        ]
+      : [[view, this.viewScan]];
+    this.prefetch(rings);
+    let worked = published || moved;
+    for (const [[cx, cz], scan] of rings) {
+      worked = this.generateNearest(cx, cz, scan) || worked;
+      if (this.generationFailed) {
+        return worked;
+      }
     }
-    if (this.generationFailed) {
-      return;
-    }
-    this.prefetch(vcx, vcz);
+    this.prefetch(rings);
     if (this.jobs?.failure) {
       // A request that could not be sent fails this update, so no later admission covers it.
       this.failGeneration(new Error(this.jobs.failure));
-      return;
     }
-    this.onTerrainReady?.(x, z);
-    this.dispatchSky();
+    return worked;
+  }
+
+  /** Requests the dirty chunks around the view; true if some may remain. */
+  private requestMeshes([vcx, vcz]: readonly [number, number]): boolean {
+    let worked = false;
     for (const [dx, dz] of this.meshOffsets) {
       if (this.occupied >= this.maxInFlight) {
-        worked = true; // dirty chunks may remain
-        break;
+        return true; // dirty chunks may remain
       }
       const cx = vcx + dx;
       const cz = vcz + dz;
@@ -548,25 +608,24 @@ export class Streamer {
         }
       }
     }
+    return worked;
+  }
 
-    if (moved) {
-      this.center = [vcx, vcz];
-      this.avatar = [pcx, pcz];
-      this.centerChanged = true;
-      for (const key of [...this.opts.meshes.keys()]) {
-        const [cx, cy, cz] = key.split(',').map(Number) as Vec3;
-        if (!this.inRange(cx, cz)) {
-          this.opts.meshes.remove(key);
-          this.forgetComplete(cx, cz);
-          this.dirty.add(cx, cy, cz); // remesh when we come back
-        }
-      }
-      if (!this.replayControlled) {
-        this.unloadFar();
+  private moveCentres({ avatar, view }: StreamFrame): void {
+    this.center = [view[0], view[1]];
+    this.avatar = [avatar[0], avatar[1]];
+    this.centerChanged = true;
+    for (const key of [...this.opts.meshes.keys()]) {
+      const [cx, cy, cz] = key.split(',').map(Number) as Vec3;
+      if (!this.inRange(cx, cz)) {
+        this.opts.meshes.remove(key);
+        this.forgetComplete(cx, cz);
+        this.dirty.add(cx, cy, cz); // remesh when we come back
       }
     }
-    this.refreshReveal();
-    this.settled = !worked;
+    if (!this.replayControlled) {
+      this.unloadFar();
+    }
   }
 
   private publishFacts(cx: number, cz: number): void {
@@ -609,7 +668,7 @@ export class Streamer {
   }
 
   /** Generates the nearest missing columns within the frame budget; true when it generated any or some may remain. */
-  private generateNearest(pcx: number, pcz: number, scan: { at: number }): boolean {
+  private generateNearest(pcx: number, pcz: number, scan: ScanResume): boolean {
     if (this.replayControlled) {
       return this.admitReplayNearest(pcx, pcz);
     }
@@ -652,35 +711,37 @@ export class Streamer {
     return pending.length > 0;
   }
 
-  private *renderCandidates(pcx: number, pcz: number): Generator<[number, number]> {
+  private *renderCandidates([pcx, pcz]: readonly [number, number], scan: ScanResume): Generator<[number, number]> {
     if (this.replayControlled) {
       yield* this.pendingReplay(pcx, pcz);
       return;
     }
-    for (let { at } = this.viewScan; at < this.offsets.length; at++) {
+    for (let { at } = scan; at < this.offsets.length; at++) {
       const [dx, dz] = this.offsets[at]!;
       yield [pcx + dx, pcz + dz];
     }
   }
 
-  /** Asks the workers for the next missing columns in admission order; never admits one. */
-  private prefetch(pcx: number, pcz: number): void {
+  /** Asks the workers for the next missing columns of each ring in turn, in admission order; never admits one. */
+  private prefetch(rings: readonly (readonly [readonly [number, number], ScanResume])[]): void {
     const { jobs } = this;
     if (!jobs) {
       return;
     }
-    const wanted: [number, number][] = [];
-    for (const [cx, cz] of this.renderCandidates(pcx, pcz)) {
-      if (wanted.length >= jobs.lookahead) {
-        break;
-      }
-      // A touched column arrives from its resident chunks, so computing it would be wasted.
-      if (!(this.generated.has(`${cx},${cz}`) || this.opts.world.isTouched(cx, cz))) {
-        this.debugMark('generation submit', `${cx},${cz}`);
-        wanted.push([cx, cz]);
+    const wanted = new Map<string, [number, number]>();
+    for (const [centre, scan] of rings) {
+      for (const [cx, cz] of this.renderCandidates(centre, scan)) {
+        if (wanted.size >= jobs.lookahead) {
+          break;
+        }
+        // A touched column arrives from its resident chunks, so computing it would be wasted.
+        if (!(this.generated.has(`${cx},${cz}`) || this.opts.world.isTouched(cx, cz))) {
+          this.debugMark('generation submit', `${cx},${cz}`);
+          wanted.set(`${cx},${cz}`, [cx, cz]);
+        }
       }
     }
-    jobs.want(wanted);
+    jobs.want([...wanted.values()]);
   }
 
   private ungenerate(col: string): boolean {
