@@ -6,7 +6,9 @@ import {
   patchColliders,
   patchReads,
   RAMP_CELL_FLOATS,
+  RAMP_RUN_CELLS_RANGE,
   type RampPatch,
+  type TerrainSource,
   terrainPatch,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { api, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
@@ -15,8 +17,6 @@ import { scale } from './snapshotTestSupport.ts';
 const s = scale.blockSize;
 const CENTRE = { x: 0.5 * s, y: (GROUND_BLOCK + 1) * s, z: 0.5 * s };
 const REACH = { halfMetres: 6, belowMetres: 6, aboveMetres: 8 };
-/** Columns this far from the window's edge have every neighbour inside it. */
-const INNER = 3;
 const RISE_AT = 2;
 const RAY_FROM = 100;
 const FLAT_TOP = (GROUND_BLOCK + 1) * s;
@@ -30,13 +30,16 @@ const FACES: readonly (readonly [number, number])[] = [
   [0, -1],
 ];
 
-const rampsOf = (ground: Ground, rampRunCells = DEFAULT_RAMP_RUN_CELLS): RampPatch => {
-  const patch = terrainPatch('ramps', sourceOf(ground), CENTRE, { ...REACH, rampRunCells });
+const rampsFrom = (source: TerrainSource, rampRunCells = DEFAULT_RAMP_RUN_CELLS): RampPatch => {
+  const patch = terrainPatch('ramps', source, CENTRE, { ...REACH, rampRunCells });
   if (patch.kind !== 'ramps') {
     throw new Error('expected a ramp patch');
   }
   return patch;
 };
+
+const rampsOf = (ground: Ground, rampRunCells = DEFAULT_RAMP_RUN_CELLS): RampPatch =>
+  rampsFrom(sourceOf(ground), rampRunCells);
 
 /** The ramp cells' four corner rises in metres, by `x,z`; the test grounds are one height per column, so a column fixes the cell. */
 const risesOf = (patch: RampPatch): Map<string, number[]> => {
@@ -48,9 +51,11 @@ const risesOf = (patch: RampPatch): Map<string, number[]> => {
 };
 
 /** The surface a patch's colliders make, by ray casts from far above. Free the world when done. */
-const surfaceOf = (ground: Ground, runCells = DEFAULT_RAMP_RUN_CELLS) => {
+const surfaceOf = (ground: Ground, runCells = DEFAULT_RAMP_RUN_CELLS) => surfaceOfPatch(rampsOf(ground, runCells));
+
+const surfaceOfPatch = (patch: RampPatch) => {
   const terrain = new World({ x: 0, y: 0, z: 0 });
-  for (const desc of patchColliders(api, rampsOf(ground, runCells))) {
+  for (const desc of patchColliders(api, patch)) {
     terrain.createCollider(desc);
   }
   // Rays see only what a step has put in the query pipeline.
@@ -62,36 +67,6 @@ const surfaceOf = (ground: Ground, runCells = DEFAULT_RAMP_RUN_CELLS) => {
         .timeOfImpact,
     free: () => terrain.free(),
   };
-};
-
-const innerColumns = (): [number, number][] => {
-  const [cx, cz] = [Math.floor(CENTRE.x / s), Math.floor(CENTRE.z / s)];
-  const half = Math.ceil(REACH.halfMetres / s) - INNER;
-  const out: [number, number][] = [];
-  for (let x = cx - half; x <= cx + half; x++) {
-    for (let z = cz - half; z <= cz + half; z++) {
-      out.push([x, z]);
-    }
-  }
-  return out;
-};
-
-/** How far a point stands above a column's flat top, read from the ground function alone: one block less its distance to the nearest column one block higher, over `runCells`. */
-const expectedRise = (
-  ground: Ground,
-  [x, z]: readonly [number, number],
-  [px, pz]: readonly [number, number],
-  runCells: number,
-) => {
-  let nearest = Number.POSITIVE_INFINITY;
-  for (let cx = x - runCells; cx <= x + runCells; cx++) {
-    for (let cz = z - runCells; cz <= z + runCells; cz++) {
-      if (ground(cx, cz) - ground(x, z) === 1) {
-        nearest = Math.min(nearest, Math.hypot(Math.max(cx - px, 0, px - cx - 1), Math.max(cz - pz, 0, pz - cz - 1)));
-      }
-    }
-  }
-  return s * Math.max(0, 1 - nearest / runCells);
 };
 
 const rise =
@@ -113,46 +88,34 @@ const corner =
   (x, z) =>
     GROUND_BLOCK + ((inner ? x >= RISE_AT || z >= RISE_AT : x >= RISE_AT && z >= RISE_AT) ? 1 : 0);
 
+/** A plain, then three terraces each `width` cells deep, rising one block apiece along z. */
+const stairs =
+  (width: number): Ground =>
+  (_x, z) =>
+    GROUND_BLOCK + Math.min(3, Math.max(0, Math.floor((z + 3) / width)));
+
 describe('ramp cells', () => {
   beforeAll(async () => {
     await awaitRapier(readFileSync(rapierWasmUrl()));
   });
 
-  it('stands each corner node by its distance to the nearest one-block rise, and leaves rises of two blocks or more as walls', () => {
-    const grounds: Record<string, Ground> = {
+  it('ramps only the one-block rises, and a canopy overhead changes none of them', () => {
+    const ramped = (ground: Ground) => risesOf(rampsOf(ground)).size;
+    for (const [name, ground] of Object.entries({
       flat: () => GROUND_BLOCK,
-      step: rise(1),
-      'short run-up': shortRunUp(DEFAULT_RAMP_RUN_CELLS - 1),
-      pillar: pillar(1),
-      pit: pillar(-1),
-      'outer corner': corner(false),
       cliff: rise(2),
       'tall cliff': rise(3),
       'tall pillar': pillar(2),
-    };
-    let ramped = 0;
-    for (const runCells of [1, DEFAULT_RAMP_RUN_CELLS]) {
-      for (const [name, ground] of Object.entries(grounds)) {
-        const rises = risesOf(rampsOf(ground, runCells));
-        for (const [x, z] of innerColumns()) {
-          const expected = [
-            [x, z],
-            [x, z + 1],
-            [x + 1, z],
-            [x + 1, z + 1],
-          ].map((node) => expectedRise(ground, [x, z], node as [number, number], runCells));
-          const actual = rises.get(`${x},${z}`) ?? [0, 0, 0, 0];
-          ramped += expected.some((metres) => metres > 0) ? 1 : 0;
-          expected.forEach((metres, node) => {
-            expect(actual[node], `${name} over ${runCells} at ${x},${z} node ${node}`).toBeCloseTo(metres, 6);
-          });
-        }
-      }
+    })) {
+      expect(ramped(ground), name).toBe(0);
     }
-    expect(ramped, 'a vacuous rule').toBeGreaterThan(0);
+    const step = sourceOf(rise(1));
+    const canopied: TerrainSource = { ...step, solid: (x, y, z) => step.solid(x, y, z) || y === GROUND_BLOCK + 5 };
+    expect(ramped(rise(1)), 'a vacuous rule').toBeGreaterThan(0);
+    expect(risesOf(rampsFrom(canopied))).toEqual(risesOf(rampsOf(rise(1))));
   });
 
-  it('climbs one block evenly across the run-up, and keeps its slope where the run-up is short', () => {
+  it('climbs one block evenly across the run-up, steeper where the run-up is short so it meets the ground below flush', () => {
     const run = DEFAULT_RAMP_RUN_CELLS;
     const cases: [string, Ground, number][] = [
       ['a long run-up', rise(1), run],
@@ -162,7 +125,7 @@ describe('ramp cells', () => {
       const surface = surfaceOf(ground);
       for (const fromRise of [0.05, 0.5, flatCells - 0.5, flatCells - 0.05]) {
         expect(surface.height(0.5, RISE_AT - fromRise), `${fromRise} cells before the rise on ${name}`).toBeCloseTo(
-          FLAT_TOP + (1 - fromRise / run) * s,
+          FLAT_TOP + (1 - fromRise / flatCells) * s,
           4,
         );
       }
@@ -204,13 +167,22 @@ describe('ramp cells', () => {
     surface.free();
   });
 
-  it('meets across every cell edge with no step, at an outer corner, an inner corner and a pillar', () => {
-    for (const [name, ground] of [
-      ['outer corner', corner(false)],
-      ['inner corner', corner(true)],
-      ['pillar', pillar(1)],
-    ] as const) {
-      const surface = surfaceOf(ground);
+  it('meets across every cell edge with no step, at corners, a pillar and stairs of any terrace width', () => {
+    const stairCases = [1, 2, 3].flatMap((width) =>
+      [DEFAULT_RAMP_RUN_CELLS, RAMP_RUN_CELLS_RANGE.max].map((runCells): [string, Ground, number] => [
+        `stairs of terraces ${width} wide over ${runCells}`,
+        stairs(width),
+        runCells,
+      ]),
+    );
+    const cases: [string, Ground, number][] = [
+      ['outer corner', corner(false), DEFAULT_RAMP_RUN_CELLS],
+      ['inner corner', corner(true), DEFAULT_RAMP_RUN_CELLS],
+      ['pillar', pillar(1), DEFAULT_RAMP_RUN_CELLS],
+      ...stairCases,
+    ];
+    for (const [name, ground, runCells] of cases) {
+      const surface = surfaceOf(ground, runCells);
       for (let along = -3; along < 3; along += 0.25) {
         for (let edge = -3; edge <= 3; edge++) {
           const steps = [
@@ -223,6 +195,21 @@ describe('ramp cells', () => {
         }
       }
       surface.free();
+    }
+  });
+
+  it('only climbs when stairs of any terrace width are crossed on the diagonal', () => {
+    for (const width of [1, 2, 3]) {
+      for (const runCells of [DEFAULT_RAMP_RUN_CELLS, RAMP_RUN_CELLS_RANGE.max]) {
+        const surface = surfaceOf(stairs(width), runCells);
+        const heights = Array.from({ length: 24 }, (_, step) => surface.height(-3 + step * 0.25, -3 + step * 0.25));
+        heights.forEach((height, step) => {
+          expect(height, `width ${width} over ${runCells} at ${step}`).toBeGreaterThanOrEqual(
+            (heights[step - 1] ?? height) - 1e-6,
+          );
+        });
+        surface.free();
+      }
     }
   });
 
@@ -243,7 +230,7 @@ describe('ramp cells', () => {
     expect(patchReads(voxels, edit), 'the voxels read that far').toBe(false);
     expect(patchReads(ramps, edit)).toBe(true);
     const beyond = { min: [0, ramps.reads.max[1], 0], max: [1, ramps.reads.max[1] + 1, 1] } as const;
-    expect(patchReads(ramps, beyond), 'a ramp patch reads more than its cells need').toBe(false);
+    expect(patchReads(ramps, beyond), 'a ramp patch reads nothing past the rows its cells need').toBe(false);
   });
 
   it('is stale when a block changes where a rise past the window edge reaches a ramp inside it, for the run length in use', () => {
