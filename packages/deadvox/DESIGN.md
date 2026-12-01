@@ -2212,8 +2212,11 @@ with nothing to push against. See `packages/engine/src/core/schema/player.ts`,
 `PlayerSchema`, and `packages/engine/src/game/player.ts`, `steer`.
 
 Walking is a hot actor path, so ordinary effect reads avoid allocating debug
-explanations and feed-entry arrays. Traced reads share the same arithmetic rather
-than a second resolver that could disagree with the debug view. See
+explanations and feed-entry arrays. Locomotion eligibility is cached separately
+from effect values so injury classification does not allocate on every speed read,
+while changing attributes, skills or modifiers still affects the next decision.
+Traced reads share the same arithmetic rather than a second resolver that could
+disagree with the debug view. See
 `packages/engine/src/core/modifiers.ts`, `modified`, `resolve` and `applyFeeds`.
 
 ### Moving in the air

@@ -84,14 +84,49 @@ export class AgentController {
     this.holdSpitGround = holdSpitGround;
   }
 
+  private readonly walkingCache = new WeakMap<
+    Actor,
+    {
+      type: Actor['type'];
+      seed: number;
+      left: number | undefined;
+      right: number | undefined;
+      cuts: number;
+      allowed: boolean;
+    }
+  >();
+
+  private walkingAllowed(actor: Actor): boolean {
+    const cached = this.walkingCache.get(actor);
+    const left = actor.regions.leftLeg;
+    const right = actor.regions.rightLeg;
+    if (
+      cached &&
+      cached.type === actor.type &&
+      cached.seed === actor.figureSeed &&
+      cached.left === left &&
+      cached.right === right &&
+      cached.cuts === actor.severed.length
+    ) {
+      return cached.allowed;
+    }
+    const { body } = actorFigure(this.options.actorFigureFiles, actor.type, actor.figureSeed);
+    const allowed = body.legCut === undefined && !actorHobbled(actor, body);
+    this.walkingCache.set(actor, {
+      type: actor.type,
+      seed: actor.figureSeed,
+      left,
+      right,
+      cuts: actor.severed.length,
+      allowed,
+    });
+    return allowed;
+  }
+
   private walkingSpeed(actor: Actor, gait: 'wander' | 'chase'): number {
     const base =
       gait === 'wander' ? actor.type.speed.wanderMetresPerSimSecond : actor.type.speed.chaseMetresPerSimSecond;
-    const { body } = actorFigure(this.options.actorFigureFiles, actor.type, actor.figureSeed);
-    if (body.legCut !== undefined || actorHobbled(actor, body)) {
-      return base;
-    }
-    return modified('movement.speed', base, actor, actor.type.speed);
+    return this.walkingAllowed(actor) ? modified('movement.speed', base, actor, actor.type.speed) : base;
   }
 
   private readonly chainStimuli: { caller: Actor; origin: Vec3; target: Vec3 }[] = [];

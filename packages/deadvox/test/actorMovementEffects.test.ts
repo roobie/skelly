@@ -33,7 +33,11 @@ const type: ActorDef = {
   agent: { ...stock.agent!, sight: 100, nightSight: 100, speed: { backgroundStepMetres: 100 } },
 };
 
-const run = (background: boolean, definition: ActorDef = type, feed: 'attribute' | 'skill' = 'attribute') => {
+const run = (
+  background: boolean,
+  definition: ActorDef = type,
+  feed: 'attribute' | 'skill' | 'penalty' = 'attribute',
+) => {
   const player: PlayerSense = {
     pos: [0, 1, -30],
     facing: [0, 0, 1],
@@ -57,16 +61,22 @@ const run = (background: boolean, definition: ActorDef = type, feed: 'attribute'
     hurtPlayer: () => undefined,
   });
   const normal = system.store.get(system.add(definition, [-3, 1, 0]))!;
-  const boosted = system.store.get(
-    system.add(
-      {
-        ...definition,
-        attributes: { [attribute]: feed === 'attribute' ? 200 : 100 },
-        skills: { inventoryManagement: feed === 'skill' ? 5 : 0 },
-      },
-      [3, 1, 0],
-    ),
-  )!;
+  let attributeValue = 100;
+  if (feed === 'attribute') {
+    attributeValue = 200;
+  }
+  if (feed === 'penalty') {
+    attributeValue = 10;
+  }
+  const boostedId = system.add(
+    {
+      ...definition,
+      attributes: { [attribute]: attributeValue },
+      skills: { inventoryManagement: feed === 'skill' ? 5 : 0 },
+    },
+    [3, 1, 0],
+  );
+  const boosted = system.store.get(boostedId)!;
   for (let tick = 0; tick < 10; tick += 1) {
     if (background) {
       system.tickBackground(0.05, tick * 0.05);
@@ -74,10 +84,20 @@ const run = (background: boolean, definition: ActorDef = type, feed: 'attribute'
       system.tickActive(0.05, tick * 0.05);
     }
   }
-  return { normal, boosted };
+  return { normal, boosted, system, boostedId };
 };
 
 describe('walking actor effects', () => {
+  it('invalidates cached walking eligibility when a leg injury changes locomotion', () => {
+    const result = run(false, type, 'penalty');
+    expect(result.boosted.horizontalSpeed).toBeGreaterThan(0);
+    expect(result.boosted.horizontalSpeed).toBeLessThan(type.speed.crawlMetresPerSimSecond);
+    result.system.injureLegs(result.boostedId, result.boosted.regions.leftLeg! + result.boosted.regions.rightLeg!);
+    result.system.tickActive(0.05, 0.55);
+    expect(result.boosted.horizontalSpeed).toBeGreaterThan(0);
+    expect(result.boosted.horizontalSpeed).toBeCloseTo(type.speed.crawlMetresPerSimSecond);
+  });
+
   it('keeps an authored crawler on its authored speeds despite walking feeds', () => {
     const crawler = registry.actors.get('crawler')!;
     const result = run(false, {
