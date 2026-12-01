@@ -65,15 +65,18 @@ The stage clears the `pageshow` marker before Back, because the destination page
 
 The eviction's cause is unproven. Chromium reports it as `masked` with an `about:blank` child, which matches the hidden debug review-map iframe that start-up creates. The eviction did not return when the frame was put back, so the frame is not established as the cause and eviction depends on something that varies between runs. Do not lift the quarantine on the frame alone: it needs before, after and restored-before runs in which the restored-before runs evict again. See `packages/presentation/src/presentation/play.ts`, `createReviewMapFrame`.
 
-Firefox save navigation is quarantined under #2158 because its checkpoint
-instrumentation queues behind first-world loading on the main thread and times out
-on slow runners. Chromium navigation is quarantined too (#706), so neither browser
-has navigation proof in CI. The quarantine removes CI proof of Firefox's navigation
-save and restore on the production bundle; the unit lifecycle checks cannot replace
-it. Keep it runnable through `packages/deadvox/package.json`,
-"test:browser:firefox:navigation". Reinstatement restores the workflow step and lifts
-the quarantine in `test/browser-ci-manifest.mjs`, `quarantinedScripts`, with the
-issue's fix and before/after evidence, not a retry or a larger timeout.
+Firefox save navigation is quarantined under #2158 because CI Firefox, on software
+GL, spends 25 to 57 s loading the first world, mostly on shader warm-up. With the
+stage waiting for that load correctly, it runs past its two-minute step limit.
+Chromium navigation is quarantined too (#706), so neither browser has navigation
+proof in CI. The quarantine removes CI proof of Firefox's navigation save and
+restore on the production bundle; the unit lifecycle checks cannot replace it. Keep
+it runnable through `packages/deadvox/package.json`,
+"test:browser:firefox:navigation". Reinstatement needs #2158 resolved: a measurement
+showing that players with a real GPU do not pay the cost, so the step limit is sized
+from evidence, or a fix to the warm-up. A retry or a larger limit alone does not
+qualify. Reinstatement restores the workflow step and lifts the quarantine in
+`test/browser-ci-manifest.mjs`, `quarantinedScripts`.
 
 Full-auto fire is quarantined under #1781 because its ordinary run nearly fills its CI step
 budget, so runner variance alone fails it. The quarantine removes CI proof of held-trigger cadence, case ejection and cold-start audio under the
