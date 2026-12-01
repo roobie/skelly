@@ -99,7 +99,6 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     one('debug.mannequin-next', 'Numpad8'),
     one('debug.mannequin-place', 'Numpad9'),
     one('debug.perception-labels-toggle', 'F7'),
-    one('debug.spawn-unaware-actor', 'Numpad3'),
     one('debug.test-noise', 'F8'),
     one('debug.compression-test', 'KeyT'),
     one('debug.interruption-test', 'KeyN'),
