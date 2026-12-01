@@ -6,7 +6,7 @@ local resistance = (import 'tools/jsonnet/lib/damage-resistance.libsonnet').resi
 {
   furnitureMaterials: [
     {
-      id: 'wood', drops: { default: 'item_drop_wood' } + landings.forFurniture(self.id), blowSound: 'door_bash', methods: ['pry', 'hammer'], broken: { tint: '#d8c9a6', strength: 0.6 },
+      id: 'wood', drops: { default: 'item_drop_wood' } + landings.forFurniture(self.id), blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' }, methods: ['pry', 'hammer'], broken: { tint: '#d8c9a6', strength: 0.6 },
       resistance: resistance(0, 0, 0, 0, 0, 0, 0, 0, 1),
       damaged: [
         { from: 0.01, tint: '#3a2a1c', strength: 0.2 },
@@ -15,7 +15,7 @@ local resistance = (import 'tools/jsonnet/lib/damage-resistance.libsonnet').resi
       ],
     },
     {
-      id: 'steel', drops: { default: 'item_drop_wood' } + landings.forFurniture(self.id), blowSound: 'door_bash', methods: ['pry', 'cut', 'hammer'], broken: { tint: '#9a4a28', strength: 0.55 },
+      id: 'steel', drops: { default: 'item_drop_wood' } + landings.forFurniture(self.id), blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' }, methods: ['pry', 'cut', 'hammer'], broken: { tint: '#9a4a28', strength: 0.55 },
       resistance: resistance(0.4, 0.7, 0.6, 0, 0, 0, 0, 0, 0.1),
       damaged: [
         { from: 0.01, tint: '#2a2a2e', strength: 0.2 },
