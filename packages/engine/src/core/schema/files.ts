@@ -295,6 +295,8 @@ export type RecipeCategoryDef = InferOutput<typeof RecipeCategorySchema>;
 
 export type MeleeClassDef = InferOutput<typeof MeleeClassSchema>;
 
+export type DamageKindDef = InferOutput<typeof DamageKindSchema>;
+
 export type BodyTuningDef = InferOutput<typeof BodyTuningSchema>;
 
 export type InventoryTuningDef = InferOutput<typeof InventoryTuningSchema>;

@@ -88,9 +88,10 @@ const chaseThroughDoor = (strength: number, seconds: number) => {
     eyeHeightMetres: 1.3,
     stance: 'standing',
   });
-  const bash = bashStrikeFixture(registry.meleeClasses, { impulse: strength });
+  const bash = bashStrikeFixture(registry, { impulse: strength });
   const system = new ActorSystem({
     meleeClasses: bash.meleeClasses,
+    damageKinds: bash.damageKinds,
     player: sense,
     isSolid: solid,
     isOpaque: solid,

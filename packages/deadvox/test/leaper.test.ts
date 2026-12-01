@@ -94,7 +94,7 @@ describe('leaper', () => {
       }
       const [hit] = hurts.filter((hurt) => hurt.pounceSimSecondsBefore !== undefined);
       expect(hit, `strength ${strength}`).toBeDefined();
-      expect(hit!.damage).toBe(resolveBodyStrike(registry.meleeClasses, POUNCE.moves[0]!.strike, actor).damage);
+      expect(hit!.damage).toBe(resolveBodyStrike(registry, POUNCE.moves[0]!.strike, actor).damage);
       return hit!.damage;
     };
     expect(pounceDamage(300)).toBeGreaterThan(pounceDamage(50));

@@ -4744,18 +4744,6 @@
   "id": "skelly.deadvox.beginner",
   "meleeClasses": [
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.5
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 4,
         "damageKind": "cut",
@@ -4764,18 +4752,6 @@
       "id": "leaper_rake"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 5.5,
         "damageKind": "blunt",
@@ -4784,18 +4760,6 @@
       "id": "leaper_bash"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.5
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 7,
         "damageKind": "cut",
@@ -4804,18 +4768,6 @@
       "id": "leaper_pounce"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 3.5,
         "damageKind": "blunt",
@@ -4824,18 +4776,6 @@
       "id": "shambler_clobber"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.34999999999999998
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 2.5,
         "damageKind": "pierce",
@@ -4844,18 +4784,6 @@
       "id": "shambler_bite"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 2.5,
         "damageKind": "blunt",
@@ -4864,18 +4792,6 @@
       "id": "brute_slam"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 4,
         "damageKind": "blunt",
@@ -4884,18 +4800,6 @@
       "id": "runner_clobber"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.34999999999999998
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 3,
         "damageKind": "pierce",
@@ -4904,18 +4808,6 @@
       "id": "crawler_bite"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 4,
         "damageKind": "blunt",
@@ -4924,18 +4816,6 @@
       "id": "crawler_bash"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 11,
         "damageKind": "blunt",

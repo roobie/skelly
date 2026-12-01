@@ -59,7 +59,7 @@ const chaseHeldUp = (
     kind?: string;
   } = {},
 ) => {
-  const bash = bashStrikeFixture(registry.meleeClasses, { impulse: 5, damageKind: overrides.kind ?? 'blunt' });
+  const bash = bashStrikeFixture(registry, { impulse: 5, damageKind: overrides.kind ?? 'blunt' });
   const blows: Body[] = [];
   const target: Vec3 = [5, 1, -3];
   const sense = (): PlayerSense => ({
@@ -73,6 +73,7 @@ const chaseHeldUp = (
   });
   const system = new ActorSystem({
     meleeClasses: bash.meleeClasses,
+    damageKinds: bash.damageKinds,
     player: sense,
     isSolid: solid,
     // Nothing is opaque, so the actor keeps the prey in sight and stays a chaser, the one mode that bashes on

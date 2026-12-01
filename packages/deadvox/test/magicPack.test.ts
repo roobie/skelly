@@ -82,7 +82,13 @@ describe('magic pack on the with-magic stack', () => {
     const melee = registry.items.get(held.item)!.weapon!.melee!;
     const meleeClass = swungMeleeClass(registry.meleeClasses, melee.type!);
     const { character, putOnRing } = wearer();
-    const impulse = () => resolvePlayerMeleeWeapon(meleeWeaponFromContent(melee), meleeClass, character, 1).impulse;
+    const impulse = () =>
+      resolvePlayerMeleeWeapon(
+        meleeWeaponFromContent(melee),
+        { defaults: meleeClass, damageKinds: registry.damageKinds },
+        character,
+        1,
+      ).impulse;
     const bare = impulse();
     putOnRing();
     expect(impulse()).toBeGreaterThan(bare);

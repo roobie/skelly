@@ -31,7 +31,6 @@ import { MELEE_PROFILES } from '../meleePose.ts';
 import { MODIFIED_EFFECT_NAMES } from '../modifiers.ts';
 import { hasReadableWords, isReadablePlainText, READABLE_TEXT_LIMIT, READABLE_TITLE_LIMIT } from '../readable.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
-import { attributeFeeds } from './attributes.ts';
 import { capabilityField, capabilitySelection } from './capability.ts';
 import {
   CalibreId,
@@ -355,10 +354,6 @@ export const MeleeClassSchema = pipe(
     unarmed: optional(UnarmedAttackSchema),
     /** The strike of a body part rather than a held weapon; an actor's moves name it, and the player's fists carry it. */
     body: optional(MeleeBodySchema),
-    /** Attributes that scale every strike's damage and impulse in this class. */
-    attributes: optional(
-      strictObject({ damage: attributeFeeds('melee.damage'), impulse: attributeFeeds('melee.impulse') }),
-    ),
   }),
   check(
     (meleeClass) => (meleeClass.capability === 'unarmed') === (meleeClass.pose === 'fists'),

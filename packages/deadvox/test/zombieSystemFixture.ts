@@ -6,15 +6,16 @@ import { baseRegistry } from './baseRegistry.ts';
 const registry = baseRegistry();
 const liveness = siteGenerationOf(registry);
 
-type FixtureOptions = Omit<ActorSystemOptions, 'activeActorRadiusMetres' | 'meleeClasses'> &
-  Partial<Pick<ActorSystemOptions, 'activeActorRadiusMetres' | 'meleeClasses'>>;
+type Defaulted = 'activeActorRadiusMetres' | 'meleeClasses' | 'damageKinds';
+type FixtureOptions = Omit<ActorSystemOptions, Defaulted> & Partial<Pick<ActorSystemOptions, Defaulted>>;
 
-/** Tests unrelated to liveness or strikes use the bundled world policy and melee classes. */
+/** Tests unrelated to liveness or strikes use the bundled world policy, melee classes and damage kinds. */
 export class ActorSystem extends CoreActorSystem {
   constructor(options: FixtureOptions) {
     super({
       activeActorRadiusMetres: liveness.activeActorRadiusMetres,
       meleeClasses: registry.meleeClasses,
+      damageKinds: registry.damageKinds,
       ...options,
     });
   }

@@ -85,7 +85,7 @@ import {
   sphereExitDistance,
 } from './castVolleys.ts';
 import type { MeleeBlocker } from './collision.ts';
-import type { ActorDef, MeleeClassDef } from './content.ts';
+import type { ActorDef, DamageKindDef, MeleeClassDef } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { ExposureContact } from './damageExposure.ts';
 import type { DayPhaseState } from './dayPhase.ts';
@@ -365,6 +365,8 @@ export interface ActorSystemOptions {
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   /** The melee classes an actor's moves and bash name by id, each a body strike. */
   meleeClasses: ReadonlyMap<string, MeleeClassDef>;
+  /** The damage kinds those strikes name, whose rows scale each strike by the actor's attributes. */
+  damageKinds: ReadonlyMap<string, DamageKindDef>;
   hurtPlayer: (blow: ActorBlow) => void;
   /** The id is what a renderer keys its corpse on; the actor is already out of the store. */
   onDeath?: (id: EntityId, actor: Actor) => void;
@@ -1759,7 +1761,7 @@ export class ActorSystem {
         const moves = reachableActorMoves(actor, pos, player.pos, this.options);
         if (moves.length > 0) {
           const move = pickActorMove(moves, scratch.rng.next());
-          const strike = resolveBodyStrike(this.options.meleeClasses, move.strike, actor);
+          const strike = resolveBodyStrike(this.options, move.strike, actor);
           this.options.hurtPlayer({
             damage: strike.damage,
             hitRegions: move.hitRegions,
@@ -1793,7 +1795,7 @@ export class ActorSystem {
       const time = actor.pounceSimSeconds + dt;
       if (actor.pounceSimSeconds < hitAt && time >= hitAt && pounceLands(actor, pos, player.pos, this.options)) {
         const move = pickActorMove(pounce.moves, scratch.rng.next());
-        const strike = resolveBodyStrike(this.options.meleeClasses, move.strike, actor);
+        const strike = resolveBodyStrike(this.options, move.strike, actor);
         this.options.hurtPlayer({
           damage: strike.damage,
           hitRegions: move.hitRegions,

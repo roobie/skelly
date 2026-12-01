@@ -371,18 +371,6 @@
   ],
   "meleeClasses": [
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.5
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 8,
         "damageKind": "cut",
@@ -391,18 +379,6 @@
       "id": "leaper_rake"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 11,
         "damageKind": "blunt",
@@ -411,18 +387,6 @@
       "id": "leaper_bash"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.5
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 14,
         "damageKind": "cut",

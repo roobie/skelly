@@ -56,11 +56,12 @@ const SHAMBLER = built.registry.actors.get('shambler')!;
  * the base one so a restored save finds the same bash.
  */
 const content = (impulse: number) => {
-  const bash = bashStrikeFixture(built.registry.meleeClasses, { impulse });
+  const bash = bashStrikeFixture(built.registry, { impulse });
   const bashing = bash.bashing(SHAMBLER);
   const registry: Registry = {
     ...built.registry,
     meleeClasses: new Map(bash.meleeClasses),
+    damageKinds: new Map(bash.damageKinds),
     actors: new Map(built.registry.actors).set(bashing.id, bashing),
     inventory: new Map(built.registry.inventory).set(fixtureIds.player, {
       ...tuning,

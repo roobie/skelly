@@ -80,7 +80,7 @@ const DUSK = resolveSpawnTime(registry.dayCycle!, 'dusk');
 const dayStateAtHour = (hour: number) => dayPhaseAt(DAY_CYCLE, hour * 3600);
 const SHAMBLER = registry.actors.get('shambler')!;
 const SHAMBLER_MOVE_DAMAGES = SHAMBLER.attack!.moves.map(
-  ({ strike }) => resolveBodyStrike(registry.meleeClasses, strike, SHAMBLER).damage,
+  ({ strike }) => resolveBodyStrike(registry, strike, SHAMBLER).damage,
 );
 const RUNNER = registry.actors.get('runner')!;
 const CRAWLER = registry.actors.get('crawler')!;

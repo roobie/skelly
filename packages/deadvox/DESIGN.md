@@ -2482,15 +2482,17 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   enemy's blow on its moves would drift from the class and be tech debt
   (`GLOSSARY.md`, "Tech debt"), so each move, a pounce included, names one strike
   entry and carries no damage of its own. A strike's base is the blow at strength 100,
-  and strength scales it by one curve for player and enemy: an enemy strike takes the
-  player's class of its damage kind, since a second curve for one concept is a special
-  case. A strong enemy says so in its strength attribute, not in a bigger base, because
+  and strength scales it by its damage kind's curve, which only a melee kind carries.
+  The kind is the one owner, because every strike already names its kind, the player's
+  weapon and an enemy's move alike, so a mod changes one value and player and enemies
+  follow it together. A strong enemy says so in its strength attribute, not in a bigger base, because
   every later reader of strength reads the attribute. A strike resolves once, when the player's action begins or
   contact with a target is admitted, so a saved strike never resolves again and
   loading cannot change a blow. An enemy strikes with its own body entries, never the
   player's fists, so its claws and bite tune without touching the player. A type with
   no bash strike never bashes, however strong it is. See
-  `packages/engine/src/core/meleeStrike.ts`, `resolveMeleeStrike`.
+  `packages/engine/src/core/meleeStrike.ts`, `resolveMeleeStrike`; and
+  `packages/engine/src/core/schema/damageKinds.ts`, `DamageKindSchema`.
 - **A blow shoves.** A direct blow on a free piece, the player's or an enemy's, has two
   independent outcomes: its full damage, then, if the piece still stands, a shove one
   cell away from the striker. Strong enemies must be able to push a barricade out of

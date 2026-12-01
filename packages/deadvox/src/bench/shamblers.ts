@@ -150,6 +150,7 @@ export const startShamblerBench = (
     actors = new ActorSystem({
       activeActorRadiusMetres: siteGenerationOf(engine.registry).activeActorRadiusMetres,
       meleeClasses: engine.registry.meleeClasses,
+      damageKinds: engine.registry.damageKinds,
       actorFigureFiles,
       seed: run.seed,
       isSolid: parked.isSolid,

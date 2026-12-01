@@ -105,6 +105,7 @@ import { checkWearSlots } from './wearSlotContent.ts';
 
 export type {
   ActorDef,
+  DamageKindDef,
   FigureDef,
   FurnitureDef,
   ItemDef,
@@ -3328,9 +3329,9 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   for (const tuning of registry.body.values()) {
     named('body', tuning.id, '.pain.attributes.knockoutAt', tuning.pain.attributes?.knockoutAt);
   }
-  for (const meleeClass of registry.meleeClasses.values()) {
-    named('meleeClasses', meleeClass.id, '.attributes.damage', meleeClass.attributes?.damage);
-    named('meleeClasses', meleeClass.id, '.attributes.impulse', meleeClass.attributes?.impulse);
+  for (const kind of registry.damageKinds.values()) {
+    named('damageKinds', kind.id, '.attributes.damage', kind.attributes?.damage);
+    named('damageKinds', kind.id, '.attributes.impulse', kind.attributes?.impulse);
   }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);

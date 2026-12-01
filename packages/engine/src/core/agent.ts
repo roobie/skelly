@@ -54,6 +54,7 @@ export class AgentController {
     | 'physics'
     | 'bashObstacle'
     | 'meleeClasses'
+    | 'damageKinds'
     | 'bashableAhead'
     | 'isSolid'
     | 'meleeBlocker'
@@ -884,7 +885,7 @@ export class AgentController {
       // into a target. A committed actor (slide and wander cleared by the blow that landed) is not held here.
       return;
     }
-    const strike = resolveBodyStrike(this.options.meleeClasses, type.bashStrike, actor);
+    const strike = resolveBodyStrike(this.options, type.bashStrike, actor);
     const landed = bashObstacle(ahead, { strength: strike.impulse, kind: strike.kind }, actor.body);
     if (!landed) {
       return;

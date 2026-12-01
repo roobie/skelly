@@ -190,23 +190,13 @@ describe('attribute shapes in content', () => {
       {
         source: 'fixture.json',
         data: {
-          meleeClasses: [
-            {
-              id: 'fixture_club',
-              pose: 'blunt',
-              damageVariance: 0,
-              headDamageMultiplier: 1,
-              limbDamageMultiplier: 1,
-              speedMultiplier: 1,
-              attributes: { damage: contest, impulse: contest },
-            },
-          ],
+          damageKinds: [{ id: 'fixture_kind', class: 'melee', attributes: { damage: contest, impulse: contest } }],
         },
       },
     ]);
     expect(issues.map(({ path }) => path)).toEqual([
-      'meleeClasses[0].attributes.damage.strength',
-      'meleeClasses[0].attributes.impulse.strength',
+      'damageKinds[0].attributes.damage.strength',
+      'damageKinds[0].attributes.impulse.strength',
     ]);
   });
 });

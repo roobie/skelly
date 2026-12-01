@@ -1,6 +1,6 @@
 import type { MeleeWeapon } from '../core/actorSystem.ts';
 import { claimed } from '../core/capabilities.ts';
-import type { ItemDef, MeleeClassDef } from '../core/content.ts';
+import type { DamageKindDef, ItemDef, MeleeClassDef } from '../core/content.ts';
 import { resolveMeleeStrike, type SwungMeleeClassDef } from '../core/meleeStrike.ts';
 import type { EffectActor } from '../core/modifiers.ts';
 import type { Needs } from '../core/needs.ts';
@@ -92,17 +92,26 @@ export const resolveMeleeWeapon = (weapon: MeleeWeapon, defaults: SwungMeleeClas
   };
 };
 
-/** The player's swing: the class's defaults, the striker's attributes on its damage and impulse, and their slowdown. */
+/** The content a player's swing resolves against: its class's defaults, and the damage kinds that own strike curves. */
+export interface SwingContent {
+  readonly defaults: SwungMeleeClassDef | undefined;
+  readonly damageKinds: ReadonlyMap<string, DamageKindDef>;
+}
+
+/**
+ * The player's swing: the class's defaults, the striker's attributes on its damage and impulse by the weapon's damage
+ * kind, and their slowdown.
+ */
 export const resolvePlayerMeleeWeapon = (
   weapon: MeleeWeapon,
-  defaults: SwungMeleeClassDef | undefined,
+  { defaults, damageKinds }: SwingContent,
   striker: EffectActor,
   swingSlowdown: number,
 ): MeleeWeapon => {
   const resolved = defaults ? resolveMeleeWeapon(weapon, defaults) : weapon;
   return {
     ...resolved,
-    ...resolveMeleeStrike(resolved, defaults, striker),
+    ...resolveMeleeStrike(resolved, damageKinds.get(weapon.type), striker),
     cooldown: resolved.cooldown * swingSlowdown,
   };
 };

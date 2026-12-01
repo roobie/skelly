@@ -48,8 +48,10 @@ const fixture = (reachMetres = 2.1, moves?: NonNullable<ActorDef['attack']>['mov
   wire(fence);
   const hits: number[] = [];
   const figures = stackActorFigureFiles(registry);
+  const { meleeClasses, damageKinds } = withMeleeClasses(registry, THRUST_STRIKE, WRESTLE_STRIKE);
   const system = new ActorSystem({
-    meleeClasses: withMeleeClasses(registry, THRUST_STRIKE, WRESTLE_STRIKE).meleeClasses,
+    meleeClasses,
+    damageKinds,
     isSolid: solid,
     isOpaque: opaque,
     isSoundBlocking: soundBlocking,

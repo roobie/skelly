@@ -198,13 +198,13 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     const classTuning =
       selected.profile === 'fists'
         ? claimed(registry.meleeClasses, 'unarmed')
-        : registry.meleeClasses.get(selected.weapon.type!);
+        : registry.meleeClasses.get(selected.weapon.type);
     if (classTuning === undefined || !isSwungMeleeClass(classTuning)) {
       throw new Error(`Missing melee class tuning for ${selected.profile}`);
     }
     const swingWeapon = resolvePlayerMeleeWeapon(
       selected.weapon,
-      classTuning,
+      { defaults: classTuning, damageKinds: registry.damageKinds },
       session.character,
       session.sim.body.consequences.swingSlowdown * session.sim.body.pain.effects.handlingSlowdown,
     );

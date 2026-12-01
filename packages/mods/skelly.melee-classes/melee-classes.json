@@ -1,18 +1,6 @@
 {
   "meleeClasses": [
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "damageVariance": 0.050000000000000003,
       "headDamageMultiplier": 1.7,
       "id": "blunt",
@@ -21,18 +9,6 @@
       "speedMultiplier": 0.84999999999999998
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.5
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "damageVariance": 0.17999999999999999,
       "headDamageMultiplier": 1,
       "id": "cut",
@@ -41,18 +17,6 @@
       "speedMultiplier": 1
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.34999999999999998
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "damageVariance": 0.40000000000000002,
       "headDamageMultiplier": 1,
       "id": "pierce",
@@ -61,18 +25,6 @@
       "speedMultiplier": 1.1499999999999999
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 8,
         "damageKind": "blunt",

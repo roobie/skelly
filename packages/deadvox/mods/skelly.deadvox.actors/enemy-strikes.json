@@ -1,18 +1,6 @@
 {
   "meleeClasses": [
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 7,
         "damageKind": "blunt",
@@ -21,18 +9,6 @@
       "id": "shambler_clobber"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.34999999999999998
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 5,
         "damageKind": "pierce",
@@ -41,18 +17,6 @@
       "id": "shambler_bite"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 5,
         "damageKind": "blunt",
@@ -61,18 +25,6 @@
       "id": "brute_slam"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 8,
         "damageKind": "blunt",
@@ -81,18 +33,6 @@
       "id": "runner_clobber"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 0.34999999999999998
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 6,
         "damageKind": "pierce",
@@ -101,18 +41,6 @@
       "id": "crawler_bite"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 8,
         "damageKind": "blunt",
@@ -121,18 +49,6 @@
       "id": "crawler_bash"
     },
     {
-      "attributes": {
-        "damage": {
-          "strength": {
-            "exponent": 1
-          }
-        },
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "body": {
         "damage": 22,
         "damageKind": "blunt",

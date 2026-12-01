@@ -2062,6 +2062,7 @@ export const createSession = (options: SessionOptions) => {
   const actorSystem = new ActorSystem({
     rayCells,
     meleeClasses: registry.meleeClasses,
+    damageKinds: registry.damageKinds,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,
