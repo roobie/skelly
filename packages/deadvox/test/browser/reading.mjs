@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { actionRingShown } from './action-menu.mjs';
+import { acceptBeforeUnload } from './beforeUnload.mjs';
 import { launchChromium } from './chromium.mjs';
 import { gameUrl, inlineStartMod, minimumViewRadiusM } from './gameUrl.mjs';
 import { holdAction as holdInputAction, pressAction, tapAction } from './input-actions.mjs';
@@ -133,6 +134,7 @@ try {
   const page = await browser.newPage({
     viewport: mode === 'consumer' ? { width: 640, height: 400 } : { width: 1280, height: 800 },
   });
+  acceptBeforeUnload(page);
   /** @type {string[]} */
   const errors = [];
   /** @type {string[]} */

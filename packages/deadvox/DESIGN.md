@@ -480,7 +480,7 @@ another directly, which keeps consequences observable and boundaries testable.
 
 ## Saves
 
-Leaving or reloading a live save-backed game asks the browser to confirm when its latest completed storage write or successful saved-world load is older than the content-defined real-time window; nothing can be lost right after a load. For saves, the window counts from the completed storage write, not from the saved snapshot. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, halted play and games without save storage do not prompt. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
+Leaving or reloading asks the browser to confirm throughout live play. A player holding W to run can tap Ctrl and send Ctrl+W accidentally, so a recent save does not make that departure safe. The main menu keeps its real-time window after the latest completed storage write or successful saved-world load, because opening it first is deliberate. Title screens, dead games, input replay and runs that deliberately disable saving do not prompt. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
 
 ## World
 

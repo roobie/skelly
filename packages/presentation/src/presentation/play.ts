@@ -2012,6 +2012,9 @@ const startPlayWith = (
       shouldConfirmPageLeave({
         gameRunning: started,
         gameDead: sim.dead !== undefined,
+        mainMenuOpen,
+        replaying: options.replay !== undefined,
+        savingEnabled: options.saveController?.savesEnabled ?? false,
         saveAvailable: options.saveController?.canSaveCurrentGame ?? false,
         lastSaveCompletedAtRealTimestamp: options.saveController?.lastCompletedSaveRealTimestamp,
         nowRealTimestamp: realTimestamp(performance.now() / 1000),

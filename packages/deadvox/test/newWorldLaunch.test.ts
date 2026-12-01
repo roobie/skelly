@@ -238,7 +238,7 @@ it('clears a marker for another world and offers the live record', async () => {
   expect(document.getElementById('continue')!.hidden).toBe(false);
 });
 
-it('starts the page-leave window when a saved world finishes loading', async () => {
+it('confirms page leave immediately after a saved world finishes loading', async () => {
   enableSaveEnvironment();
   localStorage.clear();
   sessionStorage.clear();
@@ -258,6 +258,22 @@ it('starts the page-leave window when a saved world finishes loading', async () 
       shouldConfirmPageLeave({
         gameRunning: true,
         gameDead: false,
+        mainMenuOpen: false,
+        replaying: false,
+        savingEnabled: true,
+        saveAvailable: controller.canSaveCurrentGame,
+        lastSaveCompletedAtRealTimestamp: lastCompletedSaveRealTimestamp,
+        nowRealTimestamp: realTimestamp(loadedAtRealSeconds),
+        confirmationWindowRealSeconds: BUNDLED_CONTENT.registry.saves.get('autosave')!.leaveConfirmationRealSeconds,
+      }),
+    ).toBe(true);
+    expect(
+      shouldConfirmPageLeave({
+        gameRunning: true,
+        gameDead: false,
+        mainMenuOpen: true,
+        replaying: false,
+        savingEnabled: true,
         saveAvailable: controller.canSaveCurrentGame,
         lastSaveCompletedAtRealTimestamp: lastCompletedSaveRealTimestamp,
         nowRealTimestamp: realTimestamp(loadedAtRealSeconds),

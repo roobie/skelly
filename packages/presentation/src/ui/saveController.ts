@@ -561,6 +561,10 @@ export class SaveController {
     );
   }
 
+  get savesEnabled(): boolean {
+    return this.savingEnabled;
+  }
+
   get lastCompletedSaveRealTimestamp(): RealTimestamp | undefined {
     return this.lastSaveCompletedAtRealTimestamp;
   }

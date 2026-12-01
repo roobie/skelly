@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { preview as vitePreview } from 'vite';
+import { acceptBeforeUnload } from './beforeUnload.mjs';
 import { launchChromium, loadPlaywright } from './chromium.mjs';
 import { observeFailures } from './failure-diagnostics.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
@@ -358,6 +359,7 @@ try {
   const navigationDiagnostics = new WeakMap();
   /** @param {Page} trackedPage */
   const trackPageNavigation = (trackedPage) => {
+    acceptBeforeUnload(trackedPage);
     /** @type {NavigationState} */
     const state = {
       generation: 0,
