@@ -203,6 +203,37 @@ describe('the raycast model sizes its springs to the weight placement of the bui
   });
 });
 
+describe('the raycast model rides a wheel up the lip of a step', () => {
+  const block = scale.blockSize;
+  const approachMetres = 5;
+  const climbSeconds = 8;
+
+  /** Whether everything of the hull ahead of the front wheels sits above the step, so only a wheel can meet it first. */
+  const hullClearsStep = ({ model }: ParkedCar) => {
+    const frontEdge = Math.max(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[2] + rollingRadiusMetres));
+    return model.hullBoxes.filter((box) => box.max[2] > frontEdge).every((box) => box.min[1] > block * 1.1);
+  };
+
+  it('drives a car whose hull clears a one-block step up onto it, on voxels', () => {
+    const [car] = parkedCars()
+      .filter((candidate) => candidate.model.wheels.length >= 4 && hullClearsStep(candidate))
+      .sort((a, b) => a.model.massKg - b.model.massKg);
+    expect(car, 'a car whose hull clears the step').toBeDefined();
+    const stepBlock = Math.ceil((car!.placement.position[2] + approachMetres) / block);
+    const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
+    const spike = park({ car: car!, contact: 'raycast', ground });
+    const start = spike.carPose()!.position;
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    for (let tick = 0; tick < climbSeconds / STEP_SECONDS; tick++) {
+      spike.step();
+    }
+    const end = spike.carPose()!.position;
+    spike.dispose();
+    expect(end.z).toBeGreaterThan(stepBlock * block);
+    expect(end.y - start.y).toBeGreaterThan(block * 0.8);
+  });
+});
+
 describe('the arcade model keeps to its ground', () => {
   const plateauMetres = 8;
   const dropBlocks = 8;
