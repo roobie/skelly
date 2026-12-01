@@ -46,26 +46,6 @@
           "chance": 1,
           "position": [-3, 21, 15],
           "type": "shambler"
-        },
-        {
-          "chance": 1,
-          "position": [18.25, 21, 15.5],
-          "type": "shambler"
-        },
-        {
-          "chance": 1,
-          "position": [21.25, 21, 15.5],
-          "type": "runner"
-        },
-        {
-          "chance": 1,
-          "position": [24.25, 21, 15.5],
-          "type": "brute_shambler"
-        },
-        {
-          "chance": 1,
-          "position": [27.25, 21, 15.5],
-          "type": "crawler"
         }
       ],
       "attemptPolicy": {
@@ -124,11 +104,6 @@
           "position": [3.5, 20.5, 12.5],
           "rotation": 0,
           "template": "test_house_furniture_shove_lanes"
-        },
-        {
-          "position": [16.5, 20.5, 12.5],
-          "rotation": 0,
-          "template": "test_house_furniture_shove_arenas"
         }
       ],
       "demo": true,
@@ -581,91 +556,6 @@
         "k": "concrete"
       },
       "size": [8, 7, 9]
-    },
-    {
-      "id": "test_house_furniture_shove_arenas",
-      "layers": [
-        [
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk"
-        ],
-        [
-          "kDDkkkkDDkkkkDDkkkkDDkkkk",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkk..kkkk..kkkk..kkkk..k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk"
-        ],
-        [
-          "kDDkkkkDDkkkkDDkkkkDDkkkk",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkk..kkkk..kkkk..kkkk..k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk"
-        ],
-        [
-          "kDDkkkkDDkkkkDDkkkkDDkkkk",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkk..kkkk..kkkk..kkkk..k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk"
-        ],
-        [
-          "kDDkkkkDDkkkkDDkkkkDDkkkk",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkk..kkkk..kkkk..kkkk..k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk"
-        ],
-        [
-          "kkkkkkkkkkkkkkkkkkkkkkkkk",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkk..kkkk..kkkk..kkkk..k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "k.....k.....k.....k.....k",
-          "kkkkkkkkkkkkkkkkkkkkkkkkk"
-        ]
-      ],
-      "lootContext": {
-        "tier": "Tier1",
-        "usage": ["Residential"]
-      },
-      "palette": {
-        ".": "air",
-        "D": {
-          "facing": "n",
-          "fixed": true,
-          "furniture": "wood_door"
-        },
-        "k": "concrete"
-      },
-      "size": [25, 6, 9]
     },
     {
       "id": "test_house_furniture_shove_yard",

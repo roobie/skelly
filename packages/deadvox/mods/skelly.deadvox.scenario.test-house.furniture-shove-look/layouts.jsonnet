@@ -1,22 +1,8 @@
-local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house.jsonnet').layouts[0];
-local blockSize = 0.5;
-// Every bay faces a walkway along the strip's north edge, so one walk east passes each in turn.
-local front = 12.5;
-local floorTop = 21;
-local within(value, from, to) = value >= from && value <= to;
-// A template's layers from a cell function, since each bay is a repeated pattern rather than drawn art.
-local draw(size, cell) = [
-  [std.join('', [cell(x, y, z) for x in std.range(0, size[0] - 1)]) for z in std.range(0, size[2] - 1)]
-  for y in std.range(0, size[1] - 1)
-];
-local template(id, size, palette, cell) = {
-  id: id,
-  lootContext: { usage: ['Residential'], tier: 'Tier1' },
-  size: size,
-  palette: { '.': 'air', k: 'concrete' } + palette,
-  layers: draw(size, cell),
-};
-local building(id, x) = { template: id, position: [x, floorTop - blockSize, front], rotation: 0 };
+local strip = import '../skelly.deadvox.scenario.test-house/look-strip.libsonnet';
+local within = strip.within;
+local template = strip.template;
+local building = strip.building;
+local centre = strip.centre;
 local crate = { furniture: 'crate', facing: 'n' };
 local pieces = {
   C: crate,
@@ -84,19 +70,6 @@ local edgeCell(x, y, z) =
   else if within(x, 5, 6) && z == 4 && y <= 4 then 'W'
   else '.';
 
-// Arenas: each actor waits behind a closed door and a baffle, so it neither strays nor sees the walkway until the
-// player opens the door and steps round the baffle.
-local arenaWidth = 6;
-local arenas = ['shambler', 'runner', 'brute_shambler', 'crawler'];
-local arenaX = 16.5;
-local arenaCell(x, y, z) =
-  local column = x % arenaWidth;
-  if y == 0 || column == 0 || z == 8 then 'k'
-  else if z == 0 then (if within(column, 1, 2) && y <= 4 then 'D' else 'k')
-  else if z == 3 && column <= 3 then 'k'
-  else '.';
-local arenaSize = [arenaWidth * std.length(arenas) + 1, 6, 9];
-
 // The calm yard: a production horde walled in with free pieces it brushes past and must leave alone.
 local yardX = -22;
 local yardSize = [18, 6, 12];
@@ -107,42 +80,30 @@ local yardCell(x, y, z) =
   else if within(x, 14, 15) && z == 2 && y <= 4 then 'S'
   else '.';
 
-local centre(originX, cellX, cellZ) = [originX + cellX * blockSize, floorTop, front + cellZ * blockSize];
 {
   templates: [
     template('test_house_furniture_shove_lanes', laneSize, pieces, laneCell),
     template('test_house_furniture_shove_row', [10, 5, 8], pieces, rowCell),
     template('test_house_furniture_shove_backed', [10, 5, 8], pieces, backedCell),
     template('test_house_furniture_shove_edges', [8, 7, 9], pieces, edgeCell),
-    template('test_house_furniture_shove_arenas', arenaSize, {
-      D: { furniture: 'wood_door', facing: 'n', fixed: true },
-    }, arenaCell),
     template('test_house_furniture_shove_yard', yardSize, pieces, yardCell),
   ],
-  layouts: [layout + {
-    id: 'testHouseFurnitureShoveLook',
-    // Without the test house: its lit lamp faces the lane slots, and an actor that sees it wakes the strip before
-    // the player is seen.
+  layouts: [strip.site('testHouseFurnitureShoveLook', {
     buildings: [
       building('test_house_furniture_shove_yard', yardX),
       building('test_house_furniture_shove_row', rowX),
       building('test_house_furniture_shove_backed', backedX),
       building('test_house_furniture_shove_edges', edgeX),
       building('test_house_furniture_shove_lanes', laneX),
-      building('test_house_furniture_shove_arenas', arenaX),
     ],
     actors: [
       { type: lanes[i].actor, position: centre(laneX, laneWidth * i + 2, 9), chance: 1 }
       for i in std.range(0, std.length(lanes) - 1)
     ] + [
       { type: 'shambler', position: centre(backedX, 7, 5), chance: 1 },
-    ] + [
-      { type: arenas[i], position: centre(arenaX, arenaWidth * i + 3.5, 6), chance: 1 }
-      for i in std.range(0, std.length(arenas) - 1)
     ],
     hordes: [{ id: 'calm_yard', position: centre(yardX, yardSize[0] / 2, yardSize[2] / 2) }],
     // On the walkway between the yard and the player's row, out of every slot's view, facing the yard.
-    player: { position: [rowX + 1, floorTop, front - 1.25], bearing: 270 },
-    showroom: layout.showroom + { slots: [] },
-  }],
+    player: { position: [rowX + 1, strip.floorTop, strip.front - 1.25], bearing: 270 },
+  })],
 }
