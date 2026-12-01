@@ -1247,10 +1247,12 @@ try {
         assert.equal(dialog.type(), 'beforeunload');
         await dialog.accept();
       });
-      await navigatePage('navigation-only reload after checkpoint', () =>
-        page.reload({ timeout: STAGE_TIMEOUT_MS, waitUntil: 'domcontentloaded' }),
-      );
-      await confirmation;
+      await Promise.all([
+        confirmation,
+        navigatePage('navigation-only reload after checkpoint', () =>
+          page.reload({ timeout: STAGE_TIMEOUT_MS, waitUntil: 'domcontentloaded' }),
+        ),
+      ]);
       await page.waitForFunction(
         () => {
           const resume = document.querySelector('#continue');
