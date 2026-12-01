@@ -349,6 +349,25 @@ try {
     await assertOptInModIdentity(page, (queryAndHash) =>
       browserStageUrl('firefox-ui', `http://127.0.0.1:${port}/?${queryAndHash}`),
     );
+    await page.goto(
+      browserStageUrl('firefox-ui', gameUrl(`http://127.0.0.1:${port}`, { harness: { mods: 1, unreadable: 1 } })),
+    );
+    await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+    assert.equal(await page.locator('#mods-screen').isHidden(), true);
+    await page.goto(
+      browserStageUrl(
+        'firefox-ui',
+        gameUrl(`http://127.0.0.1:${port}`, {
+          startMod: 'skelly.deadvox.scenario.holdout.restoration-look',
+          hash: { radius: 64 },
+          harness: { 'play-test': 1 },
+        }),
+      ),
+    );
+    await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+    assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+    assert.deepEqual(pageErrors, /** @type {string[]} */ ([]));
+    assert.deepEqual(consoleErrors, /** @type {string[]} */ ([]));
   } else if (group === 'acid-death') {
     await checkAcidDeath(browser, port);
   } else if (group === 'mods') {

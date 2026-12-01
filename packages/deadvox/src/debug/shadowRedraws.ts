@@ -1,3 +1,4 @@
+import type { StartDef } from '@skelly/engine/content';
 import type { SunShadowTuning } from '@skelly/engine/look';
 import type { RealTimestamp } from '@skelly/engine/sim';
 import type { MeshSource, Vec3 } from '@skelly/engine/world';
@@ -30,7 +31,35 @@ interface RecordedMeshChange extends Omit<MeshChange, 'chunk'> {
   readonly chunk?: { readonly key: string; readonly min: Vec3; readonly max: Vec3 };
 }
 
+type FixtureMeasurementPlan = NonNullable<StartDef['fixtureShadowMeasurement']>;
+interface MeasurementLabel {
+  readonly pose: string;
+  readonly crowd: FixtureMeasurementPlan['poses'][number]['crowd'];
+  readonly fixtures: boolean;
+}
+
+interface PointLightRow {
+  readonly liveFixtureLights: number;
+  readonly liveFixtureCapsules: number;
+  readonly capsuleCpuRealMs: number;
+  readonly fixtures: boolean;
+  readonly capsules: readonly number[];
+  readonly redraws: readonly number[];
+  readonly redrawCount: number;
+  readonly items: readonly {
+    readonly carried: boolean;
+    readonly intensity: number;
+    readonly position: readonly number[];
+  }[];
+  readonly faces: number;
+  readonly cpuRealMs: number;
+  /** Latest completed asynchronous query, not a blocking measurement of this row. */
+  readonly gpuFrameRealMs: number | null;
+}
+
 interface FrameRow {
+  readonly measurement: MeasurementLabel | null;
+  readonly pointLights: PointLightRow | null;
   readonly frame: number;
   /** Null on the first recorded frame, which has none before it. */
   readonly elapsedRealMs: number | null;
@@ -65,6 +94,7 @@ interface ShadowRedrawHooks {
   };
   readonly sim: { readonly paused: boolean; readonly compression: { readonly c: number } };
   readonly tuning: Pick<SunShadowTuning, 'redraw' | 'redrawTrace'>;
+  readonly pointLights?: () => PointLightRow;
 }
 
 const increment = <K extends string>(counts: Partial<Record<K, number>>, key: K): void => {
@@ -122,6 +152,47 @@ const countRows = (rows: readonly FrameRow[]): ShadowRedrawCounts => {
   };
 };
 
+const distribution = (values: readonly number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return {
+    samples: sorted.length,
+    median: sorted.length > 0 ? (sorted[middle]! + sorted[Math.floor((sorted.length - 1) / 2)]!) / 2 : null,
+    p95: sorted.length > 0 ? sorted[Math.ceil(sorted.length * 0.95) - 1]! : null,
+  };
+};
+
+const measurementSummary = (rows: readonly FrameRow[]) => {
+  const groups = new Map<string, FrameRow[]>();
+  for (const row of rows) {
+    if (!row.measurement) {
+      continue;
+    }
+    const key = JSON.stringify(row.measurement);
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => ({
+    ...group[0]!.measurement!,
+    frames: group.length,
+    frameRealMs: distribution(group.flatMap((row) => (row.elapsedRealMs === null ? [] : [row.elapsedRealMs]))),
+    cpuRealMs: distribution(group.flatMap((row) => (row.pointLights ? [row.pointLights.cpuRealMs] : []))),
+    capsuleCpuRealMs: distribution(group.flatMap((row) => (row.pointLights ? [row.pointLights.capsuleCpuRealMs] : []))),
+    gpuFrameRealMs: distribution(
+      group.flatMap((row) =>
+        row.pointLights && row.pointLights.gpuFrameRealMs !== null ? [row.pointLights.gpuFrameRealMs] : [],
+      ),
+    ),
+    liveFixtureLights: distribution(
+      group.flatMap((row) => (row.pointLights ? [row.pointLights.liveFixtureLights] : [])),
+    ),
+    liveFixtureCapsules: distribution(
+      group.flatMap((row) => (row.pointLights ? [row.pointLights.liveFixtureCapsules] : [])),
+    ),
+  }));
+};
+
 /** Keeps one row per drawn frame: why the sun's shadow map was due, what was drawn, and what changed the meshes. */
 export class ShadowRedrawRecorder {
   private readonly hooks: ShadowRedrawHooks;
@@ -133,6 +204,49 @@ export class ShadowRedrawRecorder {
   private decision: SunShadowDecision | undefined;
   private draws: SunShadowDraw[] = [];
   private meshChanges: RecordedMeshChange[] = [];
+  private measurementPlan: FixtureMeasurementPlan | undefined;
+  private measurementRun:
+    | {
+        cases: { pose: FixtureMeasurementPlan['poses'][number]; fixtures: boolean }[];
+        index: number;
+        drawn: number;
+        prepare: (pose: FixtureMeasurementPlan['poses'][number], fixtures: boolean) => void;
+        finished: () => void;
+      }
+    | undefined;
+
+  get measuringFixtures(): boolean {
+    return this.measurementRun !== undefined;
+  }
+
+  startFixtureMeasurement(
+    plan: FixtureMeasurementPlan,
+    prepare: (pose: FixtureMeasurementPlan['poses'][number], fixtures: boolean) => void,
+    finished: () => void,
+  ): boolean {
+    if (this.measurementRun) {
+      return false;
+    }
+    const cases = plan.poses.flatMap((pose) => [false, true].map((fixtures) => ({ pose, fixtures })));
+    if ((plan.warmupFrames + plan.sampleFrames) * cases.length > this.hooks.tuning.redrawTrace.rowCap) {
+      throw new RangeError('Fixture measurement exceeds shadow recording ring capacity');
+    }
+    this.rows.length = 0;
+    this.marks.length = 0;
+    this.frame = 0;
+    this.lastDrawnAt = undefined;
+    this.markedPhase = undefined;
+    this.measurementPlan = plan;
+    this.measurementRun = { cases, index: 0, drawn: 0, prepare, finished };
+    try {
+      prepare(cases[0]!.pose, cases[0]!.fixtures);
+    } catch (error) {
+      this.measurementRun = undefined;
+      this.measurementPlan = undefined;
+      throw error;
+    }
+    return true;
+  }
 
   constructor(hooks: ShadowRedrawHooks) {
     this.hooks = hooks;
@@ -167,8 +281,15 @@ export class ShadowRedrawRecorder {
 
   frameDrawn(now: RealTimestamp): void {
     const { sim, tuning } = this.hooks;
+    const run = this.measurementRun;
+    const current = run?.cases[run.index];
     this.rows[this.frame % tuning.redrawTrace.rowCap] = {
+      measurement:
+        current && run!.drawn >= this.measurementPlan!.warmupFrames
+          ? { pose: current.pose.id, crowd: current.pose.crowd, fixtures: current.fixtures }
+          : null,
       frame: this.frame,
+      pointLights: this.hooks.pointLights?.() ?? null,
       elapsedRealMs: this.lastDrawnAt === undefined ? null : now - this.lastDrawnAt,
       phase: this.markedPhase ?? null,
       paused: sim.paused,
@@ -183,6 +304,28 @@ export class ShadowRedrawRecorder {
     this.decision = undefined;
     this.draws = [];
     this.meshChanges = [];
+    if (run) {
+      run.drawn += 1;
+      if (run.drawn === this.measurementPlan!.warmupFrames + this.measurementPlan!.sampleFrames) {
+        run.index += 1;
+        run.drawn = 0;
+        const next = run.cases[run.index];
+        try {
+          if (next) {
+            run.prepare(next.pose, next.fixtures);
+          } else {
+            this.measurementRun = undefined;
+            // The completion callback exports the measured rows before ordinary recording resumes.
+            run.finished();
+            this.measurementPlan = undefined;
+          }
+        } catch (error) {
+          this.measurementRun = undefined;
+          this.measurementPlan = undefined;
+          throw error;
+        }
+      }
+    }
   }
 
   /** The last `count` rows still held, oldest first. */
@@ -200,8 +343,18 @@ export class ShadowRedrawRecorder {
 
   export({ build, url }: { build: string; url: string }) {
     const { engine, sim, tuning } = this.hooks;
-    const rows = this.lastRows(this.rows.length);
+    const held = this.lastRows(this.rows.length);
+    const rows = this.measurementPlan ? held.filter((row) => row.measurement !== null) : held;
     return {
+      fixtureMeasurement: this.measurementPlan
+        ? {
+            plan: this.measurementPlan,
+            complete: !this.measuringFixtures,
+            expectedSamples: this.measurementPlan.sampleFrames * this.measurementPlan.poses.length * 2,
+            retainedSamples: rows.length,
+            summary: measurementSummary(rows),
+          }
+        : null,
       build,
       url,
       start: engine.config.startId,
@@ -211,7 +364,7 @@ export class ShadowRedrawRecorder {
       lightVector: rows.at(-1)?.decision?.toSun ?? null,
       thresholds: tuning.redraw,
       trace: tuning.redrawTrace,
-      counts: this.counts(),
+      counts: this.measurementPlan ? countRows(rows) : this.counts(),
       marks: this.marks,
       rows,
     };

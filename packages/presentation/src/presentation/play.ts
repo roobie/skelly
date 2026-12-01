@@ -165,7 +165,13 @@ import { markInteractionTarget } from '../render/interactionMarker.ts';
 import { renderMeleePose } from '../render/meleePose.ts';
 import { placementPieceGhost } from '../render/placementGhost.ts';
 import { housingFrame } from '../render/plantInstruments.ts';
-import { createPlayView, type PlayCameraFrame, type PlayHeldFrame, type ViewProbes } from '../render/playView.ts';
+import {
+  createPlayView,
+  type DetachedView,
+  type PlayCameraFrame,
+  type PlayHeldFrame,
+  type ViewProbes,
+} from '../render/playView.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
@@ -1401,6 +1407,7 @@ const startPlayWith = (
   if (!options.restore) {
     applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
       fresh: true,
+      debugStartKit: config.debug,
       calendar: sim.calendar,
       character: session.character,
       body: sim.body,
@@ -1910,6 +1917,18 @@ const startPlayWith = (
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
     vehicleMeshes: view.vehicles,
+    capsuleShadows: view.capsuleShadows,
+    fixtureLightSlots: () =>
+      view.lightPool.lights.slice(view.lightPool.itemSlots).map((light) => ({
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
+    itemLightSlots: () =>
+      view.lightPool.lights.slice(0, view.lightPool.itemSlots).map((light) => ({
+        carried: light.userData.carried === true,
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
     spectatorCamera: {
       enabled: () => spectator.enabled,
       toggle: () => {
@@ -1991,6 +2010,7 @@ const startPlayWith = (
       sim.setDebugCalendarTime(nextTimeOfDay(sim.calendar, timeOfDay));
       options.saveController?.rearmAutosaveAfterTimeSeek();
     },
+    setAttribute: (id, value) => !replayPlayer && session.character.setAttribute(id, value),
     revealActors: (enabled) => {
       revealActors = enabled;
     },
@@ -3265,14 +3285,18 @@ const startPlayWith = (
   };
 
   /** A debug tool's camera over the spectator's, as the tool takes the view wherever the spectator was. */
-  const detachedViewFrame = (): Pick<PlayCameraFrame, 'detachedView'> => {
+  const detachedViewOf = (): DetachedView | undefined => {
     const debugView = debugTools?.detachedView;
     if (debugView) {
-      return { detachedView: debugView };
+      return debugView;
     }
     return spectator.body
-      ? { detachedView: { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch } }
-      : {};
+      ? { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch }
+      : undefined;
+  };
+  const detachedViewFrame = (): Pick<PlayCameraFrame, 'detachedView'> => {
+    const detachedView = detachedViewOf();
+    return detachedView ? { detachedView } : {};
   };
   const cameraFrame = (dt: number, held: ReturnType<typeof drawnFirearm>): PlayCameraFrame => {
     const orbitAngle = thirdPersonOrbit.angle(isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()));
@@ -3328,7 +3352,7 @@ const startPlayWith = (
           radius: config.radiusM,
           chunks: meshes.count,
           pending: streamer.pending,
-          holes: streamer.unmeshedColumns(body.pos[0], body.pos[2], config.radiusChunks),
+          holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
           actors: actorStore.size,
           wayAroundProbesPerSecond,
           sounds: audio.heardSounds,
@@ -3676,9 +3700,15 @@ const startPlayWith = (
     session.observeRunFrame(seconds, live);
   };
 
+  /** Where the view is drawn from while it is detached from the avatar; meshing follows it. */
+  const viewCentre = (): [number, number] | undefined => {
+    const position = detachedViewOf()?.position;
+    return position ? [position[0], position[2]] : undefined;
+  };
+
   const prepareStreaming = (now: RealTimestamp): void => {
     keyboardInput.reconcileFocus();
-    streamer.update(body.pos[0], body.pos[2]);
+    streamer.update(body.pos[0], body.pos[2], viewCentre());
     if (!worldLoading.ready && replayDriver && !replayDriver.initializeColumns()) {
       worldLoading.fail('Recorded terrain could not be initialized. Reload and choose another replay.');
     }
