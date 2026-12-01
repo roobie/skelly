@@ -62,6 +62,28 @@ const baseBuild = buildRegistry(base);
 const baseRegistry = baseBuild.registry;
 
 describe('content-owned item and world policies', () => {
+  it.each(['stack', 'stockpileStack'] as const)('refuses %s on an explosive with per-instance pin state', (field) => {
+    const { issues } = buildRegistry([
+      ...base,
+      {
+        source: 'fixture-stacked-explosive.json',
+        data: {
+          items: [
+            {
+              ...baseRegistry.items.get('frag_grenade')!,
+              id: 'fixture_stacked_explosive',
+              name: 'Fixture stacked explosive',
+              [field]: 2,
+            },
+          ],
+        },
+      },
+    ]);
+    expect(issues).toEqual([
+      expect.objectContaining({ source: 'fixture-stacked-explosive.json', path: `items[0].${field}` }),
+    ]);
+  });
+
   it('requires an implemented blast selector and an explicit material kind', () => {
     const grenade = baseRegistry.items.get('frag_grenade')!;
     const explosive = grenade.explosive!;

@@ -87,42 +87,219 @@
           "item": "sledgehammer"
         },
         {
-          "count": 2,
           "destination": {
             "kind": "pocket",
             "parent": "charge_bag",
             "pocket": 0
           },
-          "id": "spare_charges",
+          "id": "spare_charge_1",
           "item": "breach_charge"
         },
         {
-          "count": 4,
           "destination": {
             "kind": "pocket",
             "parent": "charge_bag",
             "pocket": 0
           },
-          "id": "quick_charges",
+          "id": "spare_charge_2",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "charge_bag",
+            "pocket": 0
+          },
+          "id": "quick_charge_1",
           "item": "breach_charge_quick_look"
         },
         {
-          "count": 2,
           "destination": {
             "kind": "pocket",
             "parent": "charge_bag",
             "pocket": 0
           },
-          "id": "save_charges",
+          "id": "quick_charge_2",
+          "item": "breach_charge_quick_look"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "charge_bag",
+            "pocket": 0
+          },
+          "id": "quick_charge_3",
+          "item": "breach_charge_quick_look"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "charge_bag",
+            "pocket": 0
+          },
+          "id": "quick_charge_4",
+          "item": "breach_charge_quick_look"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "charge_bag",
+            "pocket": 0
+          },
+          "id": "save_charge_1",
           "item": "breach_charge_save_look"
         },
         {
-          "count": 18,
+          "destination": {
+            "kind": "pocket",
+            "parent": "charge_bag",
+            "pocket": 0
+          },
+          "id": "save_charge_2",
+          "item": "breach_charge_save_look"
+        },
+        {
           "destination": {
             "kind": "pile",
             "pos": [-13, 43, 31]
           },
-          "id": "blocked_stock",
+          "id": "blocked_stock_1",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_2",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_3",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_4",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_5",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_6",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_7",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_8",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_9",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_10",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_11",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_12",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_13",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_14",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_15",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_16",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_17",
+          "item": "breach_charge"
+        },
+        {
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 31]
+          },
+          "id": "blocked_stock_18",
           "item": "breach_charge"
         }
       ],

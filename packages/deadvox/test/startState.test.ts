@@ -1,4 +1,5 @@
 import { buildRegistry, type Registry } from '@skelly/engine/content';
+import { Fuses } from '@skelly/engine/internal/core/explosive.ts';
 import type { Item } from '@skelly/engine/internal/core/items.ts';
 import { chargeShare } from '@skelly/engine/internal/core/lights.ts';
 import { magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
@@ -99,6 +100,13 @@ const sources = (start = makeStart()) =>
     },
     fixtureMagicSource(),
   ]);
+
+it('attributes an over-limit kit instance to its count before placement', () => {
+  const start = makeStart({
+    kit: [{ id: 'bag', item: 'fixture_start_bag', count: 2, destination: { kind: 'worn' } }],
+  });
+  expect(buildRegistry(sources(start)).issues).toEqual([expect.objectContaining({ path: 'starts[0].kit[0].count' })]);
+});
 
 it('rejects every item when more than one claims the debug start kit', () => {
   const extra = {
@@ -300,6 +308,37 @@ describe('debug and fixture starts', () => {
   });
 });
 
+it('keeps the breach look release-check pile full through ordinary placement admission', () => {
+  const { inventory, registry } = breachLookKit();
+  const pile = [...inventory.piles.values()].find(({ items }) =>
+    items.some(({ item }) => registry.items.get(item.type)?.explosive),
+  )!;
+  expect(pile).toBeDefined();
+  const charge = inventory.create(pile.items[0]!.item.type);
+  expect(inventory.planAdd(charge, { kind: 'pile', pos: pile.pos }).ok).toBe(false);
+});
+
+it('can project a charge taken from the breach look kit after pulling its pin', () => {
+  const { inventory, registry } = breachLookKit();
+  const bag = Object.values(inventory.worn).find((item) =>
+    item?.pockets?.some((pocket) => pocket.some(({ item: child }) => registry.items.get(child.type)?.explosive)),
+  )!;
+  expect(bag).toBeDefined();
+  const charge = bag.pockets!.flat().find(({ item }) => registry.items.get(item.type)?.explosive)!.item;
+  expect(inventory.move(charge, { kind: 'hand', side: 'left' }).ok).toBe(true);
+  const fuses = new Fuses(
+    registry,
+    {
+      items: () => [...inventory.items()].map(({ item }) => item),
+      resolve: (uid) => inventory.itemByUid(uid),
+    },
+    () => undefined,
+  );
+  expect(fuses.togglePin(charge)).toBe('pulled');
+  expect(() => inventory.project()).not.toThrow();
+  expect(inventory.project().itemByUid(charge.uid)?.pinPulled).toBe(true);
+});
+
 describe('new-game application', () => {
   const setup = (start: StartDef, handedness: 'left' | 'right' = 'right') => {
     const registry = baseRegistryWith(sources(start));
@@ -365,16 +404,22 @@ describe('new-game application', () => {
     expect(bag.pockets![0]![0]!.item.count).toBeGreaterThan(stack);
   });
 
-  it('takes debug-kit material as a carried stack', () => {
-    const { bag, context } = debugStart();
+  it('takes authored debug-kit material as a carried stack', () => {
+    const start = makeStart({
+      kit: [
+        {
+          id: 'stock',
+          item: 'fixture_start_stock',
+          count: 10,
+          destination: { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 },
+        },
+      ],
+    });
+    const context = setup(start);
+    expect(startIssues(context.registry)).toEqual([]);
+    applyStartState(context.inventory, start, { ...context, debugStartKit: true });
+    const bag = context.inventory.worn.fixture_start_carry!;
     const stack = context.registry.items.get('fixture_start_stock')!.stack!;
-    expect(
-      context.inventory.add(context.inventory.create('fixture_start_stock', stack * 2), {
-        kind: 'pocket',
-        owner: bag,
-        pocket: 0,
-      }),
-    ).toBe(true);
     const stocked = bag.pockets![0]![0]!.item;
     expect(context.inventory.move(stocked, { kind: 'hand', side: 'right' }).ok).toBe(true);
     expect(context.inventory.hands.right!.count).toBeLessThanOrEqual(stack);
@@ -731,6 +776,7 @@ describe('new-game application', () => {
   it('stops startup with source and entry attribution when ordinary pocket placement refuses', () => {
     const start = makeStart();
     start.kit[1]!.item = 'fixture_start_large';
+    start.kit[1]!.count = 1;
     const context = setup(start);
     expect(() => applyStartState(context.inventory, start, context)).toThrow(PLACEMENT_REFUSAL);
   });
@@ -766,3 +812,34 @@ describe('new-game application', () => {
     expect(loaded.snapshotState()).toEqual(saved);
   });
 });
+
+function breachLookKit() {
+  const available = readAvailablePacks('.');
+  const packs = selectFolderClosure(
+    ['skelly.deadvox.scenario.test-house.breach-charge-look'],
+    available,
+    available.filter(({ manifest }) => !manifest.optIn),
+  );
+  const registry = baseRegistryWith(
+    packs.flatMap((pack) =>
+      pack.manifest.files
+        .filter(({ kind }) => kind === 'content')
+        .map(({ path }) => pack.files.find(({ source }) => source === path)!),
+    ),
+  );
+  const start = registry.starts.get('breachchargelook');
+  if (!start) {
+    throw new Error('Missing authored breach look start');
+  }
+  const character = new Character(registry);
+  const inventory = new Inventory(registry, undefined, undefined, character);
+  applyStartState(inventory, start, {
+    fresh: true,
+    character,
+    body: new Body(claimed(registry.body, 'player')!),
+    damageCell: () => {
+      throw new Error('Unexpected start cell damage');
+    },
+  });
+  return { inventory, registry };
+}

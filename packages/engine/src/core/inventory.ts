@@ -43,6 +43,7 @@ import { type Holder, holderRefusal, instanceName, packed } from './holders.ts';
 import { type HousingPart, type HousingSlotView, housingBlueprint, slotAccepts } from './housing.ts';
 import { PILE_GRID } from './inventoryScale.ts';
 import {
+  assertItemCount,
   assertSavedLiquidContents,
   cellCount,
   containerRoom,
@@ -58,6 +59,7 @@ import {
   type ItemState,
   isEmpty,
   itemAt,
+  itemStackLimit,
   type Placed,
   type PlacedState,
   repairCeiling,
@@ -1183,6 +1185,10 @@ export class Inventory {
     return this.factory.create(this.registry, type, count, { condition, madeAt });
   }
 
+  createMany(type: string, count: number, condition = 1, madeAt = 0): Item[] {
+    return this.factory.createMany(this.registry, type, count, { condition, madeAt });
+  }
+
   /** Fills or empties an owner's slot with a loose, certified item; returns the item displaced. */
   fitSlot(owner: Item, slot: string, item: Item | undefined): Item | undefined {
     const { slots } = owner;
@@ -2056,7 +2062,7 @@ export class Inventory {
     work: Item,
     repair?: import('./longAction.ts').CraftRepair,
   ): void {
-    const components = plan.components.map(({ item, count }) => {
+    const components = plan.components.flatMap(({ item, count }) => {
       const from = this.locate(item)!;
       if (from.kind === 'hand') {
         this.quickbarOrigins.delete(item.uid);
@@ -2068,7 +2074,12 @@ export class Inventory {
       if (from.kind === 'furniture') {
         this.countLooted(component);
       }
-      return component;
+      const limit = itemStackLimit(defOf(this.registry, component.type));
+      const parts = [component];
+      while (component.count > limit) {
+        parts.push(this.factory.split(component, limit));
+      }
+      return parts;
     });
     work.work = this.workPayload(plan, components, repair);
   }
@@ -2286,7 +2297,7 @@ export class Inventory {
       throw new Error('A finished part service releases through its slot');
     }
     if (payload.kind !== 'craft') {
-      const outputs = payload.outputs.map(({ item, count }) => this.create(item, count, 1, calendar));
+      const outputs = payload.outputs.flatMap(({ item, count }) => this.createMany(item, count, 1, calendar));
       if (payload.kind === 'cellDisassembly') {
         outputs.push(
           ...(this.rubble?.contents(payload.cell) ?? []).map(({ item }) => restoreItem(this.registry, item)),
@@ -2301,17 +2312,19 @@ export class Inventory {
     if (!('item' in result)) {
       return [];
     }
-    const output = this.create(result.item, result.count, 1, calendar);
+    const outputs = this.createMany(result.item, result.count, 1, calendar);
     const totals = new Map<string, number>();
     for (const draw of payload.liquids ?? []) {
       totals.set(draw.liquid, (totals.get(draw.liquid) ?? 0) + draw.volumeMicrolitres / result.count);
     }
     if (totals.size > 0) {
-      output.craftedLiquids = [...totals]
-        .sort(([a], [b]) => compareCodeUnits(a, b))
-        .map(([liquid, volumeMicrolitres]) => ({ liquid, volumeMicrolitres }));
+      for (const output of outputs) {
+        output.craftedLiquids = [...totals]
+          .sort(([a], [b]) => compareCodeUnits(a, b))
+          .map(([liquid, volumeMicrolitres]) => ({ liquid, volumeMicrolitres }));
+      }
     }
-    return [output];
+    return outputs;
   }
 
   private repairTargetForWork(payload: NonNullable<Item['work']>, finish: boolean): Item | undefined {
@@ -2529,7 +2542,7 @@ export class Inventory {
     const target = this.repairTargetForWork(payload, finish);
     const outputs = this.workOutputs(payload, finish, calendar);
     const resultInHand = this.resultInHand(payload, finish, at);
-    const drops = resultInHand ? [] : this.workDrops(work, outputs, feet);
+    const drops = this.workDrops(work, resultInHand ? outputs.slice(1) : outputs, feet);
     const rubbleRefusal = this.rubbleReleaseRefusal(payload, finish, clearRubble);
     if (rubbleRefusal) {
       throw new Error(rubbleRefusal);
@@ -2550,7 +2563,6 @@ export class Inventory {
     this.version += 1;
     if (resultInHand && at.kind === 'hand') {
       this.put(outputs[0]!, { kind: 'hand', side: at.side });
-      return;
     }
     for (const { item, pos, spot } of drops) {
       this.put(item, { kind: 'pile', pos }, spot);
@@ -3633,13 +3645,6 @@ const assertSavedAdmitted = (
     throw new Error('Saved stowage slot holds what it does not seat');
   }
   const contents = saved.flat();
-  const overstacked = contents.some(({ item }) => {
-    const def = defOf(registry, item.type);
-    return def.stockpileStack !== undefined && item.count > (admits?.stockpile ? def.stockpileStack : (def.stack ?? 1));
-  });
-  if (overstacked) {
-    throw new Error('Saved container holds a stack its kind does not allow');
-  }
   if (admits?.accepts && contents.some(({ item }) => !admits.accepts?.includes(item.type))) {
     throw new Error('Saved container holds a rejected item');
   }
@@ -3703,6 +3708,19 @@ const validateMountedItems = (registry: Registry, state: InventoryState): void =
   }
 };
 
+const inStockpile = (
+  registry: Registry,
+  location: TreeLocation<{ type: string }, unknown, { type: string }>,
+): boolean => {
+  if (location.kind === 'pocket') {
+    return defOf(registry, location.owner.type).container?.stockpile === true;
+  }
+  if (location.kind === 'furniture') {
+    return registry.furniture.get(location.entity.type)?.container?.stockpile === true;
+  }
+  return false;
+};
+
 const validateInventoryTree = (registry: Registry, state: InventoryState, vehicles: VehicleInstancesState): void => {
   validateWornState(registry, state.worn);
   itemIds(savedItemTree(state, vehicles), state.nextItemUid);
@@ -3752,9 +3770,10 @@ const validateInventoryTree = (registry: Registry, state: InventoryState, vehicl
       }
     }
   };
-  for (const { item } of tree) {
-    assertSavedLiquidContents(registry, item);
+  for (const { item, location } of tree) {
     const def = defOf(registry, item.type);
+    assertItemCount(def, item.count, inStockpile(registry, location));
+    assertSavedLiquidContents(registry, item);
     const container =
       item.cargo && def.vehicle?.cargoSpace ? cargoGrid(item.cargo, def.vehicle.cargoSpace) : def.container;
     pockets(item.type, item.pockets, container?.pockets, def.container);

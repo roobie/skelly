@@ -478,8 +478,19 @@ export const assertCraftedLiquids = (registry: Registry, state: ItemState): void
   }
 };
 
-export const restoreItem = (registry: Registry, state: ItemState): Item => {
+export const itemStackLimit = (def: ItemDef, stockpile = false): number =>
+  (stockpile ? (def.stockpileStack ?? def.stack) : def.stack) ?? 1;
+
+export const assertItemCount = (def: ItemDef, count: number, stockpile = false): void => {
+  const limit = itemStackLimit(def, stockpile);
+  if (!Number.isSafeInteger(count) || count < 1 || count > limit) {
+    throw new Error(`Item "${def.id}" needs a positive integer count within its stack limit of ${limit}; got ${count}`);
+  }
+};
+
+export const restoreItem = (registry: Registry, state: ItemState, stockpile = false): Item => {
   const def = defOf(registry, state.type);
+  assertItemCount(def, state.count, stockpile);
   assertFoodExposure(registry, state);
   assertSavedLiquidContents(registry, state);
   assertCraftedLiquids(registry, state);
@@ -531,13 +542,15 @@ export const restoreItem = (registry: Registry, state: ItemState): Item => {
         }),
     ...(state.pockets === undefined
       ? {}
-      : { pockets: state.pockets.map((grid) => grid.map((p) => restorePlaced(registry, p))) }),
+      : {
+          pockets: state.pockets.map((grid) => grid.map((p) => restorePlaced(registry, p, def.container?.stockpile))),
+        }),
     ...(state.work === undefined ? {} : { work: restoreWork(registry, state.work) }),
   };
 };
 
-export const restorePlaced = (registry: Registry, state: PlacedState): Placed => ({
-  item: restoreItem(registry, state.item),
+export const restorePlaced = (registry: Registry, state: PlacedState, stockpile = false): Placed => ({
+  item: restoreItem(registry, state.item, stockpile),
   ...(state.x === undefined ? {} : { x: state.x, y: state.y, rotated: state.rotated }),
 });
 
@@ -617,13 +630,21 @@ export class ItemFactory {
     registry: Registry,
     type: string,
     count = 1,
-    { condition = 1, paperMap, madeAt = 0 }: { condition?: number; paperMap?: PaperMapCoverage; madeAt?: number } = {},
+    {
+      condition = 1,
+      paperMap,
+      madeAt = 0,
+      stockpile = false,
+    }: {
+      condition?: number;
+      paperMap?: PaperMapCoverage;
+      madeAt?: number;
+      stockpile?: boolean;
+    } = {},
   ): Item {
     const def = defOf(registry, type);
+    assertItemCount(def, count, stockpile);
     assertPaperMapItem(def, count, paperMap);
-    if (def.vessel && count !== 1) {
-      throw new Error('Liquid vessels require one instance per item');
-    }
     const item: Item = {
       uid: this.nextUid,
       type,
@@ -666,6 +687,23 @@ export class ItemFactory {
       item.charges = def.igniter.capacity;
     }
     return item;
+  }
+
+  createMany(
+    registry: Registry,
+    type: string,
+    count: number,
+    options: Parameters<ItemFactory['create']>[3] = {},
+  ): Item[] {
+    if (!Number.isSafeInteger(count) || count < 1) {
+      throw new Error(`Invalid item quantity ${count}`);
+    }
+    const limit = itemStackLimit(defOf(registry, type), options.stockpile);
+    const items: Item[] = [];
+    for (let remaining = count; remaining > 0; remaining -= limit) {
+      items.push(this.create(registry, type, Math.min(remaining, limit), options));
+    }
+    return items;
   }
 
   /** Takes `count` off a stack into a new instance. */

@@ -772,7 +772,9 @@ export class BlockEntities {
       this.restoreBoarding(entity, saved.boarding);
     }
     if (saved.pockets) {
-      entity.pockets = saved.pockets.map((grid) => grid.map((placed) => restorePlaced(this.registry, placed)));
+      entity.pockets = saved.pockets.map((grid) =>
+        grid.map((placed) => restorePlaced(this.registry, placed, this.defOf(entity).container?.stockpile)),
+      );
     }
     if (saved.worn) {
       entity.worn = Object.fromEntries(

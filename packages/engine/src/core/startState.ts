@@ -50,9 +50,11 @@ export const startKitOrder = (
   return valid ? ordered : undefined;
 };
 
-const createStartItem = (inventory: Inventory, entry: StartKitEntry): Item => {
+const createStartItem = (inventory: Inventory, entry: StartKitEntry, parents: ReadonlyMap<string, Item>): Item => {
+  const parent = entry.destination.kind === 'pocket' ? parents.get(entry.destination.parent) : undefined;
   const item = inventory.factory.create(inventory.registry, entry.item, entry.count, {
     condition: entry.condition ?? 1,
+    stockpile: parent !== undefined && inventory.registry.items.get(parent.type)?.container?.stockpile === true,
     ...(entry.paperMap === undefined ? {} : { paperMap: entry.paperMap }),
   });
   if (entry.cartridges !== undefined) {
@@ -72,6 +74,7 @@ export const assembleStartKit = (
   inventory: Inventory,
   ordered: readonly StartKitEntry[],
   fail: (entry: StartKitEntry, reason: unknown) => void,
+  externalParents: ReadonlyMap<string, Item> = new Map(),
 ): Map<string, Item> | undefined => {
   const fittings = ordered.flatMap((entry) =>
     entry.destination.kind === 'slot' ? [{ entry, destination: entry.destination }] : [],
@@ -86,10 +89,10 @@ export const assembleStartKit = (
     slots.add(destination.slot);
     assigned.set(destination.parent, slots);
   }
-  const items = new Map<string, Item>();
+  const items = new Map(externalParents);
   for (const entry of ordered) {
     try {
-      items.set(entry.id, createStartItem(inventory, entry));
+      items.set(entry.id, createStartItem(inventory, entry, items));
     } catch (error) {
       fail(entry, error);
       return undefined;
@@ -181,10 +184,7 @@ export const applyStartKit = (
     (entry, _suffix, message) => fail(entry, message),
     new Set(externalParents.keys()),
   )!;
-  const parents = assembleStartKit(inventory, ordered, fail)!;
-  for (const [id, item] of externalParents) {
-    parents.set(id, item);
-  }
+  const parents = assembleStartKit(inventory, ordered, fail, externalParents)!;
   for (const entry of ordered) {
     try {
       const item = parents.get(entry.id)!;

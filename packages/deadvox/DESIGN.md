@@ -2,6 +2,7 @@
 read_if:
   - you change explosive tuning, placement, charged-piece lifting, fuse ownership, burial, detonation locations or material targeting
   - you change shared item-source refusal or carried-item guidance
+  - you change item-instance stack limits or bulk item creation
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
   - you change shared content ownership of UI density or HUD scale
   - you change holders, content forms, how loaded holders nest, how a holder is used or named or how packaged items spawn
@@ -1493,6 +1494,11 @@ item in a hand, pocket, container, or pile. Item types declare components that
 own behavior; the game must not branch on item IDs, including when drawing an
 item. See `packages/engine/src/core/schema/items.ts`, `ItemSchema`, and
 `packages/presentation/src/render/itemLook.ts`, `itemLook`.
+
+Stack limits protect identity: a quantity must not make one object's pin or
+contents stand for several objects. Creating or restoring stock cannot bypass
+that rule by avoiding a merge. See `packages/engine/src/core/items.ts`,
+`assertItemCount`.
 
 Burial must deny taking an item regardless of which action offers it. Source
 admission belongs to one shared leave-place rule, including the outer owner of
