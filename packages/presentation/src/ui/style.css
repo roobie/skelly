@@ -2515,20 +2515,12 @@ body.inventory-open #debug-ui-root #debug-center-x {
 }
 #debug-ui-root .debug-panel .debug-row-description {
   display: none;
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 1;
-  padding: 0.375rem;
-  border: 1px solid var(--line);
-  background: var(--panel);
+  grid-column: 1 / -1;
   color: var(--text);
-  pointer-events: none;
 }
-#debug-ui-root .debug-panel .debug-row:has(.game-cursor-hover) .debug-row-description,
-#debug-ui-root .debug-panel .debug-row:hover .debug-row-description,
-#debug-ui-root .debug-panel .debug-row:focus-within .debug-row-description {
+#debug-ui-root .debug-panel .debug-row:not(:focus-within):has(.game-cursor-hover) .debug-row-description,
+#debug-ui-root .debug-panel .debug-row:not(:focus-within):hover .debug-row-description,
+#debug-ui-root .debug-panel .debug-row:not([data-pointer-focus]):has(:focus-visible) .debug-row-description {
   display: block;
 }
 #debug-ui-root .debug-snapshot-result-row {

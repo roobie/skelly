@@ -1808,12 +1808,27 @@ try {
         return (
           document.activeElement === slider &&
           detail &&
-          getComputedStyle(detail).display !== 'none' &&
+          getComputedStyle(detail).display === 'none' &&
           Number(row?.querySelector('output')?.textContent) === Number(Number(slider.value).toPrecision(3))
         );
       }, sliderSelector),
-    'a focused weathering slider exposes its description and live value',
+    'a pointer-focused slider updates its value without leaving its description open',
   );
+  await press('ArrowRight', 'ArrowRight', 39);
+  const descriptionLayout = await page.evaluate((selector) => {
+    const row = uiContract.input(selector).closest('[data-debug-row]');
+    const detail = row?.querySelector('.debug-row-description');
+    const box = detail?.getBoundingClientRect();
+    if (!(detail && box && box.height > 0)) return { visible: false, overlaps: [] };
+    const overlaps = [...document.querySelectorAll('[data-debug-row]')].filter((other) => other !== row)
+      .flatMap((other) => [...other.querySelectorAll('.debug-row-control, .debug-row-label, .debug-row-key')])
+      .filter((element) => {
+        const other = element.getBoundingClientRect();
+        return box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
+      }).map((element) => element.closest('[data-debug-row]')?.getAttribute('data-debug-row'));
+    return { visible: getComputedStyle(detail).display !== 'none', overlaps };
+  }, sliderSelector);
+  assert.deepEqual(descriptionLayout, { visible: true, overlaps: [] }, 'keyboard details are readable without covering another row');
   const pointerExitsBeforeChoice = await page.evaluate(() => {
     uiContract.windowBlurs = 0;
     addEventListener('blur', () => {

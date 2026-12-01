@@ -86,7 +86,7 @@ describe('debug control rows', () => {
       expect(row.querySelector('.debug-row-label')?.textContent?.trim()).toBeTruthy();
       const description = row.querySelector('.debug-row-description')!;
       expect(description.textContent?.trim()).toBeTruthy();
-      expect(row.getAttribute('title')).toBe(description.textContent);
+      expect(row.hasAttribute('title')).toBe(false);
       expect(row.querySelector('.debug-row-control')?.getAttribute('aria-describedby')).toBe(description.id);
       expect(row.querySelector('.debug-row-key')?.textContent).toBe(
         bindings.binding(action.id) ? bindings.label(action.id) : 'no key',
