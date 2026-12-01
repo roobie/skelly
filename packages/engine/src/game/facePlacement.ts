@@ -1,7 +1,6 @@
 import { coreMessage } from '../core/coreText.ts';
 import type { FaceAnchor } from '../core/faceAnchor.ts';
 import type { Inventory } from '../core/inventory.ts';
-import { defOf } from '../core/items.ts';
 
 /** Admission belongs to the held subject; a bad destination denies only a confirm, not the pick. */
 export const createFacePlacement = (inventory: Inventory, actionRefusal: () => string | undefined) => {
@@ -11,15 +10,11 @@ export const createFacePlacement = (inventory: Inventory, actionRefusal: () => s
     if (reason) {
       return { refusal: { reason } };
     }
-    if (!item || defOf(inventory.registry, item.type).explosive?.blast.materialTargets !== 'face-neighbours') {
-      return { refusal: { reason: coreMessage(inventory.registry, 'placementTargetRequired') } };
+    if (!item) {
+      return { refusal: { reason: coreMessage(inventory.registry, 'gone') } };
     }
-    return {
-      refusal:
-        inventory.locate(item)?.kind === 'hand'
-          ? undefined
-          : { reason: coreMessage(inventory.registry, 'notInHands', { item: inventory.name(item) }) },
-    };
+    const plan = inventory.facePlacementAdmission(item);
+    return { refusal: plan.ok ? undefined : plan };
   };
   const preview = (uid: number, anchor: FaceAnchor | undefined): { refusal: { reason: string } | undefined } => {
     const admitted = admission(uid);

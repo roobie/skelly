@@ -1,6 +1,7 @@
 ---
 read_if:
   - you change explosive tuning, placement, charged-piece lifting, fuse ownership, burial, detonation locations or material targeting
+  - you change held activation across inventory, quickbar and primary hand use
   - you change shared item-source refusal or carried-item guidance
   - you change item-instance stack limits or bulk item creation
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
@@ -1652,11 +1653,13 @@ held-display item whose model has no screen. See `packages/presentation/src/rend
 `presentHeldDisplay`, and
 `packages/skelly-assets/tools/packages/thing-core/src/schema.ts`, `NeutralModelSchema`.
 
-Primary action activates the capability of the held item. A held item must not
-become an unarmed attack, and a reserved support hand must not redirect an
-action. Continue preserves the physical fist sequence. See
-`selectPrimaryAction` in `packages/engine/src/game/primaryAction.ts` and `PlayerCombat` in
-`packages/engine/src/core/playerCombat.ts`.
+A held capability must not become unusable merely because the player chooses another
+control. Combat and casting require their world-use intent; activating an inventory
+selection must not become an attack. A held item must not become an unarmed attack,
+and a reserved support hand must not redirect an action. Continue preserves the
+physical fist sequence. See `packages/engine/src/game/handUse.ts`, `activateHeld`;
+`packages/engine/src/game/primaryAction.ts`, `selectPrimaryAction`; and
+`packages/engine/src/core/playerCombat.ts`, `PlayerCombat`.
 
 Every sealed can is opened before it is consumed, but a pull-tab needs no tool,
 so a pull-tab can's opening takes time and no tool quality. A can that needs a

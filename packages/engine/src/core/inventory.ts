@@ -2779,7 +2779,7 @@ export class Inventory {
       case 'worn': {
         const slot = wornSlotOf(this.registry, item);
         if (!slot) {
-          return coreRefusal(this.registry, 'cantWear');
+          return coreRefusal(this.registry, 'notWearable');
         }
         const current = this.worn[slot];
         if (current === item) {
@@ -3473,13 +3473,34 @@ export class Inventory {
     return true;
   }
 
+  facePlacementAdmission(item: Item): Plan {
+    const eligibility = this.faceAttachmentRefusal(item, item.count);
+    if (eligibility) {
+      return eligibility;
+    }
+    const at = this.locate(item);
+    if (!at) {
+      return coreRefusal(this.registry, 'gone');
+    }
+    if (at.kind !== 'hand') {
+      return coreRefusal(this.registry, 'notInHands', { item: this.name(item) });
+    }
+    const reason =
+      heldInPlace(this.registry, item, at, this.rootOf(at)) ?? this.handHold.moveRefusal(item, at.side, undefined);
+    return reason ? refuse(reason) : { ok: true, durationSimSeconds: 0 };
+  }
+
+  private faceAttachmentRefusal(item: Item, count: number): Extract<Plan, { ok: false }> | undefined {
+    if (this.registry.items.get(item.type)?.explosive?.blast.materialTargets !== 'face-neighbours') {
+      return coreRefusal(this.registry, 'cannotAttach', { item: this.name(item) });
+    }
+    return count !== 1 || item.count !== 1 ? coreRefusal(this.registry, 'attachOne') : undefined;
+  }
+
   private facePlacement(item: Item, anchor: FaceAnchor, count: number): Plan {
-    if (
-      count !== 1 ||
-      item.count !== 1 ||
-      this.registry.items.get(item.type)?.explosive?.blast.materialTargets !== 'face-neighbours'
-    ) {
-      return coreRefusal(this.registry, 'cantUse', { item: this.name(item) });
+    const refusal = this.faceAttachmentRefusal(item, count);
+    if (refusal) {
+      return refusal;
     }
     if (!this.resolveFace(anchor)) {
       return coreRefusal(this.registry, 'gone');

@@ -1,3 +1,4 @@
+import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { type FaceAnchor, facePosition, solidPiecesInCell } from '@skelly/engine/internal/core/faceAnchor.ts';
 import { pickFace } from '@skelly/engine/internal/core/facePicking.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
@@ -5,6 +6,7 @@ import { createFacePlacement } from '@skelly/engine/internal/game/facePlacement.
 import { isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import { Inventory } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
+import { PlacementPicking } from '@skelly/presentation/internal/presentation/placementPicking.ts';
 import type { ModelLibrary } from '@skelly/presentation/internal/render/models.ts';
 import { PileMeshes } from '@skelly/presentation/render';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
@@ -63,6 +65,49 @@ it('separates held-mode denial from a bad face and spends nothing on either refu
   expect(
     isReplayActionPayload({ kind: 'item.place', itemUid: item.uid, anchor: { ...anchor, normal: [0, 0, 0] } }),
   ).toBe(false);
+});
+
+it('distinguishes a missing placement subject from a missing aimed surface', () => {
+  const { inventory } = fixture();
+  const owner = createFacePlacement(inventory, () => undefined);
+  const absentUid = inventory.factory.next;
+  expect(inventory.itemByUid(absentUid)).toBeUndefined();
+  expect(owner.admission(absentUid).refusal?.reason).toBe(coreMessage(registry, 'gone'));
+  expect(owner.preview(absentUid, anchor).refusal?.reason).toBe(coreMessage(registry, 'gone'));
+});
+
+it('denies held placement admission when the hand owner cannot release its grasp', () => {
+  const { inventory, item } = fixture();
+  const owner = createFacePlacement(inventory, () => undefined);
+  const reason = 'fixture occupied grasp';
+  inventory.handHold = { moveRefusal: () => reason, liftRefusal: () => reason };
+  expect(owner.admission(item.uid).refusal?.reason).toBe(reason);
+  expect(owner.place(item.uid, anchor)).toBe(reason);
+  expect(inventory.locate(item)?.kind).toBe('hand');
+});
+
+it('ends an admitted held pick with its hand-ownership reason when the item is put down', () => {
+  const { inventory, item } = fixture();
+  const owner = createFacePlacement(inventory, () => undefined);
+  const reasons: string[] = [];
+  const picking = new PlacementPicking(
+    () => 'n',
+    (reason) => reasons.push(reason),
+  );
+  expect(picking.enter({ kind: 'item', itemUid: item.uid }, owner.admission(item.uid))).toBe(true);
+  expect(inventory.move(item, { kind: 'pile', pos: [0, 1, 0] }).ok).toBe(true);
+  expect(picking.admit(owner.admission(item.uid))).toBe(false);
+  expect(picking.current).toBeUndefined();
+  expect(reasons).toEqual([coreMessage(registry, 'notInHands', { item: inventory.name(item) })]);
+  expect(inventory.locate(item)?.kind).toBe('pile');
+});
+
+it('explains why a surface-mounted item cannot be worn without spending it', () => {
+  const { inventory, item } = fixture();
+  const plan = inventory.plan(item, { kind: 'worn' });
+  expect(plan.ok).toBe(false);
+  expect(!plan.ok && plan.reason).toBe(coreMessage(registry, 'notWearable'));
+  expect(inventory.locate(item)?.kind).toBe('hand');
 });
 
 it('picks the solid box of a shaped piece and refuses its broad-bounds air', () => {

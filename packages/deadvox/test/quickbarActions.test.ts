@@ -99,6 +99,7 @@ const runtime = (handedness?: Character['handedness']) => {
     queue,
     feet: () => [0, 0, 0],
     survival,
+    activateHeld: (item) => survival.activateHeld(item),
     notice: (text) => notices.push(text),
   });
   return { inventory, queue, simulation, survival, actions, notices };

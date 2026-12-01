@@ -5,6 +5,7 @@ import process from 'node:process';
 import { chooseHeldAction } from './action-menu.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
 import { lookTo } from './lookInput.mjs';
+import { pressWithDrawnCursor } from './menu-pointer.mjs';
 import {
   enterLoadedWorld,
   loadStartScreen,
@@ -104,6 +105,32 @@ export const verifyBreachCharge = async (browser, port, renderOverride) => {
         fuse: spec.fuseSimSeconds,
       };
     });
+    await page.evaluate((uid) => {
+      globalThis.primaryActionTest.dispatchScreenCommand({ kind: 'inventory.assign', itemUid: uid, slot: 0 });
+    }, fixture.uid);
+    await page.waitForFunction((uid) => globalThis.primaryActionTest.quickbar.slots[0] === uid, fixture.uid);
+    await pressAction(page, 'ui.inventory-toggle');
+    const heldTile = `.inv-item[data-uid="${fixture.uid}"]`;
+    await page.locator(heldTile).waitFor({ state: 'visible' });
+    await pressWithDrawnCursor(page, heldTile);
+    await page.locator(`${heldTile}.selected`).waitFor();
+    await pressAction(page, 'inventory.activate');
+    await page.waitForFunction((uid) => {
+      const r = globalThis.primaryActionTest;
+      const item = r.inventory.itemByUid(uid);
+      return item && r.session.fuses.state(item) === 'pulled';
+    }, fixture.uid);
+    await pressAction(page, 'ui.inventory-toggle');
+    const releasePin = await holdAction(page, 'quickbar.use.1');
+    try {
+      await page.waitForFunction((uid) => {
+        const r = globalThis.primaryActionTest;
+        const item = r.inventory.itemByUid(uid);
+        return item && r.session.fuses.state(item) === 'in';
+      }, fixture.uid);
+    } finally {
+      await releasePin();
+    }
     await chooseHeldAction(page, 'place');
     await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
     await lookTo(page, { yaw: 0, pitch: 1.2 });
@@ -185,6 +212,7 @@ export const verifyBreachCharge = async (browser, port, renderOverride) => {
       return item && r.session.fuses.state(item) === 'pulled';
     }, fixture.uid);
     await chooseHeldAction(page, 'place');
+    await page.waitForFunction(() => globalThis.primaryActionTest.keyboardInput.context().context === 'picking');
     await aimAtPoint(page, /** @type {Vec3} */ (fixture.point));
     await tapAction(page, 'world.interact');
     await page.waitForFunction((uid) => {
