@@ -2486,6 +2486,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
 }
 #debug-ui-root .debug-panel .debug-row-control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
@@ -2493,7 +2494,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root .debug-panel .debug-row input:not([type="checkbox"]),
 #debug-ui-root .debug-panel .debug-row .combo-box {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: 3em;
   width: 100%;
 }
 #debug-ui-root .debug-panel .debug-row button,
@@ -2504,6 +2505,8 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root .debug-panel .debug-row-value {
   flex: 0 0 auto;
   min-width: 2.5em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 #debug-ui-root .debug-panel .debug-row-key {

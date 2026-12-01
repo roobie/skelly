@@ -1255,6 +1255,10 @@ try {
         header.click();
       }
     }
+    const kitToggle = panel.querySelector('#debug-kit-overlay button[aria-expanded="false"]');
+    if (kitToggle instanceof HTMLElement) {
+      kitToggle.click();
+    }
     const rows = [...panel.querySelectorAll('[data-debug-row]')];
     const actions = [...panel.querySelectorAll('[data-debug-action]')];
     return {
@@ -1269,6 +1273,12 @@ try {
               row.querySelector('.debug-row-key')?.textContent?.trim()
             ),
         )
+        .map((row) => row.getAttribute('data-debug-row')),
+      overflowingValues: rows
+        .filter((row) => {
+          const control = row.querySelector('.debug-row-control');
+          return control && control.clientWidth > 0 && control.scrollWidth > control.clientWidth;
+        })
         .map((row) => row.getAttribute('data-debug-row')),
       wrongKeys: actions
         .filter((button) => {
@@ -1292,6 +1302,7 @@ try {
   assert.equal(rowContract.hasRows && rowContract.hasActions, true, 'the row contract exercises rendered controls');
   assert.deepEqual(rowContract.incompleteRows, [], 'every debug row has a label, description and key marker');
   assert.deepEqual(rowContract.wrongKeys, [], 'every action row shows its effective binding or no key');
+  assert.deepEqual(rowContract.overflowingValues, [], 'control values fit without covering their key hints');
   assert.deepEqual(rowContract.outsideRows, [], 'panel controls share the row grammar');
   const debugScroll = await page.evaluate(() => {
     const panel = uiContract.element('.debug-panel');
