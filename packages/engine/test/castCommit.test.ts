@@ -86,6 +86,7 @@ const registry: Registry = (() => {
                 carry: { basePerSimSecond: 1, perKgPerSimSecond: 1 },
               },
               slide: { stepSimSeconds: 1 },
+              shove: { minimumSpeedMetresPerSimSecond: 1 },
               carriedView: { offsetMetres: [0, 0, 0], sizeMetres: 1, bobMetres: 0, bobPerRealSecond: 0 },
             },
           },

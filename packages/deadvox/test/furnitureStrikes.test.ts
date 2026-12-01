@@ -122,7 +122,7 @@ const chasePastWardrobe = (strength: number, walled: boolean) => {
       if (piece && outcome === 'ruined') {
         entities.destroy(piece);
       }
-      return outcome;
+      return outcome && { outcome, shoved: false };
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
   });

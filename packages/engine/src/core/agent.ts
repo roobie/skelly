@@ -885,11 +885,11 @@ export class AgentController {
       return;
     }
     const strike = resolveBodyStrike(this.options.meleeClasses, type.bashStrike, actor);
-    const outcome = bashObstacle(ahead, { strength: strike.impulse, kind: strike.kind });
-    if (!outcome) {
+    const landed = bashObstacle(ahead, { strength: strike.impulse, kind: strike.kind }, actor.body);
+    if (!landed) {
       return;
     }
-    actor.agent!.bashResisted = outcome === 'resisted';
+    actor.agent!.bashResisted = landed.outcome === 'resisted' && !landed.shoved;
     actor.agent!.obstacleBashWait = interval;
     setActorAttackWait(actor, type.attack!.cooldownSimSeconds);
     actor.agent!.obstacleSlideSide = 0;

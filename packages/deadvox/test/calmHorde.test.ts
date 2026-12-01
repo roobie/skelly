@@ -272,7 +272,7 @@ const finishedLightFixture = (group: 'lone' | 'calm' | 'riled', seed = 1, blocke
     bashableAhead: () => blocked,
     bashObstacle: () => {
       blows += 1;
-      return 'resisted' as const;
+      return { outcome: 'resisted' as const, shoved: false };
     },
   };
   let system = new ActorSystem(options);
@@ -518,7 +518,7 @@ for (const tier of ['active', 'background'] as const) {
       bashableAhead: () => true,
       bashObstacle: () => {
         blows += 1;
-        return 'resisted';
+        return { outcome: 'resisted', shoved: false };
       },
     });
     system.addHorde('calm-fixture', type, [0, 1, 0], 6);

@@ -86,7 +86,8 @@ const chaseHeldUp = (
     hurtPlayer: () => undefined,
     bashObstacle: (ahead, blow) => {
       blows.push(ahead);
-      return overrides.bashObstacle?.(blow);
+      const outcome = overrides.bashObstacle?.(blow);
+      return outcome && { outcome, shoved: false };
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
   });
@@ -272,7 +273,7 @@ const closingRoute = (interval: number, owner: ClosureOwner) => {
     hurtPlayer: () => undefined,
     bashObstacle: () => {
       blowTicks.push(now.frame);
-      return 'damaged';
+      return { outcome: 'damaged', shoved: false };
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
     standingChanges: {

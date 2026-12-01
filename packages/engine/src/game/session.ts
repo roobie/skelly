@@ -18,6 +18,7 @@ import {
   type HitImpulse,
   type MeleeResult,
   type MeleeWeapon,
+  type ObstacleBlow,
 } from '../core/actorSystem.ts';
 import { loweredStanceTuning } from '../core/agentPerception.ts';
 import {
@@ -102,6 +103,7 @@ import {
   removalRefusal,
   removeFurniture,
   ruinFurniture,
+  shoveFurniture,
   slideDestination,
   slideFurniture,
   spreadActorDrop,
@@ -1798,6 +1800,19 @@ export const createSession = (options: SessionOptions) => {
     }
     return outcome;
   };
+  /**
+   * A direct blow on a piece, the player's strike or an actor's bash: its damage, then apart from it a shove of the
+   * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"). Blasts and tearing have no striker
+   * to shove away from, so they stay with `bashPiece`.
+   */
+  const strikeStandingPiece = (target: BlockEntity, blow: Blow, striker: Body): ObstacleBlow | undefined => {
+    const outcome = bashPiece(target, blow);
+    if (!outcome) {
+      return undefined;
+    }
+    const shoved = entities.byUid(target.uid) === target && shoveFurniture(furnitureMover(), target, blow, striker);
+    return { outcome, shoved };
+  };
   /** A climber a piece can't bear tears it off: the load decides it, so it ruins with no blow, as loud as one. */
   const tearPiece = (piece: BlockEntity): void => {
     settlePiece(piece, entities.ruin(piece), true);
@@ -1999,7 +2014,7 @@ export const createSession = (options: SessionOptions) => {
     const hit = raycast(origin, direction, reachBlocks, meleeRayCells(weapon.motion));
     const piece = hit && entities.at(...hit.block);
     if (piece && entities.isSolid(...hit.block)) {
-      return bashPiece(piece, blow) !== undefined;
+      return strikeStandingPiece(piece, blow, body) !== undefined;
     }
     return hit ? strikeTerrainCell(hit.block, blow) : false;
   };
@@ -2064,10 +2079,10 @@ export const createSession = (options: SessionOptions) => {
       blockSize: s,
     }),
     meleeBlocker,
-    bashObstacle: (ahead, blow) => {
+    bashObstacle: (ahead, blow, striker) => {
       const piece = entities.pieceTouching(ahead);
       if (piece) {
-        return bashPiece(piece, blow);
+        return strikeStandingPiece(piece, blow, striker);
       }
       const cell = terrainCellTouching(ahead);
       if (!cell) {
@@ -2075,7 +2090,7 @@ export const createSession = (options: SessionOptions) => {
       }
       const outcome = applyTerrainStrike(cell, blow)?.outcome;
       // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
-      return outcome === 'refused' ? undefined : outcome;
+      return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {

@@ -327,6 +327,12 @@ export interface ActorSystemState {
   castProjectiles: CastProjectileState[];
 }
 
+/** What an obstacle bash did: its damage, and apart from it whether it shoved the piece it struck. */
+export interface ObstacleBlow {
+  outcome: BashOutcome;
+  shoved: boolean;
+}
+
 export interface ActorSystemOptions {
   activeActorRadiusMetres: number;
   /** The built bodies and clips every actor poses over, keyed by figure row id. */
@@ -394,10 +400,10 @@ export interface ActorSystemOptions {
   onMeleeContact?: (impulse: number) => void;
   /**
    * A bash at a pursuing actor's obstacle contact: `ahead` is its box moved the obstacle lookahead along its aim,
-   * and `blow` its type's bash strike resolved against the actor. The terrain or piece owner resolves it and makes
-   * its noise; the outcome when the obstacle took the blow.
+   * `blow` its type's bash strike resolved against the actor, and `striker` the actor's own body. The terrain or
+   * piece owner resolves it and makes its noise; the outcome when the obstacle took the blow.
    */
-  bashObstacle?: (ahead: Body, blow: Blow) => BashOutcome | undefined;
+  bashObstacle?: (ahead: Body, blow: Blow, striker: Body) => ObstacleBlow | undefined;
   /**
    * Whether a bashable terrain cell or piece stands in the box moved the obstacle lookahead along an aim. A held-up
    * actor asks this before probing for a way past (#1957), so open air never starts a probe.

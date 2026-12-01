@@ -2484,6 +2484,21 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   player's fists, so its claws and bite tune without touching the player. A type with
   no bash strike never bashes, however strong it is. See
   `packages/engine/src/core/meleeStrike.ts`, `resolveMeleeStrike`.
+- **A blow shoves.** A direct blow on a free piece, the player's or an enemy's, has two
+  independent outcomes: its full damage, then, if the piece still stands, a shove one
+  cell away from the striker. Strong enemies must be able to push a barricade out of
+  their way, and a shove is one more thing an ordinary blow can do, not a branch that
+  swaps damage out. Reading the shove first would make a piece's damage depend on what
+  stands behind it, so damage never changes with whether the piece moved. The shove reads
+  the raw impulse, not the damage left after the material's resistance, because a soft
+  piece that shrugs off a blunt blow is no harder to push; so a blow too weak to mark a
+  piece may still move it. The gate is only the speed the impulse gives the piece's live
+  mass, what it holds included, so a loaded piece is harder to shove and a blow moves one
+  cell at most. A piece that breaks instead of sliding is a weak barricade, which is the
+  right message. Fastened pieces, doors, windows, vehicles and goals never move, and a
+  blast, fragments or a tearing load never shove: they have no striker to shove away
+  from. The actor goes on by its ordinary pursuit, so no actor move is coupled to the
+  piece. See `packages/engine/src/core/furnitureMove.ts`, `shoveFurniture`.
 - **Firearms** come from the gun authoring tool's assemblies: part choices decide calibre,
   capacity, handling and noise. Ammunition and magazines are items; a magazine holds its
   cartridges and fits a rifle's magazine slot (see "Magazines" and "Rifles" below). The

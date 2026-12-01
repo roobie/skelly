@@ -102,7 +102,8 @@ const chaseThroughDoor = (strength: number, seconds: number) => {
     hurtPlayer: () => undefined,
     bashObstacle: (ahead, blow) => {
       const leaf = entities.pieceTouching(ahead);
-      return leaf && entities.bash(leaf, blow);
+      const outcome = leaf && entities.bash(leaf, blow);
+      return outcome && { outcome, shoved: false };
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
   });

@@ -88,7 +88,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
       bashObstacle: () => {
         blows += 1;
         blowTimes.push(elapsed);
-        return outcome;
+        return { outcome, shoved: false };
       },
       bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
     });
