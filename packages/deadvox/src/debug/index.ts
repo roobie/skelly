@@ -547,6 +547,7 @@ const panelTemplate = ({
     <div id="debug-look-readout" class="debug-aim-readout debug-look-readout"></div>
     <div id="debug-mouse-readout" class="debug-aim-readout"></div>
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
+    <div id="debug-drive-readout" class="debug-aim-readout"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
     <p>F4 toggles the performance overlay.</p>
@@ -649,7 +650,20 @@ interface ActionContext {
   restartInputReplay: () => void;
   chooseInputReplay: () => void;
   look: LookControls;
-  driveSpike: Pick<DriveSpike, 'takeNearestCar' | 'cycleSurface' | 'cycleModel' | 'surface' | 'model' | 'car'>;
+  driveSpike: Pick<
+    DriveSpike,
+    | 'takeNearestCar'
+    | 'cycleSurface'
+    | 'cycleModel'
+    | 'toggleRecording'
+    | 'replay'
+    | 'saveLap'
+    | 'loadLap'
+    | 'surface'
+    | 'model'
+    | 'car'
+    | 'lapState'
+  >;
 }
 
 const GUN_POSES = [
@@ -736,6 +750,21 @@ export const createDebugActions = ({
         detail: () => driveSpike.model,
         run: driveSpike.cycleModel,
       },
+      {
+        id: 'debug.drive-spike-record',
+        label: 'Record lap',
+        group: 'drive',
+        detail: () => driveSpike.lapState,
+        run: driveSpike.toggleRecording,
+      },
+      {
+        id: 'debug.drive-spike-replay',
+        label: 'Replay lap',
+        group: 'drive',
+        run: () => void driveSpike.replay(),
+      },
+      { id: 'debug.drive-spike-save', label: 'Save lap', group: 'drive', run: driveSpike.saveLap },
+      { id: 'debug.drive-spike-load', label: 'Load lap', group: 'drive', run: () => void driveSpike.loadLap() },
       {
         id: 'debug.review-map-toggle',
         label: 'Review map',
@@ -1849,6 +1878,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     if (gunPoseRoot) {
       const pose = GUN_POSES.find(({ mode }) => mode === hooks.gunPose.mode());
       render(aimReadoutTemplate(pose ? `Gun pose: ${pose.label}` : ''), gunPoseRoot);
+    }
+    const driveRoot = host.querySelector<HTMLElement>('#debug-drive-readout');
+    if (driveRoot) {
+      render(aimReadoutTemplate(driveSpike.readout() ?? ''), driveRoot);
     }
     const shadowText = shadows
       ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn`

@@ -1,3 +1,4 @@
+import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
 import { CHUNK, terrainSolid } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
@@ -9,10 +10,12 @@ import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } fr
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
-import { PARKED_INPUT } from './driveInput.ts';
+import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
+import { finishOf, LAP_LIFT_METRES, type Lap, storedLap, storeLap } from './lap.ts';
+import { chooseLap, downloadLap } from './lapFile.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import type { BlockWindow, SurfaceKind, TerrainSource } from './terrainSurfaces.ts';
+import { type BlockWindow, SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;
@@ -20,7 +23,6 @@ const LIFT_METRES = 1;
 const RESET_LIFT_METRES = 0.2;
 /** A reset looks for ground from this many blocks above the car down, so a car sunk into a slope comes up onto it. */
 const RESET_SEARCH_BLOCKS = 4;
-const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield', 'ramps'];
 
 /** The terrain the simulation itself reads, so the spike's ground is what the player stands on. */
 const sourceOf = (hooks: DebugHooks): TerrainSource => {
@@ -64,11 +66,24 @@ const uprightAt = (source: TerrainSource, { position, rotation }: Placement): Pa
 /** The car the spike drives: its build as parked, read as a body, and where its driver sits. */
 interface TakenCar {
   readonly id: number;
+  /** The build's placement key, which a recorded lap names its car by. */
+  readonly key: string;
   readonly name: string;
   readonly parked: ParkedPlacement;
   readonly model: CarModel;
   readonly eye: readonly [number, number, number] | undefined;
 }
+
+/**
+ * A lap is recorded or replayed from a fresh world, so both runs make the same Rapier calls in the same order from
+ * the same start, which is what lets a replay land on the recording's pose to the bit.
+ */
+type Recorder =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'recording'; readonly car: string; readonly start: ParkedPlacement; readonly steps: DriveInput[] }
+  | { readonly kind: 'replaying'; readonly lap: Lap; at: number };
+
+const IDLE: Recorder = { kind: 'idle' };
 
 export interface DriveSpike {
   /** Lifts the parked build nearest the player into the spike world, drops it there and puts the player at the wheel. */
@@ -76,10 +91,22 @@ export interface DriveSpike {
   cycleSurface: () => void;
   /** Puts the taken car down again, where it is, under the next contact model. */
   cycleModel: () => void;
+  /** Starts recording a lap from where the car stands, or stops and keeps the one being recorded. */
+  toggleRecording: () => void;
+  /** Drives the last lap again from its start, on the current contact model and terrain collider. */
+  replay: () => Promise<void>;
+  /** Keeps the last lap in browser storage and offers it as a JSON file. */
+  saveLap: () => void;
+  /** Reads a lap from a chosen JSON file, to replay next. */
+  loadLap: () => Promise<void>;
   /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Steps the spike on the simulation clock; call once per drawn frame, after the simulation has stepped. */
   advance: () => void;
+  /** The driving readout's line while the player drives; undefined on foot. */
+  readout: () => string | undefined;
+  /** The recorder's state and the kept lap, for the panel. */
+  readonly lapState: string;
   readonly surface: SurfaceKind;
   readonly model: ContactModelName;
   /** The build in the spike world, or undefined before one is taken. */
@@ -102,7 +129,7 @@ const DRIVE_KEYS = {
  * It saves nothing and the simulation never reads it.
  */
 export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
-  let surface: SurfaceKind = SURFACES[0]!;
+  let surface: SurfaceKind = SURFACE_KINDS[0];
   let contact: ContactModelName = CONTACT_MODEL_NAMES[0]!;
   let world: SpikeWorld | undefined;
   let source: TerrainSource | undefined;
@@ -110,12 +137,16 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
   let view: DetachedView | undefined;
   let driving = false;
   let clock: number | undefined;
+  let recorder: Recorder = IDLE;
+  let lap: Lap | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
   const camera = new DriveCamera();
   const { blockSize } = hooks.engine.config.scale;
   const { registry } = hooks.engine;
+
+  const label = (action: string): string => hooks.keyboard.registry.label(action);
 
   const nearestBuild = (): { id: number; vehicle: VehicleInstance } | undefined => {
     const [px, , pz] = hooks.body.pos;
@@ -128,6 +159,31 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     }
     const vehicle = nearest && hooks.inventory.vehicles.get(nearest.id);
     return nearest && vehicle && { id: nearest.id, vehicle };
+  };
+
+  const buildKeyed = (key: string): { id: number; vehicle: VehicleInstance } | undefined => {
+    for (const [id, vehicle] of hooks.inventory.vehicles.records) {
+      if (vehicle.placementKey === key) {
+        return { id, vehicle };
+      }
+    }
+    return undefined;
+  };
+
+  /** Makes `build` the taken car, handing the previous one's meshes back to where it is parked. */
+  const take = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }): TakenCar => {
+    if (taken && taken.id !== id) {
+      hooks.vehicleMeshes.carry(taken.id, undefined);
+    }
+    taken = {
+      id,
+      key: vehicle.placementKey,
+      name: vehicleName(registry, vehicle),
+      parked: parkedPlacementOf(vehicle, blockSize),
+      model: carModelOf(registry, vehicle),
+      eye: driverEyeOf(registry, vehicle),
+    };
+    return taken;
   };
 
   const heldKeys = (): DriveKeys => ({
@@ -145,6 +201,34 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     camera.snap();
   };
 
+  /** Ends a replay whose input has run out, and says whether it reproduced the recording. */
+  const finishReplay = (spike: SpikeWorld, played: Lap): void => {
+    recorder = IDLE;
+    controls.reset();
+    const pose = spike.carPose();
+    const { model, surface: recordedOn, finish } = played.recorded;
+    if (!pose || model !== contact || recordedOn !== surface) {
+      hooks.showNotice(`Replay done on ${contact} over ${surface}`);
+    } else if (finishOf(pose) === finish) {
+      hooks.showNotice('Replay matches the recording');
+    } else {
+      hooks.showNotice('Replay differs from the recording');
+    }
+  };
+
+  /** The input for the next step: the replayed lap's while it lasts, else the driver's keys or the parking hold. */
+  const nextInput = (spike: SpikeWorld): DriveInput => {
+    if (recorder.kind === 'replaying') {
+      const step = recorder.lap.steps[recorder.at];
+      if (step) {
+        recorder.at += 1;
+        return step;
+      }
+      finishReplay(spike, recorder.lap);
+    }
+    return driving ? controls.step(heldKeys(), trail.forwardSpeed()) : PARKED_INPUT;
+  };
+
   const openWorld = (): SpikeWorld => {
     source ??= sourceOf(hooks);
     const spike = new SpikeWorld({ api: rapier, source, surface });
@@ -153,13 +237,55 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
       if (pose) {
         trail.record(pose);
       }
-      spike.driveInput = driving ? controls.step(heldKeys(), trail.forwardSpeed()) : PARKED_INPUT;
+      spike.driveInput = nextInput(spike);
+      if (recorder.kind === 'recording') {
+        recorder.steps.push(spike.driveInput);
+      }
     };
     return spike;
   };
 
+  /** Sets `car` down at `start` in a fresh world, as recording and replaying a lap both need. */
+  const restartAt = (car: TakenCar, start: ParkedPlacement): void => {
+    world?.dispose();
+    world = openWorld();
+    putDown(world, car, start, LAP_LIFT_METRES);
+  };
+
+  /** Drops a recording or replay that something else moved the car under. */
+  const interrupt = (): void => {
+    if (recorder.kind === 'recording') {
+      hooks.showNotice('Lap recording dropped');
+    } else if (recorder.kind === 'replaying') {
+      hooks.showNotice('Replay stopped');
+    }
+    recorder = IDLE;
+  };
+
+  const recorderText = (): string => {
+    if (recorder.kind === 'recording') {
+      return `recording ${countText(recorder.steps.length)}`;
+    }
+    if (recorder.kind === 'replaying') {
+      return `replaying ${countText(recorder.at)}/${countText(recorder.lap.steps.length)}`;
+    }
+    return lap ? `lap of ${countText(lap.steps.length)} steps` : 'no lap';
+  };
+
+  const stopRecording = (): void => {
+    const pose = world?.carPose();
+    if (recorder.kind !== 'recording' || !pose) {
+      return;
+    }
+    const { car, start, steps } = recorder;
+    lap = { car, start, steps, recorded: { model: contact, surface, finish: finishOf(pose) } };
+    recorder = IDLE;
+    hooks.showNotice(`Lap recorded: ${countText(steps.length)} steps; ${label('debug.drive-spike-replay')} replays`);
+  };
+
   /** Hands the view back to the avatar, which stood untouched meanwhile, and leaves the car held where it stopped. */
   const leave = (): void => {
+    interrupt();
     driving = false;
     view = undefined;
   };
@@ -169,6 +295,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     if (!(world && taken && pose && source)) {
       return;
     }
+    interrupt();
     putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
   };
 
@@ -203,23 +330,15 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
       }
       await rapier.awaitRapier();
       world ??= openWorld();
-      if (taken && taken.id !== build.id) {
-        hooks.vehicleMeshes.carry(taken.id, undefined);
-      }
-      const { id, vehicle } = build;
-      taken = {
-        id,
-        name: vehicleName(registry, vehicle),
-        parked: parkedPlacementOf(vehicle, blockSize),
-        model: carModelOf(registry, vehicle),
-        eye: driverEyeOf(registry, vehicle),
-      };
-      putDown(world, taken, taken.parked, LIFT_METRES);
+      interrupt();
+      const car = take(build);
+      putDown(world, car, car.parked, LIFT_METRES);
       driving = true;
-      hooks.showNotice(`Driving ${taken.name}; ${hooks.keyboard.registry.label('debug.drive-leave')} leaves`);
+      hooks.showNotice(`Driving ${car.name}; ${label('debug.drive-leave')} leaves`);
     },
     cycleSurface() {
-      surface = SURFACES[(SURFACES.indexOf(surface) + 1) % SURFACES.length]!;
+      interrupt();
+      surface = SURFACE_KINDS[(SURFACE_KINDS.indexOf(surface) + 1) % SURFACE_KINDS.length]!;
       world?.setSurface(surface);
       hooks.showNotice(`Spike terrain: ${surface}`);
     },
@@ -229,9 +348,64 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
         hooks.showNotice('Take a car before changing the contact model');
         return;
       }
+      interrupt();
       contact = CONTACT_MODEL_NAMES[(CONTACT_MODEL_NAMES.indexOf(contact) + 1) % CONTACT_MODEL_NAMES.length]!;
       putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
       hooks.showNotice(`Spike contact model: ${contact}`);
+    },
+    toggleRecording() {
+      if (recorder.kind === 'recording') {
+        stopRecording();
+        return;
+      }
+      const pose = world?.carPose();
+      if (!(taken && pose && source)) {
+        hooks.showNotice('Take a car before recording a lap');
+        return;
+      }
+      const start = uprightAt(source, placementOf(pose));
+      restartAt(taken, start);
+      recorder = { kind: 'recording', car: taken.key, start, steps: [] };
+      driving = true;
+      hooks.showNotice(`Recording a lap; ${label('debug.drive-spike-record')} stops`);
+    },
+    async replay() {
+      stopRecording();
+      lap ??= storedLap();
+      if (!lap) {
+        hooks.showNotice('No lap to replay');
+        return;
+      }
+      const build = buildKeyed(lap.car);
+      if (!build) {
+        hooks.showNotice('The lap’s vehicle is not in this world');
+        return;
+      }
+      await rapier.awaitRapier();
+      restartAt(take(build), lap.start);
+      recorder = { kind: 'replaying', lap, at: 0 };
+      driving = true;
+      hooks.showNotice(`Replaying a lap on ${contact} over ${surface}`);
+    },
+    saveLap() {
+      if (!lap) {
+        hooks.showNotice('No lap to save');
+        return;
+      }
+      downloadLap(lap);
+      hooks.showNotice(storeLap(lap) ? 'Lap saved' : 'Lap offered as a file; browser storage refused it');
+    },
+    async loadLap() {
+      try {
+        const chosen = await chooseLap();
+        if (chosen) {
+          lap = chosen;
+          storeLap(chosen);
+          hooks.showNotice(`Lap loaded; ${label('debug.drive-spike-replay')} replays`);
+        }
+      } catch (error) {
+        hooks.showNotice(`Lap not loaded: ${error instanceof Error ? error.message : String(error)}`);
+      }
     },
     handleAction(action) {
       if (action === 'debug.drive-leave') {
@@ -261,6 +435,25 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
         draw(world, taken, simSeconds);
       }
       wireframe.update(taken?.model, world.carPose(), world.terrainPatch);
+    },
+    readout() {
+      const pose = world?.carPose();
+      if (!(driving && world && pose)) {
+        return undefined;
+      }
+      const wheels = world.wheelPoses();
+      const solver = world.meanSolverRealMs;
+      return [
+        `${decimalText(pose.speed)} m/s`,
+        `wheels ${countText(wheels.filter(({ inContact }) => inContact).length)}/${countText(wheels.length)}`,
+        `solver ${solver === undefined ? '-' : hundredthsText(solver)} ms`,
+        contact,
+        surface,
+        recorderText(),
+      ].join(' · ');
+    },
+    get lapState() {
+      return recorderText();
     },
     get surface() {
       return surface;
