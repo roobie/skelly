@@ -7,7 +7,7 @@ import {
 } from '@skelly/engine/internal/core/cityPlan.ts';
 import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
-import { templateReachableStandingPositions } from '@skelly/engine/internal/core/templateSpatial.ts';
+import { templateBodySpace, templateReachableStandingPositions } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { type CompiledTemplate, compileAssembly, type PlacedPiece } from '@skelly/engine/internal/core/templates.ts';
 import { ownershipCell, placedPoint } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -60,7 +60,8 @@ it('uses template terrain and flood positions for container reach', () => {
       sealed.blocks[index(3, y, z)] = wall;
     }
   }
-  const secluded: [number, number, number] = [4.5, 1, 2];
+  const secluded: [number, number, number] = [5, 1, 1];
+  expect(templateBodySpace(registry, sealed).standing(secluded)).toBe(true);
   expect(templateFurnitureReachable(registry, sealed, [secluded], target)).toBe(true);
   expect(templateReachableStandingPositions(registry, sealed)).not.toContainEqual(secluded);
   expect(buildingLootEvidence(registry, sealed).sources[0]!.accessible).toBe(false);
