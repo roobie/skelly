@@ -24,6 +24,7 @@ import { FUSED_MASS_FIGURE_SEED, fusedMassCollisionEnvelope } from './fusedMassF
 import { guidanceIssues } from './guidance.ts';
 import { admitsType, packingRefusal } from './holders.ts';
 import { housingContentIssues } from './housing.ts';
+import { wornOccupancyIssue, wornSlotOf } from './inventory.ts';
 import { visibleGridName } from './inventoryGridName.ts';
 import {
   footprintScaleIssue,
@@ -1777,8 +1778,16 @@ const checkCorpse = (registry: Registry, furniture: FurnitureDef, report: Report
   const figure = registry.figures.get(corpse.figure);
   if (!figure) {
     report('furniture', furniture.id, '.corpse.figure', `no figure "${corpse.figure}"`);
-  } else if (!Object.hasOwn(figure.outfits, corpse.outfit)) {
-    report('furniture', furniture.id, '.corpse.outfit', `figure "${figure.id}" has no outfit "${corpse.outfit}"`);
+  }
+  const slots = new Set<string>();
+  for (const type of corpse.worn) {
+    const item = { type };
+    const slot = registry.items.has(type) ? wornSlotOf(registry, item) : undefined;
+    if (!slot || wornOccupancyIssue(registry, slot, item) || slots.has(slot)) {
+      report('furniture', furniture.id, '.corpse.worn', `invalid or overlapping garment "${type}"`);
+    } else {
+      slots.add(slot);
+    }
   }
 };
 
@@ -2116,6 +2125,7 @@ interface ActorFigureContent {
       | 'bodyScale'
       | 'spawnEnvelope'
       | 'figureSeeds'
+      | 'shadowCapsules'
       | 'regions'
       | 'deathFall'
       | 'severedItems'
@@ -2177,10 +2187,18 @@ const severedItemIssues = (
 };
 
 const figureTypeIssues = (
-  type: Pick<ActorDef, 'id' | 'model' | 'figure' | 'bodyScale' | 'spawnEnvelope' | 'regions' | 'severedItems'>,
+  type: Pick<
+    ActorDef,
+    'id' | 'model' | 'figure' | 'bodyScale' | 'spawnEnvelope' | 'regions' | 'severedItems' | 'shadowCapsules'
+  >,
   body: ActorBody,
 ): [string, string][] => {
   const issues: [string, string][] = [];
+  for (const capsule of type.shadowCapsules) {
+    if (!body.bones.some((bone) => bone.id === capsule.bone)) {
+      issues.push(['.shadowCapsules', `unknown capsule bone "${capsule.bone}" for actor type "${type.id}"`]);
+    }
+  }
   if (body.model !== figureVariantOf(type)) {
     issues.push(['.body.model', `must be the figure variant of actor type "${type.id}"`]);
   }
@@ -2307,11 +2325,24 @@ const checkActorFigures = (registry: Registry, report: Report) => {
   }
 };
 
+const checkActorCapsules = (registry: Registry, actor: ActorDef, report: Report): void => {
+  const capsuleBudget = claimed(registry.senses, 'player')?.light.capsuleShadow.capsulesPerMob;
+  if (capsuleBudget !== undefined && actor.shadowCapsules.length > capsuleBudget) {
+    report(
+      'actors',
+      actor.id,
+      '.shadowCapsules',
+      `actor type "${actor.id}" has ${actor.shadowCapsules.length} shadow capsules, exceeding capsulesPerMob ${capsuleBudget}`,
+    );
+  }
+};
+
 const checkActors = (registry: Registry, report: Report) => {
   const qualities = new Set([...registry.items.values()].flatMap((item) => Object.keys(item.tool?.qualities ?? {})));
   for (const actor of registry.actors.values()) {
     checkSeveredItems(registry, actor, report);
     checkActorFigure(actor, report);
+    checkActorCapsules(registry, actor, report);
     if (actor.footstepSound !== undefined && !registry.soundFamilies.has(actor.footstepSound)) {
       report('actors', actor.id, '.footstepSound', `no sound family "${actor.footstepSound}"`);
     }

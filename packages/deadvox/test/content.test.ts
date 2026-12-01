@@ -63,7 +63,7 @@ const baseRegistry = baseBuild.registry;
 
 describe('content-owned item and world policies', () => {
   it.each([
-    { corpse: { figure: 'fixture_figure', outfit: 'fixture_outfit' }, solid: false },
+    { corpse: { figure: 'fixture_figure', worn: [] }, solid: false },
     { vehicle: { blueprint: 'fixture_vehicle', removed: [], solidFill: 0.5 } },
   ])('refuses body glow on a separately rendered furniture path: %j', (look) => {
     const light = { color: '#ffd080', intensity: 1, radius: 2, seenFrom: 40 };
@@ -118,6 +118,32 @@ describe('content-owned item and world policies', () => {
     for (const jumpMetresPerSimSecond of [undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(safeParse(ContentFileSchema, { actors: [{ ...actor, jumpMetresPerSimSecond }] }).success).toBe(false);
     }
+  });
+
+  it('rejects an actor above the player capsule budget before rendering', () => {
+    const actor = { ...baseRegistry.actors.get('shambler')!, id: 'fixture_capsule_actor', capability: undefined };
+    const budget = baseRegistry.senses.get('player')!.light.capsuleShadow.capsulesPerMob;
+    const capsule = { bone: 'fixture_bone', radius: 0.1 };
+    const source = 'capsule-budget.json';
+    const budgetIssues = (count: number) =>
+      buildRegistry([
+        ...base,
+        {
+          source,
+          data: {
+            actors: [{ ...actor, shadowCapsules: Array.from({ length: count }, () => capsule) }],
+            actorFigures: fixtureActorFigures(actor),
+          },
+        },
+      ]).issues;
+    expect(budgetIssues(budget)).toEqual([]);
+    expect(budgetIssues(budget + 1)).toEqual([
+      {
+        source,
+        path: 'actors[0].shadowCapsules',
+        message: `actor type "${actor.id}" has ${budget + 1} shadow capsules, exceeding capsulesPerMob ${budget}`,
+      },
+    ]);
   });
 
   it('validates severed-item references', () => {

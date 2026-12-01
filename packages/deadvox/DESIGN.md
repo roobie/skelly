@@ -28,7 +28,7 @@ read_if:
   - you change zombie hesitation, refusal, interest chaining, attention phase ordering, body queries or decision-code ownership
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
-  - you add a dead human, change figure outfits or the corpse pose, or remove the temporary corpse role tint
+  - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -596,15 +596,22 @@ must be replaced because a ruined thing is mostly fragments. See
 Dead humans share the player's figure because a box shaped like a body reads as a
 prop, not a person. One body plan lets figure improvements serve every human.
 
-Until corpse-owned equipment is drawn under #1366, role colours tint the corpse's
-non-lootable underwear base so dead police and soldiers remain readable. The tint is
-not lootable clothing and never applies to the player. Delete the tint path and its
-content palettes when #1366 merges, rather than keeping a second clothing appearance
-beside owned equipment. See `packages/mods/skelly.body/figures-player.jsonnet`, `outfits`,
-`packages/presentation/src/render/playerFigure.ts`, `dress`, and `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+Visible equipment must be loot, not a decorative uniform: a silhouette promises an
+item the player can take. The shared base is exposed body and non-lootable underwear;
+removing equipment reveals it again, rather than leaving a painted uniform behind.
+Corpses therefore own the same worn item trees as the player, including pocket contents,
+and use the same garment presentation in the world and while carried. See
+`packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
+`packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
+`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+
+Clothing should make a body's role readable. Existing garments serve that purpose
+without a decorative tint; dedicated lab-coat or uniform art can replace the choices
+without changing item ownership.
 
 The body stays furniture so its gameplay identity does not depend on its drawing.
-See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and `FigureSchema`.
+See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
+`packages/engine/src/core/schema/figures.ts`, `FigureSchema`.
 
 A dead human shows no material damage steps because its look belongs to the figure;
 the hint still names the damage band so the player can judge its condition.
@@ -2941,8 +2948,16 @@ This is a presentation cue, not extra reach or lit cells for the rules. See
 
 Every point light uses a wall check in the picture: a room the rules call dark must not look lit from behind brick.
 A powered fixture uses the rules' reach grid, which keeps one truth instead of a second wall model in the shader.
-A held or dropped item lamp casts a cube shadow map instead, because a map follows a moving source and every
-blocker, including a door, a model or a crowd figure.
+Item-lamp mob shadows use the approved capsule approximation rather than mapped silhouettes. Nearest
+reachable mobs only and no own-body occlusion are accepted picture trade-offs for removing live-mob pose
+changes from lamp cube-map redraws; keeping a second mob-map path would preserve an unneeded alternative.
+Sun maps, flashlight maps and rules-side light queries keep their own contracts. Incapacitated mobs remain
+crowd; walls, corpses, debris, the player, carried models and vehicles remain mapped, subject to the holder
+exclusion below. Fixture capsules stay debug-only and off by default pending the adoption decision
+on #2141.
+See `packages/presentation/src/render/capsuleShadows.ts`, `CapsuleShadows`, and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.updateCapsules`.
+The look fixture is in `mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/README.md`, "Capsule look".
 A lamp costs shadow work only when its light lands on something the camera can see; otherwise its cube faces buy
 no visible light. A glow borrowing an item slot must not bypass the cost gate merely because it is not an item.
 Its whole influence sphere missing the view proves it needs no map, even while moving. A sphere meeting the
@@ -2960,7 +2975,7 @@ so block-cell reuse is not a safe shortcut.
 Keeping the last answer while work is pending prevents a visible light blinking off when another candidate
 spends the frame's budget. See `packages/engine/src/core/lampReach.ts`, `LampReachCache.meetsView`.
 Returning to view must refresh the map before it is sampled, rather than reveal a stale shadow.
-Every changed emitter or caster within a lamp's radius must reach its visible map: a stale shadow can show light
+Every changed emitter or mapped caster within a lamp's radius must reach its visible map: a stale shadow can show light
 through a shut door. Carrying alone does not change a shadow; unchanged drawn inputs can reuse it regardless of
 who holds the source. Unprovable caster stability stays on every-frame redraw rather than risk that leak. A held lamp's map
 leaves out its holder, and a dropped lamp's includes the player.
@@ -2979,8 +2994,8 @@ address a light by shader order, so the pool, the reach grid and the sky fade al
 the first fixture always sits right after the item slots. See `packages/engine/src/core/schema/senses.ts`,
 `heldLamps` and `droppedLamps`; `packages/presentation/src/render/lightPool.ts`, `LightPool`; and
 `packages/deadvox/test/lightPoolOrder.test.ts`, "addresses the first fixture at the first slot past the content-sized item slots".
-A crowd figure blocks a lamp only when the cube pass draws it with a point-light material that reads the same packed
-pose and carved cells as the figure, because three.js draws a point light's faces with the distance material and not
+A mapped crowd figure blocks a lamp only when the cube pass draws it with a point-light material that reads the
+same packed pose and carved cells as the figure, because three.js draws a point light's faces with the distance material and not
 the depth one; a figure drawn with the stock distance material stays in its bind pose at the origin.
 Nearby construction must still change the rules' reach for base building to work. Bulk terrain access avoids the
 per-cell world-query cost of exact-pose rebuilds, while furniture and vehicles retain their obstruction authority:

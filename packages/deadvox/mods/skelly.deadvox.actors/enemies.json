@@ -375,6 +375,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -769,6 +815,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -1163,6 +1255,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -1557,6 +1695,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -1951,6 +2135,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -2346,6 +2576,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "shambler_alert",
         "attack": "shambler_attack",
@@ -2735,6 +3011,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "runner_alert",
         "attack": "runner_attack",
@@ -3091,6 +3413,44 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "pelvis",
+          "radius": 0.16
+        },
+        {
+          "bone": "spine",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "head",
+          "radius": 0.13
+        },
+        {
+          "bone": "upperArm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.L",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "upperArm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "forearm.R",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        }
+      ],
       "sounds": {
         "alert": "crawler_alert",
         "attack": "crawler_attack",
@@ -3372,6 +3732,44 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "core",
+          "radius": 0.29999999999999999
+        },
+        {
+          "bone": "member.0.spine",
+          "radius": 0.080000000000000002
+        },
+        {
+          "bone": "member.0.head",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "member.1.spine",
+          "radius": 0.080000000000000002
+        },
+        {
+          "bone": "member.1.head",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "member.2.spine",
+          "radius": 0.080000000000000002
+        },
+        {
+          "bone": "member.2.head",
+          "radius": 0.059999999999999998
+        },
+        {
+          "bone": "member.3.spine",
+          "radius": 0.080000000000000002
+        },
+        {
+          "bone": "member.3.head",
+          "radius": 0.059999999999999998
+        }
+      ],
       "soundPitchMultiplier": 0.5,
       "sounds": {
         "alert": "amalgam_alert",
@@ -3896,6 +4294,52 @@
         "speedMetresPerRealSecond": 5,
         "spreadFraction": 1.5
       },
+      "shadowCapsules": [
+        {
+          "bone": "hips",
+          "radius": 0.17000000000000001
+        },
+        {
+          "bone": "belly",
+          "radius": 0.22
+        },
+        {
+          "bone": "skull",
+          "radius": 0.14000000000000001
+        },
+        {
+          "bone": "arm.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "fore.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "thigh.L",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.L",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "arm.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "fore.R",
+          "radius": 0.070000000000000007
+        },
+        {
+          "bone": "thigh.R",
+          "radius": 0.089999999999999997
+        },
+        {
+          "bone": "shin.R",
+          "radius": 0.070000000000000007
+        }
+      ],
       "sounds": {
         "alert": "acid_zombie_alert",
         "attack": "acid_zombie_attack",

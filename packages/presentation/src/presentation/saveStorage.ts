@@ -16,6 +16,7 @@ import {
   type SaveStorageErrorKind,
   type SaveStorageStatus,
   type SaveStore,
+  type SaveWriteOptions,
 } from '@skelly/engine/save';
 
 const SAVE_WRITE_LOCK = 'skelly-save-storage';
@@ -70,12 +71,14 @@ export class SaveStorage implements SaveStore {
   private readonly crashAt: CrashStage | undefined;
   private worker: Worker | undefined;
   private backend: SaveBackend | undefined;
+  private collectionBackend: SaveBackend | undefined;
   private nextId = 0;
   private readonly pending = new Map<
     number,
     {
       resolve: (value: unknown) => void;
       reject: (error: Error) => void;
+      commitSent: boolean;
       timer: ReturnType<typeof globalThis.setTimeout>;
     }
   >();
@@ -122,7 +125,13 @@ export class SaveStorage implements SaveStore {
     this.initialized = undefined;
     for (const request of this.pending.values()) {
       clearTimeout(request.timer);
-      request.reject(error);
+      request.reject(
+        request.commitSent && !(error instanceof SaveStorageError && error.kind === 'unacknowledged')
+          ? new SaveStorageError('unacknowledged', 'Save worker stopped before acknowledging the commit', {
+              cause: error,
+            })
+          : error,
+      );
     }
     this.pending.clear();
   }
@@ -149,9 +158,11 @@ export class SaveStorage implements SaveStore {
           inputBytes,
           stallGraceApplied,
         };
-        const error = new Error(`Save worker timed out; completion was not acknowledged: ${JSON.stringify(details)}`, {
-          cause: details,
-        });
+        const error = new SaveStorageError(
+          message.operation === 'commit' ? 'unacknowledged' : 'request-timeout',
+          `Save worker timed out; completion was not acknowledged: ${JSON.stringify(details)}`,
+          { cause: details },
+        );
         // biome-ignore lint/suspicious/noConsole: reports must survive callers that catch a rejected request.
         console.warn(error);
         this.failWorker(error);
@@ -169,8 +180,18 @@ export class SaveStorage implements SaveStore {
           fail(timerOvershootRealMs, false);
         }
       }, this.timeoutMs);
-      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
-      worker.postMessage({ ...message, id });
+      const pendingRequest = { resolve: resolve as (value: unknown) => void, reject, timer, commitSent: false };
+      this.pending.set(id, pendingRequest);
+      try {
+        worker.postMessage({ ...message, id });
+        pendingRequest.commitSent = message.operation === 'commit';
+      } catch (error) {
+        this.pending.delete(id);
+        clearTimeout(pendingRequest.timer);
+        reject(
+          new SaveStorageError('request-failed', 'Save request could not be sent to the worker', { cause: error }),
+        );
+      }
     });
   }
 
@@ -182,6 +203,7 @@ export class SaveStorage implements SaveStore {
       webLocks,
     });
     this.backend = response.backend;
+    this.collectionBackend ??= response.backend;
     // A query cannot prompt. Only the title/pause button may request persistence.
     const persistenceQuery =
       typeof navigator.storage?.persisted === 'function'
@@ -361,11 +383,20 @@ export class SaveStorage implements SaveStore {
   async save(
     namespace: string,
     encodePayload: (generation: number) => Promise<Uint8Array>,
-    options: { readonly replaceCorrupt?: boolean } = {},
+    options: SaveWriteOptions = { expectedGeneration: null },
   ): Promise<SaveCommitResult> {
     const status = await this.status();
+    if (status.backend !== this.collectionBackend) {
+      throw new SaveStorageError('backend-changed', 'Save storage backend changed; reload required');
+    }
     const driver = {
-      readSlots: (key: string) => this.request<SaveSlotPair>({ operation: 'read', namespace: key }),
+      readSlots: async (key: string) => {
+        await this.status();
+        if (this.backend !== status.backend) {
+          throw new SaveStorageError('backend-changed', 'Save backend changed during recovery; reload required');
+        }
+        return this.request<SaveSlotPair>({ operation: 'read', namespace: key });
+      },
       commit: async (request: SaveCommitRequest) => {
         await this.request({
           operation: 'commit',
@@ -402,5 +433,6 @@ export class SaveStorage implements SaveStore {
     this.pending.clear();
     this.initialized = undefined;
     this.backend = undefined;
+    this.collectionBackend = undefined;
   }
 }
