@@ -226,6 +226,31 @@ try {
       assert.deepEqual(tool.starts, []);
     });
   };
+  const assignFirstInventoryItemToQuickbarSlot = async () => {
+    await pressAction(page, 'ui.inventory-toggle');
+    const item = page.locator('#inventory .inv-item').first();
+    await item.scrollIntoViewIfNeeded();
+    const bounds = await item.boundingBox();
+    assert.ok(bounds, 'inventory has an item to assign');
+    const cursor = await page.evaluate(() => {
+      const { input } = globalThis.skellyPlayTest;
+      return { x: input.cursorX, y: input.cursorY };
+    });
+    await page.evaluate(dispatchMenuPointerMove, {
+      canvasSelector: '#view',
+      movementX: bounds.x + bounds.width / 2 - cursor.x,
+      movementY: bounds.y + bounds.height / 2 - cursor.y,
+    });
+    await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+    await page.waitForFunction(() => globalThis.skellyPlayTest.screen.selected !== undefined);
+    await pressAction(page, 'quickbar.assign.1');
+    await page.waitForFunction(() => globalThis.skellyPlayTest.session.quickbar.slots[0] !== null);
+    await pressAction(page, 'ui.inventory-toggle');
+    await page.locator('#inventory').waitFor({ state: 'hidden' });
+    const assignedFrame = await page.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
+    await page.waitForFunction((before) => globalThis.skellyPlayTest.session.sim.time > before, assignedFrame);
+    await page.waitForFunction(() => Boolean(document.querySelector('#quickbar .qb-slot:not(.qb-empty)')));
+  };
   const checkCombatInputs = async () => {
     phase('combat-click');
     await pressAction(page, 'debug.build-toggle');
@@ -289,29 +314,7 @@ try {
       assert.deepEqual(menu.starts, []);
     });
 
-    await pressAction(page, 'ui.inventory-toggle');
-    const item = page.locator('#inventory .inv-item').first();
-    await item.scrollIntoViewIfNeeded();
-    const bounds = await item.boundingBox();
-    assert.ok(bounds, 'inventory has an item to assign');
-    const cursor = await page.evaluate(() => {
-      const { input } = globalThis.skellyPlayTest;
-      return { x: input.cursorX, y: input.cursorY };
-    });
-    await page.evaluate(dispatchMenuPointerMove, {
-      canvasSelector: '#view',
-      movementX: bounds.x + bounds.width / 2 - cursor.x,
-      movementY: bounds.y + bounds.height / 2 - cursor.y,
-    });
-    await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
-    await page.waitForFunction(() => globalThis.skellyPlayTest.screen.selected !== undefined);
-    await pressAction(page, 'quickbar.assign.1');
-    await page.waitForFunction(() => globalThis.skellyPlayTest.session.quickbar.slots[0] !== null);
-    await pressAction(page, 'ui.inventory-toggle');
-    await page.locator('#inventory').waitFor({ state: 'hidden' });
-    const assignedFrame = await page.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
-    await page.waitForFunction((before) => globalThis.skellyPlayTest.session.sim.time > before, assignedFrame);
-    await page.waitForFunction(() => Boolean(document.querySelector('#quickbar .qb-slot:not(.qb-empty)')));
+    await assignFirstInventoryItemToQuickbarSlot();
   };
   if (group === 'window') {
     // Window actions run in their own CI step, so their world load has a separate budget.
@@ -491,9 +494,8 @@ try {
     });
   }
   if (group === 'debug-overlays') {
-    await pressAction(page, 'debug.build-toggle');
-    await checkCombatInputs();
-    phase('actor-pose-export');
+    await assignFirstInventoryItemToQuickbarSlot();
+    phase('debug-overlays');
     await page.evaluate(() => {
       globalThis.skellyPlayTest.debugTools?.handleAction('debug.spawn-actors');
     });
