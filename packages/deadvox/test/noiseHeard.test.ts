@@ -27,6 +27,7 @@ import type { MoveIntent } from './playerFixture.ts';
 import { spawnUnawareShambler } from './shamblerSpawning.ts';
 
 const registry = baseRegistry();
+const woodBlowSounds = new Set(Object.values(registry.furnitureMaterials.get('wood')!.blowSounds));
 const actorFootstepEvents = new Set<SoundId | undefined>(
   [...registry.actors.values()].flatMap((actor) =>
     actor.footstepSound === undefined
@@ -125,7 +126,7 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
     state: ScenarioState,
     rustlePositions: Map<string, Vec3[]>,
   ): Vec3 | undefined => {
-    if (sound.event.startsWith('door_')) {
+    if (sound.event.startsWith('door_') || woodBlowSounds.has(sound.event)) {
       return state.doorPosition!;
     }
     if (sound.event === 'furniture_scrape' || sound.event === 'furniture_drag') {
@@ -435,7 +436,13 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
     observe(
       scenario,
       'a strike on a closed door enters the noise path',
-      events.slice(strikeEvents).some((event) => event.kind === 'noise' && event.event === 'door_bash'),
+      events
+        .slice(strikeEvents)
+        .some(
+          (event) =>
+            event.kind === 'noise' &&
+            Object.values(registry.furnitureMaterials.get('wood')!.blowSounds).includes(event.event),
+        ),
     );
   };
 
