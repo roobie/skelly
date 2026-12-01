@@ -163,6 +163,7 @@ for (const { name, corridor } of scenarios) {
     new ActorSystem({
       activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
       meleeClasses: registry.meleeClasses,
+      damageKinds: registry.damageKinds,
       actorFigureFiles,
       player: () => sense,
       isSolid,

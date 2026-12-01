@@ -62,6 +62,7 @@ try {
   const zombies = new ActorSystem({
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     meleeClasses: registry.meleeClasses,
+    damageKinds: registry.damageKinds,
     actorFigureFiles,
     seed: 41,
     isSolid: () => false,
