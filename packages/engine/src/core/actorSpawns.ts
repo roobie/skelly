@@ -1,7 +1,8 @@
 import type { ActorSystem } from './actorSystem.ts';
-import { SECONDS_PER_DAY, type SpawnTimeWindow, spawnWindowOpen } from './clock.ts';
+import { SECONDS_PER_DAY, SPAWN_TIME_NAMES, type SpawnTimeWindow, spawnWindowOpen } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { type Registry, requireDayCycle } from './content.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 import type { ActorSpawn, Site } from './site.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 
@@ -47,13 +48,13 @@ export class ActorSpawner {
   restoreEligibility(state: ActorSpawnEligibility, knownActor: (id: string) => boolean): void {
     const instances = new Map(state.instances.map(({ key, ...instance }) => [key, instance]));
     const validTime = (time: unknown): boolean =>
-      ['midnight', 'noon', 'dawn', 'dusk'].includes(time as string) ||
+      SPAWN_TIME_NAMES.some((name) => name === time) ||
       (typeof time === 'number' && Number.isFinite(time) && time >= 0 && time < SECONDS_PER_DAY);
     if (
-      new Set(state.members).size !== state.members.length ||
-      instances.size !== state.instances.length ||
-      instances.size !== state.members.length ||
-      state.members.some((key) => !instances.has(key)) ||
+      !memberKeysMatch(
+        state.members,
+        state.instances.map(({ key }) => key),
+      ) ||
       state.instances.some(
         ({ key, spawn, cx, cz }) =>
           this.spawned.has(key) ||

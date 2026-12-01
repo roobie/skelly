@@ -156,7 +156,7 @@ import { standingRubble, worldRubbleClearing } from '../core/rubble.ts';
 import { restorePlayerAudioState, type SaveSnapshot, snapshotSession } from '../core/saveState.ts';
 import type { Scale } from '../core/scale.ts';
 import { nearDiscoveryBox, type ScenarioDiscovery } from '../core/scenarioDiscovery.ts';
-import { assertScenarioRun, ScenarioRun } from '../core/scenarioRun.ts';
+import { ScenarioRun } from '../core/scenarioRun.ts';
 import type { ActorBody } from '../core/schema/actors.ts';
 import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
@@ -825,11 +825,6 @@ const scenarioRunWon = (run: ScenarioRun | undefined): boolean => run?.won ?? fa
 
 const restoreScenarioRun = (options: SessionOptions, sim: Simulation): ScenarioRun | undefined => {
   const restored = options.restore;
-  assertScenarioRun(restored?.character.scenarioRun ?? null, {
-    calendar: sim.calendar,
-    dead: sim.dead !== undefined,
-    ...(restored && options.scenario ? { scenario: options.scenario.id } : {}),
-  });
   if (restored?.character.scenarioRun && !options.scenario) {
     throw new Error('Unexpected scenario run');
   }
@@ -837,8 +832,11 @@ const restoreScenarioRun = (options: SessionOptions, sim: Simulation): ScenarioR
     ? new ScenarioRun(
         options.scenario.id,
         sim.calendar,
-        restored?.character.scenarioRun ?? undefined,
-        options.scenario.eventRules?.map((rule) => rule.id) ?? [],
+        restored ? (restored.character.scenarioRun ?? null) : undefined,
+        {
+          rules: options.scenario.eventRules?.map((rule) => rule.id) ?? [],
+          dead: sim.dead !== undefined,
+        },
       )
     : undefined;
   if (run?.won) {

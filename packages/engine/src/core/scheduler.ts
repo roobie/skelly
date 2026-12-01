@@ -3,6 +3,8 @@
 // maxStep, so the cost per frame stays bounded (`packages/deadvox/DESIGN.md`, "Simulation architecture";
 // `packages/deadvox/CHALLENGES.md`, "Compressed time"). Ticks from all systems run in time order.
 
+import { memberKeysMatch } from './savedParticipation.ts';
+
 export interface SystemSpec {
   readonly id: string;
   /** Ticks per simulation second at 1×. */
@@ -73,11 +75,12 @@ export class Scheduler {
     }
     const byId = new Map(state.systems.map((cursor) => [cursor.id, cursor]));
     if (
-      new Set(state.registrations).size !== state.registrations.length ||
-      byId.size !== state.systems.length ||
+      !memberKeysMatch(
+        state.registrations,
+        state.systems.map(({ id }) => id),
+      ) ||
       byId.size !== this.entries.length ||
-      byId.size !== state.registrations.length ||
-      state.registrations.some((id) => !(byId.has(id) && this.entries.some((entry) => entry.spec.id === id)))
+      state.registrations.some((id) => !this.entries.some((entry) => entry.spec.id === id))
     ) {
       throw new Error('Scheduler system set does not match snapshot');
     }

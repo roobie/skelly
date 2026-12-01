@@ -1,4 +1,5 @@
 import type { Vec3 } from './coords.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 import {
   DISCOVERY_EVENTS,
   type DiscoveryEvent,
@@ -35,11 +36,7 @@ const ruleTimestamps = (state: ScenarioRunState): number[] => {
     throw new Error('Invalid scenario events');
   }
   if (
-    !Array.isArray(members) ||
-    new Set(members).size !== members.length ||
-    !anchors ||
-    Object.keys(anchors).length !== members.length ||
-    members.some((id) => !(id && Object.hasOwn(anchors, id))) ||
+    !(anchors && memberKeysMatch(members, Object.keys(anchors))) ||
     Object.entries(fired).some(([id, timestamp]) => !members.includes(id) || timestamp < anchors[id]!)
   ) {
     throw new Error('Invalid scenario rule membership');
@@ -95,13 +92,18 @@ export const assertScenarioRun = (
 
 export class ScenarioRun {
   private readonly state: ScenarioRunState;
-  constructor(scenario: string, calendar: number, restored?: ScenarioRunState, rules: readonly string[] = []) {
+  constructor(
+    scenario: string,
+    calendar: number,
+    restored?: ScenarioRunState | null,
+    { rules = [], dead = false }: { rules?: readonly string[]; dead?: boolean } = {},
+  ) {
     if (new Set(rules).size !== rules.length || rules.some((id) => !id)) {
       throw new Error('Invalid scenario rule definitions');
     }
-    if (restored) {
-      assertScenarioRun(restored, { calendar, dead: false, scenario });
-      if (restored.ruleMembers.some((id) => !rules.includes(id))) {
+    if (restored !== undefined) {
+      assertScenarioRun(restored, { calendar, dead, scenario });
+      if (restored?.ruleMembers.some((id) => !rules.includes(id))) {
         throw new Error('Unknown scenario rule member');
       }
     }

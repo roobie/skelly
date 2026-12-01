@@ -97,7 +97,7 @@ describe('saved scheduler participation', () => {
 });
 
 describe('saved scenario participation', () => {
-  const run = () => new ScenarioRun('fixture_scenario', 10, undefined, ['fixture_waiting', 'fixture_fired']);
+  const run = () => new ScenarioRun('fixture_scenario', 10, undefined, { rules: ['fixture_waiting', 'fixture_fired'] });
 
   it('round-trips unfired anchors and fired history without admitting an extra running rule', () => {
     const owner = run();
@@ -106,7 +106,7 @@ describe('saved scenario participation', () => {
     expect(saved.ruleAnchorsAtGameTimestamp).toEqual(
       Object.fromEntries(['fixture_waiting', 'fixture_fired'].map((id) => [id, 10])),
     );
-    const restored = new ScenarioRun('fixture_scenario', 12, saved, [...saved.ruleMembers, 'constructor']);
+    const restored = new ScenarioRun('fixture_scenario', 12, saved, { rules: [...saved.ruleMembers, 'constructor'] });
     expect(restored.snapshot()).toEqual(saved);
     expect(restored.ruleAnchor('constructor')).toBeUndefined();
     expect(restored.fired('fixture_fired')).toBe(true);
@@ -115,14 +115,16 @@ describe('saved scenario participation', () => {
   it('refuses a missing participating rule anchor', () => {
     const saved = wire(run().snapshot());
     Reflect.deleteProperty(saved.ruleAnchorsAtGameTimestamp, 'fixture_waiting');
-    expect(() => new ScenarioRun('fixture_scenario', 12, saved, saved.ruleMembers)).toThrow();
+    expect(() => new ScenarioRun('fixture_scenario', 12, saved, { rules: saved.ruleMembers })).toThrow();
   });
 
   it('refuses duplicate and unknown rule members', () => {
     const saved = wire(run().snapshot());
     saved.ruleMembers.push('fixture_waiting');
-    expect(() => new ScenarioRun('fixture_scenario', 12, saved, saved.ruleMembers)).toThrow();
+    expect(
+      () => new ScenarioRun('fixture_scenario', 12, saved, { rules: ['fixture_waiting', 'fixture_fired'] }),
+    ).toThrow('Invalid scenario rule membership');
     const valid = wire(run().snapshot());
-    expect(() => new ScenarioRun('fixture_scenario', 12, valid, ['fixture_waiting'])).toThrow('Unknown');
+    expect(() => new ScenarioRun('fixture_scenario', 12, valid, { rules: ['fixture_waiting'] })).toThrow('Unknown');
   });
 });

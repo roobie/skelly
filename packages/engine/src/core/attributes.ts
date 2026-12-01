@@ -2,6 +2,7 @@
 
 import type { Registry } from './content.ts';
 import { ATTRIBUTE_AVERAGE } from './modifiers.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 
 /** Innate values for every attribute the content defines, average unless given. */
 export const innateAttributes = (
@@ -25,7 +26,5 @@ export const savedAttributesMatch = (
   values: Readonly<Record<string, number>>,
   members: readonly string[],
 ): boolean =>
-  Array.isArray(members) &&
-  new Set(members).size === members.length &&
-  Object.keys(values).length === members.length &&
-  members.every((id) => registry.attributes.has(id) && Object.hasOwn(values, id) && validAttribute(values[id]));
+  memberKeysMatch(members, Object.keys(values)) &&
+  members.every((id) => registry.attributes.has(id) && validAttribute(values[id]));

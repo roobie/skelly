@@ -6,6 +6,7 @@ import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { HandSide } from './inventory.ts';
 import { type EffectActor, type EffectTrace, type Modifier, modified, type SkilledActor } from './modifiers.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 import type { AbilityDef } from './schema/abilities.ts';
 import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
@@ -390,14 +391,12 @@ export class Character implements HandedCharacter, SkilledActor {
     }
     clearValues(character.attributes);
     Object.assign(character.attributes, state.attributes);
-    const keys = Object.keys(state.skills);
-    const practiceKeys = Object.keys(state.practice);
+    const knownSkills = state.members.skills.every((id) => registry.skills.has(id));
     if (
-      new Set(state.members.skills).size !== state.members.skills.length ||
-      keys.length !== state.members.skills.length ||
-      practiceKeys.length !== state.members.skills.length ||
-      state.members.skills.some(
-        (id) => !(registry.skills.has(id) && Object.hasOwn(state.skills, id) && Object.hasOwn(state.practice, id)),
+      !(
+        knownSkills &&
+        memberKeysMatch(state.members.skills, Object.keys(state.skills)) &&
+        memberKeysMatch(state.members.skills, Object.keys(state.practice))
       )
     ) {
       throw new Error('Saved skills do not match the character skill definitions');

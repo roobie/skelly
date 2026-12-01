@@ -13,6 +13,7 @@ import {
   decodeCanonicalNumbers as decodeNumberTags,
 } from './canonicalJson.ts';
 import { validCastProjectileState, validCastVolleyState } from './castVolleys.ts';
+import { SPAWN_TIME_NAMES } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { CHUNK, CHUNK_VOLUME } from './coords.ts';
 import { assertFirearmState } from './firearmState.ts';
@@ -25,6 +26,7 @@ import { MELEE_MOTIONS } from './meleeMotion.ts';
 import { MELEE_PROFILES } from './meleePose.ts';
 import type { PlayerCombatState } from './playerCombat.ts';
 import { PLAYER_STANCES } from './playerStance.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
@@ -1025,7 +1027,7 @@ const supportSchema = obj({
   lost: arr(tuple(safeInt, safeInt, safeInt)),
 });
 
-const spawnTime = union(enumeration(['midnight', 'noon', 'dawn', 'dusk']), nonNegative);
+const spawnTime = union(enumeration(SPAWN_TIME_NAMES), nonNegative);
 const actorSpawnEligibility = obj({
   members: arr(str({ nonEmpty: true })),
   instances: arr(
@@ -1868,12 +1870,6 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     throw new Error('Duplicate looted item type');
   }
   if (
-    new Set(snapshot.character.simulation.scheduler.systems.map(({ id }) => id)).size !==
-    snapshot.character.simulation.scheduler.systems.length
-  ) {
-    throw new Error('Duplicate scheduler system id');
-  }
-  if (
     new Set(snapshot.character.playerAudio.soundPicker.events.map(({ event }) => event)).size !==
     snapshot.character.playerAudio.soundPicker.events.length
   ) {
@@ -1886,12 +1882,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
 }
 
 function assertMemberKeys(members: readonly string[], keys: readonly string[], label: string): void {
-  if (
-    new Set(members).size !== members.length ||
-    new Set(keys).size !== keys.length ||
-    keys.length !== members.length ||
-    members.some((id) => !keys.includes(id))
-  ) {
+  if (!memberKeysMatch(members, keys)) {
     throw new Error(`Invalid saved membership for ${label}`);
   }
 }
