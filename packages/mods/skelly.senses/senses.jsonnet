@@ -58,6 +58,7 @@ local crouch = {
         // Each item lamp slot casts a cube shadow and costs every frame whether lit or dark, so these are a budget.
         heldLamps: 2,
         droppedLamps: 2,
+        capsuleShadow: { mobsPerLight: 2, capsulesPerMob: 11, emitterRadiusMetres: 0.08 },
         itemShadow: { faceSize: 256, bias: -0.0001, normalBiasMetres: 0.015, radius: 1, nearMetres: 0.02 },
         throwArmSpeedMetresPerRealSecond: 9,
         throwArmEnergyJoules: 60,

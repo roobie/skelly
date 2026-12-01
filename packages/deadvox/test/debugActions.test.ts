@@ -228,6 +228,9 @@ const makeActions = (
   const gunPose = new DebugGunPose(true);
   const hooks = {
     sim,
+    capsuleShadows: {
+      fixtures: false,
+    },
     keyboard: { registry: inputBindings },
     reviewMap: {
       isOpen: () => reviewMapOpen,
@@ -286,6 +289,7 @@ const makeActions = (
   const replayCalls: string[] = [];
   const actions = createDebugActions({
     hooks,
+    measureFixtureShadows: () => undefined,
     actorTypes,
     look,
     build,

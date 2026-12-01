@@ -72,6 +72,11 @@ export const SenseSchema = strictObject({
      */
     heldLamps: pipe(Count, minValue(1)),
     droppedLamps: pipe(Count, minValue(1)),
+    capsuleShadow: strictObject({
+      mobsPerLight: pipe(Count, minValue(1)),
+      capsulesPerMob: pipe(Count, minValue(1)),
+      emitterRadiusMetres: Positive,
+    }),
     itemShadow: strictObject({
       faceSize: pipe(Count, minValue(1)),
       bias: number(),
