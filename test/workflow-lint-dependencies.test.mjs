@@ -174,7 +174,7 @@ for (const download of PINNED_DOWNLOADS) {
     const cacheStep = action.runs.steps.find((/** @type {WorkflowStep} */ step) => step.with?.path === download.path);
     assert.ok(cacheStep, `the action caches ${download.path}`);
     assert.ok(
-      String(cacheStep.with?.key).includes(`hashFiles('${download.pin}')`),
+      String(cacheStep.with?.key).includes(`'${download.pin}'`),
       `the ${download.path} cache key hashes ${download.pin}, so a pin change downloads fresh`,
     );
 

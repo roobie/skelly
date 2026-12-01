@@ -3,8 +3,10 @@ description: >-
   Caches what the setup scripts download from GitHub releases, so a release outage cannot fail an ordinary run.
   Why: `docs/browser-ci.md`, "Pinned download cache".
 
-# Each key hashes the file that holds the pin, so a pin change misses the cache and downloads fresh. Setup still
-# verifies every restored file against the pinned digest, so a corrupt entry fails loudly instead of being trusted.
+# Each key hashes the file that holds the pin, so a pin change misses the cache and downloads fresh. A binary cache
+# also hashes its setup script, because a changed set of installed files under the same pin would otherwise leave a
+# stale entry that never restores a usable install and is never replaced. Setup still verifies every restored file
+# against the pinned digest, so a corrupt entry fails loudly instead of being trusted.
 inputs:
   jsonnet:
     description: Cache the pinned go-jsonnet binaries, for jobs that run `jsonnet:setup`.
@@ -24,13 +26,13 @@ runs:
       uses: actions/cache@v4
       with:
         path: tools/jsonnet/bin
-        key: jsonnet-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/jsonnet/runtime.json') }}
+        key: jsonnet-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/jsonnet/runtime.json', 'tools/jsonnet/setup.mjs') }}
     - name: Cache submodule go-jsonnet
       if: ${{ inputs.jsonnet == 'true' }}
       uses: actions/cache@v4
       with:
         path: packages/skelly-assets/tools/jsonnet/bin
-        key: jsonnet-assets-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/skelly-assets/tools/jsonnet/runtime.json') }}
+        key: jsonnet-assets-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/skelly-assets/tools/jsonnet/runtime.json', 'packages/skelly-assets/tools/jsonnet/setup.mjs') }}
     - name: Cache pinned skelly-assets release
       if: ${{ inputs.skelly-assets == 'true' }}
       uses: actions/cache@v4
@@ -42,4 +44,4 @@ runs:
       uses: actions/cache@v4
       with:
         path: tools/actionlint/bin
-        key: actionlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/actionlint/runtime.json') }}
+        key: actionlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/actionlint/runtime.json', 'tools/actionlint/setup.mjs') }}
