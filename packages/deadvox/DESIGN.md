@@ -28,7 +28,7 @@ read_if:
   - you change zombie hesitation, refusal, interest chaining, attention phase ordering, body queries or decision-code ownership
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
-  - you add a dead human, change figure outfits or the corpse pose, or remove the temporary corpse role tint
+  - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -596,15 +596,22 @@ must be replaced because a ruined thing is mostly fragments. See
 Dead humans share the player's figure because a box shaped like a body reads as a
 prop, not a person. One body plan lets figure improvements serve every human.
 
-Until corpse-owned equipment is drawn under #1366, role colours tint the corpse's
-non-lootable underwear base so dead police and soldiers remain readable. The tint is
-not lootable clothing and never applies to the player. Delete the tint path and its
-content palettes when #1366 merges, rather than keeping a second clothing appearance
-beside owned equipment. See `packages/mods/skelly.body/figures-player.jsonnet`, `outfits`,
-`packages/presentation/src/render/playerFigure.ts`, `dress`, and `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+Visible equipment must be loot, not a decorative uniform: a silhouette promises an
+item the player can take. The shared base is exposed body and non-lootable underwear;
+removing equipment reveals it again, rather than leaving a painted uniform behind.
+Corpses therefore own the same worn item trees as the player, including pocket contents,
+and use the same garment presentation in the world and while carried. See
+`packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
+`packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
+`packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
+
+Clothing should make a body's role readable. Existing garments serve that purpose
+without a decorative tint; dedicated lab-coat or uniform art can replace the choices
+without changing item ownership.
 
 The body stays furniture so its gameplay identity does not depend on its drawing.
-See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and `FigureSchema`.
+See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
+`packages/engine/src/core/schema/figures.ts`, `FigureSchema`.
 
 A dead human shows no material damage steps because its look belongs to the figure;
 the hint still names the damage band so the player can judge its condition.

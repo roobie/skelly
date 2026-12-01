@@ -228,7 +228,6 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.mannequin-next', 'Mannequin pose +'),
   debugRow('debug.mannequin-place', 'Place mannequin here'),
   debugRow('debug.perception-labels-toggle', 'Perception labels'),
-  debugRow('debug.spawn-unaware-actor', 'Spawn unaware actor'),
   debugRow('debug.test-noise', 'Test noise'),
   debugRow('debug.compression-test', 'Compression test'),
   debugRow('debug.interruption-test', 'Emit interruption'),

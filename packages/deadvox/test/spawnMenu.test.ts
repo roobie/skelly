@@ -155,7 +155,6 @@ describe('spawnMenuViewModel', () => {
       takeApartTarget: () => 'no piece under the crosshair',
       isNoclip: () => false,
       toggleNoclip: () => undefined,
-      spawnUnawareShambler: () => undefined,
       shamblerCount: () => 1,
       spawnShambler: () => undefined,
       spawnActor: () => undefined,

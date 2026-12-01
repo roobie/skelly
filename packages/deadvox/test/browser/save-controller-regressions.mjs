@@ -1176,6 +1176,20 @@ try {
     assert.equal(await rowless.locator('#playtest-replay-export').isEnabled(), true);
     await rowless.close();
 
+    await page.evaluate(async () => {
+      const { SaveStorageError } = await import('/@stage/@skelly/engine/save');
+      const { controller } = skellySaveTest;
+      controller.storage.save = () =>
+        Promise.reject(new SaveStorageError('request-timeout', 'pre-commit request deadline'));
+      controller.beforeSleep();
+    });
+    await page.waitForFunction(() => skellySaveTest.saveState().failure?.includes('pre-commit request deadline'));
+    assert.equal(await page.locator('#save-retry').isVisible(), true, 'a pre-commit deadline still offers Retry');
+    assert.equal(
+      await page.locator('#save-reload').isVisible(),
+      false,
+      'a pre-commit deadline does not fence the session',
+    );
     await page.evaluate(() => {
       skellySaveTest.controller.storage.save = async () => ({ generation: 99, slot: 'a', backend: 'indexeddb' });
     });
@@ -1184,6 +1198,48 @@ try {
       const save = skellySaveTest.saveState();
       return !save.failure && save.savedGeneration === 99;
     });
+
+    const stale = await page.evaluate(async () => {
+      const { SaveStorageError } = await import('/@stage/@skelly/engine/save');
+      const { controller, saveState } = skellySaveTest;
+      let attempts = 0;
+      let captures = 0;
+      const snapshot = globalThis.skellyPlayTest.captureSnapshot;
+      const { worldOptions } = saveState();
+      if (!worldOptions) {
+        throw new Error('play bound no world options');
+      }
+      controller.bindSession(
+        () => {
+          captures += 1;
+          return snapshot();
+        },
+        () => 0,
+        worldOptions,
+        { checkpointSimSeconds: 1 },
+      );
+      controller.storage.save = () => {
+        attempts += 1;
+        return Promise.reject(new SaveStorageError('stale', 'fixture stale base'));
+      };
+      controller.beforeSleep();
+      await Promise.resolve();
+      const refusal = { ...saveState(), canSave: controller.canSaveCurrentGame };
+      controller.beforeSleep();
+      document.getElementById('save-retry')?.click();
+      await Promise.resolve();
+      return { attempts, captures, refusal, after: { ...saveState(), canSave: controller.canSaveCurrentGame } };
+    });
+    assert.equal(stale.attempts, 1, 'a stale refusal prevents later storage writes');
+    assert.equal(stale.captures, 1, 'later save triggers do not capture another snapshot');
+    assert.ok(stale.refusal.failure, 'the stale refusal is visible to the player');
+    assert.equal(stale.refusal.canSave, false);
+    assert.equal(stale.after.canSave, false);
+    assert.equal(await page.locator('#save-reload').isVisible(), true, 'a stale session offers Reload');
+    assert.equal(await page.locator('#save-retry').isVisible(), false, 'Retry cannot clear a stale fence');
+    const [staleExport] = await Promise.all([page.waitForEvent('download'), page.click('#save-export-current')]);
+    assert.match(staleExport.suggestedFilename(), CURRENT_EXPORT);
+    assert.ok((await stat(await staleExport.path())).size > 0, 'the fenced session still exports its live snapshot');
     assert.deepEqual(pageErrors, []);
 
     const faultPage = await context.newPage();
@@ -1234,7 +1290,7 @@ try {
       controller.bindSession(latestSnapshot, () => time, worldOptions, {
         checkpointSimSeconds: checkpointIntervalSimSeconds,
       });
-      storage.save = async (saveNamespace, encode) => {
+      storage.save = async (saveNamespace, encode, options) => {
         calls += 1;
         const call = calls;
         if (call === 1) {
@@ -1243,7 +1299,7 @@ try {
         if (call === 2) {
           await secondWrite;
         }
-        return realSave(saveNamespace, encode);
+        return realSave(saveNamespace, encode, options);
       };
 
       controller.beforeSleep();

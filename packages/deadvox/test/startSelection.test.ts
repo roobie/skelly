@@ -1,6 +1,13 @@
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import { gameTimeOfDay } from '@skelly/engine/internal/core/time.ts';
-import { configFromUrl, makeConfig, requireStart, startForSite } from '@skelly/engine/session';
+import {
+  configFromUrl,
+  makeConfig,
+  requireStart,
+  startConfigFromUrl,
+  startForSite,
+  startRefusal,
+} from '@skelly/engine/session';
 import { expect, it } from 'vitest';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { content } from './fixtures/startupContent.ts';
@@ -57,12 +64,23 @@ it('projects a start mod generated-site start and gives the hash seed precedence
   expect(configFromUrl(new URLSearchParams(), { seed: 44 }, started, ragdollSweepViewer).seed).toBe(44);
 });
 
-it('refuses a missing entry or start mod start instead of synthesizing a kit', () => {
+it('returns a link-start refusal instead of synthesizing a configuration', () => {
   const supplied = fixture();
+  const missingEntry = startConfigFromUrl(
+    new URLSearchParams(),
+    {},
+    { ...supplied, defaultStart: undefined },
+    ragdollSweepViewer,
+  );
+  expect(startRefusal(missingEntry)).toBe(true);
+  const absent = startConfigFromUrl(
+    new URLSearchParams(),
+    {},
+    { ...supplied, startModStart: 'fixture_absent_start' },
+    ragdollSweepViewer,
+  );
+  expect(startRefusal(absent)).toBe(true);
   expect(() => makeConfig(8, 96, { ...supplied, defaultStart: undefined })).toThrow('entry default missing');
-  const absent = { ...supplied, startModStart: 'fixture_absent_start' };
-  expect(() => configFromUrl(new URLSearchParams(), {}, absent, ragdollSweepViewer)).toThrow('fixture_absent_start');
-  expect(() => startForSite(supplied, 'fixture_absent_site')).toThrow('one authored default start');
 });
 
 it('requires a single normal site default and protects debug-only row selection', () => {

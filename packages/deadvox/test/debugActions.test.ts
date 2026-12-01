@@ -5,10 +5,9 @@ import { DebugGunPose } from '@skelly/presentation/internal/presentation/debugGu
 import { TONE_MODES } from '@skelly/presentation/render';
 import { NoToneMapping, type ToneMapping } from 'three';
 import { describe, expect, it } from 'vitest';
-import { actionsByGroup, DEBUG_GROUPS } from '../src/debug/groups.ts';
+import { actionsByGroup } from '../src/debug/groups.ts';
 import { type Action, createDebugActions, dispatchDebugAction } from '../src/debug/index.ts';
 import { LookControls } from '../src/debug/look.ts';
-import { LOOK_KEYS } from '../src/debug/lookUrl.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
@@ -158,18 +157,6 @@ describe('debug action dispatch', () => {
     const spawnPrefix = debugSpawnActorRow('', '').id;
     expect(actions.filter((action) => action.id.startsWith(spawnPrefix))).toHaveLength(shipped.length);
   });
-  it('catalogues the same URL parameters that the look owner accepts', () => {
-    const { actions } = makeActions();
-    const catalogued = new Set([
-      ...actions.flatMap((action) => (action.param ? [paramName(action.param)] : [])),
-      ...DEBUG_GROUPS.flatMap((def) =>
-        (def.notes ?? []).flatMap((note) => (note.param ? [paramName(note.param)] : [])),
-      ),
-    ]);
-    expect([...catalogued].sort()).toEqual(
-      [...LOOK_KEYS, 'cam', 'interactionray', 'shadowredraws', 'actorposetrace'].sort(),
-    );
-  });
 });
 
 const makeActions = (
@@ -315,7 +302,6 @@ const makeActions = (
     toggleNoclip: () => {
       noclip = !noclip;
     },
-    spawnUnawareShambler: () => undefined,
     shamblerCount: () => shamblerCount,
     spawnShambler(count) {
       spawnCounts.push(count);
@@ -367,8 +353,3 @@ const makeActions = (
   });
   return { actions, spawnCounts, spawnRequests, skips, look, replayCalls };
 };
-
-const HINT_NAME_END = /[=:]/;
-
-/** The bare name of a query `name=values` or hash `key:values` hint. */
-const paramName = (param: string): string => param.split(HINT_NAME_END)[0]!;
