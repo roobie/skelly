@@ -158,6 +158,7 @@ import type { Scale } from '../core/scale.ts';
 import { nearDiscoveryBox, type ScenarioDiscovery } from '../core/scenarioDiscovery.ts';
 import { assertScenarioRun, ScenarioRun } from '../core/scenarioRun.ts';
 import type { ActorBody } from '../core/schema/actors.ts';
+import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
@@ -1740,16 +1741,16 @@ export const createSession = (options: SessionOptions) => {
     blockSize: s,
   });
   /**
-   * One blow on a piece, an actor's bash or the player's strike; every blow is heard, whatever it does, in the sound
-   * its material names. A blow that ruins a piece destroys it, and whatever came down with it, with the work that
-   * names them; where what it held has no room to fall, the piece stands until a blow finds room.
+   * A pane has its own strike sound; other blows use their material's sound for whether the blow recorded damage.
    */
   const worldSoundFor = (sound: boolean): ((event: SoundId, position: Vec3) => void) =>
     sound ? playNoisyWorldSound : () => undefined;
-  const bashPieceSound = (target: BlockEntity, sound: boolean): void => {
+  const blowSound = (sounds: BlowSounds, recordedDamage: boolean): SoundId =>
+    recordedDamage ? sounds.damage : sounds.noDamage;
+  const bashPieceSound = (target: BlockEntity, outcome: BashOutcome, sound: boolean): void => {
     if (sound) {
       playNoisyWorldSound(
-        registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSound,
+        blowSound(registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSounds, outcome !== 'resisted'),
         boxCentre(target.pos, target.size),
       );
     }
@@ -1790,7 +1791,7 @@ export const createSession = (options: SessionOptions) => {
     if (!outcome) {
       return undefined;
     }
-    bashPieceSound(target, sound);
+    bashPieceSound(target, outcome, sound);
     if (outcome === 'ruined') {
       for (const piece of ruinFurniture(furnitureMover(), target) ?? []) {
         forgetPiece(piece);
@@ -1832,7 +1833,10 @@ export const createSession = (options: SessionOptions) => {
       forgetPiece(destroyed);
     }
     if (block?.solid && sound) {
-      playNoisyWorldSound(registry.blockMaterials.get(block.material)!.blowSound, boxCentre(cell, [1, 1, 1]));
+      playNoisyWorldSound(
+        blowSound(registry.blockMaterials.get(block.material)!.blowSounds, result.recordedDamage),
+        boxCentre(cell, [1, 1, 1]),
+      );
     }
     return result;
   };
