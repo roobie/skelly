@@ -1,6 +1,5 @@
 :root {
   --debug-panel-side: min(27.5rem, calc(100vw - 1.5rem));
-  --quickbar-height: 2.8125rem;
   --ui-layer-startup-content: 1;
   --ui-layer-card-scroll-cue: 2;
   --ui-layer-perception-labels: 4;
@@ -16,10 +15,10 @@
   --ui-layer-item-viewer: 24;
   --ui-layer-reading: 40;
   --ui-layer-debug-ui: 50;
-  --ui-layer-debug-overlay: 1000;
+  --ui-layer-debug-diagnostics: 1000;
   --ui-layer-unconscious: 2000;
   --ui-layer-menu-overlay: 2001;
-  /* Above the pause menu, whose layer takes every click, so a paused phase can be marked. */
+  /* Above the pause and unconscious screens, so paused-phase records and trace exports stay usable. */
   --ui-layer-debug-paused: 2002;
   --ui-layer-save-recovery: 2002;
   --ui-layer-game-cursor: 2003;
@@ -1490,7 +1489,6 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) .inv-queu
 /* ---- quickbar and handling ---- */
 #quickbar {
   justify-self: center;
-  height: var(--quickbar-height);
   display: flex;
   gap: calc(var(--ui-spacing) * 0.375rem);
   pointer-events: none;
@@ -2275,7 +2273,7 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   justify-content: flex-end;
   gap: calc(var(--ui-spacing) * 0.5rem);
   padding: var(--debug-corner-inset);
-  padding-bottom: calc(var(--bottom-hud-inset) + var(--quickbar-height) + var(--bottom-hud-gap));
+  padding-bottom: calc(var(--debug-overlay-bottom, var(--bottom-hud-inset)) + var(--bottom-hud-gap));
   pointer-events: none;
 }
 /* The panel claims the right side; this owner gives every debug overlay the remaining space. */
@@ -2544,7 +2542,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
 }
 #debug-axis-gizmo-root,
 #debug-mouse-readout {
-  z-index: var(--ui-layer-debug-overlay);
+  z-index: var(--ui-layer-debug-diagnostics);
 }
 #debug-axis-gizmo-root {
   flex: none;
@@ -2574,7 +2572,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
 
 #f3-debug-overlay {
   position: fixed;
-  z-index: var(--ui-layer-debug-overlay);
+  z-index: var(--ui-layer-debug-diagnostics);
   top: 0.5rem;
   left: 0.5rem;
   max-width: min(48rem, calc(100vw - 1rem));

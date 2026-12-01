@@ -75,6 +75,12 @@ const quickbarTemplate = (vm: QuickbarViewModel): TemplateResult => html`
 
 export const renderQuickbar = (root: HTMLElement, bar: Quickbar, inv: Inventory, keys: KeyLabels): void => {
   render(quickbarTemplate(quickbarViewModel(bar, inv, keys)), root);
+  requestAnimationFrame(() => {
+    const stack = document.getElementById('debug-overlay-root');
+    if (stack) {
+      stack.style.setProperty('--debug-overlay-bottom', `${window.innerHeight - root.getBoundingClientRect().top}px`);
+    }
+  });
 };
 
 /** Keep the looked-at debug hint above visible bottom HUD elements, or at the quickbar's own bottom offset. */

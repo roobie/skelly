@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { gameUrl, minimumViewRadiusM } from './gameUrl.mjs';
 import { pressAction, tapAction } from './input-actions.mjs';
+import { dispatchMenuPointerClick, dispatchMenuPointerMove } from './menu-pointer.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
@@ -282,6 +283,30 @@ try {
       assert.equal(menu.menu, false);
       assert.deepEqual(menu.starts, []);
     });
+
+    await pressAction(page, 'ui.inventory-toggle');
+    const item = page.locator('#inventory .inv-item').first();
+    await item.scrollIntoViewIfNeeded();
+    const bounds = await item.boundingBox();
+    assert.ok(bounds, 'inventory has an item to assign');
+    const cursor = await page.evaluate(() => {
+      const { input } = globalThis.skellyPlayTest;
+      return { x: input.cursorX, y: input.cursorY };
+    });
+    await page.evaluate(dispatchMenuPointerMove, {
+      canvasSelector: '#view',
+      movementX: bounds.x + bounds.width / 2 - cursor.x,
+      movementY: bounds.y + bounds.height / 2 - cursor.y,
+    });
+    await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+    await page.waitForFunction(() => globalThis.skellyPlayTest.screen.selected !== undefined);
+    await pressAction(page, 'quickbar.assign.1');
+    await page.waitForFunction(() => globalThis.skellyPlayTest.session.quickbar.slots[0] !== null);
+    await pressAction(page, 'ui.inventory-toggle');
+    await page.locator('#inventory').waitFor({ state: 'hidden' });
+    const assignedFrame = await page.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
+    await page.waitForFunction((before) => globalThis.skellyPlayTest.session.sim.time > before, assignedFrame);
+    await page.waitForFunction(() => Boolean(document.querySelector('#quickbar .qb-slot:not(.qb-empty)')));
   };
   if (group === 'window') {
     // Window actions run in their own CI step, so their world load has a separate budget.
@@ -480,6 +505,14 @@ try {
         };
         const panel = box('.debug-panel');
         const quickbar = box('#quickbar');
+        const filledSlot = document.querySelector('#quickbar .qb-slot:not(.qb-empty)');
+        if (!filledSlot) {
+          throw new Error('No filled quickbar slot');
+        }
+        const filledText = [...filledSlot.querySelectorAll('.qb-name, .qb-where')];
+        if (filledText.length !== 2) {
+          throw new Error('Filled quickbar slot lacks name or location');
+        }
         const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map(box);
         const button = document.querySelector('.debug-actor-pose-trace-button');
         if (!button) {
@@ -490,9 +523,18 @@ try {
           buttonBox.left + buttonBox.width / 2,
           buttonBox.top + buttonBox.height / 2,
         );
-        return { panel, quickbar, overlays, buttonHit: atButton === button || button.contains(atButton) };
+        return {
+          panel,
+          quickbar,
+          quickbarContentFits:
+            quickbar.height >= filledSlot.scrollHeight &&
+            filledText.every((element) => element.scrollHeight <= element.clientHeight),
+          overlays,
+          buttonHit: atButton === button || button.contains(atButton),
+        };
       });
       await test(`Debug overlays clear the panel at ${viewport.width}×${viewport.height}`, () => {
+        assert.equal(openLayout.quickbarContentFits, true, 'filled quickbar content fits its box');
         for (const overlay of openLayout.overlays) {
           assert.ok(overlay.width > 0 && overlay.height > 0, 'overlay has a box');
           assert.ok(
@@ -543,6 +585,14 @@ try {
           const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
           return { left, right, top, bottom, width, height };
         };
+        const filledSlot = document.querySelector('#quickbar .qb-slot:not(.qb-empty)');
+        if (!filledSlot) {
+          throw new Error('No filled quickbar slot');
+        }
+        const filledText = [...filledSlot.querySelectorAll('.qb-name, .qb-where')];
+        if (filledText.length !== 2) {
+          throw new Error('Filled quickbar slot lacks name or location');
+        }
         const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map(box);
         const button = document.querySelector('.debug-actor-pose-trace-button');
         if (!button) {
@@ -558,12 +608,16 @@ try {
         return {
           overlays,
           quickbar: box('#quickbar'),
+          quickbarContentFits:
+            box('#quickbar').height >= filledSlot.scrollHeight &&
+            filledText.every((element) => element.scrollHeight <= element.clientHeight),
           marker,
           buttonHit: atButton === button || button.contains(atButton),
           markerHit: markerCentre?.matches('.debug-marker') ?? false,
         };
       });
       await test(`Debug overlays stack clear of the quickbar with the panel closed at ${viewport.width}×${viewport.height}`, () => {
+        assert.equal(closedLayout.quickbarContentFits, true, 'filled quickbar content fits its box');
         for (const [index, overlay] of closedLayout.overlays.entries()) {
           assert.ok(overlay.width > 0 && overlay.height > 0, 'overlay has a box');
           assert.ok(
