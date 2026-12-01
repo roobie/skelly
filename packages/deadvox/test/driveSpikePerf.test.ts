@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { HITCH_FACTOR, type PerfSample, summarise } from '../src/debug/driveSpike/perfRecorder.ts';
+import {
+  HITCH_FACTOR,
+  type PerfContext,
+  type PerfRebuild,
+  PerfRecorder,
+  type PerfSample,
+  summarise,
+} from '../src/debug/driveSpike/perfRecorder.ts';
 
 const sample = (frameRealMs: number, extra: Partial<PerfSample> = {}): PerfSample => ({
   frameRealMs,
@@ -17,23 +24,36 @@ const sample = (frameRealMs: number, extra: Partial<PerfSample> = {}): PerfSampl
   ...extra,
 });
 
-const rebuildAt = (frameRealMs: number, x: number): PerfSample => sample(frameRealMs, { rebuilds: 1, x });
+const rebuildFrame = (frameRealMs: number): PerfSample => sample(frameRealMs, { rebuilds: 1 });
+
+const rebuildAt = (x: number, cause: PerfRebuild['cause'] = 'travel'): PerfRebuild => ({
+  frame: 0,
+  cause,
+  x,
+  y: 0,
+  z: 0,
+  collectRealMs: 0,
+  collidersRealMs: 0,
+});
 
 it('reports nearest-rank percentiles, and sets the hitch bar from the median frame', () => {
   const samples = Array.from({ length: 100 }, (_, index) => sample(index + 1));
-  const { frameRealMsPercentiles, hitchThresholdRealMs } = summarise(samples);
+  const { frameRealMsPercentiles, hitchThresholdRealMs } = summarise(samples, []);
   expect(frameRealMsPercentiles).toMatchObject({ p50: 50, p90: 90, p99: 99 });
   expect(hitchThresholdRealMs).toBe(HITCH_FACTOR * 50);
 });
 
 it('tells which hitch frames ran a rebuild, and which rebuild frames hitched', () => {
   const steady = Array.from({ length: 20 }, () => sample(10));
-  const summary = summarise([
-    ...steady,
-    rebuildAt(60, 0), // hitch with a rebuild
-    sample(60), // hitch without one
-    rebuildAt(10, 7), // rebuild that stayed smooth
-  ]);
+  const summary = summarise(
+    [
+      ...steady,
+      rebuildFrame(60), // hitch with a rebuild
+      sample(60), // hitch without one
+      rebuildFrame(10), // rebuild that stayed smooth
+    ],
+    [],
+  );
   expect(summary).toMatchObject({
     hitchFrames: 2,
     hitchFramesWithRebuild: 1,
@@ -43,19 +63,57 @@ it('tells which hitch frames ran a rebuild, and which rebuild frames hitched', (
   });
 });
 
-it('measures the metres between successive rebuilds and ranks the worst frames', () => {
-  const samples = [sample(10), rebuildAt(30, 0), sample(10), rebuildAt(20, 7), rebuildAt(40, 22)];
-  const { rebuildSpacingMetres, worstFrames, rebuilds } = summarise(samples);
-  expect(rebuilds).toBe(3);
-  expect(rebuildSpacingMetres).toEqual({ mean: 11, min: 7, max: 15 });
+it('measures spacing from travel rebuilds only and ranks the worst frames', () => {
+  const samples = [sample(10), sample(30), sample(10), sample(20), sample(40)];
+  const rebuilds = [rebuildAt(0), rebuildAt(3, 'edit'), rebuildAt(7), rebuildAt(9, 'other'), rebuildAt(22)];
+  const { travelRebuildSpacingMetres, worstFrames, rebuilds: counted } = summarise(samples, rebuilds);
+  expect(counted).toBe(5);
+  expect(travelRebuildSpacingMetres).toEqual({ mean: 11, min: 7, max: 15 });
   expect(worstFrames.slice(0, 2).map(({ index, frameRealMs }) => [index, frameRealMs])).toEqual([
     [4, 40],
     [1, 30],
   ]);
 });
 
-it('has no hitch share and no spacing when nothing hitched or rebuilt', () => {
-  const summary = summarise([sample(10), sample(10)]);
-  expect(summary.hitchShareWithRebuild).toBeUndefined();
-  expect(summary.rebuildSpacingMetres).toBeUndefined();
+it('reports no hitch share and no spacing as null, which JSON keeps, when nothing hitched or rebuilt', () => {
+  const summary = JSON.parse(JSON.stringify(summarise([sample(10), sample(10)], []))) as Record<string, unknown>;
+  expect(summary).toMatchObject({ hitchShareWithRebuild: null, travelRebuildSpacingMetres: null });
+});
+
+it('closes a frame at the next one, so a rebuild lands in the frame that ran it', () => {
+  const context: PerfContext = {
+    surface: 'voxels',
+    rampRunCells: 1,
+    contactModel: 'arcade',
+    car: 'car',
+    carKey: 'key',
+    buildRevision: 'rev',
+    site: 'site',
+    seed: 1,
+    userAgent: 'agent',
+    hardware: undefined,
+  };
+  const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4 };
+  const recorder = new PerfRecorder(context);
+  recorder.begin(100);
+  recorder.step({ solverRealMs: 2, contactRealMs: 1 });
+  recorder.rebuild({ cause: 'travel', centre: { x: 5, y: 0, z: 6 }, collectRealMs: 7, collidersRealMs: 8 });
+  recorder.end(20, pose);
+  expect(recorder.frames).toBe(0);
+  recorder.begin(130);
+  recorder.step({ solverRealMs: 3, contactRealMs: 1 });
+  recorder.end(4, pose);
+  recorder.begin(146);
+  const { samples, rebuilds } = recorder.report();
+  expect(samples).toHaveLength(2);
+  expect(samples[0]).toMatchObject({
+    frameRealMs: 30,
+    spikeRealMs: 20,
+    steps: 1,
+    rebuilds: 1,
+    rebuildCollectRealMs: 7,
+    rebuildCollidersRealMs: 8,
+  });
+  expect(samples[1]).toMatchObject({ frameRealMs: 16, steps: 1, rebuilds: 0, solverRealMs: 3 });
+  expect(rebuilds).toEqual([expect.objectContaining({ frame: 0, cause: 'travel', x: 5, z: 6 })]);
 });

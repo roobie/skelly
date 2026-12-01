@@ -1,11 +1,12 @@
-import type { StepTiming } from './spikeWorld.ts';
+import { percentile } from '@skelly/engine/math';
+import type { RebuildCause, RebuildTiming, StepTiming } from './spikeWorld.ts';
 
 /**
  * What a tester's machine did while driving the spike, one sample per drawn frame. All times are real time, read
  * from the browser's clock for measuring only: nothing here reaches the simulation.
  */
 export interface PerfSample {
-  /** Real time since the previous drawn frame. */
+  /** Real time from the start of this frame's spike work to the start of the next frame's, so it spans the draw. */
   readonly frameRealMs: number;
   /** Real time the spike spent in its own per-frame work: stepping, drawing the car and the wireframes. */
   readonly spikeRealMs: number;
@@ -16,11 +17,22 @@ export interface PerfSample {
   readonly rebuilds: number;
   readonly rebuildCollectRealMs: number;
   readonly rebuildCollidersRealMs: number;
-  /** The car at the frame's end, which is where a rebuild of that frame happened to within a step's travel. */
+  /** The car at the end of the frame's spike work. */
   readonly x: number;
   readonly y: number;
   readonly z: number;
   readonly speed: number;
+}
+
+/** One terrain rebuild, with where the window was centred and the sample it landed in. */
+export interface PerfRebuild {
+  readonly frame: number;
+  readonly cause: RebuildCause;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly collectRealMs: number;
+  readonly collidersRealMs: number;
 }
 
 /** What makes two recordings comparable. */
@@ -29,9 +41,14 @@ export interface PerfContext {
   readonly rampRunCells: number;
   readonly contactModel: string;
   readonly car: string;
+  /** The build's placement key, which names the car beside its display name. */
+  readonly carKey: string;
+  readonly buildRevision: string;
+  readonly site: string;
+  readonly seed: number;
   readonly userAgent: string;
-  /** The GPU's renderer string, when the game's canvas exposes it. */
-  readonly gpuRenderer: string | undefined;
+  /** The GPU and canvas the game draws with, as `skyRendererIdentity` reads them; undefined without a renderer. */
+  readonly hardware: object | undefined;
 }
 
 /** A frame is a hitch when it takes this many times the median frame, so the bar follows the display's refresh. */
@@ -48,15 +65,15 @@ export interface PerfSummary {
   /** The frame time above which a frame counts as a hitch. */
   readonly hitchThresholdRealMs: number;
   readonly hitchFrames: number;
-  /** Hitch frames that ran a rebuild, and their share of all hitch frames; undefined when there was no hitch. */
+  /** Hitch frames that ran a rebuild, and their share of all hitch frames; null when there was no hitch. */
   readonly hitchFramesWithRebuild: number;
-  readonly hitchShareWithRebuild: number | undefined;
+  readonly hitchShareWithRebuild: number | null;
   /** The other way round: frames that ran a rebuild, and how many of them were hitches. */
   readonly rebuildFrames: number;
   readonly rebuildFramesThatHitched: number;
   readonly rebuilds: number;
-  /** Metres between the car's positions at successive rebuilds. */
-  readonly rebuildSpacingMetres: { readonly mean: number; readonly min: number; readonly max: number } | undefined;
+  /** Metres between the window centres of successive rebuilds caused by travel, edits and set-up left out. */
+  readonly travelRebuildSpacingMetres: { readonly mean: number; readonly min: number; readonly max: number } | null;
   /** The slowest frames, longest first, with what each held. */
   readonly worstFrames: readonly (PerfSample & { readonly index: number })[];
 }
@@ -65,40 +82,42 @@ export interface PerfReport {
   readonly context: PerfContext;
   readonly summary: PerfSummary;
   readonly samples: readonly PerfSample[];
+  readonly rebuilds: readonly PerfRebuild[];
 }
 
 const mean = (values: readonly number[]): number =>
   values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** The value at or below which `percent` of the sorted values lie, by nearest rank. */
-const percentile = (sorted: readonly number[], percent: number): number =>
-  sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.ceil((percent / 100) * sorted.length) - 1)]!;
-
-export const summarise = (samples: readonly PerfSample[]): PerfSummary => {
-  const times = samples.map(({ frameRealMs }) => frameRealMs).sort((a, b) => a - b);
-  const hitchThresholdRealMs = HITCH_FACTOR * percentile(times, 50);
+export const summarise = (samples: readonly PerfSample[], rebuilds: readonly PerfRebuild[]): PerfSummary => {
+  const times = samples.map(({ frameRealMs }) => frameRealMs);
+  const hitchThresholdRealMs = HITCH_FACTOR * percentile(times, 0.5);
   const hitches = samples.filter(({ frameRealMs }) => frameRealMs > hitchThresholdRealMs);
-  const rebuildFrames = samples.filter(({ rebuilds }) => rebuilds > 0);
-  const hitchesWithRebuild = hitches.filter(({ rebuilds }) => rebuilds > 0).length;
-  const spacing = rebuildFrames
-    .slice(1)
-    .map((sample, index) => Math.hypot(sample.x - rebuildFrames[index]!.x, sample.z - rebuildFrames[index]!.z));
+  const rebuildFrames = samples.filter((sample) => sample.rebuilds > 0);
+  const hitchesWithRebuild = hitches.filter((sample) => sample.rebuilds > 0).length;
+  const travel = rebuilds.filter(({ cause }) => cause === 'travel');
+  const spacing = travel.slice(1).map((at, index) => Math.hypot(at.x - travel[index]!.x, at.z - travel[index]!.z));
   return {
     frames: samples.length,
     meanFrameRealMs: mean(times),
-    maxFrameRealMs: times.at(-1) ?? 0,
+    maxFrameRealMs: times.reduce((most, time) => Math.max(most, time), 0),
     frameRealMsPercentiles: Object.fromEntries(
-      PERCENTILES.map((percent) => [`p${percent}`, percentile(times, percent)]),
+      PERCENTILES.map((percent) => [`p${percent}`, percentile(times, percent / 100)]),
     ),
     hitchThresholdRealMs,
     hitchFrames: hitches.length,
     hitchFramesWithRebuild: hitchesWithRebuild,
-    hitchShareWithRebuild: hitches.length === 0 ? undefined : hitchesWithRebuild / hitches.length,
+    hitchShareWithRebuild: hitches.length === 0 ? null : hitchesWithRebuild / hitches.length,
     rebuildFrames: rebuildFrames.length,
     rebuildFramesThatHitched: rebuildFrames.filter(({ frameRealMs }) => frameRealMs > hitchThresholdRealMs).length,
-    rebuilds: rebuildFrames.reduce((sum, { rebuilds }) => sum + rebuilds, 0),
-    rebuildSpacingMetres:
-      spacing.length === 0 ? undefined : { mean: mean(spacing), min: Math.min(...spacing), max: Math.max(...spacing) },
+    rebuilds: rebuilds.length,
+    travelRebuildSpacingMetres:
+      spacing.length === 0
+        ? null
+        : {
+            mean: mean(spacing),
+            min: spacing.reduce((least, each) => Math.min(least, each), Number.POSITIVE_INFINITY),
+            max: spacing.reduce((most, each) => Math.max(most, each), 0),
+          },
     worstFrames: samples
       .map((sample, index) => ({ ...sample, index }))
       .sort((a, b) => b.frameRealMs - a.frameRealMs)
@@ -106,69 +125,101 @@ export const summarise = (samples: readonly PerfSample[]): PerfSummary => {
   };
 };
 
-/** The car's state at a frame's end, as the recorder needs it. */
+/** The car's state at the end of a frame's spike work, as the recorder needs it. */
 export interface PerfPose {
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly speed: number;
 }
 
+interface Pending {
+  steps: number;
+  solverRealMs: number;
+  contactRealMs: number;
+  rebuilds: number;
+  rebuildCollectRealMs: number;
+  rebuildCollidersRealMs: number;
+}
+
+const emptyPending = (): Pending => ({
+  steps: 0,
+  solverRealMs: 0,
+  contactRealMs: 0,
+  rebuilds: 0,
+  rebuildCollectRealMs: 0,
+  rebuildCollidersRealMs: 0,
+});
+
 /**
- * Collects one `PerfSample` per drawn frame: the owner feeds it each step's timing as the spike world reports it, and
- * calls `frame` once per drawn frame. The first frame only starts the clock, since a frame's time is the gap to the one
- * before.
+ * Collects one `PerfSample` per drawn frame. The owner calls `begin` as the spike's work for a frame starts and `end`
+ * when it is done, and passes the world's step and rebuild timings in between. A frame's sample is closed by the next
+ * `begin`, so its time runs through the rest of the frame's work, the draw included, and a rebuild's cost lands in the
+ * frame that ran it. A frame still open when recording stops is dropped, since its time is not known.
  */
 export class PerfRecorder {
   readonly context: PerfContext;
   private readonly samples: PerfSample[] = [];
-  private lastFrameRealMs: number | undefined;
-  private pending = {
-    steps: 0,
-    solverRealMs: 0,
-    contactRealMs: 0,
-    rebuilds: 0,
-    rebuildCollectRealMs: 0,
-    rebuildCollidersRealMs: 0,
-  };
+  private readonly rebuilds: PerfRebuild[] = [];
+  private open:
+    | { startedRealMs: number; pending: Pending; spikeRealMs: number; pose: PerfPose | undefined }
+    | undefined;
 
   constructor(context: PerfContext) {
     this.context = context;
   }
 
+  /** The frames closed so far. */
   get frames(): number {
     return this.samples.length;
   }
 
-  step({ solverRealMs, contactRealMs, rebuild }: StepTiming): void {
-    const { pending } = this;
-    pending.steps += 1;
-    pending.solverRealMs += solverRealMs;
-    pending.contactRealMs += contactRealMs;
-    if (rebuild) {
-      pending.rebuilds += 1;
-      pending.rebuildCollectRealMs += rebuild.collectRealMs;
-      pending.rebuildCollidersRealMs += rebuild.collidersRealMs;
+  begin(nowRealMs: number): void {
+    const { open } = this;
+    if (open?.pose) {
+      const { position, speed } = open.pose;
+      this.samples.push({
+        frameRealMs: nowRealMs - open.startedRealMs,
+        spikeRealMs: open.spikeRealMs,
+        ...open.pending,
+        ...position,
+        speed,
+      });
+    }
+    this.open = { startedRealMs: nowRealMs, pending: emptyPending(), spikeRealMs: 0, pose: undefined };
+  }
+
+  step({ solverRealMs, contactRealMs }: StepTiming): void {
+    const pending = this.open?.pending;
+    if (pending) {
+      pending.steps += 1;
+      pending.solverRealMs += solverRealMs;
+      pending.contactRealMs += contactRealMs;
     }
   }
 
-  frame(nowRealMs: number, spikeRealMs: number, { position, speed }: PerfPose): void {
-    const previous = this.lastFrameRealMs;
-    this.lastFrameRealMs = nowRealMs;
-    const held = this.pending;
-    this.pending = {
-      steps: 0,
-      solverRealMs: 0,
-      contactRealMs: 0,
-      rebuilds: 0,
-      rebuildCollectRealMs: 0,
-      rebuildCollidersRealMs: 0,
-    };
-    if (previous !== undefined) {
-      this.samples.push({ frameRealMs: nowRealMs - previous, spikeRealMs, ...held, ...position, speed });
+  rebuild({ cause, centre, collectRealMs, collidersRealMs }: RebuildTiming): void {
+    const pending = this.open?.pending;
+    if (pending) {
+      pending.rebuilds += 1;
+      pending.rebuildCollectRealMs += collectRealMs;
+      pending.rebuildCollidersRealMs += collidersRealMs;
+      this.rebuilds.push({ frame: this.samples.length, cause, ...centre, collectRealMs, collidersRealMs });
+    }
+  }
+
+  end(spikeRealMs: number, { position, speed }: PerfPose): void {
+    if (this.open) {
+      this.open.spikeRealMs = spikeRealMs;
+      this.open.pose = { position, speed };
     }
   }
 
   report(): PerfReport {
-    return { context: this.context, summary: summarise(this.samples), samples: this.samples };
+    return {
+      context: this.context,
+      summary: summarise(this.samples, this.rebuilds),
+      samples: this.samples,
+      rebuilds: this.rebuilds,
+    };
   }
 }
 
