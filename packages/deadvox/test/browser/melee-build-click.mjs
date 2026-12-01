@@ -540,8 +540,8 @@ try {
           if (!element) {
             throw new Error(`Missing ${selector}`);
           }
-          const { left, right, top, bottom } = element.getBoundingClientRect();
-          return { left, right, top, bottom };
+          const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+          return { left, right, top, bottom, width, height };
         };
         const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map(box);
         const button = document.querySelector('.debug-actor-pose-trace-button');
@@ -553,20 +553,32 @@ try {
           buttonBox.left + buttonBox.width / 2,
           buttonBox.top + buttonBox.height / 2,
         );
+        const marker = box('.debug-marker');
+        const markerCentre = document.elementFromPoint(marker.left + marker.width / 2, marker.top + marker.height / 2);
         return {
           overlays,
           quickbar: box('#quickbar'),
+          marker,
           buttonHit: atButton === button || button.contains(atButton),
+          markerHit: markerCentre?.matches('.debug-marker') ?? false,
         };
       });
       await test(`Debug overlays stack clear of the quickbar with the panel closed at ${viewport.width}×${viewport.height}`, () => {
         for (const [index, overlay] of closedLayout.overlays.entries()) {
+          assert.ok(overlay.width > 0 && overlay.height > 0, 'overlay has a box');
           assert.ok(
             overlay.right <= closedLayout.quickbar.left ||
               overlay.left >= closedLayout.quickbar.right ||
               overlay.bottom <= closedLayout.quickbar.top ||
               overlay.top >= closedLayout.quickbar.bottom,
             'overlay does not meet the quickbar',
+          );
+          assert.ok(
+            overlay.right <= closedLayout.marker.left ||
+              overlay.left >= closedLayout.marker.right ||
+              overlay.bottom <= closedLayout.marker.top ||
+              overlay.top >= closedLayout.marker.bottom,
+            'overlay does not meet the debug marker',
           );
           for (const other of closedLayout.overlays.slice(index + 1)) {
             assert.ok(
@@ -579,6 +591,7 @@ try {
           }
         }
         assert.equal(closedLayout.buttonHit, true, 'pose trace button receives pointer hits');
+        assert.equal(closedLayout.markerHit, true, 'debug marker receives pointer hits');
       });
     }
     await pressAction(page, 'ui.main-menu-toggle');
