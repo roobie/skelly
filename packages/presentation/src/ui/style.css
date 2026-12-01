@@ -2318,7 +2318,12 @@ body.inventory-open #debug-ui-root #debug-center-x {
   right: 0.75rem;
   width: min(27.5rem, calc(100vw - 1.5rem));
   max-height: calc(100vh - 3rem);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font:
+    0.6875rem / 1.4 ui-monospace,
+    monospace;
   padding: calc(var(--ui-spacing) * 0.75rem);
   border: 1px solid var(--line);
   border-radius: 0.5rem;
@@ -2326,10 +2331,23 @@ body.inventory-open #debug-ui-root #debug-center-x {
   box-shadow: 0 8px 32px rgb(0 0 0 / 45%);
   pointer-events: auto;
 }
+#debug-ui-root .debug-panel[hidden] {
+  display: none;
+}
+#debug-ui-root .debug-panel-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+#debug-ui-root .debug-detail-area {
+  order: -1;
+  flex: 0 0 4.9em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.375rem;
+}
 #debug-ui-root .debug-panel .debug-panel-header,
-#debug-ui-root .debug-readout,
-#debug-ui-root .debug-actor-count,
-#debug-ui-root .debug-actions {
+#debug-ui-root .debug-readout {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--ui-spacing) * 0.375rem);
@@ -2398,9 +2416,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root .debug-panel .debug-actor-count button {
   cursor: pointer;
 }
-#debug-ui-root .debug-panel .debug-actor-count {
-  align-items: center;
-}
 /* A group: a full-width header button (title left, keys right) over its buttons. */
 #debug-ui-root .debug-panel .debug-group {
   margin-top: calc(var(--ui-spacing) * 0.375rem);
@@ -2440,10 +2455,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
   padding-top: calc(var(--ui-spacing) * 0.375rem);
 }
 #debug-ui-root .debug-panel .debug-firearms-skill-tuning {
-  display: grid;
-  grid-template-columns: minmax(6.5625rem, 1fr) minmax(5.625rem, 1.2fr) 3.5em;
-  align-items: center;
-  gap: calc(var(--ui-spacing) * 0.25rem) calc(var(--ui-spacing) * 0.5rem);
+  display: block;
   margin: calc(var(--ui-spacing) * 0.5rem) 0;
   border: 1px solid var(--line);
   padding: calc(var(--ui-spacing) * 0.375rem);
@@ -2451,10 +2463,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
   font-size: 0.625rem;
 }
 #debug-ui-root .debug-panel .debug-attributes {
-  display: grid;
-  grid-template-columns: minmax(6.5625rem, 1fr) minmax(5.625rem, 1.2fr);
-  align-items: center;
-  gap: calc(var(--ui-spacing) * 0.25rem) calc(var(--ui-spacing) * 0.5rem);
+  display: block;
   color: var(--text);
   font-size: 0.625rem;
 }
@@ -2472,9 +2481,58 @@ body.inventory-open #debug-ui-root #debug-center-x {
     monospace;
   text-align: right;
 }
-#debug-ui-root .debug-panel .debug-firearms-skill-tuning button,
-#debug-ui-root .debug-panel .debug-firearms-skill-tuning output:not([for]) {
-  grid-column: 1 / -1;
+#debug-ui-root .debug-panel .debug-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 11.25rem;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  margin: 0.375rem 0;
+  font:
+    0.6875rem / 1.4 ui-monospace,
+    monospace;
+}
+#debug-ui-root .debug-panel .debug-row-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+#debug-ui-root .debug-panel .debug-row input:not([type="checkbox"]),
+#debug-ui-root .debug-panel .debug-row .combo-box {
+  flex: 1 1 0;
+  min-width: 3em;
+  width: 100%;
+}
+#debug-ui-root .debug-panel .debug-row button,
+#debug-ui-root .debug-panel .debug-row input {
+  font: inherit;
+}
+#debug-ui-root .debug-panel .debug-row-value {
+  flex: 0 0 auto;
+  min-width: 2.5em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+#debug-ui-root .debug-panel .debug-row .debug-row-stepper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+#debug-ui-root .debug-panel .debug-row-key > span {
+  display: block;
+}
+#debug-ui-root .debug-panel .debug-row-key .debug-chord {
+  white-space: nowrap;
+}
+#debug-ui-root .debug-panel .debug-row-key {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-size: 0.625rem;
+}
+#debug-ui-root .debug-snapshot-result-row {
+  flex-wrap: wrap;
 }
 #debug-ui-root .debug-panel p {
   margin: calc(var(--ui-spacing) * 0.375rem) 0 0;
@@ -2505,19 +2563,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root #hotbar,
 #debug-ui-root #spawn {
   pointer-events: auto;
-}
-#debug-ui-root .debug-axis-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--ui-spacing) * 0.375rem);
-  margin: 0 0 calc(var(--ui-spacing) * 0.5rem);
-  color: var(--text);
-  font:
-    0.6875rem ui-monospace,
-    monospace;
-}
-#debug-ui-root .debug-axis-toggle input {
-  margin: 0;
 }
 #debug-axis-gizmo {
   position: fixed;

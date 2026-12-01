@@ -47,6 +47,7 @@ export {
   nextSimTimeAt,
   nextTimeOfDay,
   parseTimeOfDay,
+  SECONDS_PER_DAY,
   SECONDS_PER_HOUR,
   skipTarget,
 } from './core/clock.ts';
