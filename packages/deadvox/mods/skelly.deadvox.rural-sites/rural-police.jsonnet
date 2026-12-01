@@ -284,7 +284,7 @@ local roofAir = [
 (import 'tools/jsonnet/lib/economy.libsonnet').itemPack(breach.breaking(shape.colliding({
   furniture: [{
     id: 'dead_officer_body', name: 'Dead officer', size: [4, 1, 2], color: '#554f43', solid: false,
-    corpse: { figure: 'player', outfit: 'police_uniform' },
+    corpse: { figure: 'player', worn: ['stab_vest', 'jeans', 'rubber_boots'] },
     container: { pockets: [{ grid: [6, 4], handlingSimSeconds: 1.2 }] },
   }, {
     id: 'police_weapon_cabinet', name: 'Weapon cabinet', size: [2, 4, 1], color: '#657063',
