@@ -180,17 +180,22 @@ it('pairs emitted hearing stimuli with one positioned sound across movement, doo
         useDominant: () => {
           state.swingOrigin = session.chest();
           state.meleeStarted =
-            startPlayerMelee(session.playerCombat, session.sim.needs, {
-              origin: state.swingOrigin,
-              direction: [0, 0, -1],
-              weapon: FISTS_MELEE,
-              profile: 'fists',
-              twoHanded: false,
-              hands: {
-                right: session.inventory.hands.right?.uid ?? null,
-                left: session.inventory.hands.left?.uid ?? null,
+            startPlayerMelee(
+              session.playerCombat,
+              session.sim.needs,
+              {
+                origin: state.swingOrigin,
+                direction: [0, 0, -1],
+                weapon: FISTS_MELEE,
+                profile: 'fists',
+                twoHanded: false,
+                hands: {
+                  right: session.inventory.hands.right?.uid ?? null,
+                  left: session.inventory.hands.left?.uid ?? null,
+                },
               },
-            }) === 'started';
+              session.sim.body.staminaRules,
+            ) === 'started';
         },
       },
       audio: {

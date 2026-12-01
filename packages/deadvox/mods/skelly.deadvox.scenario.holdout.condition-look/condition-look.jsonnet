@@ -1,6 +1,6 @@
 local site = import '../skelly.deadvox.scenario.holdout/holdout-site.libsonnet';
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
-local pocket = { kind: 'pocket', parent: 'backpack', pocket: 0 };
+local pocket = { kind: 'pocket', parent: 'debug_start_kit', pocket: 0 };
 {
   layouts: [{
     id: 'holdout_condition_look', demo: true, lootContext: { usage: ['Residential'], tier: 'Tier1' },
@@ -16,7 +16,6 @@ local pocket = { kind: 'pocket', parent: 'backpack', pocket: 0 };
     site: 'holdout_condition_look',
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
     kit+: [
-      { id: 'backpack', item: 'hiking_backpack', destination: { kind: 'worn' } },
       { id: 'repairkit', item: 'repair_kit', condition: 1, destination: pocket },
       { id: 'scrap', item: 'scrap_metal', count: 12, destination: pocket },
       { id: 'planks', item: 'wooden_plank', count: 2, destination: pocket },

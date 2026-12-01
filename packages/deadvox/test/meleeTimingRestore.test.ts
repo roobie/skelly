@@ -48,14 +48,19 @@ const makeSession = (restore?: Parameters<typeof createSession>[0]['restore'], h
         useDominant = false;
       },
       useDominant: () => {
-        startPlayerMelee(session.playerCombat, session.sim.needs, {
-          origin: [0, 2, 0],
-          direction: [0, 0, -1],
-          weapon: FISTS_MELEE,
-          profile: 'fists',
-          twoHanded: false,
-          hands: { right: null, left: null },
-        });
+        startPlayerMelee(
+          session.playerCombat,
+          session.sim.needs,
+          {
+            origin: [0, 2, 0],
+            direction: [0, 0, -1],
+            weapon: FISTS_MELEE,
+            profile: 'fists',
+            twoHanded: false,
+            hands: { right: null, left: null },
+          },
+          session.sim.body.staminaRules,
+        );
       },
       yaw: () => 0,
       pitch: () => 0,

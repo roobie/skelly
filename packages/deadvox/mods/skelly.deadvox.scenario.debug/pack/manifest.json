@@ -1,4 +1,5 @@
 {
+  "debugStartKit": true,
   "dependencies": [
     "skelly.deadvox.buildings",
     "skelly.deadvox.camp",
@@ -6,16 +7,22 @@
     "skelly.deadvox.labs.underground",
     "skelly.deadvox.rural-sites",
     "skelly.deadvox.woods",
+    "skelly.containers",
     "skelly.electric-power",
     "skelly.household-electrical",
     "skelly.natural-world",
     "skelly.readables",
-    "skelly.structures"
+    "skelly.structures",
+    "skelly.wearables"
   ],
   "files": [
     {
       "kind": "content",
       "path": "catalogue.json"
+    },
+    {
+      "kind": "content",
+      "path": "debug-items.json"
     }
   ],
   "id": "skelly.deadvox.scenario.debug",
