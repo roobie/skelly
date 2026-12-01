@@ -64,19 +64,19 @@ export const assertStartKitQuantity = (
     return;
   }
   let reason: string | undefined;
+  let advice = 'Use separate kit entries.';
   if (entry.destination.kind === 'hand' || entry.destination.kind === 'worn' || entry.destination.kind === 'slot') {
     reason = `the ${entry.destination.kind} destination takes one instance`;
+    advice = 'Lower the count or place extra stock elsewhere.';
   } else if (referencedAsParent) {
     reason = 'another kit entry names this row as its parent';
   } else if (
-    [entry.cartridges, entry.cylinder, entry.fill, entry.paperMap, entry.lit, def.vessel].some(
-      (state) => state !== undefined,
-    )
+    [entry.cartridges, entry.cylinder, entry.fill, entry.paperMap, entry.lit].some((state) => state !== undefined)
   ) {
     reason = 'this row carries per-instance state';
   }
   if (reason !== undefined) {
-    throw new Error(`Kit quantity ${count} cannot be batched: ${reason}. Use separate kit entries.`);
+    throw new Error(`Kit quantity ${count} cannot be batched: ${reason}. ${advice}`);
   }
 };
 

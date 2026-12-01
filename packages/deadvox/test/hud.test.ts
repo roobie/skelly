@@ -124,12 +124,12 @@ describe('quickbarViewModel', () => {
       stack: 3,
     };
     const inv = new Inventory({ ...registry, items: new Map([...registry.items, [stock.id, stock]]) });
-    const beans = inv.create(stock.id, stock.stack);
-    expect(inv.add(beans, { kind: 'hand', side: 'right' })).toBe(true);
+    const item = inv.create(stock.id, stock.stack);
+    expect(inv.add(item, { kind: 'hand', side: 'right' })).toBe(true);
     const bar = new Quickbar();
-    bar.assign(0, beans);
+    bar.assign(0, item);
     const vm = quickbarViewModel(bar, inv, keys);
-    expect(vm.slots[0]?.name).toContain(String(beans.count));
+    expect(vm.slots[0]?.name).toContain(String(item.count));
   });
 });
 

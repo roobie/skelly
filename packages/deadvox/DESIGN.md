@@ -1508,7 +1508,9 @@ bounded creation so authoring more stock cannot bypass identity or change the
 landing order. A row referenced as a parent, taking a single-instance
 destination or carrying authored instance state must stay unambiguous: choosing
 one of several parents or copying that state would hide an authoring mistake.
-See `packages/engine/src/core/items.ts`, `ItemFactory.createMany`, and
+Default contents do not create that ambiguity: each vessel owns an independent
+initial copy, while authored fill must still identify one instance.
+See `packages/engine/src/core/items.ts`, `ItemFactory.create` and `ItemFactory.createMany`, and
 `packages/engine/src/core/startState.ts`, `assertStartKitQuantity` and `applyStartKit`.
 
 Burial must deny taking an item regardless of which action offers it. Source

@@ -102,13 +102,6 @@ const sources = (start = makeStart()) =>
     fixtureMagicSource(),
   ]);
 
-it('attributes an over-limit kit instance to its count before placement', () => {
-  const start = makeStart({
-    kit: [{ id: 'bag', item: 'fixture_start_bag', count: 2, destination: { kind: 'worn' } }],
-  });
-  expect(buildRegistry(sources(start)).issues).toEqual([expect.objectContaining({ path: 'starts[0].kit[0].count' })]);
-});
-
 describe('start kit quantities', () => {
   it.each([
     { kind: 'pile', stockpile: false, quantity: 17, parent: 'bag' },
@@ -177,7 +170,7 @@ describe('start kit quantities', () => {
 
   const ambiguous: [string, Partial<StartDef['kit'][number]>, StartDef['kit'], string][] = [
     ['hand', { destination: { kind: 'hand', role: 'dominant' } }, [], 'hand'],
-    ['worn', { destination: { kind: 'worn' } }, [], 'worn'],
+    ['worn', { item: 'fixture_start_bag', count: 2, destination: { kind: 'worn' } }, [], 'worn'],
     [
       'slot',
       { destination: { kind: 'slot', parent: 'bag', slot: 'fixture_slot' } },
@@ -205,39 +198,57 @@ describe('start kit quantities', () => {
     };
     const start = makeStart({ kit: [entry, ...extra] });
     const result = buildRegistry(sources(start));
-    expect(result.issues).toContainEqual(
-      expect.objectContaining({
-        path: 'starts[0].kit[0].count',
-        message: expect.stringContaining(reason),
-      }),
-    );
+    const issue = expect.objectContaining({
+      path: 'starts[0].kit[0].count',
+      message: expect.stringContaining(reason),
+    });
+    expect(result.issues).toEqual(fields.destination?.kind === 'worn' ? [issue] : expect.arrayContaining([issue]));
     const admitted = buildRegistry(sources());
     expect(admitted.issues).toEqual([]);
     expect(() => applyStartKit(new Inventory(admitted.registry), start)).toThrow(reason);
   });
 
-  it('does not duplicate a vessel’s initial contents across a quantity row', () => {
-    const registry = baseRegistry();
-    const vessel = [...registry.items.values()].find((item) => item.vessel !== undefined)!;
+  it('creates distinct vessels with independent default contents for a quantity row', () => {
+    const quantity = 3;
+    const vessel = {
+      id: 'fixture_start_vessel',
+      name: 'Fixture vessel',
+      category: 'misc',
+      size: [1, 1],
+      weight: 1,
+      workInProgress: false,
+      vessel: {
+        capacityMicrolitres: 20,
+        accepts: 'any',
+        initialContents: { kind: 'filled', liquid: 'fixture_start_liquid', volumeMicrolitres: 10 },
+      },
+    };
     const start = makeStart({
-      kit: [
-        {
-          id: 'stock',
-          item: vessel.id,
-          count: itemStackLimit(vessel) + 1,
-          destination: { kind: 'pile', pos: [0, 0, 0] },
-        },
-      ],
+      kit: [{ id: 'stock', item: vessel.id, count: quantity, destination: { kind: 'pile', pos: [0, 0, 0] } }],
     });
-    registry.starts.set(start.id, start);
-    expect(startIssues(registry)).toContainEqual(
-      expect.objectContaining({
-        id: start.id,
-        path: { list: 'kit', element: 'stock', path: '.count' },
-        message: expect.stringContaining('per-instance state'),
-      }),
-    );
-    expect(() => applyStartKit(new Inventory(registry), start)).toThrow('per-instance state');
+    const result = buildRegistry([
+      ...sources(start),
+      {
+        source: 'fixture-start-vessel.json',
+        data: {
+          items: [vessel],
+          liquids: [{ id: 'fixture_start_liquid', name: 'Fixture liquid', densityGramsPerMillilitre: 1 }],
+        },
+      },
+    ]);
+    expect(result.issues).toEqual([]);
+    const inventory = new Inventory(result.registry);
+    applyStartKit(inventory, start);
+    const items = inventory.piles.get('0,0,0')!.items.map(({ item }) => item);
+    const { initialContents } = result.registry.items.get(vessel.id)!.vessel!;
+    expect(items).toHaveLength(quantity);
+    expect(new Set(items.map(({ uid }) => uid)).size).toBe(quantity);
+    expect(new Set(items.map(({ liquidContents }) => liquidContents)).size).toBe(quantity);
+    for (const item of items) {
+      expect(item.count).toBe(1);
+      expect(item.liquidContents).toEqual(initialContents);
+      expect(item.liquidContents).not.toBe(initialContents);
+    }
   });
 
   it('refuses a batch that does not fit the ordinary pocket capacity', () => {
