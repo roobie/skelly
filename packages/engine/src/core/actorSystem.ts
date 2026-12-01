@@ -975,7 +975,9 @@ export class ActorSystem {
     if (this.store.size > 0) {
       throw new Error('Actor state restores only into an empty entity store');
     }
-    this.options.inventory?.validateActorItems(state.actors);
+    if (state.actors.some(({ actor }) => Object.keys(actor.worn ?? {}).length > 0)) {
+      this.options.inventory?.validateActorItems(state.actors);
+    }
     const puddles = this.restorePuddles(state, resolveType);
     const globs = state.acidGlobs.map((glob) => {
       const type = resolveType(glob.type);

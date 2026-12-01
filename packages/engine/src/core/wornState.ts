@@ -9,8 +9,8 @@ export const wornSlotOf = (registry: Registry, item: Pick<Item, 'type'>): WearSl
   const def = defOf(registry, item.type);
   return isLongGun(def) ? claimed(registry.wearSlots, 'slungLongGun')?.id : def.wearable?.slot;
 };
-// Persistence checks eligibility, not whether the character can perform an equip action now.
 
+// Persistence checks eligibility, not whether the character can perform an equip action now.
 export const wornOccupancyIssue = (
   registry: Registry,
   slot: WearSlot,

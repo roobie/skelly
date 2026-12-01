@@ -1788,7 +1788,7 @@ const checkCorpse = (registry: Registry, furniture: FurnitureDef, report: Report
   try {
     validateWornState(registry, worn);
   } catch (error) {
-    report('furniture', furniture.id, '.corpse.worn', String(error));
+    report('furniture', furniture.id, '.corpse.worn', error instanceof Error ? error.message : String(error));
   }
 };
 

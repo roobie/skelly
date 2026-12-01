@@ -8,7 +8,7 @@ import { HandlingQueue, Inventory } from '@skelly/engine/inventory';
 import { actorPoseInputFor } from '@skelly/engine/pose';
 import { decodeSave } from '@skelly/engine/save';
 import { contentLookup } from '@skelly/presentation/ui';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles, withFixtureFigures } from './baseContentFiles.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import {
@@ -20,6 +20,14 @@ import {
   formatVersion,
 } from './snapshotTestSupport.ts';
 
+const wornRefusals = {
+  ownership: /Missing actor worn/,
+  item: /unknown worn item/,
+  slot: /unknown wear slot/,
+  occupancy: /wrong wear slot/,
+  owner: /Only humanoid actors/,
+  allocator: /Next item id/,
+};
 const slot = 'fixture_actor_torso';
 const garment = {
   ...base.items.get('jacket')!,
@@ -88,6 +96,32 @@ describe('live actor equipment ownership', () => {
     expect(runtime.zombies.store.get(id)!.worn).toEqual({});
     expect([...runtime.zombies.itemOwners()]).toEqual([]);
   });
+  it('skips repeated forest validation for empty worn maps without losing ownership or slot refusals', () => {
+    const source = createRuntime(undefined, false, undefined, options);
+    const id = source.zombies.add(type, [100, 3, 100]);
+    const saved = capture(source);
+    const empty = structuredClone(saved);
+    empty.world.actors.actors = [];
+    const target = restore(empty);
+    const validation = vi.spyOn(target.inventory, 'validateActorItems');
+    try {
+      target.zombies.restoreState(saved.world.actors, (kind) => registry.actors.get(kind));
+      expect(validation).not.toHaveBeenCalled();
+    } finally {
+      validation.mockRestore();
+    }
+    const missing = structuredClone(saved.world.actors);
+    Reflect.deleteProperty(missing.actors.find((entry) => entry.id === id)!.actor, 'worn');
+    expect(() => restore(empty).zombies.restoreState(missing, (kind) => registry.actors.get(kind))).toThrow(
+      wornRefusals.ownership,
+    );
+    const badSlot = structuredClone(saved.world.actors);
+    badSlot.actors.find((entry) => entry.id === id)!.actor.worn.fixture_missing_slot = undefined;
+    expect(() => restore(empty).zombies.restoreState(badSlot, (kind) => registry.actors.get(kind))).toThrow(
+      wornRefusals.slot,
+    );
+  });
+
   it('uses the same whole-map eligibility for garments and sling-dependent occupants', () => {
     const gun = {
       ...[...base.items.values()].find((item) => item.firearm && item.twoHanded)!,
@@ -164,33 +198,51 @@ describe('live actor equipment ownership', () => {
 
   it('rejects missing ownership, unknown item/slot, incompatible slot, invalid kind and an exhausted allocator on load', () => {
     const { snapshot, id } = fixture();
-    const cases = [
-      (s: typeof snapshot) => {
-        Reflect.deleteProperty(s.world.actors.actors.find((entry) => entry.id === id)!.actor, 'worn');
-      },
-      (s: typeof snapshot) => {
-        s.world.actors.actors.find((entry) => entry.id === id)!.actor.worn[slot]!.type = 'fixture_missing_item';
-      },
-      (s: typeof snapshot) => {
-        const { worn } = s.world.actors.actors.find((entry) => entry.id === id)!.actor;
-        worn.fixture_missing_slot = worn[slot]!;
-        delete worn[slot];
-      },
-      (s: typeof snapshot) => {
-        s.world.actors.actors.find((entry) => entry.id === id)!.actor.worn[slot]!.type = stock.id;
-      },
-      (s: typeof snapshot) => {
-        s.world.actors.actors.find((entry) => entry.id === id)!.actor.type = 'fixture_invalid_kind';
-      },
-      (s: typeof snapshot) => {
-        s.character.inventory.nextItemUid = s.world.actors.actors
-          .find((entry) => entry.id === id)!
-          .actor.worn[slot]!.pockets![0]!.find(({ item }) => item.type === food.id)!.item.uid;
-      },
+    const cases: [(s: typeof snapshot) => void, RegExp][] = [
+      [
+        (s) => {
+          Reflect.deleteProperty(s.world.actors.actors.find((entry) => entry.id === id)!.actor, 'worn');
+        },
+        wornRefusals.ownership,
+      ],
+      [
+        (s) => {
+          s.world.actors.actors.find((entry) => entry.id === id)!.actor.worn[slot]!.type = 'fixture_missing_item';
+        },
+        wornRefusals.item,
+      ],
+      [
+        (s) => {
+          const { worn } = s.world.actors.actors.find((entry) => entry.id === id)!.actor;
+          worn.fixture_missing_slot = worn[slot]!;
+          delete worn[slot];
+        },
+        wornRefusals.slot,
+      ],
+      [
+        (s) => {
+          s.world.actors.actors.find((entry) => entry.id === id)!.actor.worn[slot]!.type = stock.id;
+        },
+        wornRefusals.occupancy,
+      ],
+      [
+        (s) => {
+          s.world.actors.actors.find((entry) => entry.id === id)!.actor.type = 'fixture_invalid_kind';
+        },
+        wornRefusals.owner,
+      ],
+      [
+        (s) => {
+          s.character.inventory.nextItemUid = s.world.actors.actors
+            .find((entry) => entry.id === id)!
+            .actor.worn[slot]!.pockets![0]!.find(({ item }) => item.type === food.id)!.item.uid;
+        },
+        wornRefusals.allocator,
+      ],
     ];
     const invalidKind = { ...type, id: 'fixture_invalid_kind', model: 'fused-mass' as const };
     const content = { ...registry, actors: new Map(registry.actors).set(invalidKind.id, invalidKind) };
-    for (const change of cases) {
+    for (const [change, issue] of cases) {
       const invalid = structuredClone(snapshot);
       change(invalid);
       expect(() =>
@@ -198,7 +250,7 @@ describe('live actor equipment ownership', () => {
           vehicles: invalid.world.vehicles,
           actors: invalid.world.actors.actors,
         }),
-      ).toThrow();
+      ).toThrow(issue);
     }
   });
 
