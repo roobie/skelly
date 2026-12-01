@@ -105,6 +105,9 @@ describe('debug control rows', () => {
       ),
       host,
     );
+    document.body.append(host);
+    host.querySelector<HTMLElement>('.debug-row-label')!.click();
+    expect(calls).toEqual([]);
     const control = host.querySelector('.debug-row-control')!;
     expect([...control.children].map((element) => element.tagName)).toEqual(['BUTTON', 'OUTPUT', 'BUTTON']);
     expect(control.querySelectorAll('output')).toHaveLength(1);
@@ -113,6 +116,7 @@ describe('debug control rows', () => {
       button.click();
     }
     expect(calls).toEqual(['minus', 'plus']);
+    host.remove();
   });
 });
 

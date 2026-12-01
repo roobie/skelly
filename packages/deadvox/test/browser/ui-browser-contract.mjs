@@ -1361,6 +1361,9 @@ try {
   assert.equal(await hidden('.debug-panel'), true, 'gated panel action closes debug panel');
   await action('debug.panel-toggle');
   assert.equal(await text(shamblerCount), '2', 'spawn count remains selected');
+  const countBeforeNameClick = await text(shamblerCount);
+  await page.evaluate(() => uiContract.element('.debug-actor-count .debug-row-label').click());
+  assert.equal(await text(shamblerCount), countBeforeNameClick, 'clicking a stepper name changes no value');
   await scrollIntoView(decreaseShamblers);
   await clickAt(decreaseShamblers);
   assert.equal(await text(shamblerCount), '1');

@@ -85,6 +85,7 @@ export class KitOverlay {
       ${debugRow({
         id: 'debug-kit-placement',
         label: 'Placement',
+        labelControl: true,
         description: 'Select the authored kit placement whose ownership cells are shown.',
         value: `${placement.template.id} · turn ${placement.turn}`,
         control: html`<input id="debug-kit-placement" aria-label="Kit placement" type="number" min="0" max=${this.placements.length - 1} .value=${String(this.selected)} @change=${this.select} />`,
@@ -92,6 +93,7 @@ export class KitOverlay {
       ${debugRow({
         id: 'debug-kit-layer',
         label: 'Local Y',
+        labelControl: true,
         description:
           'Select the horizontal ownership slice; blue is occupancy, green air, magenta reserved and grey unclaimed.',
         control: html`<input id="debug-kit-layer" aria-label="Kit layer" type="number" min="0" max=${placement.template.size[1] - 1} .value=${String(this.layer)} @change=${this.changeLayer} />`,

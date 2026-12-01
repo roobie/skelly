@@ -308,6 +308,7 @@ const firearmsSkillEffectSlider = (
   return debugRow({
     id,
     label,
+    labelControl: true,
     description: `Adjust ${effectLabel} for ${shotLabel.toLowerCase()} at zero firearms skill.`,
     value: value.toFixed(2),
     control: html`<input id=${id} type="range" min=${min} max=${max} step=${step} .value=${String(value)}
@@ -333,6 +334,7 @@ export const attributeInput = (row: AttributeRow, commit: (id: string, entered: 
   return debugRow({
     id,
     label: row.name,
+    labelControl: true,
     description: `Set the character's innate ${row.name.toLowerCase()}; saved with the character.`,
     control: html`<input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} value=${String(row.value)}
       @change=${(event: Event) => {
@@ -373,6 +375,7 @@ const weatheringSlider = (
   return debugRow({
     id,
     value: String(Number(value.toPrecision(3))),
+    labelControl: true,
     ...WEATHERING_LABELS[field],
     control: html`<input id=${id} type="range" min=${min} max=${max} step=${step} .value=${live(String(value))}
       @input=${(event: Event) => change(field, Number((event.currentTarget as HTMLInputElement).value))} />`,
@@ -390,6 +393,7 @@ const weatheringColorInput = (
     id,
     label,
     value: state.settings[field],
+    labelControl: true,
     description: `Set the ${label.toLowerCase()} on weathered surfaces.`,
     control: html`<input id=${id} type="color" .value=${live(state.settings[field])}
       @input=${(event: Event) => change(field, (event.currentTarget as HTMLInputElement).value)} />`,
@@ -517,6 +521,7 @@ const panelTemplate = ({
           ${debugRow({
             id: 'weathering-profile',
             label: 'Weathering profile',
+            labelControl: true,
             description: 'Apply a content weathering profile to world surfaces.',
             control: html`${comboBox({
               id: 'weathering-profile',
@@ -577,6 +582,7 @@ const panelTemplate = ({
       ${debugRow({
         id: 'debug-time',
         label: 'Set time',
+        labelControl: true,
         description: 'Move the clock to the next occurrence of this 24-hour time without simulating the skipped time.',
         control: html`<input id="debug-time" type="text" inputmode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" maxlength="5" value=${clockInputValue} /> <button id="set-debug-time" type="button" @click=${(
           event: Event,
@@ -636,6 +642,7 @@ const panelTemplate = ({
     ${debugRow({
       id: 'debug-axis-toggle',
       label: 'Axis gizmo',
+      labelControl: true,
       description: 'Show the world axes relative to the camera.',
       control: html`<input id="debug-axis-toggle" type="checkbox" .checked=${axesVisible} @change=${toggleAxes} />`,
     })}
