@@ -178,7 +178,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 77;
+export const SAVE_SCHEMA_VERSION = 78;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -777,6 +777,10 @@ const horde = obj({
 });
 const lightSpot = { pos: vec3, seenFrom: positive, heightMetres: nonNegative, carried: bool };
 const actor = obj({
+  worn: record(
+    lazy(() => itemSchema),
+    str({ id: true }),
+  ),
   agent: opt(
     obj({
       hordeId: opt(str({ nonEmpty: true })),
@@ -1757,16 +1761,8 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   assertBreathHoldState(snapshot.character.aim.breath);
   validateActionReferences(snapshot);
   assertCastState(snapshot);
-  collectItemIds(
-    savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', snapshot.world.rubble),
-    snapshot.character.inventory.nextItemUid,
-  );
-  for (const { item, path } of savedItemTree(
-    snapshot.character.inventory,
-    snapshot.world.vehicles,
-    'character.inventory',
-    snapshot.world.rubble,
-  )) {
+  collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
+  for (const { item, path } of savedForest(snapshot)) {
     if (item.firearm) {
       if (item.count !== 1) {
         throw new Error(`Mechanical firearm state needs one item at ${path}`);
@@ -1880,14 +1876,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   ) {
     throw new Error('Running forcing action cannot use compression');
   }
-  const tree = [
-    ...savedItemTree(
-      snapshot.character.inventory,
-      snapshot.world.vehicles,
-      'character.inventory',
-      snapshot.world.rubble,
-    ),
-  ];
+  const tree = [...savedForest(snapshot)];
   validateFoodWatermarks(snapshot, tree);
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
   validateWorkItems(tree, itemsByUid);
@@ -1937,13 +1926,17 @@ function validatePieceDisassemblyReferences(
   });
 }
 
+const savedForest = (snapshot: SaveSnapshot) =>
+  savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', {
+    rubble: snapshot.world.rubble,
+    actors: snapshot.world.actors.actors,
+  });
+
 function validateItemContentReferences(
-  state: SaveSnapshot['character']['inventory'],
-  vehicles: VehicleInstancesState,
-  rubble: SaveSnapshot['world']['rubble'],
+  snapshot: SaveSnapshot,
   check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string, item?: ItemState) => void,
 ): void {
-  for (const { item, path } of savedItemTree(state, vehicles, 'character.inventory', rubble)) {
+  for (const { item, path } of savedForest(snapshot)) {
     check('item', item.type, `${path}.type`, item);
     if (item.firearm?.roundType) {
       check('item', item.firearm.roundType, `${path}.firearm.roundType`);
@@ -2055,7 +2048,7 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   validateProgressionReferences(snapshot.character.progression, check);
   validateDamageReferences(snapshot, check);
-  validateItemContentReferences(snapshot.character.inventory, snapshot.world.vehicles, snapshot.world.rubble, check);
+  validateItemContentReferences(snapshot, check);
   for (const { id, vehicle } of snapshot.world.vehicles.instances) {
     if (vehicle.blueprint !== undefined) {
       check('vehicleBlueprint', vehicle.blueprint, `world.vehicles.${id}.blueprint`);
@@ -2090,6 +2083,7 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
     check('actor', savedActor.actor.type, `world.actors[${index}].type`);
+    validateWornReferences(savedActor.actor.worn, lookup, `world.actors[${index}].worn`);
   }
   for (const [index, [id]] of snapshot.character.inventory.looted.entries()) {
     check('item', id, `character.inventory.looted[${index}][0]`);
@@ -2200,10 +2194,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
     }
   }
   assertVehicleState(snapshot.world.vehicles);
-  collectItemIds(
-    savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', snapshot.world.rubble),
-    snapshot.character.inventory.nextItemUid,
-  );
+  collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   const blockEntities = snapshot.character.inventory.entities;
   if (blockEntities.nextUid <= Math.max(0, ...blockEntities.entities.map(({ uid }) => uid))) {
     throw new Error('Invalid next block entity id');

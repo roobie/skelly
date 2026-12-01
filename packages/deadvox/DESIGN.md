@@ -29,6 +29,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
+  - you change live actor equipment ownership, saved item roots or the fixture-only equipped death guard
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -3279,9 +3280,32 @@ mechanism lands, because a content value no system reads is a silent no-op.
 
 Each zombie type with a mob in the asset release is named as the release titles that mob, because the release titles each part cut from a mob after it, so a severed arm names the zombie the player met. Zombie types are content definitions used by shared systems; choose behavior through content properties rather than type-id cases. `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, defines those properties, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.emitFootsteps`, uses the declared footstep family. The military shambler appears only at military-camp markers, explicit camp spawns, the crisis HQ's markers and the lab's research level, because the HQ is a military site whose threat should be mostly military shamblers and the research level is where the lab's threat changes kind (`DESIGN.md`, "Gauntlet"); no other place that merely looks military takes them; `packages/engine/src/core/settlementSpawns.ts`, `ordinarySpawnWeights`, excludes authored-only kinds from ordinary selection.
 
-A shambler's kit is the loot table its type names in `loot`, rolled when it dies from the world seed and the zombie's id (see `packages/engine/src/game/session.ts`, `onDeath`), so it is deterministic and needs no state of its own: the drop is an ordinary pile that saves already cover. Kit belongs to the kind and lives in content, not in code, because a kind such as the farmer, worker or medic shambler then differs from a plain shambler by one more type and one more table, never by a branch on its id. Kinds with a kit are authored-only and spawn only where their place puts them. Kit uses ordinary items; military loot remains restricted to site containers. A corpse drops only what its loot context admits, so a base kit item outside that context is dead content and a base-content test rejects it; validate does not, because a table supplies weights, not a second geography authority (`DESIGN.md`, "Loot"). For #487, defer rendering what a kind wears and carries, the military clothing palette, armour, and body searching; until then clothes and tools appear only as drops.
+Production kit remains death-generated until #487 supplies conserved ownership through death
+and its visible equipment/search contract. See `packages/engine/src/game/session.ts`, `onDeath`.
+Kind owns body and behaviour; outfit selection must stay independent rather than multiply
+occupations by body kinds. Ordinary kit does not bypass the loot economy: military-only
+loot stays restricted to site containers (`DESIGN.md`, "Loot").
 
 The cellar's brute shambler uses a distinct body so it reads as a different threat in the dark. Its authored placement introduces that silhouette before the evolution line introduces brutes, without granting the later door breaking and knockback. Those abilities belong together under `packages/deadvox/EPIC.md`, "5. Holding ground". See `packages/deadvox/docs/content.md`, "City building types", and `packages/engine/src/core/schema/actors.ts`, `BODY_PLAN`.
+
+### Equipment ownership
+
+A live actor's garments and their pocket contents have one owner in the same item forest
+as player and furniture items. A separate outfit bag or allocator would permit duplicate
+identity and bypass the shared save guards. Naked actors still state empty ownership;
+load must not invent or redraw stock. Incapacitation does not retire that owner. See
+`packages/engine/src/core/actorState.ts`, `Actor` and `snapshotActor`,
+`packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
+`packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
+
+This ownership seam is fixture-only until #487 chooses a conserved death destination.
+The spawn factory creates naked actors; restored equipped fixtures reject lethal damage
+and finishing before retirement rather than silently discard items. Rendering, armour
+and movement do not read this fixture equipment. Live enemy stock is neither reachable,
+searchable nor player tool supply. The equipped-owner projection avoids scanning naked
+crowds during inventory traversal. See `packages/engine/src/core/actorSystem.ts`,
+`ActorSystem.add`, `ActorSystem.assertDeathAllowed` and `ActorSystem.itemOwners`, and
+`packages/engine/src/core/inventory.ts`, `Inventory.placeOf` and `Inventory.carriedTools`.
 
 ### Obstacle hops
 
