@@ -1718,14 +1718,16 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   }
 
   /**
-   * Asks for a JSON file through the panel's file field. A cancelled pick fires no event the field reliably reports,
-   * so the next ask settles a pending one with none.
+   * Asks for a JSON file through the panel's file field; a cancelled pick settles with none. The listener is added
+   * here rather than in the template because the template checker does not know the field's `cancel` event.
    */
   function chooseJson(): Promise<string | undefined> {
     settleJsonChoice(undefined);
     return new Promise((resolve) => {
       jsonChoice = resolve;
-      host.querySelector<HTMLInputElement>('#debug-json-file')?.click();
+      const field = host.querySelector<HTMLInputElement>('#debug-json-file');
+      field?.addEventListener('cancel', () => settleJsonChoice(undefined), { once: true });
+      field?.click();
     });
   }
 
