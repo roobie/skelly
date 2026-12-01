@@ -8,7 +8,7 @@ import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpi
 import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { FORWARD } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { FORWARD, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
 import {
   api,
   driveSpikeRegistry,
@@ -170,13 +170,26 @@ describe('contact models drive a steerable car', () => {
 
 describe('the raycast model sizes its springs to the weight placement of the build', () => {
   const pair = parkedCars(driveSpikeRegistry()).filter(({ blueprint }) => blueprint.startsWith('hatchback'));
-  const [centred, aft] = ['hatchback', 'hatchback_engine_aft'].map(
+  const [centred, aft] = ['hatchback_ballast_front', 'hatchback_ballast_aft'].map(
     (blueprint) => pair.find((car) => car.blueprint === blueprint)!,
   );
 
   it('has a pair of equal mass whose centres of mass sit at different lengths', () => {
     expect(aft!.model.massKg).toBeCloseTo(centred!.model.massKg, 6);
-    expect(aft!.model.centreOfMass[2]).toBeLessThan(centred!.model.centreOfMass[2] - 0.04);
+    expect(aft!.model.centreOfMass[2]).toBeLessThan(centred!.model.centreOfMass[2] - 0.2);
+  });
+
+  it('loads the rear wheels more with the weight aft than with it forward, so their springs differ', () => {
+    const rearShare = ({ model }: ParkedCar) => {
+      const shares = staticLoadShares(
+        model.wheels.map(({ axle }) => axle),
+        model.centreOfMass,
+      );
+      return shares
+        .filter((_, index) => model.wheels[index]!.axle[2] < model.centreOfMass[2])
+        .reduce((a, b) => a + b, 0);
+    };
+    expect(rearShare(aft!)).toBeGreaterThan(rearShare(centred!) + 0.05);
   });
 
   it('sits level at rest whichever end carries the weight, as each spring is sized to its load', () => {
