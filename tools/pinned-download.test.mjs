@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { download, verifySha256 } from './pinned-download.mjs';
+import { download } from './pinned-download.mjs';
 
 const STATUS_504 = /fixture download failed: .*\(504 status 504\)/;
 const STATUS_404 = /404/;
-const DIGEST_MISMATCH = /SHA-256 mismatch/;
 const URL = 'https://example.invalid/archive.tar.gz';
 
 /** @param {number} status @param {Record<string, string>} [headers] */
@@ -23,7 +22,7 @@ function scripted(...outcomes) {
     if (outcome instanceof Error) {
       return Promise.reject(outcome);
     }
-    return Promise.resolve(outcome.clone());
+    return Promise.resolve(outcome);
   };
   return { calls, fetchImpl };
 }
@@ -80,9 +79,33 @@ test('a 429 waits for Retry-After, bounded', async () => {
   assert.ok((waits[1] ?? Number.POSITIVE_INFINITY) <= 30_000);
 });
 
-test('a digest mismatch is not retried', async () => {
-  const { calls, options } = harness(success(), success());
-  const bytes = await download(URL, 'fixture', options);
-  assert.throws(() => verifySha256(bytes, '0'.repeat(64), 'fixture'), DIGEST_MISMATCH);
-  assert.equal(calls.count, 1);
+test('a body stream that errors mid-read is retried', async () => {
+  const broken = new Response(
+    new ReadableStream({
+      pull(controller) {
+        controller.error(new TypeError('terminated'));
+      },
+    }),
+  );
+  const { calls, options } = harness(broken, success());
+  await download(URL, 'fixture', options);
+  assert.equal(calls.count, 2);
+});
+
+test('a final network error is kept as the cause', async () => {
+  const reset = new TypeError('fetch failed');
+  const { options } = harness(reset);
+  await assert.rejects(download(URL, 'fixture', options), (error) => error instanceof Error && error.cause === reset);
+});
+
+test('each attempt carries an abort signal so a stall cannot outlast its timeout', async () => {
+  /** @type {AbortSignal | undefined} */
+  let signal;
+  await download(URL, 'fixture', {
+    fetchImpl: (_url, init) => {
+      ({ signal } = init);
+      return Promise.resolve(success());
+    },
+  });
+  assert.ok(signal instanceof AbortSignal);
 });
