@@ -925,9 +925,7 @@ describe('held activation through inventory and quickbar', () => {
   });
 
   it('does not turn inventory activation of a firearm into a world attack', () => {
-    const firearm = [...registry.items.values()].find(
-      (item) => item.model && registry.models.get(item.model)?.gun?.action,
-    )!;
+    const firearm = [...registry.items.values()].find((item) => item.firearm)!;
     const { activate } = activationFixture(firearm.id);
     expect(activate('inventory')).toBe(coreMessage(registry, 'noActivation', { item: firearm.name.toLowerCase() }));
   });
