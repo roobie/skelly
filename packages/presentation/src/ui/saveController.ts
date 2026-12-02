@@ -11,6 +11,7 @@ import {
   SAVE_WORLD_ID,
   type SaveBackendPreference,
   type SaveContentQuery,
+  SaveCorruptionError,
   type SaveLoadResult,
   type SaveSnapshot,
   SaveStorageError,
@@ -496,6 +497,9 @@ export class SaveController {
             }),
       };
     } catch (error) {
+      if (!(error instanceof SaveCorruptionError)) {
+        throw error;
+      }
       return {
         worldKey,
         dead: Boolean(this.readDeadWorldId(worldKey)),

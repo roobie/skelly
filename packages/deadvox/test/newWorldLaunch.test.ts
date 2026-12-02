@@ -175,6 +175,22 @@ it('orders independent equal-mod worlds by successful commit ordinal, and select
   expect(controller.observation.discoveredGeneration).toBe(first.generation);
 });
 
+it('reports a world read failure as unavailable storage, not a corrupt world', async () => {
+  enableSaveEnvironment();
+  const controller = title();
+  stubLiveRecord(controller, await recordFor('busy-discovery', await currentSaveVersionIdentity()));
+  vi.mocked(controller.storage.load).mockRejectedValue(new Error('fixture busy writer lock'));
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  expect(controller.observation.failure).toContain('fixture busy writer lock');
+  expect(controller.observation.storageUnavailable).toBe(true);
+  expect(document.getElementById('save-status')!.textContent).toContain(controller.observation.failure);
+  expect(document.getElementById('save-rescan')!.hidden).toBe(false);
+  expect((document.getElementById('continue') as HTMLButtonElement).disabled).toBe(true);
+  expect(document.getElementById('save-fresh')!.hidden).toBe(true);
+  expect(controller.storage.retire).not.toHaveBeenCalled();
+});
+
 it('limits discovery to one payload read at a time', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
