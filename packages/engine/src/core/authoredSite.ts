@@ -9,6 +9,7 @@ import { toChunk, type Vec3, yawFromBearing } from './coords.ts';
 import { type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
 import { layoutApproaches } from './lotApproach.ts';
 import { placementKeyLoot } from './placementLoot.ts';
+import { populationOutfitMix } from './populationOutfits.ts';
 import type { PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
 import type { Scale } from './scale.ts';
@@ -221,6 +222,21 @@ export class AuthoredSite implements Site {
       data: { catalogue: catalogue?.terrain, trees, litter, sand: terrain.sand },
       placements: terrainPlacements(this.placements),
     };
+    const populationSources = protectedBuildings.map((bounds, index) => ({
+      ...rectBlocks(bounds),
+      outfitMix: layout.buildings[index]!.outfitMix,
+    }));
+    const population = layout.population && {
+      ...layout.population,
+      areas: layout.population.areas.map(({ bounds, bottom, top, ...sourceArea }) => ({
+        ...sourceArea,
+        bounds: rectBlocks(bounds),
+        bottom: bottom / s,
+        top: top / s,
+      })),
+    };
+    const outfitMixAt = (position: Vec3, explicitMix?: string) =>
+      populationOutfitMix(position, population, populationSources, explicitMix);
     const markers = (options.authoredMarkers === false ? [] : this.placements.flatMap(placedSpawns)).map((marker) => ({
       type: marker.actor,
       ...(marker.outfitMix === undefined ? {} : { outfitMix: marker.outfitMix }),
@@ -236,19 +252,27 @@ export class AuthoredSite implements Site {
     }));
     this.spawns = [...markers, ...explicit]
       .filter((spawn, i) => Rng.stream(seed, `layout:${layout.id}:spawn:${i}`).chance(spawn.chance))
-      .map((spawn) => ({
-        type: spawn.type,
-        ...(spawn.outfitMix === undefined ? {} : { outfitMix: spawn.outfitMix }),
-        pos: spawn.pos,
-        ...(spawn.window ? { window: spawn.window } : {}),
-      }));
-    this.hordes = (layout.hordes ?? []).map(({ id, position, releaseTarget }) => ({
-      id: `${layout.id}_${id}`,
-      type: claimedId(registry.actors, 'settlementHorde'),
-      pos: blocks(position),
-      releaseTarget: releaseTarget && blocks(releaseTarget),
-      members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(...HORDE_MEMBERS),
-    }));
+      .map((spawn) => {
+        const outfitMix = outfitMixAt(spawn.pos, spawn.outfitMix);
+        return {
+          type: spawn.type,
+          ...(outfitMix === undefined ? {} : { outfitMix }),
+          pos: spawn.pos,
+          ...(spawn.window ? { window: spawn.window } : {}),
+        };
+      });
+    this.hordes = (layout.hordes ?? []).map(({ id, position, releaseTarget }) => {
+      const pos = blocks(position);
+      const outfitMix = outfitMixAt(pos);
+      return {
+        id: `${layout.id}_${id}`,
+        type: claimedId(registry.actors, 'settlementHorde'),
+        pos,
+        ...(outfitMix === undefined ? {} : { outfitMix }),
+        releaseTarget: releaseTarget && blocks(releaseTarget),
+        members: Rng.stream(seed, `authored-horde:${layout.id}:${id}`).int(...HORDE_MEMBERS),
+      };
+    });
   }
 
   focus(furniture: string): Site['spawn'] | undefined {

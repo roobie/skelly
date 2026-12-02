@@ -73,6 +73,7 @@ export interface HordeSpawn {
   /** Feet position in world blocks. */
   pos: Vec3;
   members: number;
+  outfitMix?: string | undefined;
   releaseTarget?: Vec3 | undefined;
 }
 

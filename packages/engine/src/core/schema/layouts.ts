@@ -106,6 +106,8 @@ const LayoutBuilding = strictObject({
   rotation: picklist([0, 90, 180, 270], 'rotation must be a quarter turn'),
   storeys: optional(pipe(Count, minValue(1), maxValue(8))),
   fixedLoot: optional(array(FixedLootOverride)),
+  /** The population mix for actors appearing inside this placed building. */
+  outfitMix: optional(Id),
   /** The lot stands in water on purpose, so the flooded-lot check skips it. */
   overWater: optional(vBoolean()),
 });
@@ -114,6 +116,16 @@ export const LayoutRect = pipe(
   strictObject({ x0: Metres, z0: Metres, x1: Metres, z1: Metres }),
   check((r) => r.x0 < r.x1 && r.z0 < r.z1, 'must have positive area'),
 );
+
+export const PopulationAreaSchema = pipe(
+  strictObject({ bounds: LayoutRect, bottom: Metres, top: Metres, outfitMix: Id }),
+  check((area) => area.bottom < area.top, 'must have positive vertical bounds'),
+);
+
+export const PopulationSchema = strictObject({
+  defaultOutfitMix: optional(Id),
+  areas: optional(array(PopulationAreaSchema), []),
+});
 
 const HalfMetrePosition = tuple([HalfMetres, HalfMetres, HalfMetres]);
 
@@ -183,6 +195,8 @@ export const SiteLayoutSchema = strictObject({
   ground: HalfMetres,
   /** Calendar time on day 1 for the start rows authored from this site. */
   startTimeGameTimeOfDay: optional(GameTimeOfDay),
+  /** Population sources resolved where each actor appears. */
+  population: optional(PopulationSchema),
   terrain: array(TerrainPrimitive),
   buildings: array(LayoutBuilding),
   vehicles: optional(
@@ -329,6 +343,8 @@ export const CityLotSchema = strictObject({
   position: tuple([CellCoordinate, CellCoordinate]),
   size: tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))]),
   turn: picklist([0, 1, 2, 3]),
+  /** The population mix for actors appearing inside this placed lot. */
+  outfitMix: optional(Id),
   source: optional(
     union([
       strictObject({ kind: picklist(['template', 'assembly']), id: Id, style: optional(Id) }),

@@ -8,13 +8,15 @@
           "type": "shambler"
         },
         {
-          "outfitMix": "fixture_outfit_medical",
           "position": [-8, 21, 15],
           "type": "shambler"
         },
         {
-          "outfitMix": "fixture_outfit_tools",
           "position": [-5, 21, 15],
+          "type": "shambler"
+        },
+        {
+          "position": [-2, 21, 15],
           "type": "shambler"
         }
       ],
@@ -109,10 +111,22 @@
           "position": [0, 20.5, -11.5],
           "rotation": 0,
           "template": "test_house_reading_booth"
+        },
+        {
+          "outfitMix": "fixture_outfit_tools",
+          "position": [-9, 20.5, 15],
+          "rotation": 0,
+          "template": "test_house_path"
         }
       ],
       "demo": true,
       "ground": 20.5,
+      "hordes": [
+        {
+          "id": "outfit",
+          "position": [0, 21, 15]
+        }
+      ],
       "id": "testHouseOutfitLook",
       "lootContext": {
         "tier": "Tier1",
@@ -121,6 +135,22 @@
       "player": {
         "bearing": 180,
         "position": [-8, 21, 11]
+      },
+      "population": {
+        "areas": [
+          {
+            "bottom": 20,
+            "bounds": {
+              "x0": -6,
+              "x1": -4,
+              "z0": 14,
+              "z1": 16
+            },
+            "outfitMix": "fixture_outfit_empty",
+            "top": 22
+          }
+        ],
+        "defaultOutfitMix": "fixture_outfit_medical"
       },
       "showroom": {
         "capacity": 3,

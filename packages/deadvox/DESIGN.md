@@ -3324,9 +3324,13 @@ The cellar's brute shambler uses a distinct body so it reads as a different thre
 
 An outfit is who the person was, independently of body and behaviour; occupations must
 not multiply body kinds. It is drawn once so a save and a search agree, not rerolled from
-changed recipes at restore. Only an explicitly authored spawn source selects a mix until
-#487 settles population provenance. See `packages/engine/src/core/actorOutfits.ts`,
-`drawActorOutfit` and `checkActorOutfits`, and
+changed recipes at restore. At creation, an explicit spawn mix takes precedence over a
+placed site or lot mix, then an enclosing population area, then the scenario or site default.
+Areas include vertical bounds and may not overlap at their shared priority. A horde resolves
+that mix at its creation site, equips all of its members there, and keeps no source after that:
+all members already exist, so a saved source would have no reader. See
+`packages/engine/src/core/populationOutfits.ts`, `populationOutfitMix`,
+`packages/engine/src/core/actorOutfits.ts`, `drawActorOutfit` and `checkActorOutfits`, and
 `packages/engine/src/core/schema/actorOutfits.ts`, `ActorOutfitSchema` and `OutfitMixSchema`.
 
 Worn items, their contents and loose carried stock belong to the same item forest as
