@@ -904,6 +904,15 @@
       ]
     },
     {
+      "id": "debug.drive-spike-model",
+      "keys": [
+        {
+          "code": "KeyM",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.perception-labels-toggle",
       "keys": [
         {

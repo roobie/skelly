@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { awaitRapier, ColliderDesc, Ray, RigidBodyDesc, rapierWasmUrl, World } from '../src/core/rapier.ts';
-import { type CarModel, carModelOf, parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
+import { awaitRapier, Ray, rapierWasmUrl, World } from '../src/core/rapier.ts';
+import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import {
-  type BlockWindow,
   HEIGHTFIELD_KERNEL_BLOCKS,
   patchCollider,
   type SurfaceKind,
@@ -12,11 +11,9 @@ import {
   type TerrainSource,
   terrainPatch,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
+import { api, FLAT, GROUND_BLOCK, type Ground, sourceOf, TERRACED, wheeledCars } from './driveSpikeSupport.ts';
+import { scale } from './snapshotTestSupport.ts';
 
-// biome-ignore-start lint/style/useNamingConvention: the seam's bindings are handed to the spike world under their own names.
-const api = { World, RigidBodyDesc, ColliderDesc };
-// biome-ignore-end lint/style/useNamingConvention: see above.
 const LIFT_METRES = 1;
 /** Far enough to fall out of the first window's slack before landing. */
 const DROP_METRES = 4;
@@ -24,36 +21,10 @@ const SETTLE_SECONDS = 8;
 /** What the contact solver may let a car sink into either surface, and how far its lowest point may hover. */
 const CONTACT_METRES = 0.05;
 const AT_REST_SPEED = 0.05;
-const GROUND_BLOCK = 10;
 /** A ray that lands on the seam between two heightfield triangles can slip through, so a miss is retried aside. */
 const SEAM_RETRY_METRES = 1e-3;
 const PLACEMENT_TOLERANCE_METRES = 0.01;
 const s = scale.blockSize;
-
-type Ground = (x: number, z: number) => number;
-
-/** Terrain whose solid blocks reach `ground(x, z)` in each column, from the bottom of the world up. */
-const sourceOf = (ground: Ground): TerrainSource & { fire: (changed: BlockWindow) => void } => {
-  const watchers = new Set<(changed: BlockWindow) => void>();
-  return {
-    blockSize: s,
-    minBlockY: 0,
-    solid: (x, y, z) => y <= ground(x, z),
-    watch: (changed) => {
-      watchers.add(changed);
-      return () => watchers.delete(changed);
-    },
-    fire: (changed) => {
-      for (const watcher of watchers) {
-        watcher(changed);
-      }
-    },
-  };
-};
-
-const FLAT: Ground = () => GROUND_BLOCK;
-/** Rises along x and, at a different pitch, along z, so a transposed axis or a half-block offset moves the heights. */
-const TERRACED: Ground = (x, z) => GROUND_BLOCK + Math.floor(x / 8) + Math.floor(z / 10);
 
 /** The terrain collider alone in a world of its own, which the spike's world does not expose and the test must not alter. */
 class ColliderProbe {
@@ -101,26 +72,6 @@ const probesOf = () => {
       }
     },
   };
-};
-
-/** Parked builds that have wheels, read from the shipped content by that property rather than by id. */
-const wheeledCars = (count: number) => {
-  const { inventory } = createRuntime();
-  const cars: { model: CarModel; placement: ReturnType<typeof parkedPlacementOf> }[] = [];
-  for (const blueprint of registry.vehicleBlueprints.keys()) {
-    const id = inventory.registerVehicle({
-      placementKey: `spike.${blueprint}`,
-      blueprint,
-      origin: [0, GROUND_BLOCK + 1, 0],
-      facing: 'n',
-    });
-    const vehicle = inventory.vehicles.get(id)!;
-    const model = carModelOf(registry, vehicle);
-    if (model.wheels.length >= 3) {
-      cars.push({ model, placement: parkedPlacementOf(vehicle, s) });
-    }
-  }
-  return cars.slice(0, count);
 };
 
 /** A body-frame point in the world, for a body turned by `q` about its position. */

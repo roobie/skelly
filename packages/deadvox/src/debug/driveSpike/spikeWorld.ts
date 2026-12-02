@@ -1,6 +1,6 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
-import type { RapierApi } from '../../core/rapier.ts';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
+import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import {
   type PatchReach,
@@ -13,10 +13,8 @@ import {
   terrainPatch,
   type WindowCentre,
 } from './terrainSurfaces.ts';
+import { GRAVITY } from './vehicleFrame.ts';
 
-type SpikeApi = Pick<RapierApi, 'World' | 'RigidBodyDesc' | 'ColliderDesc'>;
-
-/** @internal Exported for tests. */
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
 
 /**
@@ -28,8 +26,6 @@ const MAX_STEPS_PER_ADVANCE = 8;
 
 /** Float error in a sum of simulation ticks must not cost a step. */
 const STEP_TOLERANCE = 1e-9;
-
-const GRAVITY = 9.81;
 
 /** The terrain window follows the car, and is rebuilt once the car comes within `REBUILD_MARGIN` of its edge. */
 const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
@@ -58,9 +54,10 @@ export interface SpikeWorldOptions {
 export class SpikeWorld {
   private readonly options: SpikeWorldOptions;
   private readonly reach: PatchReach;
-  private readonly world: InstanceType<SpikeApi['World']>;
+  private readonly world: SpikeWorldHandle;
   private surfaceKind: SurfaceKind;
-  private body: ReturnType<InstanceType<SpikeApi['World']>['createRigidBody']> | undefined;
+  private body: SpikeBody | undefined;
+  private contact: ContactModel | undefined;
   private terrain: ReturnType<InstanceType<SpikeApi['World']>['createCollider']> | undefined;
   private patch: TerrainPatch | undefined;
   private built: WindowCentre | undefined;
@@ -103,13 +100,17 @@ export class SpikeWorld {
     return Math.min(1, Math.max(0, this.owed / STEP_SECONDS));
   }
 
-  /** The wheels as the contact model left them; empty while no model places wheels. */
+  /** The wheels as the contact model left them; empty while the car has none. */
   wheelPoses(): readonly WheelPose[] {
-    return [];
+    return this.contact?.wheelPoses() ?? [];
   }
 
-  /** Puts the car in the world, replacing any earlier one, `liftMetres` above where it is parked. */
-  addCar(model: CarModel, placement: ParkedPlacement, liftMetres: number): void {
+  /**
+   * Puts the car in the world, replacing any earlier one, `liftMetres` above where it is parked. Without a contact
+   * model the car stands on its wheels' own collision boxes; with one the wheels are the model's to place, so the hull
+   * alone is the body's shape.
+   */
+  addCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
     this.removeCar();
     const { RigidBodyDesc, ColliderDesc } = this.options.api;
     const [x, y, z] = placement.position;
@@ -127,7 +128,7 @@ export class SpikeWorld {
           { x: 0, y: 0, z: 0, w: 1 },
         ),
     );
-    for (const { min, max } of model.boxes) {
+    for (const { min, max } of contact ? model.hullBoxes : model.boxes) {
       // Mass comes from the body, so the shapes weigh nothing of their own.
       this.world.createCollider(
         ColliderDesc.cuboid((max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2)
@@ -138,6 +139,13 @@ export class SpikeWorld {
     }
     this.body = body;
     this.rebuildTerrain();
+    this.contact = contact?.({
+      api: this.options.api,
+      world: this.world,
+      body,
+      car: model,
+      groundKnownAt: (point) => this.built !== undefined && patchCovers(this.built, point, this.reach, 0),
+    });
   }
 
   setSurface(kind: SurfaceKind): void {
@@ -173,10 +181,15 @@ export class SpikeWorld {
       return;
     }
     const at = this.carPose()!.position;
-    if (this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES)) {
+    const rebuilt = this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES);
+    if (rebuilt) {
       this.rebuildTerrain();
     }
     this.beforeStep?.();
+    // A collider joins the query structures at the next step, so a ray cast now would miss the ground just built.
+    if (!rebuilt) {
+      this.contact?.step(this.driveInput);
+    }
     this.world.step();
   }
 
@@ -201,6 +214,8 @@ export class SpikeWorld {
   }
 
   private removeCar(): void {
+    this.contact?.dispose?.();
+    this.contact = undefined;
     if (this.body) {
       this.world.removeRigidBody(this.body);
       this.body = undefined;

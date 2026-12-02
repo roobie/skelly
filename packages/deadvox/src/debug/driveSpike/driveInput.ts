@@ -19,10 +19,13 @@ export const IDLE_INPUT: DriveInput = { throttle: 0, brake: 0, steer: 0, handbra
 /** A car nobody drives holds itself with the handbrake, so one left on a slope stays where it was left. */
 export const PARKED_INPUT: DriveInput = { ...IDLE_INPUT, handbrake: true };
 
+/** Whether the driver asks nothing of the car, so a car at rest may sleep and a model may hold it. */
+export const isIdle = (input: DriveInput): boolean => input.throttle === 0 && input.brake === 0 && !input.handbrake;
+
 /** Where a contact model put one wheel this step, for drawing it; indexed like `CarModel.wheels`. */
 export interface WheelPose {
   readonly steerRadians: number;
   readonly spinRadians: number;
-  /** Suspension travel from the wheel's rest position, positive upward. */
+  /** How far the wheel's centre sits above its axle point, negative when it hangs below. */
   readonly suspensionMetres: number;
 }

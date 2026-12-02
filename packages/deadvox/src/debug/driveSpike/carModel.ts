@@ -12,11 +12,14 @@ type Vec3 = readonly [number, number, number];
 type Box = PlacedFitting['collision'][number];
 
 /** One road wheel as the contact model needs it, in the vehicle frame: z forward, y up, x across. */
-interface WheelFitting {
+export interface WheelFitting {
   readonly fittingId: string;
   /** The wheel's axle, the point its model origin sits at. */
   readonly axle: Vec3;
   readonly rollingRadiusMetres: number;
+  /** How wide the wheel stands across the vehicle. */
+  readonly widthMetres: number;
+  readonly massKg: number;
   /** The blueprint turns this fitting about its axle (the model frame's x axis) as the vehicle travels. */
   readonly spins: boolean;
   /** A wheel takes the role from its support chain (wheel, hub, axle), as a fitting resting on a steered one is steered. */
@@ -32,6 +35,8 @@ export interface CarModel {
   readonly inertiaDiagonal: Vec3;
   /** Every fitting's collision boxes at rest. */
   readonly boxes: readonly Box[];
+  /** The boxes of every fitting but the wheels, for a contact model that rolls on something other than its wheel boxes. */
+  readonly hullBoxes: readonly Box[];
   readonly wheels: readonly WheelFitting[];
 }
 
@@ -106,6 +111,10 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
             fittingId: fitting.id,
             axle: [...vehicle.fittings[index]!.at],
             rollingRadiusMetres: rollingRadius(vehicle.fittings[index]!.at, fitting.collision),
+            widthMetres:
+              Math.max(...fitting.collision.map(({ max }) => max[0])) -
+              Math.min(...fitting.collision.map(({ min }) => min[0])),
+            massKg: fitting.massKg,
             spins: authored.some(({ id, spin }) => id === fitting.id && spin === true),
             steered: steered.has(fitting.id),
             driven: driven.has(fitting.id),
@@ -118,6 +127,9 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     centreOfMass,
     inertiaDiagonal: inertiaOf(placed, centreOfMass),
     boxes: placed.flatMap(({ collision }) => collision),
+    hullBoxes: placed
+      .filter(({ capabilities }) => !capabilities.includes('wheel'))
+      .flatMap(({ collision }) => collision),
     wheels,
   };
 };

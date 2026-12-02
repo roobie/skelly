@@ -32,8 +32,10 @@ local bounds = { x0: -40, z0: -80, x1: 140, z1: 60 };
     }],
     // Facing north puts a vehicle's nose along world +x, down the lanes.
     vehicles: [
-      { blueprint: 'hatchback', placementKey: 'driveSpike.hatchback', position: [-8, 21, 14], facing: 'n' },
+      { blueprint: 'hatchback_ballast_front', placementKey: 'driveSpike.hatchbackBallastFront', position: [-8, 21, 14], facing: 'n' },
       { blueprint: 'classic_4x4', placementKey: 'driveSpike.classic4x4', position: [6, 21, 14], facing: 'n' },
+      // The hatchback's mass-placement twin, beside it on the pad and clear of the lanes.
+      { blueprint: 'hatchback_ballast_aft', placementKey: 'driveSpike.hatchbackBallastAft', position: [-8, 21, 10], facing: 'n' },
     ],
     actors: [],
     player: { position: [0, 21, 7], bearing: 180 },

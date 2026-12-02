@@ -300,7 +300,9 @@ const makeActions = (
     driveSpike: {
       takeNearestCar: async () => undefined,
       cycleSurface: () => undefined,
+      cycleModel: () => undefined,
       surface: 'voxels',
+      model: 'arcade',
       car: undefined,
     },
     takeApartTarget: () => 'no piece under the crosshair',

@@ -6,6 +6,7 @@ import type { Vector3 } from 'three';
 import * as rapier from '../../core/rapier.ts';
 import { carryOf } from './carDrawing.ts';
 import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } from './carModel.ts';
+import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { PARKED_INPUT } from './driveInput.ts';
@@ -73,11 +74,14 @@ export interface DriveSpike {
   /** Lifts the parked build nearest the player into the spike world, drops it there and puts the player at the wheel. */
   takeNearestCar: () => Promise<void>;
   cycleSurface: () => void;
+  /** Puts the taken car down again, where it is, under the next contact model. */
+  cycleModel: () => void;
   /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Steps the spike on the simulation clock; call once per drawn frame, after the simulation has stepped. */
   advance: () => void;
   readonly surface: SurfaceKind;
+  readonly model: ContactModelName;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
   /** The camera while the player drives; undefined while they are on foot. */
@@ -99,6 +103,7 @@ const DRIVE_KEYS = {
  */
 export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
   let surface: SurfaceKind = SURFACES[0]!;
+  let contact: ContactModelName = CONTACT_MODEL_NAMES[0]!;
   let world: SpikeWorld | undefined;
   let source: TerrainSource | undefined;
   let taken: TakenCar | undefined;
@@ -134,7 +139,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
   });
 
   const putDown = (spike: SpikeWorld, car: TakenCar, placement: ParkedPlacement, liftMetres: number): void => {
-    spike.addCar(car.model, placement, liftMetres);
+    spike.addCar(car.model, placement, liftMetres, CONTACT_MODELS[contact]);
     trail.clear();
     controls.reset();
     camera.snap();
@@ -218,6 +223,16 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
       world?.setSurface(surface);
       hooks.showNotice(`Spike terrain: ${surface}`);
     },
+    cycleModel() {
+      const pose = world?.carPose();
+      if (!(world && taken && pose && source)) {
+        hooks.showNotice('Take a car before changing the contact model');
+        return;
+      }
+      contact = CONTACT_MODEL_NAMES[(CONTACT_MODEL_NAMES.indexOf(contact) + 1) % CONTACT_MODEL_NAMES.length]!;
+      putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
+      hooks.showNotice(`Spike contact model: ${contact}`);
+    },
     handleAction(action) {
       if (action === 'debug.drive-leave') {
         leave();
@@ -249,6 +264,9 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     },
     get surface() {
       return surface;
+    },
+    get model() {
+      return contact;
     },
     get car() {
       return taken?.name;

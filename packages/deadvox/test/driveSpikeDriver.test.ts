@@ -161,6 +161,8 @@ describe('car drawing', () => {
       fittingId: 'wheel',
       axle: [0.8, 0.3, 1.2],
       rollingRadiusMetres: 0.3,
+      widthMetres: 0.2,
+      massKg: 20,
       spins: true,
       steered: true,
       driven: false,

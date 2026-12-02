@@ -5,7 +5,7 @@ manifest(
   id='skelly.deadvox.scenario.drive-spike',
   tier='scenario',
   optIn=true,
-  content=['layouts', 'starts', 'templates'],
+  content=['layouts', 'starts', 'templates', 'vehicles'],
   dependencies=kit.dependencies([
     'skelly.deadvox.site-generation', 'skelly.ground-vehicles', 'skelly.manufactured-blocks', 'skelly.natural-world',
   ]),

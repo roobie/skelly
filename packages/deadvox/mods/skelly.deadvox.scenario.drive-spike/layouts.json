@@ -73,9 +73,9 @@
       ],
       "vehicles": [
         {
-          "blueprint": "hatchback",
+          "blueprint": "hatchback_ballast_front",
           "facing": "n",
-          "placementKey": "driveSpike.hatchback",
+          "placementKey": "driveSpike.hatchbackBallastFront",
           "position": [-8, 21, 14]
         },
         {
@@ -83,6 +83,12 @@
           "facing": "n",
           "placementKey": "driveSpike.classic4x4",
           "position": [6, 21, 14]
+        },
+        {
+          "blueprint": "hatchback_ballast_aft",
+          "facing": "n",
+          "placementKey": "driveSpike.hatchbackBallastAft",
+          "position": [-8, 21, 10]
         }
       ],
       "woodlands": [
