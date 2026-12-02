@@ -7,6 +7,7 @@ read_if:
   - you're comparing, tuning or adding a drive spike contact model, or retagging a car's steered and driven wheels
   - you're removing drive spike code once Slice 6 builds the real contact models and terrain colliders
   - you're diagnosing hitches while driving or the cost of a parked street
+  - you're changing the drive spike's camera views or its free look
 ---
 
 # Vehicle feasibility admission
@@ -91,7 +92,11 @@ Driving is a debug-only input context, so the drive keys need no debug gate. Whi
 
 The taken build's own meshes are carried to the car's pose rather than drawn again, so one car shows and the authored look is what is tested. The pose is interpolated between the last two physics steps, so a frame drawn between steps does not stutter. Leaving hands the view back to the avatar wherever it now is, as the game may have moved it meanwhile, and holds the car with its handbrake where it stopped, so a car left on a slope stays there. Death ends driving, so the death screen gets the input.
 
-The seat view stands in for the game's first-person driving and sits above the hips of the seat nearest the steering wheel, which makes a seat the driver's. The chase view is a debugging aid only; the game offers third person through an opt-in mod, never in the base game. The drive camera has no free look yet. The camera work requires that chase-view free look stays where the player leaves it and, once the player steers it back near the centre, eases smoothly into the centre.
+The seat view stands in for the game's first-person driving and sits above the hips of the seat nearest the steering wheel, which makes a seat the driver's. The base game drives in first person only; third person is the spike's debugging aid or a mod's to enable. One key therefore cycles an ordered list of views, with first person first (`src/debug/driveSpike/driveCamera.ts`, `DRIVE_CAMERA_MODES`), so a further view is one more entry in that list rather than another toggle, and the list is the seam a mod enabling third person would extend. A view comes back straight in place when cycled to, not easing over from where it was left, so a switch never shows the camera travelling.
+
+The mouse turns a free look relative to the car's heading in every view (`src/debug/driveSpike/driveLook.ts`, `DriveLook`): the seat view turns the eye about the car's own axes, and the chase view orbits the point it aims at, so the follow's lag never delays the look. The look stays where the player leaves it, because a view that springs back fights a driver checking a side road. Only a moving car moves it on its own. A look the player steers back near the centre eases into the exact centre, so recentring needs no precise aim; the radius is mouse travel turned into an angle through the look sensitivity, so it stays the same reach of the hand whatever the sensitivity. A look moved outward within that radius stays put, so a small glance can be held. Above a creeping speed (`src/debug/driveSpike/driveLook.ts`, `FREE_LOOK_SPEED`) the yaw range narrows with speed and the look is eased back inside it, so the faster the car goes the less free the look, as a driver's attention narrows to the road. At or below that speed there is no bound and no return at all, so a stopped or creeping driver can look anywhere. The threshold is a rule; the narrowing curve's constants are tuning (`src/debug/driveSpike/driveLook.ts`, `yawRangeAt`). Cycling the view keeps the look, since it is the driver's head and not the view's; putting the car down anew centres it, as a fresh start faces the road.
+
+The collider and terrain patch wireframes can be hidden from the debug panel (`packages/mods/skelly.controls/controls.jsonnet`, "debug.drive-spike-wireframe"), so the taken build's own look can be judged without the overlay. Hidden wireframes are not rebuilt either, so a performance recording without them measures none of their cost.
 
 ### Drive spike measurements
 
