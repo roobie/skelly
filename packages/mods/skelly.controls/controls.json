@@ -985,28 +985,10 @@
       ]
     },
     {
-      "id": "debug.drive-spike-view-arc",
-      "keys": [
-        {
-          "code": "KeyC",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
       "id": "debug.drive-spike-look-ahead",
       "keys": [
         {
           "code": "KeyY",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-heading-first",
-      "keys": [
-        {
-          "code": "KeyH",
           "modifier": "shift"
         }
       ]

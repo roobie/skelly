@@ -44,7 +44,6 @@ import {
   type SitePower,
   type SolidAt,
   type Vec3,
-  type ViewOrder,
   type ViewShape,
 } from '@skelly/engine/world';
 import { Frustum, Matrix4, Vector3 } from 'three';
@@ -125,12 +124,6 @@ export interface DetachedView {
    * The same object keeps what was streamed, so a tool hands over a new one only when the shape changes.
    */
   readonly meshShape?: ViewShape;
-  /**
-   * Which columns around the view are generated and meshed first, when a debug tool orders them; nearest first
-   * otherwise. The same object keeps the streamer's progress through it, so a tool hands over a new one only when the
-   * order changes.
-   */
-  readonly meshOrder?: ViewOrder;
 }
 
 export interface PlayCameraFrame {

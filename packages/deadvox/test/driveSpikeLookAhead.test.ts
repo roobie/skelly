@@ -6,15 +6,27 @@ import {
   LookAheadCircles,
   type LookAheadMotion,
   lookAheadLead,
+  NEAR_CHUNKS,
   OFFSET_STEP,
 } from '../src/debug/driveSpike/lookAhead.ts';
-import { NEAR_CHUNKS } from '../src/debug/driveSpike/viewArc.ts';
-import { EYES, samples } from './driveSpikeSight.ts';
 
 const CHUNK_METRES = 16;
+/**
+ * The eye anywhere in the view's column, which spans [0, 1) on both axes in chunk columns: its corners and middle.
+ */
+const EYES: readonly (readonly [number, number])[] = [
+  [0.01, 0.01],
+  [0.99, 0.01],
+  [0.01, 0.99],
+  [0.99, 0.99],
+  [0.5, 0.5],
+];
 const BOUNDS: readonly LookAheadBounds[] = [4, 8].map((radiusChunks) => ({ radiusChunks, chunkMetres: CHUNK_METRES }));
 const SPEEDS = [0, 2, 10, 28, 40, 60];
 const HEADINGS = [0, 1, -2.5];
+
+const samples = (from: number, to: number, count: number): number[] =>
+  Array.from({ length: count }, (_, index) => from + ((to - from) * index) / (count - 1));
 
 const motionOf = (speed: number, heading: number): LookAheadMotion => ({ speed, heading });
 

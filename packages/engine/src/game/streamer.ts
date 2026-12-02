@@ -19,7 +19,6 @@ import type { FromMesher, MesherPort, MesherSource, ToMesher } from './mesherPro
 import { type MeshSource, MeshSources, type TerrainEditSource } from './meshSources.ts';
 import { SentChunks } from './sentChunks.ts';
 import { TerrainJobs, type TerrainWorkerOptions } from './terrainJobs.ts';
-import { nearestFirst, orderedOffsets, type ViewOrder } from './viewOrder.ts';
 import { discShape, shapeOffsets, type ViewShape, withinRadius } from './viewShape.ts';
 
 /** Column offsets within `radius` of the centre column, nearest first. */
@@ -93,12 +92,6 @@ export interface StreamerOptions {
   debug?: boolean;
 }
 
-/** Which columns around the view it meshes and in which order, each the disc's own unless given. */
-export interface ViewMeshing {
-  readonly shape?: ViewShape | undefined;
-  readonly order?: ViewOrder | undefined;
-}
-
 /** Where a generation scan over a ring's offsets resumes. */
 interface ScanResume {
   at: number;
@@ -111,15 +104,14 @@ type GenerationRing = readonly [
   offsets: readonly [number, number][],
 ];
 
-/** What the view streams for one shape and order, as offsets from the view's column. */
+/** What the view streams for one shape, as offsets from the view's column, each nearest first. */
 interface ViewRings {
   readonly shape: ViewShape;
-  readonly order: ViewOrder;
-  /** Meshed columns, in `order`. */
+  /** Meshed columns. */
   readonly mesh: [number, number][];
-  /** `mesh` and every column touching it, nearest first. */
+  /** `mesh` and every column touching it. */
   readonly reveal: [number, number][];
-  /** The shape grown by the preload rings and every column touching that, in `order`: what the view generates. */
+  /** The shape grown by the preload rings and every column touching that: what the view generates. */
   readonly generate: [number, number][];
   readonly generateKeys: ReadonlySet<string>;
 }
@@ -285,42 +277,35 @@ export class Streamer {
       });
     }
 
-    this.disc = this.ringsOf(discShape(opts.radius), nearestFirst);
+    this.disc = this.ringsOf(discShape(opts.radius));
     this.view = this.disc;
     this.reveal = new RevealWindow(this.view.reveal);
     this.offsets = this.disc.generate;
     this.offsetKeys = new Set(this.disc.generateKeys);
   }
 
-  private ringsOf(shape: ViewShape, order: ViewOrder): ViewRings {
+  private ringsOf(shape: ViewShape): ViewRings {
     const mesh = shapeOffsets(shape, 0);
     const generate = grownOffsets(shapeOffsets(shape, this.opts.preloadRings));
     return {
       shape,
-      order,
-      mesh: orderedOffsets(mesh, order),
+      mesh,
       reveal: grownOffsets(mesh),
-      generate: orderedOffsets(generate, order),
+      generate,
       generateKeys: new Set(generate.map(([dx, dz]) => `${dx},${dz}`)),
     };
   }
 
-  /**
-   * Makes `shape` and `order` the view's. True when the shape changed, which re-evaluates everything the view streams;
-   * a new order keeps every column, so only the view's scan, which resumes past a prefix of the old order, restarts.
-   */
-  private restream(shape: ViewShape, order: ViewOrder): boolean {
-    if (shape === this.view.shape && order === this.view.order) {
+  /** Makes `shape` the view's; true when it changed, which re-evaluates everything the view streams. */
+  private restream(shape: ViewShape): boolean {
+    if (shape === this.view.shape) {
       return false;
     }
-    const reshaped = shape !== this.view.shape;
-    this.view = shape === this.disc.shape && order === this.disc.order ? this.disc : this.ringsOf(shape, order);
+    this.view = shape === this.disc.shape ? this.disc : this.ringsOf(shape);
     this.viewScan.at = 0;
-    if (reshaped) {
-      this.reveal = new RevealWindow(this.view.reveal);
-      this.centerChanged = true;
-    }
-    return reshaped;
+    this.reveal = new RevealWindow(this.view.reveal);
+    this.centerChanged = true;
+    return true;
   }
 
   get pending(): number {
@@ -534,19 +519,13 @@ export class Streamer {
    * `x, z` is the avatar, whose columns stay generated and published for simulation. `view` is where the view is
    * drawn from when it is detached from the avatar; meshing, the reveal and the sky prebuild follow it. `shape` is
    * which columns around the view it meshes, the disc of the mesh radius unless given; passing the same object again
-   * keeps what it streamed, so a caller keeps a shape until it means to change it. `order` is which of them the view
-   * generates and meshes first, nearest first unless given; the same object again keeps where its scan resumes.
+   * keeps what it streamed, so a caller keeps a shape until it means to change it.
    */
-  update(
-    x: number,
-    z: number,
-    view: readonly [number, number] = [x, z],
-    { shape = this.disc.shape, order = this.disc.order }: ViewMeshing = {},
-  ): void {
+  update(x: number, z: number, view: readonly [number, number] = [x, z], shape: ViewShape = this.disc.shape): void {
     if (!this.checkHealth()) {
       return;
     }
-    const reshaped = this.restream(shape, order);
+    const reshaped = this.restream(shape);
     const frame = this.frameOf(x, z, view, reshaped);
 
     // Sky prebuild depends on state outside the streamer, so it runs even when the streamer is settled.

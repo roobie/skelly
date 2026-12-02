@@ -3714,11 +3714,7 @@ const startPlayWith = (
 
   const prepareStreaming = (now: RealTimestamp): void => {
     keyboardInput.reconcileFocus();
-    const detached = detachedViewOf();
-    streamer.update(body.pos[0], body.pos[2], viewCentre(), {
-      shape: detached?.meshShape,
-      order: detached?.meshOrder,
-    });
+    streamer.update(body.pos[0], body.pos[2], viewCentre(), detachedViewOf()?.meshShape);
     if (!worldLoading.ready && replayDriver && !replayDriver.initializeColumns()) {
       worldLoading.fail('Recorded terrain could not be initialized. Reload and choose another replay.');
     }

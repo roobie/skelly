@@ -1,6 +1,16 @@
 import type { ViewShape } from '@skelly/engine/world';
-import { COLUMN_SPREAD, NEAR_CHUNKS } from './viewArc.ts';
 
+/**
+ * Every point of a column lies within half a diagonal of its centre, and the eye anywhere in the view's column lies
+ * within half a diagonal of that column's centre, so a column can show ground in a region only if its centre lies
+ * within a whole diagonal of it.
+ */
+const COLUMN_SPREAD = Math.SQRT2;
+/**
+ * The full circle kept around the view, in chunk columns, so a mirror or a shadow from behind never meets void.
+ * @internal Exported for tests.
+ */
+export const NEAR_CHUNKS = 2;
 /**
  * The circle leads the view by the car's travel over this long, about the time the streamer takes to mesh the ground
  * that enters the disc ahead, so that ground is meshed by the time it comes within the view radius.

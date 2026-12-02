@@ -14,10 +14,9 @@ import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './co
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
-import { HeadingOrders } from './headingOrder.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
-import { type MeshShapeKind, PerfRecorder, perfReportJson } from './perfRecorder.ts';
+import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { type CarPose, SpikeWorld } from './spikeWorld.ts';
 import { drawnAhead, generatedAhead, sourceOf } from './terrainSource.ts';
@@ -29,7 +28,6 @@ import {
   surfaceName,
   type TerrainSource,
 } from './terrainSurfaces.ts';
-import { halfDiagonalFovOf, type ViewArc, ViewArcs } from './viewArc.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;
@@ -112,12 +110,8 @@ export interface DriveSpike {
   loadLap: () => Promise<void>;
   /** Shows or hides the collider and terrain patch wireframes. */
   toggleWireframe: () => void;
-  /** Meshes terrain only in the view arc while the player drives, or in the full disc again. */
-  toggleViewArc: () => void;
   /** Meshes the full disc led ahead of the car along its velocity while the player drives, or around the view again. */
   toggleLookAhead: () => void;
-  /** Generates and meshes the terrain ahead along the car's velocity first while the player drives, or nearest first. */
-  toggleHeadingFirst: () => void;
   /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Turns the driver's free look by pointer movement in pixels while the player drives. */
@@ -134,9 +128,7 @@ export interface DriveSpike {
   readonly rampRunCells: number;
   readonly model: ContactModelName;
   readonly wireframe: boolean;
-  readonly viewArc: boolean;
   readonly lookAhead: boolean;
-  readonly headingFirst: boolean;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
   /** The camera while the player drives; undefined while they are on foot. */
@@ -169,13 +161,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let recorder: Recorder = IDLE;
   let lap: Lap | undefined;
   let perf: PerfRecorder | undefined;
-  let meshShape: MeshShapeKind = 'disc';
-  /** The arcs of the view's mesh budget, for the camera's field they were made for. */
-  let arcs: { readonly arcs: ViewArcs; readonly halfDiagonalFov: number } | undefined;
+  let lookAheadOn = false;
   /** The look-ahead circles for the view radius they were made for. */
   let circles: { readonly circles: LookAheadCircles; readonly radiusChunks: number } | undefined;
-  let headingFirstOn = false;
-  const headingOrders = new HeadingOrders();
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
@@ -314,8 +302,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       site: config.site,
       seed: config.seed,
       lapReplay: recorder.kind === 'replaying',
-      meshShape,
-      headingFirst: headingFirstOn,
+      lookAhead: lookAheadOn,
       hardware: renderer && skyRendererIdentity(renderer),
     });
     hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);
@@ -384,51 +371,19 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  /** The view arc for a car at `car` moving at `speed` m/s, made anew when the camera's field has changed. */
-  const arcFor = (car: Placement, speed: number): ViewArc => {
-    const { camera: drawnCamera, config } = hooks.engine;
-    const halfDiagonalFov = halfDiagonalFovOf(drawnCamera.fov, drawnCamera.aspect);
-    if (arcs?.halfDiagonalFov !== halfDiagonalFov) {
-      arcs = { arcs: new ViewArcs(config.radiusChunks, halfDiagonalFov), halfDiagonalFov };
-    }
-    const forward = forwardOf(car.rotation);
-    return arcs.arcs.at(Math.atan2(forward.x, forward.z), speed, camera.look.yaw);
-  };
-
   /**
-   * The look-ahead circle for a car with `pose`, eased over `simSeconds`; undefined while it is the view's own disc.
-   * The circles are made anew when the view radius has changed.
+   * The look-ahead circle for a car with `pose`, eased over `simSeconds`; undefined while the view meshes its own
+   * disc. The circles are made anew when the view radius has changed.
    */
   const lookAheadFor = (pose: CarPose, simSeconds: number): ViewShape | undefined => {
+    if (!lookAheadOn) {
+      return undefined;
+    }
     const { radiusChunks, scale } = hooks.engine.config;
     if (circles?.radiusChunks !== radiusChunks) {
       circles = { circles: new LookAheadCircles({ radiusChunks, chunkMetres: CHUNK * scale.blockSize }), radiusChunks };
     }
     return circles.circles.at(pose, simSeconds);
-  };
-
-  /** The columns the view meshes in the chosen shape; undefined for the view's own disc. */
-  const meshShapeFor = (car: Placement, pose: CarPose, simSeconds: number): ViewShape | undefined => {
-    if (meshShape === 'view arc') {
-      return arcFor(car, pose.speed);
-    }
-    return meshShape === 'look ahead' ? lookAheadFor(pose, simSeconds) : undefined;
-  };
-
-  /** The chosen shape as the readout names it, with the look-ahead circle's lead; nothing for the disc. */
-  const meshShapeText = (): string[] => {
-    if (meshShape === 'look ahead') {
-      return [`look ahead ${decimalText(circles?.circles.leadMetres ?? 0)} m`];
-    }
-    return meshShape === 'disc' ? [] : [meshShape];
-  };
-
-  /** Makes `kind` the meshed shape, or the disc again when it already is. */
-  const toggleShape = (kind: Exclude<MeshShapeKind, 'disc'>, notice: string): void => {
-    // A performance recording names one mesh shape, so a switch ends it as a surface change does.
-    stopPerf();
-    meshShape = meshShape === kind ? 'disc' : kind;
-    hooks.showNotice(meshShape === kind ? notice : 'Spike view: meshing the full circle');
   };
 
   /** Draws the taken build at the car's pose between the last two steps, and points the camera at it. */
@@ -443,14 +398,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const { position, yaw, pitch, roll } = camera.view(drawn, car.eye, simSeconds, pose.speed);
-    const shape = meshShapeFor(drawn, pose, simSeconds);
+    const shape = lookAheadFor(pose, simSeconds);
     view = {
       position: [position.x / blockSize, position.y / blockSize, position.z / blockSize],
       yaw,
       pitch,
       roll,
       ...(shape ? { meshShape: shape } : {}),
-      ...(headingFirstOn ? { meshOrder: headingOrders.at(pose.heading, pose.speed) } : {}),
     };
   };
 
@@ -575,17 +529,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     toggleWireframe() {
       wireframe.shown = !wireframe.shown;
     },
-    toggleViewArc() {
-      toggleShape('view arc', 'Spike view: meshing the view arc');
-    },
     toggleLookAhead() {
-      toggleShape('look ahead', 'Spike view: meshing the circle ahead');
-    },
-    toggleHeadingFirst() {
-      // A performance recording names one meshing order, so a switch ends it as a surface change does.
+      // A performance recording names one mesh shape, so a switch ends it as a surface change does.
       stopPerf();
-      headingFirstOn = !headingFirstOn;
-      hooks.showNotice(headingFirstOn ? 'Spike view: meshing ahead first' : 'Spike view: meshing nearest first');
+      lookAheadOn = !lookAheadOn;
+      hooks.showNotice(lookAheadOn ? 'Spike view: meshing the circle ahead' : 'Spike view: meshing the full circle');
     },
     look(movementX, movementY) {
       if (driving) {
@@ -615,8 +563,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         const { position, speed } = pose;
         const { config } = hooks.engine;
         const heading = forwardOf(placementOf(pose).rotation);
-        // The arc and the look-ahead circle reach past the view radius, so ground ahead is measured as far as either
-        // could mesh it.
+        // The look-ahead circle reaches past the view radius, so ground ahead is measured as far as it could mesh it.
         const limitMetres = 2 * config.radiusM;
         perf.end(spikeRealMs, {
           position,
@@ -641,8 +588,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         contact,
         surfaceName(surface, rampRunCells),
         recorderText(),
-        ...meshShapeText(),
-        ...(view?.meshOrder ? ['ahead first'] : []),
+        ...(lookAheadOn ? [`look ahead ${decimalText(circles?.circles.leadMetres ?? 0)} m`] : []),
         ...(perf ? [`perf ${countText(perf.frames)}`] : []),
       ].join(' · ');
     },
@@ -664,14 +610,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     get wireframe() {
       return wireframe.shown;
     },
-    get viewArc() {
-      return meshShape === 'view arc';
-    },
     get lookAhead() {
-      return meshShape === 'look ahead';
-    },
-    get headingFirst() {
-      return headingFirstOn;
+      return lookAheadOn;
     },
     get car() {
       return taken?.name;

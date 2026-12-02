@@ -1,6 +1,7 @@
 /**
  * At or below this speed, in m/s, the look is the driver's alone: no bound and no return to centre, so a stopped or
  * creeping driver can look anywhere.
+ * @internal Exported for tests.
  */
 export const FREE_LOOK_SPEED = 1;
 /** The yaw either side of straight ahead that the bound narrows toward at high speed: a glance at a side mirror. */
@@ -40,6 +41,7 @@ const eased = (from: number, to: number, seconds: number, lagSeconds: number): n
 /**
  * How far either side of straight ahead the look may turn at `speed` m/s: a full circle until `FREE_LOOK_SPEED`, then
  * narrowing as the car goes faster.
+ * @internal Exported for tests.
  */
 export const yawRangeAt = (speed: number): number =>
   speed <= FREE_LOOK_SPEED

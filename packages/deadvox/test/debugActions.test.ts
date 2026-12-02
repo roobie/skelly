@@ -285,9 +285,7 @@ const makeActions = (
   let interactionRayEnabled = false;
   let shadowRedrawsShown = false;
   let wireframeShown = true;
-  let viewArcOn = false;
   let lookAheadOn = false;
-  let headingFirstOn = false;
   const spawnCounts: number[] = [];
   const spawnRequests: { typeId: string; count: number }[] = [];
   const replayCalls: string[] = [];
@@ -318,23 +316,11 @@ const makeActions = (
       get wireframe() {
         return wireframeShown;
       },
-      toggleViewArc: () => {
-        viewArcOn = !viewArcOn;
-      },
-      get viewArc() {
-        return viewArcOn;
-      },
       toggleLookAhead: () => {
         lookAheadOn = !lookAheadOn;
       },
       get lookAhead() {
         return lookAheadOn;
-      },
-      toggleHeadingFirst: () => {
-        headingFirstOn = !headingFirstOn;
-      },
-      get headingFirst() {
-        return headingFirstOn;
       },
       surface: 'voxels',
       rampRunCells: 4,

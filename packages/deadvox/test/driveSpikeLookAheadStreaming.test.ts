@@ -1,7 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import process from 'node:process';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
-import type { ViewMeshing } from '@skelly/engine/internal/game/streamer.ts';
 import { percentile } from '@skelly/engine/math';
 import {
   buildRequestedMesh,
@@ -20,19 +19,17 @@ import { CHUNK, createWorldSetup, type ViewShape, type WorldSetup } from '@skell
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { expect, it } from 'vitest';
 import spikeManifest from '../mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json' with { type: 'json' };
-import { HeadingOrders } from '../src/debug/driveSpike/headingOrder.ts';
 import { LookAheadCircles } from '../src/debug/driveSpike/lookAhead.ts';
 import { drawnAhead, generatedAhead } from '../src/debug/driveSpike/terrainSource.ts';
-import { halfDiagonalFovOf, ViewArcs } from '../src/debug/driveSpike/viewArc.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { sweepGroup } from './sweeps.ts';
 
 /*
- * Streams the drive spike fixture as a car on its straight would see it, meshing the full disc nearest first or
- * heading first, the view arc, or the disc led ahead of the car, and reports what each costs, how far ahead it draws,
- * what a turn leaves undrawn and what a stop does. Time is simulated: frames come 60 a second, and each mesher
+ * Streams the drive spike fixture as a car on its straight would see it, meshing the full disc around the view or led
+ * ahead of the car, and reports what each costs, how far ahead it draws, what a turn leaves undrawn and what a stop
+ * does. Time is simulated: frames come 60 a second, and each mesher
  * is busy for as long as building each mesh really took here, so throughput and lag compare between the modes while
  * the absolute times belong to this host. Terrain is generated on the main thread at the tuned columns per frame.
  */
@@ -61,9 +58,8 @@ const STOP_FROM_SPEED = 40;
 const BRAKING = 8;
 const STAND_SECONDS = 3;
 
-const MODES = ['disc', 'heading first', 'arc', 'look ahead'] as const;
+const MODES = ['disc', 'look ahead'] as const;
 type Mode = (typeof MODES)[number];
-const STOP_MODES: readonly Mode[] = ['disc', 'look ahead'];
 
 interface Job {
   readonly request: ReceivedMeshRequest;
@@ -130,8 +126,6 @@ interface Rig {
   readonly meshes: ChunkMeshes;
   readonly meshers: TimedMesher[];
   readonly clock: { seconds: number };
-  readonly arcs: ViewArcs;
-  readonly orders: HeadingOrders;
   readonly circles: LookAheadCircles;
 }
 
@@ -141,21 +135,11 @@ interface Point {
 }
 
 /**
- * What the view streams in `mode` for a car moving at `speed` m/s along the bearing `heading`, looking ahead, one frame
- * after the last.
+ * The shape the view meshes in `mode` for a car moving at `speed` m/s along the bearing `heading`, one frame after the
+ * last; undefined for the view's own disc.
  */
-const streamedOf = (rig: Rig, mode: Mode, heading: number, speed: number): ViewMeshing => {
-  if (mode === 'heading first') {
-    return { order: rig.orders.at(heading, speed) };
-  }
-  if (mode === 'arc') {
-    return { shape: rig.arcs.at(heading, speed, 0) };
-  }
-  if (mode === 'disc') {
-    return {};
-  }
-  return { shape: rig.circles.at({ speed, heading }, FRAME_SECONDS) };
-};
+const streamedOf = (rig: Rig, mode: Mode, heading: number, speed: number): ViewShape | undefined =>
+  mode === 'look ahead' ? rig.circles.at({ speed, heading }, FRAME_SECONDS) : undefined;
 
 /** Where the chase camera stands for a car at `car` heading along `heading`. */
 const cameraOf = (car: Point, heading: number): Point => ({
@@ -184,14 +168,11 @@ const rigOf = (radiusM: number | undefined): Rig => {
     },
   };
   const setup = createWorldSetup(config, meshes, source);
-  const halfDiagonalFov = halfDiagonalFovOf(VERTICAL_FOV_DEGREES, ASPECT);
   return {
     setup,
     meshes,
     meshers,
     clock,
-    arcs: new ViewArcs(config.radiusChunks, halfDiagonalFov),
-    orders: new HeadingOrders(),
     circles: new LookAheadCircles({ radiusChunks: config.radiusChunks, chunkMetres: CHUNK * config.scale.blockSize }),
   };
 };
@@ -204,7 +185,7 @@ interface Frame {
 }
 
 /** One simulated frame: the replies that arrived since the last, then the streamer's update. */
-const frame = (rig: Rig, at: Point, streamed: ViewMeshing): Frame => {
+const frame = (rig: Rig, at: Point, streamed: ViewShape | undefined): Frame => {
   const { setup, meshers, clock } = rig;
   clock.seconds += FRAME_SECONDS;
   const started = performance.now();
@@ -247,7 +228,7 @@ const voidShare = (rig: Rig, camera: Point, bearing: number): number => {
  * Streams around `at` with what `streamed` hands over each frame until the meshers have had nothing to do for a
  * second.
  */
-const settle = (rig: Rig, at: Point, streamed: () => ViewMeshing): void => {
+const settle = (rig: Rig, at: Point, streamed: () => ViewShape | undefined): void => {
   let quiet = 0;
   for (let frames = 0; frames < 60 * 60 && quiet < 60; frames++) {
     const posted = postedOf(rig);
@@ -256,22 +237,10 @@ const settle = (rig: Rig, at: Point, streamed: () => ViewMeshing): void => {
   }
 };
 
-const columnsOf = (shape: ViewShape): number => {
-  let count = 0;
-  const r = Math.ceil(shape.extent);
-  for (let dz = -r; dz <= r; dz++) {
-    for (let dx = -r; dx <= r; dx++) {
-      count += Number(shape.includes(dx, dz, 0));
-    }
-  }
-  return count;
-};
-
 interface DriveRow {
   readonly radiusM: number;
   readonly mode: string;
   readonly speed: number;
-  readonly columns: number;
   readonly chunksPerSecond: number;
   readonly workerMs: { readonly mean: number; readonly worst: number };
   readonly mainMs: { readonly median: number; readonly worst: number };
@@ -311,18 +280,10 @@ const drive = (radiusM: number | undefined, mode: Mode, speed: number): DriveRow
   }
   const worker = frames.map(({ workerMs }) => workerMs);
   const main = frames.map(({ mainMs }) => mainMs);
-  const arc = mode === 'arc' ? rig.arcs.at(HEADING_EAST, speed, 0) : undefined;
-  const label = mode === 'look ahead' ? `${mode}, lead ${decimalText(rig.circles.leadMetres)} m` : mode;
   return {
     radiusM: config.radiusM,
-    mode: arc ? `arc ${decimalText((arc.halfAngle * 180) / Math.PI)} deg, reach ${decimalText(arc.reach)}` : label,
+    mode: mode === 'look ahead' ? `${mode}, lead ${decimalText(rig.circles.leadMetres)} m` : mode,
     speed,
-    columns: columnsOf(
-      arc ?? {
-        includes: (dx, dz) => dx * dx + dz * dz <= config.radiusChunks ** 2,
-        extent: config.radiusChunks,
-      },
-    ),
     chunksPerSecond: (postedOf(rig) - startPosted) / (frames.length * FRAME_SECONDS),
     workerMs: { mean: worker.reduce((sum, each) => sum + each, 0) / worker.length, worst: Math.max(...worker) },
     mainMs: { median: percentile(main, 0.5), worst: Math.max(...main) },
@@ -478,7 +439,7 @@ const stop = (radiusM: number | undefined, mode: Mode): StopRow => {
 const text = (value: number): string => decimalText(value);
 const shareText = (share: number): string => percentText(100 * share);
 
-sweepGroup('the drive spike meshing orders on the fixture straight', () => {
+sweepGroup('the drive spike look-ahead meshing on the fixture straight', () => {
   it('reports streaming cost, reach and void after turns and a stop for each mode at each speed', () => {
     const rows = VIEW_RADII_M.flatMap((radiusM) =>
       SPEEDS.flatMap((speed) => MODES.map((mode) => drive(radiusM, mode, speed))),
@@ -493,14 +454,14 @@ sweepGroup('the drive spike meshing orders on the fixture straight', () => {
         })),
       ),
     );
-    const stopRows = VIEW_RADII_M.flatMap((radiusM) => STOP_MODES.map((mode) => stop(radiusM, mode)));
+    const stopRows = VIEW_RADII_M.flatMap((radiusM) => MODES.map((mode) => stop(radiusM, mode)));
     const turnHeads = TURN_DEGREES.map((degrees) => `After ${degrees} deg: void-ahead frames, worst beside, behind`);
     const lines = [
-      '| View radius m | m/s | Mode | Meshed columns | Chunks meshed/s | Worker mesh ms/frame mean, worst | Main ms/frame median, worst | Generated ahead m least, median | Drawn ahead m least, median | Frames with void ahead, worst share |',
-      '|---|---|---|---|---|---|---|---|---|---|',
+      '| View radius m | m/s | Mode | Chunks meshed/s | Worker mesh ms/frame mean, worst | Main ms/frame median, worst | Generated ahead m least, median | Drawn ahead m least, median | Frames with void ahead, worst share |',
+      '|---|---|---|---|---|---|---|---|---|',
       ...rows.map(
         (row) =>
-          `| ${row.radiusM} | ${row.speed} | ${row.mode} | ${row.columns} | ${text(row.chunksPerSecond)} | ` +
+          `| ${row.radiusM} | ${row.speed} | ${row.mode} | ${text(row.chunksPerSecond)} | ` +
           `${text(row.workerMs.mean)}, ${text(row.workerMs.worst)} | ${text(row.mainMs.median)}, ${text(row.mainMs.worst)} | ` +
           `${text(row.generatedAhead.least)}, ${text(row.generatedAhead.median)} | ` +
           `${text(row.drawnAhead.least)}, ${text(row.drawnAhead.median)} | ` +
