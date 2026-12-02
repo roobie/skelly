@@ -1,7 +1,7 @@
 import { placedFittings } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
 import { driverEyeOf } from '../src/debug/driveSpike/driveCamera.ts';
-import { parkedCars } from './driveSpikeSupport.ts';
+import { axlesOf, driveSpikeRegistry, parkedCars } from './driveSpikeSupport.ts';
 import { registry } from './snapshotTestSupport.ts';
 
 // A build with a steering wheel is a road car; a tracked build has none and steers by its tracks.
@@ -25,6 +25,25 @@ describe('the wheel roles of shipped builds', () => {
         mean(model.wheels.map(({ axle }) => axle[2])),
       );
     }
+  });
+});
+
+describe('the six-wheel cargo truck the drive spike parks', () => {
+  const truck = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'military_cargo_truck');
+
+  it('finds six wheels on three axles, every one spun and driven, with only the front axle steered', () => {
+    expect(truck, 'the cargo truck').toBeDefined();
+    const { wheels } = truck!.model;
+    const axles = axlesOf(truck!.model);
+    expect(wheels).toHaveLength(6);
+    expect(axles.map((axle) => axle.length)).toEqual([2, 2, 2]);
+    expect(wheels.every(({ spins, driven }) => spins && driven)).toBe(true);
+    axles.forEach((axle, order) => {
+      expect(
+        axle.map((index) => wheels[index]!.steered),
+        `axle ${order}`,
+      ).toEqual([order === 0, order === 0]);
+    });
   });
 });
 
