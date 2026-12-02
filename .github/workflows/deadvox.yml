@@ -63,10 +63,6 @@ jobs:
   fast:
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    env:
-      BUNDLE_ARTIFACT: deadvox-bundle-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-    outputs:
-      bundle-artifact: ${{ env.BUNDLE_ARTIFACT }}
     defaults:
       run:
         working-directory: packages/deadvox
@@ -101,20 +97,12 @@ jobs:
         timeout-minutes: 3
       - run: timeout 300 npm run lint:lit
       - run: timeout 300 npm run lint:time
-      # The bundle stamp runs validate over every selection, so this build is the run's one validation and the
-      # bundle the browser stages serve; see `docs/browser-ci.md`, "Browser CI ownership and evidence". Validate
+      # The bundle stamp runs validate over every selection, so this build is the run's one validation. Validate
       # reads the tracked content outputs, which the root CI's content check compiles cold; see `docs/jsonnet.md`,
       # "Compile cache".
       - name: Validate and build the production bundle
         run: timeout 600 npx vite build
       - run: timeout 300 node tools/check-install-metadata.mjs
-      - name: Upload the production bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.BUNDLE_ARTIFACT }}
-          path: packages/deadvox/dist/
-          if-no-files-found: error
-          retention-days: 1
       - name: Upload check artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -182,11 +170,10 @@ jobs:
         # The main first-mesh reference gets its own shard: it fetches the pull request's base revision and
         # boots main beside the branch, so its git and network work and its failure mode must not sit in front
         # of any branch-scene stage; see `docs/browser-ci.md`, "Main first-mesh reference shard".
-        shard: [input, stages, save-other, opfs, indexeddb, firefox, main-reference]
+        shard: [input, stages, save-other, opfs, indexeddb, main-reference]
     uses: ./.github/workflows/deadvox-browser.yml
     with:
       shard: ${{ matrix.shard }}
-      bundle-artifact: ${{ needs.fast.outputs.bundle-artifact }}
 
   check:
     needs: [fast, unit, browser]

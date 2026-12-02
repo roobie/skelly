@@ -21,11 +21,11 @@ Install steps, the browser shards' setup among them, keep a 3-minute bound that 
 
 GitHub Actions owns browser scheduling, isolation and timeouts. Keeping orchestration in `.github/workflows/deadvox-browser.yml` avoids a second runner that could change what the measurements mean.
 
-A browser step's bound follows the same rule as a unit shard's: about twice its measured time, split when the work grows rather than raised. A step near its bound fails on runner variance alone, and a green rerun cannot clear that failure (`tools/browser-ci-result.mjs`, `assertBrowserResult`), so it blocks the head (#1546). The gauntlet save flow is its own stage for this reason, so its reinstatement restores a step of its own; it shares its server with the other save-controller cases. See `packages/deadvox/test/browser/gauntlet-save-regressions.mjs` and `packages/deadvox/test/browser/save-controller-fixture.mjs`, `saveControllerServer`. The Firefox mods-screen flow has its own step too: every edit on that screen evaluates the whole selection against the content again, so the flow's cost follows its edits, not the play checks that shared its step and its bound. See `packages/presentation/src/ui/modsPanel.ts`, `chooseMods`, and `packages/deadvox/test/browser/mods-startup.mjs`, `selectFixtureMods`. The vehicle feasibility groups have separate steps because each relaunches the probe browsers, so their costs add up as runners slow down; see `packages/deadvox/test/browser/vehicle-feasibility-groups.mjs`, `defaultGroups`.
+A browser step's bound follows the same rule as a unit shard's: about twice its measured time, split when the work grows rather than raised. A step near its bound fails on runner variance alone, and a green rerun cannot clear that failure (`tools/browser-ci-result.mjs`, `assertBrowserResult`), so it blocks the head (#1546). The gauntlet save flow is its own stage for this reason, so its reinstatement restores a step of its own; it shares its server with the other save-controller cases. See `packages/deadvox/test/browser/gauntlet-save-regressions.mjs` and `packages/deadvox/test/browser/save-controller-fixture.mjs`, `saveControllerServer`. The vehicle feasibility groups have separate steps because each relaunches the probe browsers, so their costs add up as runners slow down; see `packages/deadvox/test/browser/vehicle-feasibility-groups.mjs`, `defaultGroups`.
 
 Browser stage pages use the product's base content intake rather than every mod on disk: scenario mods add validation work without exercising the probe, and unstamped development content pays that cost on every page. See `packages/deadvox/test/browser/case-visual-pool.mjs` and `packages/deadvox/src/product/content.ts`, `productContent`.
 
-A production-bundle stage's bound must not cover the bundle build, so the stage serves a bundle built before its step. The build is deterministic compile work whose duration tracks runner speed, not the stage's behaviour; inside a readiness wait it failed the OPFS Continue and Firefox navigation stages on runner variance alone (#1691). Nearly all of that time is the bundle stamp, which runs `validate` over the defaults and every opt-in on top of them, so a stamp certifies only what `validate` passes and `validate` stays the one owner of what a validated selection is; see `packages/deadvox/tools/stampBundle.ts`, `stampPacks`. A run therefore validates and builds once, in the Deadvox fast job, and the Firefox shard downloads that bundle: a separate validate step repeated the whole validation before the build, and the shard's own build repeated it a third time and failed its bound on runner variance alone. The Pages build has no separate validate for the same reason. See `.github/workflows/deadvox.yml`, `fast`. Package scripts that run these stages build first; the stage refuses to start without a bundle rather than time out against a missing one. See `packages/deadvox/test/browser/save-storage.mjs`, `previewServer`.
+Package scripts for production-bundle diagnostics build first; the diagnostic refuses to start without a bundle rather than time out against a missing one. See `packages/deadvox/test/browser/save-storage.mjs`, `previewServer`.
 
 Input assertions must observe a game step completed after the input task. An independent animation callback can advance before play consumes the changed menu state, leaving simulation pause stale even though the card already changed. A sample taken before a separate input task can also be satisfied before dispatch. See `packages/deadvox/test/browser/ui-browser-contract.mjs`, `nextFrame`.
 
@@ -61,8 +61,7 @@ Chromium save navigation is quarantined under #706 because it exceeded the workf
 without enough evidence to identify the slow operation. A successful bfcache restore does not
 prove the subsequent lifecycle save completed, and a final log entry does not locate the cause
 of cumulative stage delay. The quarantine removes CI proof of Chromium's real bfcache
-handoff and post-Back lifecycle commit; Firefox navigation and unit lifecycle checks cannot
-replace that proof. Keep the explicit local diagnostic available through
+handoff and post-Back lifecycle commit; Unit lifecycle checks cannot replace that proof. Keep the explicit local diagnostic available through
 `packages/deadvox/package.json`, "test:browser:chromium:navigation". Reinstatement requires the
 issue's bounded diagnosis and before/after/restored-before evidence, not a retry or larger
 timeout. See `packages/deadvox/test/browser/save-storage.mjs`, `navigationOnly`, and
@@ -71,19 +70,6 @@ timeout. See `packages/deadvox/test/browser/save-storage.mjs`, `navigationOnly`,
 The stage clears the `pageshow` marker before Back, because the destination page writes the same session-storage key and would otherwise satisfy the wait while the old document is still loading. It then asserts that Back restored the cached page and, if not, fails with the navigation entry's `notRestoredReasons`. Reinstatement starts from that eviction reason: a Back that Chromium declines to restore is a bfcache eviction, not a slow save.
 
 The eviction's cause is unproven. Chromium reports it as `masked` with an `about:blank` child, which matches the hidden debug review-map iframe that start-up creates. The eviction did not return when the frame was put back, so the frame is not established as the cause and eviction depends on something that varies between runs. Do not lift the quarantine on the frame alone: it needs before, after and restored-before runs in which the restored-before runs evict again. See `packages/presentation/src/presentation/play.ts`, `createReviewMapFrame`.
-
-Firefox save navigation is quarantined under #2158 because CI Firefox, on software
-GL, spends 25 to 57 s loading the first world, mostly on shader warm-up. With the
-stage waiting for that load correctly, it runs past its two-minute step limit.
-Chromium navigation is quarantined too (#706), so neither browser has navigation
-proof in CI. The quarantine removes CI proof of Firefox's navigation save and
-restore on the production bundle; the unit lifecycle checks cannot replace it. Keep
-it runnable through `packages/deadvox/package.json`,
-"test:browser:firefox:navigation". Reinstatement needs #2158 resolved: a measurement
-showing that players with a real GPU do not pay the cost, so the step limit is sized
-from evidence, or a fix to the warm-up. A retry or a larger limit alone does not
-qualify. Reinstatement restores the workflow step and lifts the quarantine in
-`test/browser-ci-manifest.mjs`, `quarantinedScripts`.
 
 Full-auto fire is quarantined under #1781 because its ordinary run nearly fills its CI step
 budget, so runner variance alone fails it. The quarantine removes CI proof of held-trigger cadence, case ejection and cold-start audio under the
@@ -120,9 +106,7 @@ A stage timeout on a save step records the `#save-status` transitions and a Web 
 snapshot on both sides of the stalling step, because a bare timeout cannot tell a stalled
 discovery or write from a missing launcher. #749 (the gauntlet win checkpoint never reaches
 saved) reports this only when the quarantined gauntlet save script runs. #670 (the second weathering page never
-enables `#go`) reports it only when the quarantined subflow runs with
-`SKELLY_FIREFOX_UI_WEATHERING_TEST=1`, because no CI shard reaches it. Both issues stay
-open as the owners. See `packages/deadvox/test/browser/save-lock-diagnostics.mjs`,
+enables `#go`) remains open as its owner. See `packages/deadvox/test/browser/save-lock-diagnostics.mjs`,
 `saveLockSnapshot`.
 
 The required aggregate fails closed on unsuccessful or unobservable attempts in the same run: a later green rerun must not hide an earlier failure. See `tools/browser-ci-result.mjs`, `assertBrowserResult` and `checkBrowserWorkflow`, and `.github/workflows/deadvox.yml`.

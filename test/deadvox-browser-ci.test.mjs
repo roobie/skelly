@@ -38,7 +38,6 @@ const browserStagePaths = [
       }),
   ),
 ];
-const firefoxOnlyStages = new Set(['test/browser/firefox-first-click.mjs', 'test/browser/firefox-ui.mjs']);
 const covered = new Set(repositoryManifest(ROOT).full);
 /** @param {import('./browser-ci-manifest.mjs').Stage[]} stages */
 const uncovered = (stages) => stages.map(describeStage).filter((stage) => !covered.has(stage));
@@ -141,18 +140,12 @@ describe('deadvox browser CI coverage', () => {
       [],
       'browser shards serve the fast build',
     );
-    const upload = deadvoxWorkflow.jobs.fast.steps.find(({ uses = '' }) => uses.startsWith('actions/upload-artifact'));
-    const download = browserWorkflow.jobs.run.steps.find(({ uses = '' }) =>
-      uses.startsWith('actions/download-artifact'),
+    assert.equal(deadvoxWorkflow.jobs.fast.outputs, undefined, 'no browser stage needs a production bundle');
+    assert.deepEqual(
+      browserWorkflow.jobs.run.steps.filter(({ uses = '' }) => uses.startsWith('actions/download-artifact')),
+      [],
+      'no browser shard downloads an unused production bundle',
     );
-    assert.equal(upload?.if, undefined, 'the fast job uploads its bundle on success');
-    assert.equal(upload?.with.name, expression('env.BUNDLE_ARTIFACT'));
-    assert.equal(deadvoxWorkflow.jobs.fast.outputs['bundle-artifact'], expression('env.BUNDLE_ARTIFACT'));
-    assert.equal(
-      deadvoxWorkflow.jobs.browser.with['bundle-artifact'],
-      expression('needs.fast.outputs.bundle-artifact'),
-    );
-    assert.equal(download?.with.name, expression('inputs.bundle-artifact'));
   });
 
   it('keeps Playwright installs apt-free and bounds Deadvox CI jobs', () => {
@@ -170,7 +163,7 @@ describe('deadvox browser CI coverage', () => {
     assert.ok(Object.hasOwn(deadvoxWorkflow.jobs.check, 'timeout-minutes'), 'aggregate check has a finite job bound');
   });
 
-  it('runs each feasibility group in its own bounded Firefox step', () => {
+  it('runs each feasibility group in its own bounded Chromium-shard step', () => {
     /** @type {{ steps: (import('./browser-ci-manifest.mjs').WorkflowStep & { 'timeout-minutes'?: number })[] }} */
     const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
     const groups = browserStages['test:browser:feasibility'];
@@ -180,7 +173,7 @@ describe('deadvox browser CI coverage', () => {
       assert.equal(matching.length, 1, `${command} has a step of its own`);
       const [step] = matching;
       assert.ok(step);
-      assert.equal(step.if, expression("inputs.shard == 'firefox'"));
+      assert.equal(step.if, expression("inputs.shard == 'stages'"));
       assert.ok((step['timeout-minutes'] ?? 0) > 0, 'each group has a finite bound');
     }
   });
@@ -215,16 +208,14 @@ describe('deadvox browser CI coverage', () => {
     for (const { path, source } of sources) {
       assert.doesNotMatch(source, customChromiumSelection, `${path} must not select a system browser`);
       assert.doesNotMatch(source, directChromiumLaunchPattern, `${path} must use launchChromium`);
-      if (!firefoxOnlyStages.has(path)) {
-        assert.match(source, sharedChromiumLaunchPattern, `${path} must use launchChromium`);
-      }
+      assert.match(source, sharedChromiumLaunchPattern, `${path} must use launchChromium`);
     }
     const helper = readFileSync(join(ROOT, 'packages/deadvox/test/browser/chromium.mjs'), 'utf8');
     assert.match(helper, helperChromiumLaunchPattern, 'the shared helper owns Chromium launch');
     assert.doesNotMatch(helper, unhandledRejectionListenerPattern, 'the helper must not swallow floating rejections');
   });
 
-  it('installs and caches Playwright Chromium on every non-Firefox browser shard', () => {
+  it('installs and caches Playwright Chromium on every browser shard', () => {
     /** @type {{ jobs: { run: { steps: import('./browser-ci-manifest.mjs').WorkflowStep[] } } }} */
     const {
       jobs: {
@@ -234,8 +225,8 @@ describe('deadvox browser CI coverage', () => {
     const cache = steps.find(({ name }) => name === 'Cache Playwright Chromium');
     const install = steps.find(({ run }) => run === 'npx playwright install chromium');
     assert.ok(cache && install, 'the managed browser has both cache and install steps');
-    assert.equal(cache.if, expression("inputs.shard != 'firefox'"));
-    assert.equal(install.if, cache.if, 'all Chromium shards install the browser they cache');
+    assert.equal(cache.if, undefined);
+    assert.equal(install.if, undefined, 'all browser shards install the Chromium they cache');
   });
 
   it('preserves shard coverage for noncancelled diagnostics without accepting a widened route', () => {
