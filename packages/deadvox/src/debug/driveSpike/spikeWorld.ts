@@ -28,8 +28,12 @@ const MAX_STEPS_PER_ADVANCE = 8;
 /** Float error in a sum of simulation ticks must not cost a step. */
 const STEP_TOLERANCE = 1e-9;
 
-/** The terrain window follows the car, and is rebuilt once the car comes within `REBUILD_MARGIN` of its edge. */
-const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
+/**
+ * The terrain window follows the car, and is rebuilt once the car comes within `REBUILD_MARGIN` of its edge.
+ *
+ * @internal Exported for tests, which measure how much of it is left ahead of a fast car.
+ */
+export const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
 const REBUILD_MARGIN_METRES = 5;
 
 /** The solver's cost is averaged over a second of steps, so one slow step does not hide the rest. */
@@ -69,6 +73,8 @@ export interface SpikeWorldOptions {
   readonly reach?: PatchReach;
   /** The cells the ramps surface spreads a one-block rise over; the surface's default when absent. */
   readonly rampRunCells?: number;
+  /** Whether the driven car's collision is swept between steps; on when absent, and off only to measure what it saves. */
+  readonly carCcd?: boolean;
 }
 
 /**
@@ -163,7 +169,7 @@ export class SpikeWorld {
       boxes: contact ? model.hullBoxes : model.boxes,
       placement,
       liftMetres,
-      ccd: true,
+      ccd: this.options.carCcd ?? true,
     });
     this.body = body;
     this.rebuildTerrain('other');

@@ -16,7 +16,7 @@ import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, stor
 import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import { sourceOf } from './terrainSource.ts';
+import { generatedAhead, sourceOf } from './terrainSource.ts';
 import {
   DEFAULT_RAMP_RUN_CELLS,
   RAMP_RUN_CELLS_RANGE,
@@ -507,8 +507,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       const pose = world.carPose();
       wireframe.update(taken?.model, pose, world.terrainPatch);
-      if (pose) {
-        perf?.end(performance.now() - startedRealMs, pose);
+      if (perf && pose) {
+        const spikeRealMs = performance.now() - startedRealMs;
+        const { position, speed } = pose;
+        const { config } = hooks.engine;
+        const heading = forwardOf(placementOf(pose).rotation);
+        const generatedAheadMetres = generatedAhead(hooks.engine, position, heading, config.radiusM);
+        perf.end(spikeRealMs, { position, speed, generatedAheadMetres });
       }
     },
     readout() {
