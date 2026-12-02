@@ -63,7 +63,8 @@ export const HITCH_FACTOR = 2;
 const WORST_FRAME_COUNT = 10;
 const PERCENTILES = [50, 90, 95, 99] as const;
 
-interface Spread {
+/** @internal Exported for tests. */
+export interface Spread {
   readonly median: number;
   readonly max: number;
 }
@@ -88,7 +89,8 @@ interface PerfSummary {
   readonly medianSpeed: number;
   readonly maxSpeed: number;
   readonly leastGeneratedAheadMetres: number;
-  readonly travelRebuildsPerRealSecond: number;
+  /** Null without a recorded frame. */
+  readonly travelRebuildsPerRealSecond: number | null;
   /** One whole rebuild, collecting and colliders together; null when there was none. */
   readonly rebuildRealMs: Spread | null;
   /** One physics step, solver and contact model together, averaged over a frame that ran several; null without any. */
@@ -111,7 +113,8 @@ const mean = (values: readonly number[]): number =>
 
 const maxOf = (values: readonly number[]): number => values.reduce((most, value) => Math.max(most, value), 0);
 
-const spreadOf = (values: readonly number[]): Spread | null =>
+/** The median and the most of `values`; null for none. @internal Exported for tests. */
+export const spreadOf = (values: readonly number[]): Spread | null =>
   values.length === 0 ? null : { median: percentile(values, 0.5), max: maxOf(values) };
 
 /** @internal Exported for tests. */
@@ -144,7 +147,7 @@ export const summarise = (samples: readonly PerfSample[], rebuilds: readonly Per
       (least, { generatedAheadMetres }) => Math.min(least, generatedAheadMetres),
       Number.POSITIVE_INFINITY,
     ),
-    travelRebuildsPerRealSecond: travel.length / (times.reduce((sum, time) => sum + time, 0) / 1000),
+    travelRebuildsPerRealSecond: samples.length === 0 ? null : travel.length / ((mean(times) * samples.length) / 1000),
     rebuildRealMs: spreadOf(rebuilds.map(({ collectRealMs, collidersRealMs }) => collectRealMs + collidersRealMs)),
     stepRealMs: spreadOf(
       samples

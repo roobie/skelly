@@ -106,6 +106,7 @@ it('reports what was not seen as null, which JSON keeps, when nothing hitched, r
     rebuildRealMs: null,
     stepRealMs: null,
   });
+  expect(summarise([], []).travelRebuildsPerRealSecond).toBeNull();
 });
 
 it('closes a frame at the next one, so a rebuild lands in the frame that ran it', () => {

@@ -7,6 +7,9 @@ import { axlesOf, FORWARD, LEFT, staticLoadShares, UP } from './vehicleFrame.ts'
 
 const { clamp } = MathUtils;
 
+/** A step across both ground axes, far smaller than any cell, that takes a point off a line of grid nodes. */
+const OFF_GRID_NUDGE = new Vector3(0.01, 0, 0.01);
+
 /**
  * The feel of the arcade car; every number is a tuning choice, none is derived from the build.
  *
@@ -148,7 +151,11 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     }
     const lift = ARCADE_TUNING.edgeProbeLiftMetres;
     const reach = lift + ARCADE_TUNING.dropLimitMetres + tallestWheel;
-    return cast(probe.addScaledVector(up, lift), up.clone().negate(), reach) === undefined;
+    const down = up.clone().negate();
+    const from = probe.addScaledVector(up, lift);
+    // Rapier's heightfield can let a ray straight down slip through along one line of its grid nodes, so a miss is a
+    // drop only when a ray just off every grid line misses too.
+    return cast(from, down, reach) === undefined && cast(from.add(OFF_GRID_NUDGE), down, reach) === undefined;
   };
 
   /**
@@ -260,7 +267,9 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
       if (body.isSleeping()) {
         return;
       }
+      // A force at a point also adds a torque, which persists like the force; left in place, one uneven landing spins the car.
       body.resetForces(false);
+      body.resetTorques(false);
       const frame = frameOf(body);
       const { normal, touching } = holdUp(frame);
       const velocity = vectorOf(body.linvel());

@@ -16,7 +16,15 @@ import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/
 import { DEFAULT_RAMP_RUN_CELLS, patchColliders, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { RideLog, upOf } from './driveSpikeRide.ts';
-import { api, cruise, driveSpikeRegistry, GROUND_BLOCK, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import {
+  api,
+  cruise,
+  driveSpikeRegistry,
+  GROUND_BLOCK,
+  type ParkedCar,
+  parkedCars,
+  sourceOf,
+} from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -124,8 +132,6 @@ const CLEARED_METRES = 1;
 const WATCH_METRES = 8;
 const AFTERMATH_STEPS = Math.ceil(3 / STEP_SECONDS);
 const RUN_UP_STEPS_MAX = Math.ceil(60 / STEP_SECONDS);
-/** Off the grid lines, where a ray straight down can miss the heightfield's edges. */
-const OFF_GRID_METRES = 0.13;
 
 interface Meeting {
   readonly obstacle: keyof typeof OBSTACLES;
@@ -164,7 +170,7 @@ const meet = ({ model, placement }: ParkedCar, { obstacle, contact, surface, spe
   const nose = Math.max(...model.hullBoxes.map(({ max }) => max[2]));
   spike.addCar(
     model,
-    { position: [OFF_GRID_METRES, placement.position[1], -runUpMetres], yaw: 0 },
+    { position: [0, placement.position[1], -runUpMetres], yaw: 0 },
     LIFT_METRES,
     CONTACT_MODELS[contact],
   );
@@ -223,10 +229,16 @@ const meetings = (): Meeting[] =>
   );
 
 /** The 4x4, whose hull clears a block, and a low car, whose hull does not. */
-const fastCars = (): ParkedCar[] =>
-  parkedCars(driveSpikeRegistry()).filter(({ blueprint }) =>
-    ['classic_4x4', 'hatchback_ballast_front'].includes(blueprint),
-  );
+const fastCars = (): ParkedCar[] => {
+  const cars = parkedCars(driveSpikeRegistry());
+  return ['classic_4x4', 'hatchback_ballast_front'].map((blueprint) => {
+    const car = cars.find((each) => each.blueprint === blueprint);
+    if (!car) {
+      throw new Error(`The drive spike's content has no ${blueprint} to probe at speed`);
+    }
+    return car;
+  });
+};
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
