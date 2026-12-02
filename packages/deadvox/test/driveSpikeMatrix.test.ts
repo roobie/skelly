@@ -1,7 +1,6 @@
 // biome-ignore-all lint/style/noProcessEnv: a lap recorded in the browser is handed to the run by path (SKELLY_DRIVE_LAP)
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
-import { percentile } from '@skelly/engine/math';
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl } from '@skelly/engine/session';
 import { countText, decimalText, hundredthsText, percentText } from '@skelly/engine/text';
@@ -14,6 +13,7 @@ import type { ParkedPlacement } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, parseLap } from '../src/debug/driveSpike/lap.ts';
+import { spreadOf as recordedSpread, type Spread } from '../src/debug/driveSpike/perfRecorder.ts';
 import { type CarPose, DEFAULT_REACH, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import {
   DEFAULT_RAMP_RUN_CELLS,
@@ -83,8 +83,6 @@ type Point = readonly [number, number];
 
 /** The speeds compared: the one the driving was built at, and the one past 100 km/h. */
 const SPEEDS = [10, 28] as const;
-/** Off the fixture's grid lines, where a ray straight down can miss a heightfield cell's edge. */
-const OFF_GRID_METRES = 0.13;
 interface Course {
   /** Where the run goes, in metres on the ground plane, in order of x. */
   readonly points: readonly Point[];
@@ -396,15 +394,9 @@ const lapToReplay = (layoutCars: readonly LayoutCar[]): { lap: Lap; driver: Park
   return { lap, driver: named.car };
 };
 
-interface Spread {
-  readonly median: number;
-  readonly max: number;
-}
-
-const spreadOf = (values: readonly number[]): Spread => ({
-  median: percentile(values, 0.5),
-  max: values.reduce((most, value) => Math.max(most, value), 0),
-});
+/** A run with none of `values` prints as NaN in the table rather than passing for a measured zero. */
+const spreadOf = (values: readonly number[]): Spread =>
+  recordedSpread(values) ?? { median: Number.NaN, max: Number.NaN };
 
 interface SpeedCell {
   readonly contact: ContactModelName;
@@ -449,7 +441,7 @@ const steerAt = (course: Course, pose: CarPose, since: number): number => {
 
 const speedStart = ({ points }: Course): ParkedPlacement => {
   const [x, z] = points[0]!;
-  return { position: [x, groundAt([x, z]), z + OFF_GRID_METRES], yaw: Math.PI / 2 };
+  return { position: [x, groundAt([x, z]), z], yaw: Math.PI / 2 };
 };
 
 /** Brings the car to `target` metres per second along a course, then reads what it did over the measured stretch. */
