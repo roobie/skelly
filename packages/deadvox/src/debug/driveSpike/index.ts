@@ -2,6 +2,7 @@ import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
+import { CHUNK, type ViewShape } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
@@ -14,10 +15,11 @@ import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
+import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
-import { SpikeWorld } from './spikeWorld.ts';
-import { generatedAhead, sourceOf } from './terrainSource.ts';
+import { type CarPose, SpikeWorld } from './spikeWorld.ts';
+import { drawnAhead, generatedAhead, sourceOf } from './terrainSource.ts';
 import {
   DEFAULT_RAMP_RUN_CELLS,
   RAMP_RUN_CELLS_RANGE,
@@ -108,6 +110,8 @@ export interface DriveSpike {
   loadLap: () => Promise<void>;
   /** Shows or hides the collider and terrain patch wireframes. */
   toggleWireframe: () => void;
+  /** Meshes the full disc led ahead of the car along its velocity while the player drives, or around the view again. */
+  toggleLookAhead: () => void;
   /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Turns the driver's free look by pointer movement in pixels while the player drives. */
@@ -124,6 +128,7 @@ export interface DriveSpike {
   readonly rampRunCells: number;
   readonly model: ContactModelName;
   readonly wireframe: boolean;
+  readonly lookAhead: boolean;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
   /** The camera while the player drives; undefined while they are on foot. */
@@ -156,6 +161,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let recorder: Recorder = IDLE;
   let lap: Lap | undefined;
   let perf: PerfRecorder | undefined;
+  let lookAheadOn = false;
+  /** The look-ahead circles for the view radius they were made for. */
+  let circles: { readonly circles: LookAheadCircles; readonly radiusChunks: number } | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
@@ -294,6 +302,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       site: config.site,
       seed: config.seed,
       lapReplay: recorder.kind === 'replaying',
+      lookAhead: lookAheadOn,
       hardware: renderer && skyRendererIdentity(renderer),
     });
     hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);
@@ -362,6 +371,21 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
+  /**
+   * The look-ahead circle for a car with `pose`, eased over `simSeconds`; undefined while the view meshes its own
+   * disc. The circles are made anew when the view radius has changed.
+   */
+  const lookAheadFor = (pose: CarPose, simSeconds: number): ViewShape | undefined => {
+    if (!lookAheadOn) {
+      return undefined;
+    }
+    const { radiusChunks, scale } = hooks.engine.config;
+    if (circles?.radiusChunks !== radiusChunks) {
+      circles = { circles: new LookAheadCircles({ radiusChunks, chunkMetres: CHUNK * scale.blockSize }), radiusChunks };
+    }
+    return circles.circles.at(pose, simSeconds);
+  };
+
   /** Draws the taken build at the car's pose between the last two steps, and points the camera at it. */
   const draw = (spike: SpikeWorld, car: TakenCar, simSeconds: number): void => {
     const pose = spike.carPose();
@@ -374,7 +398,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const { position, yaw, pitch, roll } = camera.view(drawn, car.eye, simSeconds, pose.speed);
-    view = { position: [position.x / blockSize, position.y / blockSize, position.z / blockSize], yaw, pitch, roll };
+    const shape = lookAheadFor(pose, simSeconds);
+    view = {
+      position: [position.x / blockSize, position.y / blockSize, position.z / blockSize],
+      yaw,
+      pitch,
+      roll,
+      ...(shape ? { meshShape: shape } : {}),
+    };
   };
 
   return {
@@ -498,6 +529,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     toggleWireframe() {
       wireframe.shown = !wireframe.shown;
     },
+    toggleLookAhead() {
+      // A performance recording names one mesh shape, so a switch ends it as a surface change does.
+      stopPerf();
+      lookAheadOn = !lookAheadOn;
+      hooks.showNotice(lookAheadOn ? 'Spike view: meshing the circle ahead' : 'Spike view: meshing the full circle');
+    },
     look(movementX, movementY) {
       if (driving) {
         camera.look.turn(movementX, movementY);
@@ -526,8 +563,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         const { position, speed } = pose;
         const { config } = hooks.engine;
         const heading = forwardOf(placementOf(pose).rotation);
-        const generatedAheadMetres = generatedAhead(hooks.engine, position, heading, config.radiusM);
-        perf.end(spikeRealMs, { position, speed, generatedAheadMetres });
+        // The look-ahead circle reaches past the view radius, so ground ahead is measured as far as it could mesh it.
+        const limitMetres = 2 * config.radiusM;
+        perf.end(spikeRealMs, {
+          position,
+          speed,
+          generatedAheadMetres: generatedAhead(hooks.engine, position, heading, limitMetres),
+          drawnAheadMetres: drawnAhead(hooks.engine, position, heading, limitMetres),
+        });
       }
     },
     readout() {
@@ -545,6 +588,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         contact,
         surfaceName(surface, rampRunCells),
         recorderText(),
+        ...(lookAheadOn ? [`look ahead ${decimalText(circles?.circles.leadMetres ?? 0)} m`] : []),
         ...(perf ? [`perf ${countText(perf.frames)}`] : []),
       ].join(' · ');
     },
@@ -565,6 +609,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     get wireframe() {
       return wireframe.shown;
+    },
+    get lookAhead() {
+      return lookAheadOn;
     },
     get car() {
       return taken?.name;

@@ -16,7 +16,10 @@ import {
   firearmsCombatTuning,
   formatClock,
   type MeleeResult,
+  parseTimeOfDay,
   playerTuning,
+  SECONDS_PER_DAY,
+  SECONDS_PER_HOUR,
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
@@ -62,6 +65,7 @@ import { type LookUrlState, parseLookParams, writeLookParams } from './lookUrl.t
 import { attachMouseDiag, formatMouseDiag } from './mouseDiag.ts';
 import { stepNoclip } from './noclip.ts';
 import { stageRagdollSweep } from './ragdollSweep.ts';
+import { debugRow, updateDebugDetail } from './rows.ts';
 import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
 import { readShamblerCount, writeShamblerCount } from './shamblerCount.ts';
 import { type SpawnContext, spawnActorType, spawnShamblers } from './shamblerSpawning.ts';
@@ -98,10 +102,33 @@ const snapshotMeasurementStatus = (result: SnapshotMeasurement): string => {
   );
 };
 
+interface StepPair extends Omit<GroupedAction, 'key'> {
+  readonly ids: readonly [string, string];
+  readonly description: string;
+  readonly detail: () => string;
+  readonly run: (direction: -1 | 1) => void;
+}
+
+const boundActionKey = (bindings: DebugHooks['keyboard']['registry'], id: string): string =>
+  bindings.binding(id) ? bindings.label(id) : '';
+
+const stepActions = (pair: StepPair): Omit<Action, 'key'>[] =>
+  pair.ids.map((id, index) => ({
+    id,
+    label: pair.label,
+    description: pair.description,
+    group: pair.group,
+    detail: pair.detail,
+    step: pair,
+    run: () => pair.run(index === 0 ? -1 : 1),
+  }));
+
 export interface Action extends GroupedAction {
   readonly id: string;
+  readonly description: string;
   readonly state?: () => boolean;
-  /** Current value, appended to the label in the panel. */
+  readonly step?: StepPair;
+  /** Current value shown in the panel row. */
   readonly detail?: () => string;
   readonly run: () => void;
 }
@@ -111,6 +138,9 @@ interface ActionView {
   readonly key: string;
   readonly label: string;
   readonly state: string;
+  readonly description: string;
+  readonly value: string;
+  readonly increase?: { readonly id: string; readonly key: string; readonly run: () => void } | undefined;
   readonly run: () => void;
 }
 
@@ -249,11 +279,30 @@ const soundLogTemplate = (readout: DebugReadout): TemplateResult => html`
   </section>
 `;
 
-const actionButton = (action: ActionView): TemplateResult => html`
-  <button type="button" data-debug-action=${action.id} @click=${action.run}>
-    ${action.label}${action.key ? ` (${action.key})` : ''}${action.state ? ` · ${action.state}` : ''}
-  </button>
-`;
+const keyChord = (key: string): TemplateResult => {
+  const parts = key.split(' + ');
+  return html`${parts.map((part, index) => html`<span class="debug-chord">${part}${index < parts.length - 1 ? ' +' : ''}</span>${index < parts.length - 1 ? html`<wbr> ` : nothing}`)}`;
+};
+
+const PRESSED_STATE: Readonly<Record<string, 'true' | 'false' | undefined>> = { ON: 'true', OFF: 'false' };
+/** @internal Exported for row rendering tests. */
+export const actionButton = (action: ActionView): TemplateResult => {
+  const next = action.increase;
+  const verb = action.state ? 'Toggle' : 'Run';
+  return debugRow({
+    id: action.id,
+    label: action.label,
+    description: action.description,
+    key: next
+      ? html`<span>Decrease: ${keyChord(action.key || 'no key')}</span><span>Increase: ${keyChord(next.key || 'no key')}</span>`
+      : action.key,
+    value: action.state || action.value,
+    control: html`<button id=${action.id} type="button" aria-label=${next ? `${action.label}: decrease` : action.label} aria-pressed=${PRESSED_STATE[action.state] ?? 'undefined'} data-debug-action=${action.id} @click=${action.run}>${next ? '−' : verb}</button>`,
+    afterValue: next
+      ? html`<button id=${next.id} type="button" aria-label=${`${action.label}: increase`} data-debug-action=${next.id} @click=${next.run}>+</button>`
+      : undefined,
+  });
+};
 
 /** A collapsible group: the header shows the keys, so a closed group still says what it holds. */
 const groupTemplate = (group: GroupView, extra: TemplateResult | typeof nothing): TemplateResult => html`
@@ -289,12 +338,15 @@ const firearmsSkillEffectSlider = (
   const id = `firearms-skill-${shotKind}-${field}`;
   const value = handling[shotKind][field];
   const { min, max, step } = FIREARMS_SKILL_ZERO_RANGES[field];
-  return html`
-    <label for=${id}>${label}</label>
-    <input id=${id} type="range" min=${min} max=${max} step=${step} .value=${String(value)}
-      @input=${(event: Event) => change(shotKind, field, Number((event.currentTarget as HTMLInputElement).value))} />
-    <output for=${id}>${value.toFixed(2)}</output>
-  `;
+  return debugRow({
+    id,
+    label,
+    labelControl: true,
+    description: `Adjust ${effectLabel} for ${shotLabel.toLowerCase()} at zero firearms skill.`,
+    value: value.toFixed(2),
+    control: html`<input id=${id} type="range" min=${min} max=${max} step=${step} .value=${String(value)}
+      @input=${(event: Event) => change(shotKind, field, Number((event.currentTarget as HTMLInputElement).value))} />`,
+  });
 };
 
 /** One attribute the loaded content defines, with the character's innate value. */
@@ -312,31 +364,37 @@ export interface AttributeRow {
  */
 export const attributeInput = (row: AttributeRow, commit: (id: string, entered: string) => number): TemplateResult => {
   const id = `debug-attribute-${row.id}`;
-  return html`
-    <label for=${id}>${row.name}</label>
-    <input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} value=${String(row.value)}
+  return debugRow({
+    id,
+    label: row.name,
+    labelControl: true,
+    description: `Set the character's innate ${row.name.toLowerCase()}; saved with the character.`,
+    control: html`<input id=${id} type="number" min="0" .step=${'any'} data-attribute=${row.id} value=${String(row.value)}
       @change=${(event: Event) => {
         const field = event.currentTarget as HTMLInputElement;
         field.value = String(commit(row.id, field.value));
-      }} />
-  `;
+      }} />`,
+  });
 };
 
 type WeatheringNumberField = keyof typeof WEATHERING_RANGES;
 type WeatheringColorField = 'tintColor' | 'streakColor' | 'mossColor';
 
-const WEATHERING_LABELS: Record<WeatheringNumberField, string> = {
-  strength: 'Strength',
-  tintDarkness: 'Tint darkness',
-  streakStrength: 'Streak strength',
-  streakLengthMetres: 'Streak length (m)',
-  mossStrength: 'Moss amount',
-  variationScaleMetres: 'Patch size (m)',
-  variationStrength: 'Patch variation',
-  mossThreshold: 'Moss threshold',
-  mossBias: 'Moss shelter bias',
-  mixCeiling: 'Mix ceiling',
-  weatheringBlend: 'Blend toward grime colours',
+const WEATHERING_LABELS: Record<WeatheringNumberField, { label: string; description: string }> = {
+  strength: { label: 'Strength', description: 'Scale the weathering applied to world surfaces.' },
+  tintDarkness: { label: 'Tint darkness', description: 'Darken the grime tint on weathered surfaces.' },
+  streakStrength: { label: 'Streak strength', description: 'Scale the contribution of weathering streaks.' },
+  streakLengthMetres: { label: 'Streak length (m)', description: 'Set the vertical length of weathering streaks.' },
+  mossStrength: { label: 'Moss amount', description: 'Scale the moss contribution on weathered surfaces.' },
+  variationScaleMetres: { label: 'Patch size (m)', description: 'Set the world-space size of weathering patches.' },
+  variationStrength: { label: 'Patch variation', description: 'Scale variation between weathering patches.' },
+  mossThreshold: { label: 'Moss threshold', description: 'Set the threshold for moss coverage.' },
+  mossBias: { label: 'Moss shelter bias', description: 'Bias moss coverage toward sheltered surfaces.' },
+  mixCeiling: { label: 'Mix ceiling', description: 'Limit the combined weathering mix on a surface.' },
+  weatheringBlend: {
+    label: 'Blend toward grime colours',
+    description: 'Blend the surface colour toward the grime colours.',
+  },
 };
 
 const weatheringSlider = (
@@ -347,11 +405,14 @@ const weatheringSlider = (
   const id = `weathering-${field}`;
   const value = state.settings[field];
   const { min, max, step } = WEATHERING_RANGES[field];
-  return html`
-    <label for=${id}>${WEATHERING_LABELS[field]}</label>
-    <input id=${id} type="range" min=${min} max=${max} step=${step} .value=${live(String(value))}
-      @input=${(event: Event) => change(field, Number((event.currentTarget as HTMLInputElement).value))} />
-  `;
+  return debugRow({
+    id,
+    value: String(Number(value.toPrecision(3))),
+    labelControl: true,
+    ...WEATHERING_LABELS[field],
+    control: html`<input id=${id} type="range" min=${min} max=${max} step=${step} .value=${live(String(value))}
+      @input=${(event: Event) => change(field, Number((event.currentTarget as HTMLInputElement).value))} />`,
+  });
 };
 
 const weatheringColorInput = (
@@ -361,11 +422,15 @@ const weatheringColorInput = (
   change: (field: WeatheringColorField, value: string) => void,
 ): TemplateResult => {
   const id = `weathering-${field}`;
-  return html`
-    <label for=${id}>${label}</label>
-    <input id=${id} type="color" .value=${live(state.settings[field])}
-      @input=${(event: Event) => change(field, (event.currentTarget as HTMLInputElement).value)} />
-  `;
+  return debugRow({
+    id,
+    label,
+    value: state.settings[field],
+    labelControl: true,
+    description: `Set the ${label.toLowerCase()} on weathered surfaces.`,
+    control: html`<input id=${id} type="color" .value=${live(state.settings[field])}
+      @input=${(event: Event) => change(field, (event.currentTarget as HTMLInputElement).value)} />`,
+  });
 };
 
 const panelTemplate = ({
@@ -381,6 +446,7 @@ const panelTemplate = ({
   attributeRows,
   changeAttribute,
   attributeStatus,
+  clockFeedback,
   snapshotStatus,
   snapshotCopyStatus,
   revealActors,
@@ -428,10 +494,11 @@ const panelTemplate = ({
   spawnStatus: string;
   lastHitText: string;
   setShamblerCount: (count: number) => void;
-  setTimeOfDay: (hour: number, minute: number) => void;
+  setTimeOfDay: (entered: string) => boolean;
   attributeRows: readonly AttributeRow[];
   changeAttribute: (id: string, entered: string) => number;
   attributeStatus: string;
+  clockFeedback: string;
   snapshotStatus: string;
   snapshotCopyStatus: string;
   revealActors: boolean;
@@ -475,18 +542,36 @@ const panelTemplate = ({
   weatheringCopyStatus: string;
   clockInputValue: string;
 }): TemplateResult => {
-  // What each group shows besides its action buttons.
+  const button = (
+    row: { id: string; label: string; description: string },
+    run: () => void,
+    value = '',
+    disabled = false,
+  ) =>
+    debugRow({
+      ...row,
+      value,
+      control: html`<button id=${row.id} type="button" aria-pressed=${PRESSED_STATE[value] ?? 'undefined'} ?disabled=${disabled} @click=${run}>${value === 'ON' || value === 'OFF' ? 'Toggle' : 'Run'}</button>`,
+    });
+  const profileRow = {
+    id: 'weathering-profile',
+    label: 'Weathering profile',
+    labelControl: true,
+    description: 'Apply a content weathering profile to world surfaces.',
+  };
   const extras: Partial<Record<GroupId, TemplateResult | typeof nothing>> = {
     weathering: weatheringState
       ? html`
-          <label for="weathering-profile">Weathering profile</label>
-          ${comboBox({
-            id: 'weathering-profile',
-            label: 'Weathering profile',
-            options: weatheringProfiles.map(({ id }) => ({ value: id, label: id })),
-            value: weatheringState.profileId,
-            emptyLabel: 'No matches',
-            choose: selectWeatheringProfile,
+          ${debugRow({
+            ...profileRow,
+            control: html`${comboBox({
+              id: profileRow.id,
+              label: profileRow.label,
+              options: weatheringProfiles.map(({ id }) => ({ value: id, label: id })),
+              value: weatheringState.profileId,
+              emptyLabel: 'No matches',
+              choose: selectWeatheringProfile,
+            })}`,
           })}
           ${Object.keys(WEATHERING_RANGES).map((field) =>
             weatheringSlider(weatheringState, field as WeatheringNumberField, changeWeatheringNumber),
@@ -495,7 +580,7 @@ const panelTemplate = ({
           ${weatheringColorInput(weatheringState, 'streakColor', 'Streak colour', changeWeatheringColor)}
           ${weatheringColorInput(weatheringState, 'mossColor', 'Moss colour', changeWeatheringColor)}
           <div class="debug-actions">
-            <button id="copy-weathering-values" type="button" @click=${copyWeatheringValues}>Copy profile as content JSON</button>
+            ${button({ id: 'copy-weathering-values', label: 'Copy weathering profile', description: 'Copy the live weathering settings as content JSON.' }, copyWeatheringValues)}
             <output aria-live="polite">${weatheringCopyStatus}</output>
             <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
           </div>
@@ -503,14 +588,14 @@ const panelTemplate = ({
       : nothing,
     tools: html`
       <fieldset class="debug-firearms-skill-tuning" ?disabled=${firearmsSkillZeroTarget === undefined}>
-        <legend>${firearmsSkillZeroTarget ?? 'Hold a firearm'} · skill-0 handling · runtime only</legend>
+        <legend>${firearmsSkillZeroTarget ?? 'Hold a gun'} · skill-0 handling · runtime only</legend>
         ${firearmsSkillEffectSlider('singleShot', 'variance', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('singleShot', 'recoilKickScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('singleShot', 'recoilRecoveryScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('automaticFollowup', 'variance', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('automaticFollowup', 'recoilKickScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
         ${firearmsSkillEffectSlider('automaticFollowup', 'recoilRecoveryScale', firearmsSkillZeroHandling, changeFirearmsSkillZeroEffect)}
-        <button id="copy-firearms-skill-tuning" type="button" @click=${copyFirearmsSkillZeroHandling}>Copy this gun's skill values</button>
+        ${button({ id: 'copy-firearms-skill-tuning', label: 'Copy gun skill values', description: 'Copy this gun’s live zero-skill handling settings as JSON.' }, copyFirearmsSkillZeroHandling)}
         <output aria-live="polite">${firearmsSkillCopyStatus}</output>
         <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
       </fieldset>
@@ -521,47 +606,47 @@ const panelTemplate = ({
       <output id="debug-attribute-status" aria-live="polite">${attributeStatus}</output>
     `,
     shamblers: html`
-      <div class="debug-actor-count" role="group" aria-label="Shambler spawn count">
-        <span>Shambler count</span>
-        <button type="button" aria-label="Decrease shambler count" ?disabled=${shamblerCount <= 1} @click=${() => setShamblerCount(shamblerCount - 1)}>−</button>
-        <output aria-label="Current shambler spawn count" aria-live="polite">${shamblerCount}</output>
-        <button type="button" aria-label="Increase shambler count" ?disabled=${shamblerCount >= 100} @click=${() => setShamblerCount(shamblerCount + 1)}>+</button>
+      <div class="debug-actor-count">
+        ${debugRow({
+          id: 'debug-actor-count',
+          label: 'Shambler count',
+          description: 'Set how many shamblers to spawn.',
+          value: String(shamblerCount),
+          announceValue: true,
+          control: html`<button id="debug-actor-count" type="button" aria-label="Decrease shambler count" ?disabled=${shamblerCount <= 1} @click=${() => setShamblerCount(shamblerCount - 1)}>−</button>`,
+          afterValue: html`<button id="debug-actor-count-increase" type="button" aria-label="Increase shambler count" ?disabled=${shamblerCount >= 100} @click=${() => setShamblerCount(shamblerCount + 1)}>+</button>`,
+        })}
       </div>
       <p id="shambler-spawn-status" aria-live="polite" ?hidden=${spawnStatus === ''}>${spawnStatus}</p>
-      <div class="debug-actions"><button id="reveal-actors" type="button" aria-pressed=${revealActors} @click=${toggleReveal}>Reveal zombies · ${revealActors ? 'ON' : 'OFF'}</button></div>
+      ${button({ id: 'reveal-actors', label: 'Reveal zombies', description: 'List zombie positions in the panel readout, including those behind walls.' }, toggleReveal, revealActors ? 'ON' : 'OFF')}
     `,
     time: html`
-      <label>Set time <input id="debug-time" type="time" value=${clockInputValue} /> <button id="set-debug-time" type="button" @click=${(
-        event: Event,
-      ) => {
-        const root = (event.currentTarget as HTMLElement).parentElement;
-        const value = root?.querySelector<HTMLInputElement>('#debug-time')?.value ?? '';
-        const [hour, minute] = value.split(':').map(Number);
-        if (
-          hour !== undefined &&
-          minute !== undefined &&
-          Number.isInteger(hour) &&
-          Number.isInteger(minute) &&
-          hour >= 0 &&
-          hour < 24 &&
-          minute >= 0 &&
-          minute < 60
-        ) {
-          setTimeOfDay(hour, minute);
-        }
-      }}>Apply</button></label>
+      ${debugRow({
+        id: 'debug-time',
+        label: 'Set time',
+        labelControl: true,
+        description: 'Move the clock to the next occurrence of this 24-hour time without simulating the skipped time.',
+        control: html`<input id="debug-time" type="text" inputmode="numeric" maxlength="5" value=${clockInputValue} aria-describedby="debug-time-status" /> <button id="set-debug-time" type="button" @click=${(
+          event: Event,
+        ) => {
+          const root = (event.currentTarget as HTMLElement).parentElement;
+          const field = root?.querySelector<HTMLInputElement>('#debug-time');
+          if (field) {
+            field.setAttribute('aria-invalid', String(!setTimeOfDay(field.value)));
+          }
+        }}>Apply</button>`,
+      })}
+      <output id="debug-time-status" aria-live="polite">${clockFeedback}</output>
     `,
     diagnostics: html`
-      <div class="debug-actions"><button id="measure-snapshot" type="button" @click=${measureSnapshot}>Measure snapshot (50×)</button></div>
-      <div class="debug-actions" aria-label="Key trace">
-        <button type="button" aria-pressed=${keyTraceEnabled} @click=${toggleKeyTrace}>Key trace · ${keyTraceEnabled ? 'ON' : 'OFF'}</button>
-        <button type="button" @click=${exportKeyTrace}>Download key trace (JSON)</button>
-      </div>
+      ${button({ id: 'measure-snapshot', label: 'Measure snapshot', description: 'Measure snapshot capture cost without changing the saved state.' }, measureSnapshot)}
+      ${button({ id: 'debug-key-trace', label: 'Key trace', description: 'Record keyboard edges for input diagnosis.' }, toggleKeyTrace, keyTraceEnabled ? 'ON' : 'OFF')}
+      ${button({ id: 'debug-key-trace-download', label: 'Download key trace', description: 'Download the recorded keyboard edges as JSON.' }, exportKeyTrace)}
       <p class="debug-hot-legend">Hot-pixel check (${labelForAction('debug.hot-pixel-check-toggle')}) colour = material:
         ${Object.values(HOT_CATEGORIES).map((c) => html`<span style="color:${c.css}">${c.label}</span> `)}
         · brightness = kind: ${HOT_KINDS.join('; ')}.</p>
     `,
-    share: html`<div class="debug-actions"><button type="button" @click=${dumpLook}>Dump look settings (JSON)</button><button id="export-metrics" type="button" @click=${exportMetrics}>Export metrics</button></div>`,
+    share: html`${button({ id: 'debug-look-download', label: 'Download look settings', description: 'Download the live rendering settings as JSON.' }, dumpLook)}${button({ id: 'export-metrics', label: 'Download metrics', description: 'Download recorded session performance measurements.' }, exportMetrics)}`,
   };
   return html`
   <div id="sky-route-root"></div>
@@ -577,16 +662,23 @@ const panelTemplate = ({
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
     <div id="debug-drive-readout" class="debug-aim-readout"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
+    <div class="debug-panel-scroll">
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
     <p>${labelForAction('debug.performance-toggle')} toggles the performance overlay.</p>
     <div class="debug-snapshot-result-row">
       <p id="snapshot-measurement-result" class="debug-snapshot-result" aria-live="polite" tabindex="0">${snapshotStatus || 'No snapshot measurement yet.'}</p>
-      <button id="copy-snapshot-result" type="button" ?disabled=${snapshotStatus === ''} @click=${copySnapshotResult}>Copy</button>
+      ${button({ id: 'copy-snapshot-result', label: 'Copy snapshot result', description: 'Copy the last snapshot measurement for a report.' }, copySnapshotResult, '', snapshotStatus === '')}
       <output aria-live="polite">${snapshotCopyStatus}</output>
       <textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea>
     </div>
-    <label class="debug-axis-toggle"><input type="checkbox" .checked=${axesVisible} @change=${toggleAxes} /> Show axis gizmo</label>
-    <div class="debug-readout"><button id="copy-view-link" type="button" @click=${copyViewLink}>Copy view link</button><span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
+    ${debugRow({
+      id: 'debug-axis-toggle',
+      label: 'Axis gizmo',
+      labelControl: true,
+      description: 'Show the world axes relative to the camera.',
+      control: html`<input id="debug-axis-toggle" type="checkbox" .checked=${axesVisible} @change=${toggleAxes} />`,
+    })}
+    <div class="debug-readout">${button({ id: 'copy-view-link', label: 'Copy view link', description: 'Copy a URL containing the current camera view.' }, copyViewLink)}<span aria-live="polite">${copyStatus}</span><textarea class="debug-copy-fallback" aria-label="Copy text manually; press Ctrl+C" hidden></textarea></div>
     <div id="debug-readout" class="debug-readout"></div>
     <p class="debug-last-hit" aria-live="polite" ?hidden=${lastHitText === ''}>${lastHitText}</p>
     <input id="input-replay-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
@@ -597,7 +689,14 @@ const panelTemplate = ({
         importInputReplay(file);
       }
     }} />
-    <a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Download replay</a>
+    <div ?hidden=${!replayDownload}>
+      ${debugRow({
+        id: 'replay-download',
+        label: 'Download replay',
+        description: 'Save the prepared input replay file.',
+        control: html`<a id="replay-download" ?hidden=${!replayDownload} href=${replayDownload?.url ?? ''} download=${replayDownload?.name ?? ''}>Save</a>`,
+      })}
+    </div>
     <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
@@ -609,6 +708,8 @@ const panelTemplate = ({
     }} />
     <div id="debug-sound-log-root"></div>
     <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-handbrake')} handbrake, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('debug.drive-leave')} leaves. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    </div>
+    <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
     <div id="debug-axis-gizmo-root"></div>
     <div id="hotbar" hidden></div>
@@ -693,6 +794,8 @@ interface ActionContext {
     | 'loadLap'
     | 'toggleWireframe'
     | 'wireframe'
+    | 'toggleLookAhead'
+    | 'lookAhead'
     | 'surface'
     | 'rampRunCells'
     | 'model'
@@ -711,21 +814,21 @@ const GUN_POSES = [
 const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key'>[] =>
   mannequin
     ? [
-        {
-          id: 'debug.mannequin-previous',
-          label: 'Pose −',
+        ...stepActions({
+          ids: ['debug.mannequin-previous', 'debug.mannequin-next'],
+          label: 'Pose',
+          description: 'Select the mannequin pose shown in the world.',
           group: 'mannequin',
           detail: () => mannequin.pose.name,
-          run: () => mannequin.step(-1),
-        },
+          run: (direction) => mannequin.step(direction),
+        }),
         {
-          id: 'debug.mannequin-next',
-          label: 'Pose +',
+          id: 'debug.mannequin-place',
+          label: 'Place here',
+          description: 'Stand the mannequin ahead and aside of the character, facing back.',
           group: 'mannequin',
-          detail: () => mannequin.pose.name,
-          run: () => mannequin.step(1),
+          run: () => mannequin.place(),
         },
-        { id: 'debug.mannequin-place', label: 'Place here', group: 'mannequin', run: () => mannequin.place() },
       ]
     : [];
 
@@ -762,6 +865,7 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-take',
         label: 'Take nearest vehicle',
+        description: 'Take control of the nearest vehicle for the driving spike.',
         group: 'drive',
         detail: () => driveSpike.car ?? 'none yet',
         run: () =>
@@ -772,6 +876,7 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-surface',
         label: 'Terrain collider',
+        description: 'Cycle the terrain collider used by the driving spike.',
         group: 'drive',
         detail: () => driveSpike.surface,
         run: driveSpike.cycleSurface,
@@ -779,6 +884,7 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-ramp-run-decrease',
         label: 'Ramp length −',
+        description: 'Decrease the driving spike ramp length.',
         group: 'drive',
         detail: () => `${countText(driveSpike.rampRunCells)} cells`,
         run: () => driveSpike.stepRampRun(-1),
@@ -786,6 +892,7 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-ramp-run-increase',
         label: 'Ramp length +',
+        description: 'Increase the driving spike ramp length.',
         group: 'drive',
         detail: () => `${countText(driveSpike.rampRunCells)} cells`,
         run: () => driveSpike.stepRampRun(1),
@@ -793,6 +900,7 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-model',
         label: 'Contact model',
+        description: 'Cycle the vehicle contact model used by the driving spike.',
         group: 'drive',
         detail: () => driveSpike.model,
         run: driveSpike.cycleModel,
@@ -800,6 +908,7 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-record',
         label: 'Record lap',
+        description: 'Start or stop recording a driving spike lap.',
         group: 'drive',
         detail: () => driveSpike.lapState,
         run: driveSpike.toggleRecording,
@@ -807,6 +916,7 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-perf',
         label: 'Record performance',
+        description: 'Start or stop recording driving spike frame and terrain rebuild costs.',
         group: 'drive',
         detail: () => driveSpike.perfState,
         run: driveSpike.togglePerfRecording,
@@ -814,21 +924,44 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-replay',
         label: 'Replay lap',
+        description: 'Replay the recorded driving spike lap.',
         group: 'drive',
         run: () => void driveSpike.replay(),
       },
-      { id: 'debug.drive-spike-save', label: 'Save lap', group: 'drive', run: driveSpike.saveLap },
-      { id: 'debug.drive-spike-load', label: 'Load lap', group: 'drive', run: () => void driveSpike.loadLap() },
+      {
+        id: 'debug.drive-spike-save',
+        label: 'Save lap',
+        description: 'Save the recorded driving spike lap as JSON.',
+        group: 'drive',
+        run: driveSpike.saveLap,
+      },
+      {
+        id: 'debug.drive-spike-load',
+        label: 'Load lap',
+        description: 'Load a driving spike lap from JSON.',
+        group: 'drive',
+        run: () => void driveSpike.loadLap(),
+      },
       {
         id: 'debug.drive-spike-wireframe',
         label: 'Collision wireframe',
+        description: 'Show or hide the driving spike collision wireframe.',
         group: 'drive',
         state: () => driveSpike.wireframe,
         run: driveSpike.toggleWireframe,
       },
       {
+        id: 'debug.drive-spike-look-ahead',
+        label: 'Mesh circle ahead',
+        description: 'Mesh the full view circle ahead of the car along its velocity, or around the view again.',
+        group: 'drive',
+        state: () => driveSpike.lookAhead,
+        run: driveSpike.toggleLookAhead,
+      },
+      {
         id: 'debug.review-map-toggle',
         label: 'Review map',
+        description: 'Open the world review map.',
         group: 'tools',
         state: hooks.reviewMap.isOpen,
         run: hooks.reviewMap.toggle,
@@ -836,6 +969,7 @@ export const createDebugActions = ({
       {
         id: 'debug.build-toggle',
         label: 'Build tools',
+        description: 'Enable block placement and removal at the crosshair.',
         group: 'tools',
         state: () => build.on,
         run: () => build.toggle(),
@@ -843,30 +977,35 @@ export const createDebugActions = ({
       {
         id: 'debug.take-apart-target',
         label: 'Take apart target piece',
+        description: 'Take apart the aimed piece through the world-work rules.',
         group: 'tools',
         run: () => hooks.showNotice(refusalText(takeApartTarget())),
       },
       {
         id: 'debug.input-replay-export',
         label: 'Export input replay',
+        description: 'Prepare the recent input recording for download.',
         group: 'tools',
         run: exportInputReplay,
       },
       {
         id: 'debug.input-replay-restart',
         label: 'Restart input recording',
+        description: 'Discard the recording buffer and start recording from this state.',
         group: 'tools',
         run: restartInputReplay,
       },
       {
         id: 'debug.input-replay-import',
         label: 'Import input replay',
+        description: 'Choose a recorded replay file and run its inputs.',
         group: 'tools',
         run: chooseInputReplay,
       },
       {
         id: 'debug.impact-laser',
         label: 'Impact laser',
+        description: 'Briefly draw the resolved path of each fired shot.',
         group: 'tools',
         state: impactLaser.enabled,
         run: impactLaser.toggle,
@@ -874,6 +1013,7 @@ export const createDebugActions = ({
       {
         id: 'debug.spawn-menu-toggle',
         label: 'Spawn item menu',
+        description: 'Open the content item spawner.',
         group: 'tools',
         state: () => spawnMenu.isOpen,
         run: toggleSpawn,
@@ -881,23 +1021,33 @@ export const createDebugActions = ({
       {
         id: 'debug.god-toggle',
         label: 'God mode',
+        description: 'Prevent damage to the character.',
         group: 'survival',
         state: () => hooks.sim.godMode,
         run: () => {
           hooks.sim.godMode = !hooks.sim.godMode;
         },
       },
-      { id: 'debug.noclip-toggle', label: 'Noclip', group: 'tools', state: isNoclip, run: toggleNoclip },
+      {
+        id: 'debug.noclip-toggle',
+        label: 'Noclip',
+        description: 'Fly through solid geometry without falling.',
+        group: 'tools',
+        state: isNoclip,
+        run: toggleNoclip,
+      },
       {
         id: 'debug.spectator-camera-toggle',
         label: 'Spectator camera',
+        description: 'Move a detached camera while the character stays in place.',
         group: 'tools',
         state: hooks.spectatorCamera.enabled,
         run: hooks.spectatorCamera.toggle,
       },
       {
         id: 'debug.spectator-teleport',
-        label: 'Teleport avatar to spectator camera',
+        label: 'Teleport character to spectator camera',
+        description: 'Move the character to the spectator camera unless solid ground blocks it.',
         group: 'tools',
         run: () => {
           const result = hooks.spectatorCamera.teleport();
@@ -910,7 +1060,8 @@ export const createDebugActions = ({
       },
       {
         id: 'debug.third-person-toggle',
-        label: 'Third-person avatar view',
+        label: 'Third-person character view',
+        description: 'View the character from an external camera.',
         group: 'tools',
         state: hooks.thirdPerson.enabled,
         run: hooks.thirdPerson.toggle,
@@ -918,6 +1069,7 @@ export const createDebugActions = ({
       ...GUN_POSES.map(({ mode, label }) => ({
         id: `debug.gun-pose-${mode}`,
         label: `Gun pose: ${label}`,
+        description: `Pin the held gun to its ${label.toLowerCase()} pose.`,
         group: 'tools' as const,
         state: () => hooks.gunPose.mode() === mode,
         run: () => hooks.gunPose.toggle(mode),
@@ -926,6 +1078,7 @@ export const createDebugActions = ({
       {
         id: 'debug.perception-labels-toggle',
         label: 'Perception labels',
+        description: 'Show zombie perception state above each actor.',
         group: 'shamblers',
         state: hooks.perceptionLabels.enabled,
         run: hooks.perceptionLabels.toggle,
@@ -933,6 +1086,7 @@ export const createDebugActions = ({
       {
         id: 'debug.compression-test',
         label: 'Compress / rest',
+        description: 'Start or stop accelerated rest through the normal compression rules.',
         group: 'survival',
         state: () => hooks.sim.compression.active,
         run: () => {
@@ -946,24 +1100,28 @@ export const createDebugActions = ({
       {
         id: 'debug.interruption-test',
         label: 'Interrupt long action',
+        description: 'Send an interruption to the current long action without emitting world noise.',
         group: 'survival',
         run: () => hooks.sim.emit({ kind: 'interrupt', reason: 'You hear something outside' }),
       },
       {
         id: 'debug.hurt',
         label: 'Take 25 damage',
+        description: 'Apply damage to the character through the normal injury rules.',
         group: 'survival',
         run: () => hooks.sim.hurt(25, 'a debug key'),
       },
       {
         id: 'debug.spawn-actors',
         label: 'Spawn shamblers',
+        description: 'Spawn the selected number of shamblers near the character.',
         group: 'shamblers',
         run: () => spawnShambler(shamblerCount()),
       },
       {
         id: 'debug.test-noise',
-        label: 'Test noise (player_hurt_light)',
+        label: 'Test hurt noise',
+        description: 'Emit a light hurt sound as world noise for nearby zombies to hear.',
         group: 'shamblers',
         run: () => {
           hooks.emitTestNoise();
@@ -971,18 +1129,26 @@ export const createDebugActions = ({
       },
       ...Array.from(actorTypes, (type) => {
         const { id, description } = debugSpawnActorRow(type.id, type.name);
-        return { id, label: description, group: 'shamblers' as const, run: () => spawnActor(type.id, 1) };
+        return {
+          id,
+          label: description,
+          description: `Spawn one ${type.name.toLowerCase()} near the character.`,
+          group: 'shamblers' as const,
+          run: () => spawnActor(type.id, 1),
+        };
       }),
       {
         id: 'debug.melee-aim-toggle',
         label: 'Melee aim boxes',
+        description: 'Draw melee region boxes on the aimed zombie only.',
         group: 'shamblers',
         state: isAimEnabled,
         run: toggleAim,
       },
       {
         id: 'debug.freeze-actors',
-        label: 'Freeze shamblers',
+        label: 'Freeze zombies',
+        description: 'Pause living zombie AI; incapacitated zombies continue to advance.',
         group: 'shamblers',
         state: isFrozen,
         run: toggleFrozen,
@@ -990,6 +1156,7 @@ export const createDebugActions = ({
       {
         id: 'debug.freeze-game',
         label: 'Freeze game',
+        description: 'Pause game simulation while keeping debug controls available.',
         group: 'time',
         state: isGameFrozen,
         run: toggleGameFrozen,
@@ -997,27 +1164,23 @@ export const createDebugActions = ({
       {
         id: 'debug.tone-cycle',
         label: 'Tone mapping',
+        description: 'Cycle the renderer’s tone mapper.',
         group: 'look',
         detail: () => look.toneMappingName,
         run: () => look.cycleToneMapping(),
       },
-      {
-        id: 'debug.exposure-decrease',
-        label: 'Exposure −',
+      ...stepActions({
+        ids: ['debug.exposure-decrease', 'debug.exposure-increase'],
+        label: 'Exposure',
+        description: 'Adjust image exposure before tone mapping.',
         group: 'look',
         detail: () => look.exposure.toFixed(1),
-        run: () => look.stepExposure(-1),
-      },
-      {
-        id: 'debug.exposure-increase',
-        label: 'Exposure +',
-        group: 'look',
-        detail: () => look.exposure.toFixed(1),
-        run: () => look.stepExposure(1),
-      },
+        run: (direction) => look.stepExposure(direction),
+      }),
       {
         id: 'debug.linear-colours-toggle',
         label: 'sRGB block colours',
+        description: 'Switch how block colours are interpreted by the renderer.',
         group: 'look',
         state: () => look.linearColors,
         run: () => look.toggleLinearColors(),
@@ -1025,6 +1188,7 @@ export const createDebugActions = ({
       {
         id: 'debug.patterns-toggle',
         label: 'Surface patterns',
+        description: 'Show procedural surface patterns on world geometry.',
         group: 'look',
         state: () => look.patterns,
         run: () => look.togglePatterns(),
@@ -1032,6 +1196,7 @@ export const createDebugActions = ({
       {
         id: 'debug.ambient-occlusion-toggle',
         label: 'Wide ambient occlusion',
+        description: 'Shade geometry with wide ambient occlusion.',
         group: 'lighting',
         state: () => look.occlusion,
         run: () => look.toggleOcclusion(),
@@ -1039,6 +1204,7 @@ export const createDebugActions = ({
       {
         id: 'debug.post-toggle',
         label: 'Mood post-processing (all)',
+        description: 'Enable or bypass the mood post-processing passes.',
         group: 'post',
         state: () => look.moodState.post,
         run: () => look.togglePost(),
@@ -1046,44 +1212,34 @@ export const createDebugActions = ({
       {
         id: 'debug.bloom-toggle',
         label: 'Bloom',
+        description: 'Spread light from bright parts of the image.',
         group: 'post',
         state: () => look.moodState.bloom,
         run: () => look.toggleBloom(),
       },
       // Bloom starts where the picture reaches this post-exposure value (core/mood.ts BLOOM_CLIP_BY_TONE); higher blooms less.
       // Insert / Delete are the navigation-cluster keys nothing binds (CONTROLS.md); arrows would steal inventory navigation.
-      {
-        id: 'debug.bloom-clip-decrease',
-        label: 'Bloom clip −',
+      ...stepActions({
+        ids: ['debug.bloom-clip-decrease', 'debug.bloom-clip-increase'],
+        label: 'Bloom clip',
+        description: 'Adjust the brightness threshold where bloom begins.',
         group: 'post',
         detail: () => bloomClipDetail(look),
-        run: () => look.stepBloomClip(-1),
-      },
-      {
-        id: 'debug.bloom-clip-increase',
-        label: 'Bloom clip +',
-        group: 'post',
-        detail: () => bloomClipDetail(look),
-        run: () => look.stepBloomClip(1),
-      },
+        run: (direction) => look.stepBloomClip(direction),
+      }),
       // The flashlight's intensity multiplier, in steps of x1.25. The numpad's own - and + are free in play and debug.
-      {
-        id: 'debug.torch-decrease',
-        label: 'Flashlight strength −',
+      ...stepActions({
+        ids: ['debug.torch-decrease', 'debug.torch-increase'],
+        label: 'Flashlight strength',
+        description: 'Adjust the flashlight’s light intensity multiplier.',
         group: 'lighting',
         detail: () => `×${look.torch}`,
-        run: () => look.stepTorch(-1),
-      },
-      {
-        id: 'debug.torch-increase',
-        label: 'Flashlight strength +',
-        group: 'lighting',
-        detail: () => `×${look.torch}`,
-        run: () => look.stepTorch(1),
-      },
+        run: (direction) => look.stepTorch(direction),
+      }),
       {
         id: 'debug.film-toggle',
         label: 'Film (vignette, grain)',
+        description: 'Apply the vignette and film grain passes.',
         group: 'post',
         state: () => look.moodState.film,
         run: () => look.toggleFilm(),
@@ -1093,12 +1249,15 @@ export const createDebugActions = ({
       {
         id: 'debug.fixture-shadow-measure',
         label: 'Measure ceiling-lamp capsules (JSON)',
+        description:
+          'Download lamp-crowd shadow measurements. Temporarily freeze the game, move the view and turn off player lights, then restore them.',
         group: 'lighting',
         run: measureFixtureShadows,
       },
       {
         id: 'debug.capsule-fixture-toggle',
         label: 'Fixture capsule shadows',
+        description: 'Cast capsule shadows from actors under ceiling lamps.',
         group: 'lighting',
         state: () => hooks.capsuleShadows?.fixtures ?? false,
         run: () => {
@@ -1110,6 +1269,7 @@ export const createDebugActions = ({
       {
         id: 'debug.sun-shadow-toggle',
         label: 'Sun shadows',
+        description: 'Cast shadows from sunlight; changing this rebuilds shaders.',
         group: 'lighting',
         state: () => look.shadowState.sun,
         run: () => look.toggleSunShadows(),
@@ -1117,6 +1277,7 @@ export const createDebugActions = ({
       {
         id: 'debug.torch-shadow-toggle',
         label: 'Flashlight shadows',
+        description: 'Cast shadows from the flashlight; changing this rebuilds shaders.',
         group: 'lighting',
         state: () => look.shadowState.torch,
         run: () => look.toggleTorchShadows(),
@@ -1124,6 +1285,7 @@ export const createDebugActions = ({
       {
         id: 'debug.shadow-distance-cycle',
         label: 'Sun shadow distance',
+        description: 'Cycle how far from the camera sunlight casts shadows.',
         group: 'lighting',
         detail: () => `${look.shadowState.distance} m`,
         run: () => look.stepShadowDistance(),
@@ -1131,6 +1293,7 @@ export const createDebugActions = ({
       {
         id: 'debug.interaction-ray-toggle',
         label: 'Interaction ray',
+        description: 'Draw the interaction ray and its target in the world.',
         group: 'diagnostics',
         state: interactionRay.enabled,
         run: interactionRay.toggle,
@@ -1138,6 +1301,7 @@ export const createDebugActions = ({
       {
         id: 'debug.shadow-redraws-toggle',
         label: 'Shadow redraws',
+        description: 'Show recorded shadow-map redraw measurements.',
         group: 'diagnostics',
         state: shadowRedraws.enabled,
         run: shadowRedraws.toggle,
@@ -1145,6 +1309,7 @@ export const createDebugActions = ({
       {
         id: 'debug.shadow-phase-cycle',
         label: 'Shadow redraw phase',
+        description: 'Cycle the shadow redraw recording phase marker.',
         group: 'diagnostics',
         detail: () => shadowRedraws.phase() ?? 'none',
         run: shadowRedraws.cyclePhase,
@@ -1154,6 +1319,7 @@ export const createDebugActions = ({
       {
         id: 'debug.crack-check-toggle',
         label: 'Crack check (magenta background)',
+        description: 'Paint the background magenta so gaps in geometry stand out.',
         group: 'diagnostics',
         state: () => look.crackCheck,
         run: () => look.toggleCrackCheck(),
@@ -1161,43 +1327,33 @@ export const createDebugActions = ({
       {
         id: 'debug.hot-pixel-check-toggle',
         label: 'Hot-pixel check (coloured)',
+        description: 'Colour invalid, negative and over-bright fragments by material.',
         group: 'diagnostics',
         state: () => look.hotCheck,
         run: () => look.toggleHotCheck(),
       },
       // Fogginess is weather, not mood; a weather system will drive it. 0 is clear (no height fog either).
-      {
-        id: 'debug.fog-decrease',
-        label: 'Fogginess −',
+      ...stepActions({
+        ids: ['debug.fog-decrease', 'debug.fog-increase'],
+        label: 'Fogginess',
+        description: 'Adjust world fog density; zero removes height fog too.',
         group: 'atmosphere',
         detail: () => look.weatherState.fogginess.toFixed(1),
-        run: () => look.stepFogginess(-1),
-      },
-      {
-        id: 'debug.fog-increase',
-        label: 'Fogginess +',
-        group: 'atmosphere',
-        detail: () => look.weatherState.fogginess.toFixed(1),
-        run: () => look.stepFogginess(1),
-      },
-      {
-        id: 'debug.grade-decrease',
-        label: 'Grade −',
+        run: (direction) => look.stepFogginess(direction),
+      }),
+      ...stepActions({
+        ids: ['debug.grade-decrease', 'debug.grade-increase'],
+        label: 'Grade',
+        description: 'Adjust the strength of the mood colour grade.',
         group: 'post',
         detail: () => look.moodState.grade.toFixed(1),
-        run: () => look.stepGrade(-1),
-      },
-      {
-        id: 'debug.grade-increase',
-        label: 'Grade +',
-        group: 'post',
-        detail: () => look.moodState.grade.toFixed(1),
-        run: () => look.stepGrade(1),
-      },
+        run: (direction) => look.stepGrade(direction),
+      }),
       // The real clock only runs forward (saves pin it), so "an hour earlier" is 23 h on, tomorrow.
       {
         id: 'debug.skip-long',
         label: 'Skip +23 h (−1 h tomorrow)',
+        description: 'Simulate twenty-three game hours of world time.',
         group: 'time',
         detail: () => formatClock(hooks.sim.calendar),
         run: () => hooks.skipGameHours(SKIP_LONG_HOURS),
@@ -1205,6 +1361,7 @@ export const createDebugActions = ({
       {
         id: 'debug.skip-hour',
         label: 'Skip +1 h',
+        description: 'Simulate one game hour of world time.',
         group: 'time',
         detail: () => formatClock(hooks.sim.calendar),
         run: () => hooks.skipGameHours(SKIP_SHORT_HOURS),
@@ -1213,8 +1370,7 @@ export const createDebugActions = ({
   ).map((action) => ({
     ...action,
     get key() {
-      const bindings = hooks.keyboard.registry;
-      return bindings.binding(action.id) ? bindings.label(action.id) : '';
+      return boundActionKey(hooks.keyboard.registry, action.id);
     },
   }));
 
@@ -1375,6 +1531,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let shamblerCount = readShamblerCount();
   let spawnStatus = '';
   let attributeStatus = '';
+  let clockFeedback = '';
   /** Groups the operator collapsed; remembered per browser. */
   const closedGroups = readClosedGroups();
   const { shadows } = hooks.engine;
@@ -1506,10 +1663,14 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   const changeWeatheringNumber = (field: WeatheringNumberField, value: number): void => {
     look.setWeatheringNumber(field, value);
     syncLookUrl();
+    shellKey = '';
+    drawShell();
   };
   const changeWeatheringColor = (field: WeatheringColorField, value: string): void => {
     look.setWeatheringColor(field, value);
     syncLookUrl();
+    shellKey = '';
+    drawShell();
   };
   const copyWeatheringValues = async (): Promise<void> => {
     const state = look.weatheringState;
@@ -1517,7 +1678,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       return;
     }
     const content = JSON.stringify({ weathering: [state.settings] }, null, 2);
-    const fallbackHost = host.querySelector<HTMLElement>('#copy-weathering-values')?.parentElement;
+    const fallbackHost = host
+      .querySelector<HTMLElement>('#copy-weathering-values')
+      ?.closest<HTMLElement>('.debug-actions');
     if (!fallbackHost) {
       return;
     }
@@ -1649,21 +1812,34 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     }
     return action.state() ? 'ON' : 'OFF';
   }
+  function runRowAction(run: () => void): void {
+    run();
+    syncLookUrl();
+    shellKey = '';
+    drawShell();
+  }
   function actionViews(): ActionView[] {
-    return actions.map((action) => ({
-      id: action.id,
-      key: action.key,
-      label:
-        (action.id === 'debug.spawn-actors' ? `Spawn ${shamblerCount} shamblers` : action.label) +
-        (action.detail ? `: ${action.detail()}` : ''),
-      state: viewState(action),
-      run: () => {
-        action.run();
-        syncLookUrl();
-        shellKey = '';
-        drawShell();
-      },
-    }));
+    return actions
+      .filter((action) => !action.step || action.id === action.step.ids[0])
+      .map((action) => ({
+        id: action.id,
+        key: action.key,
+        label:
+          action.id === 'debug.spawn-actors'
+            ? `Spawn ${shamblerCount} ${shamblerCount === 1 ? 'shambler' : 'shamblers'}`
+            : action.label,
+        description: action.description,
+        value: action.detail?.() ?? '',
+        increase: action.step
+          ? {
+              id: action.step.ids[1],
+              key: boundActionKey(inputBindings, action.step.ids[1]),
+              run: () => runRowAction(() => action.step!.run(1)),
+            }
+          : undefined,
+        state: viewState(action),
+        run: () => runRowAction(action.run),
+      }));
   }
   function toggleGroup(id: GroupId): void {
     if (!closedGroups.delete(id)) {
@@ -1676,7 +1852,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   /** The panel's groups, built from the action table: the views are in table order, so are the groups' buttons. */
   function groupViews(): GroupView[] {
     const all = actionViews();
-    const views = new Map(actions.map((action, i) => [action, all[i]!] as const));
+    const views = new Map(all.map((view) => [view.id, view]));
     return actionsByGroup(actions)
       .filter(({ def, actions: inGroup }) => !def.hideWhenEmpty || inGroup.length > 0)
       .map(({ def, actions: inGroup }) => ({
@@ -1684,7 +1860,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
         title: def.title,
         keys: keysAtAGlance(def, inGroup),
         open: !closedGroups.has(def.id),
-        actions: inGroup.map((action) => views.get(action)!),
+        actions: inGroup.flatMap((action) => {
+          const view = views.get(action.id);
+          return view ? [view] : [];
+        }),
         toggle: () => toggleGroup(def.id),
       }));
   }
@@ -1835,6 +2014,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       f3Open,
       attributes,
       attributeStatus,
+      clockFeedback,
       revealActors,
       snapshotStatus,
       keyTraceEnabled,
@@ -1848,7 +2028,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       firearmsSkillZeroHandling,
       replayStatus,
       inputReplayState,
-      groups.map((group) => [group.id, group.open, group.actions.map((view) => [view.label, view.state])]),
+      groups.map((group) => [group.id, group.open, group.actions.map((view) => [view.label, view.state, view.value])]),
     ]);
     if (key !== shellKey) {
       shellKey = key;
@@ -1863,10 +2043,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           spawnStatus,
           lastHitText: performance.now() < lastHitUntil ? lastHitText : '',
           setShamblerCount: changeShamblerCount,
-          setTimeOfDay: hooks.setTimeOfDay,
+          setTimeOfDay: changeTime,
           attributeRows: attributes,
           changeAttribute,
           attributeStatus,
+          clockFeedback,
           snapshotStatus,
           snapshotCopyStatus,
           revealActors,
@@ -1941,7 +2122,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           },
           copyFirearmsSkillZeroHandling: async () => {
             const values = JSON.stringify(hooks.firearmsSkillZeroHandling(), null, 2);
-            const fallbackHost = host.querySelector<HTMLElement>('#copy-firearms-skill-tuning')?.parentElement;
+            const fallbackHost = host
+              .querySelector<HTMLElement>('#copy-firearms-skill-tuning')
+              ?.closest<HTMLElement>('.debug-firearms-skill-tuning');
             if (!fallbackHost) {
               return;
             }
@@ -2012,7 +2195,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   }
   async function copyViewLink(): Promise<void> {
     syncCamUrl(true);
-    const fallbackHost = host.querySelector<HTMLElement>('#copy-view-link')?.parentElement;
+    const fallbackHost = host.querySelector<HTMLElement>('#copy-view-link')?.closest<HTMLElement>('.debug-readout');
     if (!fallbackHost) {
       return;
     }
@@ -2159,6 +2342,19 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       value: hooks.character.attributes[id]!,
     }));
   }
+  function changeTime(entered: string): boolean {
+    const parsedGameSeconds = parseTimeOfDay(entered);
+    const accepted = parsedGameSeconds !== undefined;
+    if (accepted) {
+      hooks.setTimeOfDay(Math.floor(parsedGameSeconds / SECONDS_PER_HOUR), (parsedGameSeconds % SECONDS_PER_HOUR) / 60);
+    }
+    clockFeedback = accepted
+      ? `Time set to ${entered}`
+      : `Time unchanged: ${entered || 'empty'} is not HH:MM (${formatClock(0).slice(-5)}–${formatClock(SECONDS_PER_DAY - 1).slice(-5)}).`;
+    shellKey = '';
+    drawShell();
+    return accepted;
+  }
   function changeAttribute(id: string, entered: string): number {
     const accepted = entered.trim() !== '' && hooks.setAttribute(id, Number(entered));
     const name = hooks.engine.registry.attributes.get(id)?.name ?? id;
@@ -2168,18 +2364,26 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     drawShell();
     return value;
   }
-  function togglePanel(): void {
-    panelOpen = !panelOpen;
-    drawShell();
-  }
-  function toggleSpawn(): void {
-    if (spawnMenu.isOpen) {
+  function toggleMenu(menu: 'panel' | 'spawn'): void {
+    const open = menu === 'panel' ? panelOpen : spawnMenu.isOpen;
+    if (!(open || hooks.admitMenu())) {
+      return;
+    }
+    if (menu === 'panel') {
+      panelOpen = !open;
+    } else if (open) {
       spawnMenu.close();
     } else {
       panelOpen = false;
       spawnMenu.open();
     }
     drawShell();
+  }
+  function togglePanel(): void {
+    toggleMenu('panel');
+  }
+  function toggleSpawn(): void {
+    toggleMenu('spawn');
   }
   function noticeRepairRefusal(): void {
     if (crosshairRay?.active) {
@@ -2385,6 +2589,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     },
     updateTransientDraw: (nowMs) => transientDraw.update(nowMs),
     frameDrawn: (now) => {
+      updateDebugDetail(host);
       shadowRedraws?.frameDrawn(now);
       if (actorPoseTrace?.enabled) {
         actorPoseTrace.frameDrawn(now);

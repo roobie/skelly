@@ -42,6 +42,8 @@ const SOLVER_WINDOW_STEPS = PHYSICS_RATE;
 export interface CarPose {
   readonly position: WindowCentre;
   readonly rotation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
+  /** The bearing of the car's ground velocity, as `Math.atan2(vx, vz)`. */
+  readonly heading: number;
   readonly speed: number;
   readonly angularSpeed: number;
 }
@@ -268,6 +270,7 @@ export class SpikeWorld {
     return {
       position: { x, y, z },
       rotation: this.body.rotation(),
+      heading: Math.atan2(vx, vz),
       speed: Math.hypot(vx, vy, vz),
       angularSpeed: Math.hypot(wx, wy, wz),
     };

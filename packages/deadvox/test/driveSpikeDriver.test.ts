@@ -24,6 +24,7 @@ const turned = (yaw: number, pitch = 0, roll = 0): Quaternion =>
 const poseAt = (position: Vector3, rotation: Quaternion): CarPose => ({
   position: { x: position.x, y: position.y, z: position.z },
   rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
+  heading: 0,
   speed: 0,
   angularSpeed: 0,
 });

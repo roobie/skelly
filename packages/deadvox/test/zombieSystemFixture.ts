@@ -7,7 +7,14 @@ const liveness = siteGenerationOf(baseRegistry());
 
 /** Tests unrelated to liveness use the bundled world policy. */
 export class ActorSystem extends CoreActorSystem {
-  constructor(options: Omit<ActorSystemOptions, 'activeActorRadiusMetres'> & { activeActorRadiusMetres?: number }) {
-    super({ activeActorRadiusMetres: liveness.activeActorRadiusMetres, ...options });
+  constructor(
+    options: Omit<ActorSystemOptions, 'activeActorRadiusMetres' | 'attributes'> &
+      Partial<Pick<ActorSystemOptions, 'activeActorRadiusMetres' | 'attributes'>>,
+  ) {
+    super({
+      activeActorRadiusMetres: liveness.activeActorRadiusMetres,
+      attributes: baseRegistry().attributes,
+      ...options,
+    });
   }
 }
