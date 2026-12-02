@@ -70,16 +70,6 @@ const saveState = (input: MenuStateInput): Pick<MenuState, 'saveMenu'> =>
 
 const goVisibility = (dead: boolean): Pick<MenuState, 'showGo'> => (dead ? { showGo: false } : {});
 
-const ATTENTION_PAUSES: Record<NonNullable<MenuState['inputContext']>, boolean> = {
-  title: false,
-  menu: false,
-  'review-map': false,
-  spawn: true,
-  'debug-panel': true,
-  reading: false,
-  inventory: false,
-};
-
 const requestedMainMenuHasConflict = (input: MenuStateInput): boolean =>
   !input.dead && input.mainMenuOpen && Boolean(input.inventoryOpen || input.readingOpen || input.debugMenuOpen);
 
@@ -124,7 +114,7 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
   const inputContext = menuInputContext(input, { overlayHidden, debugMenuOpen, readingOpen, inventoryOpen });
   return {
     allowsDebugMenus: overlayHidden,
-    pauseOnAttentionLoss: !input.pointerLocked && inputContext !== undefined && ATTENTION_PAUSES[inputContext],
+    pauseOnAttentionLoss: attentionLossPauses(input, { inventoryOpen, readingOpen, debugMenuOpen }),
     inputContext,
     started,
     mainMenuOpen,
@@ -149,6 +139,16 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
 /** Derives menu, overlay, pointer-cursor and pause presentation without reading game state. */
 export const computeMenuState = (input: MenuStateInput): MenuState =>
   input.titleActive && !input.started ? titleMenuState(input) : activeMenuState(input);
+
+function attentionLossPauses(
+  input: MenuStateInput,
+  surfaces: { inventoryOpen: boolean; readingOpen: boolean; debugMenuOpen: boolean },
+): boolean {
+  return (
+    !(input.pointerLocked || input.loading || input.titleActive || input.dead || input.reviewMapOpen) &&
+    (surfaces.inventoryOpen || surfaces.readingOpen || surfaces.debugMenuOpen)
+  );
+}
 
 function pointerUnlockNeedsPause(input: MenuStateInput, started: boolean) {
   return Boolean(input.pointerLockChanged && started && !input.pointerLocked && !input.dead && !input.reviewMapOpen);

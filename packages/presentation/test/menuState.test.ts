@@ -483,8 +483,10 @@ describe('menu and pause state transitions', () => {
     { owner: { debugMenuOpen: true, pointerLocked: true }, context: 'debug-panel', attention: false },
     { owner: { debugMenuOpen: true, spawnMenuOpen: true }, context: 'spawn', attention: true },
     { owner: { pointerLocked: true }, context: undefined, attention: false },
-    { owner: { inventoryOpen: true }, context: 'inventory', attention: false },
-    { owner: { readingOpen: true }, context: 'reading', attention: false },
+    { owner: { inventoryOpen: true }, context: 'inventory', attention: true },
+    { owner: { inventoryOpen: true, pointerLocked: true }, context: 'inventory', attention: false },
+    { owner: { readingOpen: true }, context: 'reading', attention: true },
+    { owner: { readingOpen: true, pointerLocked: true }, context: 'reading', attention: false },
     { owner: { reviewMapOpen: true }, context: 'review-map', attention: false },
     { owner: { dead: true }, context: 'menu', attention: false },
   ])('keeps the active or terminal input owner when the pause card is hidden: %j', ({ owner, context, attention }) => {
@@ -502,6 +504,7 @@ describe('menu and pause state transitions', () => {
       paused: false,
       inputContext: context,
       pauseOnAttentionLoss: attention,
+      allowsDebugMenus: true,
     });
   });
 

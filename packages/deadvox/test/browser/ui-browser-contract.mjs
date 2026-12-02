@@ -1871,6 +1871,8 @@ try {
     'inventory hidden',
     'reading blur',
     'reading hidden',
+    'inventory exit-blur',
+    'reading exit-blur',
   ];
   /** @type {unknown[]} */
   const unlockedExitStates = [];
@@ -1944,9 +1946,30 @@ try {
       await press('Escape', 'Escape', 27);
       assert.equal(await shown('#overlay'), true, 'the toggle starts over a visible unlocked pause card');
       await pressBinding(keyBindings.mainMenu);
+      await action('ui.inventory-toggle');
+      assert.equal(await hidden('#inventory'), true, 'the inventory chord cannot open a running surface from the card');
     } else if (surface === 'inventory' || surface === 'reading') {
+      if (signal === 'exit-blur') {
+        if (surface === 'inventory') {
+          await action('debug.panel-toggle');
+        } else {
+          await page.evaluate(() => uiContract.element('.debug-panel-header button').click());
+        }
+        inputFrame = await frames();
+        await nextFrame(inputFrame, `${surface} exposed before attention loss`);
+        assert.deepEqual(
+          await page.evaluate(() => ({
+            debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            locked: skellyPlayTest.input.locked,
+            context: skellyPlayTest.keyboardInput.context().context,
+            paused: skellyPlayTest.session.sim.paused,
+          })),
+          { debugMenuOpen: false, locked: false, context: surface, paused: false },
+          `${surface} is pointer-free and running after the panel exit`,
+        );
+      }
       await page.evaluate((attentionSignal) => {
-        if (attentionSignal === 'blur') {
+        if (attentionSignal === 'blur' || attentionSignal === 'exit-blur') {
           globalThis.dispatchEvent(new Event('blur'));
         } else {
           const descriptor = Object.getOwnPropertyDescriptor(document, 'hidden');

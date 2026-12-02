@@ -8,7 +8,7 @@ read_if:
   - you change optic zoom or its wheel ownership
   - you change free look, head/body input separation or its action refusals
   - you diagnose native keyboard delivery, swallowed releases or input refusal
-  - you change Escape, pause-card admission, attention loss or pointer-unlock classification
+  - you change Escape, pause-card admission, attention loss over pointer-free surfaces or pointer-unlock classification
   - you move the shared action catalogue or default-key validation boundary
 ---
 
@@ -39,7 +39,7 @@ The browser does not identify an unlock's cause and can hide both Escape edges. 
 
 Pause-card visibility, input ownership and admission are one decision: a card that blocks play must not offer world actions or admit a competing debug menu, regardless of the path that exposed it. A denied menu request must not become an active surface. Loading and the unentered title screen retain title ownership; they are not the pause card. Other visible surfaces retain their own input context. See `packages/presentation/src/ui/menuState.ts`, `activeMenuState` and `menuInputContext`, and `packages/deadvox/src/debug/index.ts`, `toggleMenu`.
 
-An attention transition belongs to the active surface owner, and surrendering a debug edit must not expose a still-running surface below it. Cleanup therefore covers the modal stack while standalone surfaces retain their attention policy. See `packages/presentation/src/ui/menuState.ts`, `ATTENTION_PAUSES`, and `packages/presentation/src/presentation/play.ts`, `loseAttention`.
+A free pointer is no evidence that someone is still attending the world. Attention loss must not leave the simulation running merely because an editing panel was closed: the pause boundary belongs to resolved state, not surface ancestry. See `packages/presentation/src/ui/menuState.ts`, `attentionLossPauses`, and `packages/presentation/src/presentation/play.ts`, `loseAttention`.
 
 ## Settled controls
 
