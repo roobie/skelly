@@ -186,7 +186,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 81;
+export const SAVE_SCHEMA_VERSION = 82;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -270,7 +270,7 @@ const progression = obj({
   attributes: record(positive),
   skills: record(skillLevel),
   practice: record(nonNegative),
-  knownRecipes: arr(str({ nonEmpty: true })),
+  learnedRecipes: arr(str({ nonEmpty: true })),
   abilities: record(obj({ level: nonNegativeInt, practice: nonNegative })),
   pools: record(obj({ amount: nonNegative })),
 });
@@ -2097,11 +2097,11 @@ function validateProgressionReferences(
   for (const skill of Object.keys(saved.practice)) {
     check('skill', skill, `character.progression.practice.${skill}`);
   }
-  for (const [index, recipe] of saved.knownRecipes.entries()) {
-    check('recipe', recipe, `character.progression.knownRecipes[${index}]`);
+  for (const [index, recipe] of saved.learnedRecipes.entries()) {
+    check('recipe', recipe, `character.progression.learnedRecipes[${index}]`);
   }
-  if (new Set(saved.knownRecipes).size !== saved.knownRecipes.length) {
-    throw new Error('Duplicate known recipe');
+  if (new Set(saved.learnedRecipes).size !== saved.learnedRecipes.length) {
+    throw new Error('Duplicate learned recipe');
   }
   for (const ability of Object.keys(saved.abilities)) {
     check('ability', ability, `character.progression.abilities.${ability}`);
