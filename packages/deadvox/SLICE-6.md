@@ -208,8 +208,7 @@ terrain colliders must be built incrementally or off the frame: every whole-wind
 rebuild showed as a hitch on the reference hardware, and the drive spike's rebuild is
 the thing to replace; see `docs/vehicle-feasibility.md`, "Drive spike measurements".
 A parked street's cost follows its collider count, so parked builds need a coarse
-collision proxy. The chase camera is never base-game; third person comes only through
-an opt-in mod. Jointed wheels are not built; see the same ADR.
+collision proxy. The chase camera is never base-game; see `DESIGN.md`, "First person only". Jointed wheels are not built; see the same ADR.
 
 Driving and parked collision use the project-owned Rapier f64 build; ragdolls
 migrate to that same build rather than retaining npm Rapier. The build and upgrade
@@ -353,7 +352,7 @@ and reason-doc update rather than leaving saves to an integration finale.
   projectiles follow the slope, and slope texturing.
 - **Incremental terrain colliders and a parked collision proxy:** the Slice 6
   implementation under #322, when driving leaves the spike's whole-window rebuild.
-- **Portable replay math:** #322, before either contact model's replay is claimed
+- **Portable replay math:** #2148, before either contact model's replay is claimed
   across engines. The seam is in
   `docs/vehicle-feasibility.md`, "Missing production seams".
 - **Complete pickup:** the Slice 6 content round under #322. The game's pickup
