@@ -36,6 +36,9 @@ const rebuildAt = (x: number, cause: PerfRebuild['cause'] = 'travel'): PerfRebui
   z: 0,
   collectRealMs: 0,
   collidersRealMs: 0,
+  built: 0,
+  dropped: 0,
+  waiting: 0,
 });
 
 it('reports nearest-rank percentiles, and sets the hitch bar from the median frame', () => {
@@ -125,17 +128,18 @@ it('closes a frame at the next one, so a rebuild lands in the frame that ran it'
     hardware: undefined,
   };
   const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4, generatedAheadMetres: 5, drawnAheadMetres: 5 };
+  const update = { built: 1, dropped: 1, near: 0, waiting: 0, window: { min: [0, 0, 0], max: [1, 1, 1] } } as const;
   const recorder = new PerfRecorder(context);
   recorder.begin(100);
   recorder.step({ solverRealMs: 2, contactRealMs: 1 });
-  recorder.rebuild({ cause: 'travel', centre: { x: 5, y: 0, z: 6 }, collectRealMs: 7, collidersRealMs: 8 });
+  recorder.rebuild({ ...update, cause: 'travel', centre: { x: 5, y: 0, z: 6 }, collectRealMs: 7, collidersRealMs: 8 });
   recorder.end(20, pose);
   expect(recorder.frames).toBe(0);
   recorder.begin(130);
   recorder.step({ solverRealMs: 3, contactRealMs: 1 });
   recorder.end(4, pose);
   recorder.begin(146);
-  recorder.rebuild({ cause: 'edit', centre: { x: 9, y: 0, z: 9 }, collectRealMs: 1, collidersRealMs: 1 });
+  recorder.rebuild({ ...update, cause: 'edit', centre: { x: 9, y: 0, z: 9 }, collectRealMs: 1, collidersRealMs: 1 });
   recorder.end(1, pose); // the last frame never closes, so it and its rebuild are dropped
   const { samples, rebuilds, summary } = recorder.report();
   expect(samples).toHaveLength(2);

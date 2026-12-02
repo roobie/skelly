@@ -459,7 +459,7 @@ const driveAtSpeed = (car: ParkedCar, course: Course, { contact, surface }: Spee
   const rebuildRealMs: number[] = [];
   const speeds: number[] = [];
   let reached = false;
-  let centreX = Number.NEGATIVE_INFINITY;
+  let windowEndX = Number.NEGATIVE_INFINITY;
   let leastAhead = Number.POSITIVE_INFINITY;
   let highest = 0;
   const [, floor] = speedStart(course).position;
@@ -468,8 +468,8 @@ const driveAtSpeed = (car: ParkedCar, course: Course, { contact, surface }: Spee
       stepRealMs.push(solverRealMs + contactRealMs);
     }
   };
-  spike.onRebuild = ({ centre, collectRealMs, collidersRealMs }) => {
-    centreX = centre.x;
+  spike.onRebuild = ({ window, collectRealMs, collidersRealMs }) => {
+    windowEndX = window.max[0] * source.blockSize;
     if (reached) {
       rebuildRealMs.push(collectRealMs + collidersRealMs);
     }
@@ -486,7 +486,7 @@ const driveAtSpeed = (car: ParkedCar, course: Course, { contact, surface }: Spee
       speeds.push(pose.speed);
       ride.step(pose, spike.wheelPoses());
       highest = Math.max(highest, pose.position.y - floor);
-      leastAhead = Math.min(leastAhead, centreX + DEFAULT_REACH.halfMetres - pose.position.x - nose);
+      leastAhead = Math.min(leastAhead, windowEndX - pose.position.x - nose);
     }
   }
   spike.dispose();

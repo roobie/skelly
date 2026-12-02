@@ -149,9 +149,10 @@ const DRIVE_KEYS = {
  * It saves nothing and the simulation never reads it.
  */
 export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpike => {
-  let surface: SurfaceKind = SURFACE_KINDS[0];
+  // Starts in the combination the spike settled on, so a drive needs no toggling first.
+  let surface: SurfaceKind = 'ramps';
   let rampRunCells = DEFAULT_RAMP_RUN_CELLS;
-  let contact: ContactModelName = CONTACT_MODEL_NAMES[0]!;
+  let contact: ContactModelName = 'raycast';
   let world: SpikeWorld | undefined;
   let source: TerrainSource | undefined;
   let taken: TakenCar | undefined;
@@ -161,7 +162,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let recorder: Recorder = IDLE;
   let lap: Lap | undefined;
   let perf: PerfRecorder | undefined;
-  let lookAheadOn = false;
+  let lookAheadOn = true;
   /** The look-ahead circles for the view radius they were made for. */
   let circles: { readonly circles: LookAheadCircles; readonly radiusChunks: number } | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
@@ -557,7 +558,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         draw(world, taken, simSeconds);
       }
       const pose = world.carPose();
-      wireframe.update(taken?.model, pose, world.terrainPatch);
+      wireframe.update(taken?.model, pose, world);
       if (perf && pose) {
         const spikeRealMs = performance.now() - startedRealMs;
         const { position, speed } = pose;
