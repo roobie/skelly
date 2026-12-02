@@ -24,10 +24,6 @@
       "ignoreBinaries": [
         // Local publication uses the operator's mise-managed, authenticated Surge CLI.
         "mise",
-        // OS dependency installed for Firefox's native-window probe; not a project package.
-        "xwininfo",
-        // OS dependency installed for Firefox's native-window probe; not a project package.
-        "xprop"
       ],
       "entry": [
         "index.html!",
