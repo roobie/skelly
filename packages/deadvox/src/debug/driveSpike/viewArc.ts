@@ -29,7 +29,6 @@ const wrapped = (angle: number): number => angle - TURN * Math.ceil((angle - Mat
  * How far either side of the camera's axis, in azimuth, the camera can show ground that lies within
  * `FAR_GROUND_ELEVATION` of level, for a camera whose rays lie within `halfDiagonalFov` of its axis. It holds at any
  * pitch and roll: tilting the axis up or down only narrows the band of level ground the cone meets.
- * @internal Exported for tests.
  */
 export const groundHalfAzimuth = (halfDiagonalFov: number): number => {
   const cosine = Math.cos(halfDiagonalFov);

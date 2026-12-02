@@ -60,6 +60,7 @@ const sightHalfAngle = (motion: LookAheadMotion, groundAzimuth: number): number 
  * the centre may sit `OFFSET_STEP` from where this puts it, so both are taken off the radius first. Zero when no lead
  * keeps that sight, as for a look reaching past a right angle from the velocity with the fog ending near the view
  * radius; the circle is then the view's own disc.
+ * @internal Exported for tests.
  */
 export const lookAheadLead = (motion: LookAheadMotion, sightChunks: number, bounds: LookAheadBounds): number => {
   const room = bounds.radiusChunks - COLUMN_SPREAD - OFFSET_STEP;
