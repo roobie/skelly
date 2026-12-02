@@ -175,6 +175,77 @@ it('orders independent equal-mod worlds by successful commit ordinal, and select
   expect(controller.observation.discoveredGeneration).toBe(first.generation);
 });
 
+it('limits discovery to one payload read at a time', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const worlds = [await recordFor('bounded-first', identity), await recordFor('bounded-second', identity)];
+  const controller = title();
+  stubWorlds(controller, worlds);
+  let active = 0;
+  let maximum = 0;
+  vi.mocked(controller.storage.load).mockImplementation(async (address) => {
+    active += 1;
+    maximum = Math.max(maximum, active);
+    await Promise.resolve();
+    active -= 1;
+    return worlds.find((record) => recordAddress(record) === address);
+  });
+  await controller.prepare();
+  expect(controller.storage.load).toHaveBeenCalledTimes(worlds.length);
+  expect(maximum).toBe(1);
+});
+
+it('ignores a delayed validation result after a different world is selected', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const first = await recordOf(snapshotForWorld('delayed-validation'), identity, 1, 2);
+  const second = await recordOf(snapshotForWorld('later-selection'), identity);
+  const controller = title();
+  stubWorlds(controller, [first, second]);
+  await controller.prepare();
+  let release!: (record: SaveLoadResult) => void;
+  const pending = new Promise<SaveLoadResult>((resolve) => {
+    release = resolve;
+  });
+  vi.mocked(controller.storage.load).mockImplementation((world) =>
+    world === recordAddress(first) ? pending : Promise.resolve(second),
+  );
+  const earlier = controller.validateContent(saveFixtureRegistry);
+  (document.querySelector(`[data-world-id="${recordAddress(second)}"] button`) as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(controller.restored?.world.id).toBe(recordAddress(second)));
+  release(first);
+  await earlier;
+  expect(controller.restored?.world.id).toBe(recordAddress(second));
+  expect(controller.observation.failure).toBe('');
+  expect(document.getElementById('continue')!.hidden).toBe(false);
+});
+
+it('cancels a pending Continue click rather than handing off a subsequently selected world', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const first = await recordOf(snapshotForWorld('pending-continue'), identity, 1, 2);
+  const second = await recordOf(snapshotForWorld('selected-during-continue'), identity);
+  const controller = title();
+  stubWorlds(controller, [first, second]);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  let release!: (record: SaveLoadResult) => void;
+  const pending = new Promise<SaveLoadResult>((resolve) => {
+    release = resolve;
+  });
+  vi.mocked(controller.storage.load).mockImplementation((world) =>
+    world === recordAddress(first) ? pending : Promise.resolve(second),
+  );
+  const reload = vi.spyOn(location, 'reload').mockImplementation(() => undefined);
+  document.getElementById('continue')!.click();
+  (document.querySelector(`[data-world-id="${recordAddress(second)}"] button`) as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(controller.restored?.world.id).toBe(recordAddress(second)));
+  release(first);
+  await pending;
+  expect(sessionStorage.getItem('skelly.continue-world')).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+});
+
 it('binds a Continue handoff to its selected world and observed generation, not the newest default', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
@@ -477,7 +548,7 @@ it('starts the page-leave window when a saved world finishes loading', async () 
   }
 });
 
-it('keeps an earlier world death marker after a fresh world commits', async () => {
+it('keeps a world death marker across another world commit and a changed mod identity', async () => {
   enableSaveEnvironment();
   const controller = title();
   const identity = await currentSaveVersionIdentity();
@@ -502,6 +573,14 @@ it('keeps an earlier world death marker after a fresh world commits', async () =
   controller.beforeSleep();
   await vi.waitFor(() => expect(controller.observation.savedGeneration).toBe(1));
   expect(localStorage.getItem(markerKey(deadWorldId))).toBe(deadWorldId);
+  const changedIdentity = await currentSaveVersionIdentity([], browserMods);
+  expect(changedIdentity.digest).not.toBe(identity.digest);
+  const changedStack = title(browserMods);
+  stubLiveRecord(changedStack, await recordFor('fixture-dead-world', changedIdentity));
+  await changedStack.prepare();
+  await changedStack.validateContent(saveFixtureRegistry);
+  expect(changedStack.isRestored).toBe(false);
+  expect(document.getElementById('continue')!.hidden).toBe(true);
 });
 
 it('protects a save whose pending ladder grab names no climbable instead of entering Continue', async () => {

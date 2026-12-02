@@ -549,9 +549,9 @@ try {
           }
         };
         /** @param {string} label */
-        const namespaceFor = async (label) => {
-          const digest = await crypto.subtle.digest('SHA-256', encoder.encode(label));
-          return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        const namespaceFor = (label) => {
+          void label;
+          return crypto.randomUUID();
         };
         /**
          * @param {NonNullable<SaveStorageOptions['backend']>} backend
@@ -784,6 +784,69 @@ try {
           return { backend, stage: crashAt, loadedGeneration: loaded.generation, payload, writeFailed };
         };
 
+        /** @param {SaveBackend} backend */
+        const testWorldRetention = async (backend) => {
+          const storage = create(backend);
+          const victim = crypto.randomUUID();
+          const replacement = crypto.randomUUID();
+          await saveValue(storage, victim, 'old');
+          await saveValue(storage, victim, 'old-progress', 1);
+          const old = await storage.load(victim);
+          if (!old) {
+            throw new Error('Retention fixture has no victim');
+          }
+          await storage
+            .save(replacement, () => Promise.reject(new Error('fixture first write failed')))
+            .then(
+              () => {
+                throw new Error('Failed encoding was acknowledged');
+              },
+              () => undefined,
+            );
+          if (
+            (await storage.retire(replacement)) !== 'none' ||
+            (await storage.load(victim))?.generation !== old.generation
+          ) {
+            throw new Error('First-write failure retired the only valid world');
+          }
+          await storage.save(replacement, async () => encoder.encode('replacement'), {
+            expectedGeneration: null,
+            retirement: { worldId: victim, generation: old.generation },
+          });
+          const committed = await storage.load(replacement);
+          if (!committed || committed.ordinal <= old.ordinal || committed.generation >= old.generation) {
+            throw new Error('World recency used generation rather than successful commit order');
+          }
+          if (
+            !(await storage.load(victim)) ||
+            (await storage.retire(replacement)) !== 'deleted' ||
+            (await storage.retire(replacement)) !== 'deleted' ||
+            (await storage.load(victim))
+          ) {
+            throw new Error('Post-commit retirement was not guarded and idempotent');
+          }
+          storage.close();
+          return { backend, guardedRetirement: true };
+        };
+
+        /** @param {SaveBackend} backend */
+        const testRetirementConflict = async (backend) => {
+          const storage = create(backend);
+          const changed = crypto.randomUUID();
+          const owner = crypto.randomUUID();
+          await saveValue(storage, changed, 'selected');
+          await storage.save(owner, async () => encoder.encode('owner'), {
+            expectedGeneration: null,
+            retirement: { worldId: changed, generation: 1 },
+          });
+          await saveValue(storage, changed, 'advanced', 1);
+          if ((await storage.retire(owner)) !== 'conflict' || (await storage.load(changed))?.generation !== 2) {
+            throw new Error('Retirement deleted a victim that advanced since selection');
+          }
+          storage.close();
+          return { backend, victimGenerationGuard: true };
+        };
+
         const autoStorage = create('auto');
         const autoStatus = await stage('automatic backend feature detection', autoStorage.status());
         if (!['opfs', 'indexeddb'].includes(autoStatus.backend)) {
@@ -797,9 +860,12 @@ try {
         const backendResults = [];
         const concurrentBackendResults = [];
         const crashResults = [];
+        const retirementResults = [];
         const openWriterReadResults = [];
         for (const backend of backends) {
           backendResults.push(await testRoundTrip(backend));
+          retirementResults.push(await testWorldRetention(backend));
+          retirementResults.push(await testRetirementConflict(backend));
           concurrentBackendResults.push(await testTwoTabs(backend));
           if (backend === 'opfs') {
             openWriterReadResults.push(await testReadWaitsForOpenWriter());
@@ -817,6 +883,7 @@ try {
           autoBackend: autoStatus.backend,
           backendResults,
           concurrentBackendResults,
+          retirementResults,
           crashResults,
           openWriterReadResults,
           busyWriterDeadline,
@@ -841,11 +908,15 @@ try {
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: browser contract exercises save entry, recovery, and replacement end to end.
   const testTitleAndAutosave = async (backend) => {
     const appUrl = browserStageUrl(stageId, `http://127.0.0.1:${port}/?save-backend=${backend}&save-test=1#{seed:73}`);
-    /** @param {string} step */
-    const readGeneration = async (step) => {
+    /** @param {string} step
+     * @param {string} [address]
+     */
+    const readGeneration = async (step, address) => {
       try {
         const generation = await page.evaluate(
-          async () => (await globalThis.skellySaveTest.storage.load(globalThis.skellySaveTest.namespace))?.generation,
+          async (world) =>
+            (await globalThis.skellySaveTest.storage.load(world ?? globalThis.skellySaveTest.namespace))?.generation,
+          address,
         );
         if (generation === undefined || !Number.isInteger(generation)) {
           throw new Error('no committed generation was returned');
@@ -1145,7 +1216,7 @@ try {
       savedWorldId,
       `${backend} replacement must start a different world`,
     );
-    if ((await readGeneration('after replacement confirmation')) !== beforeContinue) {
+    if ((await readGeneration('after replacement confirmation', savedWorldId)) !== beforeContinue) {
       throw new Error(`${backend} replaced the prior A/B generation before a new snapshot`);
     }
     await page.evaluate(() => {
@@ -1163,7 +1234,7 @@ try {
       undefined,
       { timeout: STAGE_TIMEOUT_MS },
     );
-    if ((await readGeneration('after injected write failure')) !== beforeContinue) {
+    if ((await readGeneration('after injected write failure', savedWorldId)) !== beforeContinue) {
       throw new Error(`${backend} failed replacement write damaged the previous generation`);
     }
     await page.evaluate(() => {
@@ -1192,8 +1263,47 @@ try {
     ) {
       throw new Error(`${backend} failed write hid the previous valid Continue generation: ${failureRecovery.status}`);
     }
+    await page.click('#go', { timeout: STAGE_TIMEOUT_MS });
+    await page.click('#save-replace-confirm', { timeout: STAGE_TIMEOUT_MS });
+    await page.waitForFunction(() => globalThis.skellySaveTest?.controller.isEntered, undefined, {
+      timeout: STAGE_TIMEOUT_MS,
+    });
+    await page.evaluate(() => globalThis.skellySaveTest.controller.beforeSleep());
+    await page.waitForFunction(
+      () => {
+        const state = globalThis.skellySaveTest.saveState();
+        return !state.writing && (state.savedGeneration > 0 || state.failure);
+      },
+      undefined,
+      { timeout: STAGE_TIMEOUT_MS },
+    );
+    const retirement = await page.evaluate(async (victim) => {
+      const test = globalThis.skellySaveTest;
+      return {
+        world: test.namespace,
+        failure: test.saveState().failure,
+        victimPresent: (await test.storage.load(victim)) !== undefined,
+        replacementPresent: (await test.storage.load(test.namespace)) !== undefined,
+      };
+    }, savedWorldId);
+    assert.equal(retirement.failure, '', `${backend} first durable replacement save must complete`);
+    assert.notEqual(retirement.world, savedWorldId, `${backend} replacement must own another address`);
+    assert.equal(retirement.victimPresent, false, `${backend} committed replacement must retire its victim`);
+    assert.equal(retirement.replacementPresent, true, `${backend} cleanup must retain its owner`);
+    await page.evaluate(() => globalThis.skellySaveTest.controller.halt());
+    await navigatePage('reload after successful retirement', () =>
+      page.reload({ waitUntil: 'domcontentloaded', timeout: STAGE_TIMEOUT_MS }),
+    );
+    await page.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready === true, undefined, {
+      timeout: STAGE_TIMEOUT_MS,
+    });
+    assert.equal(
+      await page.evaluate(() => globalThis.skellySaveTest.namespace),
+      retirement.world,
+      `${backend} cleanup replay must keep the durable replacement selected`,
+    );
     await page.evaluate(() => globalThis.skellySaveTest.storage.close());
-    return { backend, replacementConfirmed: true, failedWriteRetainedContinue: true };
+    return { backend, replacementConfirmed: true, failedWriteRetainedContinue: true, durableRetirement: true };
   };
   const autosaveResults = [];
   /** @type {SaveBackend[]} */
@@ -1280,7 +1390,7 @@ try {
         return {
           writing,
           locks: await navigator.locks.query(),
-          namespace: controller.namespace,
+          namespace: controller.worldKey,
           generation: discoveredGeneration,
           savedGeneration,
         };
@@ -1356,7 +1466,7 @@ try {
           held: (locks.held ?? []).filter((lock) => lock.name === 'skelly-save-storage'),
           pending: (locks.pending ?? []).filter((lock) => lock.name === 'skelly-save-storage'),
           warnings: globalThis.__lifecycleLockWarnings ?? [],
-          namespace: controller?.namespace,
+          namespace: controller?.worldKey,
           generation: save?.discoveredGeneration,
           savedGeneration: save?.savedGeneration,
           statusText: save?.statusText,

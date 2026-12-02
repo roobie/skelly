@@ -466,9 +466,18 @@ export class SaveStorage implements SaveStore {
   }
 
   async retire(owner: string): Promise<'none' | 'deleted' | 'conflict'> {
-    await this.status();
+    const status = await this.status();
+    if (status.backend !== this.collectionBackend) {
+      throw new SaveStorageError('backend-changed', 'Save storage backend changed; reload required');
+    }
     const remove = () => this.request<'none' | 'deleted' | 'conflict'>({ operation: 'retire', namespace: owner });
-    return typeof navigator.locks?.request === 'function' ? this.withLock('exclusive', remove) : remove();
+    if (typeof navigator.locks?.request === 'function') {
+      return this.withLock('exclusive', remove);
+    }
+    if (status.backend === 'opfs') {
+      throw new Error('OPFS writes require Web Locks; select IndexedDB fallback');
+    }
+    return remove();
   }
 
   close(): void {

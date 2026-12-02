@@ -627,7 +627,7 @@ try {
       }, saved.namespace);
       assert.deepEqual(after, saved, 'no checkpoint or death marker replaces the normal generation');
       assert.equal(
-        await page.evaluate((namespace) => sessionStorage.getItem(`skelly.dead-world:${namespace}`), saved.namespace),
+        await page.evaluate((namespace) => localStorage.getItem(`skelly.dead-world:${namespace}`), saved.namespace),
         null,
       );
       // Native pointer activation of the death button is quarantined in #705; its root cause is unresolved.
@@ -1422,7 +1422,14 @@ try {
         if (busy()) {
           throw new Error('The checkpoint did not settle');
         }
-        return { namespaces: await storage.listNamespaces(), canSave: controller.canSaveCurrentGame };
+        const canSave = controller.canSaveCurrentGame;
+        const generation = saveState().savedGeneration;
+        controller.halt();
+        return {
+          namespaces: await storage.listNamespaces(),
+          canSave,
+          ...(canSave ? { generation } : {}),
+        };
       });
     };
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
@@ -1477,9 +1484,12 @@ try {
       await savingPage.close();
 
       const refusedPage = await context.newPage();
-      await refusedPage.addInitScript((namespace) => {
-        sessionStorage.setItem(`skelly.restore-refusal:${namespace}`, 'Refused save fixture');
-      }, saved.namespaces[0]);
+      await refusedPage.addInitScript(
+        ({ namespace, generation }) => {
+          sessionStorage.setItem(`skelly.restore-refusal:${namespace}:${generation}`, 'Refused save fixture');
+        },
+        { namespace: saved.namespaces[0], generation: saved.generation },
+      );
       await refusedPage.goto(withHash({ debug: true, save: true }));
       await refusedPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready, undefined, {
         timeout: 30_000,

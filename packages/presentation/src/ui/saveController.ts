@@ -87,9 +87,10 @@ export const contentLookup = (registry: Registry, ...[kind, id, item]: SaveConte
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 type SaveText = ScreenText['save'];
+type DiscoveredSave = Omit<SaveLoadResult, 'payload'>;
 interface DiscoveredWorld {
   readonly worldKey: string;
-  readonly record?: SaveLoadResult;
+  readonly record?: DiscoveredSave;
   readonly options?: SaveWorldIdentity;
   readonly dead: boolean;
   readonly failure: string;
@@ -161,10 +162,10 @@ export class SaveController {
   restored: Readonly<SaveSnapshot> | undefined;
   restoreWorldOptions: SaveWorldIdentity | undefined;
   storageStatus: SaveStorageStatus | undefined;
-  private currentRecord: SaveLoadResult | undefined;
+  private currentRecord: DiscoveredSave | undefined;
   private savedGeneration = 0;
   private lastSaveCompletedAtRealTimestamp: RealTimestamp | undefined;
-  private candidate: SaveLoadResult | undefined;
+  private candidate: DiscoveredSave | undefined;
   private readonly confirmationLabel: string;
   private failure = '';
   private storageUnavailable = false;
@@ -368,7 +369,11 @@ export class SaveController {
     this.render();
     this.preservedAddresses = await this.storage.listPreserved();
     const addresses = (await this.storage.listNamespaces()).filter((address) => SAVE_WORLD_ID.test(address));
-    this.worlds = await Promise.all(addresses.map((address) => this.inspectWorld(address)));
+    this.worlds = [];
+    for (const address of addresses) {
+      // biome-ignore lint/performance/noAwaitInLoops: bound payload memory independently of the number of saved worlds.
+      this.worlds.push(await this.inspectWorld(address));
+    }
     this.worlds.sort((a, b) => {
       const recency = (b.record?.ordinal ?? 0) - (a.record?.ordinal ?? 0);
       if (recency || a.worldKey === b.worldKey) {
@@ -436,6 +441,7 @@ export class SaveController {
       if (!record) {
         return { worldKey, dead: false, failure: '', status: this.text.noSavedWorld };
       }
+      const { payload: _payload, ...metadata } = record;
       let decoded: Awaited<ReturnType<typeof decodeSave>>;
       try {
         decoded = await decodeSave(record.payload, {
@@ -468,7 +474,7 @@ export class SaveController {
         }
         return {
           worldKey,
-          record,
+          record: metadata,
           dead: Boolean(this.readDeadWorldId(worldKey)),
           failure: errorMessage(error),
           status,
@@ -478,7 +484,7 @@ export class SaveController {
       const refusal = sessionStorage.getItem(`${RESTORE_REFUSAL_KEY}:${worldKey}:${record.generation}`) ?? '';
       return {
         worldKey,
-        record,
+        record: metadata,
         dead,
         failure: refusal,
         ...(dead || refusal ? {} : { options: decoded.worldOptions }),
@@ -513,6 +519,7 @@ export class SaveController {
   }
 
   private async selectWorld(world: DiscoveredWorld): Promise<void> {
+    this.failure = '';
     this.requestedContinue = false;
     this.selectDiscovered(world);
     if (this.registry) {
@@ -563,22 +570,32 @@ export class SaveController {
   /** Runs full content-reference validation after the running registry has been built. */
   async validateContent(registry: Registry): Promise<Readonly<SaveSnapshot> | undefined> {
     this.registry = registry;
-    const { candidate } = this;
+    const { candidate, worldKey } = this;
     if (!candidate || this.protectedCurrent) {
       this.ready = true;
       this.render();
       return undefined;
     }
+    const stillSelected = () => this.candidate === candidate && this.worldKey === worldKey;
+    this.ready = false;
+    this.restored = undefined;
+    this.render();
     try {
-      const latest = await this.storage.load(this.worldKey);
-      if (latest?.generation !== candidate.generation || this.readDeadWorldId()) {
+      const latest = await this.storage.load(worldKey);
+      if (!stillSelected()) {
+        return undefined;
+      }
+      if (latest?.generation !== candidate.generation || this.readDeadWorldId(worldKey)) {
         throw new SaveStorageError('stale', this.text.continueUnavailable);
       }
-      const decoded = await decodeSave(candidate.payload, {
-        addressedWorld: this.worldKey,
+      const decoded = await decodeSave(latest.payload, {
+        addressedWorld: worldKey,
         version: this.identityValue!.components,
         contentLookup: (...query) => contentLookup(registry, ...query),
       });
+      if (!stillSelected()) {
+        return undefined;
+      }
       this.restored = decoded.snapshot;
       this.acknowledgedWin = Boolean(
         decoded.snapshot.character.scenarioRun &&
@@ -596,6 +613,9 @@ export class SaveController {
         this.statusText = this.text.continued;
       }
     } catch (error) {
+      if (!stillSelected()) {
+        return undefined;
+      }
       this.protectedCurrent = true;
       this.failure = fillText(this.text.incompatible, { error: errorMessage(error) });
       this.statusText = this.failure;
@@ -984,18 +1004,19 @@ export class SaveController {
     if (!(this.ready && this.restored) || this.deadRecord || this.protectedCurrent || this.storageUnavailable) {
       return;
     }
-    const latest = await this.storage.load(this.worldKey);
-    if (latest?.generation !== this.currentRecord?.generation || this.readDeadWorldId()) {
+    const { worldKey, currentRecord, restored } = this;
+    const latest = await this.storage.load(worldKey);
+    if (this.worldKey !== worldKey || this.currentRecord !== currentRecord || this.restored !== restored) {
+      return;
+    }
+    if (latest?.generation !== currentRecord?.generation || this.readDeadWorldId(worldKey)) {
       sessionStorage.removeItem(CONTINUE_KEY);
       this.failure = this.text.continueUnavailable;
       this.restored = undefined;
       this.render();
       return;
     }
-    sessionStorage.setItem(
-      CONTINUE_KEY,
-      JSON.stringify({ worldId: this.worldKey, generation: this.currentRecord!.generation }),
-    );
+    sessionStorage.setItem(CONTINUE_KEY, JSON.stringify({ worldId: worldKey, generation: currentRecord!.generation }));
     location.reload();
   }
 
@@ -1205,7 +1226,7 @@ export class SaveController {
       render(
         html`${this.worlds.map(
           (world) => html`<div data-world-id=${world.worldKey}>
-        <button type="button" aria-pressed=${String(world.worldKey === this.worldKey)}
+        <button type="button" aria-pressed=${world.worldKey === this.worldKey ? 'true' : 'false'}
           @click=${() => this.selectWorld(world).catch((error: unknown) => this.reportFailure(this.text.continueUnavailable, error))}
         >${this.worldChoiceLabel(world)}</button><span>${world.status}</span></div>`,
         )}
