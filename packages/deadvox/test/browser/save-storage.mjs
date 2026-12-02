@@ -17,6 +17,7 @@ import { createRequestTimeline } from './requestTimeline.mjs';
 import { outgoingCancellation } from './save-request-cancellation.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { SaveBackend } from '@skelly/engine/save'
@@ -140,12 +141,13 @@ const withTimeout = async (label, task, timeoutMs = STAGE_TIMEOUT_MS) => {
  * @template T
  * @param {string} label
  * @param {() => Promise<T>} action
+ * @param {number} [timeoutMs]
  */
-const navigationPhase = async (label, action) => {
+const navigationPhase = async (label, action, timeoutMs = STAGE_TIMEOUT_MS) => {
   const startedRealMs = performance.now();
   process.stdout.write(`SAVE_NAV_PHASE ${JSON.stringify({ label, event: 'start', at: Date.now() })}\n`);
   try {
-    const result = await withTimeout(label, action());
+    const result = await withTimeout(label, action(), timeoutMs);
     process.stdout.write(
       `SAVE_NAV_PHASE ${JSON.stringify({ label, event: 'end', elapsedRealMs: performance.now() - startedRealMs, at: Date.now() })}\n`,
     );
@@ -1226,6 +1228,9 @@ try {
         { timeout: STAGE_TIMEOUT_MS },
       );
     });
+    // The frozen marker shows as soon as the session binds, while loading still has the page busy: a page.evaluate
+    // before loading ends waits on that work, so the loading verdict comes first, on its own work-scaled deadline.
+    await navigationPhase('world loading', () => waitForWorldLoaded(page), OVERALL_TIMEOUT_MS);
     await navigationPhase('checkpoint instrumentation', instrumentNavigationSave);
     await navigationPhase('checkpoint capture', () =>
       page.evaluate(() => globalThis.skellySaveTest.controller.beforeSleep()),

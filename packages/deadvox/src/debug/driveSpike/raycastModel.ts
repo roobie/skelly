@@ -1,0 +1,345 @@
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import type { WheelFitting } from './carModel.ts';
+import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
+import { type DriveInput, isIdle, type WheelPose } from './driveInput.ts';
+import { drivelineOf } from './driveline.ts';
+import { FORWARD, GRAVITY, LEFT, staticLoadShares, UP } from './vehicleFrame.ts';
+
+const { clamp } = MathUtils;
+
+/**
+ * The suspension's own choices; what a car weighs and where its weight sits come from the build.
+ *
+ * @internal Exported for tests, which hold the model to the deceleration it states.
+ */
+export const RAYCAST_TUNING = {
+  suspensionHz: 2,
+  /** 1 is critically damped. */
+  dampingRatio: 0.7,
+  /** The spring's length with the car parked: the hub hangs this far below its mount. */
+  parkedLengthMetres: 0.15,
+  /**
+   * How far above its mount a wheel's cast starts, so ground that meets the wheel's front above the hub's reach (the
+   * lip of a step) is found before the wheel is inside it, and the compressed spring lifts the car over it.
+   */
+  castHeadroomMetres: 0.5,
+  /** The most a spring pushes, as a multiple of the weight it carries. */
+  peakForceFactor: 4,
+  frictionSlip: 8,
+  /** How much of the height of a tyre's contact below the centre of mass its grip rolls the car about; 1 is all of it. */
+  rollInfluence: 0.1,
+  /** Floors for a wheel fitting that has no radius or width of its own, which a collision shape cannot take. */
+  thinnestWheelMetres: 0.02,
+  brakeDecel: 10,
+  /** The wheels' brake at rest, so an idle car on a slope is held by its brakes rather than left to roll. */
+  parkingDecel: 6,
+  handbrakeDecel: 8,
+} as const;
+
+/** Rapier's cylinders stand along y; the wheel's axle is the vehicle's x axis. */
+const QUARTER_TURN_ABOUT_Z = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2);
+/** A wheel's own right-hand axis is -x, since the vehicle frame has its left on +x. */
+const RIGHT = LEFT.clone().negate();
+/** Ground whose normal leans further from the suspension axis than this is a wall, not support. */
+const MIN_NORMAL_ALIGNMENT = 0.1;
+/**
+ * The share of the car's sideways slip that one step's side impulses take out between all its wheels. Rapier's
+ * `resolve_single_unilateral` in `ray_cast_vehicle_controller.rs` scales each wheel's by a `contact_damping` of 0.2, a
+ * fifth of the slip per wheel, which four wheels sum to this; spread over every wheel instead, a car on more wheels
+ * neither grips harder nor overshoots into a slide the other way.
+ */
+const SIDE_SLIP_SHARE = 0.8;
+/** The controller counts the push along a tyre at this fraction when it weighs it against the push across. */
+const FORWARD_GRIP_WEIGHT = 0.5;
+
+interface WheelContact {
+  /** The wheel it belongs to, indexed like `CarModel.wheels`. */
+  readonly index: number;
+  /** On the wheel's mid-plane, where the tyre meets the ground. */
+  readonly point: Vector3;
+  readonly normal: Vector3;
+  /** From the wheel's mount to its hub, so negative when the hub is pushed above its mount. */
+  readonly length: number;
+}
+
+/** What one tyre has to work with: the sideways impulse that would stop its slide, the force pressing it down, and how many wheels share the ground. */
+interface TyreGrab {
+  readonly side: number;
+  readonly pressing: number;
+  readonly grounded: number;
+}
+
+/** The body's pose for one step, read once. */
+interface BodyFrame {
+  readonly q: Quaternion;
+  readonly position: Vector3;
+  readonly centre: Vector3;
+  readonly up: Vector3;
+}
+
+/**
+ * The car as one dynamic body held up by a spring-damper per wheel. Each wheel casts its own cylinder down the suspension
+ * axis, not a ray, so the ground ahead of and below the hub is found at the tyre's rim: the spring compresses as the
+ * wheel meets the lip of a step, and the car rides up it. Each spring is sized to the load its wheel carries, so the
+ * heavier end sits no lower and rings no slower, and tyre friction at the contact then lets the weight placement show in
+ * how the car grips and turns. Steering, drive and braking follow each wheel's `steered` and `driven` roles read from
+ * the build. A car with no throttle, brake or handbrake is held by a parking brake, so it does not roll off a slope.
+ * The spring, friction circle and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only
+ * cast rays: its side impulse from start-of-step velocities, its rolling stop shared among the wheels on the ground,
+ * its forward push weighed at half in the friction circle and applied at the contact. Only the side push acts at the
+ * raised `rollInfluence` point. A wall beside a wheel is not ground, so the cylinder's hits on one give way to a ray
+ * under the hub, which finds the ground the wheel really stands on.
+ */
+export const createRaycastModel = ({ api, world, body, car }: ContactContext): ContactModel => {
+  const shares = staticLoadShares(
+    car.wheels.map(({ axle }) => axle),
+    car.centreOfMass,
+  );
+  const driveline = drivelineOf(car);
+  const driven = car.wheels.filter(({ driven: isDriven }) => isDriven).length;
+  const sideDamping = SIDE_SLIP_SHARE / car.wheels.length;
+  const omega = 2 * Math.PI * RAYCAST_TUNING.suspensionHz;
+  // A spring's length is its rest length less this sag under its share of the weight; the cast reaches no further than
+  // the rest length, so a wheel can extend by the sag and no more before it leaves the ground.
+  const sag = GRAVITY / omega ** 2;
+  const rest = sag + RAYCAST_TUNING.parkedLengthMetres;
+  const reach = RAYCAST_TUNING.castHeadroomMetres;
+  const steerAngles = car.wheels.map(() => 0);
+  const lengths = car.wheels.map(() => rest);
+  const spins = car.wheels.map(() => 0);
+  const touching = car.wheels.map(() => false);
+  const loads = car.wheels.map(() => 0);
+  const inverseInertia = car.inertiaDiagonal.map((inertia) => 1 / inertia);
+  const shapes = car.wheels.map(
+    ({ widthMetres, rollingRadiusMetres }) =>
+      new api.Cylinder(
+        Math.max(widthMetres, RAYCAST_TUNING.thinnestWheelMetres) / 2,
+        Math.max(rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres),
+      ),
+  );
+
+  const frameOf = (): BodyFrame => {
+    const { x, y, z, w } = body.rotation();
+    const q = new Quaternion(x, y, z, w);
+    return {
+      q,
+      position: new Vector3().copy(body.translation()),
+      centre: new Vector3().copy(body.worldCom()),
+      up: UP.clone().applyQuaternion(q),
+    };
+  };
+
+  /** How much impulse along `direction` at `point` moves the body one unit of speed there. */
+  const effectiveMass = (frame: BodyFrame, point: Vector3, direction: Vector3): number => {
+    const arm = new Vector3().copy(point).sub(frame.centre).cross(direction);
+    const local = arm.clone().applyQuaternion(frame.q.clone().invert());
+    const rotational =
+      local.x ** 2 * inverseInertia[0]! + local.y ** 2 * inverseInertia[1]! + local.z ** 2 * inverseInertia[2]!;
+    return 1 / (body.invMass() + rotational);
+  };
+
+  /** Where a tyre's grip acts on the body: tyre forces at the ground would roll the car over, so they act nearer its height. */
+  const leveredAt = (frame: BodyFrame, point: Vector3): Vector3 => {
+    const below = point.clone().sub(frame.centre).dot(frame.up);
+    return point.clone().addScaledVector(frame.up, -below * (1 - RAYCAST_TUNING.rollInfluence));
+  };
+
+  const speedAt = (point: Vector3, direction: Vector3): number =>
+    new Vector3().copy(body.velocityAtPoint(point)).dot(direction);
+
+  /** The body's orientation turned by the wheel's steer, in which the wheel's axle is its own right-hand axis. */
+  const steeredFrame = (frame: BodyFrame, index: number): Quaternion =>
+    frame.q.clone().multiply(new Quaternion().setFromAxisAngle(UP, steerAngles[index]!));
+
+  /** The tyre's mid-plane touching point for a hub at `hub`, wherever along its touching line the witness is. */
+  const midPlane = (frame: BodyFrame, index: number, hub: Vector3, witness: Vector3): Vector3 => {
+    const axis = RIGHT.clone().applyQuaternion(steeredFrame(frame, index));
+    return witness.clone().addScaledVector(axis, -witness.clone().sub(hub).dot(axis));
+  };
+
+  /** The wheel's cylinder swept down from `start`, to the first thing it meets. */
+  const sweepTyre = (frame: BodyFrame, index: number, start: Vector3) =>
+    world.castShape(
+      start,
+      steeredFrame(frame, index).multiply(QUARTER_TURN_ABOUT_Z),
+      frame.up.clone().negate(),
+      shapes[index]!,
+      0,
+      reach + rest,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      body,
+    );
+
+  /**
+   * The ground a sweep met. A hit at once, or on a face that leans away from the suspension axis, is a wall beside the
+   * wheel, not ground to stand on, and its normal would push the car sideways.
+   */
+  const groundOf = (
+    frame: BodyFrame,
+    index: number,
+    start: Vector3,
+    hit: NonNullable<ReturnType<typeof sweepTyre>>,
+  ): WheelContact | undefined => {
+    const normal = new Vector3().copy(hit.normal1);
+    if (hit.time_of_impact <= 0 || normal.dot(frame.up) < MIN_NORMAL_ALIGNMENT) {
+      return undefined;
+    }
+    const hub = start.clone().addScaledVector(frame.up, -hit.time_of_impact);
+    const point = midPlane(frame, index, hub, new Vector3().copy(hit.witness1));
+    return { index, point, normal, length: hit.time_of_impact - reach };
+  };
+
+  /** A ray down the wheel's mid-plane from `start`, for the ground under a wheel whose cylinder cast met only a wall. */
+  const castUnderHub = (frame: BodyFrame, index: number, start: Vector3): WheelContact | undefined => {
+    const radius = Math.max(car.wheels[index]!.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
+    const hit = world.castRayAndGetNormal(
+      new api.Ray(start, frame.up.clone().negate()),
+      reach + rest + radius,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      body,
+    );
+    const normal = hit && new Vector3().copy(hit.normal);
+    if (!(hit && normal && normal.dot(frame.up) >= MIN_NORMAL_ALIGNMENT)) {
+      return undefined;
+    }
+    const point = start.clone().addScaledVector(frame.up, -hit.timeOfImpact);
+    return { index, point, normal, length: hit.timeOfImpact - radius - reach };
+  };
+
+  const cast = (frame: BodyFrame, index: number): WheelContact | undefined => {
+    const { axle } = car.wheels[index]!;
+    const mount = new Vector3(axle[0], axle[1] + RAYCAST_TUNING.parkedLengthMetres, axle[2])
+      .applyQuaternion(frame.q)
+      .add(frame.position);
+    const start = mount.addScaledVector(frame.up, reach);
+    const hit = sweepTyre(frame, index, start);
+    // A ray reaches no further than the cylinder, so it is only a way past a wall that was hit.
+    return hit ? (groundOf(frame, index, start, hit) ?? castUnderHub(frame, index, start)) : undefined;
+  };
+
+  /** Pushes the car up off the ground by the wheel's spring and damper, and returns the force, which bounds its grip. */
+  const suspend = (frame: BodyFrame, contact: WheelContact): number => {
+    const share = shares[contact.index]!;
+    const alignment = contact.normal.dot(frame.up);
+    const flat = alignment >= MIN_NORMAL_ALIGNMENT;
+    const slant = flat ? 1 / alignment : 1 / MIN_NORMAL_ALIGNMENT;
+    const closing = flat ? speedAt(contact.point, contact.normal) * slant : 0;
+    const damping = 2 * RAYCAST_TUNING.dampingRatio * omega * share;
+    // Spring and damper are per unit of the car's mass, as the controller defines them.
+    const perMass = omega ** 2 * share * (rest - contact.length) * slant - damping * closing;
+    const force = clamp(perMass * car.massKg, 0, share * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor);
+    body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
+    return force;
+  };
+
+  /** One wheel's engine thrust and brake, each as the most impulse it may apply in one step. */
+  const driveImpulses = (frame: BodyFrame, input: DriveInput, wheel: WheelFitting, load: number) => {
+    const direction = input.reverse ? -1 : 1;
+    const nose = FORWARD.clone().applyQuaternion(frame.q);
+    const along = direction * new Vector3().copy(body.linvel()).dot(nose);
+    const thrust = wheel.driven
+      ? (input.throttle * direction * driveline.driveAccel(along, input.reverse) * car.massKg) / driven
+      : 0;
+    const decel = Math.max(
+      input.brake * RAYCAST_TUNING.brakeDecel,
+      input.handbrake && wheel.driven ? RAYCAST_TUNING.handbrakeDecel : 0,
+      isIdle(input) ? RAYCAST_TUNING.parkingDecel : 0,
+    );
+    // A wheel's brake is the most impulse it may apply in one step, so a deceleration is its force times the step.
+    return { thrust: thrust * world.timestep, brake: decel * load * world.timestep };
+  };
+
+  /** A tyre's directions on the ground: along its axle, flattened onto the surface, and the way it rolls. */
+  const tyreAxes = (frame: BodyFrame, { index, normal }: WheelContact) => {
+    const axle = RIGHT.clone().applyQuaternion(steeredFrame(frame, index));
+    axle.addScaledVector(normal, -axle.dot(normal)).normalize();
+    return { axle, forward: normal.clone().cross(axle).normalize() };
+  };
+
+  /** The impulse that would stop a tyre sliding sideways at its contact. */
+  const sideImpulse = (frame: BodyFrame, contact: WheelContact): number => {
+    const { axle } = tyreAxes(frame, contact);
+    return -speedAt(contact.point, axle) * effectiveMass(frame, contact.point, axle) * sideDamping;
+  };
+
+  /**
+   * Pushes the car along and across one tyre's contact, as far as the force pressing the tyre down lets it grip. With
+   * `grounded` wheels on the ground, each takes its share of the impulse that would stop the car rolling.
+   */
+  const grip = (frame: BodyFrame, input: DriveInput, contact: WheelContact, load: TyreGrab) => {
+    const { index, point } = contact;
+    const wheel = car.wheels[index]!;
+    const { axle, forward } = tyreAxes(frame, contact);
+    const { thrust, brake } = driveImpulses(frame, input, wheel, shares[index]! * car.massKg);
+    const { side, pressing, grounded } = load;
+    const stopping = (-speedAt(point, forward) * effectiveMass(frame, point, forward)) / grounded;
+    const resistance = driveline.rollingDecel * shares[index]! * car.massKg * world.timestep;
+    const held = resistance + (thrust === 0 ? brake : 0);
+    const rolling = thrust + clamp(stopping, -held, held);
+    // Grip is a circle: the push along (weighed at half) and across the tyre together cannot exceed what the spring presses it on with.
+    const grab = RAYCAST_TUNING.frictionSlip * pressing * world.timestep;
+    // Not `Math.hypot`, which engines round differently; a square root of a sum is exact arithmetic in every engine.
+    const demand = Math.sqrt((rolling * FORWARD_GRIP_WEIGHT) ** 2 + side ** 2);
+    const scale = demand > grab ? grab / demand : 1;
+    body.applyImpulseAtPoint(forward.clone().multiplyScalar(rolling * scale), point, false);
+    body.applyImpulseAtPoint(axle.multiplyScalar(side * scale), leveredAt(frame, point), false);
+    const radius = Math.max(wheel.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
+    spins[index] = spins[index]! + (speedAt(point, forward) / radius) * world.timestep;
+  };
+
+  /** The air's drag, at the centre of mass; it holds the car back in the air too. */
+  const dragThrough = () => {
+    const velocity = new Vector3().copy(body.linvel());
+    const speed = velocity.length();
+    if (speed > 0) {
+      const slowed = driveline.dragDecel(speed) * car.massKg * world.timestep;
+      body.applyImpulse(velocity.multiplyScalar(-slowed / speed), false);
+    }
+  };
+
+  return {
+    step(input: DriveInput) {
+      const frame = frameOf();
+      // An impulse applied to a body that slept while parked does not wake it.
+      if (!isIdle(input)) {
+        body.wakeUp();
+      }
+      car.wheels.forEach((wheel, index) => {
+        steerAngles[index] = wheel.steered ? -input.steer * MAX_STEER_RADIANS : 0;
+      });
+      // A sleeping body feels no gravity but keeps the springs' impulses, which would throw it up when it woke.
+      if (body.isSleeping()) {
+        return;
+      }
+      dragThrough();
+      const contacts = car.wheels.flatMap((_, index) => cast(frame, index) ?? []);
+      lengths.fill(rest);
+      touching.fill(false);
+      loads.fill(0);
+      const pressings = contacts.map((contact) => suspend(frame, contact));
+      // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
+      const sides = contacts.map((contact) => sideImpulse(frame, contact));
+      contacts.forEach((contact, at) => {
+        lengths[contact.index] = contact.length;
+        touching[contact.index] = true;
+        loads[contact.index] = pressings[at]!;
+        grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]!, grounded: contacts.length });
+      });
+    },
+    wheelPoses(): readonly WheelPose[] {
+      return car.wheels.map((_, index) => ({
+        steerRadians: steerAngles[index]!,
+        spinRadians: spins[index]!,
+        suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - lengths[index]!,
+        inContact: touching[index]!,
+        loadNewtons: loads[index]!,
+      }));
+    },
+  };
+};
