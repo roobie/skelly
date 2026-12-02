@@ -3,7 +3,7 @@ import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './con
 import { type DriveInput, isIdle, type WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
-import { FORWARD, LEFT, staticLoadShares, UP } from './vehicleFrame.ts';
+import { axlesOf, FORWARD, LEFT, staticLoadShares, UP } from './vehicleFrame.ts';
 
 const { clamp } = MathUtils;
 
@@ -117,10 +117,12 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const damping = loads.map((load, index) => 2 * ARCADE_TUNING.suspensionDamping * Math.sqrt(stiffness[index]! * load));
   const frontZ = Math.max(...wheels.map(({ axle }) => axle.z));
   const rearZ = Math.min(...wheels.map(({ axle }) => axle.z));
-  // Wheels that grip alike balance about their mean, so a car is front-heavy by how far its weight sits ahead of that,
-  // not of the middle of its first and last axles, which a tandem rear would put too far back.
-  const wheelsMidZ = wheels.reduce((sum, { axle }) => sum + axle.z, 0) / wheels.length;
-  const frontHeaviness = frontZ === rearZ ? 0 : clamp((car.centreOfMass[2] - wheelsMidZ) / (frontZ - rearZ), -0.5, 0.5);
+  // Axles that grip alike balance about their mean, so a car is front-heavy by how far its weight sits ahead of that:
+  // the middle of its first and last axles would put a tandem rear's balance too far back, and the mean of its tyres
+  // would count twin tyres twice.
+  const axleStations = axlesOf(car).map((axle) => wheels[axle[0]!]!.axle.z);
+  const axlesMidZ = axleStations.reduce((sum, z) => sum + z, 0) / axleStations.length;
+  const frontHeaviness = frontZ === rearZ ? 0 : clamp((car.centreOfMass[2] - axlesMidZ) / (frontZ - rearZ), -0.5, 0.5);
   const groundedWheels = Math.max(2, Math.ceil(wheels.length / 2));
   const yawGain = 1 - ARCADE_TUNING.loadTransfer * frontHeaviness;
   const tallestWheel = Math.max(...wheels.map(({ radius }) => radius));
@@ -253,12 +255,12 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
       if (!isIdle(input)) {
         body.wakeUp();
       }
+      ({ steer } = input);
       // A sleeping body keeps the forces added to it, so a car held still is left alone until the driver asks again.
       if (body.isSleeping()) {
         return;
       }
       body.resetForces(false);
-      ({ steer } = input);
       const frame = frameOf(body);
       const { normal, touching } = holdUp(frame);
       const velocity = vectorOf(body.linvel());

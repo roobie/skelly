@@ -85,23 +85,6 @@ export const parkedCars = (content: Registry = registry): ParkedCar[] => {
   });
 };
 
-/** How far apart along the car two wheels' axle points may lie and still count as one axle. */
-const SAME_AXLE_METRES = 0.05;
-
-/** The car's wheels grouped into axles by where they sit along it, front axle first, each as indices into its wheels. */
-export const axlesOf = ({ wheels }: CarModel): number[][] => {
-  const axles: { z: number; wheels: number[] }[] = [];
-  wheels.forEach(({ axle: [, , z] }, index) => {
-    const axle = axles.find((each) => Math.abs(each.z - z) <= SAME_AXLE_METRES);
-    if (axle) {
-      axle.wheels.push(index);
-    } else {
-      axles.push({ z, wheels: [index] });
-    }
-  });
-  return axles.sort((a, b) => b.z - a.z).map((axle) => axle.wheels);
-};
-
 /** Parked builds that have wheels, read from the shipped content by that property rather than by id. */
 export const wheeledCars = (count: number): ParkedCar[] =>
   parkedCars()

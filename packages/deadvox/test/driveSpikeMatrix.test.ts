@@ -22,12 +22,12 @@ import {
   surfaceName,
   type TerrainSource,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { GRAVITY, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { axlesOf, GRAVITY, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { forwardOf, RideLog, steerTowards, upOf } from './driveSpikeRide.ts';
-import { api, axlesOf, cruise, FLAT, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { api, cruise, FLAT, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { sweepGroup } from './sweeps.ts';
 
