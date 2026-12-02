@@ -83,7 +83,7 @@ export const FixedLootItem = strictObject({
   liquidContents: optional(LiquidContentsSchema),
 });
 
-const GroundLootSupplySchema = union([
+export const GroundLootSupplySchema = union([
   strictObject({ kind: literal('empty') }),
   strictObject({ kind: literal('table'), table: Id }),
   strictObject({
@@ -120,6 +120,7 @@ const PaletteThingSchema = pipe(
     items: optional(pipe(array(omit(FixedLootItem, ['key'])), nonEmpty())),
     /** An actor type that may stand here; the cell itself is air. */
     spawn: optional(Id),
+    outfitMix: optional(Id),
     chance: optional(Fraction),
     /** Daily game-clock window; omitted markers spawn when their column loads. */
     window: optional(SpawnWindowSchema),
@@ -131,6 +132,7 @@ const PaletteThingSchema = pipe(
     'needs exactly one of "furniture", "spawn", "ground" or "groundLoot"',
   ),
   check((e) => e.spawn !== undefined || e.window === undefined, '"window" only goes with "spawn"'),
+  check((e) => e.spawn !== undefined || e.outfitMix === undefined, '"outfitMix" only goes with "spawn"'),
   check(
     (e) =>
       e.furniture !== undefined ||

@@ -29,7 +29,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
-  - you change live actor equipment ownership, saved item roots, death-generated kit or the fixture-only equipped death guard
+  - you change actor outfits, explicit outfit sources, saved item roots, death-generated kit or the fixture-only equipped death guard
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -81,6 +81,7 @@ read_if:
   - you change anatomical body-plan selection, figure-variant properties or figure-file admission
   - you change the game's design, especially inventory layout, held-item feedback, body damage or treatment, or hand ownership
   - you change quickbar assignment feedback
+  - you add or change a camera view the player can use, on foot or driving
   - you add or change a first-person handling animation (what it may read its timing from)
   - you change optic magnification, its input ownership or its persistence policy
   - you change HUD crosshair visibility while an optic reticle is presented
@@ -330,12 +331,24 @@ for their detail.
 
 Temporal fields state both their clock and unit so simulation time, game time,
 and wall-clock time cannot be silently confused. The pure simulation accepts
-Sim time only; Game time derives from it through the saved clock ratio, while
+Sim time only; Game time derives from it through the world's clock, while
 Real time stays at the frame, input, and presentation boundary. Duration and
 rate conversions use named helpers, and content rates use the Game clock so
 clock-ratio tuning does not retune content. See `packages/engine/src/core/time.ts`,
 `packages/engine/src/core/temporalFields.ts`, and the `lint:time` contract in
 `packages/deadvox/tools/time-lint.mjs`.
+
+A mod may change the pace of days in an old world, from its load on. The
+player's date must not jump, and nothing happened while the world was not
+played. So the clock remembers the paces it ran at, and every instant and every
+span already run converts at the pace of its own time: a tick or a power
+interval the save interrupted still counts its earlier part as played. A single
+ratio and a moved start would also round the date at the load, which the exact
+comparisons of saved stamps refuse. Every conversion walks that history, one entry per
+played change, and nothing compacts it; it stays short because a pace changes only at a
+load. See `packages/engine/src/core/clock.ts`,
+`continueClock`, and `packages/engine/src/core/time.ts`, `elapsedGameSeconds`
+and `gameSecondsOver`.
 
 Advancing never moves Sim time back; only a seek can. A system tick may end up to the scheduler's epsilon
 past an advance's target, and a Game timestamp recorded inside that tick (a
@@ -429,8 +442,9 @@ prompt; no ruling has set any of them apart from starving. The prompt's form is 
 Without an alarm-bearing item, sleep ends when fatigue reaches zero. With an
 alarm, sleep continues after fatigue reaches zero and ends when the chosen wake
 hour arrives. The alarm overrides fatigue-based completion, and ordinary
-interruptions still wake the sleeper. The wake choice is saved. See
-`LongActions.advanceJob`, `LongActions.wakeGameHour` and `RestAction.wakeAt`.
+interruptions still wake the sleeper. The wake choice is saved. The alarm is kept
+as a calendar moment, so a change in the pace of days cannot move the hour. See
+`LongActions.advanceJob`, `LongActions.wakeGameHour` and `RestAction.wakeAtGameTimestamp`.
 
 Starting sleep has a content-tuned onset that shortens as fatigue rises. The
 player remains awake and may cancel it; sleep recovery begins only when onset
@@ -2152,7 +2166,10 @@ framing must not supply anatomical reach. See `packages/engine/src/core/heldPose
 `packages/mods/skelly.firearms/models-firearms.libsonnet`; and
 `packages/mods/skelly.firearms/items-pistol.jsonnet`, `adsStandoffByPitch`.
 
-Third person remains a debug inspection aid, not a player-facing camera. The
+**First person only.** The base game is played in first person, on foot and at the
+wheel alike, so what the player sees is what the character sees. Third person is a
+debug inspection aid, or a view a mod may enable; it is never offered in the base game.
+A view list such as the drive camera's is the seam such a mod extends. The
 mannequin is an inert drawing of the same world body, not another simulated actor.
 Its holds come from the item registry rather than a curated list, so a new item
 using an existing hold needs no debug-tool edit. Its controls belong in their own
@@ -3288,39 +3305,44 @@ mechanism lands, because a content value no system reads is a silent no-op.
 
 Each zombie type with a mob in the asset release is named as the release titles that mob, because the release titles each part cut from a mob after it, so a severed arm names the zombie the player met. Zombie types are content definitions used by shared systems; choose behavior through content properties rather than type-id cases. `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, defines those properties, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.emitFootsteps`, uses the declared footstep family. The military shambler appears only at military-camp markers, explicit camp spawns, the crisis HQ's markers and the lab's research level, because the HQ is a military site whose threat should be mostly military shamblers and the research level is where the lab's threat changes kind (`DESIGN.md`, "Gauntlet"); no other place that merely looks military takes them; `packages/engine/src/core/settlementSpawns.ts`, `ordinarySpawnWeights`, excludes authored-only kinds from ordinary selection.
 
-A zombie's kit is its kind's loot table, rolled at death from the world seed and actor
-id, so the kit needs no state of its own: the resulting ordinary pile already saves.
-Kit lives in content so another kit-bearing kind needs a type and table, not a branch
-on its id. See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
+Production kit remains death-generated until #487 supplies conserved ownership through
+death and its search contract. The resulting pile saves, so this path needs no separate
+live kit state. Content owns selection so a kit change needs no branch on a kind id.
+See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
 bypass the loot economy: military-only loot stays restricted to site containers
 (`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
 `packages/deadvox/test/content.test.ts`, "gives every zombie kind only kit items its corpse can drop",
 rejects it. Validate does not enforce that rule because a loot table supplies weights,
 not a second geography authority.
 
-For #487, outfit selection must become independent of body and behaviour rather than
-multiply occupations by body kinds. Production kit remains death-generated until that
-work supplies conserved ownership through death and its visible equipment/search contract.
+Production worn items wait for crowd garment drawing: invisible protection would
+contradict the baked clothes the player sees.
 
 The cellar's brute shambler uses a distinct body so it reads as a different threat in the dark. Its authored placement introduces that silhouette before the evolution line introduces brutes, without granting the later door breaking and knockback. Those abilities belong together under `packages/deadvox/EPIC.md`, "5. Holding ground". See `packages/deadvox/docs/content.md`, "City building types", and `packages/engine/src/core/schema/actors.ts`, `BODY_PLAN`.
 
 ### Equipment ownership
 
-A live actor's garments and their pocket contents have one owner in the same item forest
-as player and furniture items. A separate outfit bag or allocator would permit duplicate
-identity and bypass the shared save guards. Naked actors still state empty ownership;
-load must not invent or redraw stock. Incapacitation does not retire that owner. See
+An outfit is who the person was, independently of body and behaviour; occupations must
+not multiply body kinds. It is drawn once so a save and a search agree, not rerolled from
+changed recipes at restore. Only an explicitly authored spawn source selects a mix until
+#487 settles population provenance. See `packages/engine/src/core/actorOutfits.ts`,
+`drawActorOutfit` and `checkActorOutfits`, and
+`packages/engine/src/core/schema/actorOutfits.ts`, `ActorOutfitSchema` and `OutfitMixSchema`.
+
+Worn items, their contents and loose carried stock belong to the same item forest as
+player and furniture items. A second outfit inventory or allocator would permit duplicate
+identity and bypass save guards. Fixed recipes obey corpse loot admission too: explicit
+outfits must not become a military-economy loophole. See
 `packages/engine/src/core/actorState.ts`, `Actor` and `snapshotActor`,
 `packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
 `packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
 
-This ownership seam is fixture-only until #487 chooses a conserved death destination.
-The spawn factory creates naked actors; restored equipped fixtures reject lethal damage
-and finishing before retirement rather than silently discard items. Rendering, armour
-and movement do not read this fixture equipment. Live enemy stock is neither reachable,
-searchable nor player tool supply. The equipped-owner projection avoids scanning naked
-crowds during inventory traversal. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.add`, `ActorSystem.assertDeathAllowed` and `ActorSystem.itemOwners`, and
+Equipment is fixture-only until #487 chooses a conserved death destination. Incapacitation
+retains ownership; lethal damage and finishing refuse retirement rather than discard
+items. Rendering, protection and movement do not read fixture equipment. Live enemy stock
+is neither searchable nor player tool supply. The equipped-owner projection avoids scanning
+naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
+`ActorSystem.assertDeathAllowed` and `ActorSystem.itemOwners`, and
 `packages/engine/src/core/inventory.ts`, `Inventory.placeOf` and `Inventory.carriedTools`.
 
 ### Obstacle hops

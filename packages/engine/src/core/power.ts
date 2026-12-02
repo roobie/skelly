@@ -24,7 +24,7 @@ import {
   unitCount,
 } from './powerContent.ts';
 import { PowerGraph } from './powerGraph.ts';
-import { type SimTimestamp, simTimestamp } from './time.ts';
+import { elapsedGameSeconds, type SimTimestamp, simTimeAtElapsed, simTimestamp } from './time.ts';
 
 const Units = pipe(number(), safeInteger(), minValue(0));
 const Identity = pipe(string(), nonEmpty());
@@ -102,7 +102,7 @@ const DAY_MILLISECONDS = SECONDS_PER_DAY * POWER_UNITS.gameMillisecondsPerGameSe
 
 /** The game millisecond since simulation time 0 nearest a simulation time. */
 export const gameMillisecondsAt = (clock: ClockSettings, at: number): number =>
-  Math.round(at * clock.ratio * POWER_UNITS.gameMillisecondsPerGameSecond);
+  Math.round(elapsedGameSeconds(clock, at) * POWER_UNITS.gameMillisecondsPerGameSecond);
 
 const specOf = (def: PowerDeviceDef): Spec => {
   const { rate, amount, efficiency } = POWER_UNITS;
@@ -380,7 +380,7 @@ export class PowerNetwork {
   }
 
   private simAt(gameMilliseconds: number): SimTimestamp {
-    return simTimestamp(gameMilliseconds / (this.clock.ratio * POWER_UNITS.gameMillisecondsPerGameSecond));
+    return simTimestamp(simTimeAtElapsed(this.clock, gameMilliseconds / POWER_UNITS.gameMillisecondsPerGameSecond));
   }
 
   private solar(): { phase: DayPhase; next: number } {

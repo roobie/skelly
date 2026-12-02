@@ -48,6 +48,7 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'worn'; slot: WearSlot }
   | { kind: 'corpseWorn'; entity: Entity; slot: WearSlot }
   | { kind: 'actorWorn'; actorId: number; slot: WearSlot }
+  | { kind: 'actorCarry'; actorId: number; index: number }
   | { kind: 'work'; owner: Node }
   | { kind: 'slot'; owner: Node; slot: string }
   | { kind: 'pocket'; owner: Node; pocket: number; placed: PlacedItem<Node> }
@@ -73,7 +74,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     readonly worn: WornItems<Node>;
     readonly piles: Iterable<Pile>;
     readonly entities: Iterable<Entity>;
-    readonly actors?: Iterable<readonly [number, { readonly worn: WornItems<Node> }]>;
+    readonly actors?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
     readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
   },
@@ -116,9 +117,12 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
 }
 
 function* actorRoots<Node, Pile, Entity>(
-  actors: Iterable<readonly [number, { readonly worn: WornItems<Node> }]>,
+  actors: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>,
 ): Generator<TreeEntry<Node, Pile, Entity>> {
   for (const [actorId, actor] of actors) {
+    for (const [index, item] of actor.carry.entries()) {
+      yield { item, location: { kind: 'actorCarry', actorId, index }, path: `world.actors.${actorId}.carry[${index}]` };
+    }
     for (const [slot, item] of Object.entries(actor.worn) as [WearSlot, Node][]) {
       if (item) {
         yield { item, location: { kind: 'actorWorn', actorId, slot }, path: `world.actors.${actorId}.worn.${slot}` };
@@ -239,7 +243,7 @@ export const savedItemTree = (
     actors,
   }: {
     rubble?: import('./rubble.ts').SavedRubble;
-    actors?: readonly { id: number; actor: Pick<import('./actorState.ts').ActorState, 'worn'> }[];
+    actors?: readonly { id: number; actor: Pick<import('./actorState.ts').ActorState, 'worn' | 'carry'> }[];
   } = {},
 ) => {
   function* roots() {
