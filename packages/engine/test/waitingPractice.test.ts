@@ -181,6 +181,13 @@ describe('waiting recovery practice', () => {
     expect(character.snapshotState().waitingPractice[WAIT]![0]!.amount).toBeCloseTo(90, 9);
   });
 
+  it('refuses a saved character missing waiting practice with a named error', () => {
+    const { character, registry } = fixture();
+    const saved = structuredClone(character.snapshotState());
+    Reflect.deleteProperty(saved, 'waitingPractice');
+    expect(() => Character.restoreState(registry, saved)).toThrow('Missing saved waiting practice');
+  });
+
   it('restores raw tiers and rejects unknown skills, ineligible tiers, duplicates and invalid amounts', () => {
     const { character, registry } = fixture();
     character.awardPractice(WAIT, 100, 2);

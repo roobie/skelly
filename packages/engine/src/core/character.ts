@@ -596,6 +596,9 @@ export class Character implements HandedCharacter, SkilledActor {
   }
 
   private static restoreWaitingPractice(state: CharacterState, registry: Registry, character: Character) {
+    if (state.waitingPractice === undefined) {
+      throw new Error('Missing saved waiting practice');
+    }
     for (const [skill, rows] of Object.entries(state.waitingPractice)) {
       if (!(registry.skills.get(skill)?.waitingRecovery && Array.isArray(rows))) {
         throw new Error(`Invalid waiting practice skill ${skill}`);

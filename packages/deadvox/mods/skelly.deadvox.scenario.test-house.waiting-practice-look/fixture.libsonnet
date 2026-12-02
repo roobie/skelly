@@ -12,7 +12,6 @@ function(starved)
       recoveryConditions: [
         { input: 'calories', curve: [{ at: 0, factor: 0 }, { at: 100, factor: 1 }] },
         { input: 'hydration', curve: [{ at: 0, factor: 0 }, { at: 100, factor: 1 }] },
-        { input: 'fatigue', curve: [{ at: 0, factor: 1 }, { at: 100, factor: 1 }] },
       ],
     }],
     items: [item + { id: 'recovery_alarm', name: 'Alarm clock', alarm: true } for item in electronics if item.id == 'broken_clock'],

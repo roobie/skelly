@@ -644,19 +644,6 @@
             }
           ],
           "input": "hydration"
-        },
-        {
-          "curve": [
-            {
-              "at": 0,
-              "factor": 1
-            },
-            {
-              "at": 100,
-              "factor": 1
-            }
-          ],
-          "input": "fatigue"
         }
       ]
     }
