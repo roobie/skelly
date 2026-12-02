@@ -2419,7 +2419,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root .debug-panel .debug-actor-count button {
   cursor: pointer;
 }
-/* A group: a full-width header button (title left, keys right) over its buttons. */
 #debug-ui-root .debug-panel .debug-group {
   margin-top: calc(var(--ui-spacing) * 0.375rem);
 }
@@ -2447,12 +2446,13 @@ body.inventory-open #debug-ui-root #debug-center-x {
   flex: none;
   margin-right: auto;
 }
-#debug-ui-root .debug-panel .debug-group-keys {
-  min-width: 0;
-  overflow: hidden;
+#debug-ui-root .debug-panel [data-debug-header-readout] {
   color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+#debug-ui-root .debug-panel .debug-group-body > .debug-group {
+  margin-left: calc(var(--ui-spacing) * 0.5rem);
+  border-left: 1px solid var(--line);
+  padding-left: calc(var(--ui-spacing) * 0.375rem);
 }
 #debug-ui-root .debug-panel .debug-group-body {
   padding-top: calc(var(--ui-spacing) * 0.375rem);
@@ -2649,14 +2649,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 .debug-actor-pose-trace-button {
   font: inherit;
   cursor: pointer;
-}
-
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="look"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="post"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="lighting"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="atmosphere"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="diagnostics"] {
-  display: none;
 }
 
 #reading {
