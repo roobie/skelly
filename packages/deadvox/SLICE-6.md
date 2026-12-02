@@ -204,9 +204,11 @@ electricity retain pools rather than cable and pipe graphs.
 
 The driving surface is eased ramps over voxel steps, with the run set per block type;
 see `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision". A driven car's
-terrain colliders must be built incrementally or off the frame: every whole-window
-rebuild showed as a hitch on the reference hardware, and the drive spike's rebuild is
-the thing to replace; see `docs/vehicle-feasibility.md`, "Drive spike measurements".
+terrain colliders are kept in tiles, built as they enter the window within a step
+budget and rebuilt piece by piece for an edit, because every whole-window rebuild
+showed as a hitch on the reference hardware. The drive spike's
+`src/debug/driveSpike/terrainColliders.ts`, `TerrainColliders`, is the shape to lift;
+see `docs/vehicle-feasibility.md`, "Drive spike physics world".
 A parked street's cost follows its collider count, so parked builds need a coarse
 collision proxy. The chase camera is never base-game; see `DESIGN.md`, "First person only". Jointed wheels are not built; see the same ADR.
 
@@ -350,8 +352,9 @@ and reason-doc update rather than leaving saves to an integration finale.
 - **Terrain that looks the way ramps act:** #2147, designed after the spike closes. It
   needs the mesher to border the ramp run, a decision on whether feet, AI and
   projectiles follow the slope, and slope texturing.
-- **Incremental terrain colliders and a parked collision proxy:** the Slice 6
-  implementation under #322, when driving leaves the spike's whole-window rebuild.
+- **Production terrain colliders and a parked collision proxy:** the Slice 6
+  implementation under #322, when driving leaves the spike for the game's own
+  colliders.
 - **Portable replay math:** #2148, before either contact model's replay is claimed
   across engines. The seam is in
   `docs/vehicle-feasibility.md`, "Missing production seams".
