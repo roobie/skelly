@@ -2,21 +2,25 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, Ray, rapierWasmUrl, World } from '../src/core/rapier.ts';
 import {
+  type BlockWindow,
   DEFAULT_RAMP_RUN_CELLS,
-  patchColliders,
+  patchOf,
   patchReads,
   RAMP_CELL_FLOATS,
   RAMP_RUN_CELLS_RANGE,
   type RampPatch,
   type TerrainSource,
-  terrainPatch,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { api, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
+import { colliderDescsOf, GROUND_BLOCK, type Ground, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 const s = scale.blockSize;
-const CENTRE = { x: 0.5 * s, y: (GROUND_BLOCK + 1) * s, z: 0.5 * s };
-const REACH = { halfMetres: 6, belowMetres: 6, aboveMetres: 8 };
+const HALF_BLOCKS = 12;
+/** The blocks a patch is built for: a square around column 0,0, from the world's floor to well above the ground. */
+const BOX: BlockWindow = {
+  min: [-HALF_BLOCKS, 0, -HALF_BLOCKS],
+  max: [HALF_BLOCKS + 1, GROUND_BLOCK + 16, HALF_BLOCKS + 1],
+};
 const RISE_AT = 2;
 const RAY_FROM = 100;
 const FLAT_TOP = (GROUND_BLOCK + 1) * s;
@@ -31,7 +35,7 @@ const FACES: readonly (readonly [number, number])[] = [
 ];
 
 const rampsFrom = (source: TerrainSource, rampRunCells = DEFAULT_RAMP_RUN_CELLS): RampPatch => {
-  const patch = terrainPatch('ramps', source, CENTRE, { ...REACH, rampRunCells });
+  const patch = patchOf('ramps', source, BOX, rampRunCells);
   if (patch.kind !== 'ramps') {
     throw new Error('expected a ramp patch');
   }
@@ -55,7 +59,7 @@ const surfaceOf = (ground: Ground, runCells = DEFAULT_RAMP_RUN_CELLS) => surface
 
 const surfaceOfPatch = (patch: RampPatch) => {
   const terrain = new World({ x: 0, y: 0, z: 0 });
-  for (const desc of patchColliders(api, patch)) {
+  for (const desc of colliderDescsOf([patch])) {
     terrain.createCollider(desc);
   }
   // Rays see only what a step has put in the query pipeline.
@@ -224,7 +228,7 @@ describe('ramp cells', () => {
   it('is stale when a block changes in the reach the ramps need above the window the voxels cover', () => {
     const source = sourceOf(rise(1));
     const ramps = rampsOf(rise(1));
-    const voxels = terrainPatch('voxels', source, CENTRE, REACH);
+    const voxels = patchOf('voxels', source, BOX, DEFAULT_RAMP_RUN_CELLS);
     const first = voxels.reads.max.at(1)!;
     const edit = { min: [0, first, 0], max: [1, first + 1, 1] } as const;
     expect(patchReads(voxels, edit), 'the voxels read that far').toBe(false);
@@ -236,11 +240,11 @@ describe('ramp cells', () => {
   it('is stale when a block changes where a rise past the window edge reaches a ramp inside it, for the run length in use', () => {
     const runCells = DEFAULT_RAMP_RUN_CELLS + 2;
     const flat = rampsOf(() => GROUND_BLOCK, runCells);
-    const lastCell = Math.floor(CENTRE.x / s) + Math.ceil(REACH.halfMetres / s);
+    const lastCell = BOX.max[0] - 1;
     const riseColumn = lastCell + runCells;
     const raised: Ground = (x) => GROUND_BLOCK + (x >= riseColumn ? 1 : 0);
     expect(
-      risesOf(rampsOf(raised, runCells)).has(`${lastCell},${Math.floor(CENTRE.z / s)}`),
+      risesOf(rampsOf(raised, runCells)).has(`${lastCell},0`),
       'the rise past the edge shapes a ramp cell inside it',
     ).toBe(true);
     const block = { min: [riseColumn, GROUND_BLOCK + 1, 0], max: [riseColumn + 1, GROUND_BLOCK + 2, 1] } as const;

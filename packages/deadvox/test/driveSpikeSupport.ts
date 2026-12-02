@@ -8,7 +8,16 @@ import {
   parkedPlacementOf,
 } from '../src/debug/driveSpike/carModel.ts';
 import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
-import type { BlockWindow, TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { type TerrainSpec, windowRange, windowTiles } from '../src/debug/driveSpike/terrainColliders.ts';
+import {
+  type BlockWindow,
+  DEFAULT_RAMP_RUN_CELLS,
+  patchOf,
+  pieceColliders,
+  type TerrainPatch,
+  type TerrainSource,
+  voxelColliderDesc,
+} from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { driveSpikeSources } from './baseContentFiles.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
 
@@ -37,6 +46,25 @@ export const sourceOf = (ground: Ground): TerrainSource & { fire: (changed: Bloc
       }
     },
   };
+};
+
+/** Every piece of the window around `centre`, built afresh; the ramps surface's default run when `rampRunCells` is absent. */
+export const windowPatches = (
+  source: TerrainSource,
+  {
+    kind,
+    centre,
+    reach,
+    rampRunCells = DEFAULT_RAMP_RUN_CELLS,
+  }: Omit<TerrainSpec, 'rampRunCells'> & { readonly rampRunCells?: number },
+): TerrainPatch[] =>
+  windowTiles(kind, source, windowRange(source, centre, reach)).map((box) => patchOf(kind, source, box, rampRunCells));
+
+/** The colliders `patches` make together, as the spike builds them: their voxel cells in one collider, and each piece's own. */
+export const colliderDescsOf = (patches: readonly TerrainPatch[]): InstanceType<typeof ColliderDesc>[] => {
+  const cells = patches.flatMap((patch) => (patch.kind === 'heightfield' ? [] : [...patch.cells]));
+  const voxels = cells.length === 0 ? [] : [voxelColliderDesc(api, Int32Array.from(cells), scale.blockSize)];
+  return [...voxels, ...patches.flatMap((patch) => pieceColliders(api, patch))];
 };
 
 export const FLAT: Ground = () => GROUND_BLOCK;

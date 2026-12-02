@@ -43,5 +43,6 @@ look stay voxels, so a ramp the car climbs can look like a step. Terrain that lo
 the way ramps act is #2147, designed after the spike closes.
 
 The ramp rule is geometric over live cells, so a dug pit or placed pillar grows or
-loses ramps like other terrain. Rebuilding those colliders is the cost that matters:
-see `SLICE-6.md`, "Driving and unattended motion".
+loses ramps like other terrain. Building those colliders is the cost that matters, and
+an edit changes ramps a whole run away, so they are kept in pieces that an edit
+replaces only near it: see `SLICE-6.md`, "Driving and unattended motion".
