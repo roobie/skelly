@@ -11,6 +11,8 @@ import { listeningPort } from './stageServer.mjs';
  * @import { ViteDevServer } from 'vite'
  * @import { RapierApi } from '../../src/core/rapier.ts'
  * @import * as Driving from '../../src/feasibility/driving.ts'
+ * @import * as ContactReplay from '../../src/debug/driveSpike/contactReplay.ts'
+ * @import * as Trace from '../../src/feasibility/trace.ts'
  * @import * as RawRapier from '../../vendor/rapier-f64/rapier_wasm3d.js'
  */
 /** @typedef {ReturnType<typeof Driving.runDriving>} DrivingSuite */
@@ -53,6 +55,8 @@ const behaviours = {
     );
   },
 };
+/** Every replayed car must get at least this far, so a car that never moves cannot agree vacuously. */
+const REPLAY_MOVED_METRES = 2;
 /**
  * @param {DrivingSuite} baseline
  * @param {typeof Driving.driving} driving
@@ -96,6 +100,21 @@ export async function runDrivingProbes(vite, engines, selected) {
   const baseline = runDriving(api);
   const bits = traceBits(baseline);
   assert.deepEqual(traceBits(runDriving(api)), bits, 'Node repeat agrees at every field');
+  const { runContactReplay } = /** @type {typeof ContactReplay} */ (
+    await vite.ssrLoadModule('/src/debug/driveSpike/contactReplay.ts')
+  );
+  const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
+  const replays = runContactReplay(api);
+  for (const [cell, { movedMetres }] of Object.entries(replays)) {
+    assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
+  }
+  /** @param {ReturnType<typeof runContactReplay>} other */
+  const replayDivergences = (other) =>
+    Object.entries(replays).flatMap(([cell, expected]) => {
+      const divergence = firstDivergence(expected.trace, other[cell]?.trace ?? []);
+      return divergence ? [{ cell, ...divergence }] : [];
+    });
+  assert.deepEqual(replayDivergences(runContactReplay(api)), [], 'Node repeat of the contact replays agrees');
   const collisionFindings = inspect(baseline, driving);
   const identity = {
     wasmSha256: createHash('sha256').update(wasm).digest('hex'),
@@ -121,18 +140,20 @@ export async function runDrivingProbes(vite, engines, selected) {
       const page = await browser.newPage();
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
       const result = await page.evaluate(
-        async ({ rawUrl, apiUrl, drivingUrl }) => {
+        async ({ rawUrl, apiUrl, drivingUrl, replayUrl }) => {
           const browserRaw = await import(rawUrl);
           await browserRaw.default();
           const browserApi = await import(apiUrl);
           const module = await import(drivingUrl);
           const suite = module.runDriving(browserApi);
-          return { suite, bits: module.traceBits(suite) };
+          const replay = await import(replayUrl);
+          return { suite, bits: module.traceBits(suite), replays: replay.runContactReplay(browserApi) };
         },
         {
           rawUrl: '/vendor/rapier-f64/rapier_wasm3d.js',
           apiUrl: '/vendor/rapier-f64/rapier.js',
           drivingUrl: '/src/feasibility/driving.ts',
+          replayUrl: '/src/debug/driveSpike/contactReplay.ts',
         },
       );
       await writeFile(
@@ -141,6 +162,9 @@ export async function runDrivingProbes(vite, engines, selected) {
       );
       assert.deepEqual(result.bits, bits, `${engine}: all trajectory fields agree bit-for-bit with Node`);
       process.stdout.write(`${engine} ${browser.version()}: driving trajectories agree bit-for-bit\n`);
+      const divergences = replayDivergences(result.replays);
+      assert.deepEqual(divergences, [], `${engine}: every contact model's replay agrees bit-for-bit with Node`);
+      process.stdout.write(`${engine}: contact model replays agree bit-for-bit\n`);
       if (engine === 'chromium') {
         await page.goto(`http://127.0.0.1:${port}/src/feasibility/driving.html`);
         await page.waitForFunction(() => document.querySelector('#state')?.textContent?.includes('"tick": 0'));
