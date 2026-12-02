@@ -244,6 +244,7 @@ try {
         const step = stepper.step.bind(stepper);
         stepper.step = (realDt, options) => {
           const result = step(realDt, options);
+          observed.frames += 1;
           if (!session.sim.paused) {
             observed.simulationResumes += 1;
           }
@@ -266,11 +267,6 @@ try {
         }
       },
     });
-    const countFrame = () => {
-      observed.frames += 1;
-      requestAnimationFrame(countFrame);
-    };
-    requestAnimationFrame(countFrame);
     const nativeGetContext = HTMLCanvasElement.prototype.getContext;
     // The wrapper forwards every other context type unchanged, so it keeps the native overloads.
     HTMLCanvasElement.prototype.getContext = /** @type {HTMLCanvasElement['getContext']} */ (
@@ -369,11 +365,14 @@ try {
    * @param {number} before
    * @param {string} label
    */
-  const nextFrame = async (before, label) =>
-    waitFor(
-      () => page.evaluate((frame) => uiContract.frames > frame, before),
-      `${label} reaches the next animation frame`,
+  const nextFrame = async (before, label) => {
+    // Input and its earlier sample cross separate browser tasks; only a later game step proves it was consumed.
+    const afterInput = Math.max(before, await frames());
+    await waitFor(
+      () => page.evaluate((frame) => uiContract.frames > frame, afterInput),
+      `${label} reaches the next game step`,
     );
+  };
   /**
    * @param {string} code
    * @param {string} key

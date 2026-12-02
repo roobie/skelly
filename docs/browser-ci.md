@@ -1,7 +1,7 @@
 ---
 read_if:
   - you change Deadvox browser CI partition, aggregate requirements, or browser launch source
-  - you change a browser stage's startup wait, page-owned readiness signals, or where its production bundle is built
+  - you change a browser stage's startup wait, input-consumption barrier, page-owned readiness signals, or where its production bundle is built
   - you change what content a browser stage page builds or the intake it calls
   - you investigate a render-progress wait, reinstate a quarantined browser case, or rename its environment gate
   - you change a pixel stage's viewport, screenshot crop, or brightness measurement
@@ -25,6 +25,8 @@ A browser step's bound follows the same rule as a unit shard's: about twice its 
 Browser stage pages use the product's base content intake rather than every mod on disk: scenario mods add validation work without exercising the probe, and unstamped development content pays that cost on every page. See `packages/deadvox/test/browser/case-visual-pool.mjs` and `packages/deadvox/src/product/content.ts`, `productContent`.
 
 A production-bundle stage's bound must not cover the bundle build, so the stage serves a bundle built before its step. The build is deterministic compile work whose duration tracks runner speed, not the stage's behaviour; inside a readiness wait it failed the OPFS Continue and Firefox navigation stages on runner variance alone (#1691). Nearly all of that time is the bundle stamp, which runs `validate` over the defaults and every opt-in on top of them, so a stamp certifies only what `validate` passes and `validate` stays the one owner of what a validated selection is; see `packages/deadvox/tools/stampBundle.ts`, `stampPacks`. A run therefore validates and builds once, in the Deadvox fast job, and the Firefox shard downloads that bundle: a separate validate step repeated the whole validation before the build, and the shard's own build repeated it a third time and failed its bound on runner variance alone. The Pages build has no separate validate for the same reason. See `.github/workflows/deadvox.yml`, `fast`. Package scripts that run these stages build first; the stage refuses to start without a bundle rather than time out against a missing one. See `packages/deadvox/test/browser/save-storage.mjs`, `previewServer`.
+
+Input assertions must observe a game step completed after the input task. An independent animation callback can advance before play consumes the changed menu state, leaving simulation pause stale even though the card already changed. A sample taken before a separate input task can also be satisfied before dispatch. See `packages/deadvox/test/browser/ui-browser-contract.mjs`, `nextFrame`.
 
 A navigation timeout alone cannot identify the stalled side, and the browser's `net::ERR_ABORTED` during teardown is not its cause. The save-storage request timeline therefore prints both server and browser observations only on failure, before cleanup can obscure them, so passing runs stay quiet. See `packages/deadvox/test/browser/requestTimeline.mjs`, `createRequestTimeline`.
 
