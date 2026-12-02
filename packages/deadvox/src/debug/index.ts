@@ -794,6 +794,8 @@ interface ActionContext {
     | 'loadLap'
     | 'toggleWireframe'
     | 'wireframe'
+    | 'toggleLookAhead'
+    | 'lookAhead'
     | 'surface'
     | 'rampRunCells'
     | 'model'
@@ -947,6 +949,13 @@ export const createDebugActions = ({
         group: 'drive',
         state: () => driveSpike.wireframe,
         run: driveSpike.toggleWireframe,
+      },
+      {
+        id: 'debug.drive-spike-look-ahead',
+        label: 'Mesh circle ahead',
+        group: 'drive',
+        state: () => driveSpike.lookAhead,
+        run: driveSpike.toggleLookAhead,
       },
       {
         id: 'debug.review-map-toggle',

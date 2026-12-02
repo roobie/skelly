@@ -285,6 +285,7 @@ const makeActions = (
   let interactionRayEnabled = false;
   let shadowRedrawsShown = false;
   let wireframeShown = true;
+  let lookAheadOn = false;
   const spawnCounts: number[] = [];
   const spawnRequests: { typeId: string; count: number }[] = [];
   const replayCalls: string[] = [];
@@ -314,6 +315,12 @@ const makeActions = (
       },
       get wireframe() {
         return wireframeShown;
+      },
+      toggleLookAhead: () => {
+        lookAheadOn = !lookAheadOn;
+      },
+      get lookAhead() {
+        return lookAheadOn;
       },
       surface: 'voxels',
       rampRunCells: 4,

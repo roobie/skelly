@@ -9,27 +9,64 @@ type SourceEngine = Pick<DebugHooks['engine'], 'world' | 'registry'> & {
 /** A fraction of a chunk, so a diagonal look ahead cannot miss one except at its very corner. */
 const LOOK_AHEAD_BLOCKS = CHUNK / 4;
 
+interface Point {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+interface Heading {
+  readonly x: number;
+  readonly z: number;
+}
+
+/** A look ahead of `from` along the ground direction `heading`, in metres up to `limitMetres`. */
+interface Walk {
+  readonly from: Point;
+  readonly heading: Heading;
+  readonly limitMetres: number;
+}
+
+/** How far `walk` goes, in metres, while `has` holds at every block it passes, read in blocks. */
+const aheadWhile = (
+  blockSize: number,
+  { from, heading, limitMetres }: Walk,
+  has: (x: number, y: number, z: number) => boolean,
+): number => {
+  const length = Math.hypot(heading.x, heading.z);
+  const [dx, dz] = length > 0 ? [heading.x / length, heading.z / length] : [0, 0];
+  for (let ahead = 0; ahead < limitMetres; ahead += LOOK_AHEAD_BLOCKS * blockSize) {
+    if (!has((from.x + dx * ahead) / blockSize, from.y / blockSize, (from.z + dz * ahead) / blockSize)) {
+      return ahead;
+    }
+  }
+  return limitMetres;
+};
+
 /**
  * How far ahead of `from`, along the ground direction `heading`, the render world has generated terrain, in metres up
  * to `limitMetres`: past it the ground reads solid, so a car that outruns streaming meets a wall.
  */
 export const generatedAhead = (
   { world, config }: Pick<SourceEngine, 'world' | 'config'>,
-  from: { readonly x: number; readonly y: number; readonly z: number },
-  heading: { readonly x: number; readonly z: number },
+  from: Point,
+  heading: Heading,
   limitMetres: number,
-): number => {
-  const { blockSize } = config.scale;
-  const chunkOf = (metres: number) => toChunk(Math.floor(metres / blockSize));
-  const length = Math.hypot(heading.x, heading.z);
-  const [dx, dz] = length > 0 ? [heading.x / length, heading.z / length] : [0, 0];
-  for (let ahead = 0; ahead < limitMetres; ahead += LOOK_AHEAD_BLOCKS * blockSize) {
-    if (!world.getChunk(chunkOf(from.x + dx * ahead), chunkOf(from.y), chunkOf(from.z + dz * ahead))) {
-      return ahead;
-    }
-  }
-  return limitMetres;
-};
+): number =>
+  aheadWhile(config.scale.blockSize, { from, heading, limitMetres }, (x, y, z) =>
+    Boolean(world.getChunk(toChunk(Math.floor(x)), toChunk(Math.floor(y)), toChunk(Math.floor(z)))),
+  );
+
+/**
+ * How far ahead of `from` along `heading` the terrain is meshed and drawn, in metres up to `limitMetres`: past it the
+ * player sees void, however far the ground is generated.
+ */
+export const drawnAhead = (
+  { meshes, config }: Pick<DebugHooks['engine'], 'meshes' | 'config'>,
+  from: Point,
+  heading: Heading,
+  limitMetres: number,
+): number => aheadWhile(config.scale.blockSize, { from, heading, limitMetres }, (x, _y, z) => meshes.isRevealed(x, z));
 
 /**
  * The terrain the render world has generated, so the car drives wherever the ground is drawn, past the ring the
