@@ -2230,6 +2230,22 @@ try {
     'native fullscreen world readiness',
   );
   await page.evaluate(async () => {
+    const surface = document.querySelector('canvas') ?? uiContract.element('#view');
+    await surface.requestPointerLock();
+    uiContract.element('#go').click();
+  });
+  await waitFor(() => hidden('#overlay'), 'native windowed play admission');
+  await action('debug.panel-toggle');
+  await press('Escape', 'Escape', 27);
+  assert.equal(await shown('.debug-panel'), true, 'a delivered windowed Escape leaves the locked panel to the browser');
+  assert.equal(
+    await page.evaluate(() => Boolean(document.pointerLockElement)),
+    true,
+    'the page does not release windowed pointer lock on delivered Escape',
+  );
+  await action('debug.panel-toggle');
+
+  await page.evaluate(async () => {
     const { keyboard } = /** @type {Navigator & { keyboard: { lock: (codes: string[]) => Promise<void> } }} */ (
       navigator
     );

@@ -2336,6 +2336,8 @@ const startPlayWith = (
       interactionPressTarget = undefined;
     }
   };
+  const escapeClosesDebugMenu = (): boolean =>
+    Boolean(debugTools?.menuOpen && (!input.locked || document.fullscreenElement));
   keyboardInput.escape = () => {
     if (actionMenu.opened) {
       heldActionPress.cancel();
@@ -2347,12 +2349,14 @@ const startPlayWith = (
       router.modalCommand('ui.main-menu-toggle');
     } else if (reviewMapOpen) {
       toggleReviewMap(false);
-    } else if (debugTools?.menuOpen) {
-      debugTools.closeMenus();
+    } else if (escapeClosesDebugMenu()) {
+      debugTools?.closeMenus();
       syncMenuState();
     } else {
       reading.close();
-      input.unlock();
+      if (document.fullscreenElement) {
+        input.unlock();
+      }
     }
   };
   const handleDebugCommand = (action: string, at: number): boolean =>

@@ -380,14 +380,14 @@ export class KeyboardInput {
   debugPanelPointerUnlocked(): boolean {
     return this.context().context === 'debug-panel' && (this.escapeLeftDebugPanelField || this.leaveDebugPanelField());
   }
-  private escapePressed(event: KeyEvent): true {
+  private escapePressed(event: KeyEvent): false {
     if (!event.repeat) {
       this.escapeLeftDebugPanelField = this.leaveDebugPanelField();
       if (!this.escapeLeftDebugPanelField) {
         this.escape();
       }
     }
-    return true;
+    return false;
   }
   pressForwarded(event: ForwardedKey): boolean {
     return this.press(new KeyboardEvent('keydown', event));

@@ -193,6 +193,30 @@ it('runs gated chords and ordinary range bindings without taking native text ent
   }
 });
 
+it('leaves Escape uncancelled for native search clearing outside the debug panel', () => {
+  const keyboard = new KeyboardInput(new BindingRegistry([]));
+  keyboard.context = () => ({ context: 'inventory', debug: false });
+  const remove = keyboard.install();
+  const search = document.createElement('input');
+  search.type = 'search';
+  document.body.append(search);
+  try {
+    search.focus();
+    const keyDown = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      code: 'Escape',
+      key: 'Escape',
+    });
+    search.dispatchEvent(keyDown);
+    expect(keyDown.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(search);
+  } finally {
+    remove();
+    search.remove();
+  }
+});
+
 it('leaves each debug-panel field and its open combo list once per held Escape', () => {
   const keyboard = new KeyboardInput(new BindingRegistry([]));
   keyboard.context = () => ({ context: 'debug-panel', debug: true });
@@ -233,14 +257,14 @@ it('leaves each debug-panel field and its open combo list once per held Escape',
         combo.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown', code: 'ArrowDown' }));
         expect(list.hidden).toBe(false);
       }
-      expect(pressEscape(field)).toBe(false);
+      pressEscape(field);
       expect(document.activeElement).not.toBe(field);
       expect(closes).toEqual([]);
       expect(list.hidden).toBe(true);
       panel.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'Escape', repeat: true }));
       expect(closes).toEqual([]);
       panel.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'Escape' }));
-      expect(pressEscape(panel)).toBe(false);
+      pressEscape(panel);
       expect(closes).toEqual(['close']);
       panel.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'Escape' }));
       closes.length = 0;
