@@ -343,7 +343,9 @@ played. So the clock remembers the paces it ran at, and every instant and every
 span already run converts at the pace of its own time: a tick or a power
 interval the save interrupted still counts its earlier part as played. A single
 ratio and a moved start would also round the date at the load, which the exact
-comparisons of saved stamps refuse. See `packages/engine/src/core/clock.ts`,
+comparisons of saved stamps refuse. Every conversion walks that history, one entry per
+played change, and nothing compacts it; it stays short because a pace changes only at a
+load. See `packages/engine/src/core/clock.ts`,
 `continueClock`, and `packages/engine/src/core/time.ts`, `elapsedGameSeconds`
 and `gameSecondsOver`.
 
