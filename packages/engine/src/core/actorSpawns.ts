@@ -105,7 +105,7 @@ export class ActorSpawner {
     const type = registry.actors.get(spawn.type);
     if (type) {
       this.spawned.add(key);
-      actors.add(type, spawn.pos, [1, 0, 0]);
+      actors.add(type, spawn.pos, [1, 0, 0], spawn.outfitMix);
     }
   }
 }

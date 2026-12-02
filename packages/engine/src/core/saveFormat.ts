@@ -12,6 +12,7 @@ import {
   decodeCanonicalNumbers as decodeNumberTags,
 } from './canonicalJson.ts';
 import { validCastProjectileState, validCastVolleyState } from './castVolleys.ts';
+import { assertClockHistory, type ClockSettings, calendarAt } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { CHUNK, CHUNK_VOLUME } from './coords.ts';
 import { assertFirearmState } from './firearmState.ts';
@@ -56,7 +57,7 @@ export interface SaveWorldOptions {
 
 export interface SaveWorldIdentity extends SaveWorldOptions {
   seed: number;
-  clock: { ratio: number; start: number };
+  clock: ClockSettings;
 }
 
 export type SaveContentKind =
@@ -66,6 +67,7 @@ export type SaveContentKind =
   | 'boarding'
   | 'climbable'
   | 'actor'
+  | 'actorOutfit'
   | 'sound'
   | 'damageKind'
   | 'meleeDamageKind'
@@ -178,7 +180,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 78;
+export const SAVE_SCHEMA_VERSION = 80;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -373,7 +375,11 @@ const scheduler = obj({
   time: nonNegative,
   systems: arr(obj({ id: str({ nonEmpty: true }), done: nonNegative, ticks: nonNegativeInt })),
 });
-const clock = obj({ ratio: positive, start: nonNegative });
+const clock = obj({
+  ratio: positive,
+  start: nonNegative,
+  earlierPaces: opt(arr(obj({ ratio: positive, untilSimTimestamp: nonNegative }), 1)),
+});
 const simulationFields = {
   time: nonNegative,
   scheduler,
@@ -717,7 +723,7 @@ const longJob = (jobType: Schema, extra: Record<string, Schema> = {}) =>
         furnitureUid: positiveInt,
         rate: finite,
         startFatigue: nonNegative,
-        wakeAt: opt(finite),
+        wakeAtGameTimestamp: opt(finite),
         sleepOnset: opt(obj({ durationGameSeconds: positive, elapsedGameSeconds: nonNegative })),
       }),
     ),
@@ -731,6 +737,7 @@ const longAction = obj({
         cell: tuple(safeInt, safeInt, safeInt),
         strikeIntervalSimSeconds: positive,
         sinceStrike: nonNegative,
+        strikeGameSeconds: nonNegative,
       }),
     ),
   ),
@@ -777,6 +784,8 @@ const horde = obj({
 });
 const lightSpot = { pos: vec3, seenFrom: positive, heightMetres: nonNegative, carried: bool };
 const actor = obj({
+  outfit: opt(str({ id: true })),
+  carry: arr(lazy(() => itemSchema)),
   worn: record(
     lazy(() => itemSchema),
     str({ id: true }),
@@ -1655,8 +1664,9 @@ function validateSavedColumns(columns: readonly SavedColumn[]): void {
 function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapshot {
   validateSchema(wirePayloadSchema, wire, 'payload');
   const worldOptions = wire.world.options;
+  assertClockHistory(worldOptions.clock, wire.character.simulation.time);
   assertScenarioRun(wire.character.scenarioRun, {
-    calendar: worldOptions.clock.start + wire.character.simulation.time * worldOptions.clock.ratio,
+    calendar: calendarAt(worldOptions.clock, wire.character.simulation.time),
     dead: wire.character.simulation.dead !== undefined,
   });
   if ((wire.character.scenarioRun?.scenario ?? worldOptions.site) !== worldOptions.site) {
@@ -1879,7 +1889,7 @@ function ownsLongActionItem(
 
 function validateFoodWatermarks(snapshot: SaveSnapshot, tree: readonly { item: ItemState }[]): void {
   const { clock: savedClock, time } = snapshot.character.simulation;
-  const foodTimestamp = foodMillisecondsAt(savedClock.start + time * savedClock.ratio);
+  const foodTimestamp = foodMillisecondsAt(calendarAt(savedClock, time));
   for (const { item } of tree) {
     if (item.foodExposure && item.foodExposure.settledAtGameMilliseconds !== foodTimestamp) {
       throw new Error('Food exposure watermark differs from snapshot');
@@ -2111,10 +2121,13 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
     check('ability', projectile.abilityId, `world.actors.castProjectiles[${index}].abilityId`);
     check('damageKind', projectile.damageKind, `world.actors.castProjectiles[${index}].damageKind`);
   }
-  for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
+  snapshot.world.actors.actors.forEach((savedActor, index) => {
     check('actor', savedActor.actor.type, `world.actors[${index}].type`);
+    if (savedActor.actor.outfit !== undefined) {
+      check('actorOutfit', savedActor.actor.outfit, `world.actors[${index}].outfit`);
+    }
     validateWornReferences(savedActor.actor.worn, lookup, `world.actors[${index}].worn`);
-  }
+  });
   for (const [index, [id]] of snapshot.character.inventory.looted.entries()) {
     check('item', id, `character.inventory.looted[${index}][0]`);
   }

@@ -500,16 +500,16 @@ const keptColumns = (keep: KeepBox, blockSize: number): [number, number][] => {
  * those the game meshes must be meshed and revealed; an unclipped view draws the world, so it waits for the game's
  * own settled view.
  */
-const drawnFinal = ({ engine, session, worldLoading }: PlayTestHandle, keep: KeepBox | undefined): boolean => {
+const drawnFinal = ({ engine, spectator, worldLoading }: PlayTestHandle, keep: KeepBox | undefined): boolean => {
   if (!keep) {
     return worldLoading.viewSettled;
   }
   const { streamer, meshes, config } = engine;
-  const [bodyX, , bodyZ] = session.body.pos;
+  const [viewX, , viewZ] = spectator.body?.pos ?? [0, 0, 0];
   const columns = keptColumns(keep, config.scale.blockSize);
-  // The game meshes only columns within the view radius of the body, so a kept column past it stays empty.
+  // The game meshes only columns within the view radius of the detached view, so a kept column past it stays empty.
   return (
-    streamer.unmeshedRecordedColumns(bodyX, bodyZ, columns) === 0 &&
+    streamer.unmeshedRecordedColumns(viewX, viewZ, columns) === 0 &&
     columns.every(([cx, cz]) => {
       const [x, z] = [cx * CHUNK, cz * CHUNK];
       return streamer.unmeshedColumns(x, z, 0) > 0 || meshes.isRevealed(x, z);
