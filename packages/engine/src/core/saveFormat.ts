@@ -69,6 +69,8 @@ export type SaveContentKind =
   | 'boarding'
   | 'climbable'
   | 'actor'
+  | 'actorOutfit'
+  | 'outfitMix'
   | 'sound'
   | 'damageKind'
   | 'meleeDamageKind'
@@ -789,6 +791,8 @@ const horde = obj({
 });
 const lightSpot = { pos: vec3, seenFrom: positive, heightMetres: nonNegative, carried: bool };
 const actor = obj({
+  outfit: opt(str({ id: true })),
+  carry: arr(lazy(() => itemSchema)),
   worn: record(
     lazy(() => itemSchema),
     str({ id: true }),
@@ -1041,6 +1045,7 @@ const actorSpawnEligibility = obj({
       cx: safeInt,
       cz: safeInt,
       spawn: obj({
+        outfitMix: opt(str({ id: true })),
         type: str({ id: true }),
         pos: vec3,
         window: obj({ fromGameTimeOfDay: spawnTime, toGameTimeOfDay: opt(spawnTime) }),
@@ -2129,6 +2134,24 @@ function validateWornReferences(
   }
 }
 
+function validateActorEquipmentReferences(
+  snapshot: SaveSnapshot,
+  lookup: SaveContentLookup,
+  check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string) => void,
+): void {
+  for (const [index, { spawn }] of snapshot.world.actorSpawnEligibility.instances.entries()) {
+    if (spawn.outfitMix !== undefined) {
+      check('outfitMix', spawn.outfitMix, `world.actorSpawnEligibility.instances[${index}].spawn.outfitMix`);
+    }
+  }
+  for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
+    if (savedActor.actor.outfit !== undefined) {
+      check('actorOutfit', savedActor.actor.outfit, `world.actors[${index}].outfit`);
+    }
+    validateWornReferences(savedActor.actor.worn, lookup, `world.actors[${index}].worn`);
+  }
+}
+
 function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLookup): void {
   const check = (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string, item?: ItemState) => {
     if (!lookup(kind, id, item)) {
@@ -2183,9 +2206,7 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
     check('damageKind', projectile.damageKind, `world.actors.castProjectiles[${index}].damageKind`);
   }
   validateActorAttributeReferences(snapshot.world.actors.actors, check);
-  for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
-    validateWornReferences(savedActor.actor.worn, lookup, `world.actors[${index}].worn`);
-  }
+  validateActorEquipmentReferences(snapshot, lookup, check);
   for (const [index, [id]] of snapshot.character.inventory.looted.entries()) {
     check('item', id, `character.inventory.looted[${index}][0]`);
   }

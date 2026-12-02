@@ -92,6 +92,8 @@ export interface AgentState {
 }
 
 export interface Actor {
+  outfit?: string;
+  readonly carry: Item[];
   readonly worn: WornItems<Item>;
   agent?: AgentState;
   type: ActorDef;
@@ -204,7 +206,7 @@ export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'las
 };
 export type ActorState = Omit<
   Actor,
-  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'worn'
+  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'worn' | 'carry'
 > & {
   attributeMembers: string[];
   agent?: SavedAgentState;
@@ -212,6 +214,7 @@ export type ActorState = Omit<
   dismemberRng: RngState;
   spitRng: RngState;
   worn: WornItems<ItemState>;
+  carry: ItemState[];
 };
 
 export const validRngState = (state: unknown): state is RngState =>
@@ -253,6 +256,8 @@ export const validVec3State = (value: unknown): boolean =>
 export const copy = (v: Vec3): Vec3 => [v[0], v[1], v[2]];
 
 const actorSnapshotFields = [
+  'outfit',
+  'carry',
   'worn',
   'type',
   'body',
@@ -318,6 +323,7 @@ export const projectSnapshot = <Source extends object>(
   );
 
 const actorSnapshotProjectors = {
+  outfit: (actor) => actor.outfit,
   type: (actor) => actor.type.id,
   body: (actor) => ({
     ...actor.body,
@@ -365,7 +371,7 @@ const actorSnapshotProjectors = {
   chaseStance: (actor) => actor.chaseStance,
   attributeMembers: (actor) => Object.keys(actor.attributes).sort(),
   attributes: (actor) => ({ ...actor.attributes }),
-} satisfies Omit<ActorSnapshotProjectors, 'agent' | 'worn'>;
+} satisfies Omit<ActorSnapshotProjectors, 'agent' | 'worn' | 'carry'>;
 
 export const snapshotActor = (
   id: number,
@@ -376,6 +382,7 @@ export const snapshotActor = (
   id,
   actor: projectSnapshot(actor, {
     agent: () => agent,
+    carry: () => actor.carry.map((item) => snapshotItem(item, foodAt)),
     worn: () =>
       Object.fromEntries(
         Object.entries(actor.worn)

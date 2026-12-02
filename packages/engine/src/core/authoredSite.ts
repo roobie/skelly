@@ -223,6 +223,7 @@ export class AuthoredSite implements Site {
     };
     const markers = (options.authoredMarkers === false ? [] : this.placements.flatMap(placedSpawns)).map((marker) => ({
       type: marker.actor,
+      ...(marker.outfitMix === undefined ? {} : { outfitMix: marker.outfitMix }),
       pos: marker.pos,
       chance: marker.chance,
       ...(marker.window ? { window: marker.window } : {}),
@@ -237,6 +238,7 @@ export class AuthoredSite implements Site {
       .filter((spawn, i) => Rng.stream(seed, `layout:${layout.id}:spawn:${i}`).chance(spawn.chance))
       .map((spawn) => ({
         type: spawn.type,
+        ...(spawn.outfitMix === undefined ? {} : { outfitMix: spawn.outfitMix }),
         pos: spawn.pos,
         ...(spawn.window ? { window: spawn.window } : {}),
       }));

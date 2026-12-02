@@ -55,6 +55,10 @@ export const contentLookup = (registry: Registry, ...[kind, id, item]: SaveConte
       return Boolean(registry.furniture.get(id)?.climbable);
     case 'actor':
       return registry.actors.has(id);
+    case 'actorOutfit':
+      return registry.actorOutfits.has(id);
+    case 'outfitMix':
+      return registry.outfitMixes.has(id);
     case 'sound':
       return registry.sounds.has(id);
     case 'damageKind':
