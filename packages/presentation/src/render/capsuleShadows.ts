@@ -112,8 +112,10 @@ export class CapsuleShadows {
   fixtures = false;
   cpuRealMs = 0;
   readonly counts: { value: Int32Array };
-  private readonly starts: { value: Vector4[] };
-  private readonly ends: { value: Vector4[] };
+  // Typed arrays bypass three's per-material flattening of vector objects.
+  private readonly starts: { value: Float32Array };
+  private readonly ends: { value: Float32Array };
+  private readonly endpoint = new Vector4();
   private readonly nearest: NearestCapsuleBodies;
   private readonly perLight: number;
   readonly patch = materialPatch({
@@ -198,8 +200,8 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
     this.tuning = tuning;
     this.perLight = tuning.mobsPerLight * tuning.capsulesPerMob;
     this.counts = { value: new Int32Array(slots) };
-    this.starts = { value: Array.from({ length: slots * this.perLight }, () => new Vector4()) };
-    this.ends = { value: Array.from({ length: slots * this.perLight }, () => new Vector4()) };
+    this.starts = { value: new Float32Array(slots * this.perLight * 4) };
+    this.ends = { value: new Float32Array(slots * this.perLight * 4) };
     this.nearest = new NearestCapsuleBodies(tuning.mobsPerLight);
   }
 
@@ -211,10 +213,16 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
       }
       const index = slot * this.perLight + count;
       count += 1;
-      this.starts.value[index]!.set(capsule.start.x, capsule.start.y, capsule.start.z, 1)
+      this.endpoint
+        .set(capsule.start.x, capsule.start.y, capsule.start.z, 1)
         .applyMatrix4(view)
-        .setW(capsule.radius);
-      this.ends.value[index]!.set(capsule.end.x, capsule.end.y, capsule.end.z, 1).applyMatrix4(view).setW(body.owner);
+        .setW(capsule.radius)
+        .toArray(this.starts.value, index * 4);
+      this.endpoint
+        .set(capsule.end.x, capsule.end.y, capsule.end.z, 1)
+        .applyMatrix4(view)
+        .setW(body.owner)
+        .toArray(this.ends.value, index * 4);
     }
     return count;
   }
