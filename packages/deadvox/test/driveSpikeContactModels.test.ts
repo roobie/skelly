@@ -317,6 +317,13 @@ describe('the arcade model keeps to its ground', () => {
     expect(refused.lowest).toBeGreaterThan(-0.3);
   });
 
+  it('drives on along a heightfield grid line, where a ray straight down can slip through', () => {
+    const low = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'hatchback_ballast_front')!;
+    const along = run({ car: low, contact: 'arcade', surface: 'heightfield', input: { throttle: 1 }, seconds: 4 });
+    // Four seconds at full throttle carry it well past where the first terrain rebuild left a slipping ray to stop it.
+    expect(along.along).toBeGreaterThan(20);
+  });
+
   it('follows a slope of terraces without leaving it', () => {
     const climbing = { car: car!, contact: 'arcade', ground: terraces, surface: 'heightfield', seconds: 4 } as const;
     expect(run({ ...climbing, input: { throttle: 1 } }).lowest).toBeGreaterThan(-1);
@@ -381,7 +388,7 @@ describe('the arcade model over rolling ground', () => {
   it('comes out of it with no more energy than it went in with, coasting over it', () => {
     const spike = new SpikeWorld({ api, source: sourceOf(rolling), surface: 'heightfield' });
     const start = -runUpBlocks * scale.blockSize;
-    const placement = { position: [0.13, car.placement.position[1], start], yaw: 0 } as const;
+    const placement = { position: [0, car.placement.position[1], start], yaw: 0 } as const;
     spike.addCar(car.model, placement, LIFT_METRES, CONTACT_MODELS.arcade);
     while (spike.carPose()!.position.z < 0) {
       spike.driveInput = { ...IDLE_INPUT, ...cruise(spike.carPose()!.speed, speed) };
