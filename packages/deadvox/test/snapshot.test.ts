@@ -422,14 +422,14 @@ describe('snapshot state components', () => {
     const runtime = createRuntime();
     runtime.sim.needs.fatigue = 150;
     runtime.sim.actions.wakeGameHour = 7;
-    const wakeAt = runtime.sim.time + 3600;
-    expect(runtime.sim.actions.startRest('sleep', -10, 1, { wakeAt })).toBeUndefined();
+    const wakeAtGameTimestamp = runtime.sim.calendar + 3600;
+    expect(runtime.sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp })).toBeUndefined();
 
     const decoded = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
     const loaded = createRuntime(decoded.snapshot);
     expect(loaded.sim.needs.fatigue).toBe(150);
     expect(loaded.sim.actions.wakeGameHour).toBe(7);
-    expect(loaded.sim.actions.rest).toMatchObject({ kind: 'sleep', wakeAt });
+    expect(loaded.sim.actions.rest).toMatchObject({ kind: 'sleep', wakeAtGameTimestamp });
   });
 
   it('round-trips progress during the cancellable sleep-onset phase', async () => {

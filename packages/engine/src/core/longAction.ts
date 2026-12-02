@@ -2,6 +2,8 @@
 
 import type { BlockEntity } from './blockEntities.ts';
 import { BODY_REGIONS, type BodyRegion } from './body.ts';
+import type { StrikeProgress } from './cellCutting.ts';
+import { calendarAt } from './clock.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { type ActionRefusal, coreMessage, RefusalError, refusalText } from './coreText.ts';
@@ -11,6 +13,7 @@ import { SCHEDULER_TIME_EPSILON } from './scheduler.ts';
 import type { CompressionCaps } from './schema.ts';
 import type { Simulation } from './sim.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import { type ClockConversion, gameSecondsOver } from './time.ts';
 import {
   copyVehicleWorkPlacement,
   sameVehiclePlacement,
@@ -30,8 +33,8 @@ export interface RestAction {
   furnitureUid: number;
   rate: number;
   startFatigue: number;
-  /** The Sim time a sleep set with an alarm ends at; without one, sleep ends once rested. */
-  wakeAt?: number;
+  /** The calendar moment a sleep set with an alarm ends at; without one, sleep ends once rested. */
+  wakeAtGameTimestamp?: number;
   /** Saved Game-second progress before sleep begins; absent once the player is asleep. */
   sleepOnset?: { durationGameSeconds: number; elapsedGameSeconds: number } | undefined;
 }
@@ -68,6 +71,8 @@ export type LongJob =
       strikeIntervalSimSeconds: number;
       /** Sim seconds since the last strike; the cut's progress is the cell's retained damage, not kept here. */
       sinceStrike: number;
+      /** Game seconds those Sim seconds were worked over, at the pace they ran at. */
+      strikeGameSeconds: number;
     }
   | {
       jobType: 'vehicleWork';
@@ -93,7 +98,7 @@ export type LongJob =
       duration: number;
     };
 export interface RestStartOptions {
-  wakeAt?: number;
+  wakeAtGameTimestamp?: number;
   sleepOnsetGameSeconds?: number;
 }
 const RESTING_JOBS: ReadonlySet<LongJob['jobType']> = new Set(['rest', 'sleep']);
@@ -138,12 +143,30 @@ const restActionRefusal = (registry: Pick<Registry, 'ui'>, job: LongJob | undefi
       return strikeJobRefusal(registry, job);
   }
 };
+/**
+ * The one sum of a cut's work towards its next strike, as of working `from`–`to`: what it had, plus the part of that
+ * span the strike takes, at the pace that part ran at. Admission and settlement both read it, so neither counts a span
+ * twice or prices one at another pace.
+ */
+const strikeWork = (
+  clock: ClockConversion,
+  job: Extract<LongJob, { jobType: 'cutCell' }>,
+  from: number,
+  to: number,
+): StrikeProgress & { workedSimSeconds: number } => {
+  const workedSimSeconds = Math.min(to - from, job.strikeIntervalSimSeconds - job.sinceStrike);
+  return {
+    simSeconds: job.sinceStrike + workedSimSeconds,
+    gameSeconds: job.strikeGameSeconds + gameSecondsOver(clock, workedSimSeconds, from + workedSimSeconds),
+    workedSimSeconds,
+  };
+};
 const restStartTimingRefusal = (
   kind: RestKind,
-  simTime: number,
-  { wakeAt, sleepOnsetGameSeconds }: RestStartOptions,
+  calendar: number,
+  { wakeAtGameTimestamp, sleepOnsetGameSeconds }: RestStartOptions,
 ): string | undefined => {
-  if (wakeAt !== undefined && (kind !== 'sleep' || !(wakeAt > simTime))) {
+  if (wakeAtGameTimestamp !== undefined && (kind !== 'sleep' || !(wakeAtGameTimestamp > calendar))) {
     return 'Invalid wake time';
   }
   if (
@@ -170,7 +193,7 @@ export type CutStrikeResult = 'cut' | 'going' | { stop: string };
 export interface CellCuttingHooks {
   /** Why the tool can't go on cutting the cell; Start, resume and every tick ask it. */
   validate: (cell: Readonly<Vec3>, toolUid: number) => string | undefined;
-  strike: (cell: Readonly<Vec3>, toolUid: number) => CutStrikeResult;
+  strike: (cell: Readonly<Vec3>, toolUid: number, workedGameSeconds: number) => CutStrikeResult;
 }
 export interface TreatmentActionHooks {
   validate: (region: BodyRegion, itemUid: number, itemType: string) => string | undefined;
@@ -230,7 +253,7 @@ const validateRest = (job: Extract<LongJob, { jobType: RestKind }>): void => {
     !Number.isFinite(rest.rate) ||
     !Number.isFinite(rest.startFatigue) ||
     rest.startFatigue < 0 ||
-    (rest.wakeAt !== undefined && (rest.kind !== 'sleep' || !Number.isFinite(rest.wakeAt))) ||
+    (rest.wakeAtGameTimestamp !== undefined && (rest.kind !== 'sleep' || !Number.isFinite(rest.wakeAtGameTimestamp))) ||
     (rest.sleepOnset !== undefined &&
       (rest.kind !== 'sleep' ||
         !Number.isFinite(rest.sleepOnset.durationGameSeconds) ||
@@ -281,7 +304,9 @@ const validateCutting = (job: Extract<LongJob, { jobType: 'cutCell' }>): void =>
     job.strikeIntervalSimSeconds <= 0 ||
     !Number.isFinite(job.sinceStrike) ||
     job.sinceStrike < 0 ||
-    job.sinceStrike >= job.strikeIntervalSimSeconds
+    job.sinceStrike >= job.strikeIntervalSimSeconds ||
+    !Number.isFinite(job.strikeGameSeconds) ||
+    job.strikeGameSeconds < 0
   ) {
     throw new Error('Invalid cutting descriptor');
   }
@@ -509,14 +534,13 @@ export class LongActions {
     this.current = { jobType: 'wait', stopped: false, last: this.sim.time };
     return undefined;
   }
-  /** `wakeAt` is Sim time; `sleepOnsetGameSeconds` is a saved Game-time delay before sleep. */
   startRest(kind: RestKind, rate: number, furnitureUid: number, options: RestStartOptions = {}): string | undefined {
-    const { wakeAt, sleepOnsetGameSeconds } = options;
-    const actionRefusal = this.bodyActionRefusal() ?? restStartTimingRefusal(kind, this.sim.time, options);
+    const { wakeAtGameTimestamp, sleepOnsetGameSeconds } = options;
+    const actionRefusal = this.bodyActionRefusal() ?? restStartTimingRefusal(kind, this.sim.calendar, options);
     if (actionRefusal) {
       return actionRefusal;
     }
-    if (wakeAt === undefined && this.sim.needs.fatigue <= 0) {
+    if (wakeAtGameTimestamp === undefined && this.sim.needs.fatigue <= 0) {
       return coreMessage(this.sim.registry, 'notTired');
     }
     const currentActionRefusal = restActionRefusal(this.sim.registry, this.current);
@@ -537,7 +561,7 @@ export class LongActions {
         furnitureUid,
         rate,
         startFatigue: this.sim.needs.fatigue,
-        ...(wakeAt === undefined ? {} : { wakeAt }),
+        ...(wakeAtGameTimestamp === undefined ? {} : { wakeAtGameTimestamp }),
         ...(sleepOnsetGameSeconds === undefined
           ? {}
           : {
@@ -685,14 +709,7 @@ export class LongActions {
     if (!Number.isFinite(strikeIntervalSimSeconds) || strikeIntervalSimSeconds <= 0) {
       return 'Invalid cutting time';
     }
-    const previous = this.current;
-    const sinceStrike =
-      previous?.jobType === 'cutCell' &&
-      previous.toolUid === toolUid &&
-      previous.strikeIntervalSimSeconds === strikeIntervalSimSeconds &&
-      previous.cell.every((value, axis) => value === cell[axis])
-        ? previous.sinceStrike
-        : 0;
+    const progress = this.strikeProgress(cell, toolUid, strikeIntervalSimSeconds);
     const refusal = this.startTiming('cutCell');
     if (refusal) {
       return refusal;
@@ -704,7 +721,8 @@ export class LongActions {
       cell: [cell[0], cell[1], cell[2]],
       toolUid,
       strikeIntervalSimSeconds,
-      sinceStrike,
+      sinceStrike: progress?.simSeconds ?? 0,
+      strikeGameSeconds: progress?.gameSeconds ?? 0,
     };
     return undefined;
   }
@@ -1059,7 +1077,7 @@ export class LongActions {
       return job.elapsed === job.duration;
     }
     if (job.jobType === 'cutCell') {
-      return this.advanceCutting(job, seconds);
+      return this.advanceCutting(job, seconds, fromTime);
     }
     if (job.jobType === 'craft') {
       return this.craft!.advance(job.workUid, seconds);
@@ -1071,7 +1089,12 @@ export class LongActions {
     if (job.jobType === 'wait') {
       return false;
     }
-    if (job.jobType === 'sleep' && job.rest.wakeAt !== undefined && job.last >= job.rest.wakeAt) {
+    const { wakeAtGameTimestamp } = job.rest;
+    // Tick lengths sum with rounding error, so an alarm due within the scheduler's epsilon rings now.
+    if (
+      wakeAtGameTimestamp !== undefined &&
+      calendarAt(this.sim.clock, job.last + SCHEDULER_TIME_EPSILON) >= wakeAtGameTimestamp
+    ) {
       return true;
     }
     if (job.rest.sleepOnset !== undefined) {
@@ -1087,26 +1110,52 @@ export class LongActions {
     }
     job.elapsed += seconds;
     // An alarm wakes you at its time, with fatigue held at its floor of 0 once rested.
-    return job.rest.wakeAt === undefined ? this.sim.needs.fatigue <= 0 : job.last >= job.rest.wakeAt;
+    return wakeAtGameTimestamp === undefined && this.sim.needs.fatigue <= 0;
   }
   /** Lands each strike due in `seconds`; the job ends when a strike breaks the cell, and stops when one is refused. */
-  private advanceCutting(job: Extract<LongJob, { jobType: 'cutCell' }>, seconds: number): boolean {
-    let since = job.sinceStrike + seconds;
-    // Tick lengths sum with rounding error, so a strike due within the scheduler's epsilon lands now.
-    while (since >= job.strikeIntervalSimSeconds - SCHEDULER_TIME_EPSILON) {
-      since = Math.max(0, since - job.strikeIntervalSimSeconds);
-      const result = this.cutting!.strike(job.cell, job.toolUid);
+  private advanceCutting(job: Extract<LongJob, { jobType: 'cutCell' }>, seconds: number, fromTime: number): boolean {
+    let time = fromTime;
+    const end = fromTime + seconds;
+    for (;;) {
+      const progress = strikeWork(this.sim.clock, job, time, end);
+      // Tick lengths sum with rounding error, so a strike due within the scheduler's epsilon lands now.
+      if (progress.simSeconds < job.strikeIntervalSimSeconds - SCHEDULER_TIME_EPSILON) {
+        job.sinceStrike = progress.simSeconds;
+        job.strikeGameSeconds = progress.gameSeconds;
+        return false;
+      }
+      time += progress.workedSimSeconds;
+      job.sinceStrike = 0;
+      job.strikeGameSeconds = 0;
+      const result = this.cutting!.strike(job.cell, job.toolUid, progress.gameSeconds);
       if (result === 'cut') {
         return true;
       }
       if (result !== 'going') {
-        job.sinceStrike = 0;
         this.stopWithNotice(job, result.stop);
         return false;
       }
     }
-    job.sinceStrike = since;
-    return false;
+  }
+  /**
+   * What the cut under way or stopped has worked towards its next strike, for this tool on this cell, including the
+   * span a running cut has worked since its last tick, so its gas is admitted at the pace that span ran at.
+   */
+  strikeProgress(cell: Readonly<Vec3>, toolUid: number, strikeIntervalSimSeconds: number): StrikeProgress | undefined {
+    const job = this.current;
+    if (
+      !(
+        job?.jobType === 'cutCell' &&
+        job.toolUid === toolUid &&
+        job.strikeIntervalSimSeconds === strikeIntervalSimSeconds &&
+        job.cell.every((value, axis) => value === cell[axis])
+      )
+    ) {
+      return undefined;
+    }
+    const until = job.stopped ? job.last : Math.max(job.last, this.sim.time);
+    const { simSeconds, gameSeconds } = strikeWork(this.sim.clock, job, job.last, until);
+    return { simSeconds, gameSeconds };
   }
   private finishJob(job: LongJob): void {
     try {
@@ -1177,7 +1226,7 @@ export class LongActions {
     const elapsed =
       isStrikeJob(job.jobType) || job.jobType === 'treatment' || job.jobType === 'vehicleWork'
         ? simSecondsElapsed
-        : simSecondsElapsed * this.sim.clock.ratio;
+        : gameSecondsOver(this.sim.clock, simSecondsElapsed, time);
     job.last = time;
     if (this.advanceJob(job, elapsed, fromTime)) {
       this.complete(job);
