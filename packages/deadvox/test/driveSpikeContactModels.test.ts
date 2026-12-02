@@ -10,10 +10,9 @@ import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpi
 import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { FORWARD, GRAVITY, LEFT, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { axlesOf, FORWARD, GRAVITY, LEFT, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
 import {
   api,
-  axlesOf,
   driveSpikeRegistry,
   FLAT,
   GROUND_BLOCK,
@@ -312,20 +311,44 @@ describe('a parked car stands on all of its wheels', () => {
   }
 });
 
-describe('the raycast model with a car asleep', () => {
-  const stillSpeed = 0.05;
+describe('a parked car asleep', () => {
+  const sleepSeconds = 10;
+  const wakeSteps = 10;
+  const jumpSpeed = 0.05;
 
-  it('leaves a car that fell asleep where it stood at rest, so it wakes without a jump', () => {
-    for (const car of extremes()) {
-      const spike = park({ car, contact: 'raycast' });
-      for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
+  for (const contact of ['arcade', 'raycast'] as const) {
+    it(`${contact}: turns its steered wheels without waking, and wakes to the throttle without a jump`, () => {
+      for (const car of extremes()) {
+        let body: ContactContext['body'] | undefined;
+        const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+        spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
+          ({ body } = context);
+          return CONTACT_MODELS[contact](context);
+        });
+        for (let tick = 0; tick < sleepSeconds / STEP_SECONDS && !body!.isSleeping(); tick++) {
+          spike.step();
+        }
+        expect(body!.isSleeping(), `${car.blueprint} fell asleep`).toBe(true);
+        spike.driveInput = { ...IDLE_INPUT, steer: 1 };
         spike.step();
+        const steered = spike.wheelPoses().filter((_, index) => car.model.wheels[index]!.steered);
+        expect(body!.isSleeping(), `${car.blueprint} still asleep`).toBe(true);
+        expect(steered.length, car.blueprint).toBeGreaterThan(0);
+        expect(
+          steered.every(({ steerRadians }) => steerRadians !== 0),
+          `${car.blueprint} wheels turned`,
+        ).toBe(true);
+        spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+        let rising = 0;
+        for (let tick = 0; tick < wakeSteps; tick++) {
+          spike.step();
+          rising = Math.max(rising, body!.linvel().y);
+        }
+        spike.dispose();
+        expect(rising, car.blueprint).toBeLessThan(jumpSpeed);
       }
-      const { speed } = spike.carPose()!;
-      spike.dispose();
-      expect(speed, car.blueprint).toBeLessThan(stillSpeed);
-    }
-  });
+    });
+  }
 });
 
 describe('the raycast model on more than four wheels', () => {
@@ -367,26 +390,42 @@ describe('the raycast model on more than four wheels', () => {
   });
 });
 
-describe('the arcade model weighs a car against all of its wheels', () => {
+describe('the arcade model weighs a car against its axles, not its tyres', () => {
   const sameTurn = 0.01;
+  const input = { throttle: 0.5, steer: 0.3 };
+  const turnOf = (car: ParkedCar): number => run({ car, contact: 'arcade', input, seconds: 1.5 }).turn;
 
-  /** The car with its centre of mass moved over the middle of `wheels`, which it then stands on alone. */
+  /** The car standing on `wheels` alone, with its centre of mass moved over the middle of their axles. */
   const balancedOn = (car: ParkedCar, wheels: CarModel['wheels']): ParkedCar => {
     const [x, y] = car.model.centreOfMass;
-    const z = wheels.reduce((sum, { axle }) => sum + axle[2], 0) / wheels.length;
+    const stations = axlesOf({ wheels }).map((axle) => wheels[axle[0]!]!.axle[2]);
+    const z = stations.reduce((sum, station) => sum + station, 0) / stations.length;
     return { ...car, model: { ...car.model, wheels, centreOfMass: [x, y, z] } };
   };
 
-  it('turns a car balanced over three axles as a car balanced over two does', () => {
-    const [car] = multiAxle();
-    expect(car, 'a build on more than two axles').toBeDefined();
-    const axles = axlesOf(car!.model);
-    const ends = [axles[0]!, axles.at(-1)!].flat().map((index) => car!.model.wheels[index]!);
-    const input = { throttle: 0.5, steer: 0.3 };
-    const [all, twoAxles] = [balancedOn(car!, car!.model.wheels), balancedOn(car!, ends)].map(
-      (balanced) => run({ car: balanced, contact: 'arcade', input, seconds: 1.5 }).turn,
-    );
-    expect(Math.abs(all! / twoAxles! - 1)).toBeLessThan(sameTurn);
+  it('turns a car balanced over its middle axles as the same car balanced over its end axles', () => {
+    const cars = multiAxle();
+    expect(cars.length, 'a build on more than two axles').toBeGreaterThan(0);
+    for (const car of cars) {
+      const axles = axlesOf(car.model);
+      const ends = [axles[0]!, axles.at(-1)!].flat().map((index) => car.model.wheels[index]!);
+      const [all, endsOnly] = [balancedOn(car, car.model.wheels), balancedOn(car, ends)].map(turnOf);
+      expect(Math.abs(all! / endsOnly! - 1), car.blueprint).toBeLessThan(sameTurn);
+    }
+  });
+
+  it('turns a car on twin tyres as the same car on one tyre at each end of each axle', () => {
+    const twinned = parkedCars().filter((car) => steerable(car) && axlesOf(car.model).some((axle) => axle.length > 2));
+    expect(twinned.length, 'a build with twin tyres').toBeGreaterThan(0);
+    for (const car of twinned) {
+      const { wheels } = car.model;
+      const outermost = axlesOf(car.model).flatMap((axle) => {
+        const across = axle.map((index) => wheels[index]!.axle[0]);
+        return [axle[across.indexOf(Math.max(...across))]!, axle[across.indexOf(Math.min(...across))]!];
+      });
+      const single = { ...car, model: { ...car.model, wheels: outermost.map((index) => wheels[index]!) } };
+      expect(Math.abs(turnOf(car) / turnOf(single) - 1), car.blueprint).toBeLessThan(sameTurn);
+    }
   });
 });
 

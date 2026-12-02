@@ -12,8 +12,8 @@ import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/con
 import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { DEFAULT_RAMP_RUN_CELLS, patchColliders, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
-import { api, axlesOf, GROUND_BLOCK, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
+import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { api, GROUND_BLOCK, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -194,12 +194,14 @@ const crossHill = (
 // Whether a long build's middle axle carries over a crest or hangs, and whether a heavy one flies off the top, are the
 // models' results, so like the step's verdicts they are reported, not asserted.
 sweepGroup('hill crest probe', () => {
-  it('reports how the 4x4 and each build on more than two axles go up, over and down a hill of one-block rises', () => {
-    const cars = parkedCars().filter(
-      ({ blueprint, model }) =>
-        blueprint === 'classic_4x4' || (axlesOf(model).length > 2 && model.wheels.some(({ steered }) => steered)),
+  it('reports how the heaviest four-wheel-drive build and each build on more than two axles go over a hill of one-block rises', () => {
+    const steerable = parkedCars().filter(({ model }) => model.wheels.some(({ steered }) => steered));
+    const allDriven = steerable.filter(
+      ({ model }) => axlesOf(model).length === 2 && model.wheels.every(({ driven }) => driven),
     );
-    expect(cars.length, 'the 4x4 and a build on more axles').toBeGreaterThan(1);
+    const reference = allDriven.reduce((best, each) => (each.model.massKg > best.model.massKg ? each : best));
+    const cars = [reference, ...steerable.filter(({ model }) => axlesOf(model).length > 2)];
+    expect(cars.length, 'a two-axle build and a build on more axles').toBeGreaterThan(1);
     const report = [
       `Hill: ${HILL_RISE_BLOCKS} rises of ${BLOCK} m every ${HILL_RUN_CELLS * BLOCK} m, ${HILL_TOP_CELLS * BLOCK} m of top, down the same`,
       '| Car | Model | Surface | m/s | End | Highest | Longest air, launches | Fewest wheels down | Steepest pitch | Steps each axle hung, front first | Peak axle load share, front first |',

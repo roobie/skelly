@@ -303,13 +303,13 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       if (!isIdle(input)) {
         body.wakeUp();
       }
+      car.wheels.forEach((wheel, index) => {
+        steerAngles[index] = wheel.steered ? -input.steer * MAX_STEER_RADIANS : 0;
+      });
       // A sleeping body feels no gravity but keeps the springs' impulses, which would throw it up when it woke.
       if (body.isSleeping()) {
         return;
       }
-      car.wheels.forEach((wheel, index) => {
-        steerAngles[index] = wheel.steered ? -input.steer * MAX_STEER_RADIANS : 0;
-      });
       const contacts = car.wheels.flatMap((_, index) => cast(frame, index) ?? []);
       lengths.fill(rest);
       touching.fill(false);
