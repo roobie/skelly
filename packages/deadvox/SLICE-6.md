@@ -353,7 +353,7 @@ and reason-doc update rather than leaving saves to an integration finale.
   projectiles follow the slope, and slope texturing.
 - **Incremental terrain colliders and a parked collision proxy:** the Slice 6
   implementation under #322, when driving leaves the spike's whole-window rebuild.
-- **Portable replay math:** #322, before either contact model's replay is claimed
+- **Portable replay math:** #2148, before either contact model's replay is claimed
   across engines. The seam is in
   `docs/vehicle-feasibility.md`, "Missing production seams".
 - **Complete pickup:** the Slice 6 content round under #322. The game's pickup
