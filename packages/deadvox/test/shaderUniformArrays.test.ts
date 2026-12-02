@@ -15,7 +15,7 @@ import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
 
-function uniformArrays(root: object) {
+function uniformArrays(root: object, owner: string) {
   const seen = new WeakSet<object>();
   const sources: { path: string; size: number }[] = [];
   const offenders: string[] = [];
@@ -45,7 +45,7 @@ function uniformArrays(root: object) {
       check(child, source);
     }
   };
-  visit(root, 'view');
+  visit(root, owner);
   return { sources, offenders };
 }
 
@@ -75,10 +75,23 @@ it('owned scene materials and passes upload typed uniform arrays without WebGL c
   const scale = new ScreenScale();
   try {
     chunks.material.onBeforeCompile(shader as WebGLProgramParametersWithUniforms, undefined as never);
-    const { sources, offenders } = uniformArrays({ scene, shader, optic, output, scale });
-    expect(sources.length).toBeGreaterThan(0);
-    for (const { path, size } of sources) {
-      expect(size, path).toBeGreaterThan(0);
+    // A mesh's parent leads back to other owners in the scene; material roots keep their reach independent.
+    const owners = {
+      chunk: shader,
+      drawnSky: dome.mesh.material,
+      reflectedSky: dome.openSky.material,
+      optic,
+      output,
+      scale,
+    };
+    const offenders: string[] = [];
+    for (const [owner, root] of Object.entries(owners)) {
+      const result = uniformArrays(root, owner);
+      expect(result.sources.length, `${owner} must expose uniforms to the guard`).toBeGreaterThan(0);
+      for (const { path, size } of result.sources) {
+        expect(size, path).toBeGreaterThan(0);
+      }
+      offenders.push(...result.offenders);
     }
     expect(offenders, 'Uniform arrays must avoid object flattening and JS-array uploads').toEqual([]);
   } finally {
