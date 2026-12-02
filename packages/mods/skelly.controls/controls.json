@@ -976,6 +976,15 @@
       ]
     },
     {
+      "id": "debug.drive-spike-wireframe",
+      "keys": [
+        {
+          "code": "KeyB",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.perception-labels-toggle",
       "keys": [
         {

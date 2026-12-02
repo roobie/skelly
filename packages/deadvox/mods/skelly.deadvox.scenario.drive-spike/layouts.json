@@ -107,6 +107,12 @@
           "facing": "n",
           "placementKey": "driveSpike.hatchbackBallastAft",
           "position": [-8, 21, 10]
+        },
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "n",
+          "placementKey": "driveSpike.militaryCargoTruck",
+          "position": [6, 21, 17.5]
         }
       ],
       "woodlands": [
