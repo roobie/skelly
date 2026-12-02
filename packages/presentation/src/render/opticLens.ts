@@ -6,8 +6,6 @@ import {
   PerspectiveCamera,
   type Scene,
   Vector2,
-  Vector3,
-  Vector4,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
@@ -36,9 +34,9 @@ const OPTIC_LENS_SHADER = {
     uReticleAntiAliasWidth: { value: 0 },
     uReticleCount: { value: 0 },
     uReticleScale: { value: 1 },
-    uReticleGeometry: { value: Array.from({ length: MAX_RETICLE_PRIMITIVES }, () => new Vector4()) },
-    uReticleStyle: { value: Array.from({ length: MAX_RETICLE_PRIMITIVES }, () => new Vector3()) },
-    uReticleColor: { value: Array.from({ length: MAX_RETICLE_PRIMITIVES }, () => new Vector3()) },
+    uReticleGeometry: { value: new Float32Array(MAX_RETICLE_PRIMITIVES * 4) },
+    uReticleStyle: { value: new Float32Array(MAX_RETICLE_PRIMITIVES * 3) },
+    uReticleColor: { value: new Float32Array(MAX_RETICLE_PRIMITIVES * 3) },
   },
   vertexShader: `
 varying vec2 vUv;
@@ -166,6 +164,10 @@ export class OpticLensRenderer {
 
 export const opticLensPass = (tuning: OpticLensTuning): ShaderPass => {
   const pass = new ShaderPass(OPTIC_LENS_SHADER);
+  // Three's uniform clone shares typed arrays; each pass must own its writable reticle buffers.
+  for (const name of ['uReticleGeometry', 'uReticleStyle', 'uReticleColor'] as const) {
+    pass.uniforms[name]!.value = OPTIC_LENS_SHADER.uniforms[name].value.slice();
+  }
   pass.uniforms.uRimSoftness!.value = tuning.rimSoftness;
   pass.uniforms.uReticleAntiAliasWidth!.value = tuning.reticleAntiAliasWidth;
   return pass;
@@ -180,15 +182,27 @@ export const setOpticLensUniforms = (pass: ShaderPass, frame: OpticLensFrame): v
   uniforms.uReticleCount!.value = reticle?.primitives.length ?? 0;
   uniforms.uReticleScale!.value = reticle ? reticleScale(reticle, frame.magnification) : 1;
   reticle?.primitives.forEach((primitive, index) => {
-    const geometry: Vector4 = uniforms.uReticleGeometry!.value[index];
-    const style: Vector3 = uniforms.uReticleStyle!.value[index];
+    const geometry: Float32Array = uniforms.uReticleGeometry!.value;
+    const style: Float32Array = uniforms.uReticleStyle!.value;
+    const g = index * 4;
+    const s = index * 3;
     if (primitive.kind === 'line') {
-      geometry.set(...primitive.from, ...primitive.to);
-      style.set(2, 0, primitive.width);
+      geometry[g] = primitive.from[0];
+      geometry[g + 1] = primitive.from[1];
+      geometry[g + 2] = primitive.to[0];
+      geometry[g + 3] = primitive.to[1];
+      style[s] = 2;
+      style[s + 1] = 0;
+      style[s + 2] = primitive.width;
     } else {
-      geometry.set(...primitive.center, 0, 0);
-      style.set(primitive.kind === 'dot' ? 0 : 1, primitive.radius, primitive.kind === 'ring' ? primitive.width : 0);
+      geometry[g] = primitive.center[0];
+      geometry[g + 1] = primitive.center[1];
+      geometry[g + 2] = 0;
+      geometry[g + 3] = 0;
+      style[s] = primitive.kind === 'dot' ? 0 : 1;
+      style[s + 1] = primitive.radius;
+      style[s + 2] = primitive.kind === 'ring' ? primitive.width : 0;
     }
-    uniforms.uReticleColor!.value[index].set(...primitive.color);
+    uniforms.uReticleColor!.value.set(primitive.color, s);
   });
 };

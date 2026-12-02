@@ -7,6 +7,7 @@ read_if:
   - you're changing what the title page offers when a save cannot be used
   - you're adding or removing a scheduler system, or replacing the known scheduler id list
   - you're deciding what happens to a save whose mod state no longer matches its mod
+  - you're changing what a restored world does when the running day length differs
 tags: [deadvox, adr, saves, persistence, determinism]
 ---
 
@@ -55,6 +56,8 @@ Autosave checkpoints count simulated play time, not wall-clock time or game hour
 An address locates a record; compatibility decides whether its saved simulation can resume under the running rules and content. These are separate roles even when the compatibility digest supplies the storage address. The record's self-digest protects its own components against tampering; it does not replace comparing those components with the running version. Typed differences preserve the refusal's cause without making diagnostic text part of admission. See `packages/engine/src/core/saveFormat.ts`, `decodeSave`, `versionDifferences` and `SaveCompatibilityError`.
 
 Cross-version restore and migration are not supported before v1.0 beta (#1023). A changed simulation, schema, generator or ordered mod identity is not permission for an implicit upgrade. Preserve and refuse mismatched records, including additional mods; before #1023 closes, BR chooses between selecting a matching build and migrating old saves.
+
+A restored world takes the running day length from its load on, because a mod may change the pace of days in an old world. The player's date must not jump, and nothing happened while the world was not played, so saved stamps and cursors stay as saved and nothing is replayed or skipped. One owner makes that change once, at restore, and its clock keeps the world's earlier paces, so no consumer needs its own exception. See `packages/engine/src/core/clock.ts`, `continueClock`, and `packages/deadvox/DESIGN.md`, "Clocks and units".
 
 Mod state that no longer matches its mod is refused the same way as a pack mismatch, neither dropped nor migrated by the mod. The game and the modding framework own this policy and a mod has no say in it, so one restore rule covers every pack and mod and no mod can change what a save restores.
 

@@ -20,6 +20,7 @@ import {
   unit,
   wrapAngle,
 } from './actorMotion.ts';
+import { drawActorOutfit } from './actorOutfits.ts';
 import {
   type ActorPoseScene,
   actorCrawls,
@@ -94,6 +95,7 @@ import { carveAround, centralCell, fleshHit, type MissingFlesh, missingFlesh } f
 import { FUSED_MASS_FIGURE_SEED, type FusedMassFigure } from './fusedMassFigure.ts';
 import { FusedMassShape } from './fusedMassShape.ts';
 import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
+import { restoreItem } from './items.ts';
 import { copySpentLights, lightSpotOf } from './lightMemory.ts';
 import type { MeleeMotion } from './meleeMotion.ts';
 import { modified } from './modifiers.ts';
@@ -128,6 +130,9 @@ import { AgentController } from './agent.ts';
 import { AgentHorde, type HordeState, snapshotHorde, validHordeSnapshotState } from './agentHorde.ts';
 import { blastShare, bodyCentre, type ExplosiveSpec, inSight } from './explosive.ts';
 import type { PelletShot } from './pellets.ts';
+
+const hasEquipment = (actor: Pick<Actor, 'worn' | 'carry'>): boolean =>
+  Object.values(actor.worn).some(Boolean) || actor.carry.length > 0;
 
 /** A shot's or a blast's hit, dealt through the melee hit path without a swing to recover from. */
 const projectileWeapon = (damage: number, reach: number, impulse: number, type: DamageKind): HitWeapon => ({
@@ -326,6 +331,7 @@ export interface ActorSystemState {
 }
 
 export interface ActorSystemOptions {
+  inventory?: import('./inventory.ts').Inventory;
   activeActorRadiusMetres: number;
   /** The built bodies and clips every actor poses over, keyed by figure row id. */
   actorFigureFiles: ActorFigureFiles;
@@ -650,6 +656,19 @@ interface FusedMassCollider {
 }
 
 export class ActorSystem {
+  // Naked spawns never enter this projection, avoiding a crowd scan on item ticks.
+  private readonly equippedActors = new Map<number, Actor>();
+
+  itemOwners(): Iterable<readonly [number, Actor]> {
+    return this.equippedActors;
+  }
+
+  private trackEquipment(id: number, actor: Actor): void {
+    if (hasEquipment(actor)) {
+      this.equippedActors.set(id, actor);
+    }
+  }
+
   private readonly agentHorde: AgentHorde;
 
   private readonly agent: AgentController;
@@ -882,11 +901,11 @@ export class ActorSystem {
     };
   }
 
-  snapshotState(): Readonly<ActorSystemState> {
+  snapshotState(foodAt?: number): Readonly<ActorSystemState> {
     return freezeSnapshot({
       nextEntityId: this.store.nextId,
       nextPuddleId: this.nextPuddleId,
-      actors: [...this.store.entries()].map(([id, actor]) => snapshotActor(id, actor, snapshotAgent(actor))),
+      actors: [...this.store.entries()].map(([id, actor]) => snapshotActor(id, actor, snapshotAgent(actor), foodAt)),
       hordes: [...this.agentHorde.hordes.values()].map(({ state: horde, rng }) => snapshotHorde(horde, rng)),
       acidGlobs: this.globs.map(({ state }) => ({ ...state, pos: [...state.pos], velocity: [...state.velocity] })),
       acidPuddles: this.puddles.map(({ state }) => ({ ...state, pos: [...state.pos] })),
@@ -948,9 +967,26 @@ export class ActorSystem {
     }
   }
 
+  private restoreWorn(worn: ActorState['worn']): Actor['worn'] {
+    if (!worn || typeof worn !== 'object' || Array.isArray(worn)) {
+      throw new Error('Missing actor worn ownership');
+    }
+    if (!this.options.inventory && Object.values(worn).some(Boolean)) {
+      throw new Error('Actor equipment requires the shared inventory');
+    }
+    return Object.fromEntries(
+      Object.entries(worn)
+        .filter((entry) => entry[1] !== undefined)
+        .map(([slot, item]) => [slot, restoreItem(this.options.inventory!.registry, item!)]),
+    );
+  }
+
   restoreState(state: ActorSystemState, resolveType: (id: string) => ActorDef | undefined): void {
     if (this.store.size > 0) {
       throw new Error('Actor state restores only into an empty entity store');
+    }
+    if (state.actors.some(({ actor }) => Object.keys(actor.worn ?? {}).length > 0 || actor.carry?.length)) {
+      this.options.inventory?.validateActorItems(state.actors);
     }
     const puddles = this.restorePuddles(state, resolveType);
     const globs = state.acidGlobs.map((glob) => {
@@ -1068,6 +1104,15 @@ export class ActorSystem {
         ) {
           throw new Error(`Invalid pounce state for entity ${id}`);
         }
+        if (!Array.isArray(actor.carry)) {
+          throw new Error('Missing actor carry ownership');
+        }
+        if (actor.outfit !== undefined && !this.options.inventory?.registry.actorOutfits.has(actor.outfit)) {
+          throw new Error(`Missing actor outfit ${actor.outfit}`);
+        }
+        if (actor.carry.length > 0 && !this.options.inventory) {
+          throw new Error('Actor equipment requires the shared inventory');
+        }
         const { type: _type, agent: _savedAgent, dismemberRng, spitRng, ...fields } = actor;
         const restored: Actor = {
           ...(actor.agent === undefined
@@ -1096,6 +1141,8 @@ export class ActorSystem {
                 },
               }),
           ...fields,
+          worn: this.restoreWorn(actor.worn),
+          carry: actor.carry.map((item) => restoreItem(this.options.inventory!.registry, item)),
           type,
           modifiers: [],
           attributes: { ...actor.attributes },
@@ -1119,6 +1166,10 @@ export class ActorSystem {
       },
     );
     this.store.restore(entries, state.nextEntityId);
+    this.equippedActors.clear();
+    for (const [id, actor] of entries) {
+      this.trackEquipment(id, actor);
+    }
     this.globs = globs;
     this.puddles = puddles;
     this.nextPuddleId = state.nextPuddleId;
@@ -1135,7 +1186,20 @@ export class ActorSystem {
     }
   }
 
-  add(type: ActorDef, position: Vec3, facing: Vec3 = [0, 0, -1]): EntityId {
+  private spawnEquipment(type: ActorDef, outfitMix: string | undefined): Pick<Actor, 'outfit' | 'worn' | 'carry'> {
+    if (outfitMix === undefined) {
+      return { worn: {}, carry: [] };
+    }
+    if (!this.options.inventory) {
+      throw new Error('Actor outfits require the shared inventory');
+    }
+    return drawActorOutfit(this.options.inventory, type, outfitMix, {
+      seed: this.options.seed ?? 0,
+      id: this.store.nextId,
+    });
+  }
+
+  add(type: ActorDef, position: Vec3, facing: Vec3 = [0, 0, -1], outfitMix?: string): EntityId {
     const direction = unit(facing);
     const figureSeed =
       type.model === 'fused-mass'
@@ -1148,6 +1212,7 @@ export class ActorSystem {
           ]!;
     const dimensions = actorBodyDimensions(type, this.options.blockSize);
     const actor: Actor = {
+      ...this.spawnEquipment(type, outfitMix),
       ...(type.agent
         ? {
             agent: {
@@ -1225,6 +1290,7 @@ export class ActorSystem {
       carved: [],
     };
     const id = this.store.add(actor);
+    this.trackEquipment(id, actor);
     // EntityStore ids are stable within the world's entity lifetime.
     if (actor.agent) {
       actor.agent.behaviorRng = Rng.stream(this.options.seed ?? 0, `actor:${id}`);
@@ -2763,6 +2829,9 @@ export class ActorSystem {
 
   private damageRegion(actor: Actor, region: ActorHitRegion, damage: number): number {
     const healthAfter = Math.max(0, actor.regions[region]! - damage);
+    if (healthAfter === 0 && lethalRegion(actor.type, region)) {
+      this.assertDeathAllowed(actor);
+    }
     actor.regions[region] = healthAfter;
     return healthAfter;
   }
@@ -2797,6 +2866,7 @@ export class ActorSystem {
     if (!actor?.incapacitated) {
       return "It isn't lying there any more";
     }
+    this.assertDeathAllowed(actor);
     if (dismember) {
       const hit: HitImpulse = { point: copy(actor.body.pos), direction: [0, -1, 0], impulse: 0 };
       const { body } = this.figureFor(actor.type, actor.figureSeed);
@@ -2811,6 +2881,12 @@ export class ActorSystem {
     this.store.remove(id);
     this.options.onDeath?.(id, actor);
     return undefined;
+  }
+
+  private assertDeathAllowed(actor: Actor): void {
+    if (hasEquipment(actor)) {
+      throw new Error('Equipped actor death awaits a conserved destination');
+    }
   }
 
   /** Records `part` as severed (cumulative, saved) and tells the renderer; a part already cut is a no-op. */

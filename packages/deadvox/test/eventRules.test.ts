@@ -28,7 +28,8 @@ const waveRule = (at: Vec3, conditions: EventRuleDef['conditions'] = []): EventR
   effects: [{ kind: 'releaseHorde', actor: actor.id, count: 2, at }],
 });
 
-const fixture = (rule: EventRuleDef, restore?: Readonly<SaveSnapshot>, hiddenPlayer = false) => {
+const fixture = (rule: EventRuleDef, restore?: Readonly<SaveSnapshot>, hiddenPlayer = false, pace = 1) => {
+  const dayCycle = requireDayCycle(registry);
   const world = new World();
   const chunk = new Chunk(0, 0, 0);
   for (let x = 0; x < 16; x++) {
@@ -40,7 +41,7 @@ const fixture = (rule: EventRuleDef, restore?: Readonly<SaveSnapshot>, hiddenPla
   const entities = new BlockEntities(registry);
   const solid = worldSolid(world, registry, entities);
   const session = createSession({
-    registry,
+    registry: { ...registry, dayCycle: { ...dayCycle, clockRatio: dayCycle.clockRatio * pace } },
     actorFigureFiles: stackActorFigureFiles(registry),
     scenario: { ...profile, eventRules: [rule] },
     world,
@@ -138,6 +139,30 @@ describe('scenario event rules', () => {
     if (offset === 0) {
       expect(restored.fired()).toBe(first.fired());
     }
+  });
+
+  it('keeps a pending rule’s date when the day length changes across a save, and comes to it at the new pace', async () => {
+    const pace = 4;
+    const gameSecondsLeft = 60;
+    const first = fixture(waveRule(NEAR));
+    first.jump(first.due - gameSecondsLeft);
+    const { due } = first;
+    const left = due - first.session.sim.calendar;
+    const restored = fixture(waveRule(NEAR), await roundTrip(first.capture()), false, pace);
+    const { sim } = restored.session;
+    expect(restored.due).toBe(due);
+    expect(restored.fired()).toBeUndefined();
+    expect(restored.released()).toBe(0);
+    sim.paused = false;
+    const loadedAt = sim.time;
+    const simSecondsLeft = left / (requireDayCycle(registry).clockRatio * pace);
+    while (restored.fired() === undefined && sim.time - loadedAt < 2 * simSecondsLeft) {
+      restored.session.frame(1 / 60);
+    }
+    expect(restored.fired()).toBeGreaterThanOrEqual(due);
+    expect(restored.released()).toBe(1);
+    expect(sim.time - loadedAt).toBeGreaterThanOrEqual(simSecondsLeft - 1 / 60);
+    expect(sim.time - loadedAt).toBeLessThan(simSecondsLeft + 2 / ACTIVE_ACTOR_RATE + 1 / 60);
   });
 
   it('fires at the same time whether its horde arrives in a loaded column near the player or far outside', () => {

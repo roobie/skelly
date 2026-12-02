@@ -23,7 +23,7 @@ import {
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
-import { refusalText } from '@skelly/engine/text';
+import { countText, refusalText } from '@skelly/engine/text';
 import { raycast, type Vec3 } from '@skelly/engine/world';
 import {
   type DebugHooks,
@@ -46,6 +46,7 @@ import { DebugAimOverlay } from './aimOverlay.ts';
 import { formatFacing, formatPosition, projectPositiveAxes } from './axisGizmo.ts';
 import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
+import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
 import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
 import {
   actionsByGroup,
@@ -467,6 +468,7 @@ const panelTemplate = ({
   inputReplayState,
   importInputReplay,
   replayDownload,
+  settleJsonChoice,
   firearmsSkillZeroHandling,
   firearmsSkillZeroTarget,
   crosshairVisible,
@@ -519,6 +521,8 @@ const panelTemplate = ({
   inputReplayState: InputReplayStatusState;
   importInputReplay: (file: File) => void;
   replayDownload: { url: string; name: string } | undefined;
+  /** Hands the JSON file field's choice, or none, to whoever asked for a file. */
+  settleJsonChoice: (file: File | undefined) => void;
   firearmsSkillZeroHandling: FirearmsSkillZeroHandling;
   firearmsSkillZeroTarget: string | undefined;
   crosshairVisible: boolean;
@@ -656,6 +660,7 @@ const panelTemplate = ({
     <div id="debug-look-readout" class="debug-aim-readout debug-look-readout"></div>
     <div id="debug-mouse-readout" class="debug-aim-readout"></div>
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
+    <div id="debug-drive-readout" class="debug-aim-readout"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
     <div class="debug-panel-scroll">
     <header class="debug-panel-header"><strong>Debug / authoring</strong><button type="button" @click=${toggleOpen}>Close (${labelForAction('debug.panel-toggle')})</button></header>
@@ -695,8 +700,14 @@ const panelTemplate = ({
     <span id="input-replay-status" data-state=${inputReplayState} aria-live="polite">${inputReplayStatus}</span>
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
+    <input id="debug-json-file" type="file" accept="application/json,.json" hidden @change=${(event: Event) => {
+      const field = event.currentTarget as HTMLInputElement;
+      const file = field.files?.[0];
+      field.value = '';
+      settleJsonChoice(file);
+    }} />
     <div id="debug-sound-log-root"></div>
-    <p>Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-handbrake')} handbrake, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('debug.drive-leave')} leaves. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </div>
     <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
@@ -769,6 +780,26 @@ interface ActionContext {
   chooseInputReplay: () => void;
   measureFixtureShadows: () => void;
   look: LookControls;
+  driveSpike: Pick<
+    DriveSpike,
+    | 'takeNearestCar'
+    | 'cycleSurface'
+    | 'stepRampRun'
+    | 'cycleModel'
+    | 'toggleRecording'
+    | 'togglePerfRecording'
+    | 'perfState'
+    | 'replay'
+    | 'saveLap'
+    | 'loadLap'
+    | 'toggleWireframe'
+    | 'wireframe'
+    | 'surface'
+    | 'rampRunCells'
+    | 'model'
+    | 'car'
+    | 'lapState'
+  >;
 }
 
 const GUN_POSES = [
@@ -825,9 +856,98 @@ export const createDebugActions = ({
   restartInputReplay,
   chooseInputReplay,
   look,
+  driveSpike,
 }: ActionContext): Action[] =>
   (
     [
+      {
+        id: 'debug.drive-spike-take',
+        label: 'Take nearest vehicle',
+        description: 'Take control of the nearest vehicle for the driving spike.',
+        group: 'drive',
+        detail: () => driveSpike.car ?? 'none yet',
+        run: () =>
+          void driveSpike.takeNearestCar().catch((error: unknown) => {
+            hooks.showNotice(`Drive spike failed: ${error instanceof Error ? error.message : String(error)}`);
+          }),
+      },
+      {
+        id: 'debug.drive-spike-surface',
+        label: 'Terrain collider',
+        description: 'Cycle the terrain collider used by the driving spike.',
+        group: 'drive',
+        detail: () => driveSpike.surface,
+        run: driveSpike.cycleSurface,
+      },
+      {
+        id: 'debug.drive-spike-ramp-run-decrease',
+        label: 'Ramp length −',
+        description: 'Decrease the driving spike ramp length.',
+        group: 'drive',
+        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
+        run: () => driveSpike.stepRampRun(-1),
+      },
+      {
+        id: 'debug.drive-spike-ramp-run-increase',
+        label: 'Ramp length +',
+        description: 'Increase the driving spike ramp length.',
+        group: 'drive',
+        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
+        run: () => driveSpike.stepRampRun(1),
+      },
+      {
+        id: 'debug.drive-spike-model',
+        label: 'Contact model',
+        description: 'Cycle the vehicle contact model used by the driving spike.',
+        group: 'drive',
+        detail: () => driveSpike.model,
+        run: driveSpike.cycleModel,
+      },
+      {
+        id: 'debug.drive-spike-record',
+        label: 'Record lap',
+        description: 'Start or stop recording a driving spike lap.',
+        group: 'drive',
+        detail: () => driveSpike.lapState,
+        run: driveSpike.toggleRecording,
+      },
+      {
+        id: 'debug.drive-spike-perf',
+        label: 'Record performance',
+        description: 'Start or stop recording driving spike frame and terrain rebuild costs.',
+        group: 'drive',
+        detail: () => driveSpike.perfState,
+        run: driveSpike.togglePerfRecording,
+      },
+      {
+        id: 'debug.drive-spike-replay',
+        label: 'Replay lap',
+        description: 'Replay the recorded driving spike lap.',
+        group: 'drive',
+        run: () => void driveSpike.replay(),
+      },
+      {
+        id: 'debug.drive-spike-save',
+        label: 'Save lap',
+        description: 'Save the recorded driving spike lap as JSON.',
+        group: 'drive',
+        run: driveSpike.saveLap,
+      },
+      {
+        id: 'debug.drive-spike-load',
+        label: 'Load lap',
+        description: 'Load a driving spike lap from JSON.',
+        group: 'drive',
+        run: () => void driveSpike.loadLap(),
+      },
+      {
+        id: 'debug.drive-spike-wireframe',
+        label: 'Collision wireframe',
+        description: 'Show or hide the driving spike collision wireframe.',
+        group: 'drive',
+        state: () => driveSpike.wireframe,
+        run: driveSpike.toggleWireframe,
+      },
       {
         id: 'debug.review-map-toggle',
         label: 'Review map',
@@ -1330,6 +1450,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     restored: !hooks.newGame,
     groundAt: (x, z) => hooks.engine.groundAt(x * s, z * s) / s,
   });
+  const driveSpike = createDriveSpike(hooks, { offer: downloadJson, choose: chooseJson });
   const keyboardInput = hooks.keyboard;
   const inputBindings = keyboardInput.registry;
   const labelForAction = (actionId: string): string => inputBindings.label(actionId);
@@ -1351,6 +1472,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let lookReadout: HTMLElement | null = null;
   let download: { url: string; name: string } | undefined;
   let replayDownload: { url: string; name: string } | undefined;
+  /** Settles the pending `chooseJson` with the chosen file's text, which rejects if the file cannot be read. */
+  let jsonChoice: ((text: Promise<string> | undefined) => void) | undefined;
   let replayStatus = '';
   /** The aim readout is showing a shambler, which the looked-at readout then yields to. */
   let actorAimShown = false;
@@ -1624,6 +1747,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     restartInputReplay,
     chooseInputReplay,
     look,
+    driveSpike,
     build,
     spawnMenu,
     toggleSpawn,
@@ -1831,6 +1955,26 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     host.querySelector<HTMLInputElement>('#input-replay-file')?.click();
   }
 
+  /**
+   * Asks for a JSON file through the panel's file field; a cancelled pick settles with none. The listener is added
+   * here rather than in the template because the template checker does not know the field's `cancel` event.
+   */
+  function chooseJson(): Promise<string | undefined> {
+    settleJsonChoice(undefined);
+    return new Promise((resolve) => {
+      jsonChoice = resolve;
+      const field = host.querySelector<HTMLInputElement>('#debug-json-file');
+      field?.addEventListener('cancel', () => settleJsonChoice(undefined), { once: true });
+      field?.click();
+    });
+  }
+
+  function settleJsonChoice(file: File | undefined): void {
+    const settle = jsonChoice;
+    jsonChoice = undefined;
+    settle?.(file?.text());
+  }
+
   async function importInputReplay(file: File): Promise<void> {
     if (file.size > INPUT_REPLAY_MAX_BYTES) {
       replayStatus = 'Replay file exceeds the supported size';
@@ -1953,6 +2097,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
           inputReplayState,
           importInputReplay,
           replayDownload,
+          settleJsonChoice,
           firearmsSkillZeroHandling,
           firearmsSkillZeroTarget,
           crosshairVisible,
@@ -2010,6 +2155,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     if (gunPoseRoot) {
       const pose = GUN_POSES.find(({ mode }) => mode === hooks.gunPose.mode());
       render(aimReadoutTemplate(pose ? `Gun pose: ${pose.label}` : ''), gunPoseRoot);
+    }
+    const driveRoot = host.querySelector<HTMLElement>('#debug-drive-readout');
+    if (driveRoot) {
+      render(aimReadoutTemplate(driveSpike.readout() ?? ''), driveRoot);
     }
     const shadowText = shadows
       ? `${shadowReadoutText(look.shadowState, shadows.sunStrength, shadows.casters)}\nitem shadows: CPU ${shadows.itemStats.cpuRealMs.toFixed(2)} ms · ${shadows.itemStats.faces} faces · ${shadows.itemStats.active} active · ${shadows.itemStats.culled} culled · ${shadows.itemStats.redraws.reduce((sum, drawn) => sum + drawn, 0)} drawn\ncapsules per light: ${Array.from(hooks.capsuleShadows?.counts.value ?? []).join(', ')} · fixtures ${hooks.capsuleShadows?.fixtures ? 'on' : 'off'} · GPU ${hooks.engine.mood?.gpuFrameRealMs?.toFixed(2) ?? 'unavailable'} ms`
@@ -2276,6 +2425,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       drawShell();
       return true;
     }
+    if (driveSpike.handleAction(action)) {
+      return true;
+    }
     const built = handleBuildAction(action);
     if (built !== undefined) {
       return built;
@@ -2308,10 +2460,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       actorAimShown = aimEnabled && aim !== undefined;
       aimOverlay.update(aimEnabled ? aim : undefined);
       if (aimReadout) {
+        const equipment = outfitReadout(aim, hooks);
         render(
           aimReadoutTemplate(
             aimEnabled && aim
-              ? `${aim.region} ${aim.health}/${aim.maxHealth} · ${aim.distanceMetres.toFixed(2)} m / reach ${aim.reachMetres.toFixed(2)} m`
+              ? `${aim.region} ${aim.health}/${aim.maxHealth} · ${aim.distanceMetres.toFixed(2)} m / reach ${aim.reachMetres.toFixed(2)} m${equipment}`
               : '',
           ),
           aimReadout,
@@ -2363,6 +2516,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     get spectatorCamera() {
       return hooks.spectatorCamera.enabled();
     },
+    get detachedView() {
+      return driveSpike.view;
+    },
+    lookDetached: driveSpike.look,
     get perceptionLabels() {
       return hooks.perceptionLabels.enabled();
     },
@@ -2421,6 +2578,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       }
     },
     advanceRagdollSweep,
+    afterSimulationStep: driveSpike.advance,
     click: (button, eye, dir) => build.click(button, eye, dir),
     wheel: (delta) => build.wheel(delta),
     stepNoclip: (step: DebugNoclipStep) => stepNoclip(step, playerTuning(hooks.engine.registry)),
@@ -2434,3 +2592,16 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   drawShell();
   return runtime;
 };
+
+function outfitReadout(aim: ActorAim | undefined, hooks: DebugHooks) {
+  const actor = aim && hooks.actors()?.store.get(aim.id);
+  const equipment = actor
+    ? ` · outfit ${actor.outfit ?? 'none'} · carry ${actor.carry.map((item) => `${item.type}#${item.uid}`).join(', ') || 'none'} · worn ${
+        Object.entries(actor.worn)
+          .filter(([, item]) => item)
+          .map(([slot, item]) => `${slot}:${item!.type}#${item!.uid}`)
+          .join(', ') || 'none'
+      }`
+    : '';
+  return equipment;
+}

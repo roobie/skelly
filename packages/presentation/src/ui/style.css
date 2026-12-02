@@ -384,6 +384,9 @@ body.unconscious::after {
   top: auto;
   bottom: 0;
 }
+#debug-ui-root #debug-drive-readout {
+  top: var(--debug-corner-inset);
+}
 #debug-ui-root #debug-mouse-readout {
   top: auto;
   right: var(--debug-corner-inset);
