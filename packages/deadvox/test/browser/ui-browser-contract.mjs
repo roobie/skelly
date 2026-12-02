@@ -760,7 +760,61 @@ try {
       }),
     'debug readout follows the owner clock',
   );
+  await page.evaluate(() => {
+    // Use the clock owner's debug entry without the panel callback that forces a redraw.
+    const { sim } = skellyPlayTest.session;
+    sim.setDebugCalendarTime((Math.floor(sim.calendar / 60) + 1) * 60);
+  });
+  await waitFor(
+    () =>
+      page.evaluate(async () => {
+        const { formatClock } = await import('/@stage/@skelly/engine/sim');
+        const clock = formatClock(skellyPlayTest.session.sim.calendar);
+        const rows = [...document.querySelectorAll('[data-group="time"] [data-debug-action]')]
+          .filter((control) => control.getAttribute('aria-pressed') === 'undefined')
+          .map((control) => control.closest('[data-debug-row]'))
+          .filter((row) => row?.querySelector('.debug-row-value'));
+        return rows.length > 0 && rows.every((row) => row?.querySelector('.debug-row-value')?.textContent === clock);
+      }),
+    'time row values follow clock changes made outside their own action handlers',
+  );
   assert.equal(await attribute('#reveal-actors', 'aria-pressed'), 'true');
+  const refusedTime = await page.evaluate(() => {
+    const { calendar } = skellyPlayTest.session.sim;
+    const status = uiContract.element('#debug-time-status').textContent;
+    uiContract.input('#debug-time').value = '25:00';
+    uiContract.element('#set-debug-time').click();
+    return {
+      unchanged: skellyPlayTest.session.sim.calendar === calendar,
+      refused: uiContract.input('#debug-time').getAttribute('aria-invalid') === 'true',
+      feedback:
+        Boolean(uiContract.element('#debug-time-status').textContent?.trim()) &&
+        uiContract.element('#debug-time-status').textContent !== status,
+    };
+  });
+  assert.deepEqual(
+    refusedTime,
+    { unchanged: true, refused: true, feedback: true },
+    'a refused time keeps the clock and explains the refusal',
+  );
+  const correctedTime = await page.evaluate(() => {
+    const { calendar } = skellyPlayTest.session.sim;
+    const status = uiContract.element('#debug-time-status').textContent;
+    uiContract.input('#debug-time').value = '9:30';
+    uiContract.element('#set-debug-time').click();
+    return {
+      advanced: skellyPlayTest.session.sim.calendar > calendar,
+      accepted: uiContract.input('#debug-time').getAttribute('aria-invalid') === 'false',
+      feedback:
+        Boolean(uiContract.element('#debug-time-status').textContent?.trim()) &&
+        uiContract.element('#debug-time-status').textContent !== status,
+    };
+  });
+  assert.deepEqual(
+    correctedTime,
+    { advanced: true, accepted: true, feedback: true },
+    'a valid boundary entry clears the refusal',
+  );
   const snapshotBefore = await text('#snapshot-measurement-result');
   await page.evaluate(() => {
     const { hooks } = uiContractDebug;
@@ -1246,8 +1300,126 @@ try {
   assert.equal(await hidden('#spawn'), true, 'Tab closes spawn menu');
   await action('debug.panel-toggle');
   assert.equal(await shown('.debug-panel'), true, 'gated panel action opens debug panel');
-  const debugScroll = await page.evaluate(() => {
+  const rowContract = await page.evaluate(async () => {
+    const { inputBindings } = await import('/src/product/input.ts');
     const panel = uiContract.element('.debug-panel');
+    for (const header of panel.querySelectorAll('.debug-group-header[aria-expanded="false"]')) {
+      if (header instanceof HTMLElement) {
+        header.click();
+      }
+    }
+    const kitToggle = panel.querySelector('#debug-kit-overlay button[aria-expanded="false"]');
+    if (kitToggle instanceof HTMLElement) {
+      kitToggle.click();
+    }
+    const rows = [...panel.querySelectorAll('[data-debug-row]')];
+    const actions = [...panel.querySelectorAll('[data-debug-action]')];
+    return {
+      hasRows: rows.length > 0,
+      hasActions: actions.length > 0,
+      incompleteRows: rows
+        .filter(
+          (row) =>
+            !(
+              row.querySelector('.debug-row-label')?.textContent?.trim() &&
+              row.querySelector('.debug-row-description')?.textContent?.trim() &&
+              row.querySelector('.debug-row-key')?.textContent?.trim()
+            ),
+        )
+        .map((row) => row.getAttribute('data-debug-row')),
+      overflowingValues: rows
+        .filter((row) => {
+          const control = row.querySelector('.debug-row-control');
+          return control && control.clientWidth > 0 && control.scrollWidth > control.clientWidth;
+        })
+        .map((row) => row.getAttribute('data-debug-row')),
+      wrongKeys: actions
+        .filter((button) => {
+          const id = button.getAttribute('data-debug-action') ?? '';
+          const key = inputBindings.binding(id) ? inputBindings.label(id) : 'no key';
+          return !button.closest('[data-debug-row]')?.querySelector('.debug-row-key')?.textContent?.includes(key);
+        })
+        .map((button) => button.getAttribute('data-debug-action')),
+      outsideRows: [...panel.querySelectorAll('button, input, a')]
+        .filter(
+          (control) =>
+            !(
+              control.hasAttribute('hidden') ||
+              control.closest('[data-debug-row], .debug-panel-header') ||
+              control.classList.contains('debug-group-header')
+            ),
+        )
+        .map((control) => control.id || control.tagName),
+    };
+  });
+  assert.equal(rowContract.hasRows && rowContract.hasActions, true, 'the row contract exercises rendered controls');
+  assert.deepEqual(rowContract.incompleteRows, [], 'every debug row has a label, description and key marker');
+  assert.deepEqual(rowContract.wrongKeys, [], 'every action row shows its effective binding or no key');
+  assert.deepEqual(rowContract.overflowingValues, [], 'control values fit without covering their key hints');
+  assert.deepEqual(rowContract.outsideRows, [], 'panel controls share the row grammar');
+  await scrollIntoView('[data-group="survival"] .debug-row-control button');
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await moveCursorTo({ x: 8, y: 8 });
+  await waitFor(() => text('.debug-detail-text').then((value) => value === ''), 'detail clears before measuring hover');
+  const hoveredDescription = await page.evaluate(
+    () => document.querySelector('[data-group="survival"] .debug-row-description')?.textContent,
+  );
+  assert.ok(hoveredDescription, 'hover geometry has a nonempty description to display');
+  const survivalRects = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-group="survival"] .debug-row-control')].map((control) =>
+        control.getBoundingClientRect().toJSON(),
+      ),
+    );
+  const beforeHover = await survivalRects();
+  assert.ok(beforeHover.length > 1, 'hover geometry exercises neighbouring controls');
+  await moveCursorTo(await centreOf('[data-group="survival"] .debug-row-control button'));
+  await waitFor(
+    () => text('.debug-detail-text').then((value) => value === hoveredDescription),
+    'hover description appears before measuring controls',
+  );
+  assert.deepEqual(await survivalRects(), beforeHover, 'showing a description moves no control');
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll('[data-group="survival"] .debug-row-control button')];
+    const last = buttons.at(-1);
+    if (!(last instanceof HTMLElement)) {
+      throw new Error('No neighbouring focus target');
+    }
+    last.focus({ preventScroll: true });
+  });
+  await moveCursorTo(await centreOf('[data-group="survival"] .debug-row-label'));
+  await waitFor(
+    () =>
+      page.evaluate(() => {
+        const hovered = document.querySelector('[data-group="survival"] .debug-row');
+        const description = hovered?.querySelector('.debug-row-description')?.textContent;
+        return Boolean(description) && uiContract.element('.debug-detail-text').textContent === description;
+      }),
+    'hovering even inert row text wins over a different focused row',
+  );
+  const focusedDescription = await page.evaluate(
+    () => document.activeElement?.closest('.debug-row')?.querySelector('.debug-row-description')?.textContent,
+  );
+  assert.ok(focusedDescription, 'focus supplies a fallback description');
+  assert.notEqual(focusedDescription, hoveredDescription, 'leaving hover must visibly change the description');
+  await moveCursorTo({ x: 8, y: 8 });
+  await waitFor(
+    () =>
+      page.evaluate(() => {
+        const description = document.activeElement
+          ?.closest('.debug-row')
+          ?.querySelector('.debug-row-description')?.textContent;
+        return Boolean(description) && uiContract.element('.debug-detail-text').textContent === description;
+      }),
+    'leaving hover restores the focused row detail',
+  );
+  assert.deepEqual(await survivalRects(), beforeHover, 'leaving hover moves no control');
+  const debugScroll = await page.evaluate(() => {
+    const panel = uiContract.element('.debug-panel-scroll');
     panel.scrollTop = 0;
     const rect = panel.getBoundingClientRect();
     return {
@@ -1261,12 +1433,12 @@ try {
   await moveCursorTo(debugScroll);
   await wheelInputSurface(3, 1);
   assert.equal(
-    await page.evaluate(() => uiContract.element('.debug-panel').scrollTop),
+    await page.evaluate(() => uiContract.element('.debug-panel-scroll').scrollTop),
     48,
     'shared cursor route scrolls the debug panel once, normalizing line units',
   );
   assert.equal(await page.evaluate(() => scrollY), 0, 'debug wheel does not scroll the page');
-  const shamblerCount = '.debug-actor-count output';
+  const shamblerCount = '.debug-actor-count .debug-row-value';
   assert.equal(
     await page.evaluate((selector) => Boolean(document.querySelector(selector)), shamblerCount),
     true,
@@ -1276,7 +1448,8 @@ try {
   const spawnActionLabel = async () =>
     page.evaluate(async (count) => {
       const { inputBindings } = await import('/src/product/input.ts');
-      const label = uiContract.element('[data-debug-action="debug.spawn-actors"]').textContent ?? '';
+      const label =
+        uiContract.element('[data-debug-action="debug.spawn-actors"]').closest('[data-debug-row]')?.textContent ?? '';
       return (
         label.includes(inputBindings.label('debug.spawn-actors')) &&
         label.includes(uiContract.element(count).textContent ?? '')
@@ -1294,6 +1467,9 @@ try {
   assert.equal(await hidden('.debug-panel'), true, 'gated panel action closes debug panel');
   await action('debug.panel-toggle');
   assert.equal(await text(shamblerCount), '2', 'spawn count remains selected');
+  const countBeforeNameClick = await text(shamblerCount);
+  await page.evaluate(() => uiContract.element('.debug-actor-count .debug-row-label').click());
+  assert.equal(await text(shamblerCount), countBeforeNameClick, 'clicking a stepper name changes no value');
   await scrollIntoView(decreaseShamblers);
   await clickAt(decreaseShamblers);
   assert.equal(await text(shamblerCount), '1');
@@ -1688,6 +1864,37 @@ try {
   if ((await attribute(weatheringHeader, 'aria-expanded')) !== 'true') {
     await clickAt(weatheringHeader);
   }
+  const weatheringRows = await page.evaluate(() => {
+    const sliders = [...document.querySelectorAll('[data-group="weathering"] input[type="range"]')];
+    return {
+      hasSliders: sliders.length > 0,
+      missingValues: sliders
+        .filter((slider) => {
+          const output = slider.closest('[data-debug-row]')?.querySelector('.debug-row-value');
+          return !(output?.textContent?.trim() && Number.isFinite(Number(output.textContent)));
+        })
+        .map((slider) => slider.id),
+    };
+  });
+  assert.equal(weatheringRows.hasSliders, true, 'weathering value checks exercise sliders');
+  assert.deepEqual(weatheringRows.missingValues, [], 'weathering sliders show their values');
+  const sliderSelector = '[data-group="weathering"] input[type="range"]';
+  await scrollIntoView(sliderSelector);
+  cursor = await drawnCursorTip();
+  await moveCursorTo(await centreOf(sliderSelector));
+  await pressWithDrawnCursor(page, sliderSelector);
+  await waitFor(
+    () =>
+      page.evaluate((selector) => {
+        const slider = uiContract.input(selector);
+        const row = slider.closest('[data-debug-row]');
+        return (
+          document.activeElement === slider &&
+          Number(row?.querySelector('.debug-row-value')?.textContent) === Number(Number(slider.value).toPrecision(3))
+        );
+      }, sliderSelector),
+    'a pointer-focused slider updates its live value',
+  );
   const pointerExitsBeforeChoice = await page.evaluate(() => {
     uiContract.windowBlurs = 0;
     addEventListener('blur', () => {
@@ -1737,8 +1944,8 @@ try {
     'collapsed Tools group',
   );
   await page.waitForFunction(() => {
-    const panel = document.querySelector('.debug-panel');
-    const link = panel?.querySelector(':scope > #replay-download');
+    const panel = document.querySelector('.debug-panel-scroll');
+    const link = panel?.querySelector('[data-debug-row="replay-download"] #replay-download');
     const status = panel?.querySelector(':scope > #input-replay-status');
     return link instanceof HTMLAnchorElement && status instanceof HTMLElement;
   });
