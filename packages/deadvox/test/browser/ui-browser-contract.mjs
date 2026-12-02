@@ -2221,6 +2221,104 @@ try {
     `skelly-metrics-seed-${sandboxMetrics.seed}.json`,
     'independent-world metrics download identifies its seed',
   );
+  // This fresh document has no pointer-lock stubs: fullscreen Escape must retain real attention.
+  await waitFor(
+    () =>
+      page.evaluate(
+        () => Boolean(document.querySelector('#debug-ui-root')) && uiContract.element('#world-loading').hidden,
+      ),
+    'native fullscreen world readiness',
+  );
+  await page.evaluate(async () => {
+    const { keyboard } = /** @type {Navigator & { keyboard: { lock: (codes: string[]) => Promise<void> } }} */ (
+      navigator
+    );
+    const lock = keyboard.lock.bind(keyboard);
+    keyboard.lock = async (codes) => {
+      await lock(codes);
+      document.documentElement.dataset.escapeLocked = String(codes.includes('Escape'));
+    };
+    await document.documentElement.requestFullscreen();
+  });
+  await page.waitForFunction(() => document.documentElement.dataset.escapeLocked === 'true');
+  await page.evaluate(async () => {
+    const surface = document.querySelector('canvas') ?? uiContract.element('#view');
+    await surface.requestPointerLock();
+    uiContract.element('#go').click();
+  });
+  await waitFor(() => hidden('#overlay'), 'native fullscreen play admission');
+  await action('debug.panel-toggle');
+  assert.equal(await shown('.debug-panel'), true, 'fullscreen panel opens before editing');
+  await page.evaluate(() => {
+    const group = uiContract.element('[data-group="attributes"] .debug-group-header');
+    if (group.getAttribute('aria-expanded') !== 'true') {
+      group.click();
+    }
+    uiContract.element('#debug-attribute-strength').focus();
+  });
+  assert.equal(
+    await page.evaluate(() => document.activeElement === uiContract.element('#debug-attribute-strength')),
+    true,
+    'Strength has focus before fullscreen Escape',
+  );
+  const fullscreenEscapeState = () =>
+    page.evaluate(() => ({
+      fullscreen: Boolean(document.fullscreenElement),
+      locked: Boolean(document.pointerLockElement),
+      focused: document.hasFocus(),
+      editing: document.activeElement === uiContract.element('#debug-attribute-strength'),
+      panel: !uiContract.element('.debug-panel').hidden,
+      card: !uiContract.element('#overlay').hidden,
+      paused: skellyPlayTest.session.sim.paused,
+    }));
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: true,
+      card: false,
+      paused: false,
+    },
+    'fullscreen Escape leaves the field without losing pointer lock or opening Main Menu',
+  );
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: false,
+      card: false,
+      paused: false,
+    },
+    'the next fullscreen Escape closes the panel without losing attention',
+  );
+  await action('debug.panel-toggle');
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: false,
+      card: false,
+      paused: false,
+    },
+    'fullscreen Escape with no focused field closes only the panel',
+  );
+  await press('Escape', 'Escape', 27);
+  await waitFor(() => shown('#overlay'), 'fullscreen play Escape really releases the pointer and pauses');
+  assert.equal(await page.evaluate(() => Boolean(document.pointerLockElement)), false);
+  await page.evaluate(() => document.exitFullscreen());
+
   process.stdout.write(
     'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats.\n',
   );

@@ -233,14 +233,14 @@ it('leaves each debug-panel field and its open combo list once per held Escape',
         combo.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown', code: 'ArrowDown' }));
         expect(list.hidden).toBe(false);
       }
-      pressEscape(field);
+      expect(pressEscape(field)).toBe(false);
       expect(document.activeElement).not.toBe(field);
       expect(closes).toEqual([]);
       expect(list.hidden).toBe(true);
       panel.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'Escape', repeat: true }));
       expect(closes).toEqual([]);
       panel.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'Escape' }));
-      pressEscape(panel);
+      expect(pressEscape(panel)).toBe(false);
       expect(closes).toEqual(['close']);
       panel.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'Escape' }));
       closes.length = 0;

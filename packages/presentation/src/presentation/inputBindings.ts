@@ -26,7 +26,7 @@ const INVENTORY_COMBO_BOX_BINDINGS: ReadonlySet<string> = new Set([
   'ui.inventory-toggle',
   ...INVENTORY_TAB_BINDINGS.map(({ action }) => action),
 ]);
-// Escape is left out so a tap still frees the pointer and the browser's own fullscreen exit stays.
+// Browser shortcuts shown by the fullscreen option; Escape is locked separately, not a Ctrl shortcut.
 export const BROWSER_CHORD_LOCK_CODES: string[] = ['KeyW', 'KeyT', 'KeyN', 'Tab'];
 const browserStorage = (): PreferenceStorage | undefined => {
   if (typeof globalThis.window === 'undefined') {
@@ -380,14 +380,14 @@ export class KeyboardInput {
   debugPanelPointerUnlocked(): boolean {
     return this.context().context === 'debug-panel' && (this.escapeLeftDebugPanelField || this.leaveDebugPanelField());
   }
-  private escapePressed(event: KeyEvent): false {
+  private escapePressed(event: KeyEvent): true {
     if (!event.repeat) {
       this.escapeLeftDebugPanelField = this.leaveDebugPanelField();
       if (!this.escapeLeftDebugPanelField) {
         this.escape();
       }
     }
-    return false;
+    return true;
   }
   pressForwarded(event: ForwardedKey): boolean {
     return this.press(new KeyboardEvent('keydown', event));

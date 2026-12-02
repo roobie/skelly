@@ -2347,11 +2347,12 @@ const startPlayWith = (
       router.modalCommand('ui.main-menu-toggle');
     } else if (reviewMapOpen) {
       toggleReviewMap(false);
-    } else if (debugTools?.menuOpen && !input.locked) {
+    } else if (debugTools?.menuOpen) {
       debugTools.closeMenus();
       syncMenuState();
     } else {
       reading.close();
+      input.unlock();
     }
   };
   const handleDebugCommand = (action: string, at: number): boolean =>
