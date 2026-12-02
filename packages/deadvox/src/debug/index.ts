@@ -953,6 +953,7 @@ export const createDebugActions = ({
       {
         id: 'debug.drive-spike-look-ahead',
         label: 'Mesh circle ahead',
+        description: 'Mesh the full view circle ahead of the car along its velocity, or around the view again.',
         group: 'drive',
         state: () => driveSpike.lookAhead,
         run: driveSpike.toggleLookAhead,
