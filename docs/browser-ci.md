@@ -20,7 +20,7 @@ Install steps, the browser shards' setup among them, keep a 3-minute bound that 
 
 GitHub Actions owns browser scheduling, isolation and timeouts. Keeping orchestration in `.github/workflows/deadvox-browser.yml` avoids a second runner that could change what the measurements mean.
 
-A browser step's bound follows the same rule as a unit shard's: about twice its measured time, split when the work grows rather than raised. A step near its bound fails on runner variance alone, and a green rerun cannot clear that failure (`tools/browser-ci-result.mjs`, `assertBrowserResult`), so it blocks the head (#1546). The gauntlet save flow has its own step for this reason; it shares its server with the other save-controller cases. See `packages/deadvox/test/browser/gauntlet-save-regressions.mjs` and `packages/deadvox/test/browser/save-controller-fixture.mjs`, `saveControllerServer`. The Firefox mods-screen flow has its own step too: every edit on that screen evaluates the whole selection against the content again, so the flow's cost follows its edits, not the play checks that shared its step and its bound. See `packages/presentation/src/ui/modsPanel.ts`, `chooseMods`, and `packages/deadvox/test/browser/mods-startup.mjs`, `selectFixtureMods`.
+A browser step's bound follows the same rule as a unit shard's: about twice its measured time, split when the work grows rather than raised. A step near its bound fails on runner variance alone, and a green rerun cannot clear that failure (`tools/browser-ci-result.mjs`, `assertBrowserResult`), so it blocks the head (#1546). The gauntlet save flow is its own stage for this reason, so its reinstatement restores a step of its own; it shares its server with the other save-controller cases. See `packages/deadvox/test/browser/gauntlet-save-regressions.mjs` and `packages/deadvox/test/browser/save-controller-fixture.mjs`, `saveControllerServer`. The Firefox mods-screen flow has its own step too: every edit on that screen evaluates the whole selection against the content again, so the flow's cost follows its edits, not the play checks that shared its step and its bound. See `packages/presentation/src/ui/modsPanel.ts`, `chooseMods`, and `packages/deadvox/test/browser/mods-startup.mjs`, `selectFixtureMods`.
 
 Browser stage pages use the product's base content intake rather than every mod on disk: scenario mods add validation work without exercising the probe, and unstamped development content pays that cost on every page. See `packages/deadvox/test/browser/case-visual-pool.mjs` and `packages/deadvox/src/product/content.ts`, `productContent`.
 
@@ -84,6 +84,23 @@ live loop; the firearm unit suites do not replace the audio and input routing. K
 through `packages/deadvox/package.json`, "test:browser:chromium:full-auto". Reinstatement needs
 the stage to fit its budget with margin by locating the slow phases, not a larger timeout.
 
+The gauntlet save flow is quarantined under #2112 because the page reloaded after a death
+intermittently never reaches readiness. The quarantine removes CI proof that an ordinary body
+can walk the default start from the roof to the objective and win, that the win checkpoint is
+written and restored as the same finished run, and that a running run and its clue survive
+Continue. It also removes the live debug kit overlay and attribute field proof. Part of it
+stays in CI: the save-controller stage proves the loading mask and frozen simulation on a
+smaller site, the reading lifecycle stage proves that a death leaves no Continue after
+reload, and the save-storage stage proves a generic reload and Continue. The route
+certificates run only in the manual slow workflow, and the unit checks of goal and checkpoint
+rules do not cross a page reload. Keep it runnable through `packages/deadvox/package.json`,
+"test:browser:chromium:gauntlet-save". Reinstatement needs the cause of that stall from #2112
+and a fix, with evidence that the fix removes that cause, not a retry or a larger timeout.
+Reinstatement restores the workflow step and lifts the quarantine in
+`test/browser-ci-manifest.mjs`, `quarantinedScripts`.
+The stall in the save-controller flow that #2112 also records is a separate failure, and that
+stage stays enabled.
+
 Asynchronous save checks must poll the resolved result, not the truthiness of the promise:
 a false first observation must not certify quiescence. Separate browser capture and storage
 durations from host phase timings, because renderer dispatch delay can precede the work
@@ -95,7 +112,7 @@ so destination activity cannot be mistaken for restored-world work. See
 A stage timeout on a save step records the `#save-status` transitions and a Web Lock
 snapshot on both sides of the stalling step, because a bare timeout cannot tell a stalled
 discovery or write from a missing launcher. #749 (the gauntlet win checkpoint never reaches
-saved) reports this in the `save-other` shard. #670 (the second weathering page never
+saved) reports this only when the quarantined gauntlet save script runs. #670 (the second weathering page never
 enables `#go`) reports it only when the quarantined subflow runs with
 `SKELLY_FIREFOX_UI_WEATHERING_TEST=1`, because no CI shard reaches it. Both issues stay
 open as the owners. See `packages/deadvox/test/browser/save-lock-diagnostics.mjs`,
