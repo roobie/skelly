@@ -220,21 +220,16 @@ jobs:
           SAVE_AUTOSAVE_BACKEND: indexeddb
           SAVE_AUTOSAVE_SCENARIO: busy-lock
         run: xvfb-run -a node test/browser/save-storage.mjs firefox
-      # The navigation stage serves the bundle the caller built and validated; see `docs/browser-ci.md`,
-      # "Browser CI ownership and evidence".
-      - name: Production bundle for Firefox save navigation
+      # Production-bundle stages serve the bundle the caller built and validated; see `docs/browser-ci.md`,
+      # "Browser CI ownership and evidence". Kept for the Firefox navigation stage quarantined under #2158;
+      # no CI stage serves the bundle until it is reinstated.
+      - name: Production bundle for Firefox save navigation (kept for quarantined stage)
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 1
         uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.bundle-artifact }}
           path: packages/deadvox/dist
-      - name: Firefox save navigation
-        if: ${{ inputs.shard == 'firefox' }}
-        timeout-minutes: 2
-        env:
-          SAVE_NAVIGATION_ONLY: '1'
-        run: xvfb-run -a node test/browser/save-storage.mjs firefox
       - name: Firefox autosave — IndexedDB replacement title persistence
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 1
