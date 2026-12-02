@@ -23,6 +23,8 @@ export interface PerfSample {
   readonly y: number;
   readonly z: number;
   readonly speed: number;
+  /** How far ahead along its nose the terrain was generated, up to the view radius; past it the ground reads solid. */
+  readonly generatedAheadMetres: number;
 }
 
 /** One terrain rebuild, with where the window was centred and the sample it landed in. */
@@ -61,6 +63,12 @@ export const HITCH_FACTOR = 2;
 const WORST_FRAME_COUNT = 10;
 const PERCENTILES = [50, 90, 95, 99] as const;
 
+/** @internal Exported for tests. */
+export interface Spread {
+  readonly median: number;
+  readonly max: number;
+}
+
 interface PerfSummary {
   readonly frames: number;
   readonly meanFrameRealMs: number;
@@ -77,6 +85,16 @@ interface PerfSummary {
   readonly rebuildFrames: number;
   readonly rebuildFramesThatHitched: number;
   readonly rebuilds: number;
+  /** A frame the car covers much ground in costs more than its time says, so the report carries the speed beside it. */
+  readonly medianSpeed: number;
+  readonly maxSpeed: number;
+  readonly leastGeneratedAheadMetres: number;
+  /** Null without a recorded frame. */
+  readonly travelRebuildsPerRealSecond: number | null;
+  /** One whole rebuild, collecting and colliders together; null when there was none. */
+  readonly rebuildRealMs: Spread | null;
+  /** One physics step, solver and contact model together, averaged over a frame that ran several; null without any. */
+  readonly stepRealMs: Spread | null;
   /** Metres between the window centres of successive rebuilds caused by travel, edits and set-up left out. */
   readonly travelRebuildSpacingMetres: { readonly mean: number; readonly min: number; readonly max: number } | null;
   /** The slowest frames, longest first, with what each held. */
@@ -93,6 +111,12 @@ export interface PerfReport {
 const mean = (values: readonly number[]): number =>
   values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
 
+const maxOf = (values: readonly number[]): number => values.reduce((most, value) => Math.max(most, value), 0);
+
+/** The median and the most of `values`; null for none. @internal Exported for tests. */
+export const spreadOf = (values: readonly number[]): Spread | null =>
+  values.length === 0 ? null : { median: percentile(values, 0.5), max: maxOf(values) };
+
 /** @internal Exported for tests. */
 export const summarise = (samples: readonly PerfSample[], rebuilds: readonly PerfRebuild[]): PerfSummary => {
   const times = samples.map(({ frameRealMs }) => frameRealMs);
@@ -100,12 +124,13 @@ export const summarise = (samples: readonly PerfSample[], rebuilds: readonly Per
   const hitches = samples.filter(({ frameRealMs }) => frameRealMs > hitchThresholdRealMs);
   const rebuildFrames = samples.filter((sample) => sample.rebuilds > 0);
   const hitchesWithRebuild = hitches.filter((sample) => sample.rebuilds > 0).length;
+  const speeds = samples.map(({ speed }) => speed);
   const travel = rebuilds.filter(({ cause }) => cause === 'travel');
   const spacing = travel.slice(1).map((at, index) => Math.hypot(at.x - travel[index]!.x, at.z - travel[index]!.z));
   return {
     frames: samples.length,
     meanFrameRealMs: mean(times),
-    maxFrameRealMs: times.reduce((most, time) => Math.max(most, time), 0),
+    maxFrameRealMs: maxOf(times),
     frameRealMsPercentiles: Object.fromEntries(
       PERCENTILES.map((percent) => [`p${percent}`, percentile(times, percent / 100)]),
     ),
@@ -116,13 +141,26 @@ export const summarise = (samples: readonly PerfSample[], rebuilds: readonly Per
     rebuildFrames: rebuildFrames.length,
     rebuildFramesThatHitched: rebuildFrames.filter(({ frameRealMs }) => frameRealMs > hitchThresholdRealMs).length,
     rebuilds: rebuilds.length,
+    medianSpeed: percentile(speeds, 0.5),
+    maxSpeed: maxOf(speeds),
+    leastGeneratedAheadMetres: samples.reduce(
+      (least, { generatedAheadMetres }) => Math.min(least, generatedAheadMetres),
+      Number.POSITIVE_INFINITY,
+    ),
+    travelRebuildsPerRealSecond: samples.length === 0 ? null : travel.length / ((mean(times) * samples.length) / 1000),
+    rebuildRealMs: spreadOf(rebuilds.map(({ collectRealMs, collidersRealMs }) => collectRealMs + collidersRealMs)),
+    stepRealMs: spreadOf(
+      samples
+        .filter(({ steps }) => steps > 0)
+        .map(({ steps, solverRealMs, contactRealMs }) => (solverRealMs + contactRealMs) / steps),
+    ),
     travelRebuildSpacingMetres:
       spacing.length === 0
         ? null
         : {
             mean: mean(spacing),
             min: spacing.reduce((least, each) => Math.min(least, each), Number.POSITIVE_INFINITY),
-            max: spacing.reduce((most, each) => Math.max(most, each), 0),
+            max: maxOf(spacing),
           },
     worstFrames: samples
       .map((sample, index) => ({ ...sample, index }))
@@ -135,6 +173,7 @@ export const summarise = (samples: readonly PerfSample[], rebuilds: readonly Per
 export interface PerfPose {
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly speed: number;
+  readonly generatedAheadMetres: number;
 }
 
 interface Pending {
@@ -188,13 +227,14 @@ export class PerfRecorder {
   begin(nowRealMs: number): void {
     const { open } = this;
     if (open?.pose) {
-      const { position, speed } = open.pose;
+      const { position, speed, generatedAheadMetres } = open.pose;
       this.samples.push({
         frameRealMs: nowRealMs - open.startedRealMs,
         spikeRealMs: open.spikeRealMs,
         ...open.pending,
         ...position,
         speed,
+        generatedAheadMetres,
       });
       this.rebuilds.push(...open.rebuilds.map((rebuild) => ({ frame: this.samples.length - 1, ...rebuild })));
     }
@@ -220,10 +260,10 @@ export class PerfRecorder {
     }
   }
 
-  end(spikeRealMs: number, { position, speed }: PerfPose): void {
+  end(spikeRealMs: number, { position, speed, generatedAheadMetres }: PerfPose): void {
     if (this.open) {
       this.open.spikeRealMs = spikeRealMs;
-      this.open.pose = { position, speed };
+      this.open.pose = { position, speed, generatedAheadMetres };
     }
   }
 
