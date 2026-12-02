@@ -28,6 +28,7 @@ import {
   fetchActorFigureFiles,
   renderFreeFromUrl,
   requestInputLock,
+  requestInputUnlock,
   startPlay,
   WorldLoading,
 } from '@skelly/presentation/play';
@@ -467,7 +468,7 @@ if (bench === 'report') {
           owner.fail(error);
           draw();
           if (document.pointerLockElement === target) {
-            document.exitPointerLock();
+            requestInputUnlock();
           }
           throw error;
         }
