@@ -66,8 +66,13 @@ The stage clears the `pageshow` marker before Back, because the destination page
 The eviction's cause is unproven. Chromium reports it as `masked` with an `about:blank` child, which matches the hidden debug review-map iframe that start-up creates. The eviction did not return when the frame was put back, so the frame is not established as the cause and eviction depends on something that varies between runs. Do not lift the quarantine on the frame alone: it needs before, after and restored-before runs in which the restored-before runs evict again. See `packages/presentation/src/presentation/play.ts`, `createReviewMapFrame`.
 
 Firefox save navigation is quarantined under #2158 because CI Firefox, on software
-GL, spends 25 to 57 s loading the first world, mostly on shader warm-up. With the
-stage waiting for that load correctly, it runs past its two-minute step limit.
+GL, spends 25 to 57 s loading the first world, mostly on shader warm-up. The
+checkpoint-instrumentation timeout in #2180 is another symptom of that loading
+cost, not evidence that a save request stalled: instrumentation only installs
+observers and wrappers, before checkpoint capture starts. The frozen marker does
+not certify world loading, so dispatching instrumentation after it can spend the
+phase's budget waiting for the renderer. With the stage waiting for that load
+correctly, it runs past its two-minute step limit.
 Chromium navigation is quarantined too (#706), so neither browser has navigation
 proof in CI. The quarantine removes CI proof of Firefox's navigation save and
 restore on the production bundle; the unit lifecycle checks cannot replace it. Keep
