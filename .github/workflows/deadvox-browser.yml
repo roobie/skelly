@@ -170,10 +170,18 @@ jobs:
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 3
         run: npx playwright install chromium firefox webkit
-      - name: Vehicle feasibility agreement (Node, Chromium, Firefox, WebKit)
+      - name: Vehicle driving and contact agreement (Node, Chromium, Firefox, WebKit)
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs
+        run: node test/browser/vehicle-feasibility.mjs driving
+      - name: Vehicle f64 schedule and restore agreement (Node, Chromium, Firefox, WebKit)
+        if: ${{ inputs.shard == 'firefox' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs f64
+      - name: Vehicle moving-body agreement (Node, Chromium, Firefox, WebKit)
+        if: ${{ inputs.shard == 'firefox' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs moving-body
       - name: Parked vehicle deterministic Rapier agreement (Node, Chromium, Firefox)
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 1

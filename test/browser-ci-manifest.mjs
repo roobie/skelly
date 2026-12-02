@@ -4,6 +4,7 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
+import { defaultGroups } from '../packages/deadvox/test/browser/vehicle-feasibility-groups.mjs';
 import { compareCodeUnits } from '../packages/engine/src/core/codeUnitOrder.ts';
 
 /** @typedef {{ env: Record<string, string>, command: string }} Stage */
@@ -92,6 +93,11 @@ const stepStages = (step) =>
   stagesOf(step.run ?? '')
     .map((stage) => ({ ...stage, env: { ...step.env, ...stage.env } }))
     .filter(isBrowser);
+/** @type {Readonly<Record<string, readonly string[]>>} */
+const groupedCommands = {
+  'node test/browser/vehicle-feasibility.mjs': defaultGroups,
+};
+
 /**
  * @param {Record<string, string>} scripts
  * @returns {Record<string, Stage[]>}
@@ -100,7 +106,12 @@ export function browserStagesOfScripts(scripts) {
   /** @type {Record<string, Stage[]>} */
   const declared = {};
   for (const [name, script] of Object.entries(scripts)) {
-    const stages = stagesOf(script).filter(isBrowser);
+    const stages = stagesOf(script)
+      .filter(isBrowser)
+      .flatMap((stage) => {
+        const groups = groupedCommands[stage.command];
+        return groups ? groups.map((group) => ({ ...stage, command: `${stage.command} ${group}` })) : [stage];
+      });
     if (stages.length > 0) {
       declared[name] = stages;
     }
