@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add, move or remove a Deadvox game-entry URL parameter or hash key
+  - you change debug-only pack permission, mods-screen admission or the order of startup refusals
   - you change how practice links replace other start packs or handle dropped-pack warnings when storage is blocked
   - you author a demo mod or change how a URL selects mods
   - you name a run's start in a link or test with `start-mod`, or add a committed scenario pack
@@ -56,6 +57,14 @@ Demo mods are ordinary mod JSON with a top-level `id`, authored in Jsonnet under
 `?mods=` takes a comma-separated list of bundled and demo mod ids, loaded in the order given. It never fetches a file; arbitrary files go through mod intake. An unknown id stops startup with the usual diagnostics. A direct `?modpanel` entry may remain, but it is not the only way to reach mod selection: selection belongs in the ordinary start flow, under `docs/decisions/0008-mod-authoring-tool.md`, "Testing, sharing and start flow". URL handoff from the tool is a separate intake contract, not an extension of this bundled-id selector.
 
 URL mods and panel mods combine, so a demo can be tried with a player's own mods. Load order is the bundled packs, then URL mods in URL order, then enabled panel mods in panel order. Conflicts between them follow `docs/decisions/0007-typed-field-patches.md`, "Decision". Saves record every admitted pack in that order, single-file mods and folder packs alike, because a reordered stack can start a different run; see `packages/engine/src/core/saveFormat.ts`, `currentSaveVersionIdentity`. A world started under a demo only resumes with the same mods, the rule `content.md`, "Browser mod identity" sets.
+
+## Debug packs
+
+Debug mode is one switch, so a debug run means one thing: tools are enabled and debug packs are allowed. A link selecting a debug pack requires `#{debug:true}`, including when a dependency brings it in. Otherwise startup refuses the run and names the pack rather than silently enabling tools. Pack metadata, not id spelling, owns this requirement; see `packages/engine/src/core/packAdmission.ts`, `PackManifestSchema`, and `packages/engine/src/game/browserMods.ts`, `evaluateMods`. Kit packs must also declare the requirement so automatic kit selection cannot contradict it.
+
+Link refusals precede mod choice and save loading; a pack refusal precedes a start-row refusal so one bad link produces one reason. See `src/main.ts`, `startupRefusalText`.
+
+The mods screen consumes the same admission rule and refusal text, leaving Start disabled with the pack's reason until debug permits the selection; see `packages/presentation/src/ui/modsPanel.ts`, `chooseMods`.
 
 ## Start mod
 
