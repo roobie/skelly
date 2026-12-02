@@ -48792,7 +48792,8 @@
           "furniture": "chair"
         },
         "f": {
-          "furniture": "fridge"
+          "furniture": "fridge",
+          "loot": "fridge"
         },
         "g": {
           "material": "lawn",
@@ -48904,7 +48905,8 @@
           "tip": "left"
         },
         "f": {
-          "furniture": "fridge"
+          "furniture": "fridge",
+          "loot": "fridge"
         },
         "g": {
           "material": "lawn",
