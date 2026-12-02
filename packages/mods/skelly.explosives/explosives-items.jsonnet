@@ -48,7 +48,7 @@
           strikeSoundLimit: 8,
           impulse: 45,
         },
-        fragments: { damageKind: 'pierce', count: 600, damage: 30, rangeMetres: 18, impulse: 0.5 },
+        fragments: { damageKind: 'pierce', count: 0, damage: 30, rangeMetres: 18, impulse: 0.5 },
         sound: 'grenade_blast',
       },
     },

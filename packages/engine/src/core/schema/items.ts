@@ -578,7 +578,7 @@ const ExplosiveSchema = strictObject({
    */
   fragments: strictObject({
     damageKind: Id,
-    count: pipe(Count, minValue(1, 'must be at least 1'), maxValue(1000, 'must be at most 1000')),
+    count: pipe(Count, maxValue(1000, 'must be at most 1000')),
     damage: Positive,
     rangeMetres: Positive,
     /** Push in N·s on the struck body. */

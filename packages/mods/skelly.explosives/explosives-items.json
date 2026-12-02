@@ -45,7 +45,7 @@
           "strikeSoundLimit": 8
         },
         "fragments": {
-          "count": 600,
+          "count": 0,
           "damage": 30,
           "damageKind": "pierce",
           "impulse": 0.5,

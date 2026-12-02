@@ -84,6 +84,25 @@ describe('content-owned item and world policies', () => {
     ]);
   });
 
+  it('allows an explosive without a fragmentation casing', () => {
+    const grenade = baseRegistry.items.get('frag_grenade')!;
+    expect(
+      validateContent({
+        source: 'fixture.json',
+        data: {
+          items: [
+            {
+              ...grenade,
+              id: 'fixture_breach_charge',
+              name: 'Fixture breach charge',
+              explosive: { ...grenade.explosive!, fragments: { ...grenade.explosive!.fragments, count: 0 } },
+            },
+          ],
+        },
+      }),
+    ).toEqual([]);
+  });
+
   it('requires an implemented blast selector and an explicit material kind', () => {
     const grenade = baseRegistry.items.get('frag_grenade')!;
     const explosive = grenade.explosive!;
