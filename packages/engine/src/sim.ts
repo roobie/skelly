@@ -41,10 +41,10 @@ export {
   skillEffectLevel,
 } from './core/character.ts';
 export {
+  type ClockSettings,
   calendarAt,
   formatClock,
   hourOfDay,
-  nextSimTimeAt,
   nextTimeOfDay,
   parseTimeOfDay,
   SECONDS_PER_HOUR,
@@ -128,8 +128,10 @@ export { applyStartState } from './core/startState.ts';
 export { type StorageStats, storageStats } from './core/storage.ts';
 export { strikeTerrain } from './core/terrainStrike.ts';
 export {
+  elapsedGameSeconds,
   type GameSeconds,
   gameSeconds,
+  gameSecondsOver,
   gameSecondsToMinutes,
   type RealSeconds,
   type RealTimestamp,

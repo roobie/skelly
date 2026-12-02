@@ -330,12 +330,24 @@ for their detail.
 
 Temporal fields state both their clock and unit so simulation time, game time,
 and wall-clock time cannot be silently confused. The pure simulation accepts
-Sim time only; Game time derives from it through the saved clock ratio, while
+Sim time only; Game time derives from it through the world's clock, while
 Real time stays at the frame, input, and presentation boundary. Duration and
 rate conversions use named helpers, and content rates use the Game clock so
 clock-ratio tuning does not retune content. See `packages/engine/src/core/time.ts`,
 `packages/engine/src/core/temporalFields.ts`, and the `lint:time` contract in
 `packages/deadvox/tools/time-lint.mjs`.
+
+A mod may change the pace of days in an old world, from its load on. The
+player's date must not jump, and nothing happened while the world was not
+played. So the clock remembers the paces it ran at, and every instant and every
+span already run converts at the pace of its own time: a tick or a power
+interval the save interrupted still counts its earlier part as played. A single
+ratio and a moved start would also round the date at the load, which the exact
+comparisons of saved stamps refuse. Every conversion walks that history, one entry per
+played change, and nothing compacts it; it stays short because a pace changes only at a
+load. See `packages/engine/src/core/clock.ts`,
+`continueClock`, and `packages/engine/src/core/time.ts`, `elapsedGameSeconds`
+and `gameSecondsOver`.
 
 Advancing never moves Sim time back; only a seek can. A system tick may end up to the scheduler's epsilon
 past an advance's target, and a Game timestamp recorded inside that tick (a
@@ -429,8 +441,9 @@ prompt; no ruling has set any of them apart from starving. The prompt's form is 
 Without an alarm-bearing item, sleep ends when fatigue reaches zero. With an
 alarm, sleep continues after fatigue reaches zero and ends when the chosen wake
 hour arrives. The alarm overrides fatigue-based completion, and ordinary
-interruptions still wake the sleeper. The wake choice is saved. See
-`LongActions.advanceJob`, `LongActions.wakeGameHour` and `RestAction.wakeAt`.
+interruptions still wake the sleeper. The wake choice is saved. The alarm is kept
+as a calendar moment, so a change in the pace of days cannot move the hour. See
+`LongActions.advanceJob`, `LongActions.wakeGameHour` and `RestAction.wakeAtGameTimestamp`.
 
 Starting sleep has a content-tuned onset that shortens as fatigue rises. The
 player remains awake and may cancel it; sleep recovery begins only when onset

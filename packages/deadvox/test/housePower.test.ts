@@ -1,4 +1,6 @@
+import { POWER_UNITS } from '@skelly/engine/internal/core/powerContent.ts';
 import type { PlacedPowerDevice } from '@skelly/engine/internal/core/sitePower.ts';
+import { simTimestamp } from '@skelly/engine/internal/core/time.ts';
 import {
   applyReplayActionPayload,
   isReplayActionPayload,
@@ -47,12 +49,12 @@ const registry = {
     [...base.furniture].map(([id, def]) => [id, { ...def, size: [1, 1, 1] as Vec3, shape: undefined }]),
   ),
 };
-const fixture = (start = 0, restore?: SaveSnapshot, far = false) => {
+const fixture = (start = 0, restore?: SaveSnapshot, far = false, pace = 1) => {
   const world = new World();
   const chunk = new Chunk(0, 0, 0);
   world.addChunk(chunk);
   const session = createSession({
-    registry,
+    registry: { ...registry, dayCycle: { ...BASE_DAY_CYCLE, clockRatio: BASE_DAY_CYCLE.clockRatio * pace } },
     actorFigureFiles: stackActorFigureFiles(registry),
     world,
     scale: makeScale(0.5),
@@ -224,5 +226,33 @@ describe('house supply and player controls', () => {
     expect(restored.powered().every((powered) => !powered)).toBe(true);
     expect(restored.command('switch', true)).toBeUndefined();
     expect(restored.powered().every(Boolean)).toBe(true);
+  });
+
+  it('neither drains nor supplies when the day length changes across a save, and settles the open tick at its own pace', async () => {
+    const pace = 3;
+    const f = fixture();
+    f.loadCharger();
+    // Between two power ticks, so the save holds an interval the network has not settled.
+    f.session.frame(0.13);
+    const saved = f.snapshot();
+    const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup });
+    const restored = fixture(0, decoded.snapshot, false, pace);
+    const { network } = restored.session.power!;
+    expect(network.snapshot()).toEqual(saved.world.power);
+    const boundary = simTimestamp(restored.session.sim.time);
+    f.session.power!.network.advance(boundary);
+    network.advance(boundary);
+    const settled = network.snapshot();
+    expect(settled).toEqual(f.session.power!.network.snapshot());
+    expect(settled.atGameMilliseconds).toBeGreaterThan(saved.world.power!.atGameMilliseconds);
+    const simSpan = 3;
+    network.advance(simTimestamp(boundary + simSpan));
+    const later = network.snapshot();
+    expect(later.atGameMilliseconds - settled.atGameMilliseconds).toBeCloseTo(
+      simSpan * BASE_CLOCK.ratio * pace * POWER_UNITS.gameMillisecondsPerGameSecond,
+      -1,
+    );
+    const fuel = ({ devices: states }: typeof later) => states.reduce((sum, { fuelUnits }) => sum + fuelUnits, 0);
+    expect(fuel(later)).toBeLessThan(fuel(settled));
   });
 });
