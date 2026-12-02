@@ -1,6 +1,5 @@
 import { performance } from 'node:perf_hooks';
 import process from 'node:process';
-import { requireDayCycle } from '@skelly/engine/content';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
 import type { ViewMeshing } from '@skelly/engine/internal/game/streamer.ts';
 import { percentile } from '@skelly/engine/math';
@@ -16,7 +15,6 @@ import {
 } from '@skelly/engine/mesh';
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl } from '@skelly/engine/session';
-import { skyAt } from '@skelly/engine/sky';
 import { decimalText, percentText } from '@skelly/engine/text';
 import { CHUNK, createWorldSetup, type ViewShape, type WorldSetup } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
@@ -34,9 +32,7 @@ import { sweepGroup } from './sweeps.ts';
 /*
  * Streams the drive spike fixture as a car on its straight would see it, meshing the full disc nearest first or
  * heading first, the view arc, or the disc led ahead of the car, and reports what each costs, how far ahead it draws,
- * what a turn leaves undrawn and what a stop does. The led disc is measured twice: with the lead the fixture's noon fog
- * allows, as the spike would drive it by day, and with the lead of the car's travel alone, which no free look limits,
- * so the gain of leading shows whatever the look allows. Time is simulated: frames come 60 a second, and each mesher
+ * what a turn leaves undrawn and what a stop does. Time is simulated: frames come 60 a second, and each mesher
  * is busy for as long as building each mesh really took here, so throughput and lag compare between the modes while
  * the absolute times belong to this host. Terrain is generated on the main thread at the tuned columns per frame.
  */
@@ -64,12 +60,10 @@ const AFTER_TURN_SECONDS = 2;
 const STOP_FROM_SPEED = 40;
 const BRAKING = 8;
 const STAND_SECONDS = 3;
-/** The fixture starts at noon, so the spike drives it under the day's fog. */
-const NOON_HOUR = 12;
 
-const MODES = ['disc', 'heading first', 'arc', 'look ahead', 'look ahead by travel'] as const;
+const MODES = ['disc', 'heading first', 'arc', 'look ahead'] as const;
 type Mode = (typeof MODES)[number];
-const STOP_MODES: readonly Mode[] = ['disc', 'look ahead', 'look ahead by travel'];
+const STOP_MODES: readonly Mode[] = ['disc', 'look ahead'];
 
 interface Job {
   readonly request: ReceivedMeshRequest;
@@ -139,8 +133,6 @@ interface Rig {
   readonly arcs: ViewArcs;
   readonly orders: HeadingOrders;
   readonly circles: LookAheadCircles;
-  /** Where the fixture's noon fog ends, in chunk columns from the eye. */
-  readonly sightChunks: number;
 }
 
 interface Point {
@@ -162,14 +154,8 @@ const streamedOf = (rig: Rig, mode: Mode, heading: number, speed: number): ViewM
   if (mode === 'disc') {
     return {};
   }
-  // A sight of nothing leaves only the near circle to keep, so the lead is the car's travel alone.
-  const sight = mode === 'look ahead' ? rig.sightChunks : 0;
-  const motion = { speed, heading, facing: heading, lookYaw: 0 };
-  return { shape: rig.circles.at(motion, sight, FRAME_SECONDS) };
+  return { shape: rig.circles.at({ speed, heading }, FRAME_SECONDS) };
 };
-
-/** How far the look-ahead circle's centre leads the view, in metres. */
-const leadMetres = (rig: Rig): number => Math.hypot(...rig.circles.offset) * CHUNK * rig.setup.config.scale.blockSize;
 
 /** Where the chase camera stands for a car at `car` heading along `heading`. */
 const cameraOf = (car: Point, heading: number): Point => ({
@@ -199,19 +185,14 @@ const rigOf = (radiusM: number | undefined): Rig => {
   };
   const setup = createWorldSetup(config, meshes, source);
   const halfDiagonalFov = halfDiagonalFovOf(VERTICAL_FOV_DEGREES, ASPECT);
-  const arcs = new ViewArcs(config.radiusChunks, halfDiagonalFov);
-  const chunkMetres = CHUNK * config.scale.blockSize;
-  const circles = new LookAheadCircles({ radiusChunks: config.radiusChunks, chunkMetres, halfDiagonalFov });
-  const fogEndMetres = skyAt(NOON_HOUR, requireDayCycle(linked.content.registry)).fogFar * config.radiusM;
   return {
     setup,
     meshes,
     meshers,
     clock,
-    arcs,
+    arcs: new ViewArcs(config.radiusChunks, halfDiagonalFov),
     orders: new HeadingOrders(),
-    circles,
-    sightChunks: fogEndMetres / chunkMetres,
+    circles: new LookAheadCircles({ radiusChunks: config.radiusChunks, chunkMetres: CHUNK * config.scale.blockSize }),
   };
 };
 
@@ -331,7 +312,7 @@ const drive = (radiusM: number | undefined, mode: Mode, speed: number): DriveRow
   const worker = frames.map(({ workerMs }) => workerMs);
   const main = frames.map(({ mainMs }) => mainMs);
   const arc = mode === 'arc' ? rig.arcs.at(HEADING_EAST, speed, 0) : undefined;
-  const label = mode.startsWith('look ahead') ? `${mode}, lead ${decimalText(leadMetres(rig))} m` : mode;
+  const label = mode === 'look ahead' ? `${mode}, lead ${decimalText(rig.circles.leadMetres)} m` : mode;
   return {
     radiusM: config.radiusM,
     mode: arc ? `arc ${decimalText((arc.halfAngle * 180) / Math.PI)} deg, reach ${decimalText(arc.reach)}` : label,
@@ -455,7 +436,7 @@ const stop = (radiusM: number | undefined, mode: Mode): StopRow => {
   for (let frames = 0; frames < LEAD_SECONDS / FRAME_SECONDS; frames++) {
     step();
   }
-  const lead = leadMetres(rig);
+  const lead = rig.circles.leadMetres;
   const before = postedOf(rig);
   const perFrame: number[] = [];
   const seen = { frames: 0, framesWithVoidAhead: 0, worstBeside: 0, worstBehind: 0 };
@@ -467,7 +448,7 @@ const stop = (radiusM: number | undefined, mode: Mode): StopRow => {
     const posted = postedOf(rig);
     step();
     perFrame.push(postedOf(rig) - posted);
-    if (backFrame === undefined && leadMetres(rig) === 0) {
+    if (backFrame === undefined && rig.circles.leadMetres === 0) {
       backFrame = seen.frames + 1;
     }
     const camera = cameraOf({ x: carX, z: STRAIGHT_Z }, HEADING_EAST);

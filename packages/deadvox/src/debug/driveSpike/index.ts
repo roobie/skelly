@@ -4,7 +4,7 @@ import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
 import { CHUNK, type ViewShape } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
-import { Fog, type Vector3 } from 'three';
+import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
 import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
@@ -172,8 +172,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let meshShape: MeshShapeKind = 'disc';
   /** The arcs of the view's mesh budget, for the camera's field they were made for. */
   let arcs: { readonly arcs: ViewArcs; readonly halfDiagonalFov: number } | undefined;
-  /** The look-ahead circles for the camera's field they were made for. */
-  let circles: { readonly circles: LookAheadCircles; readonly halfDiagonalFov: number } | undefined;
+  /** The look-ahead circles for the view radius they were made for. */
+  let circles: { readonly circles: LookAheadCircles; readonly radiusChunks: number } | undefined;
   let headingFirstOn = false;
   const headingOrders = new HeadingOrders();
   const wireframe = new SpikeWireframe(hooks.engine.scene);
@@ -384,39 +384,27 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
-  const halfDiagonalFov = (): number => halfDiagonalFovOf(hooks.engine.camera.fov, hooks.engine.camera.aspect);
-
-  /** The bearing the car at `car` faces, as `Math.atan2(x, z)`. */
-  const facingOf = (car: Placement): number => {
-    const forward = forwardOf(car.rotation);
-    return Math.atan2(forward.x, forward.z);
-  };
-
   /** The view arc for a car at `car` moving at `speed` m/s, made anew when the camera's field has changed. */
   const arcFor = (car: Placement, speed: number): ViewArc => {
-    const field = halfDiagonalFov();
-    if (arcs?.halfDiagonalFov !== field) {
-      arcs = { arcs: new ViewArcs(hooks.engine.config.radiusChunks, field), halfDiagonalFov: field };
+    const { camera: drawnCamera, config } = hooks.engine;
+    const halfDiagonalFov = halfDiagonalFovOf(drawnCamera.fov, drawnCamera.aspect);
+    if (arcs?.halfDiagonalFov !== halfDiagonalFov) {
+      arcs = { arcs: new ViewArcs(config.radiusChunks, halfDiagonalFov), halfDiagonalFov };
     }
-    return arcs.arcs.at(facingOf(car), speed, camera.look.yaw);
+    const forward = forwardOf(car.rotation);
+    return arcs.arcs.at(Math.atan2(forward.x, forward.z), speed, camera.look.yaw);
   };
 
   /**
-   * The look-ahead circle for a car at `car` with `pose`, eased over `simSeconds`; undefined while it is the view's own
-   * disc. The circles are made anew when the camera's field has changed.
+   * The look-ahead circle for a car with `pose`, eased over `simSeconds`; undefined while it is the view's own disc.
+   * The circles are made anew when the view radius has changed.
    */
-  const lookAheadFor = (car: Placement, pose: CarPose, simSeconds: number): ViewShape | undefined => {
-    const { config, scene } = hooks.engine;
-    const chunkMetres = CHUNK * config.scale.blockSize;
-    const field = halfDiagonalFov();
-    if (circles?.halfDiagonalFov !== field) {
-      const bounds = { radiusChunks: config.radiusChunks, chunkMetres, halfDiagonalFov: field };
-      circles = { circles: new LookAheadCircles(bounds), halfDiagonalFov: field };
+  const lookAheadFor = (pose: CarPose, simSeconds: number): ViewShape | undefined => {
+    const { radiusChunks, scale } = hooks.engine.config;
+    if (circles?.radiusChunks !== radiusChunks) {
+      circles = { circles: new LookAheadCircles({ radiusChunks, chunkMetres: CHUNK * scale.blockSize }), radiusChunks };
     }
-    // Past the fog's end everything shows the fog's colour, so that is as far as the look can see.
-    const sightMetres = scene.fog instanceof Fog ? scene.fog.far : config.radiusM;
-    const motion = { speed: pose.speed, heading: pose.heading, facing: facingOf(car), lookYaw: camera.look.yaw };
-    return circles.circles.at(motion, sightMetres / chunkMetres, simSeconds);
+    return circles.circles.at(pose, simSeconds);
   };
 
   /** The columns the view meshes in the chosen shape; undefined for the view's own disc. */
@@ -424,7 +412,15 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     if (meshShape === 'view arc') {
       return arcFor(car, pose.speed);
     }
-    return meshShape === 'look ahead' ? lookAheadFor(car, pose, simSeconds) : undefined;
+    return meshShape === 'look ahead' ? lookAheadFor(pose, simSeconds) : undefined;
+  };
+
+  /** The chosen shape as the readout names it, with the look-ahead circle's lead; nothing for the disc. */
+  const meshShapeText = (): string[] => {
+    if (meshShape === 'look ahead') {
+      return [`look ahead ${decimalText(circles?.circles.leadMetres ?? 0)} m`];
+    }
+    return meshShape === 'disc' ? [] : [meshShape];
   };
 
   /** Makes `kind` the meshed shape, or the disc again when it already is. */
@@ -645,7 +641,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         contact,
         surfaceName(surface, rampRunCells),
         recorderText(),
-        ...(meshShape === 'disc' ? [] : [meshShape]),
+        ...meshShapeText(),
         ...(view?.meshOrder ? ['ahead first'] : []),
         ...(perf ? [`perf ${countText(perf.frames)}`] : []),
       ].join(' · ');

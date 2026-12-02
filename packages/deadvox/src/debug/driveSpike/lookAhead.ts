@@ -1,6 +1,5 @@
 import type { ViewShape } from '@skelly/engine/world';
-import { yawRangeAt } from './driveLook.ts';
-import { COLUMN_SPREAD, groundHalfAzimuth, NEAR_CHUNKS } from './viewArc.ts';
+import { COLUMN_SPREAD, NEAR_CHUNKS } from './viewArc.ts';
 
 /**
  * The circle leads the view by the car's travel over this long, about the time the streamer takes to mesh the ground
@@ -20,63 +19,31 @@ export const OFFSET_STEP = 0.25;
  */
 const EASE_SPEED = 10;
 
-/** What the circle is fitted to: the view radius, a chunk column's width and the camera's field. */
+/** What the circle is fitted to: the view radius and a chunk column's width. */
 export interface LookAheadBounds {
   readonly radiusChunks: number;
   readonly chunkMetres: number;
-  /** The camera's half diagonal field, as `halfDiagonalFovOf` gives it. */
-  readonly halfDiagonalFov: number;
 }
 
-/** How the car moves and looks. Bearings are `Math.atan2(x, z)` of a direction. */
+/** How the car moves. */
 export interface LookAheadMotion {
   /** The car's speed in m/s. */
   readonly speed: number;
-  /** The bearing of the car's horizontal velocity, along which the circle leads. */
+  /** The bearing of the car's horizontal velocity, as `Math.atan2(x, z)`, along which the circle leads. */
   readonly heading: number;
-  /** The bearing the car faces, about which the free look turns. */
-  readonly facing: number;
-  /** The look's yaw from `facing`, which may lie outside the speed's range while the bound eases it back. */
-  readonly lookYaw: number;
 }
 
-/** The size of `angle` once wrapped into (−π, π]. */
-const turnOf = (angle: number): number => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
-
 /**
- * How far either side of the velocity, in azimuth, the free look can show ground past the near circle: its range at
- * the speed or the look itself if wider, the screen's own half-width and the angle between velocity and facing.
- */
-const sightHalfAngle = (motion: LookAheadMotion, groundAzimuth: number): number =>
-  Math.min(
-    Math.PI,
-    Math.max(yawRangeAt(motion.speed), turnOf(motion.lookYaw)) + groundAzimuth + turnOf(motion.heading - motion.facing),
-  );
-
-/**
- * How far, in chunk columns, the circle's centre may lead the view along the velocity: the car's travel over
- * `LEAD_SECONDS`, cut so the circle still holds all the free look can show within `sightChunks` of the eye, the fog's
- * end, and the near circle around the view. A column holds ground within `COLUMN_SPREAD` of the eye's own place, and
- * the centre may sit `OFFSET_STEP` from where this puts it, so both are taken off the radius first. Zero when no lead
- * keeps that sight, as for a look reaching past a right angle from the velocity with the fog ending near the view
- * radius; the circle is then the view's own disc.
+ * How far, in chunk columns, the circle's centre leads the view along the velocity: the car's travel over
+ * `LEAD_SECONDS`, cut so the circle still holds the near circle around the view. A column holds ground within
+ * `COLUMN_SPREAD` of the eye's own place, and the centre may sit `OFFSET_STEP` from where this puts it, so both are
+ * taken off the radius first. Holding all the free look shows out to the fog's end as well would allow no lead by day,
+ * as that look reaches past a right angle from the velocity, so the circle drops disc ground at the far screen edge.
  * @internal Exported for tests.
  */
-export const lookAheadLead = (motion: LookAheadMotion, sightChunks: number, bounds: LookAheadBounds): number => {
-  const room = bounds.radiusChunks - COLUMN_SPREAD - OFFSET_STEP;
-  const half = sightHalfAngle(motion, groundHalfAzimuth(bounds.halfDiagonalFov));
-  const across = sightChunks * Math.sin(half);
-  if (across > room) {
-    return 0;
-  }
-  // The sight's farthest point from a centre `lead` along the velocity is its far edge at the half angle, which lies
-  // within the room for leads between these two.
-  const along = sightChunks * Math.cos(half);
-  const root = Math.sqrt(room * room - across * across);
-  const travel = (motion.speed * LEAD_SECONDS) / bounds.chunkMetres;
-  const lead = Math.max(0, Math.min(travel, along + root, room - NEAR_CHUNKS));
-  // A sight farther than the room is held only by leads past the least one, which may exceed this lead.
-  return lead >= along - root ? lead : 0;
+export const lookAheadLead = (speed: number, bounds: LookAheadBounds): number => {
+  const room = bounds.radiusChunks - COLUMN_SPREAD - OFFSET_STEP - NEAR_CHUNKS;
+  return Math.max(0, Math.min((speed * LEAD_SECONDS) / bounds.chunkMetres, room));
 };
 
 const snapToStep = (value: number): number => Math.round(value / OFFSET_STEP) * OFFSET_STEP;
@@ -107,12 +74,17 @@ export class LookAheadCircles {
     return this.snapped;
   }
 
+  /** How far the circle's centre is from the view's, in metres. */
+  get leadMetres(): number {
+    return Math.hypot(...this.snapped) * this.bounds.chunkMetres;
+  }
+
   /**
-   * The circle for the car's `motion` and the fog's end `sightChunks` from the eye, after `seconds` of easing toward
-   * its lead; undefined when its centre is the view's own, so the view meshes its own disc.
+   * The circle for the car's `motion`, after `seconds` of easing toward its lead; undefined when its centre is the
+   * view's own, so the view meshes its own disc.
    */
-  at(motion: LookAheadMotion, sightChunks: number, seconds: number): ViewShape | undefined {
-    const lead = lookAheadLead(motion, sightChunks, this.bounds);
+  at(motion: LookAheadMotion, seconds: number): ViewShape | undefined {
+    const lead = lookAheadLead(motion.speed, this.bounds);
     const target = [lead * Math.sin(motion.heading), lead * Math.cos(motion.heading)] as const;
     const [ex, ez] = this.eased;
     const gap = Math.hypot(target[0] - ex, target[1] - ez);
