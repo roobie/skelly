@@ -162,6 +162,9 @@
         "packages/deadvox/tools/perf-baseline.mjs",
         "packages/deadvox/tools/perf-baseline.test.mjs",
         "packages/deadvox/tools/perf-baseline-trace.mjs",
+        "packages/deadvox/tools/trace-profile.mjs",
+        "packages/deadvox/tools/trace-profile.test.mjs",
+        "packages/deadvox/tools/trace-report.mjs",
         "packages/deadvox/tools/rapier-f64/local.mjs"
       ],
       "linter": { "rules": { "correctness": { "noNodejsModules": "off" } } }
@@ -182,7 +185,7 @@
     },
     {
       // CLIs talk to the terminal.
-      "includes": ["**/src/cli/**"],
+      "includes": ["**/src/cli/**", "packages/deadvox/tools/trace-report.mjs"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
     },
     {

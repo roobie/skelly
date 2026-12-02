@@ -5,6 +5,7 @@ read_if:
   - you're tracing browser presentation gaps or comparing query-free frame cadence
   - you're diagnosing browser backend fallback or attributing texture uploads
   - you're changing the moving-sky observer or interpreting its collection overhead
+  - you're reading a Chrome trace that a player or tester recorded
   - you're deciding whether a rejected measurement can support a performance claim
   - you're reducing main-thread inventory or collision work without changing simulation rules
 ---
@@ -95,6 +96,24 @@ scene scale. Sampling configs are not proposed game defaults.
 Raw warm frames accompany each summary, enabling different aggregation without repeating
 the expensive hardware run. Compare repeat spreads as well as pooled results; no automatic
 pass/fail claim substitutes for the operator's fidelity approval.
+
+## Recorded play traces
+
+A trace recorded in play comes from a minified build, where a function's name and position change
+with every build. Methods keep their names, so rows match methods by call ancestry and traces of
+different builds stay comparable. See `packages/deadvox/tools/trace-report.mjs` for the tool and
+`packages/deadvox/tools/trace-profile.mjs`, `ROWS`, for what it matches. A renamed method would
+read as free, so the tool's test and its check of the traced build's scripts both refuse a row
+without its method.
+
+Rows overlap because they're inclusive: a draw inside a shadow map counts in both. They explain
+where time goes but don't add up to a frame. A play trace has no controlled workload, so compare
+shares rather than totals unless the scene and camera match. Debug play adds work that ordinary
+play doesn't do, and starting the profiler stalls the page; neither is the game's cost. GPU
+process activity is the CPU side of the GPU, so it can't tell how long shaders take.
+
+The tool can only attribute what the trace sampled. Draw counts and material switches aren't in
+a trace; measure them in the game before acting on a guess about them.
 
 ## Texture upload attribution
 
