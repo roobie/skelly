@@ -384,10 +384,18 @@ export const createPlayView = (
   const leverProps = new LeverProps(s, gravityMetresPerSimSecondSquared, physicalSolid);
   const acidEffects = new AcidEffects(s, gravityMetresPerSimSecondSquared, config.seed);
   const castShots = new CastShots(s, (shot) => registry.abilities.get(shot.abilityId)!.projectile);
+  const lightTuning = claimed(registry.senses, 'player')!.light;
+  const flashlight = new Flashlight(
+    scene,
+    lightTuning.renderedBeamLimit,
+    lightTuning.illumination.nearFieldMetres,
+    probes.torchspill,
+  );
   const held = new HeldItems(inventory, models, playerFigure, {
     nearPlaneMetres: engine.camera.near,
     playerViewFovDegrees: graphicsTuningOf(registry).playerViewFovDegrees,
     sunSource: engine.sky.light,
+    beams: flashlight.lights,
     patches: engine.materialPatches,
   });
   skyEnvironment?.light(scene);
@@ -481,13 +489,6 @@ export const createPlayView = (
   scene.add(placementGhost.group);
   const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models);
   const updateHeldViews = createHeldViews(inventory, held, playerMeshes);
-  const lightTuning = claimed(registry.senses, 'player')!.light;
-  const flashlight = new Flashlight(
-    scene,
-    lightTuning.renderedBeamLimit,
-    lightTuning.illumination.nearFieldMetres,
-    probes.torchspill,
-  );
   let cameraDaylightScale = 1;
   const lightPool = new LightPool(scene, lightTuning, held.warmUpTarget.scene);
   const capsuleShadows = new CapsuleShadows(lightPool.size, lightPool.itemSlots, lightTuning.capsuleShadow);
