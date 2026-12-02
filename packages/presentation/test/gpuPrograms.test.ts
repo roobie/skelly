@@ -1,10 +1,20 @@
+import { realSeconds } from '@skelly/engine/sim';
 import type { WebGLRenderer } from 'three';
 import { expect, it, vi } from 'vitest';
 import { GpuPrograms } from '../src/render/gpuPrograms.ts';
 
-const program = (complete = true) => {
+const BUDGET = realSeconds(0.008);
+
+/** A program whose first-use check costs `checkMs` on the fake clock. */
+const program = (clock = { ms: 0 }, checkMs = 0, complete = true) => {
   const state = { complete };
-  return { state, isReady: vi.fn(() => state.complete), getUniforms: vi.fn() };
+  return {
+    state,
+    isReady: vi.fn(() => state.complete),
+    getUniforms: vi.fn(() => {
+      clock.ms += checkMs;
+    }),
+  };
 };
 
 const rendererWith = (programs: readonly object[], parallel: boolean) =>
@@ -13,26 +23,28 @@ const rendererWith = (programs: readonly object[], parallel: boolean) =>
     extensions: { has: (name: string) => parallel && name === 'KHR_parallel_shader_compile' },
   }) as unknown as WebGLRenderer;
 
-it('without parallel compilation, finishes first-use program checks on separate frames before reporting readiness', () => {
-  const first = program();
-  const second = program();
-  const renderer = rendererWith([first, second], false);
-  const programs = new GpuPrograms();
+it('without parallel compilation, checks programs until a frame spends its real-time budget, and at least one per frame', () => {
+  const clock = { ms: 0 };
+  const slow = program(clock, 20);
+  const fast = [program(clock, 3), program(clock, 3), program(clock, 3), program(clock, 3)];
+  const renderer = rendererWith([slow, ...fast], false);
+  const programs = new GpuPrograms(BUDGET, () => clock.ms);
+  const checked = () => [slow, ...fast].map((each) => each.getUniforms.mock.calls.length);
   expect(programs.step(renderer)).toBe(false);
-  expect(first.getUniforms).toHaveBeenCalledOnce();
-  expect(second.getUniforms).not.toHaveBeenCalled();
+  expect(checked()).toEqual([1, 0, 0, 0, 0]);
+  expect(programs.step(renderer)).toBe(false);
+  expect(checked()).toEqual([1, 1, 1, 1, 0]);
   expect(programs.step(renderer)).toBe(true);
-  expect(second.getUniforms).toHaveBeenCalledOnce();
   expect(programs.step(renderer)).toBe(true);
-  expect(first.getUniforms).toHaveBeenCalledOnce();
-  expect(second.getUniforms).toHaveBeenCalledOnce();
+  expect(checked()).toEqual([1, 1, 1, 1, 1]);
 });
 
 it('with parallel compilation, checks every finished program in one step and waits only for those still compiling', () => {
-  const finished = [program(), program(), program()];
-  const compiling = program(false);
+  const clock = { ms: 0 };
+  const finished = [program(clock, 20), program(clock, 20), program(clock, 20)];
+  const compiling = program(clock, 20, false);
   const renderer = rendererWith([...finished, compiling], true);
-  const programs = new GpuPrograms();
+  const programs = new GpuPrograms(BUDGET, () => clock.ms);
   expect(programs.step(renderer)).toBe(false);
   for (const each of finished) {
     expect(each.getUniforms).toHaveBeenCalledOnce();

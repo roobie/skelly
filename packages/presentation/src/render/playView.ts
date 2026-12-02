@@ -29,6 +29,7 @@ import {
   type EntityStore,
   hourOfDay,
   playerTuning,
+  type RealSeconds,
   type RealTimestamp,
   reachTuning,
 } from '@skelly/engine/sim';
@@ -263,8 +264,8 @@ type PlayViewEngine = Readonly<
   >
 >;
 
-const createGpuUploads = (engine: PlayViewEngine) =>
-  engine.renderer ? new GpuUploads(engine.renderer, graphicsTuningOf(engine.registry).gpuUploadsPerFrame) : undefined;
+const createGpuUploads = (renderer: PlayViewEngine['renderer'], budget: RealSeconds) =>
+  renderer ? new GpuUploads(renderer, budget) : undefined;
 
 export const createPlayView = (
   engine: PlayViewEngine,
@@ -302,9 +303,10 @@ export const createPlayView = (
   },
 ) => {
   const { config, registry, renderer, meshes, scene, camera, mood, shadows } = engine;
-  const gpuUploads = createGpuUploads(engine);
+  const graphics = graphicsTuningOf(registry);
+  const gpuUploads = createGpuUploads(renderer, graphics.gpuLoadingRealSecondsPerFrame);
   const shadowPrograms = new ShadowPrograms();
-  const gpuPrograms = new GpuPrograms();
+  const gpuPrograms = new GpuPrograms(graphics.gpuLoadingRealSecondsPerFrame);
   let programsReady = false;
   let programsStarted = false;
   let programsFinished = false;
@@ -323,7 +325,6 @@ export const createPlayView = (
   const drawCounters = config.debug && renderer ? new DrawCounters(renderer) : undefined;
   const dayCycle = requireDayCycle(registry);
   const look = lookDefaultsOf(registry);
-  const graphics = graphicsTuningOf(registry);
   const s = config.scale.blockSize;
   const { gravityMetresPerSimSecondSquared } = playerTuning(registry);
   const models = new ModelLibrary(registry, report, { packAssets: modelFiles }, graphics);
@@ -384,10 +385,18 @@ export const createPlayView = (
   const leverProps = new LeverProps(s, gravityMetresPerSimSecondSquared, physicalSolid);
   const acidEffects = new AcidEffects(s, gravityMetresPerSimSecondSquared, config.seed);
   const castShots = new CastShots(s, (shot) => registry.abilities.get(shot.abilityId)!.projectile);
+  const lightTuning = claimed(registry.senses, 'player')!.light;
+  const flashlight = new Flashlight(
+    scene,
+    lightTuning.renderedBeamLimit,
+    lightTuning.illumination.nearFieldMetres,
+    probes.torchspill,
+  );
   const held = new HeldItems(inventory, models, playerFigure, {
     nearPlaneMetres: engine.camera.near,
     playerViewFovDegrees: graphicsTuningOf(registry).playerViewFovDegrees,
     sunSource: engine.sky.light,
+    beams: flashlight.lights,
     patches: engine.materialPatches,
   });
   skyEnvironment?.light(scene);
@@ -481,13 +490,6 @@ export const createPlayView = (
   scene.add(placementGhost.group);
   const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models);
   const updateHeldViews = createHeldViews(inventory, held, playerMeshes);
-  const lightTuning = claimed(registry.senses, 'player')!.light;
-  const flashlight = new Flashlight(
-    scene,
-    lightTuning.renderedBeamLimit,
-    lightTuning.illumination.nearFieldMetres,
-    probes.torchspill,
-  );
   let cameraDaylightScale = 1;
   const lightPool = new LightPool(scene, lightTuning, held.warmUpTarget.scene);
   const capsuleShadows = new CapsuleShadows(lightPool.size, lightPool.itemSlots, lightTuning.capsuleShadow);
