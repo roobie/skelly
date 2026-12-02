@@ -1,6 +1,7 @@
 import type { ScreenText } from '@skelly/engine/content';
 import { fillText } from '@skelly/engine/text';
 import { html, render } from 'lit-html';
+import { requestInputUnlock } from '../presentation/input.ts';
 import type { WorldLoading } from '../presentation/worldLoading.ts';
 import { isOwnError } from './ownError.ts';
 
@@ -26,9 +27,7 @@ export function mountWorldLoading(loading: WorldLoading, text: ScreenText['world
   };
   const fail = (error: unknown) => {
     loading.fail(error);
-    if (document.pointerLockElement) {
-      document.exitPointerLock();
-    }
+    requestInputUnlock();
     draw();
   };
   globalThis.addEventListener(
