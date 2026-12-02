@@ -2274,10 +2274,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       actorAimShown = aimEnabled && aim !== undefined;
       aimOverlay.update(aimEnabled ? aim : undefined);
       if (aimReadout) {
+        const equipment = outfitReadout(aim, hooks);
         render(
           aimReadoutTemplate(
             aimEnabled && aim
-              ? `${aim.region} ${aim.health}/${aim.maxHealth} · ${aim.distanceMetres.toFixed(2)} m / reach ${aim.reachMetres.toFixed(2)} m`
+              ? `${aim.region} ${aim.health}/${aim.maxHealth} · ${aim.distanceMetres.toFixed(2)} m / reach ${aim.reachMetres.toFixed(2)} m${equipment}`
               : '',
           ),
           aimReadout,
@@ -2404,3 +2405,16 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   drawShell();
   return runtime;
 };
+
+function outfitReadout(aim: ActorAim | undefined, hooks: DebugHooks) {
+  const actor = aim && hooks.actors()?.store.get(aim.id);
+  const equipment = actor
+    ? ` · outfit ${actor.outfit ?? 'none'} · carry ${actor.carry.map((item) => `${item.type}#${item.uid}`).join(', ') || 'none'} · worn ${
+        Object.entries(actor.worn)
+          .filter(([, item]) => item)
+          .map(([slot, item]) => `${slot}:${item!.type}#${item!.uid}`)
+          .join(', ') || 'none'
+      }`
+    : '';
+  return equipment;
+}
