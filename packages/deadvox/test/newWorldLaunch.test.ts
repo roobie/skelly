@@ -272,66 +272,117 @@ it('binds a Continue handoff to its selected world and observed generation, not 
   expect(sessionStorage.getItem('skelly.continue-world')).toBeNull();
 });
 
-it('preserves the selected victim on first-write failure and retires it only after the new commit acknowledgement', async () => {
+it.each(['alive', 'dead'] as const)(
+  'preserves the %s victim on first-write failure and retires it only after acknowledgement',
+  async (state) => {
+    enableSaveEnvironment();
+    const identity = await currentSaveVersionIdentity();
+    const previous = await recordFor('victim', identity);
+    const victim = recordAddress(previous);
+    const controller = title();
+    stubLiveRecord(controller, previous);
+    if (state === 'dead') {
+      localStorage.setItem(markerKey(victim), victim);
+    }
+    const bytes = await sealSaveSlot(victim, previous.generation, previous.payload);
+    const durable = new Map([[victim, bytes]]);
+    const events: string[] = [];
+    let captured: SaveSnapshot;
+    controller.setNewWorldLauncher(() => {
+      const ids = controller.bindSession(
+        () => captured,
+        () => 0,
+        { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+        { checkpointSimSeconds: 1 },
+      );
+      captured = {
+        ...fixtureSnapshot,
+        world: { ...fixtureSnapshot.world, id: ids.worldId },
+        character: { ...fixtureSnapshot.character, id: ids.characterId },
+      };
+      return Promise.resolve({ enter: () => undefined });
+    });
+    await controller.prepare();
+    await controller.validateContent(saveFixtureRegistry);
+    vi.spyOn(controller.storage, 'encodeSnapshot').mockImplementation((snapshot, generation, options) =>
+      encodeSave(snapshot, { ...options, generation }),
+    );
+    vi.mocked(controller.storage.retire).mockImplementation(() => {
+      events.push('retire');
+      durable.delete(victim);
+      return Promise.resolve('deleted');
+    });
+    const save = vi.spyOn(controller.storage, 'save').mockRejectedValueOnce(new Error('fixture first write failed'));
+    save.mockImplementationOnce(async (address, encode, options) => {
+      expect(options?.expectedGeneration).toBeNull();
+      expect(options?.retirement).toEqual({ worldId: victim, generation: previous.generation });
+      const payload = await encode(1);
+      durable.set(address, await sealSaveSlot(address, 1, payload, { ordinal: 2, retirement: options!.retirement! }));
+      events.push('acknowledge');
+      return { generation: 1, slot: 'a', backend: 'indexeddb' };
+    });
+    document.getElementById('go')!.click();
+    expect(controller.isEntered).toBe(false);
+    expect(document.getElementById('save-confirmation')!.hidden).toBe(state === 'dead');
+    if (state === 'alive') {
+      document.getElementById('save-replace-confirm')!.click();
+    }
+    await vi.waitFor(() => expect(controller.isEntered).toBe(true));
+    expect(controller.worldKey).not.toBe(victim);
+    controller.beforeSleep();
+    await vi.waitFor(() => expect(controller.observation.failure).not.toBe(''));
+    expect(durable.get(victim)).toEqual(bytes);
+    expect(localStorage.getItem(markerKey(victim))).toBe(state === 'dead' ? victim : null);
+    expect(durable.has(controller.worldKey)).toBe(false);
+    expect(events).toEqual([]);
+    document.getElementById('save-retry')!.click();
+    await vi.waitFor(() => expect(controller.observation.savedGeneration).toBe(1));
+    expect(events).toEqual(['acknowledge', 'retire']);
+    expect(durable.has(victim)).toBe(false);
+    expect(durable.has(controller.worldKey)).toBe(true);
+    expect(localStorage.getItem(markerKey(victim))).toBeNull();
+  },
+);
+
+it('keeps saving the replacement and drops retirement intent when the victim advances', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
-  const previous = await recordFor('victim', identity);
-  const victim = recordAddress(previous);
+  const previous = await recordFor('advanced-victim', identity);
   const controller = title();
   stubLiveRecord(controller, previous);
-  const bytes = await sealSaveSlot(victim, previous.generation, previous.payload);
-  const durable = new Map([[victim, bytes]]);
-  const events: string[] = [];
-  let captured: SaveSnapshot;
   controller.setNewWorldLauncher(() => {
-    const ids = controller.bindSession(
-      () => captured,
+    controller.bindSession(
+      () => fixtureSnapshot,
       () => 0,
       { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
       { checkpointSimSeconds: 1 },
     );
-    captured = {
-      ...fixtureSnapshot,
-      world: { ...fixtureSnapshot.world, id: ids.worldId },
-      character: { ...fixtureSnapshot.character, id: ids.characterId },
-    };
     return Promise.resolve({ enter: () => undefined });
   });
   await controller.prepare();
   await controller.validateContent(saveFixtureRegistry);
-  vi.spyOn(controller.storage, 'encodeSnapshot').mockImplementation((snapshot, generation, options) =>
-    encodeSave(snapshot, { ...options, generation }),
-  );
-  vi.mocked(controller.storage.retire).mockImplementation(() => {
-    events.push('retire');
-    durable.delete(victim);
-    return Promise.resolve('deleted');
-  });
-  const save = vi.spyOn(controller.storage, 'save').mockRejectedValueOnce(new Error('fixture first write failed'));
-  save.mockImplementationOnce(async (address, encode, options) => {
-    expect(options?.expectedGeneration).toBeNull();
-    expect(options?.retirement).toEqual({ worldId: victim, generation: previous.generation });
-    const payload = await encode(1);
-    durable.set(address, await sealSaveSlot(address, 1, payload, { ordinal: 2, retirement: options!.retirement! }));
-    events.push('acknowledge');
-    return { generation: 1, slot: 'a', backend: 'indexeddb' };
-  });
+  const save = vi
+    .spyOn(controller.storage, 'save')
+    .mockResolvedValueOnce({ generation: 1, slot: 'a', backend: 'indexeddb' })
+    .mockResolvedValueOnce({ generation: 2, slot: 'b', backend: 'indexeddb' });
+  vi.mocked(controller.storage.retire).mockResolvedValue('conflict');
   document.getElementById('go')!.click();
-  expect(controller.isEntered).toBe(false);
-  expect(document.getElementById('save-confirmation')!.hidden).toBe(false);
   document.getElementById('save-replace-confirm')!.click();
   await vi.waitFor(() => expect(controller.isEntered).toBe(true));
-  expect(controller.worldKey).not.toBe(victim);
   controller.beforeSleep();
-  await vi.waitFor(() => expect(controller.observation.failure).not.toBe(''));
-  expect(durable.get(victim)).toEqual(bytes);
-  expect(durable.has(controller.worldKey)).toBe(false);
-  expect(events).toEqual([]);
-  document.getElementById('save-retry')!.click();
-  await vi.waitFor(() => expect(controller.observation.savedGeneration).toBe(1));
-  expect(events).toEqual(['acknowledge', 'retire']);
-  expect(durable.has(victim)).toBe(false);
-  expect(durable.has(controller.worldKey)).toBe(true);
+  await vi.waitFor(() => expect(controller.observation.writing).toBe(false));
+  expect(controller.observation.savedGeneration).toBe(1);
+  expect(controller.observation.failure).toBe('');
+  expect(controller.canSaveCurrentGame).toBe(true);
+  expect(document.getElementById('save-status')!.textContent).toContain(screenText.save.retirementConflict);
+  expect(save.mock.calls[0]![2]?.retirement).toEqual({
+    worldId: recordAddress(previous),
+    generation: previous.generation,
+  });
+  controller.beforeSleep();
+  await vi.waitFor(() => expect(controller.observation.savedGeneration).toBe(2));
+  expect(save.mock.calls[1]![2]).toEqual({ expectedGeneration: 1 });
+  expect(controller.storage.retire).toHaveBeenCalledTimes(1);
 });
 
 it('uses corruption fallback but never falls back to an older compatible identity', async () => {
@@ -409,6 +460,7 @@ it('offers Continue for a save with the same admitted browser mods', async () =>
   await controller.prepare();
   expect(await controller.validateContent(saveFixtureRegistry)).toBeDefined();
   expect(document.getElementById('continue')!.hidden).toBe(false);
+  expect(document.getElementById('save-export')!.hidden).toBe(true);
 });
 
 it('refuses Continue and names the browser mod missing from a saved world', async () => {
@@ -548,12 +600,13 @@ it('starts the page-leave window when a saved world finishes loading', async () 
   }
 });
 
-it('keeps a world death marker across another world commit and a changed mod identity', async () => {
+it('keeps a dead victim fenced across mod changes when its cleanup conflicts', async () => {
   enableSaveEnvironment();
   const controller = title();
   const identity = await currentSaveVersionIdentity();
   const deadWorldId = worldAddress('fixture-dead-world');
   stubLiveRecord(controller, await recordFor('fixture-dead-world', identity));
+  vi.mocked(controller.storage.retire).mockResolvedValue('conflict');
   localStorage.setItem(markerKey(deadWorldId), deadWorldId);
   await controller.prepare();
   await controller.validateContent(saveFixtureRegistry);
@@ -572,6 +625,7 @@ it('keeps a world death marker across another world commit and a changed mod ide
   expect(controller.worldKey).not.toBe(deadWorldId);
   controller.beforeSleep();
   await vi.waitFor(() => expect(controller.observation.savedGeneration).toBe(1));
+  expect(controller.storage.retire).toHaveBeenCalledWith(controller.worldKey);
   expect(localStorage.getItem(markerKey(deadWorldId))).toBe(deadWorldId);
   const changedIdentity = await currentSaveVersionIdentity([], browserMods);
   expect(changedIdentity.digest).not.toBe(identity.digest);
@@ -881,11 +935,10 @@ it('shows a save failure that escapes the write handler and still accepts the ne
 });
 
 /** Real commit protocol over in-memory slots; records downloads, launch and commits in order. */
-const freshStartFixture = (controller: SaveController, raw: RawSaveSlots, stored: SaveSlotPair) => {
+const freshStartFixture = (controller: SaveController, raw: RawSaveSlots) => {
   const events: string[] = [];
   const downloads: Promise<Uint8Array>[] = [];
   let slots: SaveSlotPair = { a: null, b: null };
-  void stored;
   vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
     downloads.push((blob as Blob).arrayBuffer().then((buffer) => new Uint8Array(buffer)));
     return 'blob:fixture';
@@ -945,10 +998,7 @@ it.each([true, false])(
     const controller = title();
     stubLiveRecord(controller, undefined as unknown as SaveLoadResult);
     vi.spyOn(controller.storage, 'load').mockRejectedValue(new SaveCorruptionError('fixture corruption', old));
-    const { events, downloads } = freshStartFixture(controller, old, {
-      a: old.a.slice().buffer,
-      b: old.b.slice().buffer,
-    });
+    const { events, downloads } = freshStartFixture(controller, old);
     await controller.prepare();
     await controller.validateContent(saveFixtureRegistry);
     await startFresh(controller, download);
@@ -958,7 +1008,7 @@ it.each([true, false])(
   },
 );
 
-it('keeps refusal protection on the old world when a separate fresh world saves', async () => {
+it.each([false, true])('preserves refused evidence on fresh saves (marked dead %s)', async (markedDead) => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
   const record = await recordFor('fixture-refused-world', identity);
@@ -966,20 +1016,23 @@ it('keeps refusal protection on the old world when a separate fresh world saves'
   stubLiveRecord(controller, record);
   sessionStorage.setItem(`skelly.restore-refusal:${recordAddress(record)}:${record.generation}`, 'fixture refusal');
   const storedRecord = await sealSaveSlot(recordAddress(record), record.generation, record.payload);
-  const { events } = freshStartFixture(
-    controller,
-    { a: storedRecord, b: null },
-    { a: storedRecord.slice().buffer, b: null },
-  );
+  const { events } = freshStartFixture(controller, { a: storedRecord, b: null });
+  if (markedDead) {
+    localStorage.setItem(markerKey(recordAddress(record)), recordAddress(record));
+  }
   await controller.prepare();
   expect(await controller.validateContent(saveFixtureRegistry)).toBeUndefined();
   const overlay = document.getElementById('overlay')!;
   expect(overlay.classList.contains('save-refused')).toBe(true);
   expect(['save-fresh', 'save-export'].map((id) => document.getElementById(id)!.hidden)).toEqual([false, false]);
-  expect(document.getElementById('save-status')!.textContent).toContain('fixture refusal');
+  if (!markedDead) {
+    expect(document.getElementById('save-status')!.textContent).toContain('fixture refusal');
+  }
   await startFresh(controller, false);
   await vi.waitFor(() => expect(events).toContain('commit'));
   expect(overlay.classList.contains('save-refused')).toBe(false);
+  expect(vi.mocked(controller.storage.save).mock.calls[0]![2]?.retirement).toBeUndefined();
+  expect(controller.storage.retire).not.toHaveBeenCalled();
 
   const reopened = title();
   stubLiveRecord(reopened, record);

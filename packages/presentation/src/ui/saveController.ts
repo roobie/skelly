@@ -389,7 +389,7 @@ export class SaveController {
           this.clearDeadWorldMarker(world.record.retirement.worldId);
           this.worlds = this.worlds.filter((entry) => entry.worldKey !== world.record!.retirement!.worldId);
         } else if (result === 'conflict') {
-          this.failure = this.text.staleSession;
+          this.failure = this.text.retirementConflict;
         }
       }
     }
@@ -528,9 +528,7 @@ export class SaveController {
     this.render();
   }
 
-  private worldChoiceLabel(world: DiscoveredWorld): string {
-    const facts = { worldId: world.worldKey, generation: world.record?.generation, options: world.options };
-    void facts;
+  private worldChoiceLabel(): string {
     return this.confirmationLabel;
   }
 
@@ -820,13 +818,14 @@ export class SaveController {
         this.writeOptions(),
       );
       this.savedGeneration = result.generation;
+      let retirementConflict = false;
       if (this.retirement) {
         const cleanup = await this.storage.retire(this.worldKey);
-        if (cleanup === 'conflict') {
-          throw new SaveStorageError('stale', this.text.staleSession);
-        }
+        retirementConflict = cleanup === 'conflict';
         if (cleanup === 'deleted') {
           this.clearDeadWorldMarker(this.retirement.worldId);
+        }
+        if (cleanup === 'deleted' || retirementConflict) {
           this.retirement = undefined;
         }
       }
@@ -839,7 +838,12 @@ export class SaveController {
         this.acknowledgedWin = true;
       }
       this.lastSaveCompletedAtRealTimestamp = realTimestamp(performance.now() / 1000);
-      this.statusText = fillText(this.text.saved, { generation: countText(result.generation), reason: task.reason });
+      this.statusText = [
+        fillText(this.text.saved, { generation: countText(result.generation), reason: task.reason }),
+        retirementConflict ? this.text.retirementConflict : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
       this.failure = '';
     } catch (error) {
       this.handleWriteFailure(error, task.reason);
@@ -920,6 +924,7 @@ export class SaveController {
         }
       }
       this.protectedCurrent = false;
+      this.deadRecord = false;
       this.candidate = undefined;
       this.restoreWorldOptions = undefined;
       this.restored = undefined;
@@ -959,7 +964,7 @@ export class SaveController {
     const creation: HandedCharacter = Object.freeze({ handedness });
     this.ready = false;
     this.render();
-    if (this.currentRecord && !this.protectedCurrent && !this.deadRecord && this.restored) {
+    if (this.currentRecord && (this.deadRecord || this.restored)) {
       this.retirement = { worldId: this.worldKey, generation: this.currentRecord.generation };
     }
     this.worldKey = this.worldId;
@@ -1194,7 +1199,7 @@ export class SaveController {
     }
     const exportButton = $('save-export');
     if (exportButton) {
-      exportButton.hidden = !(this.currentRecord || this.protectedCurrent || this.corruptRecords);
+      exportButton.hidden = !(this.protectedCurrent || this.corruptRecords);
     }
     const refusedSave = this.showRefusedSave;
     this.renderTitlePrompt(refusedSave);
@@ -1228,7 +1233,7 @@ export class SaveController {
           (world) => html`<div data-world-id=${world.worldKey}>
         <button type="button" aria-pressed=${world.worldKey === this.worldKey ? 'true' : 'false'}
           @click=${() => this.selectWorld(world).catch((error: unknown) => this.reportFailure(this.text.continueUnavailable, error))}
-        >${this.worldChoiceLabel(world)}</button><span>${world.status}</span></div>`,
+        >${this.worldChoiceLabel()}</button><span>${world.status}</span></div>`,
         )}
       ${this.preservedAddresses.map(
         (address) => html`<div data-preserved-address=${address}>
@@ -1241,9 +1246,8 @@ export class SaveController {
       )}`,
         list,
       );
-      const selected = this.worlds.find((world) => world.worldKey === this.worldKey);
-      if (selected) {
-        render(html`${this.worldChoiceLabel(selected)}`, $('save-confirm-title'));
+      if (this.worlds.some((world) => world.worldKey === this.worldKey)) {
+        render(html`${this.worldChoiceLabel()}`, $('save-confirm-title'));
       }
     }
   }

@@ -398,6 +398,7 @@ const UiScreenTextSchema = strictObject({
     saved: ['generation', 'reason'],
     saveFailedFor: ['reason', 'error'],
     staleSession: [],
+    retirementConflict: [],
     unacknowledgedSave: [],
     backendChanged: [],
     reloadSession: [],

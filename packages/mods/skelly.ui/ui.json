@@ -969,6 +969,7 @@
           "refusedHint": "{hint} — see choices on the right.",
           "reloadSession": "Reload saved world",
           "replaceSaved": "New character — replace saved world",
+          "retirementConflict": "Old world changed in another session; kept.",
           "saveFailed": "Save failed",
           "saveFailedFor": "Save failed ({reason}): {error}",
           "saved": "Saved generation {generation} · {reason}",

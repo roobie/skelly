@@ -343,6 +343,7 @@
     saved: 'Saved generation {generation} · {reason}',
     saveFailedFor: 'Save failed ({reason}): {error}',
     staleSession: 'Saved world changed in another session. Saving stopped in this session.',
+    retirementConflict: 'Old world changed in another session; kept.',
     unacknowledgedSave: 'Save completion unconfirmed. Saving stopped in this session.',
     backendChanged: 'Save storage backend changed. Saving stopped in this session.',
     reloadSession: 'Reload saved world',

@@ -548,11 +548,6 @@ try {
             globalThis.clearTimeout(timer);
           }
         };
-        /** @param {string} label */
-        const namespaceFor = (label) => {
-          void label;
-          return crypto.randomUUID();
-        };
         /**
          * @param {NonNullable<SaveStorageOptions['backend']>} backend
          * @param {SaveStorageOptions} [extra]
@@ -575,7 +570,7 @@ try {
           if (status.backend !== backend) {
             throw new Error(`Forced ${backend} selected ${status.backend}`);
           }
-          const namespace = await namespaceFor(`round-trip:${backend}`);
+          const namespace = crypto.randomUUID();
           await stage(`${backend} first generation write`, saveValue(storage, namespace, 'first'));
           await stage(`${backend} second generation write`, saveValue(storage, namespace, 'second', 1));
           const loaded = await stage(`${backend} read newest generation`, storage.load(namespace));
@@ -588,7 +583,7 @@ try {
         };
         /** @param {SaveBackend} backend */
         const testTwoTabs = async (backend) => {
-          const namespace = await namespaceFor(`two-tabs:${backend}`);
+          const namespace = crypto.randomUUID();
           const left = create(backend);
           const right = create(backend);
           await stage(`${backend} two-tab capability probes`, Promise.all([left.status(), right.status()]));
@@ -628,7 +623,7 @@ try {
           return { backend, generations };
         };
         const testReadWaitsForOpenWriter = async () => {
-          const namespace = await namespaceFor('open-opfs-writer-read');
+          const namespace = crypto.randomUUID();
           const seed = create('opfs');
           const writer = create('opfs');
           const reader = create('opfs');
@@ -693,7 +688,7 @@ try {
           }
         };
         const testBusyWriterDeadline = async () => {
-          const namespace = await namespaceFor('busy-writer-deadline');
+          const namespace = crypto.randomUUID();
           const writer = create('indexeddb');
           const waiting = create('indexeddb', { requestTimeoutMs: 2000 });
           await stage('busy-writer capability probes', Promise.all([writer.status(), waiting.status()]));
@@ -756,7 +751,7 @@ try {
          * @param {CrashStage} crashAt
          */
         const testCrashStage = async (backend, crashAt) => {
-          const namespace = await namespaceFor(`crash:${backend}:${crashAt}`);
+          const namespace = crypto.randomUUID();
           const seedStorage = create(backend);
           await stage(`${backend}/${crashAt} seed probe`, seedStorage.status());
           await stage(`${backend}/${crashAt} seed old generation`, saveValue(seedStorage, namespace, 'old'));
