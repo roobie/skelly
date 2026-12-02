@@ -501,11 +501,16 @@ try {
     });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.mouse.click(640, 360);
-    const toggleQuickbarHudOption = async () => {
+    /** @param {boolean} checked */
+    const toggleQuickbarHudOption = async (checked) => {
       const quickbarOption = page.locator('#hud-options [data-hud-option="quickbar"] input');
       await quickbarOption.scrollIntoViewIfNeeded();
       const optionBounds = await quickbarOption.boundingBox();
       assert.ok(optionBounds, 'quickbar HUD option has a box');
+      await page.waitForFunction(() => {
+        const { input } = globalThis.skellyPlayTest;
+        return input.locked && input.menuPointer;
+      });
       const cursor = await page.evaluate(() => {
         const { input } = globalThis.skellyPlayTest;
         return { x: input.cursorX, y: input.cursorY };
@@ -515,7 +520,34 @@ try {
         movementX: optionBounds.x + optionBounds.width / 2 - cursor.x,
         movementY: optionBounds.y + optionBounds.height / 2 - cursor.y,
       });
+      await page.waitForFunction((box) => {
+        const { input } = globalThis.skellyPlayTest;
+        return (
+          input.cursorX >= box.x &&
+          input.cursorX <= box.x + box.width &&
+          input.cursorY >= box.y &&
+          input.cursorY <= box.y + box.height
+        );
+      }, optionBounds);
       await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+      try {
+        await page.waitForFunction((expected) => {
+          const option = document.querySelector('#hud-options [data-hud-option="quickbar"] input');
+          return option instanceof HTMLInputElement && option.checked === expected;
+        }, checked);
+      } catch (error) {
+        const observed = await page.evaluate(() => {
+          const option = document.querySelector('#hud-options [data-hud-option="quickbar"] input');
+          const box = option?.getBoundingClientRect();
+          const { input } = globalThis.skellyPlayTest;
+          return {
+            checked: option instanceof HTMLInputElement ? option.checked : null,
+            cursor: { x: input.cursorX, y: input.cursorY },
+            box: box && { x: box.x, y: box.y, width: box.width, height: box.height },
+          };
+        });
+        throw new Error(`Quickbar HUD option did not read ${checked}: ${JSON.stringify(observed)}`, { cause: error });
+      }
     };
     for (const viewport of [
       { width: 1280, height: 720 },
@@ -683,7 +715,7 @@ try {
       });
     }
     await pressAction(page, 'ui.main-menu-toggle');
-    await toggleQuickbarHudOption();
+    await toggleQuickbarHudOption(false);
     await page.waitForFunction(() => {
       const quickbar = document.querySelector('#quickbar');
       return quickbar instanceof HTMLElement && quickbar.hidden;
@@ -736,7 +768,7 @@ try {
       }
     });
     await pressAction(page, 'ui.main-menu-toggle');
-    await toggleQuickbarHudOption();
+    await toggleQuickbarHudOption(true);
     await pressAction(page, 'ui.main-menu-toggle');
     await page.waitForFunction(() => {
       const quickbar = document.querySelector('#quickbar');
