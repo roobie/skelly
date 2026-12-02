@@ -485,7 +485,10 @@ export const createPlayView = (
     inventory.entities,
     (entity, def) => (def.corpse ? corpses.figure(entity, def) : furniture.pieceMesh(entity, def)),
     reachTuning(registry).furnitureMove.carriedView,
-    () => models.version,
+    {
+      of: (entity, def) => (def.corpse ? corpses.modelsOf(entity, def) : furniture.modelsOf(def)),
+      has: (id) => models.has(id),
+    },
   );
   held.attach(carriedPiece.group);
   scene.add(carriedPiece.floorGroup);

@@ -41,7 +41,7 @@ import { castsAndReceives } from './shadowFlags.ts';
 import { addSkyAnchors } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import { stockShapeStep } from './stockShape.ts';
-import { type ContentVehicleView, vehicleModel, workshopLift } from './workshopVehicle.ts';
+import { type ContentVehicleView, vehicleLookModels, vehicleModel, workshopLift } from './workshopVehicle.ts';
 
 /** Boxes are a touch smaller than their cells so their faces don't fight with walls. */
 const INSET = 0.02;
@@ -498,6 +498,11 @@ export class FurnitureMeshes {
   /** A piece built as it would stand, for drawing it away from the world; it shares this owner's geometry and materials. */
   pieceMesh(entity: BlockEntity, def: FurnitureDef): Group | Mesh {
     return this.meshFor(entity, def);
+  }
+
+  /** Every model a piece of `def` is drawn with. */
+  modelsOf(def: FurnitureDef): string[] {
+    return def.vehicle && this.content ? vehicleLookModels(def.vehicle, this.content.registry) : [];
   }
 
   private meshFor(entity: BlockEntity, def: FurnitureDef): Group | Mesh {

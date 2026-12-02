@@ -23,6 +23,7 @@
     "bench:edit-cost": "SKELLY_BENCH=1 vitest run test/pieceIndex.test.ts -t 'piece edit cost benchmark'",
     "bench:shambler-budget": "SKELLY_BENCH=1 vitest run test/actorSystem.test.ts -t 'shambler CPU benchmark'",
     "bench:sky-field": "SKELLY_BENCH=1 vitest run test/skyField.test.ts -t 'largest authored field'",
+    "bench:vehicle-render": "SKELLY_BENCH=1 vitest run test/vehicleRebuild.test.ts -t 'vehicle render cost benchmark'",
     "bench:explored-save": "SKELLY_BENCH=1 vitest run test/exploredSaveBudget.test.ts -t 'target explored area'",
     "test:browser:chromium:full-auto": "timeout 300 node test/browser/full-auto.mjs",
     "test:browser:chromium:gauntlet-save": "timeout 300 node test/browser/gauntlet-save-regressions.mjs",
