@@ -2,6 +2,7 @@
 
 import type { Registry } from './content.ts';
 import { ATTRIBUTE_AVERAGE } from './modifiers.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 
 /** Innate values for every attribute the content defines, average unless given. */
 export const innateAttributes = (
@@ -14,9 +15,16 @@ const validAttribute = (value: number | undefined): boolean =>
   value !== undefined && Number.isFinite(value) && value > 0;
 
 /** Whether values name an attribute the content defines, each on the scale. */
-export const knownAttributes = (registry: Registry, values: Readonly<Record<string, number>>): boolean =>
-  Object.entries(values).every(([id, value]) => registry.attributes.has(id) && validAttribute(value));
+export const knownAttributes = (
+  registry: Pick<Registry, 'attributes'>,
+  values: Readonly<Record<string, number>>,
+): boolean => Object.entries(values).every(([id, value]) => registry.attributes.has(id) && validAttribute(value));
 
-/** Whether saved values cover exactly the attributes the content defines, each on the scale. */
-export const savedAttributesMatch = (registry: Registry, values: Readonly<Record<string, number>>): boolean =>
-  Object.keys(values).length === registry.attributes.size && knownAttributes(registry, values);
+/** The saved footprint, not the running registry, distinguishes omissions from additions. */
+export const savedAttributesMatch = (
+  registry: { attributes: Pick<Registry['attributes'], 'has'> },
+  values: Readonly<Record<string, number>>,
+  members: readonly string[],
+): boolean =>
+  memberKeysMatch(members, Object.keys(values)) &&
+  members.every((id) => registry.attributes.has(id) && validAttribute(values[id]));
