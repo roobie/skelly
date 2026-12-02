@@ -315,6 +315,8 @@ const makeActions = (
       get wireframe() {
         return wireframeShown;
       },
+      toggleViewArc: () => undefined,
+      viewArc: false,
       surface: 'voxels',
       rampRunCells: 4,
       model: 'arcade',

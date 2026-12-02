@@ -17,7 +17,7 @@ import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, stor
 import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import { generatedAhead, sourceOf } from './terrainSource.ts';
+import { drawnAhead, generatedAhead, sourceOf } from './terrainSource.ts';
 import {
   DEFAULT_RAMP_RUN_CELLS,
   RAMP_RUN_CELLS_RANGE,
@@ -26,6 +26,7 @@ import {
   surfaceName,
   type TerrainSource,
 } from './terrainSurfaces.ts';
+import { halfDiagonalFovOf, type ViewArc, ViewArcs } from './viewArc.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;
@@ -108,6 +109,8 @@ export interface DriveSpike {
   loadLap: () => Promise<void>;
   /** Shows or hides the collider and terrain patch wireframes. */
   toggleWireframe: () => void;
+  /** Meshes terrain only in the view arc while the player drives, or in the full disc again. */
+  toggleViewArc: () => void;
   /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Turns the driver's free look by pointer movement in pixels while the player drives. */
@@ -124,6 +127,7 @@ export interface DriveSpike {
   readonly rampRunCells: number;
   readonly model: ContactModelName;
   readonly wireframe: boolean;
+  readonly viewArc: boolean;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
   /** The camera while the player drives; undefined while they are on foot. */
@@ -156,6 +160,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let recorder: Recorder = IDLE;
   let lap: Lap | undefined;
   let perf: PerfRecorder | undefined;
+  let viewArcOn = false;
+  /** The arcs of the view's mesh budget, for the camera's field they were made for. */
+  let arcs: { readonly arcs: ViewArcs; readonly halfDiagonalFov: number } | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
@@ -294,6 +301,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       site: config.site,
       seed: config.seed,
       lapReplay: recorder.kind === 'replaying',
+      viewArc: viewArcOn,
       hardware: renderer && skyRendererIdentity(renderer),
     });
     hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);
@@ -362,6 +370,17 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
   };
 
+  /** The view arc for a car at `car` moving at `speed` m/s, made anew when the camera's field has changed. */
+  const arcFor = (car: Placement, speed: number): ViewArc => {
+    const { camera: drawnCamera, config } = hooks.engine;
+    const halfDiagonalFov = halfDiagonalFovOf(drawnCamera.fov, drawnCamera.aspect);
+    if (arcs?.halfDiagonalFov !== halfDiagonalFov) {
+      arcs = { arcs: new ViewArcs(config.radiusChunks, halfDiagonalFov), halfDiagonalFov };
+    }
+    const forward = forwardOf(car.rotation);
+    return arcs.arcs.at(Math.atan2(forward.x, forward.z), speed, camera.look.yaw);
+  };
+
   /** Draws the taken build at the car's pose between the last two steps, and points the camera at it. */
   const draw = (spike: SpikeWorld, car: TakenCar, simSeconds: number): void => {
     const pose = spike.carPose();
@@ -374,7 +393,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const { position, yaw, pitch, roll } = camera.view(drawn, car.eye, simSeconds, pose.speed);
-    view = { position: [position.x / blockSize, position.y / blockSize, position.z / blockSize], yaw, pitch, roll };
+    view = {
+      position: [position.x / blockSize, position.y / blockSize, position.z / blockSize],
+      yaw,
+      pitch,
+      roll,
+      ...(viewArcOn ? { meshShape: arcFor(drawn, pose.speed) } : {}),
+    };
   };
 
   return {
@@ -498,6 +523,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     toggleWireframe() {
       wireframe.shown = !wireframe.shown;
     },
+    toggleViewArc() {
+      // A performance recording names one mesh shape, so a switch ends it as a surface change does.
+      stopPerf();
+      viewArcOn = !viewArcOn;
+      hooks.showNotice(viewArcOn ? 'Spike view: meshing the view arc' : 'Spike view: meshing the full circle');
+    },
     look(movementX, movementY) {
       if (driving) {
         camera.look.turn(movementX, movementY);
@@ -526,8 +557,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         const { position, speed } = pose;
         const { config } = hooks.engine;
         const heading = forwardOf(placementOf(pose).rotation);
-        const generatedAheadMetres = generatedAhead(hooks.engine, position, heading, config.radiusM);
-        perf.end(spikeRealMs, { position, speed, generatedAheadMetres });
+        // The arc reaches past the view radius, so ground ahead is measured as far as either shape could mesh it.
+        const limitMetres = 2 * config.radiusM;
+        perf.end(spikeRealMs, {
+          position,
+          speed,
+          generatedAheadMetres: generatedAhead(hooks.engine, position, heading, limitMetres),
+          drawnAheadMetres: drawnAhead(hooks.engine, position, heading, limitMetres),
+        });
       }
     },
     readout() {
@@ -545,6 +582,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         contact,
         surfaceName(surface, rampRunCells),
         recorderText(),
+        ...(view?.meshShape ? ['view arc'] : []),
         ...(perf ? [`perf ${countText(perf.frames)}`] : []),
       ].join(' · ');
     },
@@ -565,6 +603,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     get wireframe() {
       return wireframe.shown;
+    },
+    get viewArc() {
+      return viewArcOn;
     },
     get car() {
       return taken?.name;

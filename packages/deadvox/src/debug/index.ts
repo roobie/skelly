@@ -693,6 +693,8 @@ interface ActionContext {
     | 'loadLap'
     | 'toggleWireframe'
     | 'wireframe'
+    | 'toggleViewArc'
+    | 'viewArc'
     | 'surface'
     | 'rampRunCells'
     | 'model'
@@ -825,6 +827,13 @@ export const createDebugActions = ({
         group: 'drive',
         state: () => driveSpike.wireframe,
         run: driveSpike.toggleWireframe,
+      },
+      {
+        id: 'debug.drive-spike-view-arc',
+        label: 'Mesh view arc',
+        group: 'drive',
+        state: () => driveSpike.viewArc,
+        run: driveSpike.toggleViewArc,
       },
       {
         id: 'debug.review-map-toggle',

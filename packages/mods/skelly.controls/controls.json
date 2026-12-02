@@ -985,6 +985,15 @@
       ]
     },
     {
+      "id": "debug.drive-spike-view-arc",
+      "keys": [
+        {
+          "code": "KeyC",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.perception-labels-toggle",
       "keys": [
         {

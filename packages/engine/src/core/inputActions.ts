@@ -249,6 +249,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.drive-spike-save', 'Save the drive spike lap'),
   debugRow('debug.drive-spike-load', 'Load a drive spike lap'),
   debugRow('debug.drive-spike-wireframe', 'Show or hide the drive spike collision wireframe'),
+  debugRow('debug.drive-spike-view-arc', 'Mesh terrain only in the drive spike view arc'),
   debugRow('debug.perception-labels-toggle', 'Perception labels'),
   debugRow('debug.test-noise', 'Test noise'),
   debugRow('debug.compression-test', 'Compression test'),
