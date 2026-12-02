@@ -40,6 +40,7 @@ local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 // its origin; shared parts are placed by their own frames.
 local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
+local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'driven', 'structure']);
 local hatchback = [
   fitting('shell', 'hatchback_shell', origin),
   fitting('windscreen', 'hatchback_windscreen', origin, ['shell']),
@@ -254,8 +255,8 @@ local muscleCar = [
   fitting('tail_lamp_far', 'muscle_car_tail_lamp', origin, ['shell']),
   fitting('exhaust_near', 'exhaust_small', [-0.5, 0.2, -1.89], ['shell']),
   fitting('exhaust_far', 'exhaust_small', [0.5, 0.2, -1.89], ['shell']),
-  fitting('front_strut_near', 'front_strut', [-0.76, 0.331, 1.55], ['shell']),
-  fitting('front_strut_far', 'front_strut', [0.76, 0.331, 1.55], ['shell']),
+  fitting('front_strut_near', 'front_strut_undriven', [-0.76, 0.331, 1.55], ['shell']),
+  fitting('front_strut_far', 'front_strut_undriven', [0.76, 0.331, 1.55], ['shell']),
 ] + rolling([
   fitting('front_wheel_near', 'wheel_235_75r15', [-0.81, 0.367, 1.55], ['front_strut_near']),
   fitting('front_wheel_far', 'wheel_235_75r15', [0.81, 0.367, 1.55], ['front_strut_far']),
@@ -295,7 +296,7 @@ local tacticalSupports = {
   exhaust: ['engine', 'frame'],
   steering_wheel: ['dashboard'],
   gear_lever: ['dashboard'],
-  front_wheel: ['front_axle'],
+  front_wheel: ['front_axle', 'steering_box'],
   rear_wheel: ['rear_axle'],
   front_door: ['hull'],
   rear_door: ['hull'],
@@ -391,7 +392,7 @@ local classic4x4Supports = {
   front_door: ['shell'],
   tail_lamp: ['shell'],
   front_strut: ['front_axle'],
-  front_wheel: ['front_axle'],
+  front_wheel: ['front_strut'],
   rear_wheel: ['rear_axle'],
   front_seat: ['shell'],
   door_mirror: ['shell'],
@@ -719,7 +720,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('wheel_205_55r16', 'Wheel 205/55 R16', [6, 6], ['wheel']) + { vehicle+: { mount: 'hatchback_wheel' } },
     part('front_seat', 'Front seat', [5, 10], ['seat']),
     part('door_mirror', 'Door mirror', [2, 2], []),
-    part('steering_wheel', 'Steering wheel', [4, 4], ['steered']),
+    part('steering_wheel', 'Steering wheel', [4, 4], ['steering_control']),
     part('gear_lever', 'Gear lever', [1, 3], []),
     // A body panel is larger than a floor pile; until carrying one is designed, panels take the pile's whole size.
     // A part names the work sites it provides, per side where a site has a twin.
@@ -735,14 +736,14 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hatchback_front_bumper', 'Hatchback front bumper', pileSize, ['protection']),
     part('hatchback_rear_bumper', 'Hatchback rear bumper', pileSize, ['protection']),
     part('hatchback_tail_lamp', 'Hatchback tail lamp', [3, 2], ['light']),
-    part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['structure']) + {
+    part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['steered', 'driven', 'structure']) + {
       vehicle+: { mount: 'hatchback_front_strut', sites: { wheel: { near: 'Near front wheel', far: 'Far front wheel' } } },
     },
     part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['structure']) + {
       vehicle+: { mount: 'hatchback_rear_axle', sites: { wheel: { near: 'Near rear wheel', far: 'Far rear wheel' } } },
     },
     part('hatchback_engine', 'Hatchback engine', [6, 5], ['power']),
-    part('hatchback_gearbox', 'Hatchback gearbox', [3, 3], ['driven']),
+    part('hatchback_gearbox', 'Hatchback gearbox', [3, 3], ['transmission']),
     part('hatchback_radiator', 'Hatchback radiator', [10, 4], []),
     part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']),
     part('hatchback_exhaust', 'Hatchback exhaust', [12, 2], []),
@@ -754,7 +755,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure']),
     part('hoist_rear_axle', 'Truck rear axle', [12, 4], ['driven', 'structure']),
     part('hoist_engine', 'Truck diesel engine', [8, 6], ['power']),
-    part('hoist_gearbox', 'Hoist truck gearbox', [4, 3], ['driven']),
+    part('hoist_gearbox', 'Hoist truck gearbox', [4, 3], ['transmission']),
     part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], []),
     part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']),
     part('hoist_exhaust', 'Truck exhaust', [8, 2], []),
@@ -819,10 +820,12 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('engine_v8_petrol', 'V8 petrol engine', [8, 6], ['power']),
     part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
-    part('front_strut', 'Front strut', [4, 6], ['structure']),
+    frontStrut,
+    // The same strut and model without the drive, for a car whose engine drives the rear wheels.
+    frontStrut + { id: 'front_strut_undriven', name: 'Undriven front strut', vehicle+: { capabilities: std.setDiff(frontStrut.vehicle.capabilities, ['driven']) } },
     part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']),
-    part('gearbox_inline', 'Inline gearbox', [4, 3], ['driven']),
-    part('gearbox_transaxle', 'Transaxle gearbox', [4, 3], ['driven']),
+    part('gearbox_inline', 'Inline gearbox', [4, 3], ['transmission']),
+    part('gearbox_transaxle', 'Transaxle gearbox', [4, 3], ['transmission']),
     part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], opening=opens.lid),
     part('muscle_car_dashboard', 'Muscle car dashboard', pileSize, ['structure']),
     part('muscle_car_front_bumper', 'Muscle car front bumper', pileSize, ['protection']),
@@ -852,7 +855,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('taxi_roof_sign', 'Taxi roof sign', [3, 2], []),
     part('taxi_front_door_band', 'Taxi front door band', pileSize, []),
     part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
-    part('twist_beam', 'Twist beam axle', [12, 3], ['driven', 'structure']),
+    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']),
     part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel']),
     part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']),
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']),
@@ -872,7 +875,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('light_tactical_vehicle_rear_door', 'Tactical vehicle rear door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('light_tactical_vehicle_headlamp', 'Tactical vehicle headlamp', [2, 2], ['light', 'glazing']),
     part('engine_i6_diesel', 'Six-cylinder diesel engine', [8, 6], ['power']),
-    part('gearbox_truck', 'Truck gearbox', [4, 3], ['driven']),
+    part('gearbox_truck', 'Truck gearbox', [4, 3], ['transmission']),
     part('radiator_van', 'Van radiator', [8, 4], []),
     part('exhaust_military', 'Military exhaust', [10, 2], []),
     part('marker_lamp', 'Marker lamp', [2, 1], ['light']),
@@ -902,7 +905,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('fuel_pump_heavy', 'Heavy fuel pump', [2, 2], []),
     part('drive_belt_heavy', 'Heavy drive belt', [8, 6], []),
     part('radiator_truck', 'Heavy radiator', [9, 6], []),
-    part('cv9040_transmission', 'Fighting vehicle transmission', pileSize, ['driven']),
+    part('cv9040_transmission', 'Fighting vehicle transmission', pileSize, ['transmission']),
     part('cv9040_fuel_tank', 'Fighting vehicle fuel tank', [10, 3], ['fuel']),
     part('cv9040_ammo_rack', 'Fighting vehicle ammo rack', [6, 6], ['storage']),
     part('cv9040_driver_hatch', 'Driver hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
@@ -971,7 +974,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('apc_hatch', 'Troop carrier hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
     part('apc_engine_deck', 'Troop carrier engine deck', pileSize, ['protection']),
     part('engine_v8_turbo_diesel', 'V8 turbo diesel engine', pileSize, ['power']),
-    part('gearbox_heavy', 'Heavy gearbox', [6, 4], ['driven']),
+    part('gearbox_heavy', 'Heavy gearbox', [6, 4], ['transmission']),
     part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
     part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']),
     part('apc_axle_driven', 'Driven axle', [12, 4], ['driven', 'structure']),
