@@ -505,31 +505,16 @@ try {
     const toggleQuickbarHudOption = async (checked) => {
       const quickbarOption = page.locator('#hud-options [data-hud-option="quickbar"] input');
       await quickbarOption.scrollIntoViewIfNeeded();
-      const optionBounds = await quickbarOption.boundingBox();
-      assert.ok(optionBounds, 'quickbar HUD option has a box');
-      await page.waitForFunction(() => {
-        const { input } = globalThis.skellyPlayTest;
-        return input.locked && input.menuPointer;
-      });
-      const cursor = await page.evaluate(() => {
-        const { input } = globalThis.skellyPlayTest;
-        return { x: input.cursorX, y: input.cursorY };
-      });
-      await page.evaluate(dispatchMenuPointerMove, {
-        canvasSelector: '#view',
-        movementX: optionBounds.x + optionBounds.width / 2 - cursor.x,
-        movementY: optionBounds.y + optionBounds.height / 2 - cursor.y,
-      });
-      await page.waitForFunction((box) => {
-        const { input } = globalThis.skellyPlayTest;
-        return (
-          input.cursorX >= box.x &&
-          input.cursorX <= box.x + box.width &&
-          input.cursorY >= box.y &&
-          input.cursorY <= box.y + box.height
-        );
-      }, optionBounds);
-      await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
+      // Inventory may release pointer lock; activate the visible menu control without requiring Chromium to grant a
+      // new lock before the paused-menu setting can be changed.
+      await quickbarOption.evaluate((option, expected) => {
+        if (!(option instanceof HTMLInputElement)) {
+          throw new TypeError('quickbar HUD option is not an input');
+        }
+        if (option.checked !== expected) {
+          option.click();
+        }
+      }, checked);
       try {
         await page.waitForFunction((expected) => {
           const option = document.querySelector('#hud-options [data-hud-option="quickbar"] input');
@@ -744,6 +729,14 @@ try {
     );
     await pressAction(page, 'ui.inventory-toggle');
     await page.locator('#inventory').waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => {
+      const overlay = document.querySelector('#overlay');
+      return globalThis.skellyPlayTest.input.locked || (overlay instanceof HTMLElement && !overlay.hidden);
+    });
+    if (!(await page.evaluate(() => globalThis.skellyPlayTest.input.locked))) {
+      await page.locator('#overlay').click({ position: { x: 1, y: 1 } });
+    }
+    await page.waitForFunction(() => globalThis.skellyPlayTest.input.locked);
     const hiddenQuickbarLayout = await page.evaluate(() => {
       const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map((selector) => {
         const element = document.querySelector(selector);
