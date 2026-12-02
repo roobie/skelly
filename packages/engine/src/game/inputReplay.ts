@@ -1,7 +1,13 @@
 import { canonicalJsonBytes, isPlainRecord, SHA256_HEX } from '../core/canonicalJson.ts';
 import { SKIP_COMPRESSION } from '../core/compression.ts';
 import { debugSpawnActorType, INPUT_ACTIONS, type InputContext, POINTER_ACTIONS } from '../core/inputActions.ts';
-import { decodeSave, encodeSave, type SaveContentLookup, type SaveWorldOptions } from '../core/saveFormat.ts';
+import {
+  decodeSave,
+  encodeSave,
+  type SaveContentLookup,
+  type SaveWorldIdentity,
+  type SaveWorldOptions,
+} from '../core/saveFormat.ts';
 import type { SaveSnapshot } from '../core/saveState.ts';
 import type { MoveIntent } from './player.ts';
 import { QUICKBAR_SLOTS } from './quickbar.ts';
@@ -144,7 +150,7 @@ export const restoreReplayStartState = (state?: ReplayStartState): ReplayStartSt
 
 export interface DecodedInputReplay {
   readonly snapshot: Readonly<SaveSnapshot>;
-  readonly worldOptions: SaveWorldOptions & { seed: number; clock: { ratio: number; start: number } };
+  readonly worldOptions: SaveWorldIdentity;
   readonly inputs: ReplayInputData;
   readonly startState: ReplayStartState;
   readonly endStateFingerprint: string;
