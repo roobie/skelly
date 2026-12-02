@@ -36,6 +36,7 @@ function(starved)
     starts: [kit.fixture + {
       id: 'waiting' + std.asciiLower(suffix), site: site,
       startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
+      allSkills: null,
       skills: { recovery_fixture: 0 },
       waitingPractice: [{ skill: 'recovery_fixture', tier: 10, amount: 1000 }],
       kit+: [{ id: 'alarm', item: 'recovery_alarm', destination: { kind: 'pocket', parent: 'hoodie', pocket: 0 } }],
