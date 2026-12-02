@@ -239,9 +239,8 @@ describe('crafting read-only presentation', () => {
   });
   it('shows raw material counts, best usable quality and skill gap without granting unknown recipes', () => {
     const character = new Character(registry);
-    character.initializeProgression({}, ['torch', 'candle']);
+    character.initializeProgression({}, ['torch']);
     const inventory = new Inventory(registry);
-    character.knownRecipes.delete('candle');
     const broken = inventory.create('kitchen_knife');
     broken.condition = 0;
     inventory.add(broken, { kind: 'pile', pos: [0, 0, 0] });
