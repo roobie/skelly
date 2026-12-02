@@ -178,7 +178,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 78;
+export const SAVE_SCHEMA_VERSION = 79;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -874,7 +874,7 @@ const playerState = obj({
       progress: num({ min: 0, max: 1 }),
       durationSimSeconds: nonNegative,
       pending: nullable(enumeration(['crouch', 'prone'])),
-      phase: enumeration(['outbound', 'returning', 'stuck']),
+      phase: enumeration(['outbound', 'returning']),
     }),
   ),
   sprinting: bool,
@@ -2165,7 +2165,8 @@ function assertStanceTransition(snapshot: SaveSnapshot): void {
     t &&
     (t.from !== player.stance ||
       (nextStance(t.from, 'crouch') !== t.to && nextStance(t.from, 'prone') !== t.to) ||
-      (t.phase !== 'outbound' && t.pending !== null))
+      (t.phase === 'returning' &&
+        (t.pending !== null || PLAYER_STANCES.indexOf(t.to) >= PLAYER_STANCES.indexOf(t.from))))
   ) {
     throw new Error('Invalid stance transition');
   }

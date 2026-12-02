@@ -45,10 +45,7 @@ export class StanceController {
     }
     const t = this.transition;
     if (t) {
-      if (t.phase === 'stuck') {
-        // Only a fresh press retries a blocked return; no hidden request fires every frame.
-        t.phase = 'returning';
-      } else if (t.phase === 'outbound') {
+      if (t.phase === 'outbound') {
         t.pending = press;
       }
       return;
@@ -74,12 +71,8 @@ export class StanceController {
 
   private deny(t: StanceTransitionState): void {
     t.pending = null;
-    if (t.phase === 'returning') {
-      t.phase = 'stuck';
-    } else {
-      this.environment.blocked(t.to);
-      t.phase = 'returning';
-    }
+    this.environment.blocked(t.to);
+    t.phase = 'returning';
   }
 
   private arrive(t: StanceTransitionState, refuseNew: boolean): void {
@@ -93,7 +86,7 @@ export class StanceController {
 
   private step(dt: number, refuseNew: boolean): number | undefined {
     const t = this.transition;
-    if (!t || t.phase === 'stuck') {
+    if (!t) {
       return undefined;
     }
     const returning = t.phase === 'returning';

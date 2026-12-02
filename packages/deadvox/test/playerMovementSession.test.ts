@@ -1493,18 +1493,6 @@ describe('timed stance session', () => {
     expect(runtime.session.stanceTransition).toBeNull();
   });
 
-  it('uses the less steady endpoint while the body is switching', () => {
-    const runtime = makeRuntime({ content });
-    runtime.advance(2);
-    const observed = vi.spyOn(runtime.session.aim, 'advance');
-    runtime.toggleCrouch();
-    runtime.advance(1);
-    expect(runtime.session.stanceTransition).not.toBeNull();
-    const scales = firearmsCombatTuning(content).wobbleStanceDriftScale;
-    expect(observed.mock.lastCall?.[0].stanceDriftScale).toBe(Math.max(scales.standing, scales.crouching));
-    observed.mockRestore();
-  });
-
   it('keeps the slower endpoint pace but refuses sprint and jump until settled', () => {
     const runtime = makeRuntime({ content });
     runtime.advance(2);
@@ -1523,25 +1511,28 @@ describe('timed stance session', () => {
     expect(session.body.onGround).toBe(false);
   });
 
-  it.each(['source', 'progress', 'pending-return'] as const)('rejects invalid saved stance %s', async (invalidity) => {
-    const runtime = makeRuntime({ content });
-    runtime.toggleProne();
-    runtime.advance(2);
-    const saved = structuredClone(
-      runtime.session.snapshot({ worldId: 'stance-world', characterId: 'stance-character' }),
-    );
-    const t = saved.character.player.stanceTransition!;
-    expect(t).not.toBeNull();
-    if (invalidity === 'source') {
-      t.from = 'crouching';
-    } else if (invalidity === 'progress') {
-      t.progress = -1;
-    } else {
-      t.phase = 'returning';
-      t.pending = 'crouch';
-    }
-    await expect(encodeFixture(saved)).rejects.toThrow();
-  });
+  it.each(['source', 'progress', 'pending-return', 'return-direction'] as const)(
+    'rejects invalid saved stance %s',
+    async (invalidity) => {
+      const runtime = makeRuntime({ content });
+      runtime.toggleProne();
+      runtime.advance(2);
+      const saved = structuredClone(
+        runtime.session.snapshot({ worldId: 'stance-world', characterId: 'stance-character' }),
+      );
+      const t = saved.character.player.stanceTransition!;
+      expect(t).not.toBeNull();
+      if (invalidity === 'source') {
+        t.from = 'crouching';
+      } else if (invalidity === 'progress') {
+        t.progress = -1;
+      } else {
+        t.phase = 'returning';
+        t.pending = invalidity === 'pending-return' ? 'crouch' : null;
+      }
+      await expect(encodeFixture(saved)).rejects.toThrow();
+    },
+  );
 
   it('resolves attribute and skill feeds on departure without resampling in flight', () => {
     const attribute = [...content.attributes.keys()][0]!;

@@ -8,7 +8,7 @@ export interface StanceTransitionState {
   progress: number;
   durationSimSeconds: number;
   pending: 'crouch' | 'prone' | null;
-  phase: 'outbound' | 'returning' | 'stuck';
+  phase: 'outbound' | 'returning';
 }
 
 export interface PlayerState {

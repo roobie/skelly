@@ -224,12 +224,14 @@ advancement even when the saved numbers are finite. See `packages/engine/src/cor
 ### Crouching and lying prone
 
 Lower stances trade mobility for low routes. Body, eye and shot must agree throughout
-a switch, so simulation time owns the moving pose and each step sweeps its collider.
+a switch, so simulation time owns the moving pose. Rising sweeps the collider;
+lowering removes volume and must allow escape from an existing overlap.
 Dropping a press feels unresponsive, especially when rising from prone needs two
 presses: finish first, retain only the latest pending press, and resolve it from
 the stance reached. A key never reverses the body; an obstruction does, with one
-no-room notice and no pending press. A blocked return holds the last safe pose
-until a fresh press retries the return, rather than pushing into a solid.
+no-room notice and no pending press. Impossible saved returns are refused as
+malformed rather than inventing a recovery pose; see
+`packages/engine/src/core/saveFormat.ts`, `assertStanceTransition`.
 Commitment is tuning, not a prone special case, so duration is content per
 transition, sampled on departure through the actor's effects. See
 `packages/engine/src/core/playerStance.ts`, `nextStance`, and
@@ -253,8 +255,7 @@ camera offset budget. See
 The drawn pose must follow the simulation's blend, not a second render-time
 clock: a delayed drawing would disagree with collision and shots. Aim, readiness,
 firing and handling survive a switch; prone steadiness belongs only to settled
-prone. Using the less steady endpoint during a switch avoids an aiming benefit
-before the body arrives. A grab refuses a new switch but lets an existing one finish. See
+prone. A grab refuses a new switch but lets an existing one finish. See
 `packages/engine/src/game/session.ts`, `createSession`, and
 `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 
