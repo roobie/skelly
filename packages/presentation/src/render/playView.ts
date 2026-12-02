@@ -29,6 +29,7 @@ import {
   type EntityStore,
   hourOfDay,
   playerTuning,
+  type RealSeconds,
   type RealTimestamp,
   reachTuning,
 } from '@skelly/engine/sim';
@@ -263,8 +264,8 @@ type PlayViewEngine = Readonly<
   >
 >;
 
-const createGpuUploads = (engine: PlayViewEngine) =>
-  engine.renderer ? new GpuUploads(engine.renderer, graphicsTuningOf(engine.registry).gpuUploadsPerFrame) : undefined;
+const createGpuUploads = (renderer: PlayViewEngine['renderer'], budget: RealSeconds) =>
+  renderer ? new GpuUploads(renderer, budget) : undefined;
 
 export const createPlayView = (
   engine: PlayViewEngine,
@@ -302,9 +303,10 @@ export const createPlayView = (
   },
 ) => {
   const { config, registry, renderer, meshes, scene, camera, mood, shadows } = engine;
-  const gpuUploads = createGpuUploads(engine);
+  const graphics = graphicsTuningOf(registry);
+  const gpuUploads = createGpuUploads(renderer, graphics.gpuLoadingRealSecondsPerFrame);
   const shadowPrograms = new ShadowPrograms();
-  const gpuPrograms = new GpuPrograms();
+  const gpuPrograms = new GpuPrograms(graphics.gpuLoadingRealSecondsPerFrame);
   let programsReady = false;
   let programsStarted = false;
   let programsFinished = false;
@@ -323,7 +325,6 @@ export const createPlayView = (
   const drawCounters = config.debug && renderer ? new DrawCounters(renderer) : undefined;
   const dayCycle = requireDayCycle(registry);
   const look = lookDefaultsOf(registry);
-  const graphics = graphicsTuningOf(registry);
   const s = config.scale.blockSize;
   const { gravityMetresPerSimSecondSquared } = playerTuning(registry);
   const models = new ModelLibrary(registry, report, { packAssets: modelFiles }, graphics);
