@@ -4579,11 +4579,14 @@ describe('dismemberment', () => {
   });
 
   it('thins idle cues per enemy in a local crowd without changing a lone enemy rate', () => {
-    const duration = simSeconds(SHAMBLER.agent!.idleSound.intervalSimSeconds.max * 12);
+    // Nothing happens between cues but full actor ticks, so a short interval gives the same cues for less work.
+    const intervalSimSeconds = { min: simSeconds(1), max: simSeconds(2) };
+    const duration = simSeconds(intervalSimSeconds.max * 12);
     const type = {
       ...SHAMBLER,
       agent: {
         ...SHAMBLER.agent!,
+        idleSound: { ...SHAMBLER.agent!.idleSound, intervalSimSeconds },
         wander: {
           ...SHAMBLER.agent!.wander,
           idleSimSeconds: { min: simSeconds(duration + 1), max: simSeconds(duration + 1) },
