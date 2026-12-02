@@ -1,0 +1,96 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -40,
+        "x1": 140,
+        "z0": -80,
+        "z1": 60
+      },
+      "buildings": [
+        {
+          "position": [20, 20.5, 34],
+          "rotation": 0,
+          "template": "drive_spike_step"
+        },
+        {
+          "position": [40, 20.5, 34],
+          "rotation": 0,
+          "template": "drive_spike_bumps"
+        },
+        {
+          "position": [66, 20.5, 34],
+          "rotation": 0,
+          "template": "drive_spike_wall"
+        },
+        {
+          "position": [80, 20.5, 34],
+          "rotation": 0,
+          "template": "drive_spike_ledge"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "driveSpike",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 180,
+        "position": [0, 21, 7]
+      },
+      "terrain": [
+        {
+          "centre": [60, -45],
+          "kind": "hill",
+          "radii": [60, 30],
+          "rise": 6
+        }
+      ],
+      "tracks": [
+        {
+          "points": [[-14, 14], [14, 14]],
+          "surface": "asphalt",
+          "width": 10
+        },
+        {
+          "points": [[-14, 0], [130, 0]],
+          "surface": "asphalt",
+          "width": 8
+        },
+        {
+          "points": [[-14, 40], [130, 40]],
+          "surface": "asphalt",
+          "width": 8
+        },
+        {
+          "points": [[-14, -45], [130, -45]],
+          "surface": "asphalt",
+          "width": 8
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "n",
+          "placementKey": "driveSpike.hatchback",
+          "position": [-8, 21, 14]
+        },
+        {
+          "blueprint": "classic_4x4",
+          "facing": "n",
+          "placementKey": "driveSpike.classic4x4",
+          "position": [6, 21, 14]
+        }
+      ],
+      "woodlands": [
+        {
+          "polygon": [[-40, -80], [140, -80], [140, 60], [-40, 60]],
+          "profile": "meadow"
+        }
+      ]
+    }
+  ]
+}
