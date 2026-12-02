@@ -1,7 +1,6 @@
 import { getBuildRevision } from '@skelly/engine/packs';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
-import { CHUNK, terrainSolid } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
@@ -17,8 +16,8 @@ import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, stor
 import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
+import { sourceOf } from './terrainSource.ts';
 import {
-  type BlockWindow,
   DEFAULT_RAMP_RUN_CELLS,
   RAMP_RUN_CELLS_RANGE,
   SURFACE_KINDS,
@@ -33,24 +32,6 @@ const LIFT_METRES = 1;
 const RESET_LIFT_METRES = 0.2;
 /** A reset looks for ground from this many blocks above the car down, so a car sunk into a slope comes up onto it. */
 const RESET_SEARCH_BLOCKS = 4;
-
-/** The terrain the simulation itself reads, so the spike's ground is what the player stands on. */
-const sourceOf = (hooks: DebugHooks): TerrainSource => {
-  const { simulationWorld, registry, config } = hooks.engine;
-  const solid = terrainSolid(simulationWorld, registry);
-  return {
-    blockSize: config.scale.blockSize,
-    minBlockY: config.scale.minCy * CHUNK,
-    solid,
-    watch: (changed) =>
-      simulationWorld.watchChunks((cx, cy, cz, cell) => {
-        const min = cell ?? [cx * CHUNK, cy * CHUNK, cz * CHUNK];
-        const size = cell ? 1 : CHUNK;
-        const window: BlockWindow = { min, max: [min[0] + size, min[1] + size, min[2] + size] };
-        changed(window);
-      }),
-  };
-};
 
 /** The top of the highest solid block under `at`, searching down from a little above it, in metres. */
 const groundUnder = (source: TerrainSource, at: Vector3): number | undefined => {
@@ -261,7 +242,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   };
 
   const openWorld = (): SpikeWorld => {
-    source ??= sourceOf(hooks);
+    source ??= sourceOf(hooks.engine);
     const spike = new SpikeWorld({ api: rapier, source, surface, rampRunCells });
     spike.onStepTiming = (timing) => perf?.step(timing);
     spike.onRebuild = (timing) => perf?.rebuild(timing);

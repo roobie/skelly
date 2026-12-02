@@ -11,11 +11,11 @@ import type { CarModel } from './carModel.ts';
 import type { CarPose } from './spikeWorld.ts';
 import {
   type HeightfieldPatch,
-  RAMP_WEDGE_INTS,
+  RAMP_CELL_FLOATS,
   type RampPatch,
+  rampTriangles,
   type TerrainPatch,
   type VoxelPatch,
-  wedgePoints,
 } from './terrainSurfaces.ts';
 
 const CAR_COLOUR = 0xff_d0_30;
@@ -100,31 +100,31 @@ const openTopSegments = ({ cells, cellMetres: size }: VoxelPatch | RampPatch): n
   return out;
 };
 
-/** The sloped face of each wedge, outlined above the surface like the voxel tops. */
-const wedgeSegments = (patch: RampPatch): number[] => {
+/** The sloped face of each ramp cell, its two triangles outlined above the surface like the voxel tops. */
+const rampSegments = (patch: RampPatch): number[] => {
   const out: number[] = [];
-  for (let at = 0; at < patch.wedges.length; at += RAMP_WEDGE_INTS) {
-    const points = wedgePoints(patch, at);
-    // The top points sit at odd slots of the corner pairs; corners run (0,0), (0,1), (1,0), (1,1), so a ring is 0, 1, 3, 2.
-    const ring = [0, 1, 3, 2].map((corner) => [
-      points[corner * 6 + 3]!,
-      points[corner * 6 + 4]! + LIFT_METRES,
-      points[corner * 6 + 5]!,
-    ]);
-    for (let edge = 0; edge < 4; edge++) {
-      out.push(...ring[edge]!, ...ring[(edge + 1) % 4]!);
+  for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
+    for (const triangle of rampTriangles(patch, at)) {
+      const corners = [0, 1, 2].map((corner) => [
+        triangle[corner * 3]!,
+        triangle[corner * 3 + 1]! + LIFT_METRES,
+        triangle[corner * 3 + 2]!,
+      ]);
+      for (let edge = 0; edge < 3; edge++) {
+        out.push(...corners[edge]!, ...corners[(edge + 1) % 3]!);
+      }
     }
   }
   return out;
 };
 
-/** The outlines of a patch's top surface: heightfield grid lines, the open top face of each voxel, and each wedge's slope. */
+/** The outlines of a patch's top surface: heightfield grid lines, the open top face of each voxel, and each ramp cell's slope. */
 const patchSegments = (patch: TerrainPatch): Float32Array => {
   if (patch.kind === 'heightfield') {
     return Float32Array.from(gridSegments(patch));
   }
   return Float32Array.from(
-    patch.kind === 'ramps' ? [...openTopSegments(patch), ...wedgeSegments(patch)] : openTopSegments(patch),
+    patch.kind === 'ramps' ? [...openTopSegments(patch), ...rampSegments(patch)] : openTopSegments(patch),
   );
 };
 

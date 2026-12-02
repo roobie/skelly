@@ -69,54 +69,36 @@ export interface HeightfieldPatch extends PatchBase {
   readonly originZ: number;
 }
 
-/** The voxel patch plus the wedges that spread each one-block rise over its flat run-up. */
+/** The voxel patch plus the ramp cells that spread each one-block rise over the ground before it. */
 export interface RampPatch extends PatchBase {
   readonly kind: 'ramps';
   readonly cells: Int32Array;
   readonly cellMetres: number;
   /**
-   * `RAMP_WEDGE_INTS` per wedge: the block coordinates of the cell it sits on, an index into `RAMP_DIRECTIONS` for the
-   * way it rises, how many cells the rise still is from this one's near edge (0 beside the rise), and how many cells
-   * the whole ramp spans.
+   * `RAMP_CELL_FLOATS` numbers per ramp cell: the block coordinates of the cell it sits on, which diagonal splits it
+   * (0 joins the corners (0, 0) and (1, 1), 1 joins (0, 1) and (1, 0)), and how far each corner node stands above the
+   * cell's top in metres, for the corners (0, 0), (0, 1), (1, 0), (1, 1) as (x, z) offsets.
    */
-  readonly wedges: Int32Array;
+  readonly ramps: Float64Array;
 }
 
 export type TerrainPatch = VoxelPatch | HeightfieldPatch | RampPatch;
 
 /**
- * The four ways a wedge can rise, as block offsets. Diagonal neighbours do not count: a rise there is not across a face.
- * @internal Exported for tests.
- */
-export const RAMP_DIRECTIONS: readonly (readonly [number, number])[] = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
-
-/**
- * How many cells of flat run-up one block of rise is spread over, where the ground allows, until it is tuned. A low
- * car's bumper overhang is longer than a one-cell wedge, so the approach angle must be gentler than 45 degrees for the
+ * How many cells of flat run-up one block of rise is spread over, where the ground allows; the length that drove best. A low
+ * car's bumper overhang is longer than a one-cell ramp, so the approach angle must be gentler than 45 degrees for the
  * bumper to clear it.
  */
-export const DEFAULT_RAMP_RUN_CELLS = 4;
+export const DEFAULT_RAMP_RUN_CELLS = 8;
 
-/** The run lengths worth trying: 1 is the one-cell wedge, and a run past the top is longer than any run-up worth building. */
+/** The run lengths worth trying: 1 is the one-cell ramp, and a run past the top is longer than any run-up worth building. */
 export const RAMP_RUN_CELLS_RANGE = { min: 1, max: 8 } as const;
 
-/** Ints per wedge in `RampPatch.wedges`. */
-export const RAMP_WEDGE_INTS = 6;
+/** Numbers per cell in `RampPatch.ramps`. */
+export const RAMP_CELL_FLOATS = 8;
 
-/** How far past the voxel patch's reads a wedge looks: the voxel reads end one block above the window, and a wedge on its top row checks the block over its neighbour's top. */
+/** How far past the voxel patch's reads a ramp cell looks: a cell on the window's top row checks the block over a raised neighbour's top. */
 const RAMP_READ_ABOVE_BLOCKS = 1;
-
-/**
- * How far past the window a wedge reads sideways. A window cell's wedge belongs to a rise up to `runCells - 1`
- * cells away, and an edit anywhere along that way changes it, so the reads reach that far. The run behind the
- * rise, which `runBehind` reads backwards, stays inside the window's own reads and the voxel reads' extra cell.
- */
-const rampReadAsideCells = (runCells: number): number => runCells - 1;
 
 /** How far a patch reaches from its centre, and how far its centre may lag the car before it is rebuilt. */
 export interface PatchReach {
@@ -196,92 +178,201 @@ const voxelPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchRea
   };
 };
 
-interface Cell {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
+/** A square of columns from (`xStart`, `zStart`), `span` along each side. */
+interface Square {
+  readonly xStart: number;
+  readonly zStart: number;
+  readonly span: number;
 }
 
-const exposedTop = (source: TerrainSource, { x, y, z }: Cell): boolean =>
-  source.solid(x, y, z) && !source.solid(x, y + 1, z);
-
-/** Whether the column across the face of the exposed top at (`x`, `y`, `z`) is exactly one block higher. */
-const risesAcross = (source: TerrainSource, { x, y, z }: Cell, [dx, dz]: readonly [number, number]) =>
-  source.solid(x + dx, y, z + dz) && source.solid(x + dx, y + 1, z + dz) && !source.solid(x + dx, y + 2, z + dz);
-
-/** The cells of flat, exposed top that run away from the rise starting at the cell beside it, up to `runCells`. */
-const runBehind = (source: TerrainSource, runCells: number, beside: Cell, [dx, dz]: readonly [number, number]) => {
-  let cells = 1;
-  while (cells < runCells && exposedTop(source, { ...beside, x: beside.x - cells * dx, z: beside.z - cells * dz })) {
-    cells += 1;
+/** The highest solid block of each column of a square, and one below the window when a column has no solid block in it. */
+const topBlocks = (source: TerrainSource, { y0, height }: Window, { xStart, zStart, span }: Square) => {
+  const tops = new Int32Array(span * span);
+  for (let iz = 0; iz < span; iz++) {
+    for (let ix = 0; ix < span; ix++) {
+      let top = y0 - 1;
+      for (let y = y0 + height - 1; y >= y0; y--) {
+        if (source.solid(xStart + ix, y, zStart + iz)) {
+          top = y;
+          break;
+        }
+      }
+      tops[ix + span * iz] = top;
+    }
   }
-  return cells;
+  return tops;
+};
+
+/** What a column is to the ground at one level: a flat exposed top there, one block higher, or neither (a drop, a wall or an overhang). */
+const COLUMN_OTHER = 0;
+const COLUMN_FLAT = 1;
+const COLUMN_RAISED = 2;
+
+/** Read from the column's own blocks, so a roof or canopy far above it changes nothing. */
+const columnClasses = (source: TerrainSource, y: number, { xStart, zStart, span }: Square) => {
+  const classes = new Uint8Array(span * span);
+  for (let iz = 0; iz < span; iz++) {
+    for (let ix = 0; ix < span; ix++) {
+      const [x, z] = [xStart + ix, zStart + iz];
+      if (!source.solid(x, y, z)) {
+        continue;
+      }
+      if (!source.solid(x, y + 1, z)) {
+        classes[ix + span * iz] = COLUMN_FLAT;
+      } else if (!source.solid(x, y + 2, z)) {
+        classes[ix + span * iz] = COLUMN_RAISED;
+      }
+    }
+  }
+  return classes;
+};
+
+/** Points per cell edge in a distance field: the cell's corners and its middle. */
+const FIELD_STEPS = 2;
+
+/** The columns within `reach` half cells of a point `at` half cells along the square, each with its squared gap in half cells. */
+const nearbyColumns = (at: number, span: number, reach: number): [number, number][] => {
+  const out: [number, number][] = [];
+  const first = Math.max(0, Math.floor((at - reach) / FIELD_STEPS) - 1);
+  const last = Math.min(span - 1, Math.ceil((at + reach) / FIELD_STEPS));
+  for (let column = first; column <= last; column++) {
+    const gap = Math.max(FIELD_STEPS * column - at, 0, at - FIELD_STEPS * column - FIELD_STEPS);
+    if (gap <= reach) {
+      out.push([column, gap * gap]);
+    }
+  }
+  return out;
+};
+
+/** For each row, the squared half-cell distance along x from each point to the nearest column of `mask` in that row. */
+const squaredAlongRows = (mask: Uint8Array, span: number, points: number, reach: number) => {
+  const alongRow = new Float64Array(span * points).fill(Number.POSITIVE_INFINITY);
+  for (let k = 0; k < points; k++) {
+    for (const [column, squared] of nearbyColumns(k + reach, span, reach)) {
+      for (let row = 0; row < span; row++) {
+        if (mask[column + span * row]) {
+          alongRow[k + points * row] = Math.min(alongRow[k + points * row]!, squared);
+        }
+      }
+    }
+  }
+  return alongRow;
 };
 
 /**
- * The voxel patch with the climb up each one-block rise spread over the flat cells before it: a run of up to
- * `runCells` cells, each a wedge whose top rises linearly to the rise's top edge. A short run-up gives a steeper
- * ramp over the cells that exist. One run per higher neighbour, not one hull over all the raised edges: two raised sides
- * then give the valley the ground has, where a joint hull would fill it to a box. A rise of two or more blocks gets no
- * wedge and stays a wall. It reads the live cells only, so a dug hole or a placed block grows or loses its wedges like
- * any other terrain.
+ * The distance in cells from each point of the window's corner-and-middle grid to the nearest point of the nearest
+ * column in `mask`, `Infinity` past `runCells` along either axis. It runs along rows and then down columns, so each point looks at
+ * 2 * `runCells` columns twice, not at every column in reach.
+ */
+const distanceField = (mask: Uint8Array, span: number, points: number, runCells: number) => {
+  const reach = FIELD_STEPS * runCells;
+  const alongRow = squaredAlongRows(mask, span, points, reach);
+  const field = new Float64Array(points * points).fill(Number.POSITIVE_INFINITY);
+  for (let kz = 0; kz < points; kz++) {
+    for (const [row, squared] of nearbyColumns(kz + reach, span, reach)) {
+      for (let kx = 0; kx < points; kx++) {
+        field[kx + points * kz] = Math.min(field[kx + points * kz]!, alongRow[kx + points * row]! + squared);
+      }
+    }
+  }
+  return field.map((squared) => Math.sqrt(squared) / FIELD_STEPS);
+};
+
+/**
+ * How far up a block a point of the window stands on flat ground at level `y`, as a fraction, or undefined where
+ * nothing is raised within reach. It is 1 on a raised column's edge and 0 on the edge of the flat ground, a drop or a
+ * wall, and between them linear over the shorter of that stretch and `runCells`. Where the flat ground is wide it is
+ * the plain slope of `runCells`; where it is narrow the rise is steeper over what there is, so a terrace of a stair
+ * meets the ramp below it flush.
+ */
+const levelRise = (
+  source: TerrainSource,
+  y: number,
+  window: Window,
+  runCells: number,
+): ((px: number, pz: number) => number) | undefined => {
+  const square = { xStart: window.x0 - runCells, zStart: window.z0 - runCells, span: window.width + 2 * runCells };
+  const classes = columnClasses(source, y, square);
+  if (!classes.includes(COLUMN_RAISED)) {
+    return undefined;
+  }
+  const points = FIELD_STEPS * window.width + 1;
+  const fieldOf = (wanted: number) =>
+    distanceField(
+      classes.map((column) => (column === wanted ? 1 : 0)),
+      square.span,
+      points,
+      runCells,
+    );
+  const [high, low] = [fieldOf(COLUMN_RAISED), fieldOf(COLUMN_OTHER)];
+  return (px, pz) => {
+    const at = Math.round(FIELD_STEPS * (px - window.x0)) + points * Math.round(FIELD_STEPS * (pz - window.z0));
+    const [near, stretch] = [high[at]!, high[at]! + low[at]!];
+    return near === 0 ? 1 : Math.max(0, 1 - near / Math.min(runCells, stretch));
+  };
+};
+
+/** A ramp cell's `RAMP_CELL_FLOATS` numbers, or none where no corner of the cell at (`x`, `y`, `z`) stands above its top. */
+const rampCell = (
+  [x, y, z]: readonly [number, number, number],
+  rise: (px: number, pz: number) => number,
+  cellMetres: number,
+): number[] => {
+  const [h00, h01, h10, h11] = [rise(x, z), rise(x, z + 1), rise(x + 1, z), rise(x + 1, z + 1)].map(
+    (fraction) => fraction * cellMetres,
+  ) as [number, number, number, number];
+  if (Math.max(h00, h01, h10, h11) === 0) {
+    return [];
+  }
+  // The diagonal whose chord ends nearest the surface's own height at the cell's middle keeps a ridge's crest and a valley's floor.
+  const middle = rise(x + 0.5, z + 0.5) * cellMetres;
+  const diagonal = Math.abs((h00 + h11) / 2 - middle) <= Math.abs((h01 + h10) / 2 - middle) ? 0 : 1;
+  return [x, y, z, diagonal, h00, h01, h10, h11];
+};
+
+/**
+ * The voxel patch plus ramps that spread each one-block rise over the flat ground before it. Every node of a cell's
+ * corner grid stands above the cell's top by a share of one block set by its Euclidean distance in cells to the
+ * nearest column exactly one block higher and to the nearest column that is no flat ground at the cell's level (see
+ * `levelRise`). One height per node, shared by the cells around it, lets a ramp be approached from any angle: a corner
+ * of a raised area rounds into a cone and an inner corner fills in, where one wedge per direction leaves side faces and
+ * gaps. A node on the raised column's edge stands at its top and a node on a drop's edge at the cell's own top, so
+ * the ramp meets the raised block, and the ramp of the lower ground below a drop, flush: a stair's terrace of any width
+ * has no lip. Two raised sides give the valley the ground has, since each node follows its nearest column. A rise of
+ * two blocks or more gets no ramp and stays a wall. A column counts as flat or raised from its own blocks, so
+ * a canopy overhead does not remove a ramp. It reads the live cells only, so a dug hole or a placed block grows or
+ * loses its ramps like any other terrain.
  */
 const rampPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): RampPatch => {
-  const rampRunCells = reach.rampRunCells ?? DEFAULT_RAMP_RUN_CELLS;
+  const runCells = reach.rampRunCells ?? DEFAULT_RAMP_RUN_CELLS;
+  const window = windowOf(source, centre, reach);
   const { cells, cellMetres, reads } = voxelPatch(source, centre, reach);
-  const wedges: number[] = [];
+  const levels = new Map<number, ReturnType<typeof levelRise>>();
+  const ramps: number[] = [];
   for (let i = 0; i < cells.length; i += 3) {
-    const [x, y, z] = [cells[i]!, cells[i + 1]!, cells[i + 2]!];
-    if (source.solid(x, y + 1, z)) {
+    const cell = [cells[i]!, cells[i + 1]!, cells[i + 2]!] as const;
+    if (source.solid(cell[0], cell[1] + 1, cell[2])) {
       continue;
     }
-    RAMP_DIRECTIONS.forEach((way, direction) => {
-      for (let index = 0; index < rampRunCells; index++) {
-        const beside = { x: x + index * way[0], y, z: z + index * way[1] };
-        if (!exposedTop(source, beside)) {
-          return;
-        }
-        if (risesAcross(source, beside, way)) {
-          wedges.push(x, y, z, direction, index, runBehind(source, rampRunCells, beside, way));
-          return;
-        }
-      }
-    });
+    if (!levels.has(cell[1])) {
+      levels.set(cell[1], levelRise(source, cell[1], window, runCells));
+    }
+    const rise = levels.get(cell[1]);
+    if (rise) {
+      ramps.push(...rampCell(cell, rise, cellMetres));
+    }
   }
-  const aside = rampReadAsideCells(rampRunCells);
+  const aside = runCells - 1;
   return {
     kind: 'ramps',
     cells,
     cellMetres,
-    wedges: Int32Array.from(wedges),
+    ramps: Float64Array.from(ramps),
     reads: {
       min: [reads.min[0] - aside, reads.min[1], reads.min[2] - aside],
       max: [reads.max[0] + aside, reads.max[1] + RAMP_READ_ABOVE_BLOCKS, reads.max[2] + aside],
     },
   };
-};
-
-/** The top of each column of a `span` square from (`xStart`, `zStart`), in metres; the window's floor when a column has no solid block. */
-const columnTops = (
-  source: TerrainSource,
-  { y0, height }: Window,
-  [xStart, zStart]: readonly [number, number],
-  span: number,
-) => {
-  const tops = new Float64Array(span * span);
-  for (let iz = 0; iz < span; iz++) {
-    for (let ix = 0; ix < span; ix++) {
-      let top = y0;
-      for (let y = y0 + height - 1; y >= y0; y--) {
-        if (source.solid(xStart + ix, y, zStart + iz)) {
-          top = y + 1;
-          break;
-        }
-      }
-      tops[ix + span * iz] = top * source.blockSize;
-    }
-  }
-  return tops;
 };
 
 /**
@@ -296,7 +387,7 @@ const heightfieldPatch = (source: TerrainSource, centre: WindowCentre, reach: Pa
   const s = source.blockSize;
   const kernel = HEIGHTFIELD_KERNEL_BLOCKS;
   const span = width + 2 * kernel;
-  const tops = columnTops(source, window, [x0 - kernel, z0 - kernel], span);
+  const tops = topBlocks(source, window, { xStart: x0 - kernel, zStart: z0 - kernel, span });
   const nodes = width + 1;
   const heights = new Float64Array(nodes * nodes);
   for (let column = 0; column < nodes; column++) {
@@ -304,7 +395,7 @@ const heightfieldPatch = (source: TerrainSource, centre: WindowCentre, reach: Pa
       let sum = 0;
       for (let dz = 0; dz < 2 * kernel; dz++) {
         for (let dx = 0; dx < 2 * kernel; dx++) {
-          sum += tops[column + dx + span * (row + dz)]!;
+          sum += (tops[column + dx + span * (row + dz)]! + 1) * s;
         }
       }
       heights[column * nodes + row] = sum / (4 * kernel * kernel);
@@ -342,36 +433,43 @@ export const terrainPatch = (
 ): TerrainPatch => PATCH_BUILDERS[kind](source, centre, reach);
 
 /**
- * The points of one wedge, `at` its first index in `patch.wedges`, as xyz pairs of a bottom and a top point per corner:
- * the cell's top face, tilted so it climbs its share of one block along the edge it rises toward, and a block of depth
- * under it so the far edge is not a knife blade. The depth lies inside the cell below, which the voxels already fill.
+ * The corners of a ramp cell's two triangles, `at` its first index in `patch.ramps`, each as three (x, y, z) points on
+ * the cell's surface. The triangles split the cell along its stored diagonal, so each is planar where the four corners
+ * are not.
  */
-export const wedgePoints = (patch: RampPatch, at: number): Float64Array => {
+export const rampTriangles = (patch: RampPatch, at: number): [Float64Array, Float64Array] => {
   const size = patch.cellMetres;
-  const [x, y, z, direction, index, run] = Array.from({ length: RAMP_WEDGE_INTS }, (_, k) => patch.wedges[at + k]!) as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
-  const [dx, dz] = RAMP_DIRECTIONS[direction]!;
+  const [x, y, z, diagonal, h00, h01, h10, h11] = Array.from(
+    { length: RAMP_CELL_FLOATS },
+    (_, k) => patch.ramps[at + k]!,
+  ) as [number, number, number, number, number, number, number, number];
   const top = (y + 1) * size;
-  const heightAt = (cellsFromRise: number) => top + size * (1 - cellsFromRise / run);
+  const corner = (cx: number, cz: number, rise: number) => [(x + cx) * size, top + rise, (z + cz) * size];
+  const [a, b, c, d] = [corner(0, 0, h00), corner(0, 1, h01), corner(1, 0, h10), corner(1, 1, h11)] as [
+    number[],
+    number[],
+    number[],
+    number[],
+  ];
+  return (
+    diagonal === 0
+      ? [
+          [a, b, d],
+          [a, d, c],
+        ]
+      : [
+          [a, b, c],
+          [b, d, c],
+        ]
+  ).map((triangle) => Float64Array.from(triangle.flat())) as [Float64Array, Float64Array];
+};
+
+/** The points of a triangular prism under a ramp triangle: its three surface points and a point under each at `bottom`, the bottom face of the ramp cell's own block, which the voxels already fill, so the far edge is not a knife blade. */
+const prismPoints = (triangle: Float64Array, bottom: number): Float64Array => {
   const points: number[] = [];
-  for (const cx of [0, 1]) {
-    for (const cz of [0, 1]) {
-      const nearRise = (dx === 0 || cx === (dx > 0 ? 1 : 0)) && (dz === 0 || cz === (dz > 0 ? 1 : 0));
-      points.push(
-        (x + cx) * size,
-        top - size,
-        (z + cz) * size,
-        (x + cx) * size,
-        heightAt(nearRise ? index : index + 1),
-        (z + cz) * size,
-      );
-    }
+  for (let corner = 0; corner < 3; corner++) {
+    const [px, py, pz] = [triangle[corner * 3]!, triangle[corner * 3 + 1]!, triangle[corner * 3 + 2]!];
+    points.push(px, py, pz, px, bottom, pz);
   }
   return Float64Array.from(points);
 };
@@ -393,8 +491,10 @@ export const patchColliders = (api: Pick<RapierApi, 'ColliderDesc'>, patch: Terr
   const size = patch.cellMetres;
   const colliders = [api.ColliderDesc.voxels(patch.cells, { x: size, y: size, z: size })];
   if (patch.kind === 'ramps') {
-    for (let at = 0; at < patch.wedges.length; at += RAMP_WEDGE_INTS) {
-      colliders.push(api.ColliderDesc.convexHull(wedgePoints(patch, at))!);
+    for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
+      for (const triangle of rampTriangles(patch, at)) {
+        colliders.push(api.ColliderDesc.convexHull(prismPoints(triangle, patch.ramps[at + 1]! * size))!);
+      }
     }
   }
   return colliders;
