@@ -6,6 +6,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { defaultGroups } from './vehicle-feasibility-groups.mjs';
 
 /**
  * @import { Browser } from 'playwright'
@@ -16,7 +17,7 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
 
 const { firefox, webkit } = await import('playwright');
 
-const groups = ['driving', 'f64', 'moving-body', 'local-rapier'];
+const groups = [...defaultGroups, 'local-rapier'];
 const args = process.argv.slice(2);
 const group = args[0] !== undefined && groups.includes(args[0]) ? args.shift() : undefined;
 assert(
@@ -24,6 +25,7 @@ assert(
   `usage: vehicle-feasibility.mjs [${groups.join('|')}] [node|chromium|firefox|webkit ...]`,
 );
 const selected = args;
+const selectedGroups = group === undefined ? defaultGroups : [group];
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const vite = await createStageServer({
@@ -59,15 +61,15 @@ const engines = {
 try {
   await vite.listen();
   await mkdir(artifactDirectory, { recursive: true });
-  if (group === undefined || group === 'driving') {
+  if (selectedGroups.includes('driving')) {
     const { runDrivingProbes } = await import('./vehicle-driving.mjs');
     await runDrivingProbes(vite, engines, selected);
   }
-  if (group === undefined || group === 'f64' || group === 'local-rapier') {
+  if (selectedGroups.includes('f64') || selectedGroups.includes('local-rapier')) {
     const { runLocal } = await import('../../tools/rapier-f64/local.mjs');
     await runLocal(vite, engines, selected, group === 'local-rapier');
   }
-  if (group === undefined || group === 'moving-body') {
+  if (selectedGroups.includes('moving-body')) {
     const { runSuite } = /** @type {typeof Runner} */ (await vite.ssrLoadModule('/src/feasibility/runner.ts'));
     const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
     const fingerprint = /** @type {typeof Fingerprint} */ (await vite.ssrLoadModule('/tools/simulationFingerprint.ts'));

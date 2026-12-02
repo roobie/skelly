@@ -4,6 +4,7 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
+import { defaultGroups } from '../packages/deadvox/test/browser/vehicle-feasibility-groups.mjs';
 import { compareCodeUnits } from '../packages/engine/src/core/codeUnitOrder.ts';
 
 /** @typedef {{ env: Record<string, string>, command: string }} Stage */
@@ -94,7 +95,7 @@ const stepStages = (step) =>
     .filter(isBrowser);
 /** @type {Readonly<Record<string, readonly string[]>>} */
 const groupedCommands = {
-  'node test/browser/vehicle-feasibility.mjs': ['driving', 'f64', 'moving-body'],
+  'node test/browser/vehicle-feasibility.mjs': defaultGroups,
 };
 
 /**
