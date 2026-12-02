@@ -822,6 +822,24 @@
       ]
     },
     {
+      "id": "debug.drive-spike-take",
+      "keys": [
+        {
+          "code": "KeyV",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-surface",
+      "keys": [
+        {
+          "code": "KeyG",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.perception-labels-toggle",
       "keys": [
         {

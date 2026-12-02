@@ -227,6 +227,8 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.mannequin-previous', 'Mannequin pose −'),
   debugRow('debug.mannequin-next', 'Mannequin pose +'),
   debugRow('debug.mannequin-place', 'Place mannequin here'),
+  debugRow('debug.drive-spike-take', 'Take nearest vehicle into the drive spike'),
+  debugRow('debug.drive-spike-surface', 'Cycle the drive spike terrain'),
   debugRow('debug.perception-labels-toggle', 'Perception labels'),
   debugRow('debug.test-noise', 'Test noise'),
   debugRow('debug.compression-test', 'Compression test'),

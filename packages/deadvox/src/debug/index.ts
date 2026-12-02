@@ -43,6 +43,7 @@ import { DebugAimOverlay } from './aimOverlay.ts';
 import { formatFacing, formatPosition, projectPositiveAxes } from './axisGizmo.ts';
 import { BuildMode } from './build.ts';
 import { type CamPose, CamWriteTracker, camValue, parseCamParam } from './camUrl.ts';
+import { createDriveSpike, type DriveSpike } from './driveSpike/index.ts';
 import { fixtureShadowMeasurement } from './fixtureShadowMeasurement.ts';
 import {
   actionsByGroup,
@@ -668,6 +669,7 @@ interface ActionContext {
   chooseInputReplay: () => void;
   measureFixtureShadows: () => void;
   look: LookControls;
+  driveSpike: Pick<DriveSpike, 'takeNearestCar' | 'cycleSurface' | 'surface' | 'car'>;
 }
 
 const GUN_POSES = [
@@ -724,9 +726,27 @@ export const createDebugActions = ({
   restartInputReplay,
   chooseInputReplay,
   look,
+  driveSpike,
 }: ActionContext): Action[] =>
   (
     [
+      {
+        id: 'debug.drive-spike-take',
+        label: 'Take nearest vehicle',
+        group: 'drive',
+        detail: () => driveSpike.car ?? 'none yet',
+        run: () =>
+          void driveSpike.takeNearestCar().catch((error: unknown) => {
+            hooks.showNotice(`Drive spike failed: ${error instanceof Error ? error.message : String(error)}`);
+          }),
+      },
+      {
+        id: 'debug.drive-spike-surface',
+        label: 'Terrain collider',
+        group: 'drive',
+        detail: () => driveSpike.surface,
+        run: driveSpike.cycleSurface,
+      },
       {
         id: 'debug.review-map-toggle',
         label: 'Review map',
@@ -1205,6 +1225,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     restored: !hooks.newGame,
     groundAt: (x, z) => hooks.engine.groundAt(x * s, z * s) / s,
   });
+  const driveSpike = createDriveSpike(hooks);
   const keyboardInput = hooks.keyboard;
   const inputBindings = keyboardInput.registry;
   const labelForAction = (actionId: string): string => inputBindings.label(actionId);
@@ -1492,6 +1513,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     restartInputReplay,
     chooseInputReplay,
     look,
+    driveSpike,
     build,
     spawnMenu,
     toggleSpawn,
@@ -2255,6 +2277,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       }
     },
     advanceRagdollSweep,
+    afterSimulationStep: driveSpike.advance,
     click: (button, eye, dir) => build.click(button, eye, dir),
     wheel: (delta) => build.wheel(delta),
     stepNoclip: (step: DebugNoclipStep) => stepNoclip(step, playerTuning(hooks.engine.registry)),
