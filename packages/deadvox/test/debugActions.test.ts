@@ -285,6 +285,8 @@ const makeActions = (
   let interactionRayEnabled = false;
   let shadowRedrawsShown = false;
   let wireframeShown = true;
+  let viewArcOn = false;
+  let headingFirstOn = false;
   const spawnCounts: number[] = [];
   const spawnRequests: { typeId: string; count: number }[] = [];
   const replayCalls: string[] = [];
@@ -315,10 +317,18 @@ const makeActions = (
       get wireframe() {
         return wireframeShown;
       },
-      toggleViewArc: () => undefined,
-      viewArc: false,
-      toggleHeadingFirst: () => undefined,
-      headingFirst: false,
+      toggleViewArc: () => {
+        viewArcOn = !viewArcOn;
+      },
+      get viewArc() {
+        return viewArcOn;
+      },
+      toggleHeadingFirst: () => {
+        headingFirstOn = !headingFirstOn;
+      },
+      get headingFirst() {
+        return headingFirstOn;
+      },
       surface: 'voxels',
       rampRunCells: 4,
       model: 'arcade',
