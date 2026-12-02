@@ -96,6 +96,7 @@ for (const count of counts) {
   const activeCount = Math.min(count, ACTIVE_SHAMBLER_TARGET);
   const backgroundCount = count - activeCount;
   const system = new ActorSystem({
+    attributes: registry.attributes,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     isSolid: engine.isSolid,

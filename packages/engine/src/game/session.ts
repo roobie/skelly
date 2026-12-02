@@ -48,7 +48,7 @@ import { claimed, claimedId } from '../core/capabilities.ts';
 import type { CastShotEnd } from '../core/castVolleys.ts';
 import { cellCutPlan } from '../core/cellCutting.ts';
 import { Character, dominantSide, offSide } from '../core/character.ts';
-import { hourOfDay } from '../core/clock.ts';
+import { type ClockSettings, continueClock, hourOfDay } from '../core/clock.ts';
 import { collapseBlockingCells, reachableCollapseExit, refreshBurial } from '../core/collapse.ts';
 import {
   type LightBlocking,
@@ -156,8 +156,9 @@ import { standingRubble, worldRubbleClearing } from '../core/rubble.ts';
 import { restorePlayerAudioState, type SaveSnapshot, snapshotSession } from '../core/saveState.ts';
 import type { Scale } from '../core/scale.ts';
 import { nearDiscoveryBox, type ScenarioDiscovery } from '../core/scenarioDiscovery.ts';
-import { assertScenarioRun, ScenarioRun } from '../core/scenarioRun.ts';
+import { ScenarioRun } from '../core/scenarioRun.ts';
 import type { ActorBody } from '../core/schema/actors.ts';
+import type { BlowSounds } from '../core/schema/blowSounds.ts';
 import type { EventRuleDef } from '../core/schema.ts';
 import { severedItem } from '../core/severedItem.ts';
 import { type ShotTrace, traceShot } from '../core/shotTrace.ts';
@@ -180,7 +181,7 @@ import { type SolidBricks, worldBricks } from '../core/solidBricks.ts';
 import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
 import { cascadeSupport, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
-import { simSeconds, simTimestamp, simToGameSeconds } from '../core/time.ts';
+import { gameSecondsOver, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
@@ -565,7 +566,7 @@ export interface SessionOptions {
   handedness?: Character['handedness'] | undefined;
   /** The world's seed. */
   seed: number;
-  /** Calendar seconds at the start of day 1. */
+  /** Calendar seconds at the start of day 1. Ignored when restoring. */
   start: number;
   /** Player feet, in blocks, when starting fresh. Ignored when restoring. */
   spawn: Vec3;
@@ -824,16 +825,19 @@ const scenarioRunWon = (run: ScenarioRun | undefined): boolean => run?.won ?? fa
 
 const restoreScenarioRun = (options: SessionOptions, sim: Simulation): ScenarioRun | undefined => {
   const restored = options.restore;
-  assertScenarioRun(restored?.character.scenarioRun ?? null, {
-    calendar: sim.calendar,
-    dead: sim.dead !== undefined,
-    ...(restored && options.scenario ? { scenario: options.scenario.id } : {}),
-  });
   if (restored?.character.scenarioRun && !options.scenario) {
     throw new Error('Unexpected scenario run');
   }
   const run = options.scenario
-    ? new ScenarioRun(options.scenario.id, sim.calendar, restored?.character.scenarioRun ?? undefined)
+    ? new ScenarioRun(
+        options.scenario.id,
+        sim.calendar,
+        restored ? (restored.character.scenarioRun ?? null) : undefined,
+        {
+          rules: options.scenario.eventRules?.map((rule) => rule.id) ?? [],
+          dead: sim.dead !== undefined,
+        },
+      )
     : undefined;
   if (run?.won) {
     sim.paused = true;
@@ -861,6 +865,12 @@ const observeScenarioMovement = (
   if (climbing) {
     run?.entered(calendar);
   }
+};
+
+/** A restored world keeps its date and takes the running pace from there. */
+const sessionClock = ({ restore, start }: SessionOptions, ratio: number): ClockSettings => {
+  const saved = restore?.character.simulation;
+  return saved ? continueClock(saved.clock, saved.time, ratio) : { ratio, start };
 };
 
 const createSessionPower = (
@@ -966,6 +976,7 @@ export const createSession = (options: SessionOptions) => {
     ? Inventory.restoreState(registry, restored.character.inventory, options.entities, {
         character,
         vehicles: restored.world.vehicles,
+        actors: restored.world.actors.actors,
       })
     : new Inventory(registry, undefined, newGameEntities(options), character);
   options.registerVehicles?.(inventory);
@@ -1112,14 +1123,14 @@ export const createSession = (options: SessionOptions) => {
     ...playerWearHooks(inventory, bodyTuning),
     analgesics: (item) => registry.items.get(item)?.analgesic,
     compressionCaps: playerCompressionCaps(registry, options.scenario?.compression),
-    clock: { ratio: dayCycle.clockRatio, start: options.start },
+    clock: sessionClock(options, dayCycle.clockRatio),
   });
   sim.scheduler.register({
     id: 'pools',
     rate: POOL_RECOVERY_RATE,
     maxStep: POOL_RECOVERY_MAX_STEP,
     enabled: () => character.heldPools().length > 0,
-    tick: (dt) => character.recoverPools(simToGameSeconds(sim.clock, simSeconds(dt))),
+    tick: (dt, time) => character.recoverPools(gameSecondsOver(sim.clock, dt, time)),
   });
   const { compression } = sim;
   let scenarioRun: ScenarioRun | undefined;
@@ -1740,16 +1751,16 @@ export const createSession = (options: SessionOptions) => {
     blockSize: s,
   });
   /**
-   * One blow on a piece, an actor's bash or the player's strike; every blow is heard, whatever it does, in the sound
-   * its material names. A blow that ruins a piece destroys it, and whatever came down with it, with the work that
-   * names them; where what it held has no room to fall, the piece stands until a blow finds room.
+   * A pane has its own strike sound; other blows use their material's sound for whether the blow recorded damage.
    */
   const worldSoundFor = (sound: boolean): ((event: SoundId, position: Vec3) => void) =>
     sound ? playNoisyWorldSound : () => undefined;
-  const bashPieceSound = (target: BlockEntity, sound: boolean): void => {
+  const blowSound = (sounds: BlowSounds, recordedDamage: boolean): SoundId =>
+    recordedDamage ? sounds.damage : sounds.noDamage;
+  const bashPieceSound = (target: BlockEntity, outcome: BashOutcome, sound: boolean): void => {
     if (sound) {
       playNoisyWorldSound(
-        registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSound,
+        blowSound(registry.furnitureMaterials.get(entities.defOf(target).material)!.blowSounds, outcome !== 'resisted'),
         boxCentre(target.pos, target.size),
       );
     }
@@ -1790,7 +1801,7 @@ export const createSession = (options: SessionOptions) => {
     if (!outcome) {
       return undefined;
     }
-    bashPieceSound(target, sound);
+    bashPieceSound(target, outcome, sound);
     if (outcome === 'ruined') {
       for (const piece of ruinFurniture(furnitureMover(), target) ?? []) {
         forgetPiece(piece);
@@ -1832,7 +1843,10 @@ export const createSession = (options: SessionOptions) => {
       forgetPiece(destroyed);
     }
     if (block?.solid && sound) {
-      playNoisyWorldSound(registry.blockMaterials.get(block.material)!.blowSound, boxCentre(cell, [1, 1, 1]));
+      playNoisyWorldSound(
+        blowSound(registry.blockMaterials.get(block.material)!.blowSounds, result.recordedDamage),
+        boxCentre(cell, [1, 1, 1]),
+      );
     }
     return result;
   };
@@ -1935,7 +1949,7 @@ export const createSession = (options: SessionOptions) => {
     id: 'fire',
     rate: PHYSICS_RATE,
     enabled: () => world.fire.burning,
-    tick: (dt) => {
+    tick: (dt, time) => {
       const context = options.terrainDestruction;
       const tuning = claimed(registry.fireTuning, 'fire');
       if (!(context && tuning)) {
@@ -1944,7 +1958,7 @@ export const createSession = (options: SessionOptions) => {
       const result = world.fire.tick(
         context.terrain,
         registry,
-        simToGameSeconds(sim.clock, simSeconds(dt)),
+        gameSecondsOver(sim.clock, dt, time),
         tuning.cellsPerTick,
       );
       if (result.edited.length > 0) {
@@ -2045,6 +2059,8 @@ export const createSession = (options: SessionOptions) => {
     return 'discarded';
   };
   const actorSystem = new ActorSystem({
+    attributes: registry.attributes,
+    inventory,
     rayCells,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
@@ -2182,6 +2198,7 @@ export const createSession = (options: SessionOptions) => {
       options.actorEffects?.onDeath?.(id, actor);
     },
   });
+  inventory.actorItems = () => actorSystem.itemOwners();
   const playerCombat = new PlayerCombat(
     {
       playPlayerMeleeSwing: (origin, weapon) => actorSystem.playPlayerMeleeSwing(origin, weapon),
@@ -3162,13 +3179,20 @@ export const createSession = (options: SessionOptions) => {
       return broken;
     },
   };
+  const cutPlan = (cell: Readonly<Vec3>, toolUid?: number) =>
+    cellCutPlan(inventory, world, cell, {
+      clock: sim.clock,
+      toolUid,
+      progressOf: (tool, interval) => sim.actions.strikeProgress(cell, tool, interval),
+    });
   sim.actions.cutting = {
     validate: (cell, toolUid) => {
-      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+      const plan = cutPlan(cell, toolUid);
       return plan.ok ? undefined : plan.reason;
     },
-    strike: (cell, toolUid) => {
-      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+    strike: (cell, toolUid, workedGameSeconds) => {
+      const progressOf = (_tool: number, simSeconds: number) => ({ simSeconds, gameSeconds: workedGameSeconds });
+      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid, progressOf });
       if (!plan.ok) {
         return { stop: plan.reason };
       }
@@ -3184,7 +3208,7 @@ export const createSession = (options: SessionOptions) => {
       if (result.outcome === 'broken') {
         return 'cut';
       }
-      return consumableCovers(registry, plan.tool, plan.strikeFuel)
+      return consumableCovers(registry, plan.tool, plan.wholeStrikeFuel)
         ? 'going'
         : { stop: consumableRefusal(registry, [plan.tool]) };
     },
@@ -3228,6 +3252,7 @@ export const createSession = (options: SessionOptions) => {
     actorSystem.restoreState(restored.world.actors, (id) => registry.actors.get(id));
     playerCombat.restoreState(restored.character.playerCombat, registry);
     spawner.restoreState(restored.world.spawned);
+    spawner.restoreEligibility(restored.world.actorSpawnEligibility, (id) => registry.actors.has(id));
     sim.restoreState(restored.character.simulation);
     const schedulerState = sim.scheduler.snapshotState();
     lastActorStep = schedulerState.systems.find(({ id }) => id === 'actors')?.done ?? sim.time;
@@ -3420,7 +3445,7 @@ export const createSession = (options: SessionOptions) => {
     },
     /** Starts cutting a terrain cell with a carried tool, or says why not. */
     cutCell: (cell: Vec3, toolUid?: number) => {
-      const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid });
+      const plan = cutPlan(cell, toolUid);
       return plan.ok ? sim.actions.beginCutting(cell, plan.tool.uid, plan.strikeIntervalSimSeconds) : plan.reason;
     },
     downedBodyPlan: (id: EntityId, way: DownedBodyWay) => downedBodyPlan(reachPlayer, actorStore.get(id), way),

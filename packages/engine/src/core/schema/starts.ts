@@ -23,6 +23,7 @@ import {
 import { BODY_REGIONS } from '../body.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
 import { AttributeValues } from './attributes.ts';
+import { ViewRadiusM } from './graphics.ts';
 import { FixedLootOverride, StartDescentSchema } from './layouts.ts';
 import { Count, Fraction, GameTimeOfDay, Id, Name, Positive } from './primitives.ts';
 import { CellPosition } from './templates.ts';
@@ -97,6 +98,8 @@ export const StartSchema = strictObject({
   storeys: optional(pipe(Count, minValue(1))),
   density: optional(nullable(Fraction)),
   startTimeGameTimeOfDay: optional(GameTimeOfDay),
+  /** The run's view radius in place of the graphics default; a debug hash radius still wins. */
+  viewRadiusM: optional(ViewRadiusM),
   placement: optional(
     strictObject({
       template: Id,
@@ -106,6 +109,24 @@ export const StartSchema = strictObject({
       descents: pipe(array(StartDescentSchema), minLength(1), maxLength(32)),
       /** Core stock the instance promises in the start building, at template-local furniture anchors. */
       fixedLoot: optional(array(FixedLootOverride)),
+    }),
+  ),
+  fixtureShadowMeasurement: optional(
+    strictObject({
+      warmupFrames: pipe(Count, minValue(1)),
+      sampleFrames: pipe(Count, minValue(1)),
+      poses: pipe(
+        array(
+          strictObject({
+            id: Id,
+            crowd: picklist(['near', 'out-of-reach']),
+            position: tuple([number(), number(), number()]),
+            yaw: number(),
+            pitch: number(),
+          }),
+        ),
+        minLength(1),
+      ),
     }),
   ),
   kit: keyedRows(StartKitEntrySchema, START_ROW_KEYS.kit),

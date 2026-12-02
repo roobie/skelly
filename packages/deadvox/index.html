@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>deadvox</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="@skelly/presentation/style.css" />
   </head>
   <body>
@@ -28,6 +29,7 @@
     <aside id="save-recovery" hidden aria-live="polite" role="status">
       <span id="save-recovery-message"></span>
       <button id="save-retry" type="button">Retry save</button>
+      <button id="save-reload" type="button" hidden></button>
       <button id="save-export-current" type="button">Export current snapshot</button>
     </aside>
     <div id="rest" hidden></div>

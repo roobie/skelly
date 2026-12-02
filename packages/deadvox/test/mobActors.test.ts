@@ -457,6 +457,8 @@ const makeActor = (
   const figureSeed = options.figureSeed ?? 1;
   const type = options.type ?? SHAMBLER;
   return {
+    worn: {},
+    carry: [],
     agent: {
       home: [...position],
       mode: 'idle' as AgentMode,
@@ -2648,14 +2650,22 @@ describe('MobActorMeshes reactions', () => {
 });
 
 describe('MobActorMeshes dismemberment', () => {
-  it("hides a severed bone's whole subtree (zero matrices), leaving the other arm alone", () => {
+  it("hides a severed bone's subtree and shadow capsules, leaving the other arm alone", () => {
     const renderer = new MobActorMeshes(0.5, 4, { actors: registry.actors, poolSize: 2 });
     try {
       const store = new MapEntityStore<Actor>();
       const actor = makeActor([0, 0, 0]);
-      actor.severed.push('upperArm.L');
       const id = store.add(actor);
       renderer.sync(store, 1 / 60, 1);
+      const row = renderer.capsuleBodies().find((body) => body.active)!;
+      const armIndex = actor.type.shadowCapsules.findIndex((capsule) => capsule.bone === 'upperArm.L');
+      expect(armIndex).toBeGreaterThanOrEqual(0);
+      expect(row.capsules[armIndex]!.radius).toBeGreaterThan(0);
+      actor.severed.push('upperArm.L');
+      renderer.sync(store, 1 / 60, 1);
+      expect(renderer.capsuleBodies().find((body) => body.active)!.capsules[armIndex]!.radius).toBe(0);
+      expect(renderer.shadowInputs(() => true).length).toBeGreaterThan(0);
+      expect(renderer.shadowInputs(() => true, true)).toEqual([]);
 
       expect(renderer.isBoneHidden(id, 'upperArm.L')).toBe(true);
       expect(renderer.isBoneHidden(id, 'forearm.L')).toBe(true);

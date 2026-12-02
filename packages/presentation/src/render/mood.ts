@@ -107,6 +107,8 @@ export class Mood {
   private renderScaleValue: number;
   private readonly adaptiveScale: AdaptiveScale;
   private gpuProbe: GpuFrameTime | undefined;
+  gpuProbeEnabled = false;
+  gpuFrameRealMs: number | undefined;
   externalGpuTiming = false;
   private contextLost = false;
   private bloomScaleValue: number;
@@ -336,6 +338,7 @@ export class Mood {
   }
 
   recordGpuTime(ms: number, measuredScale: number): void {
+    this.gpuFrameRealMs = ms;
     this.applyRenderScale(this.adaptiveScale.sample(ms, measuredScale));
   }
 
@@ -383,7 +386,7 @@ export class Mood {
     }
     let endQuery: (() => void) | undefined;
     if (
-      this.adaptiveScale.active &&
+      (this.adaptiveScale.active || this.gpuProbeEnabled) &&
       !this.externalGpuTiming &&
       typeof document !== 'undefined' &&
       document.visibilityState === 'visible'
@@ -591,8 +594,8 @@ export class Mood {
     u.uGradeEnabled!.value = grade > 0 || film || painDesaturation > 0 ? 1 : 0;
     u.uSaturation!.value = params.saturation * (1 - painDesaturation);
     u.uContrast!.value = params.contrast;
-    u.uShadowTint!.value = [...params.shadowTint];
-    u.uHighlightTint!.value = [...params.highlightTint];
+    u.uShadowTint!.value.set(params.shadowTint);
+    u.uHighlightTint!.value.set(params.highlightTint);
     u.uVignette!.value = film ? VIGNETTE : 0;
     u.uGrain!.value = film ? GRAIN : 0;
     u.uDrugVignette!.value = drugVignette;
@@ -601,9 +604,15 @@ export class Mood {
     const tint = night ? new Color(night.tint).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace) : { r: 0, g: 0, b: 0 };
     u.uNightVision!.value = night ? 1 : 0;
     u.uNightGain!.value = night?.gain ?? 1;
-    u.uNightTint!.value = [tint.r, tint.g, tint.b];
+    const nightTint = u.uNightTint!.value as Float32Array;
+    nightTint[0] = tint.r;
+    nightTint[1] = tint.g;
+    nightTint[2] = tint.b;
     u.uNightGrain!.value = night?.grain ?? 0;
-    u.uNightEdge!.value = night ? [night.edge.darkening, night.edge.inner, night.edge.outer] : [0, 0, 1];
+    const edge = u.uNightEdge!.value as Float32Array;
+    edge[0] = night?.edge.darkening ?? 0;
+    edge[1] = night?.edge.inner ?? 0;
+    edge[2] = night?.edge.outer ?? 1;
     setNightFlareUniforms(this.outputPass!, night, this.nightVisionFlare);
   }
 

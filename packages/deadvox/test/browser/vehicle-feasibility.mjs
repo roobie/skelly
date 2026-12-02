@@ -6,6 +6,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { launchChromium } from './chromium.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { defaultGroups } from './vehicle-feasibility-groups.mjs';
 
 /**
  * @import { Browser } from 'playwright'
@@ -15,6 +16,16 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  */
 
 const { firefox, webkit } = await import('playwright');
+
+const groups = [...defaultGroups, 'local-rapier'];
+const args = process.argv.slice(2);
+const group = args[0] !== undefined && groups.includes(args[0]) ? args.shift() : undefined;
+assert(
+  args.every((engine) => engine === 'node' || ['chromium', 'firefox', 'webkit'].includes(engine)),
+  `usage: vehicle-feasibility.mjs [${groups.join('|')}] [node|chromium|firefox|webkit ...]`,
+);
+const selected = args;
+const selectedGroups = group === undefined ? defaultGroups : [group];
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const vite = await createStageServer({
@@ -50,25 +61,15 @@ const engines = {
 try {
   await vite.listen();
   await mkdir(artifactDirectory, { recursive: true });
-  if (process.argv.includes('--driving')) {
+  if (selectedGroups.includes('driving')) {
     const { runDrivingProbes } = await import('./vehicle-driving.mjs');
-    await runDrivingProbes(
-      vite,
-      engines,
-      process.argv.slice(2).filter((argument) => argument !== '--driving'),
-    );
-  } else if (process.argv.includes('--local-rapier')) {
+    await runDrivingProbes(vite, engines, selected);
+  }
+  if (selectedGroups.includes('f64') || selectedGroups.includes('local-rapier')) {
     const { runLocal } = await import('../../tools/rapier-f64/local.mjs');
-    await runLocal(
-      vite,
-      engines,
-      process.argv.slice(2).filter((argument) => argument !== '--local-rapier'),
-    );
-  } else {
-    const { runDrivingProbes } = await import('./vehicle-driving.mjs');
-    await runDrivingProbes(vite, engines, process.argv.slice(2));
-    const { runLocal } = await import('../../tools/rapier-f64/local.mjs');
-    await runLocal(vite, engines, process.argv.slice(2), false);
+    await runLocal(vite, engines, selected, group === 'local-rapier');
+  }
+  if (selectedGroups.includes('moving-body')) {
     const { runSuite } = /** @type {typeof Runner} */ (await vite.ssrLoadModule('/src/feasibility/runner.ts'));
     const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
     const fingerprint = /** @type {typeof Fingerprint} */ (await vite.ssrLoadModule('/tools/simulationFingerprint.ts'));
@@ -97,7 +98,6 @@ try {
     );
     assert.deepEqual(baseline.differences, [null, null, null], 'Node schedule/restore agreement');
     const port = listeningPort(vite);
-    const selected = process.argv.slice(2);
     for (const engine of (selected.length > 0 ? selected : Object.keys(engines)).filter((name) => name !== 'node')) {
       const launch = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
       assert(launch, `Unknown engine: ${engine}`);
@@ -106,10 +106,14 @@ try {
       try {
         const page = await browser.newPage();
         await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
-        const suite = await page.evaluate(async (identity) => {
-          const { runSuite: browserSuite } = await import('/src/feasibility/runner.ts');
-          return browserSuite(identity);
-        }, build);
+        /** @type {ReturnType<typeof Runner.runSuite>} */
+        const suite = JSON.parse(
+          await page.evaluate(async (identity) => {
+            const { runSuite: browserSuite } = await import('/src/feasibility/runner.ts');
+            // Transport the exact traces as JSON instead of Playwright's recursive object protocol.
+            return JSON.stringify(browserSuite(identity));
+          }, build),
+        );
         const difference = firstDivergence(baseline.regular.traces, suite.regular.traces) ?? null;
         await writeFile(
           new URL(`${engine}.json`, artifactDirectory),

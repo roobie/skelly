@@ -80,6 +80,7 @@ import {
   type Actor,
   applyStartState,
   type BodyRegion,
+  type ClockSettings,
   cellActionsFor,
   clearedBore,
   crosshairTarget,
@@ -87,12 +88,14 @@ import {
   dominantSide,
   EmotePress,
   type EntityId,
+  elapsedGameSeconds,
   emoteRadialEntries,
   firearmBoreRay,
   firearmBoreTarget,
   firearmsCombatTuning,
   formatClock,
   furnitureActionsFor,
+  gameSecondsOver,
   HeldActionPress,
   type HeldActionTrigger,
   heldRadialEntries,
@@ -165,7 +168,13 @@ import { markInteractionTarget } from '../render/interactionMarker.ts';
 import { renderMeleePose } from '../render/meleePose.ts';
 import { placementPieceGhost } from '../render/placementGhost.ts';
 import { housingFrame } from '../render/plantInstruments.ts';
-import { createPlayView, type PlayCameraFrame, type PlayHeldFrame, type ViewProbes } from '../render/playView.ts';
+import {
+  createPlayView,
+  type DetachedView,
+  type PlayCameraFrame,
+  type PlayHeldFrame,
+  type ViewProbes,
+} from '../render/playView.ts';
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
@@ -239,7 +248,7 @@ import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
 import type { Engine } from './engine.ts';
 import { GuidedSteps } from './guidedSteps.ts';
-import { Input } from './input.ts';
+import { Input, isOwnInputUnlock } from './input.ts';
 import {
   type InputCancellationReason,
   type InputCommand,
@@ -253,7 +262,7 @@ import { createAttemptRecording, type PlaytestObserver } from './playtestObserve
 import { createSnapshotHistory, downloadFile, type HandBackFile, replayFile } from './playtestTools.ts';
 import { QuickbarInput } from './quickbarInput.ts';
 import { realNow, startRealFrames } from './realFrames.ts';
-import { SpectatorCamera } from './spectatorCamera.ts';
+import { SpectatorCamera, silenceAvatar } from './spectatorCamera.ts';
 import {
   isOrbitResetMovementAction,
   isPlayerFigureWhole,
@@ -619,14 +628,15 @@ const timedActionLabel = (job: TimedLongJob, inventory: Inventory): string => {
 const elapsedForPresentation = (
   job: TimedLongJob,
   simTime: number,
-  clockRatio: number,
+  clock: ClockSettings,
   compressionActive: boolean,
 ): number => {
   if (!compressionActive) {
     return job.elapsed;
   }
-  const secondsPerSimSecond = job.jobType === 'reading' ? clockRatio : 1;
-  return Math.min(job.duration, job.elapsed + Math.max(0, simTime - job.last) * secondsPerSimSecond);
+  const span = Math.max(0, simTime - job.last);
+  const accrued = job.jobType === 'reading' ? gameSecondsOver(clock, span, simTime) : span;
+  return Math.min(job.duration, job.elapsed + accrued);
 };
 
 interface HandlingPresentationOptions {
@@ -634,7 +644,7 @@ interface HandlingPresentationOptions {
   readonly queue: HandlingPresentationSource;
   readonly inventory: Inventory;
   readonly simSeconds: number;
-  readonly clockRatio: number;
+  readonly clock: ClockSettings;
   readonly compressionActive: boolean;
   readonly throwCharge?: HandlingPresentationSource['throwCharge'];
   readonly castCharge?: HandlingPresentationSource['castCharge'];
@@ -648,7 +658,7 @@ const handlingPresentationFor = ({
   queue,
   inventory,
   simSeconds,
-  clockRatio,
+  clock,
   compressionActive,
   throwCharge,
   castCharge,
@@ -665,7 +675,7 @@ const handlingPresentationFor = ({
     ...queue,
     cancelLabel: queue.cancelLabel ?? fillHint(cancel, { key: keyCap(keys, 'handling.stop') }),
   };
-  const craft = runningCraftPresentation(inventory, job, { simSeconds, clockRatio, compressionActive });
+  const craft = runningCraftPresentation(inventory, job, { simSeconds, clock, compressionActive });
   if (craft) {
     return timedActionHandlingPresentation(craft, screenTextOf(inventory.registry).handling, keys);
   }
@@ -682,7 +692,7 @@ const handlingPresentationFor = ({
   if (!job || job.stopped || !isTimedLongJob(job)) {
     return inactive;
   }
-  const accrued = elapsedForPresentation(job, simSeconds, clockRatio, compressionActive);
+  const accrued = elapsedForPresentation(job, simSeconds, clock, compressionActive);
   const progress =
     job.jobType === 'reading'
       ? { kind: job.jobType, durationGameSeconds: job.duration, elapsedGameSeconds: accrued }
@@ -969,11 +979,17 @@ const startPlayWith = (
     focus: config.focus,
   });
   let debugTools: DebugRuntime | undefined;
+  const spectator = new SpectatorCamera();
+  /**
+   * Whether the camera has left the player's eyes: the avatar stands whole where it was left, and every input that
+   * would act for it, through the session's controls or straight from the page, is silenced.
+   */
+  const cameraDetached = (): boolean => spectator.enabled || debugTools?.detachedView !== undefined;
   let replayPlayer: InputReplayPlayer | undefined;
   const shouldCancelForViewerFocus = (reason: InputCancellationReason): boolean =>
     shouldCancelInputForViewerFocus(reason, replayPlayer !== undefined);
   const input = new Input(inputTarget, keyboardInput, {
-    dominantUseAllowed: () => !debugTools?.buildOn,
+    dominantUseAllowed: () => !(debugTools?.buildOn || cameraDetached()),
     cancelOnBlurAllowed: () => shouldCancelForViewerFocus('window-blur'),
     viewerInputAllowed: () => worldLoading.ready && replayPlayer === undefined,
   });
@@ -1051,7 +1067,6 @@ const startPlayWith = (
   replayPlayer = createInputReplayPlayer(options.replay?.inputs, (action, sample) =>
     dispatchReplayAction(action, sample),
   );
-  const spectator = new SpectatorCamera();
   const debugGunPose = new DebugGunPose(config.debug);
   let thirdPersonViewEnabled = false;
   const thirdPersonOrbit = new ThirdPersonOrbit();
@@ -1095,7 +1110,7 @@ const startPlayWith = (
           mainMenuOpen = !mainMenuOpen;
           syncMenuState();
         },
-        mainMenuOpen: () => mainMenuOpen,
+        mainMenuOpen: () => !currentMenuState().overlayHidden,
         readingOpen: () => reading.isOpen,
         readingAction: (command) => reading.onAction(command),
         readingMovementAction: () => {
@@ -1220,7 +1235,7 @@ const startPlayWith = (
     ...(options.restore ? { restore: options.restore } : {}),
     ready: (x, z) => engine.simulationWorld.ready(x, z),
     actorReady: (x, z) => engine.simulationWorld.ready(x, z),
-    controls: debugGunPose.guard(spectator.guard(router.controls)),
+    controls: debugGunPose.guard(silenceAvatar(spectator.guard(router.controls), cameraDetached)),
     // The session works in blocks; playback is in metres.
     audio: {
       play: playSessionSound,
@@ -1486,10 +1501,15 @@ const startPlayWith = (
       actionMenu.point(entries, { x: movementX, y: movementY }, actionMenuTuning);
       return true;
     }
+    // A debug tool's camera takes the mouse as its own look, leaving the avatar's untouched.
+    if (debugTools?.detachedView) {
+      debugTools.lookDetached(movementX, movementY);
+      return true;
+    }
     return thirdPersonOrbit.rotate(
       movementX,
       movementY,
-      isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled),
+      isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()),
     );
   });
   input.setHeldUseOverride({
@@ -1900,6 +1920,7 @@ const startPlayWith = (
   debugTools = debugModule?.attachDebugTools({
     engine,
     keyboard: keyboardInput,
+    admitMenu: (): boolean => currentMenuState().allowsDebugMenus,
     weather,
     flashlight,
     solidity: { isSolid: session.physicalSolid, isOpaque: session.isOpaque, rayCells: session.rayCells },
@@ -1923,6 +1944,19 @@ const startPlayWith = (
     roll: () => view.cameraRoll,
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
+    vehicleMeshes: view.vehicles,
+    capsuleShadows: view.capsuleShadows,
+    fixtureLightSlots: () =>
+      view.lightPool.lights.slice(view.lightPool.itemSlots).map((light) => ({
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
+    itemLightSlots: () =>
+      view.lightPool.lights.slice(0, view.lightPool.itemSlots).map((light) => ({
+        carried: light.userData.carried === true,
+        intensity: light.intensity,
+        position: light.position.toArray(),
+      })),
     spectatorCamera: {
       enabled: () => spectator.enabled,
       toggle: () => {
@@ -2047,13 +2081,14 @@ const startPlayWith = (
       debugTools?.closeMenus();
     }
   };
-  const syncMenuState = (pointerLockChanged = false) => {
-    const state = computeMenuState({
+  const currentMenuState = (pointerLockChanged = false) =>
+    computeMenuState({
       started,
       mainMenuOpen,
       inventoryOpen: screen.isOpen,
       readingOpen: reading.isOpen,
       debugMenuOpen: debugTools?.menuOpen ?? false,
+      spawnMenuOpen: debugTools?.spawnOpen ?? false,
       reviewMapOpen,
       pointerLocked: input.locked || Boolean(options.replay),
       dead: sim.dead !== undefined || session.won,
@@ -2062,13 +2097,16 @@ const startPlayWith = (
       ...titleMenuOptions(),
       goLabels: screenText.menu,
       titleActive: Boolean(options.saveController && !options.saveController.isEntered),
+      loading: !worldLoading.ready,
     });
+  const syncMenuState = (pointerLockChanged = false) => {
+    const state = currentMenuState(pointerLockChanged);
     ({ started, mainMenuOpen } = state);
     if (pointerLockChanged || state.closeOtherMenus) {
       resumeRequested = false;
     }
     closeMenusFor(state);
-    input.menuPointer = state.menuPointer || !worldLoading.ready;
+    input.menuPointer = state.menuPointer;
     keyboardInput.sync();
     const overlayOpened = overlay.hidden && !state.overlayHidden;
     overlay.hidden = state.overlayHidden;
@@ -2084,10 +2122,17 @@ const startPlayWith = (
     }
     return state;
   };
+  const loseAttention = () => {
+    if (currentMenuState().pauseOnAttentionLoss) {
+      closeMenusFor({ paused: true, closeOtherMenus: true });
+      syncMenuState();
+    }
+  };
   let preparingDraw = false;
   const updateWorldLoading = (now: RealTimestamp) => {
     const wasReady = worldLoading.ready;
-    worldLoading.check(body.pos, now, {
+    const [viewX, viewZ] = viewCentre() ?? [body.pos[0], body.pos[2]];
+    worldLoading.check([viewX, body.pos[1], viewZ], now, {
       lightingPosition: [camera.position.x / s, camera.position.y / s, camera.position.z / s],
       warmUp: () => view.startWarmUp(),
       prepareDraw: () => {
@@ -2129,7 +2174,7 @@ const startPlayWith = (
   });
   const menuPointer = mountMenuPointer({ input, canvas: inputTarget, cursor: gameCursor });
   inputTarget.addEventListener('click', () => {
-    if (mainMenuOpen) {
+    if (!currentMenuState().overlayHidden) {
       resume();
       return;
     }
@@ -2138,11 +2183,15 @@ const startPlayWith = (
     }
     resume();
   });
-  document.addEventListener('pointerlockchange', () => {
+  document.addEventListener('pointerlockchange', (event) => {
+    const leftDebugPanelField =
+      !(input.locked || document.hidden || isOwnInputUnlock(event)) &&
+      document.hasFocus() &&
+      keyboardInput.debugPanelPointerUnlocked();
     if (!input.locked) {
       menuPointer.releaseCaptures();
     }
-    syncMenuState(true);
+    syncMenuState(!leftDebugPanelField);
   });
   document.addEventListener('pointerlockerror', () => {
     resumeRequested = false;
@@ -2267,48 +2316,30 @@ const startPlayWith = (
   });
 
   const activePlayContext = (): InputContext => {
-    if (reading.isOpen) {
-      return 'reading';
-    }
-    if (screen.isOpen) {
-      return 'inventory';
-    }
     if (compression.interruption !== undefined) {
       return 'interrupted';
+    }
+    if (debugTools?.detachedView) {
+      return 'debug-driving';
     }
     if (debugTools?.buildOn) {
       return 'build';
     }
     return debugTools?.noclip || spectator.enabled ? 'noclip' : footContext();
   };
-  const playContext = (): InputContext => (mainMenuOpen || sim.dead || session.won ? 'menu' : activePlayContext());
   const footContext = (): InputContext => {
     if (placementPicking.current) {
       return 'picking';
     }
     return entities.carrying() ? 'carrying' : 'play';
   };
-  const inputContext = (): InputContext => {
-    if (!worldLoading.ready) {
-      return 'title';
-    }
-    if (reviewMapOpen) {
-      return 'review-map';
-    }
-    if (options.saveController && !options.saveController.isEntered) {
-      return 'title';
-    }
-    if (debugTools?.spawnOpen) {
-      return 'spawn';
-    }
-    if (debugTools?.menuOpen) {
-      return 'debug-panel';
-    }
-    return playContext();
-  };
+  const inputContext = (): InputContext => currentMenuState().inputContext ?? activePlayContext();
   keyboardInput.context = () => ({ debug: config.debug, context: inputContext() });
   keyboardInput.pointerTarget = (event) => menuPointer.target(event.target);
   keyboardInput.cancelled = (preservePointer, reason) => {
+    if (reason === 'window-blur' || reason === 'document-hidden') {
+      loseAttention();
+    }
     if (!shouldCancelForViewerFocus(reason ?? 'manual')) {
       return;
     }
@@ -2328,6 +2359,8 @@ const startPlayWith = (
       interactionPressTarget = undefined;
     }
   };
+  const escapeClosesDebugMenu = (): boolean =>
+    Boolean(debugTools?.menuOpen && (!input.locked || document.fullscreenElement));
   keyboardInput.escape = () => {
     if (actionMenu.opened) {
       heldActionPress.cancel();
@@ -2339,8 +2372,14 @@ const startPlayWith = (
       router.modalCommand('ui.main-menu-toggle');
     } else if (reviewMapOpen) {
       toggleReviewMap(false);
+    } else if (escapeClosesDebugMenu()) {
+      debugTools?.closeMenus();
+      syncMenuState();
     } else {
       reading.close();
+      if (document.fullscreenElement) {
+        input.unlock();
+      }
     }
   };
   const handleDebugCommand = (action: string, at: number): boolean =>
@@ -2348,7 +2387,7 @@ const startPlayWith = (
       backquoteGesture,
       debugTools,
       facingYaw: input.controls.yaw,
-      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled),
+      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()),
       toggleReviewMap,
       syncMenuState,
     });
@@ -2356,7 +2395,7 @@ const startPlayWith = (
     routeBackquoteInput(backquoteGesture, action, {
       phase,
       at,
-      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled),
+      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()),
       debugPanelAvailable: keyboardInput.held('debug.gate'),
       facingYaw: input.controls.yaw,
     });
@@ -2387,10 +2426,10 @@ const startPlayWith = (
   globalThis.addEventListener(
     'wheel',
     (e) => {
-      if (input.locked && mainMenuOpen) {
+      if (input.locked && !currentMenuState().overlayHidden) {
         $('overlay').querySelector<HTMLElement>('.card')!.scrollTop += e.deltaY;
         e.preventDefault();
-      } else if (input.locked && !input.menuPointer && !spectator.enabled) {
+      } else if (input.locked && !input.menuPointer && !cameraDetached()) {
         if (stepActionMenu(e.deltaY) || opticZoom.wheel(zoomFirearm(), isAimedDownSights(), e.deltaY)) {
           e.preventDefault();
         } else {
@@ -2764,7 +2803,7 @@ const startPlayWith = (
     if (!(isForwardButton(e) && forwardPress.accept(e.timeStamp))) {
       return;
     }
-    if (!input.locked || input.menuPointer || spectator.enabled || debugTools?.buildOn || !compression.admitKey()) {
+    if (!input.locked || input.menuPointer || cameraDetached() || debugTools?.buildOn || !compression.admitKey()) {
       return;
     }
     if (router.refusePrimaryUseWhileHandling()) {
@@ -2778,7 +2817,7 @@ const startPlayWith = (
   document.addEventListener('mousedown', onForwardPress, true);
   listenForwardRelease((at) => heldActionPress.release('forward', at));
   inputTarget.addEventListener('mousedown', (e) => {
-    if (!input.locked || input.menuPointer || spectator.enabled || !debugTools?.buildOn || !compression.admitKey()) {
+    if (!input.locked || input.menuPointer || cameraDetached() || !debugTools?.buildOn || !compression.admitKey()) {
       return;
     }
     debugTools.click(e.button, eye(), lookDir());
@@ -2798,7 +2837,12 @@ const startPlayWith = (
 
   const displayCalendar = (): number => sim.calendar;
   const throwStanceCueVisible = (interactionVisible: boolean): boolean =>
-    router.throwingStance() && interactionVisible && input.locked && !screen.isOpen && !reading.isOpen && !mainMenuOpen;
+    router.throwingStance() &&
+    interactionVisible &&
+    input.locked &&
+    !screen.isOpen &&
+    !reading.isOpen &&
+    currentMenuState().overlayHidden;
 
   /** A preparing cast's gauge; none while it waits for handling to finish, since nothing prepares yet. */
   const castChargePresentation = (): HandlingPresentationSource['castCharge'] => {
@@ -3276,8 +3320,22 @@ const startPlayWith = (
     }
   };
 
+  /** A debug tool's camera over the spectator's, as the tool takes the view wherever the spectator was. */
+  const detachedViewOf = (): DetachedView | undefined => {
+    const debugView = debugTools?.detachedView;
+    if (debugView) {
+      return debugView;
+    }
+    return spectator.body
+      ? { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch }
+      : undefined;
+  };
+  const detachedViewFrame = (): Pick<PlayCameraFrame, 'detachedView'> => {
+    const detachedView = detachedViewOf();
+    return detachedView ? { detachedView } : {};
+  };
   const cameraFrame = (dt: number, held: ReturnType<typeof drawnFirearm>): PlayCameraFrame => {
-    const orbitAngle = thirdPersonOrbit.angle(isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled));
+    const orbitAngle = thirdPersonOrbit.angle(isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()));
     const look = heldLook(held);
     return {
       dt,
@@ -3295,10 +3353,8 @@ const startPlayWith = (
       adsAim: adsAimShown,
       eye: eye(),
       clearHeldPoint,
-      ...(spectator.body
-        ? { spectator: { position: [...spectator.body.pos], yaw: input.controls.yaw, pitch: input.controls.pitch } }
-        : {}),
-      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, spectator.enabled),
+      ...detachedViewFrame(),
+      thirdPerson: isPlayerThirdPersonView(thirdPersonViewEnabled, cameraDetached()),
       ...thirdPersonOrbitFrame(orbitAngle),
       sightImpaired: sim.body.consequences.sightImpaired,
       drugVignette: sim.body.drugVignette,
@@ -3332,7 +3388,7 @@ const startPlayWith = (
           radius: config.radiusM,
           chunks: meshes.count,
           pending: streamer.pending,
-          holes: streamer.unmeshedColumns(body.pos[0], body.pos[2], config.radiusChunks),
+          holes: streamer.unmeshedColumns(...(viewCentre() ?? [body.pos[0], body.pos[2]]), config.radiusChunks),
           actors: actorStore.size,
           wayAroundProbesPerSecond,
           sounds: audio.heardSounds,
@@ -3615,7 +3671,7 @@ const startPlayWith = (
       input.controls.reload.advance(now, router.reloadBinding());
     }
     const inputLocked = replaySample?.inputLocked ?? compression.locksInput;
-    if (screen.isOpen || mainMenuOpen || inputLocked || sim.dead || actionRefusal || freeLooking) {
+    if (screen.isOpen || !currentMenuState().overlayHidden || inputLocked || sim.dead || actionRefusal || freeLooking) {
       quickbarInput.cancel();
       interactInput.cancel();
       wornLightInput.cancel();
@@ -3646,7 +3702,7 @@ const startPlayWith = (
         soleLiftMetres: session.playerSoleLiftMetres,
         yaw: spectator.avatarYaw(input.controls.yaw),
         drip: playerDrip,
-        thirdPerson: isPlayerFigureWhole(thirdPersonViewEnabled, spectator.enabled),
+        thirdPerson: isPlayerFigureWhole(thirdPersonViewEnabled, cameraDetached()),
       },
       fusedMass: goreFusedMass,
     });
@@ -3675,14 +3731,20 @@ const startPlayWith = (
 
   const showFocusNotice = focusNoticeOnce(lines, playerStart.unknownFocus);
   const observeScenarioFrame = (seconds: number): void => {
-    const live = worldLoading.ready && started && !mainMenuOpen && document.visibilityState === 'visible';
+    const live = worldLoading.ready && started && !currentMenuState().paused && document.visibilityState === 'visible';
     showFocusNotice(live, showNotice);
     session.observeRunFrame(seconds, live);
   };
 
+  /** Where the view is drawn from while it is detached from the avatar; meshing follows it. */
+  const viewCentre = (): [number, number] | undefined => {
+    const position = detachedViewOf()?.position;
+    return position ? [position[0], position[2]] : undefined;
+  };
+
   const prepareStreaming = (now: RealTimestamp): void => {
     keyboardInput.reconcileFocus();
-    streamer.update(body.pos[0], body.pos[2]);
+    streamer.update(body.pos[0], body.pos[2], viewCentre(), detachedViewOf()?.meshShape);
     if (!worldLoading.ready && replayDriver && !replayDriver.initializeColumns()) {
       worldLoading.fail('Recorded terrain could not be initialized. Reload and choose another replay.');
     }
@@ -3712,7 +3774,7 @@ const startPlayWith = (
         observe.hands?.every((type) => Object.values(inventory.hands).some((item) => item?.type === type)) === true,
       lightOn: survival.lit?.type === observe.light && survival.lit?.on === true,
       litType: survival.lit?.on === true ? survival.lit.type : undefined,
-      paused: mainMenuOpen && started,
+      paused: currentMenuState().paused && started,
     });
     drawGuidance?.({
       inventory,
@@ -3860,6 +3922,7 @@ const startPlayWith = (
     updateGuidance();
     observePlaytestFrame(elapsedReal, now);
     debugTools?.advanceRagdollSweep(dt);
+    debugTools?.afterSimulationStep();
     const { sky } = view.syncWorld({
       calendar: sim.calendar,
       time: sim.time,
@@ -3899,8 +3962,7 @@ const startPlayWith = (
     const carry = carryPreview();
     const pick = syncPlacementPicking(visible, affordance.target, carry);
     const opticReticleVisible =
-      !isPlayerFigureWhole(thirdPersonViewEnabled, spectator.enabled) &&
-      view.held.opticLensFrame?.reticle !== undefined;
+      !isPlayerFigureWhole(thirdPersonViewEnabled, cameraDetached()) && view.held.opticLensFrame?.reticle !== undefined;
     const pressChecking = session.pressCheckedFirearm() !== undefined;
     const crosshair = playCrosshairFrame(visible.crosshair, bore !== undefined, crosshairScreenPosition(bore), {
       opticReticle: opticReticleVisible,
@@ -3923,7 +3985,7 @@ const startPlayWith = (
       queue,
       inventory,
       simSeconds: sim.time,
-      clockRatio: sim.clock.ratio,
+      clock: sim.clock,
       compressionActive: compression.active,
       throwCharge:
         session.throwCharge.startedAt === undefined
@@ -3961,7 +4023,7 @@ const startPlayWith = (
     debug: debugTools!,
     active: () =>
       started &&
-      !mainMenuOpen &&
+      currentMenuState().overlayHidden &&
       input.locked &&
       !screen.isOpen &&
       !reading.isOpen &&
@@ -4036,7 +4098,8 @@ const startPlayWith = (
   const die = ({ cause, time }: { cause: string; time: number }) => {
     options.saveController?.finishDeath();
     input.unlock();
-    recording?.metrics.recordDeath(cause, time * sim.clock.ratio);
+    const survived = elapsedGameSeconds(sim.clock, time);
+    recording?.metrics.recordDeath(cause, survived);
     recording?.save();
     mainMenuOpen = false;
     debugTools?.closeMenus();
@@ -4050,7 +4113,7 @@ const startPlayWith = (
     const summary = {
       cause,
       worldSeed: sim.seed,
-      survived: time * sim.clock.ratio,
+      survived,
       looted: inventory.looted,
       searched: [...entities.all].filter((e) => e.searched).length,
     };

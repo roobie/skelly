@@ -148,6 +148,7 @@ export const startShamblerBench = (
     });
     simulation.godMode = true;
     actors = new ActorSystem({
+      attributes: engine.registry.attributes,
       activeActorRadiusMetres: siteGenerationOf(engine.registry).activeActorRadiusMetres,
       actorFigureFiles,
       seed: run.seed,

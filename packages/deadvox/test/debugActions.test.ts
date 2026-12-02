@@ -40,7 +40,9 @@ describe('debug action dispatch', () => {
       expect(binding?.gate).toBeDefined();
       expect(action.key).toBe(inputBindings.label(action.id));
     }
-    const grouped = actionsByGroup(actions).flatMap(({ actions: inGroup }) => inGroup);
+    const flatten = (groups: ReturnType<typeof actionsByGroup<Action>>): Action[] =>
+      groups.flatMap(({ actions: inGroup, children }) => [...inGroup, ...flatten(children)]);
+    const grouped = flatten(actionsByGroup(actions));
     expect(grouped).toHaveLength(actions.length);
     expect(new Set(grouped.map(({ id }) => id)).size).toBe(actions.length);
   });
@@ -228,6 +230,9 @@ const makeActions = (
   const gunPose = new DebugGunPose(true);
   const hooks = {
     sim,
+    capsuleShadows: {
+      fixtures: false,
+    },
     keyboard: { registry: inputBindings },
     reviewMap: {
       isOpen: () => reviewMapOpen,
@@ -281,17 +286,49 @@ const makeActions = (
   let laserEnabled = true;
   let interactionRayEnabled = false;
   let shadowRedrawsShown = false;
+  let wireframeShown = true;
+  let lookAheadOn = false;
   const spawnCounts: number[] = [];
   const spawnRequests: { typeId: string; count: number }[] = [];
   const replayCalls: string[] = [];
   const actions = createDebugActions({
     hooks,
+    measureFixtureShadows: () => undefined,
     actorTypes,
     look,
     build,
     spawnMenu,
     toggleSpawn() {
       spawnMenu.isOpen = !spawnMenu.isOpen;
+    },
+    driveSpike: {
+      takeNearestCar: async () => undefined,
+      cycleSurface: () => undefined,
+      stepRampRun: () => undefined,
+      cycleModel: () => undefined,
+      toggleRecording: () => undefined,
+      togglePerfRecording: () => undefined,
+      perfState: 'off',
+      replay: async () => undefined,
+      saveLap: () => undefined,
+      loadLap: async () => undefined,
+      toggleWireframe: () => {
+        wireframeShown = !wireframeShown;
+      },
+      get wireframe() {
+        return wireframeShown;
+      },
+      toggleLookAhead: () => {
+        lookAheadOn = !lookAheadOn;
+      },
+      get lookAhead() {
+        return lookAheadOn;
+      },
+      surface: 'voxels',
+      rampRunCells: 4,
+      model: 'arcade',
+      car: undefined,
+      lapState: 'no lap',
     },
     takeApartTarget: () => 'no piece under the crosshair',
     isNoclip: () => noclip,

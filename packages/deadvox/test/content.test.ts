@@ -120,6 +120,32 @@ describe('content-owned item and world policies', () => {
     }
   });
 
+  it('rejects an actor above the player capsule budget before rendering', () => {
+    const actor = { ...baseRegistry.actors.get('shambler')!, id: 'fixture_capsule_actor', capability: undefined };
+    const budget = baseRegistry.senses.get('player')!.light.capsuleShadow.capsulesPerMob;
+    const capsule = { bone: 'fixture_bone', radius: 0.1 };
+    const source = 'capsule-budget.json';
+    const budgetIssues = (count: number) =>
+      buildRegistry([
+        ...base,
+        {
+          source,
+          data: {
+            actors: [{ ...actor, shadowCapsules: Array.from({ length: count }, () => capsule) }],
+            actorFigures: fixtureActorFigures(actor),
+          },
+        },
+      ]).issues;
+    expect(budgetIssues(budget)).toEqual([]);
+    expect(budgetIssues(budget + 1)).toEqual([
+      {
+        source,
+        path: 'actors[0].shadowCapsules',
+        message: `actor type "${actor.id}" has ${budget + 1} shadow capsules, exceeding capsulesPerMob ${budget}`,
+      },
+    ]);
+  });
+
   it('validates severed-item references', () => {
     const actor = { ...structuredClone(baseRegistry.actors.get('shambler')!), loot: undefined };
     const bone = Object.keys(actor.severedItems!)[0]!;
@@ -3474,13 +3500,19 @@ describe('content', () => {
       fragmentShader: ShaderLib.lambert.fragmentShader,
     } as WebGLProgramParametersWithUniforms;
     meshes.material.onBeforeCompile(shader, {} as WebGLRenderer);
-    const paletteInput = shader.uniforms.uCamoPalette!.value as Vector3[];
-    expect(paletteInput.map((color) => color.toArray())).toEqual([
-      [18 / 255, 52 / 255, 86 / 255],
-      [35 / 255, 69 / 255, 103 / 255],
-      [52 / 255, 86 / 255, 120 / 255],
-      [69 / 255, 103 / 255, 137 / 255],
-    ]);
+    const paletteInput = shader.uniforms.uCamoPalette!.value as Float32Array;
+    const colors: number[][] = [];
+    for (let offset = 0; offset < paletteInput.length; offset += 3) {
+      colors.push(Array.from(paletteInput.subarray(offset, offset + 3)));
+    }
+    expect(colors).toEqual(
+      [
+        [18 / 255, 52 / 255, 86 / 255],
+        [35 / 255, 69 / 255, 103 / 255],
+        [52 / 255, 86 / 255, 120 / 255],
+        [69 / 255, 103 / 255, 137 / 255],
+      ].map((color) => color.map(Math.fround)),
+    );
     expect(shader.uniforms.uCamoWashout!.value).toBe(0.37);
     expect((shader.uniforms.uCamoBaseColor!.value as Vector3).toArray()).toEqual([86 / 255, 120 / 255, 154 / 255]);
   });

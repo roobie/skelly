@@ -52,6 +52,55 @@ const load = (spawner: ActorSpawner, spawned: Spawned[], cx: number) => {
 };
 
 describe('authored actor spawn persistence', () => {
+  const delayed = () => {
+    const spawn = { type: markerType, pos: [1, 1, 1] as Vec3, window: { fromGameTimeOfDay: 'midnight' as const } };
+    const source = { actorsIn: () => [spawn] };
+    const owner = new ActorSpawner();
+    owner.onColumn({ cx: 0, cz: 0, site: source, registry, actors: actorSystemFor([]) });
+    return { owner, source };
+  };
+
+  it('keeps delayed eligibility through unload and save without making an unloaded actor live', () => {
+    const { owner, source } = delayed();
+    owner.unloadColumn(0, 0);
+    const saved = JSON.parse(JSON.stringify(owner.snapshotEligibility()));
+    expect(saved.members.length).toBeGreaterThan(0);
+    const restored = new ActorSpawner();
+    restored.restoreState(owner.snapshotState());
+    restored.restoreEligibility(saved, (id) => registry.actors.has(id));
+    const spawned: Spawned[] = [];
+    const actors = actorSystemFor(spawned);
+    restored.advance({ calendar: 0, registry, actors });
+    expect(spawned).toEqual([]);
+    expect(restored.snapshotEligibility()).toEqual(saved);
+    // The admitted descriptor survives even if the running column no longer proposes it.
+    restored.onColumn({ cx: 0, cz: 0, site: { actorsIn: () => [] }, registry, actors });
+    restored.advance({ calendar: 0, registry, actors });
+    expect(spawned).toEqual(source.actorsIn().map(({ type, pos }) => ({ type, pos })));
+    expect(restored.snapshotEligibility().members).toEqual([]);
+    restored.onColumn({ cx: 0, cz: 0, site: source, registry, actors });
+    restored.advance({ calendar: 0, registry, actors });
+    expect(spawned).toHaveLength(1);
+  });
+
+  it('refuses a missing participating delayed instance', () => {
+    const saved = JSON.parse(JSON.stringify(delayed().owner.snapshotEligibility()));
+    saved.instances = [];
+    expect(() => new ActorSpawner().restoreEligibility(saved, () => true)).toThrow('eligibility');
+  });
+
+  it('refuses duplicate and unknown delayed members and keeps an absent marker absent', () => {
+    const saved = JSON.parse(JSON.stringify(delayed().owner.snapshotEligibility()));
+    saved.members.push(saved.members[0]);
+    expect(() => new ActorSpawner().restoreEligibility(saved, () => true)).toThrow('eligibility');
+    const unknown = JSON.parse(JSON.stringify(delayed().owner.snapshotEligibility()));
+    expect(() => new ActorSpawner().restoreEligibility(unknown, () => false)).toThrow('eligibility');
+    const empty = new ActorSpawner();
+    const restored = new ActorSpawner();
+    restored.restoreEligibility(JSON.parse(JSON.stringify(empty.snapshotEligibility())), () => true);
+    expect(restored.snapshotEligibility()).toEqual(empty.snapshotEligibility());
+  });
+
   it('spawns every authored marker on its first column load only, in either load order', () => {
     expect(markerColumns).toHaveLength(2);
     expect(markerColumns.flatMap(markersIn)).toHaveLength(layout.actors.length);

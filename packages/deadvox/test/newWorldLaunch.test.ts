@@ -10,6 +10,7 @@ import {
   decodeSave,
   encodeSave,
   type SaveSnapshot,
+  sealSaveSlot,
 } from '@skelly/engine/save';
 import { Character, realTimestamp } from '@skelly/engine/sim';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -546,23 +547,17 @@ it('acknowledges only the won checkpoint and keeps a failed completion visible f
   expect(controller.lastCompletedSaveRealTimestamp).toBeDefined();
 });
 
-it('refuses a save made under a different clock ratio instead of crashing startup', async () => {
+it('continues a save made under a different day length', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
-  const { simulation } = fixtureSnapshot.character;
-  const retimed = {
-    ...fixtureSnapshot,
-    character: {
-      ...fixtureSnapshot.character,
-      simulation: { ...simulation, clock: { ...simulation.clock, ratio: simulation.clock.ratio * 2 } },
-    },
-  };
   const controller = title();
-  stubLiveRecord(controller, await recordOf(retimed, identity));
+  stubLiveRecord(controller, await recordOf(fixtureSnapshot, identity));
   sessionStorage.setItem('skelly.continue-namespace', identity.digest);
   await controller.prepare();
-  expect(await controller.validateContent(saveFixtureRegistry)).toBeUndefined();
-  expect(controller.isRestored).toBe(false);
+  const dayCycle = { ...saveFixtureRegistry.dayCycle!, clockRatio: saveFixtureRegistry.dayCycle!.clockRatio * 2 };
+  const restored = await controller.validateContent({ ...saveFixtureRegistry, dayCycle });
+  expect(restored?.character.simulation.clock).toEqual(fixtureSnapshot.character.simulation.clock);
+  expect(controller.isRestored).toBe(true);
 });
 
 it('continues a won record as terminal but refuses an ordinary dead record', async () => {
@@ -706,7 +701,12 @@ it('lifts a refused restore for the tab once the player starts fresh and the fre
   const controller = title();
   stubLiveRecord(controller, record);
   sessionStorage.setItem(`skelly.restore-refusal:${identity.digest}`, 'fixture refusal');
-  const { events } = freshStartFixture(controller, { a: record.payload, b: null }, { a: null, b: null });
+  const storedRecord = await sealSaveSlot(identity.digest, record.generation, record.payload);
+  const { events } = freshStartFixture(
+    controller,
+    { a: storedRecord, b: null },
+    { a: storedRecord.slice().buffer, b: null },
+  );
   await controller.prepare();
   expect(await controller.validateContent(saveFixtureRegistry)).toBeUndefined();
   const overlay = document.getElementById('overlay')!;

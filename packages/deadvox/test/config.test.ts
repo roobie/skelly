@@ -54,6 +54,18 @@ it('applies a hash view radius within the bounds, inclusive, and keeps the defau
   }
 });
 
+it("takes a start row's view radius over the content default, and a hash radius over both", () => {
+  const { min, max } = VIEW_RADIUS_BOUNDS_M;
+  const [own, hashed] = [min + 1, max - 1];
+  const { id, ...start } = startForSite(BUNDLED_CONTENT, 'city');
+  const starts = new Map(BUNDLED_CONTENT.registry.starts).set(id, { ...start, id, viewRadiusM: own });
+  const content = startedOn({ ...BUNDLED_CONTENT, registry: { ...BUNDLED_CONTENT.registry, starts } }, 'city');
+  const radiusFor = (hash: { radius?: number }) => readConfig(new URLSearchParams(), hash, content, ragdollSweepViewer);
+  expect(radiusFor({}).radiusM).toBe(own);
+  expect(radiusFor({}).radiusChunks).toBe(chunksFor(radiusFor({}).scale, own));
+  expect(radiusFor({ radius: hashed }).radiusM).toBe(hashed);
+});
+
 it('takes the ready ring from content and caps it at the requested view', () => {
   const graphics = new Map(BUNDLED_CONTENT.registry.graphics);
   const tuning = graphics.get(fixtureIds.graphics)!;

@@ -170,6 +170,21 @@ describe('deadvox browser CI coverage', () => {
     assert.ok(Object.hasOwn(deadvoxWorkflow.jobs.check, 'timeout-minutes'), 'aggregate check has a finite job bound');
   });
 
+  it('runs each feasibility group in its own bounded Firefox step', () => {
+    /** @type {{ steps: (import('./browser-ci-manifest.mjs').WorkflowStep & { 'timeout-minutes'?: number })[] }} */
+    const { steps } = parse(readFileSync(join(ROOT, '.github/workflows/deadvox-browser.yml'), 'utf8')).jobs.run;
+    const groups = browserStages['test:browser:feasibility'];
+    assert.ok(groups && groups.length > 1, 'the local default expands into separate CI groups');
+    for (const { command } of groups) {
+      const matching = steps.filter(({ run }) => run === command);
+      assert.equal(matching.length, 1, `${command} has a step of its own`);
+      const [step] = matching;
+      assert.ok(step);
+      assert.equal(step.if, expression("inputs.shard == 'firefox'"));
+      assert.ok((step['timeout-minutes'] ?? 0) > 0, 'each group has a finite bound');
+    }
+  });
+
   it('normalizes a leading ./ and stage wrappers', () => {
     assert.deepEqual(parseCommand('SAVE_AUTOSAVE_ONLY=1 xvfb-run -a timeout 300 node ./test/browser/x.mjs'), {
       env: { SAVE_AUTOSAVE_ONLY: '1' },

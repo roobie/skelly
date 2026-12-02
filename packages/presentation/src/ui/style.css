@@ -390,6 +390,9 @@ body.unconscious::after {
   top: auto;
   bottom: 0;
 }
+#debug-ui-root #debug-drive-readout {
+  top: var(--debug-corner-inset);
+}
 
 #crosshair {
   position: fixed;
@@ -2547,6 +2550,13 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-axis-gizmo-root,
 #debug-mouse-readout {
   z-index: var(--ui-layer-debug-diagnostics);
+}
+#debug-ui-root #debug-mouse-readout {
+  top: auto;
+  right: var(--debug-corner-inset);
+  bottom: calc(var(--debug-corner-inset) + var(--debug-axis-gizmo-size) + var(--bottom-hud-gap));
+  left: auto;
+  transform: none;
 }
 #debug-axis-gizmo-root {
   flex: none;
