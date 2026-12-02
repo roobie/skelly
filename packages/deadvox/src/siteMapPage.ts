@@ -38,6 +38,7 @@ const DEFAULT_SEED = 73;
 const params = new URLSearchParams(globalThis.location.search);
 const mapContentSelection = selectBundledMods(productModIntake, bundledModIdsFromUrl(params), [], {
   startMod: startModFromUrl(params),
+  debug: true,
 });
 if (mapContentSelection.issues.length > 0) {
   throw new Error(mapContentSelection.issues.map(({ message }) => message).join('\n'));
