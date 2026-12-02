@@ -47,19 +47,21 @@ const run = (
     lightSeenFrom: 0,
     eyeHeightMetres: PLAYER.eye,
   };
-  const system = new ActorSystem({
-    player: () => player,
-    blockSize: scale.blockSize,
-    physics: physicsFor(scale),
-    isSolid: (_x, y) => y === 0,
-    isOpaque: () => false,
-    dayPhase: () => dayPhaseAt(registry.dayCycle!, 43_200),
-    tuning: TEST_SENSE_TUNING,
-    actorFigureFiles: figureFiles,
-    activeActorRadiusMetres: background ? 1 : 100,
-    isLoaded: () => true,
-    hurtPlayer: () => undefined,
-  });
+  const makeSystem = () =>
+    new ActorSystem({
+      player: () => player,
+      blockSize: scale.blockSize,
+      physics: physicsFor(scale),
+      isSolid: (_x, y) => y === 0,
+      isOpaque: () => false,
+      dayPhase: () => dayPhaseAt(registry.dayCycle!, 43_200),
+      tuning: TEST_SENSE_TUNING,
+      actorFigureFiles: figureFiles,
+      activeActorRadiusMetres: background ? 1 : 100,
+      isLoaded: () => true,
+      hurtPlayer: () => undefined,
+    });
+  const system = makeSystem();
   const normal = system.store.get(system.add(definition, [-3, 1, 0]))!;
   let attributeValue = 100;
   if (feed === 'attribute') {
@@ -84,10 +86,23 @@ const run = (
       system.tickActive(0.05, tick * 0.05);
     }
   }
-  return { normal, boosted, system, boostedId };
+  return { normal, boosted, system, boostedId, makeSystem };
 };
 
 describe('walking actor effects', () => {
+  it('preserves type-fed walking skill speed across restore', () => {
+    const definition = { ...type, skills: { inventoryManagement: 5 } };
+    const original = run(false, definition, 'skill');
+    const restored = original.makeSystem();
+    restored.restoreState(original.system.snapshotState(), () => definition);
+    expect(original.boosted.horizontalSpeed).toBeGreaterThan(0);
+    for (let tick = 10; tick < 20; tick += 1) {
+      original.system.tickActive(0.05, tick * 0.05);
+      restored.tickActive(0.05, tick * 0.05);
+      expect(restored.store.get(original.boostedId)!.horizontalSpeed).toBeCloseTo(original.boosted.horizontalSpeed);
+    }
+  });
+
   it('invalidates cached walking eligibility when a leg injury changes locomotion', () => {
     const result = run(false, type, 'penalty');
     expect(result.boosted.horizontalSpeed).toBeGreaterThan(0);

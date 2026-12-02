@@ -96,7 +96,6 @@ export interface Actor {
   agent?: AgentState;
   type: ActorDef;
   modifiers: Modifier[];
-  skillLevel?: ((role: string) => number) | undefined;
   /** Innate attribute values, before any modifier, on the ratio scale; one left out is average. */
   attributes: Record<string, number>;
   /** Derived tier; a single entity moves between update schedules without duplicating ownership. */
@@ -205,7 +204,7 @@ export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'las
 };
 export type ActorState = Omit<
   Actor,
-  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'skillLevel' | 'worn'
+  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'worn'
 > & { agent?: SavedAgentState; type: string; dismemberRng: RngState; spitRng: RngState; worn: WornItems<ItemState> };
 
 export const validRngState = (state: unknown): state is RngState =>

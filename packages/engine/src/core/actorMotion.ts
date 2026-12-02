@@ -365,6 +365,7 @@ export class WalkingSpeedOwner {
   walkingSpeed(actor: Actor, gait: 'wander' | 'chase'): number {
     const base =
       gait === 'wander' ? actor.type.speed.wanderMetresPerSimSecond : actor.type.speed.chaseMetresPerSimSecond;
+    // Hobbled actors keep the base unmodified because ActorSystem applies the crawl clamp afterward.
     return this.walkingAllowed(actor) ? modified('movement.speed', base, actor, actor.type.speed) : base;
   }
 }

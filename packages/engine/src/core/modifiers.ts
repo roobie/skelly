@@ -185,6 +185,7 @@ export interface Resolution {
 export type EffectTrace = Map<ModifiedEffect, Resolution>;
 
 export interface EffectActor {
+  readonly type?: { readonly skills?: Readonly<Record<string, number>> | undefined } | undefined;
   readonly skillLevel?: ((role: string) => number) | undefined;
   /** Innate attribute values by content id; an attribute left out is average. */
   readonly attributes?: Readonly<Record<string, number>> | undefined;
@@ -317,6 +318,9 @@ const boundedValue = (effect: ModifiedEffect, value: number, maximum: number | u
   return Math.max(min, Math.min(max, maximum ?? max, value));
 };
 
+const effectSkillLevel = (actor: EffectActor, role: string): number =>
+  actor.skillLevel?.(role) ?? actor.type?.skills?.[role] ?? 0;
+
 const applyFeeds = (base: number, actor: EffectActor, feeds: EffectFeeds, steps: EffectStep[] | undefined): number => {
   let scaled = base;
   // biome-ignore lint/suspicious/noForIn: Own-key iteration avoids an entry-array allocation per actor read.
@@ -335,7 +339,7 @@ const applyFeeds = (base: number, actor: EffectActor, feeds: EffectFeeds, steps:
     if (Object.hasOwn(feeds.skills, role)) {
       const curve = feeds.skills[role];
       if (curve !== undefined) {
-        const factor = skillFactor(curve, actor.skillLevel?.(role) ?? 0);
+        const factor = skillFactor(curve, effectSkillLevel(actor, role));
         scaled *= factor;
         steps?.push({ stage: 'skill', source: role, multiply: factor, add: 0 });
       }
