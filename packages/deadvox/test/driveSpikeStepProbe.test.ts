@@ -1,15 +1,17 @@
-// Drives each wheeled build at full throttle at a one-block step in the ground, on both terrain colliders and under
+// Drives each wheeled build at full throttle at a one-block step in the ground, on each terrain collider and under
 // each contact model, and prints what each did: climbed, snagged at the step, or tunnelled into the ground. What a
 // model does at a step is a result of the model, so the verdicts are reported, not asserted; the one property checked
 // is that every run ends in a finite pose, which a solver blow-up would break.
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
+import { Quaternion, Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
-import { awaitRapier, Ray, rapierWasmUrl, World } from '../src/core/rapier.ts';
+import { awaitRapier, Cuboid, rapierWasmUrl, World } from '../src/core/rapier.ts';
+import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { patchCollider, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
+import { patchColliders, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { api, GROUND_BLOCK, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 import { sweepGroup } from './sweeps.ts';
@@ -21,9 +23,9 @@ const APPROACH_SECONDS = 12;
 const LIFT_METRES = 0.2;
 const CLIMBED_METRES = BLOCK * 0.8;
 const STALLED_SPEED = 0.3;
-/** The body's origin this far below the ground's top counts as inside it. */
-const TUNNEL_METRES = 0.25;
-const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield'];
+/** A body box shrunk by this much on every side that still meets the terrain has sunk deeper than the contact solver's own slack. */
+const PENETRATION_METRES = 0.1;
+const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield', 'ramps'];
 
 const ground = (_x: number, z: number) => GROUND_BLOCK + (z >= STEP_AT_BLOCK ? 1 : 0);
 
@@ -35,6 +37,18 @@ const verdictOf = ({ tunnelled, climbed, stalled }: { tunnelled: boolean; climbe
     return 'climbed';
   }
   return stalled ? 'snagged' : 'still moving';
+};
+
+/** Whether any body box, shrunk by `PENETRATION_METRES`, meets the terrain: the car is inside the ground, not resting on it. */
+const sunkIn = (terrain: World, { hullBoxes }: CarModel, { position, rotation }: CarPose): boolean => {
+  const turn = new Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
+  return hullBoxes.some(({ min, max }) => {
+    const half = [0, 1, 2].map((axis) => Math.max(0, (max[axis]! - min[axis]!) / 2 - PENETRATION_METRES));
+    const centre = new Vector3(...([0, 1, 2].map((axis) => (min[axis]! + max[axis]!) / 2) as [number, number, number]))
+      .applyQuaternion(turn)
+      .add(new Vector3(position.x, position.y, position.z));
+    return terrain.intersectionWithShape(centre, rotation, new Cuboid(half[0]!, half[1]!, half[2]!)) !== null;
+  });
 };
 
 const approach = ({ model, placement }: ParkedCar, surface: SurfaceKind, contact: keyof typeof CONTACT_MODELS) => {
@@ -49,21 +63,20 @@ const approach = ({ model, placement }: ParkedCar, surface: SurfaceKind, contact
   spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
   const terrain = new World({ x: 0, y: 0, z: 0 });
   let probed: unknown;
+  let current: ReturnType<typeof terrain.createCollider>[] = [];
   let tunnelled = false;
   for (let tick = 0; tick < APPROACH_SECONDS / STEP_SECONDS; tick++) {
     spike.step();
     if (spike.terrainPatch !== probed) {
       probed = spike.terrainPatch;
-      terrain.createCollider(patchCollider(api, spike.terrainPatch!));
+      // The previous window goes, as in the spike's own world, or its edges would stand in the way of the check.
+      for (const collider of current) {
+        terrain.removeCollider(collider, false);
+      }
+      current = patchColliders(api, spike.terrainPatch!).map((desc) => terrain.createCollider(desc));
       terrain.step();
     }
-    const { position } = spike.carPose()!;
-    const hit = terrain.castRay(
-      new Ray({ x: position.x, y: position.y + 4, z: position.z }, { x: 0, y: -1, z: 0 }),
-      40,
-      true,
-    );
-    tunnelled ||= hit === null || hit.timeOfImpact < 4 - TUNNEL_METRES;
+    tunnelled ||= sunkIn(terrain, model, spike.carPose()!);
   }
   const pose = spike.carPose()!;
   spike.dispose();

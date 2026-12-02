@@ -3,8 +3,9 @@ import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import {
+  DEFAULT_RAMP_RUN_CELLS,
   type PatchReach,
-  patchCollider,
+  patchColliders,
   patchCovers,
   patchReads,
   type SurfaceKind,
@@ -43,6 +44,8 @@ export interface SpikeWorldOptions {
   readonly source: TerrainSource;
   readonly surface: SurfaceKind;
   readonly reach?: PatchReach;
+  /** The cells the ramps surface spreads a one-block rise over; the surface's default when absent. */
+  readonly rampRunCells?: number;
 }
 
 /**
@@ -56,9 +59,10 @@ export class SpikeWorld {
   private readonly reach: PatchReach;
   private readonly world: SpikeWorldHandle;
   private surfaceKind: SurfaceKind;
+  private rampRunCells: number;
   private body: SpikeBody | undefined;
   private contact: ContactModel | undefined;
-  private terrain: ReturnType<InstanceType<SpikeApi['World']>['createCollider']> | undefined;
+  private terrain: ReturnType<InstanceType<SpikeApi['World']>['createCollider']>[] = [];
   private patch: TerrainPatch | undefined;
   private built: WindowCentre | undefined;
   private clock: number | undefined;
@@ -73,6 +77,7 @@ export class SpikeWorld {
     });
     this.reach = options.reach ?? DEFAULT_REACH;
     this.surfaceKind = options.surface;
+    this.rampRunCells = options.rampRunCells ?? DEFAULT_RAMP_RUN_CELLS;
     this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = STEP_SECONDS;
   }
@@ -155,6 +160,17 @@ export class SpikeWorld {
     }
   }
 
+  /** Rebuilds the terrain when the run length changes under ramps, so a patch's reads are always those of the length it was built with; other surfaces ignore it. */
+  setRampRunCells(cells: number): void {
+    if (cells === this.rampRunCells) {
+      return;
+    }
+    this.rampRunCells = cells;
+    if (this.body && this.surfaceKind === 'ramps') {
+      this.rebuildTerrain();
+    }
+  }
+
   /** Steps what the simulation clock has run since the last call, and returns how many steps that was. */
   advance(simSeconds: number): number {
     if (this.clock === undefined || simSeconds < this.clock) {
@@ -224,11 +240,14 @@ export class SpikeWorld {
 
   private rebuildTerrain(): void {
     const centre = this.carPose()!.position;
-    if (this.terrain) {
-      this.world.removeCollider(this.terrain, false);
+    for (const collider of this.terrain) {
+      this.world.removeCollider(collider, false);
     }
-    this.patch = terrainPatch(this.surfaceKind, this.options.source, centre, this.reach);
-    this.terrain = this.world.createCollider(patchCollider(this.options.api, this.patch));
+    this.patch = terrainPatch(this.surfaceKind, this.options.source, centre, {
+      ...this.reach,
+      rampRunCells: this.rampRunCells,
+    });
+    this.terrain = patchColliders(this.options.api, this.patch).map((desc) => this.world.createCollider(desc));
     this.built = centre;
     this.stale = false;
   }

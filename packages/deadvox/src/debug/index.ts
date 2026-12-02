@@ -20,7 +20,7 @@ import {
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
-import { refusalText } from '@skelly/engine/text';
+import { countText, refusalText } from '@skelly/engine/text';
 import { raycast, type Vec3 } from '@skelly/engine/world';
 import {
   type DebugHooks,
@@ -669,7 +669,10 @@ interface ActionContext {
   chooseInputReplay: () => void;
   measureFixtureShadows: () => void;
   look: LookControls;
-  driveSpike: Pick<DriveSpike, 'takeNearestCar' | 'cycleSurface' | 'cycleModel' | 'surface' | 'model' | 'car'>;
+  driveSpike: Pick<
+    DriveSpike,
+    'takeNearestCar' | 'cycleSurface' | 'stepRampRun' | 'cycleModel' | 'surface' | 'rampRunCells' | 'model' | 'car'
+  >;
 }
 
 const GUN_POSES = [
@@ -746,6 +749,20 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.surface,
         run: driveSpike.cycleSurface,
+      },
+      {
+        id: 'debug.drive-spike-ramp-run-decrease',
+        label: 'Ramp length −',
+        group: 'drive',
+        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
+        run: () => driveSpike.stepRampRun(-1),
+      },
+      {
+        id: 'debug.drive-spike-ramp-run-increase',
+        label: 'Ramp length +',
+        group: 'drive',
+        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
+        run: () => driveSpike.stepRampRun(1),
       },
       {
         id: 'debug.drive-spike-model',

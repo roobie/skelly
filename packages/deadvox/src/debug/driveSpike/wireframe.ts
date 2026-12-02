@@ -9,11 +9,19 @@ import {
 } from 'three';
 import type { CarModel } from './carModel.ts';
 import type { CarPose } from './spikeWorld.ts';
-import type { HeightfieldPatch, TerrainPatch, VoxelPatch } from './terrainSurfaces.ts';
+import {
+  type HeightfieldPatch,
+  RAMP_WEDGE_INTS,
+  type RampPatch,
+  type TerrainPatch,
+  type VoxelPatch,
+  wedgePoints,
+} from './terrainSurfaces.ts';
 
 const CAR_COLOUR = 0xff_d0_30;
 const VOXEL_COLOUR = 0x30_d0_ff;
 const HEIGHTFIELD_COLOUR = 0xff_50_d0;
+const RAMP_COLOUR = 0x70_ff_40;
 
 /** Where lines are drawn above the surface they mark, so they do not sink into the terrain's own faces. */
 const LIFT_METRES = 0.02;
@@ -74,7 +82,7 @@ const gridSegments = ({
   return out;
 };
 
-const openTopSegments = ({ cells, cellMetres: size }: VoxelPatch): number[] => {
+const openTopSegments = ({ cells, cellMetres: size }: VoxelPatch | RampPatch): number[] => {
   const out: number[] = [];
   const present = new Set<string>();
   for (let i = 0; i < cells.length; i += 3) {
@@ -92,9 +100,36 @@ const openTopSegments = ({ cells, cellMetres: size }: VoxelPatch): number[] => {
   return out;
 };
 
-/** The outlines of a patch's top surface: heightfield grid lines, or the open top face of each voxel. */
-const patchSegments = (patch: TerrainPatch): Float32Array =>
-  Float32Array.from(patch.kind === 'heightfield' ? gridSegments(patch) : openTopSegments(patch));
+/** The sloped face of each wedge, outlined above the surface like the voxel tops. */
+const wedgeSegments = (patch: RampPatch): number[] => {
+  const out: number[] = [];
+  for (let at = 0; at < patch.wedges.length; at += RAMP_WEDGE_INTS) {
+    const points = wedgePoints(patch, at);
+    // The top points sit at odd slots of the corner pairs; corners run (0,0), (0,1), (1,0), (1,1), so a ring is 0, 1, 3, 2.
+    const ring = [0, 1, 3, 2].map((corner) => [
+      points[corner * 6 + 3]!,
+      points[corner * 6 + 4]! + LIFT_METRES,
+      points[corner * 6 + 5]!,
+    ]);
+    for (let edge = 0; edge < 4; edge++) {
+      out.push(...ring[edge]!, ...ring[(edge + 1) % 4]!);
+    }
+  }
+  return out;
+};
+
+/** The outlines of a patch's top surface: heightfield grid lines, the open top face of each voxel, and each wedge's slope. */
+const patchSegments = (patch: TerrainPatch): Float32Array => {
+  if (patch.kind === 'heightfield') {
+    return Float32Array.from(gridSegments(patch));
+  }
+  return Float32Array.from(
+    patch.kind === 'ramps' ? [...openTopSegments(patch), ...wedgeSegments(patch)] : openTopSegments(patch),
+  );
+};
+
+const colourOf = ({ kind }: TerrainPatch) =>
+  ({ voxels: VOXEL_COLOUR, heightfield: HEIGHTFIELD_COLOUR, ramps: RAMP_COLOUR })[kind];
 
 const lines = (colour: number) => {
   const geometry = new BufferGeometry();
@@ -135,9 +170,7 @@ export class SpikeWireframe {
     if (patch !== this.drawn) {
       this.drawn = patch;
       setPositions(this.ground, patch ? patchSegments(patch) : new Float32Array());
-      (this.ground.material as LineBasicMaterial).color.set(
-        patch?.kind === 'heightfield' ? HEIGHTFIELD_COLOUR : VOXEL_COLOUR,
-      );
+      (this.ground.material as LineBasicMaterial).color.set(patch ? colourOf(patch) : VOXEL_COLOUR);
     }
     if (!(model && pose)) {
       setPositions(this.car, new Float32Array());

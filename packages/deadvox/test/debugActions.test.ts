@@ -300,8 +300,10 @@ const makeActions = (
     driveSpike: {
       takeNearestCar: async () => undefined,
       cycleSurface: () => undefined,
+      stepRampRun: () => undefined,
       cycleModel: () => undefined,
       surface: 'voxels',
+      rampRunCells: 4,
       model: 'arcade',
       car: undefined,
     },

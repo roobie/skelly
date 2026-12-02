@@ -108,6 +108,8 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     one('debug.mannequin-place', 'Numpad9'),
     { id: 'debug.drive-spike-take', keys: [shifted('KeyV')] },
     { id: 'debug.drive-spike-surface', keys: [shifted('KeyG')] },
+    { id: 'debug.drive-spike-ramp-run-decrease', keys: [shifted('Comma')] },
+    { id: 'debug.drive-spike-ramp-run-increase', keys: [shifted('Period')] },
     { id: 'debug.drive-spike-model', keys: [shifted('KeyM')] },
     one('debug.perception-labels-toggle', 'F7'),
     one('debug.test-noise', 'F8'),

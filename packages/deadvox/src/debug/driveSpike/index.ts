@@ -1,3 +1,4 @@
+import { countText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
 import { CHUNK, terrainSolid } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
@@ -12,7 +13,13 @@ import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { PARKED_INPUT } from './driveInput.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import type { BlockWindow, SurfaceKind, TerrainSource } from './terrainSurfaces.ts';
+import {
+  type BlockWindow,
+  DEFAULT_RAMP_RUN_CELLS,
+  RAMP_RUN_CELLS_RANGE,
+  type SurfaceKind,
+  type TerrainSource,
+} from './terrainSurfaces.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;
@@ -20,7 +27,7 @@ const LIFT_METRES = 1;
 const RESET_LIFT_METRES = 0.2;
 /** A reset looks for ground from this many blocks above the car down, so a car sunk into a slope comes up onto it. */
 const RESET_SEARCH_BLOCKS = 4;
-const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield'];
+const SURFACES: readonly SurfaceKind[] = ['voxels', 'heightfield', 'ramps'];
 
 /** The terrain the simulation itself reads, so the spike's ground is what the player stands on. */
 const sourceOf = (hooks: DebugHooks): TerrainSource => {
@@ -74,6 +81,8 @@ export interface DriveSpike {
   /** Lifts the parked build nearest the player into the spike world, drops it there and puts the player at the wheel. */
   takeNearestCar: () => Promise<void>;
   cycleSurface: () => void;
+  /** Lengthens (1) or shortens (-1) the run a ramp spreads a one-block rise over, within `RAMP_RUN_CELLS_RANGE`. */
+  stepRampRun: (direction: 1 | -1) => void;
   /** Puts the taken car down again, where it is, under the next contact model. */
   cycleModel: () => void;
   /** Handles a key of the debug-driving context; false for any other action. */
@@ -81,6 +90,8 @@ export interface DriveSpike {
   /** Steps the spike on the simulation clock; call once per drawn frame, after the simulation has stepped. */
   advance: () => void;
   readonly surface: SurfaceKind;
+  /** The cells the ramps surface spreads a one-block rise over. */
+  readonly rampRunCells: number;
   readonly model: ContactModelName;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
@@ -103,6 +114,7 @@ const DRIVE_KEYS = {
  */
 export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
   let surface: SurfaceKind = SURFACES[0]!;
+  let rampRunCells = DEFAULT_RAMP_RUN_CELLS;
   let contact: ContactModelName = CONTACT_MODEL_NAMES[0]!;
   let world: SpikeWorld | undefined;
   let source: TerrainSource | undefined;
@@ -147,7 +159,7 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
 
   const openWorld = (): SpikeWorld => {
     source ??= sourceOf(hooks);
-    const spike = new SpikeWorld({ api: rapier, source, surface });
+    const spike = new SpikeWorld({ api: rapier, source, surface, rampRunCells });
     spike.beforeStep = () => {
       const pose = spike.carPose();
       if (pose) {
@@ -223,6 +235,11 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
       world?.setSurface(surface);
       hooks.showNotice(`Spike terrain: ${surface}`);
     },
+    stepRampRun(direction) {
+      rampRunCells = Math.min(RAMP_RUN_CELLS_RANGE.max, Math.max(RAMP_RUN_CELLS_RANGE.min, rampRunCells + direction));
+      world?.setRampRunCells(rampRunCells);
+      hooks.showNotice(`Spike ramp length: ${countText(rampRunCells)} ${rampRunCells === 1 ? 'cell' : 'cells'}`);
+    },
     cycleModel() {
       const pose = world?.carPose();
       if (!(world && taken && pose && source)) {
@@ -264,6 +281,9 @@ export const createDriveSpike = (hooks: DebugHooks): DriveSpike => {
     },
     get surface() {
       return surface;
+    },
+    get rampRunCells() {
+      return rampRunCells;
     },
     get model() {
       return contact;
