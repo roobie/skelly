@@ -8,8 +8,9 @@ import { type BlockEntities, type BlockEntity, type Body, rotationOf } from '@sk
 import { Group, Matrix4, Vector3 } from 'three';
 import { bakeMeshes, disposeBaked } from './bakedMeshes.ts';
 import { type ModelLibrary, visibleBounds } from './models.ts';
-import { FIGURE_PIVOT, PlayerMeshes, type WornPresentation } from './playerFigure.ts';
+import { FIGURE_PIVOT, figureModelIds, PlayerMeshes, type WornPresentation } from './playerFigure.ts';
 import { freezeMatrices } from './staticMatrices.ts';
+import { wornModelIds } from './wornModels.ts';
 
 /** The world's default layer: a corpse blocks the flashlight's shadow like any other piece. */
 const WORLD_LAYER = 0;
@@ -123,7 +124,7 @@ export class CorpseFigures {
       if (!def.corpse) {
         continue;
       }
-      const corpseKey = JSON.stringify([entity.worn, this.models.version]);
+      const corpseKey = this.keyOf(entity);
       const previous = this.corpses.get(entity);
       const corpse = previous?.key === corpseKey ? previous : this.corpse(entity, def.corpse, corpseKey);
       settle(corpse);
@@ -179,6 +180,20 @@ export class CorpseFigures {
     place(corpse, entity, def, this.blockSize);
     corpse.group.visible = corpse.settled;
     return corpse.group;
+  }
+
+  /** A settled body is baked and never looks again, so it is built anew as its own clothes arrive, and only then. */
+  private keyOf(entity: BlockEntity): string {
+    return JSON.stringify([
+      entity.worn,
+      wornModelIds(this.registry, entity.worn ?? {}).map((model) => this.models.has(model)),
+    ]);
+  }
+
+  /** Every model the corpse `entity` is drawn with: its figure's and its clothes'. */
+  modelsOf(entity: BlockEntity, def: FurnitureDef): string[] {
+    const figure = this.registry.figures.get(def.corpse!.figure)!;
+    return [...figureModelIds(figure), ...wornModelIds(this.registry, entity.worn ?? {})];
   }
 
   private corpse(entity: BlockEntity, { figure: figureId }: NonNullable<FurnitureDef['corpse']>, key: string): Corpse {
