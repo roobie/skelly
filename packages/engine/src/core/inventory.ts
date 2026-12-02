@@ -30,7 +30,6 @@ import {
   facePosition,
   validFaceAnchor,
 } from './faceAnchor.ts';
-import { isLongGun, slingFitted } from './firearmFitting.ts';
 import {
   equalFoodExposure,
   FOOD_EXPOSURE_DENOMINATOR,

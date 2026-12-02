@@ -83,24 +83,53 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
   },
   prefix = 'inventory',
 ): Generator<TreeEntry<Node, Pile, Entity>> {
-  for (const [side, item] of Object.entries(forest.hands) as [HandSide, Node][]) {
+  yield* handRoots<Node, Pile, Entity>(forest.hands, prefix);
+  yield* wornRoots<Node, Pile, Entity>(forest.worn, prefix);
+  yield* mountedRoots<Node, Pile, Entity>(forest.mounted ?? [], prefix);
+  yield* pileRoots<Node, Pile, Entity>(forest.piles, prefix);
+  yield* buriedRoots<Node, Pile, Entity>(forest.buried ?? []);
+  yield* actorRoots<Node, Pile, Entity>(forest.actors ?? []);
+  yield* vehicleRoots<Node, Pile, Entity>(forest.vehicles ?? []);
+  yield* entityRoots<Node, Pile, Entity>(forest.entities, prefix);
+}
+
+function* handRoots<Node, Pile, Entity>(
+  hands: Partial<Record<HandSide, Node>>,
+  prefix: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [side, item] of Object.entries(hands) as [HandSide, Node][]) {
     if (item) {
       yield { item, location: { kind: 'hand', side }, path: `${prefix}.hands.${side}` };
     }
   }
-  for (const [slot, item] of Object.entries(forest.worn).filter(([, value]) => value !== undefined) as [
-    WearSlot,
-    Node,
-  ][]) {
+}
+
+function* wornRoots<Node, Pile, Entity>(
+  worn: WornItems<Node>,
+  prefix: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [slot, item] of Object.entries(worn).filter(([, value]) => value !== undefined) as [WearSlot, Node][]) {
     yield { item, location: { kind: 'worn', slot }, path: `${prefix}.worn.${slot}` };
   }
+}
+
+function* mountedRoots<Node, Pile, Entity>(
+  mountedItems: Iterable<{ item: Node; anchor: FaceAnchor }>,
+  prefix: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
   let mountIndex = 0;
-  for (const mounted of forest.mounted ?? []) {
+  for (const mounted of mountedItems) {
     yield { item: mounted.item, location: { kind: 'face', mounted }, path: `${prefix}.mounted[${mountIndex}].item` };
     mountIndex += 1;
   }
+}
+
+function* pileRoots<Node, Pile extends PileShape<Node>, Entity>(
+  piles: Iterable<Pile>,
+  prefix: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
   let pileIndex = 0;
-  for (const pile of forest.piles) {
+  for (const pile of piles) {
     for (const [index, placed] of pile.items.entries()) {
       yield {
         item: placed.item,
@@ -110,7 +139,12 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     }
     pileIndex += 1;
   }
-  for (const entry of forest.buried ?? []) {
+}
+
+function* buriedRoots<Node, Pile, Entity>(
+  buried: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const entry of buried) {
     for (const [index, placed] of (entry.buried ?? []).entries()) {
       yield {
         item: placed.item,
@@ -119,9 +153,6 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
       };
     }
   }
-  yield* actorRoots<Node, Pile, Entity>(forest.actors ?? []);
-  yield* vehicleRoots<Node, Pile, Entity>(forest.vehicles ?? []);
-  yield* entityRoots<Node, Pile, Entity>(forest.entities, prefix);
 }
 
 function* actorRoots<Node, Pile, Entity>(
