@@ -1,5 +1,5 @@
 import type { LampReach, LampReachCache, LampReachTuning, PoweredLight } from '@skelly/engine/world';
-import { Data3DTexture, NearestFilter, RedFormat, ShaderChunk, UnsignedByteType, Vector4 } from 'three';
+import { Data3DTexture, NearestFilter, RedFormat, ShaderChunk, UnsignedByteType } from 'three';
 import { type MaterialPatches, materialPatch, replaceHook } from './materialPatches.ts';
 import { SKY_RECEIVER_STEP } from './skyAnchor.ts';
 
@@ -39,7 +39,7 @@ export class FixtureReach {
   private readonly texture: Data3DTexture;
   private readonly data: Uint8Array;
   /** Per point-light slot: the grid's lowest corner in metres, and its layer in the texture. */
-  private readonly boxes: { value: Vector4[] };
+  private readonly boxes: { value: Float32Array };
   /** Per point-light slot: cells along each axis of the grid, 0 where it has none. */
   private readonly sizes: { value: Float32Array };
   private readonly grid: { value: Data3DTexture };
@@ -72,7 +72,7 @@ export class FixtureReach {
     this.texture.unpackAlignment = 1;
     this.texture.needsUpdate = true;
     this.grid = { value: this.texture };
-    this.boxes = { value: Array.from({ length: slots }, () => new Vector4()) };
+    this.boxes = { value: new Float32Array(slots * 4) };
     this.sizes = { value: new Float32Array(slots) };
     this.layers = Array.from({ length: slots }, () => ({ lamp: '', reach: undefined }));
   }
@@ -127,10 +127,10 @@ export class FixtureReach {
       state.reach = reach;
       this.sizes.value[slot] = reach?.size ?? 0;
       if (reach) {
-        this.boxes.value[slot]!.set(
-          ...(reach.origin.map((cell) => cell * this.cellMetres) as [number, number, number]),
-          layer,
-        );
+        for (let axis = 0; axis < 3; axis++) {
+          this.boxes.value[slot * 4 + axis] = reach.origin[axis]! * this.cellMetres;
+        }
+        this.boxes.value[slot * 4 + 3] = layer;
       }
     });
   }

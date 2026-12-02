@@ -1,4 +1,4 @@
-import { type Registry, requireDayCycle, type ScreenText } from '@skelly/engine/content';
+import type { Registry, ScreenText } from '@skelly/engine/content';
 import { assertSavedLiquidContents, wornOccupancyIssue } from '@skelly/engine/inventory';
 import {
   type ActiveBrowserMod,
@@ -515,10 +515,6 @@ export class SaveController {
         version: this.identityValue!.components,
         contentLookup: (...query) => contentLookup(registry, ...query),
       });
-      const { ratio } = decoded.snapshot.character.simulation.clock;
-      if (ratio !== requireDayCycle(registry).clockRatio) {
-        throw new Error(this.text.clockRatioMismatch);
-      }
       this.restored = decoded.snapshot;
       this.acknowledgedWin = Boolean(
         decoded.snapshot.character.scenarioRun &&

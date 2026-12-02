@@ -1,5 +1,5 @@
 import type { ScreenText } from '@skelly/engine/content';
-import { calendarAt, formatClock, type RestAction, type RestKind, type Simulation } from '@skelly/engine/sim';
+import { formatClock, type RestAction, type RestKind, type Simulation } from '@skelly/engine/sim';
 import { fillText } from '@skelly/engine/text';
 import { html, render, type TemplateResult } from 'lit-html';
 import { activityProgress } from './activityProgress.ts';
@@ -41,13 +41,13 @@ export const restViewModel = (
   if ('startFatigue' in action && action.sleepOnset !== undefined) {
     percent = Math.min(100, (action.sleepOnset.elapsedGameSeconds / action.sleepOnset.durationGameSeconds) * 100);
     label = text.rest.fallingAsleep;
-  } else if ('startFatigue' in action && action.wakeAt !== undefined) {
+  } else if ('startFatigue' in action && action.wakeAtGameTimestamp !== undefined) {
     // An alarm sleep runs to its wake time, not to rested, so progress tracks the time slept.
     const { job } = sim.actions;
     const slept = job?.jobType === 'sleep' ? job.elapsed : 0;
-    const remaining = Math.max(0, action.wakeAt - sim.time);
+    const remaining = Math.max(0, action.wakeAtGameTimestamp - sim.calendar);
     percent = slept + remaining > 0 ? (slept / (slept + remaining)) * 100 : 100;
-    label = fillText(text.rest.until, { rest: label, clock: formatClock(calendarAt(sim.clock, action.wakeAt)) });
+    label = fillText(text.rest.until, { rest: label, clock: formatClock(action.wakeAtGameTimestamp) });
   } else if ('startFatigue' in action) {
     percent =
       action.startFatigue > 0
