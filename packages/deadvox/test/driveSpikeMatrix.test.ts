@@ -22,11 +22,12 @@ import {
   surfaceName,
   type TerrainSource,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { axlesOf, GRAVITY, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { forwardOf, RideLog, steerTowards, upOf } from './driveSpikeRide.ts';
-import { api, cruise, type ParkedCar, parkedCars } from './driveSpikeSupport.ts';
+import { api, cruise, FLAT, type ParkedCar, parkedCars, sourceOf } from './driveSpikeSupport.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -372,13 +373,18 @@ const headingDegrees = (from: CarPose, to: CarPose): number => {
 const wheelRadius = ({ car }: LayoutCar) =>
   Math.max(...car.model.wheels.map(({ rollingRadiusMetres }) => rollingRadiusMetres));
 
+const twoAxled = (layoutCars: readonly LayoutCar[]): LayoutCar[] =>
+  layoutCars.filter(({ car }) => axlesOf(car.model).length === 2);
+
+/** The tallest-wheeled build on two axles, since a course or lap is steered for one wheelbase. */
 const tallestOf = (layoutCars: readonly LayoutCar[]): LayoutCar =>
-  layoutCars.reduce((best, each) => (wheelRadius(each) > wheelRadius(best) ? each : best));
+  twoAxled(layoutCars).reduce((best, each) => (wheelRadius(each) > wheelRadius(best) ? each : best));
 
 /**
  * The lap to replay and the build that drives it: a lap recorded in the browser and named by `SKELLY_DRIVE_LAP`,
- * driven by the build the layout parks under its placement key, else the canned lap on the tallest-wheeled build,
- * whose wheels clear the track's one-block features on every model, so the lap measures more than a stall.
+ * driven by the build the layout parks under its placement key, else the canned lap on the tallest-wheeled build on
+ * two axles, whose wheels clear the track's one-block features on every model, so the lap measures more than a stall.
+ * A build on more axles drives the canned lap in the comparison with it.
  */
 const lapToReplay = (layoutCars: readonly LayoutCar[]): { lap: Lap; driver: ParkedCar } => {
   const path = process.env.SKELLY_DRIVE_LAP;
@@ -577,11 +583,238 @@ const streetCost = (car: ParkedCar, street: readonly ParkedCar[]) => {
   return { meanMs: totalMs / STREET_MEASURE_STEPS, maxMs, asleep, pose };
 };
 
+/** The surfaces the handling comparison runs on: the shipped ramps, and voxels to compare them with. */
+const HANDLING_SURFACES: readonly SurfaceKind[] = ['voxels', 'ramps'];
+const HANDLING_CONTACTS: readonly ContactModelName[] = ['arcade', 'raycast'];
+const HANDLING_SETTLE_STEPS = Math.ceil(3 / STEP_SECONDS);
+const HANDLING_STILL_STEPS = Math.ceil(3 / STEP_SECONDS);
+/** Just under the top speed the driving was built at, so every build gets there under its own drive. */
+const LAUNCH_SPEEDS = [5, 9] as const;
+const LAUNCH_STEPS_MAX = Math.ceil(20 / STEP_SECONDS);
+const BRAKED_SPEED = 0.1;
+const TURN_LOCKS = [0.5, 1] as const;
+const TURN_STEPS = Math.ceil(6 / STEP_SECONDS);
+const TURN_MEASURE_STEPS = Math.ceil(2 / STEP_SECONDS);
+const DEGREES = 180 / Math.PI;
+
+/** The car parked on endless flat ground, so what it does is its model's and not the fixture's. */
+const flatSpike = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKind): SpikeWorld => {
+  const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface });
+  spike.addCar(car.model, { ...car.placement, yaw: 0 }, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
+  spike.driveInput = IDLE_INPUT;
+  for (let tick = 0; tick < HANDLING_SETTLE_STEPS; tick++) {
+    spike.step();
+  }
+  return spike;
+};
+
+const tiltDegrees = (pose: CarPose): number => Math.acos(Math.min(1, upOf(pose).y)) * DEGREES;
+const headingOf = (pose: CarPose): number => {
+  const forward = forwardOf(pose);
+  return Math.atan2(forward.x, forward.z);
+};
+const groundDistance = (from: CarPose, to: CarPose): number =>
+  Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z);
+
+/** What a settled car's axles carry, front first, as shares of its weight, and how level and still it then stays. */
+const restOf = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKind) => {
+  const spike = flatSpike(car, contact, surface);
+  const settled = spike.carPose()!;
+  const loads = spike.wheelPoses().map(({ loadNewtons }) => loadNewtons ?? 0);
+  for (let tick = 0; tick < HANDLING_STILL_STEPS; tick++) {
+    spike.step();
+  }
+  const pose = spike.carPose()!;
+  spike.dispose();
+  const weight = car.model.massKg * GRAVITY;
+  return {
+    axleShares: axlesOf(car.model).map((axle) => axle.reduce((sum, index) => sum + loads[index]!, 0) / weight),
+    tilt: tiltDegrees(pose),
+    drift: groundDistance(settled, pose),
+  };
+};
+
+/** The equal-spring statics of the build: the share of its weight each axle carries, front first. */
+const staticAxleShares = ({ model }: ParkedCar): number[] => {
+  const shares = staticLoadShares(
+    model.wheels.map(({ axle }) => axle),
+    model.centreOfMass,
+  );
+  return axlesOf(model).map((axle) => axle.reduce((sum, index) => sum + shares[index]!, 0));
+};
+
+/** From rest at full throttle to the top launch speed, then on the full brake to a stop, timing every step. */
+const launchOf = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKind) => {
+  const spike = flatSpike(car, contact, surface);
+  const reachedAt: (number | undefined)[] = LAUNCH_SPEEDS.map(() => undefined);
+  let steps = 0;
+  let realMs = 0;
+  const timedStep = () => {
+    const started = performance.now();
+    spike.step();
+    realMs += performance.now() - started;
+    steps += 1;
+  };
+  const top = LAUNCH_SPEEDS.at(-1)!;
+  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  while (steps < LAUNCH_STEPS_MAX && spike.carPose()!.speed < top) {
+    timedStep();
+    LAUNCH_SPEEDS.forEach((speed, index) => {
+      if (reachedAt[index] === undefined && spike.carPose()!.speed >= speed) {
+        reachedAt[index] = steps * STEP_SECONDS;
+      }
+    });
+  }
+  const braking = spike.carPose()!;
+  const brakeStart = steps;
+  spike.driveInput = { ...IDLE_INPUT, brake: 1 };
+  while (steps - brakeStart < LAUNCH_STEPS_MAX && spike.carPose()!.speed > BRAKED_SPEED) {
+    timedStep();
+  }
+  const stopped = spike.carPose()!;
+  spike.dispose();
+  return {
+    reachedAt,
+    brakeFrom: braking.speed,
+    brakeMetres: groundDistance(braking, stopped),
+    brakeSeconds: (steps - brakeStart) * STEP_SECONDS,
+    stepMs: realMs / steps,
+  };
+};
+
+/** Brings the car to the cruising speed, holds the lock and the speed, and reads the steady turn's last seconds. */
+const turnOf = (car: ParkedCar, contact: ContactModelName, surface: SurfaceKind, lock: number) => {
+  const spike = flatSpike(car, contact, surface);
+  const throttleFor = (current: number) => Math.min(1, Math.max(0.05, CRUISE_SPEED - current + 0.4));
+  for (let tick = 0; tick < LAUNCH_STEPS_MAX && spike.carPose()!.speed < CRUISE_SPEED; tick++) {
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    spike.step();
+  }
+  let turned = 0;
+  let speeds = 0;
+  let lifted = 0;
+  let tilt = 0;
+  let flipped = false;
+  for (let tick = 0; tick < TURN_STEPS; tick++) {
+    const before = spike.carPose()!;
+    spike.driveInput = { ...IDLE_INPUT, throttle: throttleFor(before.speed), steer: lock };
+    spike.step();
+    const pose = spike.carPose()!;
+    flipped ||= upOf(pose).y < 0;
+    tilt = Math.max(tilt, tiltDegrees(pose));
+    lifted = Math.max(lifted, spike.wheelPoses().filter(({ inContact }) => !inContact).length);
+    if (tick >= TURN_STEPS - TURN_MEASURE_STEPS) {
+      const delta = headingOf(pose) - headingOf(before);
+      turned += Math.atan2(Math.sin(delta), Math.cos(delta));
+      speeds += pose.speed;
+    }
+  }
+  spike.dispose();
+  const yawRate = Math.abs(turned) / (TURN_MEASURE_STEPS * STEP_SECONDS);
+  const speed = speeds / TURN_MEASURE_STEPS;
+  return { speed, radius: speed / yawRate, lateralG: (speed * yawRate) / GRAVITY, lifted, tilt, flipped };
+};
+
+/** The sideways acceleration, in g, at which a rigid car on rigid wheels would start to lift its inner wheels. */
+const tipThresholdG = ({ model }: ParkedCar): number => {
+  const xs = model.wheels.map(({ axle }) => axle[0]);
+  const ground = Math.min(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres));
+  return (Math.max(...xs) - Math.min(...xs)) / 2 / (model.centreOfMass[1] - ground);
+};
+
+const sharesText = (shares: readonly number[]): string => shares.map((share) => hundredthsText(share)).join(' / ');
+const secondsText = (seconds: number | undefined): string => (seconds === undefined ? '-' : hundredthsText(seconds));
+
+interface HandlingCell {
+  readonly contact: ContactModelName;
+  readonly surface: SurfaceKind;
+}
+
+const HANDLING_CELLS: readonly HandlingCell[] = HANDLING_CONTACTS.flatMap((contact) =>
+  HANDLING_SURFACES.map((surface) => ({ contact, surface })),
+);
+
+/** The canned lap as `layoutCar` drives it, replayed in every handling cell: each run's table row and final pose. */
+const lapRows = (layoutCar: LayoutCar): { row: string; final: CarPose }[] => {
+  const lap = cannedLap(layoutCar, CANNED_SURFACE);
+  return HANDLING_CELLS.map(({ contact, surface }) => {
+    const run = replay(layoutCar.car, lap, contact, surface);
+    return {
+      final: run.final,
+      row:
+        `| ${layoutCar.car.blueprint} | ${contact} | ${surfaceName(surface, DEFAULT_RAMP_RUN_CELLS)} | ${endOf(run)} | ` +
+        `${decimalText(run.progress)} m | ${run.stretch} | ${countText(run.flips)} | ${countText(run.launches)} |`,
+    };
+  });
+};
+
+const turnText = (turn: ReturnType<typeof turnOf>): string =>
+  `${decimalText(turn.speed)}, ${decimalText(turn.radius)} m, ${hundredthsText(turn.lateralG)}, ` +
+  `${countText(turn.lifted)}, ${decimalText(turn.tilt)}°${turn.flipped ? ', flipped' : ''}`;
+
+/** One build's row of the handling comparison; its step time as a multiple of the reference's in the same cell. */
+const handlingRow = (
+  car: ParkedCar,
+  { contact, surface }: HandlingCell,
+  launch: ReturnType<typeof launchOf>,
+  referenceStepMs: number,
+): string => {
+  const rest = restOf(car, contact, surface);
+  const turns = TURN_LOCKS.map((lock) => turnText(turnOf(car, contact, surface, lock)));
+  return (
+    `| ${car.blueprint} | ${contact} | ${surfaceName(surface, DEFAULT_RAMP_RUN_CELLS)} | ${sharesText(rest.axleShares)} | ` +
+    `${decimalText(rest.tilt)}° | ${hundredthsText(rest.drift)} m | ${launch.reachedAt.map(secondsText).join(' / ')} | ` +
+    `${decimalText(launch.brakeFrom)}, ${decimalText(launch.brakeMetres)} m, ${hundredthsText(launch.brakeSeconds)} s | ` +
+    `${turns.join(' | ')} | ${hundredthsText(launch.stepMs / referenceStepMs)}x |`
+  );
+};
+
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
 
 sweepGroup('drive spike matrix', () => {
+  it('compares each layout build on more than two axles with the heaviest on two, at rest, driven and over the lap', () => {
+    const fixture = fixtureOf();
+    ({ source } = fixture);
+    const pairs = twoAxled(fixture.layoutCars);
+    const reference = pairs.reduce((best, each) => (each.car.model.massKg > best.car.model.massKg ? each : best));
+    const heavier = fixture.layoutCars.filter(({ car }) => axlesOf(car.model).length > 2);
+    expect(heavier.length, 'a layout build on more than two axles').toBeGreaterThan(0);
+    const builds = [reference, ...heavier];
+    const report = [
+      `Reference ${reference.car.blueprint}; each build's mass, ratio to the reference's, and its rigid tip threshold`,
+      ...builds.map(
+        ({ car }) =>
+          `- ${car.blueprint}: ${countText(car.model.massKg)} kg, ${hundredthsText(car.model.massKg / reference.car.model.massKg)}x, ` +
+          `${countText(car.model.wheels.length)} wheels on ${countText(axlesOf(car.model).length)} axles, ` +
+          `tips at ${hundredthsText(tipThresholdG(car))} g, equal-spring axle shares ${sharesText(staticAxleShares(car))}`,
+      ),
+      '',
+      '| Build | Model | Surface | Axle loads at rest | Tilt at rest | Drift over 3 s | 0-5 / 0-9 m/s s | Brake from, m, s | Half lock: m/s, radius, g, wheels off, tilt | Full lock: m/s, radius, g, wheels off, tilt | Step time against the reference |',
+      '|---|---|---|---|---|---|---|---|---|---|---|',
+    ];
+    for (const cell of HANDLING_CELLS) {
+      // The reference first in every cell, so a build's step time is set against one taken in the same conditions.
+      const referenceLaunch = launchOf(reference.car, cell.contact, cell.surface);
+      for (const { car } of builds) {
+        const launch = car === reference.car ? referenceLaunch : launchOf(car, cell.contact, cell.surface);
+        report.push(handlingRow(car, cell, launch, referenceLaunch.stepMs));
+      }
+    }
+    const laps = builds.flatMap(lapRows);
+    report.push(
+      '',
+      '| Build | Model | Surface | End | Along the route | Feature | Flips | Launches |',
+      '|---|---|---|---|---|---|---|---|',
+      ...laps.map(({ row }) => row),
+    );
+    for (const { row, final } of laps) {
+      expect(Number.isFinite(final.position.x + final.position.y + final.position.z), row).toBe(true);
+    }
+    process.stdout.write(`${report.join('\n')}\n`);
+  });
+
   it('replays one lap on every contact model and surface over the fixture track, and prices a parked street', () => {
     const fixture = fixtureOf();
     ({ source } = fixture);
@@ -631,7 +864,7 @@ sweepGroup('drive spike matrix', () => {
     process.stdout.write(`${report.join('\n')}\n`);
   });
 
-  it('drives the tallest-wheeled build along the straight and over rough ground, slowly and past 100 km/h', () => {
+  it('drives the tallest-wheeled build on two axles along the straight and over rough ground, slowly and past 100 km/h', () => {
     const fixture = fixtureOf();
     ({ source } = fixture);
     const { car } = tallestOf(fixture.layoutCars);

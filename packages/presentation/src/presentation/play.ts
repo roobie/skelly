@@ -1475,8 +1475,9 @@ const startPlayWith = (
       actionMenu.point(entries, { x: movementX, y: movementY }, actionMenuTuning);
       return true;
     }
-    // A debug tool's camera steers itself, so the mouse has nothing to turn.
+    // A debug tool's camera takes the mouse as its own look, leaving the avatar's untouched.
     if (debugTools?.detachedView) {
+      debugTools.lookDetached(movementX, movementY);
       return true;
     }
     return thirdPersonOrbit.rotate(
