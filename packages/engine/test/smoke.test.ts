@@ -134,7 +134,7 @@ describe('shared smoke flux', () => {
     expect(f.smoke.losses.cutoff).toBeGreaterThan(0);
   });
 
-  it('gathers a new recipient in face order from frozen donors and recomputes after donors change beside a blocked face', () => {
+  it.each([false, true])('gathers in face order and recomputes changed donors (sealed span: %s)', (sealed) => {
     const f = fixture({ spreadNoise: 0, decayFraction: 0, cutoff: Number.MIN_VALUE });
     const directions: Vec3[] = [
       [0, 1, 0],
@@ -150,6 +150,20 @@ describe('shared smoke flux', () => {
     entries.push({ cell: [0, 8, -1], density: 5 / 7 });
     f.smoke.restoreState(saved(entries), f.config);
     const centre: Vec3 = [0, 8, 0];
+    const seal = () => {
+      const open = [centre, ...entries.map(({ cell }) => cell)];
+      const neighbours = open.flatMap(([x, y, z]) => directions.map(([dx, dy, dz]): Vec3 => [x + dx, y + dy, z + dz]));
+      const walls = neighbours.filter((cell) => !open.some((at) => at.every((v, axis) => v === cell[axis])));
+      for (const cell of walls) {
+        f.block(...cell);
+      }
+    };
+    const blockedFaces = new Set([4]);
+    if (sealed) {
+      seal();
+      blockedFaces.add(0);
+      blockedFaces.add(5);
+    }
     expect([...f.smoke.densityColumns()].some(({ x, z }) => x === 0 && z === 0)).toBe(false);
     const exchange = (donor: number, recipient: number, upward: boolean) =>
       f.config.diffusionFraction * Math.max(0, donor - recipient) + (upward ? f.config.riseFraction * donor : 0);
@@ -158,7 +172,7 @@ describe('shared smoke flux', () => {
       const adjacent = directions.map(([dx, dy, dz]) => f.density([dx, 8 + dy, dz]));
       let expected = before;
       for (const [face, density] of adjacent.entries()) {
-        expected -= face === 4 ? 0 : exchange(before, density, face === 0);
+        expected -= blockedFaces.has(face) ? 0 : exchange(before, density, face === 0);
       }
       for (const [face, density] of adjacent.entries()) {
         expected += exchange(density, before, face === 5);

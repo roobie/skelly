@@ -709,6 +709,7 @@ export class Smoke {
   }
 
   private gatherColumn(entry: SmokeTransferColumn): void {
+    // Transfer first is absolute y, unlike column.first; out-of-span typed-array reads yield undefined, defaulted to zero.
     const column = entry.column!;
     for (let index = column.first; index <= column.last; index++) {
       const y = column.baseY + index;
