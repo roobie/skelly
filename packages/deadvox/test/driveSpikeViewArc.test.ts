@@ -1,34 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { yawRangeAt } from '../src/debug/driveSpike/driveLook.ts';
-import {
-  FAR_GROUND_ELEVATION,
-  groundHalfAzimuth,
-  halfDiagonalFovOf,
-  type ViewArc,
-  ViewArcs,
-} from '../src/debug/driveSpike/viewArc.ts';
+import { groundHalfAzimuth, type ViewArc, ViewArcs } from '../src/debug/driveSpike/viewArc.ts';
+import { EYES, FIELD, SIGHT_RAYS, samples } from './driveSpikeSight.ts';
 
-/*
- * Positions are in chunk columns, with the view's column spanning [0, 1) on both axes, so the column holding a point
- * is its floor. A bearing is `Math.atan2(x, z)`, as the arc reads one.
- */
 const RADIUS_CHUNKS = 8;
-const VERTICAL_FOV_DEGREES = 75;
-const ASPECT = 16 / 9;
-const FIELD = halfDiagonalFovOf(VERTICAL_FOV_DEGREES, ASPECT);
 const SPEEDS = [0, 2, 10, 28, 40];
 const HEADINGS = [0, 1, -2.5];
-/** The eye anywhere in the view's column: its corners and middle. */
-const EYES: readonly (readonly [number, number])[] = [
-  [0.01, 0.01],
-  [0.99, 0.01],
-  [0.01, 0.99],
-  [0.99, 0.99],
-  [0.5, 0.5],
-];
-
-const samples = (from: number, to: number, count: number): number[] =>
-  Array.from({ length: count }, (_, index) => from + ((to - from) * index) / (count - 1));
 
 /** Checks many points for one assertion at the end, whose outcome also fails a sweep that checked nothing. */
 class Sweep {
@@ -56,26 +33,6 @@ class Sweep {
     return { checked: this.checked > 0, missed: this.missed.slice(0, 5) };
   }
 }
-
-const TAN_HALF_VERTICAL = Math.tan((VERTICAL_FOV_DEGREES * Math.PI) / 360);
-const TAN_HALF_HORIZONTAL = TAN_HALF_VERTICAL * ASPECT;
-
-/**
- * Bearings, from the look's own, of rays across the screen of a camera at `pitch` and `roll` that may meet ground past
- * the near circle: only rays near level do.
- */
-const farGroundBearings = (pitch: number, roll: number): number[] =>
-  samples(-TAN_HALF_HORIZONTAL, TAN_HALF_HORIZONTAL, 7).flatMap((u) =>
-    samples(-TAN_HALF_VERTICAL, TAN_HALF_VERTICAL, 7).flatMap((v) => {
-      // The ray in the camera's frame (right, up, forward), rolled, then pitched.
-      const right = u * Math.cos(roll) - v * Math.sin(roll);
-      const lifted = u * Math.sin(roll) + v * Math.cos(roll);
-      const up = lifted * Math.cos(pitch) + Math.sin(pitch);
-      const forward = Math.cos(pitch) - lifted * Math.sin(pitch);
-      const level = Math.abs(Math.atan2(up, Math.hypot(right, forward))) <= FAR_GROUND_ELEVATION;
-      return level ? [Math.atan2(right, forward)] : [];
-    }),
-  );
 
 const arcsAt = (speed: number, heading: number, lookYaw = 0): ViewArc =>
   new ViewArcs(RADIUS_CHUNKS, FIELD).at(heading, speed, lookYaw);
@@ -145,13 +102,10 @@ describe.each(SPEEDS)('the view arc at %i m/s', (speed) => {
   it('never leaves ground unmeshed that the free look can see at that speed, at any pitch and roll', () => {
     const sweep = new Sweep();
     const range = Math.min(Math.PI, yawRangeAt(speed));
-    const rays = samples(-1.4, 1.4, 9).flatMap((pitch) =>
-      [-0.4, 0, 0.4].flatMap((roll) => farGroundBearings(pitch, roll)),
-    );
     for (const heading of HEADINGS) {
       for (const yaw of samples(-range, range, 7)) {
         const arc = arcsAt(speed, heading, yaw);
-        for (const ray of rays) {
+        for (const ray of SIGHT_RAYS) {
           sweep.checkRay(arc, heading + yaw + ray, samples(arc.near, arc.reach, 16));
         }
       }

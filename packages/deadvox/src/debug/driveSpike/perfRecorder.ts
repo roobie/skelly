@@ -43,6 +43,9 @@ export interface PerfRebuild {
   readonly collidersRealMs: number;
 }
 
+/** The columns around the view that the drive spike meshes while the player drives. */
+export type MeshShapeKind = 'disc' | 'view arc' | 'look ahead';
+
 /** What makes two recordings comparable. */
 export interface PerfContext {
   readonly surface: string;
@@ -56,8 +59,8 @@ export interface PerfContext {
   readonly seed: number;
   /** Whether a lap replay was running when recording started, so two runs can be checked for the same route. */
   readonly lapReplay: boolean;
-  /** Whether the view meshed only its arc rather than the full disc. */
-  readonly viewArc: boolean;
+  /** Which columns the view meshed: the full disc, its arc or the disc led ahead of the car. */
+  readonly meshShape: MeshShapeKind;
   /** Whether the view generated and meshed the ground ahead along the car's velocity first. */
   readonly headingFirst: boolean;
   /** The GPU and canvas the game draws with, as `skyRendererIdentity` reads them; undefined without a renderer. */

@@ -167,6 +167,8 @@ describe('spawnMenuViewModel', () => {
         wireframe: true,
         toggleViewArc: () => undefined,
         viewArc: false,
+        toggleLookAhead: () => undefined,
+        lookAhead: false,
         toggleHeadingFirst: () => undefined,
         headingFirst: false,
         surface: 'voxels',

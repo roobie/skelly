@@ -695,6 +695,8 @@ interface ActionContext {
     | 'wireframe'
     | 'toggleViewArc'
     | 'viewArc'
+    | 'toggleLookAhead'
+    | 'lookAhead'
     | 'toggleHeadingFirst'
     | 'headingFirst'
     | 'surface'
@@ -836,6 +838,13 @@ export const createDebugActions = ({
         group: 'drive',
         state: () => driveSpike.viewArc,
         run: driveSpike.toggleViewArc,
+      },
+      {
+        id: 'debug.drive-spike-look-ahead',
+        label: 'Mesh circle ahead',
+        group: 'drive',
+        state: () => driveSpike.lookAhead,
+        run: driveSpike.toggleLookAhead,
       },
       {
         id: 'debug.drive-spike-heading-first',

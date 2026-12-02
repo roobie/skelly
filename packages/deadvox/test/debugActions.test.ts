@@ -286,6 +286,7 @@ const makeActions = (
   let shadowRedrawsShown = false;
   let wireframeShown = true;
   let viewArcOn = false;
+  let lookAheadOn = false;
   let headingFirstOn = false;
   const spawnCounts: number[] = [];
   const spawnRequests: { typeId: string; count: number }[] = [];
@@ -322,6 +323,12 @@ const makeActions = (
       },
       get viewArc() {
         return viewArcOn;
+      },
+      toggleLookAhead: () => {
+        lookAheadOn = !lookAheadOn;
+      },
+      get lookAhead() {
+        return lookAheadOn;
       },
       toggleHeadingFirst: () => {
         headingFirstOn = !headingFirstOn;

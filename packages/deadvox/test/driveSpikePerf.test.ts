@@ -121,7 +121,7 @@ it('closes a frame at the next one, so a rebuild lands in the frame that ran it'
     site: 'site',
     seed: 1,
     lapReplay: false,
-    viewArc: false,
+    meshShape: 'disc',
     headingFirst: false,
     hardware: undefined,
   };

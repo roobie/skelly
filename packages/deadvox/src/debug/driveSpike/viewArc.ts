@@ -6,9 +6,9 @@ import { FREE_LOOK_SPEED, yawRangeAt } from './driveLook.ts';
  * within half a diagonal of that column's centre, so a column can show ground in a region only if its centre lies
  * within a whole diagonal of it.
  */
-const COLUMN_SPREAD = Math.SQRT2;
+export const COLUMN_SPREAD = Math.SQRT2;
 /** The full circle kept around the view, in chunk columns, so a mirror or a shadow from behind never meets void. */
-const NEAR_CHUNKS = 2;
+export const NEAR_CHUNKS = 2;
 /**
  * Ground past the near circle is seen within this angle above or below level from the eye: the chase camera's
  * height and the relief of the ground ahead, over the near circle's radius, stay inside it.
