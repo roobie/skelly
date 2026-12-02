@@ -22,6 +22,7 @@ export interface CapsuleShadowTuning {
   readonly emitterRadiusMetres: number;
 }
 
+/** @internal Tests whether the receiver-to-lamp segment reaches a capsule body's conservative bound. */
 export function sphereMayShadow(point: Vector3, light: Vector3, centre: Vector3, radius: number): boolean {
   if (radius <= 0) {
     return false;
@@ -182,7 +183,7 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
     for (int capsule = 0; capsule < ${this.tuning.capsulesPerMob}; capsule++) {
       int local = mob * ${this.tuning.capsulesPerMob} + capsule;
       vec4 start = texelFetch(uCapsules, ivec2(local, slot * 2), 0);
-      if (start.w <= 0.0) continue;
+      if (start.w <= 0.0) break;
       vec4 end = texelFetch(uCapsules, ivec2(local, slot * 2 + 1), 0);
       ${crowd ? 'if (abs(end.w - vCapsuleOwner) < 0.5) continue;' : ''}
       vec3 axis = end.xyz - start.xyz;
@@ -219,7 +220,8 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
         ? replaceHook(shader.fragmentShader, BEGIN, patched(ShaderChunk.lights_fragment_begin))
         : patched(shader.fragmentShader);
     },
-    key: () => `capsule-shadows:${this.slots}:${this.perLight}:${this.tuning.emitterRadiusMetres}`,
+    key: () =>
+      `capsule-shadows:${this.slots}:${this.tuning.mobsPerLight}:${this.tuning.capsulesPerMob}:${this.tuning.emitterRadiusMetres}`,
   });
 
   private readonly slots: number;

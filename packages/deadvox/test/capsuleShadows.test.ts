@@ -48,19 +48,25 @@ describe('capsule point-light shadows', () => {
     expect(sphereMayShadow(point, light, new Vector3(3, 0, 5), 0.2)).toBe(false);
     expect(sphereMayShadow(point, light, new Vector3(0, 0, 5), 0.2)).toBe(true);
     const remainingLimb = { start: new Vector3(0, -1, 5), end: new Vector3(0, 1, 5), radius: 0.4 };
+    const severedLimb = { start: new Vector3(30, -1, 5), end: new Vector3(30, 1, 5), radius: 0 };
     const shadows = new CapsuleShadows(1, 1, { mobsPerLight: 1, capsulesPerMob: 2, emitterRadiusMetres: 0.1 });
     const material = new MeshLambertMaterial();
     shadows.patch.install(material);
     const shader = compileLambert(material);
     const severedBody: CapsuleBody = {
       ...bodyAt(0),
-      capsules: [{ ...remainingLimb, radius: 0 }, remainingLimb],
+      capsules: [severedLimb, remainingLimb],
     };
     shadows.update([new PointLight()], [severedBody], new Matrix4());
-    const boundsUniform = (shader.uniforms as Record<string, { value: unknown }>).uCapsuleBounds!;
-    const bounds = (boundsUniform.value as import('three').DataTexture).image.data as Float32Array;
-    expect(sphereMayShadow(point, light, new Vector3(bounds[0]!, bounds[1]!, bounds[2]!), bounds[3]!)).toBe(true);
-    expect(capsuleVisibility(point, light, remainingLimb, 0.1)).toBe(0);
+    const uniforms = shader.uniforms as Record<string, { value: unknown }>;
+    const bounds = (uniforms.uCapsuleBounds!.value as import('three').DataTexture).image.data as Float32Array;
+    const boundCentre = new Vector3(bounds[0]!, bounds[1]!, bounds[2]!);
+    expect(sphereMayShadow(new Vector3(30, 0, 0), new Vector3(30, 0, 10), boundCentre, bounds[3]!)).toBe(false);
+    const texels = (uniforms.uCapsules!.value as import('three').DataTexture).image.data as Float32Array;
+    expect(Array.from(texels.slice(0, 4))).toEqual(
+      [...remainingLimb.start.toArray(), remainingLimb.radius].map(Math.fround),
+    );
+    expect(Array.from(texels.slice(4, 8))).toEqual([0, 0, 0, 0]);
     shadows.dispose();
     material.dispose();
   });
