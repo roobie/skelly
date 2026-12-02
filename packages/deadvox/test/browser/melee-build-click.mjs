@@ -26,7 +26,8 @@ const vite = await createStageServer({
 });
 // The step's bound covers every phase; the log's timestamps on these lines show which one spends it.
 /** @param {string} name */
-const phase = (name) => process.stdout.write(`MELEE_BUILD_CLICK_PHASE ${name}\n`);
+const phase = (name) =>
+  process.stdout.write(`MELEE_BUILD_CLICK_PHASE ${name} elapsedMs=${Math.round(performance.now())}\n`);
 let browser;
 try {
   phase('server');
@@ -227,6 +228,21 @@ try {
     });
   };
   const assignFirstInventoryItemToQuickbarSlot = async () => {
+    if (group === 'debug-overlays') {
+      // Geometry needs the UI actions, not the native-pointer routing proved by the native-inputs group.
+      await page.evaluate(() => {
+        const { router } = globalThis.skellyPlayTest;
+        for (const action of ['ui.inventory-toggle', 'inventory.next', 'quickbar.assign.1', 'ui.inventory-toggle']) {
+          router.modalCommand(action);
+        }
+      });
+      await page.waitForFunction(
+        () =>
+          globalThis.skellyPlayTest.session.quickbar.slots[0] !== null &&
+          Boolean(document.querySelector('#quickbar .qb-slot:not(.qb-empty)')),
+      );
+      return;
+    }
     await pressAction(page, 'ui.inventory-toggle');
     const item = page.locator('#inventory .inv-item').first();
     await item.scrollIntoViewIfNeeded();
@@ -494,6 +510,7 @@ try {
     });
   }
   if (group === 'debug-overlays') {
+    phase('overlay-quickbar-setup');
     await assignFirstInventoryItemToQuickbarSlot();
     phase('debug-overlays');
     await page.evaluate(() => {
@@ -505,39 +522,27 @@ try {
     await page.mouse.click(640, 360);
     /** @param {boolean} checked */
     const toggleQuickbarHudOption = async (checked) => {
-      const quickbarOption = page.locator('#hud-options [data-hud-option="quickbar"] input');
-      await quickbarOption.scrollIntoViewIfNeeded();
-      await quickbarOption.evaluate((option, expected) => {
+      await page.evaluate((expected) => {
+        const { router } = globalThis.skellyPlayTest;
+        router.modalCommand('ui.main-menu-toggle');
+        const option = document.querySelector('#hud-options [data-hud-option="quickbar"] input');
         if (!(option instanceof HTMLInputElement)) {
           throw new TypeError('quickbar HUD option is not an input');
         }
         if (option.checked !== expected) {
           option.click();
         }
+        if (option.checked !== expected) {
+          throw new Error(`Quickbar HUD option did not read ${expected}`);
+        }
+        router.modalCommand('ui.main-menu-toggle');
       }, checked);
-      try {
-        await page.waitForFunction((expected) => {
-          const option = document.querySelector('#hud-options [data-hud-option="quickbar"] input');
-          return option instanceof HTMLInputElement && option.checked === expected;
-        }, checked);
-      } catch (error) {
-        const observed = await page.evaluate(() => {
-          const option = document.querySelector('#hud-options [data-hud-option="quickbar"] input');
-          const box = option?.getBoundingClientRect();
-          const { input } = globalThis.skellyPlayTest;
-          return {
-            checked: option instanceof HTMLInputElement ? option.checked : null,
-            cursor: { x: input.cursorX, y: input.cursorY },
-            box: box && { x: box.x, y: box.y, width: box.width, height: box.height },
-          };
-        });
-        throw new Error(`Quickbar HUD option did not read ${checked}: ${JSON.stringify(observed)}`, { cause: error });
-      }
     };
     for (const viewport of [
       { width: 1280, height: 720 },
       { width: 1920, height: 1080 },
     ]) {
+      phase(`overlay-panel-${viewport.width}`);
       await page.setViewportSize(viewport);
       await page.evaluate(() => {
         globalThis.skellyPlayTest.debugTools?.handleAction('debug.panel-toggle');
@@ -622,6 +627,7 @@ try {
         }
         assert.equal(openLayout.buttonHit, true, 'pose trace button receives pointer hits');
       });
+      phase(`overlay-closed-${viewport.width}`);
       await page.evaluate(() => {
         globalThis.skellyPlayTest.debugTools?.handleAction('debug.panel-toggle');
       });
@@ -699,36 +705,39 @@ try {
         assert.equal(closedLayout.markerHit, true, 'debug marker receives pointer hits');
       });
     }
-    await pressAction(page, 'ui.main-menu-toggle');
+    phase('overlay-hide-quickbar');
     await toggleQuickbarHudOption(false);
     await page.waitForFunction(() => {
       const quickbar = document.querySelector('#quickbar');
       return quickbar instanceof HTMLElement && quickbar.hidden;
     });
-    await pressAction(page, 'ui.main-menu-toggle');
-    await pressAction(page, 'ui.inventory-toggle');
-    const spareItem = page.locator('#inventory .inv-item').nth(1);
-    await spareItem.scrollIntoViewIfNeeded();
-    const spareBounds = await spareItem.boundingBox();
-    assert.ok(spareBounds, 'inventory has an unbound item to drop');
-    const spareCursor = await page.evaluate(() => {
-      const { input } = globalThis.skellyPlayTest;
-      return { x: input.cursorX, y: input.cursorY };
+    phase('overlay-inventory-redraw');
+    const inventoryVersion = await page.evaluate(() => {
+      const { router, screen, session } = globalThis.skellyPlayTest;
+      router.modalCommand('ui.inventory-toggle');
+      router.modalCommand('inventory.next');
+      if (!screen.selected || screen.selected.uid === session.quickbar.slots[0]) {
+        throw new Error('inventory has no unbound item to drop');
+      }
+      const before = session.inventory.version;
+      router.modalCommand('inventory.drop');
+      return before;
     });
-    await page.evaluate(dispatchMenuPointerMove, {
-      canvasSelector: '#view',
-      movementX: spareBounds.x + spareBounds.width / 2 - spareCursor.x,
-      movementY: spareBounds.y + spareBounds.height / 2 - spareCursor.y,
-    });
-    await page.evaluate(dispatchMenuPointerClick, { canvasSelector: '#view' });
-    const inventoryVersion = await page.evaluate(() => globalThis.skellyPlayTest.session.inventory.version);
-    await pressAction(page, 'inventory.drop');
     await page.waitForFunction(
       (before) => globalThis.skellyPlayTest.session.inventory.version > before,
       inventoryVersion,
     );
-    await pressAction(page, 'ui.inventory-toggle');
-    await page.locator('#inventory').waitFor({ state: 'hidden' });
+    const inventoryClosedAt = await page.evaluate(() => {
+      const { router, session } = globalThis.skellyPlayTest;
+      router.modalCommand('ui.inventory-toggle');
+      return session.sim.time;
+    });
+    await page.waitForFunction((before) => {
+      const inventory = document.querySelector('#inventory');
+      return (
+        inventory instanceof HTMLElement && inventory.hidden && globalThis.skellyPlayTest.session.sim.time > before
+      );
+    }, inventoryClosedAt);
     const hiddenQuickbarLayout = await page.evaluate(() => {
       const overlays = ['#debug-axis-gizmo', '#debug-mouse-readout', '.debug-actor-pose-trace'].map((selector) => {
         const element = document.querySelector(selector);
@@ -752,9 +761,8 @@ try {
         );
       }
     });
-    await pressAction(page, 'ui.main-menu-toggle');
+    phase('overlay-show-quickbar');
     await toggleQuickbarHudOption(true);
-    await pressAction(page, 'ui.main-menu-toggle');
     await page.waitForFunction(() => {
       const quickbar = document.querySelector('#quickbar');
       return quickbar instanceof HTMLElement && !quickbar.hidden;
@@ -794,7 +802,8 @@ try {
         );
       }
     });
-    await pressAction(page, 'ui.main-menu-toggle');
+    phase('overlay-pause-hit');
+    await page.evaluate(() => globalThis.skellyPlayTest.router.modalCommand('ui.main-menu-toggle'));
     await page.locator('#overlay').waitFor();
     const pausedButtonHit = await page.evaluate(() => {
       const button = document.querySelector('.debug-actor-pose-trace-button');
@@ -824,4 +833,5 @@ try {
 } finally {
   await browser?.close();
   await vite.close();
+  phase('closed');
 }
