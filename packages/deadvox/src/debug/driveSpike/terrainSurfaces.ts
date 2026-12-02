@@ -97,44 +97,38 @@ export const RAMP_RUN_CELLS_RANGE = { min: 1, max: 8 } as const;
 /** Numbers per cell in `RampPatch.ramps`. */
 export const RAMP_CELL_FLOATS = 8;
 
-/** How far past the voxel patch's reads a ramp cell looks: a cell on the window's top row checks the block over a raised neighbour's top. */
+/** How far past the voxel patch's reads a ramp cell looks: a cell on the box's top row checks the block over a raised neighbour's top. */
 const RAMP_READ_ABOVE_BLOCKS = 1;
 
-/** How far a patch reaches from its centre, and how far its centre may lag the car before it is rebuilt. */
+/** How far the terrain colliders reach from the car. */
 export interface PatchReach {
   readonly halfMetres: number;
   readonly belowMetres: number;
   readonly aboveMetres: number;
-  /** The cells the ramps surface spreads a one-block rise over; `DEFAULT_RAMP_RUN_CELLS` when absent. */
-  readonly rampRunCells?: number;
 }
 
-/** The blocks both surfaces cover around `centre`, in whole blocks and never below the world's floor. */
-const windowOf = (source: TerrainSource, centre: WindowCentre, reach: PatchReach) => {
-  const s = source.blockSize;
-  const half = Math.ceil(reach.halfMetres / s);
-  const y0 = Math.max(source.minBlockY, Math.floor((centre.y - reach.belowMetres) / s));
-  const top = Math.floor((centre.y + reach.aboveMetres) / s);
-  return {
-    x0: Math.floor(centre.x / s) - half,
-    z0: Math.floor(centre.z / s) - half,
-    y0,
-    width: 2 * half + 1,
-    height: Math.max(1, top - y0),
-  };
-};
+/** A box's extent along each axis, in blocks. */
+const extentOf = ({ min, max }: BlockWindow): [number, number, number] => [
+  max[0] - min[0],
+  max[1] - min[1],
+  max[2] - min[2],
+];
 
-type Window = ReturnType<typeof windowOf>;
-
-/** The window's cells plus one all round, as 1 for solid. Below the window counts as solid and above it as air. */
-const solidGrid = (source: TerrainSource, { x0, y0, z0, width, height }: Window) => {
+/**
+ * The box's cells plus one all round, as 1 for solid. Below the world's floor counts as solid without asking the
+ * source, so the floor's own cells are not open underneath.
+ */
+const solidGrid = (source: TerrainSource, box: BlockWindow) => {
+  const [width, height, depth] = extentOf(box);
+  const [x0, y0, z0] = box.min;
   const stride = width + 2;
-  const layer = stride * stride;
+  const layer = stride * (depth + 2);
   const solid = new Uint8Array(layer * (height + 2));
   for (let iy = 0; iy < height + 2; iy++) {
-    for (let iz = 0; iz < stride; iz++) {
+    const y = y0 + iy - 1;
+    for (let iz = 0; iz < depth + 2; iz++) {
       for (let ix = 0; ix < stride; ix++) {
-        const filled = iy === 0 || source.solid(x0 + ix - 1, y0 + iy - 1, z0 + iz - 1);
+        const filled = y < source.minBlockY || source.solid(x0 + ix - 1, y, z0 + iz - 1);
         solid[ix + stride * iz + layer * iy] = filled ? 1 : 0;
       }
     }
@@ -143,28 +137,28 @@ const solidGrid = (source: TerrainSource, { x0, y0, z0, width, height }: Window)
 };
 
 /**
- * The solid cells around `centre` that a body can touch. Cells wholly inside the ground are left out: they cannot
- * touch anything and would only widen the collider.
+ * The solid cells of a box that a body can touch. Cells wholly inside the ground are left out: they cannot touch
+ * anything and would only widen the collider. Whether a cell is buried is read across the box's faces, so a cell's
+ * presence depends on the world alone and not on which box it was built in.
  */
-const voxelPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): VoxelPatch => {
-  const window = windowOf(source, centre, reach);
-  const { x0, z0, y0, width, height } = window;
+const voxelPatch = (source: TerrainSource, box: BlockWindow): VoxelPatch => {
+  const [width, height, depth] = extentOf(box);
+  const [x0, y0, z0] = box.min;
   // The grid carries one extra cell all round, so every face test reads it instead of querying the world again.
-  const { solid, stride, layer } = solidGrid(source, window);
-  const at = (ix: number, iy: number, iz: number): number => ix + stride * iz + layer * iy;
+  const { solid, stride, layer } = solidGrid(source, box);
   const cells: number[] = [];
   for (let iy = 1; iy <= height; iy++) {
-    for (let iz = 1; iz <= width; iz++) {
+    for (let iz = 1; iz <= depth; iz++) {
       for (let ix = 1; ix <= width; ix++) {
-        const buried = [
-          at(ix - 1, iy, iz),
-          at(ix + 1, iy, iz),
-          at(ix, iy - 1, iz),
-          at(ix, iy + 1, iz),
-          at(ix, iy, iz - 1),
-          at(ix, iy, iz + 1),
-        ].every((neighbour) => solid[neighbour]);
-        if (solid[at(ix, iy, iz)] && !buried) {
+        const at = ix + stride * iz + layer * iy;
+        const buried =
+          solid[at - 1] &&
+          solid[at + 1] &&
+          solid[at - stride] &&
+          solid[at + stride] &&
+          solid[at - layer] &&
+          solid[at + layer];
+        if (solid[at] && !buried) {
           cells.push(x0 + ix - 1, y0 + iy - 1, z0 + iz - 1);
         }
       }
@@ -174,30 +168,34 @@ const voxelPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchRea
     kind: 'voxels',
     cells: Int32Array.from(cells),
     cellMetres: source.blockSize,
-    reads: { min: [x0 - 1, y0, z0 - 1], max: [x0 + width + 1, y0 + height + 1, z0 + width + 1] },
+    reads: {
+      min: [x0 - 1, y0 - 1, z0 - 1],
+      max: [box.max[0] + 1, box.max[1] + 1, box.max[2] + 1],
+    },
   };
 };
 
-/** A square of columns from (`xStart`, `zStart`), `span` along each side. */
-interface Square {
+/** A rectangle of columns from (`xStart`, `zStart`), `spanX` along x and `spanZ` along z. */
+interface Columns {
   readonly xStart: number;
   readonly zStart: number;
-  readonly span: number;
+  readonly spanX: number;
+  readonly spanZ: number;
 }
 
-/** The highest solid block of each column of a square, and one below the window when a column has no solid block in it. */
-const topBlocks = (source: TerrainSource, { y0, height }: Window, { xStart, zStart, span }: Square) => {
-  const tops = new Int32Array(span * span);
-  for (let iz = 0; iz < span; iz++) {
-    for (let ix = 0; ix < span; ix++) {
-      let top = y0 - 1;
-      for (let y = y0 + height - 1; y >= y0; y--) {
+/** The highest solid block of each column within the box's rows, and one below them when a column has none there. */
+const topBlocks = (source: TerrainSource, { min, max }: BlockWindow, { xStart, zStart, spanX, spanZ }: Columns) => {
+  const tops = new Int32Array(spanX * spanZ);
+  for (let iz = 0; iz < spanZ; iz++) {
+    for (let ix = 0; ix < spanX; ix++) {
+      let top = min[1] - 1;
+      for (let y = max[1] - 1; y >= min[1]; y--) {
         if (source.solid(xStart + ix, y, zStart + iz)) {
           top = y;
           break;
         }
       }
-      tops[ix + span * iz] = top;
+      tops[ix + spanX * iz] = top;
     }
   }
   return tops;
@@ -209,18 +207,18 @@ const COLUMN_FLAT = 1;
 const COLUMN_RAISED = 2;
 
 /** Read from the column's own blocks, so a roof or canopy far above it changes nothing. */
-const columnClasses = (source: TerrainSource, y: number, { xStart, zStart, span }: Square) => {
-  const classes = new Uint8Array(span * span);
-  for (let iz = 0; iz < span; iz++) {
-    for (let ix = 0; ix < span; ix++) {
+const columnClasses = (source: TerrainSource, y: number, { xStart, zStart, spanX, spanZ }: Columns) => {
+  const classes = new Uint8Array(spanX * spanZ);
+  for (let iz = 0; iz < spanZ; iz++) {
+    for (let ix = 0; ix < spanX; ix++) {
       const [x, z] = [xStart + ix, zStart + iz];
       if (!source.solid(x, y, z)) {
         continue;
       }
       if (!source.solid(x, y + 1, z)) {
-        classes[ix + span * iz] = COLUMN_FLAT;
+        classes[ix + spanX * iz] = COLUMN_FLAT;
       } else if (!source.solid(x, y + 2, z)) {
-        classes[ix + span * iz] = COLUMN_RAISED;
+        classes[ix + spanX * iz] = COLUMN_RAISED;
       }
     }
   }
@@ -230,7 +228,7 @@ const columnClasses = (source: TerrainSource, y: number, { xStart, zStart, span 
 /** Points per cell edge in a distance field: the cell's corners and its middle. */
 const FIELD_STEPS = 2;
 
-/** The columns within `reach` half cells of a point `at` half cells along the square, each with its squared gap in half cells. */
+/** The columns within `reach` half cells of a point `at` half cells along a row of `span` columns, each with its squared gap in half cells. */
 const nearbyColumns = (at: number, span: number, reach: number): [number, number][] => {
   const out: [number, number][] = [];
   const first = Math.max(0, Math.floor((at - reach) / FIELD_STEPS) - 1);
@@ -245,13 +243,13 @@ const nearbyColumns = (at: number, span: number, reach: number): [number, number
 };
 
 /** For each row, the squared half-cell distance along x from each point to the nearest column of `mask` in that row. */
-const squaredAlongRows = (mask: Uint8Array, span: number, points: number, reach: number) => {
-  const alongRow = new Float64Array(span * points).fill(Number.POSITIVE_INFINITY);
-  for (let k = 0; k < points; k++) {
-    for (const [column, squared] of nearbyColumns(k + reach, span, reach)) {
-      for (let row = 0; row < span; row++) {
-        if (mask[column + span * row]) {
-          alongRow[k + points * row] = Math.min(alongRow[k + points * row]!, squared);
+const squaredAlongRows = (mask: Uint8Array, { spanX, spanZ }: Columns, pointsX: number, reach: number) => {
+  const alongRow = new Float64Array(spanZ * pointsX).fill(Number.POSITIVE_INFINITY);
+  for (let k = 0; k < pointsX; k++) {
+    for (const [column, squared] of nearbyColumns(k + reach, spanX, reach)) {
+      for (let row = 0; row < spanZ; row++) {
+        if (mask[column + spanX * row]) {
+          alongRow[k + pointsX * row] = Math.min(alongRow[k + pointsX * row]!, squared);
         }
       }
     }
@@ -260,18 +258,23 @@ const squaredAlongRows = (mask: Uint8Array, span: number, points: number, reach:
 };
 
 /**
- * The distance in cells from each point of the window's corner-and-middle grid to the nearest point of the nearest
- * column in `mask`, `Infinity` past `runCells` along either axis. It runs along rows and then down columns, so each point looks at
- * 2 * `runCells` columns twice, not at every column in reach.
+ * The distance in cells from each point of a box's corner-and-middle grid, `pointsX` by `pointsZ`, to the nearest
+ * point of the nearest column in `mask`, `Infinity` past `runCells` along either axis. It runs along rows and then
+ * down columns, so each point looks at 2 * `runCells` columns twice, not at every column in reach.
  */
-const distanceField = (mask: Uint8Array, span: number, points: number, runCells: number) => {
+const distanceField = (
+  mask: Uint8Array,
+  columns: Columns,
+  [pointsX, pointsZ]: readonly [number, number],
+  runCells: number,
+) => {
   const reach = FIELD_STEPS * runCells;
-  const alongRow = squaredAlongRows(mask, span, points, reach);
-  const field = new Float64Array(points * points).fill(Number.POSITIVE_INFINITY);
-  for (let kz = 0; kz < points; kz++) {
-    for (const [row, squared] of nearbyColumns(kz + reach, span, reach)) {
-      for (let kx = 0; kx < points; kx++) {
-        field[kx + points * kz] = Math.min(field[kx + points * kz]!, alongRow[kx + points * row]! + squared);
+  const alongRow = squaredAlongRows(mask, columns, pointsX, reach);
+  const field = new Float64Array(pointsX * pointsZ).fill(Number.POSITIVE_INFINITY);
+  for (let kz = 0; kz < pointsZ; kz++) {
+    for (const [row, squared] of nearbyColumns(kz + reach, columns.spanZ, reach)) {
+      for (let kx = 0; kx < pointsX; kx++) {
+        field[kx + pointsX * kz] = Math.min(field[kx + pointsX * kz]!, alongRow[kx + pointsX * row]! + squared);
       }
     }
   }
@@ -279,34 +282,42 @@ const distanceField = (mask: Uint8Array, span: number, points: number, runCells:
 };
 
 /**
- * How far up a block a point of the window stands on flat ground at level `y`, as a fraction, or undefined where
+ * How far up a block a point of the box stands on flat ground at level `y`, as a fraction, or undefined where
  * nothing is raised within reach. It is 1 on a raised column's edge and 0 on the edge of the flat ground, a drop or a
  * wall, and between them linear over the shorter of that stretch and `runCells`. Where the flat ground is wide it is
  * the plain slope of `runCells`; where it is narrow the rise is steeper over what there is, so a terrace of a stair
- * meets the ramp below it flush.
+ * meets the ramp below it flush. A point's rise reads only the columns within `runCells` of it, so it is the same
+ * whichever box it is built in.
  */
 const levelRise = (
   source: TerrainSource,
   y: number,
-  window: Window,
+  box: BlockWindow,
   runCells: number,
 ): ((px: number, pz: number) => number) | undefined => {
-  const square = { xStart: window.x0 - runCells, zStart: window.z0 - runCells, span: window.width + 2 * runCells };
-  const classes = columnClasses(source, y, square);
+  const [width, , depth] = extentOf(box);
+  const [x0, , z0] = box.min;
+  const columns = {
+    xStart: x0 - runCells,
+    zStart: z0 - runCells,
+    spanX: width + 2 * runCells,
+    spanZ: depth + 2 * runCells,
+  };
+  const classes = columnClasses(source, y, columns);
   if (!classes.includes(COLUMN_RAISED)) {
     return undefined;
   }
-  const points = FIELD_STEPS * window.width + 1;
+  const points = [FIELD_STEPS * width + 1, FIELD_STEPS * depth + 1] as const;
   const fieldOf = (wanted: number) =>
     distanceField(
       classes.map((column) => (column === wanted ? 1 : 0)),
-      square.span,
+      columns,
       points,
       runCells,
     );
   const [high, low] = [fieldOf(COLUMN_RAISED), fieldOf(COLUMN_OTHER)];
   return (px, pz) => {
-    const at = Math.round(FIELD_STEPS * (px - window.x0)) + points * Math.round(FIELD_STEPS * (pz - window.z0));
+    const at = Math.round(FIELD_STEPS * (px - x0)) + points[0] * Math.round(FIELD_STEPS * (pz - z0));
     const [near, stretch] = [high[at]!, high[at]! + low[at]!];
     return near === 0 ? 1 : Math.max(0, 1 - near / Math.min(runCells, stretch));
   };
@@ -343,10 +354,8 @@ const rampCell = (
  * a canopy overhead does not remove a ramp. It reads the live cells only, so a dug hole or a placed block grows or
  * loses its ramps like any other terrain.
  */
-const rampPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): RampPatch => {
-  const runCells = reach.rampRunCells ?? DEFAULT_RAMP_RUN_CELLS;
-  const window = windowOf(source, centre, reach);
-  const { cells, cellMetres, reads } = voxelPatch(source, centre, reach);
+const rampPatch = (source: TerrainSource, box: BlockWindow, runCells: number): RampPatch => {
+  const { cells, cellMetres, reads } = voxelPatch(source, box);
   const levels = new Map<number, ReturnType<typeof levelRise>>();
   const ramps: number[] = [];
   for (let i = 0; i < cells.length; i += 3) {
@@ -355,7 +364,7 @@ const rampPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReac
       continue;
     }
     if (!levels.has(cell[1])) {
-      levels.set(cell[1], levelRise(source, cell[1], window, runCells));
+      levels.set(cell[1], levelRise(source, cell[1], box, runCells));
     }
     const rise = levels.get(cell[1]);
     if (rise) {
@@ -376,61 +385,64 @@ const rampPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReac
 };
 
 /**
- * The ground as one height per node of a block-corner grid over the same footprint the voxels cover. A column's top
- * is its highest solid block in the window; a node averages the tops of the columns within `HEIGHTFIELD_KERNEL_BLOCKS`
- * of its corner. It reads the same live cells as the voxels, so stamped features and edits show in it, but one height
- * per column cannot show an overhang or a tunnel.
+ * The ground as one height per node of a block-corner grid over the box's columns. A column's top is its highest
+ * solid block within the box's rows; a node averages the tops of the columns within `HEIGHTFIELD_KERNEL_BLOCKS` of its
+ * corner. It reads the same live cells as the voxels, so stamped features and edits show in it, but one height per
+ * column cannot show an overhang or a tunnel.
  */
-const heightfieldPatch = (source: TerrainSource, centre: WindowCentre, reach: PatchReach): HeightfieldPatch => {
-  const window = windowOf(source, centre, reach);
-  const { x0, z0, y0, width, height } = window;
+const heightfieldPatch = (source: TerrainSource, box: BlockWindow): HeightfieldPatch => {
+  const [width, , depth] = extentOf(box);
+  const [x0, , z0] = box.min;
   const s = source.blockSize;
   const kernel = HEIGHTFIELD_KERNEL_BLOCKS;
-  const span = width + 2 * kernel;
-  const tops = topBlocks(source, window, { xStart: x0 - kernel, zStart: z0 - kernel, span });
-  const nodes = width + 1;
-  const heights = new Float64Array(nodes * nodes);
-  for (let column = 0; column < nodes; column++) {
-    for (let row = 0; row < nodes; row++) {
+  const spanX = width + 2 * kernel;
+  const tops = topBlocks(source, box, { xStart: x0 - kernel, zStart: z0 - kernel, spanX, spanZ: depth + 2 * kernel });
+  const heights = new Float64Array((width + 1) * (depth + 1));
+  for (let column = 0; column <= width; column++) {
+    for (let row = 0; row <= depth; row++) {
       let sum = 0;
       for (let dz = 0; dz < 2 * kernel; dz++) {
         for (let dx = 0; dx < 2 * kernel; dx++) {
-          sum += (tops[column + dx + span * (row + dz)]! + 1) * s;
+          sum += (tops[column + dx + spanX * (row + dz)]! + 1) * s;
         }
       }
-      heights[column * nodes + row] = sum / (4 * kernel * kernel);
+      heights[column * (depth + 1) + row] = sum / (4 * kernel * kernel);
     }
   }
   return {
     kind: 'heightfield',
     heights,
-    rows: width,
+    rows: depth,
     columns: width,
     spacingMetres: s,
     originX: x0 * s,
     originZ: z0 * s,
     reads: {
-      min: [x0 - kernel, y0, z0 - kernel],
-      max: [x0 + width + kernel, y0 + height, z0 + width + kernel],
+      min: [x0 - kernel, box.min[1], z0 - kernel],
+      max: [box.max[0] + kernel, box.max[1], box.max[2] + kernel],
     },
   };
 };
 
 const PATCH_BUILDERS: Record<
   SurfaceKind,
-  (source: TerrainSource, centre: WindowCentre, reach: PatchReach) => TerrainPatch
+  (source: TerrainSource, box: BlockWindow, rampRunCells: number) => TerrainPatch
 > = {
   voxels: voxelPatch,
   heightfield: heightfieldPatch,
   ramps: rampPatch,
 };
 
-export const terrainPatch = (
+/**
+ * The surface `kind` over the blocks of `box`. The ramps surface spreads a one-block rise over `rampRunCells`; the
+ * other surfaces ignore it.
+ */
+export const patchOf = (
   kind: SurfaceKind,
   source: TerrainSource,
-  centre: WindowCentre,
-  reach: PatchReach,
-): TerrainPatch => PATCH_BUILDERS[kind](source, centre, reach);
+  box: BlockWindow,
+  rampRunCells: number,
+): TerrainPatch => PATCH_BUILDERS[kind](source, box, rampRunCells);
 
 /**
  * The corners of a ramp cell's two triangles, `at` its first index in `patch.ramps`, each as three (x, y, z) points on
@@ -474,8 +486,21 @@ const prismPoints = (triangle: Float64Array, bottom: number): Float64Array => {
   return Float64Array.from(points);
 };
 
-/** The static colliders for a patch. Rapier's voxel grid puts cell `i` at `[i * size, (i + 1) * size]`, as blocks are. */
-export const patchColliders = (api: Pick<RapierApi, 'ColliderDesc'>, patch: TerrainPatch) => {
+/**
+ * A voxel collider over `cells`, block coordinates three per cell. Rapier's voxel grid puts cell `i` at
+ * `[i * size, (i + 1) * size]`, as blocks are.
+ */
+export const voxelColliderDesc = (api: Pick<RapierApi, 'ColliderDesc'>, cells: Int32Array, cellMetres: number) =>
+  api.ColliderDesc.voxels(cells, { x: cellMetres, y: cellMetres, z: cellMetres });
+
+/**
+ * The static colliders a patch adds besides its voxel cells, which all patches share in one voxel collider: a
+ * heightfield, or a ramp's prisms.
+ */
+export const pieceColliders = (
+  api: Pick<RapierApi, 'ColliderDesc'>,
+  patch: TerrainPatch,
+): InstanceType<RapierApi['ColliderDesc']>[] => {
   if (patch.kind === 'heightfield') {
     const width = patch.columns * patch.spacingMetres;
     const depth = patch.rows * patch.spacingMetres;
@@ -488,25 +513,18 @@ export const patchColliders = (api: Pick<RapierApi, 'ColliderDesc'>, patch: Terr
       }).setTranslation(patch.originX + width / 2, 0, patch.originZ + depth / 2),
     ];
   }
-  const size = patch.cellMetres;
-  const colliders = [api.ColliderDesc.voxels(patch.cells, { x: size, y: size, z: size })];
-  if (patch.kind === 'ramps') {
-    for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
-      for (const triangle of rampTriangles(patch, at)) {
-        colliders.push(api.ColliderDesc.convexHull(prismPoints(triangle, patch.ramps[at + 1]! * size))!);
-      }
+  if (patch.kind === 'voxels') {
+    return [];
+  }
+  const prisms: InstanceType<RapierApi['ColliderDesc']>[] = [];
+  for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
+    for (const triangle of rampTriangles(patch, at)) {
+      prisms.push(api.ColliderDesc.convexHull(prismPoints(triangle, patch.ramps[at + 1]! * patch.cellMetres))!);
     }
   }
-  return colliders;
+  return prisms;
 };
 
 /** Whether an edit to `changed` could alter what `patch` was built from. */
 export const patchReads = (patch: TerrainPatch, changed: BlockWindow): boolean =>
   [0, 1, 2].every((axis) => changed.min[axis]! < patch.reads.max[axis]! && patch.reads.min[axis]! < changed.max[axis]!);
-
-/** Whether a point stays well inside the patch built around `centre`, so the car has not outrun its terrain. */
-export const patchCovers = (built: WindowCentre, at: WindowCentre, reach: PatchReach, marginMetres: number): boolean =>
-  Math.abs(at.x - built.x) <= reach.halfMetres - marginMetres &&
-  Math.abs(at.z - built.z) <= reach.halfMetres - marginMetres &&
-  at.y - built.y >= marginMetres - reach.belowMetres &&
-  at.y - built.y <= reach.aboveMetres - marginMetres;
