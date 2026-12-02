@@ -16,6 +16,15 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
 
 const { firefox, webkit } = await import('playwright');
 
+const groups = ['driving', 'f64', 'moving-body', 'local-rapier'];
+const args = process.argv.slice(2);
+const group = args[0] !== undefined && groups.includes(args[0]) ? args.shift() : undefined;
+assert(
+  args.every((engine) => engine === 'node' || ['chromium', 'firefox', 'webkit'].includes(engine)),
+  `usage: vehicle-feasibility.mjs [${groups.join('|')}] [node|chromium|firefox|webkit ...]`,
+);
+const selected = args;
+
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const vite = await createStageServer({
   configFile: false,
@@ -50,25 +59,15 @@ const engines = {
 try {
   await vite.listen();
   await mkdir(artifactDirectory, { recursive: true });
-  if (process.argv.includes('--driving')) {
+  if (group === undefined || group === 'driving') {
     const { runDrivingProbes } = await import('./vehicle-driving.mjs');
-    await runDrivingProbes(
-      vite,
-      engines,
-      process.argv.slice(2).filter((argument) => argument !== '--driving'),
-    );
-  } else if (process.argv.includes('--local-rapier')) {
+    await runDrivingProbes(vite, engines, selected);
+  }
+  if (group === undefined || group === 'f64' || group === 'local-rapier') {
     const { runLocal } = await import('../../tools/rapier-f64/local.mjs');
-    await runLocal(
-      vite,
-      engines,
-      process.argv.slice(2).filter((argument) => argument !== '--local-rapier'),
-    );
-  } else {
-    const { runDrivingProbes } = await import('./vehicle-driving.mjs');
-    await runDrivingProbes(vite, engines, process.argv.slice(2));
-    const { runLocal } = await import('../../tools/rapier-f64/local.mjs');
-    await runLocal(vite, engines, process.argv.slice(2), false);
+    await runLocal(vite, engines, selected, group === 'local-rapier');
+  }
+  if (group === undefined || group === 'moving-body') {
     const { runSuite } = /** @type {typeof Runner} */ (await vite.ssrLoadModule('/src/feasibility/runner.ts'));
     const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
     const fingerprint = /** @type {typeof Fingerprint} */ (await vite.ssrLoadModule('/tools/simulationFingerprint.ts'));
@@ -97,7 +96,6 @@ try {
     );
     assert.deepEqual(baseline.differences, [null, null, null], 'Node schedule/restore agreement');
     const port = listeningPort(vite);
-    const selected = process.argv.slice(2);
     for (const engine of (selected.length > 0 ? selected : Object.keys(engines)).filter((name) => name !== 'node')) {
       const launch = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
       assert(launch, `Unknown engine: ${engine}`);
