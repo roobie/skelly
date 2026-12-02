@@ -81,6 +81,7 @@ read_if:
   - you change anatomical body-plan selection, figure-variant properties or figure-file admission
   - you change the game's design, especially inventory layout, held-item feedback, body damage or treatment, or hand ownership
   - you change quickbar assignment feedback
+  - you add or change a camera view the player can use, on foot or driving
   - you add or change a first-person handling animation (what it may read its timing from)
   - you change optic magnification, its input ownership or its persistence policy
   - you change HUD crosshair visibility while an optic reticle is presented
@@ -2165,7 +2166,10 @@ framing must not supply anatomical reach. See `packages/engine/src/core/heldPose
 `packages/mods/skelly.firearms/models-firearms.libsonnet`; and
 `packages/mods/skelly.firearms/items-pistol.jsonnet`, `adsStandoffByPitch`.
 
-Third person remains a debug inspection aid, not a player-facing camera. The
+**First person only.** The base game is played in first person, on foot and at the
+wheel alike, so what the player sees is what the character sees. Third person is a
+debug inspection aid, or a view a mod may enable; it is never offered in the base game.
+A view list such as the drive camera's is the seam such a mod extends. The
 mannequin is an inert drawing of the same world body, not another simulated actor.
 Its holds come from the item registry rather than a curated list, so a new item
 using an existing hold needs no debug-tool edit. Its controls belong in their own
