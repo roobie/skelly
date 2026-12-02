@@ -16,9 +16,12 @@ export interface CameraPose {
 
 /** A seated adult's eyes stand this far above the hips. */
 const SEATED_EYE_METRES = 0.75;
-/** The chase camera hangs back and up far enough to show the whole car and the road just ahead of it. */
-const CHASE_BACK_METRES = 6;
-const CHASE_UP_METRES = 2.2;
+/**
+ * The chase camera hangs back and high, looking down at about 35 degrees, so the road ahead shows over the car
+ * instead of behind it.
+ */
+const CHASE_BACK_METRES = 5;
+const CHASE_UP_METRES = 4.5;
 /** It looks at a point above the car's origin, so the car sits in the lower part of the view. */
 const CHASE_AIM_UP_METRES = 1;
 /** How quickly the chase camera catches up, as the time it takes to close most of the gap. */

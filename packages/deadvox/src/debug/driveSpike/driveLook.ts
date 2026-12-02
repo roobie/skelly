@@ -12,14 +12,17 @@ const NARROWEST_YAW_RADIANS = (20 * Math.PI) / 180;
 const HALF_NARROWED_SPEED = 7;
 /** How quickly a look outside the speed's range is drawn back to its edge, slow enough to read as the head turning. */
 const BOUND_SECONDS = 0.3;
-/** How quickly a look steered near the centre settles into it, as the time to close most of the gap. */
-const CENTRE_SECONDS = 0.15;
+/**
+ * How quickly a look steered near the centre settles into it, as the time to close most of the gap: slow enough to
+ * read as the head drifting home, not a snap.
+ */
+const CENTRE_SECONDS = 0.5;
 /**
  * A look steered back within this much mouse travel of the centre eases into it. The radius is a reach of the hand,
  * so it is counted in pointer travel and turned into an angle through the look sensitivity, keeping the same hand
- * movement whatever the sensitivity.
+ * movement whatever the sensitivity. It is small, so a glance held a little off centre is not pulled home.
  */
-export const CENTRE_PIXELS = 200;
+export const CENTRE_PIXELS = 50;
 /** An easing never arrives, so a centring look this close takes the exact centre. */
 const CENTRED_RADIANS = 1e-3;
 /** Pitch stops short of straight up or down, where yaw would stop meaning a direction. */
