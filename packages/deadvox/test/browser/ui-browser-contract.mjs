@@ -1911,19 +1911,6 @@ try {
   await page.goto(modsUrl({ harness: { mods: 1, unreadable: 1 } }));
   await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
   assert.equal(await page.locator('#mods-screen').isHidden(), true, 'unreadable mods fail before the selection screen');
-  await page.goto(
-    modsUrl({
-      startMod: 'skelly.deadvox.scenario.holdout.restoration-look',
-      hash: { radius: 64 },
-      harness: { 'play-test': 1 },
-    }),
-  );
-  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
-  assert.equal(
-    await page.evaluate(() => globalThis.skellyPlayTest),
-    undefined,
-    'a start mod refuses the play-test harness',
-  );
   const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
   const markedDependencies = debugDependencyIds(combinedStart);
   assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
@@ -1935,7 +1922,11 @@ try {
     }),
   );
   await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
-  assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+  assert.equal(
+    await page.evaluate(() => globalThis.skellyPlayTest),
+    undefined,
+    'a start mod refuses the play-test harness',
+  );
   const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
   assert.ok(
     markedDependencies.some((id) => combinedRefusal.includes(id)),
