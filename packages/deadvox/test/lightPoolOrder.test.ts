@@ -2,7 +2,7 @@ import { Inventory } from '@skelly/engine/inventory';
 import { LampReachCache, type PoweredLight, World } from '@skelly/engine/world';
 import { FixtureReach } from '@skelly/presentation/internal/render/fixtureReach.ts';
 import { LightPool } from '@skelly/presentation/render';
-import { MeshStandardMaterial, PerspectiveCamera, Scene, type Vector4, type WebGLRenderer } from 'three';
+import { MeshStandardMaterial, PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { skyFixture } from './fixtures/sky.ts';
@@ -42,7 +42,7 @@ describe('light pool order', () => {
     picture.update(pool.reachSlots);
     const sizes = (reachShader.uniforms.uReachSize as unknown as { value: Float32Array }).value;
     expect(Array.from(sizes).findIndex((size) => size > 0)).toBe(first);
-    expect((reachShader.uniforms.uReachBox as unknown as { value: Vector4[] }).value).toHaveLength(pool.size);
+    expect((reachShader.uniforms.uReachBox as unknown as { value: Float32Array }).value).toHaveLength(pool.size * 4);
 
     const sky = skyFixture(undefined, undefined, undefined, pool.itemSlots);
     const skyShader = {

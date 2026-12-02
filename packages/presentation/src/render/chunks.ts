@@ -136,7 +136,7 @@ const chunkMaterial = ({
     shader.uniforms.uWeatheringMossStrength = mossStrength;
     shader.uniforms.uWeatheringMixCeiling = mixCeiling;
     shader.uniforms.uWeatheringBlend = weatheringBlend;
-    shader.uniforms.uCamoPalette = { value: camo.palette.map(([r, g, b]) => new Vector3(r, g, b)) };
+    shader.uniforms.uCamoPalette = { value: new Float32Array(camo.palette.flat()) };
     shader.uniforms.uCamoWashout = { value: camo.washout };
     shader.uniforms.uCamoBaseColor = { value: new Vector3(...camo.baseColor) };
     patchHeightFog(shader, 'chunk');
