@@ -7,6 +7,7 @@ import {
   patchOf,
   patchReads,
   pieceColliders,
+  RAMP_CELL_FLOATS,
   RAMP_RUN_CELLS_RANGE,
   type SurfaceKind,
   type TerrainPatch,
@@ -36,11 +37,35 @@ export const TILE_BLOCKS = RAMP_RUN_CELLS_RANGE.max;
 const NEAR_TILES = [2, 1, 2] as const;
 
 /**
- * How many more pieces one step builds, nearest the car first; the rest wait for later steps. A crossing into a new
- * row of tiles needs many more pieces than this, so its cost spreads over the steps before the car comes near them. A
- * count rather than a time keeps the colliders a function of the steps alone, so a replay builds them alike.
+ * How much building one step may do, in pieces' worth of block reads (see `workOf`), nearest the car first; the rest
+ * wait for later steps. A step that overspends, on one dear piece or on pieces the car needed at once, leaves the next
+ * steps that much less, so the steps one slow frame carries together spend about this much each. It is a measure of
+ * work rather than of pieces because a piece with ramps costs several of open air, so a count of pieces let a step
+ * that met the ground cost several times one that did not. It keeps up with what a car faster than any the spike
+ * drives brings into the window over ground stepped at nearly every column, so pieces near the car are not left to be
+ * built at once. A count rather than a time keeps the colliders a function of the steps alone, so a replay builds
+ * them alike.
+ *
+ * @internal Exported for tests, which hold a run of steps to it.
  */
-const PIECES_PER_STEP = 12;
+export const WORK_PER_STEP = 32;
+
+/**
+ * How many exposed cells, and how many ramp cells, cost as much as reading a piece's blocks. A ramp cell costs its
+ * share of the ramp field and two convex hulls.
+ */
+const CELLS_PER_WORK = 32;
+const RAMPS_PER_WORK = 8;
+
+/** What gathering `patch` and making its colliders cost, in pieces' worth of block reads. @internal Exported for tests. */
+export const workOf = (patch: TerrainPatch): number => {
+  if (patch.kind === 'heightfield') {
+    return 1 + patch.heights.length / CELLS_PER_WORK;
+  }
+  const cells = patch.cells.length / 3;
+  const ramps = patch.kind === 'ramps' ? patch.ramps.length / RAMP_CELL_FLOATS : 0;
+  return 1 + cells / CELLS_PER_WORK + ramps / RAMPS_PER_WORK;
+};
 
 /**
  * Why the terrain colliders changed: the car crossed into new pieces (travel), an edit landed in what a piece was
@@ -161,6 +186,8 @@ export class TerrainColliders {
   private readonly ready = new Set<string>();
   private readonly fresh = new Set<string>();
   private freshNear = false;
+  /** The work this step may still do; below zero when earlier steps overspent. */
+  private credit = WORK_PER_STEP;
   private readonly unwatch: () => void;
   private built: { readonly signature: string; readonly waiting: number } | undefined;
   private changes = 0;
@@ -207,13 +234,17 @@ export class TerrainColliders {
     return this.ready.has(tileKey(...tileAt(this.source, point)));
   }
 
-  /** Tells the colliders the world has stepped, which puts the pieces built before it where rays can see them. */
+  /**
+   * Tells the colliders the world has stepped, which puts the pieces built before it where rays can see them and
+   * grants the next step its work. A step that did less banks nothing, so a burst after a quiet spell costs no more.
+   */
   stepped(): void {
     for (const tile of this.fresh) {
       this.ready.add(tile);
     }
     this.fresh.clear();
     this.freshNear = false;
+    this.credit = Math.min(this.credit + WORK_PER_STEP, WORK_PER_STEP);
   }
 
   /**
@@ -239,18 +270,26 @@ export class TerrainColliders {
       })
       .sort((a, b) => Number(b.near) - Number(a.near) || a.away - b.away || compareCodeUnits(a.key, b.key));
     const near = missing.filter((piece) => piece.near);
-    const chosen = [...near, ...missing.slice(near.length, near.length + PIECES_PER_STEP)];
-    const gathered = chosen.map(({ key, box }) => ({
-      key,
-      box,
-      patch: patchOf(spec.kind, this.source, box, spec.rampRunCells),
-    }));
+    const gathered: { key: string; box: BlockWindow; patch: TerrainPatch }[] = [];
+    for (const { key, box, near: needed } of missing) {
+      if (!needed && this.credit <= 0) {
+        break;
+      }
+      const patch = patchOf(spec.kind, this.source, box, spec.rampRunCells);
+      this.credit -= workOf(patch);
+      gathered.push({ key, box, patch });
+    }
     const collected = performance.now();
-    const edited = chosen.some(({ key }) => this.dirty.has(key));
-    const replaced = new Set(chosen.map(({ key }) => key));
+    const edited = gathered.some(({ key }) => this.dirty.has(key));
+    const replaced = new Set(gathered.map(({ key }) => key));
     const dropped = [...this.pieces.keys()]
       .filter((key) => !wanted.has(key) || replaced.has(key))
       .sort(compareCodeUnits);
+    const waiting = missing.length - gathered.length;
+    if (gathered.length === 0 && dropped.length === 0) {
+      this.built = { signature, waiting };
+      return undefined;
+    }
     for (const key of dropped) {
       this.drop(key);
     }
@@ -259,7 +298,6 @@ export class TerrainColliders {
     }
     const finished = performance.now();
     this.freshNear ||= near.length > 0;
-    const waiting = missing.length - chosen.length;
     const window = {
       min: [range.min[0] * TILE_BLOCKS, range.min[1] * TILE_BLOCKS, range.min[2] * TILE_BLOCKS],
       max: [range.max[0] * TILE_BLOCKS, range.max[1] * TILE_BLOCKS, range.max[2] * TILE_BLOCKS],

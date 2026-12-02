@@ -81,6 +81,21 @@ export const sourceOf = (engine: SourceEngine): TerrainSource => {
     const size = cell ? 1 : CHUNK;
     return { min, max: [min[0] + size, min[1] + size, min[2] + size] };
   };
+  // A collider piece reads its blocks a row at a time, so most reads fall in the chunk the last one did; looking that
+  // chunk up again by its key was most of what an empty piece cost. Any chunk the world adds or drops moves its version.
+  let last: { cx: number; cy: number; cz: number; version: number; chunk: ReturnType<typeof world.getChunk> } = {
+    cx: Number.NaN,
+    cy: Number.NaN,
+    cz: Number.NaN,
+    version: Number.NaN,
+    chunk: undefined,
+  };
+  const chunkAt = (cx: number, cy: number, cz: number) => {
+    if (cx !== last.cx || cy !== last.cy || cz !== last.cz || world.version !== last.version) {
+      last = { cx, cy, cz, version: world.version, chunk: world.getChunk(cx, cy, cz) };
+    }
+    return last.chunk;
+  };
   return {
     blockSize,
     minBlockY: minCy * CHUNK,
@@ -89,7 +104,7 @@ export const sourceOf = (engine: SourceEngine): TerrainSource => {
       if (cy < minCy || cy > maxCy) {
         return false;
       }
-      const chunk = world.getChunk(toChunk(x), cy, toChunk(z));
+      const chunk = chunkAt(toChunk(x), cy, toChunk(z));
       if (!chunk) {
         return true;
       }

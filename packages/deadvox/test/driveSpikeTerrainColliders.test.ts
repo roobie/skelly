@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, Ray, rapierWasmUrl, World } from '../src/core/rapier.ts';
-import { TerrainColliders, type TerrainSpec, TILE_BLOCKS } from '../src/debug/driveSpike/terrainColliders.ts';
+import {
+  TerrainColliders,
+  type TerrainSpec,
+  TILE_BLOCKS,
+  WORK_PER_STEP,
+  workOf,
+} from '../src/debug/driveSpike/terrainColliders.ts';
 import {
   pieceColliders,
   RAMP_RUN_CELLS_RANGE,
@@ -172,6 +178,43 @@ describe('terrain colliders kept piece by piece', () => {
     }
     colliders.dispose();
     world.free();
+  });
+
+  it('spends no more over a run of steps than their budget and one piece', () => {
+    const { source } = editableGround();
+    const world = new World({ x: 0, y: 0, z: 0 });
+    const colliders = new TerrainColliders(api, world, source);
+    const spec = travel('ramps');
+    settle(colliders, spec(0));
+    let standing = new Set(colliders.patches());
+    const spent: number[] = [];
+    let dearest = 0;
+    for (let step = 1; step < TRAVEL_STEPS; step++) {
+      stepAt(colliders, spec(step));
+      const built = colliders
+        .patches()
+        .filter((patch) => !standing.has(patch))
+        .map(workOf);
+      standing = new Set(colliders.patches());
+      spent.push(built.reduce((sum, work) => sum + work, 0));
+      dearest = Math.max(dearest, ...built);
+    }
+    colliders.dispose();
+    world.free();
+
+    expect(
+      spent.some((work) => work > WORK_PER_STEP),
+      'no step overspent',
+    ).toBe(true);
+    for (let first = 0; first < spent.length; first++) {
+      let total = 0;
+      for (let last = first; last < spent.length; last++) {
+        total += spent[last]!;
+        expect(total, `steps ${first + 1} to ${last + 1}`).toBeLessThanOrEqual(
+          (last - first + 1) * WORK_PER_STEP + dearest,
+        );
+      }
+    }
   });
 
   it('leaves nothing behind where the window was', () => {
