@@ -83,7 +83,11 @@ const fixedPackingIssue = (registry: Registry, fixed: FixedLootItemDef): string 
   return fixed.fill !== undefined && fixed.loose ? 'a loose item has no holder to fill' : undefined;
 };
 
-const fixedItemIssue = (registry: Registry, fixed: FixedLootItemDef, context: LootContext): string | undefined => {
+export const fixedItemIssue = (
+  registry: Registry,
+  fixed: FixedLootItemDef,
+  context: LootContext,
+): string | undefined => {
   if (!registry.items.has(fixed.item)) {
     return `no item "${fixed.item}"`;
   }
