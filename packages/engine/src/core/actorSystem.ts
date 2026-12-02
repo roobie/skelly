@@ -128,6 +128,7 @@ export const BACKGROUND_ACTOR_SLICE_RATE = BACKGROUND_ACTOR_RATE * BACKGROUND_AC
 import type { PlayerSense } from './actorSense.ts';
 import { AgentController } from './agent.ts';
 import { AgentHorde, type HordeState, snapshotHorde, validHordeSnapshotState } from './agentHorde.ts';
+import { savedAttributesMatch } from './attributes.ts';
 import { blastShare, bodyCentre, type ExplosiveSpec, inSight } from './explosive.ts';
 import type { PelletShot } from './pellets.ts';
 
@@ -333,6 +334,7 @@ export interface ActorSystemState {
 export interface ActorSystemOptions {
   inventory?: import('./inventory.ts').Inventory;
   activeActorRadiusMetres: number;
+  attributes: ReadonlyMap<string, unknown>;
   /** The built bodies and clips every actor poses over, keyed by figure row id. */
   actorFigureFiles: ActorFigureFiles;
   store?: EntityStore<Actor>;
@@ -1046,6 +1048,9 @@ export class ActorSystem {
         if (!type) {
           throw new Error(`Missing actor type ${actor.type}`);
         }
+        if (!savedAttributesMatch(this.options, actor.attributes, actor.attributeMembers)) {
+          throw new Error(`Invalid actor attributes for entity ${id}`);
+        }
         if ((actor.agent !== undefined) !== (type.agent !== undefined)) {
           throw new Error(`Invalid agent presence for entity ${id}`);
         }
@@ -1113,7 +1118,14 @@ export class ActorSystem {
         if (actor.carry.length > 0 && !this.options.inventory) {
           throw new Error('Actor equipment requires the shared inventory');
         }
-        const { type: _type, agent: _savedAgent, dismemberRng, spitRng, ...fields } = actor;
+        const {
+          type: _type,
+          agent: _savedAgent,
+          attributeMembers: _attributeMembers,
+          dismemberRng,
+          spitRng,
+          ...fields
+        } = actor;
         const restored: Actor = {
           ...(actor.agent === undefined
             ? {}

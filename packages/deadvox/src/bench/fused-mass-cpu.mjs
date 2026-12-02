@@ -161,6 +161,7 @@ for (const { name, corridor } of scenarios) {
   };
   const createSystem = () =>
     new ActorSystem({
+      attributes: registry.attributes,
       activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
       actorFigureFiles,
       player: () => sense,
