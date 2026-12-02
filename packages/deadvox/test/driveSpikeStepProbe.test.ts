@@ -13,11 +13,12 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { DEFAULT_RAMP_RUN_CELLS, patchColliders, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { DEFAULT_RAMP_RUN_CELLS, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { RideLog, upOf } from './driveSpikeRide.ts';
 import {
   api,
+  colliderDescsOf,
   cruise,
   driveSpikeRegistry,
   GROUND_BLOCK,
@@ -66,17 +67,17 @@ const sunkIn = (terrain: World, { hullBoxes }: CarModel, { position, rotation }:
 /** A copy of the terrain the spike's car stands on, to ask whether the car is inside it. */
 const penetrationProbe = (spike: SpikeWorld, model: CarModel) => {
   const terrain = new World({ x: 0, y: 0, z: 0 });
-  let probed: unknown;
+  let probed: number | undefined;
   let current: ReturnType<typeof terrain.createCollider>[] = [];
   return {
     sunk: (): boolean => {
-      if (spike.terrainPatch !== probed) {
-        probed = spike.terrainPatch;
-        // The previous window goes, as in the spike's own world, or its edges would stand in the way of the check.
+      if (spike.terrainRevision !== probed) {
+        probed = spike.terrainRevision;
+        // The pieces that left go, as in the spike's own world, or they would stand in the way of the check.
         for (const collider of current) {
           terrain.removeCollider(collider, false);
         }
-        current = patchColliders(api, spike.terrainPatch!).map((desc) => terrain.createCollider(desc));
+        current = colliderDescsOf(spike.terrainPatches()).map((desc) => terrain.createCollider(desc));
         terrain.step();
       }
       return sunkIn(terrain, model, spike.carPose()!);

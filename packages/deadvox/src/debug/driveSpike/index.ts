@@ -557,7 +557,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         draw(world, taken, simSeconds);
       }
       const pose = world.carPose();
-      wireframe.update(taken?.model, pose, world.terrainPatch);
+      wireframe.update(taken?.model, pose, world);
       if (perf && pose) {
         const spikeRealMs = performance.now() - startedRealMs;
         const { position, speed } = pose;
