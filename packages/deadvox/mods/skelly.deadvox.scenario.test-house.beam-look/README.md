@@ -4,14 +4,16 @@ read_if:
   - you're comparing beam placement at the showroom's lower and upper gaps
   - you're checking a long beam over a void or placing furniture from one reachable corner
   - you're reviewing steel clear-span collapse or its automatic fixture trigger
+  - you change the beam look's stock or start-kit landing
 ---
 
 # Beam placement look
 
 Open `/?start-mod=skelly.deadvox.scenario.test-house.beam-look#{debug:true}`.
-The character starts beside the showroom comparison, knows the construction recipes and
-has maximum skills. Planks, nails, a hammer and a saw are beside the start and the bay banks;
-there is no stock-gathering setup. See `starts.jsonnet`.
+The look avoids stock-gathering setup so the review can concentrate on placement. Reachable
+stockpile bags hold the supplies without overflowing loose piles or using bay cells needed for
+refusal checks. Nearby container contents remain crafting sources without first gathering them.
+See `starts.jsonnet`, `starts`, and `packages/engine/src/core/reach.ts`, `reach`.
 
 ## Showroom comparison
 

@@ -12,7 +12,14 @@ import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
 import type { StartDef, StartKitEntry, StartRowList } from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
-import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
+import {
+  assembleStartKit,
+  assertStartKitQuantity,
+  DEBUG_START_KIT_ID,
+  debugStartKitFor,
+  placeEntry,
+  startKitOrder,
+} from './startState.ts';
 import { wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
 interface StartIssue {
@@ -75,22 +82,43 @@ const litIssue = (registry: Registry, entry: StartKitEntry, item: Item, fail: (m
 type RowFail = (path: string, message: string) => void;
 
 /** Checks one kit row on its own, before any of the kit is assembled. */
+const validKitCount = (
+  registry: Registry,
+  entry: StartKitEntry,
+  kit: { parents: ReadonlyMap<string, StartKitEntry>; parentIds: ReadonlySet<string> },
+  fail: RowFail,
+): boolean => {
+  const { parents, parentIds } = kit;
+  const parent = entry.destination.kind === 'pocket' ? parents.get(entry.destination.parent) : undefined;
+  const stockpile = parent !== undefined && registry.items.get(parent.item)?.container?.stockpile === true;
+  try {
+    assertStartKitQuantity(registry, entry, parentIds.has(entry.id), stockpile);
+    return true;
+  } catch (error) {
+    fail('.count', String(error));
+    return false;
+  }
+};
+
 const kitRowIssues = (
   registry: Registry,
   entry: StartKitEntry,
-  kit: { parents: ReadonlyMap<string, StartKitEntry>; hands: Set<string> },
+  kit: { parents: ReadonlyMap<string, StartKitEntry>; hands: Set<string>; parentIds: ReadonlySet<string> },
   fail: RowFail,
 ): void => {
-  if (!registry.items.has(entry.item)) {
-    fail('.item', `no item "${entry.item}"`);
-  }
   const def = registry.items.get(entry.item);
-  if (def) {
-    try {
-      assertPaperMapItem(def, entry.count ?? 1, entry.paperMap);
-    } catch (error) {
-      fail('.paperMap', String(error));
-    }
+  if (!def) {
+    fail('.item', `no item "${entry.item}"`);
+    return;
+  }
+  try {
+    assertPaperMapItem(def, entry.count ?? 1, entry.paperMap);
+  } catch (error) {
+    fail('.paperMap', String(error));
+    return;
+  }
+  if (!validKitCount(registry, entry, kit, fail)) {
+    return;
   }
   if (entry.cartridges !== undefined) {
     const reason = magazineContentsReason(registry, entry.item, entry.cartridges);
@@ -106,7 +134,7 @@ const kitRowIssues = (
       fail('.cylinder', String(error));
     }
   }
-  if (entry.fill !== undefined && def) {
+  if (entry.fill !== undefined) {
     try {
       setInitialFill(registry, new ItemFactory().create(registry, entry.item, entry.count), entry.fill);
     } catch (error) {
@@ -120,12 +148,12 @@ const kitRowIssues = (
 const assembledKitIssues = (
   registry: Registry,
   ordered: readonly StartKitEntry[],
-  items: ReadonlyMap<string, Item>,
+  items: ReadonlyMap<string, Item[]>,
   failRow: (entry: StartKitEntry) => RowFail,
 ): void => {
   const worn = new Set<string>();
   for (const entry of ordered) {
-    const item = items.get(entry.id)!;
+    const item = items.get(entry.id)![0]!;
     const fail = failRow(entry);
     litIssue(registry, entry, item, (message) => fail('.lit', message));
     if (entry.destination.kind !== 'worn') {
@@ -172,6 +200,11 @@ const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
       ...externalParents,
     ]),
     hands: new Set<string>(),
+    parentIds: new Set(
+      start.kit.flatMap(({ destination }) =>
+        destination.kind === 'pocket' || destination.kind === 'slot' ? [destination.parent] : [],
+      ),
+    ),
   };
   let valid = true;
   for (const entry of start.kit) {
@@ -183,11 +216,33 @@ const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
   if (!valid) {
     return;
   }
-  const items = assembleStartKit(new Inventory(registry), ordered, (entry, reason) =>
-    failRow(entry)('.destination', String(reason)),
+  const inventory = new Inventory(registry);
+  const externalItems = new Map([...externalParents].map(([id, entry]) => [id, inventory.create(entry.item)]));
+  const items = assembleStartKit(
+    inventory,
+    ordered,
+    (entry, reason) => failRow(entry)('.destination', String(reason)),
+    externalItems,
   );
-  if (items) {
-    assembledKitIssues(registry, ordered, items, failRow);
+  if (!items) {
+    return;
+  }
+  assembledKitIssues(registry, ordered, items, (entry) => (path, message) => {
+    valid = false;
+    failRow(entry)(path, message);
+  });
+  if (!valid) {
+    return;
+  }
+  for (const entry of [...externalParents.values(), ...ordered]) {
+    try {
+      for (const item of items.get(entry.id)!) {
+        placeEntry(inventory, entry, item, items);
+      }
+    } catch (error) {
+      failRow(entry)('.destination', `kit entry "${entry.id}": ${String(error)}`);
+      return;
+    }
   }
 };
 

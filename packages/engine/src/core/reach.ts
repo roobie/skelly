@@ -300,6 +300,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
   const roots = itemRoots<Item, Pile, BlockEntity>({
     hands: inventory.hands,
     worn: inventory.worn,
+    mounted: inventory.mounted.filter(({ anchor }) => inventory.canReachFace(anchor)),
     piles,
     entities: furniture.filter((entity) => entity.searched),
     vehicles: vehicleContainers.map(({ vehicleId, fittingId, item }) => [

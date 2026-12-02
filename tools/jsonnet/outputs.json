@@ -797,10 +797,6 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/ladders.json"
     },
     {
-      "source": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/layouts-playtest.jsonnet",
-      "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/layouts-playtest.json"
-    },
-    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest/pack/manifest.json"
     },
@@ -943,6 +939,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.blast-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.blast-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/items.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/items.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.breach-charge-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.build-kit-look/layouts.jsonnet",

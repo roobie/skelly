@@ -242,6 +242,7 @@ export const primaryActionProof = (play: PlayTestHandle) => {
       queue,
       feet,
       survival,
+      activateHeld: router.activateHeld,
       notice: (text) => play.showRefusal(text, session.sim.time),
     }),
     quickbar: session.quickbar,

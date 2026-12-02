@@ -215,7 +215,7 @@ export const ActionTextSchema = strictObject({
     igniterDetail: Line,
   }),
   /** Labels in the held-item action menu whose wording does not depend on the item or wound. */
-  itemActions: strictObject({ stripRound: Line, swing: Line, use: Line, openCan: Line }),
+  itemActions: strictObject({ stripRound: Line, swing: Line, use: Line, openCan: Line, place: Line }),
   /** What a treatment's action label calls a wound's infection, by stage. */
   infection: strictObject({ none: Line, early: Line, advanced: Line, resolved: Line }),
   melee: strictObject({ tooTired: Line }),

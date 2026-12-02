@@ -411,6 +411,8 @@ const leafState = (entity: BlockEntity): Pick<BlockEntityState, 'lock' | 'bar' |
 });
 
 export class BlockEntities {
+  beforeSupportLoss: (entity: BlockEntity, part?: 'leaf') => boolean = () => true;
+  liftRefusal: (entity: BlockEntity) => string | undefined = () => undefined;
   readonly registry: Registry;
   private readonly byOrigin = new Map<string, BlockEntity>();
   private readonly cells = new Map<string, BlockEntity>();
@@ -770,7 +772,9 @@ export class BlockEntities {
       this.restoreBoarding(entity, saved.boarding);
     }
     if (saved.pockets) {
-      entity.pockets = saved.pockets.map((grid) => grid.map((placed) => restorePlaced(this.registry, placed)));
+      entity.pockets = saved.pockets.map((grid) =>
+        grid.map((placed) => restorePlaced(this.registry, placed, this.defOf(entity).container?.stockpile)),
+      );
     }
     if (saved.worn) {
       entity.worn = Object.fromEntries(
@@ -1105,6 +1109,10 @@ export class BlockEntities {
     if (entity.carried || this.carrying()) {
       throw new Error('Already carrying a block entity');
     }
+    const refusal = this.liftRefusal(entity);
+    if (refusal) {
+      throw new Error(refusal);
+    }
     this.changeParts(entity, () => {
       this.occupy(entity, false);
       entity.carried = true;
@@ -1231,6 +1239,9 @@ export class BlockEntities {
     if (refusal) {
       throw new Error(refusal);
     }
+    if (!this.beforeSupportLoss(entity)) {
+      throw new Error('Support loss was not admitted');
+    }
     this.changeParts(entity, () => this.unlink(entity));
   }
 
@@ -1242,6 +1253,9 @@ export class BlockEntities {
   destroy(entity: BlockEntity): void {
     if (this.byOrigin.get(key(...entity.origin)) !== entity || entity.carried) {
       throw new Error('Only a live standing block entity can be destroyed');
+    }
+    if (!this.beforeSupportLoss(entity)) {
+      throw new Error('Support loss was not admitted');
     }
     this.changeParts(entity, () => this.unlink(entity));
   }
@@ -1859,8 +1873,10 @@ export class BlockEntities {
   }
 
   /** Whether a piece stands to be damaged: a carried piece is out of the world, and an open leaf is a gap. */
-  private struck(entity: BlockEntity): boolean {
-    return !(entity.carried || (this.breachable(entity) && entity.open));
+  private struck(entity: BlockEntity, surface?: 'leaf'): boolean {
+    return surface === 'leaf' && this.breachable(entity)
+      ? !(entity.carried || entity.broken)
+      : !(entity.carried || (this.breachable(entity) && entity.open));
   }
 
   /**
@@ -1949,9 +1965,9 @@ export class BlockEntities {
    * lets a weak attacker through; stronger blows add their strength until it reaches the durability, which ruins the
    * piece (`ruin`).
    */
-  bash(entity: BlockEntity, blow: Blow): BashOutcome | undefined {
+  bash(entity: BlockEntity, blow: Blow, surface?: 'leaf'): BashOutcome | undefined {
     const { breach, material } = this.defOf(entity);
-    if (!this.struck(entity)) {
+    if (!this.struck(entity, surface)) {
       return undefined;
     }
     const hit = resolveDestructibleHit(
@@ -1963,7 +1979,7 @@ export class BlockEntities {
       return 'resisted';
     }
     if (hit.damage >= breach.durability) {
-      return this.ruin(entity);
+      return this.ruin(entity, surface);
     }
     const worn = this.wearOf(entity);
     entity.damage = hit.damage;
@@ -1981,8 +1997,11 @@ export class BlockEntities {
    * caller destroys it at once (`src/core/furnitureMove.ts`, `ruinFurniture`). Where that finds no room the piece
    * stands at full damage, and the next blow that lands ruins it again.
    */
-  ruin(entity: BlockEntity): 'broken' | 'ruined' | undefined {
-    if (!this.struck(entity)) {
+  ruin(entity: BlockEntity, surface?: 'leaf'): 'broken' | 'ruined' | undefined {
+    if (!this.struck(entity, surface)) {
+      return undefined;
+    }
+    if (this.breachable(entity) && !this.beforeSupportLoss(entity, 'leaf')) {
       return undefined;
     }
     this.version += 1;

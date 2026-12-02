@@ -14,6 +14,7 @@ import {
   SPENT_CASE_SCATTER_CAP,
 } from '@skelly/engine/inventory';
 import type { ColumnReveal } from '@skelly/engine/mesh';
+import type { Vec3 } from '@skelly/engine/world';
 import {
   Box3,
   BoxGeometry,
@@ -100,6 +101,8 @@ export class PileMeshes {
   private readonly seed: number;
   private readonly reveal: ColumnReveal | undefined;
   private drawn = '';
+  private drawnEntitiesVersion = 0;
+  private mountedKeys = new Set<string>();
   private recordsModelsVersion = 0;
   private readonly records = new Map<string, PileRecord>();
   private readonly itemBounds = new Map<number, Box3>();
@@ -169,11 +172,16 @@ export class PileMeshes {
   sync(inventory: Inventory, hiddenItemUids: ReadonlySet<number> = new Set()): void {
     const hidden = [...hiddenItemUids].sort((a, b) => a - b).join(',');
     const modelsVersion = this.models?.version ?? 0;
-    const version = `${inventory.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion ?? 0}`;
+    const version = `${inventory.version}:${modelsVersion}:${hidden}:${this.reveal?.revealVersion}`;
     if (version === this.drawn) {
+      if (this.drawnEntitiesVersion !== inventory.entities.version) {
+        this.syncMounted(inventory, hiddenItemUids);
+        this.drawnEntitiesVersion = inventory.entities.version;
+      }
       return;
     }
     this.drawn = version;
+    this.drawnEntitiesVersion = inventory.entities.version;
     if (modelsVersion !== this.recordsModelsVersion) {
       this.recordsModelsVersion = modelsVersion;
       this.releaseRecords(() => true);
@@ -189,7 +197,7 @@ export class PileMeshes {
       hasModel: (id) => this.models?.has(id) ?? false,
       hiddenItemUids,
     });
-    const present = new Set<string>();
+    const present = new Set(this.syncMounted(inventory, hiddenItemUids));
     for (const [key, display] of displays) {
       if (this.reveal && !this.reveal.isRevealed(display.visiblePile.pos[0], display.visiblePile.pos[2])) {
         continue;
@@ -238,6 +246,8 @@ export class PileMeshes {
     this.glowstickGeometry.dispose();
     this.glowstickMaterial.dispose();
     this.drawn = '';
+    this.drawnEntitiesVersion = 0;
+    this.mountedKeys.clear();
   }
 
   /** Keeps the pile's drawn objects while its look is unchanged; otherwise draws them anew. */
@@ -279,6 +289,76 @@ export class PileMeshes {
       }
     }
     this.planSpentCases(inventory, key, display.scatter, casePlans);
+  }
+
+  private syncMounted(inventory: Inventory, hidden: ReadonlySet<number>): Set<string> {
+    for (const key of this.mountedKeys) {
+      for (const { uid } of this.records.get(key)?.models ?? []) {
+        this.itemModels.delete(uid);
+        this.itemBounds.delete(uid);
+      }
+    }
+    const present = new Set<string>();
+    this.drawMounted(inventory, hidden, present);
+    for (const key of this.mountedKeys) {
+      if (!present.has(key)) {
+        const record = this.records.get(key);
+        if (record) {
+          this.releaseRecord(record);
+          this.records.delete(key);
+        }
+      }
+    }
+    this.mountedKeys = present;
+    return present;
+  }
+
+  private drawMounted(inventory: Inventory, hidden: ReadonlySet<number>, present: Set<string>): void {
+    for (const { item, anchor } of inventory.mounted) {
+      const support = inventory.resolveFace(anchor);
+      if (
+        !support ||
+        hidden.has(item.uid) ||
+        (this.reveal && !this.reveal.isRevealed(support.cell[0], support.cell[2]))
+      ) {
+        continue;
+      }
+      const key = `mounted:${item.uid}`;
+      const look = itemLook(inventory.registry, item);
+      if (!look) {
+        continue;
+      }
+      present.add(key);
+      const signature = JSON.stringify([look, support.point, support.normal]);
+      let record = this.records.get(key);
+      if (record?.signature !== signature) {
+        if (record) {
+          this.releaseRecord(record);
+          this.records.delete(key);
+        }
+        const model = this.models?.groundLook(look);
+        if (!model) {
+          continue;
+        }
+        applyItemStateLook(model, look, inventory.registry);
+        model.position.set(...(support.point.map((value) => value * this.blockSize) as Vec3));
+        model.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...support.normal));
+        castsAndReceives(model);
+        freezeMatrices(model);
+        const bounds = new Box3().setFromObject(model);
+        record = {
+          signature,
+          objects: [model],
+          models: [{ uid: item.uid, model, bounds, lenses: [], flame: undefined }],
+          bundle: undefined,
+        };
+        this.records.set(key, record);
+        this.group.add(model);
+      }
+      const drawn = record.models[0]!;
+      this.itemModels.set(item.uid, drawn.model);
+      this.itemBounds.set(item.uid, drawn.bounds.clone());
+    }
   }
 
   private releaseRecords(which: (key: string) => boolean): void {

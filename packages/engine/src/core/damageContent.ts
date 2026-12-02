@@ -64,6 +64,7 @@ const checkItem = (item: ItemDef, checker: Checker, registry: Registry): void =>
   }
   if (item.explosive) {
     checker.selected('.explosive.blast.damageKind', item.explosive.blast.damageKind);
+    checker.selected('.explosive.blast.materialKind', item.explosive.blast.materialKind);
     checker.selected('.explosive.fragments.damageKind', item.explosive.fragments.damageKind);
   }
   if (item.tool?.cut) {

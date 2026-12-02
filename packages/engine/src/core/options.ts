@@ -515,7 +515,7 @@ const vesselOrLightOption = (item: Item, view: ReachSnapshot): UseOption => {
   }
   return def.vessel?.pour
     ? otherHandPour(item, view)
-    : refuseUse(inv, coreMessage(inv.registry, 'cantUse', { item: def.name.toLowerCase() }));
+    : refuseUse(inv, coreMessage(inv.registry, 'noActivation', { item: def.name.toLowerCase() }));
 };
 
 /** Eligibility only: effects remain in the domain command owner. */

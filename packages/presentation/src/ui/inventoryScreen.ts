@@ -2745,7 +2745,7 @@ export class InventoryScreen {
       .find((node) => node !== null && zone.contains(node));
     if (zone.classList.contains('inv-list')) {
       const target = this.targetFrom(spec);
-      return target && target.kind !== 'hand' && target.kind !== 'worn' && row
+      return target && target.kind !== 'hand' && target.kind !== 'worn' && target.kind !== 'face' && row
         ? { ...target, ontoUid: Number(row.dataset.uid) }
         : target;
     }

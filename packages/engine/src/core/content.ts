@@ -1311,6 +1311,13 @@ const checkModelPieces = (registry: Registry, report: Report): void => {
 };
 
 const checkStockpileStack = (item: ItemDef, report: Report): void => {
+  if (item.vessel || item.explosive) {
+    for (const field of ['stack', 'stockpileStack'] as const) {
+      if (item[field] !== undefined) {
+        report('items', item.id, `.${field}`, 'per-instance liquid or explosive state cannot stack');
+      }
+    }
+  }
   if (item.stockpileStack !== undefined && item.stack !== undefined && item.stockpileStack < item.stack) {
     report('items', item.id, '.stockpileStack', 'a stockpile stack cannot be smaller than the carried stack');
   }
@@ -1326,9 +1333,6 @@ const checkVessel = (item: ItemDef, registry: Registry, report: Report): void =>
   const { vessel } = item;
   if (!vessel) {
     return;
-  }
-  if (item.stack !== undefined) {
-    report('items', item.id, '.stack', 'liquid vessels cannot stack');
   }
   if (
     item.consumable ||

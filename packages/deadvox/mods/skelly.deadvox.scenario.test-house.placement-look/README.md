@@ -3,16 +3,17 @@ read_if:
   - "you review placement picking: a spot's ghost, its refusal and its review's destination row"
   - you review a placement recipe's two authored orders, spot-first and review-first
   - you review door boarding started from the door's hold ring
+  - you change the placement look's start stock or startup admission
 ---
 
 # Placement look
 
 Open `/?start-mod=skelly.deadvox.scenario.test-house.placement-look#{debug:true}`.
 
-The room is the build-kit look's shell with nothing built that picking builds: the doorway's leaf carries no boards,
-the wall gap stays open and the window frame bare, while the tools, nails and planks stand beside the spawn and one
-occupied spot (the shelf) refuses a ghost. Reachable stock at the builder's feet avoids searching containers
-before the check. The start knows the fixture's quick recipes (`placement.jsonnet`, `work`) and the real construction
+The room keeps buildable gaps empty and an occupied spot available so the review can check both admission and
+refusal. Reachable floor stock avoids searching containers before the check. Loose planks retain their full
+footprints, so the stock uses several nearby piles rather than an oversized instance or an overflowing pile:
+fixture setup must reach play without weakening inventory capacity. See `starts.jsonnet`, `starts`. The start knows the fixture's quick recipes (`placement.jsonnet`, `work`) and the real construction
 kit, so both orders can be driven as the player meets them. The real plank floor recipe exercises the authoring
 default; see `packages/mods/skelly.basic-recipes/basic-recipes-construction.jsonnet`, `placementOrder`.
 The fixture shortens the real shelf and boarding recipes instead of adding twins, so their tool requirements stay

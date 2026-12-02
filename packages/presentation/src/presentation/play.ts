@@ -150,6 +150,7 @@ import {
   type Facing,
   NOT_LOADED,
   panelFor,
+  pickFace,
   placementCells,
   playerStartFromWorld,
   raycast,
@@ -1105,6 +1106,7 @@ const startPlayWith = (
       debugCommand: (action, at) => handleDebugCommand(action, at),
       hintCommand: (action, phase, at) => handleHintCommand(action, phase, at),
       pickingCommand: (action) => placementPicking.command(action),
+      pickHeldPlacement: (itemUid) => enterHeldPlacementPicking(itemUid),
     },
     active: () => worldLoading.ready && (Boolean(options.replay) || (input.locked && !input.menuPointer)),
     worldReady: () => worldLoading.ready,
@@ -2958,7 +2960,7 @@ const startPlayWith = (
     | { recipe: RecipeDef; destination: WorldDestination; refusal: Refusal | undefined }
     | undefined => {
     const picking = placementPicking.current;
-    if (!picking) {
+    if (picking?.kind !== 'recipe') {
       return undefined;
     }
     const recipe = registry.recipes.get(picking.recipeId);
@@ -2981,13 +2983,74 @@ const startPlayWith = (
       return;
     }
     const admission = session.crafting.pickingAdmission(recipeId, chosenUid);
-    if (placementPicking.enter(recipeId, admission, chosenUid)) {
+    if (
+      placementPicking.enter({ kind: 'recipe', recipeId, ...(chosenUid === undefined ? {} : { chosenUid }) }, admission)
+    ) {
       closeInventoryScreen();
     }
   };
 
+  const heldPlacementPick = () => {
+    const active = placementPicking.current;
+    if (active?.kind !== 'item') {
+      return;
+    }
+    const item = inventory.itemByUid(active.itemUid);
+    if (!item) {
+      return;
+    }
+    const anchor = pickFace({
+      entities,
+      origin: eye(),
+      direction: lookDir(),
+      maxDistance: reachTuning(registry).useReachMetres / s,
+      blockSize: s,
+      isSolid: session.terrainSurfaceRayCells,
+      blockers: session.rayCells,
+    });
+    return { item, anchor, ...session.facePlacement.preview(item.uid, anchor) };
+  };
+  const enterHeldPlacementPicking = (itemUid: number): void => {
+    if (placementPicking.enter({ kind: 'item', itemUid }, session.facePlacement.admission(itemUid))) {
+      closeInventoryScreen();
+    }
+  };
+
+  const revalidatePlacementPicking = (): boolean => {
+    const active = placementPicking.current;
+    return (
+      active !== undefined &&
+      placementPicking.admit(
+        active.kind === 'recipe'
+          ? session.crafting.pickingAdmission(active.recipeId, active.chosenUid)
+          : session.facePlacement.admission(active.itemUid),
+      )
+    );
+  };
+
+  const confirmHeldPlacement = (held: NonNullable<ReturnType<typeof heldPlacementPick>>): void => {
+    if (held.refusal) {
+      showRefusal(held.refusal.reason, sim.time);
+      return;
+    }
+    const reason = router.dispatchScreenCommand({ kind: 'item.place', itemUid: held.item.uid, anchor: held.anchor! });
+    if (reason) {
+      showRefusal(reason, sim.time);
+      return;
+    }
+    placementPicking.end();
+  };
+
   /** Pins the picked spot and opens its review; a refused spot stays picked, with its reason. */
   const confirmPlacementPicking = (): void => {
+    if (!revalidatePlacementPicking()) {
+      return;
+    }
+    const held = heldPlacementPick();
+    if (held) {
+      confirmHeldPlacement(held);
+      return;
+    }
     const pick = placementPick();
     if (!pick) {
       return;
@@ -3122,14 +3185,11 @@ const startPlayWith = (
     visible: Readonly<HudOptionsState>,
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
-  ): ReturnType<typeof placementPick> => {
+  ): ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick> => {
     if (screen.isOpen || sim.dead || reading.isOpen) {
       placementPicking.end();
     }
-    const active = placementPicking.current;
-    if (active) {
-      placementPicking.admit(session.crafting.pickingAdmission(active.recipeId, active.chosenUid));
-    }
+    revalidatePlacementPicking();
     const pick = placementPick();
     if (pick) {
       markPlacement(pick, visible.interactionOutline);
@@ -3137,7 +3197,18 @@ const startPlayWith = (
       markOutline(target, carry, visible.interactionOutline);
     }
     drawPlacementGhost(pick);
-    return pick;
+    const held = heldPlacementPick();
+    if (held?.anchor) {
+      const position = inventory.resolveFace(held.anchor);
+      if (position) {
+        const center = position.point.map((value) => value * s) as Vec3;
+        view.placementGhost.update({
+          boxes: [{ center, size: [s / 4, s / 4, s / 4] }],
+          valid: held.refusal === undefined,
+        });
+      }
+    }
+    return held ?? pick;
   };
 
   /** Outlines the crosshair target, or, while carrying, where the piece would be set down. */
@@ -3195,19 +3266,25 @@ const startPlayWith = (
       conditionedName(screenText.interaction, conditionBand(registry, block.condition), block.name.toLowerCase(), true)
     );
   };
+  const placementHint = (
+    pick: NonNullable<ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>>,
+    key: HintText,
+  ): HintText => {
+    if (pick.refusal) {
+      return pick.refusal.reason;
+    }
+    return 'item' in pick
+      ? fillHint(lines.hints.setDown, { key, name: inventory.name(pick.item) })
+      : fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) });
+  };
   const interactionHintFor = (
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
-    pick: ReturnType<typeof placementPick>,
+    pick: ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>,
   ): HintText | undefined => {
     const key = keyCap(inputBindings, 'world.interact');
     if (pick) {
-      return playPickingText(
-        pick.refusal?.reason ?? fillHint(lines.hints.buildHere, { key, name: repairTargetName(registry, pick.recipe) }),
-        screenText.interaction,
-        inputBindings,
-        placementPicking.canTurn,
-      );
+      return playPickingText(placementHint(pick, key), screenText.interaction, inputBindings, placementPicking.canTurn);
     }
     if (carry) {
       return playCarryText(
@@ -3246,7 +3323,7 @@ const startPlayWith = (
     seen: {
       target: InteractionTarget | undefined;
       carry: ReturnType<typeof carryPreview>;
-      pick: ReturnType<typeof placementPick>;
+      pick: ReturnType<typeof placementPick> | ReturnType<typeof heldPlacementPick>;
     },
   ) => {
     const { target, carry, pick } = seen;

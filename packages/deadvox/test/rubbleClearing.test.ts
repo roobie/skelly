@@ -193,6 +193,32 @@ it('keeps a clearing paused while something rests on the rubble', () => {
   expect(stockCount(f.inventory)).toBeGreaterThan(0);
 });
 
+it('keeps the clearing and buried contents when block replacement refuses', () => {
+  const f = fixture();
+  const buried = f.inventory.create(stock);
+  expect(f.inventory.add(buried, { kind: 'pile', pos: [...cell] })).toBe(true);
+  expect(f.world.rubble.pin(f.registry, cell)).toBeDefined();
+  f.world.rubble.bury(cell, f.inventory.buryPile(cell));
+  expect(f.takeApart()).toBeUndefined();
+  const clear = handWork(f.inventory)!;
+  expect(clear.kind).toBe('cellDisassembly');
+  const epoch = f.world.rubble.get(cell);
+  const admit = f.world.beforeReplaceBlock;
+  f.world.beforeReplaceBlock = () => false;
+  f.session.sim.scheduler.advance(Math.ceil(clear.duration / f.session.sim.clock.ratio) + 1);
+  expect(f.world.getBlock(...cell)).toBe(f.rubble);
+  expect(handWork(f.inventory)).toBe(clear);
+  expect(f.world.rubble.get(cell)).toBe(epoch);
+  expect(f.world.rubble.contents(cell).map(({ item }) => item.uid)).toEqual([buried.uid]);
+  f.world.beforeReplaceBlock = admit;
+  const job = [...f.inventory.items()].find(({ item }) => item.work === clear)!.item;
+  expect(f.session.crafting.act(job.uid, 'continue')).toBeUndefined();
+  f.session.sim.scheduler.advance(Math.ceil(clear.duration / f.session.sim.clock.ratio) + 1);
+  expect(f.world.getBlock(...cell)).toBe(0);
+  expect(handWork(f.inventory)).toBeUndefined();
+  expect(f.inventory.itemByUid(buried.uid)).toBeDefined();
+});
+
 it('ends a pinned episode when any block change replaces the cell', () => {
   const f = fixture();
   const reviewed = f.session.crafting.previewTakeApartCell(cell).identity!;

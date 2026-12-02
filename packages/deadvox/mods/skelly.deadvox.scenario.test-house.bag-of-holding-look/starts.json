@@ -62,12 +62,93 @@
           "item": "bandage"
         },
         {
-          "count": 60,
+          "count": 6,
           "destination": {
             "kind": "pile",
-            "pos": [-6, 21, -1]
+            "pos": [-17, 43, -1]
           },
-          "id": "loose_planks",
+          "id": "loose_planks_0",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-16, 43, -1]
+          },
+          "id": "loose_planks_1",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-15, 43, -1]
+          },
+          "id": "loose_planks_2",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-14, 43, -1]
+          },
+          "id": "loose_planks_3",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, -1]
+          },
+          "id": "loose_planks_4",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-17, 43, 0]
+          },
+          "id": "loose_planks_5",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-16, 43, 0]
+          },
+          "id": "loose_planks_6",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-15, 43, 0]
+          },
+          "id": "loose_planks_7",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-14, 43, 0]
+          },
+          "id": "loose_planks_8",
+          "item": "wooden_plank"
+        },
+        {
+          "count": 6,
+          "destination": {
+            "kind": "pile",
+            "pos": [-13, 43, 0]
+          },
+          "id": "loose_planks_9",
           "item": "wooden_plank"
         },
         {

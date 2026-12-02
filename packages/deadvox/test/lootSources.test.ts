@@ -284,6 +284,8 @@ describe('loot source routing', () => {
     );
     session.actors.detonate({
       blast: {
+        materialTargets: 'radial',
+        materialKind: 'blast',
         damageKind: 'blunt',
         radiusMetres: 6,
         damage: 1_000_000,

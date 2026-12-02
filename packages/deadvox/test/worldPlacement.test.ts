@@ -46,6 +46,7 @@ const WINDOW = [...registry.furniture.values()].find((def) => def.window?.initia
 registry.items.set(STOCK, {
   id: STOCK,
   name: 'Fixture stock',
+  stack: 16,
   category: 'material',
   size: [1, 1],
   weight: 1,

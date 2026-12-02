@@ -113,14 +113,24 @@ const malformed = [
 ];
 
 describe('paper-map instance admission', () => {
-  it('requires explicit safe-integer coverage on exactly one declared sheet', () => {
-    const factory = new ItemFactory();
-    expect(() => factory.create(content, sheet.id)).toThrow(PAPER_MAP_ERROR);
-    expect(() => factory.create(content, sheet.id, 2, { paperMap: { x: 0, z: 0 } })).toThrow(PAPER_MAP_ERROR);
-    expect(() => factory.create(content, 'rag', 1, { paperMap: { x: 0, z: 0 } })).toThrow(PAPER_MAP_ERROR);
-    for (const paperMap of malformed) {
-      expect(() => factory.create(content, sheet.id, 1, { paperMap } as never)).toThrow(PAPER_MAP_ERROR);
-    }
+  it('requires coverage when creating a paper-map sheet', () => {
+    expect(() => new ItemFactory().create(content, sheet.id)).toThrow(PAPER_MAP_ERROR);
+  });
+
+  it('rejects a multi-sheet instance with the map-specific reason', () => {
+    expect(() => new ItemFactory().create(content, sheet.id, 2, { paperMap: { x: 0, z: 0 } })).toThrow(
+      'A paper-map item must be a single sheet',
+    );
+  });
+
+  it('rejects coverage on an item without the paper-map capability', () => {
+    expect(() => new ItemFactory().create(content, 'rag', 1, { paperMap: { x: 0, z: 0 } })).toThrow(
+      'Paper-map coverage needs a paper-map capability',
+    );
+  });
+
+  it.each(malformed)('rejects malformed coverage on creation: %o', (paperMap) => {
+    expect(() => new ItemFactory().create(content, sheet.id, 1, { paperMap } as never)).toThrow(PAPER_MAP_ERROR);
   });
 
   it('isolates coverage across creation, frozen snapshots and restoration', () => {
@@ -134,11 +144,23 @@ describe('paper-map instance admission', () => {
     expect(saved.paperMap).toEqual({ x: -3, z: 4 });
     expect(item.paperMap).toEqual(saved.paperMap);
     expect(Object.isFrozen(saved.paperMap)).toBe(true);
-    for (const coverage of [undefined, ...malformed]) {
-      expect(() => restoreItem(content, { ...saved, paperMap: coverage } as never)).toThrow(PAPER_MAP_ERROR);
-    }
-    expect(() => restoreItem(content, { ...saved, count: 2 })).toThrow(PAPER_MAP_ERROR);
-    expect(() => restoreItem(content, { ...saved, type: 'rag' })).toThrow(PAPER_MAP_ERROR);
+  });
+
+  it.each([undefined, ...malformed])('rejects missing or malformed restored coverage: %o', (paperMap) => {
+    const saved = snapshotItem(new ItemFactory().create(content, sheet.id, 1, { paperMap: { x: 0, z: 0 } }));
+    expect(() => restoreItem(content, { ...saved, paperMap } as never)).toThrow(PAPER_MAP_ERROR);
+  });
+
+  it('rejects a restored multi-sheet instance with the map-specific reason', () => {
+    const saved = snapshotItem(new ItemFactory().create(content, sheet.id, 1, { paperMap: { x: 0, z: 0 } }));
+    expect(() => restoreItem(content, { ...saved, count: 2 })).toThrow('A paper-map item must be a single sheet');
+  });
+
+  it('rejects restored coverage when the item loses its paper-map capability', () => {
+    const saved = snapshotItem(new ItemFactory().create(content, sheet.id, 1, { paperMap: { x: 0, z: 0 } }));
+    expect(() => restoreItem(content, { ...saved, type: 'rag' })).toThrow(
+      'Paper-map coverage needs a paper-map capability',
+    );
   });
 });
 

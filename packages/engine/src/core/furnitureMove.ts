@@ -5,6 +5,7 @@ import { type BlockEntities, type BlockEntity, boxIntersectsBody } from './block
 import { claimed } from './capabilities.ts';
 import type { FurnitureDef } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
+import type { FaceSupportLoss } from './faceAnchor.ts';
 import { dropSpots, type Inventory, type Pile, type Spot } from './inventory.ts';
 import { PILE_GRID } from './inventoryScale.ts';
 import { couldFit, findSpot, fitsAt, type Item, type Placed } from './items.ts';
@@ -274,7 +275,7 @@ export const movableRefusal = (inventory: Inventory, entity: BlockEntity): strin
   if (fastened(inventory, entity)) {
     return messages.fastened;
   }
-  return liftsWhole(inventory, entity) ? undefined : messages.tooHeavy;
+  return inventory.entities.liftRefusal(entity) ?? (liftsWhole(inventory, entity) ? undefined : messages.tooHeavy);
 };
 
 /** Whether a furniture definition can lift or drag when its placement is not fixed. */
@@ -673,6 +674,9 @@ export const removeFurniture = (mover: FurnitureMover, entity: BlockEntity): str
   if (refusal) {
     return refusal;
   }
+  if (!mover.inventory.releaseSupports({ kind: 'piece', uid: entity.uid })) {
+    return messagesOf(mover.inventory).noRoom;
+  }
   beforeRelocating(mover, [entity]);
   mover.inventory.entities.remove(entity);
   return undefined;
@@ -750,13 +754,29 @@ export const planRuin = (
   mover: FurnitureMover,
   roots: readonly BlockEntity[],
   affectedPiles: readonly Pile[] = [],
-  drops: readonly RuinDrop[] = [],
+  {
+    drops = [],
+    supportLosses = [],
+  }: {
+    drops?: readonly RuinDrop[];
+    supportLosses?: readonly FaceSupportLoss[];
+  } = {},
 ): RuinPlan | undefined => {
   const { inventory } = mover;
   const shadow = new Shadow(mover.terrainSolid, inventory.entities, mover.readBox, mover.minY);
   const ordered = [...new Set(roots)].sort(ruinOrder);
   const { falls, ruined } = settle(mover, shadow, ordered, { ruin: true }) as Settled;
   const destroyed = [...ordered, ...ruined];
+  const losses = [...supportLosses, ...destroyed.map(({ uid }): FaceSupportLoss => ({ kind: 'piece', uid }))];
+  const mounted = [...new Set(losses.flatMap((loss) => inventory.mountsOn(loss)))];
+  for (const loss of supportLosses) {
+    if (loss.kind === 'piece') {
+      const piece = inventory.entities.byUid(loss.uid);
+      if (piece) {
+        shadow.fill(piece, piece.pos, false);
+      }
+    }
+  }
   const standIns = new Set<Placed>();
   const loose = [
     ...destroyed.map((piece) => ({
@@ -770,6 +790,14 @@ export const planRuin = (
       cells: footprint(piece.pos, piece.size),
     })),
     ...drops.map(({ pos, yields }) => ({ contents: [], yields, cells: [pos] })),
+    ...mounted.map(({ item, anchor }) => {
+      const at = inventory.resolveFace(anchor);
+      if (!at) {
+        throw new Error('Missing support before admitted loss');
+      }
+      const cell = at.point.map((value, axis) => Math.floor(value + at.normal[axis]! * 1e-6)) as Vec3;
+      return { contents: [{ item, x: 0, y: 0, rotated: false }], yields: [], cells: [cell] };
+    }),
   ].map(({ contents, yields, cells }) => {
     const debris = dropStandIns(inventory, yields);
     for (const placed of debris) {
@@ -835,6 +863,11 @@ export const commitRuin = (mover: FurnitureMover, plan: RuinPlan): BlockEntity[]
     }
     return { ...move, placed: resolved, loose: plan.dropped.has(placed) };
   });
+  for (const { placed, loose } of moves) {
+    if (loose) {
+      inventory.detachMounted(placed.item);
+    }
+  }
   beforeRelocating(mover, [...destroyed, ...falls.map((fall) => fall.entity)]);
   for (const piece of destroyed) {
     inventory.entities.destroy(piece);
@@ -851,6 +884,18 @@ export const commitRuin = (mover: FurnitureMover, plan: RuinPlan): BlockEntity[]
   return destroyed;
 };
 
+export const releaseFaceSupports = (mover: FurnitureMover, loss: FaceSupportLoss): boolean => {
+  if (mover.inventory.mountsOn(loss).length === 0) {
+    return true;
+  }
+  const plan = planRuin(mover, [], [], { supportLosses: [loss] });
+  if (!plan) {
+    return false;
+  }
+  commitRuin(mover, plan);
+  return true;
+};
+
 /**
  * Lifts a piece into both hands, letting what stood on it settle; returns why not,
  * leaving everything as it was. The caller charges the stamina.
@@ -858,9 +903,11 @@ export const commitRuin = (mover: FurnitureMover, plan: RuinPlan): BlockEntity[]
 export const liftFurniture = (mover: FurnitureMover, entity: BlockEntity, floorLocked = false): string | undefined => {
   const { inventory } = mover;
   const messages = messagesOf(inventory);
-  const refusal = floorLocked
-    ? slideRefusal(mover, entity)
-    : (inventory.entities.useRefusal(entity) ?? movableRefusal(inventory, entity));
+  const refusal =
+    inventory.entities.liftRefusal(entity) ??
+    (floorLocked
+      ? slideRefusal(mover, entity)
+      : (inventory.entities.useRefusal(entity) ?? movableRefusal(inventory, entity)));
   if (refusal) {
     return refusal;
   }

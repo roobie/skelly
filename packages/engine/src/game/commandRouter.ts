@@ -137,6 +137,7 @@ interface CommandRouterPresentation {
    * still stopping handling; the use key keeps its tap-or-hold gesture. True when it consumed the command.
    */
   pickingCommand?: (action: string) => boolean;
+  pickHeldPlacement?: (itemUid: number) => void;
 }
 
 type InventoryTab = NonNullable<ReturnType<typeof inventoryTabForAction>>;
@@ -240,6 +241,7 @@ export interface CommandRouter {
   applyScreenCommand: (payload: ReplayActionPayload) => ActionRefusal | undefined;
   /** Applies a screen command now, or records it and applies it at the next player tick. */
   dispatchScreenCommand: (payload: ReplayActionPayload) => ActionRefusal | undefined;
+  activateHeld: (item: Item) => string | undefined;
   /** Routes a press to the main menu, reading or inventory first; true when one of them took it. */
   modalCommand: (action: string) => boolean;
   /** The reading page closed: stop reading and return movement input. */
@@ -743,6 +745,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       queue: session.queue,
       feet: session.feet,
       survival: session.survival,
+      activateHeld: (item) => handUse.activateHeld(item),
       notice: (text) => presentation.refusal(text, ports.sim().time),
     });
     return quickbarActions;
@@ -1396,8 +1399,9 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       },
       activate: (uid) => {
         const item = inventory.itemByUid(uid);
-        return item ? survival.activateHeld(item) : lines.common.gone;
+        return item ? handUse.activateHeld(item) : lines.common.gone;
       },
+      placeFace: (uid, anchor) => session.facePlacement.place(uid, anchor),
       handAction: (uid, actionId) => {
         const item = inventory.itemByUid(uid);
         const hand = item && survival.handOf(item);
@@ -1406,7 +1410,9 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         }
         return survival.withItemAction(item, actionId, (action) => {
           // Resumes here rather than through the hand use, which would record a second command for the one choice.
-          if (action.continuing) {
+          if (action.placing) {
+            presentation.pickHeldPlacement?.(item.uid);
+          } else if (action.continuing) {
             continueAction();
           } else {
             handUse.perform(hand);
@@ -1725,6 +1731,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     itemThrowFlight,
     applyScreenCommand,
     dispatchScreenCommand,
+    activateHeld: handUse.activateHeld,
     modalCommand,
     readingClosed,
     dispatchReplayAction,
