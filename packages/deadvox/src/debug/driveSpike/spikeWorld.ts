@@ -32,11 +32,34 @@ const STEP_TOLERANCE = 1e-9;
 const DEFAULT_REACH: PatchReach = { halfMetres: 12, belowMetres: 6, aboveMetres: 8 };
 const REBUILD_MARGIN_METRES = 5;
 
+/** The solver's cost is averaged over a second of steps, so one slow step does not hide the rest. */
+const SOLVER_WINDOW_STEPS = PHYSICS_RATE;
+
 export interface CarPose {
   readonly position: WindowCentre;
   readonly rotation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
   readonly speed: number;
   readonly angularSpeed: number;
+}
+
+/**
+ * Why the terrain collider was rebuilt: the car neared the window's edge (travel), an edit landed in what it was
+ * built from (edit), or the world was set up or changed under the car (other).
+ */
+export type RebuildCause = 'travel' | 'edit' | 'other';
+
+/** One terrain rebuild: where the window was centred, and its real time split between collecting and creating. */
+export interface RebuildTiming {
+  readonly cause: RebuildCause;
+  readonly centre: WindowCentre;
+  readonly collectRealMs: number;
+  readonly collidersRealMs: number;
+}
+
+/** The real time one `step` spent, for measuring only: nothing here feeds back into the simulation. */
+export interface StepTiming {
+  readonly solverRealMs: number;
+  readonly contactRealMs: number;
 }
 
 export interface SpikeWorldOptions {
@@ -61,7 +84,9 @@ export class SpikeWorld {
   private surfaceKind: SurfaceKind;
   private rampRunCells: number;
   private body: SpikeBody | undefined;
+  private readonly parked: SpikeBody[] = [];
   private contact: ContactModel | undefined;
+  private readonly solverRealMs: number[] = [];
   private terrain: ReturnType<InstanceType<SpikeApi['World']>['createCollider']>[] = [];
   private patch: TerrainPatch | undefined;
   private built: WindowCentre | undefined;
@@ -100,9 +125,26 @@ export class SpikeWorld {
   /** Runs before each step that moves a car, so the driver's input changes on simulation steps, not drawn frames. */
   beforeStep: (() => void) | undefined;
 
+  /** Told after each step that moves a car, with what it cost; the perf recording listens here. */
+  onStepTiming: ((timing: StepTiming) => void) | undefined;
+
+  /** Told after every terrain rebuild, whether a step or a change of car, surface or ramp length caused it. */
+  onRebuild: ((timing: RebuildTiming) => void) | undefined;
+
   /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
   get stepShare(): number {
     return Math.min(1, Math.max(0, this.owed / STEP_SECONDS));
+  }
+
+  /** The real time Rapier's own step took, averaged over the last second of steps; undefined before any step. */
+  get meanSolverRealMs(): number | undefined {
+    const { length } = this.solverRealMs;
+    return length === 0 ? undefined : this.solverRealMs.reduce((sum, each) => sum + each, 0) / length;
+  }
+
+  /** How many of the builds parked beside the car the solver has put to sleep. */
+  get parkedAsleep(): number {
+    return this.parked.filter((body) => body.isSleeping()).length;
   }
 
   /** The wheels as the contact model left them; empty while the car has none. */
@@ -117,33 +159,14 @@ export class SpikeWorld {
    */
   addCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
     this.removeCar();
-    const { RigidBodyDesc, ColliderDesc } = this.options.api;
-    const [x, y, z] = placement.position;
-    const [mx, my, mz] = model.centreOfMass;
-    const [ix, iy, iz] = model.inertiaDiagonal;
-    const body = this.world.createRigidBody(
-      RigidBodyDesc.dynamic()
-        .setTranslation(x, y + liftMetres, z)
-        .setRotation({ x: 0, y: Math.sin(placement.yaw / 2), z: 0, w: Math.cos(placement.yaw / 2) })
-        .setCcdEnabled(true)
-        .setAdditionalMassProperties(
-          model.massKg,
-          { x: mx, y: my, z: mz },
-          { x: ix, y: iy, z: iz },
-          { x: 0, y: 0, z: 0, w: 1 },
-        ),
-    );
-    for (const { min, max } of contact ? model.hullBoxes : model.boxes) {
-      // Mass comes from the body, so the shapes weigh nothing of their own.
-      this.world.createCollider(
-        ColliderDesc.cuboid((max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2)
-          .setTranslation((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2)
-          .setDensity(0),
-        body,
-      );
-    }
+    const body = this.createBody(model, {
+      boxes: contact ? model.hullBoxes : model.boxes,
+      placement,
+      liftMetres,
+      ccd: true,
+    });
     this.body = body;
-    this.rebuildTerrain();
+    this.rebuildTerrain('other');
     this.contact = contact?.({
       api: this.options.api,
       world: this.world,
@@ -153,10 +176,20 @@ export class SpikeWorld {
     });
   }
 
+  /**
+   * Parks a build as a body that nobody drives, standing on its wheels' boxes `liftMetres` above `placement`, to
+   * measure what a street of resting builds costs the solver. The terrain follows only the car, so a build parked
+   * outside its window falls.
+   */
+  addParked(model: CarModel, placement: ParkedPlacement, liftMetres: number): void {
+    // A resting build moves too slowly to tunnel, so it pays for no swept collision.
+    this.parked.push(this.createBody(model, { boxes: model.boxes, placement, liftMetres, ccd: false }));
+  }
+
   setSurface(kind: SurfaceKind): void {
     this.surfaceKind = kind;
     if (this.body) {
-      this.rebuildTerrain();
+      this.rebuildTerrain('other');
     }
   }
 
@@ -167,7 +200,7 @@ export class SpikeWorld {
     }
     this.rampRunCells = cells;
     if (this.body && this.surfaceKind === 'ramps') {
-      this.rebuildTerrain();
+      this.rebuildTerrain('other');
     }
   }
 
@@ -192,21 +225,31 @@ export class SpikeWorld {
     return steps;
   }
 
-  step(): void {
+  /** Steps the world once; true when the step first rebuilt the terrain collider, which costs far more than a step. */
+  step(): boolean {
     if (!this.body) {
-      return;
+      return false;
     }
     const at = this.carPose()!.position;
     const rebuilt = this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES);
     if (rebuilt) {
-      this.rebuildTerrain();
+      this.rebuildTerrain(this.stale ? 'edit' : 'travel');
     }
     this.beforeStep?.();
     // A collider joins the query structures at the next step, so a ray cast now would miss the ground just built.
+    const contactStarted = performance.now();
     if (!rebuilt) {
       this.contact?.step(this.driveInput);
     }
+    const solverStarted = performance.now();
     this.world.step();
+    const solverRealMs = performance.now() - solverStarted;
+    this.solverRealMs.push(solverRealMs);
+    if (this.solverRealMs.length > SOLVER_WINDOW_STEPS) {
+      this.solverRealMs.shift();
+    }
+    this.onStepTiming?.({ solverRealMs, contactRealMs: solverStarted - contactStarted });
+    return rebuilt;
   }
 
   carPose(): CarPose | undefined {
@@ -238,17 +281,64 @@ export class SpikeWorld {
     }
   }
 
-  private rebuildTerrain(): void {
+  private createBody(
+    model: CarModel,
+    {
+      boxes,
+      placement,
+      liftMetres,
+      ccd,
+    }: { boxes: CarModel['boxes']; placement: ParkedPlacement; liftMetres: number; ccd: boolean },
+  ): SpikeBody {
+    const { RigidBodyDesc, ColliderDesc } = this.options.api;
+    const [x, y, z] = placement.position;
+    const [mx, my, mz] = model.centreOfMass;
+    const [ix, iy, iz] = model.inertiaDiagonal;
+    const body = this.world.createRigidBody(
+      RigidBodyDesc.dynamic()
+        .setTranslation(x, y + liftMetres, z)
+        .setRotation({ x: 0, y: Math.sin(placement.yaw / 2), z: 0, w: Math.cos(placement.yaw / 2) })
+        .setCcdEnabled(ccd)
+        .setAdditionalMassProperties(
+          model.massKg,
+          { x: mx, y: my, z: mz },
+          { x: ix, y: iy, z: iz },
+          { x: 0, y: 0, z: 0, w: 1 },
+        ),
+    );
+    for (const { min, max } of boxes) {
+      // Mass comes from the body, so the shapes weigh nothing of their own.
+      this.world.createCollider(
+        ColliderDesc.cuboid((max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2)
+          .setTranslation((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2)
+          .setDensity(0),
+        body,
+      );
+    }
+    return body;
+  }
+
+  private rebuildTerrain(cause: RebuildCause): void {
     const centre = this.carPose()!.position;
+    const started = performance.now();
     for (const collider of this.terrain) {
       this.world.removeCollider(collider, false);
     }
+    const removed = performance.now();
     this.patch = terrainPatch(this.surfaceKind, this.options.source, centre, {
       ...this.reach,
       rampRunCells: this.rampRunCells,
     });
+    const collected = performance.now();
     this.terrain = patchColliders(this.options.api, this.patch).map((desc) => this.world.createCollider(desc));
+    const finished = performance.now();
     this.built = centre;
     this.stale = false;
+    this.onRebuild?.({
+      cause,
+      centre,
+      collectRealMs: collected - removed,
+      collidersRealMs: removed - started + (finished - collected),
+    });
   }
 }

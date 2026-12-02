@@ -185,9 +185,13 @@ describe('car drawing', () => {
   });
 
   it('leaves a wheel at rest unmoved and keeps a turned wheel’s axle where its suspension puts it', () => {
-    const rest = carryOf(parked, drawn, wheels, [{ steerRadians: 0, spinRadians: 0, suspensionMetres: 0 }]);
+    const rest = carryOf(parked, drawn, wheels, [
+      { steerRadians: 0, spinRadians: 0, suspensionMetres: 0, inContact: true },
+    ]);
     const lift = 0.05;
-    const turnedWheel = carryOf(parked, drawn, wheels, [{ steerRadians: 0.4, spinRadians: 2, suspensionMetres: lift }]);
+    const turnedWheel = carryOf(parked, drawn, wheels, [
+      { steerRadians: 0.4, spinRadians: 2, suspensionMetres: lift, inContact: true },
+    ]);
     const axle = new Vector3(...wheels[0]!.axle);
     const lifted = axle.clone().add(new Vector3(0, lift, 0));
 

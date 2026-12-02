@@ -931,6 +931,51 @@
       ]
     },
     {
+      "id": "debug.drive-spike-record",
+      "keys": [
+        {
+          "code": "KeyL",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-perf",
+      "keys": [
+        {
+          "code": "KeyJ",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-replay",
+      "keys": [
+        {
+          "code": "KeyP",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-save",
+      "keys": [
+        {
+          "code": "KeyK",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-load",
+      "keys": [
+        {
+          "code": "KeyO",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.perception-labels-toggle",
       "keys": [
         {

@@ -1,3 +1,5 @@
+import { countText } from '@skelly/engine/text';
+
 import type { RapierApi } from '../../core/rapier.ts';
 
 /** A box of blocks: `min` inclusive, `max` exclusive. */
@@ -25,7 +27,14 @@ export interface TerrainSource {
  */
 export const HEIGHTFIELD_KERNEL_BLOCKS = 1;
 
-export type SurfaceKind = 'voxels' | 'heightfield' | 'ramps';
+/** The terrain colliders the spike compares, in the order the debug action cycles them. */
+export const SURFACE_KINDS = ['voxels', 'heightfield', 'ramps'] as const;
+
+export type SurfaceKind = (typeof SURFACE_KINDS)[number];
+
+/** A surface as a drive is labelled: the ramps surface names its run length, since that shapes what the car met. */
+export const surfaceName = (kind: SurfaceKind, rampRunCells: number): string =>
+  kind === 'ramps' ? `ramps, ${countText(rampRunCells)} ${rampRunCells === 1 ? 'cell' : 'cells'}` : kind;
 
 /** Where a window of terrain is centred, in metres. */
 export interface WindowCentre {

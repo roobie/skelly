@@ -107,6 +107,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const steerAngles = car.wheels.map(() => 0);
   const lengths = car.wheels.map(() => rest);
   const spins = car.wheels.map(() => 0);
+  const touching = car.wheels.map(() => false);
   const inverseInertia = car.inertiaDiagonal.map((inertia) => 1 / inertia);
   const shapes = car.wheels.map(
     ({ widthMetres, rollingRadiusMetres }) =>
@@ -282,7 +283,8 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const rolling = thrust === 0 ? clamp(stopping, -brake, brake) : thrust;
     // Grip is a circle: the push along (weighed at half) and across the tyre together cannot exceed what the spring presses it on with.
     const grab = RAYCAST_TUNING.frictionSlip * pressing * world.timestep;
-    const demand = Math.hypot(rolling * FORWARD_GRIP_WEIGHT, side);
+    // Not `Math.hypot`, which engines round differently; a square root of a sum is exact arithmetic in every engine.
+    const demand = Math.sqrt((rolling * FORWARD_GRIP_WEIGHT) ** 2 + side ** 2);
     const scale = demand > grab ? grab / demand : 1;
     body.applyImpulseAtPoint(forward.clone().multiplyScalar(rolling * scale), point, false);
     body.applyImpulseAtPoint(axle.multiplyScalar(side * scale), leveredAt(frame, point), false);
@@ -302,11 +304,13 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       });
       const contacts = car.wheels.flatMap((_, index) => cast(frame, index) ?? []);
       lengths.fill(rest);
+      touching.fill(false);
       const pressings = contacts.map((contact) => suspend(frame, contact));
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const sides = contacts.map((contact) => sideImpulse(frame, contact));
       contacts.forEach((contact, at) => {
         lengths[contact.index] = contact.length;
+        touching[contact.index] = true;
         grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]!, grounded: contacts.length });
       });
     },
@@ -315,6 +319,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
         steerRadians: steerAngles[index]!,
         spinRadians: spins[index]!,
         suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - lengths[index]!,
+        inContact: touching[index]!,
       }));
     },
   };
