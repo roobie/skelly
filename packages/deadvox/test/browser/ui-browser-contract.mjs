@@ -23,6 +23,7 @@ import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Browser, CDPSession, Page } from 'playwright'
+ * @import { GameUrlParts } from './gameUrl.mjs'
  * @import { ViteDevServer } from 'vite'
  * @import { SessionMetricsV1 } from '@skelly/presentation/internal/presentation/playtestTools.ts'
  * @import { PlayTestHandle } from './playTestHandle.ts'
@@ -128,7 +129,9 @@ let browser;
 let stageCdp;
 /** @type {Page | undefined} */
 let stagePage;
+/** @type {string} */
 let stageOrigin;
+/** @type {string | undefined} */
 let stageUrl;
 let graphics;
 /**
@@ -2461,6 +2464,7 @@ try {
     `skelly-metrics-seed-${sandboxMetrics.seed}.json`,
     'independent-world metrics download identifies its seed',
   );
+  /** @param {GameUrlParts} options */
   const modsUrl = (options) => browserStageUrl('ui-browser-contract', gameUrl(stageOrigin, options));
   await assertOptInModIdentity(page, (queryAndHash) =>
     browserStageUrl('ui-browser-contract', `${stageOrigin}/?${queryAndHash}`),

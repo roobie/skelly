@@ -196,7 +196,7 @@ try {
     timeout: STAGE_TIMEOUT_MS,
   });
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await observeFailures(context, browser);
+  await observeFailures(context, browser, undefined);
   if (navigationOnly || busyLockOnly) {
     await context.addInitScript(() => {
       globalThis.__lifecycleLockWarnings = [];
