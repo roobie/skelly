@@ -3,16 +3,15 @@ import {
   BindingRegistry,
   type Chord,
   chordIssue,
+  chordModifierIssue,
   INVENTORY_TAB_BINDINGS,
   type InputContext,
   isHeld,
   type KeyboardLayoutSource,
   type Modifier,
   modifierCodes,
-  modifierRefusal,
   modifiers,
   type PreferenceStorage,
-  REFUSED_MODIFIERS,
 } from '@skelly/engine/input';
 
 const INVENTORY_CONTROL_BINDINGS: ReadonlySet<string> = new Set([
@@ -83,16 +82,14 @@ const flags: Readonly<Record<Modifier, keyof Pick<KeyboardEvent, 'shiftKey' | 'a
   ctrl: 'ctrlKey',
   meta: 'metaKey',
 };
+const eventChordModifiers = (event: KeyEvent, owned: (modifier: Modifier) => boolean = () => false): Modifier[] =>
+  modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier && !owned(modifier));
 export const capturedChord = (event: KeyEvent): Chord | string => {
-  const refused = REFUSED_MODIFIERS.find(
-    (modifier) =>
-      (modifier !== 'alt' && modifierCodes[event.code] === modifier) ||
-      (event[flags[modifier]] && modifierCodes[event.code] !== modifier),
-  );
-  if (refused) {
-    return modifierRefusal(refused);
+  const active = eventChordModifiers(event);
+  const issue = chordModifierIssue(event.code, active);
+  if (issue) {
+    return issue;
   }
-  const active = modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier);
   if (active.length > 1) {
     return 'Choose at most one modifier';
   }
@@ -405,11 +402,7 @@ export class KeyboardInput {
       this.captureModifier = undefined;
       this.capture?.(lone);
     }
-    return !REFUSED_MODIFIERS.some(
-      (modifier) =>
-        (modifier !== 'alt' && modifierCodes[event.code] === modifier) ||
-        (event[flags[modifier]] && modifierCodes[event.code] !== modifier),
-    );
+    return !chordModifierIssue(event.code, eventChordModifiers(event));
   }
   pressPointer(
     button: number,
@@ -457,15 +450,12 @@ export class KeyboardInput {
     if (!text && step !== undefined && this.choiceStep(step)) {
       return this.traceDown(event, true, 'accepted');
     }
-    const browserModifier = REFUSED_MODIFIERS.some((modifier) => {
-      if (modifier === 'alt') {
-        const owned = [...this.active].some(
-          ([code, action]) => modifierCodes[code] === modifier && isHeld(this.registry.binding(action)!),
-        );
-        return event.altKey && modifierCodes[event.code] !== 'alt' && !owned;
-      }
-      return event[flags[modifier]];
-    });
+    const chordModifiers = eventChordModifiers(event, (modifier) =>
+      [...this.active].some(
+        ([code, action]) => modifierCodes[code] === modifier && isHeld(this.registry.binding(action)!),
+      ),
+    );
+    const browserModifier = chordModifierIssue(event.code, chordModifiers) !== undefined;
     if (this.blocked.has(event.code) || browserModifier) {
       return this.refusedDown(event, text, browserModifier);
     }

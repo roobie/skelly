@@ -1,4 +1,5 @@
 {
+  "debugOnly": true,
   "dependencies": ["skelly.deadvox.scenario.gauntlet.city", "skelly.deadvox.scenario.gauntlet.start"],
   "files": [
     {
