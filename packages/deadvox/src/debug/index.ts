@@ -598,7 +598,7 @@ const panelTemplate = ({
     ${groups.map((group) => groupTemplate(group, extras[group.id] ?? nothing))}
     <a id="debug-download" hidden href=${download?.url ?? ''} download=${download?.name ?? ''}></a>
     <div id="debug-sound-log-root"></div>
-    <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-handbrake')} handbrake, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} switches chase and seat view, ${labelForAction('debug.drive-leave')} leaves. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </section>
     <div id="debug-axis-gizmo-root"></div>
     <div id="hotbar" hidden></div>
@@ -2133,6 +2133,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       drawShell();
       return true;
     }
+    if (driveSpike.handleAction(action)) {
+      return true;
+    }
     const built = handleBuildAction(action);
     if (built !== undefined) {
       return built;
@@ -2219,6 +2222,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     },
     get spectatorCamera() {
       return hooks.spectatorCamera.enabled();
+    },
+    get detachedView() {
+      return driveSpike.view;
     },
     get perceptionLabels() {
       return hooks.perceptionLabels.enabled();

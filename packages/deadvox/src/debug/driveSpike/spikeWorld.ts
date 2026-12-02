@@ -95,6 +95,14 @@ export class SpikeWorld {
   /** What the driver asks of the car from the next step on. */
   driveInput: DriveInput = IDLE_INPUT;
 
+  /** Runs before each step that moves a car, so the driver's input changes on simulation steps, not drawn frames. */
+  beforeStep: (() => void) | undefined;
+
+  /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
+  get stepShare(): number {
+    return Math.min(1, Math.max(0, this.owed / STEP_SECONDS));
+  }
+
   /** The wheels as the contact model left them; empty while no model places wheels. */
   wheelPoses(): readonly WheelPose[] {
     return [];
@@ -168,6 +176,7 @@ export class SpikeWorld {
     if (this.stale || !this.built || !patchCovers(this.built, at, this.reach, REBUILD_MARGIN_METRES)) {
       this.rebuildTerrain();
     }
+    this.beforeStep?.();
     this.world.step();
   }
 
