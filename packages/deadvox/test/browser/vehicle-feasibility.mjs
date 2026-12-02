@@ -106,10 +106,14 @@ try {
       try {
         const page = await browser.newPage();
         await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
-        const suite = await page.evaluate(async (identity) => {
-          const { runSuite: browserSuite } = await import('/src/feasibility/runner.ts');
-          return browserSuite(identity);
-        }, build);
+        /** @type {ReturnType<typeof Runner.runSuite>} */
+        const suite = JSON.parse(
+          await page.evaluate(async (identity) => {
+            const { runSuite: browserSuite } = await import('/src/feasibility/runner.ts');
+            // Transport the exact traces as JSON instead of Playwright's recursive object protocol.
+            return JSON.stringify(browserSuite(identity));
+          }, build),
+        );
         const difference = firstDivergence(baseline.regular.traces, suite.regular.traces) ?? null;
         await writeFile(
           new URL(`${engine}.json`, artifactDirectory),

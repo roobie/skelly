@@ -139,22 +139,29 @@ export async function runDrivingProbes(vite, engines, selected) {
     try {
       const page = await browser.newPage();
       await page.goto(`http://127.0.0.1:${port}/test/browser/vehicle-feasibility.html`);
-      const result = await page.evaluate(
-        async ({ rawUrl, apiUrl, drivingUrl, replayUrl }) => {
-          const browserRaw = await import(rawUrl);
-          await browserRaw.default();
-          const browserApi = await import(apiUrl);
-          const module = await import(drivingUrl);
-          const suite = module.runDriving(browserApi);
-          const replay = await import(replayUrl);
-          return { suite, bits: module.traceBits(suite), replays: replay.runContactReplay(browserApi) };
-        },
-        {
-          rawUrl: '/vendor/rapier-f64/rapier_wasm3d.js',
-          apiUrl: '/vendor/rapier-f64/rapier.js',
-          drivingUrl: '/src/feasibility/driving.ts',
-          replayUrl: '/src/debug/driveSpike/contactReplay.ts',
-        },
+      /** @type {{ suite: DrivingSuite; bits: ReturnType<typeof Driving.traceBits>; replays: ReturnType<typeof ContactReplay.runContactReplay> }} */
+      const result = JSON.parse(
+        await page.evaluate(
+          async ({ rawUrl, apiUrl, drivingUrl, replayUrl }) => {
+            const browserRaw = await import(rawUrl);
+            await browserRaw.default();
+            const browserApi = await import(apiUrl);
+            const module = await import(drivingUrl);
+            const suite = module.runDriving(browserApi);
+            const replay = await import(replayUrl);
+            return JSON.stringify({
+              suite,
+              bits: module.traceBits(suite),
+              replays: replay.runContactReplay(browserApi),
+            });
+          },
+          {
+            rawUrl: '/vendor/rapier-f64/rapier_wasm3d.js',
+            apiUrl: '/vendor/rapier-f64/rapier.js',
+            drivingUrl: '/src/feasibility/driving.ts',
+            replayUrl: '/src/debug/driveSpike/contactReplay.ts',
+          },
+        ),
       );
       await writeFile(
         new URL(`${engine}.json`, artifacts),
