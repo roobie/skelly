@@ -2127,6 +2127,12 @@ try {
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after inventory unlock');
 
   await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    const header = uiContract.element('#debug-group-time');
+    if (header.getAttribute('aria-expanded') === 'false') {
+      header.click();
+    }
+  });
   await page.evaluate(() => uiContract.element('#debug-time').focus());
   inputFrame = await frames();
   await setPointerLocked(false);
@@ -2237,7 +2243,7 @@ try {
       );
     } else if (route === 'review-map refused lock') {
       await page.evaluate(() => {
-        const tools = uiContract.element('[data-group="tools"] .debug-group-header');
+        const tools = uiContract.element('[data-group="diagnostics"] .debug-group-header');
         if (tools.getAttribute('aria-expanded') === 'false') {
           tools.click();
         }
@@ -2593,7 +2599,7 @@ try {
   await action('debug.panel-toggle');
   assert.equal(await shown('.debug-panel'), true, 'fullscreen panel opens before editing');
   await page.evaluate(() => {
-    const group = uiContract.element('[data-group="attributes"] .debug-group-header');
+    const group = uiContract.element('[data-group="player"] .debug-group-header');
     if (group.getAttribute('aria-expanded') !== 'true') {
       group.click();
     }
