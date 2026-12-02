@@ -29,6 +29,7 @@ import {
   type EntityStore,
   hourOfDay,
   playerTuning,
+  type RealSeconds,
   type RealTimestamp,
   reachTuning,
 } from '@skelly/engine/sim';
@@ -43,6 +44,7 @@ import {
   type SitePower,
   type SolidAt,
   type Vec3,
+  type ViewShape,
 } from '@skelly/engine/world';
 import { Frustum, Matrix4, Vector3 } from 'three';
 import type { PackAssetFiles } from '../presentation/bundledAssets.ts';
@@ -111,6 +113,19 @@ const corpseBudget = (
   look: seed === undefined ? look : { ...look, corpseLieSimSeconds: ragdoll.sweep.lieSimSeconds },
 });
 
+/** Where a detached camera stands in blocks and how it turns; roll tilts it with whatever carries it. */
+export interface DetachedView {
+  readonly position: Vec3;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly roll?: number;
+  /**
+   * The columns around the view that are meshed, when a debug tool shapes them; the disc of the view radius otherwise.
+   * The same object keeps what was streamed, so a tool hands over a new one only when the shape changes.
+   */
+  readonly meshShape?: ViewShape;
+}
+
 export interface PlayCameraFrame {
   readonly dt: number;
   readonly body: Readonly<Body>;
@@ -129,7 +144,8 @@ export interface PlayCameraFrame {
   readonly eye: Vec3;
   /** Where the body lets a held item's lead point sit, in blocks; see `PlayerFigurePose`, `clearHeldPoint`. */
   readonly clearHeldPoint?: (point: Vec3) => Vec3;
-  readonly spectator?: { readonly position: Vec3; readonly yaw: number; readonly pitch: number };
+  /** A camera away from the player's eyes, such as the spectator camera or a debug driving view. */
+  readonly detachedView?: DetachedView;
   readonly thirdPerson?: boolean;
   readonly thirdPersonOrbit?: { readonly yaw: number; readonly pitch: number };
   readonly sightImpaired: boolean;
@@ -149,7 +165,10 @@ export interface PlayHeldFrame {
 
 /** The hurt vignette and the sight-impairment dimming belong to the player's eyes, so a detached view has none. */
 const leanCameraRoll = (frame: PlayCameraFrame, feedbackRoll: number): number => {
-  if (frame.spectator || frame.thirdPerson) {
+  if (frame.detachedView) {
+    return frame.detachedView.roll ?? 0;
+  }
+  if (frame.thirdPerson) {
     return 0;
   }
   return (frame.lean?.rollRadians ?? 0) + (frame.ads ? 0 : feedbackRoll);
@@ -158,9 +177,9 @@ const leanCameraRoll = (frame: PlayCameraFrame, feedbackRoll: number): number =>
 const damageOpacity = (detached: boolean, vignette: number, sightImpaired: boolean): string =>
   detached ? '0' : String(Math.max(vignette, sightImpaired ? 0.2 : 0));
 
-/** The drug vignette and night vision belong to the player's eyes, so a spectator gets neither. */
+/** The drug vignette and night vision belong to the player's eyes, so a detached view gets neither. */
 const setViewEffects = (mood: Engine['mood'], frame: PlayCameraFrame): NightVision | undefined => {
-  const player = frame.spectator === undefined;
+  const player = frame.detachedView === undefined;
   const nightVision = player ? frame.nightVision : undefined;
   mood?.setDrugVignette(player ? (frame.drugVignette ?? 0) : 0);
   mood?.setNightVision(nightVision);
@@ -251,8 +270,8 @@ type PlayViewEngine = Readonly<
   >
 >;
 
-const createGpuUploads = (engine: PlayViewEngine) =>
-  engine.renderer ? new GpuUploads(engine.renderer, graphicsTuningOf(engine.registry).gpuUploadsPerFrame) : undefined;
+const createGpuUploads = (renderer: PlayViewEngine['renderer'], budget: RealSeconds) =>
+  renderer ? new GpuUploads(renderer, budget) : undefined;
 
 export const createPlayView = (
   engine: PlayViewEngine,
@@ -290,9 +309,10 @@ export const createPlayView = (
   },
 ) => {
   const { config, registry, renderer, meshes, scene, camera, mood, shadows } = engine;
-  const gpuUploads = createGpuUploads(engine);
+  const graphics = graphicsTuningOf(registry);
+  const gpuUploads = createGpuUploads(renderer, graphics.gpuLoadingRealSecondsPerFrame);
   const shadowPrograms = new ShadowPrograms();
-  const gpuPrograms = new GpuPrograms();
+  const gpuPrograms = new GpuPrograms(graphics.gpuLoadingRealSecondsPerFrame);
   let programsReady = false;
   let programsStarted = false;
   let programsFinished = false;
@@ -311,7 +331,6 @@ export const createPlayView = (
   const drawCounters = config.debug && renderer ? new DrawCounters(renderer) : undefined;
   const dayCycle = requireDayCycle(registry);
   const look = lookDefaultsOf(registry);
-  const graphics = graphicsTuningOf(registry);
   const s = config.scale.blockSize;
   const { gravityMetresPerSimSecondSquared } = playerTuning(registry);
   const models = new ModelLibrary(registry, report, { packAssets: modelFiles }, graphics);
@@ -372,10 +391,18 @@ export const createPlayView = (
   const leverProps = new LeverProps(s, gravityMetresPerSimSecondSquared, physicalSolid);
   const acidEffects = new AcidEffects(s, gravityMetresPerSimSecondSquared, config.seed);
   const castShots = new CastShots(s, (shot) => registry.abilities.get(shot.abilityId)!.projectile);
+  const lightTuning = claimed(registry.senses, 'player')!.light;
+  const flashlight = new Flashlight(
+    scene,
+    lightTuning.renderedBeamLimit,
+    lightTuning.illumination.nearFieldMetres,
+    probes.torchspill,
+  );
   const held = new HeldItems(inventory, models, playerFigure, {
     nearPlaneMetres: engine.camera.near,
     playerViewFovDegrees: graphicsTuningOf(registry).playerViewFovDegrees,
     sunSource: engine.sky.light,
+    beams: flashlight.lights,
     patches: engine.materialPatches,
   });
   skyEnvironment?.light(scene);
@@ -423,6 +450,7 @@ export const createPlayView = (
     castShots.dispose();
     flashlight.dispose();
     lightPool.dispose();
+    capsuleShadows.dispose();
     fixtureReach?.dispose();
     held.dispose();
     playerMeshes.dispose();
@@ -468,13 +496,6 @@ export const createPlayView = (
   scene.add(placementGhost.group);
   const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models);
   const updateHeldViews = createHeldViews(inventory, held, playerMeshes);
-  const lightTuning = claimed(registry.senses, 'player')!.light;
-  const flashlight = new Flashlight(
-    scene,
-    lightTuning.renderedBeamLimit,
-    lightTuning.illumination.nearFieldMetres,
-    probes.torchspill,
-  );
   let cameraDaylightScale = 1;
   const lightPool = new LightPool(scene, lightTuning, held.warmUpTarget.scene);
   const capsuleShadows = new CapsuleShadows(lightPool.size, lightPool.itemSlots, lightTuning.capsuleShadow);
@@ -551,7 +572,7 @@ export const createPlayView = (
   let cameraRoll = 0;
   let sourceEyeMetres: Vec3 | undefined;
   let thirdPerson = false;
-  /** The spectator camera leaves the player's own view (arms, held item, vignettes) with the avatar. */
+  /** A detached view leaves the player's own view (arms, held item, vignettes) with the avatar. */
   let detached = false;
   let meleeRecoilStrength = 0;
   let meleeRecoilTime = 0;
@@ -639,9 +660,9 @@ export const createPlayView = (
   });
 
   /** Steps the hit and pain cues; a paused game starts no new pain pulse, and the one under way fades out. */
-  const stepBodyCues = (dt: number, paused: boolean, spectator: boolean, painTier: PlayCameraFrame['painTier']) => {
+  const stepBodyCues = (dt: number, paused: boolean, viewDetached: boolean, painTier: PlayCameraFrame['painTier']) => {
     const pain = painCue.step(dt, paused ? undefined : painTier);
-    engine.mood?.setPainDesaturation(spectator ? 0 : pain.desaturation);
+    engine.mood?.setPainDesaturation(viewDetached ? 0 : pain.desaturation);
     return damageFeedback.step(dt, pain.settle);
   };
 
@@ -775,12 +796,12 @@ export const createPlayView = (
         stridePhase,
         stance,
         eye,
-        spectator,
+        detachedView,
         sightImpaired,
         headYaw = 0,
         headPitch = 0,
       } = frame;
-      thirdPerson = frame.thirdPerson === true && spectator === undefined;
+      thirdPerson = frame.thirdPerson === true && detachedView === undefined;
       const offset = cameraStepOffset.update(
         [body.pos[0] * s, body.pos[1] * s, body.pos[2] * s],
         body.onGround,
@@ -790,7 +811,7 @@ export const createPlayView = (
       const travel = Math.hypot(body.vel[0], body.vel[2]) * s * dt;
       const moving = travel > 0.001 && !paused;
       const gaitPhase = stridePhase * Math.PI * 2;
-      detached = spectator !== undefined;
+      detached = detachedView !== undefined;
       playerMeshes.sync({
         body,
         yaw,
@@ -813,7 +834,7 @@ export const createPlayView = (
       avatarStudy.sync({ bodyPosition: body.pos, yaw, stepOffset: offset, visible: thirdPerson || detached });
       avatarMannequin?.sync(body.pos, yaw, dt);
       sourceEyeMetres = [eye[0] * s, eye[1] * s + offset, eye[2] * s];
-      const feedback = stepBodyCues(dt, paused, spectator !== undefined, frame.painTier);
+      const feedback = stepBodyCues(dt, paused, detachedView !== undefined, frame.painTier);
       cameraRoll = leanCameraRoll(frame, feedback.roll);
       if (thirdPerson) {
         updateThirdPersonCamera({
@@ -822,8 +843,8 @@ export const createPlayView = (
           yaw,
           orbit: frame.thirdPersonOrbit ?? { yaw: yaw + headYaw, pitch: headPitch },
         });
-      } else if (spectator) {
-        updateFirstPersonCamera(spectator.position, spectator.pitch, spectator.yaw);
+      } else if (detachedView) {
+        updateFirstPersonCamera(detachedView.position, detachedView.pitch, detachedView.yaw);
       } else {
         updateFirstPersonCamera(ownCameraPosition(frame, offset), pitch + headPitch, yaw + headYaw);
       }

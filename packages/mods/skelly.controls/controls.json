@@ -148,6 +148,70 @@
       ]
     },
     {
+      "id": "debug.drive-throttle",
+      "keys": [
+        {
+          "code": "KeyW"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-brake",
+      "keys": [
+        {
+          "code": "KeyS"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-steer-left",
+      "keys": [
+        {
+          "code": "KeyA"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-steer-right",
+      "keys": [
+        {
+          "code": "KeyD"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-handbrake",
+      "keys": [
+        {
+          "code": "Space"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-reset",
+      "keys": [
+        {
+          "code": "KeyR"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-camera",
+      "keys": [
+        {
+          "code": "KeyC"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-leave",
+      "keys": [
+        {
+          "code": "KeyF"
+        }
+      ]
+    },
+    {
       "id": "hand.use-off",
       "keys": [
         {
@@ -818,6 +882,114 @@
       "keys": [
         {
           "code": "Numpad9"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-take",
+      "keys": [
+        {
+          "code": "KeyV",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-surface",
+      "keys": [
+        {
+          "code": "KeyG",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-ramp-run-decrease",
+      "keys": [
+        {
+          "code": "Comma",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-ramp-run-increase",
+      "keys": [
+        {
+          "code": "Period",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-model",
+      "keys": [
+        {
+          "code": "KeyM",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-record",
+      "keys": [
+        {
+          "code": "KeyL",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-perf",
+      "keys": [
+        {
+          "code": "KeyJ",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-replay",
+      "keys": [
+        {
+          "code": "KeyP",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-save",
+      "keys": [
+        {
+          "code": "KeyK",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-load",
+      "keys": [
+        {
+          "code": "KeyO",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-wireframe",
+      "keys": [
+        {
+          "code": "KeyB",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-spike-look-ahead",
+      "keys": [
+        {
+          "code": "KeyY",
+          "modifier": "shift"
         }
       ]
     },

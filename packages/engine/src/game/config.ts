@@ -99,8 +99,18 @@ const requireGraphics = (content: StartupContent) => {
   return graphics;
 };
 
-/** The content's view radius, which a run takes unless a debug hash names another. */
+/** The content's view radius, which a run takes unless its start row or a debug hash names another. */
 export const defaultViewRadiusM = (content: StartupContent): number => requireGraphics(content).viewRadiusM;
+
+const radiusFields = (
+  scale: Scale,
+  content: StartupContent,
+  radiusM: number,
+): Pick<GameConfig, 'radiusM' | 'radiusChunks' | 'readyRadiusChunks'> => ({
+  radiusM,
+  radiusChunks: chunksFor(scale, radiusM),
+  readyRadiusChunks: chunksFor(scale, Math.min(radiusM, requireGraphics(content).readyRadiusM)),
+});
 
 const defaultStart = (content: StartupContent): number => requireDayCycle(content.registry).defaultStartGameTimeOfDay;
 
@@ -126,9 +136,7 @@ const configForStart = ({
     startId: selectedStart.id,
     seed,
     scale,
-    radiusM,
-    radiusChunks: chunksFor(scale, radiusM),
-    readyRadiusChunks: chunksFor(scale, Math.min(radiusM, graphics.readyRadiusM)),
+    ...radiusFields(scale, content, radiusM),
     streamHysteresisChunks: graphics.streamHysteresisM / (CHUNK * scale.blockSize),
     fogFarPlaneScale: graphics.fogFarPlaneScale,
     fogCurveExponent: graphics.fogCurveExponent,
@@ -234,6 +242,9 @@ export const applyWeatheringConfig = (
   config.weathering = weathering?.settings;
 };
 
+const validHashRadius = ({ radius }: DeveloperState): number | undefined =>
+  radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max ? radius : undefined;
+
 /**
  * Starts the run from its start row (site, time of day and seed), then reads the developer state the product read
  * from its hash, falling back to defaults. A site uses its authored weathering profile or the default; a debug hash can tune its
@@ -256,14 +267,10 @@ export const startConfigFromUrl = (
   if (startRefusal(selectedStart)) {
     return selectedStart;
   }
-  const { radius } = hash;
   const config = configForStart({
     seed:
       hash.seed === undefined ? (selectedStart.seed ?? crypto.getRandomValues(new Int32Array(1))[0]!) : hash.seed | 0,
-    radiusM:
-      radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max
-        ? radius
-        : defaultViewRadiusM(content),
+    radiusM: validHashRadius(hash) ?? selectedStart.viewRadiusM ?? defaultViewRadiusM(content),
     content,
     selectedStart,
   });

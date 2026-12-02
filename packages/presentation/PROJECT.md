@@ -38,12 +38,15 @@ The `./internal/*` subpath is the test-only surface, under the same export condi
 
 ## GPU readiness
 
-The first playable frame waits for uploaded geometry, including index buffers, and warm programs. No loading frame admits more
-atomic geometry-buffer uploads than content's budget; see `src/render/gpuUploads.ts`, `GpuUploads`,
-and `packages/engine/src/core/schema/graphics.ts`, `GraphicsTuningSchema`. Budget buffer operations,
-not elapsed time: a driver call cannot be interrupted. This avoids the first render's upload burst
-and GPU back-pressure that produced a five-second first-frame freeze. Streaming does not use this
-pacer until its admission path is explicitly integrated.
+The first playable frame waits for uploaded geometry, including index buffers, and warm programs. Atomic
+geometry-buffer uploads are spread over loading frames, so the first render does not upload in one burst; that
+burst and its GPU back-pressure produced a five-second first-frame freeze. Each frame admits uploads while
+content's real-time budget lasts; see `src/render/gpuUploads.ts`, `GpuUploads`, and
+`src/render/frameBudget.ts`, `frameAllowance`. A time budget lets a fast frame drain many uploads and a slow one
+only its first, where a fixed count leaves fast machines idling and slow ones stalling. The budget is checked
+between driver calls because a call cannot be interrupted, and back-pressure counts against it: a call that
+waits on a full command queue takes real time. Streaming does not use this pacer until its admission path is
+explicitly integrated.
 
 Keep the prepared scene stable while uploads drain so continuous instance updates cannot starve
 readiness; see `src/presentation/play.ts`, `frame`. Warm the actual lighting, caster and
@@ -52,8 +55,8 @@ postprocessing variants, including the output pass's screen colour space, not ju
 The loading mask must also cover three's first-use program checks. With parallel compilation the
 driver reports finished programs without blocking, so every finished program is checked in the same
 frame, and a frame count per program cannot pace loading. Without that extension an individual link
-check can still block, so those checks are admitted one per frame rather than postponed to play. See
-`src/render/gpuPrograms.ts`, `GpuPrograms`.
+check can still block, so those checks run under the same per-frame real-time budget as uploads rather than being
+postponed to play, and the loading mask keeps moving. See `src/render/gpuPrograms.ts`, `GpuPrograms`.
 
 Compiling starts on the first loading check rather than once the ready ring is meshed, so the driver
 builds programs while the world streams instead of after it. That early pass is only a head start:

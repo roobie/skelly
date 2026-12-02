@@ -2,6 +2,7 @@ export type GroupId =
   | 'player'
   | 'mannequin'
   | 'spawn-ai'
+  | 'drive'
   | 'time'
   | 'rendering'
   | 'look'
@@ -26,6 +27,7 @@ interface GroupDef {
 export const DEBUG_GROUPS: readonly GroupDef[] = [
   { id: 'player', title: 'Player' },
   { id: 'spawn-ai', title: 'Spawn and AI' },
+  { id: 'drive', title: 'Drive spike' },
   { id: 'time', title: 'Time' },
   { id: 'rendering', title: 'Rendering' },
   { id: 'look', title: 'Look', parent: 'rendering', requiresRendering: true },

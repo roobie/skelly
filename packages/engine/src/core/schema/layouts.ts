@@ -209,6 +209,7 @@ export const SiteLayoutSchema = strictObject({
   actors: array(
     strictObject({
       type: Id,
+      outfitMix: optional(Id),
       position: MetrePosition,
       chance: optional(Fraction),
       window: optional(SpawnWindowSchema),

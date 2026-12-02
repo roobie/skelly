@@ -61,6 +61,7 @@ const rollWear = (registry: Registry, seed: number, spec: EntitySpec): number | 
 };
 
 export type ActorSpawn = {
+  outfitMix?: string | undefined;
   type: string;
   /** Feet position in world blocks. */
   pos: Vec3;

@@ -20,6 +20,7 @@ import {
   unit,
   wrapAngle,
 } from './actorMotion.ts';
+import { drawActorOutfit } from './actorOutfits.ts';
 import {
   type ActorPoseScene,
   actorCrawls,
@@ -127,8 +128,12 @@ export const BACKGROUND_ACTOR_SLICE_RATE = BACKGROUND_ACTOR_RATE * BACKGROUND_AC
 import type { PlayerSense } from './actorSense.ts';
 import { AgentController } from './agent.ts';
 import { AgentHorde, type HordeState, snapshotHorde, validHordeSnapshotState } from './agentHorde.ts';
+import { savedAttributesMatch } from './attributes.ts';
 import { blastShare, bodyCentre, type ExplosiveSpec, inSight } from './explosive.ts';
 import type { PelletShot } from './pellets.ts';
+
+const hasEquipment = (actor: Pick<Actor, 'worn' | 'carry'>): boolean =>
+  Object.values(actor.worn).some(Boolean) || actor.carry.length > 0;
 
 /** A shot's or a blast's hit, dealt through the melee hit path without a swing to recover from. */
 const projectileWeapon = (damage: number, reach: number, impulse: number, type: DamageKind): HitWeapon => ({
@@ -329,6 +334,7 @@ export interface ActorSystemState {
 export interface ActorSystemOptions {
   inventory?: import('./inventory.ts').Inventory;
   activeActorRadiusMetres: number;
+  attributes: ReadonlyMap<string, unknown>;
   /** The built bodies and clips every actor poses over, keyed by figure row id. */
   actorFigureFiles: ActorFigureFiles;
   store?: EntityStore<Actor>;
@@ -652,11 +658,17 @@ interface FusedMassCollider {
 }
 
 export class ActorSystem {
-  // Only restore admits equipment; naked spawns never enter this projection, avoiding a crowd scan on item ticks.
+  // Naked spawns never enter this projection, avoiding a crowd scan on item ticks.
   private readonly equippedActors = new Map<number, Actor>();
 
   itemOwners(): Iterable<readonly [number, Actor]> {
     return this.equippedActors;
+  }
+
+  private trackEquipment(id: number, actor: Actor): void {
+    if (hasEquipment(actor)) {
+      this.equippedActors.set(id, actor);
+    }
   }
 
   private readonly agentHorde: AgentHorde;
@@ -975,7 +987,7 @@ export class ActorSystem {
     if (this.store.size > 0) {
       throw new Error('Actor state restores only into an empty entity store');
     }
-    if (state.actors.some(({ actor }) => Object.keys(actor.worn ?? {}).length > 0)) {
+    if (state.actors.some(({ actor }) => Object.keys(actor.worn ?? {}).length > 0 || actor.carry?.length)) {
       this.options.inventory?.validateActorItems(state.actors);
     }
     const puddles = this.restorePuddles(state, resolveType);
@@ -1036,6 +1048,9 @@ export class ActorSystem {
         if (!type) {
           throw new Error(`Missing actor type ${actor.type}`);
         }
+        if (!savedAttributesMatch(this.options, actor.attributes, actor.attributeMembers)) {
+          throw new Error(`Invalid actor attributes for entity ${id}`);
+        }
         if ((actor.agent !== undefined) !== (type.agent !== undefined)) {
           throw new Error(`Invalid agent presence for entity ${id}`);
         }
@@ -1094,7 +1109,23 @@ export class ActorSystem {
         ) {
           throw new Error(`Invalid pounce state for entity ${id}`);
         }
-        const { type: _type, agent: _savedAgent, dismemberRng, spitRng, ...fields } = actor;
+        if (!Array.isArray(actor.carry)) {
+          throw new Error('Missing actor carry ownership');
+        }
+        if (actor.outfit !== undefined && !this.options.inventory?.registry.actorOutfits.has(actor.outfit)) {
+          throw new Error(`Missing actor outfit ${actor.outfit}`);
+        }
+        if (actor.carry.length > 0 && !this.options.inventory) {
+          throw new Error('Actor equipment requires the shared inventory');
+        }
+        const {
+          type: _type,
+          agent: _savedAgent,
+          attributeMembers: _attributeMembers,
+          dismemberRng,
+          spitRng,
+          ...fields
+        } = actor;
         const restored: Actor = {
           ...(actor.agent === undefined
             ? {}
@@ -1123,6 +1154,7 @@ export class ActorSystem {
               }),
           ...fields,
           worn: this.restoreWorn(actor.worn),
+          carry: actor.carry.map((item) => restoreItem(this.options.inventory!.registry, item)),
           type,
           modifiers: [],
           attributes: { ...actor.attributes },
@@ -1148,9 +1180,7 @@ export class ActorSystem {
     this.store.restore(entries, state.nextEntityId);
     this.equippedActors.clear();
     for (const [id, actor] of entries) {
-      if (Object.values(actor.worn).some(Boolean)) {
-        this.equippedActors.set(id, actor);
-      }
+      this.trackEquipment(id, actor);
     }
     this.globs = globs;
     this.puddles = puddles;
@@ -1168,7 +1198,20 @@ export class ActorSystem {
     }
   }
 
-  add(type: ActorDef, position: Vec3, facing: Vec3 = [0, 0, -1]): EntityId {
+  private spawnEquipment(type: ActorDef, outfitMix: string | undefined): Pick<Actor, 'outfit' | 'worn' | 'carry'> {
+    if (outfitMix === undefined) {
+      return { worn: {}, carry: [] };
+    }
+    if (!this.options.inventory) {
+      throw new Error('Actor outfits require the shared inventory');
+    }
+    return drawActorOutfit(this.options.inventory, type, outfitMix, {
+      seed: this.options.seed ?? 0,
+      id: this.store.nextId,
+    });
+  }
+
+  add(type: ActorDef, position: Vec3, facing: Vec3 = [0, 0, -1], outfitMix?: string): EntityId {
     const direction = unit(facing);
     const figureSeed =
       type.model === 'fused-mass'
@@ -1181,7 +1224,7 @@ export class ActorSystem {
           ]!;
     const dimensions = actorBodyDimensions(type, this.options.blockSize);
     const actor: Actor = {
-      worn: {},
+      ...this.spawnEquipment(type, outfitMix),
       ...(type.agent
         ? {
             agent: {
@@ -1259,6 +1302,7 @@ export class ActorSystem {
       carved: [],
     };
     const id = this.store.add(actor);
+    this.trackEquipment(id, actor);
     // EntityStore ids are stable within the world's entity lifetime.
     if (actor.agent) {
       actor.agent.behaviorRng = Rng.stream(this.options.seed ?? 0, `actor:${id}`);
@@ -2852,7 +2896,7 @@ export class ActorSystem {
   }
 
   private assertDeathAllowed(actor: Actor): void {
-    if (Object.values(actor.worn).some(Boolean)) {
+    if (hasEquipment(actor)) {
       throw new Error('Equipped actor death awaits a conserved destination');
     }
   }
