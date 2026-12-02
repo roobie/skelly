@@ -40,7 +40,7 @@ export interface CharacterState {
   attributes: Record<string, number>;
   skills: Record<string, number>;
   practice: Record<string, number>;
-  knownRecipes: string[];
+  learnedRecipes: string[];
   abilities: Record<string, AbilityState>;
   pools: Record<string, PoolState>;
 }
@@ -136,7 +136,28 @@ export class Character implements HandedCharacter, SkilledActor {
   readonly trace: EffectTrace = new Map();
   readonly skills: Record<string, number>;
   readonly practice: Record<string, number>;
-  readonly knownRecipes: Set<string>;
+  private readonly learnedRecipes = new Set<string>();
+  private recipeKnowledge: { levels: string; learnedCount: number; recipes: ReadonlySet<string> } | undefined;
+
+  get knownRecipes(): ReadonlySet<string> {
+    // Starts, practice awards and explicit learning share one cache validity check rather than separate invalidation rules.
+    const levels = Object.values(this.skills).join(',');
+    if (this.recipeKnowledge?.levels !== levels || this.recipeKnowledge.learnedCount !== this.learnedRecipes.size) {
+      const recipes = new Set(this.learnedRecipes);
+      for (const recipe of this.registry.recipes.values()) {
+        const unlock = recipe.skillUnlock;
+        if (!unlock) {
+          continue;
+        }
+        const provider = claimed(this.registry.skills, unlock.skill);
+        if (!provider || this.skills[provider.id]! >= unlock.level) {
+          recipes.add(recipe.id);
+        }
+      }
+      this.recipeKnowledge = { levels, learnedCount: this.learnedRecipes.size, recipes };
+    }
+    return this.recipeKnowledge.recipes;
+  }
   /** Absent until granted: an ordinary character knows no ability and carries no pool, not an empty one. */
   private readonly abilities = new Map<string, AbilityState>();
   private readonly pools = new Map<string, PoolState>();
@@ -152,13 +173,6 @@ export class Character implements HandedCharacter, SkilledActor {
     this.attributes = innateAttributes(registry);
     this.skills = Object.fromEntries([...registry.skills.keys()].map((id) => [id, SKILL_LEVEL_MIN]));
     this.practice = Object.fromEntries([...registry.skills.keys()].map((id) => [id, 0]));
-    this.knownRecipes = new Set();
-    for (const recipe of registry.recipes.values()) {
-      const unlock = recipe.skillUnlock;
-      if (unlock && (!claimed(registry.skills, unlock.skill) || unlock.level === SKILL_LEVEL_MIN)) {
-        this.learnRecipes([recipe.id]);
-      }
-    }
   }
 
   initializeAttributes(values: Readonly<Record<string, number>>): void {
@@ -195,7 +209,6 @@ export class Character implements HandedCharacter, SkilledActor {
     for (const [id, level] of Object.entries(skills)) {
       this.skills[id] = level;
       this.practice[id] = 0;
-      this.learnSkillRecipes(id, level);
     }
     this.learnRecipes(recipes);
   }
@@ -324,7 +337,7 @@ export class Character implements HandedCharacter, SkilledActor {
       attributes: { ...this.attributes },
       skills: { ...this.skills },
       practice: { ...this.practice },
-      knownRecipes: [...this.knownRecipes].sort(),
+      learnedRecipes: [...this.learnedRecipes].sort(),
       abilities: sorted(this.abilities),
       pools: sorted(this.pools),
     });
@@ -350,30 +363,13 @@ export class Character implements HandedCharacter, SkilledActor {
       remaining -= practiceForNextLevel(this.registry, level);
       level += 1;
     }
-    if (level > this.skills[skill]!) {
-      this.learnSkillRecipes(skill, level);
-    }
     this.skills[skill] = level;
     this.practice[skill] = level >= tier ? 0 : remaining;
   }
 
-  private learnSkillRecipes(skill: string, level: number): void {
-    for (const recipe of this.registry.recipes.values()) {
-      if (
-        recipe.skillUnlock &&
-        claimed(this.registry.skills, recipe.skillUnlock.skill)?.id === skill &&
-        recipe.skillUnlock.level <= level
-      ) {
-        this.learnRecipes([recipe.id]);
-      }
-    }
-  }
-
   learnRecipes(recipes: readonly string[]): void {
     for (const id of recipes) {
-      if (!this.knownRecipes.has(id)) {
-        this.knownRecipes.add(id);
-      }
+      this.learnedRecipes.add(id);
     }
   }
 
@@ -414,12 +410,11 @@ export class Character implements HandedCharacter, SkilledActor {
       }
       character.practice[id] = practice;
     }
-    character.knownRecipes.clear();
-    for (const id of state.knownRecipes) {
-      if (!registry.recipes.has(id) || character.knownRecipes.has(id)) {
-        throw new Error(`Invalid known recipe ${id}`);
+    for (const id of state.learnedRecipes) {
+      if (!registry.recipes.has(id) || character.learnedRecipes.has(id)) {
+        throw new Error(`Invalid learned recipe ${id}`);
       }
-      character.knownRecipes.add(id);
+      character.learnedRecipes.add(id);
     }
     character.restoreMagic(state);
     return character;
