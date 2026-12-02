@@ -172,6 +172,8 @@ export interface SunShadowDraw {
 
 /** Debug listener to the sun map's redraw decisions and draws. */
 export interface SunShadowObserver {
+  /** Opt-in: scratch draws distort the frame cost they measure. */
+  readonly measureScratch?: boolean;
   decided: (decision: SunShadowDecision) => void;
   drew: (draw: SunShadowDraw) => void;
 }
@@ -562,7 +564,9 @@ export class Shadows {
             kind,
             mapMissing,
             cpuRealMs,
-            ...(kind === 'refresh' ? { scratchCpuRealMs: this.drawSunScratch(draw, camera) } : {}),
+            ...(kind === 'refresh' && observer.measureScratch
+              ? { scratchCpuRealMs: this.drawSunScratch(draw, camera) }
+              : {}),
           });
         }
       } finally {

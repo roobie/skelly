@@ -169,6 +169,8 @@ describe('spawnMenuViewModel', () => {
       shadowRedraws: {
         enabled: () => false,
         toggle: () => undefined,
+        measureScratch: () => false,
+        toggleScratch: () => undefined,
         phase: () => undefined,
         cyclePhase: () => undefined,
       },

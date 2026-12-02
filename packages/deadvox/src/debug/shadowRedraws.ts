@@ -195,6 +195,12 @@ const measurementSummary = (rows: readonly FrameRow[]) => {
 
 /** Keeps one row per drawn frame: why the sun's shadow map was due, what was drawn, and what changed the meshes. */
 export class ShadowRedrawRecorder {
+  measureScratch = false;
+
+  toggleScratch(): void {
+    this.measureScratch = !this.measureScratch;
+  }
+
   private readonly hooks: ShadowRedrawHooks;
   private readonly rows: FrameRow[] = [];
   private frame = 0;
@@ -389,6 +395,7 @@ const countsText = (counts: Readonly<Partial<Record<string, number>>>): string =
     .join(' · ') || '–';
 
 interface ShadowRedrawsView {
+  readonly measureScratch: boolean;
   readonly counts: ShadowRedrawCounts;
   readonly thresholds: SunShadowTuning['redraw'];
   readonly phase: ShadowPhase | undefined;
@@ -406,10 +413,14 @@ export const shadowRedrawsTemplate = (view: ShadowRedrawsView): TemplateResult =
       <strong>Shadow redraws · ${counts.frames} frames</strong>
       <span>draws · ${countsText(counts.draws)}</span>
       <span>sun draw CPU · ${counts.refreshCpuRealMs.mean?.toFixed(2) ?? '–'} ms mean · ${counts.refreshCpuRealMs.total.toFixed(2)} ms total</span>
-      ${(Object.keys(SUN_CASTER_CLASSES) as CasterClass[]).map((kind) => {
-        const timing = counts.scratchCpuRealMs[kind];
-        return html`<span>scratch ${SUN_CASTER_CLASSES[kind]} · ${timing.mean?.toFixed(2) ?? '–'} ms mean · ${timing.total.toFixed(2)} ms total</span>`;
-      })}
+      ${
+        view.measureScratch
+          ? (Object.keys(SUN_CASTER_CLASSES) as CasterClass[]).map((kind) => {
+              const timing = counts.scratchCpuRealMs[kind];
+              return html`<span>scratch ${SUN_CASTER_CLASSES[kind]} · ${timing.mean?.toFixed(2) ?? '–'} ms mean · ${timing.total.toFixed(2)} ms total</span>`;
+            })
+          : html`<span>scratch measurement · off</span>`
+      }
       <span>due ${counts.due} · light off ${counts.lightOff}</span>
       <span>reasons · ${countsText(counts.reasons)}</span>
       <span>mesh changes · ${countsText(counts.meshOperations)}</span>
