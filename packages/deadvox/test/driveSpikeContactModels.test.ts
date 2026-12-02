@@ -12,6 +12,7 @@ import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { FORWARD, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
 import {
   api,
+  cruise,
   driveSpikeRegistry,
   FLAT,
   GROUND_BLOCK,
@@ -365,6 +366,40 @@ describe('braking', () => {
   }
 });
 
+describe('the arcade model over rolling ground', () => {
+  const speed = 10;
+  const runUpBlocks = 80;
+  const rollingBlocks = 80;
+  const gravity = 9.81;
+  /** What the springs may hand back of what they stored on the way in, as a share of the energy the car came with. */
+  const allowance = 0.1;
+  /** One-block rises and dips a few blocks apart, past a flat run-up. */
+  const rolling: Ground = (_x, z) =>
+    GROUND_BLOCK + (z >= 0 && z < rollingBlocks ? Math.round(Math.sin(z * 0.7) + Math.sin(z * 0.23)) : 0);
+  const car = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
+
+  it('comes out of it with no more energy than it went in with, coasting over it', () => {
+    const spike = new SpikeWorld({ api, source: sourceOf(rolling), surface: 'heightfield' });
+    const start = -runUpBlocks * scale.blockSize;
+    const placement = { position: [0.13, car.placement.position[1], start], yaw: 0 } as const;
+    spike.addCar(car.model, placement, LIFT_METRES, CONTACT_MODELS.arcade);
+    while (spike.carPose()!.position.z < 0) {
+      spike.driveInput = { ...IDLE_INPUT, ...cruise(spike.carPose()!.speed, speed) };
+      spike.step();
+    }
+    const energyOf = ({ speed: moving, position }: CarPose) => moving ** 2 / 2 + gravity * position.y;
+    const entry = spike.carPose()!;
+    let most = energyOf(entry);
+    spike.driveInput = IDLE_INPUT;
+    while (spike.carPose()!.position.z < rollingBlocks * scale.blockSize && spike.carPose()!.speed > 1) {
+      spike.step();
+      most = Math.max(most, energyOf(spike.carPose()!));
+    }
+    spike.dispose();
+    expect(most - energyOf(entry)).toBeLessThan((allowance * entry.speed ** 2) / 2);
+  });
+});
+
 describe('full throttle on the flat', () => {
   const motorwaySpeed = 100 / 3.6;
   /** Long enough to pass 100 km/h, short of the slow approach to the top speed, which would cost the default run. */
@@ -372,21 +407,21 @@ describe('full throttle on the flat', () => {
   const tolerance = 0.05;
   const fourByFour = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
 
-  /** Where the drive no longer outdoes what holds the car back, found by stepping up through the speeds. */
-  const balancedSpeed = ({ model }: ParkedCar): number => {
+  /** The speed the driveline alone gives after `seconds` at full throttle from rest. */
+  const curveSpeed = ({ model }: ParkedCar): number => {
     const { driveAccel, dragDecel, rollingDecel } = drivelineOf(model);
-    let speed = 1;
-    while (driveAccel(speed, false) > dragDecel(speed) + rollingDecel) {
-      speed += 0.1;
+    let reached = 0;
+    for (let tick = 0; tick < seconds / STEP_SECONDS; tick++) {
+      reached += (driveAccel(reached, false) - dragDecel(reached) - rollingDecel) * STEP_SECONDS;
     }
-    return speed;
+    return reached;
   };
 
   for (const contact of ['arcade', 'raycast'] as const) {
-    it(`${contact}: takes the 4x4 past 100 km/h, and not past where its drive meets its resistance`, () => {
+    it(`${contact}: takes the 4x4 past 100 km/h, at the speed its driveline's power, drag and rolling resistance give`, () => {
       const { fastest } = run({ car: fourByFour, contact, surface: 'ramps', input: { throttle: 1 }, seconds });
       expect(fastest).toBeGreaterThan(motorwaySpeed);
-      expect(fastest).toBeLessThan(balancedSpeed(fourByFour) * (1 + tolerance));
+      expect(Math.abs(fastest / curveSpeed(fourByFour) - 1)).toBeLessThan(tolerance);
     });
   }
 });

@@ -251,7 +251,9 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
       if (body.isSleeping()) {
         return;
       }
+      // A force at a point also adds a torque, which persists like the force; left in place, one uneven landing spins the car.
       body.resetForces(false);
+      body.resetTorques(false);
       ({ steer } = input);
       const frame = frameOf(body);
       const { normal, touching } = holdUp(frame);
