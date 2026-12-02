@@ -3,14 +3,17 @@ import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { ARCADE_TUNING } from '../src/debug/driveSpike/arcadeModel.ts';
+import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
+import type { ContactContext } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { FORWARD, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { FORWARD, GRAVITY, LEFT, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
 import {
   api,
+  axlesOf,
   driveSpikeRegistry,
   FLAT,
   GROUND_BLOCK,
@@ -266,6 +269,124 @@ describe('the raycast model beside a wall', () => {
       const lift = liftWith(car, wallBlock) - liftWith(car, Number.POSITIVE_INFINITY);
       expect(lift, car.blueprint).toBeLessThan(liftBound);
     }
+  });
+});
+
+/** Steerable builds on more than two axles, where a model that assumes a front and a rear pair goes wrong. */
+const multiAxle = (): ParkedCar[] => parkedCars().filter((car) => steerable(car) && axlesOf(car.model).length > 2);
+
+describe('a parked car stands on all of its wheels', () => {
+  const settleSeconds = 2;
+  const stillMetres = 0.05;
+  const levelMargin = 0.03;
+  const weightMargin = 0.02;
+  const balanceMetres = 0.05;
+
+  for (const contact of ['arcade', 'raycast'] as const) {
+    for (const surface of ['voxels', 'ramps'] as const) {
+      it(`${contact} on ${surface}: settles level and still, its wheels carrying its weight under its centre of mass`, () => {
+        const cars = [...extremes(), ...multiAxle()];
+        expect(multiAxle().length, 'a build on more than two axles').toBeGreaterThan(0);
+        for (const car of cars) {
+          const spike = park({ car, contact, surface });
+          const settled = spike.carPose()!;
+          for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
+            spike.step();
+          }
+          const pose = spike.carPose()!;
+          const loads = spike.wheelPoses().map(({ loadNewtons }) => loadNewtons ?? 0);
+          spike.dispose();
+          const { massKg, centreOfMass, wheels } = car.model;
+          const carried = loads.reduce((sum, load) => sum + load, 0);
+          const loadedZ = loads.reduce((sum, load, index) => sum + load * wheels[index]!.axle[2], 0) / carried;
+          expect(positionOf(pose).distanceTo(positionOf(settled)), car.blueprint).toBeLessThan(stillMetres);
+          expect(new Vector3(0, 1, 0).applyQuaternion(quaternionOf(pose)).y, car.blueprint).toBeGreaterThan(
+            1 - levelMargin,
+          );
+          expect(Math.min(...loads), car.blueprint).toBeGreaterThan(0);
+          expect(Math.abs(carried / (massKg * GRAVITY) - 1), car.blueprint).toBeLessThan(weightMargin);
+          expect(Math.abs(loadedZ - centreOfMass[2]), car.blueprint).toBeLessThan(balanceMetres);
+        }
+      });
+    }
+  }
+});
+
+describe('the raycast model with a car asleep', () => {
+  const stillSpeed = 0.05;
+
+  it('leaves a car that fell asleep where it stood at rest, so it wakes without a jump', () => {
+    for (const car of extremes()) {
+      const spike = park({ car, contact: 'raycast' });
+      for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
+        spike.step();
+      }
+      const { speed } = spike.carPose()!;
+      spike.dispose();
+      expect(speed, car.blueprint).toBeLessThan(stillSpeed);
+    }
+  });
+});
+
+describe('the raycast model on more than four wheels', () => {
+  const sideSpeed = 1;
+  const watchedSteps = 6;
+
+  /** The car's sideways speed over the steps after it is set sliding sideways, settled on flat ground. */
+  const slideOf = (car: ParkedCar): number[] => {
+    let body: ContactContext['body'] | undefined;
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+    spike.addCar(car.model, { ...car.placement, yaw: 0 }, LIFT_METRES, (context) => {
+      ({ body } = context);
+      return CONTACT_MODELS.raycast(context);
+    });
+    for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
+      spike.step();
+    }
+    const left = LEFT.clone().applyQuaternion(quaternionOf(spike.carPose()!));
+    body!.setLinvel(left.clone().multiplyScalar(sideSpeed), true);
+    const across: number[] = [];
+    for (let tick = 0; tick < watchedSteps; tick++) {
+      spike.step();
+      across.push(new Vector3().copy(body!.linvel()).dot(left));
+    }
+    spike.dispose();
+    return across;
+  };
+
+  it('lets a sideways slide die away without reversing it, however many wheels share the grip', () => {
+    const wheeled = parkedCars().filter(({ model }) => model.wheels.length > 4);
+    expect(wheeled.length, 'builds on more than four wheels').toBeGreaterThan(0);
+    for (const car of wheeled) {
+      const across = slideOf(car);
+      across.forEach((speed, step) => {
+        expect(speed, `${car.blueprint} step ${step}`).toBeGreaterThanOrEqual(0);
+        expect(speed, `${car.blueprint} step ${step}`).toBeLessThanOrEqual(step === 0 ? sideSpeed : across[step - 1]!);
+      });
+    }
+  });
+});
+
+describe('the arcade model weighs a car against all of its wheels', () => {
+  const sameTurn = 0.01;
+
+  /** The car with its centre of mass moved over the middle of `wheels`, which it then stands on alone. */
+  const balancedOn = (car: ParkedCar, wheels: CarModel['wheels']): ParkedCar => {
+    const [x, y] = car.model.centreOfMass;
+    const z = wheels.reduce((sum, { axle }) => sum + axle[2], 0) / wheels.length;
+    return { ...car, model: { ...car.model, wheels, centreOfMass: [x, y, z] } };
+  };
+
+  it('turns a car balanced over three axles as a car balanced over two does', () => {
+    const [car] = multiAxle();
+    expect(car, 'a build on more than two axles').toBeDefined();
+    const axles = axlesOf(car!.model);
+    const ends = [axles[0]!, axles.at(-1)!].flat().map((index) => car!.model.wheels[index]!);
+    const input = { throttle: 0.5, steer: 0.3 };
+    const [all, twoAxles] = [balancedOn(car!, car!.model.wheels), balancedOn(car!, ends)].map(
+      (balanced) => run({ car: balanced, contact: 'arcade', input, seconds: 1.5 }).turn,
+    );
+    expect(Math.abs(all! / twoAxles! - 1)).toBeLessThan(sameTurn);
   });
 });
 

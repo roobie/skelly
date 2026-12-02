@@ -110,6 +110,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const spins = wheels.map(() => 0);
   const offsets = wheels.map(() => -ARCADE_TUNING.travelMetres);
   const grounded = wheels.map(() => false);
+  const pressings = wheels.map(() => 0);
   const loads = staticLoadShares(
     car.wheels.map(({ axle }) => axle),
     car.centreOfMass,
@@ -118,9 +119,12 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const damping = loads.map((load, index) => 2 * ARCADE_TUNING.suspensionDamping * Math.sqrt(stiffness[index]! * load));
   const frontZ = Math.max(...wheels.map(({ axle }) => axle.z));
   const rearZ = Math.min(...wheels.map(({ axle }) => axle.z));
-  const frontWeightShare = frontZ === rearZ ? 0.5 : clamp((car.centreOfMass[2] - rearZ) / (frontZ - rearZ), 0, 1);
+  // Wheels that grip alike balance about their mean, so a car is front-heavy by how far its weight sits ahead of that,
+  // not of the middle of its first and last axles, which a tandem rear would put too far back.
+  const wheelsMidZ = wheels.reduce((sum, { axle }) => sum + axle.z, 0) / wheels.length;
+  const frontHeaviness = frontZ === rearZ ? 0 : clamp((car.centreOfMass[2] - wheelsMidZ) / (frontZ - rearZ), -0.5, 0.5);
   const groundedWheels = Math.max(2, Math.ceil(wheels.length / 2));
-  const yawGain = 1 - ARCADE_TUNING.loadTransfer * (frontWeightShare - 0.5);
+  const yawGain = 1 - ARCADE_TUNING.loadTransfer * frontHeaviness;
   const tallestWheel = Math.max(...wheels.map(({ radius }) => radius));
 
   const cast = (origin: Vector3, direction: Vector3, length: number): Ground | undefined => {
@@ -161,6 +165,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
       const point = axle.clone().applyQuaternion(frame.q).add(frame.position);
       const ground = cast(point, down, radius + ARCADE_TUNING.travelMetres);
       grounded[index] = ground !== undefined && ground.normal.y >= ARCADE_TUNING.steepestDriveable;
+      pressings[index] = 0;
       if (!(ground && grounded[index])) {
         offsets[index] = -ARCADE_TUNING.travelMetres;
         return;
@@ -172,6 +177,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         stiffness[index]! * (rest - ground.lengthMetres) - damping[index]! * pointVelocity.dot(frame.up),
       );
       body.addForceAtPoint(frame.up.clone().multiplyScalar(force), point, false);
+      pressings[index] = force;
       offsets[index] = radius - ground.lengthMetres;
       normalSum.add(ground.normal);
       touching += 1;
@@ -281,6 +287,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         spinRadians: spins[index]!,
         suspensionMetres: offsets[index]!,
         inContact: grounded[index]!,
+        loadNewtons: pressings[index]!,
       }));
     },
   };
