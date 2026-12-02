@@ -2929,7 +2929,13 @@ would shade its own skin. The search stops at the car's own light-blocking geome
 cell above the roof is not the sky a seat under the roof sees, so a surface that meets its own
 body first samples the shaded cells inside it, while one facing out through glass still finds
 open sky. Only the car's own cells and geometry count there, because they alone key its
-render; a neighbour shades it through the field. Each layout-parked vehicle gets
+render; a neighbour shades it through the field. The search runs for every vertex whenever
+a build is drawn anew, such as when a part is fitted in play, so it must not freeze a frame.
+Reusing a part's anchors while its model and placement stand would not do: a fitting changes
+the geometry its neighbours' searches stop at, so nearly every part of a compact car is
+re-anchored anyway. Instead each ray tests only the boxes it can reach first, through a tree
+built once per build: a box beyond every search's reach, or behind a nearer entry, changes no
+anchor, so the pass is cheap and its anchors stay exactly those of testing every box. Each layout-parked vehicle gets
 its own field because open sky outside every field would otherwise leave a car on open
 ground unshaded; layout vehicles keep their origin in play, so their fields can be fixed
 when the world is set up. Only a few field volumes are resident at once, so a street of
@@ -2938,6 +2944,7 @@ field rebuild is worker transport work, too costly to pay every frame for a movi
 when a vehicle can be driven (#322), it should leave the occluders while it moves and
 rejoin them, and gain a field where it stops, once it parks. See `packages/engine/src/core/skyField.ts`, `SkyFields.setOccluders`,
 `packages/presentation/src/render/skyAnchor.ts`, `addSkyCellAnchors`,
+`packages/presentation/src/render/skyAnchor.ts`, `OwnGeometry`,
 `packages/presentation/src/render/skylight.ts`, `RESIDENT_FIELDS`,
 `packages/engine/src/core/vehicleProjection.ts`, `VehicleOccupancy.boxes`, and
 `packages/engine/src/game/layoutVehicles.ts`, `layoutVehicleSkyBoxes`.

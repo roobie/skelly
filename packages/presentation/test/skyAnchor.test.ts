@@ -5,7 +5,7 @@ import { BLOCK_SIZE, type BlockEntity, type Vec3 } from '@skelly/engine/world';
 import { BoxGeometry, Matrix3, Matrix4, type Mesh, type MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { FurnitureMeshes } from '../src/render/furniture.ts';
-import { addSkyCellAnchors, SKY_ANCHOR_ATTRIBUTE } from '../src/render/skyAnchor.ts';
+import { addSkyCellAnchors, OwnGeometry, SKY_ANCHOR_ATTRIBUTE } from '../src/render/skyAnchor.ts';
 
 // A slim shaft and a crossarm standing in a wide envelope: the shaft's faces are set back from the envelope's
 // edge by more than the half block the receiver steps out along its normal.
@@ -90,7 +90,7 @@ const blockedSamples = (
   blocked: (x: number, y: number, z: number) => boolean,
   blockSize: number,
 ): string[] => {
-  addSkyCellAnchors(geometry, { toWorld, blocked, own: [], blockSize });
+  addSkyCellAnchors(geometry, { toWorld, blocked, own: new OwnGeometry([]), blockSize });
   const anchor = geometry.getAttribute(SKY_ANCHOR_ATTRIBUTE)!;
   const normal = geometry.getAttribute('normal');
   const normalToWorld = new Matrix3().getNormalMatrix(toWorld);
@@ -135,7 +135,7 @@ it("never carries a surface's sky sample past its own body's geometry", () => {
   const roof = { min: [0, 2.75, 0] as Vec3, max: [4, 2.875, 4] as Vec3 };
   const seat = new BoxGeometry(1, 0.2, 1);
   const toWorld = new Matrix4().makeTranslation(1, 1, 1);
-  addSkyCellAnchors(seat, { toWorld, blocked, own: [roof], blockSize: 0.5 });
+  addSkyCellAnchors(seat, { toWorld, blocked, own: new OwnGeometry([roof]), blockSize: 0.5 });
   const anchor = seat.getAttribute(SKY_ANCHOR_ATTRIBUTE)!;
   const normal = seat.getAttribute('normal');
   const samples: number[] = [];

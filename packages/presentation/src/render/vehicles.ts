@@ -14,7 +14,7 @@ import { itemFinishLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
-import { addSkyCellAnchors, skyAnchoredCopy } from './skyAnchor.ts';
+import { addSkyCellAnchors, OwnGeometry, skyAnchoredCopy } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import type { VehicleFinishes } from './vehicleFinishes.ts';
 
@@ -332,12 +332,13 @@ export class VehicleMeshes {
     // The anchored copies stand in for any state-owned material, which nothing draws once they do.
     disposeItemStateMaterials(group);
     const anchored = (material: Material): Material => copies.get(material) ?? material;
+    const ownGeometry = new OwnGeometry(own);
     const geometries = meshes.map((mesh) => {
       const geometry = mesh.geometry.clone();
       addSkyCellAnchors(geometry, {
         toWorld: mesh.matrixWorld,
         blocked,
-        own,
+        own: ownGeometry,
         blockSize: this.blockSize,
       });
       mesh.geometry = geometry;
