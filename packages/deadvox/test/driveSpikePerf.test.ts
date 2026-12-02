@@ -21,6 +21,7 @@ const sample = (frameRealMs: number, extra: Partial<PerfSample> = {}): PerfSampl
   y: 0,
   z: 0,
   speed: 0,
+  generatedAheadMetres: 0,
   ...extra,
 });
 
@@ -75,9 +76,36 @@ it('measures spacing from travel rebuilds only and ranks the worst frames', () =
   ]);
 });
 
-it('reports no hitch share and no spacing as null, which JSON keeps, when nothing hitched or rebuilt', () => {
-  const summary = JSON.parse(JSON.stringify(summarise([sample(10), sample(10)], []))) as Record<string, unknown>;
-  expect(summary).toMatchObject({ hitchShareWithRebuild: null, travelRebuildSpacingMetres: null });
+it('sets speed, terrain ahead, rebuild rate and the cost of one rebuild and one step beside the frame times', () => {
+  const samples = [
+    sample(500, { speed: 10, generatedAheadMetres: 60, steps: 2, solverRealMs: 4, contactRealMs: 2 }),
+    sample(500, { speed: 28, generatedAheadMetres: 20, steps: 1, solverRealMs: 8, contactRealMs: 1 }),
+    sample(1000, { speed: 27, generatedAheadMetres: 40, steps: 0 }),
+  ];
+  const rebuilds = [
+    { ...rebuildAt(0), collectRealMs: 3, collidersRealMs: 4 },
+    { ...rebuildAt(7), collectRealMs: 1, collidersRealMs: 1 },
+    rebuildAt(9, 'edit'),
+  ];
+  expect(summarise(samples, rebuilds)).toMatchObject({
+    medianSpeed: 27,
+    maxSpeed: 28,
+    leastGeneratedAheadMetres: 20,
+    travelRebuildsPerRealSecond: 1,
+    rebuildRealMs: { median: 2, max: 7 },
+    stepRealMs: { median: 3, max: 9 },
+  });
+});
+
+it('reports what was not seen as null, which JSON keeps, when nothing hitched, rebuilt or stepped', () => {
+  const still = sample(10, { steps: 0 });
+  const summary = JSON.parse(JSON.stringify(summarise([still, still], []))) as Record<string, unknown>;
+  expect(summary).toMatchObject({
+    hitchShareWithRebuild: null,
+    travelRebuildSpacingMetres: null,
+    rebuildRealMs: null,
+    stepRealMs: null,
+  });
 });
 
 it('closes a frame at the next one, so a rebuild lands in the frame that ran it', () => {
@@ -93,7 +121,7 @@ it('closes a frame at the next one, so a rebuild lands in the frame that ran it'
     lapReplay: false,
     hardware: undefined,
   };
-  const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4 };
+  const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4, generatedAheadMetres: 5 };
   const recorder = new PerfRecorder(context);
   recorder.begin(100);
   recorder.step({ solverRealMs: 2, contactRealMs: 1 });

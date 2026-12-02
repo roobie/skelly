@@ -7,6 +7,7 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import type { ContactContext } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
 import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
@@ -485,15 +486,28 @@ describe('braking', () => {
   }
 });
 
-describe('part throttle', () => {
-  const tops = { arcade: ARCADE_TUNING.topSpeed, raycast: RAYCAST_TUNING.topSpeed } as const;
-  const overshoot = 1.15;
-  const [car] = extremes();
+describe('full throttle on the flat', () => {
+  const motorwaySpeed = 100 / 3.6;
+  /** Long enough to pass 100 km/h, short of the slow approach to the top speed, which would cost the default run. */
+  const seconds = 20;
+  const tolerance = 0.05;
+  const fourByFour = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
 
-  for (const [contact, top] of Object.entries(tops) as [keyof typeof tops, number][]) {
-    it(`${contact}: never takes the car past the model's top speed`, () => {
-      const { fastest } = run({ car: car!, contact, input: { throttle: 0.5 }, seconds: 15 });
-      expect(fastest).toBeLessThan(top * overshoot);
+  /** Where the drive no longer outdoes what holds the car back, found by stepping up through the speeds. */
+  const balancedSpeed = ({ model }: ParkedCar): number => {
+    const { driveAccel, dragDecel, rollingDecel } = drivelineOf(model);
+    let speed = 1;
+    while (driveAccel(speed, false) > dragDecel(speed) + rollingDecel) {
+      speed += 0.1;
+    }
+    return speed;
+  };
+
+  for (const contact of ['arcade', 'raycast'] as const) {
+    it(`${contact}: takes the 4x4 past 100 km/h, and not past where its drive meets its resistance`, () => {
+      const { fastest } = run({ car: fourByFour, contact, surface: 'ramps', input: { throttle: 1 }, seconds });
+      expect(fastest).toBeGreaterThan(motorwaySpeed);
+      expect(fastest).toBeLessThan(balancedSpeed(fourByFour) * (1 + tolerance));
     });
   }
 });

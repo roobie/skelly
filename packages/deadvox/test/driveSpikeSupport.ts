@@ -7,6 +7,7 @@ import {
   type ParkedPlacement,
   parkedPlacementOf,
 } from '../src/debug/driveSpike/carModel.ts';
+import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
 import type { BlockWindow, TerrainSource } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { driveSpikeSources } from './baseContentFiles.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
@@ -41,6 +42,12 @@ export const sourceOf = (ground: Ground): TerrainSource & { fire: (changed: Bloc
 export const FLAT: Ground = () => GROUND_BLOCK;
 /** Rises along x and, at a different pitch, along z, so a transposed axis or a half-block offset moves the heights. */
 export const TERRACED: Ground = (x, z) => GROUND_BLOCK + Math.floor(x / 8) + Math.floor(z / 10);
+
+/** A throttle and brake that bring a car to `target` and hold it there; never let go, which a model may take as parking. */
+export const cruise = (speed: number, target: number): Pick<DriveInput, 'throttle' | 'brake'> => {
+  const tooFast = speed > target + 1;
+  return { throttle: tooFast ? 0 : Math.min(1, Math.max(0.01, target - speed + 0.4)), brake: tooFast ? 0.3 : 0 };
+};
 
 export interface ParkedCar {
   readonly blueprint: string;
