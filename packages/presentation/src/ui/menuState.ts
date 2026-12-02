@@ -31,6 +31,7 @@ export interface MenuStateInput {
   inventoryOpen: boolean;
   readingOpen?: boolean;
   debugMenuOpen: boolean;
+  spawnMenuOpen?: boolean;
   reviewMapOpen?: boolean;
   pointerLocked: boolean;
   dead: boolean;
@@ -43,10 +44,14 @@ export interface MenuStateInput {
   goLabels: { readonly play: string; readonly continue: string };
   /** Keeps the title screen modal until the player explicitly enters a world. */
   titleActive?: boolean;
+  loading?: boolean;
   saveMenu?: SaveMenuInput;
 }
 
 export interface MenuState {
+  allowsDebugMenus: boolean;
+  pauseOnAttentionLoss: boolean;
+  inputContext: 'title' | 'menu' | 'review-map' | 'spawn' | 'debug-panel' | 'reading' | 'inventory' | undefined;
   started: boolean;
   mainMenuOpen: boolean;
   inventoryOpen: boolean;
@@ -65,10 +70,13 @@ const saveState = (input: MenuStateInput): Pick<MenuState, 'saveMenu'> =>
 
 const goVisibility = (dead: boolean): Pick<MenuState, 'showGo'> => (dead ? { showGo: false } : {});
 
-const mainMenuHasConflict = (input: MenuStateInput): boolean =>
+const requestedMainMenuHasConflict = (input: MenuStateInput): boolean =>
   !input.dead && input.mainMenuOpen && Boolean(input.inventoryOpen || input.readingOpen || input.debugMenuOpen);
 
 const titleMenuState = (input: MenuStateInput): MenuState => ({
+  allowsDebugMenus: false,
+  pauseOnAttentionLoss: false,
+  inputContext: 'title',
   started: false,
   mainMenuOpen: true,
   inventoryOpen: false,
@@ -83,12 +91,10 @@ const titleMenuState = (input: MenuStateInput): MenuState => ({
 
 const activeMenuState = (input: MenuStateInput): MenuState => {
   const started = input.started || input.pointerLocked;
-  const pointerUnlocked = Boolean(
-    input.pointerLockChanged && started && !input.pointerLocked && !input.dead && !input.reviewMapOpen,
-  );
+  const pointerUnlocked = pointerUnlockNeedsPause(input, started);
   const resumed = Boolean(input.pointerLocked && input.resumeRequested && !input.dead);
   const { mainMenuOpen: requestedMainMenuOpen } = input;
-  const closeOtherMenus = pointerUnlocked || resumed || mainMenuHasConflict(input);
+  const closeOtherMenus = pointerUnlocked || resumed || requestedMainMenuHasConflict(input);
   let mainMenuOpen = requestedMainMenuOpen;
   if (pointerUnlocked) {
     mainMenuOpen = true;
@@ -103,14 +109,25 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
     (input.pointerLocked && !mainMenuOpen) ||
     inventoryOpen ||
     readingOpen ||
+    debugMenuOpen ||
     (input.dead && !mainMenuOpen);
+  const inputContext = menuInputContext(input, { overlayHidden, debugMenuOpen, readingOpen, inventoryOpen });
   return {
+    allowsDebugMenus: overlayHidden,
+    pauseOnAttentionLoss: attentionLossPauses(input, { inventoryOpen, readingOpen, debugMenuOpen }),
+    inputContext,
     started,
     mainMenuOpen,
     inventoryOpen,
     debugMenuOpen,
     closeOtherMenus,
-    menuPointer: mainMenuOpen || inventoryOpen || readingOpen || debugMenuOpen || Boolean(input.reviewMapOpen),
+    menuPointer:
+      Boolean(input.loading) ||
+      !overlayHidden ||
+      inventoryOpen ||
+      readingOpen ||
+      debugMenuOpen ||
+      Boolean(input.reviewMapOpen),
     overlayHidden,
     paused: !overlayHidden,
     goLabel: started ? input.goLabels.continue : (input.titleNewWorldLabel ?? input.goLabels.play),
@@ -122,3 +139,42 @@ const activeMenuState = (input: MenuStateInput): MenuState => {
 /** Derives menu, overlay, pointer-cursor and pause presentation without reading game state. */
 export const computeMenuState = (input: MenuStateInput): MenuState =>
   input.titleActive && !input.started ? titleMenuState(input) : activeMenuState(input);
+
+function attentionLossPauses(
+  input: MenuStateInput,
+  surfaces: { inventoryOpen: boolean; readingOpen: boolean; debugMenuOpen: boolean },
+): boolean {
+  return (
+    !(input.pointerLocked || input.loading || input.titleActive || input.dead || input.reviewMapOpen) &&
+    (surfaces.inventoryOpen || surfaces.readingOpen || surfaces.debugMenuOpen)
+  );
+}
+
+function pointerUnlockNeedsPause(input: MenuStateInput, started: boolean) {
+  return Boolean(input.pointerLockChanged && started && !input.pointerLocked && !input.dead && !input.reviewMapOpen);
+}
+
+function menuInputContext(
+  input: MenuStateInput,
+  state: { overlayHidden: boolean; debugMenuOpen: boolean; readingOpen: boolean; inventoryOpen: boolean },
+): MenuState['inputContext'] {
+  if (input.loading || input.titleActive) {
+    return 'title';
+  }
+  if (!state.overlayHidden) {
+    return 'menu';
+  }
+  if (input.reviewMapOpen) {
+    return 'review-map';
+  }
+  if (state.debugMenuOpen) {
+    return input.spawnMenuOpen ? 'spawn' : 'debug-panel';
+  }
+  if (input.dead) {
+    return 'menu';
+  }
+  if (state.readingOpen) {
+    return 'reading';
+  }
+  return state.inventoryOpen ? 'inventory' : undefined;
+}

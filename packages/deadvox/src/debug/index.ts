@@ -2364,18 +2364,26 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     drawShell();
     return value;
   }
-  function togglePanel(): void {
-    panelOpen = !panelOpen;
-    drawShell();
-  }
-  function toggleSpawn(): void {
-    if (spawnMenu.isOpen) {
+  function toggleMenu(menu: 'panel' | 'spawn'): void {
+    const open = menu === 'panel' ? panelOpen : spawnMenu.isOpen;
+    if (!(open || hooks.admitMenu())) {
+      return;
+    }
+    if (menu === 'panel') {
+      panelOpen = !open;
+    } else if (open) {
       spawnMenu.close();
     } else {
       panelOpen = false;
       spawnMenu.open();
     }
     drawShell();
+  }
+  function togglePanel(): void {
+    toggleMenu('panel');
+  }
+  function toggleSpawn(): void {
+    toggleMenu('spawn');
   }
   function noticeRepairRefusal(): void {
     if (crosshairRay?.active) {

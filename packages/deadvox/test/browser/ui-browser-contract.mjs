@@ -244,6 +244,7 @@ try {
         const step = stepper.step.bind(stepper);
         stepper.step = (realDt, options) => {
           const result = step(realDt, options);
+          observed.frames += 1;
           if (!session.sim.paused) {
             observed.simulationResumes += 1;
           }
@@ -266,11 +267,6 @@ try {
         }
       },
     });
-    const countFrame = () => {
-      observed.frames += 1;
-      requestAnimationFrame(countFrame);
-    };
-    requestAnimationFrame(countFrame);
     const nativeGetContext = HTMLCanvasElement.prototype.getContext;
     // The wrapper forwards every other context type unchanged, so it keeps the native overloads.
     HTMLCanvasElement.prototype.getContext = /** @type {HTMLCanvasElement['getContext']} */ (
@@ -369,11 +365,14 @@ try {
    * @param {number} before
    * @param {string} label
    */
-  const nextFrame = async (before, label) =>
-    waitFor(
-      () => page.evaluate((frame) => uiContract.frames > frame, before),
-      `${label} reaches the next animation frame`,
+  const nextFrame = async (before, label) => {
+    // Input and its earlier sample cross separate browser tasks; only a later game step proves it was consumed.
+    const afterInput = Math.max(before, await frames());
+    await waitFor(
+      () => page.evaluate((frame) => uiContract.frames > frame, afterInput),
+      `${label} reaches the next game step`,
     );
+  };
   /**
    * @param {string} code
    * @param {string} key
@@ -2015,6 +2014,358 @@ try {
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after inventory unlock');
 
   await action('debug.panel-toggle');
+  await page.evaluate(() => uiContract.element('#debug-time').focus());
+  inputFrame = await frames();
+  await setPointerLocked(false);
+  await nextFrame(inputFrame, 'focused debug-panel pointer unlock');
+  assert.equal(
+    await shown('.debug-panel'),
+    true,
+    'unlock leaves the focused debug-panel field and keeps its panel open',
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement === uiContract.element('#debug-time')),
+    false,
+    'unlock leaves the debug-panel field',
+  );
+  await page.evaluate(() => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, code: 'Escape', key: 'Escape', repeat: true }),
+    );
+  });
+  assert.equal(await shown('.debug-panel'), true, 'a repeat after the browser-owned Escape unlock keeps the panel');
+  await press('Escape', 'Escape', 27);
+  assert.equal(await hidden('.debug-panel'), true, 'the next Escape closes the debug panel');
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const keyboard = skellyPlayTest.keyboardInput;
+      const original = keyboard.command;
+      /** @type {string[]} */
+      const commands = [];
+      keyboard.command = ({ action: sentAction }) => commands.push(sentAction);
+      try {
+        for (const code of ['KeyF', 'KeyR', 'KeyC', 'Digit1', 'Tab']) {
+          document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
+          document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
+        }
+        return { context: keyboard.context().context, commands };
+      } finally {
+        keyboard.command = original;
+      }
+    }),
+    { context: 'menu', commands: [] },
+    'closing the unlocked panel gives input to the main menu, not gameplay',
+  );
+  assert.equal(await shown('#overlay'), true, 'closing the unlocked panel shows the pause card');
+  inputFrame = await frames();
+  await nextFrame(inputFrame, 'unlocked panel pause');
+  assert.equal(await paused(), true, 'closing the unlocked panel pauses play');
+  inputFrame = await frames();
+  await clickInputSurface();
+  await nextFrame(inputFrame, 'focused debug-panel input-surface resume');
+  assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after leaving a debug-panel field');
+
+  const unlockedExitRoutes = [
+    'panel chord',
+    'spawn chord twice',
+    'spawn Escape',
+    'close button',
+    'review-map refused lock',
+    'toggle over pause card',
+    'spawn confirm',
+    'inventory blur',
+    'inventory hidden',
+    'reading blur',
+    'reading hidden',
+    'inventory exit-blur',
+    'reading exit-blur',
+  ];
+  /** @type {unknown[]} */
+  const unlockedExitStates = [];
+  /** @type {unknown[]} */
+  const cardAdmissions = [];
+  for (const route of unlockedExitRoutes) {
+    const [surface, signal] = route.split(' ');
+    if (surface === 'inventory') {
+      await action('ui.inventory-toggle');
+    } else if (surface === 'reading') {
+      await page.evaluate(() =>
+        skellyPlayTest.reading.open({ kind: 'text', readable: { title: 'Fixture attention', text: 'Fixture note' } }),
+      );
+    }
+    await action('debug.panel-toggle');
+    await page.evaluate(() => uiContract.element('#debug-time').focus());
+    inputFrame = await frames();
+    await setPointerLocked(false);
+    await nextFrame(inputFrame, `${route} unlocked-field setup`);
+    assert.equal(await shown('.debug-panel'), true, `${route} starts with the unlocked editing panel`);
+    if (route === 'panel chord') {
+      await action('debug.panel-toggle');
+    } else if (route === 'close button') {
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const keyboard = skellyPlayTest.keyboardInput;
+          const original = keyboard.command;
+          /** @type {string[]} */
+          const commands = [];
+          keyboard.command = (command) => commands.push(command.action);
+          try {
+            uiContract.element('.debug-panel-header button').click();
+            // No animation frame between the UI close and the next press.
+            document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'KeyF', key: 'f' }));
+            document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'KeyF', key: 'f' }));
+            return { context: keyboard.context().context, commands };
+          } finally {
+            keyboard.command = original;
+          }
+        }),
+        { context: 'menu', commands: [] },
+        'the close button hands input to pause before frame reconciliation',
+      );
+    } else if (route === 'review-map refused lock') {
+      await page.evaluate(() => {
+        const tools = uiContract.element('[data-group="tools"] .debug-group-header');
+        if (tools.getAttribute('aria-expanded') === 'false') {
+          tools.click();
+        }
+      });
+      const [mapFrame] = await Promise.all([
+        page.waitForEvent('framenavigated', (frame) => new URL(frame.url()).pathname === '/map.html'),
+        page.evaluate(() => uiContract.element('[data-debug-action="debug.review-map-toggle"]').click()),
+      ]);
+      assert.equal(await hidden('.debug-panel'), true, 'the review map replaces the unlocked panel');
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'review-map',
+        'the review map owns input until it closes',
+      );
+      const errorsBefore = await page.evaluate(() => {
+        uiContract.rejectNextPointerLock = true;
+        return uiContract.pointerLockErrors;
+      });
+      await mapFrame.evaluate(() => parent.postMessage({ type: 'skelly-review-map-close' }, location.origin));
+      await waitFor(
+        () => page.evaluate((before) => uiContract.pointerLockErrors > before, errorsBefore),
+        'review-map resume lock refusal',
+      );
+    } else if (route === 'toggle over pause card') {
+      await press('Escape', 'Escape', 27);
+      assert.equal(await shown('#overlay'), true, 'the toggle starts over a visible unlocked pause card');
+      await pressBinding(keyBindings.mainMenu);
+      await action('ui.inventory-toggle');
+      assert.equal(await hidden('#inventory'), true, 'the inventory chord cannot open a running surface from the card');
+    } else if (surface === 'inventory' || surface === 'reading') {
+      if (signal === 'exit-blur') {
+        if (surface === 'inventory') {
+          await action('debug.panel-toggle');
+        } else {
+          await page.evaluate(() => uiContract.element('.debug-panel-header button').click());
+        }
+        inputFrame = await frames();
+        await nextFrame(inputFrame, `${surface} exposed before attention loss`);
+        assert.deepEqual(
+          await page.evaluate(() => ({
+            debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            locked: skellyPlayTest.input.locked,
+            context: skellyPlayTest.keyboardInput.context().context,
+            paused: skellyPlayTest.session.sim.paused,
+          })),
+          { debugMenuOpen: false, locked: false, context: surface, paused: false },
+          `${surface} is pointer-free and running after the panel exit`,
+        );
+      }
+      await page.evaluate((attentionSignal) => {
+        if (attentionSignal === 'blur' || attentionSignal === 'exit-blur') {
+          globalThis.dispatchEvent(new Event('blur'));
+        } else {
+          const descriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+          try {
+            Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+          } finally {
+            if (descriptor) {
+              Object.defineProperty(document, 'hidden', descriptor);
+            } else {
+              Reflect.deleteProperty(document, 'hidden');
+            }
+          }
+        }
+      }, signal);
+    } else {
+      await action('debug.spawn-menu-toggle');
+      assert.equal(await hidden('.debug-panel'), true, `${route} replaces the panel`);
+      assert.equal(await shown('#spawn'), true, `${route} opens the spawn menu`);
+      if (route === 'spawn Escape') {
+        await press('Escape', 'Escape', 27);
+      } else if (route === 'spawn confirm') {
+        await action('spawn.confirm');
+      } else {
+        await action('debug.spawn-menu-toggle');
+      }
+    }
+    inputFrame = await frames();
+    await nextFrame(inputFrame, `${route} exit`);
+    unlockedExitStates.push({
+      route,
+      state: await page.evaluate(() => {
+        const keyboard = skellyPlayTest.keyboardInput;
+        const original = keyboard.command;
+        /** @type {string[]} */
+        const commands = [];
+        keyboard.command = (command) => commands.push(command.action);
+        try {
+          for (const code of ['KeyF', 'KeyR', 'KeyC', 'Digit1', 'Tab']) {
+            document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
+            document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
+          }
+          return {
+            debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            inventoryOpen: skellyPlayTest.screen.isOpen,
+            readingOpen: skellyPlayTest.reading.isOpen,
+            overlayHidden: uiContract.element('#overlay').hidden,
+            paused: skellyPlayTest.session.sim.paused,
+            context: keyboard.context().context,
+            commands,
+          };
+        } finally {
+          keyboard.command = original;
+        }
+      }),
+    });
+    for (const command of ['debug.panel-toggle', 'debug.spawn-menu-toggle']) {
+      await action(command);
+      inputFrame = await frames();
+      await nextFrame(inputFrame, `${route} card admission`);
+      cardAdmissions.push({
+        route,
+        command,
+        state: await page.evaluate(() => ({
+          card: !uiContract.element('#overlay').hidden,
+          paused: skellyPlayTest.session.sim.paused,
+          context: skellyPlayTest.keyboardInput.context().context,
+          debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+        })),
+      });
+      // Restore the card through its owner so an admitted candidate cannot contaminate the next probe.
+      await press('Escape', 'Escape', 27);
+    }
+    inputFrame = await frames();
+    if (route === 'review-map refused lock') {
+      await setPointerLocked(true);
+    } else {
+      await page.evaluate(() => uiContract.element('#go').click());
+    }
+    await nextFrame(inputFrame, `resume after ${route}`);
+    assert.equal(await hidden('#overlay'), true, `resume after ${route} starts the next case cleanly`);
+    if (route === 'review-map refused lock') {
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'play',
+        'a later lock grant after map refusal restores play',
+      );
+    }
+  }
+  assert.deepEqual(
+    unlockedExitStates,
+    unlockedExitRoutes.map((route) => ({
+      route,
+      state: {
+        debugMenuOpen: false,
+        inventoryOpen: false,
+        readingOpen: false,
+        overlayHidden: false,
+        paused: true,
+        context: 'menu',
+        commands: [],
+      },
+    })),
+    'every unlocked debug-menu exit closes one menu into pause without accepting gameplay commands',
+  );
+  assert.deepEqual(
+    cardAdmissions,
+    unlockedExitRoutes.flatMap((route) =>
+      ['debug.panel-toggle', 'debug.spawn-menu-toggle'].map((command) => ({
+        route,
+        command,
+        state: { card: true, paused: true, context: 'menu', debugMenuOpen: false },
+      })),
+    ),
+    'identical visible cards refuse debug-menu admission independently of remembered intent',
+  );
+
+  await action('debug.panel-toggle');
+  await page.evaluate(() => uiContract.element('#debug-time').focus());
+  inputFrame = await frames();
+  await page.evaluate(() => skellyPlayTest.input.unlock());
+  await nextFrame(inputFrame, 'game-owned focused debug-panel unlock');
+  assert.equal(await hidden('.debug-panel'), true, 'a game-owned unlock closes the focused panel');
+  assert.equal(await shown('#overlay'), true, 'a game-owned unlock opens the pause card');
+  assert.equal(await paused(), true, 'a game-owned unlock pauses play');
+  assert.equal(
+    await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+    'menu',
+    'a game-owned unlock gives input to the menu',
+  );
+  inputFrame = await frames();
+  await clickInputSurface();
+  await nextFrame(inputFrame, 'resume after game-owned unlock');
+  assert.equal(await hidden('#overlay'), true, 'a fresh click resumes after the game-owned unlock');
+
+  for (const signal of ['blur', 'hidden']) {
+    for (const beforeUnlock of [true, false]) {
+      await action('debug.panel-toggle');
+      await page.evaluate(() => uiContract.element('#debug-time').focus());
+      inputFrame = await frames();
+      await page.evaluate(
+        ({ signal: focusSignal, beforeUnlock: focusFirst }) => {
+          const property = focusSignal === 'blur' ? 'hasFocus' : 'hidden';
+          const descriptor = Object.getOwnPropertyDescriptor(document, property);
+          const loseFocus = () => {
+            Object.defineProperty(document, property, {
+              configurable: true,
+              value: focusSignal === 'blur' ? () => false : true,
+            });
+            if (focusSignal === 'blur') {
+              globalThis.dispatchEvent(new Event('blur'));
+            } else {
+              document.dispatchEvent(new Event('visibilitychange'));
+            }
+          };
+          try {
+            if (focusFirst) {
+              loseFocus();
+            }
+            uiContract.setPointerLocked(false);
+            if (!focusFirst) {
+              loseFocus();
+            }
+          } finally {
+            if (descriptor) {
+              Object.defineProperty(document, property, descriptor);
+            } else {
+              Reflect.deleteProperty(document, property);
+            }
+          }
+        },
+        { signal, beforeUnlock },
+      );
+      await nextFrame(inputFrame, `${signal} ${beforeUnlock ? 'before' : 'after'} unlock`);
+      assert.equal(await hidden('.debug-panel'), true, `${signal} closes the panel in either signal order`);
+      assert.equal(await shown('#overlay'), true, `${signal} opens the pause card in either signal order`);
+      assert.equal(await paused(), true, `${signal} pauses in either signal order`);
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'menu',
+        `${signal} restores menu input in either signal order`,
+      );
+      inputFrame = await frames();
+      await clickInputSurface();
+      await nextFrame(inputFrame, `resume after ${signal}`);
+      assert.equal(await hidden('#overlay'), true, `a fresh click resumes after ${signal}`);
+    }
+  }
+
+  await action('debug.panel-toggle');
   inputFrame = await frames();
   await setPointerLocked(false);
   await nextFrame(inputFrame, 'debug-panel pointer unlock');
@@ -2077,6 +2428,120 @@ try {
     `skelly-metrics-seed-${sandboxMetrics.seed}.json`,
     'independent-world metrics download identifies its seed',
   );
+  // This fresh document has no pointer-lock stubs: fullscreen Escape must retain real attention.
+  await waitFor(
+    () =>
+      page.evaluate(
+        () => Boolean(document.querySelector('#debug-ui-root')) && uiContract.element('#world-loading').hidden,
+      ),
+    'native fullscreen world readiness',
+  );
+  await page.evaluate(async () => {
+    const surface = document.querySelector('canvas') ?? uiContract.element('#view');
+    await surface.requestPointerLock();
+    uiContract.element('#go').click();
+  });
+  await waitFor(() => hidden('#overlay'), 'native windowed play admission');
+  await action('debug.panel-toggle');
+  await press('Escape', 'Escape', 27);
+  assert.equal(await shown('.debug-panel'), true, 'a delivered windowed Escape leaves the locked panel to the browser');
+  assert.equal(
+    await page.evaluate(() => Boolean(document.pointerLockElement)),
+    true,
+    'the page does not release windowed pointer lock on delivered Escape',
+  );
+  await action('debug.panel-toggle');
+
+  await page.evaluate(async () => {
+    const { keyboard } = /** @type {Navigator & { keyboard: { lock: (codes: string[]) => Promise<void> } }} */ (
+      navigator
+    );
+    const lock = keyboard.lock.bind(keyboard);
+    keyboard.lock = async (codes) => {
+      await lock(codes);
+      document.documentElement.dataset.escapeLocked = String(codes.includes('Escape'));
+    };
+    await document.documentElement.requestFullscreen();
+  });
+  await page.waitForFunction(() => document.documentElement.dataset.escapeLocked === 'true');
+  await page.evaluate(async () => {
+    const surface = document.querySelector('canvas') ?? uiContract.element('#view');
+    await surface.requestPointerLock();
+    uiContract.element('#go').click();
+  });
+  await waitFor(() => hidden('#overlay'), 'native fullscreen play admission');
+  await action('debug.panel-toggle');
+  assert.equal(await shown('.debug-panel'), true, 'fullscreen panel opens before editing');
+  await page.evaluate(() => {
+    const group = uiContract.element('[data-group="attributes"] .debug-group-header');
+    if (group.getAttribute('aria-expanded') !== 'true') {
+      group.click();
+    }
+    uiContract.element('#debug-attribute-strength').focus();
+  });
+  assert.equal(
+    await page.evaluate(() => document.activeElement === uiContract.element('#debug-attribute-strength')),
+    true,
+    'Strength has focus before fullscreen Escape',
+  );
+  const fullscreenEscapeState = () =>
+    page.evaluate(() => ({
+      fullscreen: Boolean(document.fullscreenElement),
+      locked: Boolean(document.pointerLockElement),
+      focused: document.hasFocus(),
+      editing: document.activeElement === uiContract.element('#debug-attribute-strength'),
+      panel: !uiContract.element('.debug-panel').hidden,
+      card: !uiContract.element('#overlay').hidden,
+      paused: skellyPlayTest.session.sim.paused,
+    }));
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: true,
+      card: false,
+      paused: false,
+    },
+    'fullscreen Escape leaves the field without losing pointer lock or opening Main Menu',
+  );
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: false,
+      card: false,
+      paused: false,
+    },
+    'the next fullscreen Escape closes the panel without losing attention',
+  );
+  await action('debug.panel-toggle');
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: false,
+      card: false,
+      paused: false,
+    },
+    'fullscreen Escape with no focused field closes only the panel',
+  );
+  await press('Escape', 'Escape', 27);
+  await waitFor(() => shown('#overlay'), 'fullscreen play Escape really releases the pointer and pauses');
+  assert.equal(await page.evaluate(() => Boolean(document.pointerLockElement)), false);
+  await page.evaluate(() => document.exitFullscreen());
+
   process.stdout.write(
     'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats.\n',
   );
