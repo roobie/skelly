@@ -94,7 +94,6 @@ export class Mood {
   private contextLost = false;
   private bloomScaleValue: number;
   private readonly graphicsTuning: GraphicsOptions & Pick<GraphicsTuningDef, 'opticLens'>;
-  /** The scene target's samples: the default framebuffer's `antialias` doesn't reach a composer. */
   private msaaSamples: number;
   /** Seeds the film grain and steps once per post-chain draw; a capture that draws one view twice restores it between draws so both carry the same grain. */
   grainFrame = 0;
