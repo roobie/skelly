@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import process from 'node:process';
+import { requireDayCycle } from '@skelly/engine/content';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
 import type { ViewMeshing } from '@skelly/engine/internal/game/streamer.ts';
 import { percentile } from '@skelly/engine/math';
@@ -15,12 +16,14 @@ import {
 } from '@skelly/engine/mesh';
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl } from '@skelly/engine/session';
+import { skyAt } from '@skelly/engine/sky';
 import { decimalText, percentText } from '@skelly/engine/text';
 import { CHUNK, createWorldSetup, type ViewShape, type WorldSetup } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { expect, it } from 'vitest';
 import spikeManifest from '../mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json' with { type: 'json' };
 import { HeadingOrders } from '../src/debug/driveSpike/headingOrder.ts';
+import { LookAheadCircles } from '../src/debug/driveSpike/lookAhead.ts';
 import { drawnAhead, generatedAhead } from '../src/debug/driveSpike/terrainSource.ts';
 import { halfDiagonalFovOf, ViewArcs } from '../src/debug/driveSpike/viewArc.ts';
 import { productModIntake } from '../src/product/mods.ts';
@@ -30,10 +33,12 @@ import { sweepGroup } from './sweeps.ts';
 
 /*
  * Streams the drive spike fixture as a car on its straight would see it, meshing the full disc nearest first or
- * heading first, or the view arc, and reports what each costs, how far ahead it draws and what a turn leaves undrawn.
- * Time is simulated: frames come 60 a second, and each mesher is busy for as long as building each mesh really took
- * here, so throughput and lag compare between the modes while the absolute times belong to this host. Terrain is
- * generated on the main thread at the tuned columns per frame.
+ * heading first, the view arc, or the disc led ahead of the car, and reports what each costs, how far ahead it draws,
+ * what a turn leaves undrawn and what a stop does. The led disc is measured twice: with the lead the fixture's noon fog
+ * allows, as the spike would drive it by day, and with the lead of the car's travel alone, which no free look limits,
+ * so the gain of leading shows whatever the look allows. Time is simulated: frames come 60 a second, and each mesher
+ * is busy for as long as building each mesh really took here, so throughput and lag compare between the modes while
+ * the absolute times belong to this host. Terrain is generated on the main thread at the tuned columns per frame.
  */
 
 const FRAME_SECONDS = 1 / 60;
@@ -55,9 +60,16 @@ const TURN_DEGREES = [15, 45, 90];
 const LEAD_SECONDS = 3;
 /** How long the car drives on after a turn while the probe watches for void. */
 const AFTER_TURN_SECONDS = 2;
+/** The stop: from this speed, braking this hard in m/s², then standing this long. */
+const STOP_FROM_SPEED = 40;
+const BRAKING = 8;
+const STAND_SECONDS = 3;
+/** The fixture starts at noon, so the spike drives it under the day's fog. */
+const NOON_HOUR = 12;
 
-const MODES = ['disc', 'heading first', 'arc'] as const;
+const MODES = ['disc', 'heading first', 'arc', 'look ahead', 'look ahead by travel'] as const;
 type Mode = (typeof MODES)[number];
+const STOP_MODES: readonly Mode[] = ['disc', 'look ahead', 'look ahead by travel'];
 
 interface Job {
   readonly request: ReceivedMeshRequest;
@@ -126,6 +138,9 @@ interface Rig {
   readonly clock: { seconds: number };
   readonly arcs: ViewArcs;
   readonly orders: HeadingOrders;
+  readonly circles: LookAheadCircles;
+  /** Where the fixture's noon fog ends, in chunk columns from the eye. */
+  readonly sightChunks: number;
 }
 
 interface Point {
@@ -133,13 +148,28 @@ interface Point {
   readonly z: number;
 }
 
-/** What the view streams in `mode` for a car moving at `speed` m/s along the bearing `heading`, looking ahead. */
+/**
+ * What the view streams in `mode` for a car moving at `speed` m/s along the bearing `heading`, looking ahead, one frame
+ * after the last.
+ */
 const streamedOf = (rig: Rig, mode: Mode, heading: number, speed: number): ViewMeshing => {
   if (mode === 'heading first') {
     return { order: rig.orders.at(heading, speed) };
   }
-  return mode === 'arc' ? { shape: rig.arcs.at(heading, speed, 0) } : {};
+  if (mode === 'arc') {
+    return { shape: rig.arcs.at(heading, speed, 0) };
+  }
+  if (mode === 'disc') {
+    return {};
+  }
+  // A sight of nothing leaves only the near circle to keep, so the lead is the car's travel alone.
+  const sight = mode === 'look ahead' ? rig.sightChunks : 0;
+  const motion = { speed, heading, facing: heading, lookYaw: 0 };
+  return { shape: rig.circles.at(motion, sight, FRAME_SECONDS) };
 };
+
+/** How far the look-ahead circle's centre leads the view, in metres. */
+const leadMetres = (rig: Rig): number => Math.hypot(...rig.circles.offset) * CHUNK * rig.setup.config.scale.blockSize;
 
 /** Where the chase camera stands for a car at `car` heading along `heading`. */
 const cameraOf = (car: Point, heading: number): Point => ({
@@ -168,8 +198,21 @@ const rigOf = (radiusM: number | undefined): Rig => {
     },
   };
   const setup = createWorldSetup(config, meshes, source);
-  const arcs = new ViewArcs(config.radiusChunks, halfDiagonalFovOf(VERTICAL_FOV_DEGREES, ASPECT));
-  return { setup, meshes, meshers, clock, arcs, orders: new HeadingOrders() };
+  const halfDiagonalFov = halfDiagonalFovOf(VERTICAL_FOV_DEGREES, ASPECT);
+  const arcs = new ViewArcs(config.radiusChunks, halfDiagonalFov);
+  const chunkMetres = CHUNK * config.scale.blockSize;
+  const circles = new LookAheadCircles({ radiusChunks: config.radiusChunks, chunkMetres, halfDiagonalFov });
+  const fogEndMetres = skyAt(NOON_HOUR, requireDayCycle(linked.content.registry)).fogFar * config.radiusM;
+  return {
+    setup,
+    meshes,
+    meshers,
+    clock,
+    arcs,
+    orders: new HeadingOrders(),
+    circles,
+    sightChunks: fogEndMetres / chunkMetres,
+  };
 };
 
 interface Frame {
@@ -219,12 +262,15 @@ const voidShare = (rig: Rig, camera: Point, bearing: number): number => {
   return missing / all;
 };
 
-/** Streams around `at` with what `streamed` hands over until the meshers have had nothing to do for a second. */
-const settle = (rig: Rig, at: Point, streamed: ViewMeshing): void => {
+/**
+ * Streams around `at` with what `streamed` hands over each frame until the meshers have had nothing to do for a
+ * second.
+ */
+const settle = (rig: Rig, at: Point, streamed: () => ViewMeshing): void => {
   let quiet = 0;
   for (let frames = 0; frames < 60 * 60 && quiet < 60; frames++) {
     const posted = postedOf(rig);
-    const { workerMs } = frame(rig, at, streamed);
+    const { workerMs } = frame(rig, at, streamed());
     quiet = postedOf(rig) === posted && workerMs === 0 ? quiet + 1 : 0;
   }
 };
@@ -258,7 +304,9 @@ interface DriveRow {
 /** The car at rest on the straight's start, with streaming settled around its camera. */
 const parked = (radiusM: number | undefined, mode: Mode): Rig => {
   const rig = rigOf(radiusM);
-  settle(rig, cameraOf({ x: STRAIGHT_FROM_X, z: STRAIGHT_Z }, HEADING_EAST), streamedOf(rig, mode, HEADING_EAST, 0));
+  settle(rig, cameraOf({ x: STRAIGHT_FROM_X, z: STRAIGHT_Z }, HEADING_EAST), () =>
+    streamedOf(rig, mode, HEADING_EAST, 0),
+  );
   return rig;
 };
 
@@ -272,10 +320,9 @@ const drive = (radiusM: number | undefined, mode: Mode, speed: number): DriveRow
   const voids: number[] = [];
   const limit = 2 * config.radiusM;
   const heading = { x: 1, z: 0 };
-  const streamed = streamedOf(rig, mode, HEADING_EAST, speed);
   for (let carX = STRAIGHT_FROM_X; carX < STRAIGHT_TO_X; carX += speed * FRAME_SECONDS) {
     const view = cameraOf({ x: carX, z: STRAIGHT_Z }, HEADING_EAST);
-    frames.push(frame(rig, view, streamed));
+    frames.push(frame(rig, view, streamedOf(rig, mode, HEADING_EAST, speed)));
     const from = { x: carX, y: rig.setup.groundAt(carX, STRAIGHT_Z) - 0.25, z: STRAIGHT_Z };
     generated.push(generatedAhead(rig.setup, from, heading, limit));
     drawn.push(drawnAhead({ meshes: rig.meshes, config }, from, heading, limit));
@@ -283,10 +330,11 @@ const drive = (radiusM: number | undefined, mode: Mode, speed: number): DriveRow
   }
   const worker = frames.map(({ workerMs }) => workerMs);
   const main = frames.map(({ mainMs }) => mainMs);
-  const arc = streamed.shape && rig.arcs.at(HEADING_EAST, speed, 0);
+  const arc = mode === 'arc' ? rig.arcs.at(HEADING_EAST, speed, 0) : undefined;
+  const label = mode.startsWith('look ahead') ? `${mode}, lead ${decimalText(leadMetres(rig))} m` : mode;
   return {
     radiusM: config.radiusM,
-    mode: arc ? `arc ${decimalText((arc.halfAngle * 180) / Math.PI)} deg, reach ${decimalText(arc.reach)}` : mode,
+    mode: arc ? `arc ${decimalText((arc.halfAngle * 180) / Math.PI)} deg, reach ${decimalText(arc.reach)}` : label,
     speed,
     columns: columnsOf(
       arc ?? {
@@ -314,11 +362,11 @@ const remeshOnTurns = (
   const rig = rigOf(radiusM);
   const at = { x: 300, z: STRAIGHT_Z };
   let heading = HEADING_EAST;
-  settle(rig, at, streamedOf(rig, mode, heading, speed));
+  settle(rig, at, () => streamedOf(rig, mode, heading, speed));
   const remeshed = TURN_DEGREES.map((degrees) => {
     const before = postedOf(rig);
     heading += (degrees * Math.PI) / 180;
-    settle(rig, at, streamedOf(rig, mode, heading, speed));
+    settle(rig, at, () => streamedOf(rig, mode, heading, speed));
     return postedOf(rig) - before;
   });
   return { radiusM: rig.setup.config.radiusM, remeshed };
@@ -375,11 +423,82 @@ interface TurnRow {
   readonly after: readonly AfterTurn[];
 }
 
+/** What a stop from `STOP_FROM_SPEED` costs and leaves undrawn, from the first braking frame to the end of the stand. */
+interface StopRow {
+  readonly radiusM: number;
+  readonly mode: Mode;
+  /** How far the look-ahead circle led the view as braking began, in metres. */
+  readonly leadMetres: number;
+  /** Seconds from the first braking frame until the circle is back on the view; undefined if it never was. */
+  readonly backSeconds: number | undefined;
+  readonly meshed: number;
+  /** The most chunks meshed in any one second. */
+  readonly worstSecond: number;
+  readonly frames: number;
+  readonly framesWithVoidAhead: number;
+  readonly worstBeside: number;
+  readonly worstBehind: number;
+}
+
+/**
+ * Drives the straight at `STOP_FROM_SPEED` for `LEAD_SECONDS`, then brakes at `BRAKING` to a halt and stands for
+ * `STAND_SECONDS`, noting what the stop meshes and what the screen shows undrawn ahead, beside and behind meanwhile.
+ */
+const stop = (radiusM: number | undefined, mode: Mode): StopRow => {
+  const rig = parked(radiusM, mode);
+  let carX = STRAIGHT_FROM_X;
+  let speed = STOP_FROM_SPEED;
+  const step = () => {
+    carX += speed * FRAME_SECONDS;
+    frame(rig, cameraOf({ x: carX, z: STRAIGHT_Z }, HEADING_EAST), streamedOf(rig, mode, HEADING_EAST, speed));
+  };
+  for (let frames = 0; frames < LEAD_SECONDS / FRAME_SECONDS; frames++) {
+    step();
+  }
+  const lead = leadMetres(rig);
+  const before = postedOf(rig);
+  const perFrame: number[] = [];
+  const seen = { frames: 0, framesWithVoidAhead: 0, worstBeside: 0, worstBehind: 0 };
+  let backFrame: number | undefined = lead === 0 ? 0 : undefined;
+  const standFrames = STAND_SECONDS / FRAME_SECONDS;
+  for (let standing = 0; standing < standFrames; seen.frames++) {
+    speed = Math.max(0, speed - BRAKING * FRAME_SECONDS);
+    standing += Number(speed === 0);
+    const posted = postedOf(rig);
+    step();
+    perFrame.push(postedOf(rig) - posted);
+    if (backFrame === undefined && leadMetres(rig) === 0) {
+      backFrame = seen.frames + 1;
+    }
+    const camera = cameraOf({ x: carX, z: STRAIGHT_Z }, HEADING_EAST);
+    seen.framesWithVoidAhead += Number(voidShare(rig, camera, HEADING_EAST) > 0);
+    seen.worstBeside = Math.max(
+      seen.worstBeside,
+      voidShare(rig, camera, HEADING_EAST - Math.PI / 2),
+      voidShare(rig, camera, HEADING_EAST + Math.PI / 2),
+    );
+    seen.worstBehind = Math.max(seen.worstBehind, voidShare(rig, camera, HEADING_EAST + Math.PI));
+  }
+  const second = Math.round(1 / FRAME_SECONDS);
+  const windows = perFrame.map((_, index) =>
+    perFrame.slice(index, index + second).reduce((sum, each) => sum + each, 0),
+  );
+  return {
+    radiusM: rig.setup.config.radiusM,
+    mode,
+    leadMetres: lead,
+    backSeconds: backFrame === undefined ? undefined : backFrame * FRAME_SECONDS,
+    meshed: postedOf(rig) - before,
+    worstSecond: Math.max(...windows),
+    ...seen,
+  };
+};
+
 const text = (value: number): string => decimalText(value);
 const shareText = (share: number): string => percentText(100 * share);
 
 sweepGroup('the drive spike meshing orders on the fixture straight', () => {
-  it('reports streaming cost, reach and void after turns for each mode at each speed', () => {
+  it('reports streaming cost, reach and void after turns and a stop for each mode at each speed', () => {
     const rows = VIEW_RADII_M.flatMap((radiusM) =>
       SPEEDS.flatMap((speed) => MODES.map((mode) => drive(radiusM, mode, speed))),
     );
@@ -393,6 +512,7 @@ sweepGroup('the drive spike meshing orders on the fixture straight', () => {
         })),
       ),
     );
+    const stopRows = VIEW_RADII_M.flatMap((radiusM) => STOP_MODES.map((mode) => stop(radiusM, mode)));
     const turnHeads = TURN_DEGREES.map((degrees) => `After ${degrees} deg: void-ahead frames, worst beside, behind`);
     const lines = [
       '| View radius m | m/s | Mode | Meshed columns | Chunks meshed/s | Worker mesh ms/frame mean, worst | Main ms/frame median, worst | Generated ahead m least, median | Drawn ahead m least, median | Frames with void ahead, worst share |',
@@ -418,6 +538,15 @@ sweepGroup('the drive spike meshing orders on the fixture straight', () => {
             )
             .join(' | ') +
           ' |',
+      ),
+      '',
+      `| View radius m | Mode | Lead m as braking from ${STOP_FROM_SPEED} m/s began | Seconds until back on the view | Chunks meshed through stop and stand, worst second | Frames with void ahead | Worst void beside, behind |`,
+      '|---|---|---|---|---|---|---|',
+      ...stopRows.map(
+        (row) =>
+          `| ${row.radiusM} | ${row.mode} | ${text(row.leadMetres)} | ` +
+          `${row.backSeconds === undefined ? 'never' : text(row.backSeconds)} | ${row.meshed}, ${row.worstSecond} | ` +
+          `${row.framesWithVoidAhead} of ${row.frames} | ${shareText(row.worstBeside)}, ${shareText(row.worstBehind)} |`,
       ),
     ];
     process.stdout.write(`${lines.join('\n')}\n`);

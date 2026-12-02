@@ -58,8 +58,8 @@ const sightHalfAngle = (motion: LookAheadMotion, groundAzimuth: number): number 
  * `LEAD_SECONDS`, cut so the circle still holds all the free look can show within `sightChunks` of the eye, the fog's
  * end, and the near circle around the view. A column holds ground within `COLUMN_SPREAD` of the eye's own place, and
  * the centre may sit `OFFSET_STEP` from where this puts it, so both are taken off the radius first. Zero when no lead
- * keeps that sight, which a look reaching more than a right angle from the velocity out to the fog's end at the view
- * radius always is; the circle is then the view's own disc.
+ * keeps that sight, as for a look reaching past a right angle from the velocity with the fog ending near the view
+ * radius; the circle is then the view's own disc.
  */
 export const lookAheadLead = (motion: LookAheadMotion, sightChunks: number, bounds: LookAheadBounds): number => {
   const room = bounds.radiusChunks - COLUMN_SPREAD - OFFSET_STEP;
