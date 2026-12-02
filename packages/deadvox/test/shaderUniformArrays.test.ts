@@ -5,13 +5,51 @@ import { CapsuleShadows } from '@skelly/presentation/internal/render/capsuleShad
 import { ChunkMeshes } from '@skelly/presentation/internal/render/chunks.ts';
 import { FixtureReach } from '@skelly/presentation/internal/render/fixtureReach.ts';
 import { MaterialPatches } from '@skelly/presentation/internal/render/materialPatches.ts';
+import { createMoodOutputPass } from '@skelly/presentation/internal/render/moodOutput.ts';
 import { opticLensPass } from '@skelly/presentation/internal/render/opticLens.ts';
+import { ScreenScale } from '@skelly/presentation/internal/render/screenScale.ts';
+import { createSkyDome } from '@skelly/presentation/internal/render/skyDome.ts';
 import { Skylight } from '@skelly/presentation/internal/render/skylight.ts';
 import { Mesh, Scene, ShaderLib, type WebGLProgramParametersWithUniforms } from 'three';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { BASE_DAY_CYCLE } from './dayPhaseFixture.ts';
 
-it('scene patches and optic passes upload flat uniform arrays without three flattening vector objects', () => {
+function uniformArrays(root: object) {
+  const seen = new WeakSet<object>();
+  const sources: { path: string; size: number }[] = [];
+  const offenders: string[] = [];
+  const check = (uniforms: Record<string, { value: unknown }>, path: string): void => {
+    sources.push({ path, size: Object.keys(uniforms).length });
+    for (const [name, { value }] of Object.entries(uniforms)) {
+      if (Array.isArray(value)) {
+        offenders.push(`${path}.${name}: ${value[0]?.constructor.name ?? 'empty'}[]`);
+      }
+    }
+  };
+  const visit = (value: unknown, path: string): void => {
+    if (!value || typeof value !== 'object' || ArrayBuffer.isView(value) || seen.has(value)) {
+      return;
+    }
+    seen.add(value);
+    for (const [key, child] of Object.entries(value)) {
+      const source = `${path}.${key}`;
+      if (key !== 'uniforms') {
+        visit(child, source);
+        continue;
+      }
+      if (seen.has(child)) {
+        continue;
+      }
+      seen.add(child);
+      check(child, source);
+    }
+  };
+  visit(root, 'view');
+  return { sources, offenders };
+}
+
+it('owned scene materials and passes upload typed uniform arrays without WebGL conversions', () => {
   const registry = baseRegistry();
   const tuning = graphicsTuningOf(registry);
   const patches = new MaterialPatches();
@@ -28,25 +66,24 @@ it('scene patches and optic passes upload flat uniform arrays without three flat
   patches.add(reach.patch);
   patches.add(new CapsuleShadows(2, 1, { mobsPerLight: 1, capsulesPerMob: 1, emitterRadiusMetres: 0.1 }).patch);
   const chunks = new ChunkMeshes(1, registry);
-  patches.apply(new Scene().add(new Mesh(undefined, chunks.material)));
+  const dome = createSkyDome(BASE_DAY_CYCLE.clouds, BASE_DAY_CYCLE.domeShape);
+  const scene = new Scene().add(new Mesh(undefined, chunks.material), dome.mesh, dome.openSky);
+  patches.apply(scene);
   const shader = { ...ShaderLib.lambert, uniforms: {} };
   const optic = opticLensPass(tuning.opticLens);
+  const output = createMoodOutputPass();
+  const scale = new ScreenScale();
   try {
     chunks.material.onBeforeCompile(shader as WebGLProgramParametersWithUniforms, undefined as never);
-    const offenders: string[] = [];
-    for (const [source, uniforms] of [
-      ['scene', shader.uniforms],
-      ['optic', optic.uniforms],
-    ] as const) {
-      expect(Object.keys(uniforms).length, source).toBeGreaterThan(0);
-      for (const [name, { value }] of Object.entries(uniforms) as [string, { value: unknown }][]) {
-        if (Array.isArray(value) && value.some((entry) => entry && typeof entry.toArray === 'function')) {
-          offenders.push(`${source}.${name}: ${value[0].constructor.name}[]`);
-        }
-      }
+    const { sources, offenders } = uniformArrays({ scene, shader, optic, output, scale });
+    expect(sources.length).toBeGreaterThan(0);
+    for (const { path, size } of sources) {
+      expect(size, path).toBeGreaterThan(0);
     }
-    expect(offenders, 'Object arrays force WebGLUniforms.flatten on every material upload').toEqual([]);
+    expect(offenders, 'Uniform arrays must avoid object flattening and JS-array uploads').toEqual([]);
   } finally {
+    dome.dispose();
+    output.dispose();
     optic.dispose();
     chunks.dispose();
     reach.dispose();
