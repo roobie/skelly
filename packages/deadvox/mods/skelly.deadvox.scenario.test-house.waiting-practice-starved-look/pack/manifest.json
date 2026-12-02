@@ -1,0 +1,36 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.body",
+    "skelly.deadvox.scenario.test-house",
+    "skelly.electronics",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.progression",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "content.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.test-house.waiting-practice-starved-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "body:player",
+      "pack": "skelly.body"
+    },
+    {
+      "entry": "skillProgression:core",
+      "pack": "skelly.progression"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

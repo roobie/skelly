@@ -286,6 +286,7 @@ export const applyStartState = (
   try {
     context.character.initializeAttributes(start.attributes ?? {});
     context.character.initializeProgression(startSkills(inventory.registry.skills, start), start.recipes);
+    initializeWaitingPractice();
     // After the kit and attributes, so each pool fills to the maximum they resolve.
     context.character.initializeMagic({
       ...start,
@@ -310,4 +311,10 @@ export const applyStartState = (
     }
   }
   applyStartFires(inventory, start, context.igniteCell);
+
+  function initializeWaitingPractice() {
+    for (const { skill, amount, tier } of start.waitingPractice ?? []) {
+      context.character.awardPractice(skill, amount, tier);
+    }
+  }
 };

@@ -1138,6 +1138,7 @@ export const createSession = (options: SessionOptions) => {
     bodyTuning,
     effects: character,
     resources: character.resources,
+    onSleepingRecovery: (before, after) => character.convertSleepingRecovery(before, after),
     ...playerWearHooks(inventory, bodyTuning),
     analgesics: (item) => registry.items.get(item)?.analgesic,
     compressionCaps: playerCompressionCaps(registry, options.scenario?.compression),

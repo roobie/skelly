@@ -133,6 +133,7 @@ export class Body {
   private readonly analgesics: AnalgesicLookup;
   private resources: ResourcePools | undefined;
   private exertionNeeds: Needs | undefined;
+  onExertionPractice: ((paid: number, foodShare: number) => void) | undefined;
 
   constructor(
     tuning: BodyTuningDef,
@@ -350,7 +351,8 @@ export class Body {
       if (!this.exertionNeeds) {
         throw new Error('Body exertion has no needs owner');
       }
-      applyExertion(this.exertionNeeds, paid, this.tuning.needs.costPerStamina);
+      const foodShare = applyExertion(this.exertionNeeds, paid, this.tuning.needs.costPerStamina);
+      this.onExertionPractice?.(paid, foodShare);
     });
   }
 

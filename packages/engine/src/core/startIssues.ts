@@ -12,7 +12,7 @@ import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
 import type { StartDef, StartKitEntry, StartRowList } from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
-import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
+import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder, startSkills } from './startState.ts';
 import { wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
 interface StartIssue {
@@ -253,6 +253,23 @@ const unknownIds = (
   }
 };
 
+const waitingStartIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
+  const levels = startSkills(registry.skills, start);
+  const totals = new Map<string, number>();
+  for (const [index, row] of (start.waitingPractice ?? []).entries()) {
+    const skill = registry.skills.get(row.skill);
+    if (!skill?.waitingRecovery || row.tier <= (levels[row.skill] ?? 0)) {
+      fail(`.waitingPractice[${index}]`, 'waiting practice needs a waiting skill and an eligible source tier');
+    }
+    const key = `${row.skill}:${row.tier}`;
+    const amount = (totals.get(key) ?? 0) + row.amount;
+    if (!Number.isFinite(amount)) {
+      fail(`.waitingPractice[${index}].amount`, 'waiting practice overflows');
+    }
+    totals.set(key, amount);
+  }
+};
+
 export const startIssues = (registry: Registry): StartIssue[] => {
   const issues: StartIssue[] = [];
   for (const start of registry.starts.values()) {
@@ -274,6 +291,7 @@ export const startIssues = (registry: Registry): StartIssue[] => {
     }
     kitIssues(registry, start, fail);
     magicIssues(registry, start, fail);
+    waitingStartIssues(registry, start, fail);
     unknownIds(registry, start, 'skills', fail);
     unknownIds(registry, start, 'attributes', fail);
     start.recipes.forEach((id, index) => {
