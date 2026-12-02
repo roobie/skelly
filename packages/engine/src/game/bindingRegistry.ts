@@ -38,7 +38,7 @@ export const NATIVE_EDITING =
   'Text entry, composition, selection, clipboard, focus traversal and ordinary form activation use native browser controls. Ctrl/Cmd/Meta and Alt shortcuts are fixed, not game bindings; during play the game cancels them where the browser allows.';
 export const REFUSED_MODIFIERS: readonly Modifier[] = ['ctrl', 'meta', 'alt'];
 const modifierName: Readonly<Record<Modifier, string>> = { ctrl: 'Ctrl', meta: 'Cmd/Meta', alt: 'Alt', shift: 'Shift' };
-export const modifierRefusal = (modifier: Modifier): string =>
+const modifierRefusal = (modifier: Modifier): string =>
   `${modifierName[modifier]} is browser-owned, not a game binding`;
 export const modifierCodes: Readonly<Record<string, Modifier>> = {
   ShiftLeft: 'shift',
@@ -51,6 +51,12 @@ export const modifierCodes: Readonly<Record<string, Modifier>> = {
   MetaRight: 'meta',
 };
 export const modifiers: readonly Modifier[] = ['shift', 'alt', 'ctrl', 'meta'];
+export const chordModifierIssue = (code: string, active: readonly Modifier[]): string | undefined => {
+  const refused = REFUSED_MODIFIERS.find(
+    (modifier) => active.includes(modifier) || (modifier !== 'alt' && modifierCodes[code] === modifier),
+  );
+  return refused === undefined ? undefined : modifierRefusal(refused);
+};
 const otherCodes = new Set([
   'Space',
   'Tab',
@@ -102,11 +108,9 @@ export const chordIssue = (chord: Chord): string | undefined => {
   if (native) {
     return native.description;
   }
-  const refused = REFUSED_MODIFIERS.find(
-    (modifier) => chord.modifier === modifier || (modifier !== 'alt' && modifierCodes[chord.code] === modifier),
-  );
-  if (refused) {
-    return modifierRefusal(refused);
+  const modifierIssue = chordModifierIssue(chord.code, chord.modifier ? [chord.modifier] : []);
+  if (modifierIssue) {
+    return modifierIssue;
   }
   if (chord.modifier && !modifiers.includes(chord.modifier)) {
     return 'Unknown modifier';
@@ -193,6 +197,9 @@ export const bindingConflict = (
   return undefined;
 };
 const ACTION_IDS: ReadonlySet<string> = new Set(INPUT_ACTIONS.map(({ id }) => id));
+const defaultChordIssue = (chord: Chord): string | undefined =>
+  chordIssue(chord) ??
+  (chord.modifier === 'ctrl' || modifierCodes[chord.code] === 'ctrl' ? modifierRefusal('ctrl') : undefined);
 /** `actors` are the loaded actor types, which a debug spawn row must name. */
 export const controlRowIssue = (
   id: string,
@@ -204,7 +211,7 @@ export const controlRowIssue = (
     return `unknown action ${id}`;
   }
   for (const chord of keys) {
-    const issue = chordIssue(chord);
+    const issue = defaultChordIssue(chord);
     if (issue) {
       return `${chord.modifier ? `${chord.modifier}+` : ''}${chord.code}: ${issue}`;
     }
