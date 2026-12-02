@@ -175,9 +175,9 @@ const measureGlowstickFloor = async (page, uid, label, capture) => {
 // its card differ visibly between the first frame that shows the card and the next frame, drawn
 // with only the card hidden. A page screenshot costs seconds per frame on the software renderer in
 // CI, so this reads the drawing buffer in one page call, each image once its frame's draws have
-// finished; on the held layer's stack the frame is not complete below render scale 1
-// (render/screenScale.ts, ScreenScale.render), and the unrendered strips' artifacts would count as
-// card changes, letting a missing card pass. The shown window also comes back as a PNG for the
+// finished; on the held layer's stack the post target has not yet been presented
+// (`packages/presentation/src/render/mood.ts`, `Mood.render`), so reading the canvas there
+// would compare stale frames, letting a missing card pass. The shown window also comes back as a PNG for the
 // artifact.
 /** @param {Page} page */
 const heldCompassCardChange = (page) =>
@@ -659,9 +659,8 @@ const opticZoomRecord = ({ opticType, gunType, endpoint, refit, withGear }) => {
 // Puts a helmet on and takes it off, reading the edge/centre ratio of the frames either side. The reads sit a few
 // frames apart because reads seconds apart can see a different daylit scene, and they use the drawing buffer because
 // a page screenshot costs seconds on CI's software renderer. Each read runs once the frame's draws have finished:
-// below render scale 1 the scene is drawn into a sub-viewport that only a later upscale covers
-// (render/screenScale.ts, ScreenScale.render), so a read on the held layer's stack would measure the unrendered
-// strips, and the adaptive scale's step changes between reads would pass for a scene change.
+// the held layer still draws into the post target (`packages/presentation/src/render/mood.ts`, `Mood.render`),
+// so reading the canvas on that stack would measure a stale frame instead of the completed view.
 /** @param {Page} page */
 const visorRatios = (page) =>
   page.evaluate(async () => {

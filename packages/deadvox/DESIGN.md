@@ -201,7 +201,7 @@ switch adaptation off and tune it, so a mod can choose a fixed scale or a
 different trade (`PILLARS.md`, "Content forward compatibility"). Explicit player
 choices retain ownership rather than being overwritten by adaptation. See
 `packages/mods/skelly.graphics/graphics.jsonnet`, `packages/presentation/src/render/adaptiveScale.ts`, `AdaptiveScale`,
-`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`, and `packages/presentation/src/render/screenScale.ts`, `ScreenScale`.
+`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`.
 Look changes made for performance
 follow `packages/deadvox/GRAPHICS.md`, "Look decisions".
 
