@@ -457,6 +457,7 @@ const makeActor = (
   const figureSeed = options.figureSeed ?? 1;
   const type = options.type ?? SHAMBLER;
   return {
+    worn: {},
     agent: {
       home: [...position],
       mode: 'idle' as AgentMode,

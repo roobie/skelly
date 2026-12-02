@@ -1,7 +1,7 @@
 ---
 read_if:
   - you add a wear slot or change equipment attachment admission
-  - you change special worn-equipment mechanisms, persistence or inventory presentation
+  - you change special worn-equipment mechanisms, shared worn-state validation, persistence or inventory presentation
 ---
 
 # Content-owned wear slots
@@ -34,8 +34,9 @@ Ruined armour and populated containers must survive a restore, while mismatched
 occupants must fail before restored state is published. A save or replay lookup's
 type requires the occupant with a slot name, so no lookup can check the name alone.
 Valid content IDs must remain safe as dictionary keys rather than being narrowed to
-hide inherited-property bugs. See `packages/engine/src/core/inventory.ts`,
-`wornOccupancyIssue` and `validateInventoryTree`, and
+hide inherited-property bugs. See `packages/engine/src/core/wornState.ts`,
+`wornOccupancyIssue` and `validateWornState`;
+`packages/engine/src/core/inventory.ts`, `validateInventoryTree`; and
 `packages/engine/src/core/saveFormat.ts`, `SaveContentQuery` and `validateWornReferences`.
 
 Inventory visibility and labels follow the registry. Additional self-view hiding
