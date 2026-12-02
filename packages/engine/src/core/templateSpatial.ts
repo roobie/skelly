@@ -576,6 +576,17 @@ export const templateWalkingRoutes = (
 export const templateWalkingRoute = (registry: Registry, template: CompiledTemplate, from: Vec3, to: Vec3): boolean =>
   templateWalkingRoutes(registry, template, from, [to])[0]!;
 
+type TemplateObstacleQuery = Pick<TemplateSpace, 'occupied'>;
+
+export const templateReachObstacles = (
+  registry: Registry,
+  template: CompiledTemplate,
+  space: TemplateObstacleQuery = new TemplateSpace(registry, template),
+) => ({
+  blockSize: TEMPLATE_BLOCK_SIZE,
+  obstacles: { isSolid: (x: number, y: number, z: number) => space.occupied(x, y, z, true), version: 0 },
+});
+
 export const templateReachableStandingPositions = (
   registry: Registry,
   template: CompiledTemplate,
@@ -635,11 +646,7 @@ export const templateGroundLootIssues = (registry: Registry, template: CompiledT
         {
           inventory,
           position: feet,
-          blockSize: TEMPLATE_BLOCK_SIZE,
-          obstacles: {
-            isSolid: (bx, by, bz) => space.occupied(bx, by, bz, true),
-            version: 0,
-          },
+          ...templateReachObstacles(registry, template, space),
         },
         point.pos,
       )
