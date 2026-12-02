@@ -82,8 +82,10 @@ const flags: Readonly<Record<Modifier, keyof Pick<KeyboardEvent, 'shiftKey' | 'a
   ctrl: 'ctrlKey',
   meta: 'metaKey',
 };
+const eventChordModifiers = (event: KeyEvent, owned: (modifier: Modifier) => boolean = () => false): Modifier[] =>
+  modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier && !owned(modifier));
 export const capturedChord = (event: KeyEvent): Chord | string => {
-  const active = modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier);
+  const active = eventChordModifiers(event);
   const issue = chordModifierIssue(event.code, active);
   if (issue) {
     return issue;
@@ -400,10 +402,7 @@ export class KeyboardInput {
       this.captureModifier = undefined;
       this.capture?.(lone);
     }
-    return !chordModifierIssue(
-      event.code,
-      modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier),
-    );
+    return !chordModifierIssue(event.code, eventChordModifiers(event));
   }
   pressPointer(
     button: number,
@@ -451,12 +450,11 @@ export class KeyboardInput {
     if (!text && step !== undefined && this.choiceStep(step)) {
       return this.traceDown(event, true, 'accepted');
     }
-    const chordModifiers = modifiers.filter((modifier) => {
-      const owned = [...this.active].some(
+    const chordModifiers = eventChordModifiers(event, (modifier) =>
+      [...this.active].some(
         ([code, action]) => modifierCodes[code] === modifier && isHeld(this.registry.binding(action)!),
-      );
-      return event[flags[modifier]] && modifierCodes[event.code] !== modifier && !owned;
-    });
+      ),
+    );
     const browserModifier = chordModifierIssue(event.code, chordModifiers) !== undefined;
     if (this.blocked.has(event.code) || browserModifier) {
       return this.refusedDown(event, text, browserModifier);

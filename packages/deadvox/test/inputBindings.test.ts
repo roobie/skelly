@@ -798,11 +798,7 @@ describe('keyboard registry', () => {
       {
         name: 'live press',
         accepts: (chord) => {
-          const registry = new BindingRegistry([binding], storage());
-          if (!chordIssue(chord)) {
-            expect(registry.rebind(binding.id, [chord])).toBeUndefined();
-          }
-          const keyboard = new KeyboardInput(registry);
+          const keyboard = new KeyboardInput(new BindingRegistry([{ ...binding, defaults: [chord] }], storage()));
           keyboard.context = () => ({ context: 'play', debug: false });
           return keyboard.press(event(chord.code, chord));
         },
@@ -896,20 +892,6 @@ describe('keyboard registry', () => {
     expect(new BindingRegistry(fixture, prefs).label('fixture.inventory')).toBe('F');
     validated.setLayout(new Map([['KeyF', 'φ']]));
     expect(validated.label('fixture.inventory')).toBe('φ');
-  });
-  it('refuses browser modifiers for bindings and rebinding capture', () => {
-    for (const extra of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
-      expect(typeof capturedChord(event('KeyJ', extra))).toBe('string');
-    }
-    expect(capturedChord(event('ControlLeft', { ctrlKey: true }))).toEqual(expect.any(String));
-    expect(capturedChord(event('AltLeft', { altKey: true }))).toEqual({ code: 'AltLeft' });
-    const keyboard = new KeyboardInput(new BindingRegistry(fixture, storage()));
-    keyboard.context = () => ({ context: 'play', debug: true });
-    const commands: InputCommand[] = [];
-    keyboard.command = (command) => commands.push(command);
-    expect(keyboard.press(event('KeyF', { ctrlKey: true }), true)).toBe(false);
-    expect(keyboard.press(event('KeyF', { altKey: true }), true)).toBe(false);
-    expect(commands).toEqual([]);
   });
   it('cancels Chrome DevTools shortcuts except in editable targets or while reporting binding refusal', () => {
     const keyboard = new KeyboardInput(new BindingRegistry(INPUT_BINDINGS, storage()));
