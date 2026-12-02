@@ -14,7 +14,7 @@ import {
   sealSaveSlot,
 } from '../src/save.ts';
 
-const NAMESPACE = 'a'.repeat(64);
+const NAMESPACE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const CHECKSUM_PATTERN = /^[0-9a-f]{64}$/;
 const text = (value: string) => new TextEncoder().encode(value);
 const textOf = (value: Uint8Array) => new TextDecoder().decode(value);
@@ -148,6 +148,7 @@ describe('save storage record framing', () => {
     expect(opened).toEqual({
       namespace: NAMESPACE,
       generation: 7,
+      ordinal: 7,
       payload,
       checksum: expect.stringMatching(CHECKSUM_PATTERN),
     });
@@ -183,7 +184,7 @@ describe('save storage record framing', () => {
       }),
     );
     expect(errors.every((error) => error instanceof Error)).toBe(true);
-    await expect(openSaveSlot(valid, 'b'.repeat(64))).rejects.toThrow('namespace mismatch');
+    await expect(openSaveSlot(valid, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')).rejects.toThrow('namespace mismatch');
     await expect(sealSaveSlot(NAMESPACE, 1, new Uint8Array(SAVE_RECORD_MAX_BYTES + 1))).rejects.toThrow('exceeds');
   });
 });

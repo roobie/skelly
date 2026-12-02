@@ -7,11 +7,10 @@ import {
   currentSaveVersionIdentity,
   decodeSave,
   KNOWN_SCHEDULER_IDS,
-  type RawSaveSlots,
   readSaveVersionMetadata,
+  SAVE_WORLD_ID,
   type SaveBackendPreference,
   type SaveContentQuery,
-  SaveCorruptionError,
   type SaveLoadResult,
   type SaveSnapshot,
   SaveStorageError,
@@ -31,7 +30,7 @@ import { CheckpointSchedule } from './checkpointSchedule.ts';
 import { factDetail } from './factDetail.ts';
 import { computeMenuState } from './menuState.ts';
 
-const CONTINUE_KEY = 'skelly.continue-namespace';
+const CONTINUE_KEY = 'skelly.continue-world';
 const RESTORE_REFUSAL_KEY = 'skelly.restore-refusal';
 const DEAD_WORLD_KEY = 'skelly.dead-world';
 
@@ -88,6 +87,14 @@ export const contentLookup = (registry: Registry, ...[kind, id, item]: SaveConte
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 type SaveText = ScreenText['save'];
+interface DiscoveredWorld {
+  readonly worldKey: string;
+  readonly record?: SaveLoadResult;
+  readonly options?: SaveWorldIdentity;
+  readonly dead: boolean;
+  readonly failure: string;
+  readonly status: string;
+}
 
 const saveEnvironmentProblem = (messages: SaveText): string | undefined => {
   if (!globalThis.isSecureContext) {
@@ -136,7 +143,7 @@ export interface SaveObservation {
   readonly simSeconds: number | undefined;
   readonly checkpointIntervalSimSeconds: number | undefined;
   readonly worldOptions: SaveWorldOptions | undefined;
-  /** The ids the bound session's snapshots are filed under. */
+  /** Identity of the bound or freshly minted session, distinct from title selection. */
   readonly worldId: string;
   readonly characterId: string;
 }
@@ -146,7 +153,11 @@ export class SaveController {
   readonly storage: SaveStore;
   private readonly identity: Promise<SaveVersionIdentity> | undefined;
   private identityValue: SaveVersionIdentity | undefined;
-  namespace = '';
+  worldKey = '';
+  private worlds: DiscoveredWorld[] = [];
+  private preservedAddresses: readonly string[] = [];
+  private registry: Registry | undefined;
+  private retirement: { readonly worldId: string; readonly generation: number } | undefined;
   restored: Readonly<SaveSnapshot> | undefined;
   restoreWorldOptions: SaveWorldIdentity | undefined;
   storageStatus: SaveStorageStatus | undefined;
@@ -154,15 +165,13 @@ export class SaveController {
   private savedGeneration = 0;
   private lastSaveCompletedAtRealTimestamp: RealTimestamp | undefined;
   private candidate: SaveLoadResult | undefined;
-  private oldVersionLabel = '';
+  private readonly confirmationLabel: string;
   private failure = '';
   private storageUnavailable = false;
   private protectedCurrent = false;
   private corruptRecords = false;
-  private corruptBase: RawSaveSlots | undefined;
   private savesStopped = false;
   private startingFresh = false;
-  private freshStart = false;
   private requestedContinue = false;
   private deadRecord = false;
   private entered = false;
@@ -193,15 +202,19 @@ export class SaveController {
     if (this.acknowledgedWin) {
       return 'saved';
     }
-    if (this.storageUnavailable || !this.namespace) {
+    if (this.storageUnavailable || !this.worldKey) {
       return 'unavailable';
     }
     return this.failure ? 'failed' : 'pending';
   }
 
-  /** The version identity saves are filed under, for browser stages that check it. */
+  /** Compatibility identity, independent of the world's storage address. */
   get versionIdentity(): Promise<SaveVersionIdentity> | undefined {
     return this.identity;
+  }
+
+  get compatibilityDigest(): string | undefined {
+    return this.identityValue?.digest;
   }
 
   get observation(): SaveObservation {
@@ -252,6 +265,7 @@ export class SaveController {
       browserMods?: readonly ActiveBrowserMod[];
     } = {},
   ) {
+    this.confirmationLabel = $('save-confirm-title').textContent ?? '';
     this.text = text.save;
     this.goLabels = text.menu;
     this.newWorldGoLabel = text.save.newWorld;
@@ -265,10 +279,13 @@ export class SaveController {
     const canMintIds = !this.environmentProblem || this.environmentProblem === text.save.debugRun;
     if (canMintIds && typeof globalThis.crypto?.randomUUID === 'function') {
       this.worldId = globalThis.crypto.randomUUID();
+      this.worldKey = this.worldId;
       this.characterId = globalThis.crypto.randomUUID();
     }
     this.storage = new SaveStorage({ backend });
-    $('continue').addEventListener('click', (event) => this.continueWorld(event));
+    $('continue').addEventListener('click', (event) => {
+      this.continueWorld(event).catch((error: unknown) => this.reportFailure(this.text.continueUnavailable, error));
+    });
     $('overlay').addEventListener(
       'click',
       (event) => {
@@ -319,7 +336,7 @@ export class SaveController {
     });
   }
 
-  /** Reads the current namespace and diagnoses, but never opens or overwrites, old versions. */
+  /** Discovers worlds without rewriting their records. */
   async prepare(): Promise<SaveWorldIdentity | undefined> {
     if (this.environmentProblem) {
       this.storageUnavailable = true;
@@ -343,30 +360,60 @@ export class SaveController {
     this.statusText = this.text.checkingCompatibility;
     this.render();
     this.identityValue = await this.identity!;
-    this.namespace = this.identityValue.digest;
+
     this.statusText = this.text.checkingStorage;
     this.render();
     this.storageStatus = await this.storage.status();
     this.statusText = this.text.scanning;
     this.render();
-    const namespaces = await this.storage.listNamespaces();
-    await this.inspectCurrentNamespace();
-    await this.inspectOtherNamespaces(namespaces);
-    this.statusText = [this.statusText, this.storageSummary()].filter(Boolean).join(' ');
-    const refusal = sessionStorage.getItem(`${RESTORE_REFUSAL_KEY}:${this.namespace}`);
-    if (refusal) {
-      this.protectedCurrent = true;
-      this.candidate = undefined;
-      this.restoreWorldOptions = undefined;
-      this.restored = undefined;
-      this.failure = refusal;
-      this.statusText = refusal;
+    this.preservedAddresses = await this.storage.listPreserved();
+    const addresses = (await this.storage.listNamespaces()).filter((address) => SAVE_WORLD_ID.test(address));
+    this.worlds = await Promise.all(addresses.map((address) => this.inspectWorld(address)));
+    this.worlds.sort((a, b) => {
+      const recency = (b.record?.ordinal ?? 0) - (a.record?.ordinal ?? 0);
+      if (recency || a.worldKey === b.worldKey) {
+        return recency;
+      }
+      return a.worldKey < b.worldKey ? -1 : 1;
+    });
+    for (const world of this.worlds) {
+      if (world.record?.retirement) {
+        // biome-ignore lint/performance/noAwaitInLoops: cleanup can remove a later discovery entry.
+        const result = await this.storage.retire(world.worldKey);
+        if (result === 'deleted') {
+          this.clearDeadWorldMarker(world.record.retirement.worldId);
+          this.worlds = this.worlds.filter((entry) => entry.worldKey !== world.record!.retirement!.worldId);
+        } else if (result === 'conflict') {
+          this.failure = this.text.staleSession;
+        }
+      }
     }
-    const requested = sessionStorage.getItem(CONTINUE_KEY);
-    this.requestedContinue = !(refusal || this.deadRecord) && requested === this.namespace;
-    if (requested !== null && !this.requestedContinue) {
+    let requested: { worldId: string; generation: number } | undefined;
+    const handoff = sessionStorage.getItem(CONTINUE_KEY);
+    try {
+      if (handoff !== null) {
+        requested = JSON.parse(handoff) as typeof requested;
+      }
+    } catch {
       sessionStorage.removeItem(CONTINUE_KEY);
     }
+    const selected = this.worlds.find(
+      (world) =>
+        requested?.worldId === world.worldKey &&
+        requested.generation === world.record?.generation &&
+        world.options &&
+        !world.dead &&
+        !world.failure,
+    );
+    this.requestedContinue = selected !== undefined;
+    if (handoff !== null && !selected) {
+      sessionStorage.removeItem(CONTINUE_KEY);
+      this.failure = this.text.continueUnavailable;
+    }
+    this.selectDiscovered(
+      selected ?? this.worlds.find((world) => world.options && !world.dead && !world.failure) ?? this.worlds[0],
+    );
+    this.statusText = [this.statusText, this.storageSummary()].filter(Boolean).join(' ');
   }
 
   private resolveContinueRequest(): SaveWorldIdentity | undefined {
@@ -383,113 +430,120 @@ export class SaveController {
     return undefined;
   }
 
-  private async inspectCurrentNamespace(): Promise<void> {
+  private async inspectWorld(worldKey: string): Promise<DiscoveredWorld> {
     try {
-      this.currentRecord = await this.storage.load(this.namespace);
+      const record = await this.storage.load(worldKey);
+      if (!record) {
+        return { worldKey, dead: false, failure: '', status: this.text.noSavedWorld };
+      }
+      let decoded: Awaited<ReturnType<typeof decodeSave>>;
+      try {
+        decoded = await decodeSave(record.payload, {
+          version: this.identityValue!.components,
+          addressedWorld: worldKey,
+          contentLookup: () => true,
+        });
+        if (decoded.generation !== record.generation) {
+          throw new Error('Save envelope generation does not match its slot');
+        }
+      } catch (error) {
+        const saved = await readSaveVersionMetadata(record.payload).catch(() => null);
+        let status = fillText(this.text.olderPreserved, {
+          namespace: worldKey.slice(0, 12),
+          version: versionLabel(saved, this.text),
+        });
+        if (saved?.components?.contentPacks) {
+          status += ` · ${contentPackDifferences(
+            saved.components.contentPacks,
+            this.identityValue!.components.contentPacks,
+          )
+            .map((difference) =>
+              saveVersionDifferenceText(
+                'id' in difference && difference.id.startsWith('browser.')
+                  ? { ...difference, id: difference.id.slice('browser.'.length) }
+                  : difference,
+              ),
+            )
+            .join('; ')}`;
+        }
+        return {
+          worldKey,
+          record,
+          dead: Boolean(this.readDeadWorldId(worldKey)),
+          failure: errorMessage(error),
+          status,
+        };
+      }
+      const dead = decoded.snapshot.character.simulation.dead !== undefined || Boolean(this.readDeadWorldId(worldKey));
+      const refusal = sessionStorage.getItem(`${RESTORE_REFUSAL_KEY}:${worldKey}:${record.generation}`) ?? '';
+      return {
+        worldKey,
+        record,
+        dead,
+        failure: refusal,
+        ...(dead || refusal ? {} : { options: decoded.worldOptions }),
+        status: dead
+          ? this.text.survivorDied
+          : refusal ||
+            fillText(this.text.available, {
+              version: versionLabel(decoded.versionIdentity, this.text),
+            }),
+      };
     } catch (error) {
-      if (!(error instanceof SaveCorruptionError)) {
-        throw error;
-      }
-      this.protectedCurrent = true;
-      this.corruptRecords = true;
-      this.corruptBase = error.slots;
-      this.failure = error.message;
-      this.statusText = fillText(this.text.corrupt, { error: error.message });
-      return;
-    }
-    if (!this.currentRecord) {
-      this.statusText = this.text.noSavedWorld;
-      return;
-    }
-    this.candidate = this.currentRecord;
-    this.savedGeneration = this.currentRecord.generation;
-    this.corruptRecords = this.currentRecord.corruptSlots.length > 0;
-    try {
-      const decoded = await decodeSave(this.currentRecord.payload, {
-        version: this.identityValue!.components,
-        contentLookup: () => true,
-      });
-      const markedDeadWorld = this.readDeadWorldId();
-      this.deadRecord =
-        decoded.snapshot.character.simulation.dead !== undefined || markedDeadWorld === decoded.snapshot.world.id;
-      if (this.deadRecord) {
-        this.candidate = undefined;
-        this.restoreWorldOptions = undefined;
-        this.restored = undefined;
-        this.statusText = this.text.survivorDied;
-        return;
-      }
-      if (markedDeadWorld) {
-        this.clearDeadWorldMarker();
-      }
-      this.restoreWorldOptions = decoded.worldOptions;
-      const version = versionLabel(decoded.versionIdentity, this.text);
-      const { corruptSlots } = this.currentRecord;
-      this.statusText =
-        corruptSlots.length > 0
-          ? fillText(this.text.availableCorruptSlots, { version, slots: corruptSlots.join(', ') })
-          : fillText(this.text.available, { version });
-    } catch (error) {
-      this.protectedCurrent = true;
-      this.statusText = fillText(this.text.cannotLoad, { error: errorMessage(error) });
+      return {
+        worldKey,
+        dead: Boolean(this.readDeadWorldId(worldKey)),
+        failure: errorMessage(error),
+        status: fillText(this.text.corrupt, { error: errorMessage(error) }),
+      };
     }
   }
 
-  private deadWorldStorageKey(): string {
-    return `${DEAD_WORLD_KEY}:${this.namespace}`;
+  private selectDiscovered(world: DiscoveredWorld | undefined): void {
+    this.restored = undefined;
+    this.currentRecord = world?.record;
+    this.candidate = world?.options ? world.record : undefined;
+    this.restoreWorldOptions = world?.options;
+    this.protectedCurrent = Boolean(world?.failure);
+    this.corruptRecords = Boolean(world && (!world.record || world.record.corruptSlots.length > 0));
+    this.deadRecord = world?.dead ?? false;
+    this.worldKey = world?.worldKey ?? this.worldId;
+    this.savedGeneration = world?.record?.generation ?? 0;
+    this.statusText = world?.status ?? this.text.noSavedWorld;
   }
 
-  private readDeadWorldId(): string | undefined {
+  private async selectWorld(world: DiscoveredWorld): Promise<void> {
+    this.requestedContinue = false;
+    this.selectDiscovered(world);
+    if (this.registry) {
+      await this.validateContent(this.registry);
+    }
+    this.render();
+  }
+
+  private worldChoiceLabel(world: DiscoveredWorld): string {
+    const facts = { worldId: world.worldKey, generation: world.record?.generation, options: world.options };
+    void facts;
+    return this.confirmationLabel;
+  }
+
+  private deadWorldStorageKey(worldKey = this.worldKey): string {
+    return `${DEAD_WORLD_KEY}:${worldKey}`;
+  }
+
+  private readDeadWorldId(worldKey = this.worldKey): string | undefined {
     try {
-      return globalThis.localStorage.getItem(this.deadWorldStorageKey()) ?? undefined;
+      return globalThis.localStorage.getItem(this.deadWorldStorageKey(worldKey)) ?? undefined;
     } catch {
       return undefined;
     }
   }
 
-  private clearDeadWorldMarker(): void {
+  private clearDeadWorldMarker(worldKey: string): void {
     try {
-      globalThis.localStorage.removeItem(this.deadWorldStorageKey());
+      globalThis.localStorage.removeItem(this.deadWorldStorageKey(worldKey));
     } catch {
       // Save discovery must remain available when browser preferences are blocked.
-    }
-  }
-
-  private async inspectOtherNamespaces(namespaces: readonly string[]): Promise<void> {
-    const requested = sessionStorage.getItem(CONTINUE_KEY);
-    const namespace =
-      namespaces.find((candidate) => candidate === requested && candidate !== this.namespace) ??
-      namespaces.find((candidate) => candidate !== this.namespace);
-    if (!namespace) {
-      return;
-    }
-    try {
-      const record = await this.storage.load(namespace);
-      if (record) {
-        const saved = await readSaveVersionMetadata(record.payload).catch(() => null);
-        this.oldVersionLabel = fillText(this.text.olderPreserved, {
-          namespace: namespace.slice(0, 12),
-          version: versionLabel(saved, this.text),
-        });
-        try {
-          const differences = contentPackDifferences(
-            saved!.components!.contentPacks,
-            this.identityValue!.components.contentPacks,
-          ).map((difference) => {
-            if ('id' in difference && difference.id.startsWith('browser.')) {
-              return saveVersionDifferenceText({ ...difference, id: difference.id.slice('browser.'.length) });
-            }
-            return saveVersionDifferenceText(difference);
-          });
-          if (differences.length > 0) {
-            this.oldVersionLabel += ` · ${differences.join('; ')}`;
-          }
-        } catch {
-          // Unreadable pack metadata must not hide a preserved save.
-        }
-      }
-    } catch {
-      this.oldVersionLabel = fillText(this.text.damagedPreserved, { namespace: namespace.slice(0, 12) });
     }
   }
 
@@ -508,6 +562,7 @@ export class SaveController {
 
   /** Runs full content-reference validation after the running registry has been built. */
   async validateContent(registry: Registry): Promise<Readonly<SaveSnapshot> | undefined> {
+    this.registry = registry;
     const { candidate } = this;
     if (!candidate || this.protectedCurrent) {
       this.ready = true;
@@ -515,7 +570,12 @@ export class SaveController {
       return undefined;
     }
     try {
+      const latest = await this.storage.load(this.worldKey);
+      if (latest?.generation !== candidate.generation || this.readDeadWorldId()) {
+        throw new SaveStorageError('stale', this.text.continueUnavailable);
+      }
       const decoded = await decodeSave(candidate.payload, {
+        addressedWorld: this.worldKey,
         version: this.identityValue!.components,
         contentLookup: (...query) => contentLookup(registry, ...query),
       });
@@ -558,9 +618,7 @@ export class SaveController {
   }
 
   get canSaveCurrentGame(): boolean {
-    return (
-      this.entered && !this.playHalted && !this.savesStopped && !this.storageUnavailable && Boolean(this.namespace)
-    );
+    return this.entered && !this.playHalted && !this.savesStopped && !this.storageUnavailable && Boolean(this.worldKey);
   }
 
   get lastCompletedSaveRealTimestamp(): RealTimestamp | undefined {
@@ -601,7 +659,7 @@ export class SaveController {
 
   /** Protects a decoded save when generating the restored world fails, so autosave cannot overwrite it. */
   refuseRestore(error: unknown): boolean {
-    if (!(this.isRestored && this.namespace)) {
+    if (!(this.isRestored && this.worldKey)) {
       return false;
     }
     const refusal = fillText(this.text.unreadable, { error: errorMessage(error) });
@@ -613,7 +671,7 @@ export class SaveController {
     this.failure = refusal;
     this.statusText = refusal;
     sessionStorage.removeItem(CONTINUE_KEY);
-    sessionStorage.setItem(`${RESTORE_REFUSAL_KEY}:${this.namespace}`, refusal);
+    sessionStorage.setItem(`${RESTORE_REFUSAL_KEY}:${this.worldKey}:${this.currentRecord!.generation}`, refusal);
     try {
       this.render();
     } catch {
@@ -679,7 +737,7 @@ export class SaveController {
     if (
       this.playHalted ||
       this.savesStopped ||
-      !(this.snapshot && this.namespace && this.entered) ||
+      !(this.snapshot && this.worldKey && this.entered) ||
       this.protectedCurrent ||
       this.storageUnavailable
     ) {
@@ -728,21 +786,29 @@ export class SaveController {
     this.queued = undefined;
     try {
       const result = await this.storage.save(
-        this.namespace,
-        (generation) =>
-          this.storage.encodeSnapshot(task.snapshot, generation, {
+        this.worldKey,
+        (generation) => {
+          if (this.readDeadWorldId() && !task.snapshot.character.simulation.dead) {
+            throw new SaveStorageError('stale', this.text.survivorDied);
+          }
+          return this.storage.encodeSnapshot(task.snapshot, generation, {
             worldOptions: this.worldOptions!,
             version: this.identityValue!.components,
             buildRevision: this.identityValue!.buildRevision,
-          }),
+          });
+        },
         this.writeOptions(),
       );
       this.savedGeneration = result.generation;
-      this.corruptBase = undefined;
-      if (this.freshStart) {
-        // The refused record is no longer the newest, so the tab may offer Continue again.
-        this.freshStart = false;
-        sessionStorage.removeItem(`${RESTORE_REFUSAL_KEY}:${this.namespace}`);
+      if (this.retirement) {
+        const cleanup = await this.storage.retire(this.worldKey);
+        if (cleanup === 'conflict') {
+          throw new SaveStorageError('stale', this.text.staleSession);
+        }
+        if (cleanup === 'deleted') {
+          this.clearDeadWorldMarker(this.retirement.worldId);
+          this.retirement = undefined;
+        }
       }
       if (
         task.snapshot.world.id === this.worldId &&
@@ -753,9 +819,6 @@ export class SaveController {
         this.acknowledgedWin = true;
       }
       this.lastSaveCompletedAtRealTimestamp = realTimestamp(performance.now() / 1000);
-      if (this.readDeadWorldId() && this.readDeadWorldId() !== task.snapshot.world.id) {
-        this.clearDeadWorldMarker();
-      }
       this.statusText = fillText(this.text.saved, { generation: countText(result.generation), reason: task.reason });
       this.failure = '';
     } catch (error) {
@@ -771,8 +834,7 @@ export class SaveController {
   private writeOptions(): SaveWriteOptions {
     return {
       expectedGeneration: this.savedGeneration || null,
-      replaceCorrupt: this.freshStart,
-      ...(this.freshStart && this.corruptBase ? { expectedCorrupt: this.corruptBase } : {}),
+      ...(this.retirement ? { retirement: this.retirement } : {}),
     };
   }
 
@@ -821,7 +883,7 @@ export class SaveController {
     this.confirmNewWorld();
   }
 
-  /** Leaves an unusable save in storage, downloading it first when asked, until the new world's first commit. */
+  /** An unusable world's records remain evidence; fresh play owns a different address. */
   private async startFresh(): Promise<void> {
     if (this.startingFresh) {
       return;
@@ -838,7 +900,6 @@ export class SaveController {
         }
       }
       this.protectedCurrent = false;
-      this.freshStart = true;
       this.candidate = undefined;
       this.restoreWorldOptions = undefined;
       this.restored = undefined;
@@ -878,6 +939,15 @@ export class SaveController {
     const creation: HandedCharacter = Object.freeze({ handedness });
     this.ready = false;
     this.render();
+    if (this.currentRecord && !this.protectedCurrent && !this.deadRecord && this.restored) {
+      this.retirement = { worldId: this.worldKey, generation: this.currentRecord.generation };
+    }
+    this.worldKey = this.worldId;
+    this.savedGeneration = 0;
+    this.currentRecord = undefined;
+    this.candidate = undefined;
+    this.restoreWorldOptions = undefined;
+    this.restored = undefined;
     const entry = await this.newWorldLauncher(creation);
     this.ready = true;
     this.deadRecord = false;
@@ -897,7 +967,7 @@ export class SaveController {
   /** Durably marks this survivor dead before queuing the final snapshot. */
   finishDeath(): void {
     this.deadRecord = true;
-    if (this.namespace && this.worldId) {
+    if (this.worldKey && this.worldId) {
       try {
         globalThis.localStorage.setItem(this.deadWorldStorageKey(), this.worldId);
       } catch {
@@ -908,13 +978,24 @@ export class SaveController {
     this.render();
   }
 
-  private continueWorld(event: Event): void {
+  private async continueWorld(event: Event): Promise<void> {
     event.preventDefault();
     event.stopPropagation();
     if (!(this.ready && this.restored) || this.deadRecord || this.protectedCurrent || this.storageUnavailable) {
       return;
     }
-    sessionStorage.setItem(CONTINUE_KEY, this.namespace);
+    const latest = await this.storage.load(this.worldKey);
+    if (latest?.generation !== this.currentRecord?.generation || this.readDeadWorldId()) {
+      sessionStorage.removeItem(CONTINUE_KEY);
+      this.failure = this.text.continueUnavailable;
+      this.restored = undefined;
+      this.render();
+      return;
+    }
+    sessionStorage.setItem(
+      CONTINUE_KEY,
+      JSON.stringify({ worldId: this.worldKey, generation: this.currentRecord!.generation }),
+    );
     location.reload();
   }
 
@@ -956,7 +1037,7 @@ export class SaveController {
       );
       const link = $('save-download') as HTMLAnchorElement;
       link.href = url;
-      link.download = `skelly-current-${this.namespace}.bin`;
+      link.download = `skelly-current-${this.worldKey}.bin`;
       link.click();
       URL.revokeObjectURL(url);
       this.statusText = this.text.snapshotExported;
@@ -990,8 +1071,14 @@ export class SaveController {
     }
   }
 
-  private async downloadRawRecords(): Promise<void> {
-    const slots = await this.storage.readRawSlots(this.namespace);
+  private async downloadRawRecords(address = this.worldKey, preserved = false): Promise<void> {
+    if (!preserved && this.currentRecord) {
+      const latest = await this.storage.load(this.worldKey);
+      if (latest?.generation !== this.currentRecord.generation) {
+        throw new SaveStorageError('stale', this.text.continueUnavailable);
+      }
+    }
+    const slots = preserved ? await this.storage.readPreserved(address) : await this.storage.readRawSlots(address);
     for (const slot of ['a', 'b'] as const) {
       const bytes = slots[slot];
       if (!bytes) {
@@ -1002,7 +1089,7 @@ export class SaveController {
       );
       const link = $('save-download') as HTMLAnchorElement;
       link.href = url;
-      link.download = `skelly-${this.namespace}-${slot}.bin`;
+      link.download = `skelly-${address}-${slot}.bin`;
       link.click();
       URL.revokeObjectURL(url);
     }
@@ -1063,7 +1150,8 @@ export class SaveController {
       },
     }).saveMenu!;
     // A refusal is both the status and the failure, so show each distinct line once.
-    const lines = new Set([this.statusText, this.oldVersionLabel, this.failure].filter(Boolean));
+    const lines = new Set([this.statusText, this.failure].filter(Boolean));
+    this.renderWorlds();
     render(html`${[...lines].join('\n')}`, status);
     // Title and pause reuse the same card, so this copy has one rendering site.
     render(factDetail(this.text.storageLabel, this.text.storageFact), $('save-note'));
@@ -1085,7 +1173,7 @@ export class SaveController {
     }
     const exportButton = $('save-export');
     if (exportButton) {
-      exportButton.hidden = !(this.protectedCurrent || this.corruptRecords);
+      exportButton.hidden = !(this.currentRecord || this.protectedCurrent || this.corruptRecords);
     }
     const refusedSave = this.showRefusedSave;
     this.renderTitlePrompt(refusedSave);
@@ -1107,6 +1195,36 @@ export class SaveController {
     render(html`${this.failure}`, $('save-recovery-message'));
     // An unusable save is the first decision the player must make, so its controls lead the title.
     $('overlay').classList.toggle('save-refused', refusedSave);
+  }
+
+  private renderWorlds(): void {
+    const list = document.getElementById('save-worlds');
+    if (list) {
+      list.hidden =
+        this.entered || this.requestedContinue || (this.worlds.length < 2 && this.preservedAddresses.length === 0);
+      render(
+        html`${this.worlds.map(
+          (world) => html`<div data-world-id=${world.worldKey}>
+        <button type="button" aria-pressed=${String(world.worldKey === this.worldKey)}
+          @click=${() => this.selectWorld(world).catch((error: unknown) => this.reportFailure(this.text.continueUnavailable, error))}
+        >${this.worldChoiceLabel(world)}</button><span>${world.status}</span></div>`,
+        )}
+      ${this.preservedAddresses.map(
+        (address) => html`<div data-preserved-address=${address}>
+        <span>${fillText(this.text.olderPreserved, { namespace: address.slice(0, 12), version: this.text.unreadableVersion })}</span>
+        <button type="button" @click=${() =>
+          this.downloadRawRecords(address, true).catch((error: unknown) =>
+            this.reportFailure(this.text.recordsExportFailed, error),
+          )}
+        >${$('save-export').textContent}</button></div>`,
+      )}`,
+        list,
+      );
+      const selected = this.worlds.find((world) => world.worldKey === this.worldKey);
+      if (selected) {
+        render(html`${this.worldChoiceLabel(selected)}`, $('save-confirm-title'));
+      }
+    }
   }
 
   private refusalHintText(): string {

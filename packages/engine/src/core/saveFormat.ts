@@ -101,6 +101,7 @@ export interface EncodeSaveOptions {
 }
 
 export interface DecodeSaveOptions {
+  addressedWorld?: string;
   /** Omit in the built game to compare against its injected simulation fingerprint and pack identities. */
   version?: SaveVersionComponents;
   /** Running revision is shown in refusal messages but never gates compatibility. */
@@ -2475,6 +2476,9 @@ export async function decodeSave(input: Uint8Array | ArrayBuffer, options: Decod
   validateSchema(wirePayloadSchema, payload, 'payload');
   const worldOptions = payload.world.options;
   const snapshot = validateWire(payload, contentLookup);
+  if (options.addressedWorld !== undefined && snapshot.world.id !== options.addressedWorld) {
+    throw new Error('Save payload world does not match its storage address');
+  }
   return {
     snapshot: freezeSnapshot(snapshot),
     versionIdentity: {

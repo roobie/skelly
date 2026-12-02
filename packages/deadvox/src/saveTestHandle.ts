@@ -4,7 +4,7 @@ import type { SaveController } from '@skelly/presentation/ui';
 export const saveTestHandle = (saveController: SaveController) => ({
   storage: saveController.storage,
   get namespace() {
-    return saveController.namespace;
+    return saveController.worldKey;
   },
   controller: saveController,
   identity: () => saveController.versionIdentity,

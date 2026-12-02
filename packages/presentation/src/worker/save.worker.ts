@@ -1,8 +1,11 @@
+// biome-ignore-all lint/performance/noAwaitInLoops: ordinal allocation and recovery serialize physical records, not independent work.
 import { compareCodeUnits } from '@skelly/engine/packs';
 import {
   encodeSave,
+  inspectSaveSlots,
   SAVE_RECORD_HEADER_BYTES,
   SAVE_RECORD_MAX_BYTES,
+  SAVE_WORLD_ID,
   type SaveSnapshot,
   SaveStorageError,
   type SaveStorageErrorKind,
@@ -14,8 +17,8 @@ import {
 import { createDurableWriteTransaction } from '../presentation/indexedDbCommit.ts';
 
 const DATABASE = 'skelly-save-slots';
-const DATABASE_VERSION = 1;
-const STORE = 'slots';
+const DATABASE_VERSION = 2;
+const STORE = 'world-slots';
 const ROOT_DIRECTORY = 'skelly-saves';
 const SLOT_NAMES = ['a', 'b'] as const;
 type SlotName = (typeof SLOT_NAMES)[number];
@@ -26,7 +29,7 @@ interface SlotPair {
 }
 interface RequestMessage {
   readonly id: number;
-  readonly operation: 'probe' | 'list' | 'encode' | 'read' | 'commit';
+  readonly operation: 'probe' | 'list' | 'encode' | 'read' | 'commit' | 'retire' | 'old-list' | 'old-read';
   readonly preferredBackend?: 'auto' | Backend;
   readonly webLocks?: boolean;
   readonly namespace?: string;
@@ -39,6 +42,7 @@ interface RequestMessage {
   readonly buildRevision?: string;
   readonly expected?: SlotPair;
   readonly crashAt?: string;
+  readonly retirement?: { readonly worldId: string; readonly generation: number };
 }
 interface ResponseMessage {
   readonly id: number;
@@ -92,8 +96,8 @@ const openDatabase = (): Promise<IDBDatabase> => {
 };
 
 const namespaceDirectory = async (namespace: string, create: boolean): Promise<FileSystemDirectoryHandle> => {
-  if (!SHA256_HEX.test(namespace)) {
-    throw new Error('Save namespace must be a lowercase SHA-256 digest');
+  if (!(SAVE_WORLD_ID.test(namespace) || (!create && SHA256_HEX.test(namespace)))) {
+    throw new Error('Invalid save address');
   }
   const root = await scope.navigator.storage.getDirectory();
   const saves = await root.getDirectoryHandle(ROOT_DIRECTORY, { create });
@@ -122,7 +126,10 @@ const readOpfsSlot = async (namespace: string, slot: SlotName): Promise<ArrayBuf
   const access = await (file as SyncFileHandle).createSyncAccessHandle();
   try {
     const size = access.getSize();
-    const bytes = new Uint8Array(Math.min(size, SAVE_RECORD_MAX_BYTES + SAVE_RECORD_HEADER_BYTES));
+    if (size > SAVE_RECORD_MAX_BYTES + SAVE_RECORD_HEADER_BYTES + 1024) {
+      throw new Error('Save slot exceeds storage limit; raw export would be incomplete');
+    }
+    const bytes = new Uint8Array(size);
     let offset = 0;
     while (offset < bytes.byteLength) {
       const count = access.read(bytes.subarray(offset), { at: offset });
@@ -137,16 +144,26 @@ const readOpfsSlot = async (namespace: string, slot: SlotName): Promise<ArrayBuf
   }
 };
 
-const readIdbSlots = async (namespace: string): Promise<SlotPair> => {
+const readIdbSlots = async (namespace: string, storeName = STORE): Promise<SlotPair> => {
   const db = await openDatabase();
-  const tx = db.transaction(STORE, 'readonly');
-  const store = tx.objectStore(STORE);
+  if (!db.objectStoreNames.contains(storeName)) {
+    return { a: null, b: null };
+  }
+  const tx = db.transaction(storeName, 'readonly');
+  const store = tx.objectStore(storeName);
   const values = await Promise.all(
     SLOT_NAMES.map(
       (slot) =>
         new Promise<ArrayBuffer | null>((resolve, reject) => {
           const request = store.get([namespace, slot]);
-          request.onsuccess = () => resolve((request.result?.bytes as ArrayBuffer | undefined) ?? null);
+          request.onsuccess = () => {
+            const bytes = (request.result?.bytes as ArrayBuffer | undefined) ?? null;
+            if (bytes && bytes.byteLength > SAVE_RECORD_MAX_BYTES + SAVE_RECORD_HEADER_BYTES + 1024) {
+              reject(new Error('Save record exceeds storage limit; export would be incomplete'));
+              return;
+            }
+            resolve(bytes);
+          };
           request.onerror = () => reject(request.error ?? new Error('Could not read a save slot'));
         }),
     ),
@@ -162,7 +179,7 @@ const transactionDone = (tx: IDBTransaction): Promise<void> =>
     tx.onerror = () => reject(tx.error ?? new Error('Save IndexedDB transaction failed'));
   });
 
-const listOpfsNamespaces = async (): Promise<string[]> => {
+const listOpfsNamespaces = async (preserved = false): Promise<string[]> => {
   let saves: FileSystemDirectoryHandle;
   try {
     const root = await scope.navigator.storage.getDirectory();
@@ -175,23 +192,35 @@ const listOpfsNamespaces = async (): Promise<string[]> => {
   }
   const namespaces: string[] = [];
   for await (const handle of saves.values()) {
-    if (handle.kind === 'directory' && SHA256_HEX.test(handle.name)) {
+    if (handle.kind === 'directory' && (preserved ? SHA256_HEX : SAVE_WORLD_ID).test(handle.name)) {
       namespaces.push(handle.name);
     }
   }
   return namespaces.sort(compareCodeUnits);
 };
 
-const listIdbNamespaces = async (): Promise<string[]> => {
+const listIdbNamespaces = async (preserved = false): Promise<string[]> => {
   const db = await openDatabase();
-  const tx = db.transaction(STORE, 'readonly');
-  const request = tx.objectStore(STORE).getAllKeys();
+  const storeName = preserved ? 'slots' : STORE;
+  if (!db.objectStoreNames.contains(storeName)) {
+    return [];
+  }
+  const tx = db.transaction(storeName, 'readonly');
+  const request = tx.objectStore(storeName).getAllKeys();
   const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('Could not list save namespaces'));
   });
   await transactionDone(tx);
-  return [...new Set(keys.flatMap((key) => (Array.isArray(key) && typeof key[0] === 'string' ? [key[0]] : [])))].sort();
+  return [
+    ...new Set(
+      keys.flatMap((key) =>
+        Array.isArray(key) && typeof key[0] === 'string' && (preserved ? SHA256_HEX : SAVE_WORLD_ID).test(key[0])
+          ? [key[0]]
+          : [],
+      ),
+    ),
+  ].sort();
 };
 
 const listNamespaces = (): Promise<string[]> => {
@@ -342,7 +371,12 @@ const writeOpfs = async (request: RequestMessage, packed: Uint8Array): Promise<v
   }
 };
 
-const writeIdb = async (request: RequestMessage, packed: Uint8Array): Promise<'committed' | 'conflict'> => {
+const writeIdb = async (
+  request: RequestMessage,
+  packed: Uint8Array,
+  sequence: number,
+  ordinal: number,
+): Promise<'committed' | 'conflict' | 'sequence'> => {
   const db = await openDatabase();
   const namespace = request.namespace!;
   const targetSlot = request.slot!;
@@ -354,6 +388,11 @@ const writeIdb = async (request: RequestMessage, packed: Uint8Array): Promise<'c
   const current: Partial<Record<SlotName, ArrayBuffer | null>> = {};
   let compared = 0;
   let conflict = false;
+  let sequenceConflict = false;
+  const sequenceGet = store.get(['@sequence', 'a']);
+  sequenceGet.onsuccess = () => {
+    sequenceConflict = (sequenceGet.result?.ordinal ?? 0) !== sequence;
+  };
   for (const slot of SLOT_NAMES) {
     const get = store.get([namespace, slot]);
     get.onsuccess = () => {
@@ -364,10 +403,11 @@ const writeIdb = async (request: RequestMessage, packed: Uint8Array): Promise<'c
       }
       const expected = request.expected!;
       conflict = !samePair({ a: current.a!, b: current.b! }, expected);
-      if (conflict || request.crashAt === 'after-read') {
+      if (conflict || sequenceConflict || request.crashAt === 'after-read') {
         tx.abort();
         return;
       }
+      store.put({ namespace: '@sequence', slot: 'a', ordinal });
       store.put({ namespace, slot: targetSlot, bytes: packed.slice().buffer });
       if (request.crashAt === 'after-put') {
         tx.abort();
@@ -383,7 +423,9 @@ const writeIdb = async (request: RequestMessage, packed: Uint8Array): Promise<'c
       resolve('committed');
     };
     tx.onabort = () => {
-      if (conflict) {
+      if (sequenceConflict) {
+        resolve('sequence');
+      } else if (conflict) {
         resolve('conflict');
       } else {
         reject(new Error(`Save IndexedDB transaction aborted${request.crashAt ? ` at ${request.crashAt}` : ''}`));
@@ -413,8 +455,15 @@ const commitRequest = async (request: RequestMessage): Promise<void> => {
   if (namespace === undefined || slot === undefined || generation === undefined || payload === undefined) {
     throw new Error('Save namespace, slot, generation and payload are required');
   }
-  const packed = await sealSaveSlot(namespace, generation, new Uint8Array(payload));
+  if (!SAVE_WORLD_ID.test(namespace)) {
+    throw new Error('Invalid world save address');
+  }
   if (backend === 'opfs') {
+    const ordinal = await nextOrdinal();
+    const packed = await sealSaveSlot(namespace, generation, new Uint8Array(payload), {
+      ordinal,
+      ...(request.retirement ? { retirement: request.retirement } : {}),
+    });
     const current = await readSlots(namespace);
     if (!samePair(current, request.expected!)) {
       throw new SaveStorageError('conflict', 'Save slots changed during OPFS commit');
@@ -422,10 +471,106 @@ const commitRequest = async (request: RequestMessage): Promise<void> => {
     await writeOpfs(request, packed);
     return;
   }
-  const result = await writeIdb(request, packed);
-  if (result === 'conflict') {
-    throw new SaveStorageError('conflict', 'Save slots changed during IndexedDB commit');
+  for (;;) {
+    const sequence = await readSequence();
+    const ordinal = Math.max(sequence + 1, await nextOrdinal());
+    const packed = await sealSaveSlot(namespace, generation, new Uint8Array(payload), {
+      ordinal,
+      ...(request.retirement ? { retirement: request.retirement } : {}),
+    });
+    const result = await writeIdb(request, packed, sequence, ordinal);
+    if (result === 'sequence') {
+      continue;
+    }
+    if (result === 'conflict') {
+      throw new SaveStorageError('conflict', 'Save slots changed during IndexedDB commit');
+    }
+    return;
   }
+};
+
+const nextOrdinal = async (): Promise<number> => {
+  const worlds = await listNamespaces();
+  let maximum = 0;
+  for (const world of worlds) {
+    const slots = await readSlots(world);
+    const inspected = await inspectSaveSlots(world, slots);
+    for (const { record } of inspected.valid) {
+      maximum = Math.max(maximum, record.ordinal);
+    }
+  }
+  if (!Number.isSafeInteger(maximum + 1)) {
+    throw new Error('Save commit ordinal exhausted');
+  }
+  return maximum + 1;
+};
+
+const readSequence = async (): Promise<number> => {
+  const db = await openDatabase();
+  const tx = db.transaction(STORE, 'readonly');
+  const get = tx.objectStore(STORE).get(['@sequence', 'a']);
+  const value = await new Promise<number>((resolve, reject) => {
+    get.onsuccess = () => resolve(get.result?.ordinal ?? 0);
+    get.onerror = () => reject(get.error);
+  });
+  await transactionDone(tx);
+  return value;
+};
+
+const retireRequest = async (owner: string): Promise<'none' | 'deleted' | 'conflict'> => {
+  const ownerSlots = await readSlots(owner);
+  const record = (await inspectSaveSlots(owner, ownerSlots)).valid[0]?.record;
+  const intent = record?.retirement;
+  if (!intent) {
+    return 'none';
+  }
+  const victim = intent.worldId;
+  const slots = await readSlots(victim);
+  const inspected = await inspectSaveSlots(victim, slots);
+  const newest = inspected.valid[0]?.record;
+  if (!newest && inspected.corrupt.length === 0) {
+    return 'deleted';
+  }
+  if (newest?.generation !== intent.generation) {
+    return 'conflict';
+  }
+  if (backend === 'opfs') {
+    const root = await scope.navigator.storage.getDirectory();
+    const saves = await root.getDirectoryHandle(ROOT_DIRECTORY);
+    await saves.removeEntry(victim, { recursive: true });
+    return 'deleted';
+  }
+  const db = await openDatabase();
+  const tx = createDurableWriteTransaction(db, STORE);
+  const store = tx.objectStore(STORE);
+  let matches = true;
+  let pending = 4;
+  for (const [world, expected] of [
+    [owner, ownerSlots],
+    [victim, slots],
+  ] as const) {
+    for (const slot of SLOT_NAMES) {
+      const get = store.get([world, slot]);
+      get.onsuccess = () => {
+        matches &&= sameBytes((get.result?.bytes as ArrayBuffer | undefined) ?? null, expected[slot]);
+        pending -= 1;
+        if (pending !== 0) {
+          return;
+        }
+        if (!matches) {
+          tx.abort();
+          return;
+        }
+        store.delete([victim, 'a']);
+        store.delete([victim, 'b']);
+      };
+    }
+  }
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve('deleted');
+    tx.onabort = () => (matches ? reject(tx.error ?? new Error('World retirement aborted')) : resolve('conflict'));
+    tx.onerror = () => reject(tx.error);
+  });
 };
 
 const errorReply = (id: number, error: unknown): ResponseMessage => ({
@@ -434,6 +579,7 @@ const errorReply = (id: number, error: unknown): ResponseMessage => ({
   errorKind: error instanceof SaveStorageError ? error.kind : undefined,
 });
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: every operation shares one typed error/response boundary.
 scope.onmessage = async ({ data }: MessageEvent<RequestMessage>) => {
   const request = data;
   try {
@@ -445,6 +591,33 @@ scope.onmessage = async ({ data }: MessageEvent<RequestMessage>) => {
         throw new Error('Save storage backend has not been initialized');
       }
       reply({ id: request.id, result: await listNamespaces() });
+    } else if (request.operation === 'old-list') {
+      reply({
+        id: request.id,
+        result: backend === 'opfs' ? await listOpfsNamespaces(true) : await listIdbNamespaces(true),
+      });
+    } else if (request.operation === 'old-read') {
+      const address = request.namespace!;
+      if (!SHA256_HEX.test(address)) {
+        throw new Error('Invalid preserved record address');
+      }
+      const slots =
+        backend === 'opfs'
+          ? {
+              a: await readOpfsSlot(address, 'a'),
+              b: await readOpfsSlot(address, 'b'),
+            }
+          : await readIdbSlots(address, 'slots');
+      if (
+        [slots.a, slots.b].some(
+          (bytes) => bytes && bytes.byteLength > SAVE_RECORD_MAX_BYTES + SAVE_RECORD_HEADER_BYTES + 1024,
+        )
+      ) {
+        throw new Error('Preserved record exceeds storage limit; export would be incomplete');
+      }
+      reply({ id: request.id, result: slots });
+    } else if (request.operation === 'retire') {
+      reply({ id: request.id, result: await retireRequest(request.namespace!) });
     } else if (request.operation === 'encode') {
       const encoded = await encodeRequest(request);
       reply({ id: request.id, result: encoded }, [encoded.buffer]);
