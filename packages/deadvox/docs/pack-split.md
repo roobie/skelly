@@ -12,7 +12,7 @@ read_if:
   - you change skill providers, combat policy, starts or pack save identity
   - you change the browser, validation or build-stamp pack closure
   - you validate one pack while iterating on it, or change which selection that checks
-  - you add a debug mod, change automatic debug-kit or opt-in folder mod selection, or add catalogue rows
+  - you add a debug mod, change debug-only permission, automatic debug-kit or opt-in folder mod selection, or add catalogue rows
   - you plan SkellyEngine runtime and content extraction
   - you place a recipe or its category, a key model, power tuning, a manual or a household electrical device in a mod
   - you change when a stack needs site generation or how shared-pack closures validate
@@ -431,11 +431,11 @@ under `docs/decisions/0009-content-defined-products.md`, "Saves and proof scope"
 
 ## Debug mods
 
-A debug mod uses the opt-in marker so it remains selectable without becoming an
-entry dependency that changes normal play. The marker is not a tier, grants no
-privilege and is never inferred from the id; ordinary dependencies still determine
-what a selected pack needs. See `packages/engine/src/core/packAdmission.ts`,
-`PackManifestSchema`.
+Opt-in selection keeps debug mods out of normal play's entry closure. Debug-only
+metadata is a separate admission requirement, not a tier or privilege, and is never
+inferred from the id. Ordinary dependencies still determine what a selected pack
+needs. The one-switch reason belongs to `docs/url-mods.md`, "Debug packs"; see
+`packages/engine/src/core/packAdmission.ts`, `PackManifestSchema`.
 
 Opt-in selection must preserve declared dependencies without duplicate admission, whether
 requested explicitly or through the automatic debug kit described in `docs/url-mods.md`,
