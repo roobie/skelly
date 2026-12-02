@@ -110,7 +110,7 @@ Settings without a home are not supported. One that is needed comes back as a mo
 
 ## Browser scripts and CI
 
-Browser scripts do not concatenate query strings. One helper builds a game URL from a mod list, a start mod, a hash object and harness switches, so the format lives in one place; see `test/browser/gameUrl.mjs`, `gameUrl`. A change that moves a parameter moves every browser script, CI workflow and playtest URL that uses it in the same commit, so it lands green on its own. Among them are `.github/workflows/deadvox-browser.yml`, `tools/publish-playtest.mjs` and `test/site-launcher.test.mjs`. The rejection of unknown parameters catches any script a change missed. A stage that needs a fixture switch sets a page global from an init script rather than a query parameter, since the game refuses any parameter it does not read.
+Browser scripts do not concatenate query strings. One helper builds a game URL from a mod list, a start mod, a hash object and harness switches, so the format lives in one place; see `test/browser/gameUrl.mjs`, `gameUrl`. The Chromium UI contract checks selection wiring and start-up handoff through `test/browser/mods-startup.mjs`, `selectFixtureMods` and `assertFixtureMods`. A change that moves a parameter moves every browser script, CI workflow and playtest URL that uses it in the same commit, so it lands green on its own. Among them are `.github/workflows/deadvox-browser.yml`, `tools/publish-playtest.mjs` and `test/site-launcher.test.mjs`. The rejection of unknown parameters catches any script a change missed. A stage that needs a fixture switch sets a page global from an init script rather than a query parameter, since the game refuses any parameter it does not read.
 
 ## Slices
 

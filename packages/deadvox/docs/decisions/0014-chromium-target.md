@@ -5,7 +5,7 @@ read_if:
 tags: [deadvox, browser, chromium, performance, ci]
 ---
 
-# 11. Chromium target browser
+# 14. Chromium target browser
 
 **Status:** accepted.
 
