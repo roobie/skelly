@@ -6,6 +6,7 @@
 
 import { type BaseIssue, safeParse } from 'valibot';
 import { actionMenuIssues } from './actionMenuContent.ts';
+import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
@@ -3386,6 +3387,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
     }
   }
   checkWearSlots(registry, report);
+  checkActorOutfits(registry, report);
   checkItems(registry, report);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);
