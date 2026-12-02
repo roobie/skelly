@@ -163,6 +163,8 @@ describe('spawnMenuViewModel', () => {
         replay: async () => undefined,
         saveLap: () => undefined,
         loadLap: async () => undefined,
+        toggleWireframe: () => undefined,
+        wireframe: true,
         surface: 'voxels',
         rampRunCells: 4,
         model: 'arcade',

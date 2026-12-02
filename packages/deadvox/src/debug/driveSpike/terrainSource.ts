@@ -6,6 +6,31 @@ type SourceEngine = Pick<DebugHooks['engine'], 'world' | 'registry'> & {
   readonly config: Pick<DebugHooks['engine']['config'], 'scale'>;
 };
 
+/** A fraction of a chunk, so a diagonal look ahead cannot miss one except at its very corner. */
+const LOOK_AHEAD_BLOCKS = CHUNK / 4;
+
+/**
+ * How far ahead of `from`, along the ground direction `heading`, the render world has generated terrain, in metres up
+ * to `limitMetres`: past it the ground reads solid, so a car that outruns streaming meets a wall.
+ */
+export const generatedAhead = (
+  { world, config }: Pick<SourceEngine, 'world' | 'config'>,
+  from: { readonly x: number; readonly y: number; readonly z: number },
+  heading: { readonly x: number; readonly z: number },
+  limitMetres: number,
+): number => {
+  const { blockSize } = config.scale;
+  const chunkOf = (metres: number) => toChunk(Math.floor(metres / blockSize));
+  const length = Math.hypot(heading.x, heading.z);
+  const [dx, dz] = length > 0 ? [heading.x / length, heading.z / length] : [0, 0];
+  for (let ahead = 0; ahead < limitMetres; ahead += LOOK_AHEAD_BLOCKS * blockSize) {
+    if (!world.getChunk(chunkOf(from.x + dx * ahead), chunkOf(from.y), chunkOf(from.z + dz * ahead))) {
+      return ahead;
+    }
+  }
+  return limitMetres;
+};
+
 /**
  * The terrain the render world has generated, so the car drives wherever the ground is drawn, past the ring the
  * simulation publishes around the parked avatar. An ungenerated chunk reads solid, so the car never falls through.

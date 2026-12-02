@@ -14,6 +14,16 @@ const bodyAt = (x: number): CapsuleBody => ({
   capsules: [],
 });
 
+const compileLambert = (material: MeshLambertMaterial) => {
+  const shader = {
+    vertexShader: ShaderLib.lambert.vertexShader,
+    fragmentShader: ShaderLib.lambert.fragmentShader,
+    uniforms: {},
+  };
+  material.onBeforeCompile(shader as Parameters<typeof material.onBeforeCompile>[0], {} as WebGLRenderer);
+  return shader;
+};
+
 describe('capsule point-light shadows', () => {
   it('blocks between the receiver and lamp, not beside, beyond or behind either endpoint', () => {
     const point = new Vector3();
@@ -47,15 +57,6 @@ describe('capsule point-light shadows', () => {
     const shadows = new CapsuleShadows(2, 1, { mobsPerLight: 1, capsulesPerMob: 1, emitterRadiusMetres: 0.1 });
     const material = new MeshLambertMaterial();
     shadows.patch.install(material);
-    const compile = () => {
-      const shader = {
-        vertexShader: ShaderLib.lambert.vertexShader,
-        fragmentShader: ShaderLib.lambert.fragmentShader,
-        uniforms: {},
-      };
-      material.onBeforeCompile(shader as Parameters<typeof material.onBeforeCompile>[0], {} as WebGLRenderer);
-      return shader;
-    };
     const key = material.customProgramCacheKey();
     const body: CapsuleBody = {
       ...bodyAt(1),
@@ -73,6 +74,23 @@ describe('capsule point-light shadows', () => {
     expect(Array.from(shadows.counts.value)).toEqual([0, 0]);
     expect(material.customProgramCacheKey()).toBe(key);
     expect(material.version).toBe(version);
-    expect(compile().fragmentShader).toContain('capsuleShadow');
+    expect(compileLambert(material).fragmentShader).toContain('capsuleShadow');
+  });
+
+  it('keeps each lit program’s uniform storage the same size whatever the capsule capacity', () => {
+    const uniformArrays = (capsulesPerMob: number) => {
+      const shadows = new CapsuleShadows(4, 2, { mobsPerLight: 2, capsulesPerMob, emitterRadiusMetres: 0.1 });
+      const material = new MeshLambertMaterial();
+      shadows.patch.install(material);
+      const { fragmentShader } = compileLambert(material);
+      expect(fragmentShader).toContain('capsuleShadow');
+      return [...fragmentShader.matchAll(/uniform\s+[\w\s]+?\s+(\w+)\s*\[([^\]]+)\]/g)].map(([, name, size]) => ({
+        name,
+        size,
+      }));
+    };
+    const single = uniformArrays(1);
+    expect(single).not.toHaveLength(0);
+    expect(uniformArrays(8)).toEqual(single);
   });
 });

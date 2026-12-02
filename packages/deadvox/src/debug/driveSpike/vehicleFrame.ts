@@ -7,6 +7,27 @@ export const LEFT: Readonly<Vector3> = new Vector3(1, 0, 0);
 
 export const GRAVITY = 9.81;
 
+/** How far apart along the car two wheels' axle points may lie and still count as one axle, as twin tyres do. */
+const SAME_AXLE_METRES = 0.05;
+
+/** The car's wheels grouped into axles by where they sit along it, front axle first, each as indices into its wheels. */
+export const axlesOf = ({
+  wheels,
+}: {
+  readonly wheels: readonly { readonly axle: readonly number[] }[];
+}): number[][] => {
+  const axles: { z: number; wheels: number[] }[] = [];
+  wheels.forEach(({ axle: [, , z = 0] }, index) => {
+    const axle = axles.find((each) => Math.abs(each.z - z) <= SAME_AXLE_METRES);
+    if (axle) {
+      axle.wheels.push(index);
+    } else {
+      axles.push({ z, wheels: [index] });
+    }
+  });
+  return axles.sort((a, b) => b.z - a.z).map((axle) => axle.wheels);
+};
+
 /** No wheel carries less than this fraction of the weight, so a lever rule never unloads a wheel entirely. */
 const MIN_LOAD_SHARE = 0.02;
 

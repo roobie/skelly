@@ -1,15 +1,19 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import { type DriveInput, isIdle, type WheelPose } from './driveInput.ts';
+import { drivelineOf } from './driveline.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
-import { FORWARD, LEFT, staticLoadShares, UP } from './vehicleFrame.ts';
+import { axlesOf, FORWARD, LEFT, staticLoadShares, UP } from './vehicleFrame.ts';
 
 const { clamp } = MathUtils;
+
+/** A step across both ground axes, far smaller than any cell, that takes a point off a line of grid nodes. */
+const OFF_GRID_NUDGE = new Vector3(0.01, 0, 0.01);
 
 /**
  * The feel of the arcade car; every number is a tuning choice, none is derived from the build.
  *
- * @internal Exported for tests, which hold the model to the deceleration and top speed it states.
+ * @internal Exported for tests, which hold the model to the deceleration it states.
  */
 export const ARCADE_TUNING = {
   suspensionHz: 2.2,
@@ -18,13 +22,9 @@ export const ARCADE_TUNING = {
   travelMetres: 0.35,
   /** Ground steeper than this from level is a wall, not something to drive on. */
   steepestDriveable: 0.5,
-  engineAccel: 5,
-  topSpeed: 10,
-  /** Overall speed ceiling, falling included, above the throttle's own top speed. */
-  maxSpeed: 25,
-  reverseTopSpeed: 4,
   brakeDecel: 10,
-  rollingDecel: 1.2,
+  /** What the engine holds the car back by once the driver lets go of the throttle. */
+  engineBrakeDecel: 1.2,
   /** Below this speed over the ground, with no throttle, the car stays put: it has a parking hold, so it never creeps. */
   holdSpeed: 0.4,
   /** Lateral slip dies at this rate per second, from slow to fast; faster cars slide more. */
@@ -101,6 +101,7 @@ const frameOf = (body: ContactContext['body']): Frame => {
 export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: ContactContext): ContactModel => {
   const { Ray } = api;
   const { massKg } = car;
+  const driveline = drivelineOf(car);
   const wheels = car.wheels.map(({ axle, rollingRadiusMetres, steered }) => ({
     axle: new Vector3(...axle),
     radius: rollingRadiusMetres,
@@ -110,6 +111,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const spins = wheels.map(() => 0);
   const offsets = wheels.map(() => -ARCADE_TUNING.travelMetres);
   const grounded = wheels.map(() => false);
+  const pressings = wheels.map(() => 0);
   const loads = staticLoadShares(
     car.wheels.map(({ axle }) => axle),
     car.centreOfMass,
@@ -118,9 +120,14 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const damping = loads.map((load, index) => 2 * ARCADE_TUNING.suspensionDamping * Math.sqrt(stiffness[index]! * load));
   const frontZ = Math.max(...wheels.map(({ axle }) => axle.z));
   const rearZ = Math.min(...wheels.map(({ axle }) => axle.z));
-  const frontWeightShare = frontZ === rearZ ? 0.5 : clamp((car.centreOfMass[2] - rearZ) / (frontZ - rearZ), 0, 1);
+  // Axles that grip alike balance about their mean, so a car is front-heavy by how far its weight sits ahead of that:
+  // the middle of its first and last axles would put a tandem rear's balance too far back, and the mean of its tyres
+  // would count twin tyres twice.
+  const axleStations = axlesOf(car).map((axle) => wheels[axle[0]!]!.axle.z);
+  const axlesMidZ = axleStations.reduce((sum, z) => sum + z, 0) / axleStations.length;
+  const frontHeaviness = frontZ === rearZ ? 0 : clamp((car.centreOfMass[2] - axlesMidZ) / (frontZ - rearZ), -0.5, 0.5);
   const groundedWheels = Math.max(2, Math.ceil(wheels.length / 2));
-  const yawGain = 1 - ARCADE_TUNING.loadTransfer * (frontWeightShare - 0.5);
+  const yawGain = 1 - ARCADE_TUNING.loadTransfer * frontHeaviness;
   const tallestWheel = Math.max(...wheels.map(({ radius }) => radius));
 
   const cast = (origin: Vector3, direction: Vector3, length: number): Ground | undefined => {
@@ -144,7 +151,11 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     }
     const lift = ARCADE_TUNING.edgeProbeLiftMetres;
     const reach = lift + ARCADE_TUNING.dropLimitMetres + tallestWheel;
-    return cast(probe.addScaledVector(up, lift), up.clone().negate(), reach) === undefined;
+    const down = up.clone().negate();
+    const from = probe.addScaledVector(up, lift);
+    // Rapier's heightfield can let a ray straight down slip through along one line of its grid nodes, so a miss is a
+    // drop only when a ray just off every grid line misses too.
+    return cast(from, down, reach) === undefined && cast(from.add(OFF_GRID_NUDGE), down, reach) === undefined;
   };
 
   /**
@@ -161,6 +172,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
       const point = axle.clone().applyQuaternion(frame.q).add(frame.position);
       const ground = cast(point, down, radius + ARCADE_TUNING.travelMetres);
       grounded[index] = ground !== undefined && ground.normal.y >= ARCADE_TUNING.steepestDriveable;
+      pressings[index] = 0;
       if (!(ground && grounded[index])) {
         offsets[index] = -ARCADE_TUNING.travelMetres;
         return;
@@ -172,6 +184,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         stiffness[index]! * (rest - ground.lengthMetres) - damping[index]! * pointVelocity.dot(frame.up),
       );
       body.addForceAtPoint(frame.up.clone().multiplyScalar(force), point, false);
+      pressings[index] = force;
       offsets[index] = radius - ground.lengthMetres;
       normalSum.add(ground.normal);
       touching += 1;
@@ -186,24 +199,22 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     return edgeAhead(frame, heading, distance);
   };
 
-  /** The change in speed along the nose from the engine, as far as the top speed and a drop ahead allow. */
+  /** The change in speed along the nose from the engine, as far as a drop ahead allows. */
   const driving = (input: DriveInput, along: number, edge: Edges): number => {
     const direction = input.reverse ? -1 : 1;
     const blocked = direction > 0 ? edge.forward : edge.behind;
-    const limit = direction > 0 ? ARCADE_TUNING.topSpeed : ARCADE_TUNING.reverseTopSpeed;
-    const headroom = clamp(1 - (along * direction) / limit, 0, 1);
-    return (blocked ? 0 : input.throttle * direction) * ARCADE_TUNING.engineAccel * headroom * STEP_SECONDS;
+    const pull = driveline.driveAccel(along * direction, input.reverse);
+    return (blocked ? 0 : input.throttle * direction) * pull * STEP_SECONDS;
   };
 
   const slowing = (along: number, rate: number): number =>
     -sign(along) * Math.min(Math.abs(along), rate * STEP_SECONDS);
 
-  /** The change in speed along the nose from the brakes, or from rolling drag when the car is let go. */
+  /** The change in speed along the nose from the tyres and the brakes, or the engine's braking when the car is let go. */
   const braking = (input: DriveInput, along: number): number => {
-    if (input.brake > 0 || input.handbrake) {
-      return slowing(along, ARCADE_TUNING.brakeDecel * Math.max(input.brake, input.handbrake ? 1 : 0));
-    }
-    return input.throttle === 0 ? slowing(along, ARCADE_TUNING.rollingDecel) : 0;
+    const brakes = ARCADE_TUNING.brakeDecel * Math.max(input.brake, input.handbrake ? 1 : 0);
+    const engine = input.throttle === 0 ? ARCADE_TUNING.engineBrakeDecel : 0;
+    return slowing(along, driveline.rollingDecel + (brakes > 0 ? brakes : engine));
   };
 
   /** The extra braking that stops a car short of a drop it is moving towards. */
@@ -251,17 +262,22 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
       if (!isIdle(input)) {
         body.wakeUp();
       }
+      ({ steer } = input);
       // A sleeping body keeps the forces added to it, so a car held still is left alone until the driver asks again.
       if (body.isSleeping()) {
         return;
       }
+      // A force at a point also adds a torque, which persists like the force; left in place, one uneven landing spins the car.
       body.resetForces(false);
-      ({ steer } = input);
+      body.resetTorques(false);
       const frame = frameOf(body);
       const { normal, touching } = holdUp(frame);
-      // A collision's push never launches the car past what the tuning allows.
-      const velocity = vectorOf(body.linvel()).clampLength(0, ARCADE_TUNING.maxSpeed);
-      body.setLinvel(velocity, false);
+      const velocity = vectorOf(body.linvel());
+      const speed = velocity.length();
+      if (speed > 0) {
+        velocity.multiplyScalar(1 - Math.min(1, (driveline.dragDecel(speed) * STEP_SECONDS) / speed));
+        body.setLinvel(velocity, false);
+      }
       const along = velocity.dot(frame.forward);
       if (touching >= groundedWheels) {
         const edge = {
@@ -281,6 +297,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         spinRadians: spins[index]!,
         suspensionMetres: offsets[index]!,
         inContact: grounded[index]!,
+        loadNewtons: pressings[index]!,
       }));
     },
   };

@@ -8,7 +8,7 @@ export interface BlockWindow {
   readonly max: readonly [number, number, number];
 }
 
-/** What the spike reads of the world: the simulation's own terrain, never what chunk meshing has made resident. */
+/** What the spike reads of the world: which blocks are solid, whatever holds them. */
 export interface TerrainSource {
   readonly blockSize: number;
   /** The lowest block row the world has; a query below it is outside the world. */
