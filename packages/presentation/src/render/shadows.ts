@@ -172,7 +172,7 @@ export interface SunShadowDraw {
 
 /** Debug listener to the sun map's redraw decisions and draws. */
 export interface SunShadowObserver {
-  /** Opt-in: scratch draws distort the frame cost they measure. */
+  /** Opt-in: scratch redraws add cost to every debug frame with a sun refresh. */
   readonly measureScratch?: boolean;
   decided: (decision: SunShadowDecision) => void;
   drew: (draw: SunShadowDraw) => void;

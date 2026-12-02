@@ -61,6 +61,7 @@ interface FrameRow {
   readonly measurement: MeasurementLabel | null;
   readonly pointLights: PointLightRow | null;
   readonly frame: number;
+  readonly measureScratch: boolean;
   /** Null on the first recorded frame, which has none before it. */
   readonly elapsedRealMs: number | null;
   readonly phase: ShadowPhase | null;
@@ -295,6 +296,7 @@ export class ShadowRedrawRecorder {
           ? { pose: current.pose.id, crowd: current.pose.crowd, fixtures: current.fixtures }
           : null,
       frame: this.frame,
+      measureScratch: this.measureScratch,
       pointLights: this.hooks.pointLights?.() ?? null,
       elapsedRealMs: this.lastDrawnAt === undefined ? null : now - this.lastDrawnAt,
       phase: this.markedPhase ?? null,
@@ -365,6 +367,7 @@ export class ShadowRedrawRecorder {
       url,
       start: engine.config.startId,
       seed: engine.config.seed,
+      measureScratch: this.measureScratch,
       simSpeed: sim.compression.c,
       paused: sim.paused,
       lightVector: rows.at(-1)?.decision?.toSun ?? null,

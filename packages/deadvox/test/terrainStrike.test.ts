@@ -592,26 +592,26 @@ describe('supply-aware terrain destruction', () => {
     reply(next());
     expect(recorder!.measureScratch).toBe(false);
     const off = frame()!;
+    expect(off.measureScratch).toBe(false);
+    expect(off.rows.at(-1)!.measureScratch).toBe(false);
     expect(off.rows.at(-1)!.draws.some(({ kind }) => kind === 'refresh')).toBe(true);
     expect(off.rows.at(-1)!.draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined)).toBe(true);
     expect(clone).not.toHaveBeenCalled();
     recorder!.toggleScratch();
     expect(recorder!.measureScratch).toBe(true);
     shadows.setSun(true);
-    expect(
-      frame()!
-        .rows.at(-1)!
-        .draws.some(({ scratchCpuRealMs }) => scratchCpuRealMs !== undefined),
-    ).toBe(true);
+    const on = frame()!;
+    expect(on.measureScratch).toBe(true);
+    expect(on.rows.at(-1)!.measureScratch).toBe(true);
+    expect(on.rows.at(-1)!.draws.some(({ scratchCpuRealMs }) => scratchCpuRealMs !== undefined)).toBe(true);
     expect(clone).toHaveBeenCalled();
     clone.mockClear();
     recorder!.toggleScratch();
     shadows.setSun(true);
-    expect(
-      frame()!
-        .rows.at(-1)!
-        .draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined),
-    ).toBe(true);
+    const offAgain = frame()!;
+    expect(offAgain.measureScratch).toBe(false);
+    expect(offAgain.rows.map(({ measureScratch }) => measureScratch)).toEqual([false, true, false]);
+    expect(offAgain.rows.at(-1)!.draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined)).toBe(true);
     expect(clone).not.toHaveBeenCalled();
   });
 

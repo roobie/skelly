@@ -4178,8 +4178,10 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   Scratch measurement is explicitly requested, never implied by attaching a debug
   observer: the extra redraws otherwise make ordinary debug play slower than real
   play. The recorder owns the request so diagnostics and measurement callers cannot
-  disagree. Independent maps preserve the real shadows; the samples are independent
-  diagnostic redraws, not additive shares of the real draw's time. See
+  disagree. One scratch redraw per class measures every class without hiding shadows
+  or depending on traversal order. Independent maps preserve the real shadows; the
+  samples are independent diagnostic redraws, not additive shares of the real draw's
+  time. See
   `src/debug/shadowRedraws.ts`, `ShadowRedrawRecorder`, and
   `packages/presentation/src/render/shadows.ts`, `Shadows.drawSunScratch`.
   The sun map is not split into a static-caster copy plus moving casters

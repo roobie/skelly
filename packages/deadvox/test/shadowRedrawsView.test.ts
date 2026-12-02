@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { realTimestamp } from '@skelly/engine/sim';
+import { SUN_CASTER_CLASSES } from '@skelly/presentation/render';
 import { render } from 'lit-html';
 import { expect, it } from 'vitest';
 import { ShadowRedrawRecorder, shadowRedrawsTemplate } from '../src/debug/shadowRedraws.ts';
@@ -29,16 +30,24 @@ it('shows scratch measurement as off even when the recording retains earlier sam
       }),
       host,
     );
+  const rowsForClass = (label: string) =>
+    [...host.querySelectorAll('span')].filter((row) => row.textContent?.includes(label));
   draw();
-  expect(host.textContent).toContain('scratch measurement · off');
+  for (const label of Object.values(SUN_CASTER_CLASSES)) {
+    expect(rowsForClass(label)).toHaveLength(0);
+  }
   recorder.toggleScratch();
   recorder.drew({ kind: 'refresh', mapMissing: false, cpuRealMs: 1, scratchCpuRealMs: { figures: 2 } });
   recorder.frameDrawn(realTimestamp(0));
   draw();
-  expect(host.textContent).not.toContain('scratch measurement · off');
+  for (const label of Object.values(SUN_CASTER_CLASSES)) {
+    expect(rowsForClass(label)).toHaveLength(1);
+  }
   expect(recorder.counts().scratchCpuRealMs.figures.samples).toBe(1);
   recorder.toggleScratch();
   draw();
-  expect(host.textContent).toContain('scratch measurement · off');
+  for (const label of Object.values(SUN_CASTER_CLASSES)) {
+    expect(rowsForClass(label)).toHaveLength(0);
+  }
   expect(recorder.counts().scratchCpuRealMs.figures.samples).toBe(1);
 });
