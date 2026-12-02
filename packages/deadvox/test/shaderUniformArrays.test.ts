@@ -64,7 +64,8 @@ it('owned scene materials and passes upload typed uniform arrays without WebGL c
     viewBuildWorkPerFrame: 1,
   });
   patches.add(reach.patch);
-  patches.add(new CapsuleShadows(2, 1, { mobsPerLight: 1, capsulesPerMob: 1, emitterRadiusMetres: 0.1 }).patch);
+  const capsules = new CapsuleShadows(2, 1, { mobsPerLight: 1, capsulesPerMob: 1, emitterRadiusMetres: 0.1 });
+  patches.add(capsules.patch);
   const chunks = new ChunkMeshes(1, registry);
   const dome = createSkyDome(BASE_DAY_CYCLE.clouds, BASE_DAY_CYCLE.domeShape);
   const scene = new Scene().add(new Mesh(undefined, chunks.material), dome.mesh, dome.openSky);
@@ -99,6 +100,7 @@ it('owned scene materials and passes upload typed uniform arrays without WebGL c
     output.dispose();
     optic.dispose();
     chunks.dispose();
+    capsules.dispose();
     reach.dispose();
     sky.dispose();
   }

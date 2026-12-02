@@ -23,6 +23,7 @@ import {
 import { BODY_REGIONS } from '../body.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
 import { AttributeValues } from './attributes.ts';
+import { ViewRadiusM } from './graphics.ts';
 import { FixedLootOverride, StartDescentSchema } from './layouts.ts';
 import { Count, Fraction, GameTimeOfDay, Id, Name, Positive } from './primitives.ts';
 import { CellPosition } from './templates.ts';
@@ -97,6 +98,8 @@ export const StartSchema = strictObject({
   storeys: optional(pipe(Count, minValue(1))),
   density: optional(nullable(Fraction)),
   startTimeGameTimeOfDay: optional(GameTimeOfDay),
+  /** The run's view radius in place of the graphics default; a debug hash radius still wins. */
+  viewRadiusM: optional(ViewRadiusM),
   placement: optional(
     strictObject({
       template: Id,
