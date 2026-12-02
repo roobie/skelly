@@ -23,8 +23,13 @@ export interface PerfSample {
   readonly y: number;
   readonly z: number;
   readonly speed: number;
-  /** How far ahead along its nose the terrain was generated, up to the view radius; past it the ground reads solid. */
+  /**
+   * How far ahead along its nose the terrain was generated, up to twice the view radius, past which no led circle
+   * reaches; past it the ground reads solid.
+   */
   readonly generatedAheadMetres: number;
+  /** How far ahead along its nose the terrain was meshed and drawn, up to the same limit; past it the view shows void. */
+  readonly drawnAheadMetres: number;
 }
 
 /** One terrain rebuild, with where the window was centred and the sample it landed in. */
@@ -51,6 +56,8 @@ export interface PerfContext {
   readonly seed: number;
   /** Whether a lap replay was running when recording started, so two runs can be checked for the same route. */
   readonly lapReplay: boolean;
+  /** Whether the view meshed its disc led ahead of the car rather than around itself. */
+  readonly lookAhead: boolean;
   /** The GPU and canvas the game draws with, as `skyRendererIdentity` reads them; undefined without a renderer. */
   readonly hardware: ReturnType<typeof skyRendererIdentity> | undefined;
 }
@@ -89,6 +96,7 @@ interface PerfSummary {
   readonly medianSpeed: number;
   readonly maxSpeed: number;
   readonly leastGeneratedAheadMetres: number;
+  readonly leastDrawnAheadMetres: number;
   /** Null without a recorded frame. */
   readonly travelRebuildsPerRealSecond: number | null;
   /** One whole rebuild, collecting and colliders together; null when there was none. */
@@ -147,6 +155,10 @@ export const summarise = (samples: readonly PerfSample[], rebuilds: readonly Per
       (least, { generatedAheadMetres }) => Math.min(least, generatedAheadMetres),
       Number.POSITIVE_INFINITY,
     ),
+    leastDrawnAheadMetres: samples.reduce(
+      (least, { drawnAheadMetres }) => Math.min(least, drawnAheadMetres),
+      Number.POSITIVE_INFINITY,
+    ),
     travelRebuildsPerRealSecond: samples.length === 0 ? null : travel.length / ((mean(times) * samples.length) / 1000),
     rebuildRealMs: spreadOf(rebuilds.map(({ collectRealMs, collidersRealMs }) => collectRealMs + collidersRealMs)),
     stepRealMs: spreadOf(
@@ -174,6 +186,7 @@ export interface PerfPose {
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly speed: number;
   readonly generatedAheadMetres: number;
+  readonly drawnAheadMetres: number;
 }
 
 interface Pending {
@@ -227,14 +240,13 @@ export class PerfRecorder {
   begin(nowRealMs: number): void {
     const { open } = this;
     if (open?.pose) {
-      const { position, speed, generatedAheadMetres } = open.pose;
+      const { position, ...ahead } = open.pose;
       this.samples.push({
         frameRealMs: nowRealMs - open.startedRealMs,
         spikeRealMs: open.spikeRealMs,
         ...open.pending,
         ...position,
-        speed,
-        generatedAheadMetres,
+        ...ahead,
       });
       this.rebuilds.push(...open.rebuilds.map((rebuild) => ({ frame: this.samples.length - 1, ...rebuild })));
     }
@@ -260,10 +272,10 @@ export class PerfRecorder {
     }
   }
 
-  end(spikeRealMs: number, { position, speed, generatedAheadMetres }: PerfPose): void {
+  end(spikeRealMs: number, { position, speed, generatedAheadMetres, drawnAheadMetres }: PerfPose): void {
     if (this.open) {
       this.open.spikeRealMs = spikeRealMs;
-      this.open.pose = { position, speed, generatedAheadMetres };
+      this.open.pose = { position, speed, generatedAheadMetres, drawnAheadMetres };
     }
   }
 

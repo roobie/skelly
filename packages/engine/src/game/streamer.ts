@@ -19,23 +19,10 @@ import type { FromMesher, MesherPort, MesherSource, ToMesher } from './mesherPro
 import { type MeshSource, MeshSources, type TerrainEditSource } from './meshSources.ts';
 import { SentChunks } from './sentChunks.ts';
 import { TerrainJobs, type TerrainWorkerOptions } from './terrainJobs.ts';
-
-/** True when a column `dx, dz` columns from the centre column lies within `radius` of it, centre to centre. */
-const withinRadius = (dx: number, dz: number, radius: number): boolean => dx * dx + dz * dz <= radius * radius;
+import { discShape, shapeOffsets, type ViewShape, withinRadius } from './viewShape.ts';
 
 /** Column offsets within `radius` of the centre column, nearest first. */
-const discOffsets = (radius: number): [number, number][] => {
-  const offsets: [number, number][] = [];
-  const r = Math.floor(radius);
-  for (let dz = -r; dz <= r; dz++) {
-    for (let dx = -r; dx <= r; dx++) {
-      if (withinRadius(dx, dz, radius)) {
-        offsets.push([dx, dz]);
-      }
-    }
-  }
-  return offsets.sort((a, b) => a[0] ** 2 + a[1] ** 2 - (b[0] ** 2 + b[1] ** 2));
-};
+const discOffsets = (radius: number): [number, number][] => shapeOffsets(discShape(radius), 0);
 
 /** `disc` and every column touching it, so each disc column has all eight neighbours; nearest first. */
 const grownOffsets = (disc: readonly (readonly [number, number])[]): [number, number][] => {
@@ -105,9 +92,28 @@ export interface StreamerOptions {
   debug?: boolean;
 }
 
-/** Where a generation scan over `offsets` resumes. */
+/** Where a generation scan over a ring's offsets resumes. */
 interface ScanResume {
   at: number;
+}
+
+/** A ring generated around a centre column: its offsets, nearest first, and where its scan resumes. */
+type GenerationRing = readonly [
+  centre: readonly [number, number],
+  scan: ScanResume,
+  offsets: readonly [number, number][],
+];
+
+/** What the view streams for one shape, as offsets from the view's column, each nearest first. */
+interface ViewRings {
+  readonly shape: ViewShape;
+  /** Meshed columns. */
+  readonly mesh: [number, number][];
+  /** `mesh` and every column touching it. */
+  readonly reveal: [number, number][];
+  /** The shape grown by the preload rings and every column touching that: what the view generates. */
+  readonly generate: [number, number][];
+  readonly generateKeys: ReadonlySet<string>;
 }
 
 /** One `update`'s centres, as chunk columns, and what changed since the last. */
@@ -116,6 +122,7 @@ interface StreamFrame {
   view: readonly [number, number];
   avatarMoved: boolean;
   moved: boolean;
+  /** The view generates its own ring: it is away from the avatar's column, or shaped other than the avatar's disc. */
   detached: boolean;
 }
 
@@ -148,7 +155,7 @@ export class Streamer {
   failure: string | undefined;
 
   get loadingWorkUnits(): number {
-    return this.offsets.length + this.meshOffsets.length * (this.opts.scale.maxCy - this.opts.scale.minCy + 1);
+    return this.offsets.length + this.disc.mesh.length * (this.opts.scale.maxCy - this.opts.scale.minCy + 1);
   }
   private replayControlled = false;
   /**
@@ -156,7 +163,7 @@ export class Streamer {
    * (every mutation outside `update` clears it), so the next `update` in the same column skips the full pass.
    */
   private settled = false;
-  /** The generated ring, nearest first. */
+  /** The avatar's generated ring, nearest first. */
   private readonly offsets: [number, number][];
   /**
    * Every column of `offsets` before `at` is generated around the scan centre, so the scan resumes there;
@@ -165,9 +172,9 @@ export class Streamer {
   private readonly viewScan: ScanResume = { at: 0 };
   private readonly avatarScan: ScanResume = { at: 0 };
   private readonly offsetKeys: Set<string>;
-  /** The meshed disc, nearest first. */
-  private readonly meshOffsets: [number, number][];
-  private readonly revealOffsets: [number, number][];
+  /** The view's rings for the disc of the mesh radius, which the view takes unless a caller shapes it. */
+  private readonly disc: ViewRings;
+  private view: ViewRings;
   private readonly discs = new Map<number, [number, number][]>();
   private nextWorker = 0;
   private nextSkyId = 0;
@@ -178,7 +185,7 @@ export class Streamer {
   /** Admission seam for lighting; neighbour residency policy is separate. */
   onBeforeReveal: ((cx: number, cz: number) => void) | undefined;
   private revealed = new Set<string>();
-  private readonly reveal: RevealWindow;
+  private reveal: RevealWindow;
   /** Columns whose meshed state may have just turned true, awaiting `refreshReveal`. */
   private readonly recheck = new Set<string>();
   private centerChanged = true;
@@ -270,11 +277,35 @@ export class Streamer {
       });
     }
 
-    this.meshOffsets = discOffsets(opts.radius);
-    this.revealOffsets = grownOffsets(this.meshOffsets);
-    this.reveal = new RevealWindow(this.revealOffsets);
-    this.offsets = grownOffsets(discOffsets(opts.radius + opts.preloadRings));
-    this.offsetKeys = new Set(this.offsets.map(([dx, dz]) => `${dx},${dz}`));
+    this.disc = this.ringsOf(discShape(opts.radius));
+    this.view = this.disc;
+    this.reveal = new RevealWindow(this.view.reveal);
+    this.offsets = this.disc.generate;
+    this.offsetKeys = new Set(this.disc.generateKeys);
+  }
+
+  private ringsOf(shape: ViewShape): ViewRings {
+    const mesh = shapeOffsets(shape, 0);
+    const generate = grownOffsets(shapeOffsets(shape, this.opts.preloadRings));
+    return {
+      shape,
+      mesh,
+      reveal: grownOffsets(mesh),
+      generate,
+      generateKeys: new Set(generate.map(([dx, dz]) => `${dx},${dz}`)),
+    };
+  }
+
+  /** Makes `shape` the view's; true when it changed, which re-evaluates everything the view streams. */
+  private restream(shape: ViewShape): boolean {
+    if (shape === this.view.shape) {
+      return false;
+    }
+    this.view = shape === this.disc.shape ? this.disc : this.ringsOf(shape);
+    this.viewScan.at = 0;
+    this.reveal = new RevealWindow(this.view.reveal);
+    this.centerChanged = true;
+    return true;
   }
 
   get pending(): number {
@@ -486,13 +517,16 @@ export class Streamer {
 
   /**
    * `x, z` is the avatar, whose columns stay generated and published for simulation. `view` is where the view is
-   * drawn from when it is detached from the avatar; meshing, the reveal and the sky prebuild follow it.
+   * drawn from when it is detached from the avatar; meshing, the reveal and the sky prebuild follow it. `shape` is
+   * which columns around the view it meshes, the disc of the mesh radius unless given; passing the same object again
+   * keeps what it streamed, so a caller keeps a shape until it means to change it.
    */
-  update(x: number, z: number, view: readonly [number, number] = [x, z]): void {
+  update(x: number, z: number, view: readonly [number, number] = [x, z], shape: ViewShape = this.disc.shape): void {
     if (!this.checkHealth()) {
       return;
     }
-    const frame = this.frameOf(x, z, view);
+    const reshaped = this.restream(shape);
+    const frame = this.frameOf(x, z, view, reshaped);
 
     // Sky prebuild depends on state outside the streamer, so it runs even when the streamer is settled.
     if (this.settled && !frame.moved) {
@@ -535,7 +569,7 @@ export class Streamer {
     return true;
   }
 
-  private frameOf(x: number, z: number, view: readonly [number, number]): StreamFrame {
+  private frameOf(x: number, z: number, view: readonly [number, number], reshaped: boolean): StreamFrame {
     const avatar: [number, number] = [toChunk(Math.floor(x)), toChunk(Math.floor(z))];
     const viewColumn: [number, number] = [toChunk(Math.floor(view[0])), toChunk(Math.floor(view[1]))];
     const avatarMoved = avatar[0] !== this.avatar[0] || avatar[1] !== this.avatar[1];
@@ -544,8 +578,8 @@ export class Streamer {
       avatar,
       view: viewColumn,
       avatarMoved,
-      moved: avatarMoved || viewMoved,
-      detached: avatar[0] !== viewColumn[0] || avatar[1] !== viewColumn[1],
+      moved: avatarMoved || viewMoved || reshaped,
+      detached: avatar[0] !== viewColumn[0] || avatar[1] !== viewColumn[1] || this.view.shape !== this.disc.shape,
     };
   }
 
@@ -558,7 +592,7 @@ export class Streamer {
     this.jobs?.retain((cx, cz) =>
       this.replayControlled
         ? this.published.has(`${cx},${cz}`)
-        : this.offsetKeys.has(`${cx - view[0]},${cz - view[1]}`) ||
+        : this.view.generateKeys.has(`${cx - view[0]},${cz - view[1]}`) ||
           this.offsetKeys.has(`${cx - avatar[0]},${cz - avatar[1]}`),
     );
   }
@@ -566,16 +600,12 @@ export class Streamer {
   /** Publishes around the avatar and generates around the view and, while detached, the avatar; true if work may remain. */
   private admitTerrain({ avatar, view, detached, moved }: StreamFrame): boolean {
     const published = this.publishNearest(avatar[0], avatar[1]);
-    const rings: [readonly [number, number], ScanResume][] = detached
-      ? [
-          [avatar, this.avatarScan],
-          [view, this.viewScan],
-        ]
-      : [[view, this.viewScan]];
+    const viewRing: GenerationRing = [view, this.viewScan, this.view.generate];
+    const rings: GenerationRing[] = detached ? [[avatar, this.avatarScan, this.offsets], viewRing] : [viewRing];
     this.prefetch(rings);
     let worked = published || moved;
-    for (const [[cx, cz], scan] of rings) {
-      worked = this.generateNearest(cx, cz, scan) || worked;
+    for (const [[cx, cz], scan, offsets] of rings) {
+      worked = this.generateNearest(cx, cz, scan, offsets) || worked;
       if (this.generationFailed) {
         return worked;
       }
@@ -591,7 +621,7 @@ export class Streamer {
   /** Requests the dirty chunks around the view; true if some may remain. */
   private requestMeshes([vcx, vcz]: readonly [number, number]): boolean {
     let worked = false;
-    for (const [dx, dz] of this.meshOffsets) {
+    for (const [dx, dz] of this.view.mesh) {
       if (this.occupied >= this.maxInFlight) {
         return true; // dirty chunks may remain
       }
@@ -668,17 +698,17 @@ export class Streamer {
   }
 
   /** Generates the nearest missing columns within the frame budget; true when it generated any or some may remain. */
-  private generateNearest(pcx: number, pcz: number, scan: ScanResume): boolean {
+  private generateNearest(pcx: number, pcz: number, scan: ScanResume, offsets: GenerationRing[2]): boolean {
     if (this.replayControlled) {
       return this.admitReplayNearest(pcx, pcz);
     }
     let budget = this.opts.columnsPerFrame;
     let worked = false;
-    for (; scan.at < this.offsets.length; scan.at++) {
+    for (; scan.at < offsets.length; scan.at++) {
       if (budget === 0) {
         return true; // columns may remain
       }
-      const [dx, dz] = this.offsets[scan.at]!;
+      const [dx, dz] = offsets[scan.at]!;
       const [cx, cz] = [pcx + dx, pcz + dz];
       if (!this.generated.has(`${cx},${cz}`)) {
         if (!this.generate(cx, cz)) {
@@ -711,26 +741,26 @@ export class Streamer {
     return pending.length > 0;
   }
 
-  private *renderCandidates([pcx, pcz]: readonly [number, number], scan: ScanResume): Generator<[number, number]> {
+  private *renderCandidates([[pcx, pcz], scan, offsets]: GenerationRing): Generator<[number, number]> {
     if (this.replayControlled) {
       yield* this.pendingReplay(pcx, pcz);
       return;
     }
-    for (let { at } = scan; at < this.offsets.length; at++) {
-      const [dx, dz] = this.offsets[at]!;
+    for (let { at } = scan; at < offsets.length; at++) {
+      const [dx, dz] = offsets[at]!;
       yield [pcx + dx, pcz + dz];
     }
   }
 
   /** Asks the workers for the next missing columns of each ring in turn, in admission order; never admits one. */
-  private prefetch(rings: readonly (readonly [readonly [number, number], ScanResume])[]): void {
+  private prefetch(rings: readonly GenerationRing[]): void {
     const { jobs } = this;
     if (!jobs) {
       return;
     }
     const wanted = new Map<string, [number, number]>();
-    for (const [centre, scan] of rings) {
-      for (const [cx, cz] of this.renderCandidates(centre, scan)) {
+    for (const ring of rings) {
+      for (const [cx, cz] of this.renderCandidates(ring)) {
         if (wanted.size >= jobs.lookahead) {
           break;
         }
@@ -776,7 +806,7 @@ export class Streamer {
       this.centerChanged = false;
       this.recheck.clear();
       this.reveal.recenter(this.center);
-      for (const [dx, dz] of this.revealOffsets) {
+      for (const [dx, dz] of this.view.reveal) {
         this.markComplete(this.center[0] + dx, this.center[1] + dz);
       }
     } else {
@@ -807,8 +837,9 @@ export class Streamer {
    */
   private unloadFar(): void {
     const { world, scale, radius, preloadRings, hysteresis } = this.opts;
-    // The meshing dependency shell reaches less than a diagonal step past the preload disc.
-    const keep = radius + preloadRings + Math.SQRT2 + hysteresis;
+    // The meshing dependency shell reaches less than a diagonal step past the preload ring.
+    const slack = preloadRings + Math.SQRT2 + hysteresis;
+    const keep = radius + slack;
     for (const col of farColumns(this.published, this.avatar, keep)) {
       const [cx, cz] = col.split(',').map(Number) as [number, number];
       this.published.delete(col);
@@ -816,8 +847,11 @@ export class Streamer {
       this.opts.publication?.unload(cx, cz);
       this.onColumnUnload(cx, cz);
     }
-    for (const col of farColumns(farColumns(this.generated, this.center, keep), this.avatar, keep)) {
+    for (const col of farColumns(this.generated, this.avatar, keep)) {
       const [cx, cz] = col.split(',').map(Number) as [number, number];
+      if (this.view.shape.includes(cx - this.center[0], cz - this.center[1], slack)) {
+        continue;
+      }
       if (!world.isTouched(cx, cz)) {
         for (let cy = scale.minCy; cy <= scale.maxCy; cy++) {
           this.removeChunk(cx, cy, cz);
@@ -841,7 +875,7 @@ export class Streamer {
 
   /** Whether a column's meshes stay drawn. */
   private inRange(cx: number, cz: number): boolean {
-    return withinRadius(cx - this.center[0], cz - this.center[1], this.opts.radius + this.opts.hysteresis);
+    return this.view.shape.includes(cx - this.center[0], cz - this.center[1], this.opts.hysteresis);
   }
 
   private neighboursGenerated(cx: number, cz: number): boolean {

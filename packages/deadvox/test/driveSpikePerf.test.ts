@@ -22,6 +22,7 @@ const sample = (frameRealMs: number, extra: Partial<PerfSample> = {}): PerfSampl
   z: 0,
   speed: 0,
   generatedAheadMetres: 0,
+  drawnAheadMetres: 0,
   ...extra,
 });
 
@@ -120,9 +121,10 @@ it('closes a frame at the next one, so a rebuild lands in the frame that ran it'
     site: 'site',
     seed: 1,
     lapReplay: false,
+    lookAhead: false,
     hardware: undefined,
   };
-  const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4, generatedAheadMetres: 5 };
+  const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4, generatedAheadMetres: 5, drawnAheadMetres: 5 };
   const recorder = new PerfRecorder(context);
   recorder.begin(100);
   recorder.step({ solverRealMs: 2, contactRealMs: 1 });
