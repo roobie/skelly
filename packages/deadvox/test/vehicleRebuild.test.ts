@@ -48,6 +48,68 @@ const largestBlueprint = (): string =>
     next.fittings.length > most.fittings.length ? next : most,
   ).id;
 
+it('redraws a parked build when one of its own part models loads, and not when any other model does', async () => {
+  const { vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  const own = partModels(registry, vehicles);
+  const other = [...registry.vehicleBlueprints.values()]
+    .flatMap(({ fittings }) => fittings.map(({ part }) => registry.items.get(part)?.model))
+    .find((model) => model !== undefined && !own.includes(model))!;
+  const library = landedModels(registry, [own[0]!, other]);
+  try {
+    const rendered = new VehicleMeshes(registry, library.models, scale.blockSize);
+    rendered.sync(vehicles, 0);
+    const before = rendered.groupFor(id);
+    await library.land(other);
+    rendered.sync(vehicles, 0);
+
+    expect(rendered.groupFor(id), 'an unrelated model loaded').toBe(before);
+
+    await library.land(own[0]!);
+    rendered.sync(vehicles, 0);
+
+    expect(rendered.groupFor(id), 'its own part model loaded').not.toBe(before);
+    rendered.dispose();
+  } finally {
+    library.restore();
+  }
+});
+
+it('neither projects nor redraws a parked build that stands unchanged, and redraws it once its record changes', () => {
+  const { vehicles, ids } = parked(registry, [largestBlueprint()]);
+  const [id] = ids as [number];
+  // Projecting a build reads its parts' content; standing unchanged reads none.
+  let contentReads = 0;
+  const items = new Map(registry.items);
+  const get = items.get.bind(items);
+  items.get = (type) => {
+    contentReads += 1;
+    return get(type);
+  };
+  const rendered = new VehicleMeshes(
+    { ...registry, items },
+    { has: () => true, part: () => undefined } as never,
+    scale.blockSize,
+  );
+  rendered.sync(vehicles, 0);
+  const before = rendered.groupFor(id);
+  contentReads = 0;
+  rendered.sync(vehicles, 1);
+
+  expect(contentReads, 'an unchanged build').toBe(0);
+  expect(rendered.groupFor(id)).toBe(before);
+
+  // Moved whole, the build keeps every part and item; only its record tells it apart.
+  const build = vehicles.get(id)!;
+  const [x, y, z] = build.origin;
+  vehicles.replace(registry, id, { ...build, origin: [x + 1, y, z] });
+  rendered.sync(vehicles, 2);
+
+  expect(contentReads, 'a changed build').toBeGreaterThan(0);
+  expect(rendered.groupFor(id)).not.toBe(before);
+  rendered.dispose();
+});
+
 /** How far along the ray it enters `box` ahead of it, as the anchor pass first measured it, or infinity. */
 const entryInto = ({ min, max }: SkyBounds, origin: Vector3, direction: Vector3): number => {
   let near = Number.NEGATIVE_INFINITY;

@@ -2935,7 +2935,12 @@ Reusing a part's anchors while its model and placement stand would not do: a fit
 the geometry its neighbours' searches stop at, so nearly every part of a compact car is
 re-anchored anyway. Instead each ray tests only the boxes it can reach first, through a tree
 built once per build: a box beyond every search's reach, or behind a nearer entry, changes no
-anchor, so the pass is cheap and its anchors stay exactly those of testing every box. Each layout-parked vehicle gets
+anchor, so the pass is cheap and its anchors stay exactly those of testing every box. A
+build is drawn anew only when what it is drawn from changes, its own part models arriving
+included: the model library loads thousands of models after the world appears, and redrawing
+every build on each of them held the frame rate to a crawl. For the same reason a build that
+stands unchanged is not even projected each frame; see
+`packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
 its own field because open sky outside every field would otherwise leave a car on open
 ground unshaded; layout vehicles keep their origin in play, so their fields can be fixed
 when the world is set up. Only a few field volumes are resident at once, so a street of

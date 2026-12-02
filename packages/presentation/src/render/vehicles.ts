@@ -1,4 +1,5 @@
 import type { Registry } from '@skelly/engine/content';
+import type { Item } from '@skelly/engine/inventory';
 import type { SkyBounds } from '@skelly/engine/sky';
 import {
   projectVehicleParts,
@@ -32,8 +33,24 @@ interface Swing {
 const swingClock = ({ from, to, startSimSeconds, durationSimSeconds }: Swing, time: number): number =>
   from + (to - from) * Math.min(1, Math.max(0, (time - startSimSeconds) / durationSimSeconds));
 
+/**
+ * What a build is drawn from beyond content and the renderer's own settings, which last as long as the renderer: its
+ * record, which the instance store replaces on every change to the build; the fields of its parts' items that the
+ * projection and the paint read, which an item may change in place; whether finishes show; and the part models still
+ * loading. While all of these stand, so does the drawing, and the build needs no projection. Other models loading
+ * leave it alone, so a library loading thousands of models redraws a build only as its own parts arrive.
+ */
+interface DrawnFrom {
+  readonly vehicle: Vehicle;
+  readonly items: readonly (readonly [type: string, cargo: Item['cargo'], finish: Item['finish']])[];
+  readonly finished: boolean;
+  readonly loading: readonly string[];
+}
+
 interface RenderedVehicle {
   readonly signature: string;
+  /** What the drawing was last found to stand for; a change that leaves the signature alone updates it. */
+  drawnFrom: DrawnFrom;
   readonly group: Group;
   /** The anchored geometry and material copies made for this build alone, freed with it. */
   readonly owned: readonly (BufferGeometry | Material)[];
@@ -47,10 +64,13 @@ interface RenderedVehicle {
 
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
 
-const signatureOf = (parts: readonly VehiclePartProjection[], modelVersion: number, finished: boolean): string =>
+const signatureOf = (
+  parts: readonly VehiclePartProjection[],
+  { finished, loading }: Pick<DrawnFrom, 'finished' | 'loading'>,
+): string =>
   JSON.stringify([
-    modelVersion,
     finished,
+    loading,
     parts.map(({ fittingId, item, model, transform, pose }) => [
       fittingId,
       item.uid,
@@ -176,10 +196,17 @@ export class VehicleMeshes {
     if (!vehicle) {
       return;
     }
-    const parts = projectVehicleParts(this.registry, id, vehicle, this.blockSize);
-    const signature = signatureOf(parts, this.models.version, this.finishes?.enabled ?? false);
     const previous = this.rendered.get(id);
+    if (previous && this.stands(previous.drawnFrom, vehicle)) {
+      this.swing(previous, vehicle, time);
+      this.applyCarry(id, previous);
+      return;
+    }
+    const parts = projectVehicleParts(this.registry, id, vehicle, this.blockSize);
+    const drawnFrom = this.drawnFrom(vehicle, parts);
+    const signature = signatureOf(parts, drawnFrom);
     if (previous?.signature === signature) {
+      previous.drawnFrom = drawnFrom;
       this.swing(previous, vehicle, time);
       this.applyCarry(id, previous);
       return;
@@ -215,6 +242,7 @@ export class VehicleMeshes {
     this.group.add(group);
     const rendered: RenderedVehicle = {
       signature,
+      drawnFrom,
       group,
       posed,
       saved: new Map(
@@ -238,6 +266,28 @@ export class VehicleMeshes {
     this.rendered.set(id, rendered);
     this.swing(rendered, vehicle, time);
     this.applyCarry(id, rendered);
+  }
+
+  private drawnFrom(vehicle: Vehicle, parts: readonly VehiclePartProjection[]): DrawnFrom {
+    return {
+      vehicle,
+      items: vehicle.fittings.map(({ item: { type, cargo, finish } }) => [type, cargo, finish] as const),
+      finished: this.finishes?.enabled ?? false,
+      loading: parts.flatMap(({ model }) => (model === undefined || this.models.has(model) ? [] : [model])),
+    };
+  }
+
+  /** Whether `vehicle` stands as it was drawn from `drawn`, so its drawing does too. */
+  private stands(drawn: DrawnFrom, vehicle: Vehicle): boolean {
+    return (
+      drawn.vehicle === vehicle &&
+      drawn.finished === (this.finishes?.enabled ?? false) &&
+      vehicle.fittings.every(({ item }, index) => {
+        const [type, cargo, finish] = drawn.items[index]!;
+        return item.type === type && item.cargo === cargo && item.finish === finish;
+      }) &&
+      !drawn.loading.some((model) => this.models.has(model))
+    );
   }
 
   private openingOf(type: string) {
