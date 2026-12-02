@@ -2971,8 +2971,9 @@ reachable mobs only and no own-body occlusion are accepted picture trade-offs fo
 changes from lamp cube-map redraws; keeping a second mob-map path would preserve an unneeded alternative.
 Sun maps, flashlight maps and rules-side light queries keep their own contracts. Incapacitated mobs remain
 crowd; walls, corpses, debris, the player, carried models and vehicles remain mapped, subject to the holder
-exclusion below. Fixture capsules stay debug-only and off by default pending the adoption decision
-on #2141.
+exclusion below. Fixture capsules stay debug-only and off by default. In #2141's adoption check, BR reruns the crowded
+fixture measurement after the per-mob sphere cull; they turn on only if they fit the headroom, otherwise a
+separate card asks whether they merit a per-lamp shadow pass.
 See `packages/presentation/src/render/capsuleShadows.ts`, `CapsuleShadows`, and
 `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.updateCapsules`.
 The look fixture is in `mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/README.md`, "Capsule look".
