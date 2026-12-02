@@ -58,6 +58,8 @@ export interface PerfContext {
   readonly lapReplay: boolean;
   /** Whether the view meshed only its arc rather than the full disc. */
   readonly viewArc: boolean;
+  /** Whether the view generated and meshed the ground ahead along the car's velocity first. */
+  readonly headingFirst: boolean;
   /** The GPU and canvas the game draws with, as `skyRendererIdentity` reads them; undefined without a renderer. */
   readonly hardware: ReturnType<typeof skyRendererIdentity> | undefined;
 }

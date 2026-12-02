@@ -317,6 +317,8 @@ const makeActions = (
       },
       toggleViewArc: () => undefined,
       viewArc: false,
+      toggleHeadingFirst: () => undefined,
+      headingFirst: false,
       surface: 'voxels',
       rampRunCells: 4,
       model: 'arcade',

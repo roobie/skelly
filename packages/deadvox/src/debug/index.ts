@@ -695,6 +695,8 @@ interface ActionContext {
     | 'wireframe'
     | 'toggleViewArc'
     | 'viewArc'
+    | 'toggleHeadingFirst'
+    | 'headingFirst'
     | 'surface'
     | 'rampRunCells'
     | 'model'
@@ -834,6 +836,13 @@ export const createDebugActions = ({
         group: 'drive',
         state: () => driveSpike.viewArc,
         run: driveSpike.toggleViewArc,
+      },
+      {
+        id: 'debug.drive-spike-heading-first',
+        label: 'Mesh ahead first',
+        group: 'drive',
+        state: () => driveSpike.headingFirst,
+        run: driveSpike.toggleHeadingFirst,
       },
       {
         id: 'debug.review-map-toggle',

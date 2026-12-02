@@ -13,6 +13,7 @@ import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './co
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
+import { HeadingOrders } from './headingOrder.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
@@ -111,6 +112,8 @@ export interface DriveSpike {
   toggleWireframe: () => void;
   /** Meshes terrain only in the view arc while the player drives, or in the full disc again. */
   toggleViewArc: () => void;
+  /** Generates and meshes the terrain ahead along the car's velocity first while the player drives, or nearest first. */
+  toggleHeadingFirst: () => void;
   /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
   /** Turns the driver's free look by pointer movement in pixels while the player drives. */
@@ -128,6 +131,7 @@ export interface DriveSpike {
   readonly model: ContactModelName;
   readonly wireframe: boolean;
   readonly viewArc: boolean;
+  readonly headingFirst: boolean;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
   /** The camera while the player drives; undefined while they are on foot. */
@@ -163,6 +167,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let viewArcOn = false;
   /** The arcs of the view's mesh budget, for the camera's field they were made for. */
   let arcs: { readonly arcs: ViewArcs; readonly halfDiagonalFov: number } | undefined;
+  let headingFirstOn = false;
+  const headingOrders = new HeadingOrders();
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
@@ -302,6 +308,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       seed: config.seed,
       lapReplay: recorder.kind === 'replaying',
       viewArc: viewArcOn,
+      headingFirst: headingFirstOn,
       hardware: renderer && skyRendererIdentity(renderer),
     });
     hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);
@@ -399,6 +406,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       pitch,
       roll,
       ...(viewArcOn ? { meshShape: arcFor(drawn, pose.speed) } : {}),
+      ...(headingFirstOn ? { meshOrder: headingOrders.at(pose.heading, pose.speed) } : {}),
     };
   };
 
@@ -529,6 +537,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       viewArcOn = !viewArcOn;
       hooks.showNotice(viewArcOn ? 'Spike view: meshing the view arc' : 'Spike view: meshing the full circle');
     },
+    toggleHeadingFirst() {
+      // A performance recording names one meshing order, so a switch ends it as a surface change does.
+      stopPerf();
+      headingFirstOn = !headingFirstOn;
+      hooks.showNotice(headingFirstOn ? 'Spike view: meshing ahead first' : 'Spike view: meshing nearest first');
+    },
     look(movementX, movementY) {
       if (driving) {
         camera.look.turn(movementX, movementY);
@@ -583,6 +597,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         surfaceName(surface, rampRunCells),
         recorderText(),
         ...(view?.meshShape ? ['view arc'] : []),
+        ...(view?.meshOrder ? ['ahead first'] : []),
         ...(perf ? [`perf ${countText(perf.frames)}`] : []),
       ].join(' · ');
     },
@@ -606,6 +621,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     get viewArc() {
       return viewArcOn;
+    },
+    get headingFirst() {
+      return headingFirstOn;
     },
     get car() {
       return taken?.name;
