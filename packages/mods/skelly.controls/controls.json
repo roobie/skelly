@@ -985,6 +985,15 @@
       ]
     },
     {
+      "id": "debug.drive-spike-look-ahead",
+      "keys": [
+        {
+          "code": "KeyY",
+          "modifier": "shift"
+        }
+      ]
+    },
+    {
       "id": "debug.perception-labels-toggle",
       "keys": [
         {
