@@ -3838,7 +3838,7 @@
       "name": "Steering wheel",
       "size": [4, 4],
       "vehicle": {
-        "capabilities": ["steered"],
+        "capabilities": ["steering_control"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4133,7 +4133,7 @@
       "name": "Hatchback front strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["steered", "driven", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4210,7 +4210,7 @@
       "name": "Hatchback gearbox",
       "size": [3, 3],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": ["transmission"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -4462,7 +4462,7 @@
       "name": "Hoist truck gearbox",
       "size": [4, 3],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": ["transmission"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -5504,7 +5504,28 @@
       "name": "Front strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["structure"],
+        "capabilities": ["steered", "driven", "structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "front_strut_undriven",
+      "model": "front_strut",
+      "name": "Undriven front strut",
+      "size": [4, 6],
+      "vehicle": {
+        "capabilities": ["steered", "driven", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -5546,7 +5567,7 @@
       "name": "Inline gearbox",
       "size": [4, 3],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": ["transmission"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -5567,7 +5588,7 @@
       "name": "Transaxle gearbox",
       "size": [4, 3],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": ["transmission"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -6242,7 +6263,7 @@
       "name": "Twist beam axle",
       "size": [12, 3],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -6680,7 +6701,7 @@
       "name": "Truck gearbox",
       "size": [4, 3],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": ["transmission"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -7328,7 +7349,7 @@
       "name": "Fighting vehicle transmission",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": ["transmission"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -8837,7 +8858,7 @@
       "name": "Heavy gearbox",
       "size": [6, 4],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": ["transmission"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -26532,14 +26553,14 @@
         {
           "at": [-0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_near",
-          "part": "front_strut",
+          "part": "front_strut_undriven",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_far",
           "mirror": true,
-          "part": "front_strut",
+          "part": "front_strut_undriven",
           "supportedBy": ["shell"]
         },
         {
@@ -26789,7 +26810,7 @@
           "id": "front_wheel_near",
           "part": "light_tactical_vehicle_wheel",
           "spin": true,
-          "supportedBy": ["front_axle"]
+          "supportedBy": ["front_axle", "steering_box"]
         },
         {
           "at": [0.92000000000000004, 0.46999999999999997, 1.6499999999999999],
@@ -26798,7 +26819,7 @@
           "mirror": true,
           "part": "light_tactical_vehicle_wheel",
           "spin": true,
-          "supportedBy": ["front_axle"]
+          "supportedBy": ["front_axle", "steering_box"]
         },
         {
           "at": [-0.92000000000000004, 0.46999999999999997, -1.95],
@@ -27892,7 +27913,7 @@
           "id": "front_wheel_near",
           "part": "wheel_265_75r16",
           "spin": true,
-          "supportedBy": ["front_axle"]
+          "supportedBy": ["front_strut_near"]
         },
         {
           "at": [0.755, 0.40200000000000002, 1.3400000000000001],
@@ -27901,7 +27922,7 @@
           "mirror": true,
           "part": "wheel_265_75r16",
           "spin": true,
-          "supportedBy": ["front_axle"]
+          "supportedBy": ["front_strut_far"]
         },
         {
           "at": [-0.755, 0.40200000000000002, -1.2],

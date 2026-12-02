@@ -31,7 +31,7 @@ import {
 import type { ReachSnapshot } from '../core/reach.ts';
 import type { Readable, ReadRequest } from '../core/readable.ts';
 import type { Simulation } from '../core/sim.ts';
-import { gameSeconds, simSeconds, simToGameSeconds } from '../core/time.ts';
+import { type GameSeconds, gameSeconds, gameSecondsOver } from '../core/time.ts';
 import { queueTrapAction } from './bearTrapActions.ts';
 import { type ItemAction, ItemActionSelection, itemActionsFor } from './itemActions.ts';
 
@@ -185,7 +185,12 @@ export class Survival {
       }
       return undefined;
     });
-    sim.scheduler.register({ id: 'lights', rate: 1, maxStep: 30, tick: (dt) => this.tickLights(dt) });
+    sim.scheduler.register({
+      id: 'lights',
+      rate: 1,
+      maxStep: 30,
+      tick: (dt, time) => this.tickLights(gameSecondsOver(sim.clock, dt, time)),
+    });
   }
 
   pourRefusal(sourceUid: number, receiverUid: number): string | undefined {
@@ -683,13 +688,13 @@ export class Survival {
   }
 
   /** Applies owner rules and burns every active item source, including pocketed and dropped lights. */
-  private tickLights(dt: number): void {
+  private tickLights(elapsed: GameSeconds): void {
     for (const { item, location, path } of this.inventory.items()) {
-      this.tickLight(item, location, path, dt);
+      this.tickLight(item, location, path, elapsed);
     }
   }
 
-  private tickLight(item: Item, location: LightLocation, path: string, dt: number): void {
+  private tickLight(item: Item, location: LightLocation, path: string, elapsed: GameSeconds): void {
     const { registry } = this.inventory;
     const def = defOf(registry, item.type);
     const spec = def.light;
@@ -706,7 +711,7 @@ export class Survival {
     const beforeRemainder = item.liquidBurnRemainder;
     const expired =
       spec.burnTimeGameHours === undefined
-        ? drainLight(registry, item, simToGameSeconds(this.sim.clock, simSeconds(dt)), this.sim.calendar) !== undefined
+        ? drainLight(registry, item, elapsed, this.sim.calendar) !== undefined
         : drainBurnLight(item, this.sim.calendar);
     if (chargeOf(registry, item) !== beforeCharge || item.liquidBurnRemainder !== beforeRemainder || expired) {
       this.inventory.version += 1;

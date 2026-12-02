@@ -327,7 +327,6 @@
     bestEffortStorage: 'Best-effort {backend} storage · saves may be evicted by the browser.',
     validCorruptSlots: 'A valid generation is available; corrupt inactive slot(s) {slots} are retained.',
     continued: 'Saved world continued.',
-    clockRatioMismatch: 'the save was made under a different clock ratio',
     incompatible: 'Saved world is incompatible with the running content and was left untouched: {error}',
     newWorld: 'New world',
     replaceSaved: 'New character — replace saved world',

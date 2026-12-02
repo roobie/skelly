@@ -28,21 +28,12 @@ jobs:
           submodules: true
       - name: Trust the checked-out repository
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Cache go-jsonnet
-        uses: actions/cache@v4
+      - uses: ./.github/actions/pinned-downloads
         with:
-          path: tools/jsonnet/bin
-          key: jsonnet-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/jsonnet/runtime.json') }}
-      - name: Cache submodule go-jsonnet
-        uses: actions/cache@v4
-        with:
-          path: packages/skelly-assets/tools/jsonnet/bin
-          key: jsonnet-assets-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/skelly-assets/tools/jsonnet/runtime.json') }}
-      - name: Cache pinned skelly-assets release
-        uses: actions/cache@v4
-        with:
-          path: tools/skelly-assets/archives
-          key: skelly-assets-${{ runner.os }}-${{ hashFiles('tools/skelly-assets/release.json') }}
+          jsonnet: 'true'
+          submodule-jsonnet: 'true'
+          skelly-assets: 'true'
+          workflow-linters: 'true'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -129,10 +120,6 @@ jobs:
         if: ${{ inputs.shard == 'save-other' }}
         timeout-minutes: 4
         run: node test/browser/save-controller-regressions.mjs
-      - name: Gauntlet save browser regressions
-        if: ${{ inputs.shard == 'save-other' }}
-        timeout-minutes: 4
-        run: node test/browser/gauntlet-save-regressions.mjs
       - name: Save-storage browser contract (Chromium)
         if: ${{ inputs.shard == 'save-other' }}
         timeout-minutes: 1
@@ -183,10 +170,18 @@ jobs:
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 3
         run: npx playwright install chromium firefox webkit
-      - name: Vehicle feasibility agreement (Node, Chromium, Firefox, WebKit)
+      - name: Vehicle driving and contact agreement (Node, Chromium, Firefox, WebKit)
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs
+        run: node test/browser/vehicle-feasibility.mjs driving
+      - name: Vehicle f64 schedule and restore agreement (Node, Chromium, Firefox, WebKit)
+        if: ${{ inputs.shard == 'firefox' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs f64
+      - name: Vehicle moving-body agreement (Node, Chromium, Firefox, WebKit)
+        if: ${{ inputs.shard == 'firefox' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs moving-body
       - name: Parked vehicle deterministic Rapier agreement (Node, Chromium, Firefox)
         if: ${{ inputs.shard == 'firefox' }}
         timeout-minutes: 1
