@@ -737,11 +737,11 @@ try {
     });
     await pressAction(page, 'ui.main-menu-toggle');
     await toggleQuickbarHudOption();
+    await pressAction(page, 'ui.main-menu-toggle');
     await page.waitForFunction(() => {
       const quickbar = document.querySelector('#quickbar');
       return quickbar instanceof HTMLElement && !quickbar.hidden;
     });
-    await pressAction(page, 'ui.main-menu-toggle');
     const shownQuickbarLayout = await page.evaluate(() => {
       const quickbar = document.querySelector('#quickbar');
       if (!quickbar) {
