@@ -11,7 +11,7 @@ import {
 } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D } from 'three';
-import { itemFinishLook } from './itemLook.ts';
+import { itemFinishLook, itemFinishName } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
@@ -35,14 +35,15 @@ const swingClock = ({ from, to, startSimSeconds, durationSimSeconds }: Swing, ti
 
 /**
  * What a build is drawn from beyond content and the renderer's own settings, which last as long as the renderer: its
- * record, which the instance store replaces on every change to the build; the fields of its parts' items that the
- * projection and the paint read, which an item may change in place; whether finishes show; and the part models still
- * loading. While all of these stand, so does the drawing, and the build needs no projection. Other models loading
- * leave it alone, so a library loading thousands of models redraws a build only as its own parts arrive.
+ * record, which the instance store replaces on every change to the build; what the projection and the paint read of
+ * its parts' items, which an item may change in place, a holder's contents included; whether finishes show; and the
+ * part models still loading. While all of these stand, so does the drawing, and the build needs no projection. Other
+ * models loading leave it alone, so a build is redrawn only as its own parts arrive.
  */
 interface DrawnFrom {
   readonly vehicle: Vehicle;
-  readonly items: readonly (readonly [type: string, cargo: Item['cargo'], finish: Item['finish']])[];
+  /** Per fitting, as `itemFinishName` paints it. */
+  readonly items: readonly (readonly [type: string, cargo: Item['cargo'], finish: string | undefined])[];
   readonly finished: boolean;
   readonly loading: readonly string[];
 }
@@ -66,17 +67,15 @@ const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? 
 
 const signatureOf = (
   parts: readonly VehiclePartProjection[],
-  { finished, loading }: Pick<DrawnFrom, 'finished' | 'loading'>,
+  { items, finished, loading }: Pick<DrawnFrom, 'items' | 'finished' | 'loading'>,
 ): string =>
   JSON.stringify([
+    items,
     finished,
     loading,
     parts.map(({ fittingId, item, model, transform, pose }) => [
       fittingId,
       item.uid,
-      item.type,
-      item.cargo,
-      item.finish,
       model,
       transform.position,
       transform.yaw,
@@ -117,6 +116,9 @@ export class VehicleMeshes {
   private readonly blockSize: number;
   private readonly finishes: Pick<VehicleFinishes, 'enabled' | 'dress'> | undefined;
   private occupied: { vehicles: VehicleInstances; light: VehicleOccupancy } | undefined;
+  /** The model library's version at the last sync, and whether it has loaded anything since the one before. */
+  private modelsSeen: number | undefined;
+  private modelsLoaded = false;
 
   constructor(
     registry: Registry,
@@ -179,6 +181,8 @@ export class VehicleMeshes {
     if (this.occupied?.vehicles !== vehicles) {
       this.occupied = { vehicles, light: new VehicleOccupancy(this.registry, vehicles, this.blockSize, 'light') };
     }
+    this.modelsLoaded = this.models.version !== this.modelsSeen;
+    this.modelsSeen = this.models.version;
     const live = new Set<number>();
     for (const [id, vehicle] of vehicles.records) {
       live.add(id);
@@ -271,22 +275,26 @@ export class VehicleMeshes {
   private drawnFrom(vehicle: Vehicle, parts: readonly VehiclePartProjection[]): DrawnFrom {
     return {
       vehicle,
-      items: vehicle.fittings.map(({ item: { type, cargo, finish } }) => [type, cargo, finish] as const),
+      items: vehicle.fittings.map(({ item }) => [item.type, item.cargo, itemFinishName(this.registry, item)] as const),
       finished: this.finishes?.enabled ?? false,
       loading: parts.flatMap(({ model }) => (model === undefined || this.models.has(model) ? [] : [model])),
     };
   }
 
-  /** Whether `vehicle` stands as it was drawn from `drawn`, so its drawing does too. */
+  /**
+   * Whether `vehicle` stands as it was drawn from `drawn`, so its drawing does too. Its loading models are asked after
+   * only once the library has loaded something since the last sync: asking requests the model, which costs a scan of
+   * the library's queue, and a model that failed would be asked after every frame.
+   */
   private stands(drawn: DrawnFrom, vehicle: Vehicle): boolean {
     return (
       drawn.vehicle === vehicle &&
       drawn.finished === (this.finishes?.enabled ?? false) &&
       vehicle.fittings.every(({ item }, index) => {
         const [type, cargo, finish] = drawn.items[index]!;
-        return item.type === type && item.cargo === cargo && item.finish === finish;
+        return item.type === type && item.cargo === cargo && itemFinishName(this.registry, item) === finish;
       }) &&
-      !drawn.loading.some((model) => this.models.has(model))
+      !(this.modelsLoaded && drawn.loading.some((model) => this.models.has(model)))
     );
   }
 
@@ -359,8 +367,8 @@ export class VehicleMeshes {
   /**
    * Moves each part's sky sample out of the light-blocking cells its own vehicle adds to the sky field (see
    * `addSkyCellAnchors`), so a parked car shades the ground under it without darkening its own body. Only its own
-   * cells and geometry count, as they alone are in the render signature; a neighbour shades it through the field
-   * instead.
+   * cells and geometry count, as they alone follow from what it is drawn from (`DrawnFrom`); a neighbour shades it
+   * through the field instead.
    */
   private anchorToSky(
     group: Group,

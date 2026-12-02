@@ -10,7 +10,7 @@ import {
 } from '@skelly/presentation/internal/render/skyAnchor.ts';
 import { VehicleMeshes } from '@skelly/presentation/internal/render/vehicles.ts';
 import { Mesh, type Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { driveSpikeRegistry } from './driveSpikeSupport.ts';
 import { landedModels } from './landedModels.ts';
 import { createRuntime, registry, scale } from './snapshotTestSupport.ts';
@@ -78,36 +78,34 @@ it('redraws a parked build when one of its own part models loads, and not when a
 it('neither projects nor redraws a parked build that stands unchanged, and redraws it once its record changes', () => {
   const { vehicles, ids } = parked(registry, [largestBlueprint()]);
   const [id] = ids as [number];
-  // Projecting a build reads its parts' content; standing unchanged reads none.
-  let contentReads = 0;
-  const items = new Map(registry.items);
-  const get = items.get.bind(items);
-  items.get = (type) => {
-    contentReads += 1;
-    return get(type);
-  };
   const rendered = new VehicleMeshes(
-    { ...registry, items },
-    { has: () => true, part: () => undefined } as never,
+    registry,
+    { version: 0, has: () => true, part: () => undefined } as never,
     scale.blockSize,
   );
   rendered.sync(vehicles, 0);
   const before = rendered.groupFor(id);
-  contentReads = 0;
-  rendered.sync(vehicles, 1);
+  // A projected build is signed through `JSON.stringify` to compare it with its drawing; one that stands is not.
+  const signed = vi.spyOn(JSON, 'stringify');
+  try {
+    rendered.sync(vehicles, 1);
 
-  expect(contentReads, 'an unchanged build').toBe(0);
-  expect(rendered.groupFor(id)).toBe(before);
+    expect(signed, 'an unchanged build').not.toHaveBeenCalled();
+    expect(rendered.groupFor(id)).toBe(before);
 
-  // Moved whole, the build keeps every part and item; only its record tells it apart.
-  const build = vehicles.get(id)!;
-  const [x, y, z] = build.origin;
-  vehicles.replace(registry, id, { ...build, origin: [x + 1, y, z] });
-  rendered.sync(vehicles, 2);
+    // Moved whole, the build keeps every part and item; only its record tells it apart.
+    const build = vehicles.get(id)!;
+    const [x, y, z] = build.origin;
+    vehicles.replace(registry, id, { ...build, origin: [x + 1, y, z] });
+    signed.mockClear();
+    rendered.sync(vehicles, 2);
 
-  expect(contentReads, 'a changed build').toBeGreaterThan(0);
-  expect(rendered.groupFor(id)).not.toBe(before);
-  rendered.dispose();
+    expect(signed, 'a changed build').toHaveBeenCalled();
+    expect(rendered.groupFor(id)).not.toBe(before);
+  } finally {
+    signed.mockRestore();
+    rendered.dispose();
+  }
 });
 
 /** How far along the ray it enters `box` ahead of it, as the anchor pass first measured it, or infinity. */
