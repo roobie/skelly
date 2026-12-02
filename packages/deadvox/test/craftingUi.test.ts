@@ -322,7 +322,7 @@ describe('crafting read-only presentation', () => {
         { ...job, stopped: false },
         {
           simSeconds: job.last,
-          clockRatio: BASE_CLOCK.ratio,
+          clock: BASE_CLOCK,
           compressionActive: true,
         },
       );
@@ -345,7 +345,7 @@ describe('crafting read-only presentation', () => {
             { ...job, stopped: true },
             {
               simSeconds: job.last,
-              clockRatio: BASE_CLOCK.ratio,
+              clock: BASE_CLOCK,
               compressionActive: false,
             },
           ),
