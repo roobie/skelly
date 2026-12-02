@@ -23,7 +23,7 @@
       "ignoreDependencies": ["@dimforge/rapier3d-compat"],
       "ignoreBinaries": [
         // Local publication uses the operator's mise-managed, authenticated Surge CLI.
-        "mise",
+        "mise"
       ],
       "entry": [
         "index.html!",
