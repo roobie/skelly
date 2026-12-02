@@ -307,6 +307,34 @@ describe('production vehicle projection', () => {
     expect(rendered.groupFor(second)).toBe(unchanged);
   });
 
+  it('keeps a carry through a rebuild and restores the parked matrices once uncarried', () => {
+    const { inventory } = createRuntime();
+    const id = inventory.registerVehicle(spec('projection.carry'));
+    const rendered = new VehicleMeshes(registry, models as never, scale.blockSize);
+    rendered.sync(inventory.vehicles, 0);
+    const matricesOf = () => {
+      const group = rendered.groupFor(id)!;
+      return [group, ...group.children].map((node) => node.matrix.clone());
+    };
+    const parked = matricesOf();
+    const first = rendered.groupFor(id);
+    const moved = new Matrix4().makeTranslation(3, 1, -2);
+    const fittings = inventory.vehicles.get(id)!.fittings.filter((fitting) => fitting.id !== absentLeaf());
+    rendered.carry(id, { body: moved, parts: new Map(fittings.map((fitting) => [fitting.id, moved])) });
+    const build = inventory.vehicles.get(id)!;
+    inventory.vehicles.replace(registry, id, { ...build, fittings });
+    rendered.sync(inventory.vehicles, 0);
+
+    expect(rendered.groupFor(id)).not.toBe(first);
+    expect(rendered.groupFor(id)!.matrix.equals(moved)).toBe(true);
+
+    inventory.vehicles.replace(registry, id, build);
+    rendered.sync(inventory.vehicles, 0);
+    rendered.carry(id, undefined);
+
+    expect(matricesOf().every((matrix, index) => matrix.equals(parked[index]!))).toBe(true);
+  });
+
   it('swings both front doors and the bands they carry over the handling time, and turns one back from where it is', () => {
     const { inventory } = createRuntime();
     const id = inventory.registerVehicle({ ...spec('projection.swing'), blueprint: 'taxi' });

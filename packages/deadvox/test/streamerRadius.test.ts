@@ -66,9 +66,13 @@ const liveStreamer = (preloadRings = 0) => {
     hysteresis: HYSTERESIS,
   });
   /** Streams around column (cx, cz) until nothing more loads. */
-  const settle = (cx: number, cz: number) => {
+  const settle = (cx: number, cz: number, view?: readonly [number, number]) => {
     for (let frame = 0; frame < 400; frame++) {
-      streamer.update((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);
+      streamer.update(
+        (cx + 0.5) * CHUNK,
+        (cz + 0.5) * CHUNK,
+        view && [(view[0] + 0.5) * CHUNK, (view[1] + 0.5) * CHUNK],
+      );
       for (const worker of AnsweringWorker.instances) {
         worker.drain();
       }
@@ -158,4 +162,26 @@ it('streams the new columns when the player crosses a column border after an idl
   expect(arrived.length).toBeGreaterThan(0);
   expect(streamer.unmeshedColumns(5.5 * CHUNK, 0.5 * CHUNK, RADIUS)).toBe(0);
   expect(drawn.has('5,0,0')).toBe(true);
+});
+
+it('meshes around a detached view while the avatar column stays resident and published', () => {
+  const { streamer, settle } = liveStreamer();
+  const published: string[] = [];
+  const unloaded: string[] = [];
+  streamer.onColumn = (cx, cz) => published.push(`${cx},${cz}`);
+  streamer.onColumnUnload = (cx, cz) => unloaded.push(`${cx},${cz}`);
+  const view: [number, number] = [3 * RADIUS, 0];
+  settle(0, 0, view);
+  expect(streamer.unmeshedColumns((view[0] + 0.5) * CHUNK, 0.5 * CHUNK, RADIUS)).toBe(0);
+  // Moving the view on makes the unload pass run while the avatar's columns are published.
+  streamer.update(0.5 * CHUNK, 0.5 * CHUNK, [(-3 * RADIUS + 0.5) * CHUNK, 0.5 * CHUNK]);
+  expect(streamer.hasGeneratedColumn(0, 0)).toBe(true);
+  settle(0, 0, [-3 * RADIUS, 0]);
+  expect(streamer.hasGeneratedColumn(0, 0)).toBe(true);
+  expect(published).toContain('0,0');
+  expect(unloaded).not.toContain('0,0');
+  // The published ring is the meshed disc grown by one column, so it reaches a diagonal step past the radius.
+  expect(
+    published.every((key) => Math.hypot(...(key.split(',').map(Number) as [number, number])) <= RADIUS + Math.SQRT2),
+  ).toBe(true);
 });

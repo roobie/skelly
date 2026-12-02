@@ -46,7 +46,7 @@ export interface VehiclePartProjection {
 }
 
 /** Facing north puts the vehicle frame's forward, +z, on world +x. */
-const yawForFacing = (facing: VehicleInstance['facing']): number =>
+export const yawForFacing = (facing: VehicleInstance['facing']): number =>
   ({ n: Math.PI / 2, e: Math.PI, s: -Math.PI / 2, w: 0 })[facing];
 
 /** A facing's yaw is a whole quarter turn, so its basis is exact and box edges stay on block boundaries. */
@@ -97,10 +97,9 @@ interface VehicleRig {
   readonly blockSize: number;
 }
 
-const rigVehicle = (registry: Registry, vehicle: VehicleInstance, blockSize: number): VehicleRig => ({
-  vehicle,
-  blockSize,
-  placed: vehicle.fittings.map((fitting) =>
+/** Each of the build's fittings with its part's model, collision and capabilities resolved. */
+export const placedFittings = (registry: Registry, vehicle: VehicleInstance): readonly PlacedFitting[] =>
+  vehicle.fittings.map((fitting) =>
     placeFitting(registry, {
       id: fitting.id,
       at: fitting.at,
@@ -109,7 +108,12 @@ const rigVehicle = (registry: Registry, vehicle: VehicleInstance, blockSize: num
       part: fitting.item.type,
       ...(fitting.item.cargo ? { cargo: fitting.item.cargo } : {}),
     }),
-  ),
+  );
+
+const rigVehicle = (registry: Registry, vehicle: VehicleInstance, blockSize: number): VehicleRig => ({
+  vehicle,
+  blockSize,
+  placed: placedFittings(registry, vehicle),
   frame: {
     position: vehicle.origin.map((value) => value * blockSize) as Vec3,
     yaw: yawForFacing(vehicle.facing),

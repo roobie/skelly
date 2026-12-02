@@ -1,6 +1,6 @@
 // biome-ignore-all lint/style/noExcessiveClassesPerFile: selector and shader share a fixed-capacity upload contract.
-import type { PointLight } from 'three';
-import { ShaderChunk, type Vector3, Vector4 } from 'three';
+import type { Matrix4, PointLight } from 'three';
+import { DataTexture, FloatType, NearestFilter, RGBAFormat, ShaderChunk, Vector3 } from 'three';
 import { materialPatch, replaceHook } from './materialPatches.ts';
 
 export interface ShadowCapsule {
@@ -108,12 +108,17 @@ export class NearestCapsuleBodies {
 const POINT_INFO = /getPointLightInfo\([^;]+\);/;
 const BEGIN = '#include <lights_fragment_begin>';
 
+/**
+ * Capsules travel in one float texture shared by every patched program: as uniform arrays they sat in each lit
+ * program's uniform storage, and a software renderer paid for their size on every draw.
+ */
 export class CapsuleShadows {
   fixtures = false;
   cpuRealMs = 0;
   readonly counts: { value: Int32Array };
-  private readonly starts: { value: Vector4[] };
-  private readonly ends: { value: Vector4[] };
+  private readonly capsules: { value: DataTexture };
+  private readonly texels: Float32Array;
+  private readonly viewPoint = new Vector3();
   private readonly nearest: NearestCapsuleBodies;
   private readonly perLight: number;
   readonly patch = materialPatch({
@@ -121,8 +126,7 @@ export class CapsuleShadows {
       if (!(shader.fragmentShader.includes(BEGIN) || POINT_INFO.test(shader.fragmentShader))) {
         return;
       }
-      shader.uniforms.uCapsuleStart = this.starts;
-      shader.uniforms.uCapsuleEnd = this.ends;
+      shader.uniforms.uCapsules = this.capsules;
       shader.uniforms.uCapsuleCount = this.counts;
       const crowd = material.userData.capsuleCrowd === true;
       if (crowd) {
@@ -138,8 +142,7 @@ export class CapsuleShadows {
         '#include <common>',
         `#include <common>
 ${crowd ? 'varying float vCapsuleOwner;' : ''}
-uniform vec4 uCapsuleStart[${this.slots * this.perLight}];
-uniform vec4 uCapsuleEnd[${this.slots * this.perLight}];
+uniform highp sampler2D uCapsules;
 uniform int uCapsuleCount[${this.slots}];
 float capsuleShadow(int slot, vec3 point, vec3 lamp) {
   float visibility = 1.0;
@@ -148,9 +151,8 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
   if (aa < 1e-8) return 1.0;
   for (int local = 0; local < ${this.perLight}; local++) {
     if (local >= uCapsuleCount[slot]) break;
-    int index = slot * ${this.perLight} + local;
-    vec4 start = uCapsuleStart[index];
-    vec4 end = uCapsuleEnd[index];
+    vec4 start = texelFetch(uCapsules, ivec2(local, slot * 2), 0);
+    vec4 end = texelFetch(uCapsules, ivec2(local, slot * 2 + 1), 0);
     ${crowd ? 'if (abs(end.w - vCapsuleOwner) < 0.5) continue;' : ''}
     vec3 axis = end.xyz - start.xyz;
     vec3 w = point - start.xyz;
@@ -198,35 +200,45 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
     this.tuning = tuning;
     this.perLight = tuning.mobsPerLight * tuning.capsulesPerMob;
     this.counts = { value: new Int32Array(slots) };
-    this.starts = { value: Array.from({ length: slots * this.perLight }, () => new Vector4()) };
-    this.ends = { value: Array.from({ length: slots * this.perLight }, () => new Vector4()) };
+    this.texels = new Float32Array(this.perLight * slots * 2 * 4);
+    const texture = new DataTexture(this.texels, this.perLight, slots * 2, RGBAFormat, FloatType);
+    texture.minFilter = NearestFilter;
+    texture.magFilter = NearestFilter;
+    texture.needsUpdate = true;
+    this.capsules = { value: texture };
     this.nearest = new NearestCapsuleBodies(tuning.mobsPerLight);
   }
 
-  private uploadBody(body: CapsuleBody, slot: number, initial: number, view: import('three').Matrix4): number {
+  private uploadBody(body: CapsuleBody, slot: number, initial: number, view: Matrix4): number {
     let count = initial;
     for (const capsule of body.capsules) {
       if (capsule.radius <= 0) {
         continue;
       }
-      const index = slot * this.perLight + count;
+      const start = (2 * slot * this.perLight + count) * 4;
+      this.writeTexel(start, this.viewPoint.copy(capsule.start).applyMatrix4(view), capsule.radius);
+      this.writeTexel(start + this.perLight * 4, this.viewPoint.copy(capsule.end).applyMatrix4(view), body.owner);
       count += 1;
-      this.starts.value[index]!.set(capsule.start.x, capsule.start.y, capsule.start.z, 1)
-        .applyMatrix4(view)
-        .setW(capsule.radius);
-      this.ends.value[index]!.set(capsule.end.x, capsule.end.y, capsule.end.z, 1).applyMatrix4(view).setW(body.owner);
     }
     return count;
+  }
+
+  private writeTexel(at: number, { x, y, z }: Vector3, w: number): void {
+    this.texels[at] = x;
+    this.texels[at + 1] = y;
+    this.texels[at + 2] = z;
+    this.texels[at + 3] = w;
   }
 
   update(
     lights: readonly PointLight[],
     bodies: readonly CapsuleBody[],
-    view: import('three').Matrix4,
+    view: Matrix4,
     poseStartedRealMs?: number,
   ): void {
     const startedRealMs = poseStartedRealMs ?? performance.now();
     this.counts.value.fill(0);
+    let written = false;
     for (let slot = 0; slot < lights.length; slot++) {
       const light = lights[slot]!;
       if (light.intensity <= 0 || (slot >= this.itemSlots && !this.fixtures)) {
@@ -238,7 +250,16 @@ if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCa
         count = this.uploadBody(this.nearest.selected[mob]!, slot, count, view);
       }
       this.counts.value[slot] = count;
+      written ||= count > 0;
+    }
+    // The shader reads only texels under a slot's count, so a frame without capsules leaves stale texels unsent.
+    if (written) {
+      this.capsules.value.needsUpdate = true;
     }
     this.cpuRealMs = performance.now() - startedRealMs;
+  }
+
+  dispose(): void {
+    this.capsules.value.dispose();
   }
 }
