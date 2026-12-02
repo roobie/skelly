@@ -5,13 +5,21 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import {
   HEIGHTFIELD_KERNEL_BLOCKS,
-  patchColliders,
   type SurfaceKind,
   type TerrainPatch,
   type TerrainSource,
-  terrainPatch,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { api, FLAT, GROUND_BLOCK, type Ground, sourceOf, TERRACED, wheeledCars } from './driveSpikeSupport.ts';
+import {
+  api,
+  colliderDescsOf,
+  FLAT,
+  GROUND_BLOCK,
+  type Ground,
+  sourceOf,
+  TERRACED,
+  wheeledCars,
+  windowPatches,
+} from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
 
 const LIFT_METRES = 1;
@@ -29,8 +37,8 @@ const s = scale.blockSize;
 /** The terrain collider alone in a world of its own, which the spike's world does not expose and the test must not alter. */
 class ColliderProbe {
   private readonly world = new World({ x: 0, y: 0, z: 0 });
-  constructor(patch: TerrainPatch) {
-    for (const desc of patchColliders(api, patch)) {
+  constructor(patches: readonly TerrainPatch[]) {
+    for (const desc of colliderDescsOf(patches)) {
       this.world.createCollider(desc);
     }
     // Rays see only what a step has put in the query pipeline.
@@ -56,15 +64,15 @@ class ColliderProbe {
   }
 }
 
-/** Probes of the colliders a spike has built, one per patch. */
+/** Probes of the colliders a spike has built, one per change to them. */
 const probesOf = () => {
-  const probes = new Map<TerrainPatch, ColliderProbe>();
+  const probes = new Map<number, ColliderProbe>();
   return {
-    of: (patch: TerrainPatch) => {
-      let probe = probes.get(patch);
+    of: (spike: SpikeWorld) => {
+      let probe = probes.get(spike.terrainRevision);
       if (!probe) {
-        probe = new ColliderProbe(patch);
-        probes.set(patch, probe);
+        probe = new ColliderProbe(spike.terrainPatches());
+        probes.set(spike.terrainRevision, probe);
       }
       return probe;
     },
@@ -92,7 +100,7 @@ const worldPoint = (pose: NonNullable<ReturnType<SpikeWorld['carPose']>>, [x, y,
 /** How far each lower box corner stands above the terrain collider beneath it; negative is inside it. */
 const clearances = (spike: SpikeWorld, model: CarModel, probes: ReturnType<typeof probesOf>): number[] => {
   const pose = spike.carPose()!;
-  const probe = probes.of(spike.terrainPatch!);
+  const probe = probes.of(spike);
   return model.boxes.flatMap(({ min, max }) =>
     [min[0], max[0]].flatMap((x) =>
       [min[2], max[2]].map((z) => {
@@ -133,7 +141,7 @@ describe('spike car on terrain colliders', () => {
       for (let tick = 0; tick < SETTLE_SECONDS / STEP_SECONDS; tick++) {
         spike.step();
         const centre = worldPoint(spike.carPose()!, model.centreOfMass);
-        const top = probes.of(spike.terrainPatch!).top(centre.x, centre.z, centre.y + 4);
+        const top = probes.of(spike).top(centre.x, centre.z, centre.y + 4);
         belowSurface ||= top === undefined || centre.y < top;
         deepest = Math.min(deepest, ...clearances(spike, model, probes));
       }
@@ -168,16 +176,16 @@ describe('spike car on terrain colliders', () => {
       const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface });
       const probes = probesOf();
       spike.addCar(model, placement, DROP_METRES);
-      const first = spike.terrainPatch;
+      const first = spike.terrainRevision;
       for (let tick = 0; tick < 2 / STEP_SECONDS; tick++) {
         spike.step();
       }
       const end = spike.carPose()!.position;
-      const top = probes.of(spike.terrainPatch!).top(end.x, end.z, end.y + 4);
+      const top = probes.of(spike).top(end.x, end.z, end.y + 4);
       spike.dispose();
       probes.free();
 
-      expect(spike.terrainPatch, 'the window was never rebuilt').not.toBe(first);
+      expect(spike.terrainRevision, 'the window was never rebuilt').not.toBe(first);
       expect(top, 'the rebuilt window has no ground under the car').toBeDefined();
       expect(end.y).toBeGreaterThan(top! - CONTACT_METRES);
     });
@@ -191,22 +199,22 @@ describe('spike car on terrain colliders', () => {
       const spike = new SpikeWorld({ api, source, surface });
       const probes = probesOf();
       spike.addCar(model, placement, LIFT_METRES);
-      const first = spike.terrainPatch!;
-      const [, above] = first.reads.max;
+      const causes: string[] = [];
+      spike.onRebuild = ({ cause }) => causes.push(cause);
+      const above = Math.max(...spike.terrainPatches().map(({ reads }) => reads.max[1]));
 
       source.fire({ min: [1000, 0, 1000], max: [1001, above, 1001] });
       spike.step();
-      expect(spike.terrainPatch, 'an edit far away rebuilt the window').toBe(first);
+      expect(causes, 'an edit far away rebuilt the window').not.toContain('edit');
 
       raised = 2;
       source.fire({ min: [0, GROUND_BLOCK, 0], max: [1, GROUND_BLOCK + 3, 1] });
       spike.step();
-      const rebuilt = spike.terrainPatch!;
-      const top = probes.of(rebuilt).top(0.3, 0.3, (GROUND_BLOCK + 6) * s);
+      const top = probes.of(spike).top(0.3, 0.3, (GROUND_BLOCK + 6) * s);
       spike.dispose();
       probes.free();
 
-      expect(rebuilt, 'an edit inside the window left it stale').not.toBe(first);
+      expect(causes.at(-1), 'an edit inside the window left it stale').toBe('edit');
       expect(top).toBeCloseTo((GROUND_BLOCK + raised + 1) * s, 1);
     });
   }
@@ -218,8 +226,7 @@ describe('terrain colliders against their source', () => {
   const topOfColumn = (x: number, z: number) => (TERRACED(x, z) + 1) * s;
 
   it('puts the voxel collider top at the source ground over each sampled block', () => {
-    const patch = terrainPatch('voxels', sourceOf(TERRACED), centre, reach);
-    const probe = new ColliderProbe(patch);
+    const probe = new ColliderProbe(windowPatches(sourceOf(TERRACED), { kind: 'voxels', centre, reach }));
     const originX = Math.floor(centre.x / s);
     const originZ = Math.floor(centre.z / s);
     // TERRACED steps every 8 blocks in x and 10 in z: the blocks either side of a step differ in height, so a
@@ -242,8 +249,7 @@ describe('terrain colliders against their source', () => {
   });
 
   it('puts the heightfield collider top at the mean of the column tops within the kernel at each sampled corner', () => {
-    const patch = terrainPatch('heightfield', sourceOf(TERRACED), centre, reach);
-    const probe = new ColliderProbe(patch);
+    const probe = new ColliderProbe(windowPatches(sourceOf(TERRACED), { kind: 'heightfield', centre, reach }));
     const columns = 2 * HEIGHTFIELD_KERNEL_BLOCKS;
     for (const [dx, dz] of [
       [0, 0],
@@ -280,7 +286,7 @@ describe('terrain colliders against their source', () => {
           return source.solid(x, y, z);
         },
       };
-      terrainPatch(kind, guarded, lowCentre, reach);
+      windowPatches(guarded, { kind, centre: lowCentre, reach });
       expect(Math.min(...queried), kind).toBeGreaterThanOrEqual(source.minBlockY);
     }
   });
