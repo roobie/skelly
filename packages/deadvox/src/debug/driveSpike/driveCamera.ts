@@ -134,6 +134,7 @@ const chaseView = () => {
  * The views in the order one key cycles them, the first being the view a car is taken in. The base game drives in
  * first person only, which the seat view stands in for; the chase view is the spike's debugging aid, and third person
  * is for a mod to enable, so this list is the seam such a mod would extend.
+ * @internal Exported for tests.
  */
 export const DRIVE_CAMERA_MODES = ['seat', 'chase'] as const;
 

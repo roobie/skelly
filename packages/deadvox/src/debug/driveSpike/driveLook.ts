@@ -1,6 +1,7 @@
 /**
  * At or below this speed, in m/s, the look is the driver's alone: no bound and no return to centre, so a stopped or
  * creeping driver can look anywhere.
+ * @internal Exported for tests.
  */
 export const FREE_LOOK_SPEED = 1;
 /** The yaw either side of straight ahead that the bound narrows toward at high speed: a glance at a side mirror. */
@@ -21,6 +22,7 @@ const CENTRE_SECONDS = 0.5;
  * A look steered back within this much mouse travel of the centre eases into it. The radius is a reach of the hand,
  * so it is counted in pointer travel and turned into an angle through the look sensitivity, keeping the same hand
  * movement whatever the sensitivity. It is small, so a glance held a little off centre is not pulled home.
+ * @internal Exported for tests.
  */
 export const CENTRE_PIXELS = 50;
 /** An easing never arrives, so a centring look this close takes the exact centre. */
@@ -39,6 +41,7 @@ const eased = (from: number, to: number, seconds: number, lagSeconds: number): n
 /**
  * How far either side of straight ahead the look may turn at `speed` m/s: a full circle until `FREE_LOOK_SPEED`, then
  * narrowing as the car goes faster.
+ * @internal Exported for tests.
  */
 export const yawRangeAt = (speed: number): number =>
   speed <= FREE_LOOK_SPEED
