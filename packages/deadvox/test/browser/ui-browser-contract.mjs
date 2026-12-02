@@ -277,6 +277,7 @@ try {
         const step = stepper.step.bind(stepper);
         stepper.step = (realDt, options) => {
           const result = step(realDt, options);
+          observed.frames += 1;
           if (!session.sim.paused) {
             observed.simulationResumes += 1;
           }
@@ -299,11 +300,6 @@ try {
         }
       },
     });
-    const countFrame = () => {
-      observed.frames += 1;
-      requestAnimationFrame(countFrame);
-    };
-    requestAnimationFrame(countFrame);
     const nativeGetContext = HTMLCanvasElement.prototype.getContext;
     // The wrapper forwards every other context type unchanged, so it keeps the native overloads.
     HTMLCanvasElement.prototype.getContext = /** @type {HTMLCanvasElement['getContext']} */ (
@@ -402,11 +398,14 @@ try {
    * @param {number} before
    * @param {string} label
    */
-  const nextFrame = async (before, label) =>
-    waitFor(
-      () => page.evaluate((frame) => uiContract.frames > frame, before),
-      `${label} reaches the next animation frame`,
+  const nextFrame = async (before, label) => {
+    // Input and its earlier sample cross separate browser tasks; only a later game step proves it was consumed.
+    const afterInput = Math.max(before, await frames());
+    await waitFor(
+      () => page.evaluate((frame) => uiContract.frames > frame, afterInput),
+      `${label} reaches the next game step`,
     );
+  };
   /**
    * @param {string} code
    * @param {string} key
@@ -1841,6 +1840,358 @@ try {
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after inventory unlock');
 
   await action('debug.panel-toggle');
+  await page.evaluate(() => uiContract.element('#debug-time').focus());
+  inputFrame = await frames();
+  await setPointerLocked(false);
+  await nextFrame(inputFrame, 'focused debug-panel pointer unlock');
+  assert.equal(
+    await shown('.debug-panel'),
+    true,
+    'unlock leaves the focused debug-panel field and keeps its panel open',
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement === uiContract.element('#debug-time')),
+    false,
+    'unlock leaves the debug-panel field',
+  );
+  await page.evaluate(() => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, code: 'Escape', key: 'Escape', repeat: true }),
+    );
+  });
+  assert.equal(await shown('.debug-panel'), true, 'a repeat after the browser-owned Escape unlock keeps the panel');
+  await press('Escape', 'Escape', 27);
+  assert.equal(await hidden('.debug-panel'), true, 'the next Escape closes the debug panel');
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const keyboard = skellyPlayTest.keyboardInput;
+      const original = keyboard.command;
+      /** @type {string[]} */
+      const commands = [];
+      keyboard.command = ({ action: sentAction }) => commands.push(sentAction);
+      try {
+        for (const code of ['KeyF', 'KeyR', 'KeyC', 'Digit1', 'Tab']) {
+          document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
+          document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
+        }
+        return { context: keyboard.context().context, commands };
+      } finally {
+        keyboard.command = original;
+      }
+    }),
+    { context: 'menu', commands: [] },
+    'closing the unlocked panel gives input to the main menu, not gameplay',
+  );
+  assert.equal(await shown('#overlay'), true, 'closing the unlocked panel shows the pause card');
+  inputFrame = await frames();
+  await nextFrame(inputFrame, 'unlocked panel pause');
+  assert.equal(await paused(), true, 'closing the unlocked panel pauses play');
+  inputFrame = await frames();
+  await clickInputSurface();
+  await nextFrame(inputFrame, 'focused debug-panel input-surface resume');
+  assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after leaving a debug-panel field');
+
+  const unlockedExitRoutes = [
+    'panel chord',
+    'spawn chord twice',
+    'spawn Escape',
+    'close button',
+    'review-map refused lock',
+    'toggle over pause card',
+    'spawn confirm',
+    'inventory blur',
+    'inventory hidden',
+    'reading blur',
+    'reading hidden',
+    'inventory exit-blur',
+    'reading exit-blur',
+  ];
+  /** @type {unknown[]} */
+  const unlockedExitStates = [];
+  /** @type {unknown[]} */
+  const cardAdmissions = [];
+  for (const route of unlockedExitRoutes) {
+    const [surface, signal] = route.split(' ');
+    if (surface === 'inventory') {
+      await action('ui.inventory-toggle');
+    } else if (surface === 'reading') {
+      await page.evaluate(() =>
+        skellyPlayTest.reading.open({ kind: 'text', readable: { title: 'Fixture attention', text: 'Fixture note' } }),
+      );
+    }
+    await action('debug.panel-toggle');
+    await page.evaluate(() => uiContract.element('#debug-time').focus());
+    inputFrame = await frames();
+    await setPointerLocked(false);
+    await nextFrame(inputFrame, `${route} unlocked-field setup`);
+    assert.equal(await shown('.debug-panel'), true, `${route} starts with the unlocked editing panel`);
+    if (route === 'panel chord') {
+      await action('debug.panel-toggle');
+    } else if (route === 'close button') {
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const keyboard = skellyPlayTest.keyboardInput;
+          const original = keyboard.command;
+          /** @type {string[]} */
+          const commands = [];
+          keyboard.command = (command) => commands.push(command.action);
+          try {
+            uiContract.element('.debug-panel-header button').click();
+            // No animation frame between the UI close and the next press.
+            document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'KeyF', key: 'f' }));
+            document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'KeyF', key: 'f' }));
+            return { context: keyboard.context().context, commands };
+          } finally {
+            keyboard.command = original;
+          }
+        }),
+        { context: 'menu', commands: [] },
+        'the close button hands input to pause before frame reconciliation',
+      );
+    } else if (route === 'review-map refused lock') {
+      await page.evaluate(() => {
+        const tools = uiContract.element('[data-group="tools"] .debug-group-header');
+        if (tools.getAttribute('aria-expanded') === 'false') {
+          tools.click();
+        }
+      });
+      const [mapFrame] = await Promise.all([
+        page.waitForEvent('framenavigated', (frame) => new URL(frame.url()).pathname === '/map.html'),
+        page.evaluate(() => uiContract.element('[data-debug-action="debug.review-map-toggle"]').click()),
+      ]);
+      assert.equal(await hidden('.debug-panel'), true, 'the review map replaces the unlocked panel');
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'review-map',
+        'the review map owns input until it closes',
+      );
+      const errorsBefore = await page.evaluate(() => {
+        uiContract.rejectNextPointerLock = true;
+        return uiContract.pointerLockErrors;
+      });
+      await mapFrame.evaluate(() => parent.postMessage({ type: 'skelly-review-map-close' }, location.origin));
+      await waitFor(
+        () => page.evaluate((before) => uiContract.pointerLockErrors > before, errorsBefore),
+        'review-map resume lock refusal',
+      );
+    } else if (route === 'toggle over pause card') {
+      await press('Escape', 'Escape', 27);
+      assert.equal(await shown('#overlay'), true, 'the toggle starts over a visible unlocked pause card');
+      await pressBinding(keyBindings.mainMenu);
+      await action('ui.inventory-toggle');
+      assert.equal(await hidden('#inventory'), true, 'the inventory chord cannot open a running surface from the card');
+    } else if (surface === 'inventory' || surface === 'reading') {
+      if (signal === 'exit-blur') {
+        if (surface === 'inventory') {
+          await action('debug.panel-toggle');
+        } else {
+          await page.evaluate(() => uiContract.element('.debug-panel-header button').click());
+        }
+        inputFrame = await frames();
+        await nextFrame(inputFrame, `${surface} exposed before attention loss`);
+        assert.deepEqual(
+          await page.evaluate(() => ({
+            debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            locked: skellyPlayTest.input.locked,
+            context: skellyPlayTest.keyboardInput.context().context,
+            paused: skellyPlayTest.session.sim.paused,
+          })),
+          { debugMenuOpen: false, locked: false, context: surface, paused: false },
+          `${surface} is pointer-free and running after the panel exit`,
+        );
+      }
+      await page.evaluate((attentionSignal) => {
+        if (attentionSignal === 'blur' || attentionSignal === 'exit-blur') {
+          globalThis.dispatchEvent(new Event('blur'));
+        } else {
+          const descriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+          try {
+            Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+          } finally {
+            if (descriptor) {
+              Object.defineProperty(document, 'hidden', descriptor);
+            } else {
+              Reflect.deleteProperty(document, 'hidden');
+            }
+          }
+        }
+      }, signal);
+    } else {
+      await action('debug.spawn-menu-toggle');
+      assert.equal(await hidden('.debug-panel'), true, `${route} replaces the panel`);
+      assert.equal(await shown('#spawn'), true, `${route} opens the spawn menu`);
+      if (route === 'spawn Escape') {
+        await press('Escape', 'Escape', 27);
+      } else if (route === 'spawn confirm') {
+        await action('spawn.confirm');
+      } else {
+        await action('debug.spawn-menu-toggle');
+      }
+    }
+    inputFrame = await frames();
+    await nextFrame(inputFrame, `${route} exit`);
+    unlockedExitStates.push({
+      route,
+      state: await page.evaluate(() => {
+        const keyboard = skellyPlayTest.keyboardInput;
+        const original = keyboard.command;
+        /** @type {string[]} */
+        const commands = [];
+        keyboard.command = (command) => commands.push(command.action);
+        try {
+          for (const code of ['KeyF', 'KeyR', 'KeyC', 'Digit1', 'Tab']) {
+            document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
+            document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
+          }
+          return {
+            debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            inventoryOpen: skellyPlayTest.screen.isOpen,
+            readingOpen: skellyPlayTest.reading.isOpen,
+            overlayHidden: uiContract.element('#overlay').hidden,
+            paused: skellyPlayTest.session.sim.paused,
+            context: keyboard.context().context,
+            commands,
+          };
+        } finally {
+          keyboard.command = original;
+        }
+      }),
+    });
+    for (const command of ['debug.panel-toggle', 'debug.spawn-menu-toggle']) {
+      await action(command);
+      inputFrame = await frames();
+      await nextFrame(inputFrame, `${route} card admission`);
+      cardAdmissions.push({
+        route,
+        command,
+        state: await page.evaluate(() => ({
+          card: !uiContract.element('#overlay').hidden,
+          paused: skellyPlayTest.session.sim.paused,
+          context: skellyPlayTest.keyboardInput.context().context,
+          debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+        })),
+      });
+      // Restore the card through its owner so an admitted candidate cannot contaminate the next probe.
+      await press('Escape', 'Escape', 27);
+    }
+    inputFrame = await frames();
+    if (route === 'review-map refused lock') {
+      await setPointerLocked(true);
+    } else {
+      await page.evaluate(() => uiContract.element('#go').click());
+    }
+    await nextFrame(inputFrame, `resume after ${route}`);
+    assert.equal(await hidden('#overlay'), true, `resume after ${route} starts the next case cleanly`);
+    if (route === 'review-map refused lock') {
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'play',
+        'a later lock grant after map refusal restores play',
+      );
+    }
+  }
+  assert.deepEqual(
+    unlockedExitStates,
+    unlockedExitRoutes.map((route) => ({
+      route,
+      state: {
+        debugMenuOpen: false,
+        inventoryOpen: false,
+        readingOpen: false,
+        overlayHidden: false,
+        paused: true,
+        context: 'menu',
+        commands: [],
+      },
+    })),
+    'every unlocked debug-menu exit closes one menu into pause without accepting gameplay commands',
+  );
+  assert.deepEqual(
+    cardAdmissions,
+    unlockedExitRoutes.flatMap((route) =>
+      ['debug.panel-toggle', 'debug.spawn-menu-toggle'].map((command) => ({
+        route,
+        command,
+        state: { card: true, paused: true, context: 'menu', debugMenuOpen: false },
+      })),
+    ),
+    'identical visible cards refuse debug-menu admission independently of remembered intent',
+  );
+
+  await action('debug.panel-toggle');
+  await page.evaluate(() => uiContract.element('#debug-time').focus());
+  inputFrame = await frames();
+  await page.evaluate(() => skellyPlayTest.input.unlock());
+  await nextFrame(inputFrame, 'game-owned focused debug-panel unlock');
+  assert.equal(await hidden('.debug-panel'), true, 'a game-owned unlock closes the focused panel');
+  assert.equal(await shown('#overlay'), true, 'a game-owned unlock opens the pause card');
+  assert.equal(await paused(), true, 'a game-owned unlock pauses play');
+  assert.equal(
+    await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+    'menu',
+    'a game-owned unlock gives input to the menu',
+  );
+  inputFrame = await frames();
+  await clickInputSurface();
+  await nextFrame(inputFrame, 'resume after game-owned unlock');
+  assert.equal(await hidden('#overlay'), true, 'a fresh click resumes after the game-owned unlock');
+
+  for (const signal of ['blur', 'hidden']) {
+    for (const beforeUnlock of [true, false]) {
+      await action('debug.panel-toggle');
+      await page.evaluate(() => uiContract.element('#debug-time').focus());
+      inputFrame = await frames();
+      await page.evaluate(
+        ({ signal: focusSignal, beforeUnlock: focusFirst }) => {
+          const property = focusSignal === 'blur' ? 'hasFocus' : 'hidden';
+          const descriptor = Object.getOwnPropertyDescriptor(document, property);
+          const loseFocus = () => {
+            Object.defineProperty(document, property, {
+              configurable: true,
+              value: focusSignal === 'blur' ? () => false : true,
+            });
+            if (focusSignal === 'blur') {
+              globalThis.dispatchEvent(new Event('blur'));
+            } else {
+              document.dispatchEvent(new Event('visibilitychange'));
+            }
+          };
+          try {
+            if (focusFirst) {
+              loseFocus();
+            }
+            uiContract.setPointerLocked(false);
+            if (!focusFirst) {
+              loseFocus();
+            }
+          } finally {
+            if (descriptor) {
+              Object.defineProperty(document, property, descriptor);
+            } else {
+              Reflect.deleteProperty(document, property);
+            }
+          }
+        },
+        { signal, beforeUnlock },
+      );
+      await nextFrame(inputFrame, `${signal} ${beforeUnlock ? 'before' : 'after'} unlock`);
+      assert.equal(await hidden('.debug-panel'), true, `${signal} closes the panel in either signal order`);
+      assert.equal(await shown('#overlay'), true, `${signal} opens the pause card in either signal order`);
+      assert.equal(await paused(), true, `${signal} pauses in either signal order`);
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'menu',
+        `${signal} restores menu input in either signal order`,
+      );
+      inputFrame = await frames();
+      await clickInputSurface();
+      await nextFrame(inputFrame, `resume after ${signal}`);
+      assert.equal(await hidden('#overlay'), true, `a fresh click resumes after ${signal}`);
+    }
+  }
+
+  await action('debug.panel-toggle');
   inputFrame = await frames();
   await setPointerLocked(false);
   await nextFrame(inputFrame, 'debug-panel pointer unlock');
@@ -1903,6 +2254,172 @@ try {
     `skelly-metrics-seed-${sandboxMetrics.seed}.json`,
     'independent-world metrics download identifies its seed',
   );
+  const modsUrl = (options) => browserStageUrl('ui-browser-contract', gameUrl(stageOrigin, options));
+  await assertOptInModIdentity(page, (queryAndHash) =>
+    browserStageUrl('ui-browser-contract', `${stageOrigin}/?${queryAndHash}`),
+  );
+  await page.goto(modsUrl({ harness: { mods: 1, unreadable: 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(await page.locator('#mods-screen').isHidden(), true, 'unreadable mods fail before the selection screen');
+  const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
+  const markedDependencies = debugDependencyIds(combinedStart);
+  assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
+  await page.goto(
+    modsUrl({
+      startMod: combinedStart,
+      hash: { radius: 64 },
+      harness: { 'play-test': 1, 'save-test': 1 },
+    }),
+  );
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(
+    await page.evaluate(() => globalThis.skellyPlayTest),
+    undefined,
+    'a start mod refuses the play-test harness',
+  );
+  const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
+  assert.ok(
+    markedDependencies.some((id) => combinedRefusal.includes(id)),
+    'the refusal names a debug-only dependency',
+  );
+  assert.equal(combinedRefusal.includes(combinedStart), false);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+  const debugPack = 'skelly.deadvox.scenario.test-house.debug';
+  await page.goto(modsUrl({ mods: [debugPack], harness: { 'play-test': 1, 'save-test': 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
+  assert.equal(await page.locator('#mods-screen').isHidden(), true);
+  assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+
+  await page.goto(modsUrl({ hash: stageHash, harness: { mods: 1, 'play-test': 1 } }));
+  const fixtureMod = await selectFixtureMods(page);
+  await page.locator('#go').click();
+  await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest && document.querySelector('#view')));
+  await assertFixtureMods(page, fixtureMod);
+
+  const debugFile = 'fixture.ui-browser-contract.debug-pack';
+  const debugModUrl = (debug = false) =>
+    modsUrl({
+      hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
+      harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
+    });
+  const debugContext = await browser.newContext();
+  const debugPage = await debugContext.newPage();
+  await debugPage.goto(debugModUrl());
+  await debugPage.locator('#mods-start').waitFor();
+  await debugPage.locator('#mods-screen input[type=file]').setInputFiles({
+    name: 'debug-pack.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        id: debugFile,
+        version: '1',
+        tier: 'scenario',
+        product: false,
+        debugOnly: true,
+        dependencies: [],
+        overrides: [],
+      }),
+    ),
+  });
+  const debugRow = debugPage.locator('[data-mod-source="mod-1/debug-pack.json"]');
+  await debugRow.waitFor();
+  await debugPage.waitForFunction(
+    () => document.querySelector('#mods-screen input[type=file]')?.hasAttribute('disabled') === false,
+  );
+  assert.equal(
+    await debugPage.locator('#mods-start').isDisabled(),
+    true,
+    'a marked file cannot offer Start without debug',
+  );
+  assert.ok(
+    (await debugPage.locator('#mods-screen [role=alert]').allTextContents()).some((alert) => alert.includes(debugFile)),
+    'the refusal names the marked pack',
+  );
+  // The address differs only in its hash, so goto resolves before the page's own hashchange reload; only the
+  // reloaded document shows what debug admits.
+  await Promise.all([debugPage.waitForEvent('load'), debugPage.goto(debugModUrl(true))]);
+  await debugRow.waitFor();
+  assert.equal(await debugRow.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
+  assert.equal(await debugPage.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
+  await debugPage.locator('#mods-start').click();
+  await debugPage.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+  assert.equal(await debugPage.locator('#mods-screen').isHidden(), true);
+  await debugContext.close();
+
+  await page.goto(
+    modsUrl({
+      startMod: 'skelly.deadvox.scenario.test-house.support-buried-look',
+      hash: stageHash,
+      harness: { 'play-test': 1 },
+    }),
+  );
+  await waitFor(
+    () => page.evaluate(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false'),
+    'buried-start readiness',
+  );
+  await click('#go');
+  await waitForWorldLoaded(page);
+  await page.waitForFunction(() => document.body.classList.contains('buried'));
+  const buriedPresentation = await page.evaluate(() => {
+    const { session, engine, audio } = globalThis.skellyPlayTest;
+    const [tuning] = engine.registry.supportTuning.values();
+    const nodes = Reflect.get(audio, 'nodes');
+    const view = document.querySelector('#view');
+    if (!(tuning && nodes && view)) {
+      throw new Error('Buried presentation was not initialized');
+    }
+    const vignette = tuning.buriedVignette;
+    const animation = view
+      .getAnimations({ subtree: true })
+      .find((entry) => entry instanceof CSSAnimation && entry.animationName === 'buried-vignette');
+    if (!animation) {
+      throw new Error('Buried vignette is not animated');
+    }
+    animation.pause();
+    animation.currentTime = 0;
+    const trough = Number(getComputedStyle(view, '::after').opacity);
+    animation.currentTime = (vignette.pulsePeriodRealSeconds * 1000) / 2;
+    const peak = Number(getComputedStyle(view, '::after').opacity);
+    const vignetteStyle = getComputedStyle(view, '::after');
+    const gradient = vignetteStyle.backgroundImage;
+    const period = Number.parseFloat(vignetteStyle.animationDuration);
+    animation.play();
+    return {
+      vignette: {
+        trough,
+        peak,
+        gradient,
+        period,
+        layer: vignetteStyle.zIndex,
+        color: getComputedStyle(document.body).getPropertyValue('--buried-vignette-color').trim(),
+        expected: vignette,
+      },
+      buried: session.body.buried !== undefined,
+      opacity: Number(getComputedStyle(view, '::before').opacity),
+      murkLayer: getComputedStyle(view, '::before').zIndex,
+      expectedOpacity: tuning.buriedMurk,
+      cutoff: nodes.burial.frequency.value,
+      expectedCutoff: tuning.buriedAudioCutoffHz,
+      outputGain: nodes.master.gain.value,
+    };
+  });
+  assert.equal(buriedPresentation.buried, true);
+  assert.ok(buriedPresentation.opacity > 0 && buriedPresentation.opacity < 1, 'murky view is not black');
+  assert.equal(buriedPresentation.opacity, buriedPresentation.expectedOpacity);
+  const { vignette } = buriedPresentation;
+  assert.match(vignette.gradient, /radial-gradient/);
+  assert.equal(buriedPresentation.murkLayer, 'auto');
+  assert.equal(vignette.layer, 'auto', 'the after vignette paints above the before murk by tree order');
+  assert.equal(vignette.color, vignette.expected.color);
+  assert.equal(vignette.period, vignette.expected.pulsePeriodRealSeconds);
+  assert.ok(vignette.peak > vignette.trough, 'the vignette visibly pulses');
+  assert.ok(Math.abs(vignette.peak - vignette.expected.strength) < 1e-6);
+  assert.ok(Math.abs(vignette.trough - vignette.expected.strength * (1 - vignette.expected.pulseDepth)) < 1e-6);
+  assert.equal(buriedPresentation.cutoff, buriedPresentation.expectedCutoff);
+  assert.ok(buriedPresentation.outputGain > 0, 'burial muffles rather than muting output');
+  assert.deepEqual(pageErrors, []);
 
   // This fresh document has no pointer-lock stubs: fullscreen Escape must retain real attention.
   await waitFor(
@@ -2018,170 +2535,6 @@ try {
   assert.equal(await page.evaluate(() => Boolean(document.pointerLockElement)), false);
   await page.evaluate(() => document.exitFullscreen());
 
-  const modsUrl = (options) => browserStageUrl('ui-browser-contract', gameUrl(stageOrigin, options));
-  await assertOptInModIdentity(page, (queryAndHash) =>
-    browserStageUrl('ui-browser-contract', `${stageOrigin}/?${queryAndHash}`),
-  );
-  await page.goto(modsUrl({ harness: { mods: 1, unreadable: 1 } }));
-  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
-  assert.equal(await page.locator('#mods-screen').isHidden(), true, 'unreadable mods fail before the selection screen');
-  const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
-  const markedDependencies = debugDependencyIds(combinedStart);
-  assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
-  await page.goto(
-    modsUrl({
-      startMod: combinedStart,
-      hash: { radius: 64 },
-      harness: { 'play-test': 1, 'save-test': 1 },
-    }),
-  );
-  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
-  assert.equal(
-    await page.evaluate(() => globalThis.skellyPlayTest),
-    undefined,
-    'a start mod refuses the play-test harness',
-  );
-  const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
-  assert.ok(
-    markedDependencies.some((id) => combinedRefusal.includes(id)),
-    'the refusal names a debug-only dependency',
-  );
-  assert.equal(combinedRefusal.includes(combinedStart), false);
-  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
-  const debugPack = 'skelly.deadvox.scenario.test-house.debug';
-  await page.goto(modsUrl({ mods: [debugPack], harness: { 'play-test': 1, 'save-test': 1 } }));
-  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
-  assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
-  assert.equal(await page.locator('#mods-screen').isHidden(), true);
-  assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
-  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
-
-  await page.goto(modsUrl({ hash: stageHash, harness: { mods: 1, 'play-test': 1 } }));
-  const fixtureMod = await selectFixtureMods(page);
-  await page.locator('#go').click();
-  await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest && document.querySelector('#view')));
-  await assertFixtureMods(page, fixtureMod);
-
-  const debugFile = 'fixture.ui-browser-contract.debug-pack';
-  const debugModUrl = (debug = false) =>
-    modsUrl({
-      hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
-      harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
-    });
-  const debugContext = await browser.newContext();
-  const debugPage = await debugContext.newPage();
-  await debugPage.goto(debugModUrl());
-  await debugPage.locator('#mods-start').waitFor();
-  await debugPage.locator('#mods-screen input[type=file]').setInputFiles({
-    name: 'debug-pack.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(
-      JSON.stringify({
-        id: debugFile,
-        version: '1',
-        tier: 'scenario',
-        product: false,
-        debugOnly: true,
-        dependencies: [],
-        overrides: [],
-      }),
-    ),
-  });
-  const debugRow = debugPage.locator('[data-mod-source="mod-1/debug-pack.json"]');
-  await debugRow.waitFor();
-  await debugPage.waitForFunction(
-    () => document.querySelector('#mods-screen input[type=file]')?.hasAttribute('disabled') === false,
-  );
-  assert.equal(
-    await debugPage.locator('#mods-start').isDisabled(),
-    true,
-    'a marked file cannot offer Start without debug',
-  );
-  assert.ok(
-    (await debugPage.locator('#mods-screen [role=alert]').allTextContents()).some((alert) => alert.includes(debugFile)),
-    'the refusal names the marked pack',
-  );
-  await Promise.all([debugPage.waitForEvent('load'), debugPage.goto(debugModUrl(true))]);
-  await debugRow.waitFor();
-  assert.equal(await debugRow.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
-  assert.equal(await debugPage.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
-  await debugPage.locator('#mods-start').click();
-  await debugPage.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-  assert.equal(await debugPage.locator('#mods-screen').isHidden(), true);
-  await debugContext.close();
-
-  await page.goto(
-    modsUrl({
-      startMod: 'skelly.deadvox.scenario.test-house.support-buried-look',
-      hash: stageHash,
-      harness: { 'play-test': 1 },
-    }),
-  );
-  await waitFor(
-    () => page.evaluate(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false'),
-    'buried-start readiness',
-  );
-  await click('#go');
-  await waitForWorldLoaded(page);
-  await page.waitForFunction(() => document.body.classList.contains('buried'));
-  const buriedPresentation = await page.evaluate(() => {
-    const { session, engine, audio } = globalThis.skellyPlayTest;
-    const [tuning] = engine.registry.supportTuning.values();
-    const nodes = Reflect.get(audio, 'nodes');
-    const view = document.querySelector('#view');
-    if (!(tuning && nodes && view)) {
-      throw new Error('Buried presentation was not initialized');
-    }
-    const vignette = tuning.buriedVignette;
-    const animation = view
-      .getAnimations({ subtree: true })
-      .find((entry) => entry instanceof CSSAnimation && entry.animationName === 'buried-vignette');
-    if (!animation) {
-      throw new Error('Buried vignette is not animated');
-    }
-    animation.pause();
-    animation.currentTime = 0;
-    const trough = Number(getComputedStyle(view, '::after').opacity);
-    animation.currentTime = (vignette.pulsePeriodRealSeconds * 1000) / 2;
-    const peak = Number(getComputedStyle(view, '::after').opacity);
-    const vignetteStyle = getComputedStyle(view, '::after');
-    const gradient = vignetteStyle.backgroundImage;
-    const period = Number.parseFloat(vignetteStyle.animationDuration);
-    animation.play();
-    return {
-      vignette: {
-        trough,
-        peak,
-        gradient,
-        period,
-        layer: vignetteStyle.zIndex,
-        color: getComputedStyle(document.body).getPropertyValue('--buried-vignette-color').trim(),
-        expected: vignette,
-      },
-      buried: session.body.buried !== undefined,
-      opacity: Number(getComputedStyle(view, '::before').opacity),
-      murkLayer: getComputedStyle(view, '::before').zIndex,
-      expectedOpacity: tuning.buriedMurk,
-      cutoff: nodes.burial.frequency.value,
-      expectedCutoff: tuning.buriedAudioCutoffHz,
-      outputGain: nodes.master.gain.value,
-    };
-  });
-  assert.equal(buriedPresentation.buried, true);
-  assert.ok(buriedPresentation.opacity > 0 && buriedPresentation.opacity < 1, 'murky view is not black');
-  assert.equal(buriedPresentation.opacity, buriedPresentation.expectedOpacity);
-  const { vignette } = buriedPresentation;
-  assert.match(vignette.gradient, /radial-gradient/);
-  assert.equal(buriedPresentation.murkLayer, 'auto');
-  assert.equal(vignette.layer, 'auto', 'the after vignette paints above the before murk by tree order');
-  assert.equal(vignette.color, vignette.expected.color);
-  assert.equal(vignette.period, vignette.expected.pulsePeriodRealSeconds);
-  assert.ok(vignette.peak > vignette.trough, 'the vignette visibly pulses');
-  assert.ok(Math.abs(vignette.peak - vignette.expected.strength) < 1e-6);
-  assert.ok(Math.abs(vignette.trough - vignette.expected.strength * (1 - vignette.expected.pulseDepth)) < 1e-6);
-  assert.equal(buriedPresentation.cutoff, buriedPresentation.expectedCutoff);
-  assert.ok(buriedPresentation.outputGain > 0, 'burial muffles rather than muting output');
-  assert.deepEqual(pageErrors, []);
   process.stdout.write(
     'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats.\n',
   );
