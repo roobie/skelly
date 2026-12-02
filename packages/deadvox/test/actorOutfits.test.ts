@@ -205,14 +205,27 @@ describe('population outfit sources', () => {
     };
     expect(semanticIssues(content).some((issue) => issue.includes('overlaps another population area'))).toBe(true);
   });
-  it('equips horde members from their creation mix and saves no horde source', async () => {
+  it('keeps horde members’ creation outfits after moving and saves no horde source', async () => {
     const world = runtime();
-    world.zombies.addHorde('outfit-fixture', type, [100, 3, 100], 3, mix);
+    world.zombies.releaseHorde('outfit-fixture', type, {
+      center: [100, 3, 100],
+      count: 3,
+      target: [120, 3, 100],
+      outfitMix: mix,
+    });
+    const members = [...world.zombies.store.entries()].filter(([, actor]) => actor.agent?.hordeId === 'outfit-fixture');
     const support = new Set(registry.outfitMixes.get(mix)!.entries.map((entry) => entry.outfit));
-    for (const [, actor] of world.zombies.store.entries()) {
-      if (actor.agent?.hordeId === 'outfit-fixture') {
-        expect(support.has(actor.outfit!)).toBe(true);
-      }
+    const outfits = new Map(members.map(([id, actor]) => [id, actor.outfit]));
+    const positions = new Map(members.map(([id, actor]) => [id, [...actor.body.pos]]));
+    for (let step = 0; step < 20; step++) {
+      world.zombies.tickBackground(1, step);
+    }
+    expect(
+      members.some(([id, actor]) => actor.body.pos.some((value, axis) => value !== positions.get(id)![axis])),
+    ).toBe(true);
+    for (const [id, actor] of members) {
+      expect(support.has(actor.outfit!)).toBe(true);
+      expect(actor.outfit).toBe(outfits.get(id));
     }
     const saved = capture(world);
     const horde = saved.world.actors.hordes.find(({ id }) => id === 'outfit-fixture')!;
@@ -441,11 +454,19 @@ describe('one actor outfit draw', () => {
         actors: world.zombies,
       });
     }
-    const selected = [...world.zombies.store.entries()]
-      .map(([, actor]) => actor.outfit)
-      .filter((value) => value !== undefined);
-    expect(new Set(selected)).toEqual(
-      new Set(['fixture_outfit_empty', 'fixture_outfit_medical', 'fixture_outfit_tools']),
-    );
+    const resolved = layout.actors.map((spawn) => {
+      const pos = spawn.position.map((value) => value / 0.5) as [number, number, number];
+      return site
+        .actorsIn(toChunk(pos[0]), toChunk(pos[2]))
+        .find((candidate) => candidate.pos.every((value, axis) => value === pos[axis]))!.outfitMix;
+    });
+    expect(resolved).toEqual([
+      'fixture_outfit_empty',
+      'fixture_outfit_tools',
+      'fixture_outfit_empty',
+      'fixture_outfit_medical',
+    ]);
+    const horde = site.hordesIn!(toChunk(0), toChunk(30))[0]!;
+    expect(horde.outfitMix).toBe('fixture_outfit_medical');
   });
 });

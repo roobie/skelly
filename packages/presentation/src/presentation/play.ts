@@ -301,6 +301,9 @@ const scenarioDiscovery = (site: Engine['site']) =>
 const scenarioObjective = (site: Engine['site']): Readonly<Vec3> | undefined =>
   site instanceof CitySite ? site.plan.composition?.objective : undefined;
 
+const sessionOutfitSource = (site: Engine['site']) =>
+  site?.outfitMixAt === undefined ? {} : { outfitMixAt: site.outfitMixAt };
+
 interface PlayErrorReportPorts {
   readonly config: Engine['config'];
   readonly sim: ReturnType<typeof createSession>['sim'];
@@ -1191,6 +1194,7 @@ const startPlayWith = (
     powerDevices: engine.powerDevices,
     objective: scenarioObjective(engine.site),
     discovery: scenarioDiscovery(engine.site),
+    ...sessionOutfitSource(engine.site),
     handedness: options.handedness,
     world: engine.simulationWorld,
     terrainDestruction: { terrain: engine.canonicalTerrain, source: engine },

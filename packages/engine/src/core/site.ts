@@ -111,6 +111,8 @@ export interface Site {
   actorsIn: (cx: number, cz: number) => ActorSpawn[];
   /** Optional group spawns anchored in a single column, deterministic for the site seed. */
   hordesIn?: ((cx: number, cz: number) => HordeSpawn[]) | undefined;
+  /** Resolves a population outfit mix at the point an event creates an actor group. */
+  outfitMixAt?: ((position: Vec3, explicit?: string | undefined) => string | undefined) | undefined;
 }
 
 export type ColumnSource = Pick<Site, 'furnitureIn' | 'lootPointsIn' | 'supplySourcesIn' | 'actorsIn' | 'hordesIn'>;

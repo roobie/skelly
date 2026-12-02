@@ -16,6 +16,7 @@ import { terrainHeight } from './worldgen.ts';
 
 export class ScenarioCitySite extends CitySite {
   readonly scenario: CityScenarioDef;
+  override readonly outfitMixAt: NonNullable<CitySite['outfitMixAt']>;
   private readonly population = new Map<string, ActorSpawn[]>();
   private readonly hordes = new Map<string, HordeSpawn[]>();
 
@@ -47,6 +48,12 @@ export class ScenarioCitySite extends CitySite {
       }),
     );
     this.scenario = scenario;
+    const populationSources = (this.plan.lots ?? []).map(({ definition }) => ({
+      ...lotRect(definition),
+      outfitMix: definition.outfitMix,
+    }));
+    this.outfitMixAt = (position, explicitMix) =>
+      populationOutfitMix(position, scenario.population.outfit, populationSources, explicitMix);
     const population = scenarioCityPopulation(this, scenario);
     this.population = population.actors;
     this.hordes = population.hordes;
@@ -126,6 +133,7 @@ const hordeGroupStarts = (seed: number, starts: number[], population: CityScenar
   );
 };
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: City sources share one resolution path for ordinary, authored and horde spawns.
 export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, population }: CityScenarioDef) => {
   const actors = new Map<string, ActorSpawn[]>();
   const hordes = new Map<string, HordeSpawn[]>();
@@ -134,8 +142,11 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
     ...lotRect(definition),
     outfitMix: definition.outfitMix,
   }));
+  const outfitMixAt =
+    site.outfitMixAt ??
+    ((position, explicitMix) => populationOutfitMix(position, population.outfit, populationSources, explicitMix));
   const outfitSpawn = <T extends ActorSpawn | HordeSpawn>(spawn: T): T => {
-    const outfitMix = populationOutfitMix(spawn.pos, population.outfit, populationSources, spawn.outfitMix);
+    const outfitMix = outfitMixAt(spawn.pos, spawn.outfitMix);
     return outfitMix === undefined ? spawn : { ...spawn, outfitMix };
   };
   const ordinary = ordinaryBuildings(site);

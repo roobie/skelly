@@ -556,6 +556,8 @@ export interface SessionOptions {
     | undefined;
   objective?: Readonly<Vec3> | undefined;
   discovery?: Readonly<ScenarioDiscovery> | undefined;
+  /** Resolves a released event horde's mix at the point it appears. */
+  outfitMixAt?: ((position: Vec3) => string | undefined) | undefined;
   world: SimulationWorld;
   terrainDestruction?: { terrain: CanonicalTerrain; source: ColumnSource };
   isSolid: SolidAt;
@@ -2402,6 +2404,7 @@ export const createSession = (options: SessionOptions) => {
             player: body.pos,
             registry,
             actors: actorSystem,
+            outfitMixAt: options.outfitMixAt,
           });
         }
         actorSystem.tickActive(dt, time, heldItemUids());

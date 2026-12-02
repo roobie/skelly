@@ -3,7 +3,7 @@ local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house
   layouts: [layout + {
     id: 'testHouseOutfitLook',
     buildings: layout.buildings + [{
-      template: 'test_house_path', position: [-9, 20.5, 15], rotation: 0, outfitMix: 'fixture_outfit_tools',
+      template: 'test_house_path', position: [-17, 20.5, 15], rotation: 0, outfitMix: 'fixture_outfit_tools',
     }],
     population: {
       defaultOutfitMix: 'fixture_outfit_medical',
@@ -11,7 +11,7 @@ local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house
     },
     actors: [
       { type: 'shambler', position: [-11, 21, 15], outfitMix: 'fixture_outfit_empty' },
-      { type: 'shambler', position: [-8, 21, 15] },
+      { type: 'shambler', position: [-14, 21, 15] },
       { type: 'shambler', position: [-5, 21, 15] },
       { type: 'shambler', position: [-2, 21, 15] },
     ],

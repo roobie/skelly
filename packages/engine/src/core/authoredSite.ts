@@ -56,6 +56,7 @@ export class AuthoredSite implements Site {
   readonly terrain: SiteTerrainPlan;
   readonly placements: readonly Placement[];
   readonly publicCartography: readonly PublicCartographicFeature[];
+  readonly outfitMixAt: NonNullable<Site['outfitMixAt']>;
   get authoredPlacements(): readonly Placement[] {
     return this.placements;
   }
@@ -235,7 +236,7 @@ export class AuthoredSite implements Site {
         top: top / s,
       })),
     };
-    const outfitMixAt = (position: Vec3, explicitMix?: string) =>
+    this.outfitMixAt = (position, explicitMix) =>
       populationOutfitMix(position, population, populationSources, explicitMix);
     const markers = (options.authoredMarkers === false ? [] : this.placements.flatMap(placedSpawns)).map((marker) => ({
       type: marker.actor,
@@ -253,7 +254,7 @@ export class AuthoredSite implements Site {
     this.spawns = [...markers, ...explicit]
       .filter((spawn, i) => Rng.stream(seed, `layout:${layout.id}:spawn:${i}`).chance(spawn.chance))
       .map((spawn) => {
-        const outfitMix = outfitMixAt(spawn.pos, spawn.outfitMix);
+        const outfitMix = this.outfitMixAt(spawn.pos, spawn.outfitMix);
         return {
           type: spawn.type,
           ...(outfitMix === undefined ? {} : { outfitMix }),
@@ -263,7 +264,7 @@ export class AuthoredSite implements Site {
       });
     this.hordes = (layout.hordes ?? []).map(({ id, position, releaseTarget }) => {
       const pos = blocks(position);
-      const outfitMix = outfitMixAt(pos);
+      const outfitMix = this.outfitMixAt(pos);
       return {
         id: `${layout.id}_${id}`,
         type: claimedId(registry.actors, 'settlementHorde'),
