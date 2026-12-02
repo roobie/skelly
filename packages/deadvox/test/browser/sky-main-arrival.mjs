@@ -118,6 +118,10 @@ export const mainSourceOverlays = [
   'presentation:render/hands.ts',
   'presentation:render/heldPresentation.ts',
   'presentation:render/heldDisplay.ts',
+  // The view builds the corpses, which draw on the figure's models, and the carried piece, whose constructor says how
+  // it learns that a piece's models have arrived; all keep the view's revision.
+  'presentation:render/corpseFigures.ts',
+  'presentation:render/carriedPiece.ts',
   // The view constructs the flashlight, and the flashlight installs the near-field falloff; the three change together.
   'presentation:render/flashlight.ts',
   'presentation:render/lightFalloff.ts',
