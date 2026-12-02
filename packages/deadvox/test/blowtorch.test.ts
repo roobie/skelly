@@ -611,6 +611,34 @@ describe('torch cutting a steel cell', () => {
     expect(spent).toBeCloseTo(strikeFuel * (0.5 + 0.5 * pace), 9);
   });
 
+  it('admits a strike the save caught between ticks at the pace its worked part ran at', async () => {
+    const pace = 3;
+    const f = cutFixture('open');
+    f.holdFuelled(canisterCapacity);
+    expect(f.session.cutCell(joist)).toBeUndefined();
+    const step = f.sim.scheduler.stepOf('long-action', f.sim.compression.c);
+    f.sim.scheduler.advance(Math.min(torchCut.strikeIntervalSimSeconds, step) / 2);
+    const job = f.sim.actions.job!;
+    expect(job.last).toBeLessThan(f.sim.time);
+    const worked = f.sim.time - job.last;
+
+    const restored = await reloadCut(f, 'open', pace);
+    const share = worked / torchCut.strikeIntervalSimSeconds;
+    const trueCost = strikeFuel * (share + pace * (1 - share));
+    const fill = (trueCost + strikeFuel * pace) / 2;
+    const torch = restored.inventory.hands.left!;
+    const cartridge = restored.inventory.create('gas_canister');
+    cartridge.charges = fill;
+    expect(restored.inventory.add(cartridge, { kind: 'pile', pos: [5, 1, CUT_Z] })).toBe(true);
+    expect(swapConsumable(restored.inventory, torch, cartridge, () => ({ kind: 'pile', pos: [5, 1, CUT_Z] }))).toBe(
+      undefined,
+    );
+    restored.sim.scheduler.advance(torchCut.strikeIntervalSimSeconds);
+
+    expect(restored.damageAt(joist)).toBeGreaterThan(0);
+    expect(fill - slotCharge(registry, torch)).toBeCloseTo(trueCost, 9);
+  });
+
   it('cuts under the long-action time compression a take-apart runs at', () => {
     const f = cutFixture('open');
     f.holdFuelled(canisterCapacity);
