@@ -13,8 +13,9 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { patchColliders, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { upOf } from './driveSpikeRide.ts';
+import { DEFAULT_RAMP_RUN_CELLS, patchColliders, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { RideLog, upOf } from './driveSpikeRide.ts';
 import {
   api,
   cruise,
@@ -241,6 +242,124 @@ const fastCars = (): ParkedCar[] => {
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
+});
+
+/** The hill rises a block per run of cells, the run the ramps surface lays one block over, so ramps make it one slope. */
+const HILL_RUN_CELLS = DEFAULT_RAMP_RUN_CELLS;
+const HILL_FROM_BLOCK = 20;
+const HILL_RISE_BLOCKS = 4;
+const HILL_TOP_CELLS = 24;
+const HILL_TO_BLOCK = HILL_FROM_BLOCK + 2 * HILL_RISE_BLOCKS * HILL_RUN_CELLS + HILL_TOP_CELLS;
+/** The speeds the hill is driven at: a crawl, and the cruise the driving was built at. */
+const HILL_SPEEDS = [3, 8] as const;
+const HILL_SECONDS = 30;
+/** Long enough for every build to reach its speed before the foot of the hill. */
+const HILL_RUN_UP_METRES = 20;
+const HILL_SURFACES: readonly SurfaceKind[] = ['voxels', 'ramps'];
+
+/** Up one block per run, along the top, and down again, all along z: a crest at each end of the top. */
+const hill = (_x: number, z: number): number => {
+  const up = Math.floor((z - HILL_FROM_BLOCK) / HILL_RUN_CELLS) + 1;
+  const down = Math.floor((HILL_TO_BLOCK - 1 - z) / HILL_RUN_CELLS) + 1;
+  return GROUND_BLOCK + Math.max(0, Math.min(up, down, HILL_RISE_BLOCKS));
+};
+
+/** How a run over the hill ended: over it, or stopped with the nose `noseIn` metres past the hill's foot. */
+const hillEnd = (over: boolean, noseIn: number): string => (over ? 'over' : `stopped ${noseIn.toFixed(1)} m in`);
+
+const throttleFor = (speed: number, target: number): number => Math.min(1, Math.max(0.05, target - speed + 0.4));
+
+/**
+ * Drives the car over the hill at a held speed and reads, while it is on the hill, how long it flew, whether it turned
+ * over, and for each axle how often it carried nothing and the most of the car's weight it took.
+ */
+const crossHill = (
+  { model, placement }: ParkedCar,
+  surface: SurfaceKind,
+  contact: 'arcade' | 'raycast',
+  speed: number,
+) => {
+  const spike = new SpikeWorld({ api, source: sourceOf(hill), surface });
+  spike.addCar(
+    model,
+    { ...placement, position: [0, placement.position[1], -HILL_RUN_UP_METRES], yaw: 0 },
+    LIFT_METRES,
+    CONTACT_MODELS[contact],
+  );
+  const axles = axlesOf(model);
+  const weight = model.massKg * GRAVITY;
+  const nose = Math.max(...model.hullBoxes.map(({ max }) => max[2]));
+  const tail = Math.min(...model.hullBoxes.map(({ min }) => min[2]));
+  const [from, to] = [HILL_FROM_BLOCK * BLOCK, HILL_TO_BLOCK * BLOCK];
+  const startHeight = spike.carPose()!.position.y;
+  const unloaded = axles.map(() => 0);
+  const peak = axles.map(() => 0);
+  const ride = new RideLog();
+  let onHill = 0;
+  let fewestTouching = model.wheels.length;
+  let lowestUp = 1;
+  let highest = 0;
+  for (let tick = 0; tick < HILL_SECONDS / STEP_SECONDS && spike.carPose()!.position.z + tail < to; tick++) {
+    spike.driveInput = { ...IDLE_INPUT, throttle: throttleFor(spike.carPose()!.speed, speed) };
+    spike.step();
+    const pose = spike.carPose()!;
+    if (pose.position.z + nose < from || pose.position.z + tail > to) {
+      continue;
+    }
+    highest = Math.max(highest, pose.position.y - startHeight);
+    const wheels = spike.wheelPoses();
+    onHill += 1;
+    ride.step(pose, wheels);
+    fewestTouching = Math.min(fewestTouching, wheels.filter(({ inContact }) => inContact).length);
+    lowestUp = Math.min(lowestUp, upOf(pose).y);
+    axles.forEach((axle, order) => {
+      const load = axle.reduce((sum, index) => sum + (wheels[index]!.loadNewtons ?? 0), 0);
+      unloaded[order]! += axle.every((index) => !wheels[index]!.inContact) ? 1 : 0;
+      peak[order] = Math.max(peak[order]!, load / weight);
+    });
+  }
+  const pose = spike.carPose()!;
+  spike.dispose();
+  const verdict = lowestUp < 0 ? 'overturned' : hillEnd(pose.position.z + tail >= to, pose.position.z + nose - from);
+  const share = (count: number) => `${Math.round((100 * count) / Math.max(1, onHill))}%`;
+  return {
+    pose,
+    line:
+      `${verdict} | ${highest.toFixed(2)} m | ${(ride.longestAirSteps * STEP_SECONDS).toFixed(2)} s, ${ride.launches} | ${fewestTouching} of ${model.wheels.length} | ` +
+      `${ride.steepestPitchDegrees.toFixed(0)}° |${unloaded.map(share).join(' / ')} | ${peak.map((value) => value.toFixed(2)).join(' / ')}`,
+  };
+};
+
+// Whether a long build's middle axle carries over a crest or hangs, and whether a heavy one flies off the top, are the
+// models' results, so like the step's verdicts they are reported, not asserted.
+sweepGroup('hill crest probe', () => {
+  it('reports how the heaviest four-wheel-drive build and each build on more than two axles go over a hill of one-block rises', () => {
+    const steerable = parkedCars().filter(({ model }) => model.wheels.some(({ steered }) => steered));
+    const allDriven = steerable.filter(
+      ({ model }) => axlesOf(model).length === 2 && model.wheels.every(({ driven }) => driven),
+    );
+    const reference = allDriven.reduce((best, each) => (each.model.massKg > best.model.massKg ? each : best));
+    const cars = [reference, ...steerable.filter(({ model }) => axlesOf(model).length > 2)];
+    expect(cars.length, 'a two-axle build and a build on more axles').toBeGreaterThan(1);
+    const report = [
+      `Hill: ${HILL_RISE_BLOCKS} rises of ${BLOCK} m every ${HILL_RUN_CELLS * BLOCK} m, ${HILL_TOP_CELLS * BLOCK} m of top, down the same`,
+      '| Car | Model | Surface | m/s | End | Highest | Longest air, launches | Fewest wheels down | Steepest pitch | Steps each axle hung, front first | Peak axle load share, front first |',
+      '|---|---|---|---|---|---|---|---|---|---|---|',
+    ];
+    for (const car of cars) {
+      for (const contact of ['arcade', 'raycast'] as const) {
+        for (const surface of HILL_SURFACES) {
+          for (const speed of HILL_SPEEDS) {
+            const { pose, line } = crossHill(car, surface, contact, speed);
+            const cell = `${car.blueprint} | ${contact} | ${surface} | ${speed}`;
+            report.push(`| ${cell} | ${line} |`);
+            expect(Number.isFinite(pose.position.x + pose.position.y + pose.position.z), cell).toBe(true);
+          }
+        }
+      }
+    }
+    process.stdout.write(`${report.join('\n')}\n`);
+  });
 });
 
 sweepGroup('one-block step probe', () => {
