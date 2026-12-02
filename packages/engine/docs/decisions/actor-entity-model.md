@@ -9,10 +9,8 @@ read_if:
 
 ## Decision
 
-Keep the actor entity model. Actors remain actor-owned records rather than ECS entities,
-a common store or a component bag. Actor-specific behavior remains wired through
-`src/core/agent.ts`, `AgentController`. This keeps actor outfits [#487](https://github.com/roobie/skelly/issues/487)
-within the actor model.
+Keep the actor entity model. Actors stay records of their own rather than ECS entities,
+a common store or a component bag.
 
 ## Reason
 
