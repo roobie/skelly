@@ -6,6 +6,7 @@ import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { HandSide } from './inventory.ts';
 import { type EffectActor, type EffectTrace, type Modifier, modified, type SkilledActor } from './modifiers.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 import type { AbilityDef } from './schema/abilities.ts';
 import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
@@ -35,6 +36,7 @@ export interface PoolState {
 
 export interface CharacterState {
   handedness: HandSide;
+  members: { attributes: string[]; skills: string[] };
   attributes: Record<string, number>;
   skills: Record<string, number>;
   practice: Record<string, number>;
@@ -101,6 +103,12 @@ export interface CharacterOptions {
   /** What the character's worn and wielded items change, read whenever an effect resolves. */
   readonly modifierSource?: (() => readonly Modifier[]) | undefined;
 }
+
+const clearValues = (values: Record<string, number>): void => {
+  for (const id of Object.keys(values)) {
+    Reflect.deleteProperty(values, id);
+  }
+};
 
 export class Character implements HandedCharacter, SkilledActor {
   skillForCapability(capability: string): string | undefined {
@@ -312,6 +320,7 @@ export class Character implements HandedCharacter, SkilledActor {
       Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, state]) => [id, { ...state }]));
     return freezeSnapshot({
       handedness: this.handedness,
+      members: { attributes: Object.keys(this.attributes).sort(), skills: Object.keys(this.skills).sort() },
       attributes: { ...this.attributes },
       skills: { ...this.skills },
       practice: { ...this.practice },
@@ -377,20 +386,23 @@ export class Character implements HandedCharacter, SkilledActor {
       throw new Error('Invalid saved character handedness');
     }
     const character = new Character(registry, { ...options, handedness: state.handedness });
-    if (!savedAttributesMatch(registry, state.attributes)) {
+    if (!savedAttributesMatch(registry, state.attributes, state.members.attributes)) {
       throw new Error('Saved attributes do not match the character attribute definitions');
     }
+    clearValues(character.attributes);
     Object.assign(character.attributes, state.attributes);
-    const keys = Object.keys(state.skills);
-    const practiceKeys = Object.keys(state.practice);
+    const knownSkills = state.members.skills.every((id) => registry.skills.has(id));
     if (
-      keys.length !== registry.skills.size ||
-      keys.some((id) => !registry.skills.has(id)) ||
-      practiceKeys.length !== registry.skills.size ||
-      practiceKeys.some((id) => !registry.skills.has(id))
+      !(
+        knownSkills &&
+        memberKeysMatch(state.members.skills, Object.keys(state.skills)) &&
+        memberKeysMatch(state.members.skills, Object.keys(state.practice))
+      )
     ) {
       throw new Error('Saved skills do not match the character skill definitions');
     }
+    clearValues(character.skills);
+    clearValues(character.practice);
     for (const [id, level] of Object.entries(state.skills)) {
       if (!Number.isSafeInteger(level) || level < SKILL_LEVEL_MIN || level > SKILL_LEVEL_LEGENDARY) {
         throw new Error(`Invalid skill level for ${id}`);
