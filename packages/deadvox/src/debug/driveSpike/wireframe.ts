@@ -166,7 +166,20 @@ export class SpikeWireframe {
     scene.add(this.car, this.ground);
   }
 
+  get shown(): boolean {
+    return this.car.visible;
+  }
+
+  set shown(shown: boolean) {
+    this.car.visible = shown;
+    this.ground.visible = shown;
+  }
+
+  /** Hidden lines are not rebuilt either, so a performance recording without them measures none of their cost. */
   update(model: CarModel | undefined, pose: CarPose | undefined, patch: TerrainPatch | undefined): void {
+    if (!this.shown) {
+      return;
+    }
     if (patch !== this.drawn) {
       this.drawn = patch;
       setPositions(this.ground, patch ? patchSegments(patch) : new Float32Array());

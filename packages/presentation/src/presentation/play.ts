@@ -80,6 +80,7 @@ import {
   type Actor,
   applyStartState,
   type BodyRegion,
+  type ClockSettings,
   cellActionsFor,
   clearedBore,
   crosshairTarget,
@@ -87,12 +88,14 @@ import {
   dominantSide,
   EmotePress,
   type EntityId,
+  elapsedGameSeconds,
   emoteRadialEntries,
   firearmBoreRay,
   firearmBoreTarget,
   firearmsCombatTuning,
   formatClock,
   furnitureActionsFor,
+  gameSecondsOver,
   HeldActionPress,
   type HeldActionTrigger,
   heldRadialEntries,
@@ -625,14 +628,15 @@ const timedActionLabel = (job: TimedLongJob, inventory: Inventory): string => {
 const elapsedForPresentation = (
   job: TimedLongJob,
   simTime: number,
-  clockRatio: number,
+  clock: ClockSettings,
   compressionActive: boolean,
 ): number => {
   if (!compressionActive) {
     return job.elapsed;
   }
-  const secondsPerSimSecond = job.jobType === 'reading' ? clockRatio : 1;
-  return Math.min(job.duration, job.elapsed + Math.max(0, simTime - job.last) * secondsPerSimSecond);
+  const span = Math.max(0, simTime - job.last);
+  const accrued = job.jobType === 'reading' ? gameSecondsOver(clock, span, simTime) : span;
+  return Math.min(job.duration, job.elapsed + accrued);
 };
 
 interface HandlingPresentationOptions {
@@ -640,7 +644,7 @@ interface HandlingPresentationOptions {
   readonly queue: HandlingPresentationSource;
   readonly inventory: Inventory;
   readonly simSeconds: number;
-  readonly clockRatio: number;
+  readonly clock: ClockSettings;
   readonly compressionActive: boolean;
   readonly throwCharge?: HandlingPresentationSource['throwCharge'];
   readonly castCharge?: HandlingPresentationSource['castCharge'];
@@ -654,7 +658,7 @@ const handlingPresentationFor = ({
   queue,
   inventory,
   simSeconds,
-  clockRatio,
+  clock,
   compressionActive,
   throwCharge,
   castCharge,
@@ -671,7 +675,7 @@ const handlingPresentationFor = ({
     ...queue,
     cancelLabel: queue.cancelLabel ?? fillHint(cancel, { key: keyCap(keys, 'handling.stop') }),
   };
-  const craft = runningCraftPresentation(inventory, job, { simSeconds, clockRatio, compressionActive });
+  const craft = runningCraftPresentation(inventory, job, { simSeconds, clock, compressionActive });
   if (craft) {
     return timedActionHandlingPresentation(craft, screenTextOf(inventory.registry).handling, keys);
   }
@@ -688,7 +692,7 @@ const handlingPresentationFor = ({
   if (!job || job.stopped || !isTimedLongJob(job)) {
     return inactive;
   }
-  const accrued = elapsedForPresentation(job, simSeconds, clockRatio, compressionActive);
+  const accrued = elapsedForPresentation(job, simSeconds, clock, compressionActive);
   const progress =
     job.jobType === 'reading'
       ? { kind: job.jobType, durationGameSeconds: job.duration, elapsedGameSeconds: accrued }
@@ -1475,8 +1479,9 @@ const startPlayWith = (
       actionMenu.point(entries, { x: movementX, y: movementY }, actionMenuTuning);
       return true;
     }
-    // A debug tool's camera steers itself, so the mouse has nothing to turn.
+    // A debug tool's camera takes the mouse as its own look, leaving the avatar's untouched.
     if (debugTools?.detachedView) {
+      debugTools.lookDetached(movementX, movementY);
       return true;
     }
     return thirdPersonOrbit.rotate(
@@ -3950,7 +3955,7 @@ const startPlayWith = (
       queue,
       inventory,
       simSeconds: sim.time,
-      clockRatio: sim.clock.ratio,
+      clock: sim.clock,
       compressionActive: compression.active,
       throwCharge:
         session.throwCharge.startedAt === undefined
@@ -4063,7 +4068,8 @@ const startPlayWith = (
   const die = ({ cause, time }: { cause: string; time: number }) => {
     options.saveController?.finishDeath();
     input.unlock();
-    recording?.metrics.recordDeath(cause, time * sim.clock.ratio);
+    const survived = elapsedGameSeconds(sim.clock, time);
+    recording?.metrics.recordDeath(cause, survived);
     recording?.save();
     mainMenuOpen = false;
     debugTools?.closeMenus();
@@ -4077,7 +4083,7 @@ const startPlayWith = (
     const summary = {
       cause,
       worldSeed: sim.seed,
-      survived: time * sim.clock.ratio,
+      survived,
       looted: inventory.looted,
       searched: [...entities.all].filter((e) => e.searched).length,
     };

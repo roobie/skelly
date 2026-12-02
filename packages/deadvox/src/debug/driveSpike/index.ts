@@ -1,4 +1,5 @@
 import { getBuildRevision } from '@skelly/engine/packs';
+import { playerTuning } from '@skelly/engine/sim';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
@@ -16,7 +17,7 @@ import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, stor
 import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import { sourceOf } from './terrainSource.ts';
+import { generatedAhead, sourceOf } from './terrainSource.ts';
 import {
   DEFAULT_RAMP_RUN_CELLS,
   RAMP_RUN_CELLS_RANGE,
@@ -105,8 +106,12 @@ export interface DriveSpike {
   saveLap: () => void;
   /** Reads a lap from a chosen JSON file, to replay next. */
   loadLap: () => Promise<void>;
+  /** Shows or hides the collider and terrain patch wireframes. */
+  toggleWireframe: () => void;
   /** Handles a key of the debug-driving context; false for any other action. */
   handleAction: (action: string) => boolean;
+  /** Turns the driver's free look by pointer movement in pixels while the player drives. */
+  look: (movementX: number, movementY: number) => void;
   /** Steps the spike on the simulation clock; call once per drawn frame, after the simulation has stepped. */
   advance: () => void;
   /** The driving readout's line while the player drives; undefined on foot. */
@@ -118,6 +123,7 @@ export interface DriveSpike {
   /** The cells the ramps surface spreads a one-block rise over. */
   readonly rampRunCells: number;
   readonly model: ContactModelName;
+  readonly wireframe: boolean;
   /** The build in the spike world, or undefined before one is taken. */
   readonly car: string | undefined;
   /** The camera while the player drives; undefined while they are on foot. */
@@ -153,9 +159,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
-  const camera = new DriveCamera();
   const { blockSize } = hooks.engine.config.scale;
   const { registry } = hooks.engine;
+  const camera = new DriveCamera(playerTuning(registry).aim.lookSensitivityRadiansPerPixel);
 
   const label = (action: string): string => hooks.keyboard.registry.label(action);
 
@@ -349,8 +355,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
   };
 
-  const toggleCamera = (): void => {
-    camera.toggle();
+  const cycleCamera = (): void => {
+    camera.cycle();
     if (camera.mode === 'seat' && !taken?.eye) {
       hooks.showNotice('This build has no seat to view from');
     }
@@ -367,7 +373,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     if (!driving) {
       return;
     }
-    const { position, yaw, pitch, roll } = camera.view(drawn, car.eye, simSeconds);
+    const { position, yaw, pitch, roll } = camera.view(drawn, car.eye, simSeconds, pose.speed);
     view = { position: [position.x / blockSize, position.y / blockSize, position.z / blockSize], yaw, pitch, roll };
   };
 
@@ -482,12 +488,20 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       } else if (action === 'debug.drive-reset') {
         reset();
       } else if (action === 'debug.drive-camera') {
-        toggleCamera();
+        cycleCamera();
       } else {
         // The held keys are read on each step, so their presses need nothing more.
         return Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys]);
       }
       return true;
+    },
+    toggleWireframe() {
+      wireframe.shown = !wireframe.shown;
+    },
+    look(movementX, movementY) {
+      if (driving) {
+        camera.look.turn(movementX, movementY);
+      }
     },
     advance() {
       // A dead player drives nothing, so the game's menus get the input back.
@@ -507,8 +521,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       const pose = world.carPose();
       wireframe.update(taken?.model, pose, world.terrainPatch);
-      if (pose) {
-        perf?.end(performance.now() - startedRealMs, pose);
+      if (perf && pose) {
+        const spikeRealMs = performance.now() - startedRealMs;
+        const { position, speed } = pose;
+        const { config } = hooks.engine;
+        const heading = forwardOf(placementOf(pose).rotation);
+        const generatedAheadMetres = generatedAhead(hooks.engine, position, heading, config.radiusM);
+        perf.end(spikeRealMs, { position, speed, generatedAheadMetres });
       }
     },
     readout() {
@@ -522,6 +541,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         `${decimalText(pose.speed)} m/s`,
         `wheels ${countText(wheels.filter(({ inContact }) => inContact).length)}/${countText(wheels.length)}`,
         `solver ${solver === undefined ? '-' : hundredthsText(solver)} ms`,
+        camera.mode,
         contact,
         surfaceName(surface, rampRunCells),
         recorderText(),
@@ -542,6 +562,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     get model() {
       return contact;
+    },
+    get wireframe() {
+      return wireframe.shown;
     },
     get car() {
       return taken?.name;

@@ -4,9 +4,9 @@
       "actors": [],
       "bounds": {
         "x0": -40,
-        "x1": 140,
+        "x1": 660,
         "z0": -80,
-        "z1": 60
+        "z1": 80
       },
       "buildings": [
         {
@@ -39,7 +39,7 @@
       },
       "player": {
         "bearing": 180,
-        "position": [0, 21, 7]
+        "position": [5, 21, 7]
       },
       "terrain": [
         {
@@ -47,11 +47,29 @@
           "kind": "hill",
           "radii": [60, 30],
           "rise": 6
+        },
+        {
+          "centre": [420, 44],
+          "kind": "hill",
+          "radii": [24, 18],
+          "rise": 2
+        },
+        {
+          "centre": [480, 44],
+          "kind": "hill",
+          "radii": [24, 18],
+          "rise": 2
+        },
+        {
+          "centre": [540, 44],
+          "kind": "hill",
+          "radii": [24, 18],
+          "rise": 2
         }
       ],
       "tracks": [
         {
-          "points": [[-14, 14], [14, 14]],
+          "points": [[-14, 14], [620, 14]],
           "surface": "asphalt",
           "width": 10
         },
@@ -89,11 +107,17 @@
           "facing": "n",
           "placementKey": "driveSpike.hatchbackBallastAft",
           "position": [-8, 21, 10]
+        },
+        {
+          "blueprint": "military_cargo_truck",
+          "facing": "n",
+          "placementKey": "driveSpike.militaryCargoTruck",
+          "position": [6, 21, 17.5]
         }
       ],
       "woodlands": [
         {
-          "polygon": [[-40, -80], [140, -80], [140, 60], [-40, 60]],
+          "polygon": [[-40, -80], [660, -80], [660, 80], [-40, 80]],
           "profile": "meadow"
         }
       ]

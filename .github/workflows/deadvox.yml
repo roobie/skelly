@@ -107,7 +107,7 @@ jobs:
       # "Compile cache".
       - name: Validate and build the production bundle
         run: timeout 600 npx vite build
-      - run: timeout 300 node tools/check-favicon.mjs
+      - run: timeout 300 node tools/check-install-metadata.mjs
       - name: Upload the production bundle
         uses: actions/upload-artifact@v4
         with:

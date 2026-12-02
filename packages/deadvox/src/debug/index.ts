@@ -608,7 +608,7 @@ const panelTemplate = ({
       settleJsonChoice(file);
     }} />
     <div id="debug-sound-log-root"></div>
-    <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-handbrake')} handbrake, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} switches chase and seat view, ${labelForAction('debug.drive-leave')} leaves. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
+    <p>Keys are listed in each group's header. Noclip: ${labelForAction('noclip.ascend')} rises, ${labelForAction('noclip.descend')} descends. While building (${labelForAction('debug.build-toggle')}): ${Array.from({ length: 9 }, (_, i) => labelForAction(`debug.build-slot.${i + 1}`)).join(' / ')} select blocks; the wheel cycles them. Driving a taken car: ${['debug.drive-throttle', 'debug.drive-brake', 'debug.drive-steer-left', 'debug.drive-steer-right'].map(labelForAction).join(' / ')} drive and steer, ${labelForAction('debug.drive-handbrake')} handbrake, ${labelForAction('debug.drive-reset')} rights the car, ${labelForAction('debug.drive-camera')} cycles the view, the mouse looks around, ${labelForAction('debug.drive-leave')} leaves. Panel: ${labelForAction('debug.panel-toggle')}. The wheel scrolls this panel.</p>
     </section>
     <div id="debug-axis-gizmo-root"></div>
     <div id="hotbar" hidden></div>
@@ -691,6 +691,8 @@ interface ActionContext {
     | 'replay'
     | 'saveLap'
     | 'loadLap'
+    | 'toggleWireframe'
+    | 'wireframe'
     | 'surface'
     | 'rampRunCells'
     | 'model'
@@ -817,6 +819,13 @@ export const createDebugActions = ({
       },
       { id: 'debug.drive-spike-save', label: 'Save lap', group: 'drive', run: driveSpike.saveLap },
       { id: 'debug.drive-spike-load', label: 'Load lap', group: 'drive', run: () => void driveSpike.loadLap() },
+      {
+        id: 'debug.drive-spike-wireframe',
+        label: 'Collision wireframe',
+        group: 'drive',
+        state: () => driveSpike.wireframe,
+        run: driveSpike.toggleWireframe,
+      },
       {
         id: 'debug.review-map-toggle',
         label: 'Review map',
@@ -2265,10 +2274,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       actorAimShown = aimEnabled && aim !== undefined;
       aimOverlay.update(aimEnabled ? aim : undefined);
       if (aimReadout) {
+        const equipment = outfitReadout(aim, hooks);
         render(
           aimReadoutTemplate(
             aimEnabled && aim
-              ? `${aim.region} ${aim.health}/${aim.maxHealth} · ${aim.distanceMetres.toFixed(2)} m / reach ${aim.reachMetres.toFixed(2)} m`
+              ? `${aim.region} ${aim.health}/${aim.maxHealth} · ${aim.distanceMetres.toFixed(2)} m / reach ${aim.reachMetres.toFixed(2)} m${equipment}`
               : '',
           ),
           aimReadout,
@@ -2323,6 +2333,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     get detachedView() {
       return driveSpike.view;
     },
+    lookDetached: driveSpike.look,
     get perceptionLabels() {
       return hooks.perceptionLabels.enabled();
     },
@@ -2394,3 +2405,16 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   drawShell();
   return runtime;
 };
+
+function outfitReadout(aim: ActorAim | undefined, hooks: DebugHooks) {
+  const actor = aim && hooks.actors()?.store.get(aim.id);
+  const equipment = actor
+    ? ` · outfit ${actor.outfit ?? 'none'} · carry ${actor.carry.map((item) => `${item.type}#${item.uid}`).join(', ') || 'none'} · worn ${
+        Object.entries(actor.worn)
+          .filter(([, item]) => item)
+          .map(([slot, item]) => `${slot}:${item!.type}#${item!.uid}`)
+          .join(', ') || 'none'
+      }`
+    : '';
+  return equipment;
+}

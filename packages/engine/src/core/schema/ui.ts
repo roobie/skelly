@@ -381,7 +381,6 @@ const UiScreenTextSchema = strictObject({
     bestEffortStorage: ['backend'],
     validCorruptSlots: ['slots'],
     continued: [],
-    clockRatioMismatch: [],
     incompatible: ['error'],
     newWorld: [],
     replaceSaved: [],
