@@ -103,7 +103,7 @@ read_if:
   - you're changing military progression, loot economy admission, table-versus-source authority or loot unit planning, ground supply or roll-once persistence, including debug overlays
   - you're changing firearm case ejection, landing, or save presentation
   - you're diagnosing or changing inventory stalls from firearm attachment candidate discovery
-  - you're changing when a running game warns before page exit relative to its last save
+  - you're changing why live play, including disposable practice, warns before page exit or how the main menu treats recent saves
   - you're changing what the death card identifies about the played world
   - you're changing what the death-screen loot tally counts
   - you're changing the shoulder slot, weapon slings or how a slung gun is carried
@@ -481,7 +481,7 @@ another directly, which keeps consequences observable and boundaries testable.
 
 ## Saves
 
-Leaving or reloading asks the browser to confirm throughout live play. A player holding W to run can tap Ctrl and send Ctrl+W accidentally, so a recent save does not make that departure safe. The main menu keeps its real-time window after the latest completed storage write or successful saved-world load, because opening it first is deliberate and nothing can be lost right after a load. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, input replay, practice, whose runs never touch a save, and runs that deliberately disable saving do not prompt. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
+Leaving or reloading asks the browser to confirm throughout live play. A player holding W to run can tap Ctrl and send Ctrl+W accidentally, ending practice as readily as any other live run, so neither disposable practice nor a recent save makes that departure safe. The main menu keeps its real-time window after the latest completed storage write or successful saved-world load, because opening it first is deliberate and nothing can be lost right after a load. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, input replay and runs that deliberately disable saving do not prompt. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
 
 ## World
 

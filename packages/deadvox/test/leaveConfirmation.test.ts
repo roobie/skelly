@@ -51,7 +51,12 @@ describe('page-leave confirmation', () => {
       }),
     ).toBe(true);
     expect(shouldConfirmPageLeave(mainMenu)).toBe(true);
-    expect(shouldConfirmPageLeave({ ...mainMenu, saveAvailable: false })).toBe(false);
+  });
+
+  it('confirms live practice without a save, but not with the main menu open', () => {
+    const practice = { ...common, saveAvailable: false };
+    expect(shouldConfirmPageLeave(practice)).toBe(true);
+    expect(shouldConfirmPageLeave({ ...practice, mainMenuOpen: true })).toBe(false);
   });
 
   it('does not confirm input replay', () => {
