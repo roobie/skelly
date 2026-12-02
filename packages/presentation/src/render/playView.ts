@@ -435,6 +435,7 @@ export const createPlayView = (
     castShots.dispose();
     flashlight.dispose();
     lightPool.dispose();
+    capsuleShadows.dispose();
     fixtureReach?.dispose();
     held.dispose();
     playerMeshes.dispose();
