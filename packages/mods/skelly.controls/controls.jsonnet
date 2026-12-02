@@ -124,6 +124,8 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     one('debug.torch-decrease', 'NumpadSubtract'),
     one('debug.torch-increase', 'NumpadAdd'),
     one('debug.film-toggle', 'Backslash'),
+    { id: 'debug.capsule-fixture-toggle', keys: [shifted('Home')] },
+    { id: 'debug.fixture-shadow-measure', keys: [shifted('End')] },
     one('debug.sun-shadow-toggle', 'Digit0'),
     one('debug.torch-shadow-toggle', 'Home'),
     one('debug.shadow-distance-cycle', 'PageUp'),
