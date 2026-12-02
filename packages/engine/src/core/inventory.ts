@@ -2,6 +2,7 @@
 // Moves are planned first (does it fit, how long does it take) and applied when the
 // handling time is up (handling.ts). `packages/deadvox/DESIGN.md`, "Items and inventory"; `packages/deadvox/DESIGN.md`, "Hands".
 
+import type { Actor, ActorState } from './actorState.ts';
 import type { CellRepair } from './blockDamage.ts';
 import { BlockEntities, type BlockEntity, type BlockEntityState } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
@@ -120,36 +121,9 @@ import {
 } from './vehicleInstances.ts';
 import { copyWorldDestination, recipeForDestination, validWorldDestination } from './worldDestination.ts';
 import type { WorldPlacement } from './worldPlacement.ts';
+import { validateWornState, wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
 export const handlingWeights = (registry: Registry) => claimed(registry.inventory, 'player')!.handling;
-
-export const wornSlotOf = (registry: Registry, item: Pick<Item, 'type'>): WearSlot | undefined => {
-  const def = defOf(registry, item.type);
-  return isLongGun(def) ? claimed(registry.wearSlots, 'slungLongGun')?.id : def.wearable?.slot;
-};
-
-// Persistence checks eligibility, not whether the character can perform an equip action now.
-export const wornOccupancyIssue = (
-  registry: Registry,
-  slot: WearSlot,
-  item: Pick<Item | ItemState, 'type' | 'slots'>,
-): string | undefined => {
-  const definition = registry.wearSlots.get(slot);
-  if (!definition) {
-    return 'unknown wear slot';
-  }
-  const def = registry.items.get(item.type);
-  if (!def) {
-    return 'unknown worn item';
-  }
-  if (definition.capability?.includes('slungLongGun')) {
-    if (!isLongGun(def) || def.wearable) {
-      return 'not a slung long gun';
-    }
-    return slingFitted(item) ? undefined : 'needsSling';
-  }
-  return !isLongGun(def) && def.wearable?.slot === slot ? undefined : 'wrong wear slot';
-};
 
 export const workInProgressItem = (registry: Registry): ItemDef => {
   const definitions = [...registry.items.values()].filter((item) => item.workInProgress);
@@ -254,6 +228,7 @@ export interface WorkRelease {
 
 type Place =
   | { kind: 'face'; anchor: FaceAnchor }
+  | { kind: 'actor'; actorId: number }
   | { kind: 'buried'; cell: Vec3 }
   | { kind: 'pile'; pile: Pile }
   | { kind: 'furniture'; entity: BlockEntity }
@@ -542,12 +517,17 @@ export class Inventory {
     {
       character = DEFAULT_HANDED_CHARACTER,
       vehicles: vehiclesState = { nextId: 1, instances: [], ended: [] },
-    }: { character?: HandedCharacter; vehicles?: VehicleInstancesState } = {},
+      actors = [],
+    }: {
+      character?: HandedCharacter;
+      vehicles?: VehicleInstancesState;
+      actors?: readonly { id: number; actor: ActorState }[];
+    } = {},
   ): Inventory {
     if (!Number.isSafeInteger(state.nextItemUid) || state.nextItemUid < 1) {
       throw new Error('Invalid next item id');
     }
-    validateInventoryTree(registry, state, vehiclesState);
+    validateInventoryTree(registry, state, vehiclesState, actors);
     const restoredEntities = BlockEntities.restoreState(registry, state.entities);
     const inventory = new Inventory(
       registry,
@@ -1051,6 +1031,12 @@ export class Inventory {
     return item;
   }
 
+  actorItems: () => Iterable<readonly [number, Pick<Actor, 'worn' | 'carry'>]> = () => [];
+
+  validateActorItems(actors: readonly { id: number; actor: ActorState }[]): void {
+    validateInventoryTree(this.registry, this.snapshotState(), this.vehicles.snapshotState(), actors);
+  }
+
   /** The sole live item-tree projection; callers hold UIDs, not ownership caches. */
   items() {
     const inventory = this;
@@ -1059,6 +1045,7 @@ export class Inventory {
         hands: inventory.hands,
         worn: inventory.worn,
         mounted: inventory.mounted,
+        actors: inventory.actorItems(),
         get piles() {
           return inventory.piles.values();
         },
@@ -1141,6 +1128,9 @@ export class Inventory {
           pocket: location.pocket,
           ...(spotOf(location) ? { at: spotOf(location)! } : {}),
         };
+      case 'actorWorn':
+      case 'actorCarry':
+        throw new Error('Live actor equipment has no receiving target');
       case 'corpseWorn':
         throw new Error('Corpse garments have no receiving target');
       case 'buried':
@@ -2573,6 +2563,9 @@ export class Inventory {
     switch (location.kind) {
       case 'face':
         return { kind: 'face', anchor: location.mounted.anchor };
+      case 'actorWorn':
+      case 'actorCarry':
+        return { kind: 'actor', actorId: location.actorId };
       case 'buried':
         return { kind: 'buried', cell: location.cell };
       case 'vehicle':
@@ -2711,7 +2704,7 @@ export class Inventory {
     if (!place) {
       return true;
     }
-    if (place.kind === 'buried') {
+    if (place.kind === 'buried' || place.kind === 'actor') {
       return false;
     }
     if (place.kind === 'face') {
@@ -2737,7 +2730,7 @@ export class Inventory {
   }
 
   private searched(place: Place | undefined): boolean {
-    return place?.kind !== 'furniture' || place.entity.searched;
+    return place?.kind !== 'actor' && (place?.kind !== 'furniture' || place.entity.searched);
   }
 
   private shutAway(place: Place | undefined): boolean {
@@ -3564,6 +3557,9 @@ export class Inventory {
       case 'pieceWork':
         this.entities.hostWork(from.entity, undefined);
         return;
+      case 'actorWorn':
+      case 'actorCarry':
+        throw new Error('Live actor equipment cannot be removed');
       case 'work':
         throw new Error('Craft inputs are owned by the work item');
       case 'vehicle':
@@ -3699,15 +3695,19 @@ const validateWorkHosting = (state: InventoryState, tree: readonly { item: ItemS
   }
 };
 
-const validateWornState = (registry: Registry, worn: InventoryState['worn']): void => {
-  for (const [slot, item] of Object.entries(worn)) {
-    if (!registry.wearSlots.has(slot)) {
-      throw new Error(`Invalid worn slot "${slot}": unknown wear slot`);
-    }
-    const issue = item && wornOccupancyIssue(registry, slot, item);
-    if (issue) {
-      throw new Error(`Invalid worn slot "${slot}": ${issue}`);
-    }
+const validateActorWornState = (registry: Registry, actor: ActorState): void => {
+  if (!Array.isArray(actor.carry)) {
+    throw new Error('Missing actor carry ownership');
+  }
+  if (actor.outfit !== undefined && !registry.actorOutfits.has(actor.outfit)) {
+    throw new Error(`Missing actor outfit ${actor.outfit}`);
+  }
+  if (!actor.worn || typeof actor.worn !== 'object' || Array.isArray(actor.worn)) {
+    throw new Error('Missing actor worn ownership');
+  }
+  validateWornState(registry, actor.worn);
+  if (Object.values(actor.worn).some(Boolean) && registry.actors.get(actor.type)?.model !== 'humanoid') {
+    throw new Error('Only humanoid actors may own worn items');
   }
 };
 
@@ -3742,10 +3742,18 @@ const inStockpile = (
   return false;
 };
 
-const validateInventoryTree = (registry: Registry, state: InventoryState, vehicles: VehicleInstancesState): void => {
+const validateInventoryTree = (
+  registry: Registry,
+  state: InventoryState,
+  vehicles: VehicleInstancesState,
+  actors: readonly { id: number; actor: ActorState }[] = [],
+): void => {
   validateWornState(registry, state.worn);
-  itemIds(savedItemTree(state, vehicles), state.nextItemUid);
-  const tree = [...savedItemTree(state, vehicles)];
+  for (const { actor } of actors) {
+    validateActorWornState(registry, actor);
+  }
+  itemIds(savedItemTree(state, vehicles, undefined, { actors }), state.nextItemUid);
+  const tree = [...savedItemTree(state, vehicles, undefined, { actors })];
   validateRepairTargets(registry, tree);
   validateMountedItems(registry, state);
   validateWorkHosting(state, tree);

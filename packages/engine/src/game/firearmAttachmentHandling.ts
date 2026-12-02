@@ -35,6 +35,8 @@ const availableAt = (
     case 'corpseWorn':
       return inventory.canReachEntity(location.entity);
     case 'face':
+    case 'actorWorn':
+    case 'actorCarry':
     case 'buried':
     case 'vehicle':
     case 'slot':

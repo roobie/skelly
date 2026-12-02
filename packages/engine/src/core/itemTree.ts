@@ -49,6 +49,8 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'vehicle'; vehicleId: number; fittingId: string; origin: Vec3 }
   | { kind: 'worn'; slot: WearSlot }
   | { kind: 'corpseWorn'; entity: Entity; slot: WearSlot }
+  | { kind: 'actorWorn'; actorId: number; slot: WearSlot }
+  | { kind: 'actorCarry'; actorId: number; index: number }
   | { kind: 'work'; owner: Node }
   | { kind: 'slot'; owner: Node; slot: string }
   | { kind: 'pocket'; owner: Node; pocket: number; placed: PlacedItem<Node> }
@@ -75,6 +77,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     readonly piles: Iterable<Pile>;
     readonly mounted?: Iterable<{ item: Node; anchor: FaceAnchor }>;
     readonly entities: Iterable<Entity>;
+    readonly actors?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
     readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
   },
@@ -116,8 +119,24 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
       };
     }
   }
+  yield* actorRoots<Node, Pile, Entity>(forest.actors ?? []);
   yield* vehicleRoots<Node, Pile, Entity>(forest.vehicles ?? []);
   yield* entityRoots<Node, Pile, Entity>(forest.entities, prefix);
+}
+
+function* actorRoots<Node, Pile, Entity>(
+  actors: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [actorId, actor] of actors) {
+    for (const [index, item] of actor.carry.entries()) {
+      yield { item, location: { kind: 'actorCarry', actorId, index }, path: `world.actors.${actorId}.carry[${index}]` };
+    }
+    for (const [slot, item] of Object.entries(actor.worn) as [WearSlot, Node][]) {
+      if (item) {
+        yield { item, location: { kind: 'actorWorn', actorId, slot }, path: `world.actors.${actorId}.worn.${slot}` };
+      }
+    }
+  }
 }
 
 function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
@@ -227,7 +246,13 @@ export const savedItemTree = (
   state: InventoryState,
   vehicles?: import('./vehicleInstances.ts').VehicleInstancesState,
   prefix = 'character.inventory',
-  rubble?: import('./rubble.ts').SavedRubble,
+  {
+    rubble,
+    actors,
+  }: {
+    rubble?: import('./rubble.ts').SavedRubble;
+    actors?: readonly { id: number; actor: Pick<import('./actorState.ts').ActorState, 'worn' | 'carry'> }[];
+  } = {},
 ) => {
   function* roots() {
     yield* itemRoots<ItemState, InventoryState['piles'][number], InventoryState['entities']['entities'][number]>(
@@ -235,6 +260,7 @@ export const savedItemTree = (
         hands: state.hands,
         worn: state.worn,
         mounted: state.mounted,
+        actors: actors?.map(({ id, actor }) => [id, actor] as const) ?? [],
         vehicles: vehicles?.instances.map(({ id, vehicle }) => [id, vehicle] as const) ?? [],
         buried: rubble?.entries ?? [],
         get piles() {

@@ -19,6 +19,7 @@ import {
 } from 'valibot';
 import { footstepSoundId } from '../footsteps.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
+import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilityField } from './capability.ts';
 import {
   Color,
@@ -124,7 +125,7 @@ export const BlockMaterialSchema = strictObject({
   rubble: array(BlockYieldSchema),
   /** Game minutes to take apart one rubble cell of this material's fallen form. */
   rubbleClearTimeGameMinutes: PositiveGameMinutes,
-  blowSound: Id,
+  blowSounds: BlowSoundsSchema,
   broken: strictObject({ tint: Color, strength: Fraction }),
   cracks: CrackPatternSchema,
 });

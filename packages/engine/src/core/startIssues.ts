@@ -3,7 +3,7 @@ import { startReservationIssues } from './cityPlan.ts';
 import type { ElementPath, Registry } from './content.ts';
 import { setInitialFill } from './fill.ts';
 import { GENERATED_SITES } from './generatedSites.ts';
-import { Inventory, wornOccupancyIssue, wornSlotOf } from './inventory.ts';
+import { Inventory } from './inventory.ts';
 import { type Item, ItemFactory, setInitialCylinder } from './items.ts';
 import { toggleLight } from './lights.ts';
 import { knownItemSlot, magazineContentsReason } from './magazine.ts';
@@ -20,6 +20,7 @@ import {
   placeEntry,
   startKitOrder,
 } from './startState.ts';
+import { wornOccupancyIssue, wornSlotOf } from './wornState.ts';
 
 interface StartIssue {
   id: string;

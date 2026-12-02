@@ -156,6 +156,7 @@ it('gives death before goal admission precedence and rejects a dead won snapshot
   expect(f.session.won).toBe(false);
   const bad = structuredClone(f.capture());
   bad.character.scenarioRun!.completedAtGameTimestamp = f.session.sim.calendar;
+  expect(() => fixture(bad)).toThrow('Dead attempt');
   await expect(encodeSave(bad, { generation: 1, version: formatVersion, worldOptions })).rejects.toThrow(
     'Dead attempt',
   );

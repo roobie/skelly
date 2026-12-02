@@ -3,6 +3,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: standalone Node browser contract
 // biome-ignore-all lint/style/noProcessEnv: environment selects an explicitly opted-in local browser subflow
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { readHash } from '../../src/hashState.ts';
@@ -115,6 +116,99 @@ const ACID_DEATH_START = {
       actors: [{ type: 'acid_zombie', position: [0, 20.5, -3] }],
     },
   ],
+};
+
+/** @param {string} startId */
+const debugDependencyIds = (startId) => {
+  const root = new URL('../../../', import.meta.url);
+  const manifests = new Map(
+    [...globSync(['deadvox/mods/*/pack/manifest.json', 'mods/*/pack/manifest.json'], { cwd: root })].map((path) => {
+      /** @type {{ id: string; dependencies: string[]; debugOnly?: true }} */
+      const manifest = JSON.parse(readFileSync(new URL(path, root), 'utf8'));
+      return [manifest.id, manifest];
+    }),
+  );
+  const visited = new Set();
+  /** @type {string[]} */
+  const marked = [];
+  /** @param {string} id */
+  const visit = (id) => {
+    if (visited.has(id)) {
+      return;
+    }
+    visited.add(id);
+    const manifest = manifests.get(id);
+    assert.ok(manifest, `dependency ${id} has a manifest`);
+    if (id !== startId && manifest.debugOnly) {
+      marked.push(id);
+    }
+    manifest.dependencies.forEach(visit);
+  };
+  visit(startId);
+  return marked;
+};
+
+/**
+ * @param {Browser} browserInstance
+ * @param {number} port
+ */
+const checkDebugModAdmission = async (browserInstance, port) => {
+  const page = await browserInstance.newPage();
+  const id = 'fixture.firefox-ui.debug-pack';
+  const url = (debug = false) =>
+    browserStageUrl(
+      'firefox-ui',
+      gameUrl(`http://127.0.0.1:${port}`, {
+        hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
+        harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
+      }),
+    );
+  try {
+    await page.goto(url());
+    await page.locator('#mods-start').waitFor();
+    await page.locator('#mods-screen input[type=file]').setInputFiles({
+      name: 'debug-pack.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          id,
+          version: '1',
+          tier: 'scenario',
+          product: false,
+          debugOnly: true,
+          dependencies: [],
+          overrides: [],
+        }),
+      ),
+    });
+    const row = page.locator('[data-mod-source="mod-1/debug-pack.json"]');
+    await row.waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('#mods-screen input[type=file]')?.hasAttribute('disabled') === false,
+    );
+    assert.equal(
+      await page.locator('#mods-start').isDisabled(),
+      true,
+      'a marked file cannot offer Start without debug',
+    );
+    assert.ok(
+      (await page.locator('#mods-screen [role=alert]').allTextContents()).some((text) => text.includes(id)),
+      'the refusal names the marked pack',
+    );
+    // The address differs only in its hash, so goto resolves before the page's own hashchange reload; only the
+    // reloaded document shows what debug admits.
+    await Promise.all([page.waitForEvent('load'), page.goto(url(true))]);
+    await row.waitFor();
+    assert.equal(await row.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
+    assert.equal(await page.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
+    await page.locator('#mods-start').click();
+    await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false', null, {
+      timeout: 30_000,
+    });
+    assert.equal(await page.locator('#mods-screen').isHidden(), true);
+  } finally {
+    await page.close();
+  }
 };
 
 /**
@@ -354,23 +448,49 @@ try {
     );
     await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
     assert.equal(await page.locator('#mods-screen').isHidden(), true);
+    const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
+    const markedDependencies = debugDependencyIds(combinedStart);
+    assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
     await page.goto(
       browserStageUrl(
         'firefox-ui',
         gameUrl(`http://127.0.0.1:${port}`, {
-          startMod: 'skelly.deadvox.scenario.holdout.restoration-look',
+          startMod: combinedStart,
           hash: { radius: 64 },
-          harness: { 'play-test': 1 },
+          harness: { 'play-test': 1, 'save-test': 1 },
         }),
       ),
     );
     await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+    const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
+    assert.ok(
+      markedDependencies.some((id) => combinedRefusal.includes(id)),
+      'the refusal names a debug-only dependency',
+    );
+    assert.equal(combinedRefusal.includes(combinedStart), false);
+    assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+    const debugPack = 'skelly.deadvox.scenario.test-house.debug';
+    await page.goto(
+      browserStageUrl(
+        'firefox-ui',
+        gameUrl(`http://127.0.0.1:${port}`, {
+          mods: [debugPack],
+          harness: { 'play-test': 1, 'save-test': 1 },
+        }),
+      ),
+    );
+    await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+    assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
+    assert.equal(await page.locator('#mods-screen').isHidden(), true);
+    assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+    assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
     assert.deepEqual(pageErrors, /** @type {string[]} */ ([]));
     assert.deepEqual(consoleErrors, /** @type {string[]} */ ([]));
   } else if (group === 'acid-death') {
     await checkAcidDeath(browser, port);
   } else if (group === 'mods') {
+    await checkDebugModAdmission(browser, port);
     await page.goto(
       browserStageUrl(
         'firefox-ui',

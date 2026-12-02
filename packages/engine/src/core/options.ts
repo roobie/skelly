@@ -11,11 +11,12 @@ import type { Vec3 } from './coords.ts';
 import { type CoreMessageKey, coreLabel, coreMessage } from './coreText.ts';
 import { HandlingQueue, type MoveJob } from './handling.ts';
 import { usedItem } from './holders.ts';
-import { dropSpots, type HandSide, Inventory, type Plan, type Target, wornSlotOf } from './inventory.ts';
+import { dropSpots, type HandSide, Inventory, type Plan, type Target } from './inventory.ts';
 import { defOf, type Item } from './items.ts';
 import { chargeOf, darkLightReason } from './lights.ts';
 import type { ReachSnapshot } from './reach.ts';
 import type { Readable } from './readable.ts';
+import { wornSlotOf } from './wornState.ts';
 
 /** Keys stay ordinary Inventory-owned items; only held definitions authorize a door lock. */
 export const heldKeyLocks = (inventory: Inventory): string[] =>

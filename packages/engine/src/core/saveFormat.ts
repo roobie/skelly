@@ -1,4 +1,5 @@
 import { BODY_PLANS } from './actorModels.ts';
+import { ActorSpawner } from './actorSpawns.ts';
 import type { ActorState } from './actorState.ts';
 import type { ActorSystemState } from './actorSystem.ts';
 import { HORDE_MODES, type HordeState } from './agentHorde.ts';
@@ -12,6 +13,7 @@ import {
   decodeCanonicalNumbers as decodeNumberTags,
 } from './canonicalJson.ts';
 import { validCastProjectileState, validCastVolleyState } from './castVolleys.ts';
+import { assertClockHistory, type ClockSettings, calendarAt, SPAWN_TIME_NAMES } from './clock.ts';
 import { compareCodeUnits } from './codeUnitOrder.ts';
 import { CHUNK, CHUNK_VOLUME } from './coords.ts';
 import { validFaceAnchor } from './faceAnchor.ts';
@@ -25,6 +27,7 @@ import { MELEE_MOTIONS } from './meleeMotion.ts';
 import { MELEE_PROFILES } from './meleePose.ts';
 import type { PlayerCombatState } from './playerCombat.ts';
 import { PLAYER_STANCES } from './playerStance.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
@@ -57,7 +60,7 @@ export interface SaveWorldOptions {
 
 export interface SaveWorldIdentity extends SaveWorldOptions {
   seed: number;
-  clock: { ratio: number; start: number };
+  clock: ClockSettings;
 }
 
 export type SaveContentKind =
@@ -67,11 +70,14 @@ export type SaveContentKind =
   | 'boarding'
   | 'climbable'
   | 'actor'
+  | 'actorOutfit'
+  | 'outfitMix'
   | 'sound'
   | 'damageKind'
   | 'meleeDamageKind'
   | 'scheduler'
   | 'skill'
+  | 'attribute'
   | 'recipe'
   | 'ability'
   | 'pool'
@@ -146,6 +152,7 @@ interface WirePayload {
     vehiclesEnded: string[];
     blockEntitiesNextUid: number;
     spawned: string[];
+    actorSpawnEligibility: SaveSnapshot['world']['actorSpawnEligibility'];
     rolledColumns: string[];
     blockDamage: SaveSnapshot['world']['blockDamage'];
     fire: SaveSnapshot['world']['fire'];
@@ -180,7 +187,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 78;
+export const SAVE_SCHEMA_VERSION = 82;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -260,10 +267,11 @@ const nonNegative = num({ min: 0 });
 const positive = num({ min: Number.MIN_VALUE });
 const progression = obj({
   handedness: enumeration(['right', 'left']),
+  members: obj({ attributes: arr(str({ nonEmpty: true })), skills: arr(str({ nonEmpty: true })) }),
   attributes: record(positive),
   skills: record(skillLevel),
   practice: record(nonNegative),
-  knownRecipes: arr(str({ nonEmpty: true })),
+  learnedRecipes: arr(str({ nonEmpty: true })),
   abilities: record(obj({ level: nonNegativeInt, practice: nonNegative })),
   pools: record(obj({ amount: nonNegative })),
 });
@@ -373,9 +381,14 @@ const bodyState = obj({
 });
 const scheduler = obj({
   time: nonNegative,
+  registrations: arr(str({ nonEmpty: true })),
   systems: arr(obj({ id: str({ nonEmpty: true }), done: nonNegative, ticks: nonNegativeInt })),
 });
-const clock = obj({ ratio: positive, start: nonNegative });
+const clock = obj({
+  ratio: positive,
+  start: nonNegative,
+  earlierPaces: opt(arr(obj({ ratio: positive, untilSimTimestamp: nonNegative }), 1)),
+});
 const simulationFields = {
   time: nonNegative,
   scheduler,
@@ -733,7 +746,7 @@ const longJob = (jobType: Schema, extra: Record<string, Schema> = {}) =>
         furnitureUid: positiveInt,
         rate: finite,
         startFatigue: nonNegative,
-        wakeAt: opt(finite),
+        wakeAtGameTimestamp: opt(finite),
         sleepOnset: opt(obj({ durationGameSeconds: positive, elapsedGameSeconds: nonNegative })),
       }),
     ),
@@ -747,6 +760,7 @@ const longAction = obj({
         cell: tuple(safeInt, safeInt, safeInt),
         strikeIntervalSimSeconds: positive,
         sinceStrike: nonNegative,
+        strikeGameSeconds: nonNegative,
       }),
     ),
   ),
@@ -793,6 +807,12 @@ const horde = obj({
 });
 const lightSpot = { pos: vec3, seenFrom: positive, heightMetres: nonNegative, carried: bool };
 const actor = obj({
+  outfit: opt(str({ id: true })),
+  carry: arr(lazy(() => itemSchema)),
+  worn: record(
+    lazy(() => itemSchema),
+    str({ id: true }),
+  ),
   agent: opt(
     obj({
       hordeId: opt(str({ nonEmpty: true })),
@@ -871,6 +891,7 @@ const actor = obj({
   /** Fused-mass voxel-grid cells knocked out by hits, ascending; see Actor.carved. */
   carved: arr(nonNegativeInt),
   chaseStance: bool,
+  attributeMembers: arr(str({ nonEmpty: true })),
   attributes: record(positive),
 });
 const playerState = obj({
@@ -986,6 +1007,8 @@ const scenarioRun = nullable(
       entranceTravel: nullable(finite),
       sewerTravel: nullable(finite),
     }),
+    ruleMembers: arr(str({ nonEmpty: true })),
+    ruleAnchorsAtGameTimestamp: record(finite),
     eventsFiredAtGameTimestamp: record(finite),
   }),
 );
@@ -1029,6 +1052,24 @@ const supportSchema = obj({
   lost: arr(tuple(safeInt, safeInt, safeInt)),
 });
 
+const spawnTime = union(enumeration(SPAWN_TIME_NAMES), nonNegative);
+const actorSpawnEligibility = obj({
+  members: arr(str({ nonEmpty: true })),
+  instances: arr(
+    obj({
+      key: str({ nonEmpty: true }),
+      cx: safeInt,
+      cz: safeInt,
+      spawn: obj({
+        outfitMix: opt(str({ id: true })),
+        type: str({ id: true }),
+        pos: vec3,
+        window: obj({ fromGameTimeOfDay: spawnTime, toGameTimeOfDay: opt(spawnTime) }),
+      }),
+    }),
+  ),
+});
+
 const wirePayloadSchema = obj({
   world: obj({
     id: str({ nonEmpty: true }),
@@ -1066,6 +1107,7 @@ const wirePayloadSchema = obj({
     vehiclesEnded: arr(str({ nonEmpty: true })),
     blockEntitiesNextUid: positiveInt,
     spawned: arr(str({ nonEmpty: true })),
+    actorSpawnEligibility,
     rolledColumns: arr(str({ nonEmpty: true })),
     blockDamage: blockDamageSchema,
     fire: fireSchema,
@@ -1529,6 +1571,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions)
       vehiclesEnded: [...snapshot.world.vehicles.ended],
       blockEntitiesNextUid: savedInventory.entities.nextUid,
       spawned: [...snapshot.world.spawned],
+      actorSpawnEligibility: structuredClone(snapshot.world.actorSpawnEligibility),
       rolledColumns: [...snapshot.world.rolledColumns],
       blockDamage: structuredClone(snapshot.world.blockDamage),
       fire: structuredClone(snapshot.world.fire),
@@ -1607,6 +1650,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
       },
       actors: { ...wire.world.actorSystem, actors: ordered(actors).map(({ order: _order, ...entry }) => entry) },
       spawned: [...wire.world.spawned],
+      actorSpawnEligibility: structuredClone(wire.world.actorSpawnEligibility),
       rolledColumns: [...wire.world.rolledColumns],
       blockDamage: structuredClone(wire.world.blockDamage),
       fire: structuredClone(wire.world.fire),
@@ -1685,8 +1729,9 @@ function validateSavedColumns(columns: readonly SavedColumn[]): void {
 function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapshot {
   validateSchema(wirePayloadSchema, wire, 'payload');
   const worldOptions = wire.world.options;
+  assertClockHistory(worldOptions.clock, wire.character.simulation.time);
   assertScenarioRun(wire.character.scenarioRun, {
-    calendar: worldOptions.clock.start + wire.character.simulation.time * worldOptions.clock.ratio,
+    calendar: calendarAt(worldOptions.clock, wire.character.simulation.time),
     dead: wire.character.simulation.dead !== undefined,
   });
   if ((wire.character.scenarioRun?.scenario ?? worldOptions.site) !== worldOptions.site) {
@@ -1840,6 +1885,26 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     spawnKeys.add(key);
   }
   const snapshot = restoreWirePayload(wire);
+  const spawner = new ActorSpawner();
+  spawner.restoreState(snapshot.world.spawned);
+  spawner.restoreEligibility(snapshot.world.actorSpawnEligibility, (id) => !lookup || lookup('actor', id));
+  const { progression: savedProgression } = snapshot.character;
+  assertMemberKeys(
+    savedProgression.members.attributes,
+    Object.keys(savedProgression.attributes),
+    'character attributes',
+  );
+  assertMemberKeys(savedProgression.members.skills, Object.keys(savedProgression.skills), 'character skills');
+  assertMemberKeys(savedProgression.members.skills, Object.keys(savedProgression.practice), 'character practice');
+  const { scheduler: savedScheduler } = snapshot.character.simulation;
+  assertMemberKeys(
+    savedScheduler.registrations,
+    savedScheduler.systems.map(({ id }) => id),
+    'scheduler registrations',
+  );
+  for (const { actor: savedActor } of snapshot.world.actors.actors) {
+    assertMemberKeys(savedActor.attributeMembers, Object.keys(savedActor.attributes), 'actor attributes');
+  }
   assertVehicleState(snapshot.world.vehicles);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
@@ -1847,16 +1912,8 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
   assertBreathHoldState(snapshot.character.aim.breath);
   validateActionReferences(snapshot);
   assertCastState(snapshot);
-  collectItemIds(
-    savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', snapshot.world.rubble),
-    snapshot.character.inventory.nextItemUid,
-  );
-  for (const { item, path } of savedItemTree(
-    snapshot.character.inventory,
-    snapshot.world.vehicles,
-    'character.inventory',
-    snapshot.world.rubble,
-  )) {
+  collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
+  for (const { item, path } of savedForest(snapshot)) {
     if (item.firearm) {
       if (item.count !== 1) {
         throw new Error(`Mechanical firearm state needs one item at ${path}`);
@@ -1884,12 +1941,6 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     throw new Error('Duplicate looted item type');
   }
   if (
-    new Set(snapshot.character.simulation.scheduler.systems.map(({ id }) => id)).size !==
-    snapshot.character.simulation.scheduler.systems.length
-  ) {
-    throw new Error('Duplicate scheduler system id');
-  }
-  if (
     new Set(snapshot.character.playerAudio.soundPicker.events.map(({ event }) => event)).size !==
     snapshot.character.playerAudio.soundPicker.events.length
   ) {
@@ -1899,6 +1950,12 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     validateContentReferences(snapshot, lookup);
   }
   return snapshot;
+}
+
+function assertMemberKeys(members: readonly string[], keys: readonly string[], label: string): void {
+  if (!memberKeysMatch(members, keys)) {
+    throw new Error(`Invalid saved membership for ${label}`);
+  }
 }
 
 function validateWorkItems(tree: readonly { item: ItemState }[], itemsByUid: ReadonlyMap<number, ItemState>): void {
@@ -1943,7 +2000,7 @@ function ownsLongActionItem(
 
 function validateFoodWatermarks(snapshot: SaveSnapshot, tree: readonly { item: ItemState }[]): void {
   const { clock: savedClock, time } = snapshot.character.simulation;
-  const foodTimestamp = foodMillisecondsAt(savedClock.start + time * savedClock.ratio);
+  const foodTimestamp = foodMillisecondsAt(calendarAt(savedClock, time));
   for (const { item } of tree) {
     if (item.foodExposure && item.foodExposure.settledAtGameMilliseconds !== foodTimestamp) {
       throw new Error('Food exposure watermark differs from snapshot');
@@ -1970,14 +2027,7 @@ function validateActionReferences(snapshot: SaveSnapshot): void {
   ) {
     throw new Error('Running forcing action cannot use compression');
   }
-  const tree = [
-    ...savedItemTree(
-      snapshot.character.inventory,
-      snapshot.world.vehicles,
-      'character.inventory',
-      snapshot.world.rubble,
-    ),
-  ];
+  const tree = [...savedForest(snapshot)];
   validateFoodWatermarks(snapshot, tree);
   const itemsByUid = new Map(tree.map(({ item }) => [item.uid, item]));
   validateWorkItems(tree, itemsByUid);
@@ -2027,13 +2077,17 @@ function validatePieceDisassemblyReferences(
   });
 }
 
+const savedForest = (snapshot: SaveSnapshot) =>
+  savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', {
+    rubble: snapshot.world.rubble,
+    actors: snapshot.world.actors.actors,
+  });
+
 function validateItemContentReferences(
-  state: SaveSnapshot['character']['inventory'],
-  vehicles: VehicleInstancesState,
-  rubble: SaveSnapshot['world']['rubble'],
+  snapshot: SaveSnapshot,
   check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string, item?: ItemState) => void,
 ): void {
-  for (const { item, path } of savedItemTree(state, vehicles, 'character.inventory', rubble)) {
+  for (const { item, path } of savedForest(snapshot)) {
     check('item', item.type, `${path}.type`, item);
     if (item.firearm?.roundType) {
       check('item', item.firearm.roundType, `${path}.firearm.roundType`);
@@ -2093,23 +2147,38 @@ function validateProgressionReferences(
   saved: SaveSnapshot['character']['progression'],
   check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string) => void,
 ): void {
+  for (const attribute of saved.members.attributes) {
+    check('attribute', attribute, `character.progression.attributes.${attribute}`);
+  }
   for (const skill of Object.keys(saved.skills)) {
     check('skill', skill, `character.progression.skills.${skill}`);
   }
   for (const skill of Object.keys(saved.practice)) {
     check('skill', skill, `character.progression.practice.${skill}`);
   }
-  for (const [index, recipe] of saved.knownRecipes.entries()) {
-    check('recipe', recipe, `character.progression.knownRecipes[${index}]`);
+  for (const [index, recipe] of saved.learnedRecipes.entries()) {
+    check('recipe', recipe, `character.progression.learnedRecipes[${index}]`);
   }
-  if (new Set(saved.knownRecipes).size !== saved.knownRecipes.length) {
-    throw new Error('Duplicate known recipe');
+  if (new Set(saved.learnedRecipes).size !== saved.learnedRecipes.length) {
+    throw new Error('Duplicate learned recipe');
   }
   for (const ability of Object.keys(saved.abilities)) {
     check('ability', ability, `character.progression.abilities.${ability}`);
   }
   for (const pool of Object.keys(saved.pools)) {
     check('pool', pool, `character.progression.pools.${pool}`);
+  }
+}
+
+function validateActorAttributeReferences(
+  actors: ActorSystemState['actors'],
+  check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string) => void,
+): void {
+  for (const [index, savedActor] of actors.entries()) {
+    check('actor', savedActor.actor.type, `world.actors[${index}].type`);
+    for (const attribute of savedActor.actor.attributeMembers) {
+      check('attribute', attribute, `world.actors[${index}].attributes.${attribute}`);
+    }
   }
 }
 
@@ -2122,6 +2191,24 @@ function validateWornReferences(
     if (item === undefined || !lookup('wearSlot', slot, item)) {
       throw new Error(`Invalid wearSlot content id "${slot}" or occupant at ${path}.${slot}`);
     }
+  }
+}
+
+function validateActorEquipmentReferences(
+  snapshot: SaveSnapshot,
+  lookup: SaveContentLookup,
+  check: (kind: Exclude<SaveContentKind, 'wearSlot'>, id: string, path: string) => void,
+): void {
+  for (const [index, { spawn }] of snapshot.world.actorSpawnEligibility.instances.entries()) {
+    if (spawn.outfitMix !== undefined) {
+      check('outfitMix', spawn.outfitMix, `world.actorSpawnEligibility.instances[${index}].spawn.outfitMix`);
+    }
+  }
+  for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
+    if (savedActor.actor.outfit !== undefined) {
+      check('actorOutfit', savedActor.actor.outfit, `world.actors[${index}].outfit`);
+    }
+    validateWornReferences(savedActor.actor.worn, lookup, `world.actors[${index}].worn`);
   }
 }
 
@@ -2145,7 +2232,7 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   validateProgressionReferences(snapshot.character.progression, check);
   validateDamageReferences(snapshot, check);
-  validateItemContentReferences(snapshot.character.inventory, snapshot.world.vehicles, snapshot.world.rubble, check);
+  validateItemContentReferences(snapshot, check);
   for (const { id, vehicle } of snapshot.world.vehicles.instances) {
     if (vehicle.blueprint !== undefined) {
       check('vehicleBlueprint', vehicle.blueprint, `world.vehicles.${id}.blueprint`);
@@ -2178,9 +2265,8 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
     check('ability', projectile.abilityId, `world.actors.castProjectiles[${index}].abilityId`);
     check('damageKind', projectile.damageKind, `world.actors.castProjectiles[${index}].damageKind`);
   }
-  for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
-    check('actor', savedActor.actor.type, `world.actors[${index}].type`);
-  }
+  validateActorAttributeReferences(snapshot.world.actors.actors, check);
+  validateActorEquipmentReferences(snapshot, lookup, check);
   for (const [index, [id]] of snapshot.character.inventory.looted.entries()) {
     check('item', id, `character.inventory.looted[${index}][0]`);
   }
@@ -2239,6 +2325,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
           castProjectiles: arr(castProjectile),
         }),
         spawned: arr(str({ nonEmpty: true })),
+        actorSpawnEligibility,
         rolledColumns: arr(str({ nonEmpty: true })),
         blockDamage: blockDamageSchema,
         fire: fireSchema,
@@ -2290,10 +2377,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
     }
   }
   assertVehicleState(snapshot.world.vehicles);
-  collectItemIds(
-    savedItemTree(snapshot.character.inventory, snapshot.world.vehicles, 'character.inventory', snapshot.world.rubble),
-    snapshot.character.inventory.nextItemUid,
-  );
+  collectItemIds(savedForest(snapshot), snapshot.character.inventory.nextItemUid);
   const blockEntities = snapshot.character.inventory.entities;
   if (blockEntities.nextUid <= Math.max(0, ...blockEntities.entities.map(({ uid }) => uid))) {
     throw new Error('Invalid next block entity id');

@@ -1,5 +1,7 @@
+export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
   copyVehicleWorkPlacement,
+  type VehicleInstance,
   VehicleInstances,
   type VehicleWorkPlacement,
   type VehicleWorkTarget,
@@ -10,11 +12,13 @@ export {
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
 export {
+  placedFittings,
   projectVehicleParts,
   savedClock,
   VehicleOccupancy,
   type VehiclePartProjection,
   vehiclePartPoses,
+  yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
 export { vehicleWorkHooks } from './core/vehicleWork.ts';

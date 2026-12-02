@@ -157,11 +157,7 @@ const touchBudgetFurnitureAndActors = (runtime: ReturnType<typeof createRuntime>
 };
 
 const setBudgetClock = (runtime: ReturnType<typeof createRuntime>): void => {
-  const scheduler = runtime.sim.scheduler.snapshotState();
-  runtime.sim.scheduler.restoreState({
-    time: 4500,
-    systems: scheduler.systems.map((cursor) => ({ ...cursor, done: 4500 })),
-  });
+  runtime.sim.setDebugCalendarTime(runtime.sim.clock.start + 4500 * runtime.sim.clock.ratio);
 };
 
 const lightCandleWithOffHandMatches = (runtime: ReturnType<typeof createRuntime>) => {
@@ -1171,6 +1167,7 @@ describe('canonical save format', () => {
     const unknownSimulation = getObject(unknownSystemCharacter.simulation);
     const unknownScheduler = getObject(unknownSimulation.scheduler);
     (unknownScheduler.systems as Record<string, unknown>[])[0]!.id = 'missing_system';
+    (unknownScheduler.registrations as string[])[0] = 'missing_system';
     malformed.push({
       name: 'unknown scheduler system',
       bytes: sealEnvelope(unknownSystem),

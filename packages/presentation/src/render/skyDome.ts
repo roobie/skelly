@@ -506,9 +506,9 @@ export const createSkyDome = ({ layered, scatter }: Clouds, shape: DomeShape): S
     uCloudAmbient: { value: new Color() },
     uCloudA: { value: textures[0]! },
     uCloudB: { value: textures[1]! },
-    uLayer: { value: layered.layers.map((layer) => new Vector4(layer.scale, layer.angle, ...layer.drift)) },
-    uLayerOpacity: { value: layered.layers.map((layer) => layer.opacity) },
-    uLayerShade: { value: layered.layers.map((layer) => layer.shade) },
+    uLayer: { value: new Float32Array(layered.layers.flatMap((layer) => [layer.scale, layer.angle, ...layer.drift])) },
+    uLayerOpacity: { value: Float32Array.from(layered.layers, (layer) => layer.opacity) },
+    uLayerShade: { value: Float32Array.from(layered.layers, (layer) => layer.shade) },
     uScatter: { value: 0 },
     uScatterShape: {
       value: new Vector4(scatter.scale, scatter.billow, scatter.region.scale, scatter.region.strength),

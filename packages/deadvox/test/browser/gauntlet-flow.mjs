@@ -177,8 +177,8 @@ export const gauntletFlow = async (browser, baseUrl) => {
       if (!template?.reserved) {
         throw new Error('No compiled reserved void to inspect');
       }
-      const placementInput = document.querySelector('#debug-kit-overlay [aria-label="Kit placement"]');
-      const layer = document.querySelector('#debug-kit-overlay [aria-label="Kit layer"]');
+      const placementInput = document.querySelector('#debug-kit-overlay #debug-kit-placement');
+      const layer = document.querySelector('#debug-kit-overlay #debug-kit-layer');
       const canvas = document.querySelector('#debug-kit-overlay canvas');
       const pre = document.querySelector('#debug-kit-overlay pre');
       if (!(placementInput instanceof HTMLInputElement && layer instanceof HTMLInputElement && canvas && pre)) {

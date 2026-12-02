@@ -36,7 +36,7 @@ const WORLD_REPAIR_ID = 'catalogue_world_repair';
 const ACTIVATION_ID = 'catalogue_activation';
 const CELL_REPAIR_ID = 'catalogue_cell_repair';
 const ids = Array.from({ length: 12 }, (_, i) => `catalogue_recipe_${i}`);
-const setup = () => {
+const setup = (recipes = ids) => {
   const registry = baseRegistryWith(
     fixtureSources([
       {
@@ -144,7 +144,7 @@ const setup = () => {
   );
   const inventory = new Inventory(registry);
   const character = new Character(registry);
-  character.initializeProgression({}, ids);
+  character.initializeProgression({}, recipes);
   for (const [type, count] of [
     ['catalogue_fibre', 1],
     ['catalogue_wood', 4],
@@ -166,7 +166,7 @@ const setup = () => {
 
 describe('craft catalogue', () => {
   it('narrows authored metadata and known recipes before evaluating makeable-only', () => {
-    const session = setup();
+    const session = setup(ids.filter((id) => id !== ids[1]));
     const state = {
       ...initialCraftCatalogue(),
       category: 'catalogue_parent',
@@ -175,7 +175,6 @@ describe('craft catalogue', () => {
       makeable: true,
     };
     const feasible = vi.fn(() => true);
-    session.character.knownRecipes.delete(ids[1]!);
     const result = craftCatalogue(session.inventory.registry, session.character.knownRecipes, state, {
       makeable: feasible,
       hasTarget: () => true,

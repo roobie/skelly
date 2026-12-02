@@ -3,16 +3,15 @@ import {
   BindingRegistry,
   type Chord,
   chordIssue,
+  chordModifierIssue,
   INVENTORY_TAB_BINDINGS,
   type InputContext,
   isHeld,
   type KeyboardLayoutSource,
   type Modifier,
   modifierCodes,
-  modifierRefusal,
   modifiers,
   type PreferenceStorage,
-  REFUSED_MODIFIERS,
 } from '@skelly/engine/input';
 
 const INVENTORY_CONTROL_BINDINGS: ReadonlySet<string> = new Set([
@@ -26,7 +25,7 @@ const INVENTORY_COMBO_BOX_BINDINGS: ReadonlySet<string> = new Set([
   'ui.inventory-toggle',
   ...INVENTORY_TAB_BINDINGS.map(({ action }) => action),
 ]);
-// Escape is left out so a tap still frees the pointer and the browser's own fullscreen exit stays.
+// Browser shortcuts shown by the fullscreen option; Escape is locked separately, not a Ctrl shortcut.
 export const BROWSER_CHORD_LOCK_CODES: string[] = ['KeyW', 'KeyT', 'KeyN', 'Tab'];
 const browserStorage = (): PreferenceStorage | undefined => {
   if (typeof globalThis.window === 'undefined') {
@@ -83,16 +82,14 @@ const flags: Readonly<Record<Modifier, keyof Pick<KeyboardEvent, 'shiftKey' | 'a
   ctrl: 'ctrlKey',
   meta: 'metaKey',
 };
+const eventChordModifiers = (event: KeyEvent, owned: (modifier: Modifier) => boolean = () => false): Modifier[] =>
+  modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier && !owned(modifier));
 export const capturedChord = (event: KeyEvent): Chord | string => {
-  const refused = REFUSED_MODIFIERS.find(
-    (modifier) =>
-      (modifier !== 'alt' && modifierCodes[event.code] === modifier) ||
-      (event[flags[modifier]] && modifierCodes[event.code] !== modifier),
-  );
-  if (refused) {
-    return modifierRefusal(refused);
+  const active = eventChordModifiers(event);
+  const issue = chordModifierIssue(event.code, active);
+  if (issue) {
+    return issue;
   }
-  const active = modifiers.filter((modifier) => event[flags[modifier]] && modifierCodes[event.code] !== modifier);
   if (active.length > 1) {
     return 'Choose at most one modifier';
   }
@@ -180,6 +177,10 @@ const editable = (target: EventTarget | null): boolean =>
   !target.closest('[hidden]') &&
   !target.matches(`${CHOICE_INPUT},${RANGE_INPUT},input[type="color"]`) &&
   (target.isContentEditable || Boolean(target.closest('input,textarea,select,[contenteditable="true"]')));
+const debugPanelField = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement &&
+  Boolean(target.closest('[data-debug-controls]')) &&
+  target.matches('input,textarea,select,[role="combobox"]');
 export type InputCancellationReason =
   | 'manual'
   | 'context-change'
@@ -205,6 +206,7 @@ export class KeyboardInput {
   private readonly active = new Map<string, string>();
   /** A modifier pressed during binding capture: it may start a chord, so it is captured alone only on its release. */
   private captureModifier: KeyEvent | undefined;
+  private escapeLeftDebugPanelField = false;
   private state: KeyboardState = { context: 'title', debug: false };
   private removeListeners: (() => void) | undefined;
   trace: ((entry: KeyTraceEntry) => void) | undefined;
@@ -330,6 +332,9 @@ export class KeyboardInput {
   }
   sync(): void {
     const next = this.context();
+    if (next.context !== 'debug-panel') {
+      this.escapeLeftDebugPanelField = false;
+    }
     if (next.context !== this.state.context || next.debug !== this.state.debug) {
       // Movement remains valid across the reading-to-play transition, so its initiating key must pass through. A
       // world-interaction hold itself moves between play, picking and carrying, so cancelling it there would drop the
@@ -361,6 +366,26 @@ export class KeyboardInput {
     this.recordTrace('cancel', { reason });
     this.cancelled(preservePointer, reason);
   }
+  /** Leaves a debug-panel edit without applying its Escape to the panel itself. */
+  private leaveDebugPanelField(): boolean {
+    if (this.context().context !== 'debug-panel' || !debugPanelField(document.activeElement)) {
+      return false;
+    }
+    document.activeElement.blur();
+    return true;
+  }
+  debugPanelPointerUnlocked(): boolean {
+    return this.context().context === 'debug-panel' && (this.escapeLeftDebugPanelField || this.leaveDebugPanelField());
+  }
+  private escapePressed(event: KeyEvent): false {
+    if (!event.repeat) {
+      this.escapeLeftDebugPanelField = this.leaveDebugPanelField();
+      if (!this.escapeLeftDebugPanelField) {
+        this.escape();
+      }
+    }
+    return false;
+  }
   pressForwarded(event: ForwardedKey): boolean {
     return this.press(new KeyboardEvent('keydown', event));
   }
@@ -368,6 +393,9 @@ export class KeyboardInput {
     this.release(new KeyboardEvent('keyup', event));
   }
   release(event: KeyEvent): void {
+    if (browserEscape(event)) {
+      this.escapeLeftDebugPanelField = false;
+    }
     if (this.captureModifier?.code === event.code) {
       const modifier = this.captureModifier;
       this.captureModifier = undefined;
@@ -405,11 +433,7 @@ export class KeyboardInput {
       this.captureModifier = undefined;
       this.capture?.(lone);
     }
-    return !REFUSED_MODIFIERS.some(
-      (modifier) =>
-        (modifier !== 'alt' && modifierCodes[event.code] === modifier) ||
-        (event[flags[modifier]] && modifierCodes[event.code] !== modifier),
-    );
+    return !chordModifierIssue(event.code, eventChordModifiers(event));
   }
   pressPointer(
     button: number,
@@ -450,22 +474,18 @@ export class KeyboardInput {
       return this.traceDown(event, this.capturePress(event), 'binding-capture');
     }
     if (browserEscape(event)) {
-      this.escape();
-      return false;
+      return this.escapePressed(event);
     }
     const step = CHOICE_STEPS.get(event.code);
     if (!text && step !== undefined && this.choiceStep(step)) {
       return this.traceDown(event, true, 'accepted');
     }
-    const browserModifier = REFUSED_MODIFIERS.some((modifier) => {
-      if (modifier === 'alt') {
-        const owned = [...this.active].some(
-          ([code, action]) => modifierCodes[code] === modifier && isHeld(this.registry.binding(action)!),
-        );
-        return event.altKey && modifierCodes[event.code] !== 'alt' && !owned;
-      }
-      return event[flags[modifier]];
-    });
+    const chordModifiers = eventChordModifiers(event, (modifier) =>
+      [...this.active].some(
+        ([code, action]) => modifierCodes[code] === modifier && isHeld(this.registry.binding(action)!),
+      ),
+    );
+    const browserModifier = chordModifierIssue(event.code, chordModifiers) !== undefined;
     if (this.blocked.has(event.code) || browserModifier) {
       return this.refusedDown(event, text, browserModifier);
     }
@@ -536,6 +556,9 @@ export class KeyboardInput {
    * blocked: a block lasts until a release this document may never see, refusing the key's next press.
    */
   private focusLost(reason: InputCancellationReason): void {
+    if (reason !== 'pointer-lock-lost') {
+      this.escapeLeftDebugPanelField = false;
+    }
     this.cancel(undefined, false, reason);
     this.down.clear();
     this.blocked.clear();
@@ -685,6 +708,7 @@ export class KeyboardInput {
       document.removeEventListener('visibilitychange', visibility);
       document.removeEventListener('pointerlockchange', lock);
       document.removeEventListener('focusin', focus);
+      this.escapeLeftDebugPanelField = false;
       this.removeListeners = undefined;
       this.cancel();
     };

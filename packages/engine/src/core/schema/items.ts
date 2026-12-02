@@ -77,8 +77,14 @@ const ITEM_CATEGORIES = [
 
 /** What a fitted vehicle part provides; the game supports these, so content naming another is refused. */
 const VEHICLE_CAPABILITIES = [
+  /** A part that turns the wheel it carries, or one resting on it. */
   'steered',
+  /** A part that powers the wheel it carries, or one resting on it. */
   'driven',
+  /** What the driver steers by; the driver's seat is the one nearest it. */
+  'steering_control',
+  /** Gears the engine's power on to the wheels; it drives none itself. */
+  'transmission',
   'power',
   'fuel',
   'electricity',
