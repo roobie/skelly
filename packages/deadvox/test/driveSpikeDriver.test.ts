@@ -2,7 +2,7 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
 import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
-import { DriveCamera } from '../src/debug/driveSpike/driveCamera.ts';
+import { DRIVE_CAMERA_MODES, DriveCamera, type DriveCameraMode } from '../src/debug/driveSpike/driveCamera.ts';
 import { DriveControls, type DriveKeys } from '../src/debug/driveSpike/driveControls.ts';
 import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
 import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
@@ -119,21 +119,38 @@ describe('pose trail', () => {
 describe('drive camera', () => {
   const car: Placement = { position: new Vector3(10, 5, -4), rotation: turned(0.8, 0.1, 0.3) };
   const eye = [-0.4, 1.2, 0] as const;
+  const radiansPerPixel = 0.002;
+  const cameraIn = (mode: DriveCameraMode): DriveCamera => {
+    const camera = new DriveCamera(radiansPerPixel);
+    while (camera.mode !== mode) {
+      camera.cycle();
+    }
+    return camera;
+  };
+
+  it('cycles through every view and back to the one it started in', () => {
+    const camera = new DriveCamera(radiansPerPixel);
+    const visited = DRIVE_CAMERA_MODES.map(() => {
+      const { mode } = camera;
+      camera.cycle();
+      return mode;
+    });
+
+    expect(new Set(visited)).toEqual(new Set(DRIVE_CAMERA_MODES));
+    expect(camera.mode).toBe(visited[0]);
+  });
 
   it('looks out of the seat along the car’s forward axis, rolling with it', () => {
-    const camera = new DriveCamera();
-    camera.toggle();
-    const view = camera.view(car, eye, 0);
+    const view = cameraIn('seat').view(car, eye, 0, 0);
     const expected = new Vector3(...eye).applyQuaternion(car.rotation).add(car.position);
 
-    expect(camera.mode).toBe('seat');
     expect(view.position.distanceTo(expected)).toBeCloseTo(0, CLOSE);
     expect(lookDirection(view).angleTo(forwardOf(car.rotation))).toBeCloseTo(0, CLOSE);
     expect(cameraUp(view).angleTo(new Vector3(0, 1, 0).applyQuaternion(car.rotation))).toBeCloseTo(0, CLOSE);
   });
 
   it('chases from behind and above the car and looks at it', () => {
-    const view = new DriveCamera().view(car, eye, 0);
+    const view = cameraIn('chase').view(car, eye, 0, 0);
     const toCar = car.position.clone().sub(view.position);
 
     expect(toCar.clone().setY(0).dot(forwardOf(car.rotation))).toBeGreaterThan(0);
@@ -142,12 +159,12 @@ describe('drive camera', () => {
   });
 
   it('lags behind a moving car on simulation time and holds still while none passes', () => {
-    const camera = new DriveCamera();
-    const first = camera.view(car, eye, 0).position;
+    const camera = cameraIn('chase');
+    const first = camera.view(car, eye, 0, 0).position;
     const ahead: Placement = { ...car, position: car.position.clone().addScaledVector(forwardOf(car.rotation), 5) };
-    const paused = camera.view(ahead, eye, 0).position;
-    const caught = camera.view(ahead, eye, STEP_SECONDS).position;
-    const settled = new DriveCamera().view(ahead, eye, 0).position;
+    const paused = camera.view(ahead, eye, 0, 0).position;
+    const caught = camera.view(ahead, eye, STEP_SECONDS, 0).position;
+    const settled = cameraIn('chase').view(ahead, eye, 0, 0).position;
 
     expect(paused.distanceTo(first)).toBeCloseTo(0, CLOSE);
     expect(caught.distanceTo(settled)).toBeLessThan(first.distanceTo(settled));

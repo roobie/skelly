@@ -43,10 +43,12 @@ const RIGHT = LEFT.clone().negate();
 /** Ground whose normal leans further from the suspension axis than this is a wall, not support. */
 const MIN_NORMAL_ALIGNMENT = 0.1;
 /**
- * The share of a tyre's sideways slip that one step's impulse takes out; Rapier's `resolve_single_unilateral` in
- * `ray_cast_vehicle_controller.rs` scales the side impulse by its `contact_damping` of this size.
+ * The share of the car's sideways slip that one step's side impulses take out between all its wheels. Rapier's
+ * `resolve_single_unilateral` in `ray_cast_vehicle_controller.rs` scales each wheel's by a `contact_damping` of 0.2, a
+ * fifth of the slip per wheel, which four wheels sum to this; spread over every wheel instead, a car on more wheels
+ * neither grips harder nor overshoots into a slide the other way.
  */
-const SIDE_IMPULSE_DAMPING = 0.2;
+const SIDE_SLIP_SHARE = 0.8;
 /** The controller counts the push along a tyre at this fraction when it weighs it against the push across. */
 const FORWARD_GRIP_WEIGHT = 0.5;
 
@@ -95,6 +97,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   );
   const driveline = drivelineOf(car);
   const driven = car.wheels.filter(({ driven: isDriven }) => isDriven).length;
+  const sideDamping = SIDE_SLIP_SHARE / car.wheels.length;
   const omega = 2 * Math.PI * RAYCAST_TUNING.suspensionHz;
   // A spring's length is its rest length less this sag under its share of the weight; the cast reaches no further than
   // the rest length, so a wheel can extend by the sag and no more before it leaves the ground.
@@ -105,6 +108,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const lengths = car.wheels.map(() => rest);
   const spins = car.wheels.map(() => 0);
   const touching = car.wheels.map(() => false);
+  const loads = car.wheels.map(() => 0);
   const inverseInertia = car.inertiaDiagonal.map((inertia) => 1 / inertia);
   const shapes = car.wheels.map(
     ({ widthMetres, rollingRadiusMetres }) =>
@@ -261,7 +265,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   /** The impulse that would stop a tyre sliding sideways at its contact. */
   const sideImpulse = (frame: BodyFrame, contact: WheelContact): number => {
     const { axle } = tyreAxes(frame, contact);
-    return -speedAt(contact.point, axle) * effectiveMass(frame, contact.point, axle) * SIDE_IMPULSE_DAMPING;
+    return -speedAt(contact.point, axle) * effectiveMass(frame, contact.point, axle) * sideDamping;
   };
 
   /**
@@ -309,16 +313,22 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       car.wheels.forEach((wheel, index) => {
         steerAngles[index] = wheel.steered ? -input.steer * MAX_STEER_RADIANS : 0;
       });
+      // A sleeping body feels no gravity but keeps the springs' impulses, which would throw it up when it woke.
+      if (body.isSleeping()) {
+        return;
+      }
       dragThrough();
       const contacts = car.wheels.flatMap((_, index) => cast(frame, index) ?? []);
       lengths.fill(rest);
       touching.fill(false);
+      loads.fill(0);
       const pressings = contacts.map((contact) => suspend(frame, contact));
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const sides = contacts.map((contact) => sideImpulse(frame, contact));
       contacts.forEach((contact, at) => {
         lengths[contact.index] = contact.length;
         touching[contact.index] = true;
+        loads[contact.index] = pressings[at]!;
         grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]!, grounded: contacts.length });
       });
     },
@@ -328,6 +338,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
         spinRadians: spins[index]!,
         suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - lengths[index]!,
         inContact: touching[index]!,
+        loadNewtons: loads[index]!,
       }));
     },
   };
