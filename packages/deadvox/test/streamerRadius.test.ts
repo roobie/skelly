@@ -1,5 +1,6 @@
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
 import { Streamer } from '@skelly/engine/internal/game/streamer.ts';
+import type { ViewShape } from '@skelly/engine/internal/game/viewShape.ts';
 import type { MesherPort, ToMesher } from '@skelly/engine/mesh';
 import { CHUNK, makeScale, World } from '@skelly/engine/world';
 import { afterEach, expect, it } from 'vitest';
@@ -66,12 +67,13 @@ const liveStreamer = (preloadRings = 0) => {
     hysteresis: HYSTERESIS,
   });
   /** Streams around column (cx, cz) until nothing more loads. */
-  const settle = (cx: number, cz: number, view?: readonly [number, number]) => {
+  const settle = (cx: number, cz: number, view?: readonly [number, number], shape?: ViewShape) => {
     for (let frame = 0; frame < 400; frame++) {
       streamer.update(
         (cx + 0.5) * CHUNK,
         (cz + 0.5) * CHUNK,
         view && [(view[0] + 0.5) * CHUNK, (view[1] + 0.5) * CHUNK],
+        shape,
       );
       for (const worker of AnsweringWorker.instances) {
         worker.drain();
@@ -184,4 +186,22 @@ it('meshes around a detached view while the avatar column stays resident and pub
   expect(
     published.every((key) => Math.hypot(...(key.split(',').map(Number) as [number, number])) <= RADIUS + Math.SQRT2),
   ).toBe(true);
+});
+
+it('meshes only a shaped view, keeps the avatar disc published, and reshapes back to the disc', () => {
+  const { streamer, drawn, settle } = liveStreamer();
+  const published = new Set<string>();
+  streamer.onColumn = (cx, cz) => published.add(`${cx},${cz}`);
+  const east: ViewShape = {
+    includes: (dx, dz, slack) => dx >= -slack && Math.hypot(dx, dz) <= 2 * RADIUS + slack,
+    extent: 2 * RADIUS,
+  };
+  settle(0, 0, [0, 0], east);
+  const drawnColumns = () => [...drawn.keys()].map((key) => key.split(',').map(Number) as [number, number, number]);
+  expect(drawnColumns().every(([cx]) => cx >= 0)).toBe(true);
+  expect(drawn.has(`${2 * RADIUS},0,0`)).toBe(true);
+  expect(published.has(`${-RADIUS},0`)).toBe(true);
+  settle(0, 0);
+  expect(drawn.has(`${-RADIUS},0,0`)).toBe(true);
+  expect(drawnColumns().every(([cx, , cz]) => Math.hypot(cx, cz) <= RADIUS + HYSTERESIS)).toBe(true);
 });

@@ -165,6 +165,8 @@ describe('spawnMenuViewModel', () => {
         loadLap: async () => undefined,
         toggleWireframe: () => undefined,
         wireframe: true,
+        toggleLookAhead: () => undefined,
+        lookAhead: false,
         surface: 'voxels',
         rampRunCells: 4,
         model: 'arcade',
