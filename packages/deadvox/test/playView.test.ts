@@ -29,6 +29,7 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  Light,
   Mesh,
   MeshLambertMaterial,
   PerspectiveCamera,
@@ -39,6 +40,8 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
+import type { WebGLExtensions } from 'three/src/renderers/webgl/WebGLExtensions.js';
+import { WebGLLights } from 'three/src/renderers/webgl/WebGLLights.js';
 import { describe, expect, it, vi } from 'vitest';
 import graphicsFile from '../../mods/skelly.graphics/graphics.json' with { type: 'json' };
 import { productAssets } from '../src/product/assets.ts';
@@ -498,6 +501,43 @@ describe('play presentation ownership', () => {
       f.engine.materialPatches.apply(f.engine.scene);
       f.view.held.render(STUB_RENDERER, f.engine.camera, f.engine.sky);
       expect(programs()).toEqual(warmed);
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  it("keys the hand scene's lit programs as the world's, so held pieces compile none of their own", () => {
+    const f = litWorld('doorway');
+    try {
+      const { scene, sky, camera } = f.engine;
+      // As `createEngine` places them; the fixture's world scene holds only the play view's own lights.
+      scene.add(sky.light, sky.ambient);
+      // three's own light state, which with the scene's fog keys every lit program's lighting.
+      const programLayout = (of: Scene) => {
+        const lights: Light[] = [];
+        of.traverseVisible((object) => {
+          if (object instanceof Light) {
+            lights.push(object);
+          }
+        });
+        const state = new WebGLLights({ has: () => false } as unknown as WebGLExtensions);
+        state.setup(lights);
+        return { ...state.state.hash, fog: of.fog && ('isFogExp2' in of.fog ? 'exp2' : 'linear') };
+      };
+      const { flashlight, lightPool, held } = f.view;
+      for (const casting of [false, true]) {
+        // As `Shadows` sets them: the sun and the beams follow their settings, and item lamps always cast.
+        sky.light.castShadow = casting;
+        for (const beam of flashlight.lights) {
+          beam.castShadow = casting;
+        }
+        for (const lamp of lightPool.lights.slice(0, lightPool.itemSlots)) {
+          lamp.castShadow = true;
+        }
+        lightPool.shareItemShadows();
+        held.render(STUB_RENDERER, camera, sky);
+        expect(programLayout(held.warmUpTarget.scene)).toEqual(programLayout(scene));
+      }
     } finally {
       f.cleanup();
     }
