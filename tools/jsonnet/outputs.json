@@ -537,6 +537,26 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.forest/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.forest/pack/manifest.json"
     },

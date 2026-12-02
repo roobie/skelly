@@ -297,6 +297,23 @@ const makeActions = (
     toggleSpawn() {
       spawnMenu.isOpen = !spawnMenu.isOpen;
     },
+    driveSpike: {
+      takeNearestCar: async () => undefined,
+      cycleSurface: () => undefined,
+      stepRampRun: () => undefined,
+      cycleModel: () => undefined,
+      toggleRecording: () => undefined,
+      togglePerfRecording: () => undefined,
+      perfState: 'off',
+      replay: async () => undefined,
+      saveLap: () => undefined,
+      loadLap: async () => undefined,
+      surface: 'voxels',
+      rampRunCells: 4,
+      model: 'arcade',
+      car: undefined,
+      lapState: 'no lap',
+    },
     takeApartTarget: () => 'no piece under the crosshair',
     isNoclip: () => noclip,
     toggleNoclip: () => {
