@@ -210,6 +210,7 @@ import { fillHint, type HintText, hintHtml as html, type KeyLabels, keyCap } fro
 import { shouldConfirmPageLeave } from '../ui/leaveConfirmation.ts';
 import { mountMenuPointer } from '../ui/menuPointer.ts';
 import { computeMenuState } from '../ui/menuState.ts';
+import { askBeforePageLeave, reloadPage } from '../ui/pageLoad.ts';
 import {
   conditionedName,
   heldPoolsStatus,
@@ -808,7 +809,7 @@ const assertPracticeIsolation = (options: StartPlayOptions, guided: boolean): vo
  * Practice is its own page, which the player leaves with the browser, so its only end control loads the page again;
  * why: `packages/deadvox/docs/tutorial.md`, "Disposable practice".
  */
-const restartPractice = () => location.reload();
+const restartPractice = reloadPage;
 
 const createPlayGuidance = (engine: Engine, keys: KeyLabels) => {
   const definition = engine.site?.guidance;
@@ -2052,21 +2053,19 @@ const startPlayWith = (
   observeDebugOverlayBottom(debugTools, quickbarBox);
 
   let started = options.restore !== undefined;
-  globalThis.addEventListener('beforeunload', (event) => {
-    if (
-      shouldConfirmPageLeave({
-        gameRunning: started,
-        gameDead: sim.dead !== undefined,
-        saveAvailable: options.saveController?.canSaveCurrentGame ?? false,
-        lastSaveCompletedAtRealTimestamp: options.saveController?.lastCompletedSaveRealTimestamp,
-        nowRealTimestamp: realTimestamp(performance.now() / 1000),
-        confirmationWindowRealSeconds: autosave.leaveConfirmationRealSeconds,
-      })
-    ) {
-      event.preventDefault();
-      event.returnValue = '';
-    }
-  });
+  askBeforePageLeave(() =>
+    shouldConfirmPageLeave({
+      gameRunning: started,
+      gameDead: sim.dead !== undefined,
+      mainMenuOpen,
+      replaying: options.replay !== undefined,
+      savingEnabled: options.saveController?.savesEnabled ?? true,
+      saveAvailable: options.saveController?.canSaveCurrentGame ?? false,
+      lastSaveCompletedAtRealTimestamp: options.saveController?.lastCompletedSaveRealTimestamp,
+      nowRealTimestamp: realTimestamp(performance.now() / 1000),
+      confirmationWindowRealSeconds: autosave.leaveConfirmationRealSeconds,
+    }),
+  );
   let mainMenuOpen = !options.replay;
   let resumeRequested = false;
   const titleMenuOptions = () =>

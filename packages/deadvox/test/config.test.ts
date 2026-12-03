@@ -66,6 +66,21 @@ it("takes a start row's view radius over the content default, and a hash radius 
   expect(radiusFor({ radius: hashed }).radiusM).toBe(hashed);
 });
 
+it('draws slopes only for a start that asks for them, and a hash ramps key over the start either way', () => {
+  const { id, drawnRamps: _drawn, ...start } = startForSite(BUNDLED_CONTENT, 'city');
+  const withStart = (row: typeof start) => {
+    const starts = new Map(BUNDLED_CONTENT.registry.starts).set(id, { ...row, id });
+    return startedOn({ ...BUNDLED_CONTENT, registry: { ...BUNDLED_CONTENT.registry, starts } }, 'city');
+  };
+  const drawn = (row: typeof start, hash: { ramps?: boolean }) =>
+    readConfig(new URLSearchParams(), hash, withStart(row), ragdollSweepViewer).drawnRamps;
+  const asking = { ...start, drawnRamps: true as const };
+  expect(drawn(start, {})).toBe(false);
+  expect(drawn(asking, {})).toBe(true);
+  expect(drawn(start, { ramps: true })).toBe(true);
+  expect(drawn(asking, { ramps: false })).toBe(false);
+});
+
 it('takes the ready ring from content and caps it at the requested view', () => {
   const graphics = new Map(BUNDLED_CONTENT.registry.graphics);
   const tuning = graphics.get(fixtureIds.graphics)!;
