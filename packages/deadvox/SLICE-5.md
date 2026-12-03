@@ -806,11 +806,11 @@ at rate changes so refrigeration or a blackout cannot rewrite earlier time.
   `packages/engine/src/core/food.ts`, `spoilage`, does not establish refrigeration history. Failure
   blocks appliance integration, not a relaxation of the deterministic contract.
 - **Fire cost and light invalidation:** the cost spike admits the per-cell owner:
-  repeated fire-off/on pairs isolate a small incremental fire cost in the Firefox
+  repeated fire-off/on pairs isolate a small incremental fire cost in the Chromium
   acceptance comparison. Chromium's weak-hardware absolute frame-budget miss also
   occurs with fire off, so attributing that miss to fire would reject the wrong
-  mechanism. Independent GPU timing complements the Firefox comparison where its
-  timer extension is unavailable. Pooled light per burning cluster avoids making
+  mechanism. Independent GPU timing complements the comparison where its timer
+  extension is unavailable. Pooled light per burning cluster avoids making
   each burning face a lighting-bake invalidation source; see
   `packages/presentation/src/render/lightPool.ts`, `LightPool`. This cost gate is not
   acceptance of spread, smoke or integrated fire lighting. View/residency must not

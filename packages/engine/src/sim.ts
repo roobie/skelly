@@ -41,12 +41,13 @@ export {
   skillEffectLevel,
 } from './core/character.ts';
 export {
+  type ClockSettings,
   calendarAt,
   formatClock,
   hourOfDay,
-  nextSimTimeAt,
   nextTimeOfDay,
   parseTimeOfDay,
+  SECONDS_PER_DAY,
   SECONDS_PER_HOUR,
   skipTarget,
 } from './core/clock.ts';
@@ -88,7 +89,7 @@ export {
   type Resolution,
 } from './core/modifiers.ts';
 export type { Needs } from './core/needs.ts';
-export { canSprint, consume, spendStamina, stepStamina } from './core/needs.ts';
+export { consume } from './core/needs.ts';
 export type { PainReading } from './core/pain.ts';
 export { coneDirection, type PelletShot, pelletShotFromBasis, projectileShot } from './core/pellets.ts';
 export { type BeginMeleeSwing, copyMeleeWeapon, PlayerCombat } from './core/playerCombat.ts';
@@ -128,8 +129,10 @@ export { applyStartState } from './core/startState.ts';
 export { type StorageStats, storageStats } from './core/storage.ts';
 export { strikeTerrain } from './core/terrainStrike.ts';
 export {
+  elapsedGameSeconds,
   type GameSeconds,
   gameSeconds,
+  gameSecondsOver,
   gameSecondsToMinutes,
   type RealSeconds,
   type RealTimestamp,

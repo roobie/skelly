@@ -1,4 +1,5 @@
 import type { Registry } from '@skelly/engine/content';
+import type { Item } from '@skelly/engine/inventory';
 import type { SkyBounds } from '@skelly/engine/sky';
 import {
   projectVehicleParts,
@@ -10,11 +11,11 @@ import {
 } from '@skelly/engine/vehicles';
 import type { Vec3 } from '@skelly/engine/world';
 import { type BufferGeometry, Group, type Material, Matrix4, Mesh, type Object3D } from 'three';
-import { itemFinishLook } from './itemLook.ts';
+import { itemFinishLook, itemFinishName } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
 import type { ModelLibrary } from './models.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
-import { addSkyCellAnchors, skyAnchoredCopy } from './skyAnchor.ts';
+import { addSkyCellAnchors, OwnGeometry, skyAnchoredCopy } from './skyAnchor.ts';
 import { freezeMatrices } from './staticMatrices.ts';
 import type { VehicleFinishes } from './vehicleFinishes.ts';
 
@@ -32,8 +33,25 @@ interface Swing {
 const swingClock = ({ from, to, startSimSeconds, durationSimSeconds }: Swing, time: number): number =>
   from + (to - from) * Math.min(1, Math.max(0, (time - startSimSeconds) / durationSimSeconds));
 
+/**
+ * What a build is drawn from beyond content and the renderer's own settings, which last as long as the renderer: its
+ * record, which the instance store replaces on every change to the build; what the projection and the paint read of
+ * its parts' items, which an item may change in place, a holder's contents included; whether finishes show; and the
+ * part models still loading. While all of these stand, so does the drawing, and the build needs no projection. Other
+ * models loading leave it alone, so a build is redrawn only as its own parts arrive.
+ */
+interface DrawnFrom {
+  readonly vehicle: Vehicle;
+  /** Per fitting, as `itemFinishName` paints it. */
+  readonly items: readonly (readonly [type: string, cargo: Item['cargo'], finish: string | undefined])[];
+  readonly finished: boolean;
+  readonly loading: readonly string[];
+}
+
 interface RenderedVehicle {
   readonly signature: string;
+  /** What the drawing was last found to stand for; a change that leaves the signature alone updates it. */
+  drawnFrom: DrawnFrom;
   readonly group: Group;
   /** The anchored geometry and material copies made for this build alone, freed with it. */
   readonly owned: readonly (BufferGeometry | Material)[];
@@ -47,16 +65,17 @@ interface RenderedVehicle {
 
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
 
-const signatureOf = (parts: readonly VehiclePartProjection[], modelVersion: number, finished: boolean): string =>
+const signatureOf = (
+  parts: readonly VehiclePartProjection[],
+  { items, finished, loading }: Pick<DrawnFrom, 'items' | 'finished' | 'loading'>,
+): string =>
   JSON.stringify([
-    modelVersion,
+    items,
     finished,
+    loading,
     parts.map(({ fittingId, item, model, transform, pose }) => [
       fittingId,
       item.uid,
-      item.type,
-      item.cargo,
-      item.finish,
       model,
       transform.position,
       transform.yaw,
@@ -79,15 +98,27 @@ const posedHolder = (pose: PartPose): Group => {
   return posed;
 };
 
+/** A build drawn away from where it is parked, as world-metre transforms over how it is drawn parked. */
+export interface VehicleCarry {
+  /** Moves the whole build. */
+  readonly body: Matrix4;
+  /** Moves single parts by fitting id before `body` does, such as a wheel turned about its axle. */
+  readonly parts: ReadonlyMap<string, Matrix4>;
+}
+
 /** Occupied production vehicle parts, grouped per instance so one changed build leaves its neighbours intact. */
 export class VehicleMeshes {
   readonly group = new Group();
   private readonly rendered = new Map<number, RenderedVehicle>();
+  private readonly carries = new Map<number, VehicleCarry>();
   private readonly registry: Registry;
   private readonly models: ModelLibrary;
   private readonly blockSize: number;
   private readonly finishes: Pick<VehicleFinishes, 'enabled' | 'dress'> | undefined;
   private occupied: { vehicles: VehicleInstances; light: VehicleOccupancy } | undefined;
+  /** The model library's version at the last sync, and whether it has loaded anything since the one before. */
+  private modelsSeen: number | undefined;
+  private modelsLoaded = false;
 
   constructor(
     registry: Registry,
@@ -106,11 +137,52 @@ export class VehicleMeshes {
     return this.rendered.get(id)?.group;
   }
 
+  /**
+   * Draws build `id` carried by `carry` until another call changes it, or where it is parked once `carry` is
+   * undefined. A rebuild keeps the carry, so the build does not jump back while it is carried.
+   */
+  carry(id: number, carry: VehicleCarry | undefined): void {
+    const rendered = this.rendered.get(id);
+    if (carry) {
+      this.carries.set(id, carry);
+    } else {
+      this.carries.delete(id);
+      // The parked matrices are composed again from the untouched position, rotation and scale.
+      if (rendered) {
+        freezeMatrices(rendered.group);
+      }
+    }
+    if (rendered) {
+      this.applyCarry(id, rendered);
+    }
+  }
+
+  /** Writes the carry into the frozen matrices alone, so the parked pose stays in each node's position and rotation. */
+  private applyCarry(id: number, { group, posed }: RenderedVehicle): void {
+    const carry = this.carries.get(id);
+    if (!carry) {
+      return;
+    }
+    group.matrix.copy(carry.body);
+    group.matrixWorldNeedsUpdate = true;
+    for (const [fittingId, part] of posed) {
+      const moved = carry.parts.get(fittingId);
+      if (moved) {
+        part.matrix.compose(part.position, part.quaternion, part.scale).premultiply(moved);
+      } else {
+        part.updateMatrix();
+      }
+      part.matrixWorldNeedsUpdate = true;
+    }
+  }
+
   /** Draws `vehicles` as they stand at sim second `time`, which a part swinging open or shut is timed by. */
   sync(vehicles: VehicleInstances, time: number): void {
     if (this.occupied?.vehicles !== vehicles) {
       this.occupied = { vehicles, light: new VehicleOccupancy(this.registry, vehicles, this.blockSize, 'light') };
     }
+    this.modelsLoaded = this.models.version !== this.modelsSeen;
+    this.modelsSeen = this.models.version;
     const live = new Set<number>();
     for (const [id, vehicle] of vehicles.records) {
       live.add(id);
@@ -128,11 +200,19 @@ export class VehicleMeshes {
     if (!vehicle) {
       return;
     }
-    const parts = projectVehicleParts(this.registry, id, vehicle, this.blockSize);
-    const signature = signatureOf(parts, this.models.version, this.finishes?.enabled ?? false);
     const previous = this.rendered.get(id);
-    if (previous?.signature === signature) {
+    if (previous && this.stands(previous.drawnFrom, vehicle)) {
       this.swing(previous, vehicle, time);
+      this.applyCarry(id, previous);
+      return;
+    }
+    const parts = projectVehicleParts(this.registry, id, vehicle, this.blockSize);
+    const drawnFrom = this.drawnFrom(vehicle, parts);
+    const signature = signatureOf(parts, drawnFrom);
+    if (previous?.signature === signature) {
+      previous.drawnFrom = drawnFrom;
+      this.swing(previous, vehicle, time);
+      this.applyCarry(id, previous);
       return;
     }
     const posed = new Map<string, Group>();
@@ -166,6 +246,7 @@ export class VehicleMeshes {
     this.group.add(group);
     const rendered: RenderedVehicle = {
       signature,
+      drawnFrom,
       group,
       posed,
       saved: new Map(
@@ -188,6 +269,33 @@ export class VehicleMeshes {
     };
     this.rendered.set(id, rendered);
     this.swing(rendered, vehicle, time);
+    this.applyCarry(id, rendered);
+  }
+
+  private drawnFrom(vehicle: Vehicle, parts: readonly VehiclePartProjection[]): DrawnFrom {
+    return {
+      vehicle,
+      items: vehicle.fittings.map(({ item }) => [item.type, item.cargo, itemFinishName(this.registry, item)] as const),
+      finished: this.finishes?.enabled ?? false,
+      loading: parts.flatMap(({ model }) => (model === undefined || this.models.has(model) ? [] : [model])),
+    };
+  }
+
+  /**
+   * Whether `vehicle` stands as it was drawn from `drawn`, so its drawing does too. Its loading models are asked after
+   * only once the library has loaded something since the last sync: asking requests the model, which costs a scan of
+   * the library's queue, and a model that failed would be asked after every frame.
+   */
+  private stands(drawn: DrawnFrom, vehicle: Vehicle): boolean {
+    return (
+      drawn.vehicle === vehicle &&
+      drawn.finished === (this.finishes?.enabled ?? false) &&
+      vehicle.fittings.every(({ item }, index) => {
+        const [type, cargo, finish] = drawn.items[index]!;
+        return item.type === type && item.cargo === cargo && itemFinishName(this.registry, item) === finish;
+      }) &&
+      !(this.modelsLoaded && drawn.loading.some((model) => this.models.has(model)))
+    );
   }
 
   private openingOf(type: string) {
@@ -259,8 +367,8 @@ export class VehicleMeshes {
   /**
    * Moves each part's sky sample out of the light-blocking cells its own vehicle adds to the sky field (see
    * `addSkyCellAnchors`), so a parked car shades the ground under it without darkening its own body. Only its own
-   * cells and geometry count, as they alone are in the render signature; a neighbour shades it through the field
-   * instead.
+   * cells and geometry count, as they alone follow from what it is drawn from (`DrawnFrom`); a neighbour shades it
+   * through the field instead.
    */
   private anchorToSky(
     group: Group,
@@ -282,12 +390,13 @@ export class VehicleMeshes {
     // The anchored copies stand in for any state-owned material, which nothing draws once they do.
     disposeItemStateMaterials(group);
     const anchored = (material: Material): Material => copies.get(material) ?? material;
+    const ownGeometry = new OwnGeometry(own);
     const geometries = meshes.map((mesh) => {
       const geometry = mesh.geometry.clone();
       addSkyCellAnchors(geometry, {
         toWorld: mesh.matrixWorld,
         blocked,
-        own,
+        own: ownGeometry,
         blockSize: this.blockSize,
       });
       mesh.geometry = geometry;
@@ -311,6 +420,12 @@ export class VehicleMeshes {
         this.rendered.delete(id);
       }
     }
+    // A carry may outlive its build, or name one never drawn, so it goes with the builds it names.
+    for (const id of this.carries.keys()) {
+      if (!live.has(id)) {
+        this.carries.delete(id);
+      }
+    }
   }
 
   dispose(): void {
@@ -319,5 +434,6 @@ export class VehicleMeshes {
     }
     this.group.clear();
     this.rendered.clear();
+    this.carries.clear();
   }
 }

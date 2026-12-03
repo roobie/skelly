@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import type { SlopeAt } from '../src/core/rampGround.ts';
+import type { RampCell } from '../src/core/rampSurface.ts';
 import { clearBodyPoint, type SolidAt, type Vec3 } from '../src/world.ts';
 
 const body = { pos: [0.5, 0, 0.5] as Vec3, height: 4 };
@@ -41,6 +43,16 @@ it('keeps a point posed clear beyond a thin wall on the body side', () => {
 it('leaves a point with a clear sweep where the pose put it', () => {
   const point: Vec3 = [1.2, 3.7, 0.1];
   expect(clearBodyPoint({ body, point, marginBlocks, isSolid: (_x, y) => y < 0 })).toEqual(point);
+});
+
+it('stops a point at a slope crest between an anchor and a pose both clear of slopes', () => {
+  // One raised cell at x = 3 over the ground in row 0; the sweep at y = 1.5 crosses it under its top.
+  const crest: RampCell = { x: 3, y: 0, z: 0, rises: [0.9, 0.9, 0.9, 0.9], diagonal: 0, raised: 1 };
+  const slopes: SlopeAt = (x, y, z) => (x === 3 && y === 1 && z === 0 ? crest : undefined);
+  const point: Vec3 = [6.5, 1.5, 0.5];
+  const cleared = clearBodyPoint({ body, point, marginBlocks, isSolid: (_x, y) => y < 1, slopes });
+  expect(cleared[0]).toBeLessThanOrEqual(3 - marginBlocks + ROUNDING);
+  expect(cleared[0]).toBeGreaterThan(3 - 2 * marginBlocks);
 });
 
 it('returns the anchor when the sweep starts blocked', () => {

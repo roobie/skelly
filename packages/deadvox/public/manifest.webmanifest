@@ -1,0 +1,7 @@
+{
+  "name": "deadvox",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [{ "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

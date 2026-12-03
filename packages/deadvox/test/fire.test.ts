@@ -463,7 +463,7 @@ describe('cell fire owner', () => {
   it('clears burning when another gameplay mutation replaces the cell', () => {
     const f = fixture();
     expect(f.ignite(POST)).toBe(true);
-    expect(f.session.strikeTerrainCell(POST, { strength: 1000, kind: 'blunt' })).toBe(true);
+    expect(f.session.strikeTerrainCell(POST, { strength: 1000, kind: 'blunt' }, 'work')).toBe(true);
     expect(f.world.fire.has(POST)).toBe(false);
   });
 });

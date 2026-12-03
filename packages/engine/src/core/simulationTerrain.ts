@@ -14,6 +14,8 @@ export interface SimulationWorld
       | 'smoke'
       | 'rubble'
       | 'support'
+      | 'dug'
+      | 'ramps'
       | 'falls'
       | 'setBlock'
       | 'snapshotColumns'
@@ -51,6 +53,12 @@ export class SimulationTerrain implements SimulationWorld {
   }
   get support(): World['support'] {
     return this.state.support;
+  }
+  get dug(): World['dug'] {
+    return this.state.dug;
+  }
+  get ramps(): World['ramps'] {
+    return this.state.ramps;
   }
   get falls(): World['falls'] {
     return this.state.falls;

@@ -1,0 +1,60 @@
+{
+  "meleeClasses": [
+    {
+      "body": {
+        "damage": 7,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "id": "shambler_clobber"
+    },
+    {
+      "body": {
+        "damage": 5,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "id": "shambler_bite"
+    },
+    {
+      "body": {
+        "damage": 5,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "id": "brute_slam"
+    },
+    {
+      "body": {
+        "damage": 8,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "id": "runner_clobber"
+    },
+    {
+      "body": {
+        "damage": 6,
+        "damageKind": "pierce",
+        "impulse": 4
+      },
+      "id": "crawler_bite"
+    },
+    {
+      "body": {
+        "damage": 8,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "id": "crawler_bash"
+    },
+    {
+      "body": {
+        "damage": 22,
+        "damageKind": "blunt",
+        "impulse": 4
+      },
+      "id": "amalgam_tentacle"
+    }
+  ]
+}

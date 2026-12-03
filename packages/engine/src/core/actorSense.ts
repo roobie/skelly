@@ -3,7 +3,7 @@ import type { DayPhase } from './dayPhase.ts';
 import type { Body } from './physics.ts';
 import type { PlayerStance } from './playerStance.ts';
 import type { Rng } from './random.ts';
-import type { SolidAt } from './raycast.ts';
+import type { RayAt, SolidAt } from './raycast.ts';
 import type { ActorDef, SenseDef } from './schema.ts';
 
 export type PlayerMovement = 'walking' | 'jogging' | 'sprinting' | 'still';
@@ -74,8 +74,9 @@ export interface PerceptionInput {
   dayPhase: DayPhase;
   sightBlend: number;
   blockSize: number;
-  isSolid: SolidAt;
   smokeClear?: ((origin: Vec3, target: Vec3) => boolean) | undefined;
+  /** What stops sight, slopes included. */
+  isSolid: RayAt;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   tuning: SenseDef;
 }

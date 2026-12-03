@@ -7,6 +7,7 @@ import type { ActorSystem, ActorSystemState } from './actorSystem.ts';
 import type { AimSnapshotState } from './aim.ts';
 import type { SavedBlockDamage } from './blockDamage.ts';
 import type { Character, CharacterState } from './character.ts';
+import type { SavedDug } from './dugCells.ts';
 import type { SavedFire } from './fire.ts';
 import type { RustleClock } from './foliageRustle.ts';
 import { assertFoodExposure, foodMillisecondsAt } from './food.ts';
@@ -37,10 +38,12 @@ export interface SaveSnapshot {
     smoke: SavedSmoke;
     rubble: SavedRubble;
     support: SavedSupport;
+    dug: SavedDug;
     vehicles: VehicleInstancesState;
     power?: PowerState;
     actors: ActorSystemState;
     spawned: readonly string[];
+    actorSpawnEligibility: ReturnType<ActorSpawner['snapshotEligibility']>;
     rolledColumns: readonly string[];
   };
   character: {
@@ -148,9 +151,11 @@ export const snapshotSession = ({
       smoke: world.smoke.snapshotState() as SavedSmoke,
       rubble: world.rubble.snapshotState() as SavedRubble,
       support: world.support.snapshotState() as SavedSupport,
+      dug: world.dug.snapshotState() as SavedDug,
       vehicles: inventory.vehicles.snapshotState(foodTimestamp) as VehicleInstancesState,
       actors: actors.snapshotState(foodTimestamp) as ActorSystemState,
       spawned: [...spawner.snapshotState()],
+      actorSpawnEligibility: spawner.snapshotEligibility(),
       rolledColumns: [...rolledColumns],
     },
     character: {

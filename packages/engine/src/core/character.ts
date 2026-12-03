@@ -6,11 +6,13 @@ import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { HandSide } from './inventory.ts';
 import { type EffectActor, type EffectTrace, type Modifier, modified, type SkilledActor } from './modifiers.ts';
+import { ResourcePools } from './resourcePools.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 import type { AbilityDef } from './schema/abilities.ts';
 import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
-import type { GameSeconds } from './time.ts';
+import type { GameSeconds, SimSeconds } from './time.ts';
 
 /** The character view inventory mechanisms read: which hand leads, and what effects resolve against. */
 export interface HandedCharacter extends EffectActor {
@@ -31,14 +33,16 @@ export interface AbilityState {
 /** A granted pool's absolute amount; its maximum is resolved, so a modifier coming off leaves an excess to drain. */
 export interface PoolState {
   amount: number;
+  depletionDelayRemainingSimSeconds: number;
 }
 
 export interface CharacterState {
   handedness: HandSide;
+  members: { attributes: string[]; skills: string[] };
   attributes: Record<string, number>;
   skills: Record<string, number>;
   practice: Record<string, number>;
-  knownRecipes: string[];
+  learnedRecipes: string[];
   abilities: Record<string, AbilityState>;
   pools: Record<string, PoolState>;
 }
@@ -94,13 +98,17 @@ const validAbilityState = (ability: AbilityDef, { level, practice }: AbilityStat
     ? practice === 0
     : practice < practiceForNextAbilityLevel(ability, level));
 
-const validAmount = (amount: number): boolean => Number.isFinite(amount) && amount >= 0;
-
 export interface CharacterOptions {
   readonly handedness?: HandSide | undefined;
   /** What the character's worn and wielded items change, read whenever an effect resolves. */
   readonly modifierSource?: (() => readonly Modifier[]) | undefined;
 }
+
+const clearValues = (values: Record<string, number>): void => {
+  for (const id of Object.keys(values)) {
+    Reflect.deleteProperty(values, id);
+  }
+};
 
 export class Character implements HandedCharacter, SkilledActor {
   skillForCapability(capability: string): string | undefined {
@@ -128,10 +136,31 @@ export class Character implements HandedCharacter, SkilledActor {
   readonly trace: EffectTrace = new Map();
   readonly skills: Record<string, number>;
   readonly practice: Record<string, number>;
-  readonly knownRecipes: Set<string>;
-  /** Absent until granted: an ordinary character knows no ability and carries no pool, not an empty one. */
+  private readonly learnedRecipes = new Set<string>();
+  private recipeKnowledge: { levels: string; learnedCount: number; recipes: ReadonlySet<string> } | undefined;
+
+  get knownRecipes(): ReadonlySet<string> {
+    // Starts, practice awards and explicit learning share one cache validity check rather than separate invalidation rules.
+    const levels = Object.values(this.skills).join(',');
+    if (this.recipeKnowledge?.levels !== levels || this.recipeKnowledge.learnedCount !== this.learnedRecipes.size) {
+      const recipes = new Set(this.learnedRecipes);
+      for (const recipe of this.registry.recipes.values()) {
+        const unlock = recipe.skillUnlock;
+        if (!unlock) {
+          continue;
+        }
+        const provider = claimed(this.registry.skills, unlock.skill);
+        if (!provider || this.skills[provider.id]! >= unlock.level) {
+          recipes.add(recipe.id);
+        }
+      }
+      this.recipeKnowledge = { levels, learnedCount: this.learnedRecipes.size, recipes };
+    }
+    return this.recipeKnowledge.recipes;
+  }
+  /** Known abilities are opt-in, independently of body resources. */
   private readonly abilities = new Map<string, AbilityState>();
-  private readonly pools = new Map<string, PoolState>();
+  readonly resources: ResourcePools;
 
   constructor(registry: Registry, options: CharacterOptions = {}) {
     const side = options.handedness ?? DEFAULT_HANDED_CHARACTER.handedness;
@@ -141,16 +170,10 @@ export class Character implements HandedCharacter, SkilledActor {
     this.side = side;
     this.registry = registry;
     this.modifierSource = options.modifierSource ?? (() => []);
+    this.resources = new ResourcePools(registry, this);
     this.attributes = innateAttributes(registry);
     this.skills = Object.fromEntries([...registry.skills.keys()].map((id) => [id, SKILL_LEVEL_MIN]));
     this.practice = Object.fromEntries([...registry.skills.keys()].map((id) => [id, 0]));
-    this.knownRecipes = new Set();
-    for (const recipe of registry.recipes.values()) {
-      const unlock = recipe.skillUnlock;
-      if (unlock && (!claimed(registry.skills, unlock.skill) || unlock.level === SKILL_LEVEL_MIN)) {
-        this.learnRecipes([recipe.id]);
-      }
-    }
   }
 
   initializeAttributes(values: Readonly<Record<string, number>>): void {
@@ -187,7 +210,6 @@ export class Character implements HandedCharacter, SkilledActor {
     for (const [id, level] of Object.entries(skills)) {
       this.skills[id] = level;
       this.practice[id] = 0;
-      this.learnSkillRecipes(id, level);
     }
     this.learnRecipes(recipes);
   }
@@ -200,16 +222,9 @@ export class Character implements HandedCharacter, SkilledActor {
         throw new Error(`Invalid starting ability ${ability}`);
       }
     }
-    for (const [index, { pool }] of pools.entries()) {
-      if (!this.registry.pools.has(pool) || pools.findIndex((row) => row.pool === pool) !== index) {
-        throw new Error(`Invalid starting pool ${pool}`);
-      }
-    }
+    this.resources.initialize(pools);
     for (const { ability, level } of abilities) {
       this.abilities.set(ability, { level, practice: 0 });
-    }
-    for (const { pool } of pools) {
-      this.pools.set(pool, { amount: this.resolvedMaximum(pool) });
     }
   }
 
@@ -224,34 +239,32 @@ export class Character implements HandedCharacter, SkilledActor {
 
   /** Pools the character holds, in id order, so a readout lists them stably. */
   heldPools(): string[] {
-    return [...this.pools.keys()].sort();
+    return this.resources.held();
   }
 
   /** Undefined when the character holds no such pool. */
   poolAmount(pool: string): number | undefined {
-    return this.pools.get(pool)?.amount;
+    return this.resources.amount(pool);
   }
 
   /** Undefined when the character holds no such pool. */
   poolMaximum(pool: string): number | undefined {
-    return this.pools.has(pool) ? this.resolvedMaximum(pool) : undefined;
+    return this.resources.maximum(pool);
   }
 
   canSpend(pool: string, amount: number): boolean {
-    const state = this.pools.get(pool);
-    return state !== undefined && validAmount(amount) && amount <= state.amount;
+    return this.resources.canSpend(pool, amount);
   }
 
   /** Pays the whole amount or, refusing, changes nothing; an invalid amount is a caller error. */
   spend(pool: string, amount: number): boolean {
-    if (!validAmount(amount)) {
-      throw new Error(`Invalid spend from pool ${pool}`);
-    }
-    const state = this.pools.get(pool);
-    if (!(state && amount <= state.amount)) {
+    if (!this.resources.canSpend(pool, amount)) {
+      if (!Number.isFinite(amount) || amount < 0) {
+        throw new Error(`Invalid spend from pool ${pool}`);
+      }
       return false;
     }
-    state.amount -= amount;
+    this.resources.debit(pool, amount);
     return true;
   }
 
@@ -274,17 +287,8 @@ export class Character implements HandedCharacter, SkilledActor {
    * Moves each pool toward its maximum at its recovery rate, in closed form so one long step and many short ones
    * agree; an amount above the maximum drains toward it at the same rate.
    */
-  recoverPools(span: GameSeconds): void {
-    for (const [pool, state] of this.pools) {
-      const maximum = this.resolvedMaximum(pool);
-      const def = this.registry.pools.get(pool)!;
-      const change =
-        modified('pool.recoveryPerGameSecond', def.recoveryPerGameHour, this, {
-          attributes: def.attributes?.recovery,
-        }) * span;
-      state.amount =
-        state.amount < maximum ? Math.min(maximum, state.amount + change) : Math.max(maximum, state.amount - change);
-    }
+  recoverPools(span: GameSeconds, sim: SimSeconds): void {
+    this.resources.recover(span, sim);
   }
 
   private knownAbility(ability: string): AbilityState {
@@ -293,11 +297,6 @@ export class Character implements HandedCharacter, SkilledActor {
       throw new Error(`Character does not know ability ${ability}`);
     }
     return state;
-  }
-
-  private resolvedMaximum(pool: string): number {
-    const def = this.registry.pools.get(pool)!;
-    return modified('pool.maximum', def.maximum, this, { attributes: def.attributes?.maximum });
   }
 
   /** Every practice award resolves its gain here, so attributes feed skill and ability learning alike. */
@@ -312,12 +311,13 @@ export class Character implements HandedCharacter, SkilledActor {
       Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, state]) => [id, { ...state }]));
     return freezeSnapshot({
       handedness: this.handedness,
+      members: { attributes: Object.keys(this.attributes).sort(), skills: Object.keys(this.skills).sort() },
       attributes: { ...this.attributes },
       skills: { ...this.skills },
       practice: { ...this.practice },
-      knownRecipes: [...this.knownRecipes].sort(),
+      learnedRecipes: [...this.learnedRecipes].sort(),
       abilities: sorted(this.abilities),
-      pools: sorted(this.pools),
+      pools: this.resources.snapshot(),
     });
   }
 
@@ -341,30 +341,13 @@ export class Character implements HandedCharacter, SkilledActor {
       remaining -= practiceForNextLevel(this.registry, level);
       level += 1;
     }
-    if (level > this.skills[skill]!) {
-      this.learnSkillRecipes(skill, level);
-    }
     this.skills[skill] = level;
     this.practice[skill] = level >= tier ? 0 : remaining;
   }
 
-  private learnSkillRecipes(skill: string, level: number): void {
-    for (const recipe of this.registry.recipes.values()) {
-      if (
-        recipe.skillUnlock &&
-        claimed(this.registry.skills, recipe.skillUnlock.skill)?.id === skill &&
-        recipe.skillUnlock.level <= level
-      ) {
-        this.learnRecipes([recipe.id]);
-      }
-    }
-  }
-
   learnRecipes(recipes: readonly string[]): void {
     for (const id of recipes) {
-      if (!this.knownRecipes.has(id)) {
-        this.knownRecipes.add(id);
-      }
+      this.learnedRecipes.add(id);
     }
   }
 
@@ -377,20 +360,23 @@ export class Character implements HandedCharacter, SkilledActor {
       throw new Error('Invalid saved character handedness');
     }
     const character = new Character(registry, { ...options, handedness: state.handedness });
-    if (!savedAttributesMatch(registry, state.attributes)) {
+    if (!savedAttributesMatch(registry, state.attributes, state.members.attributes)) {
       throw new Error('Saved attributes do not match the character attribute definitions');
     }
+    clearValues(character.attributes);
     Object.assign(character.attributes, state.attributes);
-    const keys = Object.keys(state.skills);
-    const practiceKeys = Object.keys(state.practice);
+    const knownSkills = state.members.skills.every((id) => registry.skills.has(id));
     if (
-      keys.length !== registry.skills.size ||
-      keys.some((id) => !registry.skills.has(id)) ||
-      practiceKeys.length !== registry.skills.size ||
-      practiceKeys.some((id) => !registry.skills.has(id))
+      !(
+        knownSkills &&
+        memberKeysMatch(state.members.skills, Object.keys(state.skills)) &&
+        memberKeysMatch(state.members.skills, Object.keys(state.practice))
+      )
     ) {
       throw new Error('Saved skills do not match the character skill definitions');
     }
+    clearValues(character.skills);
+    clearValues(character.practice);
     for (const [id, level] of Object.entries(state.skills)) {
       if (!Number.isSafeInteger(level) || level < SKILL_LEVEL_MIN || level > SKILL_LEVEL_LEGENDARY) {
         throw new Error(`Invalid skill level for ${id}`);
@@ -402,12 +388,11 @@ export class Character implements HandedCharacter, SkilledActor {
       }
       character.practice[id] = practice;
     }
-    character.knownRecipes.clear();
-    for (const id of state.knownRecipes) {
-      if (!registry.recipes.has(id) || character.knownRecipes.has(id)) {
-        throw new Error(`Invalid known recipe ${id}`);
+    for (const id of state.learnedRecipes) {
+      if (!registry.recipes.has(id) || character.learnedRecipes.has(id)) {
+        throw new Error(`Invalid learned recipe ${id}`);
       }
-      character.knownRecipes.add(id);
+      character.learnedRecipes.add(id);
     }
     character.restoreMagic(state);
     return character;
@@ -421,13 +406,7 @@ export class Character implements HandedCharacter, SkilledActor {
       }
       this.abilities.set(id, { level: saved.level, practice: saved.practice });
     }
-    // An amount above the maximum is kept: it is an excess still draining, not corruption.
-    for (const [id, saved] of Object.entries(pools)) {
-      if (!(this.registry.pools.has(id) && validAmount(saved.amount))) {
-        throw new Error(`Invalid pool ${id}`);
-      }
-      this.pools.set(id, { amount: saved.amount });
-    }
+    this.resources.restore(pools);
   }
 }
 

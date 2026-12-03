@@ -196,6 +196,28 @@ describe('authored supply projection', () => {
     reached.owner.arrive(1, 0, reached.source);
     expect(reached.inventory.snapshotState()).toEqual(supplied);
   });
+  it('saves an empty supplied column independently of unchanged terrain and never supplies it again', async () => {
+    const runtime = createRuntime();
+    const column = [17, 23] as const;
+    const empty = {
+      furnitureIn: vi.fn(() => []),
+      lootPointsIn: () => [],
+      actorsIn: () => [],
+      supplySourcesIn: () => [],
+    };
+    runtime.session.onColumn(...column, empty);
+    expect(empty.furnitureIn).toHaveBeenCalled();
+    const saved = capture(runtime);
+    const key = column.join(',');
+    expect(saved.world.rolledColumns).toContain(key);
+    expect(saved.world.columns.some(({ cx, cz }) => cx === column[0] && cz === column[1])).toBe(false);
+    const decoded = await decodeSave(await encodeFixture(saved), { version: formatVersion, contentLookup: () => true });
+    const restored = createRuntime(decoded.snapshot);
+    empty.furnitureIn.mockClear();
+    restored.session.onColumn(...column, empty);
+    expect(empty.furnitureIn).not.toHaveBeenCalled();
+    expect(capture(restored).world.rolledColumns).toContain(key);
+  });
 
   it('closes a border footprint and projects all contents, wear, surfaces and ground without live writes', () => {
     const { inventory, consumed, owner, source } = fixture();

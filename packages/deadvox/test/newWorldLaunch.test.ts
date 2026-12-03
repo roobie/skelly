@@ -103,13 +103,13 @@ const stubLiveRecord = (controller: SaveController, record: SaveLoadResult) => {
   vi.spyOn(controller.storage, 'load').mockResolvedValue(record);
 };
 
-const title = (mods: readonly ActiveBrowserMod[] = []) => {
+const title = (mods: readonly ActiveBrowserMod[] = [], options: { readonly savingEnabled?: boolean } = {}) => {
   const body = readFileSync('index.html', 'utf8').match(BODY_MARKUP)?.[1];
   if (!body) {
     throw new Error('Title fixture needs the actual body markup');
   }
   document.body.innerHTML = body.replace(SCRIPT_MARKUP, '');
-  return new SaveController(screenText, {}, { browserMods: mods });
+  return new SaveController(screenText, options, { browserMods: mods });
 };
 
 const browserMods = [{ id: 'fixture-mod', version: '1', data: { items: [] } }];
@@ -238,7 +238,7 @@ it('clears a marker for another world and offers the live record', async () => {
   expect(document.getElementById('continue')!.hidden).toBe(false);
 });
 
-it('starts the page-leave window when a saved world finishes loading', async () => {
+it('confirms page leave immediately after a saved world finishes loading', async () => {
   enableSaveEnvironment();
   localStorage.clear();
   sessionStorage.clear();
@@ -258,6 +258,22 @@ it('starts the page-leave window when a saved world finishes loading', async () 
       shouldConfirmPageLeave({
         gameRunning: true,
         gameDead: false,
+        mainMenuOpen: false,
+        replaying: false,
+        savingEnabled: controller.savesEnabled,
+        saveAvailable: controller.canSaveCurrentGame,
+        lastSaveCompletedAtRealTimestamp: lastCompletedSaveRealTimestamp,
+        nowRealTimestamp: realTimestamp(loadedAtRealSeconds),
+        confirmationWindowRealSeconds: BUNDLED_CONTENT.registry.saves.get('autosave')!.leaveConfirmationRealSeconds,
+      }),
+    ).toBe(true);
+    expect(
+      shouldConfirmPageLeave({
+        gameRunning: true,
+        gameDead: false,
+        mainMenuOpen: true,
+        replaying: false,
+        savingEnabled: controller.savesEnabled,
         saveAvailable: controller.canSaveCurrentGame,
         lastSaveCompletedAtRealTimestamp: lastCompletedSaveRealTimestamp,
         nowRealTimestamp: realTimestamp(loadedAtRealSeconds),
@@ -267,6 +283,29 @@ it('starts the page-leave window when a saved world finishes loading', async () 
   } finally {
     now.mockRestore();
   }
+});
+
+it('distinguishes saving disabled by the link from an unsupported save environment', async () => {
+  const savingOff = title([], { savingEnabled: false });
+  Object.defineProperty(globalThis, 'isSecureContext', { configurable: true, value: false });
+  const unavailable = title();
+  await unavailable.prepare();
+
+  expect(savingOff.savesEnabled).toBe(false);
+  expect(unavailable.savesEnabled).toBe(true);
+  expect(unavailable.observation.storageUnavailable).toBe(true);
+  const common = {
+    gameRunning: true,
+    gameDead: false,
+    mainMenuOpen: false,
+    replaying: false,
+    saveAvailable: false,
+    lastSaveCompletedAtRealTimestamp: undefined,
+    nowRealTimestamp: realTimestamp(100),
+    confirmationWindowRealSeconds: BUNDLED_CONTENT.registry.saves.get('autosave')!.leaveConfirmationRealSeconds,
+  };
+  expect(shouldConfirmPageLeave({ ...common, savingEnabled: savingOff.savesEnabled })).toBe(false);
+  expect(shouldConfirmPageLeave({ ...common, savingEnabled: unavailable.savesEnabled })).toBe(true);
 });
 
 it('keeps the marker for a same-world save and clears it after another world saves', async () => {
@@ -547,23 +586,17 @@ it('acknowledges only the won checkpoint and keeps a failed completion visible f
   expect(controller.lastCompletedSaveRealTimestamp).toBeDefined();
 });
 
-it('refuses a save made under a different clock ratio instead of crashing startup', async () => {
+it('continues a save made under a different day length', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
-  const { simulation } = fixtureSnapshot.character;
-  const retimed = {
-    ...fixtureSnapshot,
-    character: {
-      ...fixtureSnapshot.character,
-      simulation: { ...simulation, clock: { ...simulation.clock, ratio: simulation.clock.ratio * 2 } },
-    },
-  };
   const controller = title();
-  stubLiveRecord(controller, await recordOf(retimed, identity));
+  stubLiveRecord(controller, await recordOf(fixtureSnapshot, identity));
   sessionStorage.setItem('skelly.continue-namespace', identity.digest);
   await controller.prepare();
-  expect(await controller.validateContent(saveFixtureRegistry)).toBeUndefined();
-  expect(controller.isRestored).toBe(false);
+  const dayCycle = { ...saveFixtureRegistry.dayCycle!, clockRatio: saveFixtureRegistry.dayCycle!.clockRatio * 2 };
+  const restored = await controller.validateContent({ ...saveFixtureRegistry, dayCycle });
+  expect(restored?.character.simulation.clock).toEqual(fixtureSnapshot.character.simulation.clock);
+  expect(controller.isRestored).toBe(true);
 });
 
 it('continues a won record as terminal but refuses an ordinary dead record', async () => {

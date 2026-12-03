@@ -1,4 +1,4 @@
-import { type Registry, requireDayCycle, type ScreenText } from '@skelly/engine/content';
+import type { Registry, ScreenText } from '@skelly/engine/content';
 import { assertSavedLiquidContents, wornOccupancyIssue } from '@skelly/engine/inventory';
 import {
   type ActiveBrowserMod,
@@ -30,6 +30,7 @@ import { SaveStorage } from '../presentation/saveStorage.ts';
 import { CheckpointSchedule } from './checkpointSchedule.ts';
 import { factDetail } from './factDetail.ts';
 import { computeMenuState } from './menuState.ts';
+import { reloadPage } from './pageLoad.ts';
 
 const CONTINUE_KEY = 'skelly.continue-namespace';
 const RESTORE_REFUSAL_KEY = 'skelly.restore-refusal';
@@ -55,6 +56,10 @@ export const contentLookup = (registry: Registry, ...[kind, id, item]: SaveConte
       return Boolean(registry.furniture.get(id)?.climbable);
     case 'actor':
       return registry.actors.has(id);
+    case 'actorOutfit':
+      return registry.actorOutfits.has(id);
+    case 'outfitMix':
+      return registry.outfitMixes.has(id);
     case 'sound':
       return registry.sounds.has(id);
     case 'damageKind':
@@ -65,6 +70,8 @@ export const contentLookup = (registry: Registry, ...[kind, id, item]: SaveConte
       return KNOWN_SCHEDULER_IDS.has(id);
     case 'skill':
       return registry.skills.has(id);
+    case 'attribute':
+      return registry.attributes.has(id);
     case 'recipe':
       return registry.recipes.has(id);
     case 'ability':
@@ -287,8 +294,8 @@ export class SaveController {
       }
     });
     $('save-retry').addEventListener('click', () => this.retrySave());
-    $('save-reload').addEventListener('click', () => location.reload());
-    $('save-rescan').addEventListener('click', () => location.reload());
+    $('save-reload').addEventListener('click', reloadPage);
+    $('save-rescan').addEventListener('click', reloadPage);
     $('save-export-current').addEventListener('click', () =>
       this.exportCurrentSnapshot().catch((error: unknown) => this.reportFailure(this.text.exportFailed, error)),
     );
@@ -513,10 +520,6 @@ export class SaveController {
         version: this.identityValue!.components,
         contentLookup: (...query) => contentLookup(registry, ...query),
       });
-      const { ratio } = decoded.snapshot.character.simulation.clock;
-      if (ratio !== requireDayCycle(registry).clockRatio) {
-        throw new Error(this.text.clockRatioMismatch);
-      }
       this.restored = decoded.snapshot;
       this.acknowledgedWin = Boolean(
         decoded.snapshot.character.scenarioRun &&
@@ -559,6 +562,10 @@ export class SaveController {
     return (
       this.entered && !this.playHalted && !this.savesStopped && !this.storageUnavailable && Boolean(this.namespace)
     );
+  }
+
+  get savesEnabled(): boolean {
+    return this.savingEnabled;
   }
 
   get lastCompletedSaveRealTimestamp(): RealTimestamp | undefined {
@@ -617,7 +624,7 @@ export class SaveController {
     } catch {
       // The refusal marker is durable; reload must recover even if title presentation fails.
     } finally {
-      location.reload();
+      reloadPage();
     }
     return true;
   }
@@ -913,7 +920,7 @@ export class SaveController {
       return;
     }
     sessionStorage.setItem(CONTINUE_KEY, this.namespace);
-    location.reload();
+    reloadPage();
   }
 
   private retrySave(): void {

@@ -351,12 +351,11 @@ describe('ladders', () => {
   it('does not spend stamina when sprint is held on a ladder', () => {
     const runtime = houseWithLadder([-3, 1, 1]);
     grabAndClimbTo(runtime, LADDER_FOOT, 1.2);
-    const { needs } = runtime.session.sim;
-    const { stamina } = needs;
+    const stamina = runtime.session.sim.body.exertion.amount;
     runtime.set({ ...IDLE, forward: 1, sprint: true });
     runtime.advance(60);
     expect(runtime.session.sprinting).toBe(false);
-    expect(needs.stamina).toBeGreaterThanOrEqual(stamina);
+    expect(runtime.session.sim.body.exertion.amount).toBeGreaterThanOrEqual(stamina);
   });
 
   it('is not climbed by a shambler under a player on the roof', () => {

@@ -1,0 +1,245 @@
+import { describe, expect, it } from 'vitest';
+import { buildRegistry } from '../src/core/content.ts';
+import { CHUNK } from '../src/core/coords.ts';
+import {
+  playerWork,
+  type RampBox,
+  type RampRead,
+  rampCellAt,
+  rampField,
+  rampRayShape,
+  surfaceHeightAt,
+} from '../src/core/rampSurface.ts';
+import { faceCell, raycast } from '../src/core/raycast.ts';
+import { MESH_REACH, World } from '../src/core/world.ts';
+
+const [AIR, SOFT, SHORT, HARD, WATER] = [0, 1, 2, 3, 4];
+/** Fixture blocks: soft ground eases over the longest run, short ground over a few cells, hard ground not at all. */
+const blocks: RampRead['blocks'] = [
+  { solid: false },
+  { solid: true, rampLength: MESH_REACH },
+  { solid: true, rampLength: 3 },
+  { solid: true },
+  { solid: false },
+];
+
+/** Terrain whose column at (x, z) is `stack(x, z)` from row 0 up, solid below row 0. */
+const terrain = (stack: (x: number, z: number) => readonly number[]): RampRead => ({
+  blocks,
+  blockAt: (x, y, z) => (y < 0 ? SOFT : (stack(x, z)[y] ?? AIR)),
+  hard: () => false,
+});
+
+/** Ground in row 0, with `bank` stacked on it where x < 0. */
+const bankedGround = (ground: number, bank: readonly number[]) => terrain((x) => (x < 0 ? [SOFT, ...bank] : [ground]));
+
+/** Soft ground in row 0 below a soft bank at x < 0, with `column` standing at x = `at` instead. */
+const bankWithColumn = (at: number, column: readonly number[]) =>
+  terrain((x) => {
+    if (x === at) {
+      return column;
+    }
+    return x < 0 ? [SOFT, SOFT] : [SOFT];
+  });
+
+const box = (x0: number, x1: number, z0: number, z1: number): RampBox => ({ min: [x0, 0, z0], max: [x1, 1, z1] });
+
+describe('ramp surface', () => {
+  it('builds the same cells per chunk as over the whole window across a chunk border', () => {
+    // A soft bank's run crosses the border from as far back as a ramp reaches, beside short ground, a hard patch and a pillar.
+    const read = terrain((x, z) => {
+      if (x === CHUNK - MESH_REACH) {
+        return [SOFT, SOFT];
+      }
+      if (x === CHUNK + 2 && z === 3) {
+        return [SOFT, SHORT];
+      }
+      if (x === CHUNK - 3 && z === 9) {
+        return [SOFT, SOFT, SOFT];
+      }
+      return [x >= CHUNK + 4 && x < CHUNK + 6 && z > 5 ? HARD : SOFT];
+    });
+    const whole = rampField(read, box(0, 2 * CHUNK, 0, CHUNK));
+    const halves = [rampField(read, box(0, CHUNK, 0, CHUNK)), rampField(read, box(CHUNK, 2 * CHUNK, 0, CHUNK))];
+    expect(rampCellAt(whole, CHUNK, 0, 0)).toBeDefined();
+    for (let x = 0; x < 2 * CHUNK; x++) {
+      for (let z = 0; z < CHUNK; z++) {
+        expect(rampCellAt(halves[x < CHUNK ? 0 : 1]!, x, 0, z), `cell ${x}, ${z}`).toEqual(rampCellAt(whole, x, 0, z));
+      }
+    }
+  });
+
+  it('lays no slope from a soft verge over hard ground one block below it', () => {
+    const window = box(0, MESH_REACH, 0, 4);
+    const soft = rampField(bankedGround(SOFT, [SOFT]), window);
+    expect(surfaceHeightAt(soft, 0.5, 0, 1.5)).toBeGreaterThan(1);
+    const hard = rampField(bankedGround(HARD, [SOFT]), window);
+    expect(hard.cells.size).toBe(0);
+    expect(surfaceHeightAt(hard, 0.5, 0, 1.5)).toBe(1);
+  });
+
+  it('lays no slope in a cell a liquid fills', () => {
+    const window = box(0, MESH_REACH, 0, 4);
+    expect(rampCellAt(rampField(bankWithColumn(0, [SOFT, AIR]), window), 0, 0, 1)).toBeDefined();
+    expect(rampCellAt(rampField(bankWithColumn(0, [SOFT, WATER]), window), 0, 0, 1)).toBeUndefined();
+  });
+
+  it('blends a cell toward the raised block that lifts it most, not the nearest', () => {
+    // A short-length rise two columns over lifts the cell's middle less than the long-length bank four columns back.
+    const field = rampField(bankWithColumn(5, [SOFT, SHORT]), box(0, MESH_REACH, 0, 4));
+    expect(rampCellAt(field, 3, 0, 1)?.raised).toBe(SOFT);
+  });
+
+  it('keeps a rise of two blocks a wall', () => {
+    const window = box(0, MESH_REACH, 0, 4);
+    expect(rampField(bankedGround(SOFT, [SOFT]), window).cells.size).toBeGreaterThan(0);
+    expect(rampField(bankedGround(SOFT, [SOFT, SOFT]), window).cells.size).toBe(0);
+  });
+
+  it('keeps every corner a slope shares with unsloped ground at that ground, so no crack opens at its edge', () => {
+    // Soft ground for z < 3 and short ground beyond, with a hard cell at the slope's foot, below a soft bank at x < 0.
+    const read = terrain((x, z) => {
+      if (x < 0) {
+        return [SOFT, SOFT];
+      }
+      if (x === 0 && z === 1) {
+        return [HARD];
+      }
+      return [z < 3 ? SOFT : SHORT];
+    });
+    const [width, depth] = [MESH_REACH + 2, 6];
+    const field = rampField(read, box(0, width, 0, depth));
+    // Slopes border the hard cell where it meets the bank, and the short ground's slope ends within its own length
+    // while the soft ground's runs on.
+    expect(rampCellAt(field, 0, 0, 0)).toBeDefined();
+    expect(rampCellAt(field, 0, 0, 2)).toBeDefined();
+    expect(rampCellAt(field, 3, 0, 5)).toBeUndefined();
+    expect(rampCellAt(field, 2, 0, 4)).toBeDefined();
+    const unsloped = (x: number, z: number) =>
+      x >= 0 && x < width && z >= 0 && z < depth && rampCellAt(field, x, 0, z) === undefined;
+    for (let x = 0; x < width; x++) {
+      for (let z = 0; z < depth; z++) {
+        const rises = rampCellAt(field, x, 0, z)?.rises ?? [];
+        rises.forEach((rise, corner) => {
+          const [cx, cz] = [x + (corner >> 1), z + (corner & 1)];
+          if ([cx - 1, cx].some((ox) => [cz - 1, cz].some((oz) => unsloped(ox, oz)))) {
+            expect(rise, `corner ${cx}, ${cz}`).toBe(0);
+          }
+        });
+      }
+    }
+  });
+
+  describe('rays', () => {
+    const field = rampField(bankedGround(SOFT, [SOFT]), box(0, MESH_REACH, 0, 4));
+    const shapes = (cx: number, cy: number, cz: number) => {
+      const cell = rampCellAt(field, cx, cy - 1, cz);
+      return cell ? rampRayShape(cell) : cy < 1;
+    };
+
+    it('meets a ray at the height the field gives, on the ground block', () => {
+      const [x, z] = [1.3, 2.6];
+      const hit = raycast([x, 3, z], [0, -1, 0], 5, shapes);
+      expect(hit?.block).toEqual([1, 0, 2]);
+      expect(3 - hit!.distance).toBeCloseTo(surfaceHeightAt(field, x, 0, z), 9);
+    });
+
+    it('lets a ray that starts under a slope pass through it, so a grenade resting in it throws fragments clear', () => {
+      const inside: [number, number, number] = [1.3, 1.2, 2.6];
+      expect(inside[1]).toBeLessThan(surfaceHeightAt(field, inside[0], 0, inside[2]));
+      expect(raycast(inside, [0, 1, 0], 5, shapes)).toBeUndefined();
+      expect(raycast(inside, [0, -1, 0], 5, shapes)).toMatchObject({ block: [1, 0, 2], distance: expect.closeTo(0.2) });
+    });
+
+    it('places against a slope side beside the cell the slope fills, and against its top in that cell', () => {
+      // The field ends at z = 4, so the slopes in row z = 3 show their side there.
+      const side = raycast([1.3, 1.2, 6], [0, 0, -1], 5, shapes);
+      expect(side?.block).toEqual([1, 0, 3]);
+      expect(faceCell(side!)).toEqual([1, 1, 4]);
+      expect(faceCell(raycast([1.3, 3, 2.6], [0, -1, 0], 5, shapes)!)).toEqual([1, 1, 2]);
+    });
+  });
+});
+
+describe('player work under ramps', () => {
+  /** A world of soft ground two rows deep, its top in row 0, well past the reach of any field around the origin. */
+  const softWorld = (): World => {
+    const world = new World();
+    for (let x = -2 * MESH_REACH; x < 2 * MESH_REACH; x++) {
+      for (let z = -2 * MESH_REACH; z < 2 * MESH_REACH; z++) {
+        world.setBlock(x, -1, z, SOFT);
+        world.setBlock(x, 0, z, SOFT);
+      }
+    }
+    return world;
+  };
+  const worldRead = (world: World): RampRead => ({
+    blocks,
+    blockAt: (x, y, z) => world.getBlock(x, y, z),
+    hard: playerWork(world),
+  });
+  const rows = (y0: number, y1: number): RampBox => ({ min: [0, y0, 0], max: [3, y1, 3] });
+
+  it('keeps the edges of a pit the player dug, while the same pit blasted eases', () => {
+    const pitFloor = (dug: boolean) => {
+      const world = softWorld();
+      if (dug) {
+        world.dig(1, 0, 1);
+      } else {
+        world.setBlock(1, 0, 1, AIR);
+      }
+      return rampCellAt(rampField(worldRead(world), rows(-1, 0)), 1, -1, 1);
+    };
+    expect(pitFloor(false)).toBeDefined();
+    expect(pitFloor(true)).toBeUndefined();
+  });
+
+  it('grows no cone around a block the player placed on soft ground', () => {
+    const coned = (placed: boolean) => {
+      const world = softWorld();
+      world.setBlock(1, 1, 1, SOFT);
+      if (placed) {
+        world.support.markPlaced([1, 1, 1]);
+      }
+      return rampField(worldRead(world), rows(0, 1)).cells.size;
+    };
+    expect(coned(false)).toBeGreaterThan(0);
+    expect(coned(true)).toBe(0);
+  });
+
+  it('ends a dug mark at any later change of its cell', () => {
+    const world = softWorld();
+    world.dig(1, 0, 1);
+    world.setBlock(1, 0, 1, SOFT);
+    expect(world.dug.has(1, 0, 1)).toBe(false);
+  });
+});
+
+describe('ramp length content', () => {
+  it('refuses a length past the mesh border and a ramp on a block that is not plain solid ground', () => {
+    const block = (id: string, extra: object) => ({ id, material: 'fixture', name: id, color: '#808080', ...extra });
+    const { issues } = buildRegistry([
+      {
+        source: 'fixture',
+        data: {
+          blocks: [
+            block('fixture_reach', { solid: true, rampLength: MESH_REACH }),
+            block('fixture_long', { solid: true, rampLength: MESH_REACH + 1 }),
+            block('fixture_strut', {
+              solid: true,
+              opaque: false,
+              strut: { rise: '+x', widthBlocks: 0.2 },
+              rampLength: 1,
+            }),
+            block('fixture_water', { solid: false, liquid: true, rampLength: 1 }),
+          ],
+        },
+      },
+    ]);
+    expect(issues.filter(({ path }) => path.endsWith('.rampLength')).map(({ path }) => path)).toEqual([
+      'blocks[1].rampLength',
+      'blocks[2].rampLength',
+      'blocks[3].rampLength',
+    ]);
+  });
+});

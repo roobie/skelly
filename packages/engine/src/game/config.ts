@@ -52,6 +52,12 @@ export interface GameConfig {
    */
   site: SiteName;
   authoredDecals: boolean;
+  /**
+   * The ground has its eased slopes, drawn and walked, as the start asks; hash `ramps` overrides it either way, so the
+   * debug overlay's triangle count read with and without slopes shows what they cost. It sets the simulation world's
+   * `ramps` switch, which the debug action flips; see `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
+   */
+  ramps: boolean;
   /** The city's tallest buildings, in storeys, from the start. */
   storeys: number;
   /** Fixed occupancy from the start; null selects the frozen seeded field. */
@@ -79,6 +85,7 @@ export type DeveloperState = WeatheringTuning & {
   readonly radius?: number;
   readonly actors?: string;
   readonly decals?: boolean;
+  readonly ramps?: boolean;
   readonly at?: readonly number[];
   readonly focus?: string;
   readonly weatheringSplit?: number;
@@ -99,8 +106,18 @@ const requireGraphics = (content: StartupContent) => {
   return graphics;
 };
 
-/** The content's view radius, which a run takes unless a debug hash names another. */
+/** The content's view radius, which a run takes unless its start row or a debug hash names another. */
 export const defaultViewRadiusM = (content: StartupContent): number => requireGraphics(content).viewRadiusM;
+
+const radiusFields = (
+  scale: Scale,
+  content: StartupContent,
+  radiusM: number,
+): Pick<GameConfig, 'radiusM' | 'radiusChunks' | 'readyRadiusChunks'> => ({
+  radiusM,
+  radiusChunks: chunksFor(scale, radiusM),
+  readyRadiusChunks: chunksFor(scale, Math.min(radiusM, requireGraphics(content).readyRadiusM)),
+});
 
 const defaultStart = (content: StartupContent): number => requireDayCycle(content.registry).defaultStartGameTimeOfDay;
 
@@ -126,9 +143,7 @@ const configForStart = ({
     startId: selectedStart.id,
     seed,
     scale,
-    radiusM,
-    radiusChunks: chunksFor(scale, radiusM),
-    readyRadiusChunks: chunksFor(scale, Math.min(radiusM, graphics.readyRadiusM)),
+    ...radiusFields(scale, content, radiusM),
     streamHysteresisChunks: graphics.streamHysteresisM / (CHUNK * scale.blockSize),
     fogFarPlaneScale: graphics.fogFarPlaneScale,
     fogCurveExponent: graphics.fogCurveExponent,
@@ -136,6 +151,7 @@ const configForStart = ({
     debug: false,
     site: selectedStart.site,
     authoredDecals: true,
+    ramps: selectedStart.ramps ?? false,
     storeys: selectedStart.storeys ?? 1,
     density: selectedStart.density ?? null,
     weatheringProfileId: profileId,
@@ -234,6 +250,9 @@ export const applyWeatheringConfig = (
   config.weathering = weathering?.settings;
 };
 
+const validHashRadius = ({ radius }: DeveloperState): number | undefined =>
+  radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max ? radius : undefined;
+
 /**
  * Starts the run from its start row (site, time of day and seed), then reads the developer state the product read
  * from its hash, falling back to defaults. A site uses its authored weathering profile or the default; a debug hash can tune its
@@ -256,19 +275,16 @@ export const startConfigFromUrl = (
   if (startRefusal(selectedStart)) {
     return selectedStart;
   }
-  const { radius } = hash;
   const config = configForStart({
     seed:
       hash.seed === undefined ? (selectedStart.seed ?? crypto.getRandomValues(new Int32Array(1))[0]!) : hash.seed | 0,
-    radiusM:
-      radius !== undefined && radius >= VIEW_RADIUS_BOUNDS_M.min && radius <= VIEW_RADIUS_BOUNDS_M.max
-        ? radius
-        : defaultViewRadiusM(content),
+    radiusM: validHashRadius(hash) ?? selectedStart.viewRadiusM ?? defaultViewRadiusM(content),
     content,
     selectedStart,
   });
   config.debug = debug;
   config.authoredDecals = hash.decals !== false;
+  config.ramps = hash.ramps ?? config.ramps;
   Object.assign(config, sweepFromUrl(query, hash.ragdollSweep, config, ragdollSweepViewer));
   applyWeatheringConfig(config, hash);
   const weatheringSplit = debugWeatheringSplit(hash, config.site);

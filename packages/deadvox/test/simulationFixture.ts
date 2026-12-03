@@ -1,11 +1,43 @@
 import type { BodyTuningDef, Registry } from '@skelly/engine/content';
+import { Body } from '@skelly/engine/internal/core/body.ts';
 import type { ClockSettings } from '@skelly/engine/internal/core/clock.ts';
+import type { EffectActor } from '@skelly/engine/internal/core/modifiers.ts';
+import { ResourcePools } from '@skelly/engine/internal/core/resourcePools.ts';
+import type { PoolDef } from '@skelly/engine/internal/core/schema/pools.ts';
 import type { CompressionCaps } from '@skelly/engine/internal/core/schema.ts';
 import type { SimOptions } from '@skelly/engine/internal/core/sim.ts';
 import { gameHours, gameMinutes, gamePerHour, simRate, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { Simulation as CoreSimulation, realSeconds } from '@skelly/engine/sim';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
+
+export const EXERTION_POOL_FIXTURE: PoolDef = {
+  id: 'fixture_exertion',
+  name: 'Fixture exertion',
+  maximum: 100,
+  recovery: { clock: 'sim', perSimSecond: simRate(4) },
+  depletionDelaySimSeconds: simSeconds(5),
+  conditions: {
+    recovery: [
+      {
+        input: 'anyCriticalNeed',
+        interpolation: 'linear',
+        curve: [
+          { at: 0, factor: 1 },
+          { at: 1, factor: 0.5 },
+        ],
+      },
+    ],
+  },
+};
+
+export const resourceBody = (actor: EffectActor = {}): Body => {
+  const resources = new ResourcePools({ pools: new Map([[EXERTION_POOL_FIXTURE.id, EXERTION_POOL_FIXTURE]]) }, actor);
+  resources.initialize([{ pool: EXERTION_POOL_FIXTURE.id }]);
+  const body = new Body(BODY_TUNING_FIXTURE, undefined, actor);
+  body.connectResources(resources);
+  return body;
+};
 
 const responses = (blunt: number, cut: number, pierce: number, acid: number) => ({
   blunt,
@@ -35,7 +67,8 @@ export const BODY_TUNING_FIXTURE: BodyTuningDef = {
   infectionChance: 0.5,
   knockoutSimSeconds: simSeconds(1),
   knockoutRefusal: 'Fixture knockout',
-  staminaRegenDelaySimSeconds: simSeconds(5),
+  resources: { exertion: 'fixture_exertion' },
+  exertion: { sprintPerSimSecond: simRate(5), windedBelow: 10 },
   proneEyeHeightMetres: 0.2,
   fragmentRegionHeights: { head: 0.85, torso: 0.45 },
   shockPerDamage: responses(2, 0, 0, 1),
@@ -132,16 +165,10 @@ export const BODY_TUNING_FIXTURE: BodyTuningDef = {
   advancedInfectionHealthLossPerSimSecond: simRate(0.0005),
   // The fixture's own needs, so survival tests never lean on base content's tuning.
   needs: {
-    spawn: { calories: 40, hydration: 35, fatigue: 70, stamina: 100 },
+    spawn: { calories: 40, hydration: 35, fatigue: 70 },
     drainPerGameHour: { calories: gamePerHour(3), hydration: gamePerHour(5) },
     costPerStamina: { calories: 0.02, hydration: 0.01, fatigue: 0.02 },
     healthLossPerGameHour: { starving: gamePerHour(4), dehydrated: gamePerHour(8) },
-    stamina: {
-      sprintPerSimSecond: simRate(5),
-      recoverPerSimSecond: simRate(4),
-      wornRecoveryFactor: 0.5,
-      windedBelow: 10,
-    },
     full: { kcal: 2500, ml: 2500 },
     critical: [
       { need: 'calories', below: 10, message: 'Fixture starving' },
@@ -187,7 +214,11 @@ export const withPlayerBodyTuning = (content: Registry, body: BodyTuningDef): Re
 });
 
 /** Content whose player body is this fixture, so a whole-session test owns the body tuning it asserts on. */
-export const withFixtureBody = (content: Registry): Registry => withPlayerBodyTuning(content, BODY_TUNING_FIXTURE);
+export const withFixtureBody = (content: Registry): Registry =>
+  withPlayerBodyTuning(
+    { ...content, pools: new Map(content.pools).set(EXERTION_POOL_FIXTURE.id, EXERTION_POOL_FIXTURE) },
+    BODY_TUNING_FIXTURE,
+  );
 
 /** The index of a fixture bleeding tier, by its id. */
 export const fixtureTier = (id: 'minor' | 'serious' | 'critical'): number =>

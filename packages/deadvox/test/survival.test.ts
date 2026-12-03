@@ -5,19 +5,18 @@ import { swapConsumable } from '@skelly/engine/internal/core/consumableSlot.ts';
 import { coreMessage } from '@skelly/engine/internal/core/coreText.ts';
 import { freshnessWord, isRotten, spoilage } from '@skelly/engine/internal/core/food.ts';
 import { chargeOf, darkLightReason, drainLight } from '@skelly/engine/internal/core/lights.ts';
-import { canSprint, consume, stepNeeds, stepStamina } from '@skelly/engine/internal/core/needs.ts';
-import { gameHours, gameSeconds } from '@skelly/engine/internal/core/time.ts';
+import { consume, stepNeeds } from '@skelly/engine/internal/core/needs.ts';
+import { gameHours, gameSeconds, simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { freshDropTarget, Inventory, type Item, ItemFactory, type Target, toggleLight } from '@skelly/engine/inventory';
 import { Body, type Needs } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
-import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
+import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE, resourceBody, Simulation } from './simulationFixture.ts';
 
 const HOUR = simSecondsPerHour(BASE_CLOCK); // 450 simulation seconds
 const fixtureBody = new Body(BODY_TUNING_FIXTURE);
 const SPAWN_NEEDS: Needs = fixtureBody.spawnNeeds;
-const STAMINA = fixtureBody.staminaRules;
 const base = (file: string): ContentSource => {
   const source = `mods/skelly.deadvox.actors/${file}`;
   const data = JSON.parse(readFileSync(source, 'utf8'));
@@ -125,8 +124,6 @@ describe('need rates', () => {
       calories: 80,
       hydration: 80,
       fatigue: 10,
-      stamina: 100,
-      staminaRegenDelayRemainingSimSeconds: 0,
     };
     const fedBody = bodyAtHealth(50);
     stepNeeds(fed, fedBody, 5);
@@ -136,8 +133,6 @@ describe('need rates', () => {
       calories: 0,
       hydration: 80,
       fatigue: 10,
-      stamina: 100,
-      staminaRegenDelayRemainingSimSeconds: 0,
     };
     const starvingBody = bodyAtHealth(50);
     stepNeeds(starving, starvingBody, 5);
@@ -147,8 +142,6 @@ describe('need rates', () => {
       calories: 0,
       hydration: 0,
       fatigue: 10,
-      stamina: 100,
-      staminaRegenDelayRemainingSimSeconds: 0,
     };
     const bothBody = bodyAtHealth(50);
     stepNeeds(both, bothBody, 2);
@@ -181,8 +174,6 @@ describe('catch-up', () => {
       calories: 31,
       hydration: 90,
       fatigue: 0,
-      stamina: 100,
-      staminaRegenDelayRemainingSimSeconds: 0,
     };
     const caught = { ...start };
     const live = { ...start };
@@ -335,38 +326,42 @@ describe('flashlight', () => {
   });
 });
 
-describe('stamina', () => {
-  it('requires enough breath back to start another sprint after exhausting stamina', () => {
-    const needs = { ...SPAWN_NEEDS };
-    stepStamina(needs, needs.stamina / STAMINA.sprintPerSimSecond, true, STAMINA);
-    expect(needs.stamina).toBe(0);
-    expect(canSprint(needs, true, STAMINA)).toBe(false);
-    stepStamina(needs, needs.staminaRegenDelayRemainingSimSeconds, false, STAMINA);
-    const halfRecovery = STAMINA.windedBelow / STAMINA.recoverPerSimSecond / 2;
-    stepStamina(needs, halfRecovery, false, STAMINA);
-    expect(canSprint(needs, false, STAMINA)).toBe(false);
-    stepStamina(needs, halfRecovery, false, STAMINA);
-    expect(canSprint(needs, false, STAMINA)).toBe(true);
+describe('exertion admission', () => {
+  it('uses resolved capacity for shares and restart admission while costs stay absolute', () => {
+    const body = resourceBody({ modifiers: [{ source: 'fixture', effect: 'pool.maximum', multiply: 2 }] });
+    const needs = body.spawnNeeds;
+    const before = body.exertion.amount;
+    expect(body.spendExertion(needs, 75)).toBe(75);
+    expect(body.exertion.amount).toBe(before - 75);
+    expect(body.exertion.share).toBe(body.exertion.amount / body.exertion.maximum);
+    expect(body.windedBelow).toBe((body.exertion.maximum * body.tuning.exertion.windedBelow) / 100);
   });
 
-  it('waits out the remaining simulation-time delay before stamina recovers', () => {
-    const needs = { ...SPAWN_NEEDS };
-    const delayed = { ...STAMINA, staminaRegenDelaySimSeconds: BODY_TUNING_FIXTURE.staminaRegenDelaySimSeconds };
-    stepStamina(needs, needs.stamina / STAMINA.sprintPerSimSecond, true, delayed);
-    expect(needs.stamina).toBe(0);
-    const remaining = needs.staminaRegenDelayRemainingSimSeconds;
-    expect(remaining).toBeGreaterThan(0);
-
-    stepStamina(needs, remaining / 2, false, delayed);
-    expect(needs.stamina).toBe(0);
-    stepStamina(needs, remaining, false, delayed);
-    expect(needs.stamina).toBeGreaterThan(0);
+  it('disables sprint at zero capacity without a nonfinite share', () => {
+    const body = resourceBody({ modifiers: [{ source: 'fixture', effect: 'pool.maximum', multiply: 0 }] });
+    expect(body.exertion.share).toBe(0);
+    expect(body.canExert()).toBe(false);
+    expect(body.canExert(true)).toBe(false);
   });
-
-  it('comes back at half speed when you are worn down', () => {
-    const needs = { ...SPAWN_NEEDS, stamina: 0, hydration: 5 };
-    stepStamina(needs, 1, false, STAMINA);
-    expect(needs.stamina).toBe(STAMINA.recoverPerSimSecond * STAMINA.wornRecoveryFactor);
+  it('keeps running below the restart share but requires breath back after emptying', () => {
+    const body = resourceBody();
+    const needs = body.spawnNeeds;
+    body.spendExertion(needs, body.exertion.amount - body.windedBelow / 2);
+    expect(body.canExert(true)).toBe(true);
+    expect(body.canExert()).toBe(false);
+    body.spendExertion(needs, body.exertion.amount);
+    expect(body.canExert(true)).toBe(false);
+    const { recovery } = EXERTION_POOL_FIXTURE;
+    if (recovery.clock !== 'sim') {
+      throw new Error('Fixture clock');
+    }
+    body.recoverResources(
+      gameSeconds(0),
+      simSeconds(body.exertion.delay + body.windedBelow / recovery.perSimSecond),
+      needs,
+      false,
+    );
+    expect(body.canExert()).toBe(true);
   });
 });
 

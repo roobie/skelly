@@ -11,6 +11,7 @@ import { type InteractionTarget, pickInteractionTarget } from '../core/interacti
 import type { HandSide, Inventory } from '../core/inventory.ts';
 import type { Item } from '../core/items.ts';
 import type { MeleeProfile } from '../core/meleePose.ts';
+import { isSwungMeleeClass } from '../core/meleeStrike.ts';
 import { doorPlan } from '../core/options.ts';
 import type { RayAt, SolidAt } from '../core/raycast.ts';
 import { reachTuning } from '../core/reach.ts';
@@ -108,6 +109,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
       throughLadders: session.ladderHold.on,
       // Piles lay out as drawn once their content's models load, never by load timing (`packages/deadvox/CONTROLS.md`, "Replay boundary").
       hasModel: (id) => registry.models.has(id),
+      floor: session.pileFloor,
       downedBodies: [...session.actorStore.entries()]
         .filter(([, actor]) => actor.incapacitated)
         .map(([id, actor]) => ({ id, body: actor.body })),
@@ -197,13 +199,13 @@ export function createHandUse(deps: HandUseDeps): HandUse {
     const classTuning =
       selected.profile === 'fists'
         ? claimed(registry.meleeClasses, 'unarmed')
-        : registry.meleeClasses.get(selected.weapon.type!);
-    if (classTuning === undefined) {
+        : registry.meleeClasses.get(selected.weapon.type);
+    if (classTuning === undefined || !isSwungMeleeClass(classTuning)) {
       throw new Error(`Missing melee class tuning for ${selected.profile}`);
     }
     const swingWeapon = resolvePlayerMeleeWeapon(
       selected.weapon,
-      classTuning,
+      { defaults: classTuning, damageKinds: registry.damageKinds },
       session.character,
       session.sim.body.consequences.swingSlowdown * session.sim.body.pain.effects.handlingSlowdown,
     );
@@ -222,7 +224,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
         aimYaw: look.yaw,
         aimPitch: look.pitch,
       },
-      sim.body.staminaRules,
+      sim.body,
     );
     if (result === 'too-tired') {
       showRefusal(lines.melee.tooTired, sim.time);

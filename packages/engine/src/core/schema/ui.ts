@@ -139,6 +139,7 @@ const UiScreenTextSchema = strictObject({
     missingEntryDefault: [],
     unknownStart: ['name'],
     debugStart: ['name'],
+    debugPack: ['name'],
   }),
   /** The main menu's play button before and after the world starts. */
   menu: slottedTable({ play: [], continue: [] }),
@@ -381,7 +382,6 @@ const UiScreenTextSchema = strictObject({
     bestEffortStorage: ['backend'],
     validCorruptSlots: ['slots'],
     continued: [],
-    clockRatioMismatch: [],
     incompatible: ['error'],
     newWorld: [],
     replaceSaved: [],

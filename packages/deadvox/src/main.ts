@@ -28,6 +28,7 @@ import {
   fetchActorFigureFiles,
   renderFreeFromUrl,
   requestInputLock,
+  requestInputUnlock,
   startPlay,
   WorldLoading,
 } from '@skelly/presentation/play';
@@ -45,7 +46,9 @@ import {
   mountFullscreenOptions,
   mountInputOptions,
   mountWorldLoading,
+  openPage,
   PLAYTEST_FEEDBACK_FIELD_IDS,
+  reloadForHashChange,
   SaveController,
   setError,
 } from '@skelly/presentation/ui';
@@ -73,7 +76,7 @@ logPracticeWarnings(location.href, () => sessionStorage);
 const { query: params, hash, refused } = pageUrl();
 // A link or an edit that changes only the hash does not load the page again, and the game reads its hash once at
 // startup, so it reloads. The debug write-back replaces the address, which fires no `hashchange`.
-addEventListener('hashchange', () => location.reload());
+addEventListener('hashchange', reloadForHashChange);
 const view = document.getElementById('view')!;
 const startupScreen = document.getElementById('startup-screen')!;
 installErrorReportHandler();
@@ -90,7 +93,7 @@ const registryBuildStart = markLoad('registry build start');
 const startMod = startModFromUrl(params);
 const bundled = selectBundledMods(productModIntake, showMods ? [] : bundledModIdsFromUrl(params), [], {
   ...(startMod === undefined ? {} : { startMod }),
-  debugStartKit: hash.debug === true,
+  debug: hash.debug === true,
 });
 measureLoad('registry build', registryBuildStart, markLoad('registry build end'));
 const saveStatus = document.getElementById('save-status')!;
@@ -118,6 +121,7 @@ const stopStartup = async (message: string): Promise<never> => {
 type StartupRefusal =
   | { kind: 'link-setting'; name: string }
   | { kind: 'start-mod-rows'; count: number }
+  | { kind: 'debug-pack'; name: string }
   | { kind: 'start'; refusal: StartRefusal; name: string };
 if (bundled.issues.length > 0) {
   // Refused mods must not start a game with other content; stop the module here.
@@ -135,6 +139,8 @@ const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): 
       return fillText(startupText.linkRefused, { name: refusal.name });
     case 'start-mod-rows':
       return fillText(startupText.startModRows, { count: countText(refusal.count) });
+    case 'debug-pack':
+      return fillText(startupText.debugPack, { name: refusal.name });
     case 'start':
       switch (refusal.refusal.kind) {
         case 'missing-entry-default':
@@ -153,6 +159,8 @@ const startupRefusalText = (startupText: StartupText, refusal: StartupRefusal): 
 let linkStartupRefusal: StartupRefusal | undefined;
 if (refused !== undefined) {
   linkStartupRefusal = { kind: 'link-setting', name: refused };
+} else if (bundled.debugOnlyPack !== undefined) {
+  linkStartupRefusal = { kind: 'debug-pack', name: bundled.debugOnlyPack };
 } else if (bundled.startModRows !== undefined) {
   linkStartupRefusal = { kind: 'start-mod-rows', count: bundled.startModRows };
 }
@@ -161,7 +169,12 @@ if (linkStartupRefusal) {
   await stopStartup(startupRefusalText(bundledStartupText, linkStartupRefusal));
 }
 // The mods screen is drawn before any mod is chosen, so it reads the bundled packs' text.
-const browserSelection = showMods ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake) : undefined;
+const browserSelection = showMods
+  ? await chooseMods(modsScreen, bundledScreenText.mods, productModIntake, {
+      debug: hash.debug === true,
+      debugPackText: (name) => startupRefusalText(bundledStartupText, { kind: 'debug-pack', name }),
+    })
+  : undefined;
 const content = browserSelection?.content ?? bundled.content;
 startupScreen.hidden = false;
 applyUiTokens(content.registry, document.documentElement, { report: appendError, files: assets.cursors });
@@ -350,7 +363,7 @@ if (bench === 'report') {
     if (!practiceStart.hidden) {
       practiceStart.addEventListener('click', (event) => {
         event.stopPropagation();
-        location.assign(
+        openPage(
           stagePracticeLink(
             tutorialUrl(
               location.href,
@@ -457,7 +470,7 @@ if (bench === 'report') {
           owner.fail(error);
           draw();
           if (document.pointerLockElement === target) {
-            document.exitPointerLock();
+            requestInputUnlock();
           }
           throw error;
         }

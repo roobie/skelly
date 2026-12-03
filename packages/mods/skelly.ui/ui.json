@@ -933,7 +933,6 @@
           "checkingSaves": "Checking saved worlds…",
           "checkingStorage": "Checking browser save storage…",
           "chooseHand": "Choose a valid dominant hand before starting a new character.",
-          "clockRatioMismatch": "the save was made under a different clock ratio",
           "continueUnavailable": "Continue was requested, but no compatible saved world is available.",
           "continued": "Saved world continued.",
           "corrupt": "{error}; raw records are available for export.",
@@ -993,6 +992,7 @@
           "version": "{build} · {digest}"
         },
         "startup": {
+          "debugPack": "Pack needs debug: {name}",
           "debugStart": "Start needs debug: {name}",
           "linkRefused": "Unknown link setting: {name}",
           "missingEntryDefault": "No entry start is available",

@@ -312,8 +312,8 @@ export const visibleLightTarget = (
   return nearest && lightSpotOf(nearest);
 };
 
-/** Returns true for sight or either audible tier, using metres for distances and angles. */
-export const perceivePlayer = (input: PerceptionInput): boolean =>
+/** Returns true for sight or either audible tier, using metres for distances and angles; one block test stops both. */
+export const perceivePlayer = (input: PerceptionInput & { isSolid: SolidAt }): boolean =>
   seesPlayer(input) || hearingTier(input) !== undefined;
 export const sameInvestigationFloor = (
   a: Vec3,
