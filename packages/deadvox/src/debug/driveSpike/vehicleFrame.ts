@@ -34,6 +34,8 @@ const MIN_LOAD_SHARE = 0.02;
 /**
  * Each wheel's share of the weight, spread evenly and then tilted along each ground axis until the shares balance on the
  * centre of mass, so a spring is as stiff as the load it carries and the springs do not pitch or roll a lopsided car.
+ *
+ * @internal Exported for tests, which weigh a build's wheels as the models do.
  */
 export const staticLoadShares = (
   axles: readonly (readonly [number, number, number])[],

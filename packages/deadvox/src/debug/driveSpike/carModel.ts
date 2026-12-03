@@ -126,6 +126,8 @@ const between = (from: Vec3, to: Vec3, share: number): Vec3 => [
  * round, and between each two of them the stations of its belt. The band runs straight from one wheel to the next, so
  * a station is a wheel of the size the band has there, and the stations stand no further apart than their radius,
  * which leaves the lip of a step or the far side of a trench no gap to rise into. The stations share the band's mass.
+ *
+ * @internal Exported for tests, which lay a belt round fewer wheels than a shipped build has.
  */
 export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number): WheelFitting[] => {
   const run = [...wrapped].sort((a, b) => b.axle[2] - a.axle[2]);
