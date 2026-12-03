@@ -612,6 +612,7 @@ export const ActorBodySchema = pipe(
     bones: pipe(array(ActorBoneSchema), nonEmpty('needs at least one bone')),
     anchors: record(string(), strictObject({ bone: BoneName, position: Vec3Schema })),
     regions: optional(record(string(), array(BoneName))),
+    paintable: optional(array(string())),
     boxes: optional(record(string(), array(BoneVoxelBoxSchema))),
     severableParts: optional(record(string(), array(BoneName))),
     burstBones: array(BoneName),
