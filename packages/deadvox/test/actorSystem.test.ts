@@ -7,11 +7,11 @@ import {
   posedRegionHitDistance,
 } from '@skelly/engine/internal/core/actorRegions.ts';
 import { ActorSpawner } from '@skelly/engine/internal/core/actorSpawns.ts';
-import { MapEntityStore } from '@skelly/engine/internal/core/entities.ts';
 import { lethalRegion, pickActorHitRegion, pickActorMove } from '@skelly/engine/internal/core/actorSystem.ts';
 import { HORDE_ARRIVAL_METRES } from '@skelly/engine/internal/core/agentHorde.ts';
 import { hearPlayer, hearVocalNoise, perceivePlayer } from '@skelly/engine/internal/core/agentPerception.ts';
 import { resolveSpawnTime, SECONDS_PER_DAY } from '@skelly/engine/internal/core/clock.ts';
+import { MapEntityStore } from '@skelly/engine/internal/core/entities.ts';
 import { HUMANOID_REGION_NAMES } from '@skelly/engine/internal/core/humanoidRegionNames.ts';
 import { lightSenseSourceFor } from '@skelly/engine/internal/core/lights.ts';
 import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
