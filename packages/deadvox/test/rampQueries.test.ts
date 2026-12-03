@@ -104,7 +104,53 @@ const drawnTop = ({ slopeAt }: RampGround, { pos: [x, , z], halfWidth }: Body): 
   return top;
 };
 
+const LEDGE_X = 4;
+/** Ground that eases no rise, after the blocks of `BLOCKS`. */
+const HARD = BLOCKS.length;
+
+/**
+ * Hard floor with its top in row 0 and a soft ledge one block over it where x >= `LEDGE_X`, so the ledge's side is a
+ * step. On the ledge a bank one block higher where z >= 1 slopes the ledge up toward it.
+ */
+const ledgeBesideBank = () => {
+  const blocks: RampRead['blocks'] = [...BLOCKS, { solid: true }];
+  const world = new World();
+  for (let x = -MESH_REACH; x < 2 * MESH_REACH; x++) {
+    for (let z = -MESH_REACH; z < MESH_REACH; z++) {
+      world.setBlock(x, 0, z, HARD);
+      for (let y = 1; x >= LEDGE_X && y <= (z >= 1 ? 2 : 1); y++) {
+        world.setBlock(x, y, z, SOFT);
+      }
+    }
+  }
+  const isSolid: SolidAt = (x, y, z) => blocks[world.getBlock(x, y, z)]!.solid;
+  const physics: PhysicsParams = { ...PHYSICS, slopes: new RampGround(world, blocks).slopeAt };
+  return { world, isSolid, physics };
+};
+
 type Bank = ReturnType<typeof bankedWorld>;
+
+/** Actors by day on a world's ground, which see and chase a still player standing at `player`. */
+const chasers = ({ isSolid, physics }: Pick<Bank, 'isSolid' | 'physics'>, player: Vec3) =>
+  new ActorSystem({
+    player: (): PlayerSense => ({
+      pos: player,
+      facing: [1, 0, 0],
+      movement: 'still',
+      lit: false,
+      lightSeenFrom: 40,
+      eyeHeightMetres: 1.3,
+      stance: 'standing',
+    }),
+    isSolid,
+    isOpaque: isSolid,
+    dayPhase: () => NOON,
+    blockSize: SCALE.blockSize,
+    physics,
+    tuning: TEST_SENSE_TUNING,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    hurtPlayer: () => undefined,
+  });
 
 /** Lets a standing body come to rest. */
 const settle = (body: Body, { isSolid, physics }: Pick<Bank, 'isSolid' | 'physics'>) => {
@@ -388,26 +434,9 @@ describe('the ramp surface beyond feet', () => {
   });
 
   it('walks a zombie up a one-block bank on its slope, without jumping', () => {
-    const { isSolid, physics, ground } = bankedWorld();
-    const system = new ActorSystem({
-      player: () => ({
-        pos: [-2 * MESH_REACH, 2, 0.5],
-        facing: [1, 0, 0],
-        movement: 'still',
-        lit: false,
-        lightSeenFrom: 40,
-        eyeHeightMetres: 1.3,
-        stance: 'standing',
-      }),
-      isSolid,
-      isOpaque: isSolid,
-      dayPhase: () => NOON,
-      blockSize: SCALE.blockSize,
-      physics,
-      tuning: TEST_SENSE_TUNING,
-      actorFigureFiles: stackActorFigureFiles(registry),
-      hurtPlayer: () => undefined,
-    });
+    const bank = bankedWorld();
+    const { ground } = bank;
+    const system = chasers(bank, [-2 * MESH_REACH, 2, 0.5]);
     const actor = system.store.get(system.add(CLIMBER, [MESH_REACH + 4, 1, 0.5], [-1, 0, 0]))!;
     let [rising, offSurface] = [0, 0];
     for (let frame = 0; frame < 20 * 60 && actor.body.pos[0] > -2; frame++) {
@@ -421,5 +450,29 @@ describe('the ramp surface beyond feet', () => {
     expect(actor.body.pos[1]).toBeCloseTo(2, 3);
     expect(rising).toBe(0);
     expect(offSurface).toBeLessThan(0.01);
+  });
+
+  it('lets a zombie jump onto a ledge under a ceiling only where its head clears it from the slope on the ledge', () => {
+    /**
+     * A zombie's fastest rise while it presses at the ledge, close beside the bank, so the ledge where it would land
+     * slopes up most of a block. The ceiling over the ledge is `spare` rows above the lowest that clears a body
+     * standing on the ledge's block.
+     */
+    const risingUnder = (spare: number): number => {
+      const { world, isSolid, physics } = ledgeBesideBank();
+      const system = chasers({ isSolid, physics }, [2 * MESH_REACH - 2, 2, 0.9]);
+      const { body } = system.store.get(system.add(CLIMBER, [LEDGE_X - 0.8, 1, 0.9], [1, 0, 0]))!;
+      for (const x of [LEDGE_X, LEDGE_X + 1]) {
+        world.setBlock(x, 2 + Math.ceil(body.height) + spare, 0, SOFT);
+      }
+      let rising = 0;
+      for (let frame = 0; frame < 5 * 60; frame++) {
+        system.tick(FRAME);
+        rising = Math.max(rising, body.vel[1]);
+      }
+      return rising;
+    };
+    expect(risingUnder(1)).toBeGreaterThan(0);
+    expect(risingUnder(0)).toBe(0);
   });
 });
