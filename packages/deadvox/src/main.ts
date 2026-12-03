@@ -54,7 +54,14 @@ import {
 } from '@skelly/presentation/ui';
 import { loadRecord } from './bench/plan.ts';
 import { showReport } from './bench/report.ts';
-import { benchGameConfig, benchHref, benchRunFromUrl, benchStartConfig, startBench } from './bench/run.ts';
+import {
+  benchGameConfig,
+  benchHref,
+  benchRunFromUrl,
+  benchStartConfig,
+  rampCostHref,
+  startBench,
+} from './bench/run.ts';
 import { shamblerRunFromUrl, startShamblerBench } from './bench/shamblers.ts';
 import { bundledCredits } from './bundledCredits.ts';
 import { writeHash } from './hashState.ts';
@@ -240,6 +247,7 @@ if (bench === 'report') {
   document.body.classList.add('bench');
   showReport(document.querySelector<HTMLElement>('#overlay .card')!, loadRecord(), {
     world: benchHref(content, 'world'),
+    rampCost: rampCostHref(),
     shamblers: benchHref(content, 'shamblers'),
   });
 } else if (bench === null) {
@@ -497,7 +505,7 @@ if (bench === 'report') {
       'Invalid shambler benchmark parameters. Use the hash shamblers as unique positive integers up to 500 and the hash seed as a signed 32-bit integer.';
   }
 } else {
-  const run = benchRunFromUrl(hash);
+  const run = benchRunFromUrl(hash, defaultViewRadiusM(content));
   const stats: StreamerStats = { genMs: [], meshMs: [], triangles: [] };
   const config = benchGameConfig(run, content);
   const engine = createEngine(config, view, stats, { graphicsSource: 'mod' });

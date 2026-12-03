@@ -36,6 +36,8 @@ const FOREST_START: StartDef = {
   pools: [],
 };
 
+const VIEW_RADIUS_M = 80;
+
 /** Content as a `start-mod` link that supplies `start` admits it. */
 const startedAt = (start: StartDef): StartupContent => ({
   ...content,
@@ -47,8 +49,8 @@ describe('forest benchmark workload identity', () => {
   it('builds every run of a plan at the start mod row, with the seed and post from the hash', () => {
     const started = startedAt(FOREST_START);
     const hash = { seed: 7, post: true, plan: [0.5, 64, 1, 96] };
-    const run = benchRunFromUrl(hash);
-    const next = benchRunFromUrl(nextRunHash(hash, run.index, run.plan.length)!);
+    const run = benchRunFromUrl(hash, VIEW_RADIUS_M);
+    const next = benchRunFromUrl(nextRunHash(hash, run.index, run.plan.length)!, VIEW_RADIUS_M);
     expect(next).toMatchObject({ index: 1, post: true, seed: 7 });
     for (const each of [run, next]) {
       expect(benchGameConfig(each, started)).toMatchObject({
@@ -62,6 +64,17 @@ describe('forest benchmark workload identity', () => {
     }
     expect(benchGameConfig(next, started).scale.blockSize).toBe(1);
     expect(timeOfDayText(benchGameConfig(run, started).start)).toBe('23:30');
+  });
+
+  it('turns slopes off then on across a slope-cost pair whatever the start asks, and leaves other runs to the start', () => {
+    for (const ramps of [true, false]) {
+      const started = startedAt({ ...FOREST_START, ...(ramps ? { ramps } : {}) });
+      const hash = { rampCost: true };
+      const off = benchRunFromUrl(hash, VIEW_RADIUS_M);
+      const on = benchRunFromUrl(nextRunHash(hash, off.index, off.plan.length)!, VIEW_RADIUS_M);
+      expect([off, on].map((run) => benchGameConfig(run, started).ramps)).toEqual([false, true]);
+      expect(benchGameConfig(benchRunFromUrl({}, VIEW_RADIUS_M), started).ramps).toBe(ramps);
+    }
   });
 
   it('builds a link without a start mod at the product default start, as the game does', () => {
@@ -108,7 +121,7 @@ describe('forest benchmark workload identity', () => {
   });
 
   it('retains the seeded forest workload, with camera routes inside its extent at every plan radius, in both result export formats', () => {
-    const run = benchRunFromUrl({ post: true });
+    const run = benchRunFromUrl({ post: true }, VIEW_RADIUS_M);
     const config = benchGameConfig(run, startedAt({ ...FOREST_START, density: null }));
     const record: BenchRecord = {
       startedAt: 'first-look',

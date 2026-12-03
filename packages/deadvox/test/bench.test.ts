@@ -1,6 +1,7 @@
 import { gameHours } from '@skelly/engine/internal/core/time.ts';
 import { percentile } from '@skelly/engine/math';
 import { actorRendererFromUrl } from '@skelly/engine/session';
+import { BLOCK_SIZE } from '@skelly/engine/world';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type BenchRecord,
@@ -16,12 +17,15 @@ import {
   HEADERS,
   markdownReport,
   markdownTable,
+  RAMP_COST_HEADERS,
+  rampCostRows,
+  rampCosts,
   resultRow,
   SHAMBLER_HEADERS,
   shamblerResultRow,
   shamblerSummary,
 } from '../src/bench/report.ts';
-import { benchRunFromUrl, loadNextRun } from '../src/bench/run.ts';
+import { benchRunFromUrl, loadNextRun, rampCostHref } from '../src/bench/run.ts';
 import { shamblerRunFromUrl } from '../src/bench/shamblers.ts';
 import { frameStats } from '../src/bench/stats.ts';
 import { readPageUrl } from '../src/pageUrl.ts';
@@ -36,7 +40,8 @@ const benchPage = (address: string) => {
   return page;
 };
 afterEach(() => vi.unstubAllGlobals());
-const worldRun = (address: string) => benchRunFromUrl(benchPage(address).hash);
+const VIEW_RADIUS_M = 80;
+const worldRun = (address: string) => benchRunFromUrl(benchPage(address).hash, VIEW_RADIUS_M);
 const shamblerRun = (address: string) => shamblerRunFromUrl(benchPage(address).hash);
 
 describe('bench stats', () => {
@@ -127,7 +132,7 @@ describe('bench plan', () => {
       replaceState: (_state: unknown, _title: string, url: string) => written.push(url),
     });
     const first = benchPage(start.href);
-    const run = benchRunFromUrl(first.hash);
+    const run = benchRunFromUrl(first.hash, VIEW_RADIUS_M);
     expect(run).toMatchObject({ seed: 7, post: true, shamblers: 7 });
     loadNextRun(run.index, run.plan.length);
     expect(navigation).toEqual(['reload']);
@@ -135,7 +140,7 @@ describe('bench plan', () => {
     const next = benchPage(written[0]!);
     expect([...next.query]).toEqual([...first.query]);
     expect(next.hash).toEqual({ ...first.hash, i: 1 });
-    expect(benchRunFromUrl(next.hash)).toEqual({ ...run, index: 1 });
+    expect(benchRunFromUrl(next.hash, VIEW_RADIUS_M)).toEqual({ ...run, index: 1 });
     navigation.length = 0;
     loadNextRun(1, run.plan.length);
     expect(navigation).toEqual(['replace ?bench=report']);
@@ -150,6 +155,21 @@ describe('bench plan', () => {
     expect(parsePlan([0.5, 96, 0.5])).toBeUndefined();
     expect(parsePlan([])).toBeUndefined();
   });
+
+  it('measures slope cost as each config with slopes off then on, at the view radius alone unless a plan is written', () => {
+    expect(worldRun('?bench=1#{rampCost:true}').plan).toEqual([
+      { blockSize: BLOCK_SIZE, radiusM: VIEW_RADIUS_M, ramps: false },
+      { blockSize: BLOCK_SIZE, radiusM: VIEW_RADIUS_M, ramps: true },
+    ]);
+    expect(worldRun('?bench=1#{plan:[1,64,0.5,96],rampCost:true}').plan).toEqual([
+      { blockSize: 1, radiusM: 64, ramps: false },
+      { blockSize: 1, radiusM: 64, ramps: true },
+      { blockSize: 0.5, radiusM: 96, ramps: false },
+      { blockSize: 0.5, radiusM: 96, ramps: true },
+    ]);
+    expect(worldRun('?bench=1').plan.every((config) => config.ramps === undefined)).toBe(true);
+    expect(worldRun(rampCostHref())).toEqual(worldRun('?bench=1#{rampCost:true}'));
+  });
 });
 
 const ROW_START = /^\| 0\.5 m \| 96 m \|/;
@@ -161,7 +181,9 @@ describe('bench report', () => {
     blockSize: 0.5,
     radiusM: 96,
     radiusChunks: 6,
+    ramps: false,
     load: { realSeconds: 4.2, timedOut: false },
+    terrainTriangles: 400_000,
     memory: {
       chunks: 100,
       bytesStored: 40 * 65_536,
@@ -285,5 +307,38 @@ describe('bench report', () => {
     }).split('\n');
     expect(table).toHaveLength(3);
     expect(table[2]).toMatch(ROW_START);
+  });
+
+  it('compares slopes off and on only between runs of one block size and radius', () => {
+    const on: RunResult = { ...result, ramps: true };
+    const wider: RunResult = { ...on, radiusM: 128 };
+    expect(rampCosts([result, on])).toEqual([{ off: result, on }]);
+    expect(rampCosts([result, wider])).toEqual([]);
+    expect(rampCosts([result])).toEqual([]);
+    expect(rampCosts([on])).toEqual([]);
+    expect(rampCosts([wider, on, result])).toEqual([{ off: result, on }]);
+  });
+
+  it('shows what slopes cost as a share for counts and times and in points for the share of slow frames', () => {
+    const on: RunResult = {
+      ...result,
+      ramps: true,
+      terrainTriangles: 500_000,
+      jog: { ...result.jog, slowFraction: 0.125 },
+    };
+    const rows = rampCostRows({ off: result, on });
+    for (const row of rows) {
+      expect(row).toHaveLength(RAMP_COST_HEADERS.length);
+    }
+    const measured = rows.map(([, ...cells]) => cells);
+    expect(measured).toContainEqual(['400', '500', '+25.0%']);
+    expect(measured).toContainEqual(['10.0%', '12.5%', '+2.5 points']);
+  });
+
+  it('adds the slope cost to the copied Markdown only when a config ran both ways', () => {
+    const record = { startedAt: 'now', quick: false, site: 'testHouse', time: '12:00' };
+    const cost = `| ${RAMP_COST_HEADERS.join(' | ')} |`;
+    expect(markdownReport({ ...record, runs: [result, { ...result, ramps: true }] })).toContain(cost);
+    expect(markdownReport({ ...record, runs: [result, result] })).not.toContain(cost);
   });
 });

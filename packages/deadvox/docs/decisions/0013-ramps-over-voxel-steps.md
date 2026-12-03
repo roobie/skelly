@@ -88,7 +88,8 @@ pile itself stays keyed by its cell, so saves and grid rules see it where they d
 Slopes are drawn at every distance, since a ring where ground turns back into steps
 would show. They cost more triangles than flat faces; see
 `packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until
-that cost is measured on the reference laptop class in #2147. One switch turns them on
+that cost is measured on the reference laptop class in #2147; the measurement and
+where its result goes are in `docs/deferred-assertions.md`. One switch turns them on
 and off for the drawing and every game ground query at once, all but the drive
 spike's, because a slope drawn but not
 walked, or walked but not drawn, is worse than none; see
