@@ -25,7 +25,7 @@ import {
   shamblerResultRow,
   shamblerSummary,
 } from '../src/bench/report.ts';
-import { benchRunFromUrl, loadNextRun, rampCostHref } from '../src/bench/run.ts';
+import { benchRunFromUrl, loadNextRun } from '../src/bench/run.ts';
 import { shamblerRunFromUrl } from '../src/bench/shamblers.ts';
 import { frameStats } from '../src/bench/stats.ts';
 import { readPageUrl } from '../src/pageUrl.ts';
@@ -168,7 +168,6 @@ describe('bench plan', () => {
       { blockSize: 0.5, radiusM: 96, ramps: true },
     ]);
     expect(worldRun('?bench=1').plan.every((config) => config.ramps === undefined)).toBe(true);
-    expect(worldRun(rampCostHref())).toEqual(worldRun('?bench=1#{rampCost:true}'));
   });
 });
 

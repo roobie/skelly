@@ -247,7 +247,7 @@ if (bench === 'report') {
   document.body.classList.add('bench');
   showReport(document.querySelector<HTMLElement>('#overlay .card')!, loadRecord(), {
     world: benchHref(content, 'world'),
-    rampCost: rampCostHref(),
+    rampCost: rampCostHref(content),
     shamblers: benchHref(content, 'shamblers'),
   });
 } else if (bench === null) {

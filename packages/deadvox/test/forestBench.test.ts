@@ -1,8 +1,20 @@
+import { blockColors } from '@skelly/engine/content';
+import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
+import { buildMesh } from '@skelly/engine/internal/core/mesher.ts';
+import {
+  blockRamps,
+  extractPadded,
+  neighbourhoodOf,
+  RAMP_BOX,
+  rampReadFrom,
+} from '@skelly/engine/internal/core/meshInput.ts';
+import { rampField } from '@skelly/engine/internal/core/rampSurface.ts';
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import { gameTimeOfDay } from '@skelly/engine/internal/core/time.ts';
 import { bundledModIdsFromUrl, type StartupContent, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
-import { requireStart } from '@skelly/engine/session';
-import { siteGenerationOf } from '@skelly/engine/world';
+import { type GameConfig, requireStart } from '@skelly/engine/session';
+import { createWorldSetup, siteGenerationOf, toChunk, World } from '@skelly/engine/world';
+import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it } from 'vitest';
 import { type BenchRecord, DEFAULT_PLAN, loadRecord, saveRecord } from '../src/bench/plan.ts';
 import { markdownReport } from '../src/bench/report.ts';
@@ -15,10 +27,12 @@ import {
   benchStartConfig,
   forestWorkload,
   nextRunHash,
+  rampCostHref,
   timeOfDayText,
 } from '../src/bench/run.ts';
 import { readPageUrl } from '../src/pageUrl.ts';
 import { productModIntake } from '../src/product/mods.ts';
+import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { configFromUrl, content } from './fixtures/startupContent.ts';
 
 const FOREST_START: StartDef = {
@@ -44,6 +58,41 @@ const startedAt = (start: StartDef): StartupContent => ({
   startModStart: start.id,
   registry: { ...content.registry, starts: new Map([...content.registry.starts, [start.id, start]]) },
 });
+
+/** The chunk columns within `reach` of `centre`. */
+const columnsAround = ([cx, cz]: readonly [number, number], reach: number): [number, number][] => {
+  const steps = Array.from({ length: 2 * reach + 1 }, (_, step) => step - reach);
+  return steps.flatMap((dz) => steps.map((dx): [number, number] => [cx + dx, cz + dz]));
+};
+
+/** Mesh indices of the chunks next to `config`'s start that hold a slope, meshed without slopes and with them. */
+const groundIndicesNearStart = (config: GameConfig, registry: StartupContent['registry']) => {
+  const { blockSize, minCy, maxCy } = config.scale;
+  const setup = createWorldSetup(config, new ChunkMeshes(blockSize, registry), quietMesherSource());
+  const start = [
+    toChunk(Math.floor(setup.spawn.pos[0] / blockSize)),
+    toChunk(Math.floor(setup.spawn.pos[2] / blockSize)),
+  ] as const;
+  const world = new World();
+  for (const column of columnsAround(start, 2)) {
+    for (const chunk of setup.canonicalTerrain.terrain.generateColumn(...column)) {
+      world.addChunk(chunk);
+    }
+  }
+  const levels = Array.from({ length: maxCy - minCy + 1 }, (_, level) => minCy + level);
+  const drawn = { off: 0, on: 0 };
+  for (const at of columnsAround(start, 1).flatMap(([cx, cz]) => levels.map((cy): Vec3 => [cx, cy, cz]))) {
+    const ramps = world.meshChunk(...at)
+      ? rampField(rampReadFrom(neighbourhoodOf(world, at), blockRamps(registry)), RAMP_BOX)
+      : undefined;
+    if (ramps && ramps.cells.size > 0) {
+      const padded = extractPadded(world, at);
+      drawn.off += buildMesh(padded, blockColors(registry)).indices.length;
+      drawn.on += buildMesh(padded, blockColors(registry), { ramps }).indices.length;
+    }
+  }
+  return drawn;
+};
 
 describe('forest benchmark workload identity', () => {
   it('builds every run of a plan at the start mod row, with the seed and post from the hash', () => {
@@ -102,6 +151,23 @@ describe('forest benchmark workload identity', () => {
       });
     },
   );
+
+  it('measures slope cost on the world workload, whose ground near the start draws more triangles with slopes on', () => {
+    const link = new URL(rampCostHref(content), 'http://bench.test/');
+    const read = readPageUrl(link.search, link.hash);
+    expect(read.refused).toBeUndefined();
+    const selection = selectBundledMods(productModIntake, bundledModIdsFromUrl(read.query), [], {
+      startMod: startModFromUrl(read.query),
+    });
+    expect(selection.issues).toEqual([]);
+    const runs = benchRunFromUrl(read.hash, VIEW_RADIUS_M).plan.map((_, index) =>
+      benchGameConfig(benchRunFromUrl({ ...read.hash, i: index }, VIEW_RADIUS_M), selection.content),
+    );
+    expect(runs.map((each) => each.site)).toEqual(runs.map(() => BENCH_WORKLOADS.world.site));
+    expect(runs.map((each) => each.ramps)).toEqual([false, true]);
+    const drawn = groundIndicesNearStart(runs[0]!, selection.content.registry);
+    expect(drawn.on).toBeGreaterThan(drawn.off);
+  });
 
   it('refuses a stored record of an unknown shape instead of resuming it', () => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

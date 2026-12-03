@@ -91,9 +91,6 @@ const planFromUrl = (hash: HashState, viewRadiusM: number): BenchConfig[] => {
     : (written ?? [...DEFAULT_PLAN]);
 };
 
-/** The game page's link that measures what ground slopes cost, in the world a bare game link starts. */
-export const rampCostHref = (): string => `?bench=1#${writeHash({ rampCost: true })}`;
-
 /**
  * The world bench's run settings and seed, from the hash; its world is the run's start (`benchStartConfig`), and
  * `viewRadiusM` is the content's view radius.
@@ -151,6 +148,14 @@ export const benchHref = (content: StartupContent, name: keyof typeof BENCH_WORK
   const startMod = linkStartMod(`link.bench-${name}`, start, startTimeGameTimeOfDay);
   return `?${new URLSearchParams({ bench, 'start-mod': startMod })}`;
 };
+
+/**
+ * The game page's link that measures what ground slopes cost. It runs the world benchmark's workload, not the start
+ * a bare game link opens: a slope lies only where loose ground rises a block, so a start on levelled ground measures
+ * the cost of looking for slopes and none of the cost of drawing them.
+ */
+export const rampCostHref = (content: StartupContent): string =>
+  `${benchHref(content, 'world')}#${writeHash({ rampCost: true })}`;
 
 const currentConfig = (run: BenchRun): BenchConfig => run.plan[run.index]!;
 
