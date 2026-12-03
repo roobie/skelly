@@ -66,6 +66,24 @@ describe('stance commitment', () => {
     expect(f.notices).toEqual(['standing']);
   });
 
+  it('remembers only the latest new press during return and acts after reaching safety', () => {
+    const f = fixture('crouching');
+    const c = f.controller;
+    c.request('crouch', false);
+    c.advance(0.4, false);
+    f.ceiling();
+    c.request('crouch', false);
+    c.advance(0.2, false);
+    expect(c.transition?.phase).toBe('returning');
+    expect(c.transition?.pending).toBeNull();
+    c.request('crouch', false);
+    c.request('prone', false);
+    expect(c.transition?.pending).toBe('prone');
+    c.advance(2, false);
+    expect(c.settled).toBe('prone');
+    expect(c.transition).toBeNull();
+  });
+
   it('can lower out of an overlap rather than denying a shrinking collider', () => {
     const f = fixture();
     f.ceiling();

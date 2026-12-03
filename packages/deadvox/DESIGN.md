@@ -230,7 +230,9 @@ lowering removes volume and must allow escape from an existing overlap.
 Dropping a press feels unresponsive, especially when rising from prone needs two
 presses: finish first, retain only the latest pending press, and resolve it from
 the stance reached. A key never reverses the body; an obstruction does, with one
-no-room notice and no pending press. Impossible saved returns are refused as
+no-room notice and the old pending press discarded. A fresh press during the
+safe return is remembered in that same latest-only slot: recovery must not add
+another reason to lose input. Impossible saved returns are refused as
 malformed rather than inventing a recovery pose; see
 `packages/engine/src/core/saveFormat.ts`, `assertStanceTransition`.
 Commitment is tuning, not a prone special case, so duration is content per

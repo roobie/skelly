@@ -1512,7 +1512,7 @@ describe('timed stance session', () => {
     expect(session.body.onGround).toBe(false);
   });
 
-  it.each(['source', 'progress', 'pending-return', 'return-direction'] as const)(
+  it.each(['source', 'progress', 'return-direction'] as const)(
     'rejects invalid saved stance %s',
     async (invalidity) => {
       const runtime = makeRuntime({ content });
@@ -1529,7 +1529,7 @@ describe('timed stance session', () => {
         t.progress = -1;
       } else {
         t.phase = 'returning';
-        t.pending = invalidity === 'pending-return' ? 'crouch' : null;
+        t.pending = null;
       }
       await expect(encodeFixture(saved)).rejects.toThrow();
     },

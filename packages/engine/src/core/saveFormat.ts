@@ -2257,8 +2257,7 @@ function assertStanceTransition(snapshot: SaveSnapshot): void {
     t &&
     (t.from !== player.stance ||
       (nextStance(t.from, 'crouch') !== t.to && nextStance(t.from, 'prone') !== t.to) ||
-      (t.phase === 'returning' &&
-        (t.pending !== null || PLAYER_STANCES.indexOf(t.to) >= PLAYER_STANCES.indexOf(t.from))))
+      (t.phase === 'returning' && PLAYER_STANCES.indexOf(t.to) >= PLAYER_STANCES.indexOf(t.from)))
   ) {
     throw new Error('Invalid stance transition');
   }

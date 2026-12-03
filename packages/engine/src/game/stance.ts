@@ -45,9 +45,7 @@ export class StanceController {
     }
     const t = this.transition;
     if (t) {
-      if (t.phase === 'outbound') {
-        t.pending = press;
-      }
+      t.pending = press;
       return;
     }
     const to = nextStance(this.settled, press);
