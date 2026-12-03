@@ -260,22 +260,37 @@ const touching = (at: number): number[] =>
 
 /**
  * The raised block whose slope lifts the middle of the cell `ix`, `iz` in the box highest, as `levelRise` takes a
- * point's rise; ties go to the lowest z and then x, so the choice is the same in any box.
+ * point's rise; ties go to the lowest z and then x, so the choice is the same in any box. The columns are searched in
+ * rings outward, and the search ends at the first ring too far out to lift the cell as high as one already found, so
+ * most cells read only the columns next to them.
  */
 const formingRaised = (level: NonNullable<ReturnType<typeof levelRise>>, columns: Columns, ix: number, iz: number) => {
   const limit = level.limitAt(FIELD_STEPS * ix + 1, FIELD_STEPS * iz + 1);
-  let [best, id] = [Number.NEGATIVE_INFINITY, 0];
-  for (let oz = -columns.margin; oz <= columns.margin; oz++) {
-    for (let ox = -columns.margin; ox <= columns.margin; ox++) {
-      const at = ix + columns.margin + ox + columns.spanX * (iz + columns.margin + oz);
-      const own = level.raised[at]!;
-      const distance = Math.hypot(Math.max(0, Math.abs(ox) - 0.5), Math.max(0, Math.abs(oz) - 0.5));
-      if (own > 0 && lift(distance, own, limit) > best) {
-        [best, id] = [lift(distance, own, limit), level.raisedIds[at]!];
+  const best = { raise: Number.NEGATIVE_INFINITY, id: 0, ox: 0, oz: 0 };
+  const consider = (ox: number, oz: number) => {
+    const at = ix + columns.margin + ox + columns.spanX * (iz + columns.margin + oz);
+    const own = level.raised[at]!;
+    if (own === 0) {
+      return;
+    }
+    const raise = lift(Math.hypot(Math.max(0, Math.abs(ox) - 0.5), Math.max(0, Math.abs(oz) - 0.5)), own, limit);
+    if (raise > best.raise || (raise === best.raise && (oz < best.oz || (oz === best.oz && ox < best.ox)))) {
+      Object.assign(best, { raise, id: level.raisedIds[at]!, ox, oz });
+    }
+  };
+  for (let ring = 0; ring <= columns.margin; ring++) {
+    // A column in this ring stands at least `ring - 0.5` away, and no column lifts by more than the limit allows.
+    if (limit > 0 && 1 - Math.max(0, ring - 0.5) / limit < best.raise) {
+      break;
+    }
+    for (let oz = -ring; oz <= ring; oz++) {
+      const edge = Math.abs(oz) === ring;
+      for (let ox = -ring; ox <= ring; ox += edge || ring === 0 ? 1 : 2 * ring) {
+        consider(ox, oz);
       }
     }
   }
-  return id;
+  return best.id;
 };
 
 const cellKey = ({ min, max }: RampBox, x: number, y: number, z: number): number =>

@@ -1,4 +1,4 @@
-import { CHUNK, toChunk, toLocal, type Vec3 } from './coords.ts';
+import { CHUNK, chunkNumber, toChunk, toLocal, type Vec3 } from './coords.ts';
 import type { PileFloor } from './pileLayout.ts';
 import {
   highestRiseOver,
@@ -20,10 +20,6 @@ export type SlopeAt = (x: number, y: number, z: number) => RampCell | undefined;
 
 /** What the ground reads of a world: its chunks, and the player's work that keeps edges hard. */
 export type RampWorld = ChunkSource & Pick<World, 'support' | 'dug'>;
-
-/** Exact numeric key for chunk coordinates within ±2^16 of the origin. */
-const keyOf = (cx: number, cy: number, cz: number): number =>
-  ((cx + 65_536) * 131_072 + (cy + 65_536)) * 131_072 + (cz + 65_536);
 
 /** Block id 0 is air in every registry. */
 const AIR = 0;
@@ -53,7 +49,7 @@ export class RampGround {
       for (let dy = 0; dy < ROWS_READ; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
-            this.fields.delete(keyOf(cx + dx, cy - dy, cz + dz));
+            this.fields.delete(chunkNumber(cx + dx, cy - dy, cz + dz));
           }
         }
       }
@@ -97,7 +93,7 @@ export class RampGround {
   // A chunk not loaded gets no field and is kept out of the cache, which only chunk events empty, so a body falling
   // past the loaded world keeps nothing. A chunk of open air holds no ground, so its field is empty without a build.
   private fieldOf(cx: number, cy: number, cz: number): RampField | undefined {
-    const key = keyOf(cx, cy, cz);
+    const key = chunkNumber(cx, cy, cz);
     const known = this.fields.get(key);
     if (known) {
       return known;
