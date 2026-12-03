@@ -42,6 +42,7 @@ import {
   type PoweredLight,
   raycast,
   type SitePower,
+  type SlopeAt,
   type SolidAt,
   type Vec3,
   type ViewShape,
@@ -286,6 +287,7 @@ export const createPlayView = (
     instrumentRead = () => undefined,
     lampReach,
     physicalSolid,
+    slopes,
     pileGround = FLAT_GROUND,
     probes = {},
     phases = new LoadPhases(),
@@ -305,6 +307,8 @@ export const createPlayView = (
     lampReach?: LampReachCache;
     /** The session's physical query, with parked vehicles, for everything the view drops, collides or occludes. */
     physicalSolid: (x: number, y: number, z: number) => boolean;
+    /** The session's slopes, which the own camera keeps above as the eye does; none while slopes are off. */
+    slopes?: SlopeAt;
     /** The ground the session rests piles on. */
     pileGround?: PileGround;
     /** The developer's view probes, as the product read them from its page. */
@@ -653,6 +657,7 @@ export const createPlayView = (
           padMetres: graphics.cameraWallPadMetres,
           blockSize: s,
           isSolid: physicalSolid,
+          slopes,
         });
   };
 
