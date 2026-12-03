@@ -167,6 +167,7 @@ export function createWorldSetup(
   );
   const { groundAt } = terrain;
   const simulationWorld = new SimulationTerrain(terrain);
+  simulationWorld.ramps.set(config.ramps);
   const canonicalTerrain = simulationWorld.canonical;
   simulationWorld.blockDamage.bindGenerated(templateDamageSource(canonicalTerrain, registry, simulationWorld));
   simulationWorld.watchChunks((cx, _cy, cz) => {
@@ -199,7 +200,7 @@ export function createWorldSetup(
     liquids: blockLiquids(registry),
     fencePosts: registry.blocks.map((block) => block.fencePosts),
     rampBlocks: blockRamps(registry),
-    drawnRamps: config.drawnRamps,
+    ramps: simulationWorld.ramps,
     playerWork: (chunk) => playerWorkIn(simulationWorld, chunk),
     patterns: blockPatterns(registry),
     weatherable: blockWeatherability(registry),

@@ -113,6 +113,21 @@ describe('feet on the ramp surface', () => {
     expect(body.pos[1]).toBeCloseTo(drawnTop(bank.ground, body), 3);
   });
 
+  it('stands a body on its blocks while the world has no slopes, and on the slope once they are turned on', () => {
+    const bank = bankedWorld();
+    const midSlope = (): Body => {
+      const body = createPlayerBody(SCALE, MESH_REACH / 2, 1.5, 0.5);
+      settle(body, bank);
+      return body;
+    };
+    bank.world.ramps.set(false);
+    expect(midSlope().pos[1]).toBeCloseTo(1, 3);
+    bank.world.ramps.set(true);
+    const body = midSlope();
+    expect(body.pos[1]).toBeGreaterThan(1.25);
+    expect(body.pos[1]).toBeCloseTo(drawnTop(bank.ground, body), 3);
+  });
+
   it('keeps a body grounded on every step as it walks down a slope', () => {
     const bank = bankedWorld();
     const body = createPlayerBody(SCALE, -2, 2, 0.5);

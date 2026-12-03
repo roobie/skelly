@@ -18,8 +18,8 @@ import type { World } from './world.ts';
 /** The slope filling the open cell (`x`, `y`, `z`) over the ground block beneath it, if one lies there. */
 export type SlopeAt = (x: number, y: number, z: number) => RampCell | undefined;
 
-/** What the ground reads of a world: its chunks, and the player's work that keeps edges hard. */
-export type RampWorld = ChunkSource & Pick<World, 'support' | 'dug'>;
+/** What the ground reads of a world: its chunks, the player's work that keeps edges hard, and whether it has slopes. */
+export type RampWorld = ChunkSource & Pick<World, 'support' | 'dug' | 'ramps'>;
 
 /** Block id 0 is air in every registry. */
 const AIR = 0;
@@ -32,7 +32,7 @@ const ROWS_READ = 2;
  * The one ramp surface every ground query meets: feet, items, shots, sight and picking. One field per chunk of ground,
  * built when a query first reaches it and dropped when a chunk it reads, or a player-work mark in one, changes, since a
  * slope reads columns as far as `MESH_REACH` around it, within a chunk's neighbours. Player work keeps hard edges; see
- * `playerWork`.
+ * `playerWork`. While the world's `ramps` switch is off there are no slopes, so the ground is its blocks.
  */
 export class RampGround {
   private readonly fields = new Map<number, RampField>();
@@ -58,10 +58,14 @@ export class RampGround {
     world.watchChunks(dropAround);
     world.dug.watchMarks(dropAroundCell);
     world.support.watchPlaced(dropAroundCell);
+    // Fields stay right while the switch is off, since changes drop them all the same, so a flip only moves the version.
+    world.ramps.watch(() => {
+      this.changes += 1;
+    });
   }
 
   readonly slopeAt: SlopeAt = (x, y, z) => {
-    const field = this.fieldOf(toChunk(x), toChunk(y - 1), toChunk(z));
+    const field = this.world.ramps.on ? this.fieldOf(toChunk(x), toChunk(y - 1), toChunk(z)) : undefined;
     return field && rampCellAt(field, x, y - 1, z);
   };
 
