@@ -40,10 +40,13 @@ rock and built edges stand square; which blocks ease is content, see
 - **The cap on N is the mesher's border,** so an edit dirties no more chunks than a
   cube edit does. See `packages/engine/src/core/world.ts`, `MESH_REACH`.
 - **One surface.** Everything that touches the ground meets the slope: feet, zombies,
-  items, shots, sight, picking and cars. They read one surface, built by
+  items, shots, sight, picking, falling corpses and cars. They read one surface, built by
   `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
   `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
   colliders directly. So none can stand, land, see or hit where another does not. The
+  rigid-body worlds, a falling corpse's and the spike's, build each slope from one
+  solid, `packages/engine/src/core/rampSurface.ts`, `rampPrisms`, so no world's slope
+  can differ from the surface the others query. The
   drive spike is the gap: it compares ground surfaces, so it builds slopes when its own
   surface choice asks for them, whatever the slope switch says, and it reads no player
   work, so its car meets dug and placed cells eased; see
@@ -80,6 +83,12 @@ eases again. The marks are saved because they change where feet stand.
 
 A body walking down a slope follows it rather than falling a little each step, so it
 stays grounded and can still jump and step.
+
+A corpse falls onto the slope and rests on it, because one that fell to the blocks
+would lie sunk in drawn ground. When the switch flips, a corpse at rest falls again
+onto the ground that is then there, since left where it lay it would hang over
+steps or lie under a slope for as long as it lasts, and a downed body lasts until
+it dies. See `packages/presentation/src/render/ragdoll.ts`, `groundChanged`.
 
 A pile rests on the slope in its cell, each item on the highest of the slope under it,
 so an item never sinks into the slope and a pick from above meets the item first. The
