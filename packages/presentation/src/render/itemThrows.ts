@@ -4,11 +4,13 @@ import {
   defOf,
   effectivePileDisplay,
   effectivePileItemPosition,
+  FLAT_FLOOR,
   type Inventory,
   type Item,
   type ItemFlight,
   itemFlightPoint,
   PILE_GRID,
+  type PileFloor,
 } from '@skelly/engine/inventory';
 import type { Vec3 } from '@skelly/engine/world';
 import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Vector3 } from 'three';
@@ -47,6 +49,8 @@ export class ItemThrows {
   private readonly registry: Registry;
   private readonly blockSize: number;
   private readonly seed: number;
+  /** The floor piles rest on, so an arc ends where its item is drawn; the view gives it the session's. */
+  pileFloor: PileFloor = FLAT_FLOOR;
 
   constructor(registry: Registry, models?: Pick<ModelLibrary, 'groundLook' | 'has'>, blockSize = 1, seed = 1) {
     this.registry = registry;
@@ -133,6 +137,7 @@ export class ItemThrows {
               blockSize: this.blockSize,
               worldSeed: this.seed,
               hasModel: (id) => this.models?.has(id) ?? false,
+              floor: this.pileFloor,
               hiddenItemUids: otherHiddenItemUids,
             })
           : undefined;

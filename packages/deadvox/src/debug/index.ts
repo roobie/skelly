@@ -1181,6 +1181,15 @@ export const createDebugActions = ({
         run: () => look.togglePatterns(),
       },
       {
+        id: 'debug.ramps-toggle',
+        label: 'Ramp slopes',
+        description:
+          'Give one-block rises eased slopes, drawn and walked, or steps; the terrain around is remeshed in place.',
+        group: 'look',
+        state: () => hooks.engine.simulationWorld.ramps.on,
+        run: () => hooks.engine.simulationWorld.ramps.set(!hooks.engine.simulationWorld.ramps.on),
+      },
+      {
         id: 'debug.ambient-occlusion-toggle',
         label: 'Wide ambient occlusion',
         description: 'Shade geometry with wide ambient occlusion.',
@@ -2263,6 +2272,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     render(
       shadowRedraws && shadowRedrawsOpen
         ? shadowRedrawsTemplate({
+            measureScratch: shadowRedraws.measureScratch,
+            toggleScratch: () => {
+              shadowRedraws.toggleScratch();
+              drawShell();
+            },
             counts: shadowRedraws.counts(),
             thresholds: sunShadowTuning.redraw,
             phase: shadowRedraws.phase,

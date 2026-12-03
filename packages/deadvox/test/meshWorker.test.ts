@@ -1,5 +1,6 @@
 import { BEDROCK, type Neighbourhood, neighbourhoodOf, PADDED } from '@skelly/engine/internal/core/meshInput.ts';
 import { OCCLUSION_RADIUS, WIDE } from '@skelly/engine/internal/core/occlusion.ts';
+import { RampSwitch } from '@skelly/engine/internal/core/rampSwitch.ts';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
 import { RenderWorld } from '@skelly/engine/internal/game/renderWorld.ts';
 import { SentChunks } from '@skelly/engine/internal/game/sentChunks.ts';
@@ -285,6 +286,51 @@ it('unmasks several cascade cells in one chunk with one remesh', () => {
   expect(
     post.mock.calls.filter(([message]) => message.type === 'mesh').map(([message]) => (message as MeshRequest).key),
   ).toEqual(['0,0,0']);
+});
+
+it('meshes every drawn chunk again with slopes when they are turned on', () => {
+  const scale = { ...makeScale(0.5), minCy: 0, maxCy: 0 };
+  const drawn = new Map<string, unknown>();
+  const meshes = {
+    keys: () => drawn.keys(),
+    set: (key: string) => drawn.set(key, key),
+    remove: (key: string) => drawn.delete(key),
+    setRevealedColumns: vi.fn(),
+  };
+  const mesher = new CloningMesher();
+  const ramps = new RampSwitch(false);
+  const streamer = new Streamer({
+    world: new World(),
+    meshes: meshes as never,
+    mesher: { count: 1, create: () => mesher },
+    terrain: fixtureTerrain({ scale, floor: 20, blocks: { grass: 1, dirt: 2, rock: 3, sand: 4, water: WATER } }),
+    colors: new Uint8Array(256 * 3).fill(200),
+    patterns: new Uint8Array(256),
+    weatherable: new Uint8Array(256),
+    ramps,
+    scale,
+    radius: 0,
+    preloadRings: 0,
+    columnsPerFrame: 1,
+    hysteresis: 1,
+  });
+  const flush = () => {
+    for (let step = 0; step < 32; step += 1) {
+      streamer.update(0, 0);
+      for (const request of mesher.waiting.splice(0)) {
+        mesher.reply(request);
+      }
+    }
+  };
+  flush();
+  const before = [...drawn.keys()].sort();
+  expect(before.length).toBeGreaterThan(0);
+  const post = vi.spyOn(mesher, 'post');
+  ramps.set(true);
+  flush();
+  const requests = post.mock.calls.flatMap(([message]) => (message.type === 'mesh' ? [message] : []));
+  expect(requests.map(({ key }) => key).sort()).toEqual(before);
+  expect(requests.every(({ slopes }) => slopes === true)).toBe(true);
 });
 
 it('draws the blocks as they are after an edit lands while their chunk is being meshed', () => {

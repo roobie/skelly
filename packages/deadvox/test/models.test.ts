@@ -319,7 +319,7 @@ describe('piles with models', () => {
   });
 
   it("keeps items in the bundle while their model can't be drawn", () => {
-    const { models, bundle } = pileLayout(registry, pile, S, () => false);
+    const { models, bundle } = pileLayout(registry, pile, S, { hasModel: () => false });
     expect(models).toEqual([]);
     expect(bundle.map((p) => p.item.type)).toEqual(['lamp', 'lamp', 'fixture_bundle']);
   });

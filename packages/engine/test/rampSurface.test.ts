@@ -10,7 +10,7 @@ import {
   rampRayShape,
   surfaceHeightAt,
 } from '../src/core/rampSurface.ts';
-import { raycast } from '../src/core/raycast.ts';
+import { faceCell, raycast } from '../src/core/raycast.ts';
 import { MESH_REACH, World } from '../src/core/world.ts';
 
 const [AIR, SOFT, SHORT, HARD, WATER] = [0, 1, 2, 3, 4];
@@ -130,16 +130,34 @@ describe('ramp surface', () => {
     }
   });
 
-  it('meets a ray at the height the field gives', () => {
+  describe('rays', () => {
     const field = rampField(bankedGround(SOFT, [SOFT]), box(0, MESH_REACH, 0, 4));
-    const [x, z] = [1.3, 2.6];
     const shapes = (cx: number, cy: number, cz: number) => {
       const cell = rampCellAt(field, cx, cy - 1, cz);
       return cell ? rampRayShape(cell) : cy < 1;
     };
-    const hit = raycast([x, 3, z], [0, -1, 0], 5, shapes);
-    expect(hit?.block).toEqual([1, 1, 2]);
-    expect(3 - hit!.distance).toBeCloseTo(surfaceHeightAt(field, x, 0, z), 9);
+
+    it('meets a ray at the height the field gives, on the ground block', () => {
+      const [x, z] = [1.3, 2.6];
+      const hit = raycast([x, 3, z], [0, -1, 0], 5, shapes);
+      expect(hit?.block).toEqual([1, 0, 2]);
+      expect(3 - hit!.distance).toBeCloseTo(surfaceHeightAt(field, x, 0, z), 9);
+    });
+
+    it('lets a ray that starts under a slope pass through it, so a grenade resting in it throws fragments clear', () => {
+      const inside: [number, number, number] = [1.3, 1.2, 2.6];
+      expect(inside[1]).toBeLessThan(surfaceHeightAt(field, inside[0], 0, inside[2]));
+      expect(raycast(inside, [0, 1, 0], 5, shapes)).toBeUndefined();
+      expect(raycast(inside, [0, -1, 0], 5, shapes)).toMatchObject({ block: [1, 0, 2], distance: expect.closeTo(0.2) });
+    });
+
+    it('places against a slope side beside the cell the slope fills, and against its top in that cell', () => {
+      // The field ends at z = 4, so the slopes in row z = 3 show their side there.
+      const side = raycast([1.3, 1.2, 6], [0, 0, -1], 5, shapes);
+      expect(side?.block).toEqual([1, 0, 3]);
+      expect(faceCell(side!)).toEqual([1, 1, 4]);
+      expect(faceCell(raycast([1.3, 3, 2.6], [0, -1, 0], 5, shapes)!)).toEqual([1, 1, 2]);
+    });
   });
 });
 

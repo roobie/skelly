@@ -24,6 +24,12 @@ export const playerWork =
   (x, y, z) =>
     world.dug.has(x, y, z) || world.support.isPlaced([x, y, z]);
 
+/** The cells of one chunk that `playerWork` reads as the player's, by `localIndex`, so a mesher can read them. */
+export const playerWorkIn = (world: Pick<World, 'support' | 'dug'>, [cx, cy, cz]: Vec3): number[] => [
+  ...world.dug.inChunk(cx, cy, cz),
+  ...world.support.placedIn(cx, cy, cz),
+];
+
 /** The cells a field covers: `min` inclusive, `max` exclusive. */
 export interface RampBox {
   readonly min: Readonly<Vec3>;
@@ -55,6 +61,11 @@ export interface RampField {
    * spreads the field's work over frames prices it by these rather than by the box.
    */
   readonly levels: number;
+  /**
+   * The lowest and highest ground rows holding a cell, empty (low above high) when none does, so a query in any other
+   * row, such as most steps of a ray through the air, skips the lookup.
+   */
+  readonly rows: Readonly<{ low: number; high: number }>;
 }
 
 /** A rectangle of columns around a box, `margin` columns wider on each side. */
@@ -260,22 +271,37 @@ const touching = (at: number): number[] =>
 
 /**
  * The raised block whose slope lifts the middle of the cell `ix`, `iz` in the box highest, as `levelRise` takes a
- * point's rise; ties go to the lowest z and then x, so the choice is the same in any box.
+ * point's rise; ties go to the lowest z and then x, so the choice is the same in any box. The columns are searched in
+ * rings outward, and the search ends at the first ring too far out to lift the cell as high as one already found, so
+ * most cells read only the columns next to them.
  */
 const formingRaised = (level: NonNullable<ReturnType<typeof levelRise>>, columns: Columns, ix: number, iz: number) => {
   const limit = level.limitAt(FIELD_STEPS * ix + 1, FIELD_STEPS * iz + 1);
-  let [best, id] = [Number.NEGATIVE_INFINITY, 0];
-  for (let oz = -columns.margin; oz <= columns.margin; oz++) {
-    for (let ox = -columns.margin; ox <= columns.margin; ox++) {
-      const at = ix + columns.margin + ox + columns.spanX * (iz + columns.margin + oz);
-      const own = level.raised[at]!;
-      const distance = Math.hypot(Math.max(0, Math.abs(ox) - 0.5), Math.max(0, Math.abs(oz) - 0.5));
-      if (own > 0 && lift(distance, own, limit) > best) {
-        [best, id] = [lift(distance, own, limit), level.raisedIds[at]!];
+  const best = { raise: Number.NEGATIVE_INFINITY, id: 0, ox: 0, oz: 0 };
+  const consider = (ox: number, oz: number) => {
+    const at = ix + columns.margin + ox + columns.spanX * (iz + columns.margin + oz);
+    const own = level.raised[at]!;
+    if (own === 0) {
+      return;
+    }
+    const raise = lift(Math.hypot(Math.max(0, Math.abs(ox) - 0.5), Math.max(0, Math.abs(oz) - 0.5)), own, limit);
+    if (raise > best.raise || (raise === best.raise && (oz < best.oz || (oz === best.oz && ox < best.ox)))) {
+      Object.assign(best, { raise, id: level.raisedIds[at]!, ox, oz });
+    }
+  };
+  for (let ring = 0; ring <= columns.margin; ring++) {
+    // A column in this ring stands at least `ring - 0.5` away, and no column lifts by more than the limit allows.
+    if (limit > 0 && 1 - Math.max(0, ring - 0.5) / limit < best.raise) {
+      break;
+    }
+    for (let oz = -ring; oz <= ring; oz++) {
+      const edge = Math.abs(oz) === ring;
+      for (let ox = -ring; ox <= ring; ox += edge || ring === 0 ? 1 : 2 * ring) {
+        consider(ox, oz);
       }
     }
   }
-  return id;
+  return best.id;
 };
 
 const cellKey = ({ min, max }: RampBox, x: number, y: number, z: number): number =>
@@ -302,6 +328,7 @@ export const rampField = (read: RampRead, box: RampBox): RampField => {
   };
   const cells = new Map<number, RampCell>();
   let levels = 0;
+  const rows = { low: Number.POSITIVE_INFINITY, high: Number.NEGATIVE_INFINITY };
   const [[x0, y0, z0], [, y1]] = [box.min, box.max];
   for (let y = y0; y < y1; y++) {
     if (!holdsGround(read, y, box)) {
@@ -315,11 +342,12 @@ export const rampField = (read: RampRead, box: RampBox): RampField => {
         if (cell) {
           const [x, z] = [x0 + ix, z0 + iz];
           cells.set(cellKey(box, x, y, z), { x, y, z, ...cell });
+          [rows.low, rows.high] = [Math.min(rows.low, y), Math.max(rows.high, y)];
         }
       }
     }
   }
-  return { box, cells, levels };
+  return { box, cells, levels, rows };
 };
 
 /** The slope over the cell `ix`, `iz` in the box, or none where it is no ramp-bearing ground or no corner stands above its top. */
@@ -349,9 +377,11 @@ const rampCell = (
 
 /** The ramp cell on the ground block at (`x`, `y`, `z`), if the field covers it and a slope lies there. */
 export const rampCellAt = (field: RampField, x: number, y: number, z: number): RampCell | undefined => {
-  const { min, max } = field.box;
-  const inside = [x, y, z].every((value, axis) => value >= min[axis]! && value < max[axis]!);
-  return inside ? field.cells.get(cellKey(field.box, x, y, z)) : undefined;
+  // Ground queries call this per body and ray step, so it compares in place rather than over an array.
+  const { box, rows } = field;
+  const { min, max } = box;
+  const inside = x >= min[0] && x < max[0] && y >= rows.low && y <= rows.high && z >= min[2] && z < max[2];
+  return inside ? field.cells.get(cellKey(box, x, y, z)) : undefined;
 };
 
 /** A cell's rise at (`u`, `v`) across it along x and z, on the triangle of its split that holds the point. */
@@ -360,6 +390,33 @@ const riseWithin = ({ rises: [h00, h01, h10, h11], diagonal }: RampCell, u: numb
     return v >= u ? h00 + (h11 - h01) * u + (h01 - h00) * v : h00 + (h10 - h00) * u + (h11 - h10) * v;
   }
   return u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+};
+
+/** How far a slope rises above its ground block's top at (`x`, `z`) within its cell. */
+export const slopeRiseAt = (cell: RampCell, x: number, z: number): number => riseWithin(cell, x - cell.x, z - cell.z);
+
+/**
+ * A cell's highest rise over the rectangle `u0`, `v0`, `u1`, `v1` across it, from its low to its high corner. Each triangle of the split is
+ * flat, so the highest point is a corner of the rectangle or where the split's diagonal crosses its edges.
+ */
+export const highestRiseOver = (
+  cell: RampCell,
+  [u0, v0, u1, v1]: readonly [number, number, number, number],
+): number => {
+  // Bodies ask this per footprint cell on every move, so it builds no list of points.
+  const flip = cell.diagonal !== 0;
+  const riseIn = (u: number, v: number) =>
+    u >= u0 && u <= u1 && v >= v0 && v <= v1 ? riseWithin(cell, u, v) : Number.NEGATIVE_INFINITY;
+  return Math.max(
+    riseWithin(cell, u0, v0),
+    riseWithin(cell, u0, v1),
+    riseWithin(cell, u1, v0),
+    riseWithin(cell, u1, v1),
+    riseIn(u0, flip ? 1 - u0 : u0),
+    riseIn(u1, flip ? 1 - u1 : u1),
+    riseIn(flip ? 1 - v0 : v0, v0),
+    riseIn(flip ? 1 - v1 : v1, v1),
+  );
 };
 
 /** The height, in blocks, of the ground whose top block is in row `y` at (`x`, `z`): the block's top, raised by any slope on it. */
@@ -391,9 +448,14 @@ const prismFaces = (triangle: readonly [Vec3, Vec3, Vec3]): StrutFace[] => {
   ];
 };
 
+/** A slope's hit belongs to its ground block, the block beneath the cell it fills. */
+const GROUND: Vec3 = [0, -1, 0];
+
 /**
  * The slope's solid in the open cell above its ground block, for `raycast` in that cell's own coordinates: the two
- * prisms under the cell's surface triangles, so a ray meets the same surface the field's heights describe.
+ * prisms under the cell's surface triangles, so a ray meets the same surface the field's heights describe. A hit
+ * belongs to the ground block, so damage and digging on a slope go to it. A ray that starts under the surface passes
+ * through the slope it starts in, so whatever rests or is held there is not stopped where it stands.
  */
 export const rampRayShape = (cell: RampCell): RayShape => {
   const [h00, h01, h10, h11] = cell.rises;
@@ -418,6 +480,10 @@ export const rampRayShape = (cell: RampCell): RayShape => {
     .filter((triangle) => triangle.some((corner) => corner[1] > 0))
     .map((triangle) => convexShape(prismFaces(triangle)));
   return (origin, direction, maximum) => {
+    const [u, y, v] = origin;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && y >= 0 && y < riseWithin(cell, u, v)) {
+      return;
+    }
     let nearest: ReturnType<RayShape>;
     for (const shape of shapes) {
       const hit = shape(origin, direction, maximum);
@@ -425,6 +491,6 @@ export const rampRayShape = (cell: RampCell): RayShape => {
         nearest = hit;
       }
     }
-    return nearest;
+    return nearest && { ...nearest, owner: GROUND };
   };
 };

@@ -109,6 +109,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
       throughLadders: session.ladderHold.on,
       // Piles lay out as drawn once their content's models load, never by load timing (`packages/deadvox/CONTROLS.md`, "Replay boundary").
       hasModel: (id) => registry.models.has(id),
+      floor: session.pileFloor,
       downedBodies: [...session.actorStore.entries()]
         .filter(([, actor]) => actor.incapacitated)
         .map(([id, actor]) => ({ id, body: actor.body })),
@@ -223,7 +224,7 @@ export function createHandUse(deps: HandUseDeps): HandUse {
         aimYaw: look.yaw,
         aimPitch: look.pitch,
       },
-      sim.body.staminaRules,
+      sim.body,
     );
     if (result === 'too-tired') {
       showRefusal(lines.melee.tooTired, sim.time);

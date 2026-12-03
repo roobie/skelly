@@ -14,7 +14,8 @@ import { blockColors, type Registry } from '../core/content.ts';
 import { CHUNK, type Vec3 } from '../core/coords.ts';
 import { Forest } from '../core/forest.ts';
 import { graphicsTuningOf } from '../core/graphicsTuning.ts';
-import { blockLiquids, blockPatterns, blockWeatherability } from '../core/meshInput.ts';
+import { blockLiquids, blockPatterns, blockRamps, blockWeatherability } from '../core/meshInput.ts';
+import { playerWorkIn } from '../core/rampSurface.ts';
 import type { Scale } from '../core/scale.ts';
 import { ScenarioCitySite } from '../core/scenarioCity.ts';
 import type { ScenarioKind } from '../core/scenarioKinds.ts';
@@ -166,6 +167,7 @@ export function createWorldSetup(
   );
   const { groundAt } = terrain;
   const simulationWorld = new SimulationTerrain(terrain);
+  simulationWorld.ramps.set(config.ramps);
   const canonicalTerrain = simulationWorld.canonical;
   simulationWorld.blockDamage.bindGenerated(templateDamageSource(canonicalTerrain, registry, simulationWorld));
   simulationWorld.watchChunks((cx, _cy, cz) => {
@@ -197,6 +199,9 @@ export function createWorldSetup(
     struts: registry.blocks.map((block) => block.strut),
     liquids: blockLiquids(registry),
     fencePosts: registry.blocks.map((block) => block.fencePosts),
+    rampBlocks: blockRamps(registry),
+    ramps: simulationWorld.ramps,
+    playerWork: (chunk) => playerWorkIn(simulationWorld, chunk),
     patterns: blockPatterns(registry),
     weatherable: blockWeatherability(registry),
     scale,
