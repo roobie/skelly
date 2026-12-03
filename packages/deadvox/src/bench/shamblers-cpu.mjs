@@ -193,13 +193,13 @@ for (const count of counts) {
   // Each actor's line of sight to the player, alone: the rays a tick casts among its other work.
   const { blockSize } = engine.config.scale;
   const eye = PLAYER.eye / blockSize;
-  const target = [playerBody.pos[0], playerBody.pos[1] + eye, playerBody.pos[2]];
+  const [targetX, feetY, targetZ] = playerBody.pos;
   const sightSamples = [];
   for (let round = 0; round < SIGHT_ROUNDS; round++) {
     const start = process.hrtime.bigint();
     for (const [, actor] of system.store.entries()) {
       const [x, y, z] = actor.body.pos;
-      const toward = [target[0] - x, target[1] - y - eye, target[2] - z];
+      const toward = [targetX - x, feetY - y, targetZ - z];
       const distance = Math.hypot(...toward);
       raycast(
         [x, y + eye, z],
