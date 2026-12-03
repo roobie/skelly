@@ -23,7 +23,7 @@ import {
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
-import { countText, refusalText } from '@skelly/engine/text';
+import { refusalText } from '@skelly/engine/text';
 import { raycast, type Vec3 } from '@skelly/engine/world';
 import {
   type DebugHooks,
@@ -789,7 +789,6 @@ interface ActionContext {
     DriveSpike,
     | 'takeNearestCar'
     | 'cycleSurface'
-    | 'stepRampRun'
     | 'cycleModel'
     | 'toggleRecording'
     | 'togglePerfRecording'
@@ -802,7 +801,6 @@ interface ActionContext {
     | 'toggleLookAhead'
     | 'lookAhead'
     | 'surface'
-    | 'rampRunCells'
     | 'model'
     | 'car'
     | 'lapState'
@@ -885,22 +883,6 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.surface,
         run: driveSpike.cycleSurface,
-      },
-      {
-        id: 'debug.drive-spike-ramp-run-decrease',
-        label: 'Ramp length −',
-        description: 'Decrease the driving spike ramp length.',
-        group: 'drive',
-        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
-        run: () => driveSpike.stepRampRun(-1),
-      },
-      {
-        id: 'debug.drive-spike-ramp-run-increase',
-        label: 'Ramp length +',
-        description: 'Increase the driving spike ramp length.',
-        group: 'drive',
-        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
-        run: () => driveSpike.stepRampRun(1),
       },
       {
         id: 'debug.drive-spike-model',
@@ -1197,6 +1179,14 @@ export const createDebugActions = ({
         group: 'look',
         state: () => look.patterns,
         run: () => look.togglePatterns(),
+      },
+      {
+        id: 'debug.ramps-toggle',
+        label: 'Ramp slopes',
+        description: 'Draw eased slopes over one-block rises, or steps; the terrain around is remeshed in place.',
+        group: 'look',
+        state: () => hooks.engine.streamer.drawnRamps,
+        run: () => hooks.engine.streamer.setDrawnRamps(!hooks.engine.streamer.drawnRamps),
       },
       {
         id: 'debug.ambient-occlusion-toggle',

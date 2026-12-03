@@ -1,0 +1,64 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -50,
+        "x1": 50,
+        "z0": -70,
+        "z1": 30
+      },
+      "buildings": [
+        {
+          "position": [-24, 20.5, -14],
+          "rotation": 0,
+          "template": "ramps_look_terrace"
+        },
+        {
+          "position": [-4, 20.5, -14],
+          "rotation": 0,
+          "template": "ramps_look_dune"
+        },
+        {
+          "position": [10, 20.5, -14],
+          "rotation": 0,
+          "template": "ramps_look_plinth"
+        },
+        {
+          "position": [-26, 20.5, -34],
+          "rotation": 0,
+          "template": "ramps_look_verge"
+        },
+        {
+          "position": [-8, 20.5, -34],
+          "rotation": 0,
+          "template": "ramps_look_bank"
+        },
+        {
+          "position": [8, 19.5, -34],
+          "rotation": 0,
+          "template": "ramps_look_hollows"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "rampsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 0,
+        "position": [0, 21, 2]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": [
+        {
+          "polygon": [[-50, -70], [50, -70], [50, 30], [-50, 30]],
+          "profile": "meadow"
+        }
+      ]
+    }
+  ]
+}

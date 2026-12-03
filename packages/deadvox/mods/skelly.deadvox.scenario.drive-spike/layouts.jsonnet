@@ -1,6 +1,8 @@
 // The driving spike's test track on open ground with gentle noise and no doodads. Tracks and spawn points keep their
 // ground flat, so the natural noise shows only between them. The raised features are stamped from `templates.jsonnet`.
-local lane(z, from, to) = { points: [[from, z], [to, z]], width: 8, surface: 'asphalt' };
+// The lanes are dirt because a slope forms only on ground whose block has a ramp length, so the ramps surface eases
+// their steps and the hill's terraces where the spike drives them.
+local lane(z, from, to) = { points: [[from, z], [to, z]], width: 8, surface: 'dirt' };
 local featureZ = 40;
 local feature(template, x) = { template: template, position: [x, 20.5, featureZ - 6], rotation: 0 };
 // The straight is long enough for a heavy car to pass 100 km/h, hold it and stop again. The cars are parked at its start.

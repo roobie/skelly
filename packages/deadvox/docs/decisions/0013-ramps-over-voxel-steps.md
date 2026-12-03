@@ -72,8 +72,11 @@ eases again. The marks are saved because they will change where feet stand once
 #2147 wires `packages/engine/src/core/rampSurface.ts`, `playerWork` into the field
 that ground queries read.
 
-Ramp lengths are set on default content: nothing draws or walks a slope until #2147,
-so they change no play. Ramp cells do not merge greedily, so they cost more triangles than flat
-faces; that cost is measured on the reference laptop class before the drawing of
-slopes merges under #2147. Drawing slopes, walking and casting on them, and the
-vehicle colliders built on them are open in #2147.
+Slopes are drawn at every distance, since a ring where ground turns back into steps
+would show. They cost more triangles than flat faces; see
+`packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until
+that cost is measured on the reference laptop class and ground queries follow them,
+both in #2147, because a slope drawn but not walked is worse than none. A start may
+turn them on for a look; see `packages/engine/src/game/config.ts`, `drawnRamps`.
+Walking and casting on slopes are open in #2147; the drive spike's colliders already
+read the surface, so a car meets the slopes the game draws.

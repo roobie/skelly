@@ -1228,9 +1228,16 @@ try {
       await waitForNavigationIdle();
     });
     await navigationPhase('reload and save discovery', async () => {
-      await navigatePage('navigation-only reload after checkpoint', () =>
-        page.reload({ timeout: STAGE_TIMEOUT_MS, waitUntil: 'domcontentloaded' }),
-      );
+      const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+        assert.equal(dialog.type(), 'beforeunload');
+        await dialog.accept();
+      });
+      await Promise.all([
+        confirmation,
+        navigatePage('navigation-only reload after checkpoint', () =>
+          page.reload({ timeout: STAGE_TIMEOUT_MS, waitUntil: 'domcontentloaded' }),
+        ),
+      ]);
       await page.waitForFunction(
         () => {
           const resume = document.querySelector('#continue');

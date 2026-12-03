@@ -2,6 +2,7 @@
 // block matching natural ground is structure; see `packages/deadvox/SLICE-5.md`, "Support".
 
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
+import { ChunkCells } from './chunkCells.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
@@ -194,7 +195,7 @@ const registryBearings = new WeakMap<Registry, Set<keyof typeof BEARING_OFFSETS 
  * judge; it is saved, so a cascade cut short by its per-tick cap continues on the next tick and after a reload.
  */
 export class SupportState {
-  private readonly placedCells = new Map<string, Vec3>();
+  private readonly placedCells = new ChunkCells();
   private readonly frontier: CascadeEntry[] = [];
   private readonly queued = new Map<string, CascadeEntry>();
   private readonly lostCells = new Map<string, Vec3>();
@@ -286,8 +287,13 @@ export class SupportState {
     this.queued.set(keyOf(cell), entry);
   }
 
-  isPlaced(cell: Readonly<Vec3>): boolean {
-    return this.placedCells.has(keyOf(cell));
+  isPlaced([x, y, z]: Readonly<Vec3>): boolean {
+    return this.placedCells.has(x, y, z);
+  }
+
+  /** The placed cells within the chunk at (`cx`, `cy`, `cz`), by `localIndex`. */
+  placedIn(cx: number, cy: number, cz: number): ReadonlySet<number> {
+    return this.placedCells.inChunk(cx, cy, cz);
   }
 
   /** Marks the block just placed at a cell, whose column is already installed. */
@@ -295,18 +301,18 @@ export class SupportState {
     if (!validCell(cell)) {
       throw new Error('Invalid placed cell');
     }
-    this.placedCells.set(keyOf(cell), [...cell] as Vec3);
+    this.placedCells.add(...cell);
     this.world.touchColumn(toChunk(cell[0]), toChunk(cell[2]));
   }
 
-  clear(cell: Readonly<Vec3>): void {
-    this.placedCells.delete(keyOf(cell));
+  clear([x, y, z]: Readonly<Vec3>): void {
+    this.placedCells.delete(x, y, z);
   }
 
   snapshotState(): Readonly<SavedSupport> {
     const cells = (from: Iterable<Vec3>) => [...from].map((cell) => [...cell] as Vec3).sort(byRow);
     return freezeSnapshot({
-      placed: cells(this.placedCells.values()),
+      placed: this.placedCells.cells().sort(byRow),
       frontier: this.frontier.map(({ cell, lostFloor }) => ({ cell: [...cell] as Vec3, lostFloor })),
       lost: cells(this.lostCells.values()),
     });
@@ -321,7 +327,7 @@ export class SupportState {
     registry: Registry,
     report: (issue: string) => void = warnRestoreIssue,
   ): string[] {
-    if (this.placedCells.size > 0 || this.frontier.length > 0 || this.lostCells.size > 0) {
+    if (!this.placedCells.isEmpty() || this.frontier.length > 0 || this.lostCells.size > 0) {
       throw new Error('Cannot restore over support state');
     }
     const issues = [...this.restoreCascade(state), ...this.restorePlaced(state, registry)];
@@ -357,7 +363,7 @@ export class SupportState {
         issues.push(`Dropped invalid placed cell at ${keyOf(cell)}`);
         continue;
       }
-      this.placedCells.set(keyOf(cell), [x, y, z]);
+      this.placedCells.add(x, y, z);
     }
     return issues;
   }
