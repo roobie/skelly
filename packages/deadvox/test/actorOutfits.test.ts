@@ -468,5 +468,7 @@ describe('one actor outfit draw', () => {
     ]);
     const horde = site.hordesIn!(toChunk(0), toChunk(30))[0]!;
     expect(horde.outfitMix).toBe('fixture_outfit_medical');
+    world.session.onColumn(toChunk(horde.pos[0]), toChunk(horde.pos[2]), site);
+    expect(capture(world).world.actors.hordes.length).toBeGreaterThan(0);
   });
 });

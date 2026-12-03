@@ -9,7 +9,7 @@ read_if:
 Use a secure origin and add `save:true` to the hash for save/load checks.
 
 The stationary neighbours exercise the explicit spawn, placed-building, population-area
-and site-default sources, with a horde at its creation point; see `layouts.jsonnet`, `layouts`,
+and site-default sources, with a moving horde nearby; see `layouts.jsonnet`, `layouts`,
 and `outfits.jsonnet`, `actorOutfits`. The existing debug aim readout exposes the saved outfit and owned item identities,
 because baked clothes cannot communicate carried stock. The figures deliberately
 retain baked clothes: this checks ownership, not crowd garment rendering.
