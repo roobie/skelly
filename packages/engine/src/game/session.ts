@@ -1504,6 +1504,7 @@ export const createSession = (options: SessionOptions) => {
           point,
           marginBlocks: claimed(registry.figures, 'player')!.clearanceMetres[role] / s,
           isSolid: physicalSolid,
+          slopes: ground.slopeAt,
         });
   /** The eye the simulation aims and picks from; the drawn view's ADS blend never moves it. */
   const playerEye = (look: PlayerLook = playerLook()): Vec3 =>

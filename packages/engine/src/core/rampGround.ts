@@ -1,5 +1,6 @@
 import { CHUNK, toChunk, toLocal, type Vec3 } from './coords.ts';
 import {
+  highestRiseOver,
   playerWork,
   type RampCell,
   type RampField,
@@ -122,6 +123,30 @@ export class RampGround {
 export const underSlope = (slopes: SlopeAt, [x, y, z]: Readonly<Vec3>): boolean => {
   const cell = slopes(Math.floor(x), Math.floor(y), Math.floor(z));
   return cell !== undefined && y < Math.floor(y) + slopeRiseAt(cell, x, z);
+};
+
+/** Whether the box from `low` to `high`, in blocks, dips under a slope in any cell it reaches. */
+export const boxUnderSlope = (slopes: SlopeAt, low: Readonly<Vec3>, high: Readonly<Vec3>): boolean => {
+  for (let y = Math.floor(low[1]); y < Math.ceil(high[1]); y++) {
+    for (let z = Math.floor(low[2]); z < Math.ceil(high[2]); z++) {
+      for (let x = Math.floor(low[0]); x < Math.ceil(high[0]); x++) {
+        const cell = slopes(x, y, z);
+        if (
+          cell &&
+          low[1] <
+            y +
+              highestRiseOver(
+                cell,
+                [Math.max(0, low[0] - x), Math.max(0, low[2] - z)],
+                [Math.min(1, high[0] - x), Math.min(1, high[2] - z)],
+              )
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 };
 
 /** Ray cells that meet slopes in the open cells `cells` leaves clear. */

@@ -2,12 +2,13 @@ import { requireDayCycle } from '@skelly/engine/content';
 import { seesPlayer } from '@skelly/engine/internal/core/agentPerception.ts';
 import { steppedItemFlight } from '@skelly/engine/internal/core/itemThrow.ts';
 import type { BodyShape } from '@skelly/engine/internal/core/physics.ts';
-import { RampGround, slopeRays } from '@skelly/engine/internal/core/rampGround.ts';
+import { boxUnderSlope, RampGround, slopeRays, underSlope } from '@skelly/engine/internal/core/rampGround.ts';
 import { type RampRead, slopeRiseAt } from '@skelly/engine/internal/core/rampSurface.ts';
 import { MESH_REACH, World } from '@skelly/engine/internal/core/world.ts';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import {
   type Body,
+  clearBodyPoint,
   makeScale,
   type PhysicsParams,
   raycast,
@@ -200,6 +201,22 @@ describe('the ramp surface beyond feet', () => {
     const at = origin[0] - hit.distance;
     expect(hit.block).toEqual([Math.floor(at), 0, 0]);
     expect(slopeRiseAt(ground.slopeAt(Math.floor(at), 1, 0)!, at, origin[2])).toBeCloseTo(0.5, 6);
+  });
+
+  it('keeps a prone player’s muzzle facing uphill above the slope, so the shot leaves from over it', () => {
+    const { isSolid, ground, physics } = bankedWorld();
+    const body = createPlayerBody(SCALE, MESH_REACH / 2, 2, 0.5);
+    settle(body, { isSolid, physics });
+    // Held low, up the slope past the body's box, where the ground has risen past it.
+    const margin = 0.05;
+    const muzzle: Vec3 = [body.pos[0] - body.halfWidth - 1, body.pos[1] + margin, body.pos[2]];
+    expect(underSlope(ground.slopeAt, muzzle)).toBe(true);
+    expect(clearBodyPoint({ body, point: muzzle, marginBlocks: margin, isSolid })).toEqual(muzzle);
+    const cleared = clearBodyPoint({ body, point: muzzle, marginBlocks: margin, isSolid, slopes: ground.slopeAt });
+    expect(cleared[0]).toBeLessThan(body.pos[0]);
+    expect(
+      boxUnderSlope(ground.slopeAt, cleared.map((v) => v - margin) as Vec3, cleared.map((v) => v + margin) as Vec3),
+    ).toBe(false);
   });
 
   it('sees a prone player at the foot of a natural one-block bank', () => {

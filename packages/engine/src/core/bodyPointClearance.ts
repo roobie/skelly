@@ -1,6 +1,7 @@
 import type { FigureDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Body } from './physics.ts';
+import { boxUnderSlope, type SlopeAt } from './rampGround.ts';
 import { type SolidAt, sweepCube } from './raycast.ts';
 
 /** A kind of point that rides the body, each keeping its own margin from walls. */
@@ -16,24 +17,62 @@ export const clearanceAnchor = (body: ClearanceBody, point: Readonly<Vec3>, marg
   body.pos[2],
 ];
 
+/** Halvings of the sweep that find where its cube meets a slope, to a few thousandths of the way. */
+const SLOPE_SEARCH_STEPS = 12;
+
+/**
+ * How far along the sweep from `anchor` to `point`, up to `reach`, a cube of half extent `margin` stays above every
+ * slope, or undefined when it meets one at the anchor. A slope is no cell a sweep can meet exactly, so it is a search.
+ */
+const slopeReach = (
+  slopes: SlopeAt,
+  { anchor, point, margin, reach }: { anchor: Vec3; point: Readonly<Vec3>; margin: number; reach: number },
+): number | undefined => {
+  const meets = (t: number) => {
+    const at = [0, 1, 2].map((axis) => anchor[axis]! + (point[axis]! - anchor[axis]!) * t);
+    return boxUnderSlope(slopes, at.map((value) => value - margin) as Vec3, at.map((value) => value + margin) as Vec3);
+  };
+  if (!meets(reach)) {
+    return reach;
+  }
+  if (meets(0)) {
+    return undefined;
+  }
+  let [clear, blocked] = [0, reach];
+  for (let step = 0; step < SLOPE_SEARCH_STEPS; step++) {
+    const middle = (clear + blocked) / 2;
+    if (meets(middle)) {
+      blocked = middle;
+    } else {
+      clear = middle;
+    }
+  }
+  return clear;
+};
+
 /**
  * Where a point that rides the body may sit: its posed position, or where a cube of its margin swept there from the
- * body's anchor first touches a solid cell. See `packages/deadvox/docs/body-point-clearance.md`, "The mechanism".
+ * body's anchor first touches a solid cell or dips under a slope. See `packages/deadvox/docs/body-point-clearance.md`,
+ * "The mechanism".
  */
 export const clearBodyPoint = ({
   body,
   point,
   marginBlocks,
   isSolid,
+  slopes,
 }: {
   body: ClearanceBody;
   point: Readonly<Vec3>;
   marginBlocks: number;
   isSolid: SolidAt;
+  slopes?: SlopeAt | undefined;
 }): Vec3 => {
   const anchor = clearanceAnchor(body, point, marginBlocks);
-  const travelled = sweepCube(anchor, point, marginBlocks, isSolid);
-  // A blocked anchor means cell solidity disagrees with what the box was stepped against; the centre line fails closed.
+  const swept = sweepCube(anchor, point, marginBlocks, isSolid);
+  const travelled =
+    slopes && swept !== undefined ? slopeReach(slopes, { anchor, point, margin: marginBlocks, reach: swept }) : swept;
+  // A blocked anchor means the ground disagrees with what the box was stepped against; the centre line fails closed.
   if (travelled === undefined) {
     return anchor;
   }

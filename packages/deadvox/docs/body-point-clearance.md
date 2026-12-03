@@ -68,7 +68,7 @@ history: the answer is a pure function of the body, the posed point and the worl
 is what lets the simulation use it (`docs/decisions/0008-deterministic-world.md`, "Decision").
 See `packages/engine/src/core/bodyPointClearance.ts`, `clearBodyPoint`.
 
-Five rules give it its shape.
+Six rules give it its shape.
 
 - **Sweep a volume, not a ray.** `packages/engine/src/core/raycast.ts`, `raycast`, is the
   only free-space cast the voxel world has, and it has no thickness. A margin taken back
@@ -91,6 +91,12 @@ Five rules give it its shape.
   point on the centre line, where the worst case is a dull view rather than an open wall.
   Debug noclip switches the clamp off with the rest of the body's rules. See
   `packages/engine/src/game/session.ts`, `clearPlayerPoint`.
+- **Slopes stop it too.** The simulation's shots, throws and picks meet the ramp surface
+  (`docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision"), and a ray passes through
+  the slope it starts under. A prone player facing uphill would otherwise shoot and throw
+  from under the slope and through it. A slope has no axis-aligned face to meet exactly,
+  so the sweep's reach is searched along its line. The own camera clears blocks only,
+  since it must clear what the picture draws, and drawing slopes is open in #2147.
 - **One pull-back per rigid group.** Points that are drawn or reasoned about as one rigid
   thing move together: the view (eye, then camera), and each held item with its fitted
   parts, muzzle and light. Clamping each point alone would detach a lamp's glow from the
