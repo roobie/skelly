@@ -94,6 +94,21 @@ A pile rests on the slope in its cell, each item on the highest of the slope und
 so an item never sinks into the slope and a pick from above meets the item first. The
 pile itself stays keyed by its cell, so saves and grid rules see it where they did.
 
+A chunk's slopes are worked out once and kept, and working them out costs far more than
+asking of them. Left to the first query, that cost lands inside an actor's step or a
+sight ray, in whichever frame a body first nears new ground. So the slopes are built as
+the terrain streams in, and they share the per-frame column budget of the terrain's
+publication to the simulation: a frame that builds slopes publishes that much less, so
+slopes add no second allowance of their own to a frame. The share is counted in whole
+columns, so one column's slopes may run past it. A column waits until the columns around
+it have arrived, because its slopes read them: built sooner they would be thrown away,
+or would make this thread work out terrain a worker is bringing. Slopes turned on in
+mid-game are built the same way for the terrain already there, so the switch costs a
+few frames of the budget rather than a hitch at every first step. See
+`packages/engine/src/game/streamer.ts`, `warmGround`. An edit is the case left to the
+next query, so it drops only the slopes that read the changed cell: what a player's
+blow costs the frame after it is then mostly one chunk's slopes, not a neighbourhood's.
+
 Slopes are drawn at every distance, since a ring where ground turns back into steps
 would show. They cost more triangles than flat faces; see
 `packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until

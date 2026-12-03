@@ -62,7 +62,7 @@ export {
 } from './core/physics.ts';
 export { POWER_SWITCH_PART, powerSwitchBoxes } from './core/plantInstruments.ts';
 export type { PublicCartographicFeature } from './core/publicCartography.ts';
-export type { SlopeAt } from './core/rampGround.ts';
+export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
 export {
   type RampCell,
   type RampRead,

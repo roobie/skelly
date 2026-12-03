@@ -250,7 +250,7 @@ const rampPatch = (source: TerrainSource, box: BlockWindow): RampPatch => {
   const field =
     topped && rampField(read, { min: [box.min[0], topped[0], box.min[2]], max: [box.max[0], topped[1], box.max[2]] });
   const ramps: number[] = [];
-  for (const { x, y, z, diagonal, rises } of field?.cells.values() ?? []) {
+  for (const { x, y, z, diagonal, rises } of field?.cells ?? []) {
     ramps.push(x, y, z, diagonal, ...rises);
   }
   return {
