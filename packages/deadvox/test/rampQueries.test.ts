@@ -284,6 +284,17 @@ describe('the ramp surface beyond feet', () => {
     expect(moves(() => world.setBlock(cell[0], 1, cell[2] + 3, SOFT))).toBe(false);
   });
 
+  it('stops following its world once disposed', () => {
+    const { world, ground } = bankedWorld();
+    const cell: Vec3 = [MESH_REACH / 2, 1, 0];
+    ground.pileFloor(cell, [0, 0], [1, 1]);
+    ground.dispose();
+    const before = ground.pileVersion;
+    world.setBlock(cell[0], 1, cell[2] + 2, SOFT);
+    world.ramps.set(false);
+    expect(ground.pileVersion).toBe(before);
+  });
+
   it('meets a level shot or pick on the slope before the bank behind it, on the ground block', () => {
     const { isSolid, ground } = bankedWorld();
     const origin: Vec3 = [2 * MESH_REACH, 1.5, 0.5];
