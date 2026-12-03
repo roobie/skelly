@@ -470,36 +470,50 @@ const groundProbe = (
 ): boolean =>
   shape ? shapeSupported(body, shape, slopes) : moveAxis(body, 1, -2 * CONTACT_SKIN, { isSolid, clear, slopes });
 
+/** Whether a slope holds the body up where it stands, within the skins a contact leaves. */
+const restsOnSlope = (body: Body, slopes: SlopeAt): boolean => {
+  const [, y] = body.pos;
+  body.pos[1] = y - 2 * CONTACT_SKIN;
+  const held = meetsSlope(body, slopes);
+  body.pos[1] = y;
+  return held;
+};
+
 /**
- * Whether a grounded body that walked `walked` blocks, and so left the ground, follows a slope down to it: it drops as
- * far as the steepest slope falls over that walk, so it stays on a slope it walks down. Block tops lie a whole block
- * apart, further than one substep walks, so a body still walks off a ledge and falls.
+ * Whether a grounded body that walked from `x`, `z`, and so left the ground, follows a slope down to it: it drops as far
+ * as the steepest slope falls over that walk, so it stays on a slope it walks down and steps off its foot. Only a slope
+ * under it before or after the walk carries it down, so it still walks off a ledge, a strut or a sill and falls.
  */
 const followsSlopeDown = (
   body: Body,
-  walked: number,
+  [x, z]: readonly [number, number],
   { isSolid, shapeOf, terrainShapeOf, clear, slopes }: CollisionContext,
 ): boolean => {
+  const walked = Math.abs(body.pos[0] - x) + Math.abs(body.pos[2] - z);
   if (!slopes || walked <= 0) {
     return false;
   }
   const [, y] = body.pos;
-  if (moveAxis(body, 1, -walked, { isSolid, shapeOf, terrainShapeOf, clear, slopes })) {
+  const [, fall] = body.vel;
+  if (
+    moveAxis(body, 1, -walked, { isSolid, shapeOf, terrainShapeOf, clear, slopes }) &&
+    (restsOnSlope(body, slopes) || restsOnSlope({ ...body, pos: [x, y, z] }, slopes))
+  ) {
     return true;
   }
   body.pos[1] = y;
+  body.vel[1] = fall;
   return false;
 };
 
 /** Moves a substep along both horizontal axes; a grounded body stays grounded only where ground still holds it. */
 const walkSubstep = (ctx: MoveContext, shape: BodyShape | undefined, dx: number, dz: number): void => {
   const { body } = ctx;
-  const [x, , z] = body.pos;
+  const from = [body.pos[0], body.pos[2]] as const;
   moveHorizontal(ctx, 0, dx);
   moveHorizontal(ctx, 2, dz);
   if (body.onGround) {
-    const walked = Math.abs(body.pos[0] - x) + Math.abs(body.pos[2] - z);
-    body.onGround = groundProbe(body, shape, ctx) || followsSlopeDown(body, walked, ctx);
+    body.onGround = groundProbe(body, shape, ctx) || followsSlopeDown(body, from, ctx);
   }
 };
 

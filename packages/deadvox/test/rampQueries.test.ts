@@ -1,6 +1,7 @@
 import { requireDayCycle } from '@skelly/engine/content';
 import { seesPlayer } from '@skelly/engine/internal/core/agentPerception.ts';
 import { steppedItemFlight } from '@skelly/engine/internal/core/itemThrow.ts';
+import type { BodyShape } from '@skelly/engine/internal/core/physics.ts';
 import { RampGround, slopeRays } from '@skelly/engine/internal/core/rampGround.ts';
 import { type RampRead, slopeRiseAt } from '@skelly/engine/internal/core/rampSurface.ts';
 import { MESH_REACH, World } from '@skelly/engine/internal/core/world.ts';
@@ -136,6 +137,37 @@ describe('feet on the ramp surface', () => {
     expect(pitFloor(true)).toBeCloseTo(0, 3);
     expect(pitFloor(false)).toBeGreaterThan(0.1);
   });
+
+  it("lets a body fall off a sill lower than one frame's walk, as only a slope carries it down", () => {
+    const bank = bankedWorld();
+    // A shaped body on a sill a little lower than one frame's walk is above the flat ground beyond the slope.
+    const [sillEnd, sill] = [PIT_X + 1, 1.02];
+    const floor = (pos: Vec3) => pos[1] < (pos[0] < sillEnd ? sill : 1);
+    const shape: BodyShape = {
+      overlapsTerrain: floor,
+      overlapsTerrainBelow: floor,
+      overlapsBox: () => false,
+    };
+    const physics: PhysicsParams = { ...bank.physics, terrainShapeOf: () => shape };
+    const body = createPlayerBody(SCALE, PIT_X, sill + 0.01, 0.5);
+    settle(body, { ...bank, physics });
+    expect(body.onGround).toBe(true);
+    let left: boolean | undefined;
+    walk(
+      body,
+      { ...bank, physics },
+      {
+        speed: WALK,
+        done: () => left !== undefined,
+        onFrame: () => {
+          if (body.pos[0] >= sillEnd) {
+            left = body.onGround;
+          }
+        },
+      },
+    );
+    expect(left).toBe(false);
+  });
 });
 
 describe('the ramp surface beyond feet', () => {
@@ -200,7 +232,7 @@ describe('the ramp surface beyond feet', () => {
     expect(sees(true)).toBe(true);
   });
 
-  it('walks a zombie up an eight-cell bank on its slope, without jumping', () => {
+  it('walks a zombie up a one-block bank on its slope, without jumping', () => {
     const { isSolid, physics, ground } = bankedWorld();
     const system = new ActorSystem({
       player: () => ({
