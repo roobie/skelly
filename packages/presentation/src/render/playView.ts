@@ -573,7 +573,9 @@ export const createPlayView = (
         })
       : new ActorMeshes(s, undefined, meshes);
   actorMeshes.hiddenByFall = (actor) => fallDrops.hidesBuriedCells(actor.body.buried);
-  actorMeshes.setWorld?.(physicalSolid, s);
+  actorMeshes.setWorld?.(physicalSolid, s, slopes);
+  // Never taken off: the bodies outlive `dispose`, which a page hidden for a checkpoint runs while play goes on.
+  engine.simulationWorld.ramps.watch(() => actorMeshes.groundChanged?.());
   scene.add(actorMeshes.group);
   // The shadow passes pick the renderer's figures per light (a no-op for the box fallback).
   engine.shadows?.attachCrowd(actorMeshes);
