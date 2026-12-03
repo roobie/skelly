@@ -30,6 +30,7 @@ import { SaveStorage } from '../presentation/saveStorage.ts';
 import { CheckpointSchedule } from './checkpointSchedule.ts';
 import { factDetail } from './factDetail.ts';
 import { computeMenuState } from './menuState.ts';
+import { reloadPage } from './pageLoad.ts';
 
 const CONTINUE_KEY = 'skelly.continue-namespace';
 const RESTORE_REFUSAL_KEY = 'skelly.restore-refusal';
@@ -293,8 +294,8 @@ export class SaveController {
       }
     });
     $('save-retry').addEventListener('click', () => this.retrySave());
-    $('save-reload').addEventListener('click', () => location.reload());
-    $('save-rescan').addEventListener('click', () => location.reload());
+    $('save-reload').addEventListener('click', reloadPage);
+    $('save-rescan').addEventListener('click', reloadPage);
     $('save-export-current').addEventListener('click', () =>
       this.exportCurrentSnapshot().catch((error: unknown) => this.reportFailure(this.text.exportFailed, error)),
     );
@@ -623,7 +624,7 @@ export class SaveController {
     } catch {
       // The refusal marker is durable; reload must recover even if title presentation fails.
     } finally {
-      location.reload();
+      reloadPage();
     }
     return true;
   }
@@ -919,7 +920,7 @@ export class SaveController {
       return;
     }
     sessionStorage.setItem(CONTINUE_KEY, this.namespace);
-    location.reload();
+    reloadPage();
   }
 
   private retrySave(): void {

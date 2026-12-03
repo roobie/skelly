@@ -1,0 +1,17 @@
+language js
+
+or {
+  `location.reload($...)`,
+  `location.assign($...)`,
+  `location.replace($...)`,
+  `$page.location.reload($...)`,
+  `$page.location.assign($...)`,
+  `$page.location.replace($...)`,
+  `location.href = $href`,
+  `$page.location.href = $href`,
+  `history.back($...)`,
+  `history.forward($...)`,
+  `history.go($...)`
+} as $load where {
+  register_diagnostic(span=$load, message="A page load the game starts must pass the browser's leave ask. Load through packages/presentation/src/ui/pageLoad.ts instead of calling the browser directly.", severity="error")
+}
