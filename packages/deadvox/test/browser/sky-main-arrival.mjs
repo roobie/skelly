@@ -9,6 +9,8 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
 /** @typedef {(args: readonly string[]) => string} Git */
 /** @typedef {{ name: string; directory: string }} WorkspacePackage */
 /** @typedef {{ importer: string; module: string; names: string[] }} OverlayGap */
+/** @typedef {string | { 'skelly-test': string }} PackageExport */
+/** @typedef {ReadonlyMap<string, Record<string, PackageExport>>} PackageExports */
 /** @typedef {ReturnType<typeof removedModuleExports>} ModuleExports */
 /**
  * Main's startup mesh arrival, which the main overlay records.
@@ -221,13 +223,12 @@ export function valueImports(source) {
 }
 
 /**
- * Branch modules served beside the base overlays whose named runtime imports an overlaid module's base copy
- * lacks. The browser refuses to link them, so the overlay set must take the importer too. Both maps are keyed
- * by the module path under the package's `src`.
+ * Checks branch imports and named re-exports for runtime names missing from an overlaid base module.
  * @param {ReadonlyMap<string, string>} baseSources
  * @param {ReadonlyMap<string, string>} branchSources
+ * @param {PackageExports} packageExports
  */
-export function overlayBoundaryGaps(baseSources, branchSources) {
+export function overlayBoundaryGaps(baseSources, branchSources, packageExports = new Map()) {
   /** @type {OverlayGap[]} */
   const gaps = [];
   for (const [importer, source] of branchSources) {
@@ -235,9 +236,9 @@ export function overlayBoundaryGaps(baseSources, branchSources) {
       continue;
     }
     for (const [specifier, names] of valueImports(source)) {
-      const module = posix.join(posix.dirname(importer), specifier);
-      const base = baseSources.get(module);
-      if (base === undefined) {
+      const module = overlayImportModule(importer, specifier, packageExports);
+      const base = module === undefined ? undefined : baseSources.get(module);
+      if (base === undefined || module === undefined) {
         continue;
       }
       const exported = valueExports(base);
@@ -248,6 +249,40 @@ export function overlayBoundaryGaps(baseSources, branchSources) {
     }
   }
   return gaps;
+}
+
+/**
+ * @param {string} importer
+ * @param {string} specifier
+ * @param {PackageExports} packageExports
+ */
+function overlayImportModule(importer, specifier, packageExports) {
+  if (specifier.startsWith('.')) {
+    const separator = importer.indexOf(':');
+    const prefix = separator < 0 ? '' : importer.slice(0, separator + 1);
+    return prefix + posix.join(posix.dirname(importer.slice(separator + 1)), specifier);
+  }
+  if (!specifier.startsWith('@skelly/')) {
+    return;
+  }
+  const [name, ...parts] = specifier.slice('@skelly/'.length).split('/');
+  const exports = packageExports.get(/** @type {string} */ (name));
+  const subpath = parts.length === 0 ? '.' : `./${parts.join('/')}`;
+  let target = exports?.[subpath];
+  let matched = '';
+  if (target === undefined) {
+    for (const [key, value] of Object.entries(exports ?? {})) {
+      const star = key.indexOf('*');
+      if (star < 0 || !subpath.startsWith(key.slice(0, star)) || !subpath.endsWith(key.slice(star + 1))) {
+        continue;
+      }
+      matched = subpath.slice(star, subpath.length - key.length + star + 1);
+      target = value;
+      break;
+    }
+  }
+  const path = typeof target === 'string' ? target : target?.['skelly-test'];
+  return path?.startsWith('./src/') ? `${name}:${path.slice('./src/'.length).replaceAll('*', matched)}` : undefined;
 }
 
 const EXPORT_SHIM = '\0main-export-shim:';
@@ -417,7 +452,11 @@ export function baseOnlyWorkspacePlugin({ deletedFrom, baseCopy }) {
 function assertOverlayBoundary(packageSources, overlays, branchPaths) {
   /** @type {Map<string, string>} */
   const branchSources = new Map();
+  /** @type {Map<string, Record<string, PackageExport>>} */
+  const packageExports = new Map();
   for (const [name, directory] of packageSources) {
+    const manifest = JSON.parse(readFileSync(resolve(directory, '../package.json'), 'utf8'));
+    packageExports.set(name, manifest.exports ?? {});
     for (const relative of branchPaths.get(name) ?? []) {
       const key = `${name}:${relative}`;
       const path = resolve(directory, relative);
@@ -426,7 +465,7 @@ function assertOverlayBoundary(packageSources, overlays, branchPaths) {
       }
     }
   }
-  const gaps = overlayBoundaryGaps(overlays, branchSources);
+  const gaps = overlayBoundaryGaps(overlays, branchSources, packageExports);
   if (gaps.length > 0) {
     const listed = gaps.map(({ importer, module, names }) => `${importer} imports ${names.join(', ')} from ${module}`);
     throw new Error(
