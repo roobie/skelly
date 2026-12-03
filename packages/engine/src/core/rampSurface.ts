@@ -34,7 +34,7 @@ export interface RampCell {
   readonly rises: CornerRises;
   /** Which diagonal splits the cell: 0 joins corners (0, 0) and (1, 1), 1 joins (0, 1) and (1, 0). */
   readonly diagonal: 0 | 1;
-  /** The raised block nearest the cell's middle, by runtime id, which the slope blends toward. */
+  /** The raised block whose slope lifts the cell's middle highest, by runtime id, which the slope blends toward. */
   readonly raised: number;
 }
 
@@ -188,16 +188,20 @@ const levelRise = (read: RampRead, y: number, box: RampBox, columns: Columns) =>
     }
     return Number.isFinite(length) ? length : 0;
   };
+  /** The longest run a slope may take at a point: the ground's ramp length, or the stretch of flat ground if shorter. */
+  const limitAt = (kx: number, kz: number): number => {
+    const at = kx + points[0] * kz;
+    return Math.min(groundAt(kx, kz), near[at]! + bare[at]!);
+  };
   const rise = (kx: number, kz: number, at: number): number => {
-    const length = groundAt(kx, kz);
-    if (length === 0) {
+    if (groundAt(kx, kz) === 0) {
       return 0;
     }
     if (near[at] === 0) {
       return 1;
     }
-    const limit = Math.min(length, near[at]! + bare[at]!);
-    return Math.max(0, ...reaches.map(([own, field]) => 1 - field[at]! / Math.min(own, limit)));
+    const limit = limitAt(kx, kz);
+    return Math.max(0, ...reaches.map(([own, field]) => lift(field[at]!, own, limit)));
   };
   // A corner node is shared by up to four cells, so each is worked out once.
   const memo = new Float64Array(points[0] * points[1]).fill(Number.NaN);
@@ -208,22 +212,30 @@ const levelRise = (read: RampRead, y: number, box: RampBox, columns: Columns) =>
     }
     return memo[at]!;
   };
-  return { ground, raised, raisedIds, riseAt };
+  return { ground, raised, raisedIds, riseAt, limitAt };
 };
+
+/** How far a raised column of ramp length `own` lifts a point `distance` cells from it, where runs are capped at `limit`. */
+const lift = (distance: number, own: number, limit: number): number => 1 - distance / Math.min(own, limit);
 
 /** The columns whose cells touch a point `at` half cells along a row: two on a cell edge, one inside a cell. */
 const touching = (at: number): number[] =>
   at % FIELD_STEPS === 0 ? [at / FIELD_STEPS - 1, at / FIELD_STEPS] : [(at - 1) / FIELD_STEPS];
 
-/** The raised column nearest a cell's middle, `ix`, `iz` in the box; ties go to the lowest z and then x, so the choice is the same in any box. */
-const nearestRaised = (level: NonNullable<ReturnType<typeof levelRise>>, columns: Columns, ix: number, iz: number) => {
-  let [best, id] = [Number.POSITIVE_INFINITY, 0];
+/**
+ * The raised block whose slope lifts the middle of the cell `ix`, `iz` in the box highest, as `levelRise` takes a
+ * point's rise; ties go to the lowest z and then x, so the choice is the same in any box.
+ */
+const formingRaised = (level: NonNullable<ReturnType<typeof levelRise>>, columns: Columns, ix: number, iz: number) => {
+  const limit = level.limitAt(FIELD_STEPS * ix + 1, FIELD_STEPS * iz + 1);
+  let [best, id] = [Number.NEGATIVE_INFINITY, 0];
   for (let oz = -columns.margin; oz <= columns.margin; oz++) {
     for (let ox = -columns.margin; ox <= columns.margin; ox++) {
       const at = ix + columns.margin + ox + columns.spanX * (iz + columns.margin + oz);
-      const gap = Math.max(0, Math.abs(ox) - 0.5) ** 2 + Math.max(0, Math.abs(oz) - 0.5) ** 2;
-      if (level.raised[at]! > 0 && gap < best) {
-        [best, id] = [gap, level.raisedIds[at]!];
+      const own = level.raised[at]!;
+      const distance = Math.hypot(Math.max(0, Math.abs(ox) - 0.5), Math.max(0, Math.abs(oz) - 0.5));
+      if (own > 0 && lift(distance, own, limit) > best) {
+        [best, id] = [lift(distance, own, limit), level.raisedIds[at]!];
       }
     }
   }
@@ -291,7 +303,7 @@ const rampCell = (
   // The diagonal whose chord ends nearest the surface's own height at the cell's middle keeps a ridge's crest and a valley's floor.
   const middle = level.riseAt(kx + 1, kz + 1);
   const diagonal = Math.abs((rises[0] + rises[3]) / 2 - middle) <= Math.abs((rises[1] + rises[2]) / 2 - middle) ? 0 : 1;
-  return { rises, diagonal, raised: nearestRaised(level, columns, ix, iz) };
+  return { rises, diagonal, raised: formingRaised(level, columns, ix, iz) };
 };
 
 /** The ramp cell on the ground block at (`x`, `y`, `z`), if the field covers it and a slope lies there. */

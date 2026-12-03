@@ -75,6 +75,12 @@ describe('ramp surface', () => {
     expect(rampCellAt(rampField(bed(WATER), window), 0, 0, 1)).toBeUndefined();
   });
 
+  it('blends a cell toward the raised block that lifts it most, not the nearest', () => {
+    // A short-length rise two columns over lifts the cell's middle less than the long-length bank four columns back.
+    const read = terrain((x) => (x < 0 ? [SOFT, SOFT] : x === 5 ? [SOFT, SHORT] : [SOFT]));
+    expect(rampCellAt(rampField(read, box(0, MESH_REACH, 0, 4)), 3, 0, 1)?.raised).toBe(SOFT);
+  });
+
   it('keeps a rise of two blocks a wall', () => {
     const window = box(0, MESH_REACH, 0, 4);
     expect(rampField(bankedGround(SOFT, [SOFT]), window).cells.size).toBeGreaterThan(0);
