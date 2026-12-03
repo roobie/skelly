@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import {
@@ -133,19 +133,25 @@ function formatWorkingDirectory() {
 }
 
 /**
+ * The path the formatter sees for an output: Tiled maps are JSON under another extension.
+ * @param {string} output
+ */
+function formatPath(output) {
+  return output.endsWith('.tmj') ? `${output}.json` : output;
+}
+
+/**
  * Formats with the root configuration alone: an explicit config path, no VCS ignore lookup, and an empty working
  * directory, so only `PIPELINE_FILES` shape the result. The repository-relative path keeps path overrides matching.
- * @param {string} target
+ * @param {string[]} inputs either one `--stdin-file-path=` or files to rewrite in place
  */
-function formatArguments(target) {
-  const formatPath = target.endsWith('.tmj') ? `${target}.json` : target;
-  return [
-    BIOME_EXECUTABLE,
-    'format',
-    '--vcs-enabled=false',
-    `--config-path=${BIOME_CONFIG}`,
-    `--stdin-file-path=${relative(REPOSITORY_ROOT, formatPath)}`,
-  ];
+function formatArguments(inputs) {
+  return [BIOME_EXECUTABLE, 'format', '--vcs-enabled=false', `--config-path=${BIOME_CONFIG}`, ...inputs];
+}
+
+/** @param {string} target */
+function stdinFormatArguments(target) {
+  return formatArguments([`--stdin-file-path=${formatPath(relative(REPOSITORY_ROOT, target))}`]);
 }
 
 /**
@@ -153,7 +159,7 @@ function formatArguments(target) {
  * @param {string} target
  */
 export function formatJson(source, target) {
-  return execFileSync(process.execPath, formatArguments(target), {
+  return execFileSync(process.execPath, stdinFormatArguments(target), {
     cwd: formatWorkingDirectory(),
     encoding: 'utf8',
     input: source,
@@ -162,20 +168,39 @@ export function formatJson(source, target) {
 }
 
 /**
- * @param {string} source
- * @param {string} target
+ * Formats every document with one formatter process per core rather than one per document, whose start costs more
+ * than its formatting. Each batch formats copies at their repository-relative paths inside the empty working directory.
+ * @template {{ output: string, text: string }} T `output` repository-relative
+ * @param {T[]} documents
+ * @returns {Promise<(T & { formatted: string })[]>}
  */
-function formatJsonAsync(source, target) {
-  return runProcess(process.execPath, formatArguments(target), { cwd: formatWorkingDirectory(), input: source });
-}
-
-/**
- * @param {string} source
- * @param {string} target
- * @param {string} repositoryRoot
- */
-async function buildOutput(source, target, repositoryRoot) {
-  return formatJsonAsync(await evaluateJsonnetFile(source, repositoryRoot), target);
+async function formatDocuments(documents) {
+  if (documents.length === 0) {
+    return [];
+  }
+  const size = Math.ceil(documents.length / availableParallelism());
+  const batches = Array.from({ length: Math.ceil(documents.length / size) }, (_, index) =>
+    documents.slice(index * size, (index + 1) * size),
+  );
+  const formatted = await forEachInParallel(batches, async (batch) => {
+    const directory = mkdtempSync(join(formatWorkingDirectory(), 'batch-'));
+    try {
+      for (const { output, text } of batch) {
+        const path = join(directory, formatPath(output));
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      }
+      const paths = batch.map(({ output }) => formatPath(output));
+      await runProcess(process.execPath, formatArguments(['--write', '--', ...paths]), { cwd: directory });
+      return batch.map((document) => ({
+        ...document,
+        formatted: readFileSync(join(directory, formatPath(document.output)), 'utf8'),
+      }));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+  return formatted.flat();
 }
 
 /** @param {string | Buffer} bytes */
@@ -404,9 +429,12 @@ function cachedOutputIsCurrent(entry, key, target) {
  * @param {{ repositoryRoot?: string, cacheDirectory?: string }} [options]
  * @returns {Promise<OutputResult[]>}
  */
-export function compileOutputs(files, { repositoryRoot = REPOSITORY_ROOT, cacheDirectory = CACHE_DIRECTORY } = {}) {
+export async function compileOutputs(
+  files,
+  { repositoryRoot = REPOSITORY_ROOT, cacheDirectory = CACHE_DIRECTORY } = {},
+) {
   const context = createCacheContext(repositoryRoot, cacheDirectory);
-  return forEachInParallel(files, async (file) => {
+  const planned = await forEachInParallel(files, async (file) => {
     const target = resolve(repositoryRoot, file.output);
     const entryPath = cacheEntryPath(file.output, context);
     const entry = readCacheEntry(entryPath);
@@ -414,30 +442,41 @@ export function compileOutputs(files, { repositoryRoot = REPOSITORY_ROOT, cacheD
     if (key !== null && cachedOutputIsCurrent(entry, key.key, target)) {
       return { target, reused: true };
     }
-    const compiled = await buildOutput(file.source, target, repositoryRoot);
-    writeAtomically(target, compiled);
+    const text = await evaluateJsonnetFile(file.source, repositoryRoot);
+    return { target, reused: false, compile: { output: file.output, text, entryPath, key } };
+  });
+  const pending = planned.flatMap(({ compile }) => (compile ? [compile] : []));
+  for (const { output, formatted, entryPath, key } of await formatDocuments(pending)) {
+    writeAtomically(resolve(repositoryRoot, output), formatted);
     if (key !== null) {
       /** @type {CacheEntry} */
-      const written = { ...key, output: sha256(compiled) };
+      const written = { ...key, output: sha256(formatted) };
       writeAtomically(entryPath, JSON.stringify(written));
     }
-    return { target, reused: false };
-  });
+  }
+  return planned.map(({ target, reused }) => ({ target, reused }));
 }
 
 /**
  * @param {SourceFile[]} files
  * @returns {Promise<OutputResult[]>}
  */
-function checkOutputs(files) {
-  return forEachInParallel(files, async ({ source, output }) => {
+async function checkOutputs(files) {
+  const evaluated = await forEachInParallel(files, async (file) => ({
+    ...file,
+    text: await evaluateJsonnetFile(file.source, REPOSITORY_ROOT),
+  }));
+  const results = (await formatDocuments(evaluated)).map(({ source, output, formatted }) => {
     const target = resolve(REPOSITORY_ROOT, output);
-    const compiled = await buildOutput(source, target, REPOSITORY_ROOT);
-    if (!existsSync(target) || readFileSync(target, 'utf8') !== compiled) {
-      throw new Error(`Generated output is stale for ${source}; run npm run content:compile`);
-    }
-    return { target, reused: false };
+    return { source, target, current: existsSync(target) && readFileSync(target, 'utf8') === formatted };
   });
+  const stale = results.filter(({ current }) => !current);
+  if (stale.length > 0) {
+    throw new Error(
+      stale.map(({ source }) => `Generated output is stale for ${source}; run npm run content:compile`).join('\n'),
+    );
+  }
+  return results.map(({ target }) => ({ target, reused: false }));
 }
 
 /** @param {SourceFile[]} currentFiles */
