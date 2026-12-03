@@ -44,8 +44,10 @@ rock and built edges stand square; which blocks ease is content, see
   `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
   `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
   colliders directly. So none can stand, land, see or hit where another does not. The
-  one gap is player work: the spike reads the render world, which keeps no marks of it,
-  so its car meets dug and placed cells eased until #2147 brings those marks. Grid
+  drive spike is the gap: it compares ground surfaces, so it builds slopes when its own
+  surface choice asks for them, whatever the slope switch says, and it reads no player
+  work, so its car meets dug and placed cells eased; see
+  `packages/deadvox/src/debug/driveSpike/terrainSurfaces.ts`, `rampPatch`. Grid
   systems stay on blocks:
   support, liquids, light, sound, placement and saves, so a slope lies only under open
   air. A zombie's sense of a light stays with light, on blocks. Placement aims through
@@ -87,7 +89,8 @@ Slopes are drawn at every distance, since a ring where ground turns back into st
 would show. They cost more triangles than flat faces; see
 `packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until
 that cost is measured on the reference laptop class in #2147. One switch turns them on
-and off for the drawing and every ground query at once, because a slope drawn but not
+and off for the drawing and every game ground query at once, all but the drive
+spike's, because a slope drawn but not
 walked, or walked but not drawn, is worse than none; see
 `packages/engine/src/core/rampSwitch.ts`, `RampSwitch`. A start may turn them on for a
 look; see `packages/engine/src/game/config.ts`, `ramps`.
