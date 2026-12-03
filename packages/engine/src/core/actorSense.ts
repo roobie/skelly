@@ -38,6 +38,7 @@ export interface PlayerSense {
   facing: Vec3;
   movement: PlayerMovement;
   stance?: PlayerStance | undefined;
+  stanceScales?: { hearingRangeScale: number; sightRangeScale: number };
   lit: boolean;
   lightSeenFrom: number;
   /** Also the height of the light the player carries. */

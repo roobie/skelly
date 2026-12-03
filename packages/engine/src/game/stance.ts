@@ -28,15 +28,22 @@ export class StanceController {
     return t ? this.heightAt(t, t.progress) : this.environment.heights[this.settled];
   }
 
+  value(read: (stance: PlayerStance) => number, t = this.transition): number {
+    if (!t) {
+      return read(this.settled);
+    }
+    if (t.progress === 0) {
+      return read(t.from);
+    }
+    if (t.progress === 1) {
+      return read(t.to);
+    }
+    const from = read(t.from);
+    return from + (read(t.to) - from) * t.progress;
+  }
+
   private heightAt(t: StanceTransitionState, progress: number): number {
-    const { heights } = this.environment;
-    if (progress === 0) {
-      return heights[t.from];
-    }
-    if (progress === 1) {
-      return heights[t.to];
-    }
-    return heights[t.from] + (heights[t.to] - heights[t.from]) * progress;
+    return this.value((stance) => this.environment.heights[stance], { ...t, progress });
   }
 
   request(press: StanceToggle, refused: boolean): void {

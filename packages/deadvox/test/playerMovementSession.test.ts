@@ -1494,7 +1494,7 @@ describe('timed stance session', () => {
     expect(runtime.session.stanceTransition).toBeNull();
   });
 
-  it('keeps the slower endpoint pace but refuses sprint and jump until settled', () => {
+  it('blends endpoint pace but refuses sprint and jump until settled', () => {
     const runtime = makeRuntime({ content });
     runtime.advance(2);
     runtime.setIntent({ ...IDLE, forward: 1, sprint: true, jump: true });
@@ -1506,7 +1506,9 @@ describe('timed stance session', () => {
     expect(session.body.onGround).toBe(true);
     const pace = Math.hypot(session.body.vel[0], session.body.vel[2]) * BLOCK_SIZE;
     expect(pace).toBeGreaterThan(0);
-    expect(pace).toBeLessThanOrEqual(content.player.get('player')!.crouch.speedMetresPerSimSecond);
+    const tuning = content.player.get('player')!;
+    expect(pace).toBeGreaterThan(tuning.crouch.speedMetresPerSimSecond);
+    expect(pace).toBeLessThan(tuning.jog);
     runtime.advance(frames(content.player.get('player')!.stanceChange.standing.crouching));
     expect(session.stanceTransition).toBeNull();
     expect(session.body.onGround).toBe(false);

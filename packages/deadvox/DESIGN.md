@@ -240,9 +240,13 @@ transition, sampled on departure through the actor's effects. See
 `packages/engine/src/core/playerStance.ts`, `nextStance`, and
 `packages/engine/src/game/stance.ts`, `StanceController`.
 
-Hearing and sight treat a prone player as they treat a crouched one, through
-prone's own content fields, because how lying down should affect noticing is
-still open (#550). The camera and the spit's chest target follow the eye height,
+Stance-derived numbers fade with the body through one interpolation owner,
+because being noticed, moving and steadying describe the same changing body,
+not separate arrival events. Authored endpoints include standing; a missing
+endpoint is a content error, not a neutral runtime substitute. Perception applies
+the resolved scales once. See `packages/engine/src/game/stance.ts`,
+`StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
+`SenseSchema`. The camera and the spit's chest target follow the eye height,
 so each stance moves them without stance-specific code.
 
 Lying prone, the drawn body rests on the ground: a floating body reads wrong,
@@ -257,8 +261,8 @@ camera offset budget. See
 
 The drawn pose must follow the simulation's blend, not a second render-time
 clock: a delayed drawing would disagree with collision and shots. Aim, readiness,
-firing and handling survive a switch; prone steadiness belongs only to settled
-prone. A grab refuses a new switch but lets an existing one finish. See
+firing and handling survive a switch. A grab refuses a new switch but lets an
+existing one finish. See
 `packages/engine/src/game/session.ts`, `createSession`, and
 `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 

@@ -34,6 +34,23 @@ const fixture = (settled: PlayerStance = 'standing') => {
 };
 
 describe('stance commitment', () => {
+  it('moves every numeric stance value between authored endpoints with body progress', () => {
+    const { controller: c } = fixture();
+    const values = { standing: 2, crouching: 8, prone: 5 };
+    const read = () => c.value((stance) => values[stance]);
+    c.request('crouch', false);
+    c.advance(0.25, false);
+    const first = read();
+    expect(first).toBeGreaterThan(values.standing);
+    expect(first).toBeLessThan(values.crouching);
+    c.advance(0.25, false);
+    const second = read();
+    expect(second).toBeGreaterThan(first);
+    expect(second).toBeLessThan(values.crouching);
+    c.advance(0.5, false);
+    expect(read()).toBe(values.crouching);
+  });
+
   it('finishes first and resolves only the latest pending press from the arrival stance', () => {
     const { controller: c } = fixture('prone');
     c.request('crouch', false);

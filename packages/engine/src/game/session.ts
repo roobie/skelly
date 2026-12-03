@@ -393,7 +393,7 @@ const advanceSessionAim = ({
   yaw,
   pitch,
   aimSway,
-  stance,
+  stanceDriftScale,
   firing,
   stridePhase,
   breath,
@@ -410,7 +410,7 @@ const advanceSessionAim = ({
   yaw: number;
   pitch: number;
   aimSway: number;
-  stance: PlayerStance;
+  stanceDriftScale: number;
   firing: boolean;
   stridePhase: number;
   breath: {
@@ -435,7 +435,7 @@ const advanceSessionAim = ({
     yaw,
     pitch,
     variance: skill.variance * aimSway,
-    stanceDriftScale: tuning.wobbleStanceDriftScale[stance],
+    stanceDriftScale,
     firing,
     recoilRecoveryRate: skill.recoilRecoveryRate,
     stridePhase,
@@ -937,17 +937,14 @@ export const createSession = (options: SessionOptions) => {
   const stancePose = () => {
     const figure = claimed(registry.figures, 'player')!;
     const ads = aimingDownSights();
-    const t = stanceController.transition;
-    const from = figureStancePose(figure, t?.from ?? playerStance, ads);
-    if (!t) {
-      return from;
-    }
-    const to = figureStancePose(figure, t.to, ads);
+    const from = figureStancePose(figure, playerStance, ads);
     return Object.fromEntries(
-      Object.entries(from).map(([key, value]) => [key, value + (to[key as keyof typeof to] - value) * t.progress]),
+      Object.keys(from).map((key) => [
+        key,
+        stanceController.value((stance) => figureStancePose(figure, stance, ads)[key as keyof typeof from]),
+      ]),
     ) as typeof from;
   };
-  const loweredStance = () => loweredStanceTuning(Player, playerStance);
   const restoredLook: RestoredLook | undefined = restoredPlayer && {
     yaw: restoredPlayer.yaw,
     pitch: restoredPlayer.pitch,
@@ -1456,11 +1453,8 @@ export const createSession = (options: SessionOptions) => {
     const held = primaryFirearm();
     return held !== undefined && Boolean(controls.aimingDownSights?.()) && firearms.isAdsAcquired(held.uid);
   };
-  const soleLiftMetres = (): number => {
-    const t = stanceController.transition;
-    const from = wornSoleLiftMetres(registry, inventory.worn, t?.from ?? playerStance);
-    return t ? from + (wornSoleLiftMetres(registry, inventory.worn, t.to) - from) * t.progress : from;
-  };
+  const soleLiftMetres = (): number =>
+    stanceController.value((stance) => wornSoleLiftMetres(registry, inventory.worn, stance));
   const playerEyeHeightMetres = (): number =>
     resolvePlayerEyeHeight(
       sim.body.unconscious,
@@ -1541,14 +1535,6 @@ export const createSession = (options: SessionOptions) => {
   const updateAim = (dt: number, firing: boolean, breathWanted: boolean): void => {
     const firearm = primaryFirearm();
     const tuning = heldFirearmTuning(registry, currentFirearmsCombatTuning(), firearm);
-    const { transition } = stanceController;
-    let aimStance = playerStance;
-    if (transition) {
-      aimStance =
-        tuning.wobbleStanceDriftScale[transition.to] > tuning.wobbleStanceDriftScale[transition.from]
-          ? transition.to
-          : transition.from;
-    }
     advanceSessionAim({
       aim,
       firearms,
@@ -1562,7 +1548,7 @@ export const createSession = (options: SessionOptions) => {
       yaw: sampledInput().yaw,
       pitch: sampledInput().pitch,
       aimSway: sim.body.consequences.aimSway * sim.body.pain.effects.aimSway,
-      stance: aimStance,
+      stanceDriftScale: stanceController.value((stance) => tuning.wobbleStanceDriftScale[stance]),
       firing,
       stridePhase: footstepClock.stridePhase,
       breath: {
@@ -1686,6 +1672,14 @@ export const createSession = (options: SessionOptions) => {
       facing: [-Math.sin(yaw), 0, -Math.cos(yaw)] as Vec3,
       movement: playerMovement(),
       stance: playerStance,
+      stanceScales: {
+        hearingRangeScale: stanceController.value(
+          (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).hearingRangeScale,
+        ),
+        sightRangeScale: stanceController.value(
+          (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).sightRangeScale,
+        ),
+      },
       vocalNoise:
         playerAudio.vocalNoise && sim.time <= playerAudio.vocalNoise.expiresAt ? playerAudio.vocalNoise : undefined,
       lit: carriedLight !== undefined,
@@ -2983,15 +2977,14 @@ export const createSession = (options: SessionOptions) => {
         readyMovementFactor,
         movementSpeed:
           sim.body.consequences.movementSpeed * (1 - Math.abs(leanAmount) * (1 - Player.lean.movementSpeedScale)),
-        stanceSpeed: stanceController.transition
-          ? Math.min(
-              ...[stanceController.transition.from, stanceController.transition.to].map(
+        stanceSpeed:
+          stanceController.transition || playerStance !== 'standing'
+            ? stanceController.value(
                 (stance) =>
                   loweredStanceTuning(Player, stance)?.speedMetresPerSimSecond ??
                   (intent.walk ? Player.walk : Player.jog),
-              ),
-            )
-          : loweredStance()?.speedMetresPerSimSecond,
+              )
+            : undefined,
         directionalSpeed: {
           sideways: Player.movement.sidewaysSpeedScale,
           backward: Player.movement.backwardSpeedScale,
