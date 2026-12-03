@@ -1,7 +1,6 @@
 import { makeConfig } from '@skelly/engine/internal/game/config.ts';
 import { decodeSave, encodeSave } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { applyStartState } from '@skelly/engine/sim';
 import { columnArrival, createWorldSetup, playerStartFromWorld } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { expect, it } from 'vitest';
@@ -48,6 +47,12 @@ const createHoldout = (restore?: Awaited<ReturnType<typeof decodeSave>>['snapsho
     quietMesherSource(),
   );
   const pose = playerStartFromWorld(setup, config.scale, undefined, { restoring: restore !== undefined });
+  const supplies = restore
+    ? []
+    : wallKit().map((entry) => ({
+        ...entry,
+        destination: { kind: 'pile' as const, pos: pose.position.map(Math.floor) as [number, number, number] },
+      }));
   const session = createSession({
     registry: content.registry,
     actorFigureFiles: stackActorFigureFiles(content.registry),
@@ -76,29 +81,12 @@ const createHoldout = (restore?: Awaited<ReturnType<typeof decodeSave>>['snapsho
     audio: { play: () => undefined },
     notice: () => undefined,
     onRead: () => undefined,
-    ...(restore ? { restore } : {}),
+    ...(restore ? { restore } : { startState: { def: { ...start, kit: [...start.kit, ...supplies] } } }),
   });
   const arrival = columnArrival(session, setup);
   setup.streamer.onColumn = arrival.load;
   for (let frame = 0; frame < 16; frame++) {
     setup.streamer.update(pose.position[0], pose.position[2]);
-  }
-  if (!restore) {
-    const supplies = wallKit().map((entry) => ({
-      ...entry,
-      destination: { kind: 'pile' as const, pos: session.body.pos.map(Math.floor) as [number, number, number] },
-    }));
-    applyStartState(
-      session.inventory,
-      { ...start, kit: [...start.kit, ...supplies] },
-      {
-        fresh: true,
-        calendar: session.sim.calendar,
-        character: session.character,
-        body: session.sim.body,
-        damageCell: session.damageTerrainCell,
-      },
-    );
   }
   return { setup, session };
 };

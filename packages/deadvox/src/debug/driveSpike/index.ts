@@ -2,7 +2,7 @@ import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
-import { CHUNK, type ViewShape } from '@skelly/engine/world';
+import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
@@ -16,18 +16,11 @@ import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
-import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
+import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { type CarPose, SpikeWorld } from './spikeWorld.ts';
 import { drawnAhead, generatedAhead, sourceOf } from './terrainSource.ts';
-import {
-  DEFAULT_RAMP_RUN_CELLS,
-  RAMP_RUN_CELLS_RANGE,
-  SURFACE_KINDS,
-  type SurfaceKind,
-  surfaceName,
-  type TerrainSource,
-} from './terrainSurfaces.ts';
+import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;
@@ -41,7 +34,7 @@ const groundUnder = (source: TerrainSource, at: Vector3): number | undefined => 
   const { blockSize: s } = source;
   const [x, z] = [Math.floor(at.x / s), Math.floor(at.z / s)];
   for (let y = Math.floor(at.y / s) + RESET_SEARCH_BLOCKS; y >= source.minBlockY; y--) {
-    if (source.solid(x, y, z)) {
+    if (solidAt(source, x, y, z)) {
       return (y + 1) * s;
     }
   }
@@ -94,8 +87,6 @@ export interface DriveSpike {
   /** Lifts the parked build nearest the player into the spike world, drops it there and puts the player at the wheel. */
   takeNearestCar: () => Promise<void>;
   cycleSurface: () => void;
-  /** Lengthens (1) or shortens (-1) the run a ramp spreads a one-block rise over, within `RAMP_RUN_CELLS_RANGE`. */
-  stepRampRun: (direction: 1 | -1) => void;
   /** Puts the taken car down again, where it is, under the next contact model. */
   cycleModel: () => void;
   /** Starts recording a lap from where the car stands, or stops and keeps the one being recorded. */
@@ -124,8 +115,6 @@ export interface DriveSpike {
   readonly lapState: string;
   readonly perfState: string;
   readonly surface: SurfaceKind;
-  /** The cells the ramps surface spreads a one-block rise over. */
-  readonly rampRunCells: number;
   readonly model: ContactModelName;
   readonly wireframe: boolean;
   readonly lookAhead: boolean;
@@ -149,9 +138,9 @@ const DRIVE_KEYS = {
  * It saves nothing and the simulation never reads it.
  */
 export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpike => {
-  let surface: SurfaceKind = SURFACE_KINDS[0];
-  let rampRunCells = DEFAULT_RAMP_RUN_CELLS;
-  let contact: ContactModelName = CONTACT_MODEL_NAMES[0]!;
+  // Starts in the combination the spike settled on, so a drive needs no toggling first.
+  let surface: SurfaceKind = 'ramps';
+  let contact: ContactModelName = 'raycast';
   let world: SpikeWorld | undefined;
   let source: TerrainSource | undefined;
   let taken: TakenCar | undefined;
@@ -161,7 +150,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   let recorder: Recorder = IDLE;
   let lap: Lap | undefined;
   let perf: PerfRecorder | undefined;
-  let lookAheadOn = false;
+  let lookAheadOn = true;
   /** The look-ahead circles for the view radius they were made for. */
   let circles: { readonly circles: LookAheadCircles; readonly radiusChunks: number } | undefined;
   const wireframe = new SpikeWireframe(hooks.engine.scene);
@@ -231,10 +220,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     recorder = IDLE;
     controls.reset();
     const pose = spike.carPose();
-    const { model, surface: recordedOn, rampRunCells: recordedRun, finish } = played.recorded;
-    const ranOn = surfaceName(surface, rampRunCells);
-    if (!pose || model !== contact || surfaceName(recordedOn, recordedRun) !== ranOn) {
-      hooks.showNotice(`Replay done on ${contact} over ${ranOn}`);
+    const { model, surface: recordedOn, finish } = played.recorded;
+    if (!pose || model !== contact || recordedOn !== surface) {
+      hooks.showNotice(`Replay done on ${contact} over ${surface}`);
     } else if (finishOf(pose) === finish) {
       hooks.showNotice('Replay matches the recording');
     } else {
@@ -257,7 +245,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const openWorld = (): SpikeWorld => {
     source ??= sourceOf(hooks.engine);
-    const spike = new SpikeWorld({ api: rapier, source, surface, rampRunCells });
+    const spike = new SpikeWorld({ api: rapier, source, surface });
     spike.onStepTiming = (timing) => perf?.step(timing);
     spike.onRebuild = (timing) => perf?.rebuild(timing);
     spike.beforeStep = () => {
@@ -294,7 +282,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     const { renderer, config } = hooks.engine;
     perf = new PerfRecorder({
       surface,
-      rampRunCells,
       contactModel: contact,
       car: car.name,
       carKey: car.key,
@@ -303,6 +290,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       seed: config.seed,
       lapReplay: recorder.kind === 'replaying',
       lookAhead: lookAheadOn,
+      rampLengths: rampLengthsOf(registry.blocks),
       hardware: renderer && skyRendererIdentity(renderer),
     });
     hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);
@@ -343,7 +331,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const { car, start, steps } = recorder;
-    lap = { car, start, steps, recorded: { model: contact, surface, rampRunCells, finish: finishOf(pose) } };
+    lap = { car, start, steps, recorded: { model: contact, surface, finish: finishOf(pose) } };
     recorder = IDLE;
     hooks.showNotice(`Lap recorded: ${countText(steps.length)} steps; ${label('debug.drive-spike-replay')} replays`);
   };
@@ -429,15 +417,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       world?.setSurface(surface);
       hooks.showNotice(`Spike terrain: ${surface}`);
     },
-    stepRampRun(direction) {
-      const stepped = Math.min(RAMP_RUN_CELLS_RANGE.max, Math.max(RAMP_RUN_CELLS_RANGE.min, rampRunCells + direction));
-      if (stepped !== rampRunCells && surface === 'ramps') {
-        interrupt();
-      }
-      rampRunCells = stepped;
-      world?.setRampRunCells(rampRunCells);
-      hooks.showNotice(`Spike ramp length: ${countText(rampRunCells)} ${rampRunCells === 1 ? 'cell' : 'cells'}`);
-    },
     cycleModel() {
       const pose = world?.carPose();
       if (!(world && taken && pose && source)) {
@@ -490,7 +469,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       restartAt(take(build), lap.start);
       recorder = { kind: 'replaying', lap, at: 0 };
       driving = true;
-      hooks.showNotice(`Replaying a lap on ${contact} over ${surfaceName(surface, rampRunCells)}`);
+      hooks.showNotice(`Replaying a lap on ${contact} over ${surface}`);
     },
     saveLap() {
       if (!lap) {
@@ -557,7 +536,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         draw(world, taken, simSeconds);
       }
       const pose = world.carPose();
-      wireframe.update(taken?.model, pose, world.terrainPatch);
+      wireframe.update(taken?.model, pose, world);
       if (perf && pose) {
         const spikeRealMs = performance.now() - startedRealMs;
         const { position, speed } = pose;
@@ -586,7 +565,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         `solver ${solver === undefined ? '-' : hundredthsText(solver)} ms`,
         camera.mode,
         contact,
-        surfaceName(surface, rampRunCells),
+        surface,
         recorderText(),
         ...(lookAheadOn ? [`look ahead ${decimalText(circles?.circles.leadMetres ?? 0)} m`] : []),
         ...(perf ? [`perf ${countText(perf.frames)}`] : []),
@@ -600,9 +579,6 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     },
     get surface() {
       return surface;
-    },
-    get rampRunCells() {
-      return rampRunCells;
     },
     get model() {
       return contact;

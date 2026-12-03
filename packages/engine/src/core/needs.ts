@@ -1,4 +1,4 @@
-// Needs change per game hour; stamina is spent and recovered by the second.
+// Needs change per game hour; resource pools own exertion amounts.
 // `stepNeeds` advances exactly across need thresholds so catch-up and compressed
 // time land where ticking every second would. Health belongs to Body.
 
@@ -11,10 +11,6 @@ export interface Needs {
   hydration: number;
   /** Sleep debt: 0 is rested, 100 is what a normal sleep clears, and it has no upper cap. */
   fatigue: number;
-  /** 100 is fresh; sprinting spends it. */
-  stamina: number;
-  /** Simulation-time delay remaining before stamina can recover after reaching zero. */
-  staminaRegenDelayRemainingSimSeconds: number;
 }
 
 export type Need = 'calories' | 'hydration' | 'fatigue';
@@ -30,20 +26,6 @@ export interface CriticalRule {
   readonly below?: number | undefined;
   readonly above?: number | undefined;
   readonly message: string;
-}
-
-export interface StaminaSpendRules {
-  readonly staminaRegenDelaySimSeconds: number;
-  readonly costPerStamina: Readonly<Record<Need, number>>;
-}
-
-/** Stamina's content, per second of simulation time, as the stamina steps read it. */
-export interface StaminaRules extends StaminaSpendRules {
-  readonly sprintPerSimSecond: number;
-  readonly recoverPerSimSecond: number;
-  readonly wornRecoveryFactor: number;
-  readonly windedBelow: number;
-  readonly critical: readonly CriticalRule[];
 }
 
 /** 100% calories is this many kilocalories, and 100% hydration this many millilitres. */
@@ -213,7 +195,7 @@ export const awakeRates = (
  * Advances needs, health and eligible regional recovery by `hours` game hours, in
  * place, exactly: the step is split wherever a rate changes. Returns the messages for needs that became critical
  * during the step. `damageImmune` suppresses health loss while preserving need decay
- * and recovery. Stamina isn't touched; it moves by the second (`stepStamina`).
+ * and recovery. Resource amounts belong to their resource store.
  */
 export const stepNeeds = (
   needs: Needs,
@@ -263,64 +245,15 @@ export const stepNeeds = (
 };
 
 /** Stamina recovers slower while any need is critical. */
-const worn = (needs: Needs, critical: readonly CriticalRule[]): boolean =>
+export const anyCriticalNeed = (needs: Needs, critical: readonly CriticalRule[]): boolean =>
   critical.some((rule) => isCritical(needs, rule));
 
 /** Charges exertion only for the actual debit, regardless of which action requested it. */
-export const spendStamina = (
-  needs: Needs,
-  amount: number,
-  { staminaRegenDelaySimSeconds, costPerStamina }: StaminaSpendRules,
-): void => {
-  if (
-    !Number.isFinite(amount) ||
-    amount < 0 ||
-    !Number.isFinite(staminaRegenDelaySimSeconds) ||
-    staminaRegenDelaySimSeconds < 0
-  ) {
-    throw new Error('Invalid stamina spend');
-  }
-  const before = needs.stamina;
-  needs.stamina = clamp(needs.stamina - amount);
-  const spent = before - needs.stamina;
-  needs.calories = bound('calories', needs.calories - spent * costPerStamina.calories);
-  needs.hydration = bound('hydration', needs.hydration - spent * costPerStamina.hydration);
-  needs.fatigue = bound('fatigue', needs.fatigue + spent * costPerStamina.fatigue);
-  if (before > 0 && needs.stamina === 0) {
-    needs.staminaRegenDelayRemainingSimSeconds = staminaRegenDelaySimSeconds;
-  }
+export const applyExertion = (needs: Needs, paid: number, costs: Readonly<Record<Need, number>>): void => {
+  needs.calories = bound('calories', needs.calories - paid * costs.calories);
+  needs.hydration = bound('hydration', needs.hydration - paid * costs.hydration);
+  needs.fatigue = bound('fatigue', needs.fatigue + paid * costs.fatigue);
 };
-
-/** Spends or recovers stamina over `seconds` of simulation time, in place. */
-export const stepStamina = (needs: Needs, seconds: number, sprinting: boolean, rules: StaminaRules): void => {
-  const { staminaRegenDelaySimSeconds } = rules;
-  if (
-    !Number.isFinite(seconds) ||
-    seconds < 0 ||
-    !Number.isFinite(staminaRegenDelaySimSeconds) ||
-    staminaRegenDelaySimSeconds < 0
-  ) {
-    throw new Error('Invalid stamina step');
-  }
-  if (sprinting) {
-    spendStamina(needs, rules.sprintPerSimSecond * seconds, rules);
-    return;
-  }
-  let recoverySeconds = seconds;
-  if (needs.stamina === 0 && needs.staminaRegenDelayRemainingSimSeconds > 0) {
-    const waiting = Math.min(recoverySeconds, needs.staminaRegenDelayRemainingSimSeconds);
-    needs.staminaRegenDelayRemainingSimSeconds -= waiting;
-    recoverySeconds -= waiting;
-  }
-  if (recoverySeconds > 0) {
-    const factor = worn(needs, rules.critical) ? rules.wornRecoveryFactor : 1;
-    needs.stamina = clamp(needs.stamina + rules.recoverPerSimSecond * factor * recoverySeconds);
-  }
-};
-
-/** Whether you can sprint: not while winded, and once winded, not until you've got some breath back. */
-export const canSprint = (needs: Needs, sprinting: boolean, rules: Pick<StaminaRules, 'windedBelow'>): boolean =>
-  sprinting ? needs.stamina > 0 : needs.stamina >= rules.windedBelow;
 
 /** What eating or drinking something gives, in percent. */
 const nourishment = (

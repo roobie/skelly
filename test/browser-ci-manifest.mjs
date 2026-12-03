@@ -40,10 +40,6 @@ export const quarantinedScripts = {
   'test:browser:chromium:gauntlet-save': 'Intermittent readiness stall after death and reload; #2112.',
   'test:browser:optic-pixel': 'Intermittent scope-zoom and fixed-sight pixel contract step timeouts; #1812.',
   'test:browser:chromium:navigation': 'Intermittent bfcache navigation stage timeout; #706.',
-  'test:browser:firefox:navigation': 'First-world loading in CI Firefox outlasts the stage step limit; #2158.',
-  'test:browser:firefox:save-storage': 'OPFS capability-probe deadline; #224.',
-  'test:browser:firefox:native': 'Intermittent native pointer-lock refusal; #168.',
-  'test:browser:firefox:continue': 'Intermittent Continue canvas wait; #170.',
 };
 
 const whitespace = /\s+/;

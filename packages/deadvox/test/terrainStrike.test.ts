@@ -3,6 +3,7 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { BindingRegistry } from '@skelly/engine/input';
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { paddedIndex } from '@skelly/engine/internal/core/meshInput.ts';
+import { playerWork } from '@skelly/engine/internal/core/rampSurface.ts';
 import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
@@ -272,6 +273,7 @@ const fixture = (
       },
       cell,
       { strength, kind },
+      'work',
     );
   const playerStrike = (strength: number) => {
     const hands = { right: null, left: null };
@@ -446,7 +448,7 @@ const tracedShadows = (debug: boolean) => {
     recorder?.frameDrawn(realTimestamp(0));
     return recorder?.export({ build: 'fixture', url: 'fixture' });
   };
-  return { f, streamer, meshes, set, shadows, recorder, next, reply, frame };
+  return { f, streamer, meshes, set, shadows, light, recorder, next, reply, frame };
 };
 
 const debugBuild = (f: Fixture) => {
@@ -462,7 +464,7 @@ const debugBuild = (f: Fixture) => {
     rayCells: f.session.rayCells,
     strikeTerrainCell: (target, blow) => {
       blows.push(blow);
-      return f.session.strikeTerrainCell(target, blow) !== undefined;
+      return f.session.strikeTerrainCell(target, blow, 'work') !== undefined;
     },
     repairCell: () => undefined,
     takeApartCell: () => undefined,
@@ -517,10 +519,10 @@ describe('supply-aware terrain destruction', () => {
     expect(f.played).toContain('fixture_damage');
     f.played.length = 0;
     f.world.setBlock(...cell, f.registry.blockIds.get(rubbleType)!);
-    expect(f.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' })).toBe(true);
+    expect(f.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' }, 'work')).toBe(true);
     expect(f.played).toContain('fixture_blow');
     const noRoom = fixture({ full: true, resident: true });
-    expect(noRoom.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' })).toBe(true);
+    expect(noRoom.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' }, 'work')).toBe(true);
     expect(noRoom.world.blockDamage.get(cell)?.damage).toBe(20);
     expect(noRoom.played).toContain('fixture_damage');
   });
@@ -586,8 +588,38 @@ describe('supply-aware terrain destruction', () => {
     },
   );
 
+  it('does not draw sun scratch maps in debug until toggled, or after toggling off', () => {
+    const { recorder, shadows, light, next, reply, frame } = tracedShadows(true);
+    const clone = vi.spyOn(light, 'clone');
+    reply(next());
+    expect(recorder!.measureScratch).toBe(false);
+    const off = frame()!;
+    expect(off.measureScratch).toBe(false);
+    expect(off.rows.at(-1)!.measureScratch).toBe(false);
+    expect(off.rows.at(-1)!.draws.some(({ kind }) => kind === 'refresh')).toBe(true);
+    expect(off.rows.at(-1)!.draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined)).toBe(true);
+    expect(clone).not.toHaveBeenCalled();
+    recorder!.toggleScratch();
+    expect(recorder!.measureScratch).toBe(true);
+    shadows.setSun(true);
+    const on = frame()!;
+    expect(on.measureScratch).toBe(true);
+    expect(on.rows.at(-1)!.measureScratch).toBe(true);
+    expect(on.rows.at(-1)!.draws.some(({ scratchCpuRealMs }) => scratchCpuRealMs !== undefined)).toBe(true);
+    expect(clone).toHaveBeenCalled();
+    clone.mockClear();
+    recorder!.toggleScratch();
+    shadows.setSun(true);
+    const offAgain = frame()!;
+    expect(offAgain.measureScratch).toBe(false);
+    expect(offAgain.rows.map(({ measureScratch }) => measureScratch)).toEqual([false, true, false]);
+    expect(offAgain.rows.at(-1)!.draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined)).toBe(true);
+    expect(clone).not.toHaveBeenCalled();
+  });
+
   it('records a bash as the terrain damage behind its mesh change and the shadow redraw that follows', () => {
-    const { f, next, reply, frame } = tracedShadows(true);
+    const { f, recorder, next, reply, frame } = tracedShadows(true);
+    recorder!.toggleScratch();
     reply(next());
     const before = frame()!;
     const draw = before.rows.at(-1)!.draws.find(({ kind }) => kind === 'refresh');
@@ -729,6 +761,7 @@ describe('supply-aware terrain destruction', () => {
       },
       cell,
       { strength: 20, kind: 'blunt' },
+      'work',
     );
     expect(result?.outcome).toBe('broken');
     const items = [...f.inventory.items()].filter(({ item }) => item.type === stock);
@@ -936,6 +969,7 @@ describe('supply-aware terrain destruction', () => {
       },
       cell,
       { strength: 20, kind: 'blunt' },
+      'work',
     );
     expect(projection.revision).toBeGreaterThan(1);
     expect(result?.outcome).toBe('refused');
@@ -963,6 +997,36 @@ describe('supply-aware terrain destruction', () => {
     expect(f.inventory.itemByUid(grenade.uid)).toBeUndefined();
     expect(f.world.getBlock(...cell)).not.toBe(f.floor);
     expect(f.inventory.entities.at(...lampPos)).toBeUndefined();
+  });
+
+  it("marks the player's own break as dug and a blast's not", () => {
+    const worked = fixture({ resident: true, arrived: true });
+    expect(worked.playerStrike(20)).toBe(true);
+    expect(worked.world.getBlock(...cell)).toBe(0);
+    expect(worked.world.dug.has(...cell)).toBe(true);
+    const blasted = fixture({ resident: true, arrived: true });
+    const grenade = blasted.inventory.create(grenadeType);
+    blasted.session.fuses.togglePin(grenade);
+    expect(blasted.inventory.add(grenade, { kind: 'pile', pos: [cell[0], cell[1] - 2, cell[2]] })).toBe(true);
+    blasted.session.sim.scheduler.advance(blasted.registry.items.get(grenadeType)!.explosive!.fuseSimSeconds + 0.5);
+    expect(blasted.world.getBlock(...cell)).toBe(0);
+    expect(blasted.world.dug.snapshotState()).toEqual([]);
+  });
+
+  it('digs nothing when the player breaks a block they placed, so the ground under it eases again', () => {
+    const f = fixture({ resident: true, arrived: true });
+    f.world.support.markPlaced(cell);
+    expect(f.playerStrike(20)).toBe(true);
+    expect(f.world.getBlock(...cell)).toBe(0);
+    expect(playerWork(f.world)(...cell)).toBe(false);
+  });
+
+  it('keeps a dug mark through a save', async () => {
+    const variant = { resident: true, arrived: true };
+    const f = fixture(variant);
+    expect(f.playerStrike(20)).toBe(true);
+    const restored = await restore(f, variant);
+    expect(restored.world.dug.has(...cell)).toBe(true);
   });
 
   it('removes a floorless fixed leaf instead of merely opening it', () => {

@@ -5,7 +5,7 @@ import type { BindingRegistry } from '@skelly/engine/input';
 import { actionText, fillText } from '@skelly/engine/input';
 import { type Blow, playerTuning, strengthPast } from '@skelly/engine/sim';
 import { decimalText } from '@skelly/engine/text';
-import { type Body, bodyOverlapsBlock, type RayAt, raycast, type Vec3 } from '@skelly/engine/world';
+import { type Body, bodyOverlapsBlock, faceCell, type RayAt, raycast, type Vec3 } from '@skelly/engine/world';
 import type { Engine } from '@skelly/presentation/play';
 import { html, render } from 'lit-html';
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments } from 'three';
@@ -121,7 +121,7 @@ export class BuildMode {
     if (button === 0) {
       streamer.markEdited(world.setBlock(...hit.block, 0), 'debugBuild');
     } else if (button === 2) {
-      const target: Vec3 = hit.block.map((value, axis) => value + Math.sign(hit.normal[axis]!)) as Vec3;
+      const target = faceCell(hit);
       const block = this.placeable[this.selected];
       if (block && !bodyOverlapsBlock(this.body, target)) {
         streamer.markEdited(world.setBlock(...target, blockId(registry, block.id)), 'debugBuild');

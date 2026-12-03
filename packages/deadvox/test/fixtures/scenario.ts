@@ -14,6 +14,7 @@ import {
   fixtureMaterials,
   fixtureSounds,
 } from '../economyFixtures.ts';
+import { EXERTION_POOL_FIXTURE } from '../simulationFixture.ts';
 import { fixtureActorFigures } from './actorFigures.ts';
 import { bodySoundIds } from './bodySounds.ts';
 import { fixtureIds } from './capabilityIds.ts';
@@ -228,6 +229,13 @@ export const fixtureScenarioSources = (
   } = actors.find((entry: { capability?: string[] }) => entry.capability?.includes('settlementHorde'));
   const actor = { ...actorSource, id: 'fixture_settlement_actor' };
   actor.severedItems = {};
+  const namedStrikes = new Set([
+    actor.bashStrike,
+    ...actor.attack.moves.map(({ strike }: { strike: string }) => strike),
+  ]);
+  const strikes = (
+    JSON.parse(readFileSync('mods/skelly.deadvox.actors/enemy-strikes.json', 'utf8')).meleeClasses as { id: string }[]
+  ).filter(({ id }) => namedStrikes.has(id));
   const selectedSounds = new Set([...bodySoundIds(body), ...Object.values(actor.sounds)]);
   const bodySounds = [
     'mods/skelly.deadvox.actors/actors-sounds.json',
@@ -246,9 +254,11 @@ export const fixtureScenarioSources = (
     {
       source: 'scenario-fixture.json',
       data: {
+        pools: [{ ...EXERTION_POOL_FIXTURE, id: body.resources.exertion }],
         damageKinds: fixtureDamageContent().damageKinds,
         wearSlots: JSON.parse(readFileSync('../mods/skelly.body/wear-slots.json', 'utf8')).wearSlots,
         actors: [actor],
+        meleeClasses: strikes,
         actorFigures: fixtureActorFigures(actor),
         furnitureMaterials: fixtureMaterials(),
         blockMaterials: [fixtureBlockMaterial('fixture_solid')],

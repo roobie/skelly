@@ -126,7 +126,7 @@ const validMeleeWeapon = (
 ): boolean =>
   MELEE_MOTIONS.includes(weapon.motion) &&
   Number.isFinite(weapon.damage) &&
-  weapon.damage > 0 &&
+  weapon.damage >= 0 &&
   Number.isFinite(weapon.reach) &&
   weapon.reach > 0 &&
   weapon.cooldown === actionCooldown &&

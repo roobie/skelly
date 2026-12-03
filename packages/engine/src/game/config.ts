@@ -52,6 +52,12 @@ export interface GameConfig {
    */
   site: SiteName;
   authoredDecals: boolean;
+  /**
+   * The ground has its eased slopes, drawn and walked, as the start asks; hash `ramps` overrides it either way, so the
+   * debug overlay's triangle count read with and without slopes shows what they cost. It sets the simulation world's
+   * `ramps` switch, which the debug action flips; see `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
+   */
+  ramps: boolean;
   /** The city's tallest buildings, in storeys, from the start. */
   storeys: number;
   /** Fixed occupancy from the start; null selects the frozen seeded field. */
@@ -79,6 +85,7 @@ export type DeveloperState = WeatheringTuning & {
   readonly radius?: number;
   readonly actors?: string;
   readonly decals?: boolean;
+  readonly ramps?: boolean;
   readonly at?: readonly number[];
   readonly focus?: string;
   readonly weatheringSplit?: number;
@@ -144,6 +151,7 @@ const configForStart = ({
     debug: false,
     site: selectedStart.site,
     authoredDecals: true,
+    ramps: selectedStart.ramps ?? false,
     storeys: selectedStart.storeys ?? 1,
     density: selectedStart.density ?? null,
     weatheringProfileId: profileId,
@@ -276,6 +284,7 @@ export const startConfigFromUrl = (
   });
   config.debug = debug;
   config.authoredDecals = hash.decals !== false;
+  config.ramps = hash.ramps ?? config.ramps;
   Object.assign(config, sweepFromUrl(query, hash.ragdollSweep, config, ragdollSweepViewer));
   applyWeatheringConfig(config, hash);
   const weatheringSplit = debugWeatheringSplit(hash, config.site);
