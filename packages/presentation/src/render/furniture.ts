@@ -274,13 +274,14 @@ export class FurnitureMeshes {
    * `mark` whether a piece that left the world stays targeted.
    */
   private remarkChanged(changed: ReadonlySet<BlockEntity>, entities: BlockEntities): void {
-    const marked = this.marked;
-    if (!marked || !changed.has(marked.entity)) {
+    const { marked } = this;
+    if (!(marked && changed.has(marked.entity))) {
       return;
     }
+    const { entity, definition } = marked;
     this.markedUid = undefined;
-    if (entities.byUid(marked.entity.uid) === marked.entity) {
-      this.mark(marked.entity, marked.definition);
+    if (entities.byUid(entity.uid) === entity) {
+      this.mark(entity, definition);
     }
   }
 
