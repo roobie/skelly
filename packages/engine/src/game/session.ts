@@ -1875,11 +1875,8 @@ export const createSession = (options: SessionOptions) => {
   const strikeTerrainCell = (
     cell: Vec3,
     blow: Blow,
-    {
-      sound = true,
-      refusal = true,
-      origin = 'work',
-    }: { readonly sound?: boolean; readonly refusal?: boolean; readonly origin?: StrikeOrigin } = {},
+    origin: StrikeOrigin,
+    { sound = true, refusal = true }: { readonly sound?: boolean; readonly refusal?: boolean } = {},
   ): boolean => {
     const result = applyTerrainStrike(cell, blow, origin, sound);
     if (refusal && result?.cause === 'canopy') {
@@ -2040,7 +2037,7 @@ export const createSession = (options: SessionOptions) => {
     if (piece && entities.isSolid(...hit.block)) {
       return strikeStandingPiece(piece, blow, body) !== undefined;
     }
-    return hit ? strikeTerrainCell(hit.block, blow) : false;
+    return hit ? strikeTerrainCell(hit.block, blow, 'work') : false;
   };
   /** Records authored start damage on a cell, admitted like a strike's retained damage: the column's supply is
    * read and published before the damage lands, so the damaged world survives streaming and saves. */
@@ -2350,7 +2347,7 @@ export const createSession = (options: SessionOptions) => {
     let sounds = 0;
     const sound = () => sounds < soundLimit;
     for (const { cell, strength, kind } of targets.cells) {
-      if (strikeTerrainCell(cell, { strength, kind }, { sound: sound(), refusal: false, origin: 'force' }) && sound()) {
+      if (strikeTerrainCell(cell, { strength, kind }, 'force', { sound: sound(), refusal: false }) && sound()) {
         sounds += 1;
       }
     }

@@ -3,8 +3,8 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { BindingRegistry } from '@skelly/engine/input';
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { paddedIndex } from '@skelly/engine/internal/core/meshInput.ts';
-import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
 import { playerWork } from '@skelly/engine/internal/core/rampSurface.ts';
+import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
@@ -464,7 +464,7 @@ const debugBuild = (f: Fixture) => {
     rayCells: f.session.rayCells,
     strikeTerrainCell: (target, blow) => {
       blows.push(blow);
-      return f.session.strikeTerrainCell(target, blow) !== undefined;
+      return f.session.strikeTerrainCell(target, blow, 'work') !== undefined;
     },
     repairCell: () => undefined,
     takeApartCell: () => undefined,
@@ -519,10 +519,10 @@ describe('supply-aware terrain destruction', () => {
     expect(f.played).toContain('fixture_damage');
     f.played.length = 0;
     f.world.setBlock(...cell, f.registry.blockIds.get(rubbleType)!);
-    expect(f.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' })).toBe(true);
+    expect(f.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' }, 'work')).toBe(true);
     expect(f.played).toContain('fixture_blow');
     const noRoom = fixture({ full: true, resident: true });
-    expect(noRoom.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' })).toBe(true);
+    expect(noRoom.session.strikeTerrainCell(cell, { strength: 20, kind: 'blunt' }, 'work')).toBe(true);
     expect(noRoom.world.blockDamage.get(cell)?.damage).toBe(20);
     expect(noRoom.played).toContain('fixture_damage');
   });
