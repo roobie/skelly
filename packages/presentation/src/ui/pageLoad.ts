@@ -12,8 +12,13 @@ const start = (load: () => void): void => {
 /** Reloads the page for a button or recovery the game offers. */
 export const reloadPage = (): void => start(() => location.reload());
 
-/** Opens `href` for a button the game offers. A hash-only change reloads through `reloadForHashChange`. */
-export const openPage = (href: string): void => start(() => location.assign(href));
+/**
+ * Opens `href` for a button the game offers. A hash-only change reloads through `reloadForHashChange`. The current
+ * address reloads, because assigning it fires no `hashchange`: nothing would load, and the pass would outlive the
+ * press.
+ */
+export const openPage = (href: string): void =>
+  start(() => (new URL(href, location.href).href === location.href ? location.reload() : location.assign(href)));
 
 /** Replaces the page with `href`, leaving no history entry, for a load the game starts. */
 export const replacePage = (href: string): void => start(() => location.replace(href));
