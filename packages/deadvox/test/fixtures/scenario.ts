@@ -14,6 +14,7 @@ import {
   fixtureMaterials,
   fixtureSounds,
 } from '../economyFixtures.ts';
+import { EXERTION_POOL_FIXTURE } from '../simulationFixture.ts';
 import { fixtureActorFigures } from './actorFigures.ts';
 import { bodySoundIds } from './bodySounds.ts';
 import { fixtureIds } from './capabilityIds.ts';
@@ -253,6 +254,7 @@ export const fixtureScenarioSources = (
     {
       source: 'scenario-fixture.json',
       data: {
+        pools: [{ ...EXERTION_POOL_FIXTURE, id: body.resources.exertion }],
         damageKinds: fixtureDamageContent().damageKinds,
         wearSlots: JSON.parse(readFileSync('../mods/skelly.body/wear-slots.json', 'utf8')).wearSlots,
         actors: [actor],

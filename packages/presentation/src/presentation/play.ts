@@ -78,7 +78,6 @@ import {
 import {
   ActionMenu,
   type Actor,
-  applyStartState,
   type BodyRegion,
   type ClockSettings,
   cellActionsFor,
@@ -1210,6 +1209,15 @@ const startPlayWith = (
   const session = createSession({
     registry,
     actorFigureFiles,
+    ...(options.restore
+      ? {}
+      : {
+          startState: {
+            def: requireStart(config.content, config.startId, config.debug),
+            debugStartKit: config.debug,
+            loseSupport: (cell: Vec3) => engine.simulationWorld.support.lost(registry, cell, s),
+          },
+        }),
     scenario: engine.scenario,
     powerDevices: engine.powerDevices,
     objective: scenarioObjective(engine.site),
@@ -1431,18 +1439,6 @@ const startPlayWith = (
     snapshotIds = { worldId: crypto.randomUUID(), characterId: crypto.randomUUID() };
   }
   const { actors: actorSystem, playerCombat, actorStore } = session;
-  if (!options.restore) {
-    applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
-      fresh: true,
-      debugStartKit: config.debug,
-      calendar: sim.calendar,
-      character: session.character,
-      body: sim.body,
-      damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
-      igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
-      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
-    });
-  }
   const { load: applyColumnLoad, unload: applyColumnUnload } = columnArrival(session, engine);
   const replayDriver = createInputReplayDriver(replayPlayer, {
     terrain: {
@@ -2858,13 +2854,14 @@ const startPlayWith = (
       speed: compression.c,
       paused: sim.paused,
       needs: sim.needs,
+      exertion: sim.body.exertion,
       pain,
       painTier: pain.tier === undefined ? undefined : sim.body.tuning.pain.tiers[pain.tier]?.id,
       health: sim.body.health,
       blood: sim.body.blood,
       bleeding: bleedingStatusRows((region) => sim.body.bleedingTier(region)),
       lightCharge: survival.lit ? (chargeShare(registry, survival.lit) ?? 0) : undefined,
-      pools: heldPoolsStatus(session.character, registry),
+      pools: heldPoolsStatus(session.character, registry, sim.body.tuning.resources.exertion),
     };
   };
   const needsText = (): string => playNeedsText(statusView(), screenText.stats);
@@ -3952,7 +3949,7 @@ const startPlayWith = (
     document.body.classList.toggle('unconscious', unconsciousPresentation);
     audio.setOutputMuted(unconsciousPresentation);
     updateBuriedPresentation();
-    audio.updateHeartbeat(sim.needs.stamina);
+    audio.updateHeartbeat(sim.body.exertion.share * 100);
     audio.updateListener([camera.position.x, camera.position.y, camera.position.z], lookDir());
     audio.updateLoops(worldLoops());
     menuPointer.update();
