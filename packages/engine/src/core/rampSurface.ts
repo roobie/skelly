@@ -99,28 +99,15 @@ const squaredAlongRows = (mask: Uint8Array, { spanX, spanZ, margin }: Columns, p
   const held = new Uint8Array(spanZ);
   const [before, after] = [new Int32Array(spanX), new Int32Array(spanX)];
   for (let row = 0; row < spanZ; row++) {
-    let nearest = -1;
-    for (let column = 0; column < spanX; column++) {
-      nearest = mask[column + spanX * row] ? column : nearest;
-      before[column] = nearest;
-    }
-    if (nearest < 0) {
+    const columns = mask.subarray(spanX * row, spanX * (row + 1));
+    if (!sweepRow(columns, before, after)) {
       continue;
     }
     held[row] = 1;
-    nearest = -1;
-    for (let column = spanX - 1; column >= 0; column--) {
-      nearest = mask[column + spanX * row] ? column : nearest;
-      after[column] = nearest;
-    }
     for (let k = 0; k < pointsX; k++) {
       const at = k + reach;
       const own = Math.min(spanX - 1, Math.floor(at / FIELD_STEPS));
-      const [low, high] = [before[own]!, after[own]!];
-      const gap = Math.min(
-        low < 0 ? Number.POSITIVE_INFINITY : gapTo(at, low),
-        high < 0 ? Number.POSITIVE_INFINITY : gapTo(at, high),
-      );
+      const gap = Math.min(gapToFound(at, before[own]!), gapToFound(at, after[own]!));
       if (gap <= reach) {
         alongRow[k + pointsX * row] = gap * gap;
       }
@@ -128,6 +115,30 @@ const squaredAlongRows = (mask: Uint8Array, { spanX, spanZ, margin }: Columns, p
   }
   return { alongRow, held };
 };
+
+/**
+ * Fills `before` and `after` with, for each column of a row, the last masked column at or before it and the first at or
+ * after it, -1 where there is none. False for a row with no masked column, whose `after` is then left as it was.
+ */
+const sweepRow = (row: Uint8Array, before: Int32Array, after: Int32Array): boolean => {
+  let nearest = -1;
+  for (let column = 0; column < row.length; column++) {
+    nearest = row[column] ? column : nearest;
+    before[column] = nearest;
+  }
+  if (nearest < 0) {
+    return false;
+  }
+  nearest = -1;
+  for (let column = row.length - 1; column >= 0; column--) {
+    nearest = row[column] ? column : nearest;
+    after[column] = nearest;
+  }
+  return true;
+};
+
+/** `gapTo` a column a sweep found, `Infinity` where it found none. */
+const gapToFound = (at: number, column: number): number => (column < 0 ? Number.POSITIVE_INFINITY : gapTo(at, column));
 
 /** The distance in cells from the point (`kx`, `kz`) of a box's corner-and-middle grid to a mask's nearest column. */
 type DistanceAt = (kx: number, kz: number) => number;
@@ -191,29 +202,36 @@ const levelColumns = (read: RampRead, y: number, { xStart, zStart, spanX, spanZ 
  */
 const bearingGround = (read: RampRead, { min, max }: RampBox): (RampBox | undefined)[] => {
   const [[x0, y0, z0], [x1, y1, z1]] = [min, max];
-  const found: ({ min: Vec3; max: Vec3 } | undefined)[] = new Array(y1 - y0).fill(undefined);
+  const found: (RampBox | undefined)[] = new Array(y1 - y0).fill(undefined);
   for (let z = z0; z < z1; z++) {
     for (let x = x0; x < x1; x++) {
       let above = read.blockAt(x, y1, z);
       for (let y = y1 - 1; y >= y0; y--) {
         const id = read.blockAt(x, y, z);
-        const ground = above === 0 ? read.blocks[id] : undefined;
+        if (above === 0 && bearsSlope(read, id, [x, y, z])) {
+          found[y - y0] = boxWith(found[y - y0], [x, y, z]);
+        }
         above = id;
-        if (!(ground?.solid && (ground.rampLength ?? 0) > 0) || read.hard(x, y, z) || read.hard(x, y + 1, z)) {
-          continue;
-        }
-        const level = found[y - y0];
-        if (level) {
-          [level.min[0], level.min[2]] = [Math.min(level.min[0], x), Math.min(level.min[2], z)];
-          [level.max[0], level.max[2]] = [Math.max(level.max[0], x + 1), Math.max(level.max[2], z + 1)];
-        } else {
-          found[y - y0] = { min: [x, y, z], max: [x + 1, y + 1, z + 1] };
-        }
       }
     }
   }
   return found;
 };
+
+/** Whether the block `id` in a cell under open air is ground a slope can form on. */
+const bearsSlope = (read: RampRead, id: number, [x, y, z]: Readonly<Vec3>): boolean => {
+  const ground = read.blocks[id];
+  return ground?.solid === true && (ground.rampLength ?? 0) > 0 && !read.hard(x, y, z) && !read.hard(x, y + 1, z);
+};
+
+/** The least box of one level holding `box`, if any, and the cell. */
+const boxWith = (box: RampBox | undefined, [x, y, z]: Readonly<Vec3>): RampBox =>
+  box
+    ? {
+        min: [Math.min(box.min[0], x), y, Math.min(box.min[2], z)],
+        max: [Math.max(box.max[0], x + 1), y + 1, Math.max(box.max[2], z + 1)],
+      }
+    : { min: [x, y, z], max: [x + 1, y + 1, z + 1] };
 
 const classifyColumn = (
   read: RampRead,
@@ -425,7 +443,9 @@ export const rampCellAt = (field: RampField, x: number, y: number, z: number): R
 };
 
 /** A cell's rise at (`u`, `v`) across it along x and z, on the triangle of its split that holds the point. */
-const riseWithin = ({ rises: [h00, h01, h10, h11], diagonal }: RampCell, u: number, v: number): number => {
+const riseWithin = ({ rises, diagonal }: RampCell, u: number, v: number): number => {
+  // Bodies and rays ask this many times a step, so it takes the corners by index, without an iterator.
+  const { 0: h00, 1: h01, 2: h10, 3: h11 } = rises;
   if (diagonal === 0) {
     return v >= u ? h00 + (h11 - h01) * u + (h01 - h00) * v : h00 + (h10 - h00) * u + (h11 - h10) * v;
   }
