@@ -1571,7 +1571,6 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.post-off-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.post-off-look/starts.json"
-    }
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.press-check-look/pack/manifest.jsonnet",
