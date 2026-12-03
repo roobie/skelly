@@ -1120,6 +1120,14 @@
       ]
     },
     {
+      "id": "debug.ramps-toggle",
+      "keys": [
+        {
+          "code": "KeyZ"
+        }
+      ]
+    },
+    {
       "id": "debug.ambient-occlusion-toggle",
       "keys": [
         {

@@ -159,7 +159,7 @@ export class Streamer {
   private readonly jobs: TerrainJobs | undefined;
   private readonly sources: MeshSources | undefined;
   private generationFailed = false;
-  private drawnRamps: boolean;
+  private slopes: boolean;
   failure: string | undefined;
 
   get loadingWorkUnits(): number {
@@ -249,7 +249,7 @@ export class Streamer {
 
   constructor(opts: StreamerOptions) {
     this.opts = opts;
-    this.drawnRamps = opts.drawnRamps === true;
+    this.slopes = opts.drawnRamps === true;
     this.sources = opts.debug ? new MeshSources() : undefined;
     opts.meshes.setRevealedColumns(new Set());
     this.occluders = Uint8Array.from({ length: opts.colors.length / 3 }, (_, id) =>
@@ -519,12 +519,17 @@ export class Streamer {
     this.remesh(chunks, source);
   }
 
+  /** Whether terrain is drawn with its eased slopes. */
+  get drawnRamps(): boolean {
+    return this.slopes;
+  }
+
   /** Turns slopes on or off, and remeshes every drawn chunk and any whose mesh is on its way, so the view shows it. */
   setDrawnRamps(drawn: boolean): void {
-    if (drawn === this.drawnRamps) {
+    if (drawn === this.slopes) {
       return;
     }
-    this.drawnRamps = drawn;
+    this.slopes = drawn;
     const keys = new Set([...this.opts.meshes.keys(), ...this.inFlight]);
     this.remesh(
       [...keys].map((key) => key.split(',').map(Number) as Vec3),
@@ -1026,7 +1031,7 @@ export class Streamer {
     const version = this.versions.get(key) ?? 0;
     this.send(
       worker,
-      { type: 'mesh', key, version, neighbourhood, ...(this.drawnRamps ? { slopes: true as const } : {}) },
+      { type: 'mesh', key, version, neighbourhood, ...(this.slopes ? { slopes: true as const } : {}) },
       transfer,
     );
   }

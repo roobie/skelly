@@ -46,10 +46,10 @@ const slab = (depth: number): World => {
   return world;
 };
 
-/** Chunk (0, 0, 0)'s mesh as the game requests it, with the world's player work. */
+/** Chunk (0, 0, 0)'s mesh as the game requests it with slopes drawn, with the world's player work. */
 const meshOf = (world: World): MeshData => {
   const [neighbourhood] = new SentChunks((chunk) => playerWorkIn(world, chunk)).send(world, [0, 0, 0], -10);
-  const request = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood });
+  const request = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood, slopes: true });
   return buildRequestedMesh(init, request);
 };
 
