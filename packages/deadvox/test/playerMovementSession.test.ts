@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import type { ActorDef } from '@skelly/engine/content';
 import { actionText } from '@skelly/engine/input';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
+// biome-ignore lint/performance/noNamespaceImport: The spy observes the PlayerSense delivered to actor perception.
+import * as perception from '@skelly/engine/internal/core/agentPerception.ts';
 import { breathSteadying } from '@skelly/engine/internal/core/aim.ts';
 import {
   firearmStanceEffects,
@@ -1456,6 +1458,76 @@ describe('clearing a downed shambler', () => {
 describe('timed stance session', () => {
   const content = baseRegistry();
   const frames = (seconds: number) => Math.ceil(seconds * PHYSICS_RATE) + 2;
+
+  it('fades jogging hearing range between settled endpoints as the body crouches', () => {
+    const hearingContent = baseRegistryWith([
+      {
+        source: 'fixture-hearing-endpoints',
+        data: {
+          player: [
+            {
+              ...content.player.get('player')!,
+              stanceChange: {
+                ...content.player.get('player')!.stanceChange,
+                standing: { ...content.player.get('player')!.stanceChange.standing, crouching: 1 },
+              },
+            },
+          ],
+          senses: [
+            {
+              ...content.senses.get('player')!,
+              standing: { hearingRangeScale: 1, sightRangeScale: 1 },
+              crouch: { hearingRangeScale: 0.5, sightRangeScale: 0.5 },
+            },
+          ],
+        },
+      },
+    ]);
+    const runtime = makeRuntime({ content: hearingContent });
+    const listener = {
+      ...shambler,
+      agent: { ...shambler.agent!, hearing: 1, hearingRange: { walk: 1, jog: 4, sprint: 6 } },
+    };
+    runtime.session.actors.add(listener, [0, 1, -5], [0, 0, 1]);
+    const sense = vi.spyOn(perception, 'seesPlayer');
+    const sample = (ticks: number) => {
+      sense.mockClear();
+      runtime.advance(ticks);
+      // Sample perception at this body progress without waiting for the actor scheduler's next tick.
+      runtime.session.actors.tickActive(1 / PHYSICS_RATE, runtime.session.sim.time);
+      const call = sense.mock.calls.at(-1);
+      expect(call).toBeDefined();
+      const factors = call![0].player.hearingRangeFactors;
+      expect(factors).toBeDefined();
+      return (
+        listener.agent.hearing *
+        (listener.agent.hearingRange.walk * factors!.walk +
+          listener.agent.hearingRange.jog * factors!.jog +
+          listener.agent.hearingRange.sprint * factors!.sprint)
+      );
+    };
+    try {
+      runtime.setIntent({ ...IDLE, forward: 1 });
+      const standing = sample(2);
+      runtime.toggleCrouch();
+      const duration = hearingContent.player.get('player')!.stanceChange.standing.crouching;
+      const first = sample(Math.max(1, Math.floor((duration * PHYSICS_RATE) / 4)));
+      const firstProgress = runtime.session.stanceTransition!.progress;
+      const second = sample(Math.max(1, Math.floor((duration * PHYSICS_RATE) / 4)));
+      expect(runtime.session.stanceTransition!.progress).toBeGreaterThan(firstProgress);
+      expect(runtime.session.stanceTransition!.progress).toBeLessThan(1);
+      const crouching = sample(frames(duration));
+      expect(runtime.session.stance).toBe('crouching');
+      expect(standing).not.toBe(crouching);
+      for (const range of [first, second]) {
+        expect(range).toBeGreaterThan(Math.min(standing, crouching));
+        expect(range).toBeLessThan(Math.max(standing, crouching));
+      }
+      expect(Math.abs(second - crouching)).toBeLessThan(Math.abs(first - crouching));
+    } finally {
+      sense.mockRestore();
+    }
+  });
 
   it('round-trips a returning switch with a pending press and reaches its requested stance', async () => {
     let ceiling = Number.POSITIVE_INFINITY;
