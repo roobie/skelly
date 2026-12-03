@@ -78,5 +78,5 @@ would show. They cost more triangles than flat faces; see
 that cost is measured on the reference laptop class and ground queries follow them,
 both in #2147, because a slope drawn but not walked is worse than none. A start may
 turn them on for a look; see `packages/engine/src/game/config.ts`, `drawnRamps`.
-Walking and casting on slopes, and the vehicle colliders built on them, are open in
-#2147.
+Walking and casting on slopes are open in #2147; the drive spike's colliders already
+read the surface, so a car meets the slopes the game draws.

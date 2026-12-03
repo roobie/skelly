@@ -1,4 +1,5 @@
 import { compareCodeUnits } from '@skelly/engine/packs';
+import { MESH_REACH } from '@skelly/engine/world';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { SpikeWorldHandle } from './contactModel.ts';
 import {
@@ -8,7 +9,6 @@ import {
   patchReads,
   pieceColliders,
   RAMP_CELL_FLOATS,
-  RAMP_RUN_CELLS_RANGE,
   type SurfaceKind,
   type TerrainPatch,
   type TerrainSource,
@@ -20,13 +20,13 @@ type Collider = ReturnType<SpikeWorldHandle['createCollider']>;
 
 /**
  * The side of a terrain piece in blocks. A piece is the unit an update gathers, so a smaller one spreads a crossing
- * into new ground more finely; but every ramp piece reads the columns a whole ramp run around it, so a smaller one also
- * reads more of its neighbours' ground over again. As wide as the longest run, an edit dirties a piece and at most its
- * neighbours.
+ * into new ground more finely; but every ramp piece reads the columns the ramp surface reaches around it, so a smaller
+ * one also reads more of its neighbours' ground over again. As wide as that reach, an edit dirties a piece and at most
+ * its neighbours.
  *
  * @internal Exported for tests, which edit on tile lines.
  */
-export const TILE_BLOCKS = RAMP_RUN_CELLS_RANGE.max;
+export const TILE_BLOCKS = MESH_REACH;
 
 /**
  * How many tiles from the one holding the car's centre a piece is built in the step it is needed, its budget or not,
@@ -48,7 +48,7 @@ const NEAR_TILES = [2, 1, 2] as const;
  *
  * @internal Exported for tests, which hold a run of steps to it.
  */
-export const WORK_PER_STEP = 32;
+export const WORK_PER_STEP = 35;
 
 /**
  * How many exposed cells, and how many ramp cells, cost as much as reading a piece's blocks. A ramp cell costs its
@@ -57,14 +57,25 @@ export const WORK_PER_STEP = 32;
 const CELLS_PER_WORK = 32;
 const RAMPS_PER_WORK = 8;
 
+/**
+ * What a ramp piece's field costs beyond its voxels, per level: checking a level for ground that bears a slope reads
+ * one or two blocks a column, about one level's share of a piece's reads, and a level with such ground reads every
+ * column within its reach.
+ */
+const WORK_PER_CHECKED_LEVEL = 1 / TILE_BLOCKS;
+const WORK_PER_RAMP_LEVEL = 1.5;
+
 /** What gathering `patch` and making its colliders cost, in pieces' worth of block reads. @internal Exported for tests. */
 export const workOf = (patch: TerrainPatch): number => {
   if (patch.kind === 'heightfield') {
     return 1 + patch.heights.length / CELLS_PER_WORK;
   }
-  const cells = patch.cells.length / 3;
-  const ramps = patch.kind === 'ramps' ? patch.ramps.length / RAMP_CELL_FLOATS : 0;
-  return 1 + cells / CELLS_PER_WORK + ramps / RAMPS_PER_WORK;
+  const voxels = 1 + patch.cells.length / 3 / CELLS_PER_WORK;
+  if (patch.kind === 'voxels') {
+    return voxels;
+  }
+  const field = patch.checkedLevels * WORK_PER_CHECKED_LEVEL + patch.levels * WORK_PER_RAMP_LEVEL;
+  return voxels + field + patch.ramps.length / RAMP_CELL_FLOATS / RAMPS_PER_WORK;
 };
 
 /**
@@ -73,10 +84,9 @@ export const workOf = (patch: TerrainPatch): number => {
  */
 export type RebuildCause = 'travel' | 'edit' | 'other';
 
-/** What the colliders are built for: the surface, its ramp run length, and the window around the car. */
+/** What the colliders are built for: the surface and the window around the car. */
 export interface TerrainSpec {
   readonly kind: SurfaceKind;
-  readonly rampRunCells: number;
   readonly centre: WindowCentre;
   readonly reach: PatchReach;
 }
@@ -145,9 +155,8 @@ export const windowTiles = (kind: SurfaceKind, source: TerrainSource, range: Blo
   return boxes;
 };
 
-/** A piece's identity: its box and what it was built as, so a change of surface or ramp run replaces every piece. */
-const pieceKey = ({ kind, rampRunCells }: TerrainSpec, { min, max }: BlockWindow): string =>
-  `${kind}:${kind === 'ramps' ? rampRunCells : ''}:${min.join()}:${max.join()}`;
+/** A piece's identity: its box and what it was built as, so a change of surface replaces every piece. */
+const pieceKey = ({ kind }: TerrainSpec, { min, max }: BlockWindow): string => `${kind}:${min.join()}:${max.join()}`;
 
 interface Piece {
   readonly patch: TerrainPatch;
@@ -275,7 +284,7 @@ export class TerrainColliders {
       if (!needed && this.credit <= 0) {
         break;
       }
-      const patch = patchOf(spec.kind, this.source, box, spec.rampRunCells);
+      const patch = patchOf(spec.kind, this.source, box);
       this.credit -= workOf(patch);
       gathered.push({ key, box, patch });
     }

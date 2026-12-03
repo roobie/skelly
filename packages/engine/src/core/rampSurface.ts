@@ -2,7 +2,6 @@ import { convexShape } from './blockRay.ts';
 import type { Vec3 } from './coords.ts';
 import type { RayShape } from './raycast.ts';
 import type { BlockDef } from './schema.ts';
-import type { BlockBox } from './structure.ts';
 import type { StrutFace } from './strutShape.ts';
 import { MESH_REACH, type World } from './world.ts';
 
@@ -32,7 +31,10 @@ export const playerWorkIn = (world: Pick<World, 'support' | 'dug'>, [cx, cy, cz]
 ];
 
 /** The cells a field covers: `min` inclusive, `max` exclusive. */
-export type RampBox = Pick<BlockBox, 'min' | 'max'>;
+export interface RampBox {
+  readonly min: Readonly<Vec3>;
+  readonly max: Readonly<Vec3>;
+}
 
 /** Fractions of a block above a cell's top at its corners (0, 0), (0, 1), (1, 0), (1, 1), as (x, z) offsets. */
 export type CornerRises = readonly [number, number, number, number];
@@ -54,6 +56,11 @@ export interface RampField {
   readonly box: RampBox;
   /** Keyed by the cell's index within the box; see `rampCellAt`. */
   readonly cells: ReadonlyMap<number, RampCell>;
+  /**
+   * How many of the box's levels had ground that bears a slope. Each read every column in reach, so a caller that
+   * spreads the field's work over frames prices it by these rather than by the box.
+   */
+  readonly levels: number;
 }
 
 /** A rectangle of columns around a box, `margin` columns wider on each side. */
@@ -120,7 +127,8 @@ const distanceField = (mask: Uint8Array, columns: Columns, [pointsX, pointsZ]: r
   return field.map((squared) => Math.sqrt(squared) / FIELD_STEPS);
 };
 
-const solidAt = (read: RampRead, x: number, y: number, z: number): boolean =>
+/** Whether the block at (`x`, `y`, `z`) is solid. */
+export const solidAt = (read: Pick<RampRead, 'blocks' | 'blockAt'>, x: number, y: number, z: number): boolean =>
   read.blocks[read.blockAt(x, y, z)]?.solid === true;
 
 /** A cell's ramp length: its block's, or 0 where the block sets none or the player placed it. */
@@ -145,6 +153,28 @@ const levelColumns = (read: RampRead, y: number, { xStart, zStart, spanX, spanZ 
     }
   }
   return level;
+};
+
+/**
+ * Whether any column of the box has ground at level `y` that can bear a slope: solid with a ramp length under open
+ * air, as `classifyColumn` reads it. Only such ground takes a ramp cell, so a level without any is skipped before its
+ * reach is read: most levels of a box are buried or open air, and this costs a read or two per column instead of the
+ * reach's columns.
+ */
+const holdsGround = (read: RampRead, y: number, { min, max }: RampBox): boolean => {
+  const [[x0, , z0], [x1, , z1]] = [min, max];
+  for (let z = z0; z < z1; z++) {
+    for (let x = x0; x < x1; x++) {
+      if (read.blockAt(x, y + 1, z) !== 0) {
+        continue;
+      }
+      const ground = read.blocks[read.blockAt(x, y, z)];
+      if (ground?.solid && (ground.rampLength ?? 0) > 0 && !read.hard(x, y, z) && !read.hard(x, y + 1, z)) {
+        return true;
+      }
+    }
+  }
+  return false;
 };
 
 const classifyColumn = (
@@ -277,8 +307,13 @@ export const rampField = (read: RampRead, box: RampBox): RampField => {
     margin,
   };
   const cells = new Map<number, RampCell>();
+  let levels = 0;
   const [[x0, y0, z0], [, y1]] = [box.min, box.max];
   for (let y = y0; y < y1; y++) {
+    if (!holdsGround(read, y, box)) {
+      continue;
+    }
+    levels += 1;
     const level = levelRise(read, y, box, columns);
     for (let iz = 0; level && iz < depth; iz++) {
       for (let ix = 0; ix < width; ix++) {
@@ -290,7 +325,7 @@ export const rampField = (read: RampRead, box: RampBox): RampField => {
       }
     }
   }
-  return { box, cells };
+  return { box, cells, levels };
 };
 
 /** The slope over the cell `ix`, `iz` in the box, or none where it is no ramp-bearing ground or no corner stands above its top. */
