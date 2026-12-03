@@ -1,11 +1,15 @@
 import type { Registry } from '@skelly/engine/content';
 import type { CityGrid, CityPlan } from '@skelly/engine/internal/core/cityPlan.ts';
 import { admittedCandidates, lootSpawnPoint } from '@skelly/engine/internal/core/loot.ts';
+import { bindReach, type ReachPlayer } from '@skelly/engine/internal/core/reach.ts';
 import type { MapAssemblyDef } from '@skelly/engine/internal/core/schema.ts';
 import { lootSourcesOf } from '@skelly/engine/internal/core/site.ts';
-import { STAIR_BODY_HALF_WIDTH } from '@skelly/engine/internal/core/stairFlight.ts';
-import { templateReachableStandingPositions } from '@skelly/engine/internal/core/templateSpatial.ts';
+import {
+  templateReachableStandingPositions,
+  templateReachObstacles,
+} from '@skelly/engine/internal/core/templateSpatial.ts';
 import { type CompiledTemplate, compileAssembly, kitSlotChoices } from '@skelly/engine/internal/core/templates.ts';
+import { Inventory } from '@skelly/engine/inventory';
 import { Rng } from '@skelly/engine/math';
 
 export const cityBuildingDraws = (plan: CityPlan, grid: CityGrid, seed: number) => {
@@ -47,6 +51,34 @@ const tableItems = (registry: Registry, root: string): string[] => {
   return items;
 };
 
+export const templateFurnitureReachable = (
+  registry: Registry,
+  template: CompiledTemplate,
+  positions: readonly ReachPlayer['position'][],
+  target: CompiledTemplate['pieces'][number],
+): boolean => {
+  const inventory = new Inventory(registry);
+  const entities = template.pieces.map((piece) => ({
+    piece,
+    entity: inventory.entities.add({ type: piece.furniture, pos: piece.pos, size: piece.size, facing: piece.facing }),
+  }));
+  let position!: ReachPlayer['position'];
+  const player: ReachPlayer = {
+    inventory,
+    get position() {
+      return position;
+    },
+    ...templateReachObstacles(registry, template),
+    clock: { ratio: 1, start: 0 },
+  };
+  bindReach(player);
+  const entity = entities.find(({ piece }) => piece === target)!.entity!;
+  return positions.some((candidate) => {
+    position = candidate;
+    return inventory.canReachEntity(entity);
+  });
+};
+
 export const buildingLootEvidence = (registry: Registry, template: CompiledTemplate) => {
   const reachable = templateReachableStandingPositions(registry, template);
   const sources = lootSourcesOf(registry, 'building_contract', { template, origin: [0, 0, 0], turn: 0 });
@@ -54,13 +86,8 @@ export const buildingLootEvidence = (registry: Registry, template: CompiledTempl
     standing: reachable.length,
     sources: sources.map((source) => {
       const piece = template.pieces.find(({ pos }) => pos.join(',') === source.anchor.join(','))!;
-      const [x, feet, z] = piece.pos;
-      const accessible = reachable.some(
-        ([px, py, pz]) =>
-          py === feet &&
-          Math.hypot(Math.max(x - px, 0, px - (x + piece.size[0])), Math.max(z - pz, 0, pz - (z + piece.size[2]))) <=
-            STAIR_BODY_HALF_WIDTH + 0.5,
-      );
+      const [, feet] = piece.pos;
+      const accessible = templateFurnitureReachable(registry, template, reachable, piece);
       const point = lootSpawnPoint(source);
       const candidates = point.supply.kind === 'table' ? tableItems(registry, point.supply.table) : [];
       const items = admittedCandidates(
@@ -70,7 +97,7 @@ export const buildingLootEvidence = (registry: Registry, template: CompiledTempl
       ).map(({ type }) => type);
       return {
         label: `${template.id}: ${piece.furniture}`,
-        stocked: point.supply.kind === 'fixed',
+        table: point.supply.kind === 'table',
         onStorey: template.access?.storeys.some(({ floor }) => floor === feet) ?? false,
         accessible,
         items,

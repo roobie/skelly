@@ -57,7 +57,7 @@ local scenes = [
   },
   {
     id: 'calm', beats: 0, weight: 2,
-    things: [at('crate', 0, 10), at('kitchen_cupboard', 6, 11, fixed=true), at('chair', 6, 6, 's')],
+    things: [at('crate', 2, 10), at('kitchen_cupboard', 6, 11, fixed=true), at('chair', 6, 6, 's')],
   },
 ];
 assert std.all([scene.beats <= 1 for scene in scenes]) : 'a room holds at most one beat';

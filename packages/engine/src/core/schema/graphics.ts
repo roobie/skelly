@@ -20,6 +20,14 @@ import { Color, Count, Fraction, Id, NonNegative, Positive, PositiveRealSeconds,
 /** The view radii a run accepts, from the content default or a debug hash. */
 export const VIEW_RADIUS_BOUNDS_M = { min: 32, max: 256 } as const;
 
+/** A view radius in metres, within the bounds a run accepts. */
+export const ViewRadiusM = pipe(
+  number(),
+  finite(),
+  minValue(VIEW_RADIUS_BOUNDS_M.min),
+  maxValue(VIEW_RADIUS_BOUNDS_M.max),
+);
+
 /** An inclusive { min, max } range of one kind of number. */
 const orderedRange = (item: typeof NonNegative | typeof Positive) =>
   pipe(
@@ -45,7 +53,7 @@ export const GraphicsTuningSchema = strictObject({
    * The view radius a run starts with: what is meshed and drawn, and where the distance fog must be complete.
    * Streaming loads past it, so it sets the world's load as well as its look.
    */
-  viewRadiusM: pipe(number(), finite(), minValue(VIEW_RADIUS_BOUNDS_M.min), maxValue(VIEW_RADIUS_BOUNDS_M.max)),
+  viewRadiusM: ViewRadiusM,
   readyRadiusM: pipe(number(), finite(), minValue(0)),
   /** How far past the view radius terrain stays loaded and drawn, so a column on the edge does not churn. */
   streamHysteresisM: pipe(Positive, finite()),
@@ -68,8 +76,11 @@ export const GraphicsTuningSchema = strictObject({
   /** Retries of a model fetch that hit a passing server or network error, and the first wait, which doubles. */
   modelFetchRetry: strictObject({ retries: Count, backoffRealSeconds: NonNegative }),
   skyJobsInFlight: pipe(number(), integer(), minValue(2)),
-  /** Atomic geometry buffer uploads admitted per loading frame. */
-  gpuUploadsPerFrame: pipe(number(), integer(), minValue(1)),
+  /**
+   * Real time a loading frame may spend on each kind of atomic GPU work: program link checks without parallel
+   * compilation, and geometry buffer uploads (`packages/presentation/src/render/frameBudget.ts`, `frameAllowance`).
+   */
+  gpuLoadingRealSecondsPerFrame: PositiveRealSeconds,
   loadingRealSecondsPerWorkUnit: PositiveRealSeconds,
   /**
    * The side, in chunks, of the square area one instanced batch of standing furniture covers. A larger area draws

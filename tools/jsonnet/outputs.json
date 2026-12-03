@@ -37,6 +37,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.actors/enemies.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.actors/enemy-strikes.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.actors/enemy-strikes.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.actors/figures-actors.json"
     },
@@ -535,6 +539,26 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.debug/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.drive-spike/vehicles.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.forest/pack/manifest.jsonnet",
@@ -1153,6 +1177,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.dressed-corpses-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.enemy-hits-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/content.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.exertion-look/content.json"
     },
@@ -1255,6 +1291,18 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-push-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-push-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.furniture-shove-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.holdout-workshop-support-look/layouts.jsonnet",
@@ -1419,6 +1467,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.look-hint/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.look-hint/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/outfits.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/outfits.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.outfit-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.placement-look/layouts.jsonnet",
@@ -2239,6 +2303,10 @@
     {
       "source": "packages/mods/skelly.ground-vehicles/ground-vehicles-sounds.jsonnet",
       "output": "packages/mods/skelly.ground-vehicles/ground-vehicles-sounds.json"
+    },
+    {
+      "source": "packages/mods/skelly.ground-vehicles/military-truck.jsonnet",
+      "output": "packages/mods/skelly.ground-vehicles/military-truck.json"
     },
     {
       "source": "packages/mods/skelly.ground-vehicles/pack/manifest.jsonnet",

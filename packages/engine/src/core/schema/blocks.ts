@@ -195,6 +195,11 @@ export const BlockSchema = strictObject({
   soundBlocking: optional(vBoolean()),
   /** A medium the body can be in, such as water; never derived from `solid`, since air is not solid either. */
   liquid: optional(vBoolean()),
+  /**
+   * Cells of ground a one-block rise of this block eases over, 0 when omitted: a hard edge. See
+   * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
+   */
+  rampLength: optional(Count),
   meleePass: optional(
     strictObject({
       motions: array(picklist(MELEE_MOTIONS)),

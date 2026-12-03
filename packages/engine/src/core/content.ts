@@ -6,6 +6,7 @@
 
 import { type BaseIssue, safeParse } from 'valibot';
 import { actionMenuIssues } from './actionMenuContent.ts';
+import { checkActorOutfits } from './actorOutfits.ts';
 import { aftermathIssues } from './aftermathOdds.ts';
 import { authoredLayoutIssues } from './authoredLayout.ts';
 import { boardingFits } from './blockEntities.ts';
@@ -101,10 +102,12 @@ import { compileTemplate, findPieces, pieceSize, templateLockIds, templateResolv
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
+import { MESH_REACH } from './world.ts';
 import { validateWornState, wornSlotOf } from './wornState.ts';
 
 export type {
   ActorDef,
+  DamageKindDef,
   FigureDef,
   FurnitureDef,
   ItemDef,
@@ -2330,6 +2333,27 @@ const checkActorFigures = (registry: Registry, report: Report) => {
   }
 };
 
+/** A move, pounce or bash strike names a body strike of its own, never the player's fists claimant. */
+const checkActorStrikes = (registry: Registry, actor: ActorDef, report: Report): void => {
+  const check = (path: string, id: string): void => {
+    const meleeClass = registry.meleeClasses.get(id);
+    if (!meleeClass?.body) {
+      report('actors', actor.id, path, `no body strike "${id}"`);
+    } else if (meleeClass.capability === 'unarmed') {
+      report('actors', actor.id, path, `"${id}" is the player's fists; an actor strikes with its own body`);
+    }
+  };
+  actor.attack?.moves.forEach((move, i) => {
+    check(`.attack.moves[${i}].strike`, move.strike);
+  });
+  actor.pounce?.moves.forEach((move, i) => {
+    check(`.pounce.moves[${i}].strike`, move.strike);
+  });
+  if (actor.bashStrike !== undefined) {
+    check('.bashStrike', actor.bashStrike);
+  }
+};
+
 const checkActorCapsules = (registry: Registry, actor: ActorDef, report: Report): void => {
   const capsuleBudget = claimed(registry.senses, 'player')?.light.capsuleShadow.capsulesPerMob;
   if (capsuleBudget !== undefined && actor.shadowCapsules.length > capsuleBudget) {
@@ -2354,6 +2378,7 @@ const checkActors = (registry: Registry, report: Report) => {
     if (actor.loot !== undefined && !registry.loot.has(actor.loot)) {
       report('actors', actor.id, '.loot', `no loot table "${actor.loot}"`);
     }
+    checkActorStrikes(registry, actor, report);
     const quality = actor.downed?.dismember.quality;
     if (quality !== undefined && !qualities.has(quality)) {
       report('actors', actor.id, '.downed.dismember.quality', `no tool quality "${quality}"`);
@@ -3239,6 +3264,17 @@ const checkBlockShape = (registry: Registry, block: BlockDef, report: Report): v
   }
 };
 
+/** A ramp reaches past its chunk only as far as the mesher's border, so an edit dirties no more chunks than a cube does. */
+const checkRampLength = (block: BlockDef, report: Report): void => {
+  const length = block.rampLength ?? 0;
+  if (length > MESH_REACH) {
+    report('blocks', block.id, '.rampLength', `ramp lengths reach at most ${MESH_REACH} cells, the mesh border`);
+  }
+  if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
+    report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
+  }
+};
+
 const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Report): void => {
   const burn = registry.blockMaterials.get(block.material)?.flammability;
   if ((block.strut || block.loadPath?.kind === 'beam') && burn && !block.burnsTo) {
@@ -3270,6 +3306,7 @@ const checkBlockMaterials = (registry: Registry, report: Report): void => {
   checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {
     checkBlockShape(registry, block, report);
+    checkRampLength(block, report);
     checkBlockBurnResult(registry, block, report);
     if (block.fallsTo) {
       checkFallResult(registry, report, { section: 'blocks', id: block.id, result: block.fallsTo });
@@ -3313,8 +3350,9 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   for (const tuning of registry.body.values()) {
     named('body', tuning.id, '.pain.attributes.knockoutAt', tuning.pain.attributes?.knockoutAt);
   }
-  for (const meleeClass of registry.meleeClasses.values()) {
-    named('meleeClasses', meleeClass.id, '.attributes.impulse', meleeClass.attributes?.impulse);
+  for (const kind of registry.damageKinds.values()) {
+    named('damageKinds', kind.id, '.attributes.damage', kind.attributes?.damage);
+    named('damageKinds', kind.id, '.attributes.impulse', kind.attributes?.impulse);
   }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);
@@ -3391,6 +3429,7 @@ const referenceIssues = (registry: Registry, origins: Map<string, Origin>): Cont
     }
   }
   checkWearSlots(registry, report);
+  checkActorOutfits(registry, report);
   checkItems(registry, report);
   checkModelPartItems(registry, report);
   checkModelPieces(registry, report);

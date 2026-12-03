@@ -4,7 +4,7 @@ manifest(
   id='skelly.deadvox.actors',
   tier='product',
   content=[
-    'actors-items', 'actors-sounds', 'controls-actors', 'enemies', 'figures-actors', 'footstep-sounds', 'graphics-actors',
+    'actors-items', 'actors-sounds', 'controls-actors', 'enemies', 'enemy-strikes', 'figures-actors', 'footstep-sounds', 'graphics-actors',
     'item-economy',
   ],
   assets=assets,

@@ -1,14 +1,15 @@
 import type { MeleeWeapon } from '../core/actorSystem.ts';
 import type { Body } from '../core/body.ts';
 import { claimed } from '../core/capabilities.ts';
-import type { ItemDef, MeleeClassDef } from '../core/content.ts';
-import { type EffectActor, modified } from '../core/modifiers.ts';
+import type { DamageKindDef, ItemDef, MeleeClassDef } from '../core/content.ts';
+import { resolveMeleeStrike, type SwungMeleeClassDef } from '../core/meleeStrike.ts';
+import type { EffectActor } from '../core/modifiers.ts';
 import type { Needs } from '../core/needs.ts';
 import { type BeginMeleeSwing, copyMeleeWeapon, type PlayerCombat } from '../core/playerCombat.ts';
 
 export const meleeProfileForWeapon = (classes: ReadonlyMap<string, MeleeClassDef>, kind: string) => {
   const tuning = classes.get(kind);
-  if (!tuning || tuning.unarmed) {
+  if (!tuning?.pose || tuning.body) {
     throw new Error(`No weapon melee class "${kind}"`);
   }
   return tuning.pose;
@@ -41,20 +42,21 @@ export const meleeWeaponFromContent = (weapon: ContentMeleeWeapon): MeleeWeapon 
 
 /** The bare-handed attack from the unarmed claimant; its absence is a content error, never a code default. */
 export const unarmedMeleeWeapon = (meleeClasses: ReadonlyMap<string, MeleeClassDef>): MeleeWeapon => {
-  const unarmed = claimed(meleeClasses, 'unarmed')?.unarmed;
-  if (unarmed === undefined) {
+  const fists = claimed(meleeClasses, 'unarmed');
+  const { unarmed, body } = fists ?? {};
+  if (unarmed === undefined || body === undefined) {
     throw new Error('missing required capability "unarmed"');
   }
   return copyMeleeWeapon({
     motion: unarmed.motion,
-    type: unarmed.damageKind,
-    damage: unarmed.damage,
+    type: body.damageKind,
+    damage: body.damage,
     reach: unarmed.reach,
     cooldown: unarmed.cooldownSimSeconds,
     contactFraction: unarmed.contactFraction,
     windupCapSimSeconds: unarmed.windupCapSimSeconds,
     stamina: unarmed.stamina,
-    impulse: unarmed.impulse,
+    impulse: body.impulse,
     swingSound: unarmed.swingSound,
     hitSound: unarmed.hitSound,
   });
@@ -78,7 +80,7 @@ export const shouldEnterMeleeReady = (input: MeleeReadinessInput): boolean =>
   shouldEnterMeleeGuard(input) && (input.meleeWeaponHeld || input.handsEmpty);
 
 /** Applies content class defaults and per-weapon overrides once, before the action is saved. */
-export const resolveMeleeWeapon = (weapon: MeleeWeapon, defaults: MeleeClassDef): MeleeWeapon => {
+export const resolveMeleeWeapon = (weapon: MeleeWeapon, defaults: SwungMeleeClassDef): MeleeWeapon => {
   const speedMultiplier = weapon.speedMultiplier ?? defaults.speedMultiplier;
   return {
     ...weapon,
@@ -90,17 +92,26 @@ export const resolveMeleeWeapon = (weapon: MeleeWeapon, defaults: MeleeClassDef)
   };
 };
 
-/** The player's swing: the class's defaults, the striker's attributes on its impulse, and their slowdown. */
+/** The content a player's swing resolves against: its class's defaults, and the damage kinds that own strike curves. */
+export interface SwingContent {
+  readonly defaults: SwungMeleeClassDef | undefined;
+  readonly damageKinds: ReadonlyMap<string, DamageKindDef>;
+}
+
+/**
+ * The player's swing: the class's defaults, the striker's attributes on its damage and impulse by the weapon's damage
+ * kind, and their slowdown.
+ */
 export const resolvePlayerMeleeWeapon = (
   weapon: MeleeWeapon,
-  defaults: MeleeClassDef | undefined,
+  { defaults, damageKinds }: SwingContent,
   striker: EffectActor,
   swingSlowdown: number,
 ): MeleeWeapon => {
   const resolved = defaults ? resolveMeleeWeapon(weapon, defaults) : weapon;
   return {
     ...resolved,
-    impulse: modified('melee.impulse', resolved.impulse, striker, { attributes: defaults?.attributes?.impulse }),
+    ...resolveMeleeStrike(resolved, damageKinds.get(weapon.type), striker),
     cooldown: resolved.cooldown * swingSlowdown,
   };
 };

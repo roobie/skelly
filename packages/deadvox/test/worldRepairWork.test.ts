@@ -99,7 +99,7 @@ it.each(['normal', 'compressed'] as const)(
     const arc = () => {
       const action = runningCraftPresentation(r.inventory, r.sim.actions.job, {
         simSeconds: r.sim.time,
-        clockRatio: r.sim.clock.ratio,
+        clock: r.sim.clock,
         compressionActive: r.sim.compression.active,
       });
       expect(action).toBeDefined();
@@ -126,7 +126,7 @@ it.each(['normal', 'compressed'] as const)(
     expect(
       runningCraftPresentation(r.inventory, r.sim.actions.job, {
         simSeconds: r.sim.time,
-        clockRatio: r.sim.clock.ratio,
+        clock: r.sim.clock,
         compressionActive: r.sim.compression.active,
       }),
     ).toBeUndefined();

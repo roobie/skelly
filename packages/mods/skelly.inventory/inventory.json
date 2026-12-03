@@ -71,6 +71,9 @@
           },
           "averageKg": 20
         },
+        "shove": {
+          "minimumSpeedMetresPerSimSecond": 0.5
+        },
         "slide": {
           "stepSimSeconds": 2
         }

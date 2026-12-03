@@ -69,7 +69,8 @@ type StartModRequest =
 
 export interface SelectionOptions {
   startMod?: StartModRequest | undefined;
-  debugStartKit?: boolean;
+  /** Debug mode permits debug-only packs and automatically selects the kit pack. */
+  debug?: boolean;
 }
 
 export const startModFromUrl = (params: URLSearchParams): StartModRequest | undefined => {
@@ -95,6 +96,7 @@ export interface BundledSelection {
   issues: ContentIssue[];
   /** The number of start rows an admitted start mod supplies when it is not exactly one, which refuses the run. */
   startModRows?: number;
+  debugOnlyPack?: string;
 }
 
 const startRowIds = (content: unknown): string[] => {
@@ -167,7 +169,7 @@ export const selectBundledMods = (
   additional: readonly BundledMod[] = [],
   selection: SelectionOptions = {},
 ): BundledSelection => {
-  const { startMod, debugStartKit = false } = selection;
+  const { startMod, debug = false } = selection;
   const { availablePackInputs, bundledPackInputs } = intake.content;
   const optInIds = availablePackInputs.filter(({ manifest }) => manifest.optIn).map(({ manifest }) => manifest.id);
   const issues: ContentIssue[] = [];
@@ -191,14 +193,7 @@ export const selectBundledMods = (
     }
     mods.push({ source, text: JSON.stringify(found.data), enabled: true });
   };
-  const requestedPacks = [
-    ...ids.map((id) => [id, `mods=${id}`] as const),
-    ...(debugStartKit
-      ? availablePackInputs
-          .filter(({ manifest }) => manifest.debugStartKit)
-          .map(({ manifest }) => [manifest.id, `debug start kit=${manifest.id}`] as const)
-      : []),
-  ];
+  const requestedPacks = ids.map((id) => [id, `mods=${id}`] as const);
   const selectedIds = new Set<string>();
   for (const [id, source] of requestedPacks) {
     if (!selectedIds.has(id)) {
@@ -215,7 +210,7 @@ export const selectBundledMods = (
   } else if (startMod?.form === 'inline') {
     mods.push({ source: startSource!, text: startMod.text, enabled: true });
   }
-  const result = evaluateMods(intake, mods);
+  const result = evaluateMods(intake, mods, debug);
   for (const list of result.issues.values()) {
     issues.push(...list);
   }
@@ -225,6 +220,7 @@ export const selectBundledMods = (
     ownRows?.length === 0 ? inheritedStartRows(result, startMod, startFile, intake.content.entryPack) : ownRows;
   const inline = startMod?.form === 'inline' ? startFile : undefined;
   return {
+    ...(result.debugOnlyPack === undefined ? {} : { debugOnlyPack: result.debugOnlyPack }),
     content: startRows?.length === 1 ? { ...result.content, startModStart: startRows[0] } : result.content,
     admitted: result.admittedInOrder
       .filter((mod) => mod !== inline)

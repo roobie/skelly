@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, loadPlaywright } from './chromium.mjs';
+import { launchChromium } from './chromium.mjs';
 import { craftCatalogueFlow } from './craft-catalogue-flow.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
 import { holdAction, pressAction, tapAction } from './input-actions.mjs';
@@ -27,8 +27,6 @@ const logPhase = (name) => {
   );
   phaseStarted = now;
 };
-const { firefox } = loadPlaywright();
-
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const houseStart = {
   density: null,
@@ -65,12 +63,9 @@ const houseStart = {
 };
 const itemStatePixelsModule = '/test/browser/item-state-pixels.ts';
 // argv[4], when given, is a PNG path for a debugging screenshot of the around pane; CI never passes it.
-const [, , engine = 'chromium', scenarioFlow] = process.argv;
-assert.ok(['chromium', 'firefox'].includes(engine));
-assert.ok(
-  scenarioFlow === 'ui' || (['handling', 'crafting', 'locker'].includes(scenarioFlow ?? '') && engine === 'chromium'),
-  'choose ui or a Chromium handling/crafting/locker flow',
-);
+const [, , engine, scenarioFlow] = process.argv;
+assert.equal(engine, 'chromium', 'inventory browser contracts run in Chromium');
+assert.ok(['ui', 'handling', 'crafting', 'locker'].includes(scenarioFlow ?? ''), 'choose a Chromium flow');
 /** @type {[number, number]} */
 const RACK_GRID = [5, 6];
 const {
@@ -492,14 +487,11 @@ let browser;
 try {
   await vite.listen();
   const serverPort = listeningPort(vite);
-  browser =
-    engine === 'firefox'
-      ? await firefox.launch({ headless: false })
-      : await launchChromium('inventory-scroll', {
-          headless: true,
-          // Exercise the double-scrollbar width budget with desktop-style scrollbars.
-          ignoreDefaultArgs: ['--hide-scrollbars'],
-        });
+  browser = await launchChromium('inventory-scroll', {
+    headless: true,
+    // Exercise the double-scrollbar width budget with desktop-style scrollbars.
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+  });
   const page = await browser.newPage({ viewport: { width: 1280, height: 480 } });
   /** @param {ViewportSize} viewport */
   const resizeViewport = async (viewport) => {
@@ -866,14 +858,12 @@ try {
       vicinityAtFloor.aroundMin > 0 && Math.abs(vicinityAtFloor.aroundWidth - vicinityAtFloor.aroundMin) <= 1,
       `the right clamp leaves the vicinity at its CSS floor: ${JSON.stringify(vicinityAtFloor)}`,
     );
-    process.stdout.write(`${engine}: stable scroll gutter ${vicinityAtFloor.gutter}px\n`);
-    if (engine === 'chromium') {
-      // With overlay scrollbars both gutters are 0, and the cap-wide check below would pass vacuously.
-      assert.ok(
-        vicinityAtFloor.gutter > 0,
-        `Chromium has classic scrollbars (launched without --hide-scrollbars), so the cap-wide rack meets the pane's scroll gutter: ${JSON.stringify(vicinityAtFloor)}`,
-      );
-    }
+    process.stdout.write(`Chromium: stable scroll gutter ${vicinityAtFloor.gutter}px\n`);
+    // With overlay scrollbars both gutters are 0, and the cap-wide check below would pass vacuously.
+    assert.ok(
+      vicinityAtFloor.gutter > 0,
+      `Chromium has classic scrollbars (launched without --hide-scrollbars), so the cap-wide rack meets the pane's scroll gutter: ${JSON.stringify(vicinityAtFloor)}`,
+    );
     await page.evaluate(() => globalThis.scrollFixture.addCapRack());
     const capWideRack = await page.evaluate(() => {
       const around = document.querySelector('#inventory [data-pane="around"]');
@@ -2554,7 +2544,7 @@ try {
     );
     logPhase('shared control states under locked pointer');
     process.stdout.write(
-      `${engine}: live held-AR pocketed-foregrip fit/removal via locked menu click ${JSON.stringify({ fitSettled, removalSettled })}\n`,
+      `Chromium: live held-AR pocketed-foregrip fit/removal via locked menu click ${JSON.stringify({ fitSettled, removalSettled })}\n`,
     );
   }
   if (scenarioFlow === 'crafting') {
@@ -2820,7 +2810,7 @@ try {
     assert.deepEqual(collected.refusals, [], 'every offered charger operation succeeds');
     logPhase('charger leave, blackout, save/reload and collect');
   }
-  process.stdout.write(`${engine}: inventory ${scenarioFlow} contracts passed\n`);
+  process.stdout.write(`Chromium: inventory ${scenarioFlow} contracts passed\n`);
 } finally {
   await browser?.close();
   await vite.close();

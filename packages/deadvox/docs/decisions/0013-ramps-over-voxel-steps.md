@@ -1,0 +1,67 @@
+---
+read_if:
+  - you decide what surface a vehicle drives on, or a body walks on, over voxel terrain
+  - you author a block type's ramp length or a block that must keep a hard edge
+  - you change how terrain is drawn, collided with, ray cast or picked where it slopes
+  - you ask why a car climbs a one-block rise or stops at a plinth
+tags: [deadvox, adr, vehicles, driving, terrain, voxels]
+---
+
+# 13. Eased ramps over voxel steps, with ramp length per block type
+
+**Status:** accepted.
+
+## Context
+
+Arcade and jointed cars stop at a voxel step, and the raycast model climbs it only
+where the hull clears a block, so a contact model alone does not make voxel ground
+drivable. The spike compared voxels, a smoothed heightfield and ramp cells; see
+`docs/vehicle-feasibility.md`, "Drive spike physics world". A heightfield cannot show
+an overhang or a tunnel, and ramp cells keep the voxel solids and ease only the rises.
+Ramps drove best.
+
+## Decision
+
+The ground is the voxel terrain with each one-block rise eased into a slope over the
+flat cells before it. The run length, N, is a property of the block type, 0 when a
+block sets none: a hard edge. Loose ground eases, because it settles into slopes where
+rock and built edges stand square; which blocks ease is content, see
+`packages/mods/skelly.natural-world/natural-blocks.jsonnet`, `rampLengths`.
+
+- **Which ground a slope lies on.** A slope forms only where the raised block and the
+  ground it covers both have N above 0, and it runs over the smaller N. Otherwise a
+  grass verge one block above a road would lay a grass slope across the asphalt.
+- **One height per corner.** Cells of differing N share one height at a shared corner,
+  and a corner that touches hard flat ground stays on it, so slopes meet with no crack.
+  Where a rise and a drop meet at a corner, no one height fits the three levels, so a
+  step of up to a block remains there. A rise of two blocks or more gets no slope and
+  stays a wall, so a car cannot climb a cliff.
+- **The cap on N is the mesher's border,** so an edit dirties no more chunks than a
+  cube edit does. See `packages/engine/src/core/world.ts`, `MESH_REACH`.
+- **One surface.** Everything that touches the ground is to meet the slope where it is
+  drawn: feet, zombies, items, shots, sight, picking and cars. All of them are to read
+  one function, `packages/engine/src/core/rampSurface.ts`, `rampField`; wiring them to
+  it is open in #2147. Grid systems stay on blocks: support, liquids, light, sound,
+  placement and saves, so a slope lies only under open air.
+- **Player work stays crisp; blasts and collapse ease.** A placed block raises no
+  slope and a dug pit keeps its edges; ground changed by explosions or collapse eases
+  like natural ground.
+- **A slope wears the ground it lies on,** blending toward the raised block's colour.
+  Damage and digging on a slope go to that ground block.
+
+## Reasons and limits
+
+Per block type, N lets soil ease over a long run while man-made edges stay hard, so
+the ground reads as what it is. A slope that is drawn but not walked is worse than
+none: bodies would sink into visible ground, and a prone player could see and shoot
+out of it. One surface for every ground query avoids that. Its accepted cost is that
+prone cover at the foot of a natural one-block bank goes.
+
+A placed block that grew a cone, or a pit drawn and walked as filled, would make
+player work read wrong, so player-changed cells are told apart and keep hard edges.
+
+Ramp lengths are set on default content: nothing draws or walks a slope until #2147,
+so they change no play. Ramp cells do not merge greedily, so they cost more triangles than flat
+faces; that cost is measured on the reference laptop class before the drawing of
+slopes merges under #2147. Drawing slopes, walking and casting on them, and the
+vehicle colliders built on them are open in #2147.

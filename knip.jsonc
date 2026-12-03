@@ -23,11 +23,7 @@
       "ignoreDependencies": ["@dimforge/rapier3d-compat"],
       "ignoreBinaries": [
         // Local publication uses the operator's mise-managed, authenticated Surge CLI.
-        "mise",
-        // OS dependency installed for Firefox's native-window probe; not a project package.
-        "xwininfo",
-        // OS dependency installed for Firefox's native-window probe; not a project package.
-        "xprop"
+        "mise"
       ],
       "entry": [
         "index.html!",
@@ -42,6 +38,8 @@
         "tools/police-item-models.mjs",
         "tools/item-fuel-models.mjs",
         "tools/rapier-f64/candidate.ts",
+        // The browser stage loads the replay by URL, so no import reaches it.
+        "src/debug/driveSpike/contactReplay.ts",
         "tools/bench-zombie-swings.mjs",
         "tools/perf-baseline.mjs",
         "tools/perf-baseline-browser.mjs",
