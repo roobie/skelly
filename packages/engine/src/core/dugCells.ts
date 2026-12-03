@@ -1,4 +1,4 @@
-import { ChunkCells } from './chunkCells.ts';
+import { type CellWatcher, ChunkCells } from './chunkCells.ts';
 import { toChunk, type Vec3 } from './coords.ts';
 import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import type { World } from './world.ts';
@@ -22,6 +22,11 @@ export class DugCells {
 
   constructor(world: World) {
     this.world = world;
+  }
+
+  /** Calls `changed` with each cell whose mark is added or ended, for caches of what the marks shape. */
+  watchMarks(changed: CellWatcher): () => void {
+    return this.cells.watch(changed);
   }
 
   has(x: number, y: number, z: number): boolean {

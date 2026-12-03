@@ -1,5 +1,6 @@
 import { BEDROCK, type Neighbourhood, neighbourhoodOf, PADDED } from '@skelly/engine/internal/core/meshInput.ts';
 import { OCCLUSION_RADIUS, WIDE } from '@skelly/engine/internal/core/occlusion.ts';
+import { RampSwitch } from '@skelly/engine/internal/core/rampSwitch.ts';
 import type { MesherHandlers } from '@skelly/engine/internal/game/mesherProtocol.ts';
 import { RenderWorld } from '@skelly/engine/internal/game/renderWorld.ts';
 import { SentChunks } from '@skelly/engine/internal/game/sentChunks.ts';
@@ -297,6 +298,7 @@ it('meshes every drawn chunk again with slopes when they are turned on', () => {
     setRevealedColumns: vi.fn(),
   };
   const mesher = new CloningMesher();
+  const ramps = new RampSwitch(false);
   const streamer = new Streamer({
     world: new World(),
     meshes: meshes as never,
@@ -305,6 +307,7 @@ it('meshes every drawn chunk again with slopes when they are turned on', () => {
     colors: new Uint8Array(256 * 3).fill(200),
     patterns: new Uint8Array(256),
     weatherable: new Uint8Array(256),
+    ramps,
     scale,
     radius: 0,
     preloadRings: 0,
@@ -323,7 +326,7 @@ it('meshes every drawn chunk again with slopes when they are turned on', () => {
   const before = [...drawn.keys()].sort();
   expect(before.length).toBeGreaterThan(0);
   const post = vi.spyOn(mesher, 'post');
-  streamer.setDrawnRamps(true);
+  ramps.set(true);
   flush();
   const requests = post.mock.calls.flatMap(([message]) => (message.type === 'mesh' ? [message] : []));
   expect(requests.map(({ key }) => key).sort()).toEqual(before);
