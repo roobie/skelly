@@ -2271,6 +2271,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     render(
       shadowRedraws && shadowRedrawsOpen
         ? shadowRedrawsTemplate({
+            measureScratch: shadowRedraws.measureScratch,
+            toggleScratch: () => {
+              shadowRedraws.toggleScratch();
+              drawShell();
+            },
             counts: shadowRedraws.counts(),
             thresholds: sunShadowTuning.redraw,
             phase: shadowRedraws.phase,

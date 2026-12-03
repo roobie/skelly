@@ -3375,6 +3375,11 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
 
 /** An ability names the rule it casts and the pool it draws on; an item names the ability it casts. */
 const checkAbilities = (registry: Registry, report: Report): void => {
+  for (const body of registry.body.values()) {
+    if (!registry.pools.has(body.resources.exertion)) {
+      report('body', body.id, '.resources.exertion', `no pool "${body.resources.exertion}"`);
+    }
+  }
   for (const ability of registry.abilities.values()) {
     if (!registry.rules.has(ability.rule)) {
       report('abilities', ability.id, '.rule', `no rule "${ability.rule}"`);

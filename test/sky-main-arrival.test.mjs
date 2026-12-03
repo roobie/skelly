@@ -8,6 +8,8 @@ import process from 'node:process';
 import { it } from 'node:test';
 import {
   adaptMainArmParts,
+  adaptMainExertion,
+  adaptMainStartState,
   baseOnlyWorkspacePlugin,
   mainArrivalGit,
   mainOverlayPath,
@@ -99,6 +101,46 @@ it('main figure arm reads follow the branch segments listing parts, and a base t
   );
   const listed = adaptMainArmParts(single);
   assert.equal(adaptMainArmParts(listed), listed);
+});
+
+it('main HUD and heartbeat read the body resource percentage rather than the removed need', () => {
+  const base = `const status = { needs: sim.needs, pain };
+audio.updateHeartbeat(sim.needs.stamina);`;
+  const adapted = adaptMainExertion(base);
+  assert.equal(
+    adapted,
+    `const status = { needs: { ...sim.needs, stamina: sim.body.exertion.share * 100 }, pain };
+audio.updateHeartbeat(sim.body.exertion.share * 100);`,
+  );
+  assert.equal(adaptMainExertion(adapted), adapted);
+});
+
+it('main play hands the authored start to session construction instead of granting resources twice', () => {
+  const base = `  const session = createSession({
+    registry,
+    actorFigureFiles,
+    scenario: engine.scenario,
+  });
+  if (!options.restore) {
+    applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
+      fresh: true,
+      debugStartKit: config.debug,
+      calendar: sim.calendar,
+      character: session.character,
+      body: sim.body,
+      damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
+      igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
+    });
+  }`;
+  const adapted = adaptMainStartState(base);
+  assert.ok(adapted.includes('startState: {'));
+  assert.ok(adapted.includes('def: requireStart(config.content, config.startId, config.debug)'));
+  assert.ok(adapted.includes('debugStartKit: config.debug'));
+  assert.ok(adapted.includes('loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s)'));
+  assert.ok(adapted.includes('...(options.restore\n      ? {}'));
+  assert.ok(!adapted.includes('applyStartState('));
+  assert.equal(adaptMainStartState(adapted), adapted);
 });
 
 it('main imports of an export the branch removed are found, and type-only or kept exports are not', () => {
