@@ -62,7 +62,7 @@ export {
 } from './core/physics.ts';
 export { POWER_SWITCH_PART, powerSwitchBoxes } from './core/plantInstruments.ts';
 export type { PublicCartographicFeature } from './core/publicCartography.ts';
-export type { SlopeAt } from './core/rampGround.ts';
+export { RampGround, type SlopeAt, slopeRays } from './core/rampGround.ts';
 export { type RampRead, rampField, solidAt } from './core/rampSurface.ts';
 export { faceCell, type RayAt, raycast, type SolidAt, sweepCube } from './core/raycast.ts';
 export { BLOCK_SIZE, chunksFor, makeScale, type Scale, WORLD_BOTTOM_M } from './core/scale.ts';
