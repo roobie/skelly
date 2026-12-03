@@ -1,7 +1,7 @@
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
-import { freezeSnapshot } from './snapshotData.ts';
+import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import type { GameSeconds } from './time.ts';
 import type { World } from './world.ts';
 
@@ -18,11 +18,6 @@ export interface SavedFire {
 
 const keyOf = (cell: Readonly<Vec3>): string => cell.join(',');
 const validCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);
-
-const warnRestoreIssue = (issue: string): void => {
-  // biome-ignore lint/suspicious/noConsole: corrupt save records must be visible even without a UI subscriber.
-  console.warn(issue);
-};
 
 /** World ownership keeps burning independent of render residency, as damage and support are. */
 export class Fire {

@@ -6,7 +6,9 @@ import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import type { SoundEmission } from '@skelly/engine/sound';
 import { makeScale, type Vec3, World } from '@skelly/engine/world';
+import { FurnitureMeshes } from '@skelly/presentation/internal/render/furniture.ts';
 import { contentLookup } from '@skelly/presentation/ui';
+import { LineSegments } from 'three';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
@@ -101,6 +103,33 @@ describe('the shove gate', () => {
     expect(entity.pos).toEqual(shoves ? SHOVED : DOORWAY);
     // Waiting actors, lamp reach and drawn bounds learn of a moved piece only through this journal.
     expect(inventory.entities.standingChangesSince(mark)).toEqual(shoves ? [entity] : []);
+  });
+
+  it('moves the focus outline of a shoved piece to where it now stands', () => {
+    const { inventory, entity, mover } = unit();
+    const definition = registry.furniture.get(entity.type)!;
+    const outline = (meshes: FurnitureMeshes) => {
+      // Every sync keeps the marker as the group's last child.
+      const marker = meshes.group.children.at(-1);
+      expect(marker).toBeInstanceOf(LineSegments);
+      return { visible: marker!.visible, position: marker!.position.toArray(), scale: marker!.scale.toArray() };
+    };
+    const focused = new FurnitureMeshes(mover.blockSize);
+    focused.sync(inventory.entities);
+    focused.mark(entity, definition);
+    const before = outline(focused);
+    expect(before.visible).toBe(true);
+    expect(shoveFurniture(mover, entity, blow(AT_GATE * 2), striker)).toBe(true);
+    focused.sync(inventory.entities);
+    // The play loop marks the same target every frame, which must not hold the outline at the old place.
+    focused.mark(entity, definition);
+    const fresh = new FurnitureMeshes(mover.blockSize);
+    fresh.sync(inventory.entities);
+    fresh.mark(entity, definition);
+    expect(outline(fresh)).not.toEqual(before);
+    expect(outline(focused)).toEqual(outline(fresh));
+    focused.dispose();
+    fresh.dispose();
   });
 
   it('lets what a piece holds only raise the blow its shove needs', () => {

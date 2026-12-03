@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildRegistry } from '../src/core/content.ts';
 import { CHUNK } from '../src/core/coords.ts';
 import {
+  playerWork,
   type RampBox,
   type RampRead,
   rampCellAt,
@@ -10,7 +11,7 @@ import {
   surfaceHeightAt,
 } from '../src/core/rampSurface.ts';
 import { raycast } from '../src/core/raycast.ts';
-import { MESH_REACH } from '../src/core/world.ts';
+import { MESH_REACH, World } from '../src/core/world.ts';
 
 const [AIR, SOFT, SHORT, HARD, WATER] = [0, 1, 2, 3, 4];
 /** Fixture blocks: soft ground eases over the longest run, short ground over a few cells, hard ground not at all. */
@@ -139,6 +140,60 @@ describe('ramp surface', () => {
     const hit = raycast([x, 3, z], [0, -1, 0], 5, shapes);
     expect(hit?.block).toEqual([1, 1, 2]);
     expect(3 - hit!.distance).toBeCloseTo(surfaceHeightAt(field, x, 0, z), 9);
+  });
+});
+
+describe('player work under ramps', () => {
+  /** A world of soft ground two rows deep, its top in row 0, well past the reach of any field around the origin. */
+  const softWorld = (): World => {
+    const world = new World();
+    for (let x = -2 * MESH_REACH; x < 2 * MESH_REACH; x++) {
+      for (let z = -2 * MESH_REACH; z < 2 * MESH_REACH; z++) {
+        world.setBlock(x, -1, z, SOFT);
+        world.setBlock(x, 0, z, SOFT);
+      }
+    }
+    return world;
+  };
+  const worldRead = (world: World): RampRead => ({
+    blocks,
+    blockAt: (x, y, z) => world.getBlock(x, y, z),
+    hard: playerWork(world),
+  });
+  const rows = (y0: number, y1: number): RampBox => ({ min: [0, y0, 0], max: [3, y1, 3] });
+
+  it('keeps the edges of a pit the player dug, while the same pit blasted eases', () => {
+    const pitFloor = (dug: boolean) => {
+      const world = softWorld();
+      if (dug) {
+        world.dig(1, 0, 1);
+      } else {
+        world.setBlock(1, 0, 1, AIR);
+      }
+      return rampCellAt(rampField(worldRead(world), rows(-1, 0)), 1, -1, 1);
+    };
+    expect(pitFloor(false)).toBeDefined();
+    expect(pitFloor(true)).toBeUndefined();
+  });
+
+  it('grows no cone around a block the player placed on soft ground', () => {
+    const coned = (placed: boolean) => {
+      const world = softWorld();
+      world.setBlock(1, 1, 1, SOFT);
+      if (placed) {
+        world.support.markPlaced([1, 1, 1]);
+      }
+      return rampField(worldRead(world), rows(0, 1)).cells.size;
+    };
+    expect(coned(false)).toBeGreaterThan(0);
+    expect(coned(true)).toBe(0);
+  });
+
+  it('ends a dug mark at any later change of its cell', () => {
+    const world = softWorld();
+    world.dig(1, 0, 1);
+    world.setBlock(1, 0, 1, SOFT);
+    expect(world.dug.has(1, 0, 1)).toBe(false);
   });
 });
 
