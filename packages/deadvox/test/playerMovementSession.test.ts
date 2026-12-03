@@ -37,10 +37,12 @@ import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE } from '@skelly/engine/session';
 import { type Actor, type EntityId, firearmsCombatTuning, practiceForNextLevel, reachTuning } from '@skelly/engine/sim';
 import { BLOCK_SIZE, footprint, makeScale, type Placement, type SolidAt, type Vec3, World } from '@skelly/engine/world';
+import { type ModelLibrary, PlayerMeshes } from '@skelly/presentation/render';
 import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
+import { loadFigureModels } from './figureModels.ts';
 import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { skilledAt, skilledIn } from './fixtures/skilled.ts';
 import { SOLE_LIFTS, SOLED_BOOTS, soledFootwearRegistry } from './fixtures/soledFootwear.ts';
@@ -1435,6 +1437,115 @@ describe('lying prone', () => {
     expect(levelDifference).toBeGreaterThan(0);
     expect(Math.abs(eyeOverGround(Downhill) - eyeOverGround(Uphill))).toBeLessThan(levelDifference / 2);
     expect(eyeOverGround(Uphill)).toBeGreaterThan(0);
+  });
+
+  it('keeps its lie at every step of a crawl up the slope', () => {
+    const { runtime } = onBank();
+    const { session } = runtime;
+    runtime.setYaw(Uphill);
+    runtime.toggleProne();
+    runtime.advance(30);
+    const [from] = session.body.pos;
+    runtime.setIntent({ ...IDLE, forward: 1 });
+    for (let frame = 0; frame < 30; frame++) {
+      runtime.advance(1);
+      expect(session.playerLie(Uphill), `frame ${frame}`).toBeDefined();
+    }
+    expect(session.body.pos[0]).toBeLessThan(from);
+  });
+
+  /** A hillside of grass terraces one block wide and one high, rising towards -x: as steep as the ground eases. */
+  const hillside = () => {
+    const world = new World();
+    const grass = registry.blockIds.get('grass')!;
+    const reach = 8;
+    for (let x = -reach; x < reach; x++) {
+      for (let z = -reach; z < reach; z++) {
+        for (let y = -reach - 1; y <= -x; y++) {
+          world.setBlock(x, y, z, grass);
+        }
+      }
+    }
+    const isSolid: SolidAt = (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid;
+    /** A player dropped onto the hillside's middle from `drop` blocks over where a body rests there. */
+    const dropped = (drop: number) => {
+      const settled = makeRuntime({ world, isSolid, spawn: [0.5, 3, 0.5] });
+      settled.advance(60);
+      const [x, rest, z] = settled.session.body.pos;
+      return makeRuntime({ world, isSolid, spawn: [x, rest + drop, z] });
+    };
+    return { dropped };
+  };
+
+  it.each([
+    ['up', Uphill],
+    ['down', Downhill],
+    ['across', 0],
+    ['diagonal to', Math.PI / 4],
+  ] as const)(
+    'lies along the steepest hillside facing %s it, its box resting above the ground under its middle',
+    (_label, yaw) => {
+      const runtime = hillside().dropped(0);
+      const { session } = runtime;
+      runtime.toggleProne();
+      runtime.advance(30);
+      expect(session.stance).toBe('prone');
+      // The terraces rise a block per block, which a gentle bank's lie comes nowhere near.
+      expect(-session.playerLie(yaw)!.gradient[0]).toBeGreaterThan(1 / 2);
+    },
+  );
+
+  it('is level in the air, and lies along the slope from the tick it lands', () => {
+    // A hand's breadth of fall: the body is over the slope and all but on it for the whole drop.
+    const runtime = hillside().dropped(0.08);
+    const { session } = runtime;
+    runtime.toggleProne();
+    let airborne = 0;
+    while (!session.body.onGround && airborne < 60) {
+      runtime.advance(1);
+      if (!session.body.onGround) {
+        airborne += 1;
+        expect(session.stance).toBe('prone');
+        expect(session.playerLie(Uphill), `tick ${airborne}`).toBeUndefined();
+      }
+    }
+    expect(airborne).toBeGreaterThan(1);
+    expect(session.playerLie(Uphill)).toBeDefined();
+  });
+
+  it("seats a prone body's gun for the shot in the frame the figure draws it in, on a slope", async () => {
+    const { runtime } = onBank();
+    const { session } = runtime;
+    const { rifle } = chargedRifle(session.inventory, session.queue, session.firearms, {
+      magazines: session.magazines,
+    });
+    runtime.setYaw(Uphill);
+    runtime.toggleProne();
+    runtime.advance(30);
+    const lie = session.playerLie(Uphill);
+    expect(lie).toBeDefined();
+    const figure = registry.figures.get('player')!;
+    const models = { ...(await loadFigureModels(registry)), heldLook: () => undefined } as unknown as ModelLibrary;
+    const meshes = new PlayerMeshes(blockSize, figure, registry.models, models);
+    meshes.sync({
+      body: session.body,
+      yaw: Uphill,
+      pitch: 0,
+      stepOffset: 0,
+      gaitPhase: 0,
+      moving: false,
+      stance: 'prone',
+      dt: 10,
+      thirdPerson: true,
+      inventory: session.inventory,
+      holdReady: false,
+      ads: playerAdsPose(session.inventory, false, NEUTRAL_AIM),
+      lie,
+    });
+    const drawn = meshes.syncHeldView(undefined, { firearms: [] })!.seatFrame!;
+    const fired = session.firearmShotInput(rifle.uid, session.sim.time)!.seatFrame!;
+    expect(fired).toEqual(drawn);
+    meshes.dispose();
   });
 });
 

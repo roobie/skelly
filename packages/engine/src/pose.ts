@@ -120,11 +120,9 @@ export { playerAdsPose } from './core/playerAdsPose.ts';
 export {
   type FigureStancePose,
   figureStancePose,
-  lyingLookPitch,
   type PlayerAdsPose,
   type PlayerLookPose,
   playerEyePosition,
-  playerHeading,
   playerHeldSeatFrame,
   playerLeanPoint,
   playerLookPose,

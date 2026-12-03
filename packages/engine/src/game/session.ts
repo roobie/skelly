@@ -141,13 +141,7 @@ import {
 } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
-import {
-  lyingLookPitch,
-  playerEyePosition,
-  playerHeading,
-  playerHeldSeatFrame,
-  playerLookPose,
-} from '../core/playerLookPose.ts';
+import { playerEyePosition, playerHeading, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
 import type { PlayerStance } from '../core/playerStance.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
@@ -1533,15 +1527,16 @@ export const createSession = (options: SessionOptions) => {
           slopes: ground.slopeAt,
         });
   /**
-   * The ground a prone player turned to `yaw` lies along, or nothing while the body is upright or the ground has no
-   * slopes. The body lies from its hips, legs behind and the rest ahead, as wide as it stands.
+   * The ground a prone player turned to `yaw` lies along, or nothing while the body is upright, in the air or on ground
+   * with no slopes. The body lies from its hips, legs behind and the rest ahead, as wide as it stands. The lie is read
+   * from where the box rests, not from the figure's soles, so worn soles raise a lying figure as they do a standing one.
    */
   const playerLie = (yaw: number): GroundLie | undefined => {
-    if (playerStance !== 'prone' || !world.ramps.on) {
+    if (playerStance !== 'prone' || !world.ramps.on || !body.onGround) {
       return undefined;
     }
     const { hipHeightMetres } = claimed(registry.figures, 'player')!;
-    const lie = groundLie({ isSolid: physicalSolid, slopes: ground.slopeAt }, figureFeet(), playerHeading(yaw), {
+    const lie = groundLie({ isSolid: physicalSolid, slopes: ground.slopeAt }, body.pos, playerHeading(yaw), {
       ahead: (Player.height - hipHeightMetres) / s,
       behind: hipHeightMetres / s,
       halfWidth: Player.halfWidth / s,
@@ -1763,20 +1758,20 @@ export const createSession = (options: SessionOptions) => {
       return;
     }
     const { yaw, pitch } = sampledInput();
-    const bodyPitch = lyingLookPitch(pitch, yaw, playerLie(yaw));
     const look = playerLookPose({
       figure: claimed(registry.figures, 'player')!,
       models: registry.models,
-      pitch: bodyPitch,
+      pitch,
       stance: playerStance,
       lean: currentLean(),
       ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
+      lying: { lie: playerLie(yaw), yaw },
     });
     return {
       feet: feet(),
       eye: playerEye(),
       stockSeat: look.stockSeats[inventory.hands.right?.uid === uid ? 'right' : 'left'],
-      seatFrame: playerHeldSeatFrame(look, bodyPitch),
+      seatFrame: playerHeldSeatFrame(look),
       leanRollRadians: currentLean().rollRadians,
       adsEyes: look.eyes,
       yaw,

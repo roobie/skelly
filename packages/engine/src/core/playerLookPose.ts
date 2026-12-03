@@ -67,6 +67,11 @@ export interface PlayerLookPose {
   /** Seats stay in the undeviated look frame; the held transform applies the same outer cant once. */
   readonly unleaned?: PlayerLookPose;
   readonly lateralLean?: { readonly frame: LeanFrame; readonly rotation: Quaternion; readonly pivot: Vec3 };
+  /**
+   * The look pitch the body is posed for: the look's own, or for a lying body the look measured from the ground it
+   * lies along. Whatever frames a held thing from this pose reads it here, so the frame cannot part from the pose.
+   */
+  readonly pitch: number;
   readonly hip: Vec3;
   readonly spine: Vec3;
   readonly neck: Vec3;
@@ -117,10 +122,11 @@ export const playerLeanPoint = (pose: PlayerLookPose, point: Vec3): Vec3 => {
   return add(about(point, lean.pivot, lean.rotation), [lean.frame.offsetMetres, 0, 0]);
 };
 
-export const playerHeldSeatFrame = (pose: PlayerLookPose, pitch: number): HeldSeatFrame => {
+export const playerHeldSeatFrame = (pose: PlayerLookPose): HeldSeatFrame => {
   if (pose.unleaned) {
-    return playerHeldSeatFrame(pose.unleaned, pitch);
+    return playerHeldSeatFrame(pose.unleaned);
   }
+  const { pitch } = pose;
   const torso = multiplyRotation(turnX(-pitch), multiplyRotation(turnX(pose.hipTurn), pose.spineRotation));
   const restEye = add(pose.head, pose.eyeFromHead);
   return {
@@ -222,6 +228,7 @@ const blendLookPoses = (hip: PlayerLookPose, sighted: PlayerLookPose, aim: numbe
   return {
     ...(hip.unleaned && sighted.unleaned ? { unleaned: blendLookPoses(hip.unleaned, sighted.unleaned, aim) } : {}),
     ...(lean ? { lateralLean: lean } : {}),
+    pitch: hip.pitch,
     hip: lerpVec3(hip.hip, sighted.hip, aim),
     spine: lerpVec3(hip.spine, sighted.spine, aim),
     neck: lerpVec3(hip.neck, sighted.neck, aim),
@@ -273,12 +280,12 @@ const partSightedLookPose = ({
 }): PlayerLookPose => {
   const aim = ads.aim ?? 1;
   const shared = { figure, models, pitch, stance, lean };
-  const hip = playerLookPose({
+  const hip = lookPoseAt({
     ...shared,
     stancePose: stancePose ?? figureStancePose(figure, stance, false),
     ads: undefined,
   });
-  const sighted = playerLookPose({
+  const sighted = lookPoseAt({
     ...shared,
     stancePose: stancePose ?? figureStancePose(figure, stance, true),
     ads: { ...ads, aim: 1 },
@@ -315,15 +322,7 @@ const settledLookPose = (
   };
 };
 
-export const playerLookPose = ({
-  figure,
-  models,
-  pitch,
-  stance,
-  ads,
-  lean,
-  stancePose,
-}: {
+interface LookPoseInput {
   figure: FigureDef;
   models: Models;
   pitch: number;
@@ -331,7 +330,10 @@ export const playerLookPose = ({
   stancePose?: FigureStancePose;
   lean?: LeanFrame | undefined;
   ads?: PlayerAdsPose | undefined;
-}): PlayerLookPose => {
+}
+
+/** The body posed for a look pitch measured from the ground it is on. */
+const lookPoseAt = ({ figure, models, pitch, stance, ads, lean, stancePose }: LookPoseInput): PlayerLookPose => {
   if (ads && ads.aim !== undefined && !(Number.isFinite(ads.aim) && ads.aim >= 0 && ads.aim <= 1)) {
     throw new Error('Invalid aim-down-sights pose aim');
   }
@@ -378,6 +380,7 @@ export const playerLookPose = ({
     right: rotateVector(headRoll, sub(rightEye!, eyeAnchor)),
   };
   let pose: PlayerLookPose = {
+    pitch,
     hip: [0, figure.hipHeightMetres, 0],
     spine: point(figure.body.spine.pivot),
     neck: point(figure.body.neck.pivot),
@@ -434,13 +437,31 @@ export const playerLookPose = ({
 /** The way a player turned to `yaw` faces over the ground. */
 export const playerHeading = (yaw: number): Heading => [-Math.sin(yaw), -Math.cos(yaw)];
 
+/** How a body that may lie along the ground is turned on it. */
+export interface LyingLook {
+  /** The ground the body rests along; undefined, the body is upright. */
+  readonly lie: GroundLie | undefined;
+  /** The look's yaw, which the lie is read against. */
+  readonly yaw: number;
+}
+
 /**
- * The look pitch a lying body poses for: the look measured from the ground the body lies along, since that ground
- * already carries the body's heading up or down. The head makes up the difference, so the look itself stays where the
- * player points; past straight up or down the neck has no more to give.
+ * The body posed for a look. A lying body poses for the look measured from the ground it lies along, since that ground
+ * already carries its heading up or down: the head makes up the difference, so the look itself stays where the player
+ * points, and past straight up or down the neck has no more to give. This is the one place a lie enters the pose, so
+ * the eye, the held seats and the drawn body cannot take it differently.
  */
-export const lyingLookPitch = (pitch: number, yaw: number, lie: GroundLie | undefined): number =>
-  lie ? Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch - liePitch(lie, playerHeading(yaw)))) : pitch;
+export const playerLookPose = ({
+  lying,
+  pitch,
+  ...look
+}: LookPoseInput & { lying?: LyingLook | undefined }): PlayerLookPose =>
+  lookPoseAt({
+    ...look,
+    pitch: lying?.lie
+      ? Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch - liePitch(lying.lie, playerHeading(lying.yaw))))
+      : pitch,
+  });
 
 export const playerEyePosition = ({
   feet,
@@ -467,7 +488,7 @@ export const playerEyePosition = ({
   /** The ground a lying body rests along; omitted, the body is upright. */
   lie?: GroundLie | undefined;
 }): Vec3 => {
-  const { eye } = playerLookPose({ figure, models, pitch: lyingLookPitch(pitch, yaw, lie), stance, ads, lean });
+  const { eye } = playerLookPose({ figure, models, pitch, stance, ads, lean, lying: { lie, yaw } });
   const upright: Vec3 = [
     (eye[0] * Math.cos(yaw) + eye[2] * Math.sin(yaw)) / blockSize,
     eye[1] / blockSize,

@@ -6,8 +6,8 @@ import { type Quaternion, rotateVector, rotationBetween } from './spatial.ts';
 
 /**
  * How a lying body rests on the ground under its length: the plane it lies along. It is read from where the body is and
- * nothing else, so the drawn body, its eye and its hit volume agree at every tick and after a load with no state to
- * keep; see `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Reasons and limits".
+ * nothing else, so the drawn body and its eye agree at every tick and after a load with no state to keep. The box the
+ * body collides and is hit by does not turn with it; see `packages/deadvox/DESIGN.md`, "Crouching and lying prone".
  */
 export interface GroundLie {
   /** The plane's rise per block along world x and along world z. */
@@ -29,6 +29,7 @@ export interface LieGround {
 export interface LieSpan {
   readonly ahead: number;
   readonly behind: number;
+  /** Half the body's width, which is also half the width of the upright box it rests on the ground with. */
   readonly halfWidth: number;
 }
 
@@ -36,12 +37,23 @@ export interface LieSpan {
 export type Heading = readonly [number, number];
 
 /**
- * The farthest apart two ground samples next to each other lie, in blocks. It is under a block's quarter so that the
- * rise between two neighbours on the steepest slope, one block over a one-block run, stays well under `STEP`.
+ * The farthest apart two ground samples next to each other lie, in blocks: close enough that a whole block's step
+ * between them is far steeper than `STEP_GRADE`.
  */
 const SAMPLE_SPACING = 0.25;
-/** A rise between neighbouring samples past this, in blocks, is a step and not a slope: the body does not lie over it. */
-const STEP = 0.5;
+/**
+ * A rise between neighbouring samples past this many times their distance is a step and not a slope, and the body does
+ * not lie over it. The steepest slope rises one block per block, so this is twice any slope.
+ */
+const STEP_GRADE = 2;
+/**
+ * How far, in blocks, a resting body's base may stand over its plane beyond what the plane's own rise explains: the
+ * ground between samples and the gap physics keeps over a surface. Farther, the body is not resting on that ground.
+ */
+const REST_SLACK = 0.1;
+
+/** Whether ground at height `to` continues the ground at `from`, `distance` blocks away, as a slope does. */
+const continues = (from: number, to: number, distance: number): boolean => Math.abs(to - from) <= STEP_GRADE * distance;
 
 /** The ground's height in the column at (`x`, `z`) nearest to `y`, within a row of it, or undefined where none is. */
 const groundNear = ({ isSolid, slopes }: LieGround, x: number, y: number, z: number): number | undefined => {
@@ -78,30 +90,41 @@ const samplesUnder = (ground: LieGround, base: Readonly<Vec3>, heading: Heading,
       base[2] + along * forwardZ + across * rightZ,
     );
   const samples: Sample[] = [];
-  /** Takes the station at `along` if its ground continues from height `from`, and returns the height it found. */
-  const station = (along: number, from: number): number | undefined => {
-    const centre = heightAt(along, 0, from);
-    if (centre === undefined || Math.abs(centre - from) > STEP) {
-      return undefined;
+  const edgeSteps = Math.ceil(span.halfWidth / SAMPLE_SPACING);
+  /** Takes the body's edge at a station if the ground runs out to it from the centre without a step. */
+  const edge = (along: number, across: number, centre: number): void => {
+    let from: number | undefined = centre;
+    for (let index = 1; index <= edgeSteps && from !== undefined; index++) {
+      const next = heightAt(along, (across * index) / edgeSteps, from);
+      from = next !== undefined && continues(from, next, span.halfWidth / edgeSteps) ? next : undefined;
     }
-    samples.push([along, 0, centre]);
-    for (const across of [-span.halfWidth, span.halfWidth]) {
-      const edge = heightAt(along, across, centre);
-      if (edge !== undefined && Math.abs(edge - centre) <= STEP) {
-        samples.push([along, across, edge]);
-      }
+    if (from !== undefined) {
+      samples.push([along, across, from]);
     }
-    return centre;
   };
-  const origin = station(0, base[1]);
+  /** Takes the station at `along` with the ground found at its centre, and both its edges. */
+  const station = (along: number, centre: number): void => {
+    samples.push([along, 0, centre]);
+    edge(along, -span.halfWidth, centre);
+    edge(along, span.halfWidth, centre);
+  };
+  // The base is where the body's box rests, which on a slope is above the ground at its centre, so the origin takes the
+  // ground nearest under it as it is and the caller's lie is judged against the base afterwards.
+  const origin = heightAt(0, 0, base[1]);
   if (origin === undefined) {
     return [];
   }
+  station(0, origin);
   for (const reach of [span.ahead, -span.behind]) {
     const stations = Math.ceil(Math.abs(reach) / SAMPLE_SPACING);
     let from: number | undefined = origin;
     for (let index = 1; index <= stations && from !== undefined; index++) {
-      from = station((reach * index) / stations, from);
+      const along = (reach * index) / stations;
+      const next = heightAt(along, 0, from);
+      from = next !== undefined && continues(from, next, Math.abs(reach) / stations) ? next : undefined;
+      if (from !== undefined) {
+        station(along, from);
+      }
     }
   }
   return samples;
@@ -132,6 +155,10 @@ const fittedRise = (samples: readonly Sample[]): readonly [along: number, across
  * whole body, not read at one point, so a body across a crest or the foot of a bank lies between the two grades, and
  * turns from one to the other as it crawls over because its samples cross one at a time. The plane then rests on the
  * highest ground under it, as a stiff body would, so no part of the body sinks in.
+ *
+ * A body lies only on ground it rests on. Its upright box rests on the highest ground under its footprint, so its base
+ * stands over the plane by what the plane rises across that box and no more. A base farther up is in the air or held
+ * up by something the plane does not follow, such as the rim of a hole, and that body is level.
  */
 export const groundLie = (ground: LieGround, base: Readonly<Vec3>, heading: Heading, span: LieSpan): GroundLie => {
   const samples = samplesUnder(ground, base, heading, span);
@@ -144,10 +171,9 @@ export const groundLie = (ground: LieGround, base: Readonly<Vec3>, heading: Head
   }
   const lift = Math.max(...samples.map(([u, v, height]) => height - along * u - across * v)) - base[1];
   const [forwardX, forwardZ] = heading;
-  return {
-    gradient: [along * forwardX - across * forwardZ, along * forwardZ + across * forwardX],
-    lift,
-  };
+  const gradient: GroundLie['gradient'] = [along * forwardX - across * forwardZ, along * forwardZ + across * forwardX];
+  const riseAcrossBox = (Math.abs(gradient[0]) + Math.abs(gradient[1])) * span.halfWidth;
+  return -lift > riseAcrossBox + REST_SLACK ? LEVEL_LIE : { gradient, lift };
 };
 
 /** The turn that lays an upright body on the lie's plane: the shortest one, so it does not turn the body's heading. */

@@ -255,9 +255,12 @@ where the body is and keeps no state, so it cannot disagree with the ground afte
 a load, and it turns gradually over a crest because the body's length crosses it a
 little at a time. The look stays the player's: the head and arms take up the
 difference and what is held is not canted, so the horizon and the sights stay
-level. The collision box stays the low upright box, because movement and
-clearance are ruled by the box and a turned box would change where a prone body
-fits. See `packages/engine/src/core/groundLie.ts`, `groundLie`.
+level. The box the body collides with and is hit by stays the low upright one and
+does not turn with the drawn body, because movement and clearance are ruled by
+the box and a turned box would change where a prone body fits. A body lies only on
+ground it rests on: in the air it is level, since a body that took up a slope's
+lie before landing would swing its head through a drop it has not made. See
+`packages/engine/src/core/groundLie.ts`, `groundLie`.
 
 The drawn pose must fit its collision height, so a head never pokes through a
 ceiling the body fits under. Visual blending hides the change of shape, but must

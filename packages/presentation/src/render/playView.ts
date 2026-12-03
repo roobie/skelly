@@ -15,7 +15,6 @@ import {
   type GroundLie,
   type LeanFrame,
   laidAlongGround,
-  lyingLookPitch,
   type MeleePoseFrame,
   type PlayerAdsPose,
   type PlayerStance,
@@ -632,16 +631,16 @@ export const createPlayView = (
     // The camera rides the aim's share between the hip eye (already `eye` at aim 0) and the sighted
     // camera eye, so the view slides onto the sight line instead of cutting to it.
     const sightedAds = { ...ads, aim: 1 };
-    const bodyPitch = lyingLookPitch(pitch, yaw, frame.lie);
     const pose = playerLookPose({
       figure: playerFigure,
       models: registry.models,
-      pitch: bodyPitch,
+      pitch,
       stance,
       ads: sightedAds,
       lean: frame.lean,
+      lying: { lie: frame.lie, yaw },
     });
-    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds, pitch: bodyPitch });
+    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds });
     const aim = frame.adsAim ?? 1;
     const delta = placed.eye.map((value, axis) => (value - pose.eye[axis]!) * aim) as Vec3;
     const upright: Vec3 = [

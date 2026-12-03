@@ -18,6 +18,8 @@ const RUN = 4;
 const BLOCKS: RampRead['blocks'] = [{ solid: false }, { solid: true, rampLength: RUN }];
 /** A body as long as the slope's run, so its ends differ by most of a block when it lies along the fall line. */
 const SPAN: LieSpan = { ahead: RUN / 2, behind: RUN / 2, halfWidth: 0.5 };
+/** How far the slope rises from the middle of the body's upright box to its edge, which is how far that box rests up. */
+const BOX_RISE = SPAN.halfWidth / RUN;
 const UPHILL: Heading = [-1, 0];
 const ACROSS: Heading = [0, 1];
 const DIAGONAL: Heading = [-Math.SQRT1_2, Math.SQRT1_2];
@@ -41,9 +43,9 @@ const bank = ({ slopes = true } = {}) => {
     const slope = slopeAt(Math.floor(x), row, Math.floor(z));
     return row + (slope ? slopeRiseAt(slope, x, z) : 0);
   };
-  /** A body's base resting on the ground at a point, with how it lies along `heading` there. */
-  const lying = (x: number, z: number, heading: Heading) => {
-    const base: Vec3 = [x, heightAt(x, z), z];
+  /** A body's base `over` the ground at a point, with how it lies along `heading` there. */
+  const lying = (x: number, z: number, heading: Heading, over = 0) => {
+    const base: Vec3 = [x, heightAt(x, z) + over, z];
     return { base, heading, lie: groundLie({ isSolid, slopes: slopeAt }, base, heading, SPAN) };
   };
   return { heightAt, lying };
@@ -85,7 +87,9 @@ describe('how a lying body rests on sloped ground', () => {
       const body = lying(RUN / 2, 0.5, heading);
       const level = worstGap(body, LEVEL_LIE, heightAt);
       const laid = worstGap(body, body.lie, heightAt);
-      expect(level).toBeGreaterThan(0.1);
+      // Whatever way the body faces, some corner of it is half its width along the fall line from its middle; half of
+      // that rise is enough to tell a body that misses the ground from one that meets it.
+      expect(level).toBeGreaterThan(BOX_RISE / 2);
       expect(laid).toBeLessThan(level / 4);
     },
   );
@@ -112,6 +116,12 @@ describe('how a lying body rests on sloped ground', () => {
       expect(Math.abs(next - last), `at x = ${x}`).toBeLessThan(whole / 4);
       last = next;
     }
+  });
+
+  it('lies on the slope its box rests on, and level once its base is farther up than that', () => {
+    const { lying } = bank();
+    expect(lying(RUN / 2, 0.5, UPHILL, BOX_RISE).lie).not.toBe(LEVEL_LIE);
+    expect(lying(RUN / 2, 0.5, UPHILL, 4 * BOX_RISE).lie).toBe(LEVEL_LIE);
   });
 
   it('lies level on blocks: a step is no slope, with the body on it or over its edge', () => {

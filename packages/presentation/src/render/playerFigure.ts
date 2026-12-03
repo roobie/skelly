@@ -20,7 +20,6 @@ import {
   type GroundLie,
   type LeanFrame,
   lieRotation,
-  lyingLookPitch,
   type MeleePoseFrame,
   type PlayerAdsPose,
   type PlayerLookPose,
@@ -419,7 +418,7 @@ export class PlayerMeshes {
   }
 
   sync(pose: PlayerFigurePose): void {
-    const { headYaw = 0, headPitch = 0 } = pose;
+    const { headYaw = 0, headPitch = 0, pitch = 0 } = pose;
     if (!this.fixedPose) {
       if (pose.stancePose) {
         Object.assign(this.shownPose, pose.stancePose);
@@ -434,11 +433,12 @@ export class PlayerMeshes {
     this.lookPose = playerLookPose({
       figure: this.figure,
       models: this.modelDefs,
-      pitch: this.bodyPitch(pose),
+      pitch,
       stance: pose.stance,
       stancePose: this.shownPose,
       ads: pose.ads,
       lean: pose.lean,
+      lying: { lie: pose.lie, yaw: pose.yaw },
     });
     const worn = pose.wornItems ?? pose.inventory;
     this.placement.bodyPosition = pose.body.pos;
@@ -560,7 +560,7 @@ export class PlayerMeshes {
     this.presentation!.stockSeats = this.lookPose!.stockSeats;
     this.presentation!.leanRollRadians = this.lookPose!.lateralLean?.frame.rollRadians ?? 0;
     this.presentation!.proneAds = this.lookPose!.proneAds;
-    this.presentation!.seatFrame = playerHeldSeatFrame(this.lookPose!, this.bodyPitch(pose));
+    this.presentation!.seatFrame = playerHeldSeatFrame(this.lookPose!);
     this.presentation!.adsEyes = this.lookPose!.eyes;
     this.animator!.setSource(source);
     this.animator!.setShoulders(shoulderOf);
@@ -626,11 +626,6 @@ export class PlayerMeshes {
       const hood = object instanceof Mesh && object.geometry.userData.piece === 'optic-ads-housing';
       object.layers.set(hood ? PLAYER_SELF_MASK_LAYER : OPTIC_BODY_LAYER);
     });
-  }
-
-  /** The look pitch the body poses for; see `packages/engine/src/core/playerLookPose.ts`, `lyingLookPitch`. */
-  private bodyPitch(pose: PlayerFigurePose): number {
-    return lyingLookPitch(pose.pitch ?? 0, pose.yaw, pose.lie);
   }
 
   private positionHeldFrame(pose: PlayerFigurePose): void {
