@@ -46,7 +46,9 @@ import {
   mountFullscreenOptions,
   mountInputOptions,
   mountWorldLoading,
+  openPage,
   PLAYTEST_FEEDBACK_FIELD_IDS,
+  reloadForHashChange,
   SaveController,
   setError,
 } from '@skelly/presentation/ui';
@@ -74,7 +76,7 @@ logPracticeWarnings(location.href, () => sessionStorage);
 const { query: params, hash, refused } = pageUrl();
 // A link or an edit that changes only the hash does not load the page again, and the game reads its hash once at
 // startup, so it reloads. The debug write-back replaces the address, which fires no `hashchange`.
-addEventListener('hashchange', () => location.reload());
+addEventListener('hashchange', reloadForHashChange);
 const view = document.getElementById('view')!;
 const startupScreen = document.getElementById('startup-screen')!;
 installErrorReportHandler();
@@ -361,7 +363,7 @@ if (bench === 'report') {
     if (!practiceStart.hidden) {
       practiceStart.addEventListener('click', (event) => {
         event.stopPropagation();
-        location.assign(
+        openPage(
           stagePracticeLink(
             tutorialUrl(
               location.href,

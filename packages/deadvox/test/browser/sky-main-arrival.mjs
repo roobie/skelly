@@ -70,6 +70,8 @@ const stairsStart = {
 // protocol stays unlisted: its module is type-only, so nothing links it at runtime.
 export const mainSourceOverlays = [
   'deadvox:main.ts',
+  // The route helper starts a page load through the presentation UI, so keep its UI contract with main's revision.
+  'deadvox:product/page.ts',
   'deadvox:bench/run.ts',
   'deadvox:bench/post.ts',
   // The debug entry calls its camera URL writer, whose call contract is not covered by export shims.
