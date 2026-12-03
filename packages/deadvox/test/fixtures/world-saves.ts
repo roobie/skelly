@@ -18,7 +18,6 @@ const wait = async (ready: () => boolean): Promise<void> => {
 };
 const setup = async (): Promise<void> => {
   const target = new URL('/', location.href);
-  target.searchParams.set('start-mod', 'skelly.deadvox.scenario.look-world-saves');
   target.searchParams.set('save-test', '1');
   target.searchParams.set('play-test', '1');
   target.searchParams.set(
@@ -27,6 +26,8 @@ const setup = async (): Promise<void> => {
   );
   target.hash = writeHash({ debug: true, save: true, seed: 1 });
   const frame = document.getElementById('game') as HTMLIFrameElement;
+  const singleWorld = frame.dataset.singleWorld === 'true';
+  target.searchParams.set('start-mod', frame.dataset.startMod ?? 'skelly.deadvox.scenario.look-world-saves');
   frame.src = target.href;
   await wait(
     () =>
@@ -53,7 +54,7 @@ const setup = async (): Promise<void> => {
   if (!(identity && worldOptions)) {
     throw new Error('World save fixture has no bound save identity or options');
   }
-  for (let index = 0; index < 2; index += 1) {
+  for (let index = 0; index < (singleWorld ? 1 : 2); index += 1) {
     const copy = structuredClone(snapshot);
     copy.world.name = index === 0 ? frame.dataset.worldName! : '';
     copy.world.id = crypto.randomUUID();
@@ -78,7 +79,9 @@ const setup = async (): Promise<void> => {
       (frame.contentWindow as FixtureWindow | null)?.skellySaveTest?.saveState().ready === true &&
       frame.contentDocument?.getElementById('go')?.getAttribute('aria-disabled') === 'false',
   );
-  frame.contentDocument!.getElementById('go')!.click();
+  if (!singleWorld) {
+    frame.contentDocument!.getElementById('go')!.click();
+  }
 };
 setup().catch((error: unknown) => {
   const output = document.getElementById('error')!;

@@ -987,6 +987,8 @@ try {
       undefined,
       `${backend} fresh storage must have no saved world`,
     );
+    assert.equal(await page.locator('#world-name').inputValue(), '', `${backend} naming is blank by default`);
+    await page.locator('#world-name').fill('  Browser fixture camp  ');
     await page.click('#go', { timeout: STAGE_TIMEOUT_MS });
     await page.waitForFunction(() => globalThis.skellySaveTest?.controller.isEntered, undefined, {
       timeout: STAGE_TIMEOUT_MS,
@@ -1036,6 +1038,16 @@ try {
     if (restoreMenu.disabled !== false) {
       throw new Error(`${backend} saved generation was not Continue-compatible: ${restoreMenu.status}`);
     }
+    assert.equal(
+      await page.locator('#world-name').inputValue(),
+      '',
+      `${backend} the new-world name is not the saved name`,
+    );
+    assert.equal(
+      await page.evaluate(() => globalThis.skellySaveTest.controller.restored?.world.name),
+      'Browser fixture camp',
+      `${backend} the labelled title input names the saved world`,
+    );
     const savedWorldId = await page.evaluate(() => {
       const { restored } = globalThis.skellySaveTest.controller;
       if (!restored) {

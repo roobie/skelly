@@ -1001,7 +1001,7 @@ export class SaveController {
   }
 
   /** Starts a fresh session after the title's replacement decision. @internal */
-  async launchNewWorld(name = ''): Promise<void> {
+  async launchNewWorld(name = ($('world-name') as HTMLInputElement).value): Promise<void> {
     if (this.entered || !this.ready || !this.newWorldLauncher || this.protectedCurrent) {
       return;
     }
@@ -1247,6 +1247,8 @@ export class SaveController {
     $('overlay').classList.toggle('saved-choice', savedChoice);
     $('title-choice-heading').hidden = !savedChoice;
     $('new-character-options').hidden = this.entered || this.requestedContinue;
+    render(html`${this.text.newWorld}`, $('new-world-legend'));
+    render(html`${this.text.worldName}`, $('world-name-label'));
     $('go').setAttribute('aria-disabled', String(!(this.entered || (this.ready && this.newWorldLauncher))));
     button.disabled = !(this.ready && controls.continueEnabled);
     button.hidden = !(controls.showTitleControls && this.restored) || this.entered;

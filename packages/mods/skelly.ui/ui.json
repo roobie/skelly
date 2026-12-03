@@ -993,7 +993,8 @@
           "unreadableVersion": "unreadable version metadata",
           "validCorruptSlots": "A valid generation is available; corrupt inactive slot(s) {slots} are retained.",
           "version": "{build} · {digest}",
-          "worldFacts": "Day {day}, saved {savedRealTimeOfDay}"
+          "worldFacts": "Day {day}, saved {savedRealTimeOfDay}",
+          "worldName": "World name (optional)"
         },
         "startup": {
           "debugPack": "Pack needs debug: {name}",

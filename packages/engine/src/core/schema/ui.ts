@@ -385,6 +385,7 @@ const UiScreenTextSchema = strictObject({
     incompatible: ['error'],
     newWorld: [],
     replaceSaved: [],
+    worldName: [],
     worldFacts: ['day', 'savedRealTimeOfDay'],
     savedWorld: [],
     replaceWorld: ['world'],

@@ -70,12 +70,19 @@
             <button id="save-replace-cancel" type="button">Cancel</button>
           </div>
           <fieldset id="new-character-options">
-            <legend>New character</legend>
-            <label for="dominant-hand">Dominant hand</label>
-            <select id="dominant-hand" name="dominant-hand" autocomplete="off">
-              <option value="right" selected>Right</option>
-              <option value="left">Left</option>
-            </select>
+            <legend id="new-world-legend"></legend>
+            <div>
+              <!-- biome-ignore lint/a11y/noLabelWithoutControl: content fills this label before title actions become available. -->
+              <label id="world-name-label" for="world-name"></label>
+              <input id="world-name" name="world-name" type="text" autocomplete="off" spellcheck="false">
+            </div>
+            <div>
+              <label for="dominant-hand">Dominant hand</label>
+              <select id="dominant-hand" name="dominant-hand" autocomplete="off">
+                <option value="right" selected>Right</option>
+                <option value="left">Left</option>
+              </select>
+            </div>
           </fieldset>
           <div id="save-fresh" hidden></div>
           <button class="go" id="go" type="button"></button>

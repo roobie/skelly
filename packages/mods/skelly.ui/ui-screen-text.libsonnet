@@ -330,6 +330,7 @@
     incompatible: 'Saved world is incompatible with the running content and was left untouched: {error}',
     newWorld: 'New world',
     replaceSaved: 'New character — replace saved world',
+    worldName: 'World name (optional)',
     worldFacts: 'Day {day}, saved {savedRealTimeOfDay}',
     savedWorld: 'Saved world',
     replaceWorld: 'Replace {world}?',

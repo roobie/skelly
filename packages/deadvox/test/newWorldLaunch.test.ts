@@ -258,16 +258,26 @@ it('shows a readable incompatible world name and facts without admitting it for 
   expect((document.getElementById('continue') as HTMLButtonElement).disabled).toBe(true);
 });
 
-it.each(['trim', 'cap', 'blank'] as const)('keeps normalized %s names through save and Continue', async (rule) => {
+it.each(['trim', 'cap', 'blank'] as const)('saves and continues a replacement named by %s input', async (rule) => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
   const limit = saveFixtureRegistry.ui.get(fixtureIds.ui)!.worldNameMaxLength;
   const raw = { cap: `  ${'🌍'.repeat(limit + 3)}  `, trim: '  Fixture camp  ', blank: ' \t ' }[rule];
   const expected = { cap: '🌍'.repeat(limit), trim: 'Fixture camp', blank: '' }[rule];
   const controller = title();
-  stubLiveRecord(controller, await recordFor('name-victim', identity));
+  const victim = snapshotForWorld('name-victim');
+  victim.world.name = 'Original fixture camp';
+  const original = await recordOf(victim, identity);
+  stubLiveRecord(controller, original);
   await controller.prepare();
   await controller.validateContent(saveFixtureRegistry);
+  const input = document.getElementById('world-name') as HTMLInputElement;
+  expect(input.value).toBe('');
+  expect(input.labels![0]!.textContent).toBe(screenText.save.worldName);
+  const group = input.closest('fieldset')!;
+  expect(group.querySelector('legend')!.textContent).toBe(screenText.save.newWorld);
+  expect(group.querySelector('input, select')).toBe(input);
+  input.value = raw;
   let captured: SaveSnapshot;
   const bind = (owner: SaveController) => {
     const ids = owner.bindSession(
@@ -288,13 +298,21 @@ it.each(['trim', 'cap', 'blank'] as const)('keeps normalized %s names through sa
   });
   document.getElementById('go')!.click();
   expect(document.getElementById('save-confirmation')!.hidden).toBe(false);
-  await controller.launchNewWorld(raw);
+  expect(document.getElementById('save-confirm-title')!.textContent).toBe(
+    fillText(screenText.save.replaceWorld, { world: victim.world.name }),
+  );
+  document.getElementById('save-replace-confirm')!.click();
+  await vi.waitFor(() => expect(controller.isEntered).toBe(true));
+  const oldWorld = await decodeSave(original.payload, { version: identity.components, contentLookup: () => true });
+  expect(oldWorld.snapshot.world.name).toBe(victim.world.name);
   const checkpoint = async (owner: SaveController, generation: number): Promise<SaveLoadResult> => {
     let payload: Uint8Array | undefined;
     vi.spyOn(owner.storage, 'encodeSnapshot').mockImplementation((snapshot, next, options) =>
       encodeSave(snapshot, { ...options, generation: next }),
     );
-    vi.spyOn(owner.storage, 'save').mockImplementation(async (_address, encode) => {
+    vi.spyOn(owner.storage, 'save').mockImplementation(async (address, encode) => {
+      expect(address).toBe(owner.observation.worldId);
+      expect(address).not.toBe(victim.world.id);
       payload = await encode(generation);
       return { generation, slot: 'a', backend: 'indexeddb' };
     });
@@ -311,6 +329,10 @@ it.each(['trim', 'cap', 'blank'] as const)('keeps normalized %s names through sa
   await continued.prepare();
   await continued.validateContent(saveFixtureRegistry);
   expect(continued.isEntered).toBe(true);
+  const row = document.querySelector(`[data-world-id="${continued.worldKey}"]`)!;
+  expect(row.querySelector('button')!.textContent).toBe(
+    expected || row.querySelector('.save-world-facts')!.textContent,
+  );
   bind(continued);
   await checkpoint(continued, 2);
 });
