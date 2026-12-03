@@ -4,6 +4,8 @@ import { CHUNK } from '../src/core/coords.ts';
 import {
   playerWork,
   type RampBox,
+  type RampCell,
+  type RampField,
   type RampRead,
   rampCellAt,
   rampField,
@@ -44,28 +46,60 @@ const bankWithColumn = (at: number, column: readonly number[]) =>
 
 const box = (x0: number, x1: number, z0: number, z1: number): RampBox => ({ min: [x0, 0, z0], max: [x1, 1, z1] });
 
+const [TERRACE, VERGE] = [12, 4];
+/** What stands on a terrace in the row z = 9, by x: short ground, and a pillar too high to ease. */
+const STANDING: Record<number, readonly number[]> = { [CHUNK + 2]: [SHORT], [CHUNK - 3]: [SOFT, SOFT] };
+
+/**
+ * Soft terraces that climb a block every `TERRACE` cells of x between hard verges `VERGE` wide along z, so each level's
+ * eased ground is a band well inside a window over them, with a hard patch on each.
+ */
+const terraces = terrain((x, z) => {
+  if (z < VERGE || z >= CHUNK - VERGE) {
+    return [HARD];
+  }
+  const top = x % TERRACE === 5 && z > CHUNK / 2 ? HARD : SOFT;
+  const ground = [...new Array<number>(Math.max(0, Math.floor(x / TERRACE))).fill(SOFT), top];
+  return z === 9 ? [...ground, ...(STANDING[x] ?? [])] : ground;
+});
+
+/** The ramp cells of each level of `window`, each asked of the field `fieldAt` gives for its x. */
+const cellsByLevel = (fieldAt: (x: number) => RampField, { min, max }: RampBox): RampCell[][] => {
+  const [[x0, y0, z0], [x1, y1, z1]] = [min, max];
+  const levels: RampCell[][] = [];
+  for (let y = y0; y < y1; y++) {
+    const cells: RampCell[] = [];
+    for (let x = x0; x < x1; x++) {
+      for (let z = z0; z < z1; z++) {
+        const cell = rampCellAt(fieldAt(x), x, y, z);
+        if (cell) {
+          cells.push(cell);
+        }
+      }
+    }
+    levels.push(cells);
+  }
+  return levels;
+};
+
 describe('ramp surface', () => {
   it('builds the same cells per chunk as over the whole window across a chunk border', () => {
-    // A soft bank's run crosses the border from as far back as a ramp reaches, beside short ground, a hard patch and a pillar.
-    const read = terrain((x, z) => {
-      if (x === CHUNK - MESH_REACH) {
-        return [SOFT, SOFT];
-      }
-      if (x === CHUNK + 2 && z === 3) {
-        return [SOFT, SHORT];
-      }
-      if (x === CHUNK - 3 && z === 9) {
-        return [SOFT, SOFT, SOFT];
-      }
-      return [x >= CHUNK + 4 && x < CHUNK + 6 && z > 5 ? HARD : SOFT];
+    const window = (x0: number, x1: number): RampBox => ({
+      min: [x0, 0, 0],
+      max: [x1, Math.ceil((2 * CHUNK) / TERRACE), CHUNK],
     });
-    const whole = rampField(read, box(0, 2 * CHUNK, 0, CHUNK));
-    const halves = [rampField(read, box(0, CHUNK, 0, CHUNK)), rampField(read, box(CHUNK, 2 * CHUNK, 0, CHUNK))];
-    expect(rampCellAt(whole, CHUNK, 0, 0)).toBeDefined();
-    for (let x = 0; x < 2 * CHUNK; x++) {
-      for (let z = 0; z < CHUNK; z++) {
-        expect(rampCellAt(halves[x < CHUNK ? 0 : 1]!, x, 0, z), `cell ${x}, ${z}`).toEqual(rampCellAt(whole, x, 0, z));
-      }
+    const whole = rampField(terraces, window(0, 2 * CHUNK));
+    const halves = [rampField(terraces, window(0, CHUNK)), rampField(terraces, window(CHUNK, 2 * CHUNK))] as const;
+    const cells = cellsByLevel(() => whole, whole.box);
+    expect(cellsByLevel((x) => halves[x < CHUNK ? 0 : 1], whole.box)).toEqual(cells);
+    // One terrace's run crosses the border.
+    expect(rampCellAt(whole, CHUNK, Math.floor(CHUNK / TERRACE), CHUNK / 2)).toBeDefined();
+    // Every terrace but the highest is eased up to the next, from verge to verge, and by no more than its own band.
+    for (const [y, level] of cells.slice(0, -1).entries()) {
+      const [x, z] = [level.map((cell) => cell.x), level.map((cell) => cell.z)];
+      expect(Math.min(...x), `level ${y}`).toBeGreaterThanOrEqual(y * TERRACE);
+      expect(Math.max(...x), `level ${y}`).toBe((y + 1) * TERRACE - 1);
+      expect([Math.min(...z), Math.max(...z)], `level ${y}`).toEqual([VERGE, CHUNK - VERGE - 1]);
     }
   });
 
@@ -74,7 +108,7 @@ describe('ramp surface', () => {
     const soft = rampField(bankedGround(SOFT, [SOFT]), window);
     expect(surfaceHeightAt(soft, 0.5, 0, 1.5)).toBeGreaterThan(1);
     const hard = rampField(bankedGround(HARD, [SOFT]), window);
-    expect(hard.cells.size).toBe(0);
+    expect(hard.cells.length).toBe(0);
     expect(surfaceHeightAt(hard, 0.5, 0, 1.5)).toBe(1);
   });
 
@@ -92,8 +126,8 @@ describe('ramp surface', () => {
 
   it('keeps a rise of two blocks a wall', () => {
     const window = box(0, MESH_REACH, 0, 4);
-    expect(rampField(bankedGround(SOFT, [SOFT]), window).cells.size).toBeGreaterThan(0);
-    expect(rampField(bankedGround(SOFT, [SOFT, SOFT]), window).cells.size).toBe(0);
+    expect(rampField(bankedGround(SOFT, [SOFT]), window).cells.length).toBeGreaterThan(0);
+    expect(rampField(bankedGround(SOFT, [SOFT, SOFT]), window).cells.length).toBe(0);
   });
 
   it('keeps every corner a slope shares with unsloped ground at that ground, so no crack opens at its edge', () => {
@@ -201,7 +235,7 @@ describe('player work under ramps', () => {
       if (placed) {
         world.support.markPlaced([1, 1, 1]);
       }
-      return rampField(worldRead(world), rows(0, 1)).cells.size;
+      return rampField(worldRead(world), rows(0, 1)).cells.length;
     };
     expect(coned(false)).toBeGreaterThan(0);
     expect(coned(true)).toBe(0);

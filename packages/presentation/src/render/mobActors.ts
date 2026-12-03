@@ -215,7 +215,9 @@ export interface ActorRenderer {
   actorIncapacitated?: (id: EntityId, actor: Actor) => void;
   /** Called once for every part severed (packages/engine/src/core/actorSystem.ts's onSever, forwarded by play.ts) — a flying
    * limb of debris, not the whole actor; see MobActorMeshes' own doc comment. */
-  setWorld?: (isSolid: RigidWorld['isSolid'], blockSize: number) => void;
+  setWorld?: (isSolid: RigidWorld['isSolid'], blockSize: number, slopeAt?: RigidWorld['slopeAt']) => void;
+  /** Called when the world's slopes went or came, so bodies at rest on the old ground settle on the new. */
+  groundChanged?: () => void;
   actorSevered?: (id: EntityId, part: string, hit?: HitImpulse, actor?: Actor) => Vec3 | undefined;
   /** Called when a hit knocks flesh out of a fused-mass body (packages/engine/src/core/actorSystem.ts's onCarve, forwarded by play.ts). */
   actorCarved?: (id: EntityId, actor: Actor) => void;
@@ -1133,11 +1135,15 @@ export class MobActorMeshes implements ActorRenderer {
     }
   }
 
-  setWorld(isSolid: RigidWorld['isSolid'], blockSize: number): void {
+  setWorld(isSolid: RigidWorld['isSolid'], blockSize: number, slopeAt?: RigidWorld['slopeAt']): void {
     if (!(blockSize > 0 && Number.isFinite(blockSize))) {
       throw new RangeError('blockSize must be positive and finite');
     }
-    this.world = { isSolid, blockSize };
+    this.world = { isSolid, blockSize, ...(slopeAt ? { slopeAt } : {}) };
+  }
+
+  groundChanged(): void {
+    this.ragdolls?.groundChanged();
   }
 
   /** The next insertOrder value for a new corpse or debris (see nextDeadOrder's own doc comment). */

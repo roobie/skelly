@@ -1482,6 +1482,7 @@ const startPlayWith = (
       inputRecording.recorder.queueColumnChange(cx, cz, false);
     }
   };
+  streamer.warmColumn = session.warmGround;
   const view = createPlayView(engine, inventory, appendError, {
     models: options.assets.models,
     actorFigureFiles,

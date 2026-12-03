@@ -8,6 +8,7 @@ read_if:
   - you're deciding whether a rejected measurement can support a performance claim
   - you're reducing main-thread inventory or collision work without changing simulation rules
   - you change cell-query addressing, lookup reuse or its invalidation ownership
+  - you're considering a broad phase for actor separation
 ---
 
 # Real-GPU baseline
@@ -134,6 +135,11 @@ vehicle changes. See `packages/engine/src/core/world.ts`, `World.getChunk`;
 axes rather than packing an unbounded position into an inexact integer: a cheaper key must never
 turn distant cells into the same obstruction. Preserve blocker traversal order as well as occupancy,
 so changing the lookup index cannot change downstream accumulation order.
+
+A broad-phase grid is not justified for actor separation: retaining the pair scan keeps the work
+quadratic, while non-touching pairs are already cheap to reject with a box overlap test. The costly
+work is pushing touching bodies and checking terrain, so reducing pair calls alone does not establish
+a saving. See `packages/engine/src/core/physics.ts`, `separateBodies` and `separatePair`.
 
 Performance evidence belongs outside the repository, not in timing assertions that depend on the
 execution host. Frame callback counts are not simulation rates: distinguish selected actor counts
