@@ -76,6 +76,7 @@ interface SmokeTransferColumn {
   outgoing: Float64Array;
   adjacent: SmokeTransferColumn[];
   free: Uint8Array | undefined;
+  ceilings: Float64Array | undefined;
 }
 
 const order = (a: Pick<Sample, 'cell'>, b: Pick<Sample, 'cell'>): number =>
@@ -113,6 +114,7 @@ const resizeColumn = (column: SmokeColumn, minY: number, maxY: number): void => 
 /** Amount in air, independent of publication, physical ray queries and flame presentation. */
 export class Smoke {
   private readonly columns = new Map<number, Map<number, SmokeColumn>>();
+  private readonly structure = new Map<number, Map<number, SmokeTransferColumn>>();
   private occupied = 0;
   private pendingSamples = 0;
   private remainderGameSeconds = 0;
@@ -227,6 +229,7 @@ export class Smoke {
   private prepare(terrain: CanonicalTerrain, registry: Registry): void {
     if (terrain !== this.terrain || registry !== this.registry) {
       this.unwatch?.();
+      this.structure.clear();
       this.minY = terrain.terrain.scale.minCy * CHUNK;
       this.maxY = (terrain.terrain.scale.maxCy + 1) * CHUNK;
       for (const column of this.allColumns()) {
@@ -269,6 +272,7 @@ export class Smoke {
         .flatMap(([x, rows]) => [...rows].map((z) => [x, z] as const))
         .sort(([ax, az], [bx, bz]) => ax - bx || az - bz),
     );
+    this.pruneStructure(touched);
     this.refreshPieces();
     for (const column of this.allColumns()) {
       this.refreshCeilings(column);
@@ -285,10 +289,7 @@ export class Smoke {
     } = bounds;
     for (let x = x0; x < x0 + width; x++) {
       for (let z = z0; z < z0 + depth; z++) {
-        const column = this.columns.get(x)?.get(z);
-        if (column) {
-          column.ceilingsValid = false;
-        }
+        this.invalidateColumn(x, z);
       }
     }
   }
@@ -299,8 +300,10 @@ export class Smoke {
     }
     const changed = this.entities.standingChangesSince(this.entitiesAt);
     if (!changed) {
-      for (const column of this.allColumns()) {
-        column.ceilingsValid = false;
+      for (const rows of this.structure.values()) {
+        for (const entry of rows.values()) {
+          this.invalidateColumn(entry.x, entry.z);
+        }
       }
       this.pieceBounds.clear();
     }
@@ -318,22 +321,62 @@ export class Smoke {
 
   private invalidate(cx: number, cz: number, cell?: Readonly<Vec3>): void {
     if (cell) {
-      const column = this.columns.get(cell[0])?.get(cell[2]);
-      if (column) {
-        column.ceilingsValid = false;
-      }
+      this.invalidateColumn(cell[0], cell[2]);
       return;
     }
     for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) {
-      const rows = this.columns.get(x);
-      if (!rows) {
-        continue;
-      }
       for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) {
-        const column = rows.get(z);
-        if (column) {
-          column.ceilingsValid = false;
+        this.invalidateColumn(x, z);
+      }
+    }
+  }
+
+  private invalidateColumn(x: number, z: number): void {
+    const column = this.columns.get(x)?.get(z);
+    if (column) {
+      column.ceilingsValid = false;
+    }
+    const entry = this.structure.get(x)?.get(z);
+    if (entry) {
+      entry.ceilings = undefined;
+      entry.free?.fill(0);
+    }
+  }
+
+  private transferAt(x: number, z: number): SmokeTransferColumn {
+    let rows = this.structure.get(x);
+    if (!rows) {
+      rows = new Map();
+      this.structure.set(x, rows);
+    }
+    let entry = rows.get(z);
+    if (!entry) {
+      entry = {
+        x,
+        z,
+        column: this.columns.get(x)?.get(z),
+        first: 0,
+        outgoing: new Float64Array(0),
+        adjacent: [],
+        free: undefined,
+        ceilings: undefined,
+      };
+      rows.set(z, entry);
+    }
+    return entry;
+  }
+
+  private pruneStructure(regions: Map<number, Set<number>>): void {
+    for (const [x, rows] of this.structure) {
+      for (const [z, entry] of rows) {
+        if (!regions.get(toChunk(x))?.has(toChunk(z))) {
+          rows.delete(z);
+        } else if (entry.adjacent.some((target) => !regions.get(toChunk(target.x))?.has(toChunk(target.z)))) {
+          entry.adjacent = [];
         }
+      }
+      if (rows.size === 0) {
+        this.structure.delete(x);
       }
     }
   }
@@ -342,33 +385,36 @@ export class Smoke {
     if (column.ceilingsValid) {
       return;
     }
+    const entry = this.transferAt(column.x, column.z);
+    if (entry.ceilings) {
+      column.ceilings = entry.ceilings;
+      column.ceilingsValid = true;
+      return;
+    }
     let ceiling = this.maxY;
     for (let index = column.ceilings.length - 1; index >= 0; index--) {
       const y = column.baseY + index;
-      if (this.measuring) {
-        this.measuring.solidQueries += 1;
+      let free = entry.free?.[index] ?? 0;
+      if (free === 0) {
+        if (this.measuring) {
+          this.measuring.solidQueries += 1;
+        }
+        free = this.solid!(column.x, y, column.z) ? 2 : 1;
       }
-      if (this.solid!(column.x, y, column.z)) {
+      if (free === 2) {
         ceiling = y;
       }
       column.ceilings[index] = ceiling;
     }
     column.ceilingsValid = true;
+    entry.ceilings = column.ceilings;
   }
 
   private freeAt(x: number, y: number, z: number): boolean {
     if (y < this.minY || y >= this.maxY) {
       return false;
     }
-    const column = this.columns.get(x)?.get(z);
-    if (!column) {
-      if (this.measuring) {
-        this.measuring.solidQueries += 1;
-      }
-      return !this.solid!(x, y, z);
-    }
-    this.refreshCeilings(column);
-    return column.ceilings[y - column.baseY]! > y;
+    return this.transferFree(this.transferAt(x, z), y);
   }
 
   /** Integrates source intervals before capped exhaustion may remove their fire entries. */
@@ -431,6 +477,7 @@ export class Smoke {
     }
     if (!this.active) {
       this.columns.clear();
+      this.structure.clear();
     }
   }
 
@@ -462,9 +509,7 @@ export class Smoke {
       residentChunks: terrain.world.chunks.size,
     };
     this.measuring = sample;
-    for (const column of this.allColumns()) {
-      sample.peakBufferBytes += column.current.byteLength * 4;
-    }
+    sample.peakBufferBytes = this.bufferBytes();
     terrain.onRead = () => {
       sample.terrainReads += 1;
       previousRead?.();
@@ -486,10 +531,31 @@ export class Smoke {
     };
   }
 
+  private bufferBytes(): number {
+    const buffers = new Set<ArrayBufferLike>();
+    for (const column of this.allColumns()) {
+      for (const values of [column.current, column.next, column.pending, column.ceilings]) {
+        buffers.add(values.buffer);
+      }
+    }
+    for (const rows of this.structure.values()) {
+      for (const entry of rows.values()) {
+        buffers.add(entry.outgoing.buffer);
+        if (entry.ceilings) {
+          buffers.add(entry.ceilings.buffer);
+        }
+        if (entry.free) {
+          buffers.add(entry.free.buffer);
+        }
+      }
+    }
+    return [...buffers].reduce((sum, buffer) => sum + buffer.byteLength, 0);
+  }
+
   private finishMeasurement(sample: SmokeStepMeasurement, terrain: CanonicalTerrain): void {
+    sample.bufferBytes = this.bufferBytes();
     for (const column of this.allColumns()) {
       sample.activeColumns += 1;
-      sample.bufferBytes += column.current.byteLength * 4;
       for (let i = column.first; i <= column.last; i++) {
         const amount = column.current[i]! + column.pending[i]!;
         if (amount > 0) {
@@ -582,6 +648,9 @@ export class Smoke {
       this.refreshCeilings(column);
       return column.ceilings[y - column.baseY]! > y;
     }
+    if (target.ceilings) {
+      return target.ceilings[y - this.minY]! > y;
+    }
     if (!target.free) {
       target.free = new Uint8Array(this.maxY - this.minY);
       this.measureScratch(target.free.byteLength);
@@ -589,7 +658,10 @@ export class Smoke {
     const { free } = target;
     const index = y - this.minY;
     if (free[index] === 0) {
-      free[index] = this.freeAt(target.x, y, target.z) ? 1 : 2;
+      if (this.measuring) {
+        this.measuring.solidQueries += 1;
+      }
+      free[index] = this.solid!(target.x, y, target.z) ? 2 : 1;
     }
     return free[index] === 1;
   }
@@ -601,6 +673,27 @@ export class Smoke {
     }
   }
 
+  private prepareTransfers(donors: readonly SmokeColumn[]): void {
+    for (const rows of this.structure.values()) {
+      for (const entry of rows.values()) {
+        entry.column = this.columns.get(entry.x)?.get(entry.z);
+        entry.outgoing.fill(0);
+      }
+    }
+    for (const column of donors) {
+      const entry = this.transferAt(column.x, column.z);
+      entry.first = column.first + column.baseY;
+      const length = Math.max(0, column.last - column.first + 1) * faces.length;
+      if (entry.outgoing.length < length) {
+        entry.outgoing = new Float64Array(length);
+        this.measureScratch(entry.outgoing.byteLength);
+      }
+      if (entry.adjacent.length === 0) {
+        entry.adjacent = faces.map(([dx, , dz]) => this.transferAt(column.x + dx, column.z + dz));
+      }
+    }
+  }
+
   private step(tuning: SmokeTuning): void {
     this.losses.solid = 0;
     this.losses.decay = 0;
@@ -609,36 +702,15 @@ export class Smoke {
     for (const column of donors) {
       this.freezeColumn(column);
     }
-    const transfers = new Map<number, Map<number, SmokeTransferColumn>>();
-    const transferAt = (x: number, z: number): SmokeTransferColumn => {
-      let rows = transfers.get(x);
-      if (!rows) {
-        rows = new Map();
-        transfers.set(x, rows);
-      }
-      let entry = rows.get(z);
-      if (!entry) {
-        const column = this.columns.get(x)?.get(z);
-        entry = { x, z, column, first: 0, outgoing: new Float64Array(0), adjacent: [], free: undefined };
-        rows.set(z, entry);
-      }
-      return entry;
-    };
-    for (const column of donors) {
-      const entry = transferAt(column.x, column.z);
-      entry.first = column.first + column.baseY;
-      entry.outgoing = new Float64Array(Math.max(0, column.last - column.first + 1) * faces.length);
-      this.measureScratch(entry.outgoing.byteLength);
-      entry.adjacent = faces.map(([dx, , dz]) => transferAt(column.x + dx, column.z + dz));
-    }
+    this.prepareTransfers(donors);
     // Newly allocated recipients cannot donate until the next step.
     for (const column of donors) {
-      this.discoverRecipients(transferAt(column.x, column.z));
+      this.discoverRecipients(this.transferAt(column.x, column.z));
     }
     for (const column of this.allColumns()) {
-      const entry = transferAt(column.x, column.z);
+      const entry = this.transferAt(column.x, column.z);
       if (entry.adjacent.length === 0) {
-        entry.adjacent = faces.map(([dx, , dz]) => transferAt(column.x + dx, column.z + dz));
+        entry.adjacent = faces.map(([dx, , dz]) => this.transferAt(column.x + dx, column.z + dz));
       }
       this.gatherColumn(entry);
     }
@@ -650,6 +722,7 @@ export class Smoke {
         changed ||= columnChanged;
         if (column.first > column.last) {
           rows.delete(z);
+          this.transferAt(x, z).column = undefined;
         }
       }
       if (rows.size === 0) {
@@ -816,6 +889,7 @@ export class Smoke {
 
   resetState(state: Readonly<SavedSmoke>, tuning: SmokeTuning): void {
     this.columns.clear();
+    this.structure.clear();
     this.occupied = 0;
     this.pendingSamples = 0;
     this.remainderGameSeconds = 0;

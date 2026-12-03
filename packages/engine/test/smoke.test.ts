@@ -110,6 +110,49 @@ describe('shared smoke flux', () => {
     expect(measured.terrain.onGenerateColumn).toBeUndefined();
     clock.mockRestore();
   });
+  it('matches cold terrain structure on every step across a mid-run terrain edit', () => {
+    const cached = fixture();
+    const cold = fixture();
+    for (const f of [cached, cold]) {
+      sealRoom(f);
+      f.smoke.restoreState(saved([{ cell: [2, 6, 2], density: 5 }]), f.config);
+    }
+    const edit = (f: ReturnType<typeof fixture>) => {
+      f.block(2, 7, 2, 0);
+      f.block(2, 6, 2);
+    };
+    const reads = [0, 0];
+    cached.terrain.onRead = () => {
+      reads[0]! += 1;
+    };
+    cold.terrain.onRead = () => {
+      reads[1]! += 1;
+    };
+    for (let step = 0; step < 16; step++) {
+      if (step === 12) {
+        expect(cached.density([2, 6, 2])).toBeGreaterThan(0);
+        edit(cached);
+        edit(cold);
+      }
+      cold.smoke.resetState(cold.smoke.snapshotState(), cold.config);
+      reads.fill(0);
+      cached.advance();
+      cold.advance();
+      expect(cached.smoke.snapshotState()).toEqual(cold.smoke.snapshotState());
+      expect(cached.smoke.losses.solid).toBeCloseTo(cold.smoke.losses.solid, 12);
+      expect(cached.smoke.losses.decay).toBeCloseTo(cold.smoke.losses.decay, 12);
+      expect(cached.smoke.losses.cutoff).toBeCloseTo(cold.smoke.losses.cutoff, 12);
+      if (step === 11) {
+        expect(reads[0]).toBe(0);
+        expect(reads[1]).toBeGreaterThan(0);
+      }
+      if (step === 12) {
+        expect(cached.smoke.losses.solid).toBeGreaterThan(0);
+        expect(cached.density([2, 6, 2])).toBe(0);
+      }
+    }
+  });
+
   it('resets evolved smoke to a reachable partial-step save and replays the same next step', () => {
     const f = fixture();
     const source = [{ cell: [2, 4, 2] as Vec3, remainingGameSeconds: 2 }];

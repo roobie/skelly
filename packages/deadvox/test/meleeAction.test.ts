@@ -2,8 +2,8 @@ import type { ActorDef } from '@skelly/engine/content';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import type { MeleeWeapon } from '@skelly/engine/internal/core/actorSystem.ts';
 import { type MeleeProfile, meleeContactTime } from '@skelly/engine/internal/core/meleePose.ts';
-import { projectileShot } from '@skelly/engine/internal/core/pellets.ts';
 import type { SwungMeleeClassDef } from '@skelly/engine/internal/core/meleeStrike.ts';
+import { projectileShot } from '@skelly/engine/internal/core/pellets.ts';
 import { type MeleeActionState, PlayerCombat } from '@skelly/engine/internal/core/playerCombat.ts';
 import {
   resolveMeleeWeapon,
