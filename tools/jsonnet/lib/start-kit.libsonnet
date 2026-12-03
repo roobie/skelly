@@ -32,7 +32,7 @@ local common = {
   ],
   defaultForSite: true,
 };
-// Debug-only with every skill at the top level; see `docs/PROCESS.md`, "Reviews by eye and by play".
+// Debug-only with every skill at the top level and without inherited beans; see `docs/PROCESS.md`, "Reviews by eye and by play".
 local look = { debugOnly: true, allSkills: 10, kit: [entry for entry in super.kit if entry.id != 'beans'] };
 {
   day: day,
