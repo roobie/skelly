@@ -1284,16 +1284,8 @@ const verifyAdsFireReplay = async (browserInstance, port, renderOverride) => {
       const r = globalThis.primaryActionTest;
       return r.session.leanAmount < 0 && Math.abs(r.engine.camera.rotation.z) > 1e-6;
     });
-    // The live lean is read after the restart, so the restart waits until the lean has stopped moving.
-    const leanSample = await page.evaluateHandle(() => ({ time: Number.NaN, lean: Number.NaN }));
-    await page.waitForFunction((last) => {
-      const { session } = globalThis.primaryActionTest;
-      const settled = session.sim.time > last.time && session.leanAmount === last.lean;
-      last.time = session.sim.time;
-      last.lean = session.leanAmount;
-      return settled;
-    }, leanSample);
-    await leanSample.dispose();
+    // Simulation time can advance between player ticks; equal samples do not prove the lean ramp has ended.
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.leanAmount === -1);
     await restartInputRecording(page);
     const recordedLean = await page.evaluate(() => globalThis.primaryActionTest.session.leanAmount);
     const replayPreludeStart = await page.evaluate(() => globalThis.primaryActionTest.session.sim.time);
@@ -2856,7 +2848,7 @@ try {
       page.evaluate(() => {
         const r = globalThis.primaryActionTest;
         return {
-          stamina: r.session.sim.needs.stamina,
+          stamina: r.session.sim.body.exertion.amount,
           swings: [...r.swings],
           on: r.inventory.itemByUid(r.lightUid)?.on ?? false,
         };
@@ -2938,7 +2930,7 @@ try {
           const light = r.inventory.itemByUid(r.lightUid);
           const before = {
             swings: r.swings.length,
-            stamina: r.session.sim.needs.stamina,
+            stamina: r.session.sim.body.exertion.amount,
             lightOn: Boolean(light?.on),
           };
           r.clearNotice();
@@ -2958,7 +2950,7 @@ try {
           }
           const after = {
             swings: r.swings.length,
-            stamina: r.session.sim.needs.stamina,
+            stamina: r.session.sim.body.exertion.amount,
             lightOn: Boolean(light?.on),
           };
           const result = {

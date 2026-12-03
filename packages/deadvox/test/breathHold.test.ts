@@ -20,7 +20,10 @@ import { AIM, type MoveIntent, type StanceToggle } from './playerFixture.ts';
 const registry = baseRegistry();
 const firearmsTuning = firearmsCombatTuning(registry);
 const { breathHold } = firearmsTuning;
-const { windedBelow } = registry.body.get('player')!.needs.stamina;
+const windedBelow =
+  (registry.pools.get(registry.body.get('player')!.resources.exertion)!.maximum *
+    registry.body.get('player')!.exertion.windedBelow) /
+  100;
 const DT = 1 / PHYSICS_RATE;
 
 const aimWith = (sigmaRadiansPerSqrtSecond: number) => {
@@ -242,9 +245,9 @@ describe('holding breath in play', () => {
     runtime.setIntent({ sprint: true });
     runtime.advance(1);
     expect(session.aim.breathHeld).toBe(true);
-    const before = session.sim.needs.stamina;
+    const before = session.sim.body.exertion.amount;
     runtime.advance(30);
-    expect(session.sim.needs.stamina).toBeLessThan(before);
+    expect(session.sim.body.exertion.amount).toBeLessThan(before);
     expect(session.sprinting).toBe(false);
 
     runtime.setIntent({ sprint: true, forward: 1 });
@@ -266,9 +269,9 @@ describe('holding breath in play', () => {
     runtime.setIntent({ sprint: true });
     let ticks = 0;
     runtime.advance(1);
-    let staminaAtGiveOut = session.sim.needs.stamina;
+    let staminaAtGiveOut = session.sim.body.exertion.amount;
     while (session.aim.breathHeld && ticks < 60 * PHYSICS_RATE) {
-      staminaAtGiveOut = session.sim.needs.stamina;
+      staminaAtGiveOut = session.sim.body.exertion.amount;
       runtime.advance(1);
       ticks += 1;
     }

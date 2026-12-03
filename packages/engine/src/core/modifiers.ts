@@ -79,8 +79,8 @@ const MODIFIED_EFFECTS = {
   'practice.gain': { bound: 'nonNegative', better: 'higher' },
   /** Amount a granted resource pool holds when full. */
   'pool.maximum': { bound: 'nonNegative', better: 'higher' },
-  /** Amount a resource pool moves toward its maximum per Game second. */
-  'pool.recoveryPerGameSecond': { bound: 'nonNegative', better: 'higher' },
+  /** Amount a resource pool moves toward its maximum per second of its content-selected clock. */
+  'pool.recoveryRate': { bound: 'nonNegative', better: 'higher' },
   /** Share of a furniture piece's weight the mover bears; only a whole share lifts it off the floor. */
   'furniture.liftShare': { bound: 'fraction', better: 'higher', contested: true },
 } as const satisfies Record<string, EffectRule>;
@@ -148,6 +148,16 @@ export interface EffectFeeds {
   /** What a contest attribute is against, on the attribute's scale. */
   readonly difficulty?: number | undefined;
   readonly maximum?: number | undefined;
+  readonly conditions?: readonly ConditionFeed[] | undefined;
+  readonly conditionInputs?: ConditionInputs | undefined;
+}
+
+export type ConditionInput = 'calories' | 'hydration' | 'fatigue' | 'anyCriticalNeed';
+export type ConditionInputs = Readonly<Record<ConditionInput, number>>;
+export interface ConditionFeed {
+  readonly input: ConditionInput;
+  readonly interpolation?: 'linear' | 'step';
+  readonly curve: readonly { readonly at: number; readonly factor: number }[];
 }
 
 type ModifierTarget =
@@ -174,7 +184,7 @@ export const UNSKILLED: SkilledActor = { skillLevel: () => 0 };
 
 /** One source's share of a resolved value, in pipeline order. */
 export interface EffectStep {
-  readonly stage: 'attribute' | 'skill' | 'modifier';
+  readonly stage: 'attribute' | 'skill' | 'modifier' | 'condition';
   /** The attribute id, the skill role, or the modifier's source. */
   readonly source: string;
   readonly multiply: number;
@@ -281,6 +291,21 @@ const attributeFactor = (feed: AttributeFeed, value: number, difficulty: number 
   return contestFactor(feed.contest, difficulty > 0 ? value / difficulty : Number.POSITIVE_INFINITY);
 };
 
+const conditionFactor = (feed: ConditionFeed, input: number): number => {
+  for (let index = 1; index < feed.curve.length; index++) {
+    const lower = feed.curve[index - 1]!;
+    const upper = feed.curve[index]!;
+    if (input < upper.at) {
+      if (feed.interpolation === 'step') {
+        return lower.factor;
+      }
+      const share = Math.max(0, (input - lower.at) / (upper.at - lower.at));
+      return lower.factor + (upper.factor - lower.factor) * share;
+    }
+  }
+  return feed.curve.at(-1)!.factor;
+};
+
 /**
  * The one point where attributes, skills and modifiers change a number a mechanism reads from content, so a source
  * added later reaches every mechanism that reads through it (`packages/deadvox/docs/magic-mod.md`, "Skills and the
@@ -297,7 +322,8 @@ export const resolve = (
   const steps: EffectStep[] = [];
   const scaled = applyFeeds(base, actor, feeds, steps);
   const modified = applyModifiers(scaled, actor.modifiers ?? EMPTY_MODIFIERS, effect, steps);
-  const resolution = { base, value: boundedValue(effect, modified, feeds.maximum), steps };
+  const conditioned = applyConditions(modified, feeds, steps);
+  const resolution = { base, value: boundedValue(effect, conditioned, feeds.maximum), steps };
   actor.trace?.set(effect, resolution);
   return resolution;
 };
@@ -317,7 +343,24 @@ export const modified = (
   }
   const scaled = applyFeeds(base, actor, feeds, undefined);
   const value = applyModifiers(scaled, actor.modifiers ?? EMPTY_MODIFIERS, effect, undefined);
-  return boundedValue(effect, value, feeds.maximum);
+  return boundedValue(effect, applyConditions(value, feeds, undefined), feeds.maximum);
+};
+
+const applyConditions = (value: number, feeds: EffectFeeds, steps: EffectStep[] | undefined): number => {
+  if (!feeds.conditions) {
+    return value;
+  }
+  let conditioned = value;
+  for (const feed of feeds.conditions) {
+    const input = feeds.conditionInputs?.[feed.input];
+    if (input === undefined) {
+      throw new Error(`Missing condition input ${feed.input}`);
+    }
+    const factor = conditionFactor(feed, input);
+    conditioned *= factor;
+    steps?.push({ stage: 'condition', source: feed.input, multiply: factor, add: 0 });
+  }
+  return conditioned;
 };
 
 const boundedValue = (effect: ModifiedEffect, value: number, maximum: number | undefined): number => {

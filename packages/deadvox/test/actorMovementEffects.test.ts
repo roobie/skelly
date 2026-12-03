@@ -57,6 +57,7 @@ const run = (
       dayPhase: () => dayPhaseAt(registry.dayCycle!, 43_200),
       tuning: TEST_SENSE_TUNING,
       actorFigureFiles: figureFiles,
+      attributes: new Map([...registry.attributes, [attribute, { id: attribute, name: 'Fixture agility' }]]),
       activeActorRadiusMetres: background ? 1 : 100,
       isLoaded: () => true,
       hurtPlayer: () => undefined,

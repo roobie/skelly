@@ -106,7 +106,7 @@ export class AgentController {
 
   updatePerception(): void {
     const scratch = this.tickScratch;
-    const { actor, type, pos, player, dayState, blockSize, isOpaque, time, rng, perception } = scratch;
+    const { actor, type, pos, player, dayState, blockSize, isOpaque, sightCells, time, rng, perception } = scratch;
     const soundBlocking = this.options.isSoundBlocking ?? scratch.isSolid;
     perception.def = type;
     perception.from = pos;
@@ -115,7 +115,7 @@ export class AgentController {
     perception.dayPhase = dayState.phase;
     perception.sightBlend = dayState.sightBlend;
     perception.blockSize = blockSize;
-    perception.isSolid = isOpaque;
+    perception.isSolid = sightCells;
     perception.isSunExposedAt = this.options.isSunExposedAt;
     perception.tuning = this.options.tuning;
     scratch.sees = seesPlayer(perception);

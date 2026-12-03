@@ -1,15 +1,16 @@
 // The test track's raised ground features. Layer 0 is the lane's surface block, so a feature is the layers above it
-// and the lane stays one surface. Each layer is half a metre; `heights` gives every column's solid layers above the
-// surface, and `solid` limits which rows carry the feature.
+// and the lane stays one surface. Features are the lane's dirt, so the ramps surface eases their one-block rises. Each
+// layer is half a metre; `heights` gives every column's solid layers above the surface, and `solid` limits which rows
+// carry the feature.
 local feature(id, heights, levels, rows, solid=function(z) true) = {
   id: id,
   lootContext: { usage: [], tier: 'Tier1' },
   size: [std.length(heights), levels, rows],
-  palette: { '.': 'air', a: 'asphalt', k: 'concrete' },
+  palette: { '.': 'air', d: 'dirt' },
   layers: [
     [
       std.join('', [
-        if level == 0 then 'a' else if level <= h && solid(z) then 'k' else '.'
+        if level == 0 || (level <= h && solid(z)) then 'd' else '.'
         for h in heights
       ])
       for z in std.range(0, rows - 1)

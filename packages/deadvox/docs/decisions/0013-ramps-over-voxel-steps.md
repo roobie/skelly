@@ -39,11 +39,19 @@ rock and built edges stand square; which blocks ease is content, see
   stays a wall, so a car cannot climb a cliff.
 - **The cap on N is the mesher's border,** so an edit dirties no more chunks than a
   cube edit does. See `packages/engine/src/core/world.ts`, `MESH_REACH`.
-- **One surface.** Everything that touches the ground is to meet the slope where it is
-  drawn: feet, zombies, items, shots, sight, picking and cars. All of them are to read
-  one function, `packages/engine/src/core/rampSurface.ts`, `rampField`; wiring them to
-  it is open in #2147. Grid systems stay on blocks: support, liquids, light, sound,
-  placement and saves, so a slope lies only under open air.
+- **One surface.** Everything that touches the ground meets the slope: feet, zombies,
+  items, shots, sight, picking and cars. They read one surface, built by
+  `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
+  `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
+  colliders directly. So none can stand, land, see or hit where another does not. The
+  drive spike is the gap: it compares ground surfaces, so it builds slopes when its own
+  surface choice asks for them, whatever the slope switch says, and it reads no player
+  work, so its car meets dug and placed cells eased; see
+  `packages/deadvox/src/debug/driveSpike/terrainSurfaces.ts`, `rampPatch`. Grid
+  systems stay on blocks:
+  support, liquids, light, sound, placement and saves, so a slope lies only under open
+  air. A zombie's sense of a light stays with light, on blocks. Placement aims through
+  the slope but fills whole cells, so it places in the cell the slope faces most.
 - **Player work stays crisp; blasts and collapse ease.** A placed block raises no
   slope and a dug pit keeps its edges; ground changed by explosions or collapse eases
   like natural ground.
@@ -68,12 +76,21 @@ collapse and actors leave no mark, since that ground is to ease. Breaking a bloc
 player placed digs nothing, because its cell was open before it. Clearing rubble
 digs nothing either: it takes away debris that fell, and leaves the ground as it
 was. The mark ends with any later change of its cell, so ground that fills a pit
-eases again. The marks are saved because they will change where feet stand once
-#2147 wires `packages/engine/src/core/rampSurface.ts`, `playerWork` into the field
-that ground queries read.
+eases again. The marks are saved because they change where feet stand.
 
-Ramp lengths are set on default content: nothing draws or walks a slope until #2147,
-so they change no play. Ramp cells do not merge greedily, so they cost more triangles than flat
-faces; that cost is measured on the reference laptop class before the drawing of
-slopes merges under #2147. Drawing slopes, walking and casting on them, and the
-vehicle colliders built on them are open in #2147.
+A body walking down a slope follows it rather than falling a little each step, so it
+stays grounded and can still jump and step.
+
+A pile rests on the slope in its cell, each item on the highest of the slope under it,
+so an item never sinks into the slope and a pick from above meets the item first. The
+pile itself stays keyed by its cell, so saves and grid rules see it where they did.
+
+Slopes are drawn at every distance, since a ring where ground turns back into steps
+would show. They cost more triangles than flat faces; see
+`packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until
+that cost is measured on the reference laptop class in #2147. One switch turns them on
+and off for the drawing and every game ground query at once, all but the drive
+spike's, because a slope drawn but not
+walked, or walked but not drawn, is worse than none; see
+`packages/engine/src/core/rampSwitch.ts`, `RampSwitch`. A start may turn them on for a
+look; see `packages/engine/src/game/config.ts`, `ramps`.

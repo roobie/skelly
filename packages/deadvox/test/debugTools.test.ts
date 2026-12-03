@@ -63,7 +63,6 @@ describe('debug control rows', () => {
     const driveSpike = {
       takeNearestCar: async () => undefined,
       cycleSurface: () => undefined,
-      stepRampRun: () => undefined,
       cycleModel: () => undefined,
       toggleRecording: () => undefined,
       togglePerfRecording: () => undefined,

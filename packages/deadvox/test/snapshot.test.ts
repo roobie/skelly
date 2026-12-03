@@ -20,9 +20,10 @@ import { CHUNK } from '@skelly/engine/world';
 import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { describe, expect, it } from 'vitest';
 import { baseContentSources } from './baseContentFiles.ts';
+import { overlayContent } from './baseRegistry.ts';
 import { buildFixtureRegistry } from './economyFixtures.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
-import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
+import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE, Simulation } from './simulationFixture.ts';
 import {
   advance,
   blockId,
@@ -511,7 +512,9 @@ describe('snapshot state components', () => {
   });
 
   it('round-trips progress during the cancellable sleep-onset phase', async () => {
-    const onsetRegistry = registryWithPlayerBodyTuning({ ...BODY_TUNING_FIXTURE, id: 'player' });
+    const onsetRegistry = overlayContent(registryWithPlayerBodyTuning({ ...BODY_TUNING_FIXTURE, id: 'player' }), [
+      { source: 'sleep-onset-pool-fixture', data: { pools: [EXERTION_POOL_FIXTURE] } },
+    ]);
     const runtime = createRuntime(undefined, true, [fixtureColumns[0]!], { registry: onsetRegistry });
     runtime.sim.needs.fatigue = 50;
     expect(startRest(runtime, 'sleep')).toBeUndefined();

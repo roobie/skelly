@@ -9,7 +9,8 @@ read_if:
   - you're adding or evaluating GPU quality options, including cached surface noise and its comparison against the arithmetic shader
   - you're interpreting or changing debug draw submission counters
   - you're changing crowd pose texture transfers
-  - you're changing shader warm-up or first-frame GPU readiness
+  - you're changing shader warm-up, first-frame GPU readiness or the point-light shader loop
+  - you're changing fabric shader sharing or rubber bump shading
   - you're changing held or worn model invalidation or material lifetime
   - you're changing how vehicle bodies reflect the sky, their clear coats or the option that switches them
 ---
@@ -56,6 +57,8 @@ Switching a light on or off, or dimming it, changes only uniforms, never which l
 
 Keep shader work behind the loading mask, not play frames: smooth play is worth a longer loading screen. Warm the prepared scene because its lighting and geometry select the programs the first draw needs. Direct and post paths both matter because goggles and optics can switch paths during play. Material patches must precede compilation because a patch joins the program key; stand-ins cover models that arrive later because colour and finish uniforms share a program. See `packages/presentation/PROJECT.md`, "GPU readiness", `packages/presentation/src/render/mood.ts`, `Mood.warmUp`, and `packages/presentation/src/render/modelMaterials.ts`, `modelMaterialWarmUp`.
 
+Point lights are lit in one runtime loop, not three's copy of the light body per pool slot, because compiling those copies in every lit program dominated first-world load. The loop must keep each slot's lighting rules, so slot-aligned data such as reach, capsule shadows and the daylight fade keeps its meaning; it does not promise pixel-identical output to the unrolled body. If the loop costs too many frames on the reference laptop, the reserve is to move capsule evaluation out of the light body (#2158). See `packages/presentation/src/render/pointLightLoop.ts`, `withPointSlotTerm`.
+
 Retune beam intensity and decay against three targets. A mid-grey surface at 10 m stays readable. Close surfaces stay under the bloom clip and the ACES shoulder, where a bright warm colour skews towards orange. Brightness varies by under 2x between 0.5 m and 2 m, where plain inverse-distance falloff varies 4x. The near-field offset makes the last two hold while keeping the reach, so a lower offset needs a lower intensity and a higher one allows more. See `packages/mods/skelly.senses/senses.jsonnet`, `nearFieldMetres`, and `test/lightFalloff.test.ts`, which checks the close-up variation.
 
 Use `torchspill:true` in the URL hash to turn on authored spill that content leaves disabled, and `torchspill:false` to force the plain cone, without enabling debug mode. This render-only override neither invents absent spill nor changes simulation awareness. See `packages/presentation/src/render/playView.ts`, `createPlayView`. Handheld, head-mounted and weapon-mounted beams share this path; a mounted light takes its lens from the held weapon's model. See `packages/presentation/src/render/flashlightCone.ts`, `withFlashlightSpill`.
@@ -75,6 +78,16 @@ Cached surface noise exchanges repeated arithmetic hashes for a filtered, repeat
 Sun shadows must block buried rooms even when a thick solid's sun-facing surface lies outside the bounded shadow map. Retain its interior-facing surface as an occluder too, without dropping the entry faces that prevent PCF leaks at joined interior corners. See `packages/presentation/src/render/shadows.ts`, `Shadows.drawMaps`, and `test/browser/underground-sun.ts`, `undergroundSunProof`.
 
 Wide ambient occlusion darkens indirect light according to enclosure, while direct sun and flashlight lighting remain separate. The mesher's corner AO remains unchanged. Weathering changes rendering only; building-geometry changes are tracked separately by #396. See `packages/engine/src/core/occlusion.ts` and `packages/presentation/src/render/chunks.ts`, `chunkMaterial`.
+
+## Fabric grain
+
+All fabric kinds share a shader program for otherwise equivalent materials so fewer programs
+compile before the world is ready. Under uniform kind selection the GPU compiler may evaluate
+rubber's noise-to-normal differences differently from a per-kind program, so its bump shading
+can differ slightly. That difference is accepted because it changes looks only, not simulation,
+content values, saves or interaction geometry. Do not retain a separate rubber program merely
+to preserve its pixels. See `packages/presentation/src/render/fabricGrain.ts`, `fabricGrain`,
+and `packages/presentation/src/render/modelMaterials.ts`, `modelMaterialWarmUp`.
 
 ## Material lifetime
 

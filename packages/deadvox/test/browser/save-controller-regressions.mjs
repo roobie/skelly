@@ -642,7 +642,13 @@ try {
       await Promise.all([page.waitForEvent('load'), page.locator('#death button').press('Enter')]);
       await page.waitForFunction(() => globalThis.skellyPlayTest?.engine.site?.guidance !== undefined);
       assert.equal(page.url(), practiceHref, 'death in practice restarts practice on its own page');
-      await page.goBack();
+      await page.click('#go');
+      await page.locator('#overlay').waitFor({ state: 'hidden' });
+      const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+        assert.equal(dialog.type(), 'beforeunload');
+        await dialog.accept();
+      });
+      await Promise.all([page.goBack(), confirmation]);
       await page.locator('#tutorial-start').waitFor({ state: 'visible' });
       assert.equal(page.url(), plainUrl.href, 'Back leaves practice for the page that linked it');
       await page.goBack();
