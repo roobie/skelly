@@ -255,6 +255,7 @@ interface Chunk {
   /** Tight bounds in metres: a chunk with only ground in its bottom blocks gets a flat box, not one around the whole chunk. */
   readonly box: Box3;
   readonly instance: number;
+  readonly triangles: number;
   /** Whether its column is revealed; kept with the reveal set so per-frame culls don't rebuild column keys. */
   revealed: boolean;
 }
@@ -500,6 +501,15 @@ export class ChunkMeshes implements ColumnReveal {
     return this.chunks.size;
   }
 
+  /** Triangles in all the terrain held, in and out of view: what the mesher made, where a frame's count is what a view drew. */
+  get triangles(): number {
+    let total = 0;
+    for (const chunk of this.chunks.values()) {
+      total += chunk.triangles;
+    }
+    return total;
+  }
+
   keys(): IterableIterator<string> {
     return this.chunks.keys();
   }
@@ -537,7 +547,7 @@ export class ChunkMeshes implements ColumnReveal {
     box.max.multiplyScalar(this.blockSize);
     const revealed = this.isRevealed(origin[0], origin[2]);
     this.batch.setPassVisible(instance, 'main', revealed);
-    this.chunks.set(key, { origin: [...origin], box, instance, revealed });
+    this.chunks.set(key, { origin: [...origin], box, instance, triangles: data.indices.length / 3, revealed });
     this.bumpVersion(replaced ? 'replace' : 'insert', sources, key, box);
   }
 
