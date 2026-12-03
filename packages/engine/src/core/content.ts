@@ -102,6 +102,7 @@ import { compileTemplate, findPieces, pieceSize, templateLockIds, templateResolv
 import { vehicleContentIssues } from './vehicleBlueprint.ts';
 import { contentVehicleBlocks } from './vehicleShapeSolid.ts';
 import { checkWearSlots } from './wearSlotContent.ts';
+import { MESH_REACH } from './world.ts';
 import { validateWornState, wornSlotOf } from './wornState.ts';
 
 export type {
@@ -3263,6 +3264,17 @@ const checkBlockShape = (registry: Registry, block: BlockDef, report: Report): v
   }
 };
 
+/** A ramp reaches past its chunk only as far as the mesher's border, so an edit dirties no more chunks than a cube does. */
+const checkRampLength = (block: BlockDef, report: Report): void => {
+  const length = block.rampLength ?? 0;
+  if (length > MESH_REACH) {
+    report('blocks', block.id, '.rampLength', `ramp lengths reach at most ${MESH_REACH} cells, the mesh border`);
+  }
+  if (length > 0 && (!block.solid || block.liquid || block.strut || block.wireMesh || block.fencePosts)) {
+    report('blocks', block.id, '.rampLength', 'ramps require solid bodies and no other shape');
+  }
+};
+
 const checkBlockBurnResult = (registry: Registry, block: BlockDef, report: Report): void => {
   const burn = registry.blockMaterials.get(block.material)?.flammability;
   if ((block.strut || block.loadPath?.kind === 'beam') && burn && !block.burnsTo) {
@@ -3294,6 +3306,7 @@ const checkBlockMaterials = (registry: Registry, report: Report): void => {
   checkBlowSounds(registry, report, 'blockMaterials');
   for (const block of registry.blocks.slice(1)) {
     checkBlockShape(registry, block, report);
+    checkRampLength(block, report);
     checkBlockBurnResult(registry, block, report);
     if (block.fallsTo) {
       checkFallResult(registry, report, { section: 'blocks', id: block.id, result: block.fallsTo });
