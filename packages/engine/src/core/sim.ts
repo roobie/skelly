@@ -196,7 +196,7 @@ export class Simulation {
       a >= onsetEnd &&
       a < wake;
     const asleep = recovering && rest.kind === 'sleep';
-    for (const reason of stepNeeds(this.needs, this.body, simToGameHours(this.clock, b - a), {
+    for (const reason of stepNeeds(this.needs, this.body, gameSecondsOver(this.clock, b - a, b) / SECONDS_PER_HOUR, {
       damageImmune: this.godMode,
       rates: recovering ? { ...awake, fatigue: rest.rate } : awake,
       recoveryFactor: asleep ? this.body.sleepRecoveryFactor : 1,
@@ -225,7 +225,10 @@ export class Simulation {
     const onsetEnd = rest?.sleepOnset
       ? job!.last + (rest.sleepOnset.durationGameSeconds - rest.sleepOnset.elapsedGameSeconds) / this.clock.ratio
       : start;
-    const wake = rest?.wakeAt ?? Number.POSITIVE_INFINITY;
+    const wake =
+      rest?.wakeAtGameTimestamp === undefined
+        ? Number.POSITIVE_INFINITY
+        : simTimeAtElapsed(this.clock, rest.wakeAtGameTimestamp - this.clock.start);
     const boundaries = [...new Set([from, time, start, onsetEnd, wake].filter((t) => t >= from && t <= time))].sort(
       (a, b) => a - b,
     );

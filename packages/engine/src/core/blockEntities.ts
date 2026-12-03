@@ -1279,14 +1279,15 @@ export class BlockEntities {
 
   nonWindowSolid(x: number, y: number, z: number): boolean {
     const entity = this.at(x, y, z);
-    return entity !== undefined && !entity.window && this.blocks(entity) && this.hasPartAt(x, y, z);
+    return entity !== undefined && !entity.window && this.blocks(entity) && this.partAt(entity, x, y, z);
   }
 
   isSolid(x: number, y: number, z: number): boolean {
-    const entity = this.at(x, y, z);
-    const opening = this.doorways.get(key(x, y, z));
+    const cell = key(x, y, z);
+    const opening = this.doorways.get(cell);
+    const entity = this.cells.get(cell) ?? opening;
     return (
-      (entity !== undefined && this.blocks(entity) && this.hasPartAt(x, y, z)) ||
+      (entity !== undefined && this.blocks(entity) && this.partAt(entity, x, y, z)) ||
       (opening !== undefined && opening !== entity && this.windowBlocksCell(opening, x, y, z))
     );
   }
@@ -1294,9 +1295,10 @@ export class BlockEntities {
   /** Whether the entity covering a cell has a part there: a vehicle's or shaped piece's only where it is drawn. */
   hasPartAt(x: number, y: number, z: number): boolean {
     const entity = this.at(x, y, z);
-    if (entity === undefined) {
-      return false;
-    }
+    return entity !== undefined && this.partAt(entity, x, y, z);
+  }
+
+  private partAt(entity: BlockEntity, x: number, y: number, z: number): boolean {
     const def = this.defOf(entity);
     if (entity.window) {
       return this.windowBlocksCell(entity, x, y, z);
@@ -1396,6 +1398,10 @@ export class BlockEntities {
     );
   }
 
+  private nonWindowBlocks(entity: BlockEntity | undefined): boolean {
+    return entity !== undefined && !entity.window && this.blocks(entity);
+  }
+
   obstructs(x: number, y: number, z: number, _channel: 'sight' | 'light'): boolean {
     const cell = key(x, y, z);
     if (this.windowLightAt !== this.standing) {
@@ -1409,11 +1415,17 @@ export class BlockEntities {
       }
       this.windowLightAt = this.standing;
     }
+    if (this.windowLightCells.has(cell)) {
+      return true;
+    }
+    const piece = this.cells.get(cell);
+    const doorway = this.doorways.get(cell);
+    const entity = piece ?? doorway;
+    // The covering piece owns the shape test even when the doorway behind it supplies the obstruction.
     return (
-      this.windowLightCells.has(cell) ||
-      [this.cells.get(cell), this.doorways.get(cell)].some(
-        (entity) => entity && !entity.window && this.blocks(entity) && this.hasPartAt(x, y, z),
-      )
+      (this.nonWindowBlocks(piece) || this.nonWindowBlocks(doorway)) &&
+      entity !== undefined &&
+      this.partAt(entity, x, y, z)
     );
   }
 

@@ -62,7 +62,8 @@ const blockContent = {
         melee: {
           ...policy.melee!,
           blockChanceMinimum: 1,
-          staminaPerAbsorbedPoint: (0.6 * playerBody.needs.spawn.stamina) / BLOCK_STRIKE.body!.damage,
+          staminaPerAbsorbedPoint:
+            (0.6 * registry.pools.get(playerBody.resources.exertion)!.maximum) / BLOCK_STRIKE.body!.damage,
           // Skill moves neither the full-block chance nor the stamina cost, so both hold at any level.
           skills: { mitigation: policy.melee!.skills?.mitigation },
         },

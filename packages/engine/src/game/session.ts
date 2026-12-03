@@ -144,8 +144,9 @@ import { PlayerCombat } from '../core/playerCombat.ts';
 import { playerEyePosition, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
 import type { PlayerStance } from '../core/playerStance.ts';
 import { pryPlan } from '../core/prying.ts';
+import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
-import { raycast, type SolidAt } from '../core/raycast.ts';
+import { faceCell, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import {
   bindReach,
   pileDistance as distanceToPile,
@@ -183,8 +184,8 @@ import { type SolidBricks, worldBricks } from '../core/solidBricks.ts';
 import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
 import { applyStartState } from '../core/startState.ts';
-import { cascadeSupport, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
-import { gameSecondsOver, simTimestamp } from '../core/time.ts';
+import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
+import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
@@ -1012,19 +1013,27 @@ export const createSession = (options: SessionOptions) => {
   const vehicleSight = new VehicleOccupancy(registry, inventory.vehicles, s, 'sight');
   const vehicleLight = new VehicleOccupancy(registry, inventory.vehicles, s, 'light');
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
-  const rayCells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), physicalSolid);
-  const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], ReturnType<typeof blockRayQuery>>();
+  // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
+  const ground = new RampGround(world, registry.blocks);
+  physics.slopes = ground.slopeAt;
+  const groundRays = (occupied: SolidAt): RayAt =>
+    slopeRays(
+      blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied),
+      ground,
+    );
+  const rayCells = groundRays(physicalSolid);
+  const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], RayAt>();
   const meleeRayCells = (motion: Parameters<typeof meleeBlocker>[0]['motion']) => {
     let query = meleeRays.get(motion);
     if (!query) {
-      query = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), meleeBlocker({ kind: 'player', motion }));
+      query = groundRays(meleeBlocker({ kind: 'player', motion }));
       meleeRays.set(motion, query);
     }
     return query;
   };
-  const terrainRayCells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), isSolid);
+  const terrainRayCells = groundRays(isSolid);
   const apertureTerrain = terrainSolid(world, registry);
-  const apertureRay = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), apertureTerrain);
+  const apertureRay = groundRays(apertureTerrain);
   physics.terrainShapeOf = apertureShapes(
     inventory.entities,
     (x, y, z) =>
@@ -1155,13 +1164,7 @@ export const createSession = (options: SessionOptions) => {
     compressionCaps: playerCompressionCaps(registry, options.scenario?.compression),
     clock: sessionClock(options, dayCycle.clockRatio),
   });
-  sim.scheduler.register({
-    id: 'pools',
-    rate: POOL_RECOVERY_RATE,
-    maxStep: POOL_RECOVERY_MAX_STEP,
-    enabled: () => character.heldPools().length > 0,
-    tick: (dt, time) => character.recoverPools(gameSecondsOver(sim.clock, dt, time)),
-  });
+
   const { compression } = sim;
   let scenarioRun: ScenarioRun | undefined;
   const audioEvents = sim.events.reader();
@@ -1523,6 +1526,7 @@ export const createSession = (options: SessionOptions) => {
           point,
           marginBlocks: claimed(registry.figures, 'player')!.clearanceMetres[role] / s,
           isSolid: physicalSolid,
+          slopes: ground.slopeAt,
         });
   /** The eye the simulation aims and picks from; the drawn view's ADS blend never moves it. */
   const playerEye = (look: PlayerLook = playerLook()): Vec3 =>
@@ -1857,7 +1861,12 @@ export const createSession = (options: SessionOptions) => {
     settlePiece(piece, entities.ruin(piece), true);
   };
   /** Lands one blow on a terrain cell; undefined when nothing there takes it. */
-  const applyTerrainStrike = (cell: Vec3, blow: Blow, sound = true): TerrainStrikeResult | undefined => {
+  const applyTerrainStrike = (
+    cell: Vec3,
+    blow: Blow,
+    origin: StrikeOrigin,
+    sound = true,
+  ): TerrainStrikeResult | undefined => {
     const context = options.terrainDestruction;
     if (!context) {
       return undefined;
@@ -1872,6 +1881,7 @@ export const createSession = (options: SessionOptions) => {
       },
       cell,
       blow,
+      origin,
     );
     if (!result) {
       return undefined;
@@ -1893,13 +1903,14 @@ export const createSession = (options: SessionOptions) => {
     }
     return result;
   };
-  /** The player's terrain blow; only the player hears why a trunk holding canopy refuses it. */
+  /** The player's terrain blow, or a blast's; only the player hears why a trunk holding canopy refuses it. */
   const strikeTerrainCell = (
     cell: Vec3,
     blow: Blow,
+    origin: StrikeOrigin,
     { sound = true, refusal = true }: { readonly sound?: boolean; readonly refusal?: boolean } = {},
   ): boolean => {
-    const result = applyTerrainStrike(cell, blow, sound);
+    const result = applyTerrainStrike(cell, blow, origin, sound);
     if (refusal && result?.cause === 'canopy') {
       (options.refusal ?? options.notice)(coreMessage(registry, 'trunkHoldsCanopy'));
     }
@@ -2058,7 +2069,7 @@ export const createSession = (options: SessionOptions) => {
     if (piece && entities.isSolid(...hit.block)) {
       return strikeStandingPiece(piece, blow, body) !== undefined;
     }
-    return hit ? strikeTerrainCell(hit.block, blow) : false;
+    return hit ? strikeTerrainCell(hit.block, blow, 'work') : false;
   };
   /** Records authored start damage on a cell, admitted like a strike's retained damage: the column's supply is
    * read and published before the damage lands, so the damaged world survives streaming and saves. */
@@ -2117,6 +2128,7 @@ export const createSession = (options: SessionOptions) => {
     isSolid: physicalSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),
     isOpaque,
+    sightCells: slopeRays(isOpaque, ground),
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
       physical: physicalSolid,
@@ -2133,7 +2145,7 @@ export const createSession = (options: SessionOptions) => {
       if (!cell) {
         return;
       }
-      const outcome = applyTerrainStrike(cell, blow)?.outcome;
+      const outcome = applyTerrainStrike(cell, blow, 'force')?.outcome;
       // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
       return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
     },
@@ -2367,7 +2379,7 @@ export const createSession = (options: SessionOptions) => {
     let sounds = 0;
     const sound = () => sounds < soundLimit;
     for (const { cell, strength, kind } of targets.cells) {
-      if (strikeTerrainCell(cell, { strength, kind }, { sound: sound(), refusal: false }) && sound()) {
+      if (strikeTerrainCell(cell, { strength, kind }, 'force', { sound: sound(), refusal: false }) && sound()) {
         sounds += 1;
       }
     }
@@ -2596,7 +2608,7 @@ export const createSession = (options: SessionOptions) => {
     const reachBlocks = reachTuning(registry).useReachMetres / s;
     const hit = raycast(origin, direction, reachBlocks, rayCells);
     const cell = hit
-      ? hit.block.map((coordinate, axis) => coordinate + Math.sign(hit.normal[axis]!))
+      ? faceCell(hit)
       : origin.map((coordinate, axis) => Math.floor(coordinate + direction[axis]! * reachBlocks));
     return [cell[0]!, cell[1]!, cell[2]!];
   };
@@ -2986,7 +2998,7 @@ export const createSession = (options: SessionOptions) => {
       sim.body.spendExertion(sim.needs, bodyTuning.exertion.sprintPerSimSecond * dt, 'partial');
     }
     sim.body.recoverResources(
-      simToGameSeconds(sim.clock, simSeconds(dt)),
+      gameSecondsOver(sim.clock, dt, time),
       simSeconds(dt),
       sim.needs,
       carrying || aim.breathHeld || sprinting,
@@ -3053,7 +3065,7 @@ export const createSession = (options: SessionOptions) => {
       const step = preparePlayerStep(dt, time);
       applyAimViewPitchShift();
       if (!playerInput?.worldReady || body.buried) {
-        sim.body.recoverResources(simToGameSeconds(sim.clock, simSeconds(dt)), simSeconds(dt), sim.needs, false);
+        sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, false);
         return;
       }
       advancePlayerMovement(dt, time, step);
@@ -3233,13 +3245,16 @@ export const createSession = (options: SessionOptions) => {
       return plan.ok ? undefined : plan.reason;
     },
     strike: (cell, toolUid, workedGameSeconds) => {
-      const progressOf = (_tool: number, simSeconds: number) => ({ simSeconds, gameSeconds: workedGameSeconds });
+      const progressOf = (_tool: number, spanSimSeconds: number) => ({
+        simSeconds: spanSimSeconds,
+        gameSeconds: workedGameSeconds,
+      });
       const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid, progressOf });
       if (!plan.ok) {
         return { stop: plan.reason };
       }
       spendConsumable(inventory, plan.tool, plan.strikeFuel);
-      const result = applyTerrainStrike([...cell], plan.blow, false);
+      const result = applyTerrainStrike([...cell], plan.blow, 'work', false);
       if (!result) {
         return { stop: coreMessage(registry, 'gone') };
       }
@@ -3291,6 +3306,7 @@ export const createSession = (options: SessionOptions) => {
     world.fire.restoreState(restored.world.fire, registry, options.onRestoreIssue);
     world.rubble.restoreState(restored.world.rubble, registry, options.onRestoreIssue);
     world.support.restoreState(restored.world.support, registry, options.onRestoreIssue);
+    world.dug.restoreState(restored.world.dug, options.onRestoreIssue);
     actorSystem.restoreState(restored.world.actors, (id) => registry.actors.get(id));
     playerCombat.restoreState(restored.character.playerCombat, registry);
     spawner.restoreState(restored.world.spawned);
@@ -3428,6 +3444,13 @@ export const createSession = (options: SessionOptions) => {
     sim,
     /** Derived vehicle-aware world queries for presentation and input consumers. */
     physicalSolid,
+    slopes: ground.slopeAt,
+    pileFloor: ground.pileFloor,
+    pileGroundVersion: () => ground.pileVersion,
+    /** Builds the slopes a column of arrived terrain still lacks, for a streamer's `warmColumn`. */
+    warmGround: (cx: number, cz: number): number => ground.warmColumn(cx, cz, [scale.minCy, scale.maxCy]),
+    /** Stops the session's ground following its world, for a session done with while its world lives on. */
+    dispose: () => ground.dispose(),
     rayCells,
     terrainRayCells,
     isOpaque,

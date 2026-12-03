@@ -1,9 +1,11 @@
 import { BlockDamage } from './blockDamage.ts';
 import { Chunk } from './chunk.ts';
 import { CHUNK, CHUNK_VOLUME, chunkKey, toChunk, toLocal, type Vec3 } from './coords.ts';
+import { DugCells } from './dugCells.ts';
 import { EventQueue } from './events.ts';
 import type { FallRecord } from './fall.ts';
 import { Fire } from './fire.ts';
+import { RampSwitch } from './rampSwitch.ts';
 import { Rubble } from './rubble.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { SupportState } from './structureSupport.ts';
@@ -78,11 +80,16 @@ const decodeChunk = (cx: number, cz: number, saved: SavedChunk, blockId: (conten
 
 /** Sparse block storage. Missing chunks read as air. */
 export class World {
-  readonly chunks = new Map<string, Chunk>();
+  private readonly chunkStorage = new Map<string, Chunk>();
+  readonly chunks: ReadonlyMap<string, Chunk> = this.chunkStorage;
+  private lastChunk: { cx: number; cy: number; cz: number; chunk: Chunk | undefined } | undefined;
   readonly blockDamage = new BlockDamage(this);
   readonly fire = new Fire(this);
   readonly rubble = new Rubble(this);
   readonly support = new SupportState(this);
+  readonly dug = new DugCells(this);
+  /** On unless a game turns it off: a world built for its own sake has the slopes its blocks shape. */
+  readonly ramps = new RampSwitch(true);
   /** Gravity moves the view has not consumed; derived and deliberately absent from saves. */
   readonly falls = new EventQueue<FallRecord>();
   private readonly columnChunks = new Map<string, number>();
@@ -101,6 +108,7 @@ export class World {
   }
 
   private changed(cx: number, cy: number, cz: number, cell?: Readonly<Vec3>): void {
+    this.lastChunk = undefined;
     this.version += 1;
     for (const watcher of this.watchers) {
       watcher(cx, cy, cz, cell);
@@ -108,7 +116,13 @@ export class World {
   }
 
   getChunk(cx: number, cy: number, cz: number): Chunk | undefined {
-    return this.chunks.get(chunkKey(cx, cy, cz));
+    const last = this.lastChunk;
+    if (last && last.cx === cx && last.cy === cy && last.cz === cz) {
+      return last.chunk;
+    }
+    const chunk = this.chunks.get(chunkKey(cx, cy, cz));
+    this.lastChunk = { cx, cy, cz, chunk };
+    return chunk;
   }
 
   addChunk(chunk: Chunk): void {
@@ -117,13 +131,13 @@ export class World {
     if (!this.chunks.has(key)) {
       this.columnChunks.set(column, (this.columnChunks.get(column) ?? 0) + 1);
     }
-    this.chunks.set(key, chunk);
+    this.chunkStorage.set(key, chunk);
     this.encoded.delete(column);
     this.changed(chunk.cx, chunk.cy, chunk.cz);
   }
 
   removeChunk(cx: number, cy: number, cz: number): void {
-    if (this.chunks.delete(chunkKey(cx, cy, cz))) {
+    if (this.chunkStorage.delete(chunkKey(cx, cy, cz))) {
       const column = columnKey(cx, cz);
       const remaining = this.columnChunks.get(column)! - 1;
       if (remaining === 0) {
@@ -200,6 +214,15 @@ export class World {
 
   /** Sets a block during play, creating its chunk if needed. Returns the chunks whose meshes are now stale. */
   setBlock(x: number, y: number, z: number, id: number): Vec3[] {
+    return this.write([x, y, z], id, false);
+  }
+
+  /** Empties a cell by the player's own work, marking it dug in the same change; see `DugCells`. */
+  dig(x: number, y: number, z: number): Vec3[] {
+    return this.write([x, y, z], 0, true);
+  }
+
+  private write([x, y, z]: Readonly<Vec3>, id: number, dug: boolean): Vec3[] {
     const cx = toChunk(x);
     const cy = toChunk(y);
     const cz = toChunk(z);
@@ -213,6 +236,10 @@ export class World {
       this.blockDamage.clear([x, y, z]);
       this.rubble.noteChange([x, y, z]);
       this.support.clear([x, y, z]);
+      this.dug.clear(x, y, z);
+      if (dug) {
+        this.dug.mark(x, y, z);
+      }
       chunk.set(toLocal(x), toLocal(y), toLocal(z), id);
       const column = columnKey(cx, cz);
       this.touched.add(column);

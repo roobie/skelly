@@ -9,6 +9,8 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
 /** @typedef {(args: readonly string[]) => string} Git */
 /** @typedef {{ name: string; directory: string }} WorkspacePackage */
 /** @typedef {{ importer: string; module: string; names: string[] }} OverlayGap */
+/** @typedef {string | { 'skelly-test': string }} PackageExport */
+/** @typedef {ReadonlyMap<string, Record<string, PackageExport>>} PackageExports */
 /** @typedef {ReturnType<typeof removedModuleExports>} ModuleExports */
 /**
  * Main's startup mesh arrival, which the main overlay records.
@@ -70,6 +72,8 @@ const stairsStart = {
 // protocol stays unlisted: its module is type-only, so nothing links it at runtime.
 export const mainSourceOverlays = [
   'deadvox:main.ts',
+  // The route helper starts a page load through the presentation UI, so keep its UI contract with main's revision.
+  'deadvox:product/page.ts',
   'deadvox:bench/run.ts',
   'deadvox:bench/post.ts',
   // The debug entry calls its camera URL writer, whose call contract is not covered by export shims.
@@ -219,13 +223,12 @@ export function valueImports(source) {
 }
 
 /**
- * Branch modules served beside the base overlays whose named runtime imports an overlaid module's base copy
- * lacks. The browser refuses to link them, so the overlay set must take the importer too. Both maps are keyed
- * by the module path under the package's `src`.
+ * Checks branch imports and named re-exports for runtime names missing from an overlaid base module.
  * @param {ReadonlyMap<string, string>} baseSources
  * @param {ReadonlyMap<string, string>} branchSources
+ * @param {PackageExports} packageExports
  */
-export function overlayBoundaryGaps(baseSources, branchSources) {
+export function overlayBoundaryGaps(baseSources, branchSources, packageExports = new Map()) {
   /** @type {OverlayGap[]} */
   const gaps = [];
   for (const [importer, source] of branchSources) {
@@ -233,9 +236,9 @@ export function overlayBoundaryGaps(baseSources, branchSources) {
       continue;
     }
     for (const [specifier, names] of valueImports(source)) {
-      const module = posix.join(posix.dirname(importer), specifier);
-      const base = baseSources.get(module);
-      if (base === undefined) {
+      const module = overlayImportModule(importer, specifier, packageExports);
+      const base = module === undefined ? undefined : baseSources.get(module);
+      if (base === undefined || module === undefined) {
         continue;
       }
       const exported = valueExports(base);
@@ -246,6 +249,40 @@ export function overlayBoundaryGaps(baseSources, branchSources) {
     }
   }
   return gaps;
+}
+
+/**
+ * @param {string} importer
+ * @param {string} specifier
+ * @param {PackageExports} packageExports
+ */
+function overlayImportModule(importer, specifier, packageExports) {
+  if (specifier.startsWith('.')) {
+    const separator = importer.indexOf(':');
+    const prefix = separator < 0 ? '' : importer.slice(0, separator + 1);
+    return prefix + posix.join(posix.dirname(importer.slice(separator + 1)), specifier);
+  }
+  if (!specifier.startsWith('@skelly/')) {
+    return;
+  }
+  const [name, ...parts] = specifier.slice('@skelly/'.length).split('/');
+  const exports = packageExports.get(/** @type {string} */ (name));
+  const subpath = parts.length === 0 ? '.' : `./${parts.join('/')}`;
+  let target = exports?.[subpath];
+  let matched = '';
+  if (target === undefined) {
+    for (const [key, value] of Object.entries(exports ?? {})) {
+      const star = key.indexOf('*');
+      if (star < 0 || !subpath.startsWith(key.slice(0, star)) || !subpath.endsWith(key.slice(star + 1))) {
+        continue;
+      }
+      matched = subpath.slice(star, subpath.length - key.length + star + 1);
+      target = value;
+      break;
+    }
+  }
+  const path = typeof target === 'string' ? target : target?.['skelly-test'];
+  return path?.startsWith('./src/') ? `${name}:${path.slice('./src/'.length).replaceAll('*', matched)}` : undefined;
 }
 
 const EXPORT_SHIM = '\0main-export-shim:';
@@ -415,7 +452,11 @@ export function baseOnlyWorkspacePlugin({ deletedFrom, baseCopy }) {
 function assertOverlayBoundary(packageSources, overlays, branchPaths) {
   /** @type {Map<string, string>} */
   const branchSources = new Map();
+  /** @type {Map<string, Record<string, PackageExport>>} */
+  const packageExports = new Map();
   for (const [name, directory] of packageSources) {
+    const manifest = JSON.parse(readFileSync(resolve(directory, '../package.json'), 'utf8'));
+    packageExports.set(name, manifest.exports ?? {});
     for (const relative of branchPaths.get(name) ?? []) {
       const key = `${name}:${relative}`;
       const path = resolve(directory, relative);
@@ -424,7 +465,7 @@ function assertOverlayBoundary(packageSources, overlays, branchPaths) {
       }
     }
   }
-  const gaps = overlayBoundaryGaps(overlays, branchSources);
+  const gaps = overlayBoundaryGaps(overlays, branchSources, packageExports);
   if (gaps.length > 0) {
     const listed = gaps.map(({ importer, module, names }) => `${importer} imports ${names.join(', ')} from ${module}`);
     throw new Error(
@@ -461,6 +502,53 @@ export function adaptMainArmParts(source) {
       'parts: [...armRig.hand.parts, ...armRig.fingers.parts, ...armRig.thumb.parts]',
     );
 }
+
+// Base play applies the start after construction, but the branch session must own the first resource grant.
+// Pass the authored start at construction instead; applying it again would grant the body pool twice.
+/** @param {string} source */
+export const adaptMainStartState = (source) =>
+  source
+    .replace(
+      `  const session = createSession({
+    registry,
+    actorFigureFiles,
+    scenario: engine.scenario,`,
+      `  const session = createSession({
+    registry,
+    actorFigureFiles,
+    ...(options.restore
+      ? {}
+      : {
+          startState: {
+            def: requireStart(config.content, config.startId, config.debug),
+            debugStartKit: config.debug,
+            loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
+          },
+        }),
+    scenario: engine.scenario,`,
+    )
+    .replace(
+      `  if (!options.restore) {
+    applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
+      fresh: true,
+      debugStartKit: config.debug,
+      calendar: sim.calendar,
+      character: session.character,
+      body: sim.body,
+      damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
+      igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
+    });
+  }`,
+      '',
+    );
+
+// Base HUD and heartbeat consume a percentage on Needs; the branch body owns that resource now.
+/** @param {string} source */
+export const adaptMainExertion = (source) =>
+  source
+    .replaceAll('needs: sim.needs,', 'needs: { ...sim.needs, stamina: sim.body.exertion.share * 100 },')
+    .replaceAll('audio.updateHeartbeat(sim.needs.stamina)', 'audio.updateHeartbeat(sim.body.exertion.share * 100)');
 
 /** @param {string} source */
 const adaptMainBenchShadows = (source) =>
@@ -504,6 +592,7 @@ const adaptMainPlayViewShadows = (source) =>
 const OVERLAY_ADAPTERS = {
   'deadvox:bench/post.ts': (source) => adaptMainBenchShadows(adaptMainWeather(source)),
   'deadvox:debug/index.ts': (source) => adaptMainDebugShadows(adaptMainWeather(source)),
+  'presentation:presentation/play.ts': (source) => adaptMainExertion(adaptMainStartState(source)),
   'presentation:render/playView.ts': (source) => adaptMainPlayViewShadows(adaptMainWeather(source)),
   'presentation:render/playerFigure.ts': adaptMainArmParts,
   'presentation:presentation/engine.ts': (source) =>

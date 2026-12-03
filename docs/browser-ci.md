@@ -7,6 +7,7 @@ read_if:
   - you change a pixel stage's viewport, screenshot crop, or brightness measurement
   - you change how the Deadvox unit suite is split across CI jobs or the bound on a shard
   - a browser step shows a time-limit warning, or you change when that warning fires
+  - you change the main first-mesh reference's boundary with branch simulation contracts
   - you change how browser shards install, or what `npm run setup` runs
   - a CI job downloads a pinned release, or a setup download fails in CI
 ---
@@ -33,7 +34,7 @@ A navigation timeout alone cannot identify the stalled side, and the browser's `
 
 The OPFS Continue production-reload step is quarantined from CI under #1721, not fixed by a retry or a larger timeout. A CPU-constrained reproduction received a prompt server 304 response while Chromium's renderer waited for GPU commands during document teardown; a passing trace also spent most of the reload in frame detachment. This rules out an unanswered server request for that reproduction, but does not establish why the GPU work stalls or prove that every CI hit has the same cause. Neither cache revalidation nor OPFS handle retention is established as the cause. Keep the production-rendered diagnostic runnable through `packages/deadvox/package.json`, "test:browser:chromium:opfs-continue"; do not replace it with render-free coverage, which would remove the observed teardown path. The quarantine costs production-bundle OPFS reload and Continue proof; the other save cases do not replace it. Reinstatement needs a bounded cause and before/after/restored-before evidence. See `test/browser-ci-manifest.mjs`, `quarantinedScripts`.
 
-A screenshot clip reduces the captured image, not the WebGL frame drawn by software rendering. Brightness-only witnesses can reduce that work without changing the scene region by scaling the viewport and crop together; normalize against the image's actual pixels, not a fixed capture size. World readiness does not certify a later fixture placement, because camera following runs in the live frame: wait for that frame before capturing the placed scene. See `packages/deadvox/test/browser/stairs.mjs`, `lightingScale`, `pixelCrop`, `luminance` and `lightingCellarProofs`.
+A screenshot clip reduces the captured image, not the WebGL frame drawn by software rendering. Brightness-only witnesses can reduce that work without changing the scene region by scaling the viewport and crop together; normalize against the image's actual pixels, not a fixed capture size, and derive any sampled sub-region from the scale, because rows past the image average as empty pixels into both sides of a comparison and hide a difference. Every lighting mode captures at the reduced scale: a screenshot waits on several frames, so a full-size capture sat near the browser driver's default screenshot timeout and failed on runner variance alone with no page error (#2229). World readiness does not certify a later fixture placement, because camera following runs in the live frame: wait for that frame before capturing the placed scene. See `packages/deadvox/test/browser/stairs.mjs`, `lightingScale`, `pixelCrop`, `skyCompareRows`, `luminance` and `lightingCellarProofs`.
 
 A timeout while waiting for new rendered frames does not distinguish incomplete render work from delayed observation. Preserve callback progress and elapsed time at the failure boundary, before teardown removes the evidence, and log the same observation on success for comparison. See `packages/deadvox/test/browser/stairs.mjs`, `postFrameProgress`.
 
@@ -50,6 +51,8 @@ Every setup download comes from GitHub releases, and over a month of CI every do
 ## Main first-mesh reference shard
 
 The main first-mesh reference runs in its own shard rather than as a step in front of branch-scene stages, because it fetches the pull request's base revision and then boots main's startup beside the branch: that git and network work would extend a shared shard's stage time, and a failure there would skip every later stage's evidence in that shard. Camo AO assertions in particular must not depend on the comparison. The shard pays its own install and browser setup, which runs in parallel with the other shards. See `packages/deadvox/test/browser/main-first-mesh.mjs` and `packages/deadvox/test/browser/sky-main-arrival.mjs`, `measureMainFirstMesh`.
+
+The reference must preserve branch simulation ownership at the startup boundary: replaying a start after session construction grants resources twice, and reading a removed need sends invalid values to audio. Adapt the base caller rather than weakening the branch's resource validation or overlaying unrelated simulation owners. See `packages/deadvox/test/browser/sky-main-arrival.mjs`, `adaptMainStartState` and `adaptMainExertion`.
 
 Because that shard finishes long before the stages shard, a self-contained branch stage that would lengthen the stages shard's critical path runs there after the reference, even when the reference fails, so neither's evidence depends on the other. The vehicle locker loot stage is one. See `packages/deadvox/test/browser/vehicle-locker-flow.mjs`.
 

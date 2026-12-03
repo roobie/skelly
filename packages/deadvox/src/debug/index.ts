@@ -23,7 +23,7 @@ import {
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
-import { countText, refusalText } from '@skelly/engine/text';
+import { refusalText } from '@skelly/engine/text';
 import { raycast, type Vec3 } from '@skelly/engine/world';
 import {
   type DebugHooks,
@@ -789,7 +789,6 @@ interface ActionContext {
     DriveSpike,
     | 'takeNearestCar'
     | 'cycleSurface'
-    | 'stepRampRun'
     | 'cycleModel'
     | 'toggleRecording'
     | 'togglePerfRecording'
@@ -802,7 +801,6 @@ interface ActionContext {
     | 'toggleLookAhead'
     | 'lookAhead'
     | 'surface'
-    | 'rampRunCells'
     | 'model'
     | 'car'
     | 'lapState'
@@ -885,22 +883,6 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.surface,
         run: driveSpike.cycleSurface,
-      },
-      {
-        id: 'debug.drive-spike-ramp-run-decrease',
-        label: 'Ramp length −',
-        description: 'Decrease the driving spike ramp length.',
-        group: 'drive',
-        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
-        run: () => driveSpike.stepRampRun(-1),
-      },
-      {
-        id: 'debug.drive-spike-ramp-run-increase',
-        label: 'Ramp length +',
-        description: 'Increase the driving spike ramp length.',
-        group: 'drive',
-        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
-        run: () => driveSpike.stepRampRun(1),
       },
       {
         id: 'debug.drive-spike-model',
@@ -1197,6 +1179,15 @@ export const createDebugActions = ({
         group: 'look',
         state: () => look.patterns,
         run: () => look.togglePatterns(),
+      },
+      {
+        id: 'debug.ramps-toggle',
+        label: 'Ramp slopes',
+        description:
+          'Give one-block rises eased slopes, drawn and walked, or steps; the terrain around is remeshed in place.',
+        group: 'look',
+        state: () => hooks.engine.simulationWorld.ramps.on,
+        run: () => hooks.engine.simulationWorld.ramps.set(!hooks.engine.simulationWorld.ramps.on),
       },
       {
         id: 'debug.ambient-occlusion-toggle',
@@ -1516,7 +1507,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let noclip = false;
   const build = new BuildMode(hooks.engine, hooks.body, hooks.engine.config.scale.blockSize, {
     rayCells: hooks.solidity.rayCells,
-    strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow) !== undefined,
+    // The build tool's strikes stand in for the player's own blows, so what they break is dug.
+    strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow, 'work') !== undefined,
     igniteTerrainCell: hooks.igniteTerrainCell,
     repairCell: (cell) => {
       const refusal = hooks.repairCell(cell);
@@ -2280,6 +2272,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     render(
       shadowRedraws && shadowRedrawsOpen
         ? shadowRedrawsTemplate({
+            measureScratch: shadowRedraws.measureScratch,
+            toggleScratch: () => {
+              shadowRedraws.toggleScratch();
+              drawShell();
+            },
             counts: shadowRedraws.counts(),
             thresholds: sunShadowTuning.redraw,
             phase: shadowRedraws.phase,

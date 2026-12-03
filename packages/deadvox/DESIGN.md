@@ -105,7 +105,7 @@ read_if:
   - you're changing military progression, loot economy admission, table-versus-source authority or loot unit planning, ground supply or roll-once persistence, including debug overlays
   - you're changing firearm case ejection, landing, or save presentation
   - you're diagnosing or changing inventory stalls from firearm attachment candidate discovery
-  - you're changing when a running game warns before page exit relative to its last save
+  - you're changing why live play, including disposable practice, warns before page exit, which page loads the game starts without that warning, or how the main menu treats recent saves
   - you're changing what the death card identifies about the played world
   - you're changing what the death-screen loot tally counts
   - you're changing the shoulder slot, weapon slings or how a slung gun is carried
@@ -202,7 +202,7 @@ switch adaptation off and tune it, so a mod can choose a fixed scale or a
 different trade (`PILLARS.md`, "Content forward compatibility"). Explicit player
 choices retain ownership rather than being overwritten by adaptation. See
 `packages/mods/skelly.graphics/graphics.jsonnet`, `packages/presentation/src/render/adaptiveScale.ts`, `AdaptiveScale`,
-`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`, and `packages/presentation/src/render/screenScale.ts`, `ScreenScale`.
+`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`.
 Look changes made for performance
 follow `packages/deadvox/GRAPHICS.md`, "Look decisions".
 
@@ -496,7 +496,9 @@ another directly, which keeps consequences observable and boundaries testable.
 
 ## Saves
 
-Leaving or reloading a live save-backed game asks the browser to confirm when its latest completed storage write or successful saved-world load is older than the content-defined real-time window; nothing can be lost right after a load. For saves, the window counts from the completed storage write, not from the saved snapshot. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, halted play and games without save storage do not prompt. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
+When the player leaves or reloads the page, the browser asks to confirm throughout live play. A player holding W to run can tap Ctrl and send Ctrl+W accidentally, ending practice as readily as any other live run, so neither disposable practice nor a recent save makes that departure safe. The main menu keeps its real-time window after the latest completed storage write or successful saved-world load, because opening it first is deliberate and nothing can be lost right after a load. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, input replay and runs that deliberately disable saving do not prompt.
+
+A page load the game starts, from a button it draws or a recovery it offers, never asks. The ask exists for a stray keystroke, not for a button pressed on purpose, and a load that cannot be cancelled cannot leave the game half-changed: a cancelled new-world load would keep the new seed in the address, and a cancelled recovery reload would keep a failed world running without its recovery box. One module starts every such load and lets it pass the ask, and lint fails a direct load anywhere else in game code; see `packages/presentation/src/ui/pageLoad.ts`, `askBeforePageLeave`, and `tools/lint/game-page-load.grit`. A hash the player edits or follows still asks, because the game reloads on any hash change and only a hash change the game made passes. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
 
 ## World
 
@@ -4249,17 +4251,20 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   owner rather than building a second sun-only list. See
   `packages/presentation/src/render/flatShadowCasters.ts`, `FlatShadowCasters`.
   Cost profiling must measure CPU service, including culling and draw submission,
-  because the measured frame is CPU-bound rather than waiting for the GPU.
-  Attribution by caster class must not substitute post-cull object submission time
-  for that full cost. In debug, measure each class with a scratch redraw after
-  the real sun refresh, using the same draw path and a sun-light copy with its
-  own map. The independent map leaves the real shadows untouched, while each
-  sample pays three's culling, matrix, geometry and depth-material cost. One run
-  measures every class without hiding any shadows or depending on traversal
-  order. These are independent diagnostic redraws, not additive shares of the
-  real draw's time. See `packages/presentation/src/render/shadows.ts`,
-  `Shadows.drawSunScratch`, and
-  `packages/presentation/src/render/shadowCasterClasses.ts`, `SUN_CASTER_CLASSES`.
+  because a CPU-bound frame cannot be explained by post-cull submission time alone.
+  Scratch measurement is explicitly requested, never implied by attaching a debug
+  observer: the extra redraws otherwise make ordinary debug play slower than real
+  play. The recorder owns the request so diagnostics and measurement callers cannot
+  disagree. The switch belongs beside the readout's numbers and JSON export buttons,
+  because that readout is the consumer of the measurement. It is a plain readout
+  button, not an engine input action: a renderer measurement switch needs no default
+  key or place in the shared action catalogue. One scratch redraw per class measures
+  every class without hiding shadows
+  or depending on traversal order. Independent maps preserve the real shadows; the
+  samples are independent diagnostic redraws, not additive shares of the real draw's
+  time. See
+  `src/debug/shadowRedraws.ts`, `ShadowRedrawRecorder`, and
+  `packages/presentation/src/render/shadows.ts`, `Shadows.drawSunScratch`.
   The sun map is not split into a static-caster copy plus moving casters
   redrawn each frame. A split can only save the static casters' share of the
   real refresh, and the real refresh is cheap. The casters identified as static

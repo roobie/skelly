@@ -21,17 +21,16 @@ import {
   RedFormat,
   RGBAFormat,
   RGFormat,
-  ShaderChunk,
   UnsignedByteType,
   Vector2,
 } from 'three';
 import { FADE_SHARPNESS, HALF_BRIGHTNESS } from './flashlight.ts';
 import { type MaterialPatches, materialPatch, replaceHook } from './materialPatches.ts';
+import { litLights, POINT_SLOT, withPointSlotTerm } from './pointLightLoop.ts';
 import { SKY_ANCHOR_ATTRIBUTE, SKY_RECEIVER_STEP } from './skyAnchor.ts';
 
 const SPOT_LIGHT_INFO_CALL = /getSpotLightInfo\([^;]+\);/;
 const DIRECTIONAL_LIGHT_INFO_CALL = /getDirectionalLightInfo\([^;]+\);/;
-const POINT_LIGHT_INFO_CALL = /getPointLightInfo\([^;]+\);/;
 const RESIDENT_FIELDS = 4;
 const PREFETCH_M = 16;
 interface SkyRuntime {
@@ -578,7 +577,7 @@ clearcoatRadiance *= receiverSkyVisibility;
 
   /** Three's light loop with each light's direct term dimmed by the receiver's sky visibility. */
   private dimmedLights(): string {
-    let chunk = ShaderChunk.lights_fragment_begin;
+    let chunk = litLights();
     chunk = replaceHook(
       chunk,
       DIRECTIONAL_LIGHT_INFO_CALL,
@@ -596,13 +595,11 @@ clearcoatRadiance *= receiverSkyVisibility;
       `$&
         directLight.color *= 1.0 / (1.0 + pow(uSkyDaylight * receiverSkyVisibility / float(${HALF_BRIGHTNESS}), float(${FADE_SHARPNESS})));`,
     );
-    return replaceHook(
+    return withPointSlotTerm(
       chunk,
-      POINT_LIGHT_INFO_CALL,
-      `$&
-#if UNROLLED_LOOP_INDEX >= ${this.itemLights}
-        directLight.color *= 1.0 / (1.0 + pow(uSkyDaylight * receiverSkyFade /float(${HALF_BRIGHTNESS}), float(${FADE_SHARPNESS})));
-#endif`,
+      `if (${POINT_SLOT} >= ${this.itemLights}) {
+  directLight.color *= 1.0 / (1.0 + pow(uSkyDaylight * receiverSkyFade /float(${HALF_BRIGHTNESS}), float(${FADE_SHARPNESS})));
+}`,
     );
   }
 }

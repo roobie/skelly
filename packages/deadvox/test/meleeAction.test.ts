@@ -2,9 +2,7 @@ import type { ActorDef } from '@skelly/engine/content';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import type { MeleeWeapon } from '@skelly/engine/internal/core/actorSystem.ts';
 import { type MeleeProfile, meleeContactTime } from '@skelly/engine/internal/core/meleePose.ts';
-import { ATTRIBUTE_AVERAGE } from '@skelly/engine/internal/core/modifiers.ts';
 import type { SwungMeleeClassDef } from '@skelly/engine/internal/core/meleeStrike.ts';
-import { stepStamina } from '@skelly/engine/internal/core/needs.ts';
 import { type MeleeActionState, PlayerCombat } from '@skelly/engine/internal/core/playerCombat.ts';
 import {
   resolveMeleeWeapon,

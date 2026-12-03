@@ -114,6 +114,7 @@ import {
   stepBody,
   stepBodyHorizontal,
 } from './physics.ts';
+import { slopeRiseAt } from './rampSurface.ts';
 import { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { ActorBody } from './schema/actors.ts';
@@ -365,6 +366,8 @@ export interface ActorSystemOptions {
   restrained?: ((id: EntityId) => boolean) | undefined;
   /** Visibility alone uses sight opacity. */
   isOpaque: SolidAt;
+  /** What stops an actor's sight of the player: `isOpaque` with the slopes over the ground; omitted, `isOpaque`. */
+  sightCells?: RayAt;
   blockSize: number;
   physics: PhysicsParams;
   tuning: SenseDef;
@@ -626,8 +629,11 @@ interface JumpObstacleProbe {
 
 const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSize }: JumpObstacleProbe): boolean => {
   const maxJumpMetres = (jumpSpeed * jumpSpeed) / (2 * physics.gravity * blockSize);
-  const probeX = Math.floor(body.pos[0] + (direction[0] * 0.65) / blockSize);
-  const probeZ = Math.floor(body.pos[2] + (direction[2] * 0.65) / blockSize);
+  const [aheadX, aheadZ] = [
+    body.pos[0] + (direction[0] * 0.65) / blockSize,
+    body.pos[2] + (direction[2] * 0.65) / blockSize,
+  ];
+  const [probeX, probeZ] = [Math.floor(aheadX), Math.floor(aheadZ)];
   const footCell = Math.floor(body.pos[1] + 0.01);
   const maxTop = Math.floor(body.pos[1] + maxJumpMetres / blockSize);
   let top = footCell;
@@ -637,11 +643,14 @@ const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSi
   if (top === footCell) {
     return false;
   }
-  const riseMetres = (top - body.pos[1]) * blockSize;
+  // The obstacle's ground is its top block's, raised by any slope on it.
+  const slope = physics.slopes?.(probeX, top, probeZ);
+  const ground = top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0);
+  const riseMetres = (ground - body.pos[1]) * blockSize;
   if (riseMetres <= physics.stepHeight * blockSize || riseMetres > maxJumpMetres) {
     return false;
   }
-  for (let y = top; y < Math.ceil(top + body.height); y++) {
+  for (let y = top; y < Math.ceil(ground + body.height); y++) {
     if (isSolid(probeX, y, probeZ)) {
       return false;
     }
@@ -1244,8 +1253,8 @@ export class ActorSystem {
               home: copy(position),
               mode: 'idle',
               investigationTier: undefined,
-              behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.size + 1}`),
-              soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.size + 1}`),
+              behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.nextId}`),
+              soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.nextId}`),
               idleSoundTimer: 8,
               modeTimer: 0,
               searchAnchor: undefined,
@@ -1278,8 +1287,8 @@ export class ActorSystem {
         onGround: false,
       },
       facing: direction,
-      dismemberRng: Rng.stream(this.options.seed ?? 0, `actor-dismember:${this.store.size + 1}`),
-      spitRng: Rng.stream(this.options.seed ?? 0, `actor-spit:${this.store.size + 1}`),
+      dismemberRng: Rng.stream(this.options.seed ?? 0, `actor-dismember:${this.store.nextId}`),
+      spitRng: Rng.stream(this.options.seed ?? 0, `actor-spit:${this.store.nextId}`),
       horizontalSpeed: 0,
       obstacleContact: false,
       headYaw: 0,
@@ -1316,13 +1325,6 @@ export class ActorSystem {
     };
     const id = this.store.add(actor);
     this.trackEquipment(id, actor);
-    // EntityStore ids are stable within the world's entity lifetime.
-    if (actor.agent) {
-      actor.agent.behaviorRng = Rng.stream(this.options.seed ?? 0, `actor:${id}`);
-      actor.agent.soundRng = Rng.stream(this.options.seed ?? 0, `actor-sound:${id}`);
-    }
-    actor.dismemberRng = Rng.stream(this.options.seed ?? 0, `actor-dismember:${id}`);
-    actor.spitRng = Rng.stream(this.options.seed ?? 0, `actor-spit:${id}`);
     if (actor.agent && type.agent) {
       actor.agent.idleSoundTimer = inRange(actor.agent.soundRng, type.agent.idleSound.intervalSimSeconds);
       this.agent.beginIdle(actor);
@@ -1429,6 +1431,7 @@ export class ActorSystem {
     scratch.blockSize = blockSize;
     scratch.isSolid = isSolid;
     scratch.isOpaque = this.options.isOpaque;
+    scratch.sightCells = this.options.sightCells ?? this.options.isOpaque;
     const entries = [...this.store.entries()].filter(
       ([id, actor]) => actor.tier === 'background' && id % sliceCount === sliceIndex,
     );
@@ -2081,6 +2084,7 @@ export class ActorSystem {
     scratch.blockSize = blockSize;
     scratch.isSolid = isSolid;
     scratch.isOpaque = this.options.isOpaque;
+    scratch.sightCells = this.options.sightCells ?? this.options.isOpaque;
     scratch.groundedAtTickStart = groundedAtTickStart;
     this.agent.indexIdleSoundDensity();
     for (const [id, actor] of entries) {

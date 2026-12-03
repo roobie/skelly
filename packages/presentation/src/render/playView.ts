@@ -42,6 +42,7 @@ import {
   type PoweredLight,
   raycast,
   type SitePower,
+  type SlopeAt,
   type SolidAt,
   type Vec3,
   type ViewShape,
@@ -86,7 +87,7 @@ import { modelMaterialWarmUp } from './modelMaterials.ts';
 import { ModelLibrary } from './models.ts';
 import { createNightVisionFlareUpdate } from './nightVisionFlare.ts';
 import { clearOwnCamera } from './ownCamera.ts';
-import { PileMeshes } from './piles.ts';
+import { FLAT_GROUND, type PileGround, PileMeshes } from './piles.ts';
 import { PlacementGhost } from './placementGhost.ts';
 import { PlantInstruments } from './plantInstruments.ts';
 import { PlayerMeshes } from './playerFigure.ts';
@@ -286,6 +287,8 @@ export const createPlayView = (
     instrumentRead = () => undefined,
     lampReach,
     physicalSolid,
+    slopes,
+    pileGround = FLAT_GROUND,
     probes = {},
     phases = new LoadPhases(),
   }: {
@@ -304,6 +307,10 @@ export const createPlayView = (
     lampReach?: LampReachCache;
     /** The session's physical query, with parked vehicles, for everything the view drops, collides or occludes. */
     physicalSolid: (x: number, y: number, z: number) => boolean;
+    /** The session's slopes, which the own camera keeps above as the eye does; none while slopes are off. */
+    slopes?: SlopeAt;
+    /** The ground the session rests piles on. */
+    pileGround?: PileGround;
     /** The developer's view probes, as the product read them from its page. */
     probes?: ViewProbes;
   },
@@ -380,6 +387,7 @@ export const createPlayView = (
   const terrainFire = new TerrainFire();
   scene.add(cracks.mesh, terrainFire.group);
   const itemThrows = new ItemThrows(registry, models, s, config.seed);
+  itemThrows.pileFloor = pileGround.floor;
   const targetCell = config.debug
     ? (block: Vec3) => {
         const entity = engine.entities.at(...block);
@@ -649,6 +657,7 @@ export const createPlayView = (
           padMetres: graphics.cameraWallPadMetres,
           blockSize: s,
           isSolid: physicalSolid,
+          slopes,
         });
   };
 
@@ -749,12 +758,12 @@ export const createPlayView = (
       castShots.sync(castProjectiles, frozen ? 0 : Math.min(time - lastActorStep, 1 / ACTIVE_ACTOR_RATE), dt);
       const hour = hourOfDay(calendar);
       const sky = skyInWeather(skyAt(hour, dayCycle), weather, dayCycle.weather);
-      piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]));
+      piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       leverProps.launchLit((uid) => itemThrows.drawn(uid) ?? piles.drawnModel(uid));
       vehicles.sync(inventory.vehicles, time);
       fallDrops.read([...pieceFalls.read(), ...terrainFalls.read()]);
       fallDrops.update(dt);
-      piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]));
+      piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       furniture.sync(entities, poweredLights(), fallDrops.hiddenPieceUids);
       instruments.sync(entities, instrumentRead, time);
       corpses.sync(entities);

@@ -326,7 +326,7 @@ export class Character implements HandedCharacter, SkilledActor {
             [...buckets].sort(([a], [b]) => a - b).map(([tier, amount]) => ({ tier, amount })),
           ]),
       ),
-      learnedRecipes: [...this.learnedRecipes].sort()
+      learnedRecipes: [...this.learnedRecipes].sort(),
       abilities: sorted(this.abilities),
       pools: this.resources.snapshot(),
     });
@@ -546,18 +546,6 @@ export class Character implements HandedCharacter, SkilledActor {
     }
     boundaries.sort((a, b) => a - b);
     return { inputsAt, boundaries };
-  }
-
-  private learnSkillRecipes(skill: string, level: number): void {
-    for (const recipe of this.registry.recipes.values()) {
-      if (
-        recipe.skillUnlock &&
-        claimed(this.registry.skills, recipe.skillUnlock.skill)?.id === skill &&
-        recipe.skillUnlock.level <= level
-      ) {
-        this.learnRecipes([recipe.id]);
-      }
-    }
   }
 
   learnRecipes(recipes: readonly string[]): void {

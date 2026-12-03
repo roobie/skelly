@@ -154,7 +154,7 @@ export {
   effectivePileDisplays,
   effectivePileItemPosition,
 } from './core/pileDisplay.ts';
-export { PILE_BUNDLE_WIDTH } from './core/pileLayout.ts';
+export { FLAT_FLOOR, PILE_BUNDLE_WIDTH, type PileFloor, pileBundleBase } from './core/pileLayout.ts';
 export type { Readable, ReadRequest } from './core/readable.ts';
 export { recipeSkillLevel, recipeSkillRequirements } from './core/recipeSkills.ts';
 export { type PileScatterPlacement, pileScatterPlacements, SPENT_CASE_SCATTER_CAP } from './core/scatterPile.ts';

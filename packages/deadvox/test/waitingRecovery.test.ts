@@ -66,7 +66,12 @@ const advance = (sim: Simulation, seconds: number): void => {
 describe('sleeping recovery segments', () => {
   it('counts no onset or alarm time beyond fatigue zero, even in one compressed step', () => {
     const { sim, character } = make(30);
-    expect(sim.actions.startRest('sleep', -10, 1, { sleepOnsetGameSeconds: 1800, wakeAt: 25 })).toBeUndefined();
+    expect(
+      sim.actions.startRest('sleep', -10, 1, {
+        sleepOnsetGameSeconds: 1800,
+        wakeAtGameTimestamp: sim.calendar + 25 * sim.clock.ratio,
+      }),
+    ).toBeUndefined();
     planRealFrame(sim.compression, realSeconds(2));
     advance(sim, 30);
     expect(character.skills[SKILL]).toBe(1);
@@ -96,7 +101,12 @@ describe('sleeping recovery segments', () => {
     const once = make(30);
     const split = make();
     for (const { sim } of [once, split]) {
-      expect(sim.actions.startRest('sleep', -10, 1, { sleepOnsetGameSeconds: 1800, wakeAt: 25 })).toBeUndefined();
+      expect(
+        sim.actions.startRest('sleep', -10, 1, {
+          sleepOnsetGameSeconds: 1800,
+          wakeAtGameTimestamp: sim.calendar + 25 * sim.clock.ratio,
+        }),
+      ).toBeUndefined();
     }
     planRealFrame(once.sim.compression, realSeconds(2));
     advance(once.sim, 30);
@@ -109,7 +119,9 @@ describe('sleeping recovery segments', () => {
 
   it('stops conversion at a critical-need interruption inside a long step', () => {
     const { sim, character } = make(30, { critical: true });
-    expect(sim.actions.startRest('sleep', -10, 1, { wakeAt: 25 })).toBeUndefined();
+    expect(
+      sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp: sim.calendar + 25 * sim.clock.ratio }),
+    ).toBeUndefined();
     planRealFrame(sim.compression, realSeconds(2));
     advance(sim, 30);
     expect(sim.actions.rest).toBeUndefined();
@@ -119,7 +131,9 @@ describe('sleeping recovery segments', () => {
 
   it('cannot convert after death inside a sleeping step', () => {
     const { sim, character } = make(30, { fatal: true });
-    expect(sim.actions.startRest('sleep', -10, 1, { wakeAt: 25 })).toBeUndefined();
+    expect(
+      sim.actions.startRest('sleep', -10, 1, { wakeAtGameTimestamp: sim.calendar + 25 * sim.clock.ratio }),
+    ).toBeUndefined();
     planRealFrame(sim.compression, realSeconds(2));
     advance(sim, 30);
     expect(sim.dead).toBeDefined();
@@ -132,7 +146,11 @@ describe('sleeping recovery segments', () => {
 
   it('preserves pending work and in-flight sleep state through owner restoration', () => {
     const original = make();
-    expect(original.sim.actions.startRest('sleep', -10, 1, { wakeAt: 25 })).toBeUndefined();
+    expect(
+      original.sim.actions.startRest('sleep', -10, 1, {
+        wakeAtGameTimestamp: original.sim.calendar + 25 * original.sim.clock.ratio,
+      }),
+    ).toBeUndefined();
     advance(original.sim, 4);
     const continued = make();
     continued.restoreCharacter(original.character.snapshotState());
