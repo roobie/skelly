@@ -240,6 +240,11 @@ transition, sampled on departure through the actor's effects. See
 `packages/engine/src/core/playerStance.ts`, `nextStance`, and
 `packages/engine/src/game/stance.ts`, `StanceController`.
 
+Sprint and jump are refused until the switch settles: a switch is a committed
+body movement, and both actions need a settled stance. Blending fades values;
+it does not grant these permissions. See `packages/engine/src/game/session.ts`,
+`createSession`.
+
 Stance-derived numbers fade with the body through one interpolation owner,
 because being noticed, moving and steadying describe the same changing body,
 not separate arrival events. Authored endpoints include standing; a missing

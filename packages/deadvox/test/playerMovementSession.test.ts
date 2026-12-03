@@ -1616,6 +1616,15 @@ describe('timed stance session', () => {
     runtime.advance(frames(content.player.get('player')!.stanceChange.standing.crouching));
     expect(session.stanceTransition).toBeNull();
     expect(session.body.onGround).toBe(false);
+    runtime.setIntent({ ...IDLE, forward: 1, sprint: true });
+    runtime.toggleCrouch();
+    runtime.advance(1);
+    expect(session.stanceTransition).not.toBeNull();
+    expect(session.sprinting).toBe(false);
+    runtime.advance(frames(tuning.stanceChange.crouching.standing));
+    expect(session.stanceTransition).toBeNull();
+    expect(session.stance).toBe('standing');
+    expect(session.sprinting).toBe(true);
   });
 
   it.each(['source', 'progress', 'return-direction'] as const)(
