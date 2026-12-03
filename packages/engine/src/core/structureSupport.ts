@@ -4,7 +4,7 @@
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
-import { freezeSnapshot } from './snapshotData.ts';
+import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import type { World } from './world.ts';
 
 /** Sideways run directions, in the fixed order every peer searches them. */
@@ -172,11 +172,6 @@ export interface SavedSupport {
 const keyOf = (cell: Readonly<Vec3>): string => cell.join(',');
 const validCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);
 const byRow = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[1] - b[1] || a[0] - b[0] || a[2] - b[2];
-
-const warnRestoreIssue = (issue: string): void => {
-  // biome-ignore lint/suspicious/noConsole: discarded corrupt save data must remain visible in diagnostics without a UI subscriber.
-  console.warn(issue);
-};
 
 /** Bounds sideways dependants, including block-authored member overrides. */
 const widestSpan = (registry: Registry, beam: boolean): number =>
