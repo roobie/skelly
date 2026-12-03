@@ -303,10 +303,18 @@ export function* vehicleCells(
 /** Derived physical cells from the same occupied fitting boxes as rendering and picking. */
 export type VehicleObstructionChannel = 'sight' | 'light' | 'sound' | 'combat';
 
+interface OccupiedVehicleCell {
+  readonly at: Readonly<Vec3>;
+  readonly owners: Set<number>;
+  strength: number;
+}
+
 /** A warmed cell query over one channel; its key is the collection revision, never a stale part snapshot. */
 export class VehicleOccupancy {
   /** Each occupied cell's owners, and the largest share of the channel its parts stop there. */
-  private readonly cells = new Map<string, { owners: Set<number>; strength: number }>();
+  private readonly cells = new Map<number, Map<number, Map<number, OccupiedVehicleCell>>>();
+  // Preserve first-claim order for blocker runs independently of the numeric lookup index.
+  private readonly orderedCells: OccupiedVehicleCell[] = [];
   private seenVersion = -1;
   private runs: { version: number; boxes: readonly SkyBlocker[] } = { version: -1, boxes: [] };
 
@@ -329,7 +337,7 @@ export class VehicleOccupancy {
 
   isSolid(x: number, y: number, z: number): boolean {
     this.rebuild();
-    return this.cells.has(`${x},${y},${z}`);
+    return this.cells.get(x)?.get(y)?.has(z) ?? false;
   }
 
   /**
@@ -340,8 +348,10 @@ export class VehicleOccupancy {
     this.rebuild();
     if (this.runs.version !== this.seenVersion) {
       const columns = new Map<string, { y: number; strength: number }[]>();
-      for (const [key, { strength }] of this.cells) {
-        const [x, y, z] = key.split(',').map(Number) as Vec3;
+      for (const {
+        at: [x, y, z],
+        strength,
+      } of this.orderedCells) {
         const column = `${x},${z}`;
         const heights = columns.get(column);
         if (heights) {
@@ -375,14 +385,14 @@ export class VehicleOccupancy {
   /** Solid because of some vehicle other than this one, so a car's own body can be ignored without ignoring its neighbours. */
   isSolidExcept(vehicleId: number, x: number, y: number, z: number): boolean {
     this.rebuild();
-    const owners = this.cells.get(`${x},${y},${z}`)?.owners;
+    const owners = this.cells.get(x)?.get(y)?.get(z)?.owners;
     return owners !== undefined && [...owners].some((owner) => owner !== vehicleId);
   }
 
   /** Solid because of this vehicle, whatever else shares the cell. */
   isSolidFor(vehicleId: number, x: number, y: number, z: number): boolean {
     this.rebuild();
-    return this.cells.get(`${x},${y},${z}`)?.owners.has(vehicleId) ?? false;
+    return this.cells.get(x)?.get(y)?.get(z)?.owners.has(vehicleId) ?? false;
   }
 
   private rebuild(): void {
@@ -390,6 +400,7 @@ export class VehicleOccupancy {
       return;
     }
     this.cells.clear();
+    this.orderedCells.length = 0;
     for (const [vehicleId, vehicle] of this.vehicles.records) {
       for (const part of projectVehicleParts(this.registry, vehicleId, vehicle, this.blockSize)) {
         const strength = this.shareOf(part);
@@ -409,13 +420,24 @@ export class VehicleOccupancy {
   private claimCells(vehicleId: number, boxes: readonly ModelBox[], strength: number): void {
     for (const box of boxes) {
       for (const [x, y, z] of cellsOfBox(box, this.blockSize)) {
-        const key = `${x},${y},${z}`;
-        const cell = this.cells.get(key);
+        let ys = this.cells.get(x);
+        if (!ys) {
+          ys = new Map();
+          this.cells.set(x, ys);
+        }
+        let zs = ys.get(y);
+        if (!zs) {
+          zs = new Map();
+          ys.set(y, zs);
+        }
+        const cell = zs.get(z);
         if (cell) {
           cell.owners.add(vehicleId);
           cell.strength = Math.max(cell.strength, strength);
         } else {
-          this.cells.set(key, { owners: new Set([vehicleId]), strength });
+          const claimed: OccupiedVehicleCell = { at: [x, y, z], owners: new Set([vehicleId]), strength };
+          zs.set(z, claimed);
+          this.orderedCells.push(claimed);
         }
       }
     }

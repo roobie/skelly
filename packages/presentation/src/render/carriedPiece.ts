@@ -4,6 +4,12 @@ import { Box3, Group, type Mesh, type Object3D, type Quaternion, Vector3 } from 
 
 export type CarriedViewTuning = InventoryTuningDef['furnitureMove']['carriedView'];
 
+/** The models a piece is drawn with, and whether one has loaded (`src/render/models.ts`, `ModelLibrary`, `has`). */
+export interface PieceModels {
+  of: (entity: BlockEntity, def: FurnitureDef) => readonly string[];
+  has: (id: string) => boolean;
+}
+
 /**
  * The held piece reads the carry owner so its presentation cannot outlive the hold (`packages/deadvox/DESIGN.md`, "Moving furniture").
  */
@@ -17,7 +23,7 @@ export class CarriedPiece {
   private readonly entities: BlockEntities;
   private readonly build: (entity: BlockEntity, def: FurnitureDef) => Object3D;
   private readonly tuning: CarriedViewTuning;
-  private readonly modelsVersion: () => number;
+  private readonly models: PieceModels | undefined;
   private readonly bounds = new Box3();
   private readonly centre = new Vector3();
   private readonly size = new Vector3();
@@ -26,21 +32,21 @@ export class CarriedPiece {
   private floorUid: number | undefined;
 
   /**
-   * `modelsVersion` goes up as models load (`src/render/models.ts`, `ModelLibrary`): a piece built before its models
-   * arrived, such as one carried in a loaded save, is rebuilt and refitted once they do.
+   * A piece built before its `models` arrived, such as one carried in a loaded save, is rebuilt and refitted as they
+   * do, and only then: other models loading leave it alone.
    */
   constructor(
     entities: BlockEntities,
     build: (entity: BlockEntity, def: FurnitureDef) => Object3D,
     tuning: CarriedViewTuning,
-    modelsVersion: () => number = () => 0,
+    models?: PieceModels,
   ) {
     this.group.name = 'carried-piece';
     this.group.visible = false;
     this.entities = entities;
     this.build = build;
     this.tuning = tuning;
-    this.modelsVersion = modelsVersion;
+    this.models = models;
   }
 
   /** Whether a carried piece is drawn. */
@@ -51,7 +57,7 @@ export class CarriedPiece {
   /** Catches up with the carry state and bobs the piece; `dt` is real seconds, `camera` the view's world turn. */
   update(dt: number, camera: Quaternion, blockSize: number, floorPlacement?: Readonly<Vec3>): void {
     const carried = this.entities.carrying();
-    const key = carried ? `${carried.uid}:${this.entities.version}:${this.modelsVersion()}` : '';
+    const key = carried ? `${carried.uid}:${this.entities.version}:${this.arrived(carried)}` : '';
     if (key !== this.drawn) {
       this.drawn = key;
       this.group.clear();
@@ -85,6 +91,17 @@ export class CarriedPiece {
     const bob = bobMetres * Math.sin(this.bobRealSeconds * bobPerRealSecond * 2 * Math.PI);
     this.group.position.set(offsetMetres[0], offsetMetres[1] + bob, offsetMetres[2]);
     this.group.quaternion.copy(camera).invert();
+  }
+
+  /** Which of the models `entity` is drawn with have loaded. */
+  private arrived(entity: BlockEntity): string {
+    const { models } = this;
+    return models
+      ? models
+          .of(entity, this.entities.defOf(entity))
+          .map((id) => (models.has(id) ? 1 : 0))
+          .join('')
+      : '';
   }
 
   /** Floor-locked pieces retain their world geometry so the hold cannot visually lift them. */

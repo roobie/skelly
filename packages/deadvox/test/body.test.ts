@@ -11,8 +11,6 @@ const recoveryNeeds = (calories = 80): Needs => ({
   calories,
   hydration: 80,
   fatigue: 10,
-  stamina: 100,
-  staminaRegenDelayRemainingSimSeconds: 0,
 });
 const steadyNeedRates = { calories: 0, hydration: 0, fatigue: 0 } as const;
 

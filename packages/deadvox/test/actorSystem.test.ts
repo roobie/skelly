@@ -11,8 +11,10 @@ import { lethalRegion, pickActorHitRegion, pickActorMove } from '@skelly/engine/
 import { HORDE_ARRIVAL_METRES } from '@skelly/engine/internal/core/agentHorde.ts';
 import { hearPlayer, hearVocalNoise, perceivePlayer } from '@skelly/engine/internal/core/agentPerception.ts';
 import { resolveSpawnTime, SECONDS_PER_DAY } from '@skelly/engine/internal/core/clock.ts';
+import { MapEntityStore } from '@skelly/engine/internal/core/entities.ts';
 import { HUMANOID_REGION_NAMES } from '@skelly/engine/internal/core/humanoidRegionNames.ts';
 import { lightSenseSourceFor } from '@skelly/engine/internal/core/lights.ts';
+import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import type { PoseClip } from '@skelly/engine/internal/core/schema/actors.ts';
 import type { DoorLockDef } from '@skelly/engine/internal/core/schema.ts';
 import type { ActorSpawn, Site } from '@skelly/engine/internal/core/site.ts';
@@ -78,7 +80,9 @@ const DAY_CYCLE = requireDayCycle(registry);
 const DUSK = resolveSpawnTime(registry.dayCycle!, 'dusk');
 const dayStateAtHour = (hour: number) => dayPhaseAt(DAY_CYCLE, hour * 3600);
 const SHAMBLER = registry.actors.get('shambler')!;
-const SHAMBLER_MOVE_DAMAGES = SHAMBLER.attack!.moves.map(({ damage }) => damage);
+const SHAMBLER_MOVE_DAMAGES = SHAMBLER.attack!.moves.map(
+  ({ strike }) => resolveBodyStrike(registry, strike, SHAMBLER).damage,
+);
 const RUNNER = registry.actors.get('runner')!;
 const CRAWLER = registry.actors.get('crawler')!;
 const ACID = registry.actors.get('acid_zombie')!;
@@ -397,6 +401,22 @@ const instanceBox = (mesh: import('three').InstancedMesh, index = 0) => {
   }
   return { center, size, points };
 };
+
+describe('actor random streams', () => {
+  it('keeps a replacement actor streams distinct from a removed actor', () => {
+    const store = new MapEntityStore<Actor>();
+    const system = new ActorSystem({ ...senses(() => player([1000, 1, 1000])), store, seed: 91 });
+    const removedId = system.add(SHAMBLER, [0, 1, 0]);
+    const removed = store.get(removedId)!;
+    expect(store.remove(removedId)).toBe(true);
+    const replacement = store.get(system.add(SHAMBLER, [0, 1, 0]))!;
+
+    expect(replacement.agent!.behaviorRng.state()).not.toEqual(removed.agent!.behaviorRng.state());
+    expect(replacement.agent!.soundRng.state()).not.toEqual(removed.agent!.soundRng.state());
+    expect(replacement.dismemberRng.state()).not.toEqual(removed.dismemberRng.state());
+    expect(replacement.spitRng.state()).not.toEqual(removed.spitRng.state());
+  });
+});
 
 describe('actor attack moves', () => {
   it('picks the move of a landed hit by its share of the weights', () => {

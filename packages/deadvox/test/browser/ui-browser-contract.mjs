@@ -4,6 +4,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: imperative CDP contract assertions
 
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,11 +16,14 @@ import { launchChromium } from './chromium.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
 import { cdpKey, pressAction, pressCdpAction } from './input-actions.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove, pressWithDrawnCursor } from './menu-pointer.mjs';
+import { assertFixtureMods, assertOptInModIdentity, selectFixtureMods } from './mods-startup.mjs';
 import { browserStageArgs, browserStageMode, browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Browser, CDPSession, Page } from 'playwright'
+ * @import { GameUrlParts } from './gameUrl.mjs'
  * @import { ViteDevServer } from 'vite'
  * @import { SessionMetricsV1 } from '@skelly/presentation/internal/presentation/playtestTools.ts'
  * @import { PlayTestHandle } from './playTestHandle.ts'
@@ -39,6 +43,36 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  */
 
 const stageHash = { debug: true, post: false, sunshadow: false, torchshadow: false };
+
+/** @param {string} startId */
+const debugDependencyIds = (startId) => {
+  const root = new URL('../../../', import.meta.url);
+  const manifests = new Map(
+    [...globSync(['deadvox/mods/*/pack/manifest.json', 'mods/*/pack/manifest.json'], { cwd: root })].map((path) => {
+      /** @type {{ id: string; dependencies: string[]; debugOnly?: true }} */
+      const manifest = JSON.parse(readFileSync(new URL(path, root), 'utf8'));
+      return [manifest.id, manifest];
+    }),
+  );
+  const visited = new Set();
+  /** @type {string[]} */
+  const marked = [];
+  /** @param {string} id */
+  const visit = (id) => {
+    if (visited.has(id)) {
+      return;
+    }
+    visited.add(id);
+    const manifest = manifests.get(id);
+    assert.ok(manifest, `dependency ${id} has a manifest`);
+    if (id !== startId && manifest.debugOnly) {
+      marked.push(id);
+    }
+    manifest.dependencies.forEach(visit);
+  };
+  visit(startId);
+  return marked;
+};
 const houseStartMod = inlineStartMod('fixture.ui-browser-contract.house', {
   density: null,
   id: 'ui_browser_contract_house_start',
@@ -95,7 +129,9 @@ let browser;
 let stageCdp;
 /** @type {Page | undefined} */
 let stagePage;
+/** @type {string} */
 let stageOrigin;
+/** @type {string | undefined} */
 let stageUrl;
 let graphics;
 /**
@@ -2554,6 +2590,174 @@ try {
     `skelly-metrics-seed-${sandboxMetrics.seed}.json`,
     'independent-world metrics download identifies its seed',
   );
+  /** @param {GameUrlParts} options */
+  const modsUrl = (options) => browserStageUrl('ui-browser-contract', gameUrl(stageOrigin, options));
+  await assertOptInModIdentity(page, (queryAndHash) =>
+    browserStageUrl('ui-browser-contract', `${stageOrigin}/?${queryAndHash}`),
+  );
+  await page.goto(modsUrl({ harness: { mods: 1, unreadable: 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(await page.locator('#mods-screen').isHidden(), true, 'unreadable mods fail before the selection screen');
+  const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
+  const markedDependencies = debugDependencyIds(combinedStart);
+  assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
+  await page.goto(
+    modsUrl({
+      startMod: combinedStart,
+      hash: { radius: 64 },
+      harness: { 'play-test': 1, 'save-test': 1 },
+    }),
+  );
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(
+    await page.evaluate(() => globalThis.skellyPlayTest),
+    undefined,
+    'a start mod refuses the play-test harness',
+  );
+  const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
+  assert.ok(
+    markedDependencies.some((id) => combinedRefusal.includes(id)),
+    'the refusal names a debug-only dependency',
+  );
+  assert.equal(combinedRefusal.includes(combinedStart), false);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+  const debugPack = 'skelly.deadvox.scenario.test-house.debug';
+  await page.goto(modsUrl({ mods: [debugPack], harness: { 'play-test': 1, 'save-test': 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
+  assert.equal(await page.locator('#mods-screen').isHidden(), true);
+  assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+
+  await page.goto(modsUrl({ hash: stageHash, harness: { mods: 1, 'play-test': 1 } }));
+  const fixtureMod = await selectFixtureMods(page);
+  await page.locator('#go').click();
+  await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest && document.querySelector('#view')));
+  await assertFixtureMods(page, fixtureMod);
+
+  const debugFile = 'fixture.ui-browser-contract.debug-pack';
+  const debugModUrl = (debug = false) =>
+    modsUrl({
+      hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
+      harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
+    });
+  const debugContext = await browser.newContext();
+  const debugPage = await debugContext.newPage();
+  await debugPage.goto(debugModUrl());
+  await debugPage.locator('#mods-start').waitFor();
+  await debugPage.locator('#mods-screen input[type=file]').setInputFiles({
+    name: 'debug-pack.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        id: debugFile,
+        version: '1',
+        tier: 'scenario',
+        product: false,
+        debugOnly: true,
+        dependencies: [],
+        overrides: [],
+      }),
+    ),
+  });
+  const debugRow = debugPage.locator('[data-mod-source="mod-1/debug-pack.json"]');
+  await debugRow.waitFor();
+  await debugPage.waitForFunction(
+    () => document.querySelector('#mods-screen input[type=file]')?.hasAttribute('disabled') === false,
+  );
+  assert.equal(
+    await debugPage.locator('#mods-start').isDisabled(),
+    true,
+    'a marked file cannot offer Start without debug',
+  );
+  assert.ok(
+    (await debugPage.locator('#mods-screen [role=alert]').allTextContents()).some((alert) => alert.includes(debugFile)),
+    'the refusal names the marked pack',
+  );
+  // The address differs only in its hash, so goto resolves before the page's own hashchange reload; only the
+  // reloaded document shows what debug admits.
+  await Promise.all([debugPage.waitForEvent('load'), debugPage.goto(debugModUrl(true))]);
+  await debugRow.waitFor();
+  assert.equal(await debugRow.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
+  assert.equal(await debugPage.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
+  await debugPage.locator('#mods-start').click();
+  await debugPage.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+  assert.equal(await debugPage.locator('#mods-screen').isHidden(), true);
+  await debugContext.close();
+
+  await page.goto(
+    modsUrl({
+      startMod: 'skelly.deadvox.scenario.test-house.support-buried-look',
+      hash: stageHash,
+      harness: { 'play-test': 1 },
+    }),
+  );
+  await waitFor(
+    () => page.evaluate(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false'),
+    'buried-start readiness',
+  );
+  await click('#go');
+  await waitForWorldLoaded(page);
+  await page.waitForFunction(() => document.body.classList.contains('buried'));
+  const buriedPresentation = await page.evaluate(() => {
+    const { session, engine, audio } = globalThis.skellyPlayTest;
+    const [tuning] = engine.registry.supportTuning.values();
+    const nodes = Reflect.get(audio, 'nodes');
+    const view = document.querySelector('#view');
+    if (!(tuning && nodes && view)) {
+      throw new Error('Buried presentation was not initialized');
+    }
+    const vignette = tuning.buriedVignette;
+    const animation = view
+      .getAnimations({ subtree: true })
+      .find((entry) => entry instanceof CSSAnimation && entry.animationName === 'buried-vignette');
+    if (!animation) {
+      throw new Error('Buried vignette is not animated');
+    }
+    animation.pause();
+    animation.currentTime = 0;
+    const trough = Number(getComputedStyle(view, '::after').opacity);
+    animation.currentTime = (vignette.pulsePeriodRealSeconds * 1000) / 2;
+    const peak = Number(getComputedStyle(view, '::after').opacity);
+    const vignetteStyle = getComputedStyle(view, '::after');
+    const gradient = vignetteStyle.backgroundImage;
+    const period = Number.parseFloat(vignetteStyle.animationDuration);
+    animation.play();
+    return {
+      vignette: {
+        trough,
+        peak,
+        gradient,
+        period,
+        layer: vignetteStyle.zIndex,
+        color: getComputedStyle(document.body).getPropertyValue('--buried-vignette-color').trim(),
+        expected: vignette,
+      },
+      buried: session.body.buried !== undefined,
+      opacity: Number(getComputedStyle(view, '::before').opacity),
+      murkLayer: getComputedStyle(view, '::before').zIndex,
+      expectedOpacity: tuning.buriedMurk,
+      cutoff: nodes.burial.frequency.value,
+      expectedCutoff: tuning.buriedAudioCutoffHz,
+      outputGain: nodes.master.gain.value,
+    };
+  });
+  assert.equal(buriedPresentation.buried, true);
+  assert.ok(buriedPresentation.opacity > 0 && buriedPresentation.opacity < 1, 'murky view is not black');
+  assert.equal(buriedPresentation.opacity, buriedPresentation.expectedOpacity);
+  const { vignette } = buriedPresentation;
+  assert.match(vignette.gradient, /radial-gradient/);
+  assert.equal(buriedPresentation.murkLayer, 'auto');
+  assert.equal(vignette.layer, 'auto', 'the after vignette paints above the before murk by tree order');
+  assert.equal(vignette.color, vignette.expected.color);
+  assert.equal(vignette.period, vignette.expected.pulsePeriodRealSeconds);
+  assert.ok(vignette.peak > vignette.trough, 'the vignette visibly pulses');
+  assert.ok(Math.abs(vignette.peak - vignette.expected.strength) < 1e-6);
+  assert.ok(Math.abs(vignette.trough - vignette.expected.strength * (1 - vignette.expected.pulseDepth)) < 1e-6);
+  assert.equal(buriedPresentation.cutoff, buriedPresentation.expectedCutoff);
+  assert.ok(buriedPresentation.outputGain > 0, 'burial muffles rather than muting output');
+  assert.deepEqual(pageErrors, []);
+
   // This fresh document has no pointer-lock stubs: fullscreen Escape must retain real attention.
   await waitFor(
     () =>

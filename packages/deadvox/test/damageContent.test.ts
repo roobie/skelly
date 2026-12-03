@@ -8,13 +8,14 @@ import { expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import { baseRegistry, overlayContent } from './baseRegistry.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
+import { bodyStrikeClass } from './fixtures/bodyStrike.ts';
 import { bodyWithFixtureKind, fixtureDamageContent } from './fixtures/damageKinds.ts';
 import { sweepGroup } from './sweeps.ts';
 
 const contentOnlyKind = () => {
   const base = baseRegistry();
   const kind = 'fixture_sonic';
-  const templateClass = [...base.meleeClasses.values()].find((entry) => !entry.unarmed)!;
+  const templateClass = [...base.meleeClasses.values()].find((entry) => entry.pose && !entry.body)!;
   const templateActor = claimed(base.actors, 'settlementWanderer')!;
   const templateWeapon = [...base.items.values()].find((entry) => entry.weapon?.melee)!;
   const tuning = {
@@ -22,13 +23,14 @@ const contentOnlyKind = () => {
     id: 'fixture_response',
     capability: undefined,
   };
+  const strike = bodyStrikeClass('fixture_sonic_strike', { damageKind: kind });
   const actor = {
     ...templateActor,
     id: 'fixture_sonic_actor',
     capability: undefined,
     attack: {
       ...templateActor.attack!,
-      moves: templateActor.attack!.moves.map((move) => ({ ...move, damageKind: kind })),
+      moves: templateActor.attack!.moves.map((move) => ({ ...move, strike: strike.id })),
     },
     damageResistance: {
       [kind]: Object.fromEntries(BODY_REGIONS.map((region) => [region, 0.5])) as Record<BodyRegion, number>,
@@ -44,7 +46,7 @@ const contentOnlyKind = () => {
     source: 'fixture-kind',
     data: {
       damageKinds: [{ id: kind, class: 'melee' }],
-      meleeClasses: [{ ...templateClass, id: kind }],
+      meleeClasses: [{ ...templateClass, id: kind }, strike],
       actors: [actor],
       actorFigures: fixtureActorFigures(actor),
       items: [item],

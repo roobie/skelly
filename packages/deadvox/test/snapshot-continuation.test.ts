@@ -52,6 +52,22 @@ describe('zombie attack causes', () => {
   });
 });
 
+it('Character debits the body-bound pool through the same actual-paid exertion event', () => {
+  const runtime = createRuntime();
+  const { character } = runtime.session;
+  const { body, needs } = runtime.sim;
+  const pool = body.tuning.resources.exertion;
+  const before = { ...needs };
+  const amount = body.exertion.amount / 4;
+  expect(character.spend(pool, amount)).toBe(true);
+  expect(needs.calories).toBeCloseTo(before.calories - amount * body.tuning.needs.costPerStamina.calories);
+  expect(needs.hydration).toBeCloseTo(before.hydration - amount * body.tuning.needs.costPerStamina.hydration);
+  expect(needs.fatigue).toBeCloseTo(before.fatigue + amount * body.tuning.needs.costPerStamina.fatigue);
+  const after = { ...needs };
+  expect(character.spend(pool, body.exertion.amount + 1)).toBe(false);
+  expect(needs).toEqual(after);
+});
+
 describe('fixture save/load continuation', () => {
   const oneColumn = [fixtureZombieColumn] as const;
   const soundColumn = fixtureColumns.find(([cx, cz]) =>
@@ -240,20 +256,20 @@ describe('fixture save/load continuation', () => {
     expect(loadedJumping.player.body).toEqual(uninterrupted.player.body);
 
     intent = { ...IDLE, right: 1, sprint: true };
-    const stamina = uninterrupted.sim.body.staminaRules;
+    const stamina = { ...uninterrupted.sim.body.tuning.exertion, windedBelow: uninterrupted.sim.body.windedBelow };
     const framesUntilWinded =
-      Math.ceil(((uninterrupted.sim.needs.stamina - stamina.windedBelow) / stamina.sprintPerSimSecond) * 60) + 2;
+      Math.ceil(((uninterrupted.sim.body.exertion.amount - stamina.windedBelow) / stamina.sprintPerSimSecond) * 60) + 2;
     for (let frame = 0; frame < framesUntilWinded; frame++) {
       intent = { ...intent, right: frame % 60 < 30 ? 1 : -1 };
       advance(uninterrupted, 1);
       advance(loadedJumping, 1);
-      if (uninterrupted.sim.needs.stamina < stamina.windedBelow) {
+      if (uninterrupted.sim.body.exertion.amount < stamina.windedBelow) {
         break;
       }
     }
     expect(uninterrupted.session.sprinting).toBe(true);
-    expect(uninterrupted.sim.needs.stamina).toBeGreaterThan(0);
-    expect(uninterrupted.sim.needs.stamina).toBeLessThan(stamina.windedBelow);
+    expect(uninterrupted.sim.body.exertion.amount).toBeGreaterThan(0);
+    expect(uninterrupted.sim.body.exertion.amount).toBeLessThan(stamina.windedBelow);
     expect(loadedJumping.session.sprinting).toBe(true);
     const sprintSnapshot = capture(uninterrupted);
     expect(sprintSnapshot.character.player.sprinting).toBe(true);
@@ -302,33 +318,36 @@ describe('fixture save/load continuation', () => {
 
     const source = runtimeFor();
     let frames = 0;
-    while (source.sim.needs.stamina > 0 && frames < 5000) {
+    while (source.sim.body.exertion.amount > 0 && frames < 5000) {
       intent = { ...IDLE, right: frames % 60 < 30 ? 1 : -1, sprint: true };
       advance(source, 1);
       frames += 1;
     }
     expect(frames).toBeLessThan(5000);
     expect(source.player.body.onGround).toBe(true);
-    expect(source.sim.needs.stamina).toBe(0);
+    expect(source.sim.body.exertion.amount).toBe(0);
     intent = { ...IDLE };
-    const framesBeforeRecovery = Math.floor((source.sim.body.tuning.staminaRegenDelaySimSeconds * 60) / 2);
+    const framesBeforeRecovery = Math.floor((source.sim.body.exertion.delay * 60) / 2);
     advance(source, framesBeforeRecovery);
-    expect(source.sim.needs.stamina).toBe(0);
+    expect(source.sim.body.exertion.amount).toBe(0);
 
     const snapshot = capture(source);
-    const remaining = snapshot.character.simulation.needs.staminaRegenDelayRemainingSimSeconds;
+    const remaining =
+      snapshot.character.progression.pools[source.sim.body.tuning.resources.exertion]!
+        .depletionDelayRemainingSimSeconds;
     expect(remaining).toBeGreaterThan(0);
     const loaded = await load(snapshot);
     const beforeExpiry = Math.max(0, Math.floor(remaining * 60) - 1);
     advance(source, beforeExpiry);
     advance(loaded, beforeExpiry);
-    expect(source.sim.needs.stamina).toBe(0);
-    expect(loaded.sim.needs.stamina).toBe(0);
+    expect(source.sim.body.exertion.amount).toBe(0);
+    expect(loaded.sim.body.exertion.amount).toBe(0);
 
     advance(source, 3);
     advance(loaded, 3);
-    expect(source.sim.needs.stamina).toBeGreaterThan(0);
+    expect(source.sim.body.exertion.amount).toBeGreaterThan(0);
     expect(loaded.sim.needs).toEqual(source.sim.needs);
+    expect(loaded.sim.body.exertion).toEqual(source.sim.body.exertion);
   });
 
   it('continues active compressed rest through the first 1 Hz tick after load', () => {

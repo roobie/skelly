@@ -1,6 +1,5 @@
 import type { StartDef } from '@skelly/engine/internal/core/schema/starts.ts';
 import { decodeSave } from '@skelly/engine/save';
-import { applyStartState } from '@skelly/engine/sim';
 import { contentLookup } from '@skelly/presentation/ui';
 import { expect, it } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
@@ -20,17 +19,8 @@ const start: StartDef = {
 };
 
 it('saves a partly spent pool and ability practice through the codec, and recovers the pool on game time after load', async () => {
-  const runtime = createRuntime(undefined, false, undefined, { registry });
+  const runtime = createRuntime(undefined, false, undefined, { registry, startState: { def: start } });
   const { character } = runtime.session;
-  applyStartState(runtime.inventory, start, {
-    fresh: true,
-    calendar: runtime.sim.calendar,
-    character,
-    body: runtime.sim.body,
-    damageCell: () => {
-      throw new Error('Unexpected start cell damage');
-    },
-  });
   character.spend(FIXTURE_POOL, character.poolMaximum(FIXTURE_POOL)! / 2);
   character.awardAbilityPractice(FIXTURE_ABILITY);
   const saved = capture(runtime).character.progression;

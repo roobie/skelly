@@ -177,7 +177,10 @@ export class ItemPictures {
   private readonly flames = new ModelFlames('picture-light-flame');
 
   private readonly registry: Registry;
-  private readonly models: Pick<ModelLibrary, 'version' | 'has' | 'groundLook'>;
+  private readonly models: Pick<ModelLibrary, 'has' | 'groundLook'>;
+  /** Models a picture found still loading. */
+  private readonly awaited = new Set<string>();
+  private arrivals = 0;
   private readonly painter: PicturePainter;
   private readonly capacity: number;
   private readonly pose: ReferencePose;
@@ -185,7 +188,7 @@ export class ItemPictures {
 
   constructor(
     registry: Registry,
-    models: Pick<ModelLibrary, 'version' | 'has' | 'groundLook'>,
+    models: Pick<ModelLibrary, 'has' | 'groundLook'>,
     capacity: number,
     { painter = referencePainter(), framing = PICTURE_POSE.framing }: ItemPicturesOptions = {},
   ) {
@@ -199,8 +202,19 @@ export class ItemPictures {
     this.pose = { ...PICTURE_POSE, framing };
   }
 
+  /**
+   * Goes up once a model some picture waited for has loaded, so a screen redraws its pictures as they become
+   * paintable and not on each of the library's other loads.
+   */
   get version(): number {
-    return this.models.version;
+    const arrived = [...this.awaited].filter((model) => this.models.has(model));
+    if (arrived.length > 0) {
+      for (const model of arrived) {
+        this.awaited.delete(model);
+      }
+      this.arrivals += 1;
+    }
+    return this.arrivals;
   }
 
   dispose(): void {
@@ -249,11 +263,17 @@ export class ItemPictures {
   /** The item instance's own ground model, as the world draws it; undefined until every part has loaded. */
   model(item: Item): Object3D | undefined {
     const look = this.disposed ? undefined : itemLook(this.registry, item);
+    if (!look) {
+      return undefined;
+    }
     // ModelLibrary reports declared-model failures; waiting for all parts avoids a misleading partial model.
-    if (
-      !(look && this.models.has(look.model)) ||
-      look.slots.some((slot) => slot.model && !this.models.has(slot.model))
-    ) {
+    const missing = [look.model, ...look.slots.flatMap((slot) => slot.model ?? [])].filter(
+      (part) => !this.models.has(part),
+    );
+    if (missing.length > 0) {
+      for (const part of missing) {
+        this.awaited.add(part);
+      }
       return undefined;
     }
     const model = this.models.groundLook(look);

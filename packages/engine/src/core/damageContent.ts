@@ -55,7 +55,8 @@ const checkItem = (item: ItemDef, checker: Checker, registry: Registry): void =>
   const weapon = item.weapon?.melee;
   if (weapon) {
     checker.selected('.weapon.melee.type', weapon.type, true);
-    if (!registry.meleeClasses.has(weapon.type) || registry.meleeClasses.get(weapon.type)?.unarmed) {
+    const meleeClass = registry.meleeClasses.get(weapon.type);
+    if (!meleeClass || meleeClass.body) {
       checker.issue('.weapon.melee.type', `no melee class "${weapon.type}"`);
     }
   }
@@ -76,15 +77,8 @@ const checkItem = (item: ItemDef, checker: Checker, registry: Registry): void =>
 
 const checkActor = (actor: ActorDef, checker: Checker): void => {
   checker.keys('.damageResistance', actor.damageResistance);
-  checker.selected('.bashKind', actor.bashKind);
-  actor.attack?.moves.forEach((move, i) => {
-    checker.selected(`.attack.moves[${i}].damageKind`, move.damageKind);
-  });
   actor.acidSpit?.moves.forEach((move, i) => {
     checker.selected(`.acidSpit.moves[${i}].damageKind`, move.damageKind);
-  });
-  actor.pounce?.moves.forEach((move, i) => {
-    checker.selected(`.pounce.moves[${i}].damageKind`, move.damageKind);
   });
   if (actor.acidSpit) {
     checker.selected('.acidSpit.puddle.damageKind', actor.acidSpit.puddle.damageKind);
@@ -103,11 +97,10 @@ export const checkDamageKinds = (registry: Registry, report: Report): void => {
   }
   for (const meleeClass of registry.meleeClasses.values()) {
     const checker = checkerFor(registry, report, 'meleeClasses', meleeClass.id);
-    if (meleeClass.capability !== 'unarmed') {
+    if (meleeClass.body) {
+      checker.selected('.body.damageKind', meleeClass.body.damageKind, true);
+    } else {
       checker.selected('.id', meleeClass.id, true);
-    }
-    if (meleeClass.unarmed) {
-      checker.selected('.unarmed.damageKind', meleeClass.unarmed.damageKind, true);
     }
   }
   for (const player of registry.player.values()) {

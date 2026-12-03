@@ -1,14 +1,50 @@
 {
   "damageKinds": [
     {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 1
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
       "class": "melee",
       "id": "blunt"
     },
     {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 0.5
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
       "class": "melee",
       "id": "cut"
     },
     {
+      "attributes": {
+        "damage": {
+          "strength": {
+            "exponent": 0.34999999999999998
+          }
+        },
+        "impulse": {
+          "strength": {
+            "exponent": 1
+          }
+        }
+      },
       "class": "melee",
       "id": "pierce"
     },

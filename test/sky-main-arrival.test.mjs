@@ -8,6 +8,8 @@ import process from 'node:process';
 import { it } from 'node:test';
 import {
   adaptMainArmParts,
+  adaptMainExertion,
+  adaptMainStartState,
   baseOnlyWorkspacePlugin,
   mainArrivalGit,
   mainOverlayPath,
@@ -101,6 +103,46 @@ it('main figure arm reads follow the branch segments listing parts, and a base t
   assert.equal(adaptMainArmParts(listed), listed);
 });
 
+it('main HUD and heartbeat read the body resource percentage rather than the removed need', () => {
+  const base = `const status = { needs: sim.needs, pain };
+audio.updateHeartbeat(sim.needs.stamina);`;
+  const adapted = adaptMainExertion(base);
+  assert.equal(
+    adapted,
+    `const status = { needs: { ...sim.needs, stamina: sim.body.exertion.share * 100 }, pain };
+audio.updateHeartbeat(sim.body.exertion.share * 100);`,
+  );
+  assert.equal(adaptMainExertion(adapted), adapted);
+});
+
+it('main play hands the authored start to session construction instead of granting resources twice', () => {
+  const base = `  const session = createSession({
+    registry,
+    actorFigureFiles,
+    scenario: engine.scenario,
+  });
+  if (!options.restore) {
+    applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
+      fresh: true,
+      debugStartKit: config.debug,
+      calendar: sim.calendar,
+      character: session.character,
+      body: sim.body,
+      damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
+      igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
+    });
+  }`;
+  const adapted = adaptMainStartState(base);
+  assert.ok(adapted.includes('startState: {'));
+  assert.ok(adapted.includes('def: requireStart(config.content, config.startId, config.debug)'));
+  assert.ok(adapted.includes('debugStartKit: config.debug'));
+  assert.ok(adapted.includes('loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s)'));
+  assert.ok(adapted.includes('...(options.restore\n      ? {}'));
+  assert.ok(!adapted.includes('applyStartState('));
+  assert.equal(adaptMainStartState(adapted), adapted);
+});
+
 it('main imports of an export the branch removed are found, and type-only or kept exports are not', () => {
   const base = `export const kept = 1;
 export const dropped = () => 2;
@@ -138,6 +180,25 @@ it('branch modules beside the overlays are refused a name the overlaid base copy
   assert.deepEqual(overlayBoundaryGaps(base, branch), [
     { importer: 'ui.ts', module: 'ui/errorReport.ts', names: ['feedbackUrl'] },
   ]);
+});
+
+it('branch package aliases report runtime names missing from the overlaid export target', () => {
+  const base = new Map([['engine:game/rules.ts', 'export const kept = 1;\n']]);
+  for (const { specifier, exports } of [
+    { specifier: '@skelly/engine/rules', exports: { './rules': './src/game/rules.ts' } },
+    { specifier: '@skelly/engine/internal/game/rules.ts', exports: { './internal/*': { 'skelly-test': './src/*' } } },
+  ]) {
+    const branch = new Map([
+      [
+        'presentation:render/view.ts',
+        `import { kept, added as local, type Pose } from '${specifier}';\nimport { added } from 'three';\n`,
+      ],
+    ]);
+    const packageExports = new Map([['engine', exports]]);
+    assert.deepEqual(overlayBoundaryGaps(base, branch, packageExports), [
+      { importer: 'presentation:render/view.ts', module: 'engine:game/rules.ts', names: ['added'] },
+    ]);
+  }
 });
 
 const MISSING_WORKSPACE = /No workspace package named missing/;

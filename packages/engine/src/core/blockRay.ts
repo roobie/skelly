@@ -16,7 +16,8 @@ const planeInterval = (face: StrutFace, origin: Vec3, direction: Vec3): readonly
   return speed < 0 ? [time, Number.POSITIVE_INFINITY] : [Number.NEGATIVE_INFINITY, time];
 };
 
-const convexShape =
+/** A ray shape for the convex solid inside every face's plane; each face's normal points out. */
+export const convexShape =
   (faces: readonly StrutFace[]): RayShape =>
   (origin, direction, maximum) => {
     let enter = 0;
