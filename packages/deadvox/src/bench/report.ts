@@ -163,12 +163,16 @@ const RAMP_COST_MEASURES = [
 export const rampCostRows = (cost: RampCost): string[][] =>
   RAMP_COST_MEASURES.map(({ label, cells }) => [label, ...cells(cost)]);
 
-const rampCostTitle = ({ off }: RampCost): string => `Slope cost: ${off.blockSize} m blocks, ${off.radiusM} m radius`;
+/** A run that was hidden or stopped loading early measured other terrain than its pair, so their difference is no cost. */
+const incomparable = (run: RunResult): boolean => run.interrupted || run.load.timedOut;
+
+const rampCostTitle = ({ off, on }: RampCost): string =>
+  `Slope cost: ${off.blockSize} m blocks, ${off.radiusM} m radius${incomparable(off) || incomparable(on) ? ' ⚠ not comparable: a run timed out loading or its tab was hidden' : ''}`;
 
 const rampCostMarkdown = (runs: readonly RunResult[]): string[] =>
   rampCosts(runs).flatMap((cost) => [
     '',
-    `${rampCostTitle(cost)}${cost.off.interrupted || cost.on.interrupted ? ' ⚠' : ''}`,
+    rampCostTitle(cost),
     '',
     ...markdownLines(RAMP_COST_HEADERS, rampCostRows(cost)),
   ]);
