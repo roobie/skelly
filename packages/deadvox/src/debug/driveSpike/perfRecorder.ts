@@ -53,7 +53,6 @@ export interface PerfRebuild {
 /** What makes two recordings comparable. */
 export interface PerfContext {
   readonly surface: string;
-  readonly rampRunCells: number;
   readonly contactModel: string;
   readonly car: string;
   /** The build's placement key, which names the car beside its display name. */

@@ -1,4 +1,5 @@
 import { compareCodeUnits } from '@skelly/engine/packs';
+import { MESH_REACH } from '@skelly/engine/world';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { SpikeWorldHandle } from './contactModel.ts';
 import {
@@ -8,7 +9,6 @@ import {
   patchReads,
   pieceColliders,
   RAMP_CELL_FLOATS,
-  RAMP_RUN_CELLS_RANGE,
   type SurfaceKind,
   type TerrainPatch,
   type TerrainSource,
@@ -20,13 +20,13 @@ type Collider = ReturnType<SpikeWorldHandle['createCollider']>;
 
 /**
  * The side of a terrain piece in blocks. A piece is the unit an update gathers, so a smaller one spreads a crossing
- * into new ground more finely; but every ramp piece reads the columns a whole ramp run around it, so a smaller one also
- * reads more of its neighbours' ground over again. As wide as the longest run, an edit dirties a piece and at most its
- * neighbours.
+ * into new ground more finely; but every ramp piece reads the columns the ramp surface reaches around it, so a smaller
+ * one also reads more of its neighbours' ground over again. As wide as that reach, an edit dirties a piece and at most
+ * its neighbours.
  *
  * @internal Exported for tests, which edit on tile lines.
  */
-export const TILE_BLOCKS = RAMP_RUN_CELLS_RANGE.max;
+export const TILE_BLOCKS = MESH_REACH;
 
 /**
  * How many tiles from the one holding the car's centre a piece is built in the step it is needed, its budget or not,
@@ -73,10 +73,9 @@ export const workOf = (patch: TerrainPatch): number => {
  */
 export type RebuildCause = 'travel' | 'edit' | 'other';
 
-/** What the colliders are built for: the surface, its ramp run length, and the window around the car. */
+/** What the colliders are built for: the surface and the window around the car. */
 export interface TerrainSpec {
   readonly kind: SurfaceKind;
-  readonly rampRunCells: number;
   readonly centre: WindowCentre;
   readonly reach: PatchReach;
 }
@@ -145,9 +144,8 @@ export const windowTiles = (kind: SurfaceKind, source: TerrainSource, range: Blo
   return boxes;
 };
 
-/** A piece's identity: its box and what it was built as, so a change of surface or ramp run replaces every piece. */
-const pieceKey = ({ kind, rampRunCells }: TerrainSpec, { min, max }: BlockWindow): string =>
-  `${kind}:${kind === 'ramps' ? rampRunCells : ''}:${min.join()}:${max.join()}`;
+/** A piece's identity: its box and what it was built as, so a change of surface replaces every piece. */
+const pieceKey = ({ kind }: TerrainSpec, { min, max }: BlockWindow): string => `${kind}:${min.join()}:${max.join()}`;
 
 interface Piece {
   readonly patch: TerrainPatch;
@@ -275,7 +273,7 @@ export class TerrainColliders {
       if (!needed && this.credit <= 0) {
         break;
       }
-      const patch = patchOf(spec.kind, this.source, box, spec.rampRunCells);
+      const patch = patchOf(spec.kind, this.source, box);
       this.credit -= workOf(patch);
       gathered.push({ key, box, patch });
     }

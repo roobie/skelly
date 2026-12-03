@@ -13,7 +13,7 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { IDLE_INPUT } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
-import { DEFAULT_RAMP_RUN_CELLS, type SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
+import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
 import { RideLog, upOf } from './driveSpikeRide.ts';
 import {
@@ -21,9 +21,11 @@ import {
   colliderDescsOf,
   cruise,
   driveSpikeRegistry,
+  FIXTURE_BLOCKS,
   GROUND_BLOCK,
   type ParkedCar,
   parkedCars,
+  SOIL,
   sourceOf,
 } from './driveSpikeSupport.ts';
 import { scale } from './snapshotTestSupport.ts';
@@ -245,8 +247,8 @@ beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
 
-/** The hill rises a block per run of cells, the run the ramps surface lays one block over, so ramps make it one slope. */
-const HILL_RUN_CELLS = DEFAULT_RAMP_RUN_CELLS;
+/** The hill rises a block per run of cells, the run the fixture's soil eases one block over, so ramps make it one slope. */
+const HILL_RUN_CELLS = FIXTURE_BLOCKS[SOIL].rampLength;
 const HILL_FROM_BLOCK = 20;
 const HILL_RISE_BLOCKS = 4;
 const HILL_TOP_CELLS = 24;

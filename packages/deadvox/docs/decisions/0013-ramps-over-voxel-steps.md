@@ -63,5 +63,6 @@ player work read wrong, so player-changed cells are told apart and keep hard edg
 Ramp lengths are set on default content: nothing draws or walks a slope until #2147,
 so they change no play. Ramp cells do not merge greedily, so they cost more triangles than flat
 faces; that cost is measured on the reference laptop class before the drawing of
-slopes merges under #2147. Drawing slopes, walking and casting on them, and the
-vehicle colliders built on them are open in #2147.
+slopes merges under #2147. Drawing slopes and walking and casting on them are open in
+#2147; the drive spike's colliders already read the surface, so a car meets the slopes
+the game is to draw.

@@ -16,10 +16,9 @@ import { finishOf, LAP_LIFT_METRES, type Lap, parseLap } from '../src/debug/driv
 import { spreadOf as recordedSpread, type Spread } from '../src/debug/driveSpike/perfRecorder.ts';
 import { type CarPose, DEFAULT_REACH, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import {
-  DEFAULT_RAMP_RUN_CELLS,
   SURFACE_KINDS,
   type SurfaceKind,
-  surfaceName,
+  solidAt,
   type TerrainSource,
 } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
@@ -203,11 +202,10 @@ const fixtureOf = (): Fixture => {
     source: {
       blockSize: config.scale.blockSize,
       minBlockY: config.scale.minCy * CHUNK,
+      blocks: registry.blocks,
       // Past the world's height there is only air, as the game's own source reads it, where a car can be thrown.
-      solid: (x, y, z) =>
-        toChunk(y) >= config.scale.minCy &&
-        toChunk(y) <= config.scale.maxCy &&
-        registry.blocks[canonicalTerrain.getBlock(x, y, z)]!.solid,
+      blockAt: (x, y, z) =>
+        toChunk(y) >= config.scale.minCy && toChunk(y) <= config.scale.maxCy ? canonicalTerrain.getBlock(x, y, z) : 0,
       watch: () => () => undefined,
     },
     layoutCars: [...registry.layouts.values()]
@@ -225,7 +223,7 @@ const groundAt = ([x, z]: Point): number => {
   const bx = Math.floor(x / s);
   const bz = Math.floor(z / s);
   for (let y = Math.floor(40 / s); y >= source.minBlockY; y--) {
-    if (source.solid(bx, y, bz)) {
+    if (solidAt(source, bx, y, bz)) {
       return (y + 1) * s;
     }
   }
@@ -238,13 +236,8 @@ const startOfRoute = (): ParkedPlacement => {
   return { position: [x, groundAt([x, z]), z], yaw: Math.atan2(nx - x, nz - z) };
 };
 
-const openSpike = (
-  car: ParkedCar,
-  { surface, rampRunCells }: Pick<Lap['recorded'], 'surface' | 'rampRunCells'>,
-  contact: ContactModelName,
-  start: ParkedPlacement,
-) => {
-  const spike = new SpikeWorld({ api, source, surface, rampRunCells });
+const openSpike = (car: ParkedCar, surface: SurfaceKind, contact: ContactModelName, start: ParkedPlacement) => {
+  const spike = new SpikeWorld({ api, source, surface });
   spike.addCar(car.model, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   return spike;
 };
@@ -252,7 +245,7 @@ const openSpike = (
 /** The canned lap: the route driven by `followRoute` on the arcade model over `surface`, its input kept per step. */
 const cannedLap = ({ placementKey, car }: LayoutCar, surface: SurfaceKind): Lap => {
   const start = startOfRoute();
-  const spike = openSpike(car, { surface, rampRunCells: DEFAULT_RAMP_RUN_CELLS }, 'arcade', start);
+  const spike = openSpike(car, surface, 'arcade', start);
   const steps: DriveInput[] = [];
   let progress = 0;
   let gained = { at: 0, progress: 0 };
@@ -277,7 +270,7 @@ const cannedLap = ({ placementKey, car }: LayoutCar, surface: SurfaceKind): Lap 
     car: placementKey,
     start,
     steps,
-    recorded: { model: 'arcade', surface, rampRunCells: DEFAULT_RAMP_RUN_CELLS, finish },
+    recorded: { model: 'arcade', surface, finish },
   };
 };
 
@@ -300,7 +293,7 @@ interface CellRun {
 }
 
 const replay = (car: ParkedCar, lap: Lap, contact: ContactModelName, surface: SurfaceKind): CellRun => {
-  const spike = openSpike(car, { surface, rampRunCells: lap.recorded.rampRunCells }, contact, lap.start);
+  const spike = openSpike(car, surface, contact, lap.start);
   let progress = 0;
   let { stretch } = ROUTE[0]!;
   const lastSpeeds: number[] = [];
@@ -452,7 +445,7 @@ const speedStart = ({ points }: Course): ParkedPlacement => {
 
 /** Brings the car to `target` metres per second along a course, then reads what it did over the measured stretch. */
 const driveAtSpeed = (car: ParkedCar, course: Course, { contact, surface }: SpeedCell, target: number): SpeedRun => {
-  const spike = openSpike(car, { surface, rampRunCells: DEFAULT_RAMP_RUN_CELLS }, contact, speedStart(course));
+  const spike = openSpike(car, surface, contact, speedStart(course));
   const nose = Math.max(...car.model.boxes.map(({ max }) => max[2]));
   const ride = new RideLog();
   const stepRealMs: number[] = [];
@@ -545,7 +538,7 @@ const generateCourseColumns = (): readonly number[] => {
   for (let cx = columnOf(-reach); cx <= columnOf(MEASURE_TO_X + reach); cx++) {
     for (let cz = columnOf(Math.min(...zs) - reach); cz <= columnOf(Math.max(...zs) + reach); cz++) {
       const started = performance.now();
-      source.solid(cx * CHUNK, 0, cz * CHUNK);
+      source.blockAt(cx * CHUNK, 0, cz * CHUNK);
       took.push(performance.now() - started);
     }
   }
@@ -742,7 +735,7 @@ const lapRows = (layoutCar: LayoutCar): { row: string; final: CarPose }[] => {
     return {
       final: run.final,
       row:
-        `| ${layoutCar.car.blueprint} | ${contact} | ${surfaceName(surface, DEFAULT_RAMP_RUN_CELLS)} | ${endOf(run)} | ` +
+        `| ${layoutCar.car.blueprint} | ${contact} | ${surface} | ${endOf(run)} | ` +
         `${decimalText(run.progress)} m | ${run.stretch} | ${countText(run.flips)} | ${countText(run.launches)} |`,
     };
   });
@@ -762,7 +755,7 @@ const handlingRow = (
   const rest = restOf(car, contact, surface);
   const turns = TURN_LOCKS.map((lock) => turnText(turnOf(car, contact, surface, lock)));
   return (
-    `| ${car.blueprint} | ${contact} | ${surfaceName(surface, DEFAULT_RAMP_RUN_CELLS)} | ${sharesText(rest.axleShares)} | ` +
+    `| ${car.blueprint} | ${contact} | ${surface} | ${sharesText(rest.axleShares)} | ` +
     `${decimalText(rest.tilt)}° | ${hundredthsText(rest.drift)} m | ${launch.reachedAt.map(secondsText).join(' / ')} | ` +
     `${decimalText(launch.brakeFrom)}, ${decimalText(launch.brakeMetres)} m, ${hundredthsText(launch.brakeSeconds)} s | ` +
     `${turns.join(' | ')} | ${hundredthsText(launch.stepMs / referenceStepMs)}x |`
@@ -839,7 +832,7 @@ sweepGroup('drive spike matrix', () => {
         run.final.position.z - reference.final.position.z,
       );
       report.push(
-        `| ${contact} | ${surfaceName(surface, lap.recorded.rampRunCells)} | ${endOf(run)} | ${decimalText(run.progress)} m | ${run.stretch} | ` +
+        `| ${contact} | ${surface} | ${endOf(run)} | ${decimalText(run.progress)} m | ${run.stretch} | ` +
           `(${decimalText(run.final.position.x)}, ${decimalText(run.final.position.z)}) | ` +
           `${decimalText(off)} m, ${countText(Math.round(headingDegrees(reference.final, run.final)))}° | ` +
           `${countText(run.flips)} | ${countText(run.invertedSteps)} | ${countText(run.launches)} | ` +
@@ -879,7 +872,7 @@ sweepGroup('drive spike matrix', () => {
         for (const surface of SURFACE_KINDS) {
           const runs = SPEEDS.map((target) => driveAtSpeed(car, course, { contact, surface }, target));
           runs.forEach((run, index) => {
-            const cell = `${name} | ${contact} | ${surfaceName(surface, DEFAULT_RAMP_RUN_CELLS)} | ${countText(SPEEDS[index]!)}`;
+            const cell = `${name} | ${contact} | ${surface} | ${countText(SPEEDS[index]!)}`;
             report.push(`| ${cell} | ${speedRow(run, runs[0]!)} |`);
             const { x, y, z } = run.final.position;
             expect(Number.isFinite(x + y + z), cell).toBe(true);
