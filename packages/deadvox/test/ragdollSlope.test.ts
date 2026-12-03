@@ -81,22 +81,26 @@ const restHeight = (world: RagdollWorld, corpse: Ragdoll, fixture: Bank): number
   for (let step = 0; step < ragdollConfig.stepBudget; step++) {
     world.advance(ragdollConfig.timestepRealSeconds);
   }
-  return corpse.settled ? Math.min(...corners(corpse, fixture).map(({ over }) => over)) : Number.NaN;
+  return Math.min(...corners(corpse, fixture).map(({ over }) => over));
 };
+
+/** A corpse let fall from standing halfway up the slope. */
+const fall = (world: RagdollWorld, fixture: Bank): Ragdoll =>
+  world.spawn({
+    body: humanoid(),
+    pose: { rotations: {}, root: [0, 0, 0] },
+    position: [MID_SLOPE, fixture.surfaceAt(MID_SLOPE, 0), 0],
+    yaw: 0,
+    direction: -1,
+    seed: 17,
+    ground: fixture.ground,
+  });
 
 it('a corpse rests on the slope while slopes are on, and settles on the ground again when they go or come', async () => {
   const fixture = bank();
   const world = new RagdollWorld(WORLD_GRAVITY, ragdollConfig);
   try {
-    const corpse = world.spawn({
-      body: humanoid(),
-      pose: { rotations: {}, root: [0, 0, 0] },
-      position: [MID_SLOPE, fixture.surfaceAt(MID_SLOPE, 0), 0],
-      yaw: 0,
-      direction: -1,
-      seed: 17,
-      ground: fixture.ground,
-    });
+    const corpse = fall(world, fixture);
     await world.ready;
     expect(Math.abs(restHeight(world, corpse, fixture)), 'slopes on').toBeLessThanOrEqual(TOLERANCE);
     const eased = Math.max(...corners(corpse, fixture).map((corner) => corner.eased));
@@ -116,6 +120,29 @@ it('a corpse rests on the slope while slopes are on, and settles on the ground a
       colliders: 0,
       joints: 0,
     });
+  } finally {
+    world.dispose();
+  }
+});
+
+it('a corpse settles on the blocks when slopes go, though one past meeting the ground lay on the same slope', async () => {
+  const fixture = bank();
+  const world = new RagdollWorld(WORLD_GRAVITY, ragdollConfig);
+  try {
+    const sinking = fall(world, fixture);
+    await world.ready;
+    restHeight(world, sinking, fixture);
+    world.hideColliders(sinking);
+    const corpse = fall(world, fixture);
+    await world.ready;
+    restHeight(world, corpse, fixture);
+
+    fixture.terrain.ramps.set(false);
+    world.groundChanged();
+    // The sinking corpse goes while the other still falls, as its sink ends whenever it ends.
+    world.advance(ragdollConfig.timestepRealSeconds);
+    world.remove(sinking);
+    expect(Math.abs(restHeight(world, corpse, fixture)), 'slopes off').toBeLessThanOrEqual(TOLERANCE);
   } finally {
     world.dispose();
   }

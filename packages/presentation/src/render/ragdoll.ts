@@ -553,7 +553,7 @@ export class RagdollWorld {
   /**
    * Brings every body's ground up to date after the world's slopes went or came, and lets the bodies at rest fall
    * again, so none is left lying on a slope that is gone or under one that arrived. A body whose colliders are hidden
-   * is past meeting the ground and stays.
+   * holds no ground and stays.
    */
   groundChanged(): void {
     for (const corpse of this.corpses) {
@@ -579,8 +579,9 @@ export class RagdollWorld {
 
   /**
    * Gives up one body's hold on a cell of ground, which goes with its last holder. Ground that goes from `underBodies`
-   * is switched off and kept until no body is left: the solver panics some steps after a collider is removed that a
-   * jointed body was resting on, while one switched off parts from the body as ground it slid off does.
+   * is switched off and kept until no body is left, because the solver panics some steps after a collider is removed
+   * that a jointed body was resting on, and switching it off does not (#2239). The kept ground does not build up in
+   * play: only the debug action flips the slope switch after the world is set up.
    */
   private releaseCell(key: string, underBodies = false): void {
     const cell = this.cells.get(key)!;
@@ -726,10 +727,18 @@ export class RagdollWorld {
     }
   }
 
+  /**
+   * Takes a body out of the physics, past meeting the ground. It gives up its ground too: ground it still held would
+   * stay under the bodies beside it after a change of the world's slopes took it from them.
+   */
   hideColliders(corpse: Ragdoll): void {
     for (const part of corpse.parts) {
       part.body.setEnabled(false);
     }
+    for (const key of corpse.ground) {
+      this.releaseCell(key);
+    }
+    corpse.ground.clear();
   }
 
   counts(): { bodies: number; colliders: number; joints: number } {
