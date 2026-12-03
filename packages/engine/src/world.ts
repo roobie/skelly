@@ -62,6 +62,7 @@ export {
 } from './core/physics.ts';
 export { POWER_SWITCH_PART, powerSwitchBoxes } from './core/plantInstruments.ts';
 export type { PublicCartographicFeature } from './core/publicCartography.ts';
+export { type RampRead, rampField, solidAt } from './core/rampSurface.ts';
 export { faceCell, type RayAt, raycast, type SolidAt, sweepCube } from './core/raycast.ts';
 export { BLOCK_SIZE, chunksFor, makeScale, type Scale, WORLD_BOTTOM_M } from './core/scale.ts';
 export { HORDE_MEMBERS, TEMPLATE_BLOCK_SIZE } from './core/settlementSpawns.ts';
@@ -89,7 +90,7 @@ export { createTerrainEvaluator, type TerrainEvaluator } from './core/terrainEva
 export type { SiteTerrainPlan, TerrainPlan } from './core/terrainPlan.ts';
 export { NOT_LOADED, type TerrainRead } from './core/terrainRead.ts';
 export { type WindowPart, windowParts } from './core/windowParts.ts';
-export { isEnclosed, World } from './core/world.ts';
+export { isEnclosed, MESH_REACH, World } from './core/world.ts';
 export { type DoorSide, placementCells, recipeForDestination, type WorldDestination } from './core/worldDestination.ts';
 export {
   generateColumn,

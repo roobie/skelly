@@ -40,9 +40,10 @@ rock and built edges stand square; which blocks ease is content, see
 - **The cap on N is the mesher's border,** so an edit dirties no more chunks than a
   cube edit does. See `packages/engine/src/core/world.ts`, `MESH_REACH`.
 - **One surface.** Everything that touches the ground meets the slope: feet, zombies,
-  items, shots, sight and picking, and cars once their colliders read it. They read
-  one surface, `packages/engine/src/core/rampGround.ts`, `RampGround`, so none can
-  stand, land, see or hit where another does not. Grid systems stay on blocks:
+  items, shots, sight, picking and cars. They read one surface, built by
+  `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
+  `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
+  colliders directly. So none can stand, land, see or hit where another does not. Grid systems stay on blocks:
   support, liquids, light, sound, placement and saves, so a slope lies only under open
   air. A zombie's sense of a light stays with light, on blocks. Placement aims through
   the slope but fills whole cells, so it places in the cell the slope faces most.
@@ -76,5 +77,5 @@ A body walking down a slope follows it rather than falling a little each step, s
 stays grounded and can still jump and step. Ramp cells do not merge greedily, so they
 cost more triangles than flat faces; that cost is measured on the reference laptop
 class before the drawing of slopes merges under #2147. Until then bodies and items
-stand on slopes the picture shows as steps. Drawing slopes, lifting a resting pile
-onto the slope under it, and the vehicle colliders built on slopes are open in #2147.
+stand on slopes the picture shows as steps. Drawing slopes and lifting a resting pile
+onto the slope under it are open in #2147.

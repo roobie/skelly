@@ -904,24 +904,6 @@
       ]
     },
     {
-      "id": "debug.drive-spike-ramp-run-decrease",
-      "keys": [
-        {
-          "code": "Comma",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
-      "id": "debug.drive-spike-ramp-run-increase",
-      "keys": [
-        {
-          "code": "Period",
-          "modifier": "shift"
-        }
-      ]
-    },
-    {
       "id": "debug.drive-spike-model",
       "keys": [
         {

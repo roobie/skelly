@@ -1,3 +1,4 @@
+import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
@@ -25,10 +26,13 @@ const groundBlock = (x: number): number => {
   return x >= 40 && x < 72 && x % 8 === 0 ? GROUND_BLOCK + 1 : GROUND_BLOCK;
 };
 
+/** The replay's ground block, by runtime id: solid ground that raises slopes. */
+const GROUND = 1;
 const ground: TerrainSource = {
   blockSize: BLOCK_METRES,
   minBlockY: 0,
-  solid: (x, y) => y <= groundBlock(x),
+  blocks: [{ solid: false }, { solid: true, rampLength: MESH_REACH }],
+  blockAt: (x, y) => (y <= groundBlock(x) ? GROUND : 0),
   watch: () => () => undefined,
 };
 

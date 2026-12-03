@@ -25,7 +25,7 @@ const keyOf = (cx: number, cy: number, cz: number): number =>
 
 /** Block id 0 is air in every registry. */
 const AIR = 0;
-const NO_GROUND: RampField = { box: { min: [0, 0, 0], max: [0, 0, 0] }, cells: new Map() };
+const NO_GROUND: RampField = { box: { min: [0, 0, 0], max: [0, 0, 0] }, cells: new Map(), levels: 0 };
 
 /** Chunk rows a field of ground in one chunk reads: its own and the one above, since a ramp reads two blocks up. */
 const ROWS_READ = 2;
