@@ -346,12 +346,10 @@ and reason-doc update rather than leaving saves to an integration finale.
 - **Arcade airborne handling:** the Slice 6 implementation under #322. The arcade model
   refuses drops, so it stops at a ledge; it needs airborne handling before it can drive
   off one, within the constrained-controller boundaries above.
-- **Ramp length per block type:** the Slice 6 implementation under #322, replacing the
-  spike's single tunable run. Block content carries each type's run in cells, with 0 for
-  a hard edge.
-- **Terrain that looks the way ramps act:** #2147, designed after the spike closes. It
-  needs the mesher to border the ramp run, a decision on whether feet, AI and
-  projectiles follow the slope, and slope texturing.
+- **Terrain that looks the way ramps act:** #2147. Drawing the shared ramp surface,
+  walking, casting and picking on it, and the spike's ramp colliders reading block
+  ramp lengths instead of its single tunable run; see
+  `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
 - **Production terrain colliders and a parked collision proxy:** the Slice 6
   implementation under #322, when driving leaves the spike for the game's own
   colliders.
