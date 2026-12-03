@@ -38,7 +38,7 @@ local look = { debugOnly: true, allSkills: 10 };
   day: day,
   common: common,
   // Every debug, review and test fixture start builds on this.
-  fixture: common + look,
+  fixture: common + look + { kit: [entry for entry in common.kit if entry.id != 'beans'] },
   // Turns a scenario's own start row into a fixture, so the look keeps its placement.
   look: look,
   // A fixture beside another start's site leaves that start the site's default and is reached only as a start mod.

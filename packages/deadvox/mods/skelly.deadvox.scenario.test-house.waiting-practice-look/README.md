@@ -8,7 +8,7 @@ read_if:
 Use `?start-mod=skelly.deadvox.scenario.test-house.waiting-practice-look` or
 `?start-mod=skelly.deadvox.scenario.test-house.waiting-practice-starved-look`.
 The paired starts isolate recovery rather than requiring exercise first. The
-bed is on the showroom deck and the alarm is already carried. Sleep normally;
+bed is on the showroom deck and the alarm is in the hoodie's front pocket. Sleep normally;
 debug time skip deliberately stops sleep and cannot demonstrate conversion.
 
 Inspect the fixture skill through the opened skills surface and its queued raw
