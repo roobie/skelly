@@ -1,9 +1,8 @@
 import { SimulationTerrain } from '@skelly/engine/internal/core/simulationTerrain.ts';
 import { RenderWorld } from '@skelly/engine/internal/game/renderWorld.ts';
-import { CHUNK, sitePalette, terrainSolid } from '@skelly/engine/world';
+import { CHUNK, sitePalette, solidAt, terrainSolid } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { generatedAhead, sourceOf } from '../src/debug/driveSpike/terrainSource.ts';
-import { solidAt } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
 import { registry, scale } from './snapshotTestSupport.ts';
 

@@ -2,7 +2,7 @@ import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
-import { CHUNK, type ViewShape } from '@skelly/engine/world';
+import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
 import type { Vector3 } from 'three';
 // biome-ignore lint/performance/noNamespaceImport: the seam's bindings are handed to the spike world whole, as its api.
@@ -16,11 +16,11 @@ import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
-import { PerfRecorder, perfReportJson } from './perfRecorder.ts';
+import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
 import { type CarPose, SpikeWorld } from './spikeWorld.ts';
 import { drawnAhead, generatedAhead, sourceOf } from './terrainSource.ts';
-import { SURFACE_KINDS, type SurfaceKind, solidAt, type TerrainSource } from './terrainSurfaces.ts';
+import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
 import { SpikeWireframe } from './wireframe.ts';
 
 const LIFT_METRES = 1;
@@ -290,6 +290,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       seed: config.seed,
       lapReplay: recorder.kind === 'replaying',
       lookAhead: lookAheadOn,
+      rampLengths: rampLengthsOf(registry.blocks),
       hardware: renderer && skyRendererIdentity(renderer),
     });
     hooks.showNotice(`Recording performance; ${label('debug.drive-spike-perf')} stops`);

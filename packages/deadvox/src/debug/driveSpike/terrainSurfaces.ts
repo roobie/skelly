@@ -1,4 +1,4 @@
-import { MESH_REACH, type RampRead, rampField } from '@skelly/engine/world';
+import { MESH_REACH, type RampRead, rampField, solidAt } from '@skelly/engine/world';
 
 import type { RapierApi } from '../../core/rapier.ts';
 
@@ -19,10 +19,6 @@ export interface TerrainSource extends Omit<RampRead, 'hard'> {
   /** Calls `changed` with the blocks that may have changed, when an edit or a column arrival lands. */
   readonly watch: (changed: (blocks: BlockWindow) => void) => () => void;
 }
-
-/** Whether the terrain block at (`x`, `y`, `z`) is solid. */
-export const solidAt = (source: TerrainSource, x: number, y: number, z: number): boolean =>
-  source.blocks[source.blockAt(x, y, z)]?.solid === true;
 
 /**
  * How many blocks each side of a heightfield node its height averages over: the node is the mean of the column tops
@@ -81,6 +77,8 @@ export interface RampPatch extends PatchBase {
    * cell's top in metres, for the corners (0, 0), (0, 1), (1, 0), (1, 1) as (x, z) offsets.
    */
   readonly ramps: Float64Array;
+  /** The box's levels whose ground bears a slope, which the field read its reach for; see `rampField`. */
+  readonly levels: number;
 }
 
 export type TerrainPatch = VoxelPatch | HeightfieldPatch | RampPatch;
@@ -215,6 +213,7 @@ const rampPatch = (source: TerrainSource, box: BlockWindow): RampPatch => {
     cells,
     cellMetres,
     ramps: Float64Array.from(ramps),
+    levels: field.levels,
     reads: {
       min: [box.min[0] - MESH_REACH, reads.min[1], box.min[2] - MESH_REACH],
       max: [box.max[0] + MESH_REACH, box.max[1] + RAMP_READ_ABOVE_BLOCKS, box.max[2] + MESH_REACH],
