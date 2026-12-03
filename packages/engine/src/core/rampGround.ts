@@ -35,8 +35,8 @@ const NO_GROUND: RampField = {
 /** Blocks above a ground block that its slope reads: the cell the slope fills, and the one over a block raised there. */
 const BLOCKS_READ_ABOVE = 2;
 
-/** Chunk rows a field of ground in one chunk reads: its own and the one above, since a ramp reads two blocks up. */
-const ROWS_READ = 2;
+/** Chunk rows a field of ground in one chunk reads: its own and as many above as those blocks reach into. */
+const ROWS_READ = 1 + Math.ceil(BLOCKS_READ_ABOVE / CHUNK);
 
 /**
  * The one ramp surface every ground query meets: feet, items, shots, sight and picking. One field per chunk of ground,

@@ -62,12 +62,15 @@ const BLOCKS: RampRead['blocks'] = [{ solid: false }, { solid: true, rampLength:
 /** A column of flat ground past the bank's slope. */
 const PIT_X = MESH_REACH + 4;
 
-/** Soft ground with its top in row `top`, and a one-block bank on it where x < 0, whose slope runs down to x = `MESH_REACH`. */
-const bankOn = (top: number): World => {
+/**
+ * Soft ground with its top in row `top`, and a one-block bank on it where x < 0, whose slope runs down to
+ * x = `MESH_REACH`; no bank at all where `banked` is false.
+ */
+const bankOn = (top: number, banked = true): World => {
   const world = new World();
   for (let x = -3 * MESH_REACH; x < 3 * MESH_REACH; x++) {
     for (let z = -MESH_REACH; z < MESH_REACH; z++) {
-      for (let y = top - 1; y <= (x < 0 ? top + 1 : top); y++) {
+      for (let y = top - 1; y <= (banked && x < 0 ? top + 1 : top); y++) {
         world.setBlock(x, y, z, SOFT);
       }
     }
@@ -358,24 +361,37 @@ describe('the ramp surface beyond feet', () => {
   });
 
   it('answers as freshly built ground does after a change across a chunk corner from the slopes that read it', () => {
-    // The ground's top row is the last of its chunk and the bank ends at a chunk's side, so the bank's blocks lie in
-    // the chunks beside and above the ground whose slopes rise to them.
-    const world = bankOn(-1);
-    const slopes = ({ slopeAt }: RampGround) =>
-      Array.from({ length: MESH_REACH }, (_, x) => [-1, 0, 1].map((z) => slopeAt(x, 0, z)));
-    const ground = new RampGround(world, BLOCKS);
-    // Raising the bank changes the highest row a slope reads; cutting it changes the nearest column one reads.
-    for (const [y, block] of [
-      [1, SOFT],
-      [0, AIR],
-    ] as const) {
-      const before = slopes(ground);
-      for (const z of [-1, 0, 1]) {
-        world.setBlock(-1, y, z, block);
+    /**
+     * Makes each change in turn to three cells along z at `x`, `up` rows over ground with its top in row `top`, whose
+     * slopes in the chunk beside were read before it.
+     */
+    const expectFollowed = (
+      top: number,
+      world: World,
+      changes: readonly (readonly [x: number, up: number, block: number])[],
+    ) => {
+      const slopes = ({ slopeAt }: RampGround) =>
+        Array.from({ length: MESH_REACH }, (_, x) => [-1, 0, 1].map((z) => slopeAt(x, top + 1, z)));
+      const ground = new RampGround(world, BLOCKS);
+      for (const [x, up, block] of changes) {
+        const before = slopes(ground);
+        for (const z of [-1, 0, 1]) {
+          world.setBlock(x, top + up, z, block);
+        }
+        expect(slopes(ground)).toEqual(slopes(new RampGround(world, BLOCKS)));
+        expect(slopes(ground)).not.toEqual(before);
       }
-      expect(slopes(ground)).toEqual(slopes(new RampGround(world, BLOCKS)));
-      expect(slopes(ground)).not.toEqual(before);
-    }
+    };
+    // The ground's top row is the last of its chunk and the bank ends at a chunk's side, so the bank's blocks lie in
+    // the chunks beside and above the ground whose slopes rise to them. Raising the bank changes the highest row a
+    // slope reads; cutting it changes the nearest column one reads.
+    expectFollowed(-1, bankOn(-1), [
+      [-1, 2, SOFT],
+      [-1, 1, AIR],
+    ]);
+    // A block raised on flat ground as far beyond a chunk's side as a ramp reaches lifts the first cells within it. It
+    // lands in a chunk that is already there, so only its own cell tells the ground what to build again.
+    expectFollowed(0, bankOn(0, false), [[-MESH_REACH, 1, SOFT]]);
   });
 
   it('meets a level shot or pick on the slope before the bank behind it, on the ground block', () => {

@@ -61,8 +61,8 @@ export interface RampField {
    */
   readonly slots: Int32Array;
   /**
-   * How many of the box's levels had ground that bears a slope. Each read the columns in reach of that ground, so a
-   * caller that spreads the field's work over frames prices it by these rather than by the box.
+   * How many of the box's levels had ground that bears a slope. Each read the columns in reach of that ground, so the
+   * work of building the field grows with these rather than with the box.
    */
   readonly levels: number;
   /**
