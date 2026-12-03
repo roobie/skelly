@@ -120,6 +120,7 @@ describe('shared smoke flux', () => {
     const edit = (f: ReturnType<typeof fixture>) => {
       f.block(2, 7, 2, 0);
       f.block(2, 6, 2);
+      f.block(0, 4, 2, 0);
     };
     const reads = [0, 0];
     cached.terrain.onRead = () => {
