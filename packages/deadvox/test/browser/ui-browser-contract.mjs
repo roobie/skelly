@@ -4,6 +4,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: imperative CDP contract assertions
 
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,13 +14,16 @@ import baseCursor from '../../../mods/skelly.ui/cursor.json' with { type: 'json'
 import baseUi from '../../../mods/skelly.ui/ui.json' with { type: 'json' };
 import { launchChromium } from './chromium.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
-import { cdpKey, pressCdpAction } from './input-actions.mjs';
+import { cdpKey, pressAction, pressCdpAction } from './input-actions.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove, pressWithDrawnCursor } from './menu-pointer.mjs';
+import { assertFixtureMods, assertOptInModIdentity, selectFixtureMods } from './mods-startup.mjs';
 import { browserStageArgs, browserStageMode, browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Browser, CDPSession, Page } from 'playwright'
+ * @import { GameUrlParts } from './gameUrl.mjs'
  * @import { ViteDevServer } from 'vite'
  * @import { SessionMetricsV1 } from '@skelly/presentation/internal/presentation/playtestTools.ts'
  * @import { PlayTestHandle } from './playTestHandle.ts'
@@ -39,6 +43,36 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  */
 
 const stageHash = { debug: true, post: false, sunshadow: false, torchshadow: false };
+
+/** @param {string} startId */
+const debugDependencyIds = (startId) => {
+  const root = new URL('../../../', import.meta.url);
+  const manifests = new Map(
+    [...globSync(['deadvox/mods/*/pack/manifest.json', 'mods/*/pack/manifest.json'], { cwd: root })].map((path) => {
+      /** @type {{ id: string; dependencies: string[]; debugOnly?: true }} */
+      const manifest = JSON.parse(readFileSync(new URL(path, root), 'utf8'));
+      return [manifest.id, manifest];
+    }),
+  );
+  const visited = new Set();
+  /** @type {string[]} */
+  const marked = [];
+  /** @param {string} id */
+  const visit = (id) => {
+    if (visited.has(id)) {
+      return;
+    }
+    visited.add(id);
+    const manifest = manifests.get(id);
+    assert.ok(manifest, `dependency ${id} has a manifest`);
+    if (id !== startId && manifest.debugOnly) {
+      marked.push(id);
+    }
+    manifest.dependencies.forEach(visit);
+  };
+  visit(startId);
+  return marked;
+};
 const houseStartMod = inlineStartMod('fixture.ui-browser-contract.house', {
   density: null,
   id: 'ui_browser_contract_house_start',
@@ -95,7 +129,9 @@ let browser;
 let stageCdp;
 /** @type {Page | undefined} */
 let stagePage;
+/** @type {string} */
 let stageOrigin;
+/** @type {string | undefined} */
 let stageUrl;
 let graphics;
 /**
@@ -511,23 +547,19 @@ try {
     page.evaluate(() => {
       uiContract.metricsBlob = undefined;
       const createObjectURL = URL.createObjectURL.bind(URL);
-      const revokeObjectURL = URL.revokeObjectURL.bind(URL);
+      const anchorClick = HTMLAnchorElement.prototype.click;
       URL.createObjectURL = (blob) => {
         if (!(blob instanceof Blob) || blob.type !== 'application/json') {
           return createObjectURL(blob);
         }
         uiContract.metricsBlob = blob;
-        return 'blob:playtest-metrics';
-      };
-      URL.revokeObjectURL = (url) => {
-        if (url !== 'blob:playtest-metrics') {
-          revokeObjectURL(url);
-        }
+        return createObjectURL(blob);
       };
       HTMLAnchorElement.prototype.click = /** @this {HTMLAnchorElement} */ function () {
         if (this.download) {
           uiContract.metricsFilename = this.download;
         }
+        anchorClick.call(this);
       };
     });
   const downloadedMetrics = () =>
@@ -734,6 +766,14 @@ try {
   await action('debug.performance-toggle');
   await waitFor(() => hidden('#f3-debug-overlay'), 'gated performance overlay closes');
   await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    for (const id of ['time', 'spawn-ai', 'diagnostics', 'live-readouts', 'capture']) {
+      const header = uiContract.element(`#debug-group-${id}`);
+      if (header.getAttribute('aria-expanded') === 'false') {
+        header.click();
+      }
+    }
+  });
   const requestedCalendar = await page.evaluate(async () => {
     const { nextTimeOfDay, parseTimeOfDay } = await import('/@stage/@skelly/engine/sim');
     const morning = parseTimeOfDay('08:00');
@@ -1300,13 +1340,58 @@ try {
   assert.equal(await hidden('#spawn'), true, 'Tab closes spawn menu');
   await action('debug.panel-toggle');
   assert.equal(await shown('.debug-panel'), true, 'gated panel action opens debug panel');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => {
+    for (const header of document.querySelectorAll('.debug-group-header[aria-expanded="true"]')) {
+      if (header instanceof HTMLElement && header.isConnected) {
+        header.click();
+      }
+    }
+  });
+  const closedPanel = await page.evaluate(() => {
+    const panel = uiContract.element('.debug-panel-scroll');
+    return {
+      fits: panel.scrollHeight <= panel.clientHeight,
+      fps: panel.querySelector('[data-debug-header-readout="fps"]')?.textContent,
+    };
+  });
+  assert.equal(closedPanel.fits, true, 'all closed task groups fit at 720p without panel scrolling');
+  assert.match(closedPanel.fps ?? '', /\d+ fps/, 'Diagnostics retains the smoothed fps while closed');
+  const groupGate = await page.evaluate(async () => {
+    const { inputBindings } = await import('/src/product/input.ts');
+    return inputBindings.chords('debug.gate')[0]?.code;
+  });
+  assert.ok(groupGate, 'debug header keyboard check has a bound authoring gate');
+  await page.keyboard.down(groupGate);
+  for (const selector of ['#debug-group-rendering', '#debug-group-weathering']) {
+    await page.evaluate((id) => {
+      const header = uiContract.element(id);
+      if (header.getAttribute('aria-expanded') === 'true') {
+        header.click();
+      }
+      header.focus();
+    }, selector);
+    await page.keyboard.press('Enter');
+    assert.equal(await attribute(selector, 'aria-expanded'), 'true', 'keyboard expands a header with announced state');
+    await page.evaluate((id) => uiContract.element(id).focus(), selector);
+    await page.keyboard.press('Space');
+    assert.equal(
+      await attribute(selector, 'aria-expanded'),
+      'false',
+      'keyboard collapses a header with announced state',
+    );
+    await page.evaluate((id) => uiContract.element(id).focus(), selector);
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.up(groupGate);
+  await page.setViewportSize({ width: 1280, height: 900 });
   const rowContract = await page.evaluate(async () => {
     const { inputBindings } = await import('/src/product/input.ts');
     const panel = uiContract.element('.debug-panel');
-    for (const header of panel.querySelectorAll('.debug-group-header[aria-expanded="false"]')) {
-      if (header instanceof HTMLElement) {
-        header.click();
-      }
+    let header = panel.querySelector('.debug-group-header[aria-expanded="false"]');
+    while (header instanceof HTMLElement) {
+      header.click();
+      header = panel.querySelector('.debug-group-header[aria-expanded="false"]');
     }
     const kitToggle = panel.querySelector('#debug-kit-overlay button[aria-expanded="false"]');
     if (kitToggle instanceof HTMLElement) {
@@ -1357,7 +1442,7 @@ try {
   assert.deepEqual(rowContract.wrongKeys, [], 'every action row shows its effective binding or no key');
   assert.deepEqual(rowContract.overflowingValues, [], 'control values fit without covering their key hints');
   assert.deepEqual(rowContract.outsideRows, [], 'panel controls share the row grammar');
-  await scrollIntoView('[data-group="survival"] .debug-row-control button');
+  await scrollIntoView('[id="debug.god-toggle"]');
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -1366,36 +1451,36 @@ try {
   await moveCursorTo({ x: 8, y: 8 });
   await waitFor(() => text('.debug-detail-text').then((value) => value === ''), 'detail clears before measuring hover');
   const hoveredDescription = await page.evaluate(
-    () => document.querySelector('[data-group="survival"] .debug-row-description')?.textContent,
+    () => document.querySelector('[data-debug-row="debug.god-toggle"] .debug-row-description')?.textContent,
   );
   assert.ok(hoveredDescription, 'hover geometry has a nonempty description to display');
   const survivalRects = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('[data-group="survival"] .debug-row-control')].map((control) =>
+      [...document.querySelectorAll('[data-group="player"] .debug-row-control')].map((control) =>
         control.getBoundingClientRect().toJSON(),
       ),
     );
   const beforeHover = await survivalRects();
   assert.ok(beforeHover.length > 1, 'hover geometry exercises neighbouring controls');
-  await moveCursorTo(await centreOf('[data-group="survival"] .debug-row-control button'));
+  await moveCursorTo(await centreOf('[id="debug.god-toggle"]'));
   await waitFor(
     () => text('.debug-detail-text').then((value) => value === hoveredDescription),
     'hover description appears before measuring controls',
   );
   assert.deepEqual(await survivalRects(), beforeHover, 'showing a description moves no control');
   await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll('[data-group="survival"] .debug-row-control button')];
+    const buttons = [...document.querySelectorAll('[data-group="player"] .debug-row-control button')];
     const last = buttons.at(-1);
     if (!(last instanceof HTMLElement)) {
       throw new Error('No neighbouring focus target');
     }
     last.focus({ preventScroll: true });
   });
-  await moveCursorTo(await centreOf('[data-group="survival"] .debug-row-label'));
+  await moveCursorTo(await centreOf('[data-debug-row="debug.god-toggle"] .debug-row-label'));
   await waitFor(
     () =>
       page.evaluate(() => {
-        const hovered = document.querySelector('[data-group="survival"] .debug-row');
+        const hovered = document.querySelector('[data-debug-row="debug.god-toggle"]');
         const description = hovered?.querySelector('.debug-row-description')?.textContent;
         return Boolean(description) && uiContract.element('.debug-detail-text').textContent === description;
       }),
@@ -1860,7 +1945,11 @@ try {
   await setPointerLocked(true);
   await waitFor(() => shown('#game-cursor'), 'menu cursor over the debug panel');
   cursor = await drawnCursorTip();
-  const weatheringHeader = '.debug-group[data-group="weathering"] .debug-group-header';
+  const renderingHeader = '#debug-group-rendering';
+  if ((await attribute(renderingHeader, 'aria-expanded')) !== 'true') {
+    await clickAt(renderingHeader);
+  }
+  const weatheringHeader = '#debug-group-weathering';
   if ((await attribute(weatheringHeader, 'aria-expanded')) !== 'true') {
     await clickAt(weatheringHeader);
   }
@@ -1933,27 +2022,87 @@ try {
     'choosing with the drawn cursor applies the profile without a blur, an unlock or the pause card',
   );
   assert.equal(await paused(), false, 'play keeps running through the combo box choice');
-  const toolsHeader = '.debug-group[data-group="tools"] .debug-group-header';
-  await scrollIntoView(toolsHeader);
-  if ((await attribute(toolsHeader, 'aria-expanded')) === 'false') {
-    await clickAt(toolsHeader);
-  }
-  await page.evaluate((selector) => uiContract.element(selector).click(), toolsHeader);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => {
+    let header = document.querySelector('.debug-group-header[aria-expanded="false"]');
+    while (header instanceof HTMLElement) {
+      header.click();
+      header = document.querySelector('.debug-group-header[aria-expanded="false"]');
+    }
+    uiContract.element('#debug-group-capture').click();
+    uiContract.element('.debug-panel-scroll').scrollTop = 0;
+  });
+  const replayStatusBeforeExport = await text('#input-replay-status');
+  await pressAction(page, 'debug.input-replay-export');
   await waitFor(
-    () => attribute(toolsHeader, 'aria-expanded').then((expanded) => expanded === 'false'),
-    'collapsed Tools group',
+    () => page.locator('#replay-download').isVisible(),
+    'chorded replay export offers a visible download with Capture collapsed',
   );
-  await page.waitForFunction(() => {
-    const panel = document.querySelector('.debug-panel-scroll');
-    const link = panel?.querySelector('[data-debug-row="replay-download"] #replay-download');
-    const status = panel?.querySelector(':scope > #input-replay-status');
-    return link instanceof HTMLAnchorElement && status instanceof HTMLElement;
+  assert.equal(
+    await page.locator('#input-replay-status').isVisible(),
+    true,
+    'replay export status remains visible with Capture collapsed',
+  );
+  assert.notEqual(
+    await text('#input-replay-status'),
+    replayStatusBeforeExport,
+    'the export replaces recording feedback',
+  );
+  const replayPlacement = await page.evaluate(() => {
+    const panel = uiContract.element('.debug-panel-scroll');
+    const bounds = panel.getBoundingClientRect();
+    return {
+      scrollTop: panel.scrollTop,
+      scrolls: panel.scrollHeight > panel.clientHeight,
+      otherGroupsOpen: [...panel.querySelectorAll(':scope > .debug-group > .debug-group-header')]
+        .filter((header) => header.id !== 'debug-group-capture')
+        .every((header) => header.getAttribute('aria-expanded') === 'true'),
+      clipped: ['#input-replay-status', '#replay-download'].filter((selector) => {
+        const rect = uiContract.element(selector).getBoundingClientRect();
+        return (
+          rect.width <= 0 ||
+          rect.height <= 0 ||
+          rect.top < bounds.top ||
+          rect.bottom > bounds.bottom ||
+          rect.left < bounds.left ||
+          rect.right > bounds.right
+        );
+      }),
+    };
+  });
+  assert.equal(replayPlacement.scrollTop, 0, 'the export does not depend on scrolling to feedback');
+  assert.equal(replayPlacement.scrolls, true, 'the placement check exercises a panel taller than its visible area');
+  assert.equal(replayPlacement.otherGroupsOpen, true, 'other task groups remain open for the placement check');
+  assert.deepEqual(
+    replayPlacement.clipped,
+    [],
+    'replay status and download are inside the visible panel scroll rectangle',
+  );
+  assert.equal(await attribute('#debug-group-capture', 'aria-expanded'), 'false', 'export leaves Capture collapsed');
+  const replayFilename = await attribute('#replay-download', 'download');
+  assert.ok(replayFilename, 'replay link has a download filename');
+  const [replayFile] = await Promise.all([
+    page.waitForEvent('download'),
+    page.evaluate(() => uiContract.element('#replay-download').click()),
+  ]);
+  assert.equal(replayFile.suggestedFilename(), replayFilename, 'the visible link downloads the prepared replay');
+  assert.equal(await replayFile.failure(), null, 'the replay download completes');
+  await page.evaluate(() => {
+    for (const header of document.querySelectorAll('.debug-group-header[aria-expanded="true"]')) {
+      if (header instanceof HTMLElement && header.isConnected) {
+        header.click();
+      }
+    }
   });
   assert.equal(
-    await attribute(toolsHeader, 'aria-expanded'),
-    'false',
-    'replay feedback survives a collapsed Tools group',
+    await page.evaluate(() => {
+      const panel = uiContract.element('.debug-panel-scroll');
+      return panel.scrollHeight <= panel.clientHeight;
+    }),
+    true,
+    'all closed groups and prepared replay feedback fit at 720p',
   );
+  await page.setViewportSize({ width: 1280, height: 900 });
   await action('debug.panel-toggle');
 
   // With a menu open and pointer locked, move the drawn cursor, dispatch a click to its target,
@@ -2014,6 +2163,12 @@ try {
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after inventory unlock');
 
   await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    const header = uiContract.element('#debug-group-time');
+    if (header.getAttribute('aria-expanded') === 'false') {
+      header.click();
+    }
+  });
   await page.evaluate(() => uiContract.element('#debug-time').focus());
   inputFrame = await frames();
   await setPointerLocked(false);
@@ -2124,7 +2279,7 @@ try {
       );
     } else if (route === 'review-map refused lock') {
       await page.evaluate(() => {
-        const tools = uiContract.element('[data-group="tools"] .debug-group-header');
+        const tools = uiContract.element('[data-group="diagnostics"] .debug-group-header');
         if (tools.getAttribute('aria-expanded') === 'false') {
           tools.click();
         }
@@ -2419,6 +2574,13 @@ try {
   // The init script defines the handle's property before play publishes it, so wait for a value.
   await waitFor(() => page.evaluate(() => Boolean(globalThis.skellyPlayTest)), 'independent-world session');
   assert.equal(await page.evaluate(() => skellyPlayTest.session.scenarioRun), null);
+  await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    const header = uiContract.element('#debug-group-capture');
+    if (header.getAttribute('aria-expanded') === 'false') {
+      header.click();
+    }
+  });
   await click('#export-metrics');
   const sandboxMetrics = /** @type {SessionMetricsV1} */ (await downloadedMetrics());
   assert.equal(sandboxMetrics.schemaVersion, 1, 'independent-world metrics download is valid versioned JSON');
@@ -2428,6 +2590,174 @@ try {
     `skelly-metrics-seed-${sandboxMetrics.seed}.json`,
     'independent-world metrics download identifies its seed',
   );
+  /** @param {GameUrlParts} options */
+  const modsUrl = (options) => browserStageUrl('ui-browser-contract', gameUrl(stageOrigin, options));
+  await assertOptInModIdentity(page, (queryAndHash) =>
+    browserStageUrl('ui-browser-contract', `${stageOrigin}/?${queryAndHash}`),
+  );
+  await page.goto(modsUrl({ harness: { mods: 1, unreadable: 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(await page.locator('#mods-screen').isHidden(), true, 'unreadable mods fail before the selection screen');
+  const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
+  const markedDependencies = debugDependencyIds(combinedStart);
+  assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
+  await page.goto(
+    modsUrl({
+      startMod: combinedStart,
+      hash: { radius: 64 },
+      harness: { 'play-test': 1, 'save-test': 1 },
+    }),
+  );
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(
+    await page.evaluate(() => globalThis.skellyPlayTest),
+    undefined,
+    'a start mod refuses the play-test harness',
+  );
+  const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
+  assert.ok(
+    markedDependencies.some((id) => combinedRefusal.includes(id)),
+    'the refusal names a debug-only dependency',
+  );
+  assert.equal(combinedRefusal.includes(combinedStart), false);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+  const debugPack = 'skelly.deadvox.scenario.test-house.debug';
+  await page.goto(modsUrl({ mods: [debugPack], harness: { 'play-test': 1, 'save-test': 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
+  assert.equal(await page.locator('#mods-screen').isHidden(), true);
+  assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+
+  await page.goto(modsUrl({ hash: stageHash, harness: { mods: 1, 'play-test': 1 } }));
+  const fixtureMod = await selectFixtureMods(page);
+  await page.locator('#go').click();
+  await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest && document.querySelector('#view')));
+  await assertFixtureMods(page, fixtureMod);
+
+  const debugFile = 'fixture.ui-browser-contract.debug-pack';
+  const debugModUrl = (debug = false) =>
+    modsUrl({
+      hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
+      harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
+    });
+  const debugContext = await browser.newContext();
+  const debugPage = await debugContext.newPage();
+  await debugPage.goto(debugModUrl());
+  await debugPage.locator('#mods-start').waitFor();
+  await debugPage.locator('#mods-screen input[type=file]').setInputFiles({
+    name: 'debug-pack.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        id: debugFile,
+        version: '1',
+        tier: 'scenario',
+        product: false,
+        debugOnly: true,
+        dependencies: [],
+        overrides: [],
+      }),
+    ),
+  });
+  const debugRow = debugPage.locator('[data-mod-source="mod-1/debug-pack.json"]');
+  await debugRow.waitFor();
+  await debugPage.waitForFunction(
+    () => document.querySelector('#mods-screen input[type=file]')?.hasAttribute('disabled') === false,
+  );
+  assert.equal(
+    await debugPage.locator('#mods-start').isDisabled(),
+    true,
+    'a marked file cannot offer Start without debug',
+  );
+  assert.ok(
+    (await debugPage.locator('#mods-screen [role=alert]').allTextContents()).some((alert) => alert.includes(debugFile)),
+    'the refusal names the marked pack',
+  );
+  // The address differs only in its hash, so goto resolves before the page's own hashchange reload; only the
+  // reloaded document shows what debug admits.
+  await Promise.all([debugPage.waitForEvent('load'), debugPage.goto(debugModUrl(true))]);
+  await debugRow.waitFor();
+  assert.equal(await debugRow.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
+  assert.equal(await debugPage.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
+  await debugPage.locator('#mods-start').click();
+  await debugPage.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+  assert.equal(await debugPage.locator('#mods-screen').isHidden(), true);
+  await debugContext.close();
+
+  await page.goto(
+    modsUrl({
+      startMod: 'skelly.deadvox.scenario.test-house.support-buried-look',
+      hash: stageHash,
+      harness: { 'play-test': 1 },
+    }),
+  );
+  await waitFor(
+    () => page.evaluate(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false'),
+    'buried-start readiness',
+  );
+  await click('#go');
+  await waitForWorldLoaded(page);
+  await page.waitForFunction(() => document.body.classList.contains('buried'));
+  const buriedPresentation = await page.evaluate(() => {
+    const { session, engine, audio } = globalThis.skellyPlayTest;
+    const [tuning] = engine.registry.supportTuning.values();
+    const nodes = Reflect.get(audio, 'nodes');
+    const view = document.querySelector('#view');
+    if (!(tuning && nodes && view)) {
+      throw new Error('Buried presentation was not initialized');
+    }
+    const vignette = tuning.buriedVignette;
+    const animation = view
+      .getAnimations({ subtree: true })
+      .find((entry) => entry instanceof CSSAnimation && entry.animationName === 'buried-vignette');
+    if (!animation) {
+      throw new Error('Buried vignette is not animated');
+    }
+    animation.pause();
+    animation.currentTime = 0;
+    const trough = Number(getComputedStyle(view, '::after').opacity);
+    animation.currentTime = (vignette.pulsePeriodRealSeconds * 1000) / 2;
+    const peak = Number(getComputedStyle(view, '::after').opacity);
+    const vignetteStyle = getComputedStyle(view, '::after');
+    const gradient = vignetteStyle.backgroundImage;
+    const period = Number.parseFloat(vignetteStyle.animationDuration);
+    animation.play();
+    return {
+      vignette: {
+        trough,
+        peak,
+        gradient,
+        period,
+        layer: vignetteStyle.zIndex,
+        color: getComputedStyle(document.body).getPropertyValue('--buried-vignette-color').trim(),
+        expected: vignette,
+      },
+      buried: session.body.buried !== undefined,
+      opacity: Number(getComputedStyle(view, '::before').opacity),
+      murkLayer: getComputedStyle(view, '::before').zIndex,
+      expectedOpacity: tuning.buriedMurk,
+      cutoff: nodes.burial.frequency.value,
+      expectedCutoff: tuning.buriedAudioCutoffHz,
+      outputGain: nodes.master.gain.value,
+    };
+  });
+  assert.equal(buriedPresentation.buried, true);
+  assert.ok(buriedPresentation.opacity > 0 && buriedPresentation.opacity < 1, 'murky view is not black');
+  assert.equal(buriedPresentation.opacity, buriedPresentation.expectedOpacity);
+  const { vignette } = buriedPresentation;
+  assert.match(vignette.gradient, /radial-gradient/);
+  assert.equal(buriedPresentation.murkLayer, 'auto');
+  assert.equal(vignette.layer, 'auto', 'the after vignette paints above the before murk by tree order');
+  assert.equal(vignette.color, vignette.expected.color);
+  assert.equal(vignette.period, vignette.expected.pulsePeriodRealSeconds);
+  assert.ok(vignette.peak > vignette.trough, 'the vignette visibly pulses');
+  assert.ok(Math.abs(vignette.peak - vignette.expected.strength) < 1e-6);
+  assert.ok(Math.abs(vignette.trough - vignette.expected.strength * (1 - vignette.expected.pulseDepth)) < 1e-6);
+  assert.equal(buriedPresentation.cutoff, buriedPresentation.expectedCutoff);
+  assert.ok(buriedPresentation.outputGain > 0, 'burial muffles rather than muting output');
+  assert.deepEqual(pageErrors, []);
+
   // This fresh document has no pointer-lock stubs: fullscreen Escape must retain real attention.
   await waitFor(
     () =>
@@ -2473,7 +2803,7 @@ try {
   await action('debug.panel-toggle');
   assert.equal(await shown('.debug-panel'), true, 'fullscreen panel opens before editing');
   await page.evaluate(() => {
-    const group = uiContract.element('[data-group="attributes"] .debug-group-header');
+    const group = uiContract.element('[data-group="player"] .debug-group-header');
     if (group.getAttribute('aria-expanded') !== 'true') {
       group.click();
     }

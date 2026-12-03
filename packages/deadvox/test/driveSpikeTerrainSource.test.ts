@@ -1,6 +1,6 @@
 import { SimulationTerrain } from '@skelly/engine/internal/core/simulationTerrain.ts';
 import { RenderWorld } from '@skelly/engine/internal/game/renderWorld.ts';
-import { CHUNK, sitePalette, terrainSolid } from '@skelly/engine/world';
+import { CHUNK, sitePalette, solidAt, terrainSolid } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
 import { generatedAhead, sourceOf } from '../src/debug/driveSpike/terrainSource.ts';
 import { fixtureTerrain } from './fixtures/terrain.ts';
@@ -20,14 +20,14 @@ it('collides with a column the render world generated but the simulation has not
   const [x, z] = [5 * CHUNK + 1, 5 * CHUNK + 1];
 
   expect(terrainSolid(simulationWorld, registry)(x, top, z)).toBe(true);
-  expect(source.solid(x, bottom, z)).toBe(true);
-  expect(source.solid(x, top, z)).toBe(false);
+  expect(solidAt(source, x, bottom, z)).toBe(true);
+  expect(solidAt(source, x, top, z)).toBe(false);
 });
 
 it('reads a column nothing has generated as solid, so the car never falls through', () => {
   const source = sourceOf({ world: new RenderWorld(), registry, config: { scale } });
 
-  expect(source.solid(9 * CHUNK, scale.maxCy * CHUNK, 9 * CHUNK)).toBe(true);
+  expect(solidAt(source, 9 * CHUNK, scale.maxCy * CHUNK, 9 * CHUNK)).toBe(true);
 });
 
 it('looks ahead only as far as the ground is generated along the heading, and no further than asked', () => {
@@ -50,6 +50,6 @@ it('looks ahead only as far as the ground is generated along the heading, and no
 it('reads rows outside the world as open, generated or not', () => {
   const source = sourceOf({ world: new RenderWorld(), registry, config: { scale } });
 
-  expect(source.solid(0, top + 1, 0)).toBe(false);
-  expect(source.solid(0, bottom - 1, 0)).toBe(false);
+  expect(solidAt(source, 0, top + 1, 0)).toBe(false);
+  expect(solidAt(source, 0, bottom - 1, 0)).toBe(false);
 });

@@ -98,6 +98,8 @@ for (const count of counts) {
   const system = new ActorSystem({
     attributes: registry.attributes,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
+    meleeClasses: registry.meleeClasses,
+    damageKinds: registry.damageKinds,
     actorFigureFiles,
     isSolid: engine.isSolid,
     isOpaque: engine.isOpaque,

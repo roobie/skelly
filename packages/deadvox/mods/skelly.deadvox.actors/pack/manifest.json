@@ -28,6 +28,10 @@
     },
     {
       "kind": "content",
+      "path": "enemy-strikes.json"
+    },
+    {
+      "kind": "content",
       "path": "figures-actors.json"
     },
     {

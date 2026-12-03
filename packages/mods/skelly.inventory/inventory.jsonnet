@@ -36,6 +36,7 @@
           carry: { basePerSimSecond: 4, perKgPerSimSecond: 0.05 },
         },
         slide: { stepSimSeconds: 2 },
+        shove: { minimumSpeedMetresPerSimSecond: 0.5 },
         carriedView: {
           offsetMetres: [0, -0.5, -0.9],
           sizeMetres: 0.45,

@@ -148,11 +148,11 @@ export const gauntletFlow = async (browser, baseUrl) => {
     );
     await pressAction(page, 'debug.panel-toggle');
     const releaseDebugGate = await holdAction(page, 'debug.gate');
-    const toolsHeader = page.locator('[data-group="tools"] .debug-group-header');
+    const toolsHeader = page.locator('#debug-group-player');
     if ((await toolsHeader.getAttribute('aria-expanded')) === 'false') {
       await toolsHeader.click();
     }
-    const kitControl = page.locator('[data-group="tools"] #debug-kit-overlay');
+    const kitControl = page.locator('#debug-kit-overlay');
     await kitControl.waitFor();
     if ((await kitControl.evaluate((node) => getComputedStyle(node).position)) === 'fixed') {
       throw new Error('Debug kit control is a fixed overlay again');
@@ -213,13 +213,13 @@ export const gauntletFlow = async (browser, baseUrl) => {
     });
     await page.evaluate(() => {
       const { session } = globalThis.skellyPlayTest;
-      const header = document.querySelector('[data-group="attributes"] .debug-group-header');
+      const header = document.querySelector('#debug-group-player');
       if (header?.getAttribute('aria-expanded') === 'false') {
         /** @type {HTMLButtonElement} */ (header).click();
       }
       /** @returns {HTMLInputElement} */
       const field = () => {
-        const input = document.querySelector('[data-group="attributes"] input[data-attribute]');
+        const input = document.querySelector('[data-group="player"] input[data-attribute]');
         if (!(input instanceof HTMLInputElement)) {
           throw new Error('The debug panel lists no attribute');
         }

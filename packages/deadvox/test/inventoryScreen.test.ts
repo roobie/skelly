@@ -518,7 +518,6 @@ it('keeps a model-less item as a text tile when pictures are enabled', () => {
     pictures: new ItemPictures(
       merged,
       {
-        version: 1,
         has: () => true,
         groundLook: () => new Group(),
       },
@@ -1617,7 +1616,7 @@ describe('inventory screen Lit rendering', () => {
         commitCast: () => undefined,
       });
     const paint = vi.fn(() => `data:image/png;base64,${paint.mock.calls.length}`);
-    const models = { version: 0, has: () => models.version > 0, groundLook: () => new Group() };
+    const models = { loaded: false, has: () => models.loaded, groundLook: () => new Group() };
     const pictures = new ItemPictures(registry, models, registry.graphics.get('core')!.itemPictureCacheCapacity, {
       painter: { paint, view: vi.fn(), dispose: vi.fn() },
     });
@@ -1625,7 +1624,7 @@ describe('inventory screen Lit rendering', () => {
     test.screen.selected = firearm;
     test.screen.update();
     expect(test.root.querySelector(`[data-uid="${firearm.uid}"] .inv-item-picture`)).toBeNull();
-    models.version += 1;
+    models.loaded = true;
     test.screen.update();
     const picture = () =>
       test.root.querySelector<HTMLImageElement>(`[data-uid="${firearm.uid}"] .inv-item-picture`)!.src;

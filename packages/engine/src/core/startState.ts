@@ -287,7 +287,10 @@ export const applyStartState = (
     context.character.initializeAttributes(start.attributes ?? {});
     context.character.initializeProgression(startSkills(inventory.registry.skills, start), start.recipes);
     // After the kit and attributes, so each pool fills to the maximum they resolve.
-    context.character.initializeMagic(start);
+    context.character.initializeMagic({
+      ...start,
+      pools: [{ pool: context.body.tuning.resources.exertion }, ...start.pools],
+    });
   } catch (error) {
     startFailure(inventory, start, 'progression', error);
   }

@@ -19,6 +19,7 @@ import type { EffectActor } from './modifiers.ts';
 import { awakeRates, causeOf, type Needs, needsAllowRecovery, type RecoveryState, stepNeeds } from './needs.ts';
 import type { AnalgesicLookup } from './pain.ts';
 import { Rng } from './random.ts';
+import type { ResourcePools } from './resourcePools.ts';
 import { Scheduler, type SchedulerState } from './scheduler.ts';
 import type { BodyTuningDef, CompressionCaps } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
@@ -57,6 +58,7 @@ export interface SimOptions {
   /** Where the simulation's refusals and notices are worded. */
   registry: Pick<Registry, 'ui'>;
   bodyTuning: BodyTuningDef;
+  resources?: ResourcePools;
   /** Whose attributes and modifiers the body's numbers resolve against; without it they read as average. */
   effects?: EffectActor;
   /** The painkillers content defines, by item type; without it nothing can be taken. */
@@ -103,6 +105,9 @@ export class Simulation {
     this.registry = options.registry;
     this.clock = options.clock;
     this.body = new Body(options.bodyTuning, undefined, options.effects, options.analgesics);
+    if (options.resources) {
+      this.body.connectResources(options.resources);
+    }
     this.onImpact = options.onImpact;
     this.impervious = options.impervious ?? (() => false);
     this.protectionShare = options.protectionShare ?? (() => 0);
@@ -115,6 +120,7 @@ export class Simulation {
       tick: (_dt, time) => this.advanceExposuresTo(time),
     });
     this.needs = this.body.spawnNeeds;
+    this.body.bindExertionNeeds(this.needs);
     this.compressionCaps = options.compressionCaps;
     // A start without its own limits (debug compression, a restored skip) passes time like a wait.
     this.compression = new Compression(longActionLimits(options.compressionCaps.wait));
@@ -202,15 +208,6 @@ export class Simulation {
     }
     if (state.pendingInterrupt !== undefined && (typeof state.pendingInterrupt !== 'string' || state.dead)) {
       throw new Error('Invalid pending interruption state');
-    }
-    const staminaDelay = state.needs.staminaRegenDelayRemainingSimSeconds;
-    if (
-      !Number.isFinite(staminaDelay) ||
-      staminaDelay < 0 ||
-      staminaDelay > this.body.tuning.staminaRegenDelaySimSeconds ||
-      (state.needs.stamina > 0 && staminaDelay !== 0)
-    ) {
-      throw new Error('Invalid stamina recovery delay');
     }
     Object.assign(this.needs, state.needs);
     this.body.restoreState(state.body);
