@@ -506,6 +506,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       blockSize: s,
       minY: scale.minCy * CHUNK,
       isSolid: session.physicalSolid,
+      slopes: session.slopes,
     });
   }
   function throwHeldItem(item: Item, hand: HandSide, distanceMetres: number): void {

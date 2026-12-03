@@ -1,6 +1,7 @@
 import { Inventory } from '@skelly/engine/inventory';
 import { LampReachCache, type PoweredLight, World } from '@skelly/engine/world';
 import { FixtureReach } from '@skelly/presentation/internal/render/fixtureReach.ts';
+import { POINT_SLOT } from '@skelly/presentation/internal/render/pointLightLoop.ts';
 import { LightPool } from '@skelly/presentation/render';
 import { MeshStandardMaterial, PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +10,7 @@ import { skyFixture } from './fixtures/sky.ts';
 
 // A pool unlike either the content's size or the old fixed one, so a stale constant cannot agree by luck.
 const SIZES = { heldLamps: 1, droppedLamps: 2, renderedFixtureLimit: 2 };
-const FADE_GUARD = /UNROLLED_LOOP_INDEX >= (\d+)/;
+const FADE_GUARD = new RegExp(`${POINT_SLOT} >= (\\d+)`);
 const tuning = { ...baseRegistry().senses.get('player')!.light.illumination.reach, cellBlocks: 1, rangeMetres: 8 };
 const fixture: PoweredLight = { pos: [0.5, 2.5, 0.5], radius: 6, color: '#ffffff', intensity: 1 };
 

@@ -54,13 +54,22 @@ export interface RampCell {
 
 export interface RampField {
   readonly box: RampBox;
-  /** Keyed by the cell's index within the box; see `rampCellAt`. */
-  readonly cells: ReadonlyMap<number, RampCell>;
+  readonly cells: readonly RampCell[];
   /**
-   * How many of the box's levels had ground that bears a slope. Each read every column in reach, so a caller that
-   * spreads the field's work over frames prices it by these rather than by the box.
+   * For each ground block of the rows that hold a cell, one more than its cell's place in `cells`, or 0 where it has
+   * none; see `rampCellAt`. A body or ray asks at every step, and one read of this answers where a map would hash.
+   */
+  readonly slots: Int32Array;
+  /**
+   * How many of the box's levels had ground that bears a slope. Each read the columns in reach of that ground, so the
+   * work of building the field grows with these rather than with the box.
    */
   readonly levels: number;
+  /**
+   * The lowest and highest ground rows holding a cell, empty (low above high) when none does, so a query in any other
+   * row, such as most steps of a ray through the air, skips the lookup.
+   */
+  readonly rows: Readonly<{ low: number; high: number }>;
 }
 
 /** A rectangle of columns around a box, `margin` columns wider on each side. */
@@ -78,53 +87,86 @@ const FIELD_STEPS = 2;
 /** A column that is no flat ground at the level. */
 const NOT_FLAT = -1;
 
-/** The columns within `reach` half cells of a point `at` half cells along a row of `span` columns, each with its squared gap in half cells. */
-const nearbyColumns = (at: number, span: number, reach: number): [number, number][] => {
-  const out: [number, number][] = [];
-  const first = Math.max(0, Math.floor((at - reach) / FIELD_STEPS) - 1);
-  const last = Math.min(span - 1, Math.ceil((at + reach) / FIELD_STEPS));
-  for (let column = first; column <= last; column++) {
-    const gap = Math.max(FIELD_STEPS * column - at, 0, at - FIELD_STEPS * column - FIELD_STEPS);
-    if (gap <= reach) {
-      out.push([column, gap * gap]);
-    }
-  }
-  return out;
-};
+/** The gap in half cells along an axis from a point `at` half cells along it to the column `column`, 0 where they touch. */
+const gapTo = (at: number, column: number): number =>
+  Math.max(FIELD_STEPS * column - at, 0, at - FIELD_STEPS * column - FIELD_STEPS);
 
-/** For each row, the squared half-cell distance along x from each point to the nearest column of `mask` in that row. */
+/**
+ * For each row, the squared half-cell distance along x from each point to the nearest column of `mask` in that row,
+ * `Infinity` past the margin, and whether the row holds any column at all. The nearest column along a row is the last
+ * one at or before the point's own column or the first at or after it, so two sweeps find it for the whole row without
+ * looking at every column in reach of every point.
+ */
 const squaredAlongRows = (mask: Uint8Array, { spanX, spanZ, margin }: Columns, pointsX: number) => {
   const reach = FIELD_STEPS * margin;
   const alongRow = new Float64Array(spanZ * pointsX).fill(Number.POSITIVE_INFINITY);
-  for (let k = 0; k < pointsX; k++) {
-    for (const [column, squared] of nearbyColumns(k + reach, spanX, reach)) {
-      for (let row = 0; row < spanZ; row++) {
-        if (mask[column + spanX * row]) {
-          alongRow[k + pointsX * row] = Math.min(alongRow[k + pointsX * row]!, squared);
-        }
+  const held = new Uint8Array(spanZ);
+  const [before, after] = [new Int32Array(spanX), new Int32Array(spanX)];
+  for (let row = 0; row < spanZ; row++) {
+    const columns = mask.subarray(spanX * row, spanX * (row + 1));
+    if (!sweepRow(columns, before, after)) {
+      continue;
+    }
+    held[row] = 1;
+    for (let k = 0; k < pointsX; k++) {
+      const at = k + reach;
+      const own = Math.min(spanX - 1, Math.floor(at / FIELD_STEPS));
+      const gap = Math.min(gapToFound(at, before[own]!), gapToFound(at, after[own]!));
+      if (gap <= reach) {
+        alongRow[k + pointsX * row] = gap * gap;
       }
     }
   }
-  return alongRow;
+  return { alongRow, held };
 };
 
 /**
- * The distance in cells from each point of a box's corner-and-middle grid, `pointsX` by `pointsZ`, to the nearest
- * point of the nearest column in `mask`, `Infinity` past the columns' margin along either axis. It runs along rows and
- * then down columns, so each point looks at twice the margin's columns twice, not at every column in reach.
+ * Fills `before` and `after` with, for each column of a row, the last masked column at or before it and the first at or
+ * after it, -1 where there is none. False for a row with no masked column, whose `after` is then left as it was.
  */
-const distanceField = (mask: Uint8Array, columns: Columns, [pointsX, pointsZ]: readonly [number, number]) => {
+const sweepRow = (row: Uint8Array, before: Int32Array, after: Int32Array): boolean => {
+  let nearest = -1;
+  for (let column = 0; column < row.length; column++) {
+    nearest = row[column] ? column : nearest;
+    before[column] = nearest;
+  }
+  if (nearest < 0) {
+    return false;
+  }
+  nearest = -1;
+  for (let column = row.length - 1; column >= 0; column--) {
+    nearest = row[column] ? column : nearest;
+    after[column] = nearest;
+  }
+  return true;
+};
+
+/** `gapTo` a column a sweep found, `Infinity` where it found none. */
+const gapToFound = (at: number, column: number): number => (column < 0 ? Number.POSITIVE_INFINITY : gapTo(at, column));
+
+/** The distance in cells from the point (`kx`, `kz`) of a box's corner-and-middle grid to a mask's nearest column. */
+type DistanceAt = (kx: number, kz: number) => number;
+
+/**
+ * The distance in cells from a point of a box's corner-and-middle grid, `pointsX` wide, to the nearest point of the
+ * nearest column in `mask`, `Infinity` past the columns' margin along either axis. It runs along rows once, and then
+ * down the columns in reach of each point asked of, since a level's slopes ask of only the points on its own ground.
+ */
+const distanceField = (mask: Uint8Array, columns: Columns, pointsX: number): DistanceAt => {
   const reach = FIELD_STEPS * columns.margin;
-  const alongRow = squaredAlongRows(mask, columns, pointsX);
-  const field = new Float64Array(pointsX * pointsZ).fill(Number.POSITIVE_INFINITY);
-  for (let kz = 0; kz < pointsZ; kz++) {
-    for (const [row, squared] of nearbyColumns(kz + reach, columns.spanZ, reach)) {
-      for (let kx = 0; kx < pointsX; kx++) {
-        field[kx + pointsX * kz] = Math.min(field[kx + pointsX * kz]!, alongRow[kx + pointsX * row]! + squared);
+  const { alongRow, held } = squaredAlongRows(mask, columns, pointsX);
+  return (kx, kz) => {
+    const at = kz + reach;
+    const last = Math.min(columns.spanZ - 1, Math.ceil((at + reach) / FIELD_STEPS));
+    let nearest = Number.POSITIVE_INFINITY;
+    for (let row = Math.max(0, Math.floor((at - reach) / FIELD_STEPS) - 1); row <= last; row++) {
+      const gap = gapTo(at, row);
+      if (held[row] && gap <= reach) {
+        nearest = Math.min(nearest, alongRow[kx + pointsX * row]! + gap * gap);
       }
     }
-  }
-  return field.map((squared) => Math.sqrt(squared) / FIELD_STEPS);
+    return Math.sqrt(nearest) / FIELD_STEPS;
+  };
 };
 
 /** Whether the block at (`x`, `y`, `z`) is solid. */
@@ -156,26 +198,44 @@ const levelColumns = (read: RampRead, y: number, { xStart, zStart, spanX, spanZ 
 };
 
 /**
- * Whether any column of the box has ground at level `y` that can bear a slope: solid with a ramp length under open
- * air, as `classifyColumn` reads it. Only such ground takes a ramp cell, so a level without any is skipped before its
- * reach is read: most levels of a box are buried or open air, and this costs a read or two per column instead of the
- * reach's columns.
+ * For each level of the box, from its lowest, the least box around its ground that can bear a slope: solid with a ramp
+ * length under open air, as `classifyColumn` reads it; undefined for a level with none. Only such ground takes a ramp
+ * cell, and a cell reads only the columns in its reach, so a level is worked out over this box alone and equals its
+ * part of the whole. Most levels of a box are buried or open air, and a hillside's level is a band across it, so one
+ * read of each cell here saves reading the whole reach at every level.
  */
-const holdsGround = (read: RampRead, y: number, { min, max }: RampBox): boolean => {
-  const [[x0, , z0], [x1, , z1]] = [min, max];
+const bearingGround = (read: RampRead, { min, max }: RampBox): (RampBox | undefined)[] => {
+  const [[x0, y0, z0], [x1, y1, z1]] = [min, max];
+  const found: (RampBox | undefined)[] = new Array(y1 - y0).fill(undefined);
   for (let z = z0; z < z1; z++) {
     for (let x = x0; x < x1; x++) {
-      if (read.blockAt(x, y + 1, z) !== 0) {
-        continue;
-      }
-      const ground = read.blocks[read.blockAt(x, y, z)];
-      if (ground?.solid && (ground.rampLength ?? 0) > 0 && !read.hard(x, y, z) && !read.hard(x, y + 1, z)) {
-        return true;
+      let above = read.blockAt(x, y1, z);
+      for (let y = y1 - 1; y >= y0; y--) {
+        const id = read.blockAt(x, y, z);
+        if (above === 0 && bearsSlope(read, id, [x, y, z])) {
+          found[y - y0] = boxWith(found[y - y0], [x, y, z]);
+        }
+        above = id;
       }
     }
   }
-  return false;
+  return found;
 };
+
+/** Whether the block `id` in a cell under open air is ground a slope can form on. */
+const bearsSlope = (read: RampRead, id: number, [x, y, z]: Readonly<Vec3>): boolean => {
+  const ground = read.blocks[id];
+  return ground?.solid === true && (ground.rampLength ?? 0) > 0 && !read.hard(x, y, z) && !read.hard(x, y + 1, z);
+};
+
+/** The least box of one level holding `box`, if any, and the cell. */
+const boxWith = (box: RampBox | undefined, [x, y, z]: Readonly<Vec3>): RampBox =>
+  box
+    ? {
+        min: [Math.min(box.min[0], x), y, Math.min(box.min[2], z)],
+        max: [Math.max(box.max[0], x + 1), y + 1, Math.max(box.max[2], z + 1)],
+      }
+    : { min: [x, y, z], max: [x + 1, y + 1, z + 1] };
 
 const classifyColumn = (
   read: RampRead,
@@ -186,11 +246,12 @@ const classifyColumn = (
   if (!solidAt(read, x, y, z)) {
     return;
   }
-  if (read.blockAt(x, y + 1, z) === 0) {
+  const above = read.blockAt(x, y + 1, z);
+  if (above === 0) {
     level.ground[at] = read.hard(x, y + 1, z) ? 0 : lengthAt(read, x, y, z);
-  } else if (solidAt(read, x, y + 1, z) && !solidAt(read, x, y + 2, z)) {
-    level.raised[at] = lengthAt(read, x, y + 1, z);
-    level.raisedIds[at] = read.blockAt(x, y + 1, z);
+  } else if (read.blocks[above]?.solid === true && !solidAt(read, x, y + 2, z)) {
+    level.raised[at] = read.hard(x, y + 1, z) ? 0 : (read.blocks[above]?.rampLength ?? 0);
+    level.raisedIds[at] = above;
   }
 };
 
@@ -214,78 +275,116 @@ const levelRise = (read: RampRead, y: number, box: RampBox, columns: Columns) =>
     distanceField(
       raised.map((own, at) => (wanted(own, at) ? 1 : 0)),
       columns,
-      points,
+      points[0],
     );
   // The nearest column N or more long stands d_N away, so the highest lift is the highest 1 − d_N / min(N, …) over N.
+  // Every raised column is as long as the shortest, so the first of these is also the distance to the nearest of all.
   const reaches = lengths.map((length) => [length, fieldOf((own) => own >= length)] as const);
-  const near = fieldOf((own) => own > 0);
+  const [[, near]] = reaches as [(typeof reaches)[number]];
   const bare = fieldOf((own, at) => own === 0 && ground[at]! <= 0);
   const groundAt = (kx: number, kz: number): number => {
+    const [lowX, highX] = touching(kx + FIELD_STEPS * columns.margin);
+    const [lowZ, highZ] = touching(kz + FIELD_STEPS * columns.margin);
     let length = Number.POSITIVE_INFINITY;
-    for (const cx of touching(kx + FIELD_STEPS * columns.margin)) {
-      for (const cz of touching(kz + FIELD_STEPS * columns.margin)) {
+    for (let cz = lowZ; cz <= highZ; cz++) {
+      for (let cx = lowX; cx <= highX; cx++) {
         const own = ground[cx + columns.spanX * cz]!;
         length = own === NOT_FLAT ? length : Math.min(length, own);
       }
     }
     return Number.isFinite(length) ? length : 0;
   };
-  /** The longest run a slope may take at a point: the ground's ramp length, or the stretch of flat ground if shorter. */
-  const limitAt = (kx: number, kz: number): number => {
-    const at = kx + points[0] * kz;
-    return Math.min(groundAt(kx, kz), near[at]! + bare[at]!);
-  };
-  const rise = (kx: number, kz: number, at: number): number => {
+  /** The longest run a slope may take at a point `nearest` from a raised column: the ground's ramp length, or the stretch of flat ground if shorter. */
+  const limitFrom = (kx: number, kz: number, nearest: number): number =>
+    Math.min(groundAt(kx, kz), nearest + bare(kx, kz));
+  const rise = (kx: number, kz: number): number => {
     if (groundAt(kx, kz) === 0) {
       return 0;
     }
-    if (near[at] === 0) {
+    const nearest = near(kx, kz);
+    if (nearest === 0) {
       return 1;
     }
-    const limit = limitAt(kx, kz);
-    return Math.max(0, ...reaches.map(([own, field]) => lift(field[at]!, own, limit)));
+    const limit = limitFrom(kx, kz, nearest);
+    let highest = 0;
+    for (const [own, distance] of reaches) {
+      highest = Math.max(highest, lift(distance === near ? nearest : distance(kx, kz), own, limit));
+    }
+    return highest;
   };
   // A corner node is shared by up to four cells, so each is worked out once.
   const memo = new Float64Array(points[0] * points[1]).fill(Number.NaN);
   const riseAt = (kx: number, kz: number): number => {
     const at = kx + points[0] * kz;
     if (Number.isNaN(memo[at]!)) {
-      memo[at] = rise(kx, kz, at);
+      memo[at] = rise(kx, kz);
     }
     return memo[at]!;
   };
-  return { ground, raised, raisedIds, riseAt, limitAt };
+  return { ground, raised, raisedIds, riseAt, limitAt: (kx: number, kz: number) => limitFrom(kx, kz, near(kx, kz)) };
 };
 
 /** How far a raised column of ramp length `own` lifts a point `distance` cells from it, where runs are capped at `limit`. */
 const lift = (distance: number, own: number, limit: number): number => 1 - distance / Math.min(own, limit);
 
-/** The columns whose cells touch a point `at` half cells along a row: two on a cell edge, one inside a cell. */
-const touching = (at: number): number[] =>
-  at % FIELD_STEPS === 0 ? [at / FIELD_STEPS - 1, at / FIELD_STEPS] : [(at - 1) / FIELD_STEPS];
+/** The first and last column whose cells touch a point `at` half cells along a row: two on a cell edge, one inside a cell. */
+const touching = (at: number): readonly [number, number] => {
+  const column = Math.floor(at / FIELD_STEPS);
+  return [at % FIELD_STEPS === 0 ? column - 1 : column, column];
+};
 
 /**
  * The raised block whose slope lifts the middle of the cell `ix`, `iz` in the box highest, as `levelRise` takes a
- * point's rise; ties go to the lowest z and then x, so the choice is the same in any box.
+ * point's rise; ties go to the lowest z and then x, so the choice is the same in any box. The columns are searched in
+ * rings outward, and the search ends at the first ring too far out to lift the cell as high as one already found, so
+ * most cells read only the columns next to them.
  */
 const formingRaised = (level: NonNullable<ReturnType<typeof levelRise>>, columns: Columns, ix: number, iz: number) => {
   const limit = level.limitAt(FIELD_STEPS * ix + 1, FIELD_STEPS * iz + 1);
-  let [best, id] = [Number.NEGATIVE_INFINITY, 0];
-  for (let oz = -columns.margin; oz <= columns.margin; oz++) {
-    for (let ox = -columns.margin; ox <= columns.margin; ox++) {
-      const at = ix + columns.margin + ox + columns.spanX * (iz + columns.margin + oz);
-      const own = level.raised[at]!;
-      const distance = Math.hypot(Math.max(0, Math.abs(ox) - 0.5), Math.max(0, Math.abs(oz) - 0.5));
-      if (own > 0 && lift(distance, own, limit) > best) {
-        [best, id] = [lift(distance, own, limit), level.raisedIds[at]!];
+  const best = { raise: Number.NEGATIVE_INFINITY, id: 0, ox: 0, oz: 0 };
+  const consider = (ox: number, oz: number) => {
+    const at = ix + columns.margin + ox + columns.spanX * (iz + columns.margin + oz);
+    const own = level.raised[at]!;
+    if (own === 0) {
+      return;
+    }
+    const raise = lift(Math.hypot(Math.max(0, Math.abs(ox) - 0.5), Math.max(0, Math.abs(oz) - 0.5)), own, limit);
+    if (raise > best.raise || (raise === best.raise && (oz < best.oz || (oz === best.oz && ox < best.ox)))) {
+      [best.raise, best.id, best.ox, best.oz] = [raise, level.raisedIds[at]!, ox, oz];
+    }
+  };
+  for (let ring = 0; ring <= columns.margin; ring++) {
+    // A column in this ring stands at least `ring - 0.5` away, and no column lifts by more than the limit allows.
+    if (limit > 0 && 1 - Math.max(0, ring - 0.5) / limit < best.raise) {
+      break;
+    }
+    for (let oz = -ring; oz <= ring; oz++) {
+      const edge = Math.abs(oz) === ring;
+      for (let ox = -ring; ox <= ring; ox += edge || ring === 0 ? 1 : 2 * ring) {
+        consider(ox, oz);
       }
     }
   }
-  return id;
+  return best.id;
 };
 
-const cellKey = ({ min, max }: RampBox, x: number, y: number, z: number): number =>
-  x - min[0] + (max[0] - min[0]) * (z - min[2] + (max[2] - min[2]) * (y - min[1]));
+/** Where the ground block (`x`, `y`, `z`) falls in a field's `slots`, which start at the lowest row holding a cell. */
+const slotOf = (
+  { box: { min, max }, rows }: Pick<RampField, 'box' | 'rows'>,
+  x: number,
+  y: number,
+  z: number,
+): number => x - min[0] + (max[0] - min[0]) * (z - min[2] + (max[2] - min[2]) * (y - rows.low));
+
+const slotsOf = (field: Pick<RampField, 'box' | 'rows' | 'cells'>): Int32Array => {
+  const { box, rows, cells } = field;
+  const perRow = (box.max[0] - box.min[0]) * (box.max[2] - box.min[2]);
+  const slots = new Int32Array(cells.length > 0 ? perRow * (rows.high - rows.low + 1) : 0);
+  cells.forEach(({ x, y, z }, at) => {
+    slots[slotOf(field, x, y, z)] = at + 1;
+  });
+  return slots;
+};
 
 /**
  * The slopes that ease each one-block rise over the flat ground before it, for the cells of `box`. A slope forms only
@@ -298,34 +397,34 @@ const cellKey = ({ min, max }: RampBox, x: number, y: number, z: number): number
  */
 export const rampField = (read: RampRead, box: RampBox): RampField => {
   const margin = MESH_REACH;
-  const [width, depth] = [box.max[0] - box.min[0], box.max[2] - box.min[2]];
-  const columns = {
-    xStart: box.min[0] - margin,
-    zStart: box.min[2] - margin,
-    spanX: width + 2 * margin,
-    spanZ: depth + 2 * margin,
-    margin,
-  };
-  const cells = new Map<number, RampCell>();
+  const cells: RampCell[] = [];
   let levels = 0;
-  const [[x0, y0, z0], [, y1]] = [box.min, box.max];
-  for (let y = y0; y < y1; y++) {
-    if (!holdsGround(read, y, box)) {
+  const rows = { low: Number.POSITIVE_INFINITY, high: Number.NEGATIVE_INFINITY };
+  for (const bearing of bearingGround(read, box)) {
+    if (!bearing) {
       continue;
     }
     levels += 1;
-    const level = levelRise(read, y, box, columns);
-    for (let iz = 0; level && iz < depth; iz++) {
-      for (let ix = 0; ix < width; ix++) {
-        const cell = rampCell(level, columns, [ix, iz]);
+    const [[x0, y, z0], [x1, , z1]] = [bearing.min, bearing.max];
+    const columns = {
+      xStart: x0 - margin,
+      zStart: z0 - margin,
+      spanX: x1 - x0 + 2 * margin,
+      spanZ: z1 - z0 + 2 * margin,
+      margin,
+    };
+    const level = levelRise(read, y, bearing, columns);
+    for (let z = z0; level && z < z1; z++) {
+      for (let x = x0; x < x1; x++) {
+        const cell = rampCell(level, columns, [x - x0, z - z0]);
         if (cell) {
-          const [x, z] = [x0 + ix, z0 + iz];
-          cells.set(cellKey(box, x, y, z), { x, y, z, ...cell });
+          cells.push({ x, y, z, ...cell });
+          [rows.low, rows.high] = [Math.min(rows.low, y), Math.max(rows.high, y)];
         }
       }
     }
   }
-  return { box, cells, levels };
+  return { box, cells, slots: slotsOf({ box, rows, cells }), levels, rows };
 };
 
 /** The slope over the cell `ix`, `iz` in the box, or none where it is no ramp-bearing ground or no corner stands above its top. */
@@ -355,17 +454,47 @@ const rampCell = (
 
 /** The ramp cell on the ground block at (`x`, `y`, `z`), if the field covers it and a slope lies there. */
 export const rampCellAt = (field: RampField, x: number, y: number, z: number): RampCell | undefined => {
-  const { min, max } = field.box;
-  const inside = [x, y, z].every((value, axis) => value >= min[axis]! && value < max[axis]!);
-  return inside ? field.cells.get(cellKey(field.box, x, y, z)) : undefined;
+  // Ground queries call this per body and ray step, so it compares in place rather than over an array.
+  const { box, rows } = field;
+  const { min, max } = box;
+  const inside = x >= min[0] && x < max[0] && y >= rows.low && y <= rows.high && z >= min[2] && z < max[2];
+  const slot = inside ? field.slots[slotOf(field, x, y, z)]! : 0;
+  return slot === 0 ? undefined : field.cells[slot - 1];
 };
 
 /** A cell's rise at (`u`, `v`) across it along x and z, on the triangle of its split that holds the point. */
-const riseWithin = ({ rises: [h00, h01, h10, h11], diagonal }: RampCell, u: number, v: number): number => {
+const riseWithin = ({ rises, diagonal }: RampCell, u: number, v: number): number => {
+  // Bodies and rays ask this many times a step, so it takes the corners by index, without an iterator.
+  const { 0: h00, 1: h01, 2: h10, 3: h11 } = rises;
   if (diagonal === 0) {
     return v >= u ? h00 + (h11 - h01) * u + (h01 - h00) * v : h00 + (h10 - h00) * u + (h11 - h10) * v;
   }
   return u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+};
+
+/** How far a slope rises above its ground block's top at (`x`, `z`) within its cell. */
+export const slopeRiseAt = (cell: RampCell, x: number, z: number): number => riseWithin(cell, x - cell.x, z - cell.z);
+
+/**
+ * A cell's highest rise over the rectangle `u0`, `v0`, `u1`, `v1` across it, from its low to its high corner. Each triangle of the split is
+ * flat, so the highest point is a corner of the rectangle or where the split's diagonal crosses its edges.
+ */
+// biome-ignore lint/complexity/useMaxParams: bodies ask this per footprint cell on every move, so the rectangle comes as numbers, with no array made per call.
+export const highestRiseOver = (cell: RampCell, u0: number, v0: number, u1: number, v1: number): number => {
+  // For the same reason it builds no list of points.
+  const flip = cell.diagonal !== 0;
+  const riseIn = (u: number, v: number) =>
+    u >= u0 && u <= u1 && v >= v0 && v <= v1 ? riseWithin(cell, u, v) : Number.NEGATIVE_INFINITY;
+  return Math.max(
+    riseWithin(cell, u0, v0),
+    riseWithin(cell, u0, v1),
+    riseWithin(cell, u1, v0),
+    riseWithin(cell, u1, v1),
+    riseIn(u0, flip ? 1 - u0 : u0),
+    riseIn(u1, flip ? 1 - u1 : u1),
+    riseIn(flip ? 1 - v0 : v0, v0),
+    riseIn(flip ? 1 - v1 : v1, v1),
+  );
 };
 
 /** The height, in blocks, of the ground whose top block is in row `y` at (`x`, `z`): the block's top, raised by any slope on it. */
@@ -397,9 +526,14 @@ const prismFaces = (triangle: readonly [Vec3, Vec3, Vec3]): StrutFace[] => {
   ];
 };
 
+/** A slope's hit belongs to its ground block, the block beneath the cell it fills. */
+const GROUND: Vec3 = [0, -1, 0];
+
 /**
  * The slope's solid in the open cell above its ground block, for `raycast` in that cell's own coordinates: the two
- * prisms under the cell's surface triangles, so a ray meets the same surface the field's heights describe.
+ * prisms under the cell's surface triangles, so a ray meets the same surface the field's heights describe. A hit
+ * belongs to the ground block, so damage and digging on a slope go to it. A ray that starts under the surface passes
+ * through the slope it starts in, so whatever rests or is held there is not stopped where it stands.
  */
 export const rampRayShape = (cell: RampCell): RayShape => {
   const [h00, h01, h10, h11] = cell.rises;
@@ -424,6 +558,10 @@ export const rampRayShape = (cell: RampCell): RayShape => {
     .filter((triangle) => triangle.some((corner) => corner[1] > 0))
     .map((triangle) => convexShape(prismFaces(triangle)));
   return (origin, direction, maximum) => {
+    const [u, y, v] = origin;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && y >= 0 && y < riseWithin(cell, u, v)) {
+      return;
+    }
     let nearest: ReturnType<RayShape>;
     for (const shape of shapes) {
       const hit = shape(origin, direction, maximum);
@@ -431,6 +569,6 @@ export const rampRayShape = (cell: RampCell): RayShape => {
         nearest = hit;
       }
     }
-    return nearest;
+    return nearest && { ...nearest, owner: GROUND };
   };
 };

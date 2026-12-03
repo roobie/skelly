@@ -1,7 +1,8 @@
 // biome-ignore-all lint/style/noExcessiveClassesPerFile: selector and shader share a fixed-capacity upload contract.
 import type { Matrix4, PointLight } from 'three';
-import { DataTexture, FloatType, NearestFilter, RGBAFormat, ShaderChunk, Vector3 } from 'three';
+import { DataTexture, FloatType, NearestFilter, RGBAFormat, Vector3 } from 'three';
 import { materialPatch, replaceHook } from './materialPatches.ts';
+import { hasPointLights, POINT_SLOT, withPointSlotTerm } from './pointLightLoop.ts';
 
 export interface ShadowCapsule {
   readonly start: Vector3;
@@ -119,9 +120,6 @@ export class NearestCapsuleBodies {
   }
 }
 
-const POINT_INFO = /getPointLightInfo\([^;]+\);/;
-const BEGIN = '#include <lights_fragment_begin>';
-
 /**
  * Capsules travel in one float texture shared by every patched program: as uniform arrays they sat in each lit
  * program's uniform storage, and a software renderer paid for their size on every draw.
@@ -140,7 +138,7 @@ export class CapsuleShadows {
   private readonly perLight: number;
   readonly patch = materialPatch({
     compile: (shader, _renderer, material) => {
-      if (!(shader.fragmentShader.includes(BEGIN) || POINT_INFO.test(shader.fragmentShader))) {
+      if (!hasPointLights(shader.fragmentShader)) {
         return;
       }
       shader.uniforms.uCapsules = this.capsules;
@@ -207,18 +205,12 @@ float capsuleShadow(int slot, vec3 point, vec3 lamp) {
   return visibility;
 }`,
       );
-      const patched = (chunk: string) =>
-        replaceHook(
-          chunk,
-          POINT_INFO,
-          `$&
-if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCapsuleCount[UNROLLED_LOOP_INDEX] > 0) {
-  directLight.color *= capsuleShadow(UNROLLED_LOOP_INDEX, geometryPosition, pointLight.position);
+      shader.fragmentShader = withPointSlotTerm(
+        shader.fragmentShader,
+        `if (directLight.visible && any(greaterThan(directLight.color, vec3(0.0))) && uCapsuleCount[${POINT_SLOT}] > 0) {
+  directLight.color *= capsuleShadow(${POINT_SLOT}, geometryPosition, pointLight.position);
 }`,
-        );
-      shader.fragmentShader = shader.fragmentShader.includes(BEGIN)
-        ? replaceHook(shader.fragmentShader, BEGIN, patched(ShaderChunk.lights_fragment_begin))
-        : patched(shader.fragmentShader);
+      );
     },
     key: () =>
       `capsule-shadows:${this.slots}:${this.tuning.mobsPerLight}:${this.tuning.capsulesPerMob}:${this.tuning.emitterRadiusMetres}`,
