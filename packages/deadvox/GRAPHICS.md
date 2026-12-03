@@ -9,7 +9,7 @@ read_if:
   - you're adding or evaluating GPU quality options, including cached surface noise and its comparison against the arithmetic shader
   - you're interpreting or changing debug draw submission counters
   - you're changing crowd pose texture transfers
-  - you're changing shader warm-up or first-frame GPU readiness
+  - you're changing shader warm-up, first-frame GPU readiness or the point-light shader loop
   - you're changing held or worn model invalidation or material lifetime
   - you're changing how vehicle bodies reflect the sky, their clear coats or the option that switches them
 ---
@@ -55,6 +55,8 @@ Every budgeted item lamp keeps its own cube shadow, so doors and walls block eac
 Switching a light on or off, or dimming it, changes only uniforms, never which lights exist or cast shadows. three.js keys every lit program on the light and shadow-caster counts, so a changed count rebuilds the program of every visible lit material that warm-up did not compile for it, including those created after warm-up such as held items and mobs, and stalls the frame for up to seconds. Carried point lights are a fixed pool with zero intensity when unused, and every beam casts while beam shadows are on. While it is off or faint its depth pass is skipped and its shadow strength is zero, so a map it no longer refreshes cannot leave stale shadows and a faint beam looks the same whatever it did before. See `packages/presentation/src/render/lightPool.ts`, `LightPool`, `packages/presentation/src/render/flashlight.ts`, `Flashlight.shadowsAllowed`, and `packages/presentation/src/render/shadows.ts`, `beamMapDue`.
 
 Keep shader work behind the loading mask, not play frames: smooth play is worth a longer loading screen. Warm the prepared scene because its lighting and geometry select the programs the first draw needs. Direct and post paths both matter because goggles and optics can switch paths during play. Material patches must precede compilation because a patch joins the program key; stand-ins cover models that arrive later because colour and finish uniforms share a program. See `packages/presentation/PROJECT.md`, "GPU readiness", `packages/presentation/src/render/mood.ts`, `Mood.warmUp`, and `packages/presentation/src/render/modelMaterials.ts`, `modelMaterialWarmUp`.
+
+Point lights are lit in one runtime loop, not three's copy of the light body per pool slot, because compiling those copies in every lit program dominated first-world load. The look stays the same: each slot keeps its own reach, capsule shadows, daylight fade and cube shadow. Only the cube shadow keeps a constant index, because GLSL ES 3.00 indexes sampler arrays by constants alone. A per-slot shader term reads the loop's slot, so slot-aligned data keeps its meaning. If the loop costs too many frames on the reference laptop, the reserve is to move capsule evaluation out of the light body (#2158). See `packages/presentation/src/render/pointLightLoop.ts`, `withPointSlotTerm`.
 
 Retune beam intensity and decay against three targets. A mid-grey surface at 10 m stays readable. Close surfaces stay under the bloom clip and the ACES shoulder, where a bright warm colour skews towards orange. Brightness varies by under 2x between 0.5 m and 2 m, where plain inverse-distance falloff varies 4x. The near-field offset makes the last two hold while keeping the reach, so a lower offset needs a lower intensity and a higher one allows more. See `packages/mods/skelly.senses/senses.jsonnet`, `nearFieldMetres`, and `test/lightFalloff.test.ts`, which checks the close-up variation.
 
