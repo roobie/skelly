@@ -39,11 +39,13 @@ rock and built edges stand square; which blocks ease is content, see
   stays a wall, so a car cannot climb a cliff.
 - **The cap on N is the mesher's border,** so an edit dirties no more chunks than a
   cube edit does. See `packages/engine/src/core/world.ts`, `MESH_REACH`.
-- **One surface.** Everything that touches the ground is to meet the slope where it is
-  drawn: feet, zombies, items, shots, sight, picking and cars. All of them are to read
-  one function, `packages/engine/src/core/rampSurface.ts`, `rampField`; wiring them to
-  it is open in #2147. Grid systems stay on blocks: support, liquids, light, sound,
-  placement and saves, so a slope lies only under open air.
+- **One surface.** Everything that touches the ground meets the slope: feet, zombies,
+  items, shots, sight and picking, and cars once their colliders read it. They read
+  one surface, `packages/engine/src/core/rampGround.ts`, `RampGround`, so none can
+  stand, land, see or hit where another does not. Grid systems stay on blocks:
+  support, liquids, light, sound, placement and saves, so a slope lies only under open
+  air. A zombie's sense of a light stays with light, on blocks. Placement aims through
+  the slope but fills whole cells, so it places in the cell the slope faces most.
 - **Player work stays crisp; blasts and collapse ease.** A placed block raises no
   slope and a dug pit keeps its edges; ground changed by explosions or collapse eases
   like natural ground.
@@ -68,12 +70,11 @@ collapse and actors leave no mark, since that ground is to ease. Breaking a bloc
 player placed digs nothing, because its cell was open before it. Clearing rubble
 digs nothing either: it takes away debris that fell, and leaves the ground as it
 was. The mark ends with any later change of its cell, so ground that fills a pit
-eases again. The marks are saved because they will change where feet stand once
-#2147 wires `packages/engine/src/core/rampSurface.ts`, `playerWork` into the field
-that ground queries read.
+eases again. The marks are saved because they change where feet stand.
 
-Ramp lengths are set on default content: nothing draws or walks a slope until #2147,
-so they change no play. Ramp cells do not merge greedily, so they cost more triangles than flat
-faces; that cost is measured on the reference laptop class before the drawing of
-slopes merges under #2147. Drawing slopes, walking and casting on them, and the
-vehicle colliders built on them are open in #2147.
+A body walking down a slope follows it rather than falling a little each step, so it
+stays grounded and can still jump and step. Ramp cells do not merge greedily, so they
+cost more triangles than flat faces; that cost is measured on the reference laptop
+class before the drawing of slopes merges under #2147. Until then bodies and items
+stand on slopes the picture shows as steps. Drawing slopes, lifting a resting pile
+onto the slope under it, and the vehicle colliders built on slopes are open in #2147.
