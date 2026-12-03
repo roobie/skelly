@@ -58,6 +58,31 @@ it('opens Go when the ready ring and lighting complete despite pending far colum
   expect(f.loading.ready).toBe(true);
 });
 
+it('disarms the loading shader-error hook before the first playable draw', () => {
+  const f = fixture();
+  const hook = vi.fn(() => {
+    throw new Error('Shader fixture failed');
+  });
+  const renderer = { debug: { onShaderError: hook as (() => void) | null } };
+  const loading = new WorldLoading({ ...f.engine, renderer } as unknown as Engine, 0.5);
+  const shaderError = () => renderer.debug.onShaderError?.();
+  loading.check([0, 0, 0], realTimestamp(0));
+  expect(shaderError).toThrow('Shader fixture failed');
+  f.meshComplete();
+  f.lightComplete();
+  const draw = vi.fn(() => {
+    expect(shaderError).not.toThrow();
+  });
+  finishLoadingFrame(loading, () => loading.check([0, 0, 0], realTimestamp(0)), {
+    worldFeedsSkylight: false,
+    skylight: () => undefined,
+    world: draw,
+  });
+  expect(loading.ready).toBe(true);
+  expect(draw).toHaveBeenCalledOnce();
+  expect(hook).toHaveBeenCalledOnce();
+});
+
 it('does not certify completed meshes while lighting is still pending', () => {
   const f = fixture();
   f.meshComplete();

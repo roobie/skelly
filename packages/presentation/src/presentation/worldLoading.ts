@@ -37,7 +37,7 @@ export interface LoadingCheck {
   readonly drawProgress?: () => number;
 }
 
-type LoadingEngine = Pick<Engine, 'streamer' | 'skylight' | 'config' | 'meshes'>;
+type LoadingEngine = Pick<Engine, 'streamer' | 'skylight' | 'config' | 'meshes' | 'renderer'>;
 
 export class WorldLoading {
   state: 'loading' | 'slow' | 'ready' | 'failed' = 'loading';
@@ -116,6 +116,10 @@ export class WorldLoading {
     this.phases.markWhen('lighting ready', () => lighting?.ready ?? true);
     if (unmeshed === 0 && (lighting?.ready ?? true) && prepareDraw()) {
       this.state = 'ready';
+      if (this.engine.renderer) {
+        // Loading rejects shader errors; play keeps three's default log-and-continue policy.
+        this.engine.renderer.debug.onShaderError = null;
+      }
       this.phases.mark('world ready');
       (streamer as { reportLoadReady?: (condition: string) => void }).reportLoadReady?.(
         this.recordedColumns
@@ -140,7 +144,7 @@ export class WorldLoading {
       this.progress = progress;
       this.noticeAtRealMs = nowRealMs + this.idleRealMs;
       this.state = 'loading';
-    } else if (nowRealMs >= this.noticeAtRealMs!) {
+    } else if (nowRealMs >= (this.noticeAtRealMs ?? Number.POSITIVE_INFINITY)) {
       this.state = 'slow';
     }
   }
