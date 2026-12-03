@@ -48,7 +48,7 @@ const NEAR_TILES = [2, 1, 2] as const;
  *
  * @internal Exported for tests, which hold a run of steps to it.
  */
-export const WORK_PER_STEP = 48;
+export const WORK_PER_STEP = 35;
 
 /**
  * How many exposed cells, and how many ramp cells, cost as much as reading a piece's blocks. A ramp cell costs its
@@ -58,10 +58,11 @@ const CELLS_PER_WORK = 32;
 const RAMPS_PER_WORK = 8;
 
 /**
- * What a ramp piece's field costs beyond its voxels: finding which levels of the piece have ground that bears a slope,
- * about a piece's reads again, and for each such level reading every column within its reach.
+ * What a ramp piece's field costs beyond its voxels, per level: checking a level for ground that bears a slope reads
+ * one or two blocks a column, about one level's share of a piece's reads, and a level with such ground reads every
+ * column within its reach.
  */
-const RAMP_LEVELS_FOUND_WORK = 1;
+const WORK_PER_CHECKED_LEVEL = 1 / TILE_BLOCKS;
 const WORK_PER_RAMP_LEVEL = 1.5;
 
 /** What gathering `patch` and making its colliders cost, in pieces' worth of block reads. @internal Exported for tests. */
@@ -73,7 +74,7 @@ export const workOf = (patch: TerrainPatch): number => {
   if (patch.kind === 'voxels') {
     return voxels;
   }
-  const field = RAMP_LEVELS_FOUND_WORK + patch.levels * WORK_PER_RAMP_LEVEL;
+  const field = patch.checkedLevels * WORK_PER_CHECKED_LEVEL + patch.levels * WORK_PER_RAMP_LEVEL;
   return voxels + field + patch.ramps.length / RAMP_CELL_FLOATS / RAMPS_PER_WORK;
 };
 

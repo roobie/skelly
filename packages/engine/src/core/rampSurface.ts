@@ -153,8 +153,11 @@ const holdsGround = (read: RampRead, y: number, { min, max }: RampBox): boolean 
   const [[x0, , z0], [x1, , z1]] = [min, max];
   for (let z = z0; z < z1; z++) {
     for (let x = x0; x < x1; x++) {
-      const open = read.blockAt(x, y + 1, z) === 0 && !read.hard(x, y + 1, z);
-      if (open && solidAt(read, x, y, z) && lengthAt(read, x, y, z) > 0) {
+      if (read.blockAt(x, y + 1, z) !== 0) {
+        continue;
+      }
+      const ground = read.blocks[read.blockAt(x, y, z)];
+      if (ground?.solid && (ground.rampLength ?? 0) > 0 && !read.hard(x, y, z) && !read.hard(x, y + 1, z)) {
         return true;
       }
     }

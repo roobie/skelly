@@ -77,7 +77,9 @@ export interface RampPatch extends PatchBase {
    * cell's top in metres, for the corners (0, 0), (0, 1), (1, 0), (1, 1) as (x, z) offsets.
    */
   readonly ramps: Float64Array;
-  /** The box's levels whose ground bears a slope, which the field read its reach for; see `rampField`. */
+  /** The box's levels the field checked for ground that bears a slope, a read or two per column each. */
+  readonly checkedLevels: number;
+  /** The checked levels whose ground bears a slope, which the field read its reach for; see `rampField`. */
   readonly levels: number;
 }
 
@@ -130,11 +132,18 @@ const solidGrid = (source: TerrainSource, box: BlockWindow) => {
  * anything and would only widen the collider. Whether a cell is buried is read across the box's faces, so a cell's
  * presence depends on the world alone and not on which box it was built in.
  */
-const voxelPatch = (source: TerrainSource, box: BlockWindow): VoxelPatch => {
+const voxelPatch = (source: TerrainSource, box: BlockWindow): VoxelPatch => exposedCells(source, box).patch;
+
+/**
+ * The voxel patch of a box, and the box's rows that hold a solid cell under a cell that is not solid, which are the
+ * only rows where ground can bear a slope; undefined where no row does.
+ */
+const exposedCells = (source: TerrainSource, box: BlockWindow) => {
   const [width, height, depth] = extentOf(box);
   const [x0, y0, z0] = box.min;
   // The grid carries one extra cell all round, so every face test reads it instead of querying the world again.
-  const { solid, stride, layer } = solidGrid(source, box);
+  const grid = solidGrid(source, box);
+  const { solid, stride, layer } = grid;
   const cells: number[] = [];
   for (let iy = 1; iy <= height; iy++) {
     for (let iz = 1; iz <= depth; iz++) {
@@ -153,7 +162,7 @@ const voxelPatch = (source: TerrainSource, box: BlockWindow): VoxelPatch => {
       }
     }
   }
-  return {
+  const patch: VoxelPatch = {
     kind: 'voxels',
     cells: Int32Array.from(cells),
     cellMetres: source.blockSize,
@@ -162,6 +171,28 @@ const voxelPatch = (source: TerrainSource, box: BlockWindow): VoxelPatch => {
       max: [box.max[0] + 1, box.max[1] + 1, box.max[2] + 1],
     },
   };
+  return { patch, topped: toppedRows(grid, box) };
+};
+
+/** The first and past-the-last rows of `box` holding a solid cell of `grid` under one that is not solid. */
+const toppedRows = (
+  { solid, stride, layer }: ReturnType<typeof solidGrid>,
+  box: BlockWindow,
+): [number, number] | undefined => {
+  const [width, height, depth] = extentOf(box);
+  let rows: [number, number] | undefined;
+  for (let iy = 1; iy <= height; iy++) {
+    for (let iz = 1; iz <= depth; iz++) {
+      for (let ix = 1; ix <= width; ix++) {
+        const at = ix + stride * iz + layer * iy;
+        if (solid[at] && !solid[at + layer]) {
+          const y = box.min[1] + iy - 1;
+          rows = [rows?.[0] ?? y, y + 1];
+        }
+      }
+    }
+  }
+  return rows;
 };
 
 /** A rectangle of columns from (`xStart`, `zStart`), `spanX` along x and `spanZ` along z. */
@@ -199,13 +230,20 @@ const NO_HARD_CELLS = (): boolean => false;
 /**
  * The voxel patch plus the slopes of the game's own ramp surface over its cells, so the car drives the surface the
  * game draws and walks; see `packages/engine/src/core/rampSurface.ts`, `rampField`. Each slope reads the columns
- * within `MESH_REACH` of its cell, which therefore count as inside what the patch was built from.
+ * within `MESH_REACH` of its cell, which therefore count as inside what the patch was built from. The field covers
+ * only the rows the voxels show a solid cell under an open one, since no other row holds ground a slope lies on, so a
+ * buried or open-air piece costs no more than its voxels.
  */
 const rampPatch = (source: TerrainSource, box: BlockWindow): RampPatch => {
-  const { cells, cellMetres, reads } = voxelPatch(source, box);
-  const field = rampField({ blocks: source.blocks, blockAt: source.blockAt, hard: NO_HARD_CELLS }, box);
+  const {
+    patch: { cells, cellMetres, reads },
+    topped,
+  } = exposedCells(source, box);
+  const read = { blocks: source.blocks, blockAt: source.blockAt, hard: NO_HARD_CELLS };
+  const field =
+    topped && rampField(read, { min: [box.min[0], topped[0], box.min[2]], max: [box.max[0], topped[1], box.max[2]] });
   const ramps: number[] = [];
-  for (const { x, y, z, diagonal, rises } of field.cells.values()) {
+  for (const { x, y, z, diagonal, rises } of field?.cells.values() ?? []) {
     ramps.push(x, y, z, diagonal, ...rises.map((rise) => rise * cellMetres));
   }
   return {
@@ -213,7 +251,8 @@ const rampPatch = (source: TerrainSource, box: BlockWindow): RampPatch => {
     cells,
     cellMetres,
     ramps: Float64Array.from(ramps),
-    levels: field.levels,
+    checkedLevels: topped ? topped[1] - topped[0] : 0,
+    levels: field?.levels ?? 0,
     reads: {
       min: [box.min[0] - MESH_REACH, reads.min[1], box.min[2] - MESH_REACH],
       max: [box.max[0] + MESH_REACH, box.max[1] + RAMP_READ_ABOVE_BLOCKS, box.max[2] + MESH_REACH],
