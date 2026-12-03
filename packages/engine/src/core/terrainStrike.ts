@@ -156,8 +156,8 @@ const preStrikeRefusal = (
 };
 
 /**
- * Who a strike is: the player's own work, whose break leaves the cell dug, or a force such as a blast or a bashing
- * actor, whose break leaves ground that eases like natural ground.
+ * Who a strike is: the player's own work, whose break of standing ground leaves the cell dug, or a force such as a
+ * blast or a bashing actor, whose break leaves ground that eases like natural ground.
  */
 export type StrikeOrigin = 'work' | 'force';
 
@@ -232,7 +232,9 @@ const breakCell = (context: TerrainStrike, cell: Vec3, { origin, yields, damage 
       supply.publish(revision, ensure, (live) => {
         terrain.ensureCell(...cell);
         destroyed = commitRuin({ ...mover, inventory: live }, plan);
-        edited = origin === 'work' ? world.dig(...cell) : world.setBlock(...cell, 0);
+        // A placed block stood in a cell that was open before it, so breaking it digs no ground.
+        const digs = origin === 'work' && !world.support.isPlaced(cell);
+        edited = digs ? world.dig(...cell) : world.setBlock(...cell, 0);
       });
       world.support.lost(registry, cell, terrain.terrain.scale.blockSize);
       return { outcome: 'broken', recordedDamage: true, destroyed, edited };

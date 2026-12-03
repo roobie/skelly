@@ -4,6 +4,7 @@ import { BindingRegistry } from '@skelly/engine/input';
 import { CanonicalTerrain, installColumn } from '@skelly/engine/internal/core/canonicalTerrain.ts';
 import { paddedIndex } from '@skelly/engine/internal/core/meshInput.ts';
 import { type ColumnSource, type FurnitureSpawn, SupplyFootprints } from '@skelly/engine/internal/core/site.ts';
+import { playerWork } from '@skelly/engine/internal/core/rampSurface.ts';
 import type { BlockBox } from '@skelly/engine/internal/core/structure.ts';
 import { strikeTerrain } from '@skelly/engine/internal/core/terrainStrike.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
@@ -980,6 +981,14 @@ describe('supply-aware terrain destruction', () => {
     blasted.session.sim.scheduler.advance(blasted.registry.items.get(grenadeType)!.explosive!.fuseSimSeconds + 0.5);
     expect(blasted.world.getBlock(...cell)).toBe(0);
     expect(blasted.world.dug.snapshotState()).toEqual([]);
+  });
+
+  it('digs nothing when the player breaks a block they placed, so the ground under it eases again', () => {
+    const f = fixture({ resident: true, arrived: true });
+    f.world.support.markPlaced(cell);
+    expect(f.playerStrike(20)).toBe(true);
+    expect(f.world.getBlock(...cell)).toBe(0);
+    expect(playerWork(f.world)(...cell)).toBe(false);
   });
 
   it('keeps a dug mark through a save', async () => {
