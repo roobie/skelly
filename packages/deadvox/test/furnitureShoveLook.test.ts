@@ -66,9 +66,13 @@ it("keeps every enemy hits look actor out of earshot of another arena's fight", 
   const { registry } = content;
   const layout = registry.layouts.get(hitsLookLayouts.layouts[0]!.id)!;
   const tuning = [...registry.senses.values()].find(({ capability }) => capability === 'player')!;
-  const noiseMetres = (sound: string) => {
-    const noise = registry.sounds.get(sound)?.noise;
-    return noise?.enabled ? noise.radiusMetres : undefined;
+  /** The loudest blow a material can sound, whether or not the blow records damage. */
+  const noiseMetres = (blowSounds: Readonly<Record<string, string>>) => {
+    const radii = Object.values(blowSounds).flatMap((sound) => {
+      const noise = registry.sounds.get(sound)?.noise;
+      return noise?.enabled ? [noise.radiusMetres] : [];
+    });
+    return radii.length === 0 ? undefined : Math.max(...radii);
   };
   const arenas = layout.buildings.map((building) => {
     const placement = placementOf(registry, building, layout.lootContext);
@@ -117,11 +121,11 @@ it("keeps every enemy hits look actor out of earshot of another arena's fight", 
         )
         .map((cell) => ({
           pos: boxCentre(cell, [1, 1, 1]),
-          radiusMetres: noiseMetres(registry.blockMaterials.get(fight.blockAt(cell)!.material)!.blowSound),
+          radiusMetres: noiseMetres(registry.blockMaterials.get(fight.blockAt(cell)!.material)!.blowSounds),
         })),
       ...fight.pieces.map(({ pos, size, def }) => ({
         pos: boxCentre(pos, size),
-        radiusMetres: noiseMetres(registry.furnitureMaterials.get(def.material)!.blowSound),
+        radiusMetres: noiseMetres(registry.furnitureMaterials.get(def.material)!.blowSounds),
       })),
     ].flatMap(({ pos, radiusMetres }) => (radiusMetres === undefined ? [] : [{ pos, radiusMetres }]));
     for (const listener of listeners.filter(({ arena }) => arena !== fight)) {

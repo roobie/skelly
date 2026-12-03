@@ -4,6 +4,8 @@ import type { Vec3 } from './coords.ts';
 import type { ActorFootstepClock } from './footsteps.ts';
 import { protectedCoreCell } from './fusedMassCarving.ts';
 import type { FusedMassFigure } from './fusedMassFigure.ts';
+import { type Item, type ItemState, snapshotItem } from './items.ts';
+import type { WornItems } from './itemTree.ts';
 import type { LightSpot, SpentLight } from './lightMemory.ts';
 import type { Modifier } from './modifiers.ts';
 import type { Body } from './physics.ts';
@@ -90,6 +92,9 @@ export interface AgentState {
 }
 
 export interface Actor {
+  outfit?: string;
+  readonly carry: Item[];
+  readonly worn: WornItems<Item>;
   agent?: AgentState;
   type: ActorDef;
   modifiers: Modifier[];
@@ -201,8 +206,16 @@ export type SavedAgentState = Omit<AgentState, 'behaviorRng' | 'soundRng' | 'las
 };
 export type ActorState = Omit<
   Actor,
-  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers'
-> & { agent?: SavedAgentState; type: string; dismemberRng: RngState; spitRng: RngState };
+  'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'worn' | 'carry'
+> & {
+  attributeMembers: string[];
+  agent?: SavedAgentState;
+  type: string;
+  dismemberRng: RngState;
+  spitRng: RngState;
+  worn: WornItems<ItemState>;
+  carry: ItemState[];
+};
 
 export const validRngState = (state: unknown): state is RngState =>
   Array.isArray(state) && state.length === 4 && state.every((word) => Number.isSafeInteger(word));
@@ -243,6 +256,9 @@ export const validVec3State = (value: unknown): boolean =>
 export const copy = (v: Vec3): Vec3 => [v[0], v[1], v[2]];
 
 const actorSnapshotFields = [
+  'outfit',
+  'carry',
+  'worn',
   'type',
   'body',
   'facing',
@@ -284,6 +300,7 @@ const actorSnapshotFields = [
   'carved',
   'agent',
   'chaseStance',
+  'attributeMembers',
   'attributes',
 ] as const satisfies readonly (keyof ActorState)[];
 type ActorSnapshotField = (typeof actorSnapshotFields)[number];
@@ -306,6 +323,7 @@ export const projectSnapshot = <Source extends object>(
   );
 
 const actorSnapshotProjectors = {
+  outfit: (actor) => actor.outfit,
   type: (actor) => actor.type.id,
   body: (actor) => ({
     ...actor.body,
@@ -351,14 +369,26 @@ const actorSnapshotProjectors = {
   severed: (actor) => [...actor.severed],
   carved: (actor) => [...actor.carved],
   chaseStance: (actor) => actor.chaseStance,
+  attributeMembers: (actor) => Object.keys(actor.attributes).sort(),
   attributes: (actor) => ({ ...actor.attributes }),
-} satisfies Omit<ActorSnapshotProjectors, 'agent'>;
+} satisfies Omit<ActorSnapshotProjectors, 'agent' | 'worn' | 'carry'>;
 
 export const snapshotActor = (
   id: number,
   actor: Actor,
   agent?: SavedAgentState,
+  foodAt?: number,
 ): { id: number; actor: ActorSnapshot } => ({
   id,
-  actor: projectSnapshot(actor, { agent: () => agent, ...actorSnapshotProjectors }) as ActorSnapshot,
+  actor: projectSnapshot(actor, {
+    agent: () => agent,
+    carry: () => actor.carry.map((item) => snapshotItem(item, foodAt)),
+    worn: () =>
+      Object.fromEntries(
+        Object.entries(actor.worn)
+          .filter((entry) => entry[1] !== undefined)
+          .map(([slot, item]) => [slot, snapshotItem(item!, foodAt)]),
+      ),
+    ...actorSnapshotProjectors,
+  }) as ActorSnapshot,
 });

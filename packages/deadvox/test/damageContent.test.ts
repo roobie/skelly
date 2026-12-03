@@ -55,6 +55,10 @@ const contentOnlyKind = () => {
         ...entry,
         resistance: { ...entry.resistance, [kind]: 0.5 },
       })),
+      furnitureMaterials: [...base.furnitureMaterials.values()].map((entry) => ({
+        ...entry,
+        resistance: { ...entry.resistance, [kind]: 0.5 },
+      })),
     },
   };
   return { source, kind, templateClass, tuning, actor, item };

@@ -416,7 +416,7 @@ local unshaped = [
 {
   furnitureMaterials: [
     {
-      id: 'plastic', drops: { default: 'item_drop_wood' }, blowSound: 'door_bash',
+      id: 'plastic', drops: { default: 'item_drop_wood' }, blowSounds: { noDamage: 'bash_no_damage', damage: 'bash_damage' },
       // Heat melts plastic through fastest, as players expect, so it lands whole like every other kind.
       resistance: resistance(0, 0, 0, 0, 0, 0, 0, 0, 0),
       damaged: [

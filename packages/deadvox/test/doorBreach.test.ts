@@ -130,7 +130,7 @@ it('builds the breach fixture without issues and rejects any piece, door or not,
           furnitureMaterials: [
             {
               id: 'breach_fixture',
-              blowSound: FIXTURE_BLOW_SOUND,
+              blowSounds: { noDamage: FIXTURE_BLOW_SOUND, damage: FIXTURE_BLOW_SOUND },
               // This registry admits no damage kinds, so the material answers none.
               resistance: {},
               drops: { default: FIXTURE_BLOW_SOUND },

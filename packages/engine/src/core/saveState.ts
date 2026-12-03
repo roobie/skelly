@@ -39,6 +39,7 @@ export interface SaveSnapshot {
     power?: PowerState;
     actors: ActorSystemState;
     spawned: readonly string[];
+    actorSpawnEligibility: ReturnType<ActorSpawner['snapshotEligibility']>;
     rolledColumns: readonly string[];
   };
   character: {
@@ -146,8 +147,9 @@ export const snapshotSession = ({
       rubble: world.rubble.snapshotState() as SavedRubble,
       support: world.support.snapshotState() as SavedSupport,
       vehicles: inventory.vehicles.snapshotState(foodTimestamp) as VehicleInstancesState,
-      actors: actors.snapshotState() as ActorSystemState,
+      actors: actors.snapshotState(foodTimestamp) as ActorSystemState,
       spawned: [...spawner.snapshotState()],
+      actorSpawnEligibility: spawner.snapshotEligibility(),
       rolledColumns: [...rolledColumns],
     },
     character: {

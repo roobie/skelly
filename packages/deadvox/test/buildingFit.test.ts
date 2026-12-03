@@ -3,7 +3,7 @@ import type { ContentFile } from '@skelly/engine/internal/core/schema.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { describe, expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
-import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials } from './economyFixtures.ts';
+import { FIXTURE_MATERIAL, fixtureBreach, fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
 
 // The map kit fixture's route assembly answers a fixture brief; each case breaks one fit rule.
 const KITS = JSON.parse(compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/map-kits.jsonnet')) as ContentFile;
@@ -144,6 +144,7 @@ const fixtureFurniture = (id: string, serves?: string[]): NonNullable<ContentFil
 
 const serviceContent = (): Partial<ContentFile> => ({
   furnitureMaterials: fixtureMaterials(),
+  sounds: fixtureSounds(),
   furniture: [fixtureFurniture('fixture_fixture', [SERVICE]), fixtureFurniture('fixture_crate')],
   mapPieces: [
     ...KITS.mapPieces!,
@@ -460,6 +461,7 @@ const doorContent = (): Partial<ContentFile> => {
   };
   return {
     furnitureMaterials: fixtureMaterials(),
+    sounds: fixtureSounds(),
     furniture: [door, fixtureFurniture('fixture_crate')],
     items: [
       {

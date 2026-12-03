@@ -18,6 +18,8 @@ import type { CapsuleShadows } from '../render/capsuleShadows.ts';
 import type { DrawSubmission } from '../render/drawCounters.ts';
 import type { FrameSummary } from '../render/frameTimes.ts';
 import type { ActorRenderer } from '../render/mobActors.ts';
+import type { DetachedView } from '../render/playView.ts';
+import type { VehicleMeshes } from '../render/vehicles.ts';
 import type { DebugGunPoseMode } from './debugGunPose.ts';
 import type { Engine } from './engine.ts';
 import type { KeyboardInput } from './inputBindings.ts';
@@ -45,6 +47,7 @@ export interface DebugHooks {
   readonly engine: Engine;
   /** The page's keyboard; the panel shows its keys and traces its presses. */
   readonly keyboard: KeyboardInput;
+  readonly admitMenu: () => boolean;
   /** The weather play renders with; the debug look controls set all three levels from the hash. */
   readonly weather: Weather;
   /** The held light's beam; the debug look controls set its strength multiplier. */
@@ -95,6 +98,8 @@ export interface DebugHooks {
     teleport: () => 'moved' | 'blocked' | undefined;
   };
   readonly thirdPerson: { enabled: () => boolean; toggle: () => void };
+  /** The parked builds as drawn, which the drive spike carries to its car's physics pose. */
+  readonly vehicleMeshes: Pick<VehicleMeshes, 'carry'>;
   readonly gunPose: { mode: () => DebugGunPoseMode | 'live'; toggle: (mode: DebugGunPoseMode) => void };
   /** The debug mannequin, present only when the page asked for one (`src/render/avatarMannequin.ts`). */
   readonly mannequin?:
@@ -180,10 +185,19 @@ export interface DebugRuntime {
   /** Call once per drawn frame, loading frames included, after its shadow maps are drawn. */
   frameDrawn: (now: RealTimestamp) => void;
   advanceRagdollSweep: (realDt: number) => void;
+  /** Call once per frame, right after the simulation stepped, for debug tools that follow the simulation clock. */
+  afterSimulationStep: () => void;
   recordMeleeResult: (result: MeleeResult) => void;
   readonly buildOn: boolean;
   readonly noclip: boolean;
   readonly spectatorCamera: boolean;
+  /**
+   * The camera while a debug tool holds the view away from the avatar, which silences the avatar and puts input in the
+   * debug-driving context; undefined otherwise.
+   */
+  readonly detachedView: DetachedView | undefined;
+  /** Turns the detached view by raw pointer movement in pixels, as its tool's own free look. */
+  lookDetached: (movementX: number, movementY: number) => void;
   readonly perceptionLabels: boolean;
   /** The whole simulation is stopped (M): the game combines this with the pause menu's pause. */
   readonly frozen: boolean;

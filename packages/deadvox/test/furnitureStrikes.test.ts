@@ -141,13 +141,13 @@ it('leaves a piece unchanged under a blow below its minimum strength, and damage
   expect(strikeWardrobe(MINIMUM).wardrobe.damage).toBe(MINIMUM);
 });
 
-it('makes a blow on a piece heard in the sound its material names, even one that did no damage', () => {
-  const sound = registry.furnitureMaterials.get('wood')!.blowSound;
-  for (const strength of [MINIMUM * 0.99, MINIMUM]) {
-    const { played } = strikeWardrobe(strength);
-    expect(played.find((emission) => emission.event === sound)?.emittedAsNoise).toBe(true);
-  }
-  expect(sound).not.toBe(FIXTURE_BLOW_SOUND);
+it('plays the no-damage sound for a resisted player blow and the damage sound for a damaging one', () => {
+  const sounds = registry.furnitureMaterials.get('wood')!.blowSounds;
+  const resisted = strikeWardrobe(MINIMUM * 0.99).played;
+  expect(resisted.find((emission) => emission.event === sounds.noDamage)?.emittedAsNoise).toBe(true);
+  const damaged = strikeWardrobe(MINIMUM).played;
+  expect(damaged.find((emission) => emission.event === sounds.damage)?.emittedAsNoise).toBe(true);
+  expect(sounds.damage).not.toBe(FIXTURE_BLOW_SOUND);
 });
 
 it('lets a shambler walk around a piece it can pass instead of bashing it', () => {

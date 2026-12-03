@@ -4,6 +4,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: imperative CDP contract assertions
 
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,13 +14,16 @@ import baseCursor from '../../../mods/skelly.ui/cursor.json' with { type: 'json'
 import baseUi from '../../../mods/skelly.ui/ui.json' with { type: 'json' };
 import { launchChromium } from './chromium.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
-import { cdpKey, pressCdpAction } from './input-actions.mjs';
+import { cdpKey, pressAction, pressCdpAction } from './input-actions.mjs';
 import { dispatchMenuPointerClick, dispatchMenuPointerMove, pressWithDrawnCursor } from './menu-pointer.mjs';
+import { assertFixtureMods, assertOptInModIdentity, selectFixtureMods } from './mods-startup.mjs';
 import { browserStageArgs, browserStageMode, browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { Browser, CDPSession, Page } from 'playwright'
+ * @import { GameUrlParts } from './gameUrl.mjs'
  * @import { ViteDevServer } from 'vite'
  * @import { SessionMetricsV1 } from '@skelly/presentation/internal/presentation/playtestTools.ts'
  * @import { PlayTestHandle } from './playTestHandle.ts'
@@ -39,6 +43,36 @@ import { createStageServer, listeningPort } from './stageServer.mjs';
  */
 
 const stageHash = { debug: true, post: false, sunshadow: false, torchshadow: false };
+
+/** @param {string} startId */
+const debugDependencyIds = (startId) => {
+  const root = new URL('../../../', import.meta.url);
+  const manifests = new Map(
+    [...globSync(['deadvox/mods/*/pack/manifest.json', 'mods/*/pack/manifest.json'], { cwd: root })].map((path) => {
+      /** @type {{ id: string; dependencies: string[]; debugOnly?: true }} */
+      const manifest = JSON.parse(readFileSync(new URL(path, root), 'utf8'));
+      return [manifest.id, manifest];
+    }),
+  );
+  const visited = new Set();
+  /** @type {string[]} */
+  const marked = [];
+  /** @param {string} id */
+  const visit = (id) => {
+    if (visited.has(id)) {
+      return;
+    }
+    visited.add(id);
+    const manifest = manifests.get(id);
+    assert.ok(manifest, `dependency ${id} has a manifest`);
+    if (id !== startId && manifest.debugOnly) {
+      marked.push(id);
+    }
+    manifest.dependencies.forEach(visit);
+  };
+  visit(startId);
+  return marked;
+};
 const houseStartMod = inlineStartMod('fixture.ui-browser-contract.house', {
   density: null,
   id: 'ui_browser_contract_house_start',
@@ -95,7 +129,9 @@ let browser;
 let stageCdp;
 /** @type {Page | undefined} */
 let stagePage;
+/** @type {string} */
 let stageOrigin;
+/** @type {string | undefined} */
 let stageUrl;
 let graphics;
 /**
@@ -244,6 +280,7 @@ try {
         const step = stepper.step.bind(stepper);
         stepper.step = (realDt, options) => {
           const result = step(realDt, options);
+          observed.frames += 1;
           if (!session.sim.paused) {
             observed.simulationResumes += 1;
           }
@@ -266,11 +303,6 @@ try {
         }
       },
     });
-    const countFrame = () => {
-      observed.frames += 1;
-      requestAnimationFrame(countFrame);
-    };
-    requestAnimationFrame(countFrame);
     const nativeGetContext = HTMLCanvasElement.prototype.getContext;
     // The wrapper forwards every other context type unchanged, so it keeps the native overloads.
     HTMLCanvasElement.prototype.getContext = /** @type {HTMLCanvasElement['getContext']} */ (
@@ -369,11 +401,14 @@ try {
    * @param {number} before
    * @param {string} label
    */
-  const nextFrame = async (before, label) =>
-    waitFor(
-      () => page.evaluate((frame) => uiContract.frames > frame, before),
-      `${label} reaches the next animation frame`,
+  const nextFrame = async (before, label) => {
+    // Input and its earlier sample cross separate browser tasks; only a later game step proves it was consumed.
+    const afterInput = Math.max(before, await frames());
+    await waitFor(
+      () => page.evaluate((frame) => uiContract.frames > frame, afterInput),
+      `${label} reaches the next game step`,
     );
+  };
   /**
    * @param {string} code
    * @param {string} key
@@ -512,23 +547,19 @@ try {
     page.evaluate(() => {
       uiContract.metricsBlob = undefined;
       const createObjectURL = URL.createObjectURL.bind(URL);
-      const revokeObjectURL = URL.revokeObjectURL.bind(URL);
+      const anchorClick = HTMLAnchorElement.prototype.click;
       URL.createObjectURL = (blob) => {
         if (!(blob instanceof Blob) || blob.type !== 'application/json') {
           return createObjectURL(blob);
         }
         uiContract.metricsBlob = blob;
-        return 'blob:playtest-metrics';
-      };
-      URL.revokeObjectURL = (url) => {
-        if (url !== 'blob:playtest-metrics') {
-          revokeObjectURL(url);
-        }
+        return createObjectURL(blob);
       };
       HTMLAnchorElement.prototype.click = /** @this {HTMLAnchorElement} */ function () {
         if (this.download) {
           uiContract.metricsFilename = this.download;
         }
+        anchorClick.call(this);
       };
     });
   const downloadedMetrics = () =>
@@ -735,6 +766,14 @@ try {
   await action('debug.performance-toggle');
   await waitFor(() => hidden('#f3-debug-overlay'), 'gated performance overlay closes');
   await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    for (const id of ['time', 'spawn-ai', 'diagnostics', 'live-readouts', 'capture']) {
+      const header = uiContract.element(`#debug-group-${id}`);
+      if (header.getAttribute('aria-expanded') === 'false') {
+        header.click();
+      }
+    }
+  });
   const requestedCalendar = await page.evaluate(async () => {
     const { nextTimeOfDay, parseTimeOfDay } = await import('/@stage/@skelly/engine/sim');
     const morning = parseTimeOfDay('08:00');
@@ -761,7 +800,61 @@ try {
       }),
     'debug readout follows the owner clock',
   );
+  await page.evaluate(() => {
+    // Use the clock owner's debug entry without the panel callback that forces a redraw.
+    const { sim } = skellyPlayTest.session;
+    sim.setDebugCalendarTime((Math.floor(sim.calendar / 60) + 1) * 60);
+  });
+  await waitFor(
+    () =>
+      page.evaluate(async () => {
+        const { formatClock } = await import('/@stage/@skelly/engine/sim');
+        const clock = formatClock(skellyPlayTest.session.sim.calendar);
+        const rows = [...document.querySelectorAll('[data-group="time"] [data-debug-action]')]
+          .filter((control) => control.getAttribute('aria-pressed') === 'undefined')
+          .map((control) => control.closest('[data-debug-row]'))
+          .filter((row) => row?.querySelector('.debug-row-value'));
+        return rows.length > 0 && rows.every((row) => row?.querySelector('.debug-row-value')?.textContent === clock);
+      }),
+    'time row values follow clock changes made outside their own action handlers',
+  );
   assert.equal(await attribute('#reveal-actors', 'aria-pressed'), 'true');
+  const refusedTime = await page.evaluate(() => {
+    const { calendar } = skellyPlayTest.session.sim;
+    const status = uiContract.element('#debug-time-status').textContent;
+    uiContract.input('#debug-time').value = '25:00';
+    uiContract.element('#set-debug-time').click();
+    return {
+      unchanged: skellyPlayTest.session.sim.calendar === calendar,
+      refused: uiContract.input('#debug-time').getAttribute('aria-invalid') === 'true',
+      feedback:
+        Boolean(uiContract.element('#debug-time-status').textContent?.trim()) &&
+        uiContract.element('#debug-time-status').textContent !== status,
+    };
+  });
+  assert.deepEqual(
+    refusedTime,
+    { unchanged: true, refused: true, feedback: true },
+    'a refused time keeps the clock and explains the refusal',
+  );
+  const correctedTime = await page.evaluate(() => {
+    const { calendar } = skellyPlayTest.session.sim;
+    const status = uiContract.element('#debug-time-status').textContent;
+    uiContract.input('#debug-time').value = '9:30';
+    uiContract.element('#set-debug-time').click();
+    return {
+      advanced: skellyPlayTest.session.sim.calendar > calendar,
+      accepted: uiContract.input('#debug-time').getAttribute('aria-invalid') === 'false',
+      feedback:
+        Boolean(uiContract.element('#debug-time-status').textContent?.trim()) &&
+        uiContract.element('#debug-time-status').textContent !== status,
+    };
+  });
+  assert.deepEqual(
+    correctedTime,
+    { advanced: true, accepted: true, feedback: true },
+    'a valid boundary entry clears the refusal',
+  );
   const snapshotBefore = await text('#snapshot-measurement-result');
   await page.evaluate(() => {
     const { hooks } = uiContractDebug;
@@ -1247,8 +1340,171 @@ try {
   assert.equal(await hidden('#spawn'), true, 'Tab closes spawn menu');
   await action('debug.panel-toggle');
   assert.equal(await shown('.debug-panel'), true, 'gated panel action opens debug panel');
-  const debugScroll = await page.evaluate(() => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => {
+    for (const header of document.querySelectorAll('.debug-group-header[aria-expanded="true"]')) {
+      if (header instanceof HTMLElement && header.isConnected) {
+        header.click();
+      }
+    }
+  });
+  const closedPanel = await page.evaluate(() => {
+    const panel = uiContract.element('.debug-panel-scroll');
+    return {
+      fits: panel.scrollHeight <= panel.clientHeight,
+      fps: panel.querySelector('[data-debug-header-readout="fps"]')?.textContent,
+    };
+  });
+  assert.equal(closedPanel.fits, true, 'all closed task groups fit at 720p without panel scrolling');
+  assert.match(closedPanel.fps ?? '', /\d+ fps/, 'Diagnostics retains the smoothed fps while closed');
+  const groupGate = await page.evaluate(async () => {
+    const { inputBindings } = await import('/src/product/input.ts');
+    return inputBindings.chords('debug.gate')[0]?.code;
+  });
+  assert.ok(groupGate, 'debug header keyboard check has a bound authoring gate');
+  await page.keyboard.down(groupGate);
+  for (const selector of ['#debug-group-rendering', '#debug-group-weathering']) {
+    await page.evaluate((id) => {
+      const header = uiContract.element(id);
+      if (header.getAttribute('aria-expanded') === 'true') {
+        header.click();
+      }
+      header.focus();
+    }, selector);
+    await page.keyboard.press('Enter');
+    assert.equal(await attribute(selector, 'aria-expanded'), 'true', 'keyboard expands a header with announced state');
+    await page.evaluate((id) => uiContract.element(id).focus(), selector);
+    await page.keyboard.press('Space');
+    assert.equal(
+      await attribute(selector, 'aria-expanded'),
+      'false',
+      'keyboard collapses a header with announced state',
+    );
+    await page.evaluate((id) => uiContract.element(id).focus(), selector);
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.up(groupGate);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const rowContract = await page.evaluate(async () => {
+    const { inputBindings } = await import('/src/product/input.ts');
     const panel = uiContract.element('.debug-panel');
+    let header = panel.querySelector('.debug-group-header[aria-expanded="false"]');
+    while (header instanceof HTMLElement) {
+      header.click();
+      header = panel.querySelector('.debug-group-header[aria-expanded="false"]');
+    }
+    const kitToggle = panel.querySelector('#debug-kit-overlay button[aria-expanded="false"]');
+    if (kitToggle instanceof HTMLElement) {
+      kitToggle.click();
+    }
+    const rows = [...panel.querySelectorAll('[data-debug-row]')];
+    const actions = [...panel.querySelectorAll('[data-debug-action]')];
+    return {
+      hasRows: rows.length > 0,
+      hasActions: actions.length > 0,
+      incompleteRows: rows
+        .filter(
+          (row) =>
+            !(
+              row.querySelector('.debug-row-label')?.textContent?.trim() &&
+              row.querySelector('.debug-row-description')?.textContent?.trim() &&
+              row.querySelector('.debug-row-key')?.textContent?.trim()
+            ),
+        )
+        .map((row) => row.getAttribute('data-debug-row')),
+      overflowingValues: rows
+        .filter((row) => {
+          const control = row.querySelector('.debug-row-control');
+          return control && control.clientWidth > 0 && control.scrollWidth > control.clientWidth;
+        })
+        .map((row) => row.getAttribute('data-debug-row')),
+      wrongKeys: actions
+        .filter((button) => {
+          const id = button.getAttribute('data-debug-action') ?? '';
+          const key = inputBindings.binding(id) ? inputBindings.label(id) : 'no key';
+          return !button.closest('[data-debug-row]')?.querySelector('.debug-row-key')?.textContent?.includes(key);
+        })
+        .map((button) => button.getAttribute('data-debug-action')),
+      outsideRows: [...panel.querySelectorAll('button, input, a')]
+        .filter(
+          (control) =>
+            !(
+              control.hasAttribute('hidden') ||
+              control.closest('[data-debug-row], .debug-panel-header') ||
+              control.classList.contains('debug-group-header')
+            ),
+        )
+        .map((control) => control.id || control.tagName),
+    };
+  });
+  assert.equal(rowContract.hasRows && rowContract.hasActions, true, 'the row contract exercises rendered controls');
+  assert.deepEqual(rowContract.incompleteRows, [], 'every debug row has a label, description and key marker');
+  assert.deepEqual(rowContract.wrongKeys, [], 'every action row shows its effective binding or no key');
+  assert.deepEqual(rowContract.overflowingValues, [], 'control values fit without covering their key hints');
+  assert.deepEqual(rowContract.outsideRows, [], 'panel controls share the row grammar');
+  await scrollIntoView('[id="debug.god-toggle"]');
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await moveCursorTo({ x: 8, y: 8 });
+  await waitFor(() => text('.debug-detail-text').then((value) => value === ''), 'detail clears before measuring hover');
+  const hoveredDescription = await page.evaluate(
+    () => document.querySelector('[data-debug-row="debug.god-toggle"] .debug-row-description')?.textContent,
+  );
+  assert.ok(hoveredDescription, 'hover geometry has a nonempty description to display');
+  const survivalRects = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-group="player"] .debug-row-control')].map((control) =>
+        control.getBoundingClientRect().toJSON(),
+      ),
+    );
+  const beforeHover = await survivalRects();
+  assert.ok(beforeHover.length > 1, 'hover geometry exercises neighbouring controls');
+  await moveCursorTo(await centreOf('[id="debug.god-toggle"]'));
+  await waitFor(
+    () => text('.debug-detail-text').then((value) => value === hoveredDescription),
+    'hover description appears before measuring controls',
+  );
+  assert.deepEqual(await survivalRects(), beforeHover, 'showing a description moves no control');
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll('[data-group="player"] .debug-row-control button')];
+    const last = buttons.at(-1);
+    if (!(last instanceof HTMLElement)) {
+      throw new Error('No neighbouring focus target');
+    }
+    last.focus({ preventScroll: true });
+  });
+  await moveCursorTo(await centreOf('[data-debug-row="debug.god-toggle"] .debug-row-label'));
+  await waitFor(
+    () =>
+      page.evaluate(() => {
+        const hovered = document.querySelector('[data-debug-row="debug.god-toggle"]');
+        const description = hovered?.querySelector('.debug-row-description')?.textContent;
+        return Boolean(description) && uiContract.element('.debug-detail-text').textContent === description;
+      }),
+    'hovering even inert row text wins over a different focused row',
+  );
+  const focusedDescription = await page.evaluate(
+    () => document.activeElement?.closest('.debug-row')?.querySelector('.debug-row-description')?.textContent,
+  );
+  assert.ok(focusedDescription, 'focus supplies a fallback description');
+  assert.notEqual(focusedDescription, hoveredDescription, 'leaving hover must visibly change the description');
+  await moveCursorTo({ x: 8, y: 8 });
+  await waitFor(
+    () =>
+      page.evaluate(() => {
+        const description = document.activeElement
+          ?.closest('.debug-row')
+          ?.querySelector('.debug-row-description')?.textContent;
+        return Boolean(description) && uiContract.element('.debug-detail-text').textContent === description;
+      }),
+    'leaving hover restores the focused row detail',
+  );
+  assert.deepEqual(await survivalRects(), beforeHover, 'leaving hover moves no control');
+  const debugScroll = await page.evaluate(() => {
+    const panel = uiContract.element('.debug-panel-scroll');
     panel.scrollTop = 0;
     const rect = panel.getBoundingClientRect();
     return {
@@ -1262,12 +1518,12 @@ try {
   await moveCursorTo(debugScroll);
   await wheelInputSurface(3, 1);
   assert.equal(
-    await page.evaluate(() => uiContract.element('.debug-panel').scrollTop),
+    await page.evaluate(() => uiContract.element('.debug-panel-scroll').scrollTop),
     48,
     'shared cursor route scrolls the debug panel once, normalizing line units',
   );
   assert.equal(await page.evaluate(() => scrollY), 0, 'debug wheel does not scroll the page');
-  const shamblerCount = '.debug-actor-count output';
+  const shamblerCount = '.debug-actor-count .debug-row-value';
   assert.equal(
     await page.evaluate((selector) => Boolean(document.querySelector(selector)), shamblerCount),
     true,
@@ -1277,7 +1533,8 @@ try {
   const spawnActionLabel = async () =>
     page.evaluate(async (count) => {
       const { inputBindings } = await import('/src/product/input.ts');
-      const label = uiContract.element('[data-debug-action="debug.spawn-actors"]').textContent ?? '';
+      const label =
+        uiContract.element('[data-debug-action="debug.spawn-actors"]').closest('[data-debug-row]')?.textContent ?? '';
       return (
         label.includes(inputBindings.label('debug.spawn-actors')) &&
         label.includes(uiContract.element(count).textContent ?? '')
@@ -1295,6 +1552,9 @@ try {
   assert.equal(await hidden('.debug-panel'), true, 'gated panel action closes debug panel');
   await action('debug.panel-toggle');
   assert.equal(await text(shamblerCount), '2', 'spawn count remains selected');
+  const countBeforeNameClick = await text(shamblerCount);
+  await page.evaluate(() => uiContract.element('.debug-actor-count .debug-row-label').click());
+  assert.equal(await text(shamblerCount), countBeforeNameClick, 'clicking a stepper name changes no value');
   await scrollIntoView(decreaseShamblers);
   await clickAt(decreaseShamblers);
   assert.equal(await text(shamblerCount), '1');
@@ -1685,10 +1945,45 @@ try {
   await setPointerLocked(true);
   await waitFor(() => shown('#game-cursor'), 'menu cursor over the debug panel');
   cursor = await drawnCursorTip();
-  const weatheringHeader = '.debug-group[data-group="weathering"] .debug-group-header';
+  const renderingHeader = '#debug-group-rendering';
+  if ((await attribute(renderingHeader, 'aria-expanded')) !== 'true') {
+    await clickAt(renderingHeader);
+  }
+  const weatheringHeader = '#debug-group-weathering';
   if ((await attribute(weatheringHeader, 'aria-expanded')) !== 'true') {
     await clickAt(weatheringHeader);
   }
+  const weatheringRows = await page.evaluate(() => {
+    const sliders = [...document.querySelectorAll('[data-group="weathering"] input[type="range"]')];
+    return {
+      hasSliders: sliders.length > 0,
+      missingValues: sliders
+        .filter((slider) => {
+          const output = slider.closest('[data-debug-row]')?.querySelector('.debug-row-value');
+          return !(output?.textContent?.trim() && Number.isFinite(Number(output.textContent)));
+        })
+        .map((slider) => slider.id),
+    };
+  });
+  assert.equal(weatheringRows.hasSliders, true, 'weathering value checks exercise sliders');
+  assert.deepEqual(weatheringRows.missingValues, [], 'weathering sliders show their values');
+  const sliderSelector = '[data-group="weathering"] input[type="range"]';
+  await scrollIntoView(sliderSelector);
+  cursor = await drawnCursorTip();
+  await moveCursorTo(await centreOf(sliderSelector));
+  await pressWithDrawnCursor(page, sliderSelector);
+  await waitFor(
+    () =>
+      page.evaluate((selector) => {
+        const slider = uiContract.input(selector);
+        const row = slider.closest('[data-debug-row]');
+        return (
+          document.activeElement === slider &&
+          Number(row?.querySelector('.debug-row-value')?.textContent) === Number(Number(slider.value).toPrecision(3))
+        );
+      }, sliderSelector),
+    'a pointer-focused slider updates its live value',
+  );
   const pointerExitsBeforeChoice = await page.evaluate(() => {
     uiContract.windowBlurs = 0;
     addEventListener('blur', () => {
@@ -1727,27 +2022,87 @@ try {
     'choosing with the drawn cursor applies the profile without a blur, an unlock or the pause card',
   );
   assert.equal(await paused(), false, 'play keeps running through the combo box choice');
-  const toolsHeader = '.debug-group[data-group="tools"] .debug-group-header';
-  await scrollIntoView(toolsHeader);
-  if ((await attribute(toolsHeader, 'aria-expanded')) === 'false') {
-    await clickAt(toolsHeader);
-  }
-  await page.evaluate((selector) => uiContract.element(selector).click(), toolsHeader);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => {
+    let header = document.querySelector('.debug-group-header[aria-expanded="false"]');
+    while (header instanceof HTMLElement) {
+      header.click();
+      header = document.querySelector('.debug-group-header[aria-expanded="false"]');
+    }
+    uiContract.element('#debug-group-capture').click();
+    uiContract.element('.debug-panel-scroll').scrollTop = 0;
+  });
+  const replayStatusBeforeExport = await text('#input-replay-status');
+  await pressAction(page, 'debug.input-replay-export');
   await waitFor(
-    () => attribute(toolsHeader, 'aria-expanded').then((expanded) => expanded === 'false'),
-    'collapsed Tools group',
+    () => page.locator('#replay-download').isVisible(),
+    'chorded replay export offers a visible download with Capture collapsed',
   );
-  await page.waitForFunction(() => {
-    const panel = document.querySelector('.debug-panel');
-    const link = panel?.querySelector(':scope > #replay-download');
-    const status = panel?.querySelector(':scope > #input-replay-status');
-    return link instanceof HTMLAnchorElement && status instanceof HTMLElement;
+  assert.equal(
+    await page.locator('#input-replay-status').isVisible(),
+    true,
+    'replay export status remains visible with Capture collapsed',
+  );
+  assert.notEqual(
+    await text('#input-replay-status'),
+    replayStatusBeforeExport,
+    'the export replaces recording feedback',
+  );
+  const replayPlacement = await page.evaluate(() => {
+    const panel = uiContract.element('.debug-panel-scroll');
+    const bounds = panel.getBoundingClientRect();
+    return {
+      scrollTop: panel.scrollTop,
+      scrolls: panel.scrollHeight > panel.clientHeight,
+      otherGroupsOpen: [...panel.querySelectorAll(':scope > .debug-group > .debug-group-header')]
+        .filter((header) => header.id !== 'debug-group-capture')
+        .every((header) => header.getAttribute('aria-expanded') === 'true'),
+      clipped: ['#input-replay-status', '#replay-download'].filter((selector) => {
+        const rect = uiContract.element(selector).getBoundingClientRect();
+        return (
+          rect.width <= 0 ||
+          rect.height <= 0 ||
+          rect.top < bounds.top ||
+          rect.bottom > bounds.bottom ||
+          rect.left < bounds.left ||
+          rect.right > bounds.right
+        );
+      }),
+    };
+  });
+  assert.equal(replayPlacement.scrollTop, 0, 'the export does not depend on scrolling to feedback');
+  assert.equal(replayPlacement.scrolls, true, 'the placement check exercises a panel taller than its visible area');
+  assert.equal(replayPlacement.otherGroupsOpen, true, 'other task groups remain open for the placement check');
+  assert.deepEqual(
+    replayPlacement.clipped,
+    [],
+    'replay status and download are inside the visible panel scroll rectangle',
+  );
+  assert.equal(await attribute('#debug-group-capture', 'aria-expanded'), 'false', 'export leaves Capture collapsed');
+  const replayFilename = await attribute('#replay-download', 'download');
+  assert.ok(replayFilename, 'replay link has a download filename');
+  const [replayFile] = await Promise.all([
+    page.waitForEvent('download'),
+    page.evaluate(() => uiContract.element('#replay-download').click()),
+  ]);
+  assert.equal(replayFile.suggestedFilename(), replayFilename, 'the visible link downloads the prepared replay');
+  assert.equal(await replayFile.failure(), null, 'the replay download completes');
+  await page.evaluate(() => {
+    for (const header of document.querySelectorAll('.debug-group-header[aria-expanded="true"]')) {
+      if (header instanceof HTMLElement && header.isConnected) {
+        header.click();
+      }
+    }
   });
   assert.equal(
-    await attribute(toolsHeader, 'aria-expanded'),
-    'false',
-    'replay feedback survives a collapsed Tools group',
+    await page.evaluate(() => {
+      const panel = uiContract.element('.debug-panel-scroll');
+      return panel.scrollHeight <= panel.clientHeight;
+    }),
+    true,
+    'all closed groups and prepared replay feedback fit at 720p',
   );
+  await page.setViewportSize({ width: 1280, height: 900 });
   await action('debug.panel-toggle');
 
   // With a menu open and pointer locked, move the drawn cursor, dispatch a click to its target,
@@ -1808,6 +2163,364 @@ try {
   assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after inventory unlock');
 
   await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    const header = uiContract.element('#debug-group-time');
+    if (header.getAttribute('aria-expanded') === 'false') {
+      header.click();
+    }
+  });
+  await page.evaluate(() => uiContract.element('#debug-time').focus());
+  inputFrame = await frames();
+  await setPointerLocked(false);
+  await nextFrame(inputFrame, 'focused debug-panel pointer unlock');
+  assert.equal(
+    await shown('.debug-panel'),
+    true,
+    'unlock leaves the focused debug-panel field and keeps its panel open',
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement === uiContract.element('#debug-time')),
+    false,
+    'unlock leaves the debug-panel field',
+  );
+  await page.evaluate(() => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, code: 'Escape', key: 'Escape', repeat: true }),
+    );
+  });
+  assert.equal(await shown('.debug-panel'), true, 'a repeat after the browser-owned Escape unlock keeps the panel');
+  await press('Escape', 'Escape', 27);
+  assert.equal(await hidden('.debug-panel'), true, 'the next Escape closes the debug panel');
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const keyboard = skellyPlayTest.keyboardInput;
+      const original = keyboard.command;
+      /** @type {string[]} */
+      const commands = [];
+      keyboard.command = ({ action: sentAction }) => commands.push(sentAction);
+      try {
+        for (const code of ['KeyF', 'KeyR', 'KeyC', 'Digit1', 'Tab']) {
+          document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
+          document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
+        }
+        return { context: keyboard.context().context, commands };
+      } finally {
+        keyboard.command = original;
+      }
+    }),
+    { context: 'menu', commands: [] },
+    'closing the unlocked panel gives input to the main menu, not gameplay',
+  );
+  assert.equal(await shown('#overlay'), true, 'closing the unlocked panel shows the pause card');
+  inputFrame = await frames();
+  await nextFrame(inputFrame, 'unlocked panel pause');
+  assert.equal(await paused(), true, 'closing the unlocked panel pauses play');
+  inputFrame = await frames();
+  await clickInputSurface();
+  await nextFrame(inputFrame, 'focused debug-panel input-surface resume');
+  assert.equal(await hidden('#overlay'), true, 'input-surface click resumes after leaving a debug-panel field');
+
+  const unlockedExitRoutes = [
+    'panel chord',
+    'spawn chord twice',
+    'spawn Escape',
+    'close button',
+    'review-map refused lock',
+    'toggle over pause card',
+    'spawn confirm',
+    'inventory blur',
+    'inventory hidden',
+    'reading blur',
+    'reading hidden',
+    'inventory exit-blur',
+    'reading exit-blur',
+  ];
+  /** @type {unknown[]} */
+  const unlockedExitStates = [];
+  /** @type {unknown[]} */
+  const cardAdmissions = [];
+  for (const route of unlockedExitRoutes) {
+    const [surface, signal] = route.split(' ');
+    if (surface === 'inventory') {
+      await action('ui.inventory-toggle');
+    } else if (surface === 'reading') {
+      await page.evaluate(() =>
+        skellyPlayTest.reading.open({ kind: 'text', readable: { title: 'Fixture attention', text: 'Fixture note' } }),
+      );
+    }
+    await action('debug.panel-toggle');
+    await page.evaluate(() => uiContract.element('#debug-time').focus());
+    inputFrame = await frames();
+    await setPointerLocked(false);
+    await nextFrame(inputFrame, `${route} unlocked-field setup`);
+    assert.equal(await shown('.debug-panel'), true, `${route} starts with the unlocked editing panel`);
+    if (route === 'panel chord') {
+      await action('debug.panel-toggle');
+    } else if (route === 'close button') {
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const keyboard = skellyPlayTest.keyboardInput;
+          const original = keyboard.command;
+          /** @type {string[]} */
+          const commands = [];
+          keyboard.command = (command) => commands.push(command.action);
+          try {
+            uiContract.element('.debug-panel-header button').click();
+            // No animation frame between the UI close and the next press.
+            document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'KeyF', key: 'f' }));
+            document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code: 'KeyF', key: 'f' }));
+            return { context: keyboard.context().context, commands };
+          } finally {
+            keyboard.command = original;
+          }
+        }),
+        { context: 'menu', commands: [] },
+        'the close button hands input to pause before frame reconciliation',
+      );
+    } else if (route === 'review-map refused lock') {
+      await page.evaluate(() => {
+        const tools = uiContract.element('[data-group="diagnostics"] .debug-group-header');
+        if (tools.getAttribute('aria-expanded') === 'false') {
+          tools.click();
+        }
+      });
+      const [mapFrame] = await Promise.all([
+        page.waitForEvent('framenavigated', (frame) => new URL(frame.url()).pathname === '/map.html'),
+        page.evaluate(() => uiContract.element('[data-debug-action="debug.review-map-toggle"]').click()),
+      ]);
+      assert.equal(await hidden('.debug-panel'), true, 'the review map replaces the unlocked panel');
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'review-map',
+        'the review map owns input until it closes',
+      );
+      const errorsBefore = await page.evaluate(() => {
+        uiContract.rejectNextPointerLock = true;
+        return uiContract.pointerLockErrors;
+      });
+      await mapFrame.evaluate(() => parent.postMessage({ type: 'skelly-review-map-close' }, location.origin));
+      await waitFor(
+        () => page.evaluate((before) => uiContract.pointerLockErrors > before, errorsBefore),
+        'review-map resume lock refusal',
+      );
+    } else if (route === 'toggle over pause card') {
+      await press('Escape', 'Escape', 27);
+      assert.equal(await shown('#overlay'), true, 'the toggle starts over a visible unlocked pause card');
+      await pressBinding(keyBindings.mainMenu);
+      await action('ui.inventory-toggle');
+      assert.equal(await hidden('#inventory'), true, 'the inventory chord cannot open a running surface from the card');
+    } else if (surface === 'inventory' || surface === 'reading') {
+      if (signal === 'exit-blur') {
+        if (surface === 'inventory') {
+          await action('debug.panel-toggle');
+        } else {
+          await page.evaluate(() => uiContract.element('.debug-panel-header button').click());
+        }
+        inputFrame = await frames();
+        await nextFrame(inputFrame, `${surface} exposed before attention loss`);
+        assert.deepEqual(
+          await page.evaluate(() => ({
+            debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            locked: skellyPlayTest.input.locked,
+            context: skellyPlayTest.keyboardInput.context().context,
+            paused: skellyPlayTest.session.sim.paused,
+          })),
+          { debugMenuOpen: false, locked: false, context: surface, paused: false },
+          `${surface} is pointer-free and running after the panel exit`,
+        );
+      }
+      await page.evaluate((attentionSignal) => {
+        if (attentionSignal === 'blur' || attentionSignal === 'exit-blur') {
+          globalThis.dispatchEvent(new Event('blur'));
+        } else {
+          const descriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+          try {
+            Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+          } finally {
+            if (descriptor) {
+              Object.defineProperty(document, 'hidden', descriptor);
+            } else {
+              Reflect.deleteProperty(document, 'hidden');
+            }
+          }
+        }
+      }, signal);
+    } else {
+      await action('debug.spawn-menu-toggle');
+      assert.equal(await hidden('.debug-panel'), true, `${route} replaces the panel`);
+      assert.equal(await shown('#spawn'), true, `${route} opens the spawn menu`);
+      if (route === 'spawn Escape') {
+        await press('Escape', 'Escape', 27);
+      } else if (route === 'spawn confirm') {
+        await action('spawn.confirm');
+      } else {
+        await action('debug.spawn-menu-toggle');
+      }
+    }
+    inputFrame = await frames();
+    await nextFrame(inputFrame, `${route} exit`);
+    unlockedExitStates.push({
+      route,
+      state: await page.evaluate(() => {
+        const keyboard = skellyPlayTest.keyboardInput;
+        const original = keyboard.command;
+        /** @type {string[]} */
+        const commands = [];
+        keyboard.command = (command) => commands.push(command.action);
+        try {
+          for (const code of ['KeyF', 'KeyR', 'KeyC', 'Digit1', 'Tab']) {
+            document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code, key: code }));
+            document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, code, key: code }));
+          }
+          return {
+            debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+            inventoryOpen: skellyPlayTest.screen.isOpen,
+            readingOpen: skellyPlayTest.reading.isOpen,
+            overlayHidden: uiContract.element('#overlay').hidden,
+            paused: skellyPlayTest.session.sim.paused,
+            context: keyboard.context().context,
+            commands,
+          };
+        } finally {
+          keyboard.command = original;
+        }
+      }),
+    });
+    for (const command of ['debug.panel-toggle', 'debug.spawn-menu-toggle']) {
+      await action(command);
+      inputFrame = await frames();
+      await nextFrame(inputFrame, `${route} card admission`);
+      cardAdmissions.push({
+        route,
+        command,
+        state: await page.evaluate(() => ({
+          card: !uiContract.element('#overlay').hidden,
+          paused: skellyPlayTest.session.sim.paused,
+          context: skellyPlayTest.keyboardInput.context().context,
+          debugMenuOpen: skellyPlayTest.debugTools?.menuOpen,
+        })),
+      });
+      // Restore the card through its owner so an admitted candidate cannot contaminate the next probe.
+      await press('Escape', 'Escape', 27);
+    }
+    inputFrame = await frames();
+    if (route === 'review-map refused lock') {
+      await setPointerLocked(true);
+    } else {
+      await page.evaluate(() => uiContract.element('#go').click());
+    }
+    await nextFrame(inputFrame, `resume after ${route}`);
+    assert.equal(await hidden('#overlay'), true, `resume after ${route} starts the next case cleanly`);
+    if (route === 'review-map refused lock') {
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'play',
+        'a later lock grant after map refusal restores play',
+      );
+    }
+  }
+  assert.deepEqual(
+    unlockedExitStates,
+    unlockedExitRoutes.map((route) => ({
+      route,
+      state: {
+        debugMenuOpen: false,
+        inventoryOpen: false,
+        readingOpen: false,
+        overlayHidden: false,
+        paused: true,
+        context: 'menu',
+        commands: [],
+      },
+    })),
+    'every unlocked debug-menu exit closes one menu into pause without accepting gameplay commands',
+  );
+  assert.deepEqual(
+    cardAdmissions,
+    unlockedExitRoutes.flatMap((route) =>
+      ['debug.panel-toggle', 'debug.spawn-menu-toggle'].map((command) => ({
+        route,
+        command,
+        state: { card: true, paused: true, context: 'menu', debugMenuOpen: false },
+      })),
+    ),
+    'identical visible cards refuse debug-menu admission independently of remembered intent',
+  );
+
+  await action('debug.panel-toggle');
+  await page.evaluate(() => uiContract.element('#debug-time').focus());
+  inputFrame = await frames();
+  await page.evaluate(() => skellyPlayTest.input.unlock());
+  await nextFrame(inputFrame, 'game-owned focused debug-panel unlock');
+  assert.equal(await hidden('.debug-panel'), true, 'a game-owned unlock closes the focused panel');
+  assert.equal(await shown('#overlay'), true, 'a game-owned unlock opens the pause card');
+  assert.equal(await paused(), true, 'a game-owned unlock pauses play');
+  assert.equal(
+    await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+    'menu',
+    'a game-owned unlock gives input to the menu',
+  );
+  inputFrame = await frames();
+  await clickInputSurface();
+  await nextFrame(inputFrame, 'resume after game-owned unlock');
+  assert.equal(await hidden('#overlay'), true, 'a fresh click resumes after the game-owned unlock');
+
+  for (const signal of ['blur', 'hidden']) {
+    for (const beforeUnlock of [true, false]) {
+      await action('debug.panel-toggle');
+      await page.evaluate(() => uiContract.element('#debug-time').focus());
+      inputFrame = await frames();
+      await page.evaluate(
+        ({ signal: focusSignal, beforeUnlock: focusFirst }) => {
+          const property = focusSignal === 'blur' ? 'hasFocus' : 'hidden';
+          const descriptor = Object.getOwnPropertyDescriptor(document, property);
+          const loseFocus = () => {
+            Object.defineProperty(document, property, {
+              configurable: true,
+              value: focusSignal === 'blur' ? () => false : true,
+            });
+            if (focusSignal === 'blur') {
+              globalThis.dispatchEvent(new Event('blur'));
+            } else {
+              document.dispatchEvent(new Event('visibilitychange'));
+            }
+          };
+          try {
+            if (focusFirst) {
+              loseFocus();
+            }
+            uiContract.setPointerLocked(false);
+            if (!focusFirst) {
+              loseFocus();
+            }
+          } finally {
+            if (descriptor) {
+              Object.defineProperty(document, property, descriptor);
+            } else {
+              Reflect.deleteProperty(document, property);
+            }
+          }
+        },
+        { signal, beforeUnlock },
+      );
+      await nextFrame(inputFrame, `${signal} ${beforeUnlock ? 'before' : 'after'} unlock`);
+      assert.equal(await hidden('.debug-panel'), true, `${signal} closes the panel in either signal order`);
+      assert.equal(await shown('#overlay'), true, `${signal} opens the pause card in either signal order`);
+      assert.equal(await paused(), true, `${signal} pauses in either signal order`);
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.keyboardInput.context().context),
+        'menu',
+        `${signal} restores menu input in either signal order`,
+      );
+      inputFrame = await frames();
+      await clickInputSurface();
+      await nextFrame(inputFrame, `resume after ${signal}`);
+      assert.equal(await hidden('#overlay'), true, `a fresh click resumes after ${signal}`);
+    }
+  }
+
+  await action('debug.panel-toggle');
   inputFrame = await frames();
   await setPointerLocked(false);
   await nextFrame(inputFrame, 'debug-panel pointer unlock');
@@ -1861,6 +2574,13 @@ try {
   // The init script defines the handle's property before play publishes it, so wait for a value.
   await waitFor(() => page.evaluate(() => Boolean(globalThis.skellyPlayTest)), 'independent-world session');
   assert.equal(await page.evaluate(() => skellyPlayTest.session.scenarioRun), null);
+  await action('debug.panel-toggle');
+  await page.evaluate(() => {
+    const header = uiContract.element('#debug-group-capture');
+    if (header.getAttribute('aria-expanded') === 'false') {
+      header.click();
+    }
+  });
   await click('#export-metrics');
   const sandboxMetrics = /** @type {SessionMetricsV1} */ (await downloadedMetrics());
   assert.equal(sandboxMetrics.schemaVersion, 1, 'independent-world metrics download is valid versioned JSON');
@@ -1870,6 +2590,288 @@ try {
     `skelly-metrics-seed-${sandboxMetrics.seed}.json`,
     'independent-world metrics download identifies its seed',
   );
+  /** @param {GameUrlParts} options */
+  const modsUrl = (options) => browserStageUrl('ui-browser-contract', gameUrl(stageOrigin, options));
+  await assertOptInModIdentity(page, (queryAndHash) =>
+    browserStageUrl('ui-browser-contract', `${stageOrigin}/?${queryAndHash}`),
+  );
+  await page.goto(modsUrl({ harness: { mods: 1, unreadable: 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(await page.locator('#mods-screen').isHidden(), true, 'unreadable mods fail before the selection screen');
+  const combinedStart = 'skelly.deadvox.scenario.holdout.restoration-look';
+  const markedDependencies = debugDependencyIds(combinedStart);
+  assert.ok(markedDependencies.length > 0, 'the combined-refusal fixture depends on a debug-only pack');
+  await page.goto(
+    modsUrl({
+      startMod: combinedStart,
+      hash: { radius: 64 },
+      harness: { 'play-test': 1, 'save-test': 1 },
+    }),
+  );
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.equal(
+    await page.evaluate(() => globalThis.skellyPlayTest),
+    undefined,
+    'a start mod refuses the play-test harness',
+  );
+  const combinedRefusal = (await page.locator('#errors').textContent()) ?? '';
+  assert.ok(
+    markedDependencies.some((id) => combinedRefusal.includes(id)),
+    'the refusal names a debug-only dependency',
+  );
+  assert.equal(combinedRefusal.includes(combinedStart), false);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+  const debugPack = 'skelly.deadvox.scenario.test-house.debug';
+  await page.goto(modsUrl({ mods: [debugPack], harness: { 'play-test': 1, 'save-test': 1 } }));
+  await page.waitForFunction(() => document.querySelector('#errors')?.textContent?.trim().length);
+  assert.ok(((await page.locator('#errors').textContent()) ?? '').includes(debugPack));
+  assert.equal(await page.locator('#mods-screen').isHidden(), true);
+  assert.equal(await page.evaluate(() => globalThis.skellyPlayTest), undefined);
+  assert.equal(await page.evaluate(() => globalThis.skellySaveTest), undefined);
+
+  await page.goto(modsUrl({ hash: stageHash, harness: { mods: 1, 'play-test': 1 } }));
+  const fixtureMod = await selectFixtureMods(page);
+  await page.locator('#go').click();
+  await page.waitForFunction(() => Boolean(globalThis.skellyPlayTest && document.querySelector('#view')));
+  await assertFixtureMods(page, fixtureMod);
+
+  const debugFile = 'fixture.ui-browser-contract.debug-pack';
+  const debugModUrl = (debug = false) =>
+    modsUrl({
+      hash: { debug, save: true, radius: 64, post: false, sunshadow: false, torchshadow: false },
+      harness: { mods: 1, 'play-test': 1, 'save-test': 1 },
+    });
+  const debugContext = await browser.newContext();
+  const debugPage = await debugContext.newPage();
+  await debugPage.goto(debugModUrl());
+  await debugPage.locator('#mods-start').waitFor();
+  await debugPage.locator('#mods-screen input[type=file]').setInputFiles({
+    name: 'debug-pack.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        id: debugFile,
+        version: '1',
+        tier: 'scenario',
+        product: false,
+        debugOnly: true,
+        dependencies: [],
+        overrides: [],
+      }),
+    ),
+  });
+  const debugRow = debugPage.locator('[data-mod-source="mod-1/debug-pack.json"]');
+  await debugRow.waitFor();
+  await debugPage.waitForFunction(
+    () => document.querySelector('#mods-screen input[type=file]')?.hasAttribute('disabled') === false,
+  );
+  assert.equal(
+    await debugPage.locator('#mods-start').isDisabled(),
+    true,
+    'a marked file cannot offer Start without debug',
+  );
+  assert.ok(
+    (await debugPage.locator('#mods-screen [role=alert]').allTextContents()).some((alert) => alert.includes(debugFile)),
+    'the refusal names the marked pack',
+  );
+  // The address differs only in its hash, so goto resolves before the page's own hashchange reload; only the
+  // reloaded document shows what debug admits.
+  await Promise.all([debugPage.waitForEvent('load'), debugPage.goto(debugModUrl(true))]);
+  await debugRow.waitFor();
+  assert.equal(await debugRow.getByRole('checkbox').isChecked(), true, 'the marked file stays selected');
+  assert.equal(await debugPage.locator('#mods-start').isDisabled(), false, 'debug admits the same file');
+  await debugPage.locator('#mods-start').click();
+  await debugPage.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+  assert.equal(await debugPage.locator('#mods-screen').isHidden(), true);
+  await debugContext.close();
+
+  await page.goto(
+    modsUrl({
+      startMod: 'skelly.deadvox.scenario.test-house.support-buried-look',
+      hash: stageHash,
+      harness: { 'play-test': 1 },
+    }),
+  );
+  await waitFor(
+    () => page.evaluate(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false'),
+    'buried-start readiness',
+  );
+  await click('#go');
+  await waitForWorldLoaded(page);
+  await page.waitForFunction(() => document.body.classList.contains('buried'));
+  const buriedPresentation = await page.evaluate(() => {
+    const { session, engine, audio } = globalThis.skellyPlayTest;
+    const [tuning] = engine.registry.supportTuning.values();
+    const nodes = Reflect.get(audio, 'nodes');
+    const view = document.querySelector('#view');
+    if (!(tuning && nodes && view)) {
+      throw new Error('Buried presentation was not initialized');
+    }
+    const vignette = tuning.buriedVignette;
+    const animation = view
+      .getAnimations({ subtree: true })
+      .find((entry) => entry instanceof CSSAnimation && entry.animationName === 'buried-vignette');
+    if (!animation) {
+      throw new Error('Buried vignette is not animated');
+    }
+    animation.pause();
+    animation.currentTime = 0;
+    const trough = Number(getComputedStyle(view, '::after').opacity);
+    animation.currentTime = (vignette.pulsePeriodRealSeconds * 1000) / 2;
+    const peak = Number(getComputedStyle(view, '::after').opacity);
+    const vignetteStyle = getComputedStyle(view, '::after');
+    const gradient = vignetteStyle.backgroundImage;
+    const period = Number.parseFloat(vignetteStyle.animationDuration);
+    animation.play();
+    return {
+      vignette: {
+        trough,
+        peak,
+        gradient,
+        period,
+        layer: vignetteStyle.zIndex,
+        color: getComputedStyle(document.body).getPropertyValue('--buried-vignette-color').trim(),
+        expected: vignette,
+      },
+      buried: session.body.buried !== undefined,
+      opacity: Number(getComputedStyle(view, '::before').opacity),
+      murkLayer: getComputedStyle(view, '::before').zIndex,
+      expectedOpacity: tuning.buriedMurk,
+      cutoff: nodes.burial.frequency.value,
+      expectedCutoff: tuning.buriedAudioCutoffHz,
+      outputGain: nodes.master.gain.value,
+    };
+  });
+  assert.equal(buriedPresentation.buried, true);
+  assert.ok(buriedPresentation.opacity > 0 && buriedPresentation.opacity < 1, 'murky view is not black');
+  assert.equal(buriedPresentation.opacity, buriedPresentation.expectedOpacity);
+  const { vignette } = buriedPresentation;
+  assert.match(vignette.gradient, /radial-gradient/);
+  assert.equal(buriedPresentation.murkLayer, 'auto');
+  assert.equal(vignette.layer, 'auto', 'the after vignette paints above the before murk by tree order');
+  assert.equal(vignette.color, vignette.expected.color);
+  assert.equal(vignette.period, vignette.expected.pulsePeriodRealSeconds);
+  assert.ok(vignette.peak > vignette.trough, 'the vignette visibly pulses');
+  assert.ok(Math.abs(vignette.peak - vignette.expected.strength) < 1e-6);
+  assert.ok(Math.abs(vignette.trough - vignette.expected.strength * (1 - vignette.expected.pulseDepth)) < 1e-6);
+  assert.equal(buriedPresentation.cutoff, buriedPresentation.expectedCutoff);
+  assert.ok(buriedPresentation.outputGain > 0, 'burial muffles rather than muting output');
+  assert.deepEqual(pageErrors, []);
+
+  // This fresh document has no pointer-lock stubs: fullscreen Escape must retain real attention.
+  await waitFor(
+    () =>
+      page.evaluate(
+        () => Boolean(document.querySelector('#debug-ui-root')) && uiContract.element('#world-loading').hidden,
+      ),
+    'native fullscreen world readiness',
+  );
+  await page.evaluate(async () => {
+    const surface = document.querySelector('canvas') ?? uiContract.element('#view');
+    await surface.requestPointerLock();
+    uiContract.element('#go').click();
+  });
+  await waitFor(() => hidden('#overlay'), 'native windowed play admission');
+  await action('debug.panel-toggle');
+  await press('Escape', 'Escape', 27);
+  assert.equal(await shown('.debug-panel'), true, 'a delivered windowed Escape leaves the locked panel to the browser');
+  assert.equal(
+    await page.evaluate(() => Boolean(document.pointerLockElement)),
+    true,
+    'the page does not release windowed pointer lock on delivered Escape',
+  );
+  await action('debug.panel-toggle');
+
+  await page.evaluate(async () => {
+    const { keyboard } = /** @type {Navigator & { keyboard: { lock: (codes: string[]) => Promise<void> } }} */ (
+      navigator
+    );
+    const lock = keyboard.lock.bind(keyboard);
+    keyboard.lock = async (codes) => {
+      await lock(codes);
+      document.documentElement.dataset.escapeLocked = String(codes.includes('Escape'));
+    };
+    await document.documentElement.requestFullscreen();
+  });
+  await page.waitForFunction(() => document.documentElement.dataset.escapeLocked === 'true');
+  await page.evaluate(async () => {
+    const surface = document.querySelector('canvas') ?? uiContract.element('#view');
+    await surface.requestPointerLock();
+    uiContract.element('#go').click();
+  });
+  await waitFor(() => hidden('#overlay'), 'native fullscreen play admission');
+  await action('debug.panel-toggle');
+  assert.equal(await shown('.debug-panel'), true, 'fullscreen panel opens before editing');
+  await page.evaluate(() => {
+    const group = uiContract.element('[data-group="player"] .debug-group-header');
+    if (group.getAttribute('aria-expanded') !== 'true') {
+      group.click();
+    }
+    uiContract.element('#debug-attribute-strength').focus();
+  });
+  assert.equal(
+    await page.evaluate(() => document.activeElement === uiContract.element('#debug-attribute-strength')),
+    true,
+    'Strength has focus before fullscreen Escape',
+  );
+  const fullscreenEscapeState = () =>
+    page.evaluate(() => ({
+      fullscreen: Boolean(document.fullscreenElement),
+      locked: Boolean(document.pointerLockElement),
+      focused: document.hasFocus(),
+      editing: document.activeElement === uiContract.element('#debug-attribute-strength'),
+      panel: !uiContract.element('.debug-panel').hidden,
+      card: !uiContract.element('#overlay').hidden,
+      paused: skellyPlayTest.session.sim.paused,
+    }));
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: true,
+      card: false,
+      paused: false,
+    },
+    'fullscreen Escape leaves the field without losing pointer lock or opening Main Menu',
+  );
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: false,
+      card: false,
+      paused: false,
+    },
+    'the next fullscreen Escape closes the panel without losing attention',
+  );
+  await action('debug.panel-toggle');
+  await press('Escape', 'Escape', 27);
+  assert.deepEqual(
+    await fullscreenEscapeState(),
+    {
+      fullscreen: true,
+      locked: true,
+      focused: true,
+      editing: false,
+      panel: false,
+      card: false,
+      paused: false,
+    },
+    'fullscreen Escape with no focused field closes only the panel',
+  );
+  await press('Escape', 'Escape', 27);
+  await waitFor(() => shown('#overlay'), 'fullscreen play Escape really releases the pointer and pauses');
+  assert.equal(await page.evaluate(() => Boolean(document.pointerLockElement)), false);
+  await page.evaluate(() => document.exitFullscreen());
+
   process.stdout.write(
     'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats.\n',
   );

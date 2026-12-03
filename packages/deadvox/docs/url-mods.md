@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add, move or remove a Deadvox game-entry URL parameter or hash key
+  - you change debug-only pack permission, mods-screen admission or the order of startup refusals
   - you change how practice links replace other start packs or handle dropped-pack warnings when storage is blocked
   - you author a demo mod or change how a URL selects mods
   - you name a run's start in a link or test with `start-mod`, or add a committed scenario pack
@@ -57,6 +58,14 @@ Demo mods are ordinary mod JSON with a top-level `id`, authored in Jsonnet under
 
 URL mods and panel mods combine, so a demo can be tried with a player's own mods. Load order is the bundled packs, then URL mods in URL order, then enabled panel mods in panel order. Conflicts between them follow `docs/decisions/0007-typed-field-patches.md`, "Decision". Saves record every admitted pack in that order, single-file mods and folder packs alike, because a reordered stack can start a different run; see `packages/engine/src/core/saveFormat.ts`, `currentSaveVersionIdentity`. A world started under a demo only resumes with the same mods, the rule `content.md`, "Browser mod identity" sets.
 
+## Debug packs
+
+Debug mode is one switch, so a debug run means one thing: tools are enabled and debug packs are allowed. A link selecting a debug pack requires `#{debug:true}`, including when a dependency brings it in. Otherwise startup refuses the run and names the pack rather than silently enabling tools. Pack metadata, not id spelling, owns this requirement; see `packages/engine/src/core/packAdmission.ts`, `PackManifestSchema`, and `packages/engine/src/game/browserMods.ts`, `evaluateMods`. Kit packs must also declare the requirement so automatic kit selection cannot contradict it.
+
+Link refusals precede mod choice and save loading; a pack refusal precedes a start-row refusal so one bad link produces one reason. See `src/main.ts`, `startupRefusalText`.
+
+The mods screen consumes the same admission rule and refusal text, leaving Start disabled with the pack's reason until debug permits the selection; see `packages/presentation/src/ui/modsPanel.ts`, `chooseMods`.
+
 ## Start mod
 
 `start-mod` names the run's starting point and gear. Its value is a mod id or inline mod JSON, told apart by the first non-space character; see `packages/engine/src/game/bundledMods.ts`, `startModFromUrl`. The inline form keeps a test's or link's start config with its owner, so a fixture is one row its test can read, not one parameter per setting or a row authored somewhere else. The id form names a committed mod. One parameter takes both forms, so a link cannot name its start two ways, and a refusal names the form it read. A link cannot repeat `start-mod` or pair it with the mods panel; see `src/pageUrl.ts`, `readPageUrl`.
@@ -110,7 +119,7 @@ Settings without a home are not supported. One that is needed comes back as a mo
 
 ## Browser scripts and CI
 
-Browser scripts do not concatenate query strings. One helper builds a game URL from a mod list, a start mod, a hash object and harness switches, so the format lives in one place; see `test/browser/gameUrl.mjs`, `gameUrl`. A change that moves a parameter moves every browser script, CI workflow and playtest URL that uses it in the same commit, so it lands green on its own. Among them are `.github/workflows/deadvox-browser.yml`, `tools/publish-playtest.mjs` and `test/site-launcher.test.mjs`. The rejection of unknown parameters catches any script a change missed. A stage that needs a fixture switch sets a page global from an init script rather than a query parameter, since the game refuses any parameter it does not read.
+Browser scripts do not concatenate query strings. One helper builds a game URL from a mod list, a start mod, a hash object and harness switches, so the format lives in one place; see `test/browser/gameUrl.mjs`, `gameUrl`. The Chromium UI contract checks selection wiring and start-up handoff through `test/browser/mods-startup.mjs`, `selectFixtureMods` and `assertFixtureMods`. A change that moves a parameter moves every browser script, CI workflow and playtest URL that uses it in the same commit, so it lands green on its own. Among them are `.github/workflows/deadvox-browser.yml`, `tools/publish-playtest.mjs` and `test/site-launcher.test.mjs`. The rejection of unknown parameters catches any script a change missed. A stage that needs a fixture switch sets a page global from an init script rather than a query parameter, since the game refuses any parameter it does not read.
 
 ## Slices
 
@@ -119,5 +128,5 @@ state comes first so the flashlight demo proves the mod path before other setup 
 onto it. Tests follow `AGENTS.md`, "Tests": extend an existing flow rather than adding
 a browser stage.
 
-1. **Start state and URL mod loading.** Build URL mod loading on the admitted new-game path in `packages/engine/src/core/startState.ts`, `applyStartState`: the remaining work is the demo source root, `?mods=` admitting demo mods and `?modpanel`. Every script opening the panel with `?mods=1`, including `test/browser/firefox-ui.mjs`, moves to `?modpanel`. No other parameter moves in this slice. A flashlight-at-night demo with the flashlight in the dominant hand proves the new-game path. This slice owns URL migration, not default-entry UX: the independent default start-flow slice is owned by `docs/decisions/0008-mod-authoring-tool.md`, "Build plan". Coordinate its entry routes with this migration; both use shared admission and save-identity checks.
+1. **Start state and URL mod loading.** Build URL mod loading on the admitted new-game path in `packages/engine/src/core/startState.ts`, `applyStartState`: the remaining work is the demo source root, `?mods=` admitting demo mods and `?modpanel`. Every script opening the panel with `?mods=1` moves to `?modpanel`. No other parameter moves in this slice. A flashlight-at-night demo with the flashlight in the dominant hand proves the new-game path. This slice owns URL migration, not default-entry UX: the independent default start-flow slice is owned by `docs/decisions/0008-mod-authoring-tool.md`, "Build plan". Coordinate its entry routes with this migration; both use shared admission and save-identity checks.
 2. **Hash state.** The game page and the bench read their developer keys and run settings from the hash through `src/pageUrl.ts`, `pageUrl`, and the debug panel writes them back; the remaining work is the hash bounds in `docs/url-mods.md`, "Hash state".

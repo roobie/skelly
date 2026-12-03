@@ -72,7 +72,7 @@ const content = (impulse: number) => {
 };
 const { registry } = content(0);
 const blow = (strength: number): Blow => ({ strength, kind: 'blunt' });
-const BLOW_SOUND = registry.furnitureMaterials.get('wood')!.blowSound;
+const BLOW_SOUNDS = new Set<string>(Object.values(registry.furnitureMaterials.get('wood')!.blowSounds));
 
 describe('the shove gate', () => {
   const striker = { pos: [5, 1, 3] as Vec3 };
@@ -236,7 +236,7 @@ const runtime = (
     onRead: () => undefined,
   });
   const entity = restore ? undefined : session.inventory.entities.add({ type, pos: DOORWAY, size: SIZE, facing: 'n' })!;
-  const blows = () => played.filter(({ event }) => event === BLOW_SOUND).length;
+  const blows = () => played.filter(({ event }) => BLOW_SOUNDS.has(event)).length;
   /** Frames until `until` holds, at most `seconds`; whether it came to hold. */
   const advanceUntil = (seconds: number, until: () => boolean): boolean => {
     session.sim.paused = false;

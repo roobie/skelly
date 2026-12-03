@@ -60,6 +60,7 @@ try {
     eyeHeightMetres: PLAYER.eye,
   };
   const zombies = new ActorSystem({
+    attributes: registry.attributes,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     meleeClasses: registry.meleeClasses,
     damageKinds: registry.damageKinds,

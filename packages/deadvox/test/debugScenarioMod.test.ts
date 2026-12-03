@@ -70,7 +70,7 @@ const lookAim = async (id: string) => {
   const { ragdollSweepViewer } = await import('../src/product/ragdoll.ts');
   const query = new URLSearchParams({ 'start-mod': id, mods: id });
   const linked = withReusedBuilds(() =>
-    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id } }),
+    selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], { startMod: { form: 'id', id }, debug: true }),
   );
   const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
   const { registry } = linked.content;
@@ -167,7 +167,7 @@ const ownClosureFaults = ({ manifest, files }: PackInput): string[] => {
 describe('authored debug scenario mod', () => {
   it('loads a debug start kit only for a debug run', () => {
     const ordinary = withReusedBuilds(() => selectBundledMods(productModIntake, []));
-    const debug = withReusedBuilds(() => selectBundledMods(productModIntake, [], [], { debugStartKit: true }));
+    const debug = withReusedBuilds(() => selectBundledMods(productModIntake, [], [], { debug: true }));
     expect([...ordinary.content.registry.items.values()].find((item) => item.debugStartKit)).toBeUndefined();
     expect([...debug.content.registry.items.values()].filter((item) => item.debugStartKit)).toHaveLength(1);
     expect(debug.admitted.map(({ id }) => id)).toContain(productDebugManifest.id);
@@ -220,8 +220,10 @@ describe('authored debug scenario mod', () => {
     const query = new URLSearchParams({ 'start-mod': debugManifest.id, mods: debugManifest.id });
     const linked = selectBundledMods(productModIntake, bundledModIdsFromUrl(query), [], {
       startMod: { form: 'id', id: debugManifest.id },
+      debug: true,
     });
     expect(linked.issues).toEqual([]);
+    expect(linked.debugOnlyPack).toBeUndefined();
     const config = configFromUrl(query, { debug: true }, linked.content, ragdollSweepViewer);
     expect(config.startId).toBe(linked.content.startModStart);
     expect(config.site).toBe(linked.content.registry.starts.get(config.startId)?.site);
