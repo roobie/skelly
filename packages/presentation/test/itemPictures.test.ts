@@ -182,7 +182,7 @@ it('draws a cloth part with the fabric grain the world draws on it', () => {
     forceContextLoss: vi.fn(),
   };
   referencePainter(() => renderer).paint(model, { yaw: 0, pitch: 0, framing: 1 }, 128, 128);
-  expect(drawn).toContain('#define FABRIC_WOVEN');
+  expect(drawn).toContain('uniform int fabricKind;');
 });
 
 it('keeps viewer framing stable while the model turns', () => {
