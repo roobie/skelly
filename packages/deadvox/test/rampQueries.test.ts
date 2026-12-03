@@ -22,7 +22,7 @@ import {
 } from '@skelly/engine/world';
 import { PileMeshes } from '@skelly/presentation/render';
 import { Box3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
@@ -63,18 +63,27 @@ const BLOCKS: RampRead['blocks'] = [{ solid: false }, { solid: true, rampLength:
 const PIT_X = MESH_REACH + 4;
 
 /**
- * Soft ground with its top in row 0, and a one-block bank on it where x < 0, whose slope runs down to x = `MESH_REACH`.
- * `place` edits the ground once its slopes have been read, so a test also proves the edit reaches them.
+ * Soft ground with its top in row `top`, and a one-block bank on it where x < 0, whose slope runs down to
+ * x = `MESH_REACH`; no bank at all where `banked` is false.
  */
-const bankedWorld = (place: (world: World) => void = () => undefined) => {
+const bankOn = (top: number, banked = true): World => {
   const world = new World();
   for (let x = -3 * MESH_REACH; x < 3 * MESH_REACH; x++) {
     for (let z = -MESH_REACH; z < MESH_REACH; z++) {
-      for (let y = -1; y <= (x < 0 ? 1 : 0); y++) {
+      for (let y = top - 1; y <= (banked && x < 0 ? top + 1 : top); y++) {
         world.setBlock(x, y, z, SOFT);
       }
     }
   }
+  return world;
+};
+
+/**
+ * A bank on ground with its top in row 0. `place` edits the ground once its slopes have been read, so a test also
+ * proves the edit reaches them.
+ */
+const bankedWorld = (place: (world: World) => void = () => undefined) => {
+  const world = bankOn(0);
   const ground = new RampGround(world, BLOCKS);
   const isSolid: SolidAt = (x, y, z) => BLOCKS[world.getBlock(x, y, z)]!.solid;
   for (const y of [0, 1]) {
@@ -98,7 +107,53 @@ const drawnTop = ({ slopeAt }: RampGround, { pos: [x, , z], halfWidth }: Body): 
   return top;
 };
 
+const LEDGE_X = 4;
+/** Ground that eases no rise, after the blocks of `BLOCKS`. */
+const HARD = BLOCKS.length;
+
+/**
+ * Hard floor with its top in row 0 and a soft ledge one block over it where x >= `LEDGE_X`, so the ledge's side is a
+ * step. On the ledge a bank one block higher where z >= 1 slopes the ledge up toward it.
+ */
+const ledgeBesideBank = () => {
+  const blocks: RampRead['blocks'] = [...BLOCKS, { solid: true }];
+  const world = new World();
+  for (let x = -MESH_REACH; x < 2 * MESH_REACH; x++) {
+    for (let z = -MESH_REACH; z < MESH_REACH; z++) {
+      world.setBlock(x, 0, z, HARD);
+      for (let y = 1; x >= LEDGE_X && y <= (z >= 1 ? 2 : 1); y++) {
+        world.setBlock(x, y, z, SOFT);
+      }
+    }
+  }
+  const isSolid: SolidAt = (x, y, z) => blocks[world.getBlock(x, y, z)]!.solid;
+  const physics: PhysicsParams = { ...PHYSICS, slopes: new RampGround(world, blocks).slopeAt };
+  return { world, isSolid, physics };
+};
+
 type Bank = ReturnType<typeof bankedWorld>;
+
+/** Actors by day on a world's ground, which see and chase a still player standing at `player`. */
+const chasers = ({ isSolid, physics }: Pick<Bank, 'isSolid' | 'physics'>, player: Vec3) =>
+  new ActorSystem({
+    player: (): PlayerSense => ({
+      pos: player,
+      facing: [1, 0, 0],
+      movement: 'still',
+      lit: false,
+      lightSeenFrom: 40,
+      eyeHeightMetres: 1.3,
+      stance: 'standing',
+    }),
+    isSolid,
+    isOpaque: isSolid,
+    dayPhase: () => NOON,
+    blockSize: SCALE.blockSize,
+    physics,
+    tuning: TEST_SENSE_TUNING,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    hurtPlayer: () => undefined,
+  });
 
 /** Lets a standing body come to rest. */
 const settle = (body: Body, { isSolid, physics }: Pick<Bank, 'isSolid' | 'physics'>) => {
@@ -295,6 +350,50 @@ describe('the ramp surface beyond feet', () => {
     expect(ground.pileVersion).toBe(before);
   });
 
+  it('answers a query of a warmed column without reading the terrain for it', () => {
+    const { world } = bankedWorld();
+    const ground = new RampGround(world, BLOCKS);
+    expect(ground.warmColumn(0, 0, [-1, 0])).toBeGreaterThan(0);
+    expect(ground.warmColumn(0, 0, [-1, 0])).toBe(0);
+    const reads = vi.spyOn(world, 'getChunk');
+    expect(ground.slopeAt(MESH_REACH / 2, 1, 0)).toBeDefined();
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('answers as freshly built ground does after a change across a chunk corner from the slopes that read it', () => {
+    /**
+     * Makes each change in turn to three cells along z at `x`, `up` rows over ground with its top in row `top`, whose
+     * slopes in the chunk beside were read before it.
+     */
+    const expectFollowed = (
+      top: number,
+      world: World,
+      changes: readonly (readonly [x: number, up: number, block: number])[],
+    ) => {
+      const slopes = ({ slopeAt }: RampGround) =>
+        Array.from({ length: MESH_REACH }, (_, x) => [-1, 0, 1].map((z) => slopeAt(x, top + 1, z)));
+      const ground = new RampGround(world, BLOCKS);
+      for (const [x, up, block] of changes) {
+        const before = slopes(ground);
+        for (const z of [-1, 0, 1]) {
+          world.setBlock(x, top + up, z, block);
+        }
+        expect(slopes(ground)).toEqual(slopes(new RampGround(world, BLOCKS)));
+        expect(slopes(ground)).not.toEqual(before);
+      }
+    };
+    // The ground's top row is the last of its chunk and the bank ends at a chunk's side, so the bank's blocks lie in
+    // the chunks beside and above the ground whose slopes rise to them. Raising the bank changes the highest row a
+    // slope reads; cutting it changes the nearest column one reads.
+    expectFollowed(-1, bankOn(-1), [
+      [-1, 2, SOFT],
+      [-1, 1, AIR],
+    ]);
+    // A block raised on flat ground as far beyond a chunk's side as a ramp reaches lifts the first cells within it. It
+    // lands in a chunk that is already there, so only its own cell tells the ground what to build again.
+    expectFollowed(0, bankOn(0, false), [[-MESH_REACH, 1, SOFT]]);
+  });
+
   it('meets a level shot or pick on the slope before the bank behind it, on the ground block', () => {
     const { isSolid, ground } = bankedWorld();
     const origin: Vec3 = [2 * MESH_REACH, 1.5, 0.5];
@@ -351,26 +450,9 @@ describe('the ramp surface beyond feet', () => {
   });
 
   it('walks a zombie up a one-block bank on its slope, without jumping', () => {
-    const { isSolid, physics, ground } = bankedWorld();
-    const system = new ActorSystem({
-      player: () => ({
-        pos: [-2 * MESH_REACH, 2, 0.5],
-        facing: [1, 0, 0],
-        movement: 'still',
-        lit: false,
-        lightSeenFrom: 40,
-        eyeHeightMetres: 1.3,
-        stance: 'standing',
-      }),
-      isSolid,
-      isOpaque: isSolid,
-      dayPhase: () => NOON,
-      blockSize: SCALE.blockSize,
-      physics,
-      tuning: TEST_SENSE_TUNING,
-      actorFigureFiles: stackActorFigureFiles(registry),
-      hurtPlayer: () => undefined,
-    });
+    const bank = bankedWorld();
+    const { ground } = bank;
+    const system = chasers(bank, [-2 * MESH_REACH, 2, 0.5]);
     const actor = system.store.get(system.add(CLIMBER, [MESH_REACH + 4, 1, 0.5], [-1, 0, 0]))!;
     let [rising, offSurface] = [0, 0];
     for (let frame = 0; frame < 20 * 60 && actor.body.pos[0] > -2; frame++) {
@@ -384,5 +466,29 @@ describe('the ramp surface beyond feet', () => {
     expect(actor.body.pos[1]).toBeCloseTo(2, 3);
     expect(rising).toBe(0);
     expect(offSurface).toBeLessThan(0.01);
+  });
+
+  it('lets a zombie jump onto a ledge under a ceiling only where its head clears it from the slope on the ledge', () => {
+    /**
+     * A zombie's fastest rise while it presses at the ledge, close beside the bank, so the ledge where it would land
+     * slopes up most of a block. The ceiling over the ledge is `spare` rows above the lowest that clears a body
+     * standing on the ledge's block.
+     */
+    const risingUnder = (spare: number): number => {
+      const { world, isSolid, physics } = ledgeBesideBank();
+      const system = chasers({ isSolid, physics }, [2 * MESH_REACH - 2, 2, 0.9]);
+      const { body } = system.store.get(system.add(CLIMBER, [LEDGE_X - 0.8, 1, 0.9], [1, 0, 0]))!;
+      for (const x of [LEDGE_X, LEDGE_X + 1]) {
+        world.setBlock(x, 2 + Math.ceil(body.height) + spare, 0, SOFT);
+      }
+      let rising = 0;
+      for (let frame = 0; frame < 5 * 60; frame++) {
+        system.tick(FRAME);
+        rising = Math.max(rising, body.vel[1]);
+      }
+      return rising;
+    };
+    expect(risingUnder(1)).toBeGreaterThan(0);
+    expect(risingUnder(0)).toBe(0);
   });
 });

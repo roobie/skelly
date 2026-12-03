@@ -166,7 +166,7 @@ describe('ramp mesh', () => {
     }
     const [neighbourhood] = new SentChunks().send(world, [0, 0, 0], -10);
     const received = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood });
-    const cells = rampField(rampReadFrom(received.neighbourhood, rampBlocks), RAMP_BOX).cells.size;
+    const cells = rampField(rampReadFrom(received.neighbourhood, rampBlocks), RAMP_BOX).cells.length;
     expect(slopeTriangles(meshOf(world))).toBeLessThan(2 * cells);
   });
 

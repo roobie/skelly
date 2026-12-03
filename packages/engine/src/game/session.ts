@@ -3444,6 +3444,8 @@ export const createSession = (options: SessionOptions) => {
     slopes: ground.slopeAt,
     pileFloor: ground.pileFloor,
     pileGroundVersion: () => ground.pileVersion,
+    /** Builds the slopes a column of arrived terrain still lacks, for a streamer's `warmColumn`. */
+    warmGround: (cx: number, cz: number): number => ground.warmColumn(cx, cz, [scale.minCy, scale.maxCy]),
     /** Stops the session's ground following its world, for a session done with while its world lives on. */
     dispose: () => ground.dispose(),
     rayCells,
