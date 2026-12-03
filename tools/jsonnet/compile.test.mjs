@@ -132,6 +132,17 @@ test('editing a transitively imported libsonnet recompiles only the outputs that
     assert.deepEqual(read('content/main.json'), { value: 2 });
   }));
 
+test('a new file that an import now resolves to recompiles the outputs that import it', () =>
+  withFixture(async ({ root, compile, read }) => {
+    // Resolved under the search path, so a file beside the importer at the same relative path takes precedence.
+    writeFileSync(join(root, 'content/main.jsonnet'), "{ value: (import 'content/lib/deep.libsonnet').value }\n");
+    await compile();
+    mkdirSync(join(root, 'content/content/lib'), { recursive: true });
+    writeFileSync(join(root, 'content/content/lib/deep.libsonnet'), '{ value: 3 }\n');
+    assert.deepEqual(reusedFlags(await compile()), [false, true]);
+    assert.deepEqual(read('content/main.json'), { value: 3 });
+  }));
+
 const COPIED_FILES = [
   'tools/jsonnet/compile.mjs',
   'tools/jsonnet/index.mjs',

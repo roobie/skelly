@@ -15,7 +15,14 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { evaluateJsonnetFile, JSONNET_VERSION, jsonnetDependencies, REPOSITORY_ROOT, runProcess } from './index.mjs';
+import {
+  evaluateJsonnetFile,
+  importCandidates,
+  JSONNET_VERSION,
+  jsonnetDependencies,
+  REPOSITORY_ROOT,
+  runProcess,
+} from './index.mjs';
 
 const BIOME_EXECUTABLE = resolve(REPOSITORY_ROOT, 'node_modules/@biomejs/biome/bin/biome');
 const OUTPUT_MANIFEST = resolve(REPOSITORY_ROOT, 'tools/jsonnet/outputs.json');
@@ -48,6 +55,13 @@ const SOURCE_ROOTS = [
 /** @typedef {{ source: string, output: string }} SourceFile */
 /** @typedef {{ target: string, reused: boolean }} OutputResult */
 /** @typedef {ReturnType<typeof createCacheContext>} CacheContext */
+/**
+ * One output's last compile. `closure` is the source and its import closure, repository-relative, as the compiler
+ * listed it; `absent` the paths, missing then, where a new file could change what an import in it resolves to, or
+ * null when those are unknown.
+ * @typedef {{ key: string, output: string, closure: string[], absent: string[] | null }} CacheEntry
+ */
+/** @typedef {{ key: string, closure: string[], absent: string[] | null }} CacheKey */
 
 /**
  * @param {string} directory
@@ -245,25 +259,78 @@ function createCacheContext(repositoryRoot, cacheDirectory) {
 }
 
 /**
- * The cache key of one output: the pipeline, the source and output paths, and the path and bytes of the source and
- * of every file in its import closure as the pinned compiler resolves it on this run. Null when the closure is
- * unknown, so the source is always compiled.
+ * The pipeline, the source and output paths, and the path and bytes of every file in the closure. Throws when one of
+ * them cannot be read.
  * @param {SourceFile} file
+ * @param {string[]} closure
  * @param {CacheContext} context
  */
-async function cacheKey({ source, output }, context) {
-  const { repositoryRoot, hashFile, pipeline, fallbackPaths, enabled } = context;
-  if (!enabled) {
-    return null;
-  }
-  const absoluteSource = resolve(repositoryRoot, source);
+function closureKey({ source, output }, closure, context) {
+  const { repositoryRoot, hashFile, pipeline } = context;
+  const hashes = closure.map((path) => [path, hashFile(resolve(repositoryRoot, path))]);
+  return sha256(JSON.stringify([pipeline, source, output, hashes]));
+}
+
+/**
+ * The source's import closure as the pinned compiler lists it, and the missing paths where a new file could change
+ * it. Null when the compiler cannot list it.
+ * @param {string} source
+ * @param {CacheContext} context
+ * @returns {Promise<{ closure: string[], absent: string[] | null } | null>}
+ */
+async function listClosure(source, context) {
+  const { repositoryRoot, fallbackPaths } = context;
   const dependencies = await jsonnetDependencies(source, repositoryRoot, fallbackPaths);
   if (dependencies === null) {
     return null;
   }
+  const files = [resolve(repositoryRoot, source), ...dependencies];
+  const searchPaths = [...fallbackPaths, repositoryRoot];
+  /** @type {Set<string>} */
+  const absent = new Set();
+  for (const path of files) {
+    const candidates = importCandidates(path, readFileSync(path, 'utf8'), searchPaths);
+    if (candidates === null) {
+      return { closure: files.map((file) => relative(repositoryRoot, file)), absent: null };
+    }
+    for (const candidate of candidates) {
+      if (!existsSync(candidate)) {
+        absent.add(relative(repositoryRoot, candidate));
+      }
+    }
+  }
+  return { closure: files.map((file) => relative(repositoryRoot, file)), absent: [...absent].sort() };
+}
+
+/**
+ * The cache key of one output, with the closure it covers. The last listed closure still holds when none of its
+ * files changed and no file appeared where one of its imports could resolve instead, so the compiler lists it again
+ * only otherwise. Null when the closure is unknown, so the source is always compiled.
+ * @param {SourceFile} file
+ * @param {CacheEntry | null} entry
+ * @param {CacheContext} context
+ * @returns {Promise<CacheKey | null>}
+ */
+async function cacheKey(file, entry, context) {
+  if (!context.enabled) {
+    return null;
+  }
   try {
-    const closure = [absoluteSource, ...dependencies].map((path) => [relative(repositoryRoot, path), hashFile(path)]);
-    return sha256(JSON.stringify([pipeline, source, output, closure]));
+    if (entry?.absent?.every((path) => !existsSync(resolve(context.repositoryRoot, path)))) {
+      const key = closureKey(file, entry.closure, context);
+      if (key === entry.key) {
+        return { key, closure: entry.closure, absent: entry.absent };
+      }
+    }
+  } catch {
+    // A file of the last closure is gone, so the compiler lists the closure again.
+  }
+  const listed = await listClosure(file.source, context);
+  if (listed === null) {
+    return null;
+  }
+  try {
+    return { key: closureKey(file, listed.closure, context), ...listed };
   } catch {
     return null;
   }
@@ -278,17 +345,53 @@ function cacheEntryPath(output, context) {
 }
 
 /**
+ * @param {unknown} value
+ * @returns {value is string[]}
+ */
+const isStrings = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/**
+ * @param {unknown} value
+ * @returns {value is CacheEntry}
+ */
+function isCacheEntry(value) {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const { key, output, closure, absent } = /** @type {Record<string, unknown>} */ (value);
+  return (
+    typeof key === 'string' &&
+    typeof output === 'string' &&
+    isStrings(closure) &&
+    (absent === null || isStrings(absent))
+  );
+}
+
+/**
+ * The entry, or null when there is none or it is unreadable, so the output compiles as if never cached.
  * @param {string} entryPath
+ * @returns {CacheEntry | null}
+ */
+function readCacheEntry(entryPath) {
+  try {
+    const entry = /** @type {unknown} */ (JSON.parse(readFileSync(entryPath, 'utf8')));
+    return isCacheEntry(entry) ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {CacheEntry | null} entry
  * @param {string} key
  * @param {string} target
  */
-function cachedOutputIsCurrent(entryPath, key, target) {
-  if (!(existsSync(entryPath) && existsSync(target))) {
+function cachedOutputIsCurrent(entry, key, target) {
+  if (!(entry?.key === key && existsSync(target))) {
     return false;
   }
   try {
-    const entry = /** @type {{ key?: unknown, output?: unknown }} */ (JSON.parse(readFileSync(entryPath, 'utf8')));
-    return entry.key === key && entry.output === sha256(readFileSync(target));
+    return entry.output === sha256(readFileSync(target));
   } catch {
     return false;
   }
@@ -305,15 +408,18 @@ export function compileOutputs(files, { repositoryRoot = REPOSITORY_ROOT, cacheD
   const context = createCacheContext(repositoryRoot, cacheDirectory);
   return forEachInParallel(files, async (file) => {
     const target = resolve(repositoryRoot, file.output);
-    const key = await cacheKey(file, context);
     const entryPath = cacheEntryPath(file.output, context);
-    if (key !== null && cachedOutputIsCurrent(entryPath, key, target)) {
+    const entry = readCacheEntry(entryPath);
+    const key = await cacheKey(file, entry, context);
+    if (key !== null && cachedOutputIsCurrent(entry, key.key, target)) {
       return { target, reused: true };
     }
     const compiled = await buildOutput(file.source, target, repositoryRoot);
     writeAtomically(target, compiled);
     if (key !== null) {
-      writeAtomically(entryPath, JSON.stringify({ key, output: sha256(compiled) }));
+      /** @type {CacheEntry} */
+      const written = { ...key, output: sha256(compiled) };
+      writeAtomically(entryPath, JSON.stringify(written));
     }
     return { target, reused: false };
   });

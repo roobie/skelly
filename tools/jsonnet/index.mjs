@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
@@ -133,4 +133,37 @@ export async function jsonnetDependencies(sourcePath, repositoryRoot = REPOSITOR
   } catch {
     return null;
   }
+}
+
+const IMPORT_KEYWORD = /\bimport(?:str|bin)?\b\s*/g;
+const PLAIN_LITERAL = /^(['"])([^'"\\\n]*)\1/;
+// An import takes a string literal, and only a string or a comment can open with these; any other next character
+// makes the word prose, as in a comment.
+const UNREAD_IMPORT_START = /^['"@|/#]/;
+
+/**
+ * Every path an import in `text`, the file at `importer`, could resolve to: beside the importer, then under each
+ * search path. The compiler alone decides which one an import takes; this only names where a new file could change
+ * that. Null when an import is written in a form this does not read, so its paths are unknown.
+ * @param {string} importer
+ * @param {string} text
+ * @param {string[]} searchPaths
+ * @returns {string[] | null}
+ */
+export function importCandidates(importer, text, searchPaths) {
+  /** @type {string[]} */
+  const candidates = [];
+  for (const match of text.matchAll(IMPORT_KEYWORD)) {
+    const rest = text.slice(match.index + match[0].length);
+    const literal = PLAIN_LITERAL.exec(rest);
+    if (literal) {
+      const path = /** @type {string} */ (literal[2]);
+      candidates.push(
+        ...(isAbsolute(path) ? [path] : [dirname(importer), ...searchPaths].map((base) => resolve(base, path))),
+      );
+    } else if (UNREAD_IMPORT_START.test(rest)) {
+      return null;
+    }
+  }
+  return candidates;
 }
