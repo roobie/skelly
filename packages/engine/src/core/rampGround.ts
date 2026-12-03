@@ -7,6 +7,7 @@ import {
   rampCellAt,
   rampField,
   rampRayShape,
+  slopeRiseAt,
 } from './rampSurface.ts';
 import type { RayAt, RayShape } from './raycast.ts';
 import type { ChunkRead, ChunkSource } from './terrainRead.ts';
@@ -110,8 +111,14 @@ export class RampGround {
   }
 }
 
+/** Whether a point, in blocks, lies under the slope in its cell. */
+export const underSlope = (slopes: SlopeAt, [x, y, z]: Readonly<Vec3>): boolean => {
+  const cell = slopes(Math.floor(x), Math.floor(y), Math.floor(z));
+  return cell !== undefined && y < Math.floor(y) + slopeRiseAt(cell, x, z);
+};
+
 /** Ray cells that meet slopes in the open cells `cells` leaves clear. */
 export const slopeRays =
   (cells: RayAt, ground: RampGround): RayAt =>
   (x, y, z) =>
-    cells(x, y, z) || ground.rayShapeAt(x, y, z) || false;
+    cells(x, y, z) || (ground.rayShapeAt(x, y, z) ?? false);

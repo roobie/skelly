@@ -3416,6 +3416,7 @@ export const createSession = (options: SessionOptions) => {
     sim,
     /** Derived vehicle-aware world queries for presentation and input consumers. */
     physicalSolid,
+    slopes: ground.slopeAt,
     rayCells,
     terrainRayCells,
     isOpaque,
