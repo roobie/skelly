@@ -92,6 +92,8 @@ export const InventoryTuningSchema = pipe(
       slide: strictObject({
         stepSimSeconds: PositiveSimSeconds,
       }),
+      /** A direct blow shoves a free piece when its impulse over the piece's mass reaches this speed. */
+      shove: strictObject({ minimumSpeedMetresPerSimSecond: Positive }),
       /** How the carried piece shows in first person, in view metres (x right, y up, z back from the eye). */
       carriedView: strictObject({
         offsetMetres: tuple([number(), number(), number()]),

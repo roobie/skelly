@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you change the test house, its garage, its fixture stock or its debug scenario mod
+  - you change the test house, its garage, its fixture stock, its debug scenario mod or its review links
   - you change the prepared action-menu review start or its scenario dependencies
   - you change parking bays or where the test house places vehicles
   - you change the haven's rooms, landscape, lake or south-facing view
@@ -211,7 +211,7 @@ own section and which debug mod holds which rows. The test-house debug mod's lay
 hosts the floor but holds no row, so the floor shows only the rows of the debug mods
 selected with it. For the full showroom, start at the test house, as the launcher's test
 house site does, with them together:
-`?mods=skelly.deadvox.scenario.test-house.debug,skelly.deadvox.scenario.debug,skelly.deadvox.scenario.gauntlet.debug,skelly.deadvox.scenario.playtest.debug,skelly.deadvox.scenario.tutorial.debug`.
+`?mods=skelly.deadvox.scenario.test-house.debug,skelly.deadvox.scenario.debug,skelly.deadvox.scenario.gauntlet.debug,skelly.deadvox.scenario.playtest.debug,skelly.deadvox.scenario.tutorial.debug#{debug:true}`.
 See `mods/skelly.deadvox.scenario.debug/catalogue.jsonnet`, `catalogueRows`, and
 `packages/engine/src/core/showroom.ts`, `ShowroomCatalogue`.
 

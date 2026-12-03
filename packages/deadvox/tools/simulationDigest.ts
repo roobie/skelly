@@ -129,8 +129,11 @@ const player: PlayerSense = {
 const solid = (x: number, y: number, z: number): boolean =>
   y === 0 || (x === 4 && z >= -3 && z <= 3 && y >= 1 && y <= 4);
 const system = new ActorSystem({
+  attributes: registry.attributes,
   seed: SEED,
   activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
+  meleeClasses: registry.meleeClasses,
+  damageKinds: registry.damageKinds,
   actorFigureFiles,
   isSolid: solid,
   isOpaque: solid,

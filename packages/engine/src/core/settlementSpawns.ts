@@ -63,8 +63,9 @@ export const settlementActorSpawns = (
     return weightedTypes.at(-1)![0];
   };
   const count = rng.int(...ACTOR_COUNT);
-  const spawns = selected.slice(0, count).map(({ actor, pos, window: spawnWindow }) => ({
+  const spawns = selected.slice(0, count).map(({ actor, pos, outfitMix, window: spawnWindow }) => ({
     type: actor,
+    ...(outfitMix === undefined ? {} : { outfitMix }),
     pos,
     ...(spawnWindow ? { window: spawnWindow } : {}),
   }));

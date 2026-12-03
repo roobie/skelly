@@ -177,6 +177,7 @@ export interface GroundLootMarker {
 }
 
 export interface SpawnMarker extends SpawnTimeWindowField {
+  outfitMix?: string;
   actor: string;
   chance: number;
   pos: Vec3;
@@ -254,6 +255,7 @@ const compileMarkers = (registry: Registry, template: TemplateDef) => {
         if (charAt(template, ...pos) === char) {
           spawns.push({
             actor: entry.spawn,
+            ...(entry.outfitMix === undefined ? {} : { outfitMix: entry.outfitMix }),
             chance: entry.chance ?? 1,
             pos,
             ...(entry.window ? { window: entry.window } : {}),

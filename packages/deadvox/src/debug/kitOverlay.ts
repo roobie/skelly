@@ -1,5 +1,6 @@
 import { ownershipCell, type Placement, placedPoint, type Vec3, type VoxelProvenance } from '@skelly/engine/world';
 import { html, render } from 'lit-html';
+import { debugRow } from './rows.ts';
 
 interface KitCell {
   readonly local: Vec3;
@@ -81,15 +82,35 @@ export class KitOverlay {
     const host = this.host!;
     const placement = this.placements[this.selected]!;
     const slice = html`
-      <div><label>Placement <input aria-label="Kit placement" type="number" min="0" max=${this.placements.length - 1} .value=${String(this.selected)} @change=${this.select} /></label> ${placement.template.id} · turn ${placement.turn}</div>
-      <div><label>Local Y <input aria-label="Kit layer" type="number" min="0" max=${placement.template.size[1] - 1} .value=${String(this.layer)} @change=${this.changeLayer} /></label> blue occupancy · green air · magenta reserved · grey unclaimed</div>
+      ${debugRow({
+        id: 'debug-kit-placement',
+        label: 'Placement',
+        labelControl: true,
+        description: 'Select the authored kit placement whose ownership cells are shown.',
+        value: `${placement.template.id} · turn ${placement.turn}`,
+        control: html`<input id="debug-kit-placement" type="number" min="0" max=${this.placements.length - 1} .value=${String(this.selected)} @change=${this.select} />`,
+      })}
+      ${debugRow({
+        id: 'debug-kit-layer',
+        label: 'Local Y',
+        labelControl: true,
+        description: 'Select the horizontal ownership slice.',
+        control: html`<input id="debug-kit-layer" type="number" min="0" max=${placement.template.size[1] - 1} .value=${String(this.layer)} @change=${this.changeLayer} />`,
+      })}
+      <p>Blue occupancy · green air · magenta reserved · grey unclaimed</p>
       <canvas aria-label="Compiled kit ownership slice" title="Point at a cell for compiler provenance" style="max-width:100%;max-height:45vh;image-rendering:pixelated"></canvas>
       <pre style="white-space:pre-wrap;margin:4px 0"></pre>
     `;
     render(
       html`
         <div id="debug-kit-overlay">
-          <div class="debug-actions"><button type="button" aria-expanded=${this.open ? 'true' : 'false'} @click=${this.toggle}>Kit cells · ${this.open ? 'close' : 'open'}</button></div>
+          ${debugRow({
+            id: 'debug-kit-toggle',
+            label: 'Kit cells',
+            description: 'Show compiler ownership and provenance for authored world cells.',
+            value: this.open ? 'ON' : 'OFF',
+            control: html`<button id="debug-kit-toggle" type="button" aria-expanded=${this.open ? 'true' : 'false'} @click=${this.toggle}>Toggle</button>`,
+          })}
           ${this.open ? slice : ''}
         </div>
       `,

@@ -13,6 +13,7 @@ import { hearPlayer, hearVocalNoise, perceivePlayer } from '@skelly/engine/inter
 import { resolveSpawnTime, SECONDS_PER_DAY } from '@skelly/engine/internal/core/clock.ts';
 import { HUMANOID_REGION_NAMES } from '@skelly/engine/internal/core/humanoidRegionNames.ts';
 import { lightSenseSourceFor } from '@skelly/engine/internal/core/lights.ts';
+import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import type { PoseClip } from '@skelly/engine/internal/core/schema/actors.ts';
 import type { DoorLockDef } from '@skelly/engine/internal/core/schema.ts';
 import type { ActorSpawn, Site } from '@skelly/engine/internal/core/site.ts';
@@ -78,7 +79,9 @@ const DAY_CYCLE = requireDayCycle(registry);
 const DUSK = resolveSpawnTime(registry.dayCycle!, 'dusk');
 const dayStateAtHour = (hour: number) => dayPhaseAt(DAY_CYCLE, hour * 3600);
 const SHAMBLER = registry.actors.get('shambler')!;
-const SHAMBLER_MOVE_DAMAGES = SHAMBLER.attack!.moves.map(({ damage }) => damage);
+const SHAMBLER_MOVE_DAMAGES = SHAMBLER.attack!.moves.map(
+  ({ strike }) => resolveBodyStrike(registry, strike, SHAMBLER).damage,
+);
 const RUNNER = registry.actors.get('runner')!;
 const CRAWLER = registry.actors.get('crawler')!;
 const ACID = registry.actors.get('acid_zombie')!;
@@ -4579,11 +4582,14 @@ describe('dismemberment', () => {
   });
 
   it('thins idle cues per enemy in a local crowd without changing a lone enemy rate', () => {
-    const duration = simSeconds(SHAMBLER.agent!.idleSound.intervalSimSeconds.max * 12);
+    // Nothing happens between cues but full actor ticks, so a short interval gives the same cues for less work.
+    const intervalSimSeconds = { min: simSeconds(1), max: simSeconds(2) };
+    const duration = simSeconds(intervalSimSeconds.max * 12);
     const type = {
       ...SHAMBLER,
       agent: {
         ...SHAMBLER.agent!,
+        idleSound: { ...SHAMBLER.agent!.idleSound, intervalSimSeconds },
         wander: {
           ...SHAMBLER.agent!.wander,
           idleSimSeconds: { min: simSeconds(duration + 1), max: simSeconds(duration + 1) },

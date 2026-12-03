@@ -228,6 +228,13 @@ export const fixtureScenarioSources = (
   } = actors.find((entry: { capability?: string[] }) => entry.capability?.includes('settlementHorde'));
   const actor = { ...actorSource, id: 'fixture_settlement_actor' };
   actor.severedItems = {};
+  const namedStrikes = new Set([
+    actor.bashStrike,
+    ...actor.attack.moves.map(({ strike }: { strike: string }) => strike),
+  ]);
+  const strikes = (
+    JSON.parse(readFileSync('mods/skelly.deadvox.actors/enemy-strikes.json', 'utf8')).meleeClasses as { id: string }[]
+  ).filter(({ id }) => namedStrikes.has(id));
   const selectedSounds = new Set([...bodySoundIds(body), ...Object.values(actor.sounds)]);
   const bodySounds = [
     'mods/skelly.deadvox.actors/actors-sounds.json',
@@ -249,6 +256,7 @@ export const fixtureScenarioSources = (
         damageKinds: fixtureDamageContent().damageKinds,
         wearSlots: JSON.parse(readFileSync('../mods/skelly.body/wear-slots.json', 'utf8')).wearSlots,
         actors: [actor],
+        meleeClasses: strikes,
         actorFigures: fixtureActorFigures(actor),
         furnitureMaterials: fixtureMaterials(),
         blockMaterials: [fixtureBlockMaterial('fixture_solid')],

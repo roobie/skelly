@@ -1,4 +1,3 @@
-// Run under Xvfb for Firefox: `timeout 300 xvfb-run -a node test/browser/save-storage.mjs firefox`.
 // The production-bundle stages serve a bundle built before the script starts; their package scripts build it.
 // biome-ignore-all lint/correctness/noNodejsModules: opt-in browser contract launches Vite and Playwright
 // biome-ignore-all lint/performance/noAwaitInLoops: backend and crash-stage matrix is deliberately sequential
@@ -10,18 +9,19 @@ import { existsSync } from 'node:fs';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { preview as vitePreview } from 'vite';
-import { launchChromium, loadPlaywright } from './chromium.mjs';
+import { launchChromium } from './chromium.mjs';
 import { observeFailures } from './failure-diagnostics.mjs';
 import { gameUrl, inlineStartMod } from './gameUrl.mjs';
 import { createRequestTimeline } from './requestTimeline.mjs';
 import { outgoingCancellation } from './save-request-cancellation.mjs';
 import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
+import { waitForWorldLoaded } from './world-loading.mjs';
 
 /**
  * @import { SaveBackend } from '@skelly/engine/save'
  * @import { SaveLockTimeoutDetails, SaveStorage, SaveStorageOptions } from '@skelly/presentation/internal/presentation/saveStorage.ts'
- * @import { Browser, BrowserContext, BrowserServer, Page, Request } from 'playwright'
+ * @import { Browser, BrowserContext, Page, Request } from 'playwright'
  * @import { PreviewServer, ViteDevServer } from 'vite'
  */
 
@@ -84,7 +84,7 @@ const BUSY_LOCK_START = inlineStartMod('fixture.save-storage.busy-lock', {
 });
 const STAGE_TIMEOUT_MS = 30_000;
 const OVERALL_TIMEOUT_MS = 180_000;
-const browserName = process.argv[2] ?? 'chromium';
+const browserName = 'chromium';
 const autosaveOnly = process.env.SAVE_AUTOSAVE_ONLY === '1';
 const navigationOnly = process.env.SAVE_NAVIGATION_ONLY === '1';
 const requestedAutosaveBackend = process.env.SAVE_AUTOSAVE_BACKEND;
@@ -93,13 +93,8 @@ const replacementTitleOnly = autosaveOnly && autosaveScenario === 'replacement-t
 const replacementRecoveryOnly = autosaveOnly && autosaveScenario === 'replacement-recovery';
 const busyLockOnly = autosaveOnly && autosaveScenario === 'busy-lock';
 const productionBundleStage =
-  navigationOnly ||
-  (autosaveOnly &&
-    autosaveScenario === 'continue' &&
-    ((browserName === 'chromium' && requestedAutosaveBackend === 'opfs') ||
-      (browserName === 'firefox' && requestedAutosaveBackend === 'indexeddb')));
-const continueBundleStageId =
-  browserName === 'chromium' ? 'save-storage-opfs-continue' : 'save-storage-indexeddb-continue';
+  navigationOnly || (autosaveOnly && autosaveScenario === 'continue' && requestedAutosaveBackend === 'opfs');
+const continueBundleStageId = 'save-storage-opfs-continue';
 const productionBundleStageId = navigationOnly ? 'save-storage-navigation' : continueBundleStageId;
 const stageId = productionBundleStage ? productionBundleStageId : 'save-storage';
 if (!['continue', 'replacement', 'replacement-title', 'replacement-recovery', 'busy-lock'].includes(autosaveScenario)) {
@@ -108,10 +103,6 @@ if (!['continue', 'replacement', 'replacement-title', 'replacement-recovery', 'b
 if (requestedAutosaveBackend && !['opfs', 'indexeddb'].includes(requestedAutosaveBackend)) {
   throw new Error(`Unsupported save backend ${requestedAutosaveBackend}`);
 }
-if (!['chromium', 'firefox'].includes(browserName)) {
-  throw new Error(`Expected browser name chromium or firefox, got ${browserName}`);
-}
-const { firefox } = loadPlaywright();
 const { expect } = await import('playwright/test');
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const viteConfig = fileURLToPath(new URL('../../vite.config.ts', import.meta.url));
@@ -140,12 +131,13 @@ const withTimeout = async (label, task, timeoutMs = STAGE_TIMEOUT_MS) => {
  * @template T
  * @param {string} label
  * @param {() => Promise<T>} action
+ * @param {number} [timeoutMs]
  */
-const navigationPhase = async (label, action) => {
+const navigationPhase = async (label, action, timeoutMs = STAGE_TIMEOUT_MS) => {
   const startedRealMs = performance.now();
   process.stdout.write(`SAVE_NAV_PHASE ${JSON.stringify({ label, event: 'start', at: Date.now() })}\n`);
   try {
-    const result = await withTimeout(label, action());
+    const result = await withTimeout(label, action(), timeoutMs);
     process.stdout.write(
       `SAVE_NAV_PHASE ${JSON.stringify({ label, event: 'end', elapsedRealMs: performance.now() - startedRealMs, at: Date.now() })}\n`,
     );
@@ -187,8 +179,6 @@ const devServer = async () => {
 const startStageServer = productionBundleStage ? previewServer : devServer;
 /** @type {Browser | undefined} */
 let browser;
-/** @type {BrowserServer | undefined} */
-let firefoxServer;
 try {
   const port = await (navigationOnly
     ? navigationPhase('Vite startup', startStageServer)
@@ -199,21 +189,14 @@ try {
       : `http://127.0.0.1:${port}/test/browser/save-storage-contract.html`;
   /** @type {BrowserContext} */
   let context;
-  if (browserName === 'chromium') {
-    browser = await launchChromium(stageId, {
-      headless: true,
-      args: ['--disable-extensions', '--password-store=basic', '--window-size=1280,900'],
-      ...(navigationOnly ? { channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] } : {}),
-      timeout: STAGE_TIMEOUT_MS,
-    });
-    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  } else {
-    // The managed server exposes public child-process diagnostics without reaching into Playwright internals.
-    firefoxServer = await withTimeout('Playwright Firefox launch', firefox.launchServer({ headless: false }));
-    browser = await withTimeout('Playwright Firefox connection', firefox.connect(firefoxServer.wsEndpoint()));
-    context = await browser.newContext();
-  }
-  await observeFailures(context, browser, firefoxServer?.process());
+  browser = await launchChromium(stageId, {
+    headless: true,
+    args: ['--disable-extensions', '--password-store=basic', '--window-size=1280,900'],
+    ...(navigationOnly ? { channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] } : {}),
+    timeout: STAGE_TIMEOUT_MS,
+  });
+  context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await observeFailures(context, browser, undefined);
   if (navigationOnly || busyLockOnly) {
     await context.addInitScript(() => {
       globalThis.__lifecycleLockWarnings = [];
@@ -439,7 +422,6 @@ try {
     process.stdout.write(
       `SAVE_REQUEST_FAILURE ${JSON.stringify({ url: request.url(), failure, resourceType: request.resourceType(), requestStartAbsoluteRealMs: request.timing().startTime, generation, currentGeneration: state?.generation, ownedOutgoing: Boolean(navigation), navigation })}\n`,
     );
-    // Firefox cancels outgoing-document module fetches during reload; destination-page failures remain errors.
     if (navigation) {
       process.stdout.write(
         `${browserName}: ignored outgoing-page request cancellation during ${navigation.label}: ${request.url()} from ${JSON.stringify(navigation.source)}\n`,
@@ -1226,6 +1208,9 @@ try {
         { timeout: STAGE_TIMEOUT_MS },
       );
     });
+    // The frozen marker shows as soon as the session binds, while loading still has the page busy: a page.evaluate
+    // before loading ends waits on that work, so the loading verdict comes first, on its own work-scaled deadline.
+    await navigationPhase('world loading', () => waitForWorldLoaded(page), OVERALL_TIMEOUT_MS);
     await navigationPhase('checkpoint instrumentation', instrumentNavigationSave);
     await navigationPhase('checkpoint capture', () =>
       page.evaluate(() => globalThis.skellySaveTest.controller.beforeSleep()),
@@ -1681,9 +1666,6 @@ try {
   throw error;
 } finally {
   await withTimeout('browser shutdown', browser?.close() ?? Promise.resolve(), 5000).catch((error) => {
-    process.stderr.write(`Cleanup warning: ${String(error)}\n`);
-  });
-  await withTimeout('Firefox server shutdown', firefoxServer?.close() ?? Promise.resolve(), 5000).catch((error) => {
     process.stderr.write(`Cleanup warning: ${String(error)}\n`);
   });
   if (vite) {

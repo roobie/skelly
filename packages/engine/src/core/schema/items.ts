@@ -31,7 +31,6 @@ import { MELEE_PROFILES } from '../meleePose.ts';
 import { MODIFIED_EFFECT_NAMES } from '../modifiers.ts';
 import { hasReadableWords, isReadablePlainText, READABLE_TEXT_LIMIT, READABLE_TITLE_LIMIT } from '../readable.ts';
 import { SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from '../skillLevels.ts';
-import { attributeFeeds } from './attributes.ts';
 import { capabilityField, capabilitySelection } from './capability.ts';
 import {
   CalibreId,
@@ -76,8 +75,14 @@ const ITEM_CATEGORIES = [
 
 /** What a fitted vehicle part provides; the game supports these, so content naming another is refused. */
 const VEHICLE_CAPABILITIES = [
+  /** A part that turns the wheel it carries, or one resting on it. */
   'steered',
+  /** A part that powers the wheel it carries, or one resting on it. */
   'driven',
+  /** What the driver steers by; the driver's seat is the one nearest it. */
+  'steering_control',
+  /** Gears the engine's power on to the wheels; it drives none itself. */
+  'transmission',
   'power',
   'fuel',
   'electricity',
@@ -307,11 +312,9 @@ const WeaponSchema = strictObject({
 
 /** The bare-handed attack, which no item supplies. */
 const UnarmedAttackSchema = strictObject({
-  damageKind: Id,
   swingSound: Id,
   hitSound: Id,
   motion: picklist(MELEE_MOTIONS),
-  damage: Positive,
   /** Metres beyond the player's hand; the arm's reach is added when swinging. */
   reach: Positive,
   /** Sim seconds between swings. */
@@ -319,24 +322,44 @@ const UnarmedAttackSchema = strictObject({
   stamina: NonNegative,
   contactFraction: Fraction,
   windupCapSimSeconds: PositiveSimSeconds,
-  impulse: NonNegative,
 });
 
+/** The natural weapon a body strikes with: the damage, its kind and the impulse of one blow. */
+const MeleeBodySchema = strictObject({ damageKind: Id, damage: Positive, impulse: NonNegative });
+
+const hasSwingFields = (meleeClass: {
+  readonly damageVariance?: number | undefined;
+  readonly headDamageMultiplier?: number | undefined;
+  readonly limbDamageMultiplier?: number | undefined;
+  readonly speedMultiplier?: number | undefined;
+}): boolean =>
+  meleeClass.damageVariance !== undefined ||
+  meleeClass.headDamageMultiplier !== undefined ||
+  meleeClass.limbDamageMultiplier !== undefined ||
+  meleeClass.speedMultiplier !== undefined;
+
+/**
+ * A class with a pose is swung by a held weapon or the fists, and carries the four swing fields a swing reads. A
+ * body-only class, which an actor's moves and bashes name, has a body and none of them: nothing reads them there.
+ */
 export const MeleeClassSchema = pipe(
   strictObject({
     id: Id,
     capability: capabilityField('meleeClasses'),
-    pose: picklist(MELEE_PROFILES),
-    /** Fractional spread applied symmetrically around base weapon damage. */
-    damageVariance: Fraction,
-    headDamageMultiplier: Positive,
-    limbDamageMultiplier: Positive,
-    /** Multiplies swing speed; cooldown is divided by this value. */
-    speedMultiplier: Positive,
+    /** The swing a held weapon of this class draws; a body-only class is struck by no held weapon and has none. */
+    pose: optional(picklist(MELEE_PROFILES)),
+    /** Fractional spread applied symmetrically around base weapon damage; swung classes only. */
+    damageVariance: optional(Fraction),
+    /** Swung classes only. */
+    headDamageMultiplier: optional(Positive),
+    /** Swung classes only. */
+    limbDamageMultiplier: optional(Positive),
+    /** Multiplies swing speed; cooldown is divided by this value. Swung classes only. */
+    speedMultiplier: optional(Positive),
     /** No weapon item supplies the unarmed attack. */
     unarmed: optional(UnarmedAttackSchema),
-    /** Attributes that scale every strike's impulse in this class. */
-    attributes: optional(strictObject({ impulse: attributeFeeds('melee.impulse') })),
+    /** The strike of a body part rather than a held weapon; an actor's moves name it, and the player's fists carry it. */
+    body: optional(MeleeBodySchema),
   }),
   check(
     (meleeClass) => (meleeClass.capability === 'unarmed') === (meleeClass.pose === 'fists'),
@@ -345,6 +368,25 @@ export const MeleeClassSchema = pipe(
   check(
     (meleeClass) => (meleeClass.capability === 'unarmed') === (meleeClass.unarmed !== undefined),
     'the unarmed capability requires an unarmed attack, and only its claimant may carry one',
+  ),
+  check(
+    (meleeClass) => meleeClass.capability !== 'unarmed' || meleeClass.body !== undefined,
+    'the unarmed class needs a body strike for its damage',
+  ),
+  check(
+    (meleeClass) =>
+      (meleeClass.pose !== undefined) === (meleeClass.body === undefined || meleeClass.capability === 'unarmed'),
+    'a class has a pose exactly when a held weapon or the fists swing it, and a body-only class has none',
+  ),
+  check(
+    (meleeClass) =>
+      meleeClass.pose === undefined
+        ? !hasSwingFields(meleeClass)
+        : meleeClass.damageVariance !== undefined &&
+          meleeClass.headDamageMultiplier !== undefined &&
+          meleeClass.limbDamageMultiplier !== undefined &&
+          meleeClass.speedMultiplier !== undefined,
+    'a class with a pose needs damageVariance, headDamageMultiplier, limbDamageMultiplier and speedMultiplier, and a body-only class carries none of them',
   ),
 );
 

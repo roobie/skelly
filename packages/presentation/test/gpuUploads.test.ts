@@ -1,3 +1,4 @@
+import { realSeconds } from '@skelly/engine/sim';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -10,11 +11,14 @@ import {
 import { expect, it, vi } from 'vitest';
 import { GpuUploads } from '../src/render/gpuUploads.ts';
 
-it('bounds uploads per frame, shares buffer identities and uploads changed versions before readiness', () => {
+it('uploads within a real-time budget per frame, shares buffer identities and uploads changed versions before readiness', () => {
   const seen: BufferAttribute[] = [];
+  // Each upload costs 5 ms against an 8 ms budget: the second still starts inside it, the third does not.
+  const clock = { ms: 0 };
   const renderer = {
     autoClear: true,
     render: vi.fn((staging: Scene) => {
+      clock.ms += 5;
       const mesh = staging.children[0] as Mesh;
       expect(renderer.autoClear).toBe(false);
       // WebGLGeometries uploads attributes before renderBufferDirect checks the draw count.
@@ -45,7 +49,7 @@ it('bounds uploads per frame, shares buffer identities and uploads changed versi
   const material = new MeshBasicMaterial();
   const instance = new InstancedMesh(geometry, material, 1);
   scene.add(new Mesh(geometry, material), new Mesh(geometry, material), instance);
-  const uploads = new GpuUploads(renderer as unknown as WebGLRenderer, 2);
+  const uploads = new GpuUploads(renderer as unknown as WebGLRenderer, realSeconds(0.008), () => clock.ms);
   expect(uploads.step([scene])).toBe(false);
   expect(seen).toEqual([position, normal]);
   expect(renderer.autoClear).toBe(true);

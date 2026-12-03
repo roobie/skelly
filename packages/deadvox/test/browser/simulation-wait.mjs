@@ -42,8 +42,9 @@ let waits = 0;
  *
  * hold names an input action to hold for the wait. The poll that ends it is armed in the page before the
  * key goes down, ignores the sample until the page sees the keydown, and then releases the key in the
- * poll that finds the wait over, so the key is never down without a stop watching for it. The wait
- * starts at the sample taken when the poll is armed, which `from` replaces.
+ * poll that finds the wait over, so the key is never down without a stop watching for it. The budget
+ * starts at the keydown, which `from` replaces: simulated time before it belongs to the driver's
+ * latency, and under compression that latency alone can exceed the budget.
  *
  * stop instead releases a hold the caller already pressed, once the wait ends. That key goes down before
  * the poll is armed, so movement can run first; prefer hold.
@@ -76,15 +77,23 @@ export async function waitForSimulation(page, sample, argument, { seconds, from,
       const slot = (slots[id] ??= { down: !gated });
       if (!slot.listening) {
         slot.listening = true;
-        slot.onKeyDown = (event) => { slot.down ||= event.code === keyUps[0].code; };
+        slot.onKeyDown = (event) => {
+          if (!slot.down && event.code === keyUps[0].code) {
+            slot.start = start ?? (${sample.toString()})(argument).time;
+            slot.down = true;
+          }
+        };
         if (gated) {
           globalThis.addEventListener('keydown', slot.onKeyDown, true);
         }
       }
+      if (!slot.down) {
+        return false;
+      }
       const value = (${sample.toString()})(argument);
       slot.start ??= start ?? value.time;
       const seconds = value.time - slot.start;
-      if (!slot.down || !(value.reached || seconds >= limit || value.paused)) {
+      if (!(value.reached || seconds >= limit || value.paused)) {
         return false;
       }
       for (const init of keyUps) {

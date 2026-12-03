@@ -7,6 +7,7 @@ manifest(
   id='skelly.deadvox.scenario.holdout.debug',
   tier='scenario',
   optIn=true,
+  debugOnly=true,
   content=['holdout-debug'],
   dependencies=kit.dependencies(['skelly.deadvox.scenario.holdout']),
   overrides=[{ pack: 'skelly.deadvox.scenario.holdout', entry: 'scenarios:holdout' }],
