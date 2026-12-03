@@ -1,10 +1,8 @@
 // The mood pass: bloom, colour grade, vignette and film grain on top of the scene, plus the
-// height-fog mist. With `post` off, direct display shading is preserved and a smaller scene
-// viewport can be copied and presented full-size without enabling any mood effects. A night-vision
-// view or an optic lens still draws through the chain, because the player's view needs it, but
-// with `post` off the chain adds only that view.
+// height-fog mist. The scene and hands always share the linear target; `post` switches only
+// optional effects, not the output path. Night vision and optics remain independent of that switch.
 //
-// Pipeline (post on), all in an MSAA half-float linear target until the last step:
+// Pipeline, all in an MSAA half-float linear target until the last step:
 //   RenderPass (scene) -> hands -> bloom -> output (tone mapping + sRGB + grade/film) -> screen
 // Tone mapping happens exactly once, in OutputPass, which reads the renderer's `toneMapping`
 // and `toneMappingExposure` (what the debug look controls set). three.js skips its own
@@ -32,21 +30,17 @@ import {
 import type { OpticLensFrame } from '@skelly/engine/pose';
 import type { Sky } from '@skelly/engine/sky';
 import {
-  ACESFilmicToneMapping,
   type Camera,
   Color,
-  CustomToneMapping,
   HalfFloatType,
   type Material,
   Mesh,
-  NeutralToneMapping,
   NoToneMapping,
   type Object3D,
   type PerspectiveCamera,
   PlaneGeometry,
   Scene,
   SRGBColorSpace,
-  type ToneMapping,
   Vector2,
   type WebGLRenderer,
   WebGLRenderTarget,
@@ -65,19 +59,7 @@ import { toneKeyOf } from './look.ts';
 import { createMoodOutputPass, setNightFlareUniforms } from './moodOutput.ts';
 import { type NightVisionFlare, NO_FLARE } from './nightVisionFlare.ts';
 import { OpticLensRenderer, opticLensPass, setOpticLensUniforms } from './opticLens.ts';
-import { ScreenScale } from './screenScale.ts';
 import { skyDomeUniforms } from './skyDome.ts';
-
-/**
- * The tone mapping for drawing straight to the screen: plain materials have no weight uniform for `auto`
- * (render/autoTone.ts), so it draws with whichever of its two curves the weight is nearer.
- */
-const screenToneMapping = (mapping: ToneMapping): ToneMapping => {
-  if (mapping !== CustomToneMapping) {
-    return mapping;
-  }
-  return autoToneUniforms.autoToneWeight.value >= 0.5 ? ACESFilmicToneMapping : NeutralToneMapping;
-};
 
 /** What the optic pass draws the lens with. */
 export interface OpticPassReadout {
@@ -100,7 +82,6 @@ export class Mood {
   private readonly renderer: WebGLRenderer;
   private readonly scene: Scene;
   private readonly camera: PerspectiveCamera;
-  // Everything off until the game turns it on, so the benchmark renders as it always did.
   private state: MoodState = { post: false, bloom: false, film: false, grade: 0, bloomClip: null };
   private width = 1;
   private height = 1;
@@ -113,7 +94,6 @@ export class Mood {
   private contextLost = false;
   private bloomScaleValue: number;
   private readonly graphicsTuning: GraphicsOptions & Pick<GraphicsTuningDef, 'opticLens'>;
-  /** The scene target's samples: the default framebuffer's `antialias` doesn't reach a composer. */
   private msaaSamples: number;
   /** Seeds the film grain and steps once per post-chain draw; a capture that draws one view twice restores it between draws so both carry the same grain. */
   grainFrame = 0;
@@ -127,7 +107,6 @@ export class Mood {
   private crackOn = false;
   private readonly crackColor = new Color();
   private composer: EffectComposer | undefined;
-  private screenScale: ScreenScale | undefined;
   private readonly drawPass = new DrawPass();
   private opticLens = new OpticLensRenderer();
   private opticPass: ShaderPass | undefined;
@@ -161,11 +140,6 @@ export class Mood {
 
   get post(): boolean {
     return this.state.post;
-  }
-
-  /** Whether the frame draws through the post chain without an optic lens. */
-  private get chain(): boolean {
-    return this.state.post || this.nightVision !== undefined;
   }
 
   /** What undoes OutputPass's exposure on the sky's colours in the chain; no tone mapper applies none. */
@@ -297,7 +271,7 @@ export class Mood {
 
   /**
    * The view through worn night-vision goggles that are on and charged, or none; cheap enough to call every frame.
-   * While set, the frame draws through the post chain even with `post` off.
+   * Independent of the optional effects switched by `post`.
    */
   setNightVision(view: NightVision | undefined): void {
     if (view !== this.nightVision) {
@@ -366,10 +340,7 @@ export class Mood {
     this.composer?.setSize(width, height);
   }
 
-  /**
-   * Draws the frame. `drawHands` draws the held items on top of the scene: into the post chain
-   * when the chain runs, onto the screen when it doesn't.
-   */
+  /** Draws the scene and then the held items into the same target before output. */
   render(drawHands: () => void, opticFrame?: OpticLensFrame): void {
     if (this.contextLost) {
       return;
@@ -379,9 +350,7 @@ export class Mood {
     const { background } = this.scene;
     if (this.crackOn) {
       this.crackColor.setRGB(1, 0, 1);
-      if (this.chain) {
-        this.crackColor.multiplyScalar(this.chainColorScale());
-      }
+      this.crackColor.multiplyScalar(this.chainColorScale());
       this.scene.background = this.crackColor;
     }
     let endQuery: (() => void) | undefined;
@@ -415,26 +384,6 @@ export class Mood {
   }
 
   private draw(drawHands: () => void, opticFrame?: OpticLensFrame): void {
-    if (!(this.chain || opticFrame)) {
-      const { renderer } = this;
-      const chosen = renderer.toneMapping;
-      renderer.toneMapping = screenToneMapping(chosen);
-      const draw = () => {
-        renderer.render(this.scene, this.camera);
-        drawHands();
-      };
-      try {
-        if (this.renderScaleValue < 1) {
-          this.screenScale ??= new ScreenScale();
-          this.screenScale.render(renderer, this.renderScaleValue, draw);
-        } else {
-          draw();
-        }
-      } finally {
-        renderer.toneMapping = chosen;
-      }
-      return;
-    }
     const composer = this.ensureComposer();
     this.drawPass.draw = drawHands;
     this.updateOpticPass(opticFrame);
@@ -448,12 +397,12 @@ export class Mood {
     this.bloomPass!.threshold = bloomThreshold(exposure, this.effectiveBloomClip());
     // The clear colour, the distance fog and the mist all land in the linear target and then get
     // the exposure from OutputPass's tone mapper, which would push a bright sky past the bloom
-    // threshold and brighten it against the no-post frame. Scaled by 1 / exposure for this frame,
+    // threshold. Scaled by 1 / exposure for this frame,
     // they come out as the sky's own colour. Without a tone mapper nothing applies exposure, so
     // nothing is undone. All three, and the sky dome standing in for the background, scale alike, so
     // geometry still fades into the sky exactly at the far plane on the horizon, where the dome is the
     // fog colour. The originals are put back afterwards (scene.background is the fog's own Color, see
-    // applySky), so the post-off path and the next frame see the unscaled sky.
+    // applySky), so the next frame sees the unscaled sky.
     const scale = this.chainColorScale();
     const fogColor = this.scene.fog?.color;
     const mist = heightFogUniforms.uHeightFogColor.value;
@@ -493,10 +442,8 @@ export class Mood {
 
   /**
    * Starts compiling the shaders the first frames would otherwise stall on: the passes' own, and
-   * every material already in `scenes` (each with its own lights, fog and camera), once for each way
-   * `draw` can reach the screen. three.js picks the output colour space and tone mapping per program
-   * from the render target, so the screen and the post chain's linear target need separate programs,
-   * and play switches between them without a load (the post setting, goggles, an optic). With
+   * every material already in `scenes` (each with its own lights, fog and camera), for the linear
+   * target only. The output pass alone compiles for the screen's colour space and tone mapping. With
    * KHR_parallel_shader_compile the driver builds them off the main thread. Resolves when they are
    * ready to draw.
    */
@@ -512,16 +459,6 @@ export class Mood {
         renderer.setRenderTarget(previous);
       }
     };
-    // Compile for the curve `draw` will actually use under `auto`, not the custom one.
-    const chosen = renderer.toneMapping;
-    renderer.toneMapping = screenToneMapping(chosen);
-    try {
-      for (const { scene, camera } of scenes) {
-        compile(null, scene, camera);
-      }
-    } finally {
-      renderer.toneMapping = chosen;
-    }
     const composer = this.ensureComposer();
     const target = composer.readBuffer;
     for (const { scene, camera } of scenes) {
@@ -567,8 +504,8 @@ export class Mood {
   }
 
   /**
-   * The effects `post` switches, all off without it: a chain run only for the goggles or an optic must not show
-   * effects the look turned off.
+   * The effects `post` switches, all off without it; goggles and optics must not enable effects
+   * the look turned off.
    */
   private postEffects() {
     if (!this.state.post) {
@@ -619,7 +556,6 @@ export class Mood {
   private releaseComposer(): void {
     // Context loss already frees GPU storage; disposing stale handles only produces invalid deletes.
     this.gpuProbe = undefined;
-    this.screenScale = undefined;
     this.opticLens = new OpticLensRenderer();
     this.composer = undefined;
     this.bloomPass = undefined;
@@ -635,7 +571,7 @@ export class Mood {
     this.msaaSamples = samples;
   }
 
-  /** Built on first use, so a run that never needs the chain (the benchmark) allocates no targets. */
+  /** Built on first use, after the caller has supplied size and sample count. */
   private ensureComposer(): EffectComposer {
     if (this.composer) {
       return this.composer;

@@ -693,7 +693,7 @@ try {
           for (const frame of proof.frames) {
             assert.equal(frame.post, post);
             assert.equal(frame.hands, 1);
-            assert.deepEqual(frame.targets, [post]);
+            assert.deepEqual(frame.targets, [true]);
             assert.equal(frame.sequence[0], 'world');
             assert.equal(frame.sequence[1], 'hands');
           }
