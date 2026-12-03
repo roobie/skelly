@@ -282,6 +282,9 @@ export const startIssues = (registry: Registry): StartIssue[] => {
       }
     });
     const body = scenario ? registry.body.get(scenario.body) : claimed(registry.body, 'player');
+    if (body && start.pools.some(({ pool }) => pool === body.resources.exertion)) {
+      rowFail(fail, 'pools', body.resources.exertion)('.pool', 'body resource is already granted by the body');
+    }
     start.wounds.forEach((wound, index) => {
       if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
         fail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);

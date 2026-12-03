@@ -11,6 +11,8 @@ interface EffectRule {
   readonly bound: keyof typeof BOUNDS;
   /** The way practice moves the value; only an effect with one takes skill curves. */
   readonly better?: 'lower' | 'higher';
+  /** The mechanism names a difficulty, so an attribute may feed the effect as a contest against it. */
+  readonly contested?: true;
 }
 
 /**
@@ -66,16 +68,18 @@ const MODIFIED_EFFECTS = {
   'firearm.attachmentSimSeconds': { bound: 'nonNegative', better: 'lower' },
   /** Share of aim drift a held breath removes before pain weakens it. */
   'aim.breathSteadying': { bound: 'fraction', better: 'higher' },
+  /** Damage a melee strike deals before a hit region or a charge scales it. */
+  'melee.damage': { bound: 'nonNegative', better: 'higher' },
   /** Impulse a melee strike delivers, which is also its strength against a door or a piece it bashes. */
   'melee.impulse': { bound: 'nonNegative', better: 'higher' },
   /** Practice one training award adds to its skill. */
   'practice.gain': { bound: 'nonNegative', better: 'higher' },
   /** Amount a granted resource pool holds when full. */
   'pool.maximum': { bound: 'nonNegative', better: 'higher' },
-  /** Amount a resource pool moves toward its maximum per Game second. */
-  'pool.recoveryPerGameSecond': { bound: 'nonNegative', better: 'higher' },
+  /** Amount a resource pool moves toward its maximum per second of its content-selected clock. */
+  'pool.recoveryRate': { bound: 'nonNegative', better: 'higher' },
   /** Share of a furniture piece's weight the mover bears; only a whole share lifts it off the floor. */
-  'furniture.liftShare': { bound: 'fraction', better: 'higher' },
+  'furniture.liftShare': { bound: 'fraction', better: 'higher', contested: true },
 } as const satisfies Record<string, EffectRule>;
 export type ModifiedEffect = keyof typeof MODIFIED_EFFECTS;
 /** An effect skills and attributes can feed: one whose better direction the engine knows. */
@@ -90,6 +94,9 @@ export const DIRECTED_EFFECTS = (Object.keys(MODIFIED_EFFECTS) as ModifiedEffect
 export const MODIFIED_EFFECT_NAMES = Object.keys(MODIFIED_EFFECTS) as readonly ModifiedEffect[];
 
 export const effectDirection = (effect: DirectedEffect): 'lower' | 'higher' => MODIFIED_EFFECTS[effect].better;
+
+export const effectContested = (effect: DirectedEffect): boolean =>
+  (MODIFIED_EFFECTS[effect] as EffectRule).contested === true;
 
 export const effectBounds = (effect: ModifiedEffect): readonly [number, number] =>
   BOUNDS[MODIFIED_EFFECTS[effect].bound];
@@ -137,6 +144,16 @@ export interface EffectFeeds {
   readonly skills?: SkillFeeds | undefined;
   /** What a contest attribute is against, on the attribute's scale. */
   readonly difficulty?: number | undefined;
+  readonly conditions?: readonly ConditionFeed[] | undefined;
+  readonly conditionInputs?: ConditionInputs | undefined;
+}
+
+export type ConditionInput = 'calories' | 'hydration' | 'fatigue' | 'anyCriticalNeed';
+export type ConditionInputs = Readonly<Record<ConditionInput, number>>;
+export interface ConditionFeed {
+  readonly input: ConditionInput;
+  readonly interpolation?: 'linear' | 'step';
+  readonly curve: readonly { readonly at: number; readonly factor: number }[];
 }
 
 type ModifierTarget =
@@ -163,7 +180,7 @@ export const UNSKILLED: SkilledActor = { skillLevel: () => 0 };
 
 /** One source's share of a resolved value, in pipeline order. */
 export interface EffectStep {
-  readonly stage: 'attribute' | 'skill' | 'modifier';
+  readonly stage: 'attribute' | 'skill' | 'modifier' | 'condition';
   /** The attribute id, the skill role, or the modifier's source. */
   readonly source: string;
   readonly multiply: number;
@@ -269,6 +286,21 @@ const attributeFactor = (feed: AttributeFeed, value: number, difficulty: number 
   return contestFactor(feed.contest, difficulty > 0 ? value / difficulty : Number.POSITIVE_INFINITY);
 };
 
+const conditionFactor = (feed: ConditionFeed, input: number): number => {
+  for (let index = 1; index < feed.curve.length; index++) {
+    const lower = feed.curve[index - 1]!;
+    const upper = feed.curve[index]!;
+    if (input < upper.at) {
+      if (feed.interpolation === 'step') {
+        return lower.factor;
+      }
+      const share = Math.max(0, (input - lower.at) / (upper.at - lower.at));
+      return lower.factor + (upper.factor - lower.factor) * share;
+    }
+  }
+  return feed.curve.at(-1)!.factor;
+};
+
 /**
  * The one point where attributes, skills and modifiers change a number a mechanism reads from content, so a source
  * added later reaches every mechanism that reads through it (`packages/deadvox/docs/magic-mod.md`, "Skills and the
@@ -298,7 +330,16 @@ export const resolve = (
       steps.push({ stage: 'skill', source: role, multiply: factor, add: 0 });
     }
   }
-  const modified = applyModifiers(scaled, actor.modifiers ?? [], (modifier) => modifier.effect === effect, steps);
+  let modified = applyModifiers(scaled, actor.modifiers ?? [], (modifier) => modifier.effect === effect, steps);
+  for (const feed of feeds.conditions ?? []) {
+    const input = feeds.conditionInputs?.[feed.input];
+    if (input === undefined) {
+      throw new Error(`Missing condition input ${feed.input}`);
+    }
+    const factor = conditionFactor(feed, input);
+    modified *= factor;
+    steps.push({ stage: 'condition', source: feed.input, multiply: factor, add: 0 });
+  }
   const [min, max] = effectBounds(effect);
   const resolution = { base, value: Math.min(max, Math.max(min, modified)), steps };
   actor.trace?.set(effect, resolution);

@@ -70,12 +70,15 @@ export const drawnAhead = (
 
 /**
  * The terrain the render world has generated, so the car drives wherever the ground is drawn, past the ring the
- * simulation publishes around the parked avatar. An ungenerated chunk reads solid, so the car never falls through.
- * An edit re-adds its touched column to the render world, which is what announces it here.
+ * simulation publishes around the parked avatar. An ungenerated chunk reads as a solid block of its own that raises no
+ * ramp, so the car never falls through. An edit re-adds its touched column to the render world, which is what
+ * announces it here.
  */
 export const sourceOf = (engine: SourceEngine): TerrainSource => {
   const { world, registry, config } = engine;
   const { minCy, maxCy, blockSize } = config.scale;
+  const ungenerated = registry.blocks.length;
+  const blocks = [...registry.blocks, { solid: true }];
   const blockWindow = (cx: number, cy: number, cz: number, cell?: Readonly<Vec3>): BlockWindow => {
     const min = cell ?? [cx * CHUNK, cy * CHUNK, cz * CHUNK];
     const size = cell ? 1 : CHUNK;
@@ -99,17 +102,14 @@ export const sourceOf = (engine: SourceEngine): TerrainSource => {
   return {
     blockSize,
     minBlockY: minCy * CHUNK,
-    solid: (x, y, z) => {
+    blocks,
+    blockAt: (x, y, z) => {
       const cy = toChunk(y);
       if (cy < minCy || cy > maxCy) {
-        return false;
+        return 0;
       }
       const chunk = chunkAt(toChunk(x), cy, toChunk(z));
-      if (!chunk) {
-        return true;
-      }
-      const block = chunk.get(toLocal(x), toLocal(y), toLocal(z));
-      return block !== 0 && registry.blocks[block]!.solid;
+      return chunk ? chunk.get(toLocal(x), toLocal(y), toLocal(z)) : ungenerated;
     },
     watch: (changed) =>
       world.watchChunks((cx, cy, cz, cell) => {

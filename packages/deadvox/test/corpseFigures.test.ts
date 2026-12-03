@@ -143,10 +143,35 @@ describe('dead human bodies', () => {
     corpses.dispose();
   });
 
+  it('rebuilds a lying body when its own clothes load, and not when any other model does', () => {
+    let clothed = false;
+    const loading = {
+      version: 0,
+      has: (id: string) => (clothed || !wornModels.includes(id)) && models.has(id),
+      part: (id: string) => (clothed || !wornModels.includes(id) ? models.part(id) : undefined),
+      partLook: (...args: Parameters<ModelLibrary['partLook']>) => (clothed ? models.partLook(...args) : undefined),
+    } as unknown as ModelLibrary & { version: number };
+    const { inventory } = furnish();
+    const corpses = new CorpseFigures(BLOCK_SIZE, registry, loading);
+    const body = () => {
+      corpses.sync(inventory.entities);
+      return corpses.group.children[0];
+    };
+    const undressed = body();
+    loading.version += 1;
+
+    expect(body(), 'another model loaded').toBe(undressed);
+
+    clothed = true;
+    loading.version += 1;
+
+    expect(body(), 'its clothes loaded').not.toBe(undressed);
+    corpses.dispose();
+  });
+
   it('shows a carried dressed body once late models arrive', () => {
     let loaded = false;
     const loading = {
-      version: 0,
       has: (id: string) => loaded && models.has(id),
       part: (id: string) => (loaded ? models.part(id) : undefined),
       partLook: (...args: Parameters<ModelLibrary['partLook']>) => (loaded ? models.partLook(...args) : undefined),
@@ -155,19 +180,16 @@ describe('dead human bodies', () => {
     inventory.entities.lift(entity);
     const corpses = new CorpseFigures(BLOCK_SIZE, registry, loading);
     const tuning = reachTuning(registry).furnitureMove.carriedView;
-    const carried = new CarriedPiece(
-      inventory.entities,
-      (e, d) => corpses.figure(e, d),
-      tuning,
-      () => loading.version,
-    );
+    const carried = new CarriedPiece(inventory.entities, (e, d) => corpses.figure(e, d), tuning, {
+      of: (e, d) => corpses.modelsOf(e, d),
+      has: (id) => loading.has(id),
+    });
     const size = () => {
       carried.update(0, new Quaternion(), BLOCK_SIZE);
       return vertexBounds(shownMeshes(carried.group)).getSize(new Vector3());
     };
     expect(size().length()).toBe(0);
     loaded = true;
-    loading.version += 1;
     expect(size().length()).toBeGreaterThan(0);
     expect(Math.max(...size().toArray())).toBeLessThanOrEqual(tuning.sizeMetres);
   });

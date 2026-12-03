@@ -3,6 +3,9 @@ import { type RealSeconds, type RealTimestamp, realSeconds } from '@skelly/engin
 export interface LeaveConfirmationState {
   readonly gameRunning: boolean;
   readonly gameDead: boolean;
+  readonly mainMenuOpen: boolean;
+  readonly replaying: boolean;
+  readonly savingEnabled: boolean;
   readonly saveAvailable: boolean;
   readonly lastSaveCompletedAtRealTimestamp: RealTimestamp | undefined;
   readonly nowRealTimestamp: RealTimestamp;
@@ -12,16 +15,23 @@ export interface LeaveConfirmationState {
 export const shouldConfirmPageLeave = ({
   gameRunning,
   gameDead,
+  mainMenuOpen,
+  replaying,
+  savingEnabled,
   saveAvailable,
   lastSaveCompletedAtRealTimestamp,
   nowRealTimestamp,
   confirmationWindowRealSeconds,
 }: LeaveConfirmationState): boolean => {
-  if (!gameRunning || gameDead || !saveAvailable) {
+  if (!gameRunning || gameDead || replaying || !savingEnabled) {
     return false;
   }
+  if (!mainMenuOpen) {
+    return true;
+  }
   return (
-    lastSaveCompletedAtRealTimestamp === undefined ||
-    realSeconds(nowRealTimestamp - lastSaveCompletedAtRealTimestamp) > confirmationWindowRealSeconds
+    saveAvailable &&
+    (lastSaveCompletedAtRealTimestamp === undefined ||
+      realSeconds(nowRealTimestamp - lastSaveCompletedAtRealTimestamp) > confirmationWindowRealSeconds)
   );
 };

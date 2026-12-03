@@ -5,6 +5,7 @@ local core = import 'ui-core-text.libsonnet';
     capability: 'interface',
     spacing: 1,
     hudScale: 1,
+    worldNameMaxLength: 80,
     crafting: { pageSize: 8, facetPageSize: 6 },
     controlTheme: {
       surface: '#242b33',

@@ -1,5 +1,5 @@
 import type { Registry, ScreenText } from '@skelly/engine/content';
-import { assertSavedLiquidContents, wornOccupancyIssue } from '@skelly/engine/inventory';
+import { assertSavedLiquidContents, claimed, wornOccupancyIssue } from '@skelly/engine/inventory';
 import {
   type ActiveBrowserMod,
   type AdmittedBundledMod,
@@ -23,13 +23,21 @@ import {
   type SaveWriteOptions,
   saveVersionDifferenceText,
 } from '@skelly/engine/save';
-import { assertFoodExposure, type HandedCharacter, type RealTimestamp, realTimestamp } from '@skelly/engine/sim';
-import { countText, fillText } from '@skelly/engine/text';
+import {
+  assertFoodExposure,
+  calendarAt,
+  type HandedCharacter,
+  type RealTimestamp,
+  realTimestamp,
+  SECONDS_PER_DAY,
+} from '@skelly/engine/sim';
+import { countText, fillText, savedTimeText } from '@skelly/engine/text';
 import { html, render } from 'lit-html';
 import { SaveStorage } from '../presentation/saveStorage.ts';
 import { CheckpointSchedule } from './checkpointSchedule.ts';
 import { factDetail } from './factDetail.ts';
 import { computeMenuState } from './menuState.ts';
+import { reloadPage } from './pageLoad.ts';
 
 const CONTINUE_KEY = 'skelly.continue-world';
 const RESTORE_REFUSAL_KEY = 'skelly.restore-refusal';
@@ -93,6 +101,8 @@ interface DiscoveredWorld {
   readonly worldKey: string;
   readonly record?: DiscoveredSave;
   readonly options?: SaveWorldIdentity;
+  readonly name?: string;
+  readonly facts?: string;
   readonly dead: boolean;
   readonly failure: string;
   readonly status: string;
@@ -167,7 +177,6 @@ export class SaveController {
   private savedGeneration = 0;
   private lastSaveCompletedAtRealTimestamp: RealTimestamp | undefined;
   private candidate: DiscoveredSave | undefined;
-  private readonly confirmationLabel: string;
   private failure = '';
   private storageUnavailable = false;
   private protectedCurrent = false;
@@ -186,6 +195,7 @@ export class SaveController {
   private worldOptions: SaveWorldOptions | undefined;
   private recordSnapshotDuration: ((durationMs: number) => void) | undefined;
   private worldId = '';
+  private worldName = '';
   private characterId = '';
   private readonly text: SaveText;
   private readonly goLabels: ScreenText['menu'];
@@ -267,7 +277,6 @@ export class SaveController {
       browserMods?: readonly ActiveBrowserMod[];
     } = {},
   ) {
-    this.confirmationLabel = $('save-confirm-title').textContent ?? '';
     this.text = text.save;
     this.goLabels = text.menu;
     this.newWorldGoLabel = text.save.newWorld;
@@ -312,8 +321,8 @@ export class SaveController {
       }
     });
     $('save-retry').addEventListener('click', () => this.retrySave());
-    $('save-reload').addEventListener('click', () => location.reload());
-    $('save-rescan').addEventListener('click', () => location.reload());
+    $('save-reload').addEventListener('click', reloadPage);
+    $('save-rescan').addEventListener('click', reloadPage);
     $('save-export-current').addEventListener('click', () =>
       this.exportCurrentSnapshot().catch((error: unknown) => this.reportFailure(this.text.exportFailed, error)),
     );
@@ -455,6 +464,7 @@ export class SaveController {
         }
       } catch (error) {
         const saved = await readSaveVersionMetadata(record.payload).catch(() => null);
+        const presentation = await this.refusedWorldPresentation(record.payload, worldKey, saved?.components);
         let status = fillText(this.text.olderPreserved, {
           namespace: worldKey.slice(0, 12),
           version: versionLabel(saved, this.text),
@@ -476,6 +486,7 @@ export class SaveController {
         return {
           worldKey,
           record: metadata,
+          ...presentation,
           dead: Boolean(this.readDeadWorldId(worldKey)),
           failure: errorMessage(error),
           status,
@@ -487,6 +498,7 @@ export class SaveController {
         worldKey,
         record: metadata,
         dead,
+        ...this.worldPresentation(decoded),
         failure: refusal,
         ...(dead || refusal ? {} : { options: decoded.worldOptions }),
         status: dead
@@ -507,6 +519,35 @@ export class SaveController {
         status: fillText(this.text.corrupt, { error: errorMessage(error) }),
       };
     }
+  }
+
+  private refusedWorldPresentation(
+    payload: Uint8Array,
+    worldKey: string,
+    version: SaveVersionIdentity['components'] | undefined,
+  ): Promise<Pick<DiscoveredWorld, 'name' | 'facts'>> {
+    if (!version) {
+      return Promise.resolve({});
+    }
+    // Display metadata never grants admission under the running identity.
+    return decodeSave(payload, { version, addressedWorld: worldKey, contentLookup: () => true })
+      .then((display) => this.worldPresentation(display))
+      .catch(() => ({}));
+  }
+
+  private worldPresentation(decoded: Awaited<ReturnType<typeof decodeSave>>): Pick<DiscoveredWorld, 'name' | 'facts'> {
+    const saved = new Date(decoded.savedAtRealMs);
+    return {
+      name: decoded.snapshot.world.name ?? '',
+      facts: fillText(this.text.worldFacts, {
+        day: countText(
+          Math.floor(
+            calendarAt(decoded.worldOptions.clock, decoded.snapshot.character.simulation.time) / SECONDS_PER_DAY,
+          ) + 1,
+        ),
+        savedRealTimeOfDay: savedTimeText(saved.getHours(), saved.getMinutes()),
+      }),
+    };
   }
 
   private selectDiscovered(world: DiscoveredWorld | undefined): void {
@@ -532,8 +573,8 @@ export class SaveController {
     this.render();
   }
 
-  private worldChoiceLabel(): string {
-    return this.confirmationLabel;
+  private worldChoiceLabel(world = this.worlds.find((entry) => entry.worldKey === this.worldKey)): string {
+    return world?.name?.trim() || world?.facts || this.text.savedWorld;
   }
 
   private deadWorldStorageKey(worldKey = this.worldKey): string {
@@ -611,6 +652,7 @@ export class SaveController {
         this.entered = true;
         this.lastSaveCompletedAtRealTimestamp = realTimestamp(performance.now() / 1000);
         this.worldId = decoded.snapshot.world.id;
+        this.worldName = decoded.snapshot.world.name ?? '';
         this.characterId = decoded.snapshot.character.id;
         this.statusText = this.text.continued;
       }
@@ -641,6 +683,10 @@ export class SaveController {
 
   get canSaveCurrentGame(): boolean {
     return this.entered && !this.playHalted && !this.savesStopped && !this.storageUnavailable && Boolean(this.worldKey);
+  }
+
+  get savesEnabled(): boolean {
+    return this.savingEnabled;
   }
 
   get lastCompletedSaveRealTimestamp(): RealTimestamp | undefined {
@@ -699,7 +745,7 @@ export class SaveController {
     } catch {
       // The refusal marker is durable; reload must recover even if title presentation fails.
     } finally {
-      location.reload();
+      reloadPage();
     }
     return true;
   }
@@ -717,7 +763,10 @@ export class SaveController {
     worldOptions: SaveWorldOptions,
     options: { checkpointSimSeconds: number; recordSnapshotDuration?: (durationMs: number) => void },
   ): { worldId: string; characterId: string } {
-    this.snapshot = snapshot;
+    this.snapshot = () => {
+      const captured = snapshot();
+      return { ...captured, world: { ...captured.world, name: this.worldName } };
+    };
     this.simTime = simTime;
     this.worldOptions = worldOptions;
     this.recordSnapshotDuration = options.recordSnapshotDuration;
@@ -955,7 +1004,8 @@ export class SaveController {
     this.render();
   }
 
-  private async launchNewWorld(): Promise<void> {
+  /** Starts a fresh session after the title's replacement decision. @internal */
+  async launchNewWorld(name = ''): Promise<void> {
     if (this.entered || !this.ready || !this.newWorldLauncher || this.protectedCurrent) {
       return;
     }
@@ -964,6 +1014,15 @@ export class SaveController {
       this.statusText = this.text.chooseHand;
       this.render();
       return;
+    }
+    const trimmed = name.trim();
+    if (trimmed) {
+      if (!this.registry) {
+        throw new Error('World naming requires loaded interface content');
+      }
+      this.worldName = trimmed.slice(0, claimed(this.registry.ui, 'interface')!.worldNameMaxLength).trim();
+    } else {
+      this.worldName = '';
     }
     const creation: HandedCharacter = Object.freeze({ handedness });
     this.ready = false;
@@ -1026,7 +1085,7 @@ export class SaveController {
       return;
     }
     sessionStorage.setItem(CONTINUE_KEY, JSON.stringify({ worldId: worldKey, generation: currentRecord!.generation }));
-    location.reload();
+    reloadPage();
   }
 
   private retrySave(): void {
@@ -1231,13 +1290,14 @@ export class SaveController {
     const list = document.getElementById('save-worlds');
     if (list) {
       list.hidden =
-        this.entered || this.requestedContinue || (this.worlds.length < 2 && this.preservedAddresses.length === 0);
+        this.entered || this.requestedContinue || (this.worlds.length === 0 && this.preservedAddresses.length === 0);
       render(
         html`${this.worlds.map(
           (world) => html`<div data-world-id=${world.worldKey}>
         <button type="button" aria-pressed=${world.worldKey === this.worldKey ? 'true' : 'false'}
           @click=${() => this.selectWorld(world).catch((error: unknown) => this.reportFailure(this.text.continueUnavailable, error))}
-        >${this.worldChoiceLabel()}</button><span>${world.status}</span></div>`,
+        >${this.worldChoiceLabel(world)}</button>
+        <div class="save-world-facts">${world.facts ?? ''}</div><span>${world.status}</span></div>`,
         )}
       ${this.preservedAddresses.map(
         (address) => html`<div data-preserved-address=${address}>
@@ -1251,7 +1311,7 @@ export class SaveController {
         list,
       );
       if (this.worlds.some((world) => world.worldKey === this.worldKey)) {
-        render(html`${this.worldChoiceLabel()}`, $('save-confirm-title'));
+        render(html`${fillText(this.text.replaceWorld, { world: this.worldChoiceLabel() })}`, $('save-confirm-title'));
       }
     }
   }

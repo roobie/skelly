@@ -444,6 +444,7 @@ const encodeRequest = (request: RequestMessage): Promise<Uint8Array> => {
   }
   return encodeSave(request.snapshot, {
     generation: request.generation,
+    savedAtRealMs: Date.now(),
     worldOptions: request.worldOptions,
     version: request.version,
     buildRevision: request.buildRevision,

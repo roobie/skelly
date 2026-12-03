@@ -23,7 +23,7 @@ import {
   unarmedMeleeWeapon,
 } from '@skelly/engine/sim';
 import { WEATHERING_RANGES, type WeatheringUrlState } from '@skelly/engine/sky';
-import { countText, refusalText } from '@skelly/engine/text';
+import { refusalText } from '@skelly/engine/text';
 import { raycast, type Vec3 } from '@skelly/engine/world';
 import {
   type DebugHooks,
@@ -204,8 +204,10 @@ const f3OverlayTemplate = (readout: DebugReadout, visible: boolean, yaw: number,
 `;
 
 const axisGizmoTemplate = (visible: boolean, targetRange: string): TemplateResult => html`
-  <canvas id="debug-axis-gizmo" width="144" height="144" ?hidden=${!visible} role="img" aria-label="World axes: positive X red, Y green, Z blue"></canvas>
-  <span id="debug-target-range" ?hidden=${targetRange === ''} aria-label="Range to crosshair hit">${targetRange}</span>
+  <div class="debug-axis-overlay" ?hidden=${!visible && targetRange === ''}>
+    <canvas id="debug-axis-gizmo" width="144" height="144" ?hidden=${!visible} role="img" aria-label="World axes: positive X red, Y green, Z blue"></canvas>
+    <span id="debug-target-range" ?hidden=${targetRange === ''} aria-label="Range to crosshair hit">${targetRange}</span>
+  </div>
 `;
 
 function paintAxisGizmo(canvas: HTMLCanvasElement, quaternion: readonly [number, number, number, number]): void {
@@ -667,14 +669,12 @@ const panelTemplate = ({
   return html`
   <div id="sky-route-root"></div>
   <div id="shadow-redraws-root"></div>
-  <div id="actor-pose-trace-root"></div>
   <div id="debug-ui-root">
     <div id="debug-center-x" ?hidden=${!crosshairVisible} aria-hidden="true"></div>
     <div class="debug-marker" ?hidden=${open} @click=${toggleOpen}>DEBUG · ${labelForAction('debug.panel-toggle')}</div>
     <div class="debug-marker debug-frozen" ?hidden=${!gameFrozen}>FROZEN · ${labelForAction('debug.freeze-game')}</div>
     <div id="debug-aim-readout" class="debug-aim-readout" aria-live="polite"></div>
     <div id="debug-look-readout" class="debug-aim-readout debug-look-readout"></div>
-    <div id="debug-mouse-readout" class="debug-aim-readout"></div>
     <div id="debug-gun-pose-readout" class="debug-aim-readout" style="left:0.375rem;top:auto;bottom:2rem;transform:none" aria-live="polite"></div>
     <div id="debug-drive-readout" class="debug-aim-readout"></div>
     <section class="debug-panel" data-debug-controls ?hidden=${!open}>
@@ -712,10 +712,14 @@ const panelTemplate = ({
     </div>
     <div class="debug-detail-area"><span class="debug-detail-text"></span></div>
     </section>
-    <div id="debug-axis-gizmo-root"></div>
     <div id="hotbar" hidden></div>
     <div id="spawn" ?hidden=${!spawnOpen}></div>
     <div id="f3-overlay-root"></div>
+  </div>
+  <div id="debug-overlay-root">
+    <div id="actor-pose-trace-root"></div>
+    <div id="debug-mouse-readout" class="debug-overlay-readout"></div>
+    <div id="debug-axis-gizmo-root"></div>
   </div>
 `;
 };
@@ -785,7 +789,6 @@ interface ActionContext {
     DriveSpike,
     | 'takeNearestCar'
     | 'cycleSurface'
-    | 'stepRampRun'
     | 'cycleModel'
     | 'toggleRecording'
     | 'togglePerfRecording'
@@ -798,7 +801,6 @@ interface ActionContext {
     | 'toggleLookAhead'
     | 'lookAhead'
     | 'surface'
-    | 'rampRunCells'
     | 'model'
     | 'car'
     | 'lapState'
@@ -881,22 +883,6 @@ export const createDebugActions = ({
         group: 'drive',
         detail: () => driveSpike.surface,
         run: driveSpike.cycleSurface,
-      },
-      {
-        id: 'debug.drive-spike-ramp-run-decrease',
-        label: 'Ramp length −',
-        description: 'Decrease the driving spike ramp length.',
-        group: 'drive',
-        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
-        run: () => driveSpike.stepRampRun(-1),
-      },
-      {
-        id: 'debug.drive-spike-ramp-run-increase',
-        label: 'Ramp length +',
-        description: 'Increase the driving spike ramp length.',
-        group: 'drive',
-        detail: () => `${countText(driveSpike.rampRunCells)} cells`,
-        run: () => driveSpike.stepRampRun(1),
       },
       {
         id: 'debug.drive-spike-model',
@@ -1193,6 +1179,14 @@ export const createDebugActions = ({
         group: 'look',
         state: () => look.patterns,
         run: () => look.togglePatterns(),
+      },
+      {
+        id: 'debug.ramps-toggle',
+        label: 'Ramp slopes',
+        description: 'Draw eased slopes over one-block rises, or steps; the terrain around is remeshed in place.',
+        group: 'look',
+        state: () => hooks.engine.streamer.drawnRamps,
+        run: () => hooks.engine.streamer.setDrawnRamps(!hooks.engine.streamer.drawnRamps),
       },
       {
         id: 'debug.ambient-occlusion-toggle',
@@ -1512,7 +1506,8 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let noclip = false;
   const build = new BuildMode(hooks.engine, hooks.body, hooks.engine.config.scale.blockSize, {
     rayCells: hooks.solidity.rayCells,
-    strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow) !== undefined,
+    // The build tool's strikes stand in for the player's own blows, so what they break is dug.
+    strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow, 'work') !== undefined,
     igniteTerrainCell: hooks.igniteTerrainCell,
     repairCell: (cell) => {
       const refusal = hooks.repairCell(cell);
@@ -2276,6 +2271,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     render(
       shadowRedraws && shadowRedrawsOpen
         ? shadowRedrawsTemplate({
+            measureScratch: shadowRedraws.measureScratch,
+            toggleScratch: () => {
+              shadowRedraws.toggleScratch();
+              drawShell();
+            },
             counts: shadowRedraws.counts(),
             thresholds: sunShadowTuning.redraw,
             phase: shadowRedraws.phase,
@@ -2301,8 +2301,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     if (!root) {
       return;
     }
+    const visible = Boolean(actorPoseTrace && (actorPoseTrace.enabled || actorPoseTrace.frameCount > 0 || panelOpen));
+    root.hidden = !visible;
     render(
-      actorPoseTrace && (actorPoseTrace.enabled || actorPoseTrace.frameCount > 0 || panelOpen)
+      visible && actorPoseTrace
         ? actorPoseTraceTemplate({
             enabled: actorPoseTrace.enabled,
             frames: actorPoseTrace.frameCount,

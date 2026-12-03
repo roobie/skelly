@@ -12,6 +12,7 @@ const HASH_KEYS = {
   radius: 'number',
   actors: 'string',
   decals: 'boolean',
+  ramps: 'boolean',
   at: 'numbers',
   focus: 'string',
   cam: 'numbers',

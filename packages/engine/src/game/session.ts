@@ -18,6 +18,7 @@ import {
   type HitImpulse,
   type MeleeResult,
   type MeleeWeapon,
+  type ObstacleBlow,
 } from '../core/actorSystem.ts';
 import { loweredStanceTuning } from '../core/agentPerception.ts';
 import {
@@ -60,7 +61,7 @@ import {
 import { createColumnSupply } from '../core/columnSupply.ts';
 import { consumableCovers, consumableRefusal, spendConsumable } from '../core/consumableSlot.ts';
 import { type RecipeDef, type Registry, requireDayCycle } from '../core/content.ts';
-import { CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
+import { boxCentre, CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
 import { type ActionRefusal, coreMessage } from '../core/coreText.ts';
 import { CraftCommands } from '../core/craftCommands.ts';
 import { type CraftPreference, planCraft } from '../core/crafting.ts';
@@ -102,6 +103,7 @@ import {
   removalRefusal,
   removeFurniture,
   ruinFurniture,
+  shoveFurniture,
   slideDestination,
   slideFurniture,
   spreadActorDrop,
@@ -127,7 +129,6 @@ import {
 import { corpseLootPoint, rollLoot } from '../core/loot.ts';
 import { type BlockJolt, blockJolt, meleeBlock } from '../core/meleeCombat.ts';
 import { type Modifier, modified, type SkilledActor } from '../core/modifiers.ts';
-import { canSprint, spendStamina, stepStamina } from '../core/needs.ts';
 import { freshDropTarget } from '../core/options.ts';
 import {
   type Body,
@@ -180,8 +181,9 @@ import { freezeSnapshot } from '../core/snapshotData.ts';
 import { type SolidBricks, worldBricks } from '../core/solidBricks.ts';
 import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
-import { cascadeSupport, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
-import { gameSecondsOver, simTimestamp } from '../core/time.ts';
+import { applyStartState } from '../core/startState.ts';
+import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
+import { gameSecondsOver, simSeconds, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
 import { VehicleParts } from '../core/vehicleParts.ts';
@@ -250,9 +252,6 @@ import { registerWindowAction } from './windowAction.ts';
 
 export const PHYSICS_RATE = 60;
 export const HANDLING_RATE = 20;
-// Recovery is closed form, so the rate sets only how often a readout moves, and the step cap only bounds catch-up.
-const POOL_RECOVERY_RATE = 1;
-const POOL_RECOVERY_MAX_STEP = 30;
 const sessionFirearmsTuning = (
   mechanics: FirearmMechanics,
   tuning: FirearmsCombatTuning,
@@ -547,6 +546,11 @@ export interface ResolvedFirearmTrajectory extends FirearmTrajectory {
 }
 
 export interface SessionOptions {
+  startState?: {
+    def: import('../core/schema/starts.ts').StartDef;
+    debugStartKit?: boolean;
+    loseSupport?: (cell: Vec3) => void;
+  };
   powerDevices?: readonly PlacedPowerDevice[];
   registry: Registry;
   /** The registry's figure rows decoded, every one resolved before the first tick. */
@@ -914,6 +918,29 @@ const sessionSkyFields = (shared: SkyFields | undefined, owner: SkyFieldOwner, s
 const newGameEntities = ({ entities, registry, seed }: SessionOptions): BlockEntities =>
   entities ?? new BlockEntities(registry, seed);
 
+const prepareSessionResources = (
+  inventory: Inventory,
+  start: SessionOptions['startState'],
+  context: Parameters<typeof applyStartState>[2],
+  restored: boolean,
+): void => {
+  if (restored) {
+    if (context.character.poolAmount(context.body.tuning.resources.exertion) === undefined) {
+      throw new Error('Saved character is missing its body resource');
+    }
+    return;
+  }
+  if (start) {
+    applyStartState(inventory, start.def, {
+      ...context,
+      debugStartKit: start.debugStartKit ?? false,
+      ...(start.loseSupport ? { loseSupport: start.loseSupport } : {}),
+    });
+  } else {
+    context.character.initializeMagic({ abilities: [], pools: [{ pool: context.body.tuning.resources.exertion }] });
+  }
+};
+
 export const createSession = (options: SessionOptions) => {
   const { registry, world, isSolid, scale, seed, controls, audio, debug, actorFigureFiles } = options;
   const text = actionText(registry);
@@ -1120,17 +1147,11 @@ export const createSession = (options: SessionOptions) => {
     registry,
     bodyTuning,
     effects: character,
+    resources: character.resources,
     ...playerWearHooks(inventory, bodyTuning),
     analgesics: (item) => registry.items.get(item)?.analgesic,
     compressionCaps: playerCompressionCaps(registry, options.scenario?.compression),
     clock: sessionClock(options, dayCycle.clockRatio),
-  });
-  sim.scheduler.register({
-    id: 'pools',
-    rate: POOL_RECOVERY_RATE,
-    maxStep: POOL_RECOVERY_MAX_STEP,
-    enabled: () => character.heldPools().length > 0,
-    tick: (dt, time) => character.recoverPools(gameSecondsOver(sim.clock, dt, time)),
   });
   const { compression } = sim;
   let scenarioRun: ScenarioRun | undefined;
@@ -1255,15 +1276,15 @@ export const createSession = (options: SessionOptions) => {
         skills: character,
         damage,
         roll: sim.rng(`block:${attacker}:${sim.time}`).next(),
-        stamina: sim.needs.stamina,
-        windedBelow: sim.body.staminaRules.windedBelow,
+        stamina: sim.body.exertion.amount,
+        windedBelow: sim.body.windedBelow,
       },
       meleeCombatTuning,
     );
     if (block.absorbed <= 0) {
       return damage;
     }
-    spendStamina(sim.needs, block.staminaCost, sim.body.staminaRules);
+    sim.body.spendExertion(sim.needs, block.staminaCost, 'partial');
     if (meleeSkillId !== undefined) {
       const training = skillActivityPractice(registry, meleeSkillId, 'block');
       character.awardPractice(meleeSkillId, training.practice * block.absorbed, training.tier);
@@ -1565,8 +1586,8 @@ export const createSession = (options: SessionOptions) => {
       stridePhase: footstepClock.stridePhase,
       breath: {
         wanted: breathWanted,
-        stamina: sim.needs.stamina,
-        windedBelow: sim.body.staminaRules.windedBelow,
+        stamina: sim.body.exertion.amount,
+        windedBelow: sim.body.windedBelow,
         painRatio: sim.body.pain.ratio,
       },
     });
@@ -1809,12 +1830,30 @@ export const createSession = (options: SessionOptions) => {
     }
     return outcome;
   };
+  /**
+   * A direct blow on a piece, the player's strike or an actor's bash: its damage, then apart from it a shove of the
+   * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"). Blasts and tearing have no striker
+   * to shove away from, so they stay with `bashPiece`.
+   */
+  const strikeStandingPiece = (target: BlockEntity, blow: Blow, striker: Body): ObstacleBlow | undefined => {
+    const outcome = bashPiece(target, blow);
+    if (!outcome) {
+      return undefined;
+    }
+    const shoved = entities.byUid(target.uid) === target && shoveFurniture(furnitureMover(), target, blow, striker);
+    return { outcome, shoved };
+  };
   /** A climber a piece can't bear tears it off: the load decides it, so it ruins with no blow, as loud as one. */
   const tearPiece = (piece: BlockEntity): void => {
     settlePiece(piece, entities.ruin(piece), true);
   };
   /** Lands one blow on a terrain cell; undefined when nothing there takes it. */
-  const applyTerrainStrike = (cell: Vec3, blow: Blow, sound = true): TerrainStrikeResult | undefined => {
+  const applyTerrainStrike = (
+    cell: Vec3,
+    blow: Blow,
+    origin: StrikeOrigin,
+    sound = true,
+  ): TerrainStrikeResult | undefined => {
     const context = options.terrainDestruction;
     if (!context) {
       return undefined;
@@ -1829,6 +1868,7 @@ export const createSession = (options: SessionOptions) => {
       },
       cell,
       blow,
+      origin,
     );
     if (!result) {
       return undefined;
@@ -1850,13 +1890,14 @@ export const createSession = (options: SessionOptions) => {
     }
     return result;
   };
-  /** The player's terrain blow; only the player hears why a trunk holding canopy refuses it. */
+  /** The player's terrain blow, or a blast's; only the player hears why a trunk holding canopy refuses it. */
   const strikeTerrainCell = (
     cell: Vec3,
     blow: Blow,
+    origin: StrikeOrigin,
     { sound = true, refusal = true }: { readonly sound?: boolean; readonly refusal?: boolean } = {},
   ): boolean => {
-    const result = applyTerrainStrike(cell, blow, sound);
+    const result = applyTerrainStrike(cell, blow, origin, sound);
     if (refusal && result?.cause === 'canopy') {
       (options.refusal ?? options.notice)(coreMessage(registry, 'trunkHoldsCanopy'));
     }
@@ -2013,9 +2054,9 @@ export const createSession = (options: SessionOptions) => {
     const hit = raycast(origin, direction, reachBlocks, meleeRayCells(weapon.motion));
     const piece = hit && entities.at(...hit.block);
     if (piece && entities.isSolid(...hit.block)) {
-      return bashPiece(piece, blow) !== undefined;
+      return strikeStandingPiece(piece, blow, body) !== undefined;
     }
-    return hit ? strikeTerrainCell(hit.block, blow) : false;
+    return hit ? strikeTerrainCell(hit.block, blow, 'work') : false;
   };
   /** Records authored start damage on a cell, admitted like a strike's retained damage: the column's supply is
    * read and published before the damage lands, so the damaged world survives streaming and saves. */
@@ -2062,6 +2103,8 @@ export const createSession = (options: SessionOptions) => {
     attributes: registry.attributes,
     inventory,
     rayCells,
+    meleeClasses: registry.meleeClasses,
+    damageKinds: registry.damageKinds,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,
@@ -2079,18 +2122,18 @@ export const createSession = (options: SessionOptions) => {
       blockSize: s,
     }),
     meleeBlocker,
-    bashObstacle: (ahead, strength, kind) => {
+    bashObstacle: (ahead, blow, striker) => {
       const piece = entities.pieceTouching(ahead);
       if (piece) {
-        return bashPiece(piece, { strength, kind });
+        return strikeStandingPiece(piece, blow, striker);
       }
       const cell = terrainCellTouching(ahead);
       if (!cell) {
         return;
       }
-      const outcome = applyTerrainStrike(cell, { strength, kind })?.outcome;
+      const outcome = applyTerrainStrike(cell, blow, 'force')?.outcome;
       // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
-      return outcome === 'refused' ? undefined : outcome;
+      return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {
@@ -2229,8 +2272,7 @@ export const createSession = (options: SessionOptions) => {
       },
       onCompletedSwing: (isFist) => options.onCompletedSwing?.(isFist),
       payChargeStamina: (wanted) => {
-        const paid = Math.min(wanted, Math.max(0, sim.needs.stamina));
-        spendStamina(sim.needs, paid, sim.body.staminaRules);
+        const paid = sim.body.spendExertion(sim.needs, wanted, 'partial');
         return paid;
       },
     },
@@ -2323,7 +2365,7 @@ export const createSession = (options: SessionOptions) => {
     let sounds = 0;
     const sound = () => sounds < soundLimit;
     for (const { cell, strength, kind } of targets.cells) {
-      if (strikeTerrainCell(cell, { strength, kind }, { sound: sound(), refusal: false }) && sound()) {
+      if (strikeTerrainCell(cell, { strength, kind }, 'force', { sound: sound(), refusal: false }) && sound()) {
         sounds += 1;
       }
     }
@@ -2451,15 +2493,10 @@ export const createSession = (options: SessionOptions) => {
     blockSize: s,
     player: body,
     others: standingActorBodies(),
-    stamina: sim.needs.stamina,
+    stamina: sim.body.exertion.amount,
     crush: crushBodies,
     beforeRelocate: (entity) => power?.beforeRemove(simTimestamp(sim.time), entity),
   });
-  const boxCentre = (pos: Readonly<Vec3>, size: Readonly<Vec3>): Vec3 => [
-    pos[0] + size[0] / 2,
-    pos[1] + size[1] / 2,
-    pos[2] + size[2] / 2,
-  ];
   const liftPiece = (uid: number, floorLocked = false): string | undefined => {
     const entity = entities.byUid(uid);
     if (!entity) {
@@ -2470,11 +2507,7 @@ export const createSession = (options: SessionOptions) => {
     if (reason) {
       return reason;
     }
-    spendStamina(
-      sim.needs,
-      furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift'),
-      sim.body.staminaRules,
-    );
+    sim.body.spendExertion(sim.needs, furnitureMoveStamina(inventory, entity, floorLocked ? 'drag' : 'lift'));
     const sound = entities.defOf(entity).moveSounds?.[floorLocked ? 'drag' : 'lift'];
     if (sound !== undefined) {
       playNoisyWorldSound(sound, centre);
@@ -2496,7 +2529,7 @@ export const createSession = (options: SessionOptions) => {
     }
     const reason = slideFurniture(furnitureMover(), entity, params.way, { destination: params.destination as Vec3 });
     if (!reason) {
-      spendStamina(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'), sim.body.staminaRules);
+      sim.body.spendExertion(sim.needs, furnitureMoveStamina(inventory, entity, 'drag'));
       const sound = entities.defOf(entity).moveSounds?.drag;
       if (sound !== undefined) {
         playNoisyWorldSound(sound, boxCentre(entity.pos, entity.size));
@@ -2852,7 +2885,7 @@ export const createSession = (options: SessionOptions) => {
       (intent.forward !== 0 || intent.right !== 0) &&
       !handling &&
       !readyGait &&
-      canSprint(sim.needs, sprinting, sim.body.staminaRules);
+      sim.body.canExert(sprinting);
   };
 
   const preparePlayerStep = (dt: number, time: number) => {
@@ -2930,8 +2963,8 @@ export const createSession = (options: SessionOptions) => {
     if (carried === undefined || (intent.forward === 0 && intent.right === 0 && !intent.jump)) {
       return;
     }
-    spendStamina(sim.needs, furnitureMoveStamina(inventory, carried, 'carry') * dt, sim.body.staminaRules);
-    if (sim.needs.stamina <= 0) {
+    sim.body.spendExertion(sim.needs, furnitureMoveStamina(inventory, carried, 'carry') * dt, 'partial');
+    if (sim.body.exertion.amount <= 0) {
       putDownWornOut();
     }
   };
@@ -2946,10 +2979,16 @@ export const createSession = (options: SessionOptions) => {
     if (carrying) {
       advanceCarriedFurnitureStamina(dt, intent);
     } else if (aim.breathHeld) {
-      spendStamina(sim.needs, currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt, sim.body.staminaRules);
-    } else {
-      stepStamina(sim.needs, dt, sprinting, sim.body.staminaRules);
+      sim.body.spendExertion(sim.needs, currentFirearmsCombatTuning().breathHold.staminaPerSimSecond * dt, 'partial');
+    } else if (sprinting) {
+      sim.body.spendExertion(sim.needs, bodyTuning.exertion.sprintPerSimSecond * dt, 'partial');
     }
+    sim.body.recoverResources(
+      gameSecondsOver(sim.clock, dt, time),
+      simSeconds(dt),
+      sim.needs,
+      carrying || aim.breathHeld || sprinting,
+    );
     const readyFirearm = primaryFirearm();
     const readyMovementFactor =
       readyGait && readyFirearm ? firearms.stanceEffectsFor(readyFirearm.uid).readyMovementFactor : 1;
@@ -3012,6 +3051,7 @@ export const createSession = (options: SessionOptions) => {
       const step = preparePlayerStep(dt, time);
       applyAimViewPitchShift();
       if (!playerInput?.worldReady || body.buried) {
+        sim.body.recoverResources(gameSecondsOver(sim.clock, dt, time), simSeconds(dt), sim.needs, false);
         return;
       }
       advancePlayerMovement(dt, time, step);
@@ -3191,13 +3231,16 @@ export const createSession = (options: SessionOptions) => {
       return plan.ok ? undefined : plan.reason;
     },
     strike: (cell, toolUid, workedGameSeconds) => {
-      const progressOf = (_tool: number, simSeconds: number) => ({ simSeconds, gameSeconds: workedGameSeconds });
+      const progressOf = (_tool: number, spanSimSeconds: number) => ({
+        simSeconds: spanSimSeconds,
+        gameSeconds: workedGameSeconds,
+      });
       const plan = cellCutPlan(inventory, world, cell, { clock: sim.clock, toolUid, progressOf });
       if (!plan.ok) {
         return { stop: plan.reason };
       }
       spendConsumable(inventory, plan.tool, plan.strikeFuel);
-      const result = applyTerrainStrike([...cell], plan.blow, false);
+      const result = applyTerrainStrike([...cell], plan.blow, 'work', false);
       if (!result) {
         return { stop: coreMessage(registry, 'gone') };
       }
@@ -3249,6 +3292,7 @@ export const createSession = (options: SessionOptions) => {
     world.fire.restoreState(restored.world.fire, registry, options.onRestoreIssue);
     world.rubble.restoreState(restored.world.rubble, registry, options.onRestoreIssue);
     world.support.restoreState(restored.world.support, registry, options.onRestoreIssue);
+    world.dug.restoreState(restored.world.dug, options.onRestoreIssue);
     actorSystem.restoreState(restored.world.actors, (id) => registry.actors.get(id));
     playerCombat.restoreState(restored.character.playerCombat, registry);
     spawner.restoreState(restored.world.spawned);
@@ -3290,7 +3334,7 @@ export const createSession = (options: SessionOptions) => {
     return { origin: { x, y, z }, aim: { x: ax, y: ay, z: az } };
   };
 
-  return {
+  const session = {
     get scenarioRun() {
       return scenarioRunSnapshot(scenarioRun);
     },
@@ -3677,7 +3721,7 @@ export const createSession = (options: SessionOptions) => {
     slideFurniture: slidePiece,
     placeFurniture: placePiece,
     removeFurniture: removePiece,
-    /** One blow on a piece, landed as an actor's bash or the player's strike lands it. */
+    /** One blow's damage on a piece, without the shove a striker's blow adds. */
     bashFurniture: bashPiece,
     turnFurniture: () => turnCarried(inventory),
     tipFurniture: () => tipCarried(inventory),
@@ -3748,6 +3792,20 @@ export const createSession = (options: SessionOptions) => {
         audio: soundPicker,
       }),
   };
+  prepareSessionResources(
+    inventory,
+    options.startState,
+    {
+      fresh: true,
+      calendar: sim.calendar,
+      character,
+      body: sim.body,
+      damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
+      igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+    },
+    restored !== undefined,
+  );
+  return session;
 };
 
 export type Session = ReturnType<typeof createSession>;

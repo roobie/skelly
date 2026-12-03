@@ -55,6 +55,7 @@ const setup = async (): Promise<void> => {
   }
   for (let index = 0; index < 2; index += 1) {
     const copy = structuredClone(snapshot);
+    copy.world.name = index === 0 ? frame.dataset.worldName! : '';
     copy.world.id = crypto.randomUUID();
     copy.character.id = crypto.randomUUID();
     // biome-ignore lint/performance/noAwaitInLoops: successful commit order is the fixture's selection order.
@@ -69,7 +70,15 @@ const setup = async (): Promise<void> => {
       { expectedGeneration: null },
     );
   }
-  location.replace(target.href);
+  const loaded = new Promise<void>((resolve) => frame.addEventListener('load', () => resolve(), { once: true }));
+  frame.src = target.href;
+  await loaded;
+  await wait(
+    () =>
+      (frame.contentWindow as FixtureWindow | null)?.skellySaveTest?.saveState().ready === true &&
+      frame.contentDocument?.getElementById('go')?.getAttribute('aria-disabled') === 'false',
+  );
+  frame.contentDocument!.getElementById('go')!.click();
 };
 setup().catch((error: unknown) => {
   const output = document.getElementById('error')!;

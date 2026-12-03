@@ -385,6 +385,9 @@ const UiScreenTextSchema = strictObject({
     incompatible: ['error'],
     newWorld: [],
     replaceSaved: [],
+    worldFacts: ['day', 'savedRealTimeOfDay'],
+    savedWorld: [],
+    replaceWorld: ['world'],
     startFresh: [],
     refusedHint: ['hint'],
     downloadOldSave: [],
@@ -534,6 +537,10 @@ export const UiTuningSchema = strictObject({
   id: Id,
   capability: capabilityField('ui'),
   screenText: UiScreenTextSchema,
+  worldNameMaxLength: pipe(
+    Positive,
+    check((value: number) => Number.isSafeInteger(value), 'must be an integer'),
+  ),
   controlTheme: strictObject({
     surface: controlColor,
     hoverSurface: controlColor,

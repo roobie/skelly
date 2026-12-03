@@ -12,7 +12,8 @@ import {
   type SaveSnapshot,
   sealSaveSlot,
 } from '@skelly/engine/save';
-import { Character, realTimestamp } from '@skelly/engine/sim';
+import { Character, calendarAt, realTimestamp, SECONDS_PER_DAY } from '@skelly/engine/sim';
+import { countText, fillText, savedTimeText } from '@skelly/engine/text';
 import { afterEach, expect, it, vi } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
@@ -109,6 +110,7 @@ const recordOf = async (
   slot: 'a',
   payload: await encodeSave(snapshot, {
     generation,
+    savedAtRealMs: Date.now(),
     version: identity.components,
     buildRevision: identity.buildRevision,
     worldOptions: {
@@ -137,13 +139,13 @@ const stubLiveRecord = (controller: SaveController, record: SaveLoadResult) => {
   vi.spyOn(controller.storage, 'load').mockResolvedValue(record);
 };
 
-const title = (mods: readonly ActiveBrowserMod[] = []) => {
+const title = (mods: readonly ActiveBrowserMod[] = [], options: { readonly savingEnabled?: boolean } = {}) => {
   const body = readFileSync('index.html', 'utf8').match(BODY_MARKUP)?.[1];
   if (!body) {
     throw new Error('Title fixture needs the actual body markup');
   }
   document.body.innerHTML = body.replace(SCRIPT_MARKUP, '');
-  return new SaveController(screenText, {}, { browserMods: mods });
+  return new SaveController(screenText, options, { browserMods: mods });
 };
 
 const browserMods = [{ id: 'fixture-mod', version: '1', data: { items: [] } }];
@@ -173,6 +175,140 @@ it('orders independent equal-mod worlds by successful commit ordinal, and select
   (document.querySelector(`[data-world-id="${recordAddress(first)}"] button`) as HTMLButtonElement).click();
   await vi.waitFor(() => expect(controller.restored?.world.id).toBe(recordAddress(first)));
   expect(controller.observation.discoveredGeneration).toBe(first.generation);
+});
+
+it.each([undefined, '', ' \t '])('labels name %j with saved facts in rows and confirmation', async (name) => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const snapshot = snapshotForWorld('unnamed-label');
+  if (name !== undefined) {
+    snapshot.world.name = name;
+  }
+  const controller = title();
+  const savedAtUnixMs = Date.UTC(2030, 0, 2, 16, 40);
+  const now = vi.spyOn(Date, 'now').mockReturnValue(savedAtUnixMs);
+  const record = await recordOf(snapshot, identity);
+  now.mockRestore();
+  stubLiveRecord(controller, record);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  const row = document.querySelector(`[data-world-id="${snapshot.world.id}"]`)!;
+  expect(document.getElementById('save-worlds')!.hidden).toBe(false);
+  const facts = row.querySelector('.save-world-facts')!.textContent;
+  expect(facts).toBe(
+    fillText(screenText.save.worldFacts, {
+      day: countText(
+        Math.floor(
+          calendarAt(snapshot.character.simulation.clock, snapshot.character.simulation.time) / SECONDS_PER_DAY,
+        ) + 1,
+      ),
+      savedRealTimeOfDay: savedTimeText(new Date(savedAtUnixMs).getHours(), new Date(savedAtUnixMs).getMinutes()),
+    }),
+  );
+  expect(row.querySelector('button')!.textContent).toBe(facts);
+  controller.setNewWorldLauncher(() => {
+    throw new Error('Replacement must wait for confirmation');
+  });
+  document.getElementById('go')!.click();
+  expect(document.getElementById('save-confirmation')!.hidden).toBe(false);
+  expect(document.getElementById('save-confirm-title')!.textContent).toContain(facts);
+});
+
+it('allows duplicate world names while showing facts beneath each and confirming the selected target', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const snapshots = ['same-name-first', 'same-name-second'].map((id) => ({
+    ...snapshotForWorld(id),
+    world: { ...snapshotForWorld(id).world, name: 'Fixture camp' },
+  }));
+  const worlds = await Promise.all(snapshots.map((snapshot, index) => recordOf(snapshot, identity, 1, index + 1)));
+  const controller = title();
+  stubWorlds(controller, worlds);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  for (const snapshot of snapshots) {
+    const row = document.querySelector(`[data-world-id="${snapshot.world.id}"]`)!;
+    expect(row.querySelector('button')!.textContent).toBe(snapshot.world.name);
+    expect(row.querySelector('.save-world-facts')!.textContent?.trim()).not.toBe('');
+  }
+  controller.setNewWorldLauncher(() => {
+    throw new Error('Replacement must wait for confirmation');
+  });
+  document.getElementById('go')!.click();
+  expect(document.getElementById('save-confirmation')!.hidden).toBe(false);
+  expect(document.getElementById('save-confirm-title')!.textContent).toContain(snapshots[1]!.world.name);
+});
+
+it('shows a readable incompatible world name and facts without admitting it for Continue', async () => {
+  enableSaveEnvironment();
+  const snapshot = snapshotForWorld('incompatible-label');
+  snapshot.world.name = 'Fixture unavailable camp';
+  const controller = title();
+  stubLiveRecord(controller, await recordOf(snapshot, await currentSaveVersionIdentity([], browserMods)));
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  const row = document.querySelector(`[data-world-id="${snapshot.world.id}"]`)!;
+  expect(row.querySelector('button')!.textContent).toBe(snapshot.world.name);
+  expect(row.querySelector('.save-world-facts')!.textContent?.trim()).not.toBe('');
+  expect(controller.restored).toBeUndefined();
+  expect((document.getElementById('continue') as HTMLButtonElement).disabled).toBe(true);
+});
+
+it.each(['trim', 'cap', 'blank'] as const)('keeps normalized %s names through save and Continue', async (rule) => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const limit = saveFixtureRegistry.ui.get(fixtureIds.ui)!.worldNameMaxLength;
+  const raw = { cap: `  ${'x'.repeat(limit + 3)}  `, trim: '  Fixture camp  ', blank: ' \t ' }[rule];
+  const expected = raw.trim().slice(0, limit).trim();
+  const controller = title();
+  stubLiveRecord(controller, await recordFor('name-victim', identity));
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  let captured: SaveSnapshot;
+  const bind = (owner: SaveController) => {
+    const ids = owner.bindSession(
+      () => captured,
+      () => 0,
+      { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+      { checkpointSimSeconds: 1 },
+    );
+    captured = {
+      ...fixtureSnapshot,
+      world: { ...fixtureSnapshot.world, id: ids.worldId },
+      character: { ...fixtureSnapshot.character, id: ids.characterId },
+    };
+  };
+  controller.setNewWorldLauncher(() => {
+    bind(controller);
+    return Promise.resolve({ enter: () => undefined });
+  });
+  document.getElementById('go')!.click();
+  expect(document.getElementById('save-confirmation')!.hidden).toBe(false);
+  await controller.launchNewWorld(raw);
+  const checkpoint = async (owner: SaveController, generation: number): Promise<SaveLoadResult> => {
+    let payload: Uint8Array | undefined;
+    vi.spyOn(owner.storage, 'encodeSnapshot').mockImplementation((snapshot, next, options) =>
+      encodeSave(snapshot, { ...options, generation: next }),
+    );
+    vi.spyOn(owner.storage, 'save').mockImplementation(async (_address, encode) => {
+      payload = await encode(generation);
+      return { generation, slot: 'a', backend: 'indexeddb' };
+    });
+    owner.beforeSleep();
+    await vi.waitFor(() => expect(owner.observation.savedGeneration).toBe(generation));
+    const decoded = await decodeSave(payload!, { version: identity.components, contentLookup: () => true });
+    expect(decoded.snapshot.world.name).toBe(expected);
+    return { generation, ordinal: generation, slot: 'a', payload: payload!, corruptSlots: [] };
+  };
+  const saved = await checkpoint(controller, 1);
+  const continued = title();
+  stubLiveRecord(continued, saved);
+  requestContinue(continued);
+  await continued.prepare();
+  await continued.validateContent(saveFixtureRegistry);
+  expect(continued.isEntered).toBe(true);
+  bind(continued);
+  await checkpoint(continued, 2);
 });
 
 it('reports a world read failure as unavailable storage, not a corrupt world', async () => {
@@ -585,7 +721,7 @@ it('preserves a marker for another world and offers the live record', async () =
   expect(document.getElementById('continue')!.hidden).toBe(false);
 });
 
-it('starts the page-leave window when a saved world finishes loading', async () => {
+it('confirms page leave immediately after a saved world finishes loading', async () => {
   enableSaveEnvironment();
   localStorage.clear();
   sessionStorage.clear();
@@ -605,6 +741,22 @@ it('starts the page-leave window when a saved world finishes loading', async () 
       shouldConfirmPageLeave({
         gameRunning: true,
         gameDead: false,
+        mainMenuOpen: false,
+        replaying: false,
+        savingEnabled: controller.savesEnabled,
+        saveAvailable: controller.canSaveCurrentGame,
+        lastSaveCompletedAtRealTimestamp: lastCompletedSaveRealTimestamp,
+        nowRealTimestamp: realTimestamp(loadedAtRealSeconds),
+        confirmationWindowRealSeconds: BUNDLED_CONTENT.registry.saves.get('autosave')!.leaveConfirmationRealSeconds,
+      }),
+    ).toBe(true);
+    expect(
+      shouldConfirmPageLeave({
+        gameRunning: true,
+        gameDead: false,
+        mainMenuOpen: true,
+        replaying: false,
+        savingEnabled: controller.savesEnabled,
         saveAvailable: controller.canSaveCurrentGame,
         lastSaveCompletedAtRealTimestamp: lastCompletedSaveRealTimestamp,
         nowRealTimestamp: realTimestamp(loadedAtRealSeconds),
@@ -614,6 +766,29 @@ it('starts the page-leave window when a saved world finishes loading', async () 
   } finally {
     now.mockRestore();
   }
+});
+
+it('distinguishes saving disabled by the link from an unsupported save environment', async () => {
+  const savingOff = title([], { savingEnabled: false });
+  Object.defineProperty(globalThis, 'isSecureContext', { configurable: true, value: false });
+  const unavailable = title();
+  await unavailable.prepare();
+
+  expect(savingOff.savesEnabled).toBe(false);
+  expect(unavailable.savesEnabled).toBe(true);
+  expect(unavailable.observation.storageUnavailable).toBe(true);
+  const common = {
+    gameRunning: true,
+    gameDead: false,
+    mainMenuOpen: false,
+    replaying: false,
+    saveAvailable: false,
+    lastSaveCompletedAtRealTimestamp: undefined,
+    nowRealTimestamp: realTimestamp(100),
+    confirmationWindowRealSeconds: BUNDLED_CONTENT.registry.saves.get('autosave')!.leaveConfirmationRealSeconds,
+  };
+  expect(shouldConfirmPageLeave({ ...common, savingEnabled: savingOff.savesEnabled })).toBe(false);
+  expect(shouldConfirmPageLeave({ ...common, savingEnabled: unavailable.savesEnabled })).toBe(true);
 });
 
 it('keeps a dead victim fenced across mod changes when its cleanup conflicts', async () => {
