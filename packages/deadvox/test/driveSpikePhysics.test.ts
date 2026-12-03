@@ -281,9 +281,9 @@ describe('terrain colliders against their source', () => {
       const source = sourceOf(FLAT);
       const guarded: TerrainSource = {
         ...source,
-        solid: (x, y, z) => {
+        blockAt: (x, y, z) => {
           queried.push(y);
-          return source.solid(x, y, z);
+          return source.blockAt(x, y, z);
         },
       };
       windowPatches(guarded, { kind, centre: lowCentre, reach });
