@@ -47,6 +47,7 @@ export interface DebugHooks {
   readonly engine: Engine;
   /** The page's keyboard; the panel shows its keys and traces its presses. */
   readonly keyboard: KeyboardInput;
+  readonly admitMenu: () => boolean;
   /** The weather play renders with; the debug look controls set all three levels from the hash. */
   readonly weather: Weather;
   /** The held light's beam; the debug look controls set its strength multiplier. */
@@ -195,6 +196,8 @@ export interface DebugRuntime {
    * debug-driving context; undefined otherwise.
    */
   readonly detachedView: DetachedView | undefined;
+  /** Turns the detached view by raw pointer movement in pixels, as its tool's own free look. */
+  lookDetached: (movementX: number, movementY: number) => void;
   readonly perceptionLabels: boolean;
   /** The whole simulation is stopped (M): the game combines this with the pause menu's pause. */
   readonly frozen: boolean;

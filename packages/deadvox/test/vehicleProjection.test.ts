@@ -32,7 +32,7 @@ const absentLeaf = () => {
 };
 
 const models = {
-  version: 1,
+  has: () => true,
   part: () => new Group(),
 };
 
@@ -183,7 +183,7 @@ describe('production vehicle projection', () => {
         const original = paint.color.clone();
         const rendered = new VehicleMeshes(
           registry,
-          { version: 1, part: () => scene.clone() } as never,
+          { has: () => true, part: () => scene.clone() } as never,
           scale.blockSize,
         );
         rendered.sync(inventory.vehicles, 0);
@@ -406,7 +406,7 @@ describe('production vehicle projection', () => {
         inventory.registerVehicle({ ...spec('projection.neighbour'), origin: [13, 7, -7] });
       }
       const id = inventory.registerVehicle(spec('projection.anchored'));
-      const solid = { version: 1, part: () => new Group().add(new Mesh(new BoxGeometry(0.4, 0.4, 0.4))) };
+      const solid = { has: () => true, part: () => new Group().add(new Mesh(new BoxGeometry(0.4, 0.4, 0.4))) };
       const rendered = new VehicleMeshes(registry, solid as never, scale.blockSize);
       rendered.sync(inventory.vehicles, 0);
       const anchors: number[] = [];

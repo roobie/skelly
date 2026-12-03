@@ -79,6 +79,7 @@ import {
   ActionMenu,
   type Actor,
   type BodyRegion,
+  type ClockSettings,
   cellActionsFor,
   clearedBore,
   crosshairTarget,
@@ -86,12 +87,14 @@ import {
   dominantSide,
   EmotePress,
   type EntityId,
+  elapsedGameSeconds,
   emoteRadialEntries,
   firearmBoreRay,
   firearmBoreTarget,
   firearmsCombatTuning,
   formatClock,
   furnitureActionsFor,
+  gameSecondsOver,
   HeldActionPress,
   type HeldActionTrigger,
   heldRadialEntries,
@@ -244,7 +247,7 @@ import { debugTargetRay } from './debugTargetRay.ts';
 import { drawnFirearm } from './drawnFirearm.ts';
 import type { Engine } from './engine.ts';
 import { GuidedSteps } from './guidedSteps.ts';
-import { Input } from './input.ts';
+import { Input, isOwnInputUnlock } from './input.ts';
 import {
   type InputCancellationReason,
   type InputCommand,
@@ -624,14 +627,15 @@ const timedActionLabel = (job: TimedLongJob, inventory: Inventory): string => {
 const elapsedForPresentation = (
   job: TimedLongJob,
   simTime: number,
-  clockRatio: number,
+  clock: ClockSettings,
   compressionActive: boolean,
 ): number => {
   if (!compressionActive) {
     return job.elapsed;
   }
-  const secondsPerSimSecond = job.jobType === 'reading' ? clockRatio : 1;
-  return Math.min(job.duration, job.elapsed + Math.max(0, simTime - job.last) * secondsPerSimSecond);
+  const span = Math.max(0, simTime - job.last);
+  const accrued = job.jobType === 'reading' ? gameSecondsOver(clock, span, simTime) : span;
+  return Math.min(job.duration, job.elapsed + accrued);
 };
 
 interface HandlingPresentationOptions {
@@ -639,7 +643,7 @@ interface HandlingPresentationOptions {
   readonly queue: HandlingPresentationSource;
   readonly inventory: Inventory;
   readonly simSeconds: number;
-  readonly clockRatio: number;
+  readonly clock: ClockSettings;
   readonly compressionActive: boolean;
   readonly throwCharge?: HandlingPresentationSource['throwCharge'];
   readonly castCharge?: HandlingPresentationSource['castCharge'];
@@ -653,7 +657,7 @@ const handlingPresentationFor = ({
   queue,
   inventory,
   simSeconds,
-  clockRatio,
+  clock,
   compressionActive,
   throwCharge,
   castCharge,
@@ -670,7 +674,7 @@ const handlingPresentationFor = ({
     ...queue,
     cancelLabel: queue.cancelLabel ?? fillHint(cancel, { key: keyCap(keys, 'handling.stop') }),
   };
-  const craft = runningCraftPresentation(inventory, job, { simSeconds, clockRatio, compressionActive });
+  const craft = runningCraftPresentation(inventory, job, { simSeconds, clock, compressionActive });
   if (craft) {
     return timedActionHandlingPresentation(craft, screenTextOf(inventory.registry).handling, keys);
   }
@@ -687,7 +691,7 @@ const handlingPresentationFor = ({
   if (!job || job.stopped || !isTimedLongJob(job)) {
     return inactive;
   }
-  const accrued = elapsedForPresentation(job, simSeconds, clockRatio, compressionActive);
+  const accrued = elapsedForPresentation(job, simSeconds, clock, compressionActive);
   const progress =
     job.jobType === 'reading'
       ? { kind: job.jobType, durationGameSeconds: job.duration, elapsedGameSeconds: accrued }
@@ -928,6 +932,28 @@ const furnitureChoicePlanner =
       : { kind: 'furniture.slide', entityUid: entity.uid, way: 'push' };
   };
 
+const observeDebugOverlayBottom = (debugTools: DebugRuntime | undefined, quickbar: HTMLElement): void => {
+  const debugOverlayRoot = document.getElementById('debug-overlay-root');
+  if (!(debugTools && debugOverlayRoot)) {
+    return;
+  }
+  const syncDebugOverlayBottom = () => {
+    const box = quickbar.getBoundingClientRect();
+    const style = getComputedStyle(quickbar);
+    if (quickbar.hidden || style.display === 'none' || box.height === 0) {
+      debugOverlayRoot.style.removeProperty('--debug-overlay-bottom');
+      debugOverlayRoot.style.setProperty('--debug-overlay-gap', '0px');
+      return;
+    }
+    debugOverlayRoot.style.setProperty('--debug-overlay-bottom', `${window.innerHeight - box.top}px`);
+    debugOverlayRoot.style.removeProperty('--debug-overlay-gap');
+  };
+  const quickbarObserver = new ResizeObserver(syncDebugOverlayBottom);
+  quickbarObserver.observe(quickbar);
+  syncDebugOverlayBottom();
+  globalThis.addEventListener('pagehide', () => quickbarObserver.disconnect(), { once: true });
+};
+
 const startPlayWith = (
   engine: Engine,
   debugModule: DebugModule | undefined,
@@ -1083,7 +1109,7 @@ const startPlayWith = (
           mainMenuOpen = !mainMenuOpen;
           syncMenuState();
         },
-        mainMenuOpen: () => mainMenuOpen,
+        mainMenuOpen: () => !currentMenuState().overlayHidden,
         readingOpen: () => reading.isOpen,
         readingAction: (command) => reading.onAction(command),
         readingMovementAction: () => {
@@ -1471,8 +1497,9 @@ const startPlayWith = (
       actionMenu.point(entries, { x: movementX, y: movementY }, actionMenuTuning);
       return true;
     }
-    // A debug tool's camera steers itself, so the mouse has nothing to turn.
+    // A debug tool's camera takes the mouse as its own look, leaving the avatar's untouched.
     if (debugTools?.detachedView) {
+      debugTools.lookDetached(movementX, movementY);
       return true;
     }
     return thirdPersonOrbit.rotate(
@@ -1889,6 +1916,7 @@ const startPlayWith = (
   debugTools = debugModule?.attachDebugTools({
     engine,
     keyboard: keyboardInput,
+    admitMenu: (): boolean => currentMenuState().allowsDebugMenus,
     weather,
     flashlight,
     solidity: { isSolid: session.physicalSolid, isOpaque: session.isOpaque, rayCells: session.rayCells },
@@ -1964,7 +1992,7 @@ const startPlayWith = (
     },
     feet,
     showNotice,
-    strikeTerrainCell: (cell, blow) => !replayPlayer && session.strikeTerrainCell(cell, blow),
+    strikeTerrainCell: (cell, blow, origin) => !replayPlayer && session.strikeTerrainCell(cell, blow, origin),
     igniteTerrainCell: (cell, strength) => !replayPlayer && session.igniteTerrainCell(cell, strength),
     repairCell: (cell) => {
       if (replayPlayer) {
@@ -2017,6 +2045,7 @@ const startPlayWith = (
     firearmsSkillZeroTarget: () => session.firearmsSkillZeroTarget,
     setFirearmsSkillZeroHandling: (value) => session.setFirearmsSkillZeroHandling(value),
   });
+  observeDebugOverlayBottom(debugTools, quickbarBox);
 
   let started = options.restore !== undefined;
   globalThis.addEventListener('beforeunload', (event) => {
@@ -2048,13 +2077,14 @@ const startPlayWith = (
       debugTools?.closeMenus();
     }
   };
-  const syncMenuState = (pointerLockChanged = false) => {
-    const state = computeMenuState({
+  const currentMenuState = (pointerLockChanged = false) =>
+    computeMenuState({
       started,
       mainMenuOpen,
       inventoryOpen: screen.isOpen,
       readingOpen: reading.isOpen,
       debugMenuOpen: debugTools?.menuOpen ?? false,
+      spawnMenuOpen: debugTools?.spawnOpen ?? false,
       reviewMapOpen,
       pointerLocked: input.locked || Boolean(options.replay),
       dead: sim.dead !== undefined || session.won,
@@ -2063,13 +2093,16 @@ const startPlayWith = (
       ...titleMenuOptions(),
       goLabels: screenText.menu,
       titleActive: Boolean(options.saveController && !options.saveController.isEntered),
+      loading: !worldLoading.ready,
     });
+  const syncMenuState = (pointerLockChanged = false) => {
+    const state = currentMenuState(pointerLockChanged);
     ({ started, mainMenuOpen } = state);
     if (pointerLockChanged || state.closeOtherMenus) {
       resumeRequested = false;
     }
     closeMenusFor(state);
-    input.menuPointer = state.menuPointer || !worldLoading.ready;
+    input.menuPointer = state.menuPointer;
     keyboardInput.sync();
     const overlayOpened = overlay.hidden && !state.overlayHidden;
     overlay.hidden = state.overlayHidden;
@@ -2084,6 +2117,12 @@ const startPlayWith = (
       firstFocusable(overlay)?.focus({ preventScroll: true });
     }
     return state;
+  };
+  const loseAttention = () => {
+    if (currentMenuState().pauseOnAttentionLoss) {
+      closeMenusFor({ paused: true, closeOtherMenus: true });
+      syncMenuState();
+    }
   };
   let preparingDraw = false;
   const updateWorldLoading = (now: RealTimestamp) => {
@@ -2131,7 +2170,7 @@ const startPlayWith = (
   });
   const menuPointer = mountMenuPointer({ input, canvas: inputTarget, cursor: gameCursor });
   inputTarget.addEventListener('click', () => {
-    if (mainMenuOpen) {
+    if (!currentMenuState().overlayHidden) {
       resume();
       return;
     }
@@ -2140,11 +2179,15 @@ const startPlayWith = (
     }
     resume();
   });
-  document.addEventListener('pointerlockchange', () => {
+  document.addEventListener('pointerlockchange', (event) => {
+    const leftDebugPanelField =
+      !(input.locked || document.hidden || isOwnInputUnlock(event)) &&
+      document.hasFocus() &&
+      keyboardInput.debugPanelPointerUnlocked();
     if (!input.locked) {
       menuPointer.releaseCaptures();
     }
-    syncMenuState(true);
+    syncMenuState(!leftDebugPanelField);
   });
   document.addEventListener('pointerlockerror', () => {
     resumeRequested = false;
@@ -2269,12 +2312,6 @@ const startPlayWith = (
   });
 
   const activePlayContext = (): InputContext => {
-    if (reading.isOpen) {
-      return 'reading';
-    }
-    if (screen.isOpen) {
-      return 'inventory';
-    }
     if (compression.interruption !== undefined) {
       return 'interrupted';
     }
@@ -2286,34 +2323,19 @@ const startPlayWith = (
     }
     return debugTools?.noclip || spectator.enabled ? 'noclip' : footContext();
   };
-  const playContext = (): InputContext => (mainMenuOpen || sim.dead || session.won ? 'menu' : activePlayContext());
   const footContext = (): InputContext => {
     if (placementPicking.current) {
       return 'picking';
     }
     return entities.carrying() ? 'carrying' : 'play';
   };
-  const inputContext = (): InputContext => {
-    if (!worldLoading.ready) {
-      return 'title';
-    }
-    if (reviewMapOpen) {
-      return 'review-map';
-    }
-    if (options.saveController && !options.saveController.isEntered) {
-      return 'title';
-    }
-    if (debugTools?.spawnOpen) {
-      return 'spawn';
-    }
-    if (debugTools?.menuOpen) {
-      return 'debug-panel';
-    }
-    return playContext();
-  };
+  const inputContext = (): InputContext => currentMenuState().inputContext ?? activePlayContext();
   keyboardInput.context = () => ({ debug: config.debug, context: inputContext() });
   keyboardInput.pointerTarget = (event) => menuPointer.target(event.target);
   keyboardInput.cancelled = (preservePointer, reason) => {
+    if (reason === 'window-blur' || reason === 'document-hidden') {
+      loseAttention();
+    }
     if (!shouldCancelForViewerFocus(reason ?? 'manual')) {
       return;
     }
@@ -2333,6 +2355,8 @@ const startPlayWith = (
       interactionPressTarget = undefined;
     }
   };
+  const escapeClosesDebugMenu = (): boolean =>
+    Boolean(debugTools?.menuOpen && (!input.locked || document.fullscreenElement));
   keyboardInput.escape = () => {
     if (actionMenu.opened) {
       heldActionPress.cancel();
@@ -2344,8 +2368,14 @@ const startPlayWith = (
       router.modalCommand('ui.main-menu-toggle');
     } else if (reviewMapOpen) {
       toggleReviewMap(false);
+    } else if (escapeClosesDebugMenu()) {
+      debugTools?.closeMenus();
+      syncMenuState();
     } else {
       reading.close();
+      if (document.fullscreenElement) {
+        input.unlock();
+      }
     }
   };
   const handleDebugCommand = (action: string, at: number): boolean =>
@@ -2392,7 +2422,7 @@ const startPlayWith = (
   globalThis.addEventListener(
     'wheel',
     (e) => {
-      if (input.locked && mainMenuOpen) {
+      if (input.locked && !currentMenuState().overlayHidden) {
         $('overlay').querySelector<HTMLElement>('.card')!.scrollTop += e.deltaY;
         e.preventDefault();
       } else if (input.locked && !input.menuPointer && !cameraDetached()) {
@@ -2803,7 +2833,12 @@ const startPlayWith = (
 
   const displayCalendar = (): number => sim.calendar;
   const throwStanceCueVisible = (interactionVisible: boolean): boolean =>
-    router.throwingStance() && interactionVisible && input.locked && !screen.isOpen && !reading.isOpen && !mainMenuOpen;
+    router.throwingStance() &&
+    interactionVisible &&
+    input.locked &&
+    !screen.isOpen &&
+    !reading.isOpen &&
+    currentMenuState().overlayHidden;
 
   /** A preparing cast's gauge; none while it waits for handling to finish, since nothing prepares yet. */
   const castChargePresentation = (): HandlingPresentationSource['castCharge'] => {
@@ -3633,7 +3668,7 @@ const startPlayWith = (
       input.controls.reload.advance(now, router.reloadBinding());
     }
     const inputLocked = replaySample?.inputLocked ?? compression.locksInput;
-    if (screen.isOpen || mainMenuOpen || inputLocked || sim.dead || actionRefusal || freeLooking) {
+    if (screen.isOpen || !currentMenuState().overlayHidden || inputLocked || sim.dead || actionRefusal || freeLooking) {
       quickbarInput.cancel();
       interactInput.cancel();
       wornLightInput.cancel();
@@ -3693,7 +3728,7 @@ const startPlayWith = (
 
   const showFocusNotice = focusNoticeOnce(lines, playerStart.unknownFocus);
   const observeScenarioFrame = (seconds: number): void => {
-    const live = worldLoading.ready && started && !mainMenuOpen && document.visibilityState === 'visible';
+    const live = worldLoading.ready && started && !currentMenuState().paused && document.visibilityState === 'visible';
     showFocusNotice(live, showNotice);
     session.observeRunFrame(seconds, live);
   };
@@ -3706,7 +3741,7 @@ const startPlayWith = (
 
   const prepareStreaming = (now: RealTimestamp): void => {
     keyboardInput.reconcileFocus();
-    streamer.update(body.pos[0], body.pos[2], viewCentre());
+    streamer.update(body.pos[0], body.pos[2], viewCentre(), detachedViewOf()?.meshShape);
     if (!worldLoading.ready && replayDriver && !replayDriver.initializeColumns()) {
       worldLoading.fail('Recorded terrain could not be initialized. Reload and choose another replay.');
     }
@@ -3736,7 +3771,7 @@ const startPlayWith = (
         observe.hands?.every((type) => Object.values(inventory.hands).some((item) => item?.type === type)) === true,
       lightOn: survival.lit?.type === observe.light && survival.lit?.on === true,
       litType: survival.lit?.on === true ? survival.lit.type : undefined,
-      paused: mainMenuOpen && started,
+      paused: currentMenuState().paused && started,
     });
     drawGuidance?.({
       inventory,
@@ -3947,7 +3982,7 @@ const startPlayWith = (
       queue,
       inventory,
       simSeconds: sim.time,
-      clockRatio: sim.clock.ratio,
+      clock: sim.clock,
       compressionActive: compression.active,
       throwCharge:
         session.throwCharge.startedAt === undefined
@@ -3985,7 +4020,7 @@ const startPlayWith = (
     debug: debugTools!,
     active: () =>
       started &&
-      !mainMenuOpen &&
+      currentMenuState().overlayHidden &&
       input.locked &&
       !screen.isOpen &&
       !reading.isOpen &&
@@ -4060,7 +4095,8 @@ const startPlayWith = (
   const die = ({ cause, time }: { cause: string; time: number }) => {
     options.saveController?.finishDeath();
     input.unlock();
-    recording?.metrics.recordDeath(cause, time * sim.clock.ratio);
+    const survived = elapsedGameSeconds(sim.clock, time);
+    recording?.metrics.recordDeath(cause, survived);
     recording?.save();
     mainMenuOpen = false;
     debugTools?.closeMenus();
@@ -4074,7 +4110,7 @@ const startPlayWith = (
     const summary = {
       cause,
       worldSeed: sim.seed,
-      survived: time * sim.clock.ratio,
+      survived,
       looted: inventory.looted,
       searched: [...entities.all].filter((e) => e.searched).length,
     };

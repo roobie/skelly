@@ -165,7 +165,7 @@ try {
     );
     // Dirty fringe chunks are intentionally left pending outside the mesh radius; only in-radius holes must drain.
     await page.waitForFunction(
-      () => document.querySelector('#debug-readout')?.textContent.includes('· 0 holes'),
+      () => document.querySelector('#debug-ui-root[data-meshing="done"]'),
       {},
       { timeout: 90_000 },
     );

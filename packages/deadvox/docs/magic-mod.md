@@ -115,7 +115,7 @@ The design it rests on:
 Each attribute owns one aptitude, with a boundary sharp enough that two attributes never
 compete for the same effect:
 
-- **Strength:** force. Melee impulse and bashing, throw range, recoil, and moving furniture
+- **Strength:** force. Melee damage, impulse and bashing, throw range, recoil, and moving furniture
   as a contest against its mass.
 - **Dexterity:** the hands. Handling time (`DESIGN.md`, "Handling time"), reloading,
   applying treatment, crafting and prying speed.
@@ -169,12 +169,14 @@ floor an action would run forever as the value nears zero.
 Each effect an attribute feeds declares its shape in content:
 
 - **Rate or capacity:** base × (attribute / 100)^k. The exponent k is one, so doubling an
-  attribute doubles what it drives, and lower only where the physics is sublinear, as
-  sprint speed is.
+  attribute doubles what it drives, and lower only where the effect is sublinear, as
+  sprint speed is and a blade's or point's damage is, since an edge leans less on the
+  arm behind it.
 - **Contest:** content gives the thing acted on a difficulty on the attribute's scale, and
   a content curve over attribute / difficulty sets the outcome: intellect against a text's
   complexity, perception against concealment, strength against furniture mass, grit
-  against pain.
+  against pain. Only an effect whose mechanism names a difficulty takes a contest, so a
+  curve with nothing to compare against fails at load, not in the middle of an action.
 
 Contests stand where attribute gates would. A threshold gate is a cliff, while in a ratio
 contest doubling the attribute equals halving the difficulty, so even an attribute with no
@@ -283,7 +285,7 @@ Gap 1 lands in three slices, in order:
 1. **Skills onto the one resolver:** skill effects resolve as modified effects with
    content curves before attributes land, so no consumer gains a second input path only to
    lose it. See `packages/engine/src/core/modifiers.ts`, `modified`.
-2. **Attributes go live:** the first effects are strength into melee impact and
+2. **Attributes go live:** the first effects are strength into melee damage and impact and
    into moving furniture as a contest against mass (`DESIGN.md`, "Moving furniture"),
    dexterity into handling time, grit into the pain knockout threshold, and intellect into
    practice gain, because each already had a mechanism to read it and together they

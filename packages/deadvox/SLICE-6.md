@@ -204,12 +204,13 @@ electricity retain pools rather than cable and pipe graphs.
 
 The driving surface is eased ramps over voxel steps, with the run set per block type;
 see `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision". A driven car's
-terrain colliders must be built incrementally or off the frame: every whole-window
-rebuild showed as a hitch on the reference hardware, and the drive spike's rebuild is
-the thing to replace; see `docs/vehicle-feasibility.md`, "Drive spike measurements".
+terrain colliders are kept in tiles, built as they enter the window within a step
+budget and rebuilt piece by piece for an edit, because every whole-window rebuild
+showed as a hitch on the reference hardware. The drive spike's
+`src/debug/driveSpike/terrainColliders.ts`, `TerrainColliders`, is the shape to lift;
+see `docs/vehicle-feasibility.md`, "Drive spike physics world".
 A parked street's cost follows its collider count, so parked builds need a coarse
-collision proxy. The chase camera is never base-game; third person comes only through
-an opt-in mod. Jointed wheels are not built; see the same ADR.
+collision proxy. The chase camera is never base-game; see `DESIGN.md`, "First person only". Jointed wheels are not built; see the same ADR.
 
 Driving and parked collision use the project-owned Rapier f64 build; ragdolls
 migrate to that same build rather than retaining npm Rapier. The build and upgrade
@@ -345,15 +346,13 @@ and reason-doc update rather than leaving saves to an integration finale.
 - **Arcade airborne handling:** the Slice 6 implementation under #322. The arcade model
   refuses drops, so it stops at a ledge; it needs airborne handling before it can drive
   off one, within the constrained-controller boundaries above.
-- **Ramp length per block type:** the Slice 6 implementation under #322, replacing the
-  spike's single tunable run. Block content carries each type's run in cells, with 0 for
-  a hard edge.
-- **Terrain that looks the way ramps act:** #2147, designed after the spike closes. It
-  needs the mesher to border the ramp run, a decision on whether feet, AI and
-  projectiles follow the slope, and slope texturing.
-- **Incremental terrain colliders and a parked collision proxy:** the Slice 6
-  implementation under #322, when driving leaves the spike's whole-window rebuild.
-- **Portable replay math:** #322, before either contact model's replay is claimed
+- **Terrain that looks the way ramps act:** #2147. Drawing the shared ramp surface,
+  and walking, casting and picking on it; see
+  `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
+- **Production terrain colliders and a parked collision proxy:** the Slice 6
+  implementation under #322, when driving leaves the spike for the game's own
+  colliders.
+- **Portable replay math:** #2148, before either contact model's replay is claimed
   across engines. The seam is in
   `docs/vehicle-feasibility.md`, "Missing production seams".
 - **Complete pickup:** the Slice 6 content round under #322. The game's pickup

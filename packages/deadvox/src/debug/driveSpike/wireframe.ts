@@ -8,12 +8,13 @@ import {
   Vector3,
 } from 'three';
 import type { CarModel } from './carModel.ts';
-import type { CarPose } from './spikeWorld.ts';
+import type { CarPose, SpikeWorld } from './spikeWorld.ts';
 import {
   type HeightfieldPatch,
   RAMP_CELL_FLOATS,
   type RampPatch,
   rampTriangles,
+  type SurfaceKind,
   type TerrainPatch,
   type VoxelPatch,
 } from './terrainSurfaces.ts';
@@ -82,12 +83,12 @@ const gridSegments = ({
   return out;
 };
 
-const openTopSegments = ({ cells, cellMetres: size }: VoxelPatch | RampPatch): number[] => {
+/** The open top face of each voxel of `patch`; `present` holds every piece's cells, so a cell under another piece's is closed. */
+const openTopSegments = (
+  { cells, cellMetres: size }: VoxelPatch | RampPatch,
+  present: ReadonlySet<string>,
+): number[] => {
   const out: number[] = [];
-  const present = new Set<string>();
-  for (let i = 0; i < cells.length; i += 3) {
-    present.add(`${cells[i]},${cells[i + 1]},${cells[i + 2]}`);
-  }
   for (let i = 0; i < cells.length; i += 3) {
     const [x, y, z] = [cells[i]!, cells[i + 1]!, cells[i + 2]!];
     if (present.has(`${x},${y + 1},${z}`)) {
@@ -118,17 +119,33 @@ const rampSegments = (patch: RampPatch): number[] => {
   return out;
 };
 
-/** The outlines of a patch's top surface: heightfield grid lines, the open top face of each voxel, and each ramp cell's slope. */
-const patchSegments = (patch: TerrainPatch): Float32Array => {
-  if (patch.kind === 'heightfield') {
-    return Float32Array.from(gridSegments(patch));
+const cellsOf = (patches: readonly TerrainPatch[]): Set<string> => {
+  const present = new Set<string>();
+  for (const patch of patches) {
+    if (patch.kind !== 'heightfield') {
+      for (let i = 0; i < patch.cells.length; i += 3) {
+        present.add(`${patch.cells[i]},${patch.cells[i + 1]},${patch.cells[i + 2]}`);
+      }
+    }
   }
+  return present;
+};
+
+/** The outlines of the patches' top surface: heightfield grid lines, the open top face of each voxel, and each ramp cell's slope. */
+const patchSegments = (patches: readonly TerrainPatch[]): Float32Array => {
+  const present = cellsOf(patches);
   return Float32Array.from(
-    patch.kind === 'ramps' ? [...openTopSegments(patch), ...rampSegments(patch)] : openTopSegments(patch),
+    patches.flatMap((patch) => {
+      if (patch.kind === 'heightfield') {
+        return gridSegments(patch);
+      }
+      const tops = openTopSegments(patch, present);
+      return patch.kind === 'ramps' ? [...tops, ...rampSegments(patch)] : tops;
+    }),
   );
 };
 
-const colourOf = ({ kind }: TerrainPatch) =>
+const colourOf = (kind: SurfaceKind) =>
   ({ voxels: VOXEL_COLOUR, heightfield: HEIGHTFIELD_COLOUR, ramps: RAMP_COLOUR })[kind];
 
 const lines = (colour: number) => {
@@ -153,11 +170,12 @@ const setPositions = (object: LineSegments, positions: Float32Array): void => {
   geometry.setDrawRange(0, positions.length / 3);
 };
 
-/** The car's collider boxes and the terrain patch under it, drawn as lines in the game's scene. */
+/** The car's collider boxes and the terrain under it, drawn as lines in the game's scene. */
 export class SpikeWireframe {
   private readonly car = lines(CAR_COLOUR);
   private readonly ground = lines(VOXEL_COLOUR);
-  private drawn: TerrainPatch | undefined;
+  private drawn: SpikeWorld | undefined;
+  private drawnRevision: number | undefined;
 
   private readonly scene: Scene;
 
@@ -166,11 +184,25 @@ export class SpikeWireframe {
     scene.add(this.car, this.ground);
   }
 
-  update(model: CarModel | undefined, pose: CarPose | undefined, patch: TerrainPatch | undefined): void {
-    if (patch !== this.drawn) {
-      this.drawn = patch;
-      setPositions(this.ground, patch ? patchSegments(patch) : new Float32Array());
-      (this.ground.material as LineBasicMaterial).color.set(patch ? colourOf(patch) : VOXEL_COLOUR);
+  get shown(): boolean {
+    return this.car.visible;
+  }
+
+  set shown(shown: boolean) {
+    this.car.visible = shown;
+    this.ground.visible = shown;
+  }
+
+  /** Hidden lines are not rebuilt either, so a performance recording without them measures none of their cost. */
+  update(model: CarModel | undefined, pose: CarPose | undefined, world: SpikeWorld | undefined): void {
+    if (!this.shown) {
+      return;
+    }
+    if (world !== this.drawn || world?.terrainRevision !== this.drawnRevision) {
+      this.drawn = world;
+      this.drawnRevision = world?.terrainRevision;
+      setPositions(this.ground, world ? patchSegments(world.terrainPatches()) : new Float32Array());
+      (this.ground.material as LineBasicMaterial).color.set(world ? colourOf(world.surface) : VOXEL_COLOUR);
     }
     if (!(model && pose)) {
       setPositions(this.car, new Float32Array());

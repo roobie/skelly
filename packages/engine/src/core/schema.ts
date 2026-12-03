@@ -27,6 +27,7 @@ export type {
   ContentFile,
   ContentPatch,
   ContentSection,
+  DamageKindDef,
   DayCycleDef,
   DoorLockDef,
   FigureDef,

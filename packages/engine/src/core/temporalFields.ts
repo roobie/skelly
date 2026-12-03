@@ -60,6 +60,7 @@ export const TEMPORAL_FIELDS = [
   { path: 'rules[].effects[].intervalSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'rules[].effects[].speedMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   { path: 'graphics[].loadingRealSecondsPerWorkUnit', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
+  { path: 'graphics[].gpuLoadingRealSecondsPerFrame', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'graphics[].debugCameraUrl.settleRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   { path: 'graphics[].renderScale.adaptive.targetRealMs', clock: 'Real', unit: 'Milliseconds', dimension: 'duration' },
   {
@@ -129,6 +130,12 @@ export const TEMPORAL_FIELDS = [
     dimension: 'acceleration',
   },
   { path: 'inventory[].furnitureMove.slide.stepSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  {
+    path: 'inventory[].furnitureMove.shove.minimumSpeedMetresPerSimSecond',
+    clock: 'Sim',
+    unit: 'PerSecond',
+    dimension: 'rate',
+  },
   { path: 'inventory[].handling.perCellSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'inventory[].handling.groundSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'inventory[].handling.wearSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },

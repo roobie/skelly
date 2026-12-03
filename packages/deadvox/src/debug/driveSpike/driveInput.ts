@@ -30,4 +30,6 @@ export interface WheelPose {
   readonly suspensionMetres: number;
   /** Whether the wheel met the ground on the last step. */
   readonly inContact: boolean;
+  /** The force its spring pressed the wheel onto the ground with on the last step, for a model that springs each wheel. */
+  readonly loadNewtons?: number;
 }

@@ -19,6 +19,12 @@ export const yawFromBearing = (bearing: number): number => {
   return ((((yaw + Math.PI) % FULL_TURN) + FULL_TURN) % FULL_TURN) - Math.PI;
 };
 
+export const boxCentre = (pos: Readonly<Vec3>, size: Readonly<Vec3>): Vec3 => [
+  pos[0] + size[0] / 2,
+  pos[1] + size[1] / 2,
+  pos[2] + size[2] / 2,
+];
+
 const CHUNK_BITS = 5;
 export const CHUNK = 1 << CHUNK_BITS;
 export const CHUNK_VOLUME = CHUNK * CHUNK * CHUNK;

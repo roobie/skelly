@@ -16,7 +16,7 @@ it('restores the look module from the kit spare once its one seeded failure is f
   const selected = withReusedBuilds(() =>
     selectBundledMods(productModIntake, [], [], {
       startMod: { form: 'id', id: mod },
-      debugStartKit: true,
+      debug: true,
     }),
   );
   expect(selected.issues).toEqual([]);

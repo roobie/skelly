@@ -2,7 +2,7 @@
 // systems registered on it. Pure, so scenario tests run it headless.
 
 import { Body, type BodyImpact, type BodyRegion, type BodyState, type DamageKind, type Touch } from './body.ts';
-import { type ClockSettings, calendarAt, simToGameHours } from './clock.ts';
+import { type ClockSettings, calendarAt, continueClock, SECONDS_PER_HOUR, sameClock } from './clock.ts';
 import { Compression, type CompressionLimits, type CompressionOwner, longActionLimits } from './compression.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
@@ -25,7 +25,7 @@ import type { BodyTuningDef, CompressionCaps } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { SoundId } from './soundEvents.ts';
 import type { SoundEmission } from './soundPicker.ts';
-import type { SimSeconds } from './time.ts';
+import { gameSecondsOver, type SimSeconds, simTimeAtElapsed } from './time.ts';
 
 /** Events systems emit. Sound choices and their hearing stimuli are committed before playback. */
 export type SimEvent =
@@ -129,10 +129,11 @@ export class Simulation {
       id: 'needs',
       rate: NEEDS_RATE,
       maxStep: NEEDS_MAX_STEP,
-      tick: (dt) => {
+      tick: (dt, time) => {
         const { restRate } = this.actions;
         const awake = awakeRates(this.body);
-        for (const reason of stepNeeds(this.needs, this.body, simToGameHours(this.clock, dt), {
+        const gameHours = gameSecondsOver(this.clock, dt, time) / SECONDS_PER_HOUR;
+        for (const reason of stepNeeds(this.needs, this.body, gameHours, {
           damageImmune: this.godMode,
           rates: restRate === undefined ? awake : { ...awake, fatigue: restRate },
           recoveryFactor: this.recoveryFactor,
@@ -151,8 +152,8 @@ export class Simulation {
       id: 'body',
       rate: NEEDS_RATE,
       maxStep: NEEDS_MAX_STEP,
-      tick: (dt) => {
-        const cause = this.body.advance(dt, this.godMode, dt * this.clock.ratio, {
+      tick: (dt, time) => {
+        const cause = this.body.advance(dt, this.godMode, gameSecondsOver(this.clock, dt, time), {
           recovering: needsAllowRecovery(this.needs, this.body, this.recoveryState),
           recoveryFactor: this.recoveryFactor,
         });
@@ -177,7 +178,7 @@ export class Simulation {
   snapshotState(): Readonly<SimulationState> {
     return freezeSnapshot({
       seed: this.seed,
-      clock: { ratio: this.clock.ratio, start: this.clock.start },
+      clock: structuredClone(this.clock),
       time: this.time,
       scheduler: this.scheduler.snapshotState() as SchedulerState,
       needs: { ...this.needs },
@@ -198,7 +199,8 @@ export class Simulation {
 
   /** Restores onto a freshly constructed runtime after registering its systems. */
   restoreState(state: SimulationState): void {
-    if (state.seed !== this.seed || state.clock.ratio !== this.clock.ratio || state.clock.start !== this.clock.start) {
+    const continued = continueClock(state.clock, state.time, this.clock.ratio);
+    if (state.seed !== this.seed || !sameClock(this.clock, continued)) {
       throw new Error('Simulation identity does not match snapshot');
     }
     if (!Number.isFinite(state.compression.c) || state.compression.c < 1) {
@@ -244,7 +246,7 @@ export class Simulation {
 
   /** Explicit debug-panel time travel; skipped time is not simulated. */
   setDebugCalendarTime(calendarSeconds: number): void {
-    const time = (calendarSeconds - this.clock.start) / this.clock.ratio;
+    const time = simTimeAtElapsed(this.clock, calendarSeconds - this.clock.start);
     if (!Number.isFinite(time) || time < this.time) {
       throw new Error(`Invalid debug calendar time ${calendarSeconds}`);
     }

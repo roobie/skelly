@@ -7,6 +7,7 @@ import type { Registry } from './content.ts';
 import type { HandSide } from './inventory.ts';
 import { type EffectActor, type EffectTrace, type Modifier, modified, type SkilledActor } from './modifiers.ts';
 import { ResourcePools } from './resourcePools.ts';
+import { memberKeysMatch } from './savedParticipation.ts';
 import type { AbilityDef } from './schema/abilities.ts';
 import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
@@ -37,10 +38,11 @@ export interface PoolState {
 
 export interface CharacterState {
   handedness: HandSide;
+  members: { attributes: string[]; skills: string[] };
   attributes: Record<string, number>;
   skills: Record<string, number>;
   practice: Record<string, number>;
-  knownRecipes: string[];
+  learnedRecipes: string[];
   abilities: Record<string, AbilityState>;
   pools: Record<string, PoolState>;
 }
@@ -102,6 +104,12 @@ export interface CharacterOptions {
   readonly modifierSource?: (() => readonly Modifier[]) | undefined;
 }
 
+const clearValues = (values: Record<string, number>): void => {
+  for (const id of Object.keys(values)) {
+    Reflect.deleteProperty(values, id);
+  }
+};
+
 export class Character implements HandedCharacter, SkilledActor {
   skillForCapability(capability: string): string | undefined {
     return claimed(this.registry.skills, capability)?.id;
@@ -128,7 +136,28 @@ export class Character implements HandedCharacter, SkilledActor {
   readonly trace: EffectTrace = new Map();
   readonly skills: Record<string, number>;
   readonly practice: Record<string, number>;
-  readonly knownRecipes: Set<string>;
+  private readonly learnedRecipes = new Set<string>();
+  private recipeKnowledge: { levels: string; learnedCount: number; recipes: ReadonlySet<string> } | undefined;
+
+  get knownRecipes(): ReadonlySet<string> {
+    // Starts, practice awards and explicit learning share one cache validity check rather than separate invalidation rules.
+    const levels = Object.values(this.skills).join(',');
+    if (this.recipeKnowledge?.levels !== levels || this.recipeKnowledge.learnedCount !== this.learnedRecipes.size) {
+      const recipes = new Set(this.learnedRecipes);
+      for (const recipe of this.registry.recipes.values()) {
+        const unlock = recipe.skillUnlock;
+        if (!unlock) {
+          continue;
+        }
+        const provider = claimed(this.registry.skills, unlock.skill);
+        if (!provider || this.skills[provider.id]! >= unlock.level) {
+          recipes.add(recipe.id);
+        }
+      }
+      this.recipeKnowledge = { levels, learnedCount: this.learnedRecipes.size, recipes };
+    }
+    return this.recipeKnowledge.recipes;
+  }
   /** Known abilities are opt-in, independently of body resources. */
   private readonly abilities = new Map<string, AbilityState>();
   readonly resources: ResourcePools;
@@ -145,13 +174,6 @@ export class Character implements HandedCharacter, SkilledActor {
     this.attributes = innateAttributes(registry);
     this.skills = Object.fromEntries([...registry.skills.keys()].map((id) => [id, SKILL_LEVEL_MIN]));
     this.practice = Object.fromEntries([...registry.skills.keys()].map((id) => [id, 0]));
-    this.knownRecipes = new Set();
-    for (const recipe of registry.recipes.values()) {
-      const unlock = recipe.skillUnlock;
-      if (unlock && (!claimed(registry.skills, unlock.skill) || unlock.level === SKILL_LEVEL_MIN)) {
-        this.learnRecipes([recipe.id]);
-      }
-    }
   }
 
   initializeAttributes(values: Readonly<Record<string, number>>): void {
@@ -188,7 +210,6 @@ export class Character implements HandedCharacter, SkilledActor {
     for (const [id, level] of Object.entries(skills)) {
       this.skills[id] = level;
       this.practice[id] = 0;
-      this.learnSkillRecipes(id, level);
     }
     this.learnRecipes(recipes);
   }
@@ -290,10 +311,11 @@ export class Character implements HandedCharacter, SkilledActor {
       Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, state]) => [id, { ...state }]));
     return freezeSnapshot({
       handedness: this.handedness,
+      members: { attributes: Object.keys(this.attributes).sort(), skills: Object.keys(this.skills).sort() },
       attributes: { ...this.attributes },
       skills: { ...this.skills },
       practice: { ...this.practice },
-      knownRecipes: [...this.knownRecipes].sort(),
+      learnedRecipes: [...this.learnedRecipes].sort(),
       abilities: sorted(this.abilities),
       pools: this.resources.snapshot(),
     });
@@ -319,30 +341,13 @@ export class Character implements HandedCharacter, SkilledActor {
       remaining -= practiceForNextLevel(this.registry, level);
       level += 1;
     }
-    if (level > this.skills[skill]!) {
-      this.learnSkillRecipes(skill, level);
-    }
     this.skills[skill] = level;
     this.practice[skill] = level >= tier ? 0 : remaining;
   }
 
-  private learnSkillRecipes(skill: string, level: number): void {
-    for (const recipe of this.registry.recipes.values()) {
-      if (
-        recipe.skillUnlock &&
-        claimed(this.registry.skills, recipe.skillUnlock.skill)?.id === skill &&
-        recipe.skillUnlock.level <= level
-      ) {
-        this.learnRecipes([recipe.id]);
-      }
-    }
-  }
-
   learnRecipes(recipes: readonly string[]): void {
     for (const id of recipes) {
-      if (!this.knownRecipes.has(id)) {
-        this.knownRecipes.add(id);
-      }
+      this.learnedRecipes.add(id);
     }
   }
 
@@ -355,20 +360,23 @@ export class Character implements HandedCharacter, SkilledActor {
       throw new Error('Invalid saved character handedness');
     }
     const character = new Character(registry, { ...options, handedness: state.handedness });
-    if (!savedAttributesMatch(registry, state.attributes)) {
+    if (!savedAttributesMatch(registry, state.attributes, state.members.attributes)) {
       throw new Error('Saved attributes do not match the character attribute definitions');
     }
+    clearValues(character.attributes);
     Object.assign(character.attributes, state.attributes);
-    const keys = Object.keys(state.skills);
-    const practiceKeys = Object.keys(state.practice);
+    const knownSkills = state.members.skills.every((id) => registry.skills.has(id));
     if (
-      keys.length !== registry.skills.size ||
-      keys.some((id) => !registry.skills.has(id)) ||
-      practiceKeys.length !== registry.skills.size ||
-      practiceKeys.some((id) => !registry.skills.has(id))
+      !(
+        knownSkills &&
+        memberKeysMatch(state.members.skills, Object.keys(state.skills)) &&
+        memberKeysMatch(state.members.skills, Object.keys(state.practice))
+      )
     ) {
       throw new Error('Saved skills do not match the character skill definitions');
     }
+    clearValues(character.skills);
+    clearValues(character.practice);
     for (const [id, level] of Object.entries(state.skills)) {
       if (!Number.isSafeInteger(level) || level < SKILL_LEVEL_MIN || level > SKILL_LEVEL_LEGENDARY) {
         throw new Error(`Invalid skill level for ${id}`);
@@ -380,12 +388,11 @@ export class Character implements HandedCharacter, SkilledActor {
       }
       character.practice[id] = practice;
     }
-    character.knownRecipes.clear();
-    for (const id of state.knownRecipes) {
-      if (!registry.recipes.has(id) || character.knownRecipes.has(id)) {
-        throw new Error(`Invalid known recipe ${id}`);
+    for (const id of state.learnedRecipes) {
+      if (!registry.recipes.has(id) || character.learnedRecipes.has(id)) {
+        throw new Error(`Invalid learned recipe ${id}`);
       }
-      character.knownRecipes.add(id);
+      character.learnedRecipes.add(id);
     }
     character.restoreMagic(state);
     return character;

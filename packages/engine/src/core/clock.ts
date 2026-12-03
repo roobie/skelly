@@ -1,11 +1,11 @@
 // The game clock. Simulation seconds run `c`× faster during compression; calendar
-// seconds run `ratio`× faster than simulation seconds (`packages/deadvox/DESIGN.md`, "Time").
+// seconds run `ratio`× faster than simulation seconds (`packages/deadvox/DESIGN.md`, "Clocks and units").
 
 export const SECONDS_PER_HOUR = 3600;
 export const SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR;
 
 import { type DayCycle, dayPhaseAt } from './dayPhase.ts';
-import { type GameTimeOfDay, gameTimeOfDay, simTimestamp, simToGameTimestamp } from './time.ts';
+import { type ClockConversion, type GameTimeOfDay, gameTimeOfDay, simTimestamp, simToGameTimestamp } from './time.ts';
 
 /** Names a spawn window may use for a time; the day cycle content gives them their values. */
 export const SPAWN_TIME_NAMES = ['midnight', 'dawn', 'noon', 'dusk'] as const;
@@ -41,12 +41,44 @@ export const resolveSpawnTime = (cycle: SpawnTimeCycle, time: SpawnTime): GameTi
 
 export type SpawnTimeWindowField = { [Property in 'window']?: SpawnTimeWindow };
 
-export interface ClockSettings {
-  /** Calendar seconds per simulation second. */
-  readonly ratio: number;
-  /** Calendar seconds at simulation time 0, counted from midnight of day 1. */
-  readonly start: number;
-}
+/** A world's clock; its `start` is counted from midnight of day 1. */
+export type ClockSettings = ClockConversion;
+
+/** The clock of a world saved at `simTime` from there on at `ratio`: the one place a world's pace changes. */
+export const continueClock = (saved: ClockSettings, simTime: number, ratio: number): ClockSettings => {
+  if (saved.ratio === ratio) {
+    return saved;
+  }
+  const { earlierPaces = [], start } = saved;
+  const ran = simTime > (earlierPaces.at(-1)?.untilSimTimestamp ?? 0);
+  const paces = ran ? [...earlierPaces, { ratio: saved.ratio, untilSimTimestamp: simTime }] : earlierPaces;
+  return { ratio, start, ...(paces.length === 0 ? {} : { earlierPaces: paces }) };
+};
+
+export const sameClock = (a: ClockSettings, b: ClockSettings): boolean => {
+  const paces = a.earlierPaces ?? [];
+  const others = b.earlierPaces ?? [];
+  return (
+    a.ratio === b.ratio &&
+    a.start === b.start &&
+    paces.length === others.length &&
+    paces.every(
+      ({ ratio, untilSimTimestamp }, index) =>
+        ratio === others[index]!.ratio && untilSimTimestamp === others[index]!.untilSimTimestamp,
+    )
+  );
+};
+
+/** Refuses a saved clock whose earlier paces are out of order or end after the save. */
+export const assertClockHistory = ({ earlierPaces = [] }: ClockSettings, simTime: number): void => {
+  let from = 0;
+  for (const { untilSimTimestamp } of earlierPaces) {
+    if (!(untilSimTimestamp > from && untilSimTimestamp <= simTime)) {
+      throw new Error('Invalid clock history');
+    }
+    from = untilSimTimestamp;
+  }
+};
 
 /** Calendar seconds at a simulation time. */
 export const calendarAt = (clock: ClockSettings, simTime: number): number =>
@@ -55,7 +87,7 @@ export const calendarAt = (clock: ClockSettings, simTime: number): number =>
 /** Simulation seconds in one game hour. */
 export const simSecondsPerHour = (clock: ClockSettings): number => SECONDS_PER_HOUR / clock.ratio;
 
-/** Game hours for a span of simulation seconds. */
+/** Game hours for a span of simulation seconds at the clock's present pace. */
 export const simToGameHours = (clock: ClockSettings, simSeconds: number): number =>
   (simSeconds * clock.ratio) / SECONDS_PER_HOUR;
 
@@ -71,12 +103,6 @@ export const hourOfDay = (calendar: number): number =>
 export const nextTimeOfDay = (calendar: number, timeOfDay: number): number => {
   const today = Math.floor(calendar / SECONDS_PER_DAY) * SECONDS_PER_DAY + timeOfDay;
   return today > calendar ? today : today + SECONDS_PER_DAY;
-};
-
-/** The simulation time the clock next shows a time of day, strictly after `simTime`. */
-export const nextSimTimeAt = (clock: ClockSettings, simTime: number, timeOfDay: number): number => {
-  const calendar = calendarAt(clock, simTime);
-  return simTime + (nextTimeOfDay(calendar, timeOfDay) - calendar) / clock.ratio;
 };
 
 /** Day number, starting at 1. */

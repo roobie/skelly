@@ -21,6 +21,8 @@ const sample = (frameRealMs: number, extra: Partial<PerfSample> = {}): PerfSampl
   y: 0,
   z: 0,
   speed: 0,
+  generatedAheadMetres: 0,
+  drawnAheadMetres: 0,
   ...extra,
 });
 
@@ -34,6 +36,9 @@ const rebuildAt = (x: number, cause: PerfRebuild['cause'] = 'travel'): PerfRebui
   z: 0,
   collectRealMs: 0,
   collidersRealMs: 0,
+  built: 0,
+  dropped: 0,
+  waiting: 0,
 });
 
 it('reports nearest-rank percentiles, and sets the hitch bar from the median frame', () => {
@@ -75,15 +80,42 @@ it('measures spacing from travel rebuilds only and ranks the worst frames', () =
   ]);
 });
 
-it('reports no hitch share and no spacing as null, which JSON keeps, when nothing hitched or rebuilt', () => {
-  const summary = JSON.parse(JSON.stringify(summarise([sample(10), sample(10)], []))) as Record<string, unknown>;
-  expect(summary).toMatchObject({ hitchShareWithRebuild: null, travelRebuildSpacingMetres: null });
+it('sets speed, terrain ahead, rebuild rate and the cost of one rebuild and one step beside the frame times', () => {
+  const samples = [
+    sample(500, { speed: 10, generatedAheadMetres: 60, steps: 2, solverRealMs: 4, contactRealMs: 2 }),
+    sample(500, { speed: 28, generatedAheadMetres: 20, steps: 1, solverRealMs: 8, contactRealMs: 1 }),
+    sample(1000, { speed: 27, generatedAheadMetres: 40, steps: 0 }),
+  ];
+  const rebuilds = [
+    { ...rebuildAt(0), collectRealMs: 3, collidersRealMs: 4 },
+    { ...rebuildAt(7), collectRealMs: 1, collidersRealMs: 1 },
+    rebuildAt(9, 'edit'),
+  ];
+  expect(summarise(samples, rebuilds)).toMatchObject({
+    medianSpeed: 27,
+    maxSpeed: 28,
+    leastGeneratedAheadMetres: 20,
+    travelRebuildsPerRealSecond: 1,
+    rebuildRealMs: { median: 2, max: 7 },
+    stepRealMs: { median: 3, max: 9 },
+  });
+});
+
+it('reports what was not seen as null, which JSON keeps, when nothing hitched, rebuilt or stepped', () => {
+  const still = sample(10, { steps: 0 });
+  const summary = JSON.parse(JSON.stringify(summarise([still, still], []))) as Record<string, unknown>;
+  expect(summary).toMatchObject({
+    hitchShareWithRebuild: null,
+    travelRebuildSpacingMetres: null,
+    rebuildRealMs: null,
+    stepRealMs: null,
+  });
+  expect(summarise([], []).travelRebuildsPerRealSecond).toBeNull();
 });
 
 it('closes a frame at the next one, so a rebuild lands in the frame that ran it', () => {
   const context: PerfContext = {
     surface: 'voxels',
-    rampRunCells: 1,
     contactModel: 'arcade',
     car: 'car',
     carKey: 'key',
@@ -91,20 +123,23 @@ it('closes a frame at the next one, so a rebuild lands in the frame that ran it'
     site: 'site',
     seed: 1,
     lapReplay: false,
+    lookAhead: false,
+    rampLengths: {},
     hardware: undefined,
   };
-  const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4 };
+  const pose = { position: { x: 1, y: 2, z: 3 }, speed: 4, generatedAheadMetres: 5, drawnAheadMetres: 5 };
+  const update = { built: 1, dropped: 1, near: 0, waiting: 0, window: { min: [0, 0, 0], max: [1, 1, 1] } } as const;
   const recorder = new PerfRecorder(context);
   recorder.begin(100);
   recorder.step({ solverRealMs: 2, contactRealMs: 1 });
-  recorder.rebuild({ cause: 'travel', centre: { x: 5, y: 0, z: 6 }, collectRealMs: 7, collidersRealMs: 8 });
+  recorder.rebuild({ ...update, cause: 'travel', centre: { x: 5, y: 0, z: 6 }, collectRealMs: 7, collidersRealMs: 8 });
   recorder.end(20, pose);
   expect(recorder.frames).toBe(0);
   recorder.begin(130);
   recorder.step({ solverRealMs: 3, contactRealMs: 1 });
   recorder.end(4, pose);
   recorder.begin(146);
-  recorder.rebuild({ cause: 'edit', centre: { x: 9, y: 0, z: 9 }, collectRealMs: 1, collidersRealMs: 1 });
+  recorder.rebuild({ ...update, cause: 'edit', centre: { x: 9, y: 0, z: 9 }, collectRealMs: 1, collidersRealMs: 1 });
   recorder.end(1, pose); // the last frame never closes, so it and its rebuild are dropped
   const { samples, rebuilds, summary } = recorder.report();
   expect(samples).toHaveLength(2);
