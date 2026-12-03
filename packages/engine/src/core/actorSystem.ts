@@ -645,11 +645,12 @@ const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSi
   }
   // The obstacle's ground is its top block's, raised by any slope on it.
   const slope = physics.slopes?.(probeX, top, probeZ);
-  const riseMetres = (top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0) - body.pos[1]) * blockSize;
+  const ground = top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0);
+  const riseMetres = (ground - body.pos[1]) * blockSize;
   if (riseMetres <= physics.stepHeight * blockSize || riseMetres > maxJumpMetres) {
     return false;
   }
-  for (let y = top; y < Math.ceil(top + body.height); y++) {
+  for (let y = top; y < Math.ceil(ground + body.height); y++) {
     if (isSolid(probeX, y, probeZ)) {
       return false;
     }
