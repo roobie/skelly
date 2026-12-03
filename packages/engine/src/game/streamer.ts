@@ -6,6 +6,7 @@ import { RevealWindow } from '../core/columnReveal.ts';
 import { CHUNK, chunkKey, toChunk, type Vec3 } from '../core/coords.ts';
 import type { FencePostDefs } from '../core/fencePosts.ts';
 import type { MeshData } from '../core/mesher.ts';
+import type { RampRead } from '../core/rampSurface.ts';
 import type { Scale } from '../core/scale.ts';
 import type { SkySnapshot } from '../core/skySnapshot.ts';
 import type { SkyResult } from '../core/skyTransport.ts';
@@ -75,6 +76,12 @@ export interface StreamerOptions {
   /** Liquid flag per block id (`blockLiquids`). */
   liquids?: Uint8Array;
   fencePosts?: FencePostDefs;
+  /** Each block's solidity and ramp length by id (`blockRamps`); without them every rise is drawn as a step. */
+  rampBlocks?: RampRead['blocks'];
+  /** Whether slopes are drawn from the start; `Streamer.setDrawnRamps` changes it. */
+  drawnRamps?: boolean;
+  /** A chunk's cells the player placed or dug (`playerWorkIn`), which keep hard edges where `world` cannot tell. */
+  playerWork?: (chunk: Vec3) => readonly number[];
   scale: Scale;
   /** Mesh radius in chunks (a disc). Terrain is generated for every neighbour of a meshed column. */
   radius: number;
@@ -152,6 +159,7 @@ export class Streamer {
   private readonly jobs: TerrainJobs | undefined;
   private readonly sources: MeshSources | undefined;
   private generationFailed = false;
+  private slopes: boolean;
   failure: string | undefined;
 
   get loadingWorkUnits(): number {
@@ -241,6 +249,7 @@ export class Streamer {
 
   constructor(opts: StreamerOptions) {
     this.opts = opts;
+    this.slopes = opts.drawnRamps === true;
     this.sources = opts.debug ? new MeshSources() : undefined;
     opts.meshes.setRevealedColumns(new Set());
     this.occluders = Uint8Array.from({ length: opts.colors.length / 3 }, (_, id) =>
@@ -265,9 +274,10 @@ export class Streamer {
         liquids: opts.liquids ?? new Uint8Array(0),
         fencePosts: opts.fencePosts ?? [],
         occluders: this.occluders,
+        ...(opts.rampBlocks ? { rampBlocks: opts.rampBlocks } : {}),
       });
       this.workers.push(worker);
-      this.sentChunks.set(worker, new SentChunks());
+      this.sentChunks.set(worker, new SentChunks(opts.playerWork));
     }
     this.maxInFlight = count * 2;
     if (opts.terrainWorkers) {
@@ -506,6 +516,29 @@ export class Streamer {
 
   /** Call after editing blocks with the chunks World.setBlock returned. */
   markEdited(chunks: Vec3[], source: TerrainEditSource): void {
+    this.remesh(chunks, source);
+  }
+
+  /** Whether terrain is drawn with its eased slopes. */
+  get drawnRamps(): boolean {
+    return this.slopes;
+  }
+
+  /** Turns slopes on or off, and remeshes every drawn chunk and any whose mesh is on its way, so the view shows it. */
+  setDrawnRamps(drawn: boolean): void {
+    if (drawn === this.slopes) {
+      return;
+    }
+    this.slopes = drawn;
+    const keys = new Set([...this.opts.meshes.keys(), ...this.inFlight]);
+    this.remesh(
+      [...keys].map((key) => key.split(',').map(Number) as Vec3),
+      'drawnRamps',
+    );
+  }
+
+  /** Meshes `chunks` again; a mesh already on its way for one of them is dropped when it arrives. */
+  private remesh(chunks: readonly Vec3[], source: MeshSource): void {
     this.settled = false;
     for (const [cx, cy, cz] of chunks) {
       const key = chunkKey(cx, cy, cz);
@@ -995,7 +1028,12 @@ export class Streamer {
     this.nextWorker += 1;
     // The worker builds the padded and wide arrays; the main thread only copies the chunks they read that it lacks.
     const [neighbourhood, transfer] = this.sentChunks.get(worker)!.send(world, [cx, cy, cz], scale.minCy);
-    this.send(worker, { type: 'mesh', key, version: this.versions.get(key) ?? 0, neighbourhood }, transfer);
+    const version = this.versions.get(key) ?? 0;
+    this.send(
+      worker,
+      { type: 'mesh', key, version, neighbourhood, ...(this.slopes ? { slopes: true as const } : {}) },
+      transfer,
+    );
   }
 
   private receive(worker: MesherPort, msg: FromMesher): void {
