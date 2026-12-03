@@ -74,7 +74,7 @@ describe('ramp surface', () => {
     const soft = rampField(bankedGround(SOFT, [SOFT]), window);
     expect(surfaceHeightAt(soft, 0.5, 0, 1.5)).toBeGreaterThan(1);
     const hard = rampField(bankedGround(HARD, [SOFT]), window);
-    expect(hard.cells.size).toBe(0);
+    expect(hard.cells.length).toBe(0);
     expect(surfaceHeightAt(hard, 0.5, 0, 1.5)).toBe(1);
   });
 
@@ -92,8 +92,8 @@ describe('ramp surface', () => {
 
   it('keeps a rise of two blocks a wall', () => {
     const window = box(0, MESH_REACH, 0, 4);
-    expect(rampField(bankedGround(SOFT, [SOFT]), window).cells.size).toBeGreaterThan(0);
-    expect(rampField(bankedGround(SOFT, [SOFT, SOFT]), window).cells.size).toBe(0);
+    expect(rampField(bankedGround(SOFT, [SOFT]), window).cells.length).toBeGreaterThan(0);
+    expect(rampField(bankedGround(SOFT, [SOFT, SOFT]), window).cells.length).toBe(0);
   });
 
   it('keeps every corner a slope shares with unsloped ground at that ground, so no crack opens at its edge', () => {
@@ -201,7 +201,7 @@ describe('player work under ramps', () => {
       if (placed) {
         world.support.markPlaced([1, 1, 1]);
       }
-      return rampField(worldRead(world), rows(0, 1)).cells.size;
+      return rampField(worldRead(world), rows(0, 1)).cells.length;
     };
     expect(coned(false)).toBeGreaterThan(0);
     expect(coned(true)).toBe(0);

@@ -54,8 +54,12 @@ export interface RampCell {
 
 export interface RampField {
   readonly box: RampBox;
-  /** Keyed by the cell's index within the box; see `rampCellAt`. */
-  readonly cells: ReadonlyMap<number, RampCell>;
+  readonly cells: readonly RampCell[];
+  /**
+   * For each ground block of the rows that hold a cell, one more than its cell's place in `cells`, or 0 where it has
+   * none; see `rampCellAt`. A body or ray asks at every step, and one read of this answers where a map would hash.
+   */
+  readonly slots: Int32Array;
   /**
    * How many of the box's levels had ground that bears a slope. Each read the columns in reach of that ground, so a
    * caller that spreads the field's work over frames prices it by these rather than by the box.
@@ -364,8 +368,23 @@ const formingRaised = (level: NonNullable<ReturnType<typeof levelRise>>, columns
   return best.id;
 };
 
-const cellKey = ({ min, max }: RampBox, x: number, y: number, z: number): number =>
-  x - min[0] + (max[0] - min[0]) * (z - min[2] + (max[2] - min[2]) * (y - min[1]));
+/** Where the ground block (`x`, `y`, `z`) falls in a field's `slots`, which start at the lowest row holding a cell. */
+const slotOf = (
+  { box: { min, max }, rows }: Pick<RampField, 'box' | 'rows'>,
+  x: number,
+  y: number,
+  z: number,
+): number => x - min[0] + (max[0] - min[0]) * (z - min[2] + (max[2] - min[2]) * (y - rows.low));
+
+const slotsOf = (field: Pick<RampField, 'box' | 'rows' | 'cells'>): Int32Array => {
+  const { box, rows, cells } = field;
+  const perRow = (box.max[0] - box.min[0]) * (box.max[2] - box.min[2]);
+  const slots = new Int32Array(cells.length > 0 ? perRow * (rows.high - rows.low + 1) : 0);
+  cells.forEach(({ x, y, z }, at) => {
+    slots[slotOf(field, x, y, z)] = at + 1;
+  });
+  return slots;
+};
 
 /**
  * The slopes that ease each one-block rise over the flat ground before it, for the cells of `box`. A slope forms only
@@ -378,7 +397,7 @@ const cellKey = ({ min, max }: RampBox, x: number, y: number, z: number): number
  */
 export const rampField = (read: RampRead, box: RampBox): RampField => {
   const margin = MESH_REACH;
-  const cells = new Map<number, RampCell>();
+  const cells: RampCell[] = [];
   let levels = 0;
   const rows = { low: Number.POSITIVE_INFINITY, high: Number.NEGATIVE_INFINITY };
   for (const bearing of bearingGround(read, box)) {
@@ -399,13 +418,13 @@ export const rampField = (read: RampRead, box: RampBox): RampField => {
       for (let x = x0; x < x1; x++) {
         const cell = rampCell(level, columns, [x - x0, z - z0]);
         if (cell) {
-          cells.set(cellKey(box, x, y, z), { x, y, z, ...cell });
+          cells.push({ x, y, z, ...cell });
           [rows.low, rows.high] = [Math.min(rows.low, y), Math.max(rows.high, y)];
         }
       }
     }
   }
-  return { box, cells, levels, rows };
+  return { box, cells, slots: slotsOf({ box, rows, cells }), levels, rows };
 };
 
 /** The slope over the cell `ix`, `iz` in the box, or none where it is no ramp-bearing ground or no corner stands above its top. */
@@ -439,7 +458,8 @@ export const rampCellAt = (field: RampField, x: number, y: number, z: number): R
   const { box, rows } = field;
   const { min, max } = box;
   const inside = x >= min[0] && x < max[0] && y >= rows.low && y <= rows.high && z >= min[2] && z < max[2];
-  return inside ? field.cells.get(cellKey(box, x, y, z)) : undefined;
+  const slot = inside ? field.slots[slotOf(field, x, y, z)]! : 0;
+  return slot === 0 ? undefined : field.cells[slot - 1];
 };
 
 /** A cell's rise at (`u`, `v`) across it along x and z, on the triangle of its split that holds the point. */
@@ -459,11 +479,9 @@ export const slopeRiseAt = (cell: RampCell, x: number, z: number): number => ris
  * A cell's highest rise over the rectangle `u0`, `v0`, `u1`, `v1` across it, from its low to its high corner. Each triangle of the split is
  * flat, so the highest point is a corner of the rectangle or where the split's diagonal crosses its edges.
  */
-export const highestRiseOver = (
-  cell: RampCell,
-  [u0, v0, u1, v1]: readonly [number, number, number, number],
-): number => {
-  // Bodies ask this per footprint cell on every move, so it builds no list of points.
+// biome-ignore lint/complexity/useMaxParams: bodies ask this per footprint cell on every move, so the rectangle comes as numbers, with no array made per call.
+export const highestRiseOver = (cell: RampCell, u0: number, v0: number, u1: number, v1: number): number => {
+  // For the same reason it builds no list of points.
   const flip = cell.diagonal !== 0;
   const riseIn = (u: number, v: number) =>
     u >= u0 && u <= u1 && v >= v0 && v <= v1 ? riseWithin(cell, u, v) : Number.NEGATIVE_INFINITY;

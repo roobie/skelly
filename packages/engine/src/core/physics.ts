@@ -154,13 +154,14 @@ const slopeTop = (body: Body, slopes: SlopeAt, enough = Number.POSITIVE_INFINITY
     for (let cx = Math.floor(x - halfX); cx < Math.ceil(x + halfX) && top <= enough; cx++) {
       const cell = slopes(cx, row, cz);
       if (cell) {
-        const area = [
+        const rise = highestRiseOver(
+          cell,
           Math.max(0, x - halfX - cx),
           Math.max(0, z - halfZ - cz),
           Math.min(1, x + halfX - cx),
           Math.min(1, z + halfZ - cz),
-        ] as const;
-        top = Math.max(top, row + highestRiseOver(cell, area));
+        );
+        top = Math.max(top, row + rise);
       }
     }
   }

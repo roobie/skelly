@@ -476,7 +476,7 @@ const groundUnder = (ramps: RampField | undefined): Uint8Array => {
     return new Uint8Array(0);
   }
   const flags = new Uint8Array(PADDED ** 3);
-  for (const cell of ramps.cells.values()) {
+  for (const cell of ramps.cells) {
     const { x, y, z } = cell;
     if (inPadded(x, y, z)) {
       flags[paddedIndex(x + 1, y + 1, z + 1)] = SLOPE_GROUND | risingSides(cell);

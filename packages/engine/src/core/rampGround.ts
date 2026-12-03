@@ -26,7 +26,8 @@ export type RampWorld = ChunkSource & Pick<World, 'support' | 'dug' | 'ramps'>;
 const AIR = 0;
 const NO_GROUND: RampField = {
   box: { min: [0, 0, 0], max: [0, 0, 0] },
-  cells: new Map(),
+  cells: [],
+  slots: new Int32Array(0),
   levels: 0,
   rows: { low: 0, high: -1 },
 };
@@ -148,7 +149,7 @@ export class RampGround {
     }
     this.floorChunks.add(chunkNumber(toChunk(x), toChunk(y - 1), toChunk(z)));
     const cell = this.slopeAt(x, y, z);
-    return y + (cell ? highestRiseOver(cell, [...low, ...high]) : 0);
+    return y + (cell ? highestRiseOver(cell, ...low, ...high) : 0);
   };
 
   /**
@@ -239,13 +240,14 @@ export const boxUnderSlope = (slopes: SlopeAt, low: Readonly<Vec3>, high: Readon
         if (!cell) {
           continue;
         }
-        const area = [
+        const rise = highestRiseOver(
+          cell,
           Math.max(0, low[0] - x),
           Math.max(0, low[2] - z),
           Math.min(1, high[0] - x),
           Math.min(1, high[2] - z),
-        ] as const;
-        if (low[1] < y + highestRiseOver(cell, area)) {
+        );
+        if (low[1] < y + rise) {
           return true;
         }
       }
