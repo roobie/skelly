@@ -39,7 +39,7 @@ export class HeldChunks {
 }
 
 /** The mesh of the requested chunk, built from its neighbourhood. */
-export const buildRequestedMesh = (init: MesherInit, { key, neighbourhood }: ReceivedMeshRequest): MeshData =>
+export const buildRequestedMesh = (init: MesherInit, { key, neighbourhood, slopes }: ReceivedMeshRequest): MeshData =>
   buildMesh(paddedFrom(neighbourhood), init.colors, {
     patterns: init.patterns,
     wide: wideFrom(neighbourhood, init.occluders),
@@ -49,5 +49,5 @@ export const buildRequestedMesh = (init: MesherInit, { key, neighbourhood }: Rec
     liquids: init.liquids,
     fencePosts: init.fencePosts,
     origin: key.split(',').map((coordinate) => Number(coordinate) * CHUNK) as Vec3,
-    ...(init.rampBlocks ? { ramps: rampField(rampReadFrom(neighbourhood, init.rampBlocks), RAMP_BOX) } : {}),
+    ...(slopes && init.rampBlocks ? { ramps: rampField(rampReadFrom(neighbourhood, init.rampBlocks), RAMP_BOX) } : {}),
   });

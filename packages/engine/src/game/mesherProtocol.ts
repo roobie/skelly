@@ -46,6 +46,8 @@ export interface MeshRequest {
   key: string;
   version: number;
   neighbourhood: SentNeighbourhood;
+  /** Draws eased slopes with the init's ramp table, so they can be turned on and off without a new init. */
+  slopes?: true;
 }
 
 /** A mesh request as its mesher reads it, with every neighbour's blocks in hand. */

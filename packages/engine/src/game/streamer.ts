@@ -78,6 +78,8 @@ export interface StreamerOptions {
   fencePosts?: FencePostDefs;
   /** Each block's solidity and ramp length by id (`blockRamps`); without them every rise is drawn as a step. */
   rampBlocks?: RampRead['blocks'];
+  /** Whether slopes are drawn from the start; `Streamer.setDrawnRamps` changes it. */
+  drawnRamps?: boolean;
   /** A chunk's cells the player placed or dug (`playerWorkIn`), which keep hard edges where `world` cannot tell. */
   playerWork?: (chunk: Vec3) => readonly number[];
   scale: Scale;
@@ -157,6 +159,7 @@ export class Streamer {
   private readonly jobs: TerrainJobs | undefined;
   private readonly sources: MeshSources | undefined;
   private generationFailed = false;
+  private drawnRamps: boolean;
   failure: string | undefined;
 
   get loadingWorkUnits(): number {
@@ -246,6 +249,7 @@ export class Streamer {
 
   constructor(opts: StreamerOptions) {
     this.opts = opts;
+    this.drawnRamps = opts.drawnRamps === true;
     this.sources = opts.debug ? new MeshSources() : undefined;
     opts.meshes.setRevealedColumns(new Set());
     this.occluders = Uint8Array.from({ length: opts.colors.length / 3 }, (_, id) =>
@@ -512,6 +516,24 @@ export class Streamer {
 
   /** Call after editing blocks with the chunks World.setBlock returned. */
   markEdited(chunks: Vec3[], source: TerrainEditSource): void {
+    this.remesh(chunks, source);
+  }
+
+  /** Turns slopes on or off, and remeshes every drawn chunk and any whose mesh is on its way, so the view shows it. */
+  setDrawnRamps(drawn: boolean): void {
+    if (drawn === this.drawnRamps) {
+      return;
+    }
+    this.drawnRamps = drawn;
+    const keys = new Set([...this.opts.meshes.keys(), ...this.inFlight]);
+    this.remesh(
+      [...keys].map((key) => key.split(',').map(Number) as Vec3),
+      'drawnRamps',
+    );
+  }
+
+  /** Meshes `chunks` again; a mesh already on its way for one of them is dropped when it arrives. */
+  private remesh(chunks: readonly Vec3[], source: MeshSource): void {
     this.settled = false;
     for (const [cx, cy, cz] of chunks) {
       const key = chunkKey(cx, cy, cz);
@@ -1001,7 +1023,12 @@ export class Streamer {
     this.nextWorker += 1;
     // The worker builds the padded and wide arrays; the main thread only copies the chunks they read that it lacks.
     const [neighbourhood, transfer] = this.sentChunks.get(worker)!.send(world, [cx, cy, cz], scale.minCy);
-    this.send(worker, { type: 'mesh', key, version: this.versions.get(key) ?? 0, neighbourhood }, transfer);
+    const version = this.versions.get(key) ?? 0;
+    this.send(
+      worker,
+      { type: 'mesh', key, version, neighbourhood, ...(this.drawnRamps ? { slopes: true as const } : {}) },
+      transfer,
+    );
   }
 
   private receive(worker: MesherPort, msg: FromMesher): void {
