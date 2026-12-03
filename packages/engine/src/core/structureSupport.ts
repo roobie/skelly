@@ -2,9 +2,9 @@
 // block matching natural ground is structure; see `packages/deadvox/SLICE-5.md`, "Support".
 
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
+import { type CellWatcher, ChunkCells } from './chunkCells.ts';
 import type { Registry } from './content.ts';
-import { CHUNK, chunkNumber, toChunk, type Vec3 } from './coords.ts';
-import type { MarkWatcher } from './dugCells.ts';
+import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import type { World } from './world.ts';
 
@@ -171,7 +171,6 @@ export interface SavedSupport {
 }
 
 const keyOf = (cell: Readonly<Vec3>): string => cell.join(',');
-const chunkOf = ([x, y, z]: Readonly<Vec3>): number => chunkNumber(toChunk(x), toChunk(y), toChunk(z));
 const validCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);
 const byRow = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[1] - b[1] || a[0] - b[0] || a[2] - b[2];
 
@@ -196,10 +195,7 @@ const registryBearings = new WeakMap<Registry, Set<keyof typeof BEARING_OFFSETS 
  * judge; it is saved, so a cascade cut short by its per-tick cap continues on the next tick and after a reload.
  */
 export class SupportState {
-  private readonly placedCells = new Map<string, Vec3>();
-  /** How many placed cells each chunk holds, so a ground field asking of every column skips chunks with none. */
-  private readonly placedPerChunk = new Map<number, number>();
-  private readonly placedWatchers = new Set<MarkWatcher>();
+  private readonly placedCells = new ChunkCells();
   private readonly frontier: CascadeEntry[] = [];
   private readonly queued = new Map<string, CascadeEntry>();
   private readonly lostCells = new Map<string, Vec3>();
@@ -208,18 +204,6 @@ export class SupportState {
 
   constructor(world: World) {
     this.world = world;
-  }
-
-  /** Calls `changed` with each cell whose placed mark is added or ended, for caches of what the marks shape. */
-  watchPlaced(changed: MarkWatcher): () => void {
-    this.placedWatchers.add(changed);
-    return () => this.placedWatchers.delete(changed);
-  }
-
-  private notePlaced(cell: Readonly<Vec3>): void {
-    for (const watcher of this.placedWatchers) {
-      watcher(cell);
-    }
   }
 
   /** Whether a cascade still has cells to judge. */
@@ -303,8 +287,18 @@ export class SupportState {
     this.queued.set(keyOf(cell), entry);
   }
 
-  isPlaced(cell: Readonly<Vec3>): boolean {
-    return this.placedPerChunk.has(chunkOf(cell)) && this.placedCells.has(keyOf(cell));
+  /** Calls `changed` with each cell whose placed mark is added or ended, for caches of what the marks shape. */
+  watchPlaced(changed: CellWatcher): () => void {
+    return this.placedCells.watch(changed);
+  }
+
+  isPlaced([x, y, z]: Readonly<Vec3>): boolean {
+    return this.placedCells.has(x, y, z);
+  }
+
+  /** The placed cells within the chunk at (`cx`, `cy`, `cz`), by `localIndex`. */
+  placedIn(cx: number, cy: number, cz: number): ReadonlySet<number> {
+    return this.placedCells.inChunk(cx, cy, cz);
   }
 
   /** Marks the block just placed at a cell, whose column is already installed. */
@@ -312,40 +306,18 @@ export class SupportState {
     if (!validCell(cell)) {
       throw new Error('Invalid placed cell');
     }
-    this.place(cell);
+    this.placedCells.add(...cell);
     this.world.touchColumn(toChunk(cell[0]), toChunk(cell[2]));
-    this.notePlaced(cell);
   }
 
-  clear(cell: Readonly<Vec3>): void {
-    if (this.placedCells.delete(keyOf(cell))) {
-      this.countPlaced(cell, -1);
-      this.notePlaced(cell);
-    }
-  }
-
-  private place(cell: Readonly<Vec3>): void {
-    const key = keyOf(cell);
-    if (!this.placedCells.has(key)) {
-      this.countPlaced(cell, 1);
-    }
-    this.placedCells.set(key, [cell[0], cell[1], cell[2]]);
-  }
-
-  private countPlaced(cell: Readonly<Vec3>, change: 1 | -1): void {
-    const chunk = chunkOf(cell);
-    const count = (this.placedPerChunk.get(chunk) ?? 0) + change;
-    if (count > 0) {
-      this.placedPerChunk.set(chunk, count);
-    } else {
-      this.placedPerChunk.delete(chunk);
-    }
+  clear([x, y, z]: Readonly<Vec3>): void {
+    this.placedCells.delete(x, y, z);
   }
 
   snapshotState(): Readonly<SavedSupport> {
     const cells = (from: Iterable<Vec3>) => [...from].map((cell) => [...cell] as Vec3).sort(byRow);
     return freezeSnapshot({
-      placed: cells(this.placedCells.values()),
+      placed: this.placedCells.cells().sort(byRow),
       frontier: this.frontier.map(({ cell, lostFloor }) => ({ cell: [...cell] as Vec3, lostFloor })),
       lost: cells(this.lostCells.values()),
     });
@@ -360,7 +332,7 @@ export class SupportState {
     registry: Registry,
     report: (issue: string) => void = warnRestoreIssue,
   ): string[] {
-    if (this.placedCells.size > 0 || this.frontier.length > 0 || this.lostCells.size > 0) {
+    if (!this.placedCells.isEmpty() || this.frontier.length > 0 || this.lostCells.size > 0) {
       throw new Error('Cannot restore over support state');
     }
     const issues = [...this.restoreCascade(state), ...this.restorePlaced(state, registry)];
@@ -396,8 +368,7 @@ export class SupportState {
         issues.push(`Dropped invalid placed cell at ${keyOf(cell)}`);
         continue;
       }
-      this.place([x, y, z]);
-      this.notePlaced(cell);
+      this.placedCells.add(x, y, z);
     }
     return issues;
   }

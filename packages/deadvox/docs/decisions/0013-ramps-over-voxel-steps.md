@@ -77,11 +77,17 @@ was. The mark ends with any later change of its cell, so ground that fills a pit
 eases again. The marks are saved because they change where feet stand.
 
 A body walking down a slope follows it rather than falling a little each step, so it
-stays grounded and can still jump and step. Ramp cells do not merge greedily, so they
-cost more triangles than flat faces; that cost is measured on the reference laptop
-class before the drawing of slopes merges under #2147. Until then bodies and items
-stand on slopes the picture shows as steps. Drawing slopes is open in #2147.
+stays grounded and can still jump and step.
 
 A pile rests on the slope in its cell, each item on the highest of the slope under it,
 so an item never sinks into the slope and a pick from above meets the item first. The
 pile itself stays keyed by its cell, so saves and grid rules see it where they did.
+
+Slopes are drawn at every distance, since a ring where ground turns back into steps
+would show. They cost more triangles than flat faces; see
+`packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until
+that cost is measured on the reference laptop class in #2147. One switch turns them on
+and off for the drawing and every ground query at once, because a slope drawn but not
+walked, or walked but not drawn, is worse than none; see
+`packages/engine/src/core/rampSwitch.ts`, `RampSwitch`. A start may turn them on for a
+look; see `packages/engine/src/game/config.ts`, `ramps`.

@@ -266,6 +266,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   debugRow('debug.exposure-increase', 'Exposure +'),
   debugRow('debug.linear-colours-toggle', 'sRGB block colours'),
   debugRow('debug.patterns-toggle', 'Surface patterns'),
+  debugRow('debug.ramps-toggle', 'Ramp slopes'),
   debugRow('debug.ambient-occlusion-toggle', 'Wide ambient occlusion'),
   debugRow('debug.post-toggle', 'Mood post-processing'),
   debugRow('debug.bloom-toggle', 'Bloom'),

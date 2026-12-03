@@ -95,7 +95,7 @@ try {
     if (group === 'native-inputs') {
       await page.evaluate(() => {
         globalThis.d7Observed.starts = [];
-        globalThis.d7Observed.buildStaminaBefore = globalThis.skellyPlayTest.session.sim.needs.stamina;
+        globalThis.d7Observed.buildStaminaBefore = globalThis.skellyPlayTest.session.sim.body.exertion.amount;
       });
       await pressAction(page, 'debug.build-toggle');
       assert.equal(await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.buildOn), true);
@@ -108,7 +108,7 @@ try {
         build: globalThis.skellyPlayTest.debugTools?.buildOn,
         starts: globalThis.d7Observed.starts,
         staminaBefore: globalThis.d7Observed.buildStaminaBefore,
-        staminaAfter: globalThis.skellyPlayTest.session.sim.needs.stamina,
+        staminaAfter: globalThis.skellyPlayTest.session.sim.body.exertion.amount,
       }));
       await test('A native build-mode click is editor-only: no melee action and no stamina cost', () => {
         assert.equal(build.locked, true);
@@ -273,7 +273,7 @@ try {
     assert.equal(await page.evaluate(() => globalThis.skellyPlayTest.debugTools?.buildOn), false);
     await page.evaluate(() => {
       globalThis.d7Observed.starts = [];
-      globalThis.d7Observed.combatStaminaBefore = globalThis.skellyPlayTest.session.sim.needs.stamina;
+      globalThis.d7Observed.combatStaminaBefore = globalThis.skellyPlayTest.session.sim.body.exertion.amount;
     });
     await page.mouse.down({ button: 'right' });
     await page.waitForFunction(() => globalThis.skellyPlayTest.input.controls.rightMouseActionHeld);
@@ -283,7 +283,7 @@ try {
     const combat = await page.evaluate(() => ({
       starts: globalThis.d7Observed.starts,
       staminaBefore: globalThis.d7Observed.combatStaminaBefore,
-      staminaAfter: globalThis.skellyPlayTest.session.sim.needs.stamina,
+      staminaAfter: globalThis.skellyPlayTest.session.sim.body.exertion.amount,
     }));
     await test('A native combat click with a melee weapon starts one attack and spends stamina (positive control)', () => {
       assert.equal(combat.starts.length, 1);

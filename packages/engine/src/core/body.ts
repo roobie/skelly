@@ -2,12 +2,13 @@ import { SECONDS_PER_HOUR } from './clock.ts';
 import type { CoreMessageKey } from './coreText.ts';
 import { type EffectActor, type EffectFeeds, type ModifiedEffect, modified } from './modifiers.ts';
 import {
+  anyCriticalNeed,
+  applyExertion,
   type CriticalRule,
   clamp,
   type Needs,
   type NourishmentScale,
   type RecoveryState,
-  type StaminaRules,
 } from './needs.ts';
 import {
   type AnalgesicLookup,
@@ -21,8 +22,10 @@ import {
   painEffects,
   painTier,
 } from './pain.ts';
+import type { ResourcePools } from './resourcePools.ts';
 import type { BodyTuningDef, TreatmentDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
+import type { GameSeconds, SimSeconds } from './time.ts';
 
 export const BODY_REGIONS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] as const;
 export type BodyRegion = (typeof BODY_REGIONS)[number];
@@ -128,6 +131,8 @@ export class Body {
   private readonly actor: EffectActor;
   /** Where a dose's curve comes from: the item's `analgesic`, read when the dose is weighed. */
   private readonly analgesics: AnalgesicLookup;
+  private resources: ResourcePools | undefined;
+  private exertionNeeds: Needs | undefined;
 
   constructor(
     tuning: BodyTuningDef,
@@ -282,7 +287,7 @@ export class Body {
 
   /** The needs and stamina a new character starts with. */
   get spawnNeeds(): Needs {
-    return { ...this.tuning.needs.spawn, staminaRegenDelayRemainingSimSeconds: 0 };
+    return { ...this.tuning.needs.spawn };
   }
 
   /** Calories and hydration lost per Game hour. */
@@ -305,13 +310,67 @@ export class Body {
     return this.tuning.needs.badlyHurt;
   }
 
-  get staminaRules(): StaminaRules {
+  private get exertionStore(): ResourcePools {
+    if (!this.resources) {
+      throw new Error('Body has no resource store');
+    }
+    return this.resources;
+  }
+
+  get exertion() {
+    const pool = this.tuning.resources.exertion;
+    const amount = this.exertionStore.amount(pool);
+    const maximum = this.exertionStore.maximum(pool);
+    if (amount === undefined || maximum === undefined) {
+      throw new Error(`Missing body resource ${pool}`);
+    }
     return {
-      ...this.tuning.needs.stamina,
-      critical: this.tuning.needs.critical,
-      staminaRegenDelaySimSeconds: this.tuning.staminaRegenDelaySimSeconds,
-      costPerStamina: this.tuning.needs.costPerStamina,
+      amount,
+      maximum,
+      share: maximum > 0 ? Math.max(0, Math.min(1, amount / maximum)) : 0,
+      delay: this.exertionStore.delay(pool)!,
     };
+  }
+
+  get windedBelow(): number {
+    return (this.exertion.maximum * this.tuning.exertion.windedBelow) / 100;
+  }
+
+  canExert(continuing = false): boolean {
+    const { amount, maximum } = this.exertion;
+    return maximum > 0 && amount > 0 && (continuing || amount >= this.windedBelow);
+  }
+
+  connectResources(resources: ResourcePools): void {
+    if (this.resources) {
+      throw new Error('Body already has a resource store');
+    }
+    this.resources = resources;
+    resources.onDebit(this.tuning.resources.exertion, (paid) => {
+      if (!this.exertionNeeds) {
+        throw new Error('Body exertion has no needs owner');
+      }
+      applyExertion(this.exertionNeeds, paid, this.tuning.needs.costPerStamina);
+    });
+  }
+
+  bindExertionNeeds(needs: Needs): void {
+    if (this.exertionNeeds && this.exertionNeeds !== needs) {
+      throw new Error('Body already has a needs owner');
+    }
+    this.exertionNeeds = needs;
+  }
+
+  spendExertion(needs: Needs, amount: number, mode: 'full' | 'partial' = 'full'): number {
+    this.bindExertionNeeds(needs);
+    return this.exertionStore.debit(this.tuning.resources.exertion, amount, mode);
+  }
+
+  recoverResources(game: GameSeconds, sim: SimSeconds, needs: Needs, exerting: boolean): void {
+    this.exertionStore.recover(game, sim, (pool) => pool !== this.tuning.resources.exertion || !exerting, {
+      ...needs,
+      anyCriticalNeed: Number(anyCriticalNeed(needs, this.criticalNeeds)),
+    });
   }
 
   get nourishmentScale(): NourishmentScale {

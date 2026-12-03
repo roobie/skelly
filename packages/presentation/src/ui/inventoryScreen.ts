@@ -1372,7 +1372,8 @@ export class InventoryScreen {
     const view = this.hooks.reach();
     const vehicleContainers = `${this.inv.vehicles.version}:${view.vehicleContainers.map(({ item }) => item.uid).join(',')}`;
     const bodyKey = JSON.stringify(this.bodyViewModel());
-    const characterKey = JSON.stringify(this.hooks.character());
+    const character = this.hooks.character();
+    const characterKey = JSON.stringify({ skills: character.skills, practice: character.practice });
     const needsKey = this.hooks.needs();
     const wakeKey = JSON.stringify(this.hooks.wakeGameHour?.() ?? null);
     const key = `${openedVehicleKey(this.hooks.openedVehicle?.())}|${this.hooks.chargerRevision?.()}|${this.hooks.pictures?.version}|${this.findQuery}|${this.bindings.revision}|${this.inv.version}|${this.inv.entities.version}|${this.selected?.uid}|${this.drag ? `card${this.drag.card?.uid}` : ''}|${this.targetKey}|${piles}|${containers}|${vehicleContainers}|${view.origin.join(',')}|${bodyKey}|${characterKey}|${needsKey}|${wakeKey}`;

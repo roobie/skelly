@@ -1253,8 +1253,8 @@ export class ActorSystem {
               home: copy(position),
               mode: 'idle',
               investigationTier: undefined,
-              behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.size + 1}`),
-              soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.size + 1}`),
+              behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.nextId}`),
+              soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.nextId}`),
               idleSoundTimer: 8,
               modeTimer: 0,
               searchAnchor: undefined,
@@ -1287,8 +1287,8 @@ export class ActorSystem {
         onGround: false,
       },
       facing: direction,
-      dismemberRng: Rng.stream(this.options.seed ?? 0, `actor-dismember:${this.store.size + 1}`),
-      spitRng: Rng.stream(this.options.seed ?? 0, `actor-spit:${this.store.size + 1}`),
+      dismemberRng: Rng.stream(this.options.seed ?? 0, `actor-dismember:${this.store.nextId}`),
+      spitRng: Rng.stream(this.options.seed ?? 0, `actor-spit:${this.store.nextId}`),
       horizontalSpeed: 0,
       obstacleContact: false,
       headYaw: 0,
@@ -1325,13 +1325,6 @@ export class ActorSystem {
     };
     const id = this.store.add(actor);
     this.trackEquipment(id, actor);
-    // EntityStore ids are stable within the world's entity lifetime.
-    if (actor.agent) {
-      actor.agent.behaviorRng = Rng.stream(this.options.seed ?? 0, `actor:${id}`);
-      actor.agent.soundRng = Rng.stream(this.options.seed ?? 0, `actor-sound:${id}`);
-    }
-    actor.dismemberRng = Rng.stream(this.options.seed ?? 0, `actor-dismember:${id}`);
-    actor.spitRng = Rng.stream(this.options.seed ?? 0, `actor-spit:${id}`);
     if (actor.agent && type.agent) {
       actor.agent.idleSoundTimer = inRange(actor.agent.soundRng, type.agent.idleSound.intervalSimSeconds);
       this.agent.beginIdle(actor);

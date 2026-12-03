@@ -21,7 +21,12 @@ import { fixtureBodySounds } from './fixtures/bodySounds.ts';
 import { firearmsSkillSource, playerInventorySource } from './fixtures/playerInventory.ts';
 import { PLAYER } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
-import { BODY_TUNING_FIXTURE, COMPRESSION_CAPS_FIXTURE, Simulation } from './simulationFixture.ts';
+import {
+  BODY_TUNING_FIXTURE,
+  COMPRESSION_CAPS_FIXTURE,
+  EXERTION_POOL_FIXTURE,
+  Simulation,
+} from './simulationFixture.ts';
 
 const readable = { title: 'Placeholder', text: 'PLAIN\tPLACEHOLDER\r\n\nSecond paragraph.' };
 const admit = (value: Readable) =>
@@ -45,6 +50,7 @@ const admit = (value: Readable) =>
           },
         ],
         body: [{ ...BODY_TUNING_FIXTURE, id: 'player' }],
+        pools: [EXERTION_POOL_FIXTURE],
         sounds: fixtureBodySounds(BODY_TUNING_FIXTURE),
         compression: [{ id: 'player', capability: 'player', caps: COMPRESSION_CAPS_FIXTURE }],
         senses: [TEST_SENSE_TUNING],
