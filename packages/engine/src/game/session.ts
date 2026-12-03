@@ -1490,6 +1490,7 @@ export const createSession = (options: SessionOptions) => {
         pitch: look.pitch,
         stance: playerStance,
         stancePose: stancePose(),
+        stanceValue: (read) => stanceController.value(read),
         lean: currentLean(),
         figure: claimed(registry.figures, 'player')!,
         models: registry.models,
@@ -1672,10 +1673,23 @@ export const createSession = (options: SessionOptions) => {
       facing: [-Math.sin(yaw), 0, -Math.cos(yaw)] as Vec3,
       movement: playerMovement(),
       stance: playerStance,
+      hearingRangeFactors: Object.fromEntries(
+        (['walk', 'jog', 'sprint'] as const).map((range) => [
+          range,
+          stanceController.value((stance) => {
+            const movement = playerMovementForIntent(
+              movementIntent(sim.body.actionRefusal, currentIntent()),
+              stance,
+              sprinting,
+            );
+            const selected = { walk: 'walking', jog: 'jogging', sprint: 'sprinting' }[range];
+            return movement === selected
+              ? (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).hearingRangeScale
+              : 0;
+          }),
+        ]),
+      ) as { walk: number; jog: number; sprint: number },
       stanceScales: {
-        hearingRangeScale: stanceController.value(
-          (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).hearingRangeScale,
-        ),
         sightRangeScale: stanceController.value(
           (stance) => (loweredStanceTuning(senseTuning, stance) ?? senseTuning.standing).sightRangeScale,
         ),
@@ -1709,6 +1723,7 @@ export const createSession = (options: SessionOptions) => {
       pitch,
       stance: playerStance,
       stancePose: stancePose(),
+      stanceValue: (read) => stanceController.value(read),
       lean: currentLean(),
       ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
     });
@@ -2848,6 +2863,7 @@ export const createSession = (options: SessionOptions) => {
             pitch,
             stance: playerStance,
             stancePose: stancePose(),
+            stanceValue: (read) => stanceController.value(read),
             ads,
             lean: leanFrame(at, Player.lean),
           }),
@@ -3563,6 +3579,7 @@ export const createSession = (options: SessionOptions) => {
     get stancePose() {
       return stancePose();
     },
+    stanceValue: (read: (stance: PlayerStance) => number) => stanceController.value(read),
     get stanceTransition() {
       return stanceController.snapshot();
     },

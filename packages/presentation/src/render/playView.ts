@@ -141,6 +141,7 @@ export interface PlayCameraFrame {
   readonly adsAim?: number;
   readonly stance: PlayerStance;
   readonly stancePose?: FigureStancePose;
+  readonly stanceValue?: (read: (stance: PlayerStance) => number) => number;
   readonly soleLiftMetres?: number;
   readonly lean?: LeanFrame | undefined;
   readonly eye: Vec3;
@@ -628,6 +629,7 @@ export const createPlayView = (
       stance,
       ads: sightedAds,
       ...(frame.stancePose ? { stancePose: frame.stancePose } : {}),
+      stanceValue: frame.stanceValue,
       lean: frame.lean,
     });
     const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds, pitch });
@@ -826,6 +828,7 @@ export const createPlayView = (
         moving,
         stance,
         ...(frame.stancePose ? { stancePose: frame.stancePose } : {}),
+        stanceValue: frame.stanceValue,
         ...(frame.soleLiftMetres === undefined ? {} : { soleLiftMetres: frame.soleLiftMetres }),
         ads: frame.ads,
         lean: frame.lean,

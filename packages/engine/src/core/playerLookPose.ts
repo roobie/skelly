@@ -260,8 +260,10 @@ const partSightedLookPose = ({
   stance,
   lean,
   stancePose,
+  stanceValue,
   ads,
 }: {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   figure: FigureDef;
   models: Models;
   pitch: number;
@@ -271,7 +273,7 @@ const partSightedLookPose = ({
   ads: PlayerAdsPose;
 }): PlayerLookPose => {
   const aim = ads.aim ?? 1;
-  const shared = { figure, models, pitch, stance, lean };
+  const shared = { figure, models, pitch, stance, lean, stanceValue };
   const hip = playerLookPose({
     ...shared,
     stancePose: stancePose ?? figureStancePose(figure, stance, false),
@@ -322,7 +324,9 @@ export const playerLookPose = ({
   ads,
   lean,
   stancePose,
+  stanceValue,
 }: {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   figure: FigureDef;
   models: Models;
   pitch: number;
@@ -335,7 +339,16 @@ export const playerLookPose = ({
     throw new Error('Invalid aim-down-sights pose aim');
   }
   if (ads && (ads.aim ?? 1) < 1) {
-    return partSightedLookPose({ figure, models, pitch, stance, lean, ...(stancePose ? { stancePose } : {}), ads });
+    return partSightedLookPose({
+      figure,
+      models,
+      pitch,
+      stance,
+      lean,
+      stanceValue,
+      ...(stancePose ? { stancePose } : {}),
+      ads,
+    });
   }
   const settledStancePose = stancePose ?? figureStancePose(figure, stance, ads !== undefined);
   const anchors = models.get(figure.body.model)?.anchors;
@@ -357,7 +370,8 @@ export const playerLookPose = ({
     const at = anchor(name);
     return [origin[0] - at[0], origin[1] + at[1], origin[2] - at[2]];
   };
-  const hipAimTurn = -playerLookLean(figure, pitch, stance, ads !== undefined);
+  const readStance = stanceValue ?? ((read: (stance: PlayerStance) => number) => read(stance));
+  const hipAimTurn = -readStance((at) => playerLookLean(figure, pitch, at, ads !== undefined));
   const hipTurn = -settledStancePose.torsoForwardDegrees * RADIANS + hipAimTurn;
   const { torsoShare, neckShare, torsoLimitDegrees, neckLimitDegrees, headLimitDegrees, stockShoulderOffset } =
     figure.aimPose;
@@ -388,7 +402,7 @@ export const playerLookPose = ({
     hipDrop: settledStancePose.hipDropMetres,
     spineRotation: multiplyRotation(
       turnX(spineTurn),
-      turnZ(ads ? adsRollDegrees(figure, ads.model, stance).torso * RADIANS * adsSign(ads) : 0),
+      turnZ(ads ? readStance((at) => adsRollDegrees(figure, ads.model, at).torso) * RADIANS * adsSign(ads) : 0),
     ),
     neckRotation: turnX(neckTurn),
     headRotation: turnX(headTurn),
@@ -441,7 +455,9 @@ export const playerEyePosition = ({
   ads,
   lean,
   stancePose,
+  stanceValue,
 }: {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   /** Where the figure stands: the body's feet raised by any worn soles. */
   feet: Readonly<Vec3>;
   blockSize: number;
@@ -454,7 +470,16 @@ export const playerEyePosition = ({
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
 }): Vec3 => {
-  const { eye } = playerLookPose({ figure, models, pitch, stance, ads, lean, ...(stancePose ? { stancePose } : {}) });
+  const { eye } = playerLookPose({
+    figure,
+    models,
+    pitch,
+    stance,
+    ads,
+    lean,
+    stanceValue,
+    ...(stancePose ? { stancePose } : {}),
+  });
   return [
     feet[0] + (eye[0] * Math.cos(yaw) + eye[2] * Math.sin(yaw)) / blockSize,
     feet[1] + eye[1] / blockSize,

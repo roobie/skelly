@@ -243,8 +243,10 @@ transition, sampled on departure through the actor's effects. See
 Stance-derived numbers fade with the body through one interpolation owner,
 because being noticed, moving and steadying describe the same changing body,
 not separate arrival events. Authored endpoints include standing; a missing
-endpoint is a content error, not a neutral runtime substitute. Perception applies
-the resolved scales once. See `packages/engine/src/game/stance.ts`,
+endpoint is a content error, not a neutral runtime substitute. Hearing's movement
+class contributes to the same fading range, rather than snapping on arrival;
+perception applies the resolved contributions once. Pose caps and sighted torso
+roll use the same body-progress reader so surviving aim cannot snap at arrival. See `packages/engine/src/game/stance.ts`,
 `StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
 `SenseSchema`. The camera and the spit's chest target follow the eye height,
 so each stance moves them without stance-specific code.

@@ -57,9 +57,14 @@ export const hearingTier = ({
   isSolid,
   tuning,
 }: Omit<HearingInput, 'rng'>): HearingTier | undefined => {
-  const range =
-    hearingRange(actor, player.movement) *
-    (player.stanceScales ?? loweredStanceTuning(tuning, player.stance) ?? tuning.standing).hearingRangeScale;
+  const factors = player.hearingRangeFactors;
+  const range = factors
+    ? actor.agent!.hearing *
+      (actor.agent!.hearingRange.walk * factors.walk +
+        actor.agent!.hearingRange.jog * factors.jog +
+        actor.agent!.hearingRange.sprint * factors.sprint)
+    : hearingRange(actor, player.movement) *
+      (loweredStanceTuning(tuning, player.stance) ?? tuning.standing).hearingRangeScale;
   if (range <= 0) {
     return undefined;
   }

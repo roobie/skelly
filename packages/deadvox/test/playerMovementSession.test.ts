@@ -1457,6 +1457,38 @@ describe('timed stance session', () => {
   const content = baseRegistry();
   const frames = (seconds: number) => Math.ceil(seconds * PHYSICS_RATE) + 2;
 
+  it('round-trips a returning switch with a pending press and reaches its requested stance', async () => {
+    let ceiling = Number.POSITIVE_INFINITY;
+    const isSolid: SolidAt = (_x, y) => y === 0 || y === ceiling;
+    const runtime = makeRuntime({ content, isSolid });
+    runtime.advance(2);
+    runtime.toggleCrouch();
+    runtime.advance(frames(content.player.get('player')!.stanceChange.standing.crouching));
+    runtime.toggleCrouch();
+    runtime.advance(1);
+    ceiling = Math.ceil(runtime.session.body.pos[1] + runtime.session.body.height);
+    const riseFrames = frames(content.player.get('player')!.stanceChange.crouching.standing);
+    for (let tick = 0; tick < riseFrames && runtime.session.stanceTransition?.phase !== 'returning'; tick += 1) {
+      runtime.advance(1);
+    }
+    expect(runtime.session.stanceTransition?.phase).toBe('returning');
+    runtime.toggleProne();
+    runtime.advance(1);
+    const snapshot = runtime.session.snapshot({ worldId: 'stance-world', characterId: 'stance-character' });
+    expect(snapshot.character.player.stanceTransition?.phase).toBe('returning');
+    expect(snapshot.character.player.stanceTransition?.pending).toBe('prone');
+    const decoded = await decodeSave(await encodeFixture(snapshot), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(content, ...query),
+    });
+    const resumed = makeRuntime({ content, isSolid, restore: decoded.snapshot });
+    resumed.session.sim.paused = false;
+    expect(resumed.session.stanceTransition).toEqual(runtime.session.stanceTransition);
+    resumed.advance(riseFrames + frames(content.player.get('player')!.stanceChange.crouching.prone));
+    expect(resumed.session.stance).toBe('prone');
+    expect(resumed.session.stanceTransition).toBeNull();
+  });
+
   it('continues a saved mid-switch pending press through the same controller', async () => {
     const runtime = makeRuntime({ content });
     runtime.advance(2);
@@ -1598,6 +1630,7 @@ describe('timed stance session', () => {
       pitch: 0,
       stance: session.stance,
       stancePose: session.stancePose,
+      stanceValue: session.stanceValue,
       lean: session.lean,
       figure: content.figures.get('player')!,
       models: content.models,
@@ -1612,6 +1645,7 @@ describe('timed stance session', () => {
       pitch: 0,
       stance: session.stance,
       stancePose: session.stancePose,
+      stanceValue: session.stanceValue,
       lean: session.lean,
       ads: playerAdsPose(session.inventory, session.firearms.isAdsAcquired(rifle.uid), session.aim.frame),
     });

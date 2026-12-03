@@ -203,6 +203,7 @@ export interface PlayerFigurePose {
   headYaw?: number;
   headPitch?: number;
   stancePose?: FigureStancePose;
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   soleLiftMetres?: number;
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
@@ -422,6 +423,7 @@ export class PlayerMeshes {
       pitch: pose.pitch ?? 0,
       stance: pose.stance,
       stancePose: this.shownPose,
+      stanceValue: pose.stanceValue,
       ads: pose.ads,
       lean: pose.lean,
     });

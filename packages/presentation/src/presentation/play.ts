@@ -2453,6 +2453,7 @@ const startPlayWith = (
         pitch: spectator.avatarPitch(input.controls.pitch),
         stance: session.stance,
         stancePose: session.stancePose,
+        stanceValue: session.stanceValue,
         lean: session.lean,
         figure: claimed(registry.figures, 'player')!,
         models: registry.models,
@@ -2468,6 +2469,7 @@ const startPlayWith = (
       pitch: spectator.avatarPitch(input.controls.pitch),
       stance: session.stance,
       stancePose: session.stancePose,
+      stanceValue: session.stanceValue,
       lean: session.lean,
       ads: adsViewPose(),
     });
@@ -3351,6 +3353,7 @@ const startPlayWith = (
       stridePhase: session.playerStridePhase,
       stance: session.stance,
       stancePose: session.stancePose,
+      stanceValue: session.stanceValue,
       soleLiftMetres: session.playerSoleLiftMetres,
       lean: session.lean,
       ads: adsViewPose(),
