@@ -5,6 +5,9 @@ import type { World } from './world.ts';
 /** Cells the player dug out that are still open, sorted by y, x, z. */
 export type SavedDug = Vec3[];
 
+/** Told of a cell whose player-work mark was added or ended. */
+export type MarkWatcher = (cell: Readonly<Vec3>) => void;
+
 interface ChunkMarks {
   readonly origin: Readonly<Vec3>;
   readonly cells: Set<number>;
@@ -21,13 +24,18 @@ const byRow = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[1] - b[1] || a
  */
 export class DugCells {
   private readonly chunks = new Map<string, ChunkMarks>();
-  /** Changes whenever a mark is added or ended, so a cache of what the marks shape knows when to rebuild. */
-  version = 0;
+  private readonly watchers = new Set<MarkWatcher>();
 
   private readonly world: World;
 
   constructor(world: World) {
     this.world = world;
+  }
+
+  /** Calls `changed` with each cell whose mark is added or ended, for caches of what the marks shape. */
+  watchMarks(changed: MarkWatcher): () => void {
+    this.watchers.add(changed);
+    return () => this.watchers.delete(changed);
   }
 
   has(x: number, y: number, z: number): boolean {
@@ -44,16 +52,20 @@ export class DugCells {
       this.chunks.set(key, marks);
     }
     marks.cells.add(localIndex(toLocal(x), toLocal(y), toLocal(z)));
-    this.version += 1;
+    for (const watcher of this.watchers) {
+      watcher([x, y, z]);
+    }
   }
 
   clear(x: number, y: number, z: number): void {
     const key = chunkKey(toChunk(x), toChunk(y), toChunk(z));
     const marks = this.chunks.get(key);
     if (marks?.cells.delete(localIndex(toLocal(x), toLocal(y), toLocal(z)))) {
-      this.version += 1;
       if (marks.cells.size === 0) {
         this.chunks.delete(key);
+      }
+      for (const watcher of this.watchers) {
+        watcher([x, y, z]);
       }
     }
   }

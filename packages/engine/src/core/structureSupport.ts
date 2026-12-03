@@ -4,6 +4,7 @@
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
+import type { MarkWatcher } from './dugCells.ts';
 import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import type { World } from './world.ts';
 
@@ -195,8 +196,7 @@ const registryBearings = new WeakMap<Registry, Set<keyof typeof BEARING_OFFSETS 
  */
 export class SupportState {
   private readonly placedCells = new Map<string, Vec3>();
-  /** Changes whenever a placed mark is added or ended, so a cache of what the marks shape knows when to rebuild. */
-  placedVersion = 0;
+  private readonly placedWatchers = new Set<MarkWatcher>();
   private readonly frontier: CascadeEntry[] = [];
   private readonly queued = new Map<string, CascadeEntry>();
   private readonly lostCells = new Map<string, Vec3>();
@@ -205,6 +205,18 @@ export class SupportState {
 
   constructor(world: World) {
     this.world = world;
+  }
+
+  /** Calls `changed` with each cell whose placed mark is added or ended, for caches of what the marks shape. */
+  watchPlaced(changed: MarkWatcher): () => void {
+    this.placedWatchers.add(changed);
+    return () => this.placedWatchers.delete(changed);
+  }
+
+  private notePlaced(cell: Readonly<Vec3>): void {
+    for (const watcher of this.placedWatchers) {
+      watcher(cell);
+    }
   }
 
   /** Whether a cascade still has cells to judge. */
@@ -298,13 +310,13 @@ export class SupportState {
       throw new Error('Invalid placed cell');
     }
     this.placedCells.set(keyOf(cell), [...cell] as Vec3);
-    this.placedVersion += 1;
     this.world.touchColumn(toChunk(cell[0]), toChunk(cell[2]));
+    this.notePlaced(cell);
   }
 
   clear(cell: Readonly<Vec3>): void {
     if (this.placedCells.delete(keyOf(cell))) {
-      this.placedVersion += 1;
+      this.notePlaced(cell);
     }
   }
 
@@ -363,7 +375,7 @@ export class SupportState {
         continue;
       }
       this.placedCells.set(keyOf(cell), [x, y, z]);
-      this.placedVersion += 1;
+      this.notePlaced(cell);
     }
     return issues;
   }

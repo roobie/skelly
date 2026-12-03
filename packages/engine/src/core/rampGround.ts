@@ -19,29 +19,25 @@ export type SlopeAt = (x: number, y: number, z: number) => RampCell | undefined;
 /** What the ground reads of a world: its chunks, and the player's work that keeps edges hard. */
 export type RampWorld = ChunkSource & Pick<World, 'support' | 'dug'>;
 
-/** A chunk's field and the marks it was built under. */
-interface ChunkGround {
-  readonly field: RampField;
-  readonly marks: number;
-}
-
 /** Exact numeric key for chunk coordinates within ±2^16 of the origin. */
 const keyOf = (cx: number, cy: number, cz: number): number =>
   ((cx + 65_536) * 131_072 + (cy + 65_536)) * 131_072 + (cz + 65_536);
 
 /** Block id 0 is air in every registry. */
 const AIR = 0;
+const NO_GROUND: RampField = { box: { min: [0, 0, 0], max: [0, 0, 0] }, cells: new Map() };
 
 /** Chunk rows a field of ground in one chunk reads: its own and the one above, since a ramp reads two blocks up. */
 const ROWS_READ = 2;
 
 /**
  * The one ramp surface every ground query meets: feet, items, shots, sight and picking. One field per chunk of ground,
- * built when a query first reaches it and dropped when a chunk it reads changes, since a slope reads columns as far as
- * `MESH_REACH` around it, within a chunk's neighbours. Player work keeps hard edges; see `playerWork`.
+ * built when a query first reaches it and dropped when a chunk it reads, or a player-work mark in one, changes, since a
+ * slope reads columns as far as `MESH_REACH` around it, within a chunk's neighbours. Player work keeps hard edges; see
+ * `playerWork`.
  */
 export class RampGround {
-  private readonly fields = new Map<number, ChunkGround>();
+  private readonly fields = new Map<number, RampField>();
   private readonly shapes = new WeakMap<RampCell, RayShape>();
   private readonly world: RampWorld;
   private readonly blocks: RampRead['blocks'];
@@ -49,7 +45,7 @@ export class RampGround {
   constructor(world: RampWorld, blocks: RampRead['blocks']) {
     this.world = world;
     this.blocks = blocks;
-    world.watchChunks((cx, cy, cz) => {
+    const dropAround = (cx: number, cy: number, cz: number) => {
       for (let dy = 0; dy < ROWS_READ; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
@@ -57,17 +53,16 @@ export class RampGround {
           }
         }
       }
-    });
+    };
+    const dropAroundCell = ([x, y, z]: Readonly<Vec3>) => dropAround(toChunk(x), toChunk(y), toChunk(z));
+    world.watchChunks(dropAround);
+    world.dug.watchMarks(dropAroundCell);
+    world.support.watchPlaced(dropAroundCell);
   }
 
-  // A chunk of open air, or one not loaded, holds no ground, so it gets no field: a body falling through the sky or
-  // past the loaded world builds and keeps nothing.
   readonly slopeAt: SlopeAt = (x, y, z) => {
-    const [cx, cy, cz] = [toChunk(x), toChunk(y - 1), toChunk(z)];
-    const chunk = this.world.getChunk(cx, cy, cz);
-    return typeof chunk === 'object' && chunk.uniformId !== AIR
-      ? rampCellAt(this.fieldOf(cx, cy, cz), x, y - 1, z)
-      : undefined;
+    const field = this.fieldOf(toChunk(x), toChunk(y - 1), toChunk(z));
+    return field && rampCellAt(field, x, y - 1, z);
   };
 
   /** The solid under the slope in an open cell, for a ray; see `rampRayShape`. */
@@ -84,19 +79,21 @@ export class RampGround {
     return shape;
   };
 
-  private get marks(): number {
-    return this.world.dug.version + this.world.support.placedVersion;
-  }
-
-  private fieldOf(cx: number, cy: number, cz: number): RampField {
+  // A chunk not loaded gets no field and is kept out of the cache, which only chunk events empty, so a body falling
+  // past the loaded world keeps nothing. A chunk of open air holds no ground, so its field is empty without a build.
+  private fieldOf(cx: number, cy: number, cz: number): RampField | undefined {
     const key = keyOf(cx, cy, cz);
     const known = this.fields.get(key);
-    if (known && known.marks === this.marks) {
-      return known.field;
+    if (known) {
+      return known;
     }
-    const built = { field: this.build(cx, cy, cz), marks: this.marks };
-    this.fields.set(key, built);
-    return built.field;
+    const chunk = this.world.getChunk(cx, cy, cz);
+    if (typeof chunk !== 'object') {
+      return undefined;
+    }
+    const field = chunk.uniformId === AIR ? NO_GROUND : this.build(cx, cy, cz);
+    this.fields.set(key, field);
+    return field;
   }
 
   private build(cx: number, cy: number, cz: number): RampField {

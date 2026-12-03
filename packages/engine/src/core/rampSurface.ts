@@ -314,8 +314,9 @@ const rampCell = (
 
 /** The ramp cell on the ground block at (`x`, `y`, `z`), if the field covers it and a slope lies there. */
 export const rampCellAt = (field: RampField, x: number, y: number, z: number): RampCell | undefined => {
+  // Ground queries call this per body and ray step, so it compares in place rather than over an array.
   const { min, max } = field.box;
-  const inside = [x, y, z].every((value, axis) => value >= min[axis]! && value < max[axis]!);
+  const inside = x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2];
   return inside ? field.cells.get(cellKey(field.box, x, y, z)) : undefined;
 };
 
