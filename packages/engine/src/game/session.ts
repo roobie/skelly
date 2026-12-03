@@ -3000,6 +3000,9 @@ export const createSession = (options: SessionOptions) => {
     }
   };
 
+  const stanceAllowsJump = (intent: MoveIntent): boolean =>
+    intent.jump && !stanceController.transition && playerStance !== 'prone';
+
   const advancePlayerMovement = (
     dt: number,
     time: number,
@@ -3024,7 +3027,7 @@ export const createSession = (options: SessionOptions) => {
     const readyMovementFactor =
       readyGait && readyFirearm ? firearms.stanceEffectsFor(readyFirearm.uid).readyMovementFactor : 1;
     const pacedIntent = movementPace(
-      { ...intent, sprint: sprinting, jump: intent.jump && !stanceController.transition && playerStance !== 'prone' },
+      { ...intent, sprint: sprinting, jump: stanceAllowsJump(intent) },
       {
         grams: inventory.carriedWeight(),
         handling,
