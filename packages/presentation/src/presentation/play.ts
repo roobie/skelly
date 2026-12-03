@@ -2665,7 +2665,7 @@ const startPlayWith = (
     if (actionMenu.isOpen('furniture', entity.uid)) {
       return confirmFurnitureAction(entity);
     }
-    if (mode === 'wield' && furnitureActions(entity).length > 0) {
+    if (mode === 'wield' && router.furnitureHoldAction(entity) !== undefined) {
       return { kind: 'furniture.interact', entityUid: entity.uid, alternatives: true };
     }
     const control = session.power?.controlAt(entity, part);
@@ -3195,8 +3195,10 @@ const startPlayWith = (
     if (entity.window) {
       return useText(entity, part);
     }
-    if (furnitureActions(entity).length > 0) {
-      return html`${useText(entity)} · ${fillHint(screenText.interaction.hold, { key, action: screenText.interaction.actions })}`;
+    const hold = router.furnitureHoldAction(entity);
+    if (hold !== undefined) {
+      const action = hold === 'lift_bar' ? screenText.interaction.liftBar : screenText.interaction.actions;
+      return html`${useText(entity)} · ${fillHint(screenText.interaction.hold, { key, action })}`;
     }
     return useText(entity);
   };

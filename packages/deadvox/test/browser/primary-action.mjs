@@ -1511,12 +1511,7 @@ const aimAtPiece = async (page, uid) => {
   }, uid);
 };
 
-/**
- * A lone entry that starts picking waits in its ring, choosing it with the bar in hand is refused without entering
- * picking, so the keys keep their play meaning. Fitting the bar frees the hands, so Board up then starts picking and
- * the stop key leaves it, and the fitted bar is lifted through the door's ring.
- * @type {StageCase}
- */
+/** @type {StageCase} */
 const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
   const { page, pageErrors } = await openStagePage(browserInstance, flowViewport);
   try {
@@ -1567,30 +1562,18 @@ const verifyLiftBarRing = async (browserInstance, port, renderOverride) => {
       (uid) => globalThis.primaryActionTest.inventory.entities.byUid(uid)?.bar !== undefined,
       fixture.doorUid,
     );
-    // Free hands cannot make a barred door accept boarding: a denied choice must own no mode.
-    const releasePick = await holdAction(page, 'world.interact');
-    try {
-      await waitForActionRing(page);
-      await pointActionMenu(page, 'board_up');
-    } finally {
-      await releasePick();
-    }
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    assert.equal(await inputContext(), 'play', 'Board up refused for the chosen barred door starts no picking');
     const releaseLift = await holdAction(page, 'world.interact');
     try {
-      await waitForActionRing(page);
-      await pointActionMenu(page, 'lift_bar');
+      await page.waitForFunction(
+        ({ uid, hand }) => {
+          const { inventory } = globalThis.primaryActionTest;
+          return inventory.entities.byUid(uid)?.bar === undefined && inventory.hands[hand]?.type === 'door_bar';
+        },
+        { uid: fixture.doorUid, hand: fixture.barHand },
+      );
     } finally {
       await releaseLift();
     }
-    await page.waitForFunction(
-      ({ uid, hand }) => {
-        const { inventory } = globalThis.primaryActionTest;
-        return inventory.entities.byUid(uid)?.bar === undefined && inventory.hands[hand]?.type === 'door_bar';
-      },
-      { uid: fixture.doorUid, hand: fixture.barHand },
-    );
     // Free the hands through input, then the now unbarred choice enters picking.
     const releaseDrop = await holdAction(page, 'player.throw');
     try {

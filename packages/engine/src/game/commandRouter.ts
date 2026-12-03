@@ -273,6 +273,7 @@ export interface CommandRouter {
   emotes: EmoteAvailability & { perform: (emote: Emote) => void };
   /** Sets a held bar across the door or lifts the bar off it, from the side the player stands on. */
   enqueueDoorBar: (entity: BlockEntity, barring: boolean) => string | undefined;
+  furnitureHoldAction: (entity: BlockEntity) => 'lift_bar' | 'actions' | undefined;
   /** The held item's primary use in this hand, as the player tick runs it. */
   performHandUse: HandUse['perform'];
   interactionTargetAt: HandUse['interactionTargetAt'];
@@ -971,6 +972,13 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
 
   const furnitureActions = (entity: BlockEntity): ItemAction[] =>
     furnitureActionsFor(ports.inventory(), entity, ports.session().character.knownRecipes);
+  // A down bar owns the hold even when recipes give this door ring choices.
+  const furnitureHoldAction: CommandRouter['furnitureHoldAction'] = (entity) => {
+    if (entity.bar) {
+      return 'lift_bar';
+    }
+    return furnitureActions(entity).length > 0 ? 'actions' : undefined;
+  };
   function toggleRest(kind: RestKind, entity: BlockEntity): void {
     const { rest, queue, sim } = ports.session();
     const { compression } = sim;
@@ -1112,10 +1120,17 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     }
     if (entity.window) {
       toggleWindow(entity, alternatives === true, part);
-    } else if (alternatives && furnitureActions(entity).length > 0) {
-      presentation.openFurnitureChoices(entity, furnitureActions(entity));
-    } else {
-      useTarget(entity);
+      return undefined;
+    }
+    const hold = alternatives ? furnitureHoldAction(entity) : undefined;
+    switch (hold) {
+      case 'lift_bar':
+        return enqueueDoorBar(entity, false);
+      case 'actions':
+        presentation.openFurnitureChoices(entity, furnitureActions(entity));
+        break;
+      default:
+        useTarget(entity);
     }
     return undefined;
   };
@@ -1749,6 +1764,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
     reloadBinding,
     emotes,
     enqueueDoorBar,
+    furnitureHoldAction,
     performHandUse: handUse.perform,
     interactionTargetAt: handUse.interactionTargetAt,
     refusePrimaryUseWhileHandling: handUse.refusePrimaryUseWhileHandling,

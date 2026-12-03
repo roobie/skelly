@@ -246,7 +246,7 @@ describe('command router furniture choices', () => {
     expect(offered[0]).toContain('repair');
   });
 
-  it('offers the bar lift in the ring of a barred door that a known recipe could also board', () => {
+  it('hold interact lifts a barred door before known boarding choices, only from the barred side', () => {
     const doorDef = [...registry.furniture.values()].find((def) => def.door && boardableDoor(def))!;
     const boardingRecipe = [...registry.recipes.values()].find(({ result }) => {
       const boarding = 'boarding' in result ? registry.boardings.get(result.boarding) : undefined;
@@ -275,6 +275,7 @@ describe('command router furniture choices', () => {
       entities: inventory.entities,
       character,
       queue,
+      nameOf: () => doorDef.name,
       isObjective: () => false,
       rest: { action: undefined },
       sim: { time: 0, compression: { admitKey: () => true } },
@@ -286,12 +287,20 @@ describe('command router furniture choices', () => {
     };
     const router = createCommandRouter(ports);
     router.applyScreenCommand({ kind: 'furniture.interact', entityUid: door.uid, alternatives: true });
-    expect(offered[0]?.map(({ id }) => id)).toEqual(expect.arrayContaining(['board_up', 'lift_bar']));
-
-    expect(router.applyScreenCommand({ kind: 'furniture.lift', entityUid: door.uid })).toBeUndefined();
+    expect(offered).toHaveLength(0);
     queue.tick(bar.doorBar!.liftSimSeconds + 1);
     expect(door.bar).toBeUndefined();
     expect(inventory.hands[dominantSide(inventory.character)]?.type).toBe(bar.id);
+
+    expect(router.enqueueDoorBar(door, true)).toBeUndefined();
+    queue.tick(bar.doorBar!.setSimSeconds + 1);
+    expect(door.bar).toBeDefined();
+    inventory.actorPosition = () => [door.size[0] / 2, 0, door.size[2] + 1];
+    expect(
+      router.applyScreenCommand({ kind: 'furniture.interact', entityUid: door.uid, alternatives: true }),
+    ).toBeTruthy();
+    queue.tick(bar.doorBar!.liftSimSeconds + 1);
+    expect(door.bar).toBeDefined();
   });
 });
 
