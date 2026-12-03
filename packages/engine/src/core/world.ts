@@ -5,6 +5,7 @@ import { DugCells } from './dugCells.ts';
 import { EventQueue } from './events.ts';
 import type { FallRecord } from './fall.ts';
 import { Fire } from './fire.ts';
+import { RampSwitch } from './rampSwitch.ts';
 import { Rubble } from './rubble.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { SupportState } from './structureSupport.ts';
@@ -85,6 +86,8 @@ export class World {
   readonly rubble = new Rubble(this);
   readonly support = new SupportState(this);
   readonly dug = new DugCells(this);
+  /** On unless a game turns it off: a world built for its own sake has the slopes its blocks shape. */
+  readonly ramps = new RampSwitch(true);
   /** Gravity moves the view has not consumed; derived and deliberately absent from saves. */
   readonly falls = new EventQueue<FallRecord>();
   private readonly columnChunks = new Map<string, number>();

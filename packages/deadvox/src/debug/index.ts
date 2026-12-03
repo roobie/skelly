@@ -1183,10 +1183,11 @@ export const createDebugActions = ({
       {
         id: 'debug.ramps-toggle',
         label: 'Ramp slopes',
-        description: 'Draw eased slopes over one-block rises, or steps; the terrain around is remeshed in place.',
+        description:
+          'Give one-block rises eased slopes, drawn and walked, or steps; the terrain around is remeshed in place.',
         group: 'look',
-        state: () => hooks.engine.streamer.drawnRamps,
-        run: () => hooks.engine.streamer.setDrawnRamps(!hooks.engine.streamer.drawnRamps),
+        state: () => hooks.engine.simulationWorld.ramps.on,
+        run: () => hooks.engine.simulationWorld.ramps.set(!hooks.engine.simulationWorld.ramps.on),
       },
       {
         id: 'debug.ambient-occlusion-toggle',

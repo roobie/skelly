@@ -7,6 +7,7 @@ import { CHUNK, chunkKey, toChunk, type Vec3 } from '../core/coords.ts';
 import type { FencePostDefs } from '../core/fencePosts.ts';
 import type { MeshData } from '../core/mesher.ts';
 import type { RampRead } from '../core/rampSurface.ts';
+import type { RampSwitch } from '../core/rampSwitch.ts';
 import type { Scale } from '../core/scale.ts';
 import type { SkySnapshot } from '../core/skySnapshot.ts';
 import type { SkyResult } from '../core/skyTransport.ts';
@@ -78,8 +79,8 @@ export interface StreamerOptions {
   fencePosts?: FencePostDefs;
   /** Each block's solidity and ramp length by id (`blockRamps`); without them every rise is drawn as a step. */
   rampBlocks?: RampRead['blocks'];
-  /** Whether slopes are drawn from the start; `Streamer.setDrawnRamps` changes it. */
-  drawnRamps?: boolean;
+  /** The simulation world's slope switch, which the view follows; without it every rise is drawn as a step. */
+  ramps?: RampSwitch;
   /** A chunk's cells the player placed or dug (`playerWorkIn`), which keep hard edges where `world` cannot tell. */
   playerWork?: (chunk: Vec3) => readonly number[];
   scale: Scale;
@@ -158,8 +159,8 @@ export class Streamer {
   private readonly maxInFlight: number;
   private readonly jobs: TerrainJobs | undefined;
   private readonly sources: MeshSources | undefined;
+  private readonly unwatchRamps: (() => unknown) | undefined;
   private generationFailed = false;
-  private slopes: boolean;
   failure: string | undefined;
 
   get loadingWorkUnits(): number {
@@ -249,7 +250,7 @@ export class Streamer {
 
   constructor(opts: StreamerOptions) {
     this.opts = opts;
-    this.slopes = opts.drawnRamps === true;
+    this.unwatchRamps = opts.ramps?.watch(() => this.remeshDrawn());
     this.sources = opts.debug ? new MeshSources() : undefined;
     opts.meshes.setRevealedColumns(new Set());
     this.occluders = Uint8Array.from({ length: opts.colors.length / 3 }, (_, id) =>
@@ -519,21 +520,17 @@ export class Streamer {
     this.remesh(chunks, source);
   }
 
-  /** Whether terrain is drawn with its eased slopes. */
-  get drawnRamps(): boolean {
-    return this.slopes;
+  /** Stops following the slope switch, for a streamer done with while its world lives on. */
+  dispose(): void {
+    this.unwatchRamps?.();
   }
 
-  /** Turns slopes on or off, and remeshes every drawn chunk and any whose mesh is on its way, so the view shows it. */
-  setDrawnRamps(drawn: boolean): void {
-    if (drawn === this.slopes) {
-      return;
-    }
-    this.slopes = drawn;
+  /** Remeshes every drawn chunk and any whose mesh is on its way, so the view shows slopes turned on or off. */
+  private remeshDrawn(): void {
     const keys = new Set([...this.opts.meshes.keys(), ...this.inFlight]);
     this.remesh(
       [...keys].map((key) => key.split(',').map(Number) as Vec3),
-      'drawnRamps',
+      'ramps',
     );
   }
 
@@ -1031,7 +1028,7 @@ export class Streamer {
     const version = this.versions.get(key) ?? 0;
     this.send(
       worker,
-      { type: 'mesh', key, version, neighbourhood, ...(this.slopes ? { slopes: true as const } : {}) },
+      { type: 'mesh', key, version, neighbourhood, ...(this.opts.ramps?.on ? { slopes: true as const } : {}) },
       transfer,
     );
   }

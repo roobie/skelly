@@ -147,6 +147,7 @@ import {
   type DoorSide,
   doorBoardingBoxes,
   type Facing,
+  faceCell,
   NOT_LOADED,
   panelFor,
   placementCells,
@@ -1306,6 +1307,7 @@ const startPlayWith = (
         pile: location.pile,
         worldSeed: config.seed,
         blockSize: s,
+        floor: session.pileFloor,
       }).filter(({ item: placed }) => placed.uid === item.uid)[instanceIndex];
       if (placement) {
         caseEffects.retarget(seed, placement.position);
@@ -1489,6 +1491,8 @@ const startPlayWith = (
     instrumentRead: (entity) => session.power?.instruments(entity),
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
+    slopes: session.slopes,
+    pileGround: { floor: session.pileFloor, version: session.pileGroundVersion },
     phases: worldLoading.phases,
   });
   input.setMouseLookOverride((movementX, movementY) => {
@@ -2488,7 +2492,7 @@ const startPlayWith = (
     const reach = reachTuning(registry).useReachMetres / s;
     const hit = raycast(origin, direction, reach, session.rayCells);
     const cell = hit
-      ? hit.block.map((coordinate, axis) => coordinate + Math.sign(hit.normal[axis]!))
+      ? faceCell(hit)
       : origin.map((coordinate, axis) => Math.floor(coordinate + direction[axis]! * reach));
     return [cell[0]!, cell[1]!, cell[2]!];
   };

@@ -53,11 +53,11 @@ export interface GameConfig {
   site: SiteName;
   authoredDecals: boolean;
   /**
-   * Terrain draws its eased slopes, as the start asks; hash `ramps` overrides it either way, so the debug overlay's
-   * triangle count read with and without slopes shows what they cost; see
-   * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
+   * The ground has its eased slopes, drawn and walked, as the start asks; hash `ramps` overrides it either way, so the
+   * debug overlay's triangle count read with and without slopes shows what they cost. It sets the simulation world's
+   * `ramps` switch, which the debug action flips; see `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
    */
-  drawnRamps: boolean;
+  ramps: boolean;
   /** The city's tallest buildings, in storeys, from the start. */
   storeys: number;
   /** Fixed occupancy from the start; null selects the frozen seeded field. */
@@ -151,7 +151,7 @@ const configForStart = ({
     debug: false,
     site: selectedStart.site,
     authoredDecals: true,
-    drawnRamps: selectedStart.drawnRamps ?? false,
+    ramps: selectedStart.ramps ?? false,
     storeys: selectedStart.storeys ?? 1,
     density: selectedStart.density ?? null,
     weatheringProfileId: profileId,
@@ -284,7 +284,7 @@ export const startConfigFromUrl = (
   });
   config.debug = debug;
   config.authoredDecals = hash.decals !== false;
-  config.drawnRamps = hash.ramps ?? config.drawnRamps;
+  config.ramps = hash.ramps ?? config.ramps;
   Object.assign(config, sweepFromUrl(query, hash.ragdollSweep, config, ragdollSweepViewer));
   applyWeatheringConfig(config, hash);
   const weatheringSplit = debugWeatheringSplit(hash, config.site);
