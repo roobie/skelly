@@ -4,7 +4,6 @@
       "allSkills": 10,
       "debugOnly": true,
       "density": null,
-      "drawnRamps": true,
       "id": "rampslook",
       "kit": [
         {
@@ -82,6 +81,7 @@
           "item": "frag_grenade"
         }
       ],
+      "ramps": true,
       "recipes": [
         "torch",
         "candle",

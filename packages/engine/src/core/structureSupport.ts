@@ -2,7 +2,7 @@
 // block matching natural ground is structure; see `packages/deadvox/SLICE-5.md`, "Support".
 
 import type { CanonicalTerrain } from './canonicalTerrain.ts';
-import { ChunkCells } from './chunkCells.ts';
+import { type CellWatcher, ChunkCells } from './chunkCells.ts';
 import type { Registry } from './content.ts';
 import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
@@ -285,6 +285,11 @@ export class SupportState {
     const entry = { cell, lostFloor };
     this.frontier.push(entry);
     this.queued.set(keyOf(cell), entry);
+  }
+
+  /** Calls `changed` with each cell whose placed mark is added or ended, for caches of what the marks shape. */
+  watchPlaced(changed: CellWatcher): () => void {
+    return this.placedCells.watch(changed);
   }
 
   isPlaced([x, y, z]: Readonly<Vec3>): boolean {
