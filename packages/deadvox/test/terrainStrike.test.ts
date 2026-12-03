@@ -448,7 +448,7 @@ const tracedShadows = (debug: boolean) => {
     recorder?.frameDrawn(realTimestamp(0));
     return recorder?.export({ build: 'fixture', url: 'fixture' });
   };
-  return { f, streamer, meshes, set, shadows, recorder, next, reply, frame };
+  return { f, streamer, meshes, set, shadows, light, recorder, next, reply, frame };
 };
 
 const debugBuild = (f: Fixture) => {
@@ -588,8 +588,38 @@ describe('supply-aware terrain destruction', () => {
     },
   );
 
+  it('does not draw sun scratch maps in debug until toggled, or after toggling off', () => {
+    const { recorder, shadows, light, next, reply, frame } = tracedShadows(true);
+    const clone = vi.spyOn(light, 'clone');
+    reply(next());
+    expect(recorder!.measureScratch).toBe(false);
+    const off = frame()!;
+    expect(off.measureScratch).toBe(false);
+    expect(off.rows.at(-1)!.measureScratch).toBe(false);
+    expect(off.rows.at(-1)!.draws.some(({ kind }) => kind === 'refresh')).toBe(true);
+    expect(off.rows.at(-1)!.draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined)).toBe(true);
+    expect(clone).not.toHaveBeenCalled();
+    recorder!.toggleScratch();
+    expect(recorder!.measureScratch).toBe(true);
+    shadows.setSun(true);
+    const on = frame()!;
+    expect(on.measureScratch).toBe(true);
+    expect(on.rows.at(-1)!.measureScratch).toBe(true);
+    expect(on.rows.at(-1)!.draws.some(({ scratchCpuRealMs }) => scratchCpuRealMs !== undefined)).toBe(true);
+    expect(clone).toHaveBeenCalled();
+    clone.mockClear();
+    recorder!.toggleScratch();
+    shadows.setSun(true);
+    const offAgain = frame()!;
+    expect(offAgain.measureScratch).toBe(false);
+    expect(offAgain.rows.map(({ measureScratch }) => measureScratch)).toEqual([false, true, false]);
+    expect(offAgain.rows.at(-1)!.draws.every(({ scratchCpuRealMs }) => scratchCpuRealMs === undefined)).toBe(true);
+    expect(clone).not.toHaveBeenCalled();
+  });
+
   it('records a bash as the terrain damage behind its mesh change and the shadow redraw that follows', () => {
-    const { f, next, reply, frame } = tracedShadows(true);
+    const { f, recorder, next, reply, frame } = tracedShadows(true);
+    recorder!.toggleScratch();
     reply(next());
     const before = frame()!;
     const draw = before.rows.at(-1)!.draws.find(({ kind }) => kind === 'refresh');

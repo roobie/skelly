@@ -4237,17 +4237,20 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   owner rather than building a second sun-only list. See
   `packages/presentation/src/render/flatShadowCasters.ts`, `FlatShadowCasters`.
   Cost profiling must measure CPU service, including culling and draw submission,
-  because the measured frame is CPU-bound rather than waiting for the GPU.
-  Attribution by caster class must not substitute post-cull object submission time
-  for that full cost. In debug, measure each class with a scratch redraw after
-  the real sun refresh, using the same draw path and a sun-light copy with its
-  own map. The independent map leaves the real shadows untouched, while each
-  sample pays three's culling, matrix, geometry and depth-material cost. One run
-  measures every class without hiding any shadows or depending on traversal
-  order. These are independent diagnostic redraws, not additive shares of the
-  real draw's time. See `packages/presentation/src/render/shadows.ts`,
-  `Shadows.drawSunScratch`, and
-  `packages/presentation/src/render/shadowCasterClasses.ts`, `SUN_CASTER_CLASSES`.
+  because a CPU-bound frame cannot be explained by post-cull submission time alone.
+  Scratch measurement is explicitly requested, never implied by attaching a debug
+  observer: the extra redraws otherwise make ordinary debug play slower than real
+  play. The recorder owns the request so diagnostics and measurement callers cannot
+  disagree. The switch belongs beside the readout's numbers and JSON export buttons,
+  because that readout is the consumer of the measurement. It is a plain readout
+  button, not an engine input action: a renderer measurement switch needs no default
+  key or place in the shared action catalogue. One scratch redraw per class measures
+  every class without hiding shadows
+  or depending on traversal order. Independent maps preserve the real shadows; the
+  samples are independent diagnostic redraws, not additive shares of the real draw's
+  time. See
+  `src/debug/shadowRedraws.ts`, `ShadowRedrawRecorder`, and
+  `packages/presentation/src/render/shadows.ts`, `Shadows.drawSunScratch`.
   The sun map is not split into a static-caster copy plus moving casters
   redrawn each frame. A split can only save the static casters' share of the
   real refresh, and the real refresh is cheap. The casters identified as static
