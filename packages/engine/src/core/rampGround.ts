@@ -29,6 +29,9 @@ interface ChunkGround {
 const keyOf = (cx: number, cy: number, cz: number): number =>
   ((cx + 65_536) * 131_072 + (cy + 65_536)) * 131_072 + (cz + 65_536);
 
+/** Block id 0 is air in every registry. */
+const AIR = 0;
+
 /** Chunk rows a field of ground in one chunk reads: its own and the one above, since a ramp reads two blocks up. */
 const ROWS_READ = 2;
 
@@ -57,8 +60,15 @@ export class RampGround {
     });
   }
 
-  readonly slopeAt: SlopeAt = (x, y, z) =>
-    rampCellAt(this.fieldOf(toChunk(x), toChunk(y - 1), toChunk(z)), x, y - 1, z);
+  // A chunk of open air, or one not loaded, holds no ground, so it gets no field: a body falling through the sky or
+  // past the loaded world builds and keeps nothing.
+  readonly slopeAt: SlopeAt = (x, y, z) => {
+    const [cx, cy, cz] = [toChunk(x), toChunk(y - 1), toChunk(z)];
+    const chunk = this.world.getChunk(cx, cy, cz);
+    return typeof chunk === 'object' && chunk.uniformId !== AIR
+      ? rampCellAt(this.fieldOf(cx, cy, cz), x, y - 1, z)
+      : undefined;
+  };
 
   /** The solid under the slope in an open cell, for a ray; see `rampRayShape`. */
   readonly rayShapeAt = (x: number, y: number, z: number): RayShape | undefined => {
