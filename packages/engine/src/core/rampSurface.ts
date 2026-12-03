@@ -310,7 +310,7 @@ const riseWithin = ({ rises: [h00, h01, h10, h11], diagonal }: RampCell, u: numb
 };
 
 /** The height, in blocks, of the ground whose top block is in row `y` at (`x`, `z`): the block's top, raised by any slope on it. */
-export const surfaceHeightAt = (field: RampField, x: number, z: number, y: number): number => {
+export const surfaceHeightAt = (field: RampField, x: number, y: number, z: number): number => {
   const [cellX, cellZ] = [Math.floor(x), Math.floor(z)];
   const cell = rampCellAt(field, cellX, y, cellZ);
   return y + 1 + (cell ? riseWithin(cell, x - cellX, z - cellZ) : 0);

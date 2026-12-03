@@ -62,10 +62,10 @@ describe('ramp surface', () => {
   it('lays no slope from a soft verge over hard ground one block below it', () => {
     const window = box(0, MESH_REACH, 0, 4);
     const soft = rampField(bankedGround(SOFT, [SOFT]), window);
-    expect(surfaceHeightAt(soft, 0.5, 1.5, 0)).toBeGreaterThan(1);
+    expect(surfaceHeightAt(soft, 0.5, 0, 1.5)).toBeGreaterThan(1);
     const hard = rampField(bankedGround(HARD, [SOFT]), window);
     expect(hard.cells.size).toBe(0);
-    expect(surfaceHeightAt(hard, 0.5, 1.5, 0)).toBe(1);
+    expect(surfaceHeightAt(hard, 0.5, 0, 1.5)).toBe(1);
   });
 
   it('lays no slope in a cell a liquid fills', () => {
@@ -125,7 +125,7 @@ describe('ramp surface', () => {
     };
     const hit = raycast([x, 3, z], [0, -1, 0], 5, shapes);
     expect(hit?.block).toEqual([1, 1, 2]);
-    expect(3 - hit!.distance).toBeCloseTo(surfaceHeightAt(field, x, z, 0), 9);
+    expect(3 - hit!.distance).toBeCloseTo(surfaceHeightAt(field, x, 0, z), 9);
   });
 });
 
