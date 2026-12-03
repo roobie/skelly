@@ -22,7 +22,9 @@ const SLOPE_SEARCH_STEPS = 12;
 
 /**
  * How far along the sweep from `anchor` to `point`, up to `reach`, a cube of half extent `margin` stays above every
- * slope, or undefined when it meets one at the anchor. A slope is no cell a sweep can meet exactly, so it is a search.
+ * slope, or undefined when it meets one at the anchor. A slope is no cell a sweep can meet exactly, so it is a search:
+ * the cube steps along the way no farther than its margin at a time, so a crest between two clear ends still stops it,
+ * and the first step that meets a slope is then halved down to the contact.
  */
 const slopeReach = (
   slopes: SlopeAt,
@@ -32,14 +34,20 @@ const slopeReach = (
     const at = [0, 1, 2].map((axis) => anchor[axis]! + (point[axis]! - anchor[axis]!) * t);
     return boxUnderSlope(slopes, at.map((value) => value - margin) as Vec3, at.map((value) => value + margin) as Vec3);
   };
-  if (!meets(reach)) {
-    return reach;
-  }
   if (meets(0)) {
     return undefined;
   }
-  let [clear, blocked] = [0, reach];
-  for (let step = 0; step < SLOPE_SEARCH_STEPS; step++) {
+  const length = Math.hypot(...[0, 1, 2].map((axis) => (point[axis]! - anchor[axis]!) * reach));
+  const steps = Math.max(1, Math.ceil(length / margin));
+  let step = 1;
+  while (step <= steps && !meets((reach * step) / steps)) {
+    step += 1;
+  }
+  if (step > steps) {
+    return reach;
+  }
+  let [clear, blocked] = [(reach * (step - 1)) / steps, (reach * step) / steps];
+  for (let halving = 0; halving < SLOPE_SEARCH_STEPS; halving++) {
     const middle = (clear + blocked) / 2;
     if (meets(middle)) {
       blocked = middle;
