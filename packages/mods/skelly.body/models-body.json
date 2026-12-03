@@ -148,6 +148,38 @@
     },
     {
       "anchors": {
+        "thumb_root": [0, 0, 0]
+      },
+      "file": "assets/models/player_thumb.glb",
+      "id": "player_thumb",
+      "itemPresentation": {
+        "materials": ["organic"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["skin"],
+      "parts": {
+        "thumb_01": {
+          "centreOfMass": [0, -0.021000000000000001, 0],
+          "massKg": 0.016666666666666666,
+          "node": "thumb_01:thumb_01"
+        },
+        "thumb_02": {
+          "centreOfMass": [-7.7151996000657946e-18, -0.063, 0],
+          "massKg": 0.016666666666666666,
+          "node": "thumb_02:thumb_02"
+        },
+        "thumb_03": {
+          "centreOfMass": [-2.6454533008646308e-17, -0.108, 0],
+          "massKg": 0.016666666666666666,
+          "node": "thumb_03:thumb_03"
+        }
+      }
+    },
+    {
+      "anchors": {
         "ankle": [-5.2427129471498194e-17, -0.82840000000000003, -0.037199999999999997],
         "ball": [-7.4103377816406347e-17, -0.91690000000000005, 0.1118],
         "hip": [0, 0, 0],

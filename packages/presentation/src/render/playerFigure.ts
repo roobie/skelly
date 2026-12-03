@@ -1,6 +1,8 @@
 // The player's world body: the figure row's authored models posed about their joints.
 
 import {
+  ARM_SEGMENTS,
+  type ArmSegment,
   FIGURE_LIMB_JOINTS,
   FIGURE_LIMBS,
   type FigureDef,
@@ -34,6 +36,7 @@ import { type BodyRegion, dominantSide } from '@skelly/engine/sim';
 import type { Body, Vec3 } from '@skelly/engine/world';
 import { Group, Mesh, Object3D, Quaternion, Vector3 } from 'three';
 import { ActorAnimator, type HeldHandlingFrame } from './actorAnimator.ts';
+import { type ArmRigSegmentModel, mountArmSegments } from './armRig.ts';
 import { HeldPresentation } from './heldPresentation.ts';
 import { LENS, type ModelLibrary } from './models.ts';
 import { OwnBodyClip } from './ownBodyClip.ts';
@@ -152,6 +155,9 @@ const playerFigureLayout = (
 export const figureModelIds = (figure: FigureDef): string[] => [
   figure.body.model,
   ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),
+  ...ARM_SEGMENTS.flatMap((segment) =>
+    figure.armRig[segment].model === undefined ? [] : [figure.armRig[segment].model],
+  ),
 ];
 
 /** Where the first-person view hangs an arm, in the eye's frame (`src/render/hands.ts`, `HeldItems`). */
@@ -303,7 +309,50 @@ const hiddenWornGroupNamesOf = (registry: Registry): ReadonlySet<string> => {
   return names;
 };
 
-/** The actor's common body and held presentation, independent of the observing camera. */
+const armSegmentModels = (
+  figure: FigureDef,
+  modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>,
+  models: ModelLibrary,
+): Map<ArmSegment, ArmRigSegmentModel> | undefined => {
+  const segments = new Map<ArmSegment, ArmRigSegmentModel>();
+  for (const segment of ARM_SEGMENTS) {
+    const id = figure.armRig[segment].model;
+    if (id === undefined) {
+      continue;
+    }
+    if (!models.has(id)) {
+      return undefined;
+    }
+    segments.set(segment, { definition: modelDefs.get(id)!, scene: models.part(id)! });
+  }
+  return segments;
+};
+
+const mountFigureArmSegments = ({
+  part,
+  scene,
+  figure,
+  modelDefs,
+  models,
+}: {
+  part: FigurePart;
+  scene: Object3D;
+  figure: FigureDef;
+  modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>;
+  models: ModelLibrary;
+}): boolean => {
+  if (!isArm(part.name)) {
+    return true;
+  }
+  const segments = armSegmentModels(figure, modelDefs, models);
+  if (!segments) {
+    return false;
+  }
+  mountArmSegments({ definition: modelDefs.get(part.model)!, scene }, figure.armRig, segments);
+  return true;
+};
+
+/** The actor's common body and held presentation, independent of observing camera. */
 export class PlayerMeshes {
   readonly group = new Group();
   private readonly heldFrame = new Group();
@@ -646,6 +695,11 @@ export class PlayerMeshes {
       const model = new Group();
       model.name = `figure-${part.name}`;
       const scene = this.models.part(part.model)!;
+      if (
+        !mountFigureArmSegments({ part, scene, figure: this.figure, modelDefs: this.modelDefs, models: this.models })
+      ) {
+        continue;
+      }
       const chain = this.pivotedParts[pivotedKind(part.name)];
       this.pivots.set(part, hangFromPivots(scene, this.modelDefs.get(part.model)?.anchors ?? {}, chain));
       this.addNeckSkin(part);

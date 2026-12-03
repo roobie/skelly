@@ -66,8 +66,13 @@ export type ArmSegment = (typeof ARM_SEGMENTS)[number];
 /** One segment: the model's part, and the model anchor it turns about. */
 const SegmentSchema = strictObject({ part: Id, pivot: Id });
 
-/** One arm segment: the arm model's parts that turn together, and the model anchor they turn about. */
-const ArmSegmentSchema = strictObject({ parts: pipe(array(Id), minLength(1)), pivot: Id });
+/** One arm segment: its parts turn together about its model anchor. A segment can mount a separate model on the arm. */
+const ArmSegmentSchema = strictObject({
+  parts: pipe(array(Id), minLength(1)),
+  pivot: Id,
+  model: optional(Id),
+  mount: optional(strictObject({ anchor: Id, turn: tuple([number(), number(), number(), number()]) })),
+});
 
 /** How a hand closes: the fingers curl at the knuckles; the thumb folds across the palm and in toward it. */
 const HandPoseSchema = strictObject({ fingersDegrees: Degrees, thumbAcrossDegrees: Degrees, thumbInDegrees: Degrees });

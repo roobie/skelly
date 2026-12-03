@@ -63,12 +63,37 @@ const partNode = (scene: Object3D, part: string): Object3D => {
   return found;
 };
 
-const anchorOf = (model: ModelDef, anchor: string): Vector3 => {
+type ArmModelDef = Pick<ModelDef, 'anchors'> & { id?: string };
+
+const anchorOf = (model: ArmModelDef, anchor: string): Vector3 => {
   const at = model.anchors?.[anchor];
   if (!at) {
-    throw new Error(`Arm model "${model.id}" has no anchor "${anchor}"`);
+    throw new Error(`Arm model "${model.id ?? 'unknown'}" has no anchor "${anchor}"`);
   }
   return new Vector3(...at);
+};
+
+export interface ArmRigSegmentModel {
+  readonly definition: ArmModelDef;
+  readonly scene: Object3D;
+}
+
+/** Adds separately modelled arm segments at their authored mounts. */
+export const mountArmSegments = (
+  { definition: arm, scene }: ArmRigSegmentModel,
+  rig: ArmRigDef,
+  segments: ReadonlyMap<ArmSegment, ArmRigSegmentModel>,
+): void => {
+  for (const segment of ARM_SEGMENTS) {
+    const entry = rig[segment];
+    const attached = segments.get(segment);
+    if (!attached || entry.mount === undefined) {
+      continue;
+    }
+    attached.scene.position.copy(anchorOf(arm, entry.mount.anchor));
+    attached.scene.quaternion.fromArray(entry.mount.turn);
+    scene.add(attached.scene);
+  }
 };
 
 /**
@@ -76,12 +101,19 @@ const anchorOf = (model: ModelDef, anchor: string): Vector3 => {
  * exported placement, so with every pivot at rest the rig draws exactly the model.
  */
 export const buildArmRig = (
-  { definition: model, scene }: { definition: ModelDef; scene: Object3D },
+  {
+    definition: model,
+    scene,
+    segments = new Map(),
+  }: ArmRigSegmentModel & { segments?: ReadonlyMap<ArmSegment, ArmRigSegmentModel> },
+
   rig: ArmRigDef,
   side: HandSide,
   pose: HandPoseDef,
 ) => {
+  mountArmSegments({ definition: model, scene }, rig, segments);
   scene.updateMatrixWorld(true);
+  const segmentModel = (segment: ArmSegment): ArmModelDef => segments.get(segment)?.definition ?? model;
   const nodes = Object.fromEntries(
     ARM_SEGMENTS.map((segment) => [
       segment,
@@ -92,7 +124,18 @@ export const buildArmRig = (
     ]),
   ) as Record<ArmSegment, { node: Object3D; placed: Matrix4 }[]>;
   const pivots = Object.fromEntries(
-    ARM_SEGMENTS.map((segment) => [segment, anchorOf(model, rig[segment].pivot)]),
+    ARM_SEGMENTS.map((segment) => {
+      const entry = rig[segment];
+      const mounted = segments.get(segment);
+      const pivot = anchorOf(segmentModel(segment), entry.pivot);
+      if (!mounted || entry.mount === undefined) {
+        return [segment, pivot];
+      }
+      return [
+        segment,
+        pivot.applyQuaternion(new Quaternion().fromArray(entry.mount.turn)).add(anchorOf(model, entry.mount.anchor)),
+      ];
+    }),
   ) as Record<ArmSegment, Vector3>;
   const palmBounds = new Box3();
   for (const { node } of nodes.hand) {

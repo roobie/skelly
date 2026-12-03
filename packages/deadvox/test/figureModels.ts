@@ -1,7 +1,7 @@
 // The player figure's exported models, loaded from their files, behind the `ModelLibrary` calls the world figure
 // and the first-person arms make. Tests spread it into their library fakes so the view arms rig the real arm model.
 
-import { FIGURE_LIMBS, type Registry } from '@skelly/engine/content';
+import { ARM_SEGMENTS, FIGURE_LIMBS, type Registry } from '@skelly/engine/content';
 import type { ItemLook } from '@skelly/presentation/internal/render/itemLook.ts';
 import { indexModelMaterials } from '@skelly/presentation/internal/render/models.ts';
 import type { ModelLibrary } from '@skelly/presentation/render';
@@ -19,7 +19,16 @@ export const loadFigureModels = async (
 ): Promise<FigureModels> => {
   const figure = registry.figures.get(figureId)!;
   const loader = new GLTFLoader();
-  const ids = [...new Set([figure.body.model, ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model), ...worn])];
+  const ids = [
+    ...new Set([
+      figure.body.model,
+      ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),
+      ...ARM_SEGMENTS.flatMap((segment) =>
+        figure.armRig[segment].model === undefined ? [] : [figure.armRig[segment].model],
+      ),
+      ...worn,
+    ]),
+  ];
   const parsed = await Promise.all(
     ids.map((id) => {
       const bytes = modFileBytes(registry.models.get(id)!.file);

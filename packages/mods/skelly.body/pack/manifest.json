@@ -90,6 +90,10 @@
       "path": "things/player_leg.model.json"
     },
     {
+      "kind": "json",
+      "path": "things/player_thumb.model.json"
+    },
+    {
       "kind": "asset",
       "path": "assets/audio/heartbeat-fast-beat.ogg"
     },
@@ -584,6 +588,10 @@
     {
       "kind": "asset",
       "path": "assets/models/player_leg.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/player_thumb.glb"
     },
     {
       "kind": "asset",

@@ -1,7 +1,9 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: the shared arm-length assertion is called only by tests.
+
+import type { ArmRigDef } from '@skelly/engine/content';
 import { Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { type ArmRig, type ArmTarget, solveArmRig } from '../src/render/armRig.ts';
+import { type ArmRig, type ArmTarget, mountArmSegments, solveArmRig } from '../src/render/armRig.ts';
 
 const rigOf = (upperLength: number, foreLength: number): ArmRig => ({
   side: 'right',
@@ -36,6 +38,34 @@ const expectIntactArm = (rig: ArmRig, at: ArmTarget): void => {
     expect(rotation.length()).toBeCloseTo(1, 6);
   }
 };
+
+describe('mountArmSegments', () => {
+  it('mounts a segment from a second model at the arm anchor in its authored frame', () => {
+    const arm = new Object3D();
+    const thumb = new Object3D();
+    const rig = {
+      upper: { parts: ['upper'], pivot: 'shoulder' },
+      fore: { parts: ['fore'], pivot: 'elbow' },
+      hand: { parts: ['palm'], pivot: 'wrist' },
+      fingers: { parts: ['finger'], pivot: 'knuckles' },
+      thumb: {
+        parts: ['thumb'],
+        pivot: 'thumbRoot',
+        model: 'thumb',
+        mount: { anchor: 'thumbRoot', turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] },
+      },
+    } as ArmRigDef;
+    mountArmSegments(
+      { definition: { anchors: { thumbRoot: [1, 2, 3] } }, scene: arm },
+      rig,
+      new Map([['thumb', { definition: { anchors: { thumbRoot: [0, 0, 0] } }, scene: thumb }]]),
+    );
+    expect(thumb.parent).toBe(arm);
+    expect(thumb.position.toArray()).toEqual([1, 2, 3]);
+    expect(thumb.quaternion.z).toBeCloseTo(Math.SQRT1_2);
+    expect(thumb.quaternion.w).toBeCloseTo(Math.SQRT1_2);
+  });
+});
 
 describe('solveArmRig', () => {
   it('redistributes segment length without moving the shoulder for a grip inside folded reach', () => {

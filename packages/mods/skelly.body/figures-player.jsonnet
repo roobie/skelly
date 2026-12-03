@@ -4,7 +4,8 @@ local digit(name) = [name + '_01', name + '_02', name + '_03'];
 local fingerParts = std.flattenArrays([digit(finger) for finger in ['index', 'middle', 'ring', 'pinky']]);
 local thumbParts = digit('thumb');
 local segment(part, pivot) = { part: part, pivot: pivot };
-local armSegment(parts, pivot) = { parts: parts, pivot: pivot };
+local armSegment(parts, pivot, model=null, mount=null) = { parts: parts, pivot: pivot }
+  + if model == null then {} else { model: model, mount: mount };
 local limb(model, joint) = { model: model, joint: joint };
 local frame(part, pivot=null) = {
   part: part, at: [0, 0, 0], turn: [0, 0, 0], insideView: false,
@@ -52,7 +53,10 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         fore: armSegment(['fore'], 'elbow'),
         hand: armSegment(['palm'], 'wrist'),
         fingers: armSegment(fingerParts, 'knuckles'),
-        thumb: armSegment(thumbParts, 'thumb_root'),
+        // The doll mounts this separate limb on the arm's thumb root in its own authored frame.
+        thumb: armSegment(thumbParts, 'thumb_root', 'player_thumb', {
+          anchor: 'thumb_root', turn: [-0.23685887074687195, 0.7391764580256003, -0.07777427453113325, 0.6256733984039918],
+        }),
         grip: 'grip',
         elbowPole: {
           up: [std.sqrt(0.5), -std.sqrt(0.5), 0],
