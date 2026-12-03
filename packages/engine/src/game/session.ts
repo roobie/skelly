@@ -144,8 +144,9 @@ import { PlayerCombat } from '../core/playerCombat.ts';
 import { playerEyePosition, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
 import type { PlayerStance } from '../core/playerStance.ts';
 import { pryPlan } from '../core/prying.ts';
+import { RampGround, slopeRays } from '../core/rampGround.ts';
 import { Rng } from '../core/random.ts';
-import { raycast, type SolidAt } from '../core/raycast.ts';
+import { faceCell, type RayAt, raycast, type SolidAt } from '../core/raycast.ts';
 import {
   bindReach,
   pileDistance as distanceToPile,
@@ -986,19 +987,27 @@ export const createSession = (options: SessionOptions) => {
   const vehicleSight = new VehicleOccupancy(registry, inventory.vehicles, s, 'sight');
   const vehicleLight = new VehicleOccupancy(registry, inventory.vehicles, s, 'light');
   physicalSolid = (x, y, z) => isSolid(x, y, z) || vehicleOccupancy.isSolid(x, y, z);
-  const rayCells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), physicalSolid);
-  const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], ReturnType<typeof blockRayQuery>>();
+  // Everything that touches the ground meets its slopes; grid systems stay on its blocks.
+  const ground = new RampGround(world, registry.blocks);
+  physics.slopes = ground.slopeAt;
+  const groundRays = (occupied: SolidAt): RayAt =>
+    slopeRays(
+      blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), occupied),
+      ground,
+    );
+  const rayCells = groundRays(physicalSolid);
+  const meleeRays = new Map<Parameters<typeof meleeBlocker>[0]['motion'], RayAt>();
   const meleeRayCells = (motion: Parameters<typeof meleeBlocker>[0]['motion']) => {
     let query = meleeRays.get(motion);
     if (!query) {
-      query = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), meleeBlocker({ kind: 'player', motion }));
+      query = groundRays(meleeBlocker({ kind: 'player', motion }));
       meleeRays.set(motion, query);
     }
     return query;
   };
-  const terrainRayCells = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), isSolid);
+  const terrainRayCells = groundRays(isSolid);
   const apertureTerrain = terrainSolid(world, registry);
-  const apertureRay = blockRayQuery(registry, (x, y, z) => world.getBlock(x, y, z), apertureTerrain);
+  const apertureRay = groundRays(apertureTerrain);
   physics.terrainShapeOf = apertureShapes(
     inventory.entities,
     (x, y, z) =>
@@ -2096,6 +2105,7 @@ export const createSession = (options: SessionOptions) => {
     isSolid: physicalSolid,
     solidBricks: solidBricksFor(world, registry, inventory, s),
     isOpaque,
+    sightCells: slopeRays(isOpaque, ground),
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
       physical: physicalSolid,
@@ -2580,7 +2590,7 @@ export const createSession = (options: SessionOptions) => {
     const reachBlocks = reachTuning(registry).useReachMetres / s;
     const hit = raycast(origin, direction, reachBlocks, rayCells);
     const cell = hit
-      ? hit.block.map((coordinate, axis) => coordinate + Math.sign(hit.normal[axis]!))
+      ? faceCell(hit)
       : origin.map((coordinate, axis) => Math.floor(coordinate + direction[axis]! * reachBlocks));
     return [cell[0]!, cell[1]!, cell[2]!];
   };

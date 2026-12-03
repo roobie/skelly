@@ -148,6 +148,7 @@ import {
   type DoorSide,
   doorBoardingBoxes,
   type Facing,
+  faceCell,
   NOT_LOADED,
   panelFor,
   placementCells,
@@ -2493,7 +2494,7 @@ const startPlayWith = (
     const reach = reachTuning(registry).useReachMetres / s;
     const hit = raycast(origin, direction, reach, session.rayCells);
     const cell = hit
-      ? hit.block.map((coordinate, axis) => coordinate + Math.sign(hit.normal[axis]!))
+      ? faceCell(hit)
       : origin.map((coordinate, axis) => Math.floor(coordinate + direction[axis]! * reach));
     return [cell[0]!, cell[1]!, cell[2]!];
   };

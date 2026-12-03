@@ -5,7 +5,7 @@ import type { DayPhaseState } from './dayPhase.ts';
 import type { EntityId } from './entities.ts';
 import type { LightSpot } from './lightMemory.ts';
 import type { Rng } from './random.ts';
-import type { SolidAt } from './raycast.ts';
+import type { RayAt, SolidAt } from './raycast.ts';
 import type { ActorDef } from './schema.ts';
 
 // Phases share this scratch to avoid per-actor allocation; it lives apart from body primitives so their
@@ -20,6 +20,7 @@ export interface ActorTickScratch {
   blockSize: number;
   isSolid: SolidAt;
   isOpaque: SolidAt;
+  sightCells: RayAt;
   groundedAtTickStart: Map<Actor, boolean>;
   id: EntityId;
   actor: Actor;
@@ -63,6 +64,7 @@ export const createActorTickScratch = (): ActorTickScratch => ({
   blockSize: 0,
   isSolid: undefined as unknown as SolidAt,
   isOpaque: undefined as unknown as SolidAt,
+  sightCells: undefined as unknown as RayAt,
   groundedAtTickStart: undefined as unknown as Map<Actor, boolean>,
   id: 0,
   actor: undefined as unknown as Actor,
