@@ -1,7 +1,8 @@
 import { convexShape } from './blockRay.ts';
-import type { Vec3 } from './coords.ts';
+import { CHUNK, localIndex, toChunk, type Vec3 } from './coords.ts';
 import type { RayShape } from './raycast.ts';
 import type { BlockDef } from './schema.ts';
+import type { ChunkBlocks } from './shell.ts';
 import type { StrutFace } from './strutShape.ts';
 import { MESH_REACH, type World } from './world.ts';
 
@@ -16,7 +17,55 @@ export interface RampRead {
    * lies on ground the player dug down to, so a pit is not drawn as filled.
    */
   readonly hard: (x: number, y: number, z: number) => boolean;
+  /**
+   * Whether any cell of `box` holds a block whose runtime id `sought` flags with 1; see `chunksHold`. A read that keeps
+   * its terrain in chunks answers from each chunk's own store, so a field skips a box with no ground that could bear a
+   * slope without reading it cell by cell. It may answer true where `blockAt` shows no such block, never false where
+   * it shows one, since a false answer drops every slope in the box.
+   */
+  readonly holds?: (box: RampBox, sought: Uint8Array) => boolean;
 }
+
+/**
+ * `RampRead['holds']` for terrain kept in chunks, which `chunkAt` gives by chunk coordinates in the read's own frame. A
+ * uniform chunk answers in one look and an array only over the cells the box covers, so most chunks, all one block,
+ * cost next to nothing.
+ */
+export const chunksHold =
+  (chunkAt: (cx: number, cy: number, cz: number) => ChunkBlocks): NonNullable<RampRead['holds']> =>
+  ({ min, max }, sought) => {
+    for (let cy = toChunk(min[1]); cy <= toChunk(max[1] - 1); cy++) {
+      for (let cz = toChunk(min[2]); cz <= toChunk(max[2] - 1); cz++) {
+        for (let cx = toChunk(min[0]); cx <= toChunk(max[0] - 1); cx++) {
+          if (storeHolds(chunkAt(cx, cy, cz), [cx, cy, cz], { min, max }, sought)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+/** Whether the cells of `box` within the chunk `at`, which stores `blocks`, hold a block whose id `sought` flags. */
+const storeHolds = (blocks: ChunkBlocks, at: Readonly<Vec3>, { min, max }: RampBox, sought: Uint8Array): boolean => {
+  if (typeof blocks === 'number') {
+    return sought[blocks] === 1;
+  }
+  const local = (axis: 0 | 1 | 2) =>
+    [Math.max(min[axis] - CHUNK * at[axis], 0), Math.min(max[axis] - CHUNK * at[axis], CHUNK)] as const;
+  const [[x0, x1], [y0, y1], [z0, z1]] = [local(0), local(1), local(2)];
+  for (let y = y0; y < y1; y++) {
+    for (let z = z0; z < z1; z++) {
+      const row = localIndex(0, y, z);
+      for (let x = row + x0; x < row + x1; x++) {
+        if (sought[blocks[x]!] === 1) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+};
 
 /** A world's player work as a field reads it: a cell the player placed a block in or dug out. */
 export const playerWork =
@@ -222,6 +271,31 @@ const bearingGround = (read: RampRead, { min, max }: RampBox): (RampBox | undefi
   return found;
 };
 
+/** Open air, flagged for `RampRead['holds']`: block id 0 is air in every registry. */
+const AIR_FLAG = Uint8Array.of(1);
+
+const bearingIds = new WeakMap<RampRead['blocks'], Uint8Array>();
+
+/** The blocks a slope can form on, flagged by runtime id for `RampRead['holds']`; see `bearsSlope`. */
+const slopeBearing = (blocks: RampRead['blocks']): Uint8Array => {
+  let flags = bearingIds.get(blocks);
+  if (!flags) {
+    flags = Uint8Array.from(blocks, (block) => Number(block.solid === true && (block.rampLength ?? 0) > 0));
+    bearingIds.set(blocks, flags);
+  }
+  return flags;
+};
+
+/**
+ * Whether `box` may hold ground that bears a slope, as far as its read's `holds` tells without reading each cell: a
+ * block a slope can form on, and open air somewhere in the cells one above the box's. False only where
+ * `bearingGround` finds none, so a field that skips such a box equals one built over it.
+ */
+const mayBear = (read: RampRead, { min, max }: RampBox): boolean =>
+  !read.holds ||
+  (read.holds({ min, max }, slopeBearing(read.blocks)) &&
+    read.holds({ min: [min[0], min[1] + 1, min[2]], max: [max[0], max[1] + 1, max[2]] }, AIR_FLAG));
+
 /** Whether the block `id` in a cell under open air is ground a slope can form on. */
 const bearsSlope = (read: RampRead, id: number, [x, y, z]: Readonly<Vec3>): boolean => {
   const ground = read.blocks[id];
@@ -400,7 +474,7 @@ export const rampField = (read: RampRead, box: RampBox): RampField => {
   const cells: RampCell[] = [];
   let levels = 0;
   const rows = { low: Number.POSITIVE_INFINITY, high: Number.NEGATIVE_INFINITY };
-  for (const bearing of bearingGround(read, box)) {
+  for (const bearing of mayBear(read, box) ? bearingGround(read, box) : []) {
     if (!bearing) {
       continue;
     }
