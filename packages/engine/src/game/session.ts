@@ -111,7 +111,7 @@ import {
   turnCarried,
 } from '../core/furnitureMove.ts';
 import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/furniturePick.ts';
-import { type GroundLie, groundLie } from '../core/groundLie.ts';
+import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
@@ -1541,11 +1541,13 @@ export const createSession = (options: SessionOptions) => {
       return undefined;
     }
     const { hipHeightMetres } = claimed(registry.figures, 'player')!;
-    return groundLie({ isSolid: physicalSolid, slopes: ground.slopeAt }, figureFeet(), playerHeading(yaw), {
+    const lie = groundLie({ isSolid: physicalSolid, slopes: ground.slopeAt }, figureFeet(), playerHeading(yaw), {
       ahead: (Player.height - hipHeightMetres) / s,
       behind: hipHeightMetres / s,
       halfWidth: Player.halfWidth / s,
     });
+    // Level ground is no lie at all, so a body on it is posed exactly as it is with slopes off.
+    return lie === LEVEL_LIE ? undefined : lie;
   };
   /** The eye the simulation aims and picks from; the drawn view's ADS blend never moves it. */
   const playerEye = (look: PlayerLook = playerLook()): Vec3 =>

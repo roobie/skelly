@@ -81,6 +81,13 @@ eases again. The marks are saved because they change where feet stand.
 A body walking down a slope follows it rather than falling a little each step, so it
 stays grounded and can still jump and step.
 
+A body lying on a slope lies along it, since a level body on drawn sloped ground
+sinks in at one end and floats at the other. It rests on the highest ground under
+its length, as a stiff body would, so over a crest it bridges rather than sinks. A
+step between blocks is no slope: a body over a hard edge overhangs it level, as it
+does with slopes off. The reasons for where that lie is owned are in
+`packages/deadvox/DESIGN.md`, "Crouching and lying prone".
+
 A pile rests on the slope in its cell, each item on the highest of the slope under it,
 so an item never sinks into the slope and a pick from above meets the item first. The
 pile itself stays keyed by its cell, so saves and grid rules see it where they did.

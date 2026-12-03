@@ -837,29 +837,30 @@ describe('player figure', () => {
     // The ground rises ahead of the body, which faces -z, steeply enough that a level body misses it at both ends.
     const rise = 0.25;
     const slope: GroundLie = { gradient: [0, -rise], lift: 0 };
-    /** How far the lowest drawn point of the legs, and of the torso, is above the sloped ground under it. */
+    /** How far the lowest drawn point of each end of the body, its last tenth, is above the sloped ground under it. */
     const rests = (lie: GroundLie | undefined) => {
       const { meshes, ground, body } = proneScene(undefined, false, lie);
-      const lowest = (...parts: string[]): number =>
-        Math.min(
-          ...drawnVertices(meshes)
-            .filter(({ part }) => parts.includes(part))
-            .map(({ at }) => at.y - ground + rise * (at.z - body.pos[2] * scale.blockSize)),
-        );
-      const rest = {
-        legs: lowest('figure-leftLeg', 'figure-rightLeg'),
-        chestAndArms: lowest('figure-body', 'figure-leftArm', 'figure-rightArm'),
-      };
+      const drawn = drawnVertices(meshes).map(({ at }) => ({
+        along: at.z,
+        gap: at.y - ground + rise * (at.z - body.pos[2] * scale.blockSize),
+      }));
       meshes.dispose();
-      return rest;
+      const [front, back] = [
+        Math.min(...drawn.map(({ along }) => along)),
+        Math.max(...drawn.map(({ along }) => along)),
+      ];
+      const length = back - front;
+      const lowest = (from: number, to: number): number =>
+        Math.min(...drawn.filter(({ along }) => along >= from && along <= to).map(({ gap }) => gap));
+      return { feet: lowest(back - length / 10, back), hands: lowest(front, front + length / 10) };
     };
     const level = rests(undefined);
-    expect(level.legs).toBeGreaterThan(restMetres);
-    expect(level.chestAndArms).toBeLessThan(-restMetres);
+    expect(level.feet).toBeGreaterThan(restMetres);
+    expect(level.hands).toBeLessThan(0);
     const laid = rests(slope);
-    for (const [end, gap] of Object.entries(laid)) {
-      expect(Math.abs(gap), end).toBeLessThanOrEqual(restMetres);
-    }
+    expect(Math.abs(laid.feet)).toBeLessThanOrEqual(restMetres);
+    expect(Math.abs(laid.hands)).toBeLessThanOrEqual(restMetres);
+    expect(laid.feet - laid.hands).toBeLessThan((level.feet - level.hands) / 4);
   });
 
   it.each([
