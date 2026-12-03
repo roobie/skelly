@@ -660,8 +660,6 @@ interface ActionContext {
   shadowRedraws: {
     enabled: () => boolean;
     toggle: () => void;
-    measureScratch: () => boolean;
-    toggleScratch: () => void;
     phase: () => ShadowRedrawRecorder['phase'];
     cyclePhase: () => void;
   };
@@ -1044,13 +1042,6 @@ export const createDebugActions = ({
         group: 'diagnostics',
         state: shadowRedraws.enabled,
         run: shadowRedraws.toggle,
-      },
-      {
-        id: 'debug.sun-scratch-toggle',
-        label: 'Sun scratch measurement',
-        group: 'diagnostics',
-        state: shadowRedraws.measureScratch,
-        run: shadowRedraws.toggleScratch,
       },
       {
         id: 'debug.shadow-phase-cycle',
@@ -1480,8 +1471,6 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       toggle: () => {
         shadowRedrawsOpen = !shadowRedrawsOpen;
       },
-      measureScratch: () => shadowRedraws?.measureScratch ?? false,
-      toggleScratch: () => shadowRedraws?.toggleScratch(),
       phase: () => shadowRedraws?.phase,
       cyclePhase: () => shadowRedraws?.cyclePhase(),
     },
@@ -1971,6 +1960,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       shadowRedraws && shadowRedrawsOpen
         ? shadowRedrawsTemplate({
             measureScratch: shadowRedraws.measureScratch,
+            toggleScratch: () => {
+              shadowRedraws.toggleScratch();
+              drawShell();
+            },
             counts: shadowRedraws.counts(),
             thresholds: sunShadowTuning.redraw,
             phase: shadowRedraws.phase,

@@ -399,6 +399,7 @@ const countsText = (counts: Readonly<Partial<Record<string, number>>>): string =
 
 interface ShadowRedrawsView {
   readonly measureScratch: boolean;
+  readonly toggleScratch: () => void;
   readonly counts: ShadowRedrawCounts;
   readonly thresholds: SunShadowTuning['redraw'];
   readonly phase: ShadowPhase | undefined;
@@ -431,6 +432,7 @@ export const shadowRedrawsTemplate = (view: ShadowRedrawsView): TemplateResult =
       <span>thresholds · position ${thresholds.positionTexels} texels · direction² ${thresholds.directionChordSquared} · idle ${thresholds.idleFrames} frames · mesh window ${thresholds.meshFrames} frames</span>
       <div class="debug-shadow-redraws-actions">
         <button class="debug-shadow-redraws-button" type="button" @click=${view.cyclePhase}>Phase: ${view.phase ?? 'none'} (${view.phaseKey})</button>
+        <button class="debug-shadow-redraws-button" type="button" aria-pressed=${view.measureScratch} @click=${view.toggleScratch}>Scratch measurement: ${view.measureScratch ? 'on' : 'off'}</button>
         <button class="debug-shadow-redraws-button" type="button" @click=${view.copy}>Copy JSON</button>
         <button class="debug-shadow-redraws-button" type="button" @click=${view.download}>Download JSON</button>
         <output aria-live="polite">${view.status}</output>

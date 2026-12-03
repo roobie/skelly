@@ -44,20 +44,6 @@ describe('debug action dispatch', () => {
     expect(grouped).toHaveLength(actions.length);
     expect(new Set(grouped.map(({ id }) => id)).size).toBe(actions.length);
   });
-  it('toggles sun scratch measurement from diagnostics independently of opening the readout', () => {
-    const { actions } = makeActions();
-    const scratch = actions.find(({ id }) => id === 'debug.sun-scratch-toggle')!;
-    const readout = actions.find(({ id }) => id === 'debug.shadow-redraws-toggle')!;
-    expect(scratch.group).toBe('diagnostics');
-    expect(scratch.state!()).toBe(false);
-    dispatchDebugAction(actions, readout.id);
-    expect(scratch.state!()).toBe(false);
-    dispatchDebugAction(actions, scratch.id);
-    expect(scratch.state!()).toBe(true);
-    dispatchDebugAction(actions, scratch.id);
-    expect(scratch.state!()).toBe(false);
-  });
-
   it('gives the mannequin its own bound group, only when there is a mannequin', () => {
     const inGroup = (list: Action[]) => list.filter((action) => action.group === 'mannequin');
     expect(inGroup(makeActions().actions)).toHaveLength(0);
@@ -298,7 +284,6 @@ const makeActions = (
   let laserEnabled = true;
   let interactionRayEnabled = false;
   let shadowRedrawsShown = false;
-  let measureScratch = false;
   const spawnCounts: number[] = [];
   const spawnRequests: { typeId: string; count: number }[] = [];
   const replayCalls: string[] = [];
@@ -355,10 +340,6 @@ const makeActions = (
       enabled: () => shadowRedrawsShown,
       toggle: () => {
         shadowRedrawsShown = !shadowRedrawsShown;
-      },
-      measureScratch: () => measureScratch,
-      toggleScratch: () => {
-        measureScratch = !measureScratch;
       },
       phase: () => undefined,
       cyclePhase: () => undefined,

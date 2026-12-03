@@ -4178,7 +4178,11 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   Scratch measurement is explicitly requested, never implied by attaching a debug
   observer: the extra redraws otherwise make ordinary debug play slower than real
   play. The recorder owns the request so diagnostics and measurement callers cannot
-  disagree. One scratch redraw per class measures every class without hiding shadows
+  disagree. The switch belongs beside the readout's numbers and JSON export buttons,
+  because that readout is the consumer of the measurement. It is a plain readout
+  button, not an engine input action: a renderer measurement switch needs no default
+  key or place in the shared action catalogue. One scratch redraw per class measures
+  every class without hiding shadows
   or depending on traversal order. Independent maps preserve the real shadows; the
   samples are independent diagnostic redraws, not additive shares of the real draw's
   time. See

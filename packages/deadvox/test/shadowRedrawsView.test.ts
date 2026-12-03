@@ -19,6 +19,10 @@ it('shows scratch measurement as off even when the recording retains earlier sam
     render(
       shadowRedrawsTemplate({
         measureScratch: recorder.measureScratch,
+        toggleScratch: () => {
+          recorder.toggleScratch();
+          draw();
+        },
         counts: recorder.counts(),
         thresholds: SUN_SHADOW_FIXTURE.redraw,
         phase: undefined,
@@ -32,11 +36,15 @@ it('shows scratch measurement as off even when the recording retains earlier sam
     );
   const rowsForClass = (label: string) =>
     [...host.querySelectorAll('span')].filter((row) => row.textContent?.includes(label));
+  const toggle = () => host.querySelector<HTMLButtonElement>('button[aria-pressed]')!;
   draw();
+  expect(toggle().getAttribute('aria-pressed')).toBe('false');
   for (const label of Object.values(SUN_CASTER_CLASSES)) {
     expect(rowsForClass(label)).toHaveLength(0);
   }
-  recorder.toggleScratch();
+  toggle().click();
+  expect(recorder.measureScratch).toBe(true);
+  expect(toggle().getAttribute('aria-pressed')).toBe('true');
   recorder.drew({ kind: 'refresh', mapMissing: false, cpuRealMs: 1, scratchCpuRealMs: { figures: 2 } });
   recorder.frameDrawn(realTimestamp(0));
   draw();
@@ -44,8 +52,9 @@ it('shows scratch measurement as off even when the recording retains earlier sam
     expect(rowsForClass(label)).toHaveLength(1);
   }
   expect(recorder.counts().scratchCpuRealMs.figures.samples).toBe(1);
-  recorder.toggleScratch();
-  draw();
+  toggle().click();
+  expect(recorder.measureScratch).toBe(false);
+  expect(toggle().getAttribute('aria-pressed')).toBe('false');
   for (const label of Object.values(SUN_CASTER_CLASSES)) {
     expect(rowsForClass(label)).toHaveLength(0);
   }
