@@ -53,7 +53,6 @@ export interface PerfRebuild {
 /** What makes two recordings comparable. */
 export interface PerfContext {
   readonly surface: string;
-  readonly rampRunCells: number;
   readonly contactModel: string;
   readonly car: string;
   /** The build's placement key, which names the car beside its display name. */
@@ -65,9 +64,17 @@ export interface PerfContext {
   readonly lapReplay: boolean;
   /** Whether the view meshed its disc led ahead of the car rather than around itself. */
   readonly lookAhead: boolean;
+  /** The ramp length of each block type that has one, by block id: they shape the ramps and so their colliders' cost. */
+  readonly rampLengths: Readonly<Record<string, number>>;
   /** The GPU and canvas the game draws with, as `skyRendererIdentity` reads them; undefined without a renderer. */
   readonly hardware: ReturnType<typeof skyRendererIdentity> | undefined;
 }
+
+/** The ramp lengths of `blocks`, by block id, for `PerfContext.rampLengths`. */
+export const rampLengthsOf = (
+  blocks: readonly { readonly id: string; readonly rampLength?: number | undefined }[],
+): Record<string, number> =>
+  Object.fromEntries(blocks.flatMap(({ id, rampLength }) => (rampLength ? [[id, rampLength]] : [])));
 
 /**
  * A frame is a hitch when it takes this many times the median frame, so the bar follows the display's refresh.

@@ -11,7 +11,6 @@ import {
 } from '../src/debug/driveSpike/terrainColliders.ts';
 import {
   pieceColliders,
-  RAMP_RUN_CELLS_RANGE,
   SURFACE_KINDS,
   type TerrainPatch,
   type TerrainSource,
@@ -120,7 +119,6 @@ const travel =
   (kind: TerrainSpec['kind']) =>
   (step: number): TerrainSpec => ({
     kind,
-    rampRunCells: RAMP_RUN_CELLS_RANGE.max,
     centre: { x: step * TRAVEL_STEP_METRES, y: (GROUND_BLOCK + 2) * s, z: step * TRAVEL_STEP_METRES * 0.4 },
     reach: REACH,
   });
@@ -223,7 +221,6 @@ describe('terrain colliders kept piece by piece', () => {
     const colliders = new TerrainColliders(api, world, source);
     const spec = (x: number): TerrainSpec => ({
       kind: 'ramps',
-      rampRunCells: RAMP_RUN_CELLS_RANGE.max,
       centre: { x, y: (GROUND_BLOCK + 2) * s, z: 0 },
       reach: REACH,
     });

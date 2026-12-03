@@ -304,7 +304,6 @@ const makeActions = (
     driveSpike: {
       takeNearestCar: async () => undefined,
       cycleSurface: () => undefined,
-      stepRampRun: () => undefined,
       cycleModel: () => undefined,
       toggleRecording: () => undefined,
       togglePerfRecording: () => undefined,
@@ -325,7 +324,6 @@ const makeActions = (
         return lookAheadOn;
       },
       surface: 'voxels',
-      rampRunCells: 4,
       model: 'arcade',
       car: undefined,
       lapState: 'no lap',
