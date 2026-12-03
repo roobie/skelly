@@ -1298,6 +1298,7 @@ const startPlayWith = (
         pile: location.pile,
         worldSeed: config.seed,
         blockSize: s,
+        floor: session.pileFloor,
       }).filter(({ item: placed }) => placed.uid === item.uid)[instanceIndex];
       if (placement) {
         caseEffects.retarget(seed, placement.position);
@@ -1493,6 +1494,7 @@ const startPlayWith = (
     instrumentRead: (entity) => session.power?.instruments(entity),
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
+    pileGround: { floor: session.pileFloor, version: session.groundVersion },
     phases: worldLoading.phases,
   });
   input.setMouseLookOverride((movementX, movementY) => {

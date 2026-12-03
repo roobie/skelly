@@ -1,10 +1,12 @@
-import { requireDayCycle } from '@skelly/engine/content';
+import { PILE_DISPLAY_KIND, requireDayCycle } from '@skelly/engine/content';
 import { seesPlayer } from '@skelly/engine/internal/core/agentPerception.ts';
+import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { steppedItemFlight } from '@skelly/engine/internal/core/itemThrow.ts';
 import type { BodyShape } from '@skelly/engine/internal/core/physics.ts';
 import { boxUnderSlope, RampGround, slopeRays, underSlope } from '@skelly/engine/internal/core/rampGround.ts';
 import { type RampRead, slopeRiseAt } from '@skelly/engine/internal/core/rampSurface.ts';
 import { MESH_REACH, World } from '@skelly/engine/internal/core/world.ts';
+import { Inventory, type PileFloor } from '@skelly/engine/inventory';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import {
   type Body,
@@ -16,6 +18,8 @@ import {
   stepBody,
   type Vec3,
 } from '@skelly/engine/world';
+import { PileMeshes } from '@skelly/presentation/render';
+import { Box3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
@@ -192,6 +196,38 @@ describe('the ramp surface beyond feet', () => {
     expect(flight.landing).toEqual([Math.floor(x), 1, Math.floor(z)]);
     expect(rest).toBeGreaterThanOrEqual(surface);
     expect(rest - surface).toBeLessThan(0.25);
+  });
+
+  it('draws a pile on a slope over it, and picks it there before the slope', () => {
+    const { isSolid, ground } = bankedWorld();
+    const bundled = [...registry.items.values()].find(
+      (def) => def.model === undefined && def.pileDisplay !== PILE_DISPLAY_KIND.scatter,
+    )!;
+    const inventory = new Inventory(registry);
+    const cell: Vec3 = [MESH_REACH / 2, 1, 0];
+    expect(inventory.add(inventory.create(bundled.id), { kind: 'pile', pos: cell })).toBe(true);
+    const pick = (floor?: PileFloor) =>
+      pickInteractionTarget({
+        inventory,
+        entities: inventory.entities,
+        origin: [cell[0] + 0.5, 3, cell[2] + 0.5],
+        direction: [0, -1, 0],
+        maxDistance: 4,
+        blockSize: SCALE.blockSize,
+        worldSeed: 1,
+        isSolid: slopeRays(isSolid, ground),
+        isOpaque: () => false,
+        hasModel: () => false,
+        ...(floor && { floor }),
+      });
+    expect(pick()?.kind).toBe('cell');
+    expect(pick(ground.pileFloor)?.kind).toBe('item');
+    const piles = new PileMeshes(SCALE.blockSize);
+    piles.sync(inventory, new Set(), { floor: ground.pileFloor, version: () => ground.version });
+    const drawnBase = new Box3().setFromObject(piles.group).min.y / SCALE.blockSize;
+    const slope = ground.slopeAt(cell[0], cell[1], cell[2])!;
+    expect(drawnBase).toBeGreaterThanOrEqual(1 + slopeRiseAt(slope, cell[0] + 0.5, cell[2] + 0.5) - 1e-9);
+    piles.dispose();
   });
 
   it('meets a level shot or pick on the slope before the bank behind it, on the ground block', () => {

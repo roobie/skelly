@@ -1,4 +1,5 @@
 import { CHUNK, toChunk, toLocal, type Vec3 } from './coords.ts';
+import type { PileFloor } from './pileLayout.ts';
 import {
   highestRiseOver,
   playerWork,
@@ -42,11 +43,13 @@ export class RampGround {
   private readonly shapes = new WeakMap<RampCell, RayShape>();
   private readonly world: RampWorld;
   private readonly blocks: RampRead['blocks'];
+  private changes = 0;
 
   constructor(world: RampWorld, blocks: RampRead['blocks']) {
     this.world = world;
     this.blocks = blocks;
     const dropAround = (cx: number, cy: number, cz: number) => {
+      this.changes += 1;
       for (let dy = 0; dy < ROWS_READ; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
@@ -65,6 +68,17 @@ export class RampGround {
     const field = this.fieldOf(toChunk(x), toChunk(y - 1), toChunk(z));
     return field && rampCellAt(field, x, y - 1, z);
   };
+
+  /** A pile's floor: the slope filling its cell holds what lies there up, so it is drawn and picked over the slope. */
+  readonly pileFloor: PileFloor = (pos, low, high) => {
+    const cell = this.slopeAt(pos[0], pos[1], pos[2]);
+    return pos[1] + (cell ? highestRiseOver(cell, low, high) : 0);
+  };
+
+  /** Moves whenever a slope may have changed, so what is drawn on slopes knows to look again. */
+  get version(): number {
+    return this.changes;
+  }
 
   /** The solid under the slope in an open cell, for a ray; see `rampRayShape`. */
   readonly rayShapeAt = (x: number, y: number, z: number): RayShape | undefined => {

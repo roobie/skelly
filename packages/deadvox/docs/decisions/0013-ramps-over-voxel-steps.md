@@ -43,7 +43,10 @@ rock and built edges stand square; which blocks ease is content, see
   items, shots, sight, picking and cars. They read one surface, built by
   `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
   `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
-  colliders directly. So none can stand, land, see or hit where another does not. Grid systems stay on blocks:
+  colliders directly. So none can stand, land, see or hit where another does not. The
+  one gap is player work: the spike reads the render world, which keeps no marks of it,
+  so its car meets dug and placed cells eased until #2147 brings those marks. Grid
+  systems stay on blocks:
   support, liquids, light, sound, placement and saves, so a slope lies only under open
   air. A zombie's sense of a light stays with light, on blocks. Placement aims through
   the slope but fills whole cells, so it places in the cell the slope faces most.
@@ -77,5 +80,8 @@ A body walking down a slope follows it rather than falling a little each step, s
 stays grounded and can still jump and step. Ramp cells do not merge greedily, so they
 cost more triangles than flat faces; that cost is measured on the reference laptop
 class before the drawing of slopes merges under #2147. Until then bodies and items
-stand on slopes the picture shows as steps. Drawing slopes and lifting a resting pile
-onto the slope under it are open in #2147.
+stand on slopes the picture shows as steps. Drawing slopes is open in #2147.
+
+A pile rests on the slope in its cell, each item on the highest of the slope under it,
+so an item never sinks into the slope and a pick from above meets the item first. The
+pile itself stays keyed by its cell, so saves and grid rules see it where they did.

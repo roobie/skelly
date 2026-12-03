@@ -3418,6 +3418,8 @@ export const createSession = (options: SessionOptions) => {
     /** Derived vehicle-aware world queries for presentation and input consumers. */
     physicalSolid,
     slopes: ground.slopeAt,
+    pileFloor: ground.pileFloor,
+    groundVersion: () => ground.version,
     rayCells,
     terrainRayCells,
     isOpaque,
