@@ -33,12 +33,12 @@ local common = {
   defaultForSite: true,
 };
 // Debug-only with every skill at the top level; see `docs/PROCESS.md`, "Reviews by eye and by play".
-local look = { debugOnly: true, allSkills: 10 };
+local look = { debugOnly: true, allSkills: 10, kit: [entry for entry in super.kit if entry.id != 'beans'] };
 {
   day: day,
   common: common,
-  // Every debug, review and test fixture start builds on this.
-  fixture: common + look + { kit: [entry for entry in common.kit if entry.id != 'beans'] },
+  // Every debug, review and test fixture start inherits this look.
+  fixture: common + look,
   // Turns a scenario's own start row into a fixture, so the look keeps its placement.
   look: look,
   // A fixture beside another start's site leaves that start the site's default and is reached only as a start mod.
