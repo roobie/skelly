@@ -44,32 +44,54 @@ export class RampGround {
   private readonly shapes = new WeakMap<RampCell, RayShape>();
   private readonly world: RampWorld;
   private readonly blocks: RampRead['blocks'];
-  private changes = 0;
+  /** Chunks of ground a pile's floor was read from since their field was last dropped. */
+  private readonly floorChunks = new Set<number>();
+  private floorChanges = 0;
   /** The field last asked of, which the next query most likely falls in. */
   private last: RampField = NO_GROUND;
+  private readonly unwatch: (() => unknown)[];
 
   constructor(world: RampWorld, blocks: RampRead['blocks']) {
     this.world = world;
     this.blocks = blocks;
     const dropAround = (cx: number, cy: number, cz: number) => {
-      this.changes += 1;
       this.last = NO_GROUND;
       for (let dy = 0; dy < ROWS_READ; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
-            this.fields.delete(chunkNumber(cx + dx, cy - dy, cz + dz));
+            this.drop(chunkNumber(cx + dx, cy - dy, cz + dz));
           }
         }
       }
     };
     const dropAroundCell = ([x, y, z]: Readonly<Vec3>) => dropAround(toChunk(x), toChunk(y), toChunk(z));
-    world.watchChunks(dropAround);
-    world.dug.watchMarks(dropAroundCell);
-    world.support.watchPlaced(dropAroundCell);
-    // Fields stay right while the switch is off, since changes drop them all the same, so a flip only moves the version.
-    world.ramps.watch(() => {
-      this.changes += 1;
-    });
+    // While the switch is off no field is built or read, so nothing is kept that a change would have to drop.
+    const flip = () => {
+      this.floorChanges += 1;
+      this.fields.clear();
+      this.floorChunks.clear();
+      this.last = NO_GROUND;
+    };
+    this.unwatch = [
+      world.watchChunks(dropAround),
+      world.dug.watchMarks(dropAroundCell),
+      world.support.watchPlaced(dropAroundCell),
+      world.ramps.watch(flip),
+    ];
+  }
+
+  /** Stops following the world's changes, for a ground that is done with. */
+  dispose(): void {
+    for (const unwatch of this.unwatch.splice(0)) {
+      unwatch();
+    }
+  }
+
+  private drop(key: number): void {
+    this.fields.delete(key);
+    if (this.floorChunks.delete(key)) {
+      this.floorChanges += 1;
+    }
   }
 
   readonly slopeAt: SlopeAt = (x, y, z) => {
@@ -89,13 +111,21 @@ export class RampGround {
 
   /** A pile's floor: the slope filling its cell holds what lies there up, so it is drawn and picked over the slope. */
   readonly pileFloor: PileFloor = (pos, low, high) => {
-    const cell = this.slopeAt(pos[0], pos[1], pos[2]);
-    return pos[1] + (cell ? highestRiseOver(cell, [...low, ...high]) : 0);
+    const [x, y, z] = pos;
+    if (!this.world.ramps.on) {
+      return y;
+    }
+    this.floorChunks.add(chunkNumber(toChunk(x), toChunk(y - 1), toChunk(z)));
+    const cell = this.slopeAt(x, y, z);
+    return y + (cell ? highestRiseOver(cell, [...low, ...high]) : 0);
   };
 
-  /** Moves whenever a slope may have changed, so what is drawn on slopes knows to look again. */
-  get version(): number {
-    return this.changes;
+  /**
+   * Moves whenever a slope under a floor `pileFloor` gave may have changed, or the switch flips, so piles are drawn again
+   * then and only then.
+   */
+  get pileVersion(): number {
+    return this.floorChanges;
   }
 
   /** The solid under the slope in an open cell, for a ray; see `rampRayShape`. */

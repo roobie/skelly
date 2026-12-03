@@ -159,6 +159,7 @@ export class Streamer {
   private readonly maxInFlight: number;
   private readonly jobs: TerrainJobs | undefined;
   private readonly sources: MeshSources | undefined;
+  private readonly unwatchRamps: (() => unknown) | undefined;
   private generationFailed = false;
   failure: string | undefined;
 
@@ -249,7 +250,7 @@ export class Streamer {
 
   constructor(opts: StreamerOptions) {
     this.opts = opts;
-    opts.ramps?.watch(() => this.remeshDrawn());
+    this.unwatchRamps = opts.ramps?.watch(() => this.remeshDrawn());
     this.sources = opts.debug ? new MeshSources() : undefined;
     opts.meshes.setRevealedColumns(new Set());
     this.occluders = Uint8Array.from({ length: opts.colors.length / 3 }, (_, id) =>
@@ -517,6 +518,11 @@ export class Streamer {
   /** Call after editing blocks with the chunks World.setBlock returned. */
   markEdited(chunks: Vec3[], source: TerrainEditSource): void {
     this.remesh(chunks, source);
+  }
+
+  /** Stops following the slope switch, for a streamer done with while its world lives on. */
+  dispose(): void {
+    this.unwatchRamps?.();
   }
 
   /** Remeshes every drawn chunk and any whose mesh is on its way, so the view shows slopes turned on or off. */

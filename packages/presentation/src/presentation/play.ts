@@ -1491,7 +1491,7 @@ const startPlayWith = (
     instrumentRead: (entity) => session.power?.instruments(entity),
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
-    pileGround: { floor: session.pileFloor, version: session.groundVersion },
+    pileGround: { floor: session.pileFloor, version: session.pileGroundVersion },
     phases: worldLoading.phases,
   });
   input.setMouseLookOverride((movementX, movementY) => {

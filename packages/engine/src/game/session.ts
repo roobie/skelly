@@ -3443,7 +3443,9 @@ export const createSession = (options: SessionOptions) => {
     physicalSolid,
     slopes: ground.slopeAt,
     pileFloor: ground.pileFloor,
-    groundVersion: () => ground.version,
+    pileGroundVersion: () => ground.pileVersion,
+    /** Stops the session's ground following its world, for a session done with while its world lives on. */
+    dispose: () => ground.dispose(),
     rayCells,
     terrainRayCells,
     isOpaque,

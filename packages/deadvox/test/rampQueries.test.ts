@@ -10,6 +10,7 @@ import { Inventory, type PileFloor } from '@skelly/engine/inventory';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import {
   type Body,
+  CHUNK,
   clearBodyPoint,
   makeScale,
   type PhysicsParams,
@@ -238,11 +239,30 @@ describe('the ramp surface beyond feet', () => {
     expect(pick()?.kind).toBe('cell');
     expect(pick(ground.pileFloor)?.kind).toBe('item');
     const piles = new PileMeshes(SCALE.blockSize);
-    piles.sync(inventory, new Set(), { floor: ground.pileFloor, version: () => ground.version });
+    piles.sync(inventory, new Set(), { floor: ground.pileFloor, version: () => ground.pileVersion });
     const drawnBase = new Box3().setFromObject(piles.group).min.y / SCALE.blockSize;
     const slope = ground.slopeAt(cell[0], cell[1], cell[2])!;
     expect(drawnBase).toBeGreaterThanOrEqual(1 + slopeRiseAt(slope, cell[0] + 0.5, cell[2] + 0.5) - 1e-9);
     piles.dispose();
+  });
+
+  it('moves the pile ground version only for a change within ramp reach of a pile while slopes are on', () => {
+    const { world, ground } = bankedWorld();
+    const cell: Vec3 = [MESH_REACH / 2, 1, 0];
+    ground.pileFloor(cell, [0, 0], [1, 1]);
+    const moves = (change: () => void) => {
+      const before = ground.pileVersion;
+      change();
+      return ground.pileVersion !== before;
+    };
+    const far = 8 * CHUNK;
+    expect(moves(() => world.setBlock(far, 0, 0, SOFT))).toBe(false);
+    expect(moves(() => world.setBlock(far, 1, 0, SOFT))).toBe(false);
+    expect(moves(() => world.setBlock(cell[0], 1, cell[2] + 2, SOFT))).toBe(true);
+    ground.pileFloor(cell, [0, 0], [1, 1]);
+    world.ramps.set(false);
+    ground.pileFloor(cell, [0, 0], [1, 1]);
+    expect(moves(() => world.setBlock(cell[0], 1, cell[2] + 3, SOFT))).toBe(false);
   });
 
   it('meets a level shot or pick on the slope before the bank behind it, on the ground block', () => {
