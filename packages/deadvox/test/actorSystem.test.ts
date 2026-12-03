@@ -7,6 +7,7 @@ import {
   posedRegionHitDistance,
 } from '@skelly/engine/internal/core/actorRegions.ts';
 import { ActorSpawner } from '@skelly/engine/internal/core/actorSpawns.ts';
+import { type EntityId, type EntityStore, MapEntityStore } from '@skelly/engine/internal/core/entities.ts';
 import { lethalRegion, pickActorHitRegion, pickActorMove } from '@skelly/engine/internal/core/actorSystem.ts';
 import { HORDE_ARRIVAL_METRES } from '@skelly/engine/internal/core/agentHorde.ts';
 import { hearPlayer, hearVocalNoise, perceivePlayer } from '@skelly/engine/internal/core/agentPerception.ts';
@@ -72,6 +73,54 @@ import { MobActorMeshes } from './mobActorsFixture.ts';
 import { createPlayerBody, PLAYER, physicsFor, steer } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
+
+class StreamRecordingStore implements EntityStore<Actor> {
+  private readonly actors = new MapEntityStore<Actor>();
+  readonly seededStreams: {
+    readonly behavior: readonly number[] | undefined;
+    readonly sound: readonly number[] | undefined;
+    readonly dismemberment: readonly number[];
+    readonly spit: readonly number[];
+  }[] = [];
+
+  get size(): number {
+    return this.actors.size;
+  }
+
+  get nextId(): number {
+    return this.actors.nextId;
+  }
+
+  add(actor: Actor): EntityId {
+    this.seededStreams.push({
+      behavior: actor.agent && [...actor.agent.behaviorRng.state()],
+      sound: actor.agent && [...actor.agent.soundRng.state()],
+      dismemberment: [...actor.dismemberRng.state()],
+      spit: [...actor.spitRng.state()],
+    });
+    return this.actors.add(actor);
+  }
+
+  get(id: EntityId): Actor | undefined {
+    return this.actors.get(id);
+  }
+
+  replace(id: EntityId, actor: Actor): boolean {
+    return this.actors.replace(id, actor);
+  }
+
+  remove(id: EntityId): boolean {
+    return this.actors.remove(id);
+  }
+
+  entries(): IterableIterator<[EntityId, Actor]> {
+    return this.actors.entries();
+  }
+
+  restore(entries: readonly (readonly [EntityId, Actor])[], nextId: number): void {
+    this.actors.restore(entries, nextId);
+  }
+}
 
 const SHAMBLER_CPU_BUDGET_MS = 1;
 const registry = baseRegistry();
@@ -400,6 +449,22 @@ const instanceBox = (mesh: import('three').InstancedMesh, index = 0) => {
   }
   return { center, size, points };
 };
+
+describe('actor random streams', () => {
+  it('keys a replacement actor streams by its never-reused entity id', () => {
+    const store = new StreamRecordingStore();
+    const system = new ActorSystem({ ...senses(() => player([1000, 1, 1000])), store, seed: 91 });
+    const removed = system.add(SHAMBLER, [0, 1, 0]);
+    expect(store.remove(removed)).toBe(true);
+    system.add(SHAMBLER, [0, 1, 0]);
+
+    const [first, replacement] = store.seededStreams;
+    expect(replacement!.behavior).not.toEqual(first!.behavior);
+    expect(replacement!.sound).not.toEqual(first!.sound);
+    expect(replacement!.dismemberment).not.toEqual(first!.dismemberment);
+    expect(replacement!.spit).not.toEqual(first!.spit);
+  });
+});
 
 describe('actor attack moves', () => {
   it('picks the move of a landed hit by its share of the weights', () => {
