@@ -2,7 +2,6 @@ import { convexShape } from './blockRay.ts';
 import type { Vec3 } from './coords.ts';
 import type { RayShape } from './raycast.ts';
 import type { BlockDef } from './schema.ts';
-import type { BlockBox } from './structure.ts';
 import type { StrutFace } from './strutShape.ts';
 import { MESH_REACH } from './world.ts';
 
@@ -20,7 +19,10 @@ export interface RampRead {
 }
 
 /** The cells a field covers: `min` inclusive, `max` exclusive. */
-export type RampBox = Pick<BlockBox, 'min' | 'max'>;
+export interface RampBox {
+  readonly min: Readonly<Vec3>;
+  readonly max: Readonly<Vec3>;
+}
 
 /** Fractions of a block above a cell's top at its corners (0, 0), (0, 1), (1, 0), (1, 1), as (x, z) offsets. */
 export type CornerRises = readonly [number, number, number, number];
