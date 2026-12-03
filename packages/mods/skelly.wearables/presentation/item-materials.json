@@ -281,10 +281,9 @@
   "assets/models/combat_boots.glb": {
     "materials": ["rubber-black", "nylon-coyote", "leather-coyote", "paint-charcoal", "webbing-black"]
   },
-  "assets/models/combat_boots_worn_foot.glb": {
-    "materials": ["rubber-black", "nylon-coyote", "leather-coyote", "webbing-black"]
-  },
+  "assets/models/combat_boots_worn_foot.glb": { "materials": ["rubber-black", "nylon-coyote", "webbing-black"] },
   "assets/models/combat_boots_worn_shaft.glb": { "materials": ["nylon-coyote", "leather-coyote", "webbing-black"] },
+  "assets/models/combat_boots_worn_toe.glb": { "materials": ["rubber-black", "nylon-coyote", "leather-coyote"] },
   "assets/models/combat_helmet.glb": { "materials": ["polymer-fde", "cloth-black", "polymer-black", "nylon-coyote"] },
   "assets/models/combat_shirt.glb": {
     "materials": ["cloth-khaki", "cloth-olive-drab", "plastic-matte-black", "hook-loop-grey"]
@@ -895,6 +894,7 @@
   "assets/models/hooded_robe.glb": { "materials": ["cloth-brown", "cloth-cream", "cord-cotton"] },
   "assets/models/hoodie.glb": { "materials": ["cloth-red", "cloth-charcoal"] },
   "assets/models/hoodie_worn_body.glb": { "materials": ["cloth-red", "cloth-charcoal"] },
+  "assets/models/hoodie_worn_clavicle.glb": { "materials": ["cloth-red"] },
   "assets/models/hoodie_worn_fore.glb": { "materials": ["cloth-red", "cloth-charcoal"] },
   "assets/models/hoodie_worn_upper.glb": { "materials": ["cloth-red"] },
   "assets/models/hoof_furs.glb": { "materials": ["fur-pale", "skin-rawhide"] },
@@ -908,6 +908,7 @@
   },
   "assets/models/jacket.glb": { "materials": ["cloth-brown", "cloth-charcoal"] },
   "assets/models/jacket_worn_body.glb": { "materials": ["cloth-shirt-player", "cloth-charcoal", "steel-grey"] },
+  "assets/models/jacket_worn_clavicle.glb": { "materials": ["cloth-shirt-player"] },
   "assets/models/jacket_worn_fore.glb": { "materials": ["cloth-shirt-player", "cloth-charcoal"] },
   "assets/models/jacket_worn_upper.glb": { "materials": ["cloth-shirt-player"] },
   "assets/models/jade_brooch.glb": { "materials": ["metal-gold", "gem-green", "steel-bright"] },
@@ -1008,27 +1009,28 @@
   "assets/models/leather_flip_flops.glb": { "materials": ["rubber-black", "paperboard-tan", "leather-brown"] },
   "assets/models/leather_foot_wraps.glb": { "materials": ["leather-brown", "leather-black"] },
   "assets/models/leather_gloves.glb": { "materials": ["leather-black", "cloth-charcoal"] },
-  "assets/models/leather_gloves_worn_index.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_index2.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_index3.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_little.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_little2.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_little3.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_middle.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_middle2.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_middle3.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_index_01.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_index_02.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_index_03.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_middle_01.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_middle_02.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_middle_03.glb": { "materials": ["leather-black"] },
   "assets/models/leather_gloves_worn_palm.glb": { "materials": ["leather-black", "cloth-charcoal"] },
-  "assets/models/leather_gloves_worn_ring.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_ring2.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_ring3.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_thumb.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_thumb2.glb": { "materials": ["leather-black"] },
-  "assets/models/leather_gloves_worn_thumb3.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_pinky_01.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_pinky_02.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_pinky_03.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_ring_01.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_ring_02.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_ring_03.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_thumb_01.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_thumb_02.glb": { "materials": ["leather-black"] },
+  "assets/models/leather_gloves_worn_thumb_03.glb": { "materials": ["leather-black"] },
   "assets/models/leather_hand_wraps.glb": { "materials": ["leather-brown", "leather-chestnut", "leather-black"] },
   "assets/models/leather_helmet.glb": { "materials": ["leather-brown", "leather-chestnut", "skin-rawhide"] },
   "assets/models/leather_hot_pants.glb": { "materials": ["leather-black", "plastic-charcoal", "steel-bright"] },
   "assets/models/leather_jacket.glb": { "materials": ["leather-black", "metal-silver"] },
   "assets/models/leather_jacket_worn_body.glb": { "materials": ["leather-black", "metal-silver"] },
+  "assets/models/leather_jacket_worn_clavicle.glb": { "materials": ["leather-black"] },
   "assets/models/leather_jacket_worn_fore.glb": { "materials": ["leather-black"] },
   "assets/models/leather_jacket_worn_upper.glb": { "materials": ["leather-black"] },
   "assets/models/leather_kilt.glb": { "materials": ["leather-black", "leather-charcoal", "steel-bright"] },
@@ -1497,6 +1499,7 @@
   "assets/models/rubber_boots.glb": { "materials": ["steel-grey", "rubber-black"] },
   "assets/models/rubber_boots_worn_foot.glb": { "materials": ["rubber-offblack", "rubber-black"] },
   "assets/models/rubber_boots_worn_shaft.glb": { "materials": ["rubber-black", "rubber-offblack"] },
+  "assets/models/rubber_boots_worn_toe.glb": { "materials": ["rubber-offblack", "rubber-black", "rubber-black"] },
   "assets/models/rubber_gloves.glb": { "materials": ["plastic-yellow"] },
   "assets/models/rune_forged_tool_belt.glb": {
     "materials": [
@@ -1706,6 +1709,7 @@
   "assets/models/sneakers.glb": { "materials": ["rubber-black", "cloth-pants-player"] },
   "assets/models/sneakers_worn_foot.glb": { "materials": ["rubber-black", "cloth-pants-player"] },
   "assets/models/sneakers_worn_shaft.glb": { "materials": ["cloth-pants-player", "rubber-black"] },
+  "assets/models/sneakers_worn_toe.glb": { "materials": ["rubber-black", "cloth-pants-player", "rubber-black"] },
   "assets/models/snow_goggles.glb": { "materials": ["wax-ivory", "screen-black", "skin-rawhide"] },
   "assets/models/socks.glb": { "materials": ["cloth-white", "felt-grey"] },
   "assets/models/soft_armour_vest.glb": {
@@ -1797,8 +1801,8 @@
       "rubber-black"
     ]
   },
-  "assets/models/tank_top.glb": { "materials": ["cloth-heather-grey", "cloth-charcoal"] },
-  "assets/models/tank_top_worn_body.glb": { "materials": ["cloth-heather-grey"] },
+  "assets/models/tank_top.glb": { "materials": ["cloth-heather-grey", "cloth-charcoal", "cloth-heather-grey"] },
+  "assets/models/tank_top_worn_body.glb": { "materials": ["cloth-heather-grey", "cloth-heather-grey"] },
   "assets/models/technical_wetsuit_shorts.glb": {
     "materials": ["neoprene-black", "canvas-grey", "cloth-white", "nylon-black", "steel-bright"]
   },
@@ -1951,6 +1955,7 @@
   "assets/models/wizard_hat.glb": { "materials": ["cloth-blue", "metal-gold"] },
   "assets/models/wizard_robe.glb": { "materials": ["cloth-navy", "cloth-shimmer", "metal-gold"] },
   "assets/models/wizard_robe_worn_body.glb": { "materials": ["cloth-navy", "metal-gold", "cloth-shimmer"] },
+  "assets/models/wizard_robe_worn_clavicle.glb": { "materials": ["cloth-navy"] },
   "assets/models/wizard_robe_worn_fore.glb": { "materials": ["cloth-navy", "metal-gold", "cloth-shimmer"] },
   "assets/models/wizard_robe_worn_pelvis.glb": { "materials": ["cloth-navy", "metal-gold"] },
   "assets/models/wizard_robe_worn_shin.glb": { "materials": ["cloth-navy", "metal-gold"] },

@@ -1,4 +1,5 @@
 {
+  "assets/models/czech_hedgehog.glb": { "materials": ["steel-grey"] },
   "assets/models/half_length_of_rail.glb": { "materials": ["scrap-rusted", "steel-bright", "plastic-charcoal"] },
   "assets/models/length_of_light_rail.glb": {
     "materials": ["wood-walnut", "scrap-rusted", "steel-bright", "iron-dull"]
@@ -27,6 +28,10 @@
   "assets/models/medieval_timber_wall.glb": { "materials": ["chalk-white", "wood-walnut"] },
   "assets/models/medieval_timber_window.glb": { "materials": ["chalk-white", "wood-walnut"] },
   "assets/models/peephole.glb": { "materials": ["brass-polished", "glass-clear", "brass-dull", "plastic-black"] },
+  "assets/models/sandbag.glb": { "materials": ["jute"] },
+  "assets/models/sawhorse_barricade.glb": {
+    "materials": ["reflective-orange", "reflective-white", "steel-galvanised", "rubber-black"]
+  },
   "assets/models/traffic_cone.glb": { "materials": ["plastic-orange", "reflective-yellow"] },
   "assets/models/warrior_statue.glb": { "materials": ["stone-whet", "stone-grey"] }
 }

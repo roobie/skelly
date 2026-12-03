@@ -1,6 +1,19 @@
 {
   "assets/models/arming_sword.glb": { "materials": ["steel-bright", "steel-grey", "leather-brown"] },
+  "assets/models/ballistic_shield.glb": {
+    "materials": [
+      "plastic-matte-black",
+      "glass-clear",
+      "cloth-white",
+      "rubber-black",
+      "alu-anodized-black",
+      "steel-spall-black",
+      "neoprene-black",
+      "webbing-black"
+    ]
+  },
   "assets/models/baseball_bat.glb": { "materials": ["wood-birch"] },
+  "assets/models/bayonet.glb": { "materials": ["steel-parkerized", "steel-bright", "polymer-black", "steel-grey"] },
   "assets/models/blade_trap.glb": {
     "materials": [
       "wood-pine",
@@ -19,9 +32,28 @@
   "assets/models/braided_steel_belt.glb": { "materials": ["steel-grey", "steel-parkerized", "steel-bright"] },
   "assets/models/bundle_javelin.glb": { "materials": ["wood-pine", "wood-walnut", "cord-olive"] },
   "assets/models/caltrops.glb": { "materials": ["iron-dull"] },
+  "assets/models/cavalry_sabre.glb": {
+    "materials": ["steel-bright", "steel-mirror", "brass-polished", "leather-black", "brass-dull"]
+  },
+  "assets/models/conducted_energy_weapon.glb": {
+    "materials": [
+      "plastic-yellow",
+      "rubber-black",
+      "plastic-charcoal",
+      "plastic-black",
+      "screen-black",
+      "plastic-clear-red",
+      "glass-clear",
+      "plastic-grey",
+      "steel-gunmetal"
+    ]
+  },
   "assets/models/copper_knife.glb": { "materials": ["copper", "bronze"] },
   "assets/models/crossbow_trap.glb": {
     "materials": ["wood-pine", "wood-walnut", "plastic-black", "cord-olive", "alu-bare", "steel-grey", "cord-cotton"]
+  },
+  "assets/models/expandable_baton.glb": {
+    "materials": ["plastic-matte-black", "rubber-black", "steel-gunmetal", "steel-blued"]
   },
   "assets/models/flame_marked_fist_guards.glb": {
     "materials": ["leather-tan", "leather-oxblood", "steel-grey", "steel-bright", "crystal-glow-violet"]
@@ -48,6 +80,9 @@
   "assets/models/nailboard.glb": { "materials": ["wood-oak", "wood-pine", "steel-bright"] },
   "assets/models/pike_pole.glb": { "materials": ["plastic-yellow", "rubber-black", "steel-grey"] },
   "assets/models/primitive_knife.glb": { "materials": ["wood-walnut", "stone-grey", "stone-whet", "skin-rawhide"] },
+  "assets/models/riot_shield.glb": {
+    "materials": ["plastic-clear", "rubber-black", "rubber-black", "plastic-black", "neoprene-black", "webbing-black"]
+  },
   "assets/models/rune_carved_steel_gauntlet.glb": {
     "materials": ["leather-black", "steel-bright", "steel-grey", "crystal-glow-blue"]
   },

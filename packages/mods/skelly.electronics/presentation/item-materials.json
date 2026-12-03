@@ -234,6 +234,19 @@
       "glass-clear"
     ]
   },
+  "assets/models/field_telephone.glb": {
+    "materials": [
+      "polymer-od-green",
+      "polymer-black",
+      "steel-parkerized",
+      "paint-cream",
+      "plastic-black",
+      "rubber-black",
+      "plastic-red",
+      "brass",
+      "webbing-olive-dark"
+    ]
+  },
   "assets/models/food_processor.glb": {
     "materials": ["plastic-white", "plastic-charcoal", "plastic-clear", "steel-stainless"]
   },
@@ -376,6 +389,9 @@
       "tape-grey"
     ]
   },
+  "assets/models/megaphone.glb": {
+    "materials": ["plastic-charcoal", "plastic-gloss-white", "plastic-red", "mesh-black", "plastic-black"]
+  },
   "assets/models/melting_point_apparatus.glb": {
     "materials": [
       "plastic-grey",
@@ -420,6 +436,19 @@
   },
   "assets/models/mild_steel_wire.glb": { "materials": ["steel-grey"] },
   "assets/models/milky_crystal_focus.glb": { "materials": ["steel-grey", "pearl", "gem-clear"] },
+  "assets/models/mine_detector.glb": {
+    "materials": [
+      "rubber-black",
+      "polymer-od-green",
+      "polymer-black",
+      "steel-parkerized",
+      "alu-anodized-black",
+      "plastic-black",
+      "plastic-red",
+      "plastic-yellow",
+      "webbing-olive-dark"
+    ]
+  },
   "assets/models/minifridge.glb": {
     "materials": ["rubber-black", "paint-charcoal", "plastic-black", "plastic-grey", "steel-stainless", "steel-grey"]
   },

@@ -1,1 +1,14 @@
-{ "assets/models/bear_trap.glb": { "materials": ["steel-parkerized", "steel-grey"] } }
+{
+  "assets/models/bear_trap.glb": { "materials": ["steel-parkerized", "steel-grey"] },
+  "assets/models/spike_strip.glb": {
+    "materials": [
+      "rubber-black",
+      "plastic-yellow",
+      "plastic-black",
+      "steel-bright",
+      "void-black",
+      "steel-grey",
+      "nylon-black"
+    ]
+  }
+}

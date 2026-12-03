@@ -33,6 +33,18 @@
     ]
   },
   "assets/models/bench_vise.glb": { "materials": ["paint-drum-blue", "steel-grey", "steel-bright"] },
+  "assets/models/binoculars.glb": {
+    "materials": [
+      "rubber-olive",
+      "glass-lens-amber",
+      "alu-anodized-black",
+      "plastic-matte-black",
+      "paint-white",
+      "rubber-black",
+      "lens-smoke",
+      "steel-parkerized"
+    ]
+  },
   "assets/models/birchbark_funnel.glb": { "materials": ["bark-birch", "bark", "wood-walnut"] },
   "assets/models/block_and_tackle.glb": {
     "materials": ["paint-drum-blue", "steel-grey", "steel-bright", "cord-cotton"]
@@ -118,6 +130,7 @@
   "assets/models/distaff_spindle.glb": { "materials": ["wood-birch", "fleece-pale", "knit-wool"] },
   "assets/models/distilling_worm.glb": { "materials": ["wood-oak", "water", "iron-dull", "copper", "brass"] },
   "assets/models/dog_whistle.glb": { "materials": ["steel-mirror", "steel-grey", "plastic-matte-black"] },
+  "assets/models/door_ram.glb": { "materials": ["paint-charcoal", "steel-grey", "steel-bright", "rubber-black"] },
   "assets/models/draw_plate.glb": { "materials": ["steel-grey", "coal-black"] },
   "assets/models/drift.glb": { "materials": ["steel-hardened", "steel-heat-tint"] },
   "assets/models/electric_jackhammer.glb": {

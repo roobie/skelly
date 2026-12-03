@@ -1,5 +1,25 @@
 {
+  "assets/models/breach_charge.glb": {
+    "materials": ["rubber-black", "paint-sand", "paint-signal-yellow", "steel-bright", "paint-charcoal", "cord-olive"]
+  },
   "assets/models/delay_fuze.glb": { "materials": ["steel-grey", "polymer-od-green"] },
+  "assets/models/directional_mine.glb": {
+    "materials": ["polymer-od-green", "plastic-matte-black", "steel-parkerized"]
+  },
   "assets/models/frag_grenade.glb": { "materials": ["polymer-od-green", "steel-grey"], "pieces": ["lever", "pin"] },
-  "assets/models/impact_fuze.glb": { "materials": ["brass", "plastic-black", "steel-grey"] }
+  "assets/models/impact_fuze.glb": { "materials": ["brass", "plastic-black", "steel-grey"] },
+  "assets/models/rocket_launcher.glb": {
+    "materials": [
+      "paint-olive",
+      "polymer-black",
+      "paint-signal-yellow",
+      "plastic-matte-black",
+      "rubber-black",
+      "steel-parkerized"
+    ]
+  },
+  "assets/models/smoke_grenade.glb": {
+    "materials": ["paint-olive", "plastic-matte-black", "paint-red", "steel-grey", "steel-bright"]
+  },
+  "assets/models/stun_grenade.glb": { "materials": ["paint-graphite", "alu-bare", "steel-grey", "steel-bright"] }
 }

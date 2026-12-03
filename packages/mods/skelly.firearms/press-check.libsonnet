@@ -40,13 +40,19 @@ local firstPerson = {
     lookDegrees: { pitch: -8, yaw: -5 },
     offHand: 'handle',
   },
-  'press-7-cover': {
+  'press-7-cover-open': {
     turnDegrees: { pitch: -3, yaw: 0, roll: 40 },
     liftMetres: { up: 0.08, back: 0, across: 0.16 },
     lookDegrees: { pitch: -5, yaw: -3 },
     offHand: 'port',
   },
-  'press-8-fire': { turnDegrees: { pitch: 0, yaw: 0, roll: 0 }, offHand: 'grip' },
+  'press-8-cover-shut': {
+    turnDegrees: { pitch: -3, yaw: 0, roll: 40 },
+    liftMetres: { up: 0.08, back: 0, across: 0.16 },
+    lookDegrees: { pitch: -5, yaw: -3 },
+    offHand: 'port',
+  },
+  'press-9-fire': { turnDegrees: { pitch: 0, yaw: 0, roll: 0 }, offHand: 'grip' },
 };
 
 // A press check draws the carrier only far enough to show brass. Until the asset pin takes skelly-assets PR #205, whose

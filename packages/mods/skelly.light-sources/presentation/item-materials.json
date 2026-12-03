@@ -41,6 +41,7 @@
     "materials": ["wood-oak", "iron-dull", "wood-walnut", "brass-dull", "cloth-charred", "glow-flame"]
   },
   "assets/models/fire_piston.glb": { "materials": ["wood-walnut", "cord-cotton", "wood-birch", "bone"] },
+  "assets/models/flare_pistol.glb": { "materials": ["plastic-orange", "void-black", "steel-grey", "plastic-black"] },
   "assets/models/flashlight.glb": { "materials": ["polymer-black", "plastic-white"] },
   "assets/models/flint_and_steel.glb": { "materials": ["steel-heat-tint", "obsidian", "chalk-white"] },
   "assets/models/flip_top_lighter.glb": {

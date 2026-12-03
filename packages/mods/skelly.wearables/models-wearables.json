@@ -26,12 +26,13 @@
       "file": "assets/models/tank_top.glb",
       "id": "tank_top",
       "itemPresentation": {
-        "materials": ["cloth", "cloth"],
+        "materials": ["cloth", "cloth", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "tank_top": {
           "centreOfMass": [6.1739111251905362e-20, 0.010597104045379903, -0.0031595760561277794],
@@ -55,6 +56,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth"],
       "parts": {
         "jeans": {
           "centreOfMass": [0, 0.025000000000000001, 0],
@@ -79,6 +81,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["upper", "sole"],
       "parts": {
         "rubber_boots": {
           "centreOfMass": [2.3738880988034334e-18, 0.076198108250131361, 0.023497109826589591],
@@ -103,6 +106,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["upper", "sole"],
       "parts": {
         "sneakers": {
           "centreOfMass": [6.356720054441276e-18, 0.045037523452157592, 0.029577861163227016],
@@ -151,6 +155,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "hoodie": {
           "centreOfMass": [0, 0.032460179554011009, -0.002856935997683174],
@@ -175,6 +180,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "jacket": {
           "centreOfMass": [0, 0.034819277108433737, 0.0022289156626506025],
@@ -199,6 +205,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "utility_vest": {
           "centreOfMass": [0, 0.030000000000000002, -0.0079734219269102981],
@@ -225,7 +232,7 @@
       },
       "parts": {
         "baseball_cap": {
-          "centreOfMass": [0, 0.038622472485282826, -0.0064637829536728954],
+          "centreOfMass": [0, 0.038751394615571186, -0.006146980354111084],
           "massKg": 0.080000000000000002,
           "node": "baseball_cap:cap"
         }
@@ -234,11 +241,11 @@
     },
     {
       "anchors": {
-        "brow": [0, 0.059999999999999998, -0.003914099559999995]
+        "brow": [0, 0.080000000000000002, -0.0040221287999999966]
       },
       "file": "assets/models/riot_helmet.glb",
       "grip": {
-        "at": [0, 0.115, 0],
+        "at": [0, 0.13500000000000001, 0],
         "turn": [90, -90, 0]
       },
       "hold": "upright",
@@ -252,7 +259,7 @@
       },
       "parts": {
         "helmet": {
-          "centreOfMass": [-1.8706558022400648e-19, 0.029231448763250865, 0.0041872791519434608],
+          "centreOfMass": [1.9127773527166912e-6, 0.031977811782708643, 0.0012777352716143789],
           "massKg": 1.3999999999999999,
           "node": "helmet:compound"
         }
@@ -264,15 +271,16 @@
       "file": "assets/models/tank_top_worn_body.glb",
       "id": "tank_top_worn_body",
       "itemPresentation": {
-        "materials": ["cloth"],
+        "materials": ["cloth", "cloth"],
         "supply": {
           "kind": "none"
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "tank_top_worn_body": {
-          "centreOfMass": [5.5336839635340103e-21, 0.30661773737130466, 0],
+          "centreOfMass": [2.3024086858761999e-20, 0.30143476657365331, 0],
           "massKg": 0.10000000000000001,
           "node": "tank_top_worn_body:compound"
         }
@@ -288,9 +296,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "shell": {
-          "centreOfMass": [0, 0.44373071798208924, 0.024998853459762632],
+          "centreOfMass": [0, 0.44499833001988082, 0.046835944333996044],
           "massKg": 0.90000000000000002,
           "node": "shell:compound"
         }
@@ -306,9 +315,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "shell": {
-          "centreOfMass": [0, 0.46968208497119152, 1.4253287169079143e-18],
+          "centreOfMass": [0, 0.47179585233122506, 0.011558023238711579],
           "massKg": 2.5,
           "node": "shell:compound"
         }
@@ -324,14 +334,15 @@
         },
         "wear": "core"
       },
+      "paintable": ["trim", "cloth"],
       "parts": {
         "bag": {
-          "centreOfMass": [4.5714296374985628e-17, 0.37361609741768365, -0.24766614147995833],
+          "centreOfMass": [4.5810190203298184e-17, 0.37465989794307963, -0.27725056552159505],
           "massKg": 0.59999999999999998,
           "node": "bag:bag"
         },
         "straps": {
-          "centreOfMass": [0, 0.52673724368144981, 0.028065808297567961],
+          "centreOfMass": [0, 0.57179481865284976, 0.020567875647668401],
           "massKg": 0.10000000000000001,
           "node": "straps:straps"
         }
@@ -347,14 +358,15 @@
         },
         "wear": "core"
       },
+      "paintable": ["trim", "cloth"],
       "parts": {
         "bag": {
-          "centreOfMass": [4.2452375543193857e-17, 0.34697147655865407, -0.29054457227248476],
+          "centreOfMass": [4.2524661733709179e-17, 0.3473501806256139, -0.32156899565499675],
           "massKg": 1.3999999999999999,
           "node": "bag:bag"
         },
         "straps": {
-          "centreOfMass": [0, 0.52440186697782964, 0.024460676779463252],
+          "centreOfMass": [0, 0.56925382262996926, 0.017427115188583073],
           "massKg": 0.10000000000000001,
           "node": "straps:straps"
         }
@@ -370,14 +382,15 @@
         },
         "wear": "core"
       },
+      "paintable": ["trim", "cloth"],
       "parts": {
         "bag": {
-          "centreOfMass": [1.9439711246214923e-17, 0.15714013058764442, 0.17482270215971873],
+          "centreOfMass": [2.3911089982352033e-17, 0.1991904761904762, 0.17468115942028986],
           "massKg": 0.14999999999999999,
           "node": "bag:bag"
         },
         "belt": {
-          "centreOfMass": [-3.9389552978715605e-18, 0.152, 9.8473882446789013e-19],
+          "centreOfMass": [-3.9389552978715605e-18, 0.19200000000000003, 9.8473882446789013e-19],
           "massKg": 0.050000000000000003,
           "node": "belt:belt"
         }
@@ -393,9 +406,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "shell": {
-          "centreOfMass": [0, 0.45797940232262507, 0.020512830456984037],
+          "centreOfMass": [0, 0.44752167689812006, 0.048535449600814282],
           "massKg": 0.90000000000000002,
           "node": "shell:compound"
         }
@@ -411,9 +425,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "shell": {
-          "centreOfMass": [0, 0.48114292858929014, -3.7823426716246028e-18],
+          "centreOfMass": [0, 0.48132665916760387, 0.014170866141732286],
           "massKg": 2.5,
           "node": "shell:compound"
         }
@@ -429,14 +444,15 @@
         },
         "wear": "core"
       },
+      "paintable": ["trim", "cloth"],
       "parts": {
         "bag": {
-          "centreOfMass": [4.5714296374985628e-17, 0.37361609741768365, -0.28366614147995839],
+          "centreOfMass": [4.5810190203298184e-17, 0.37465989794307963, -0.31325056552159503],
           "massKg": 0.59999999999999998,
           "node": "bag:bag"
         },
         "straps": {
-          "centreOfMass": [0, 0.55338723051409622, 0.030519900497512433],
+          "centreOfMass": [0, 0.59996396396396379, 0.021578378378378379],
           "massKg": 0.10000000000000001,
           "node": "straps:straps"
         }
@@ -452,14 +468,15 @@
         },
         "wear": "core"
       },
+      "paintable": ["trim", "cloth"],
       "parts": {
         "bag": {
-          "centreOfMass": [4.2452375543193857e-17, 0.34697147655865407, -0.32654457227248473],
+          "centreOfMass": [4.2524661733709179e-17, 0.3473501806256139, -0.35756899565499678],
           "massKg": 1.3999999999999999,
           "node": "bag:bag"
         },
         "straps": {
-          "centreOfMass": [0, 0.55085778229908444, 0.026664903357070203],
+          "centreOfMass": [0, 0.59734991119005321, 0.018316163410301949],
           "massKg": 0.10000000000000001,
           "node": "straps:straps"
         }
@@ -475,14 +492,15 @@
         },
         "wear": "core"
       },
+      "paintable": ["trim", "cloth"],
       "parts": {
         "bag": {
-          "centreOfMass": [1.9516847384630277e-17, 0.15726112185686655, 0.21668762088974855],
+          "centreOfMass": [2.3911089982352033e-17, 0.1991904761904762, 0.21868115942028984],
           "massKg": 0.14999999999999999,
           "node": "bag:bag"
         },
         "belt": {
-          "centreOfMass": [0, 0.152, 3.6600912059868481e-18],
+          "centreOfMass": [0, 0.192, 7.6167643881494254e-19],
           "massKg": 0.050000000000000003,
           "node": "belt:belt"
         }
@@ -499,9 +517,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "jacket_worn_body": {
-          "centreOfMass": [0, 0.40157359906071799, 0.00013043498983980411],
+          "centreOfMass": [0, 0.35361699381642037, -7.9790232068027481e-5],
           "massKg": 0.10000000000000001,
           "node": "jacket_worn_body:compound"
         }
@@ -517,9 +536,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth"],
       "parts": {
         "jacket_worn_upper": {
-          "centreOfMass": [0, -0.14000000000000004, 0],
+          "centreOfMass": [0, -0.126, 0],
           "massKg": 0.10000000000000001,
           "node": "jacket_worn_upper:compound"
         }
@@ -536,9 +556,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "jacket_worn_fore": {
-          "centreOfMass": [0, -0.13053333333333333, 0],
+          "centreOfMass": [0, -0.1406849315068493, 0],
           "massKg": 0.10000000000000001,
           "node": "jacket_worn_fore:compound"
         }
@@ -555,9 +576,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "hoodie_worn_body": {
-          "centreOfMass": [0, 0.39288361998169835, -0.0033662216382364671],
+          "centreOfMass": [0, 0.35074711143246745, -0.0047096583216464224],
           "massKg": 0.10000000000000001,
           "node": "hoodie_worn_body:compound"
         }
@@ -573,9 +595,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth"],
       "parts": {
         "hoodie_worn_upper": {
-          "centreOfMass": [0, -0.14000000000000001, 0],
+          "centreOfMass": [0, -0.126, 0],
           "massKg": 0.10000000000000001,
           "node": "hoodie_worn_upper:compound"
         }
@@ -592,9 +615,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "hoodie_worn_fore": {
-          "centreOfMass": [0, -0.130606390210741, 0],
+          "centreOfMass": [0, -0.14071650678134304, 0],
           "massKg": 0.10000000000000001,
           "node": "hoodie_worn_fore:compound"
         }
@@ -611,9 +635,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth"],
       "parts": {
         "jeans_worn_pelvis": {
-          "centreOfMass": [0, 0.10122389308930614, 0],
+          "centreOfMass": [0, 0.12206597711583018, 0],
           "massKg": 0.10000000000000001,
           "node": "jeans_worn_pelvis:compound"
         }
@@ -629,9 +654,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth"],
       "parts": {
         "jeans_worn_thigh": {
-          "centreOfMass": [0, -0.20800000000000002, 0],
+          "centreOfMass": [0, -0.19800000000000001, -0.0019999999999999996],
           "massKg": 0.10000000000000001,
           "node": "jeans_worn_thigh:compound"
         }
@@ -647,9 +673,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth"],
       "parts": {
         "jeans_worn_shin": {
-          "centreOfMass": [-3.6575018241644307e-20, -0.11792996108949412, 1.8287509120822153e-20],
+          "centreOfMass": [0, -0.17720186422246384, -0.016063880689762305],
           "massKg": 0.10000000000000001,
           "node": "jeans_worn_shin:compound"
         }
@@ -666,9 +693,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["upper", "sole"],
       "parts": {
         "rubber_boots_worn_foot": {
-          "centreOfMass": [0, -0.058547016037157125, 0.064015949522390675],
+          "centreOfMass": [0, -0.062191564293835426, 0.029159091539336122],
           "massKg": 0.10000000000000001,
           "node": "rubber_boots_worn_foot:compound"
         }
@@ -685,9 +713,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["upper"],
       "parts": {
         "rubber_boots_worn_shaft": {
-          "centreOfMass": [0, -0.17108633598502571, 0],
+          "centreOfMass": [0, -0.29120432548865505, -0.016437933895122908],
           "massKg": 0.10000000000000001,
           "node": "rubber_boots_worn_shaft:compound"
         }
@@ -703,9 +732,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["upper", "sole"],
       "parts": {
         "sneakers_worn_foot": {
-          "centreOfMass": [0, -0.066242394286137971, 0.064948076020067719],
+          "centreOfMass": [0, -0.07106752896116536, 0.028784792641195489],
           "massKg": 0.10000000000000001,
           "node": "sneakers_worn_foot:compound"
         }
@@ -722,9 +752,10 @@
         },
         "wear": "core"
       },
+      "paintable": ["upper"],
       "parts": {
         "sneakers_worn_shaft": {
-          "centreOfMass": [0, -0.28310000000000002, 0],
+          "centreOfMass": [0, -0.40324034869240355, -0.016545454545454544],
           "massKg": 0.10000000000000001,
           "node": "sneakers_worn_shaft:compound"
         }

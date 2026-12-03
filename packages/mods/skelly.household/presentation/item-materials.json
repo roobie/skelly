@@ -167,6 +167,7 @@
   },
   "assets/models/mannequin_decoy.glb": {
     "materials": [
+      "plastic-gloss-white",
       "leather-patent",
       "latex-pale",
       "cloth-red",
@@ -176,7 +177,6 @@
       "leather-chestnut",
       "gem-blue",
       "paint-red",
-      "plastic-gloss-white",
       "steel-grey"
     ],
     "pieces": ["ankle", "shoulders", "sole", "trunk"]
