@@ -61,6 +61,11 @@ export interface RampField {
    * spreads the field's work over frames prices it by these rather than by the box.
    */
   readonly levels: number;
+  /**
+   * The lowest and highest ground rows holding a cell, empty (low above high) when none does, so a query in any other
+   * row, such as most steps of a ray through the air, skips the lookup.
+   */
+  readonly rows: Readonly<{ low: number; high: number }>;
 }
 
 /** A rectangle of columns around a box, `margin` columns wider on each side. */
@@ -323,6 +328,7 @@ export const rampField = (read: RampRead, box: RampBox): RampField => {
   };
   const cells = new Map<number, RampCell>();
   let levels = 0;
+  const rows = { low: Number.POSITIVE_INFINITY, high: Number.NEGATIVE_INFINITY };
   const [[x0, y0, z0], [, y1]] = [box.min, box.max];
   for (let y = y0; y < y1; y++) {
     if (!holdsGround(read, y, box)) {
@@ -336,11 +342,12 @@ export const rampField = (read: RampRead, box: RampBox): RampField => {
         if (cell) {
           const [x, z] = [x0 + ix, z0 + iz];
           cells.set(cellKey(box, x, y, z), { x, y, z, ...cell });
+          [rows.low, rows.high] = [Math.min(rows.low, y), Math.max(rows.high, y)];
         }
       }
     }
   }
-  return { box, cells, levels };
+  return { box, cells, levels, rows };
 };
 
 /** The slope over the cell `ix`, `iz` in the box, or none where it is no ramp-bearing ground or no corner stands above its top. */
@@ -371,9 +378,10 @@ const rampCell = (
 /** The ramp cell on the ground block at (`x`, `y`, `z`), if the field covers it and a slope lies there. */
 export const rampCellAt = (field: RampField, x: number, y: number, z: number): RampCell | undefined => {
   // Ground queries call this per body and ray step, so it compares in place rather than over an array.
-  const { min, max } = field.box;
-  const inside = x >= min[0] && x < max[0] && y >= min[1] && y < max[1] && z >= min[2] && z < max[2];
-  return inside ? field.cells.get(cellKey(field.box, x, y, z)) : undefined;
+  const { box, rows } = field;
+  const { min, max } = box;
+  const inside = x >= min[0] && x < max[0] && y >= rows.low && y <= rows.high && z >= min[2] && z < max[2];
+  return inside ? field.cells.get(cellKey(box, x, y, z)) : undefined;
 };
 
 /** A cell's rise at (`u`, `v`) across it along x and z, on the triangle of its split that holds the point. */

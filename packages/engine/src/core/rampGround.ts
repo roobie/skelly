@@ -23,7 +23,12 @@ export type RampWorld = ChunkSource & Pick<World, 'support' | 'dug' | 'ramps'>;
 
 /** Block id 0 is air in every registry. */
 const AIR = 0;
-const NO_GROUND: RampField = { box: { min: [0, 0, 0], max: [0, 0, 0] }, cells: new Map(), levels: 0 };
+const NO_GROUND: RampField = {
+  box: { min: [0, 0, 0], max: [0, 0, 0] },
+  cells: new Map(),
+  levels: 0,
+  rows: { low: 0, high: -1 },
+};
 
 /** Chunk rows a field of ground in one chunk reads: its own and the one above, since a ramp reads two blocks up. */
 const ROWS_READ = 2;
@@ -79,7 +84,7 @@ export class RampGround {
     if (field && field !== last) {
       this.last = field;
     }
-    return field && field.cells.size > 0 ? rampCellAt(field, x, y - 1, z) : undefined;
+    return field && rampCellAt(field, x, y - 1, z);
   };
 
   /** A pile's floor: the slope filling its cell holds what lies there up, so it is drawn and picked over the slope. */
