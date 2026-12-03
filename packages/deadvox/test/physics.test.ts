@@ -50,7 +50,14 @@ describe('terrain bounds', () => {
 });
 
 describe('separateBodies', () => {
-  it('moves a crowd packed in a pen exactly as separating each pair alone does, and never into the walls', () => {
+  const orderedPass = (bodies: Body[], solid: (x: number, y: number, z: number) => boolean): void => {
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        separateBodyPair({ first: bodies[i]!, second: bodies[j]!, dt: 0.5, isSolid: solid, blockSize: 1 });
+      }
+    }
+  };
+  it('matches ordered all-pairs positions for dense, dispersed, mixed-size and cell-crossing chain pushes', () => {
     const pen = (x: number, y: number, z: number) => y < 10 || (y < 12 && (x < 1 || x >= 4 || z < 0 || z >= 2));
     const crowd = (): Body[] =>
       Array.from({ length: 12 }, (_, i) => ({
@@ -60,18 +67,45 @@ describe('separateBodies', () => {
         height: 1.6,
         onGround: true,
       }));
-    const together = crowd();
-    const pairwise = crowd();
-    for (let pass = 0; pass < 4; pass++) {
-      separateBodies({ bodies: together, dt: 0.5, isSolid: pen, blockSize: 1 });
-      for (let i = 0; i < pairwise.length; i++) {
-        for (let j = i + 1; j < pairwise.length; j++) {
-          separateBodyPair({ first: pairwise[i]!, second: pairwise[j]!, dt: 0.5, isSolid: pen, blockSize: 1 });
+    const chain = (xs: number[]): Body[] =>
+      xs.map((x) => ({
+        pos: [x, 10, 0],
+        vel: [0, 0, 0],
+        halfWidth: 0.5,
+        height: 1.6,
+        onGround: true,
+      }));
+    const open = (_x: number, y: number, _z: number) => y < 10;
+    const cases = [
+      { bodies: crowd(), solid: pen },
+      {
+        bodies: crowd().map((body, i) => ({ ...body, pos: [i * 4 - 20, 10, -i * 3] as Body['pos'] })),
+        solid: open,
+      },
+      {
+        bodies: crowd().map((body, i) => ({
+          ...body,
+          pos: [body.pos[0] - 3, 10 + (i % 3), body.pos[2] - 1] as Body['pos'],
+          halfWidth: i % 2 ? 0.2 : 1.5,
+          halfDepth: i % 3 ? 0.4 : 2,
+        })),
+        solid: open,
+      },
+      // The first push crosses a cell boundary and creates an overlap outside the original neighbourhood.
+      { bodies: chain([0.99, 0.5, 2.01]), solid: open },
+      { bodies: chain([0.5, 2.01, 0.99]), solid: open },
+      { bodies: chain([-0.99, -0.5, -2.01]), solid: open },
+    ];
+    for (const { bodies, solid } of cases) {
+      const together = structuredClone(bodies);
+      const pairwise = structuredClone(bodies);
+      for (let pass = 0; pass < 4; pass++) {
+        separateBodies({ bodies: together, dt: 0.5, isSolid: solid, blockSize: 1 });
+        orderedPass(pairwise, solid);
+        expect(together).toEqual(pairwise);
+        for (const body of together) {
+          expect(bodyOverlapsTerrain(body, solid)).toBe(false);
         }
-      }
-      expect(together).toEqual(pairwise);
-      for (const body of together) {
-        expect(bodyOverlapsTerrain(body, pen)).toBe(false);
       }
     }
   });

@@ -742,18 +742,76 @@ export const separateBodies = ({
   terrainShapeOf,
 }: Separation & { bodies: readonly Body[] }): void => {
   const clear: ClearCells = new Map();
+  const collision: PairContext = {
+    isSolid,
+    bodies: obstacles,
+    shapeOf,
+    terrainShapeOf,
+    meetShapes: false,
+    clear,
+  };
+  let cellSize = 0;
+  for (const body of bodies) {
+    cellSize = Math.max(cellSize, 2 * body.halfWidth, 2 * (body.halfDepth ?? body.halfWidth));
+  }
+  if (cellSize === 0) {
+    return;
+  }
+  // With cells as wide as the largest body, touching centres must be in neighbouring cells.
+  const cells = new Map<string, Set<number>>();
+  const keys: string[] = [];
+  const update = (index: number): boolean => {
+    const body = bodies[index]!;
+    const key = `${Math.floor(body.pos[0] / cellSize)},${Math.floor(body.pos[2] / cellSize)}`;
+    if (keys[index] === key) {
+      return false;
+    }
+    const old = keys[index];
+    if (old !== undefined) {
+      cells.get(old)!.delete(index);
+    }
+    let cell = cells.get(key);
+    if (!cell) {
+      cell = new Set();
+      cells.set(key, cell);
+    }
+    cell.add(index);
+    keys[index] = key;
+    return true;
+  };
+  for (let i = 0; i < bodies.length; i++) {
+    update(i);
+  }
+  const candidates = new Uint8Array(bodies.length);
+  const includeNeighbours = (body: Body): void => {
+    const x = Math.floor(body.pos[0] / cellSize);
+    const z = Math.floor(body.pos[2] / cellSize);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const cell = cells.get(`${x + dx},${z + dz}`);
+        if (cell) {
+          for (const index of cell) {
+            candidates[index] = 1;
+          }
+        }
+      }
+    }
+  };
   for (let i = 0; i < bodies.length; i++) {
     const first = bodies[i]!;
+    candidates.fill(0);
+    includeNeighbours(first);
     for (let j = i + 1; j < bodies.length; j++) {
+      if (!candidates[j]) {
+        continue;
+      }
       const second = bodies[j]!;
-      separatePair(first, second, dt / blockSize, {
-        isSolid,
-        bodies: obstacles,
-        shapeOf,
-        terrainShapeOf,
-        meetShapes: false,
-        clear,
-      });
+      separatePair(first, second, dt / blockSize, collision);
+      update(j);
+      // Earlier pushes can create later overlaps. Keep old candidates and include the new cell's neighbours.
+      if (update(i)) {
+        includeNeighbours(first);
+      }
     }
   }
 };
