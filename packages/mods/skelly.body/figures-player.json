@@ -37,18 +37,18 @@
         },
         "fingers": {
           "parts": [
-            "index",
-            "index2",
-            "index3",
-            "middle",
-            "middle2",
-            "middle3",
-            "ring",
-            "ring2",
-            "ring3",
-            "little",
-            "little2",
-            "little3"
+            "index_01",
+            "index_02",
+            "index_03",
+            "middle_01",
+            "middle_02",
+            "middle_03",
+            "ring_01",
+            "ring_02",
+            "ring_03",
+            "pinky_01",
+            "pinky_02",
+            "pinky_03"
           ],
           "pivot": "knuckles"
         },
@@ -113,7 +113,7 @@
         },
         "shoulderFromEye": [0.29999999999999999, -0.55000000000000004, 0.050000000000000003],
         "thumb": {
-          "parts": ["thumb", "thumb2", "thumb3"],
+          "parts": ["thumb_01", "thumb_02", "thumb_03"],
           "pivot": "thumb_root"
         },
         "upper": {

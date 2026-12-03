@@ -1,7 +1,7 @@
 // A finger is its knuckle phalanx and the two beyond it; the thumb is its three bones (the hand's layout is in
 // `packages/skelly-assets/models/measures/hand.libsonnet`). The first-person view curls them as one rigid hand.
-local digit(name) = [name, name + '2', name + '3'];
-local fingerParts = std.flattenArrays([digit(finger) for finger in ['index', 'middle', 'ring', 'little']]);
+local digit(name) = [name + '_01', name + '_02', name + '_03'];
+local fingerParts = std.flattenArrays([digit(finger) for finger in ['index', 'middle', 'ring', 'pinky']]);
 local thumbParts = digit('thumb');
 local segment(part, pivot) = { part: part, pivot: pivot };
 local armSegment(parts, pivot) = { parts: parts, pivot: pivot };
