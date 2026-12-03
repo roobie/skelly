@@ -111,6 +111,7 @@ import {
   turnCarried,
 } from '../core/furnitureMove.ts';
 import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/furniturePick.ts';
+import { type GroundLie, groundLie } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
@@ -140,7 +141,13 @@ import {
 } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
-import { playerEyePosition, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
+import {
+  lyingLookPitch,
+  playerEyePosition,
+  playerHeading,
+  playerHeldSeatFrame,
+  playerLookPose,
+} from '../core/playerLookPose.ts';
 import type { PlayerStance } from '../core/playerStance.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
@@ -1525,6 +1532,21 @@ export const createSession = (options: SessionOptions) => {
           isSolid: physicalSolid,
           slopes: ground.slopeAt,
         });
+  /**
+   * The ground a prone player turned to `yaw` lies along, or nothing while the body is upright or the ground has no
+   * slopes. The body lies from its hips, legs behind and the rest ahead, as wide as it stands.
+   */
+  const playerLie = (yaw: number): GroundLie | undefined => {
+    if (playerStance !== 'prone' || !world.ramps.on) {
+      return undefined;
+    }
+    const { hipHeightMetres } = claimed(registry.figures, 'player')!;
+    return groundLie({ isSolid: physicalSolid, slopes: ground.slopeAt }, figureFeet(), playerHeading(yaw), {
+      ahead: (Player.height - hipHeightMetres) / s,
+      behind: hipHeightMetres / s,
+      halfWidth: Player.halfWidth / s,
+    });
+  };
   /** The eye the simulation aims and picks from; the drawn view's ADS blend never moves it. */
   const playerEye = (look: PlayerLook = playerLook()): Vec3 =>
     clearPlayerPoint(
@@ -1538,6 +1560,7 @@ export const createSession = (options: SessionOptions) => {
         figure: claimed(registry.figures, 'player')!,
         models: registry.models,
         ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
+        lie: playerLie(look.yaw),
       }),
       'eye',
     );
@@ -1738,10 +1761,11 @@ export const createSession = (options: SessionOptions) => {
       return;
     }
     const { yaw, pitch } = sampledInput();
+    const bodyPitch = lyingLookPitch(pitch, yaw, playerLie(yaw));
     const look = playerLookPose({
       figure: claimed(registry.figures, 'player')!,
       models: registry.models,
-      pitch,
+      pitch: bodyPitch,
       stance: playerStance,
       lean: currentLean(),
       ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
@@ -1750,7 +1774,7 @@ export const createSession = (options: SessionOptions) => {
       feet: feet(),
       eye: playerEye(),
       stockSeat: look.stockSeats[inventory.hands.right?.uid === uid ? 'right' : 'left'],
-      seatFrame: playerHeldSeatFrame(look, pitch),
+      seatFrame: playerHeldSeatFrame(look, bodyPitch),
       leanRollRadians: currentLean().rollRadians,
       adsEyes: look.eyes,
       yaw,
@@ -3592,6 +3616,8 @@ export const createSession = (options: SessionOptions) => {
     get lean() {
       return currentLean();
     },
+    /** The ground the prone player lies along when turned to `yaw`; see `playerLie`. */
+    playerLie,
     get leanAmount() {
       return leanAmount;
     },

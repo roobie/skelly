@@ -12,7 +12,10 @@ import { defaultShadows, graphicsTuningOf, lookDefaultsOf, lookOf, moodOf } from
 import {
   adsCameraEye,
   figureStancePose,
+  type GroundLie,
   type LeanFrame,
+  laidAlongGround,
+  lyingLookPitch,
   type MeleePoseFrame,
   type PlayerAdsPose,
   type PlayerStance,
@@ -142,6 +145,8 @@ export interface PlayCameraFrame {
   readonly adsAim?: number;
   readonly stance: PlayerStance;
   readonly lean?: LeanFrame | undefined;
+  /** The ground the lying avatar rests along; see `PlayerFigurePose`, `lie`. */
+  readonly lie?: GroundLie | undefined;
   readonly eye: Vec3;
   /** Where the body lets a held item's lead point sit, in blocks; see `PlayerFigurePose`, `clearHeldPoint`. */
   readonly clearHeldPoint?: (point: Vec3) => Vec3;
@@ -627,22 +632,24 @@ export const createPlayView = (
     // The camera rides the aim's share between the hip eye (already `eye` at aim 0) and the sighted
     // camera eye, so the view slides onto the sight line instead of cutting to it.
     const sightedAds = { ...ads, aim: 1 };
+    const bodyPitch = lyingLookPitch(pitch, yaw, frame.lie);
     const pose = playerLookPose({
       figure: playerFigure,
       models: registry.models,
-      pitch,
+      pitch: bodyPitch,
       stance,
       ads: sightedAds,
       lean: frame.lean,
     });
-    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds, pitch });
+    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds, pitch: bodyPitch });
     const aim = frame.adsAim ?? 1;
     const delta = placed.eye.map((value, axis) => (value - pose.eye[axis]!) * aim) as Vec3;
-    return [
+    const upright: Vec3 = [
       (delta[0] * Math.cos(yaw) + delta[2] * Math.sin(yaw)) / s,
       delta[1] / s,
       (-delta[0] * Math.sin(yaw) + delta[2] * Math.cos(yaw)) / s,
     ];
+    return frame.lie ? laidAlongGround(frame.lie, upright) : upright;
   };
   /** The player's own camera, in blocks: the eye moved by step smoothing and the ADS offset, then kept from walls. */
   const ownCameraPosition = (frame: PlayCameraFrame, stepOffset: number): Vec3 => {
@@ -834,6 +841,7 @@ export const createPlayView = (
         stancePose: figureStancePose(playerFigure, stance, frame.ads !== undefined),
         ads: frame.ads,
         lean: frame.lean,
+        lie: frame.lie,
         dt,
         inventory,
         eye,

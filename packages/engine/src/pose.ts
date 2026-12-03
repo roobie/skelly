@@ -70,6 +70,7 @@ export {
   fusedMassCollisionEnvelope,
   fusedMassTypeOf,
 } from './core/fusedMassFigure.ts';
+export { type GroundLie, laidAlongGround, lieRotation } from './core/groundLie.ts';
 export {
   blendHeldFirearmTransforms,
   type HeldFirearmTransformInput,
@@ -119,9 +120,11 @@ export { playerAdsPose } from './core/playerAdsPose.ts';
 export {
   type FigureStancePose,
   figureStancePose,
+  lyingLookPitch,
   type PlayerAdsPose,
   type PlayerLookPose,
   playerEyePosition,
+  playerHeading,
   playerHeldSeatFrame,
   playerLeanPoint,
   playerLookPose,

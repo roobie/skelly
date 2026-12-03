@@ -2,6 +2,7 @@
 
 import { FIGURE_LIMB_JOINTS, FIGURE_LIMBS, type FigureLimb } from '@skelly/engine/content';
 import { clearBodyPoint } from '@skelly/engine/internal/core/bodyPointClearance.ts';
+import type { GroundLie } from '@skelly/engine/internal/core/groundLie.ts';
 import { leanFrame } from '@skelly/engine/internal/core/lean.ts';
 import { meleeContactTime } from '@skelly/engine/internal/core/meleePose.ts';
 import { insideLensAperture } from '@skelly/engine/internal/core/opticView.ts';
@@ -807,7 +808,7 @@ describe('player figure', () => {
 
   // Flesh may sink or hover by a hand's breadth at most; a decimetre or two of air under the legs is the defect.
   const restMetres = 0.12;
-  const proneScene = (item: string | undefined, ads: boolean) => {
+  const proneScene = (item: string | undefined, ads: boolean, lie?: GroundLie) => {
     const inventory = new Inventory(registry);
     if (item) {
       expect(inventory.add(inventory.create(item), { kind: 'hand', side: 'right' })).toBe(true);
@@ -826,10 +827,40 @@ describe('player figure', () => {
       inventory,
       holdReady: ads,
       ads: playerAdsPose(inventory, ads, NEUTRAL_AIM),
+      lie,
     });
     meshes.group.updateMatrixWorld(true);
-    return { meshes, ground: body.pos[1] * scale.blockSize };
+    return { meshes, ground: body.pos[1] * scale.blockSize, body };
   };
+
+  it('lays the prone body along the slope under it, where a level body floats its legs and sinks its chest', () => {
+    // The ground rises ahead of the body, which faces -z, steeply enough that a level body misses it at both ends.
+    const rise = 0.25;
+    const slope: GroundLie = { gradient: [0, -rise], lift: 0 };
+    /** How far the lowest drawn point of the legs, and of the torso, is above the sloped ground under it. */
+    const rests = (lie: GroundLie | undefined) => {
+      const { meshes, ground, body } = proneScene(undefined, false, lie);
+      const lowest = (...parts: string[]): number =>
+        Math.min(
+          ...drawnVertices(meshes)
+            .filter(({ part }) => parts.includes(part))
+            .map(({ at }) => at.y - ground + rise * (at.z - body.pos[2] * scale.blockSize)),
+        );
+      const rest = {
+        legs: lowest('figure-leftLeg', 'figure-rightLeg'),
+        chestAndArms: lowest('figure-body', 'figure-leftArm', 'figure-rightArm'),
+      };
+      meshes.dispose();
+      return rest;
+    };
+    const level = rests(undefined);
+    expect(level.legs).toBeGreaterThan(restMetres);
+    expect(level.chestAndArms).toBeLessThan(-restMetres);
+    const laid = rests(slope);
+    for (const [end, gap] of Object.entries(laid)) {
+      expect(Math.abs(gap), end).toBeLessThanOrEqual(restMetres);
+    }
+  });
 
   it.each([
     ['empty hands', undefined, false],

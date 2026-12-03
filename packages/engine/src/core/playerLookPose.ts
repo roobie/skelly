@@ -2,6 +2,7 @@ import { adsRollDegrees, nearestSightEyeOffset } from './adsView.ts';
 import { type AimFrame, NEUTRAL_AIM } from './aim.ts';
 import type { FigureDef, ModelDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import { type GroundLie, type Heading, laidOnGround, liePitch } from './groundLie.ts';
 import { type HeldSeatFrame, heldAdsEye, heldFirearmTransform } from './heldPose.ts';
 import type { HandSide } from './inventory.ts';
 import type { LeanFrame } from './lean.ts';
@@ -430,6 +431,17 @@ export const playerLookPose = ({
   return settledLookPose(solved, lean, stance, pitch);
 };
 
+/** The way a player turned to `yaw` faces over the ground. */
+export const playerHeading = (yaw: number): Heading => [-Math.sin(yaw), -Math.cos(yaw)];
+
+/**
+ * The look pitch a lying body poses for: the look measured from the ground the body lies along, since that ground
+ * already carries the body's heading up or down. The head makes up the difference, so the look itself stays where the
+ * player points; past straight up or down the neck has no more to give.
+ */
+export const lyingLookPitch = (pitch: number, yaw: number, lie: GroundLie | undefined): number =>
+  lie ? Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch - liePitch(lie, playerHeading(yaw)))) : pitch;
+
 export const playerEyePosition = ({
   feet,
   blockSize,
@@ -440,6 +452,7 @@ export const playerEyePosition = ({
   models,
   ads,
   lean,
+  lie,
 }: {
   /** Where the figure stands: the body's feet raised by any worn soles. */
   feet: Readonly<Vec3>;
@@ -451,11 +464,15 @@ export const playerEyePosition = ({
   models: Models;
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
+  /** The ground a lying body rests along; omitted, the body is upright. */
+  lie?: GroundLie | undefined;
 }): Vec3 => {
-  const { eye } = playerLookPose({ figure, models, pitch, stance, ads, lean });
-  return [
-    feet[0] + (eye[0] * Math.cos(yaw) + eye[2] * Math.sin(yaw)) / blockSize,
-    feet[1] + eye[1] / blockSize,
-    feet[2] + (-eye[0] * Math.sin(yaw) + eye[2] * Math.cos(yaw)) / blockSize,
+  const { eye } = playerLookPose({ figure, models, pitch: lyingLookPitch(pitch, yaw, lie), stance, ads, lean });
+  const upright: Vec3 = [
+    (eye[0] * Math.cos(yaw) + eye[2] * Math.sin(yaw)) / blockSize,
+    eye[1] / blockSize,
+    (-eye[0] * Math.sin(yaw) + eye[2] * Math.cos(yaw)) / blockSize,
   ];
+  const fromFeet = lie ? laidOnGround(lie, upright) : upright;
+  return [feet[0] + fromFeet[0], feet[1] + fromFeet[1], feet[2] + fromFeet[2]];
 };

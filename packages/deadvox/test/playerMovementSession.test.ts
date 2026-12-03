@@ -11,6 +11,8 @@ import {
 } from '@skelly/engine/internal/core/firearmsSkill.ts';
 // biome-ignore lint/performance/noNamespaceImport: The spy observes the session's collision pose solves.
 import * as leanCollision from '@skelly/engine/internal/core/leanCollision.ts';
+import { RampGround } from '@skelly/engine/internal/core/rampGround.ts';
+import { slopeRiseAt } from '@skelly/engine/internal/core/rampSurface.ts';
 import { bodyDistance } from '@skelly/engine/internal/core/reach.ts';
 import type { SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
 import { SKILL_LEVEL_MAX } from '@skelly/engine/internal/core/skillLevels.ts';
@@ -1360,6 +1362,79 @@ describe('lying prone', () => {
     runtime.advance(1);
     expect(session.stance).toBe('crouching');
     expect(runtime.refusals).toHaveLength(2);
+  });
+
+  /** Grass with its top in row 0 and a one-block bank on it where x < 0, the player standing on the bank's slope. */
+  const onBank = () => {
+    const world = new World();
+    const grass = registry.blockIds.get('grass')!;
+    const run = registry.blocks[grass]!.rampLength!;
+    for (let x = -2 * run; x < 3 * run; x++) {
+      for (let z = -run; z < run; z++) {
+        for (let y = -1; y <= (x < 0 ? 1 : 0); y++) {
+          world.setBlock(x, y, z, grass);
+        }
+      }
+    }
+    const isSolid: SolidAt = (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid;
+    const { slopeAt } = new RampGround(world, registry.blocks);
+    /** How far a point is above the drawn ground under it, in blocks. */
+    const above = ([x, y, z]: Readonly<Vec3>): number => {
+      const row = x < 0 ? 2 : 1;
+      const slope = slopeAt(Math.floor(x), row, Math.floor(z));
+      return y - row - (slope ? slopeRiseAt(slope, x, z) : 0);
+    };
+    const runtime = makeRuntime({ world, isSolid, spawn: [run / 2, 2, 0.5] });
+    runtime.advance(30);
+    return { runtime, world, above };
+  };
+  /** The yaws that face up and down the bank's fall line. */
+  const [Uphill, Downhill] = [Math.PI / 2, -Math.PI / 2];
+
+  it('lies along a slope only while prone on it: standing and crouching stay upright, and blocks are no slope', () => {
+    const { runtime, world } = onBank();
+    const { session } = runtime;
+    expect(session.playerLie(Uphill)).toBeUndefined();
+    runtime.toggleCrouch();
+    runtime.advance(1);
+    expect(session.stance).toBe('crouching');
+    expect(session.playerLie(Uphill)).toBeUndefined();
+    runtime.toggleProne();
+    runtime.advance(30);
+    expect(session.stance).toBe('prone');
+    const [alongX, alongZ] = session.playerLie(Uphill)!.gradient;
+    expect(alongX).toBeLessThan(0);
+    expect(alongZ).toBeCloseTo(0, 6);
+    world.ramps.set(false);
+    runtime.advance(30);
+    expect(session.playerLie(Uphill)).toBeUndefined();
+  });
+
+  it('carries the prone eye with the head, as high over the slope facing up it as facing down it', () => {
+    const { runtime, above } = onBank();
+    const { session } = runtime;
+    runtime.toggleProne();
+    runtime.advance(30);
+    const eyeOverGround = (yaw: number): number => above(session.playerEye({ yaw, pitch: 0 }));
+    const figure = registry.figures.get('player')!;
+    const levelEye = (yaw: number): number =>
+      above(
+        playerEyePosition({
+          feet: session.playerFigureFeet,
+          blockSize,
+          yaw,
+          pitch: 0,
+          stance: 'prone',
+          figure,
+          models: registry.models,
+        }),
+      );
+    // A level body's eye rides lower over the ground ahead of it uphill than downhill. The lying body's keeps only the
+    // little its head turns to hold the level look.
+    const levelDifference = levelEye(Downhill) - levelEye(Uphill);
+    expect(levelDifference).toBeGreaterThan(0);
+    expect(Math.abs(eyeOverGround(Downhill) - eyeOverGround(Uphill))).toBeLessThan(levelDifference / 2);
+    expect(eyeOverGround(Uphill)).toBeGreaterThan(0);
   });
 });
 

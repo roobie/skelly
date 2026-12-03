@@ -58,6 +58,7 @@ import { getBuildRevision } from '@skelly/engine/packs';
 import {
   aimDirection,
   heldFirearmTransform,
+  lyingLookPitch,
   NEUTRAL_AIM,
   playerAdsPose,
   playerEyePosition,
@@ -2442,6 +2443,11 @@ const startPlayWith = (
   const lookDir = (): Vec3 =>
     aimDirection(replaySample?.yaw ?? input.controls.yaw, replaySample?.pitch ?? input.controls.pitch, NEUTRAL_AIM);
   const clearHeldPoint = (point: Vec3): Vec3 => session.clearPlayerPoint(point, 'held');
+  /** The ground the drawn avatar lies along, read as the session reads it so the view's eye is the simulation's. */
+  const avatarLie = () => session.playerLie(spectator.avatarYaw(input.controls.yaw));
+  /** The look pitch the avatar's body poses for; see `lyingLookPitch`. */
+  const bodyPitch = (pitch: number): number =>
+    lyingLookPitch(pitch, spectator.avatarYaw(input.controls.yaw), avatarLie());
   /** The view's eye, kept from walls by the session's own clamp so its picks agree with the simulation's. */
   const eye = (): Vec3 =>
     session.clearPlayerPoint(
@@ -2455,6 +2461,7 @@ const startPlayWith = (
         figure: claimed(registry.figures, 'player')!,
         models: registry.models,
         ads: adsViewPose(),
+        lie: avatarLie(),
       }),
       'eye',
     );
@@ -2463,7 +2470,7 @@ const startPlayWith = (
     playerLookPose({
       figure: claimed(registry.figures, 'player')!,
       models: registry.models,
-      pitch: spectator.avatarPitch(input.controls.pitch),
+      pitch: bodyPitch(spectator.avatarPitch(input.controls.pitch)),
       stance: session.stance,
       lean: session.lean,
       ads: adsViewPose(),
@@ -2473,7 +2480,7 @@ const startPlayWith = (
     const pose = heldBodyPose();
     return {
       stockSeat: pose.stockSeats[side],
-      seatFrame: playerHeldSeatFrame(pose, input.controls.pitch),
+      seatFrame: playerHeldSeatFrame(pose, bodyPitch(input.controls.pitch)),
       leanRollRadians: session.lean.rollRadians,
       adsEyes: pose.eyes,
     };
@@ -3349,6 +3356,7 @@ const startPlayWith = (
       stridePhase: session.playerStridePhase,
       stance: session.stance,
       lean: session.lean,
+      lie: avatarLie(),
       ads: adsViewPose(),
       adsAim: adsAimShown,
       eye: eye(),
