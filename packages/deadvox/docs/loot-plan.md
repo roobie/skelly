@@ -5,6 +5,7 @@ read_if:
   - you tag items Hunting or Military, or change NVG tiers or placement
   - you write or change the dead-row or untabled-item loot checks
   - you extend a loot table from a mod, a setting or a scenario
+  - you thin a place's loot or change a place's abundance
 tags: [deadvox, loot, content, mods, validation]
 ---
 
@@ -74,6 +75,25 @@ dead-row check fails validation. If it comes to cost more than it gives, change 
 The scope is the union of the places in every playable bundled stack: a row is dead only if no
 stack's place admits it. A row used by one scenario and unreached in another is therefore not
 flagged, so scenarios need not skip or accept each other's default rows.
+
+## Place abundance
+
+A place thins its loot once, on the place, not on the tables it shares. Each top-level roll of
+the place's point tables is kept with the place's abundance chance, drawn from the point's loot
+stream; `packages/engine/src/core/loot.ts`, `keepsRoll`. Fixed items and required points skip the
+gate, so placed or guaranteed loot never thins. The places that carry a factor are listed in one
+place, `packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet.jsonnet`, `cityPlaces`.
+
+Why it sits on the place:
+
+- The place already hands its usage and tier to every point, so one more field there reaches
+  every table it stocks without touching them.
+- Derive is for per-place variants of a table, meaning different rows. A uniform cut written
+  as derived tables copies one fact into every table, and the copies drift.
+- One gate keeps the odds exact as mods add rows. A per-table scale would have to be retuned
+  each time a row is added.
+- The factor multiplies whatever the tables yield, so a mod that thins a base table still
+  leaves the place below it by the same share.
 
 ## Open
 

@@ -3,7 +3,20 @@
 // table (rolled in full), or nothing. What comes out is a list of items to make, not
 // instances, so worldgen stays free of item uids.
 
-import { array, boolean, check, type InferOutput, literal, optional, picklist, pipe, strictObject } from 'valibot';
+import {
+  array,
+  boolean,
+  check,
+  type InferOutput,
+  literal,
+  maxValue,
+  minValue,
+  number,
+  optional,
+  picklist,
+  pipe,
+  strictObject,
+} from 'valibot';
 import { claimed } from './capabilities.ts';
 import { CONSUMABLE_SLOT } from './consumable.ts';
 import type { ItemDef, LootEntry, Registry } from './content.ts';
@@ -42,11 +55,15 @@ export const ItemScarcitySchema = strictObject({
   ...ItemEconomySchema.entries,
   notLoot: boolean(),
 });
-/** `lowerTiers` makes the context roll its tier and every tier beneath it, so a deeper area adds a tier and keeps the rest. */
+/**
+ * `lowerTiers` makes the context roll its tier and every tier beneath it, so a deeper area adds a tier and keeps the rest.
+ * `abundance` keeps each top-level roll of its points' tables with that chance; fixed items and required points skip it.
+ */
 export const LootContextSchema = strictObject({
   usage: UsageSchema,
   tier: LootTierSchema,
   lowerTiers: optional(literal(true)),
+  abundance: optional(pipe(number(), minValue(0), maxValue(1))),
 });
 
 export type ItemEconomy = InferOutput<typeof ItemEconomySchema>;
@@ -60,14 +77,21 @@ export const lootDepthOf = ({ tier, lowerTiers }: LootContext): LootDepth => ({
   ...(lowerTiers === true ? { lowerTiers } : {}),
 });
 
-// An exact point tier must not inherit a building's lower-tier range.
+// An exact point tier must not inherit a building's lower-tier range. Abundance is the place's, so it survives.
 export const withLootDepth = (
   context: LootContext,
   depth: LootDepth | undefined,
   tier?: LootContext['tier'],
 ): LootContext => {
   const resolved = tier === undefined ? depth : { tier };
-  return resolved === undefined ? context : { usage: context.usage, ...resolved };
+  if (resolved === undefined) {
+    return context;
+  }
+  return {
+    usage: context.usage,
+    ...resolved,
+    ...(context.abundance === undefined ? {} : { abundance: context.abundance }),
+  };
 };
 
 const tierReaches = (context: LootContext, tier: (typeof LOOT_TIERS)[number]): boolean =>
@@ -124,6 +148,7 @@ export const lootSpawnPoint = (source: LootPointSource): LootSpawnPoint => ({
     usage: source.usage === undefined ? [...source.context.usage] : [...source.usage],
     tier: source.context.tier,
     ...(source.context.lowerTiers === true ? { lowerTiers: true as const } : {}),
+    ...(source.context.abundance === undefined ? {} : { abundance: source.context.abundance }),
   },
   supply: source.supply,
   required: source.required,
@@ -434,7 +459,43 @@ const tableEntry = (
   );
 };
 
-const rollTable = (registry: Registry, tableId: string, context: RollContext): Selection[] => {
+/**
+ * Whether a top-level roll survives its point's abundance. Only a point below full abundance that is not required draws,
+ * so the default leaves the loot stream as it was.
+ */
+const keepsRoll = (point: LootSpawnPoint, rng: Rng): boolean => {
+  const abundance = point.context.abundance ?? 1;
+  return point.required || abundance >= 1 || rng.next() < abundance;
+};
+
+/** One roll of a table: a nested table rolls in full, an item rolls its count and condition, and nothing rolls nothing. */
+const rollOnce = (
+  registry: Registry,
+  entries: readonly LootEntry[],
+  odds: CartridgeOdds,
+  context: RollContext,
+): Selection[] => {
+  const entry = tableEntry(registry, context.point, entries, context.rng);
+  if (entry?.table !== undefined) {
+    return rollTable(registry, entry.table, context);
+  }
+  if (entry?.item === undefined) {
+    return [];
+  }
+  const count = entry.count ? context.rng.int(entry.count[0], entry.count[1]) : 1;
+  const condition = entry.condition
+    ? Math.round(context.rng.range(entry.condition[0], entry.condition[1]) * 100) / 100
+    : 1;
+  const { fill, loose } = entry;
+  return itemsOf(
+    registry,
+    withMapCoverage(registry, context.point, context.blockSize, { type: entry.item, count, condition }),
+    { loose, units: fill && ((full) => unitsAtLeastOne(drawLoad(fill, full, context.rng))) },
+  ).map((rolled) => ({ rolled, odds }));
+};
+
+/** `topLevel` marks the point's own table, the one place's abundance gates; a nested table rolls in full. */
+const rollTable = (registry: Registry, tableId: string, context: RollContext, topLevel = false): Selection[] => {
   const table = registry.loot.get(tableId);
   if (!table) {
     return [];
@@ -442,22 +503,8 @@ const rollTable = (registry: Registry, tableId: string, context: RollContext): S
   const out: Selection[] = [];
   const rolls = context.rng.int(table.rolls[0], table.rolls[1]);
   for (let i = 0; i < rolls; i++) {
-    const entry = tableEntry(registry, context.point, table.entries, context.rng);
-    if (entry?.table !== undefined) {
-      out.push(...rollTable(registry, entry.table, context));
-    } else if (entry?.item !== undefined) {
-      const count = entry.count ? context.rng.int(entry.count[0], entry.count[1]) : 1;
-      const condition = entry.condition
-        ? Math.round(context.rng.range(entry.condition[0], entry.condition[1]) * 100) / 100
-        : 1;
-      const { fill, loose } = entry;
-      out.push(
-        ...itemsOf(
-          registry,
-          withMapCoverage(registry, context.point, context.blockSize, { type: entry.item, count, condition }),
-          { loose, units: fill && ((full) => unitsAtLeastOne(drawLoad(fill, full, context.rng))) },
-        ).map((rolled) => ({ rolled, odds: table.cartridgeOdds })),
-      );
+    if (!topLevel || keepsRoll(context.point, context.rng)) {
+      out.push(...rollOnce(registry, table.entries, table.cartridgeOdds, context));
     }
   }
   return out;
@@ -529,14 +576,14 @@ const selectLootParts = (
     case 'empty':
       return { fixed: [], rolled: [] };
     case 'table':
-      return { fixed: [], rolled: rollTable(registry, point.supply.table, context) };
+      return { fixed: [], rolled: rollTable(registry, point.supply.table, context, true) };
     case 'fixed': {
       const fixed = fixedItems(registry, point.supply.items, context);
       return {
         fixed: point.required ? fixed : [],
         rolled: [
           ...(point.required ? [] : fixed),
-          ...(point.supply.table === undefined ? [] : rollTable(registry, point.supply.table, context)),
+          ...(point.supply.table === undefined ? [] : rollTable(registry, point.supply.table, context, true)),
         ],
       };
     }
