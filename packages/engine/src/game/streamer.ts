@@ -6,6 +6,7 @@ import { RevealWindow } from '../core/columnReveal.ts';
 import { CHUNK, chunkKey, toChunk, type Vec3 } from '../core/coords.ts';
 import type { FencePostDefs } from '../core/fencePosts.ts';
 import type { MeshData } from '../core/mesher.ts';
+import type { RampRead } from '../core/rampSurface.ts';
 import type { Scale } from '../core/scale.ts';
 import type { SkySnapshot } from '../core/skySnapshot.ts';
 import type { SkyResult } from '../core/skyTransport.ts';
@@ -75,6 +76,10 @@ export interface StreamerOptions {
   /** Liquid flag per block id (`blockLiquids`). */
   liquids?: Uint8Array;
   fencePosts?: FencePostDefs;
+  /** Each block's solidity and ramp length by id (`blockRamps`); without them every rise is drawn as a step. */
+  rampBlocks?: RampRead['blocks'];
+  /** A chunk's cells the player placed or dug (`playerWorkIn`), which keep hard edges where `world` cannot tell. */
+  playerWork?: (chunk: Vec3) => readonly number[];
   scale: Scale;
   /** Mesh radius in chunks (a disc). Terrain is generated for every neighbour of a meshed column. */
   radius: number;
@@ -265,9 +270,10 @@ export class Streamer {
         liquids: opts.liquids ?? new Uint8Array(0),
         fencePosts: opts.fencePosts ?? [],
         occluders: this.occluders,
+        ...(opts.rampBlocks ? { rampBlocks: opts.rampBlocks } : {}),
       });
       this.workers.push(worker);
-      this.sentChunks.set(worker, new SentChunks());
+      this.sentChunks.set(worker, new SentChunks(opts.playerWork));
     }
     this.maxInFlight = count * 2;
     if (opts.terrainWorkers) {

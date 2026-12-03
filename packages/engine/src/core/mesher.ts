@@ -9,6 +9,9 @@
 //
 // Each face corner also gets a wide-radius occlusion level (occlusion.ts), kept in a second mask
 // with the same merge rule. It is the ambient factor only; it never touches the vertex colours.
+//
+// Where the request carries a ramp field, slopes replace the tops they lie on and trim the faces
+// they lie against (rampMesh.ts).
 
 import { CHUNK, type Vec3 } from './coords.ts';
 import { deriveFencePosts, type FencePostDefs } from './fencePosts.ts';
@@ -24,6 +27,8 @@ import {
   WIDE,
   wideIndex,
 } from './occlusion.ts';
+import { rampMesh, type SlopePolygon, type TrimmedFace } from './rampMesh.ts';
+import type { RampField } from './rampSurface.ts';
 import { type StrutShape, strutFaces } from './strutShape.ts';
 import { type Point2, type WireMeshes, wirePolygons } from './wireMesh.ts';
 
@@ -143,9 +148,13 @@ interface Context {
   vweather: number[];
   indices: number[];
   wide: Uint8Array | undefined;
+  /** 1 at the padded index of each ground block a slope lies on. */
+  rampGround: Uint8Array;
 }
 
 export interface MeshOptions {
+  /** The chunk's ramp field in chunk-local coordinates, over at least `packages/engine/src/core/meshInput.ts`, `RAMP_BOX`. */
+  ramps?: RampField;
   origin?: Vec3;
   fencePosts?: FencePostDefs;
   wireMeshes?: WireMeshes;
@@ -172,10 +181,19 @@ const solid = (ctx: Context, index: number): number => {
 };
 
 /**
- * Mask key for one face of the block at padded index `base`, or 0 if that face is
- * hidden. Hot path: index arithmetic only, no allocation.
+ * Mask key for one face of the block at padded index `base`, or 0 if that face is hidden or a slope stands in for it
+ * (see `emitRamps`). Hot path: index arithmetic only, no allocation.
  */
 const faceKey = (ctx: Context, face: Face, base: number): number => {
+  const sloped =
+    face === UP
+      ? ctx.rampGround[base]
+      : face.d !== 1 && ctx.rampGround[base + face.front - STRIDE[1]!] && solid(ctx, base);
+  return sloped ? 0 : blockFaceKey(ctx, face, base);
+};
+
+/** `faceKey` for a block drawn as a cube, which a slope does not reach. */
+const blockFaceKey = (ctx: Context, face: Face, base: number): number => {
   const { padded } = ctx;
   const id = padded[base]!;
   if (id === 0 || id === BEDROCK || ctx.struts[id]) {
@@ -441,6 +459,142 @@ const mergeMask = (ctx: Context, face: Face, slice: number): void => {
   }
 };
 
+const withinPadded = (value: number): boolean => value >= -1 && value <= CHUNK;
+
+/** Whether chunk-local (`x`, `y`, `z`) lies in the padded array. */
+const inPadded = (x: number, y: number, z: number): boolean => withinPadded(x) && withinPadded(y) && withinPadded(z);
+
+/** `Context.rampGround` for a chunk's ramp field: a padded array's worth of flags, or none to read as all clear. */
+const groundUnder = (ramps: RampField | undefined): Uint8Array => {
+  if (!ramps) {
+    return new Uint8Array(0);
+  }
+  const flags = new Uint8Array(PADDED ** 3);
+  for (const { x, y, z } of ramps.cells.values()) {
+    if (inPadded(x, y, z)) {
+      flags[paddedIndex(x + 1, y + 1, z + 1)] = 1;
+    }
+  }
+  return flags;
+};
+
+/** What one vertex of a polygon looks like, apart from its position and normal. */
+interface VertexLook {
+  readonly color: Vec3;
+  readonly pattern: number;
+  readonly weatherable: number;
+  /** Wide occlusion as `occlusionByte` gives it. */
+  readonly occlusion: number;
+  readonly weather: readonly [number, number];
+  /** Position minus a point inside the cell that owns the vertex. */
+  readonly cellOffset: Vec3;
+}
+
+/** Appends a flat convex polygon, wound so that it faces toward `facing`. */
+const emitPolygon = (ctx: Context, points: readonly Vec3[], facing: Vec3, look: (point: Vec3) => VertexLook): void => {
+  // Newell's normal is exact for a flat polygon whatever its corner count.
+  const normal: Vec3 = [0, 0, 0];
+  points.forEach((point, at) => {
+    const next = points[(at + 1) % points.length]!;
+    normal[0] += (point[1] - next[1]) * (point[2] + next[2]);
+    normal[1] += (point[2] - next[2]) * (point[0] + next[0]);
+    normal[2] += (point[0] - next[0]) * (point[1] + next[1]);
+  });
+  const flip = normal[0] * facing[0] + normal[1] * facing[1] + normal[2] * facing[2] < 0;
+  const ordered = flip ? [...points].reverse() : points;
+  const scale = ((flip ? -1 : 1) * 127) / Math.max(...normal.map(Math.abs));
+  const base = ctx.positions.length / 3;
+  for (const point of ordered) {
+    const { color, pattern, weatherable, occlusion, weather, cellOffset } = look(point);
+    ctx.positions.push(...point);
+    ctx.normals.push(...normal.map((component) => Math.round(component * scale)));
+    ctx.cellOffsets.push(...cellOffset);
+    ctx.vcolors.push(...color);
+    ctx.vpatterns.push(pattern);
+    ctx.vweatherable.push(weatherable);
+    ctx.voccs.push(occlusion);
+    ctx.vweather.push(...weather);
+  }
+  for (let i = 1; i < ordered.length - 1; i++) {
+    ctx.indices.push(base, base + i, base + i + 1);
+  }
+};
+
+/** The wide occlusion level at corner (`x`, `z`) of the top of the ground block in row `y`, as an upward face has it. */
+const topShade = (ctx: Context, x: number, y: number, z: number): number =>
+  ctx.sums ? vertexOcclusion(ctx.sums, UP, y, z + (CHUNK + 1) * x) : OPEN_LEVEL;
+
+/**
+ * A slope's vertex: the ground block's pattern and colour, blended toward the raised block's colour as far as the
+ * point stands above the ground, lit as the ground's top is at that corner. Slopes take no corner AO: the crease it
+ * darkens at a bank's foot is what the slope fills.
+ */
+const slopeLook =
+  (ctx: Context, { ground, raised, base, facing }: SlopePolygon) =>
+  (point: Vec3): VertexLook => {
+    const blend = Math.min(1, Math.max(0, point[1] - base));
+    const color = [0, 1, 2].map(
+      (channel) => ctx.colors[ground * 3 + channel]! * (1 - blend) + ctx.colors[raised * 3 + channel]! * blend,
+    ) as Vec3;
+    return {
+      color,
+      pattern: ctx.patterns[ground] ?? 0,
+      weatherable: ctx.weatherable[ground] ?? 0,
+      occlusion: occlusionByte(topShade(ctx, point[0], base - 1, point[2])),
+      weather: [1, 0],
+      cellOffset: [facing[0] * 0.5, point[1] - (base - 0.5), facing[2] * 0.5],
+    };
+  };
+
+/** Bilinear mix of four corner values at (`u`, `v`) across a unit face, corners given as (cu, cv) at cu + 2 * cv. */
+const bilinear = (corners: readonly number[], u: number, v: number): number =>
+  (corners[0]! * (1 - u) + corners[1]! * u) * (1 - v) + (corners[2]! * (1 - u) + corners[3]! * u) * v;
+
+/** A trimmed face's vertex: the block's own look, with its face's corner AO and occlusion mixed across the face. */
+const trimmedLook = (ctx: Context, { cell, facing }: TrimmedFace) => {
+  const face = FACES.find((candidate) => candidate.normal.every((value, axis) => value === facing[axis]))!;
+  const base = paddedIndex(cell[0] + 1, cell[1] + 1, cell[2] + 1);
+  const key = blockFaceKey(ctx, face, base);
+  const id = ctx.padded[base]!;
+  const corners = [0, 1, 2, 3];
+  const ao = corners.map((corner) => AO_LEVELS[aoAt(key, face.cornerAt[corner]!)]!);
+  const occlusion = corners.map((corner) => {
+    const vertex = cell[face.u] + (corner % 2) + (CHUNK + 1) * (cell[face.v] + Math.floor(corner / 2));
+    return occlusionByte(ctx.sums ? vertexOcclusion(ctx.sums, face, cell[face.d], vertex) : OPEN_LEVEL);
+  });
+  return (point: Vec3): VertexLook => {
+    const [u, v] = [point[face.u] - cell[face.u], point[face.v] - cell[face.v]];
+    const k = bilinear(ao, u, v);
+    const weather: number[] = [];
+    weatherAt(weather, ctx.wide, face, point[0], point[1], point[2]);
+    return {
+      color: [0, 1, 2].map((channel) => ctx.colors[id * 3 + channel]! * k) as Vec3,
+      pattern: ctx.patterns[id] ?? 0,
+      weatherable: ctx.weatherable[id] ?? 0,
+      occlusion: bilinear(occlusion, u, v),
+      weather: weather as [number, number],
+      cellOffset: [facing[0] * 0.5, facing[1] * 0.5, facing[2] * 0.5],
+    };
+  };
+};
+
+/** Draws the chunk's slopes, and what stays of the faces they lie against; see `rampMesh`. */
+const emitRamps = (ctx: Context, field: RampField): void => {
+  const at = (x: number, y: number, z: number) => paddedIndex(x + 1, y + 1, z + 1);
+  const { slopes, trims } = rampMesh({
+    field,
+    blockAt: (x, y, z) => ctx.padded[at(x, y, z)]!,
+    closes: (x, y, z) => inPadded(x, y, z) && solid(ctx, at(x, y, z)) === 1 && ctx.padded[at(x, y, z)] !== BEDROCK,
+    shade: (x, y, z) => topShade(ctx, x, y, z),
+  });
+  for (const slope of slopes) {
+    emitPolygon(ctx, slope.points, slope.facing, slopeLook(ctx, slope));
+  }
+  for (const trim of trims) {
+    emitPolygon(ctx, trim.points, trim.facing, trimmedLook(ctx, trim));
+  }
+};
+
 const emitFencePosts = (ctx: Context, definitions: FencePostDefs, origin: Vec3): void => {
   for (const post of deriveFencePosts(ctx.padded, definitions, origin)) {
     for (const face of FACES) {
@@ -525,6 +679,7 @@ export const buildMesh = (padded: Uint16Array, colors: Uint8Array, options: Mesh
     vweather: [],
     indices: [],
     wide,
+    rampGround: groundUnder(options.ramps),
   };
   for (const face of FACES) {
     for (let slice = 0; slice < CHUNK; slice++) {
@@ -532,6 +687,9 @@ export const buildMesh = (padded: Uint16Array, colors: Uint8Array, options: Mesh
         mergeMask(ctx, face, slice);
       }
     }
+  }
+  if (options.ramps) {
+    emitRamps(ctx, options.ramps);
   }
   emitStruts(ctx);
   emitFencePosts(ctx, options.fencePosts ?? [], options.origin ?? [0, 0, 0]);
