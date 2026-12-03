@@ -252,8 +252,9 @@ simulation owns that lie, not the renderer: the eye, the held gun and the
 first-person arms are the drawn body's own, so a tilt only the renderer knew
 would leave the camera and the muzzle where the body is not. The lie is read from
 where the body is and keeps no state, so it cannot disagree with the ground after
-a load, and it turns gradually over a crest because the body's length crosses it a
-little at a time. The look stays the player's: the head and arms take up the
+a load. Over a crest of eased ground it turns gradually, because the body's length
+crosses it a little at a time; at a hard edge, and on landing, it changes at once,
+because the ground itself does. The look stays the player's: the head and arms take up the
 difference and what is held is not canted, so the horizon and the sights stay
 level. The box the body collides with and is hit by stays the low upright one and
 does not turn with the drawn body, because movement and clearance are ruled by

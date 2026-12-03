@@ -15,23 +15,31 @@ import { describe, expect, it } from 'vitest';
 const SOFT = 1;
 /** How many cells the fixture's soft ground eases a one-block rise over. */
 const RUN = 4;
-const BLOCKS: RampRead['blocks'] = [{ solid: false }, { solid: true, rampLength: RUN }];
+/** A block that eases into no slope and that no slope eases up to. */
+const HARD = 2;
+const BLOCKS: RampRead['blocks'] = [{ solid: false }, { solid: true, rampLength: RUN }, { solid: true }];
 /** A body as long as the slope's run, so its ends differ by most of a block when it lies along the fall line. */
 const SPAN: LieSpan = { ahead: RUN / 2, behind: RUN / 2, halfWidth: 0.5 };
-/** How far the slope rises from the middle of the body's upright box to its edge, which is how far that box rests up. */
+/** How far the slope rises from the middle of the body's upright box to its edge. */
 const BOX_RISE = SPAN.halfWidth / RUN;
 const UPHILL: Heading = [-1, 0];
 const ACROSS: Heading = [0, 1];
 const DIAGONAL: Heading = [-Math.SQRT1_2, Math.SQRT1_2];
 
-/** Soft ground with its top in row 0 and a one-block bank on it where x < 0, whose slope falls to x = `RUN`. */
-const bank = ({ slopes = true } = {}) => {
+/**
+ * Soft ground with its top in row 0 and a one-block bank on it where x < 0, whose slope falls to x = `RUN`. A `kerb`
+ * is a wall of hard blocks one high on the level ground from that x on.
+ */
+const bank = ({ slopes = true, kerb = undefined as number | undefined } = {}) => {
   const world = new World();
   world.ramps.set(slopes);
   for (let x = -4 * RUN; x < 4 * RUN; x++) {
     for (let z = -4 * RUN; z < 4 * RUN; z++) {
       for (let y = -1; y <= (x < 0 ? 1 : 0); y++) {
         world.setBlock(x, y, z, SOFT);
+      }
+      if (kerb !== undefined && x >= kerb) {
+        world.setBlock(x, 1, z, HARD);
       }
     }
   }
@@ -43,9 +51,9 @@ const bank = ({ slopes = true } = {}) => {
     const slope = slopeAt(Math.floor(x), row, Math.floor(z));
     return row + (slope ? slopeRiseAt(slope, x, z) : 0);
   };
-  /** A body's base `over` the ground at a point, with how it lies along `heading` there. */
-  const lying = (x: number, z: number, heading: Heading, over = 0) => {
-    const base: Vec3 = [x, heightAt(x, z) + over, z];
+  /** A body's base at a point, on the ground there unless at a height `y`, with how it lies along `heading`. */
+  const lying = (x: number, z: number, heading: Heading, y = heightAt(x, z)) => {
+    const base: Vec3 = [x, y, z];
     return { base, heading, lie: groundLie({ isSolid, slopes: slopeAt }, base, heading, SPAN) };
   };
   return { heightAt, lying };
@@ -118,10 +126,11 @@ describe('how a lying body rests on sloped ground', () => {
     }
   });
 
-  it('lies on the slope its box rests on, and level once its base is farther up than that', () => {
-    const { lying } = bank();
-    expect(lying(RUN / 2, 0.5, UPHILL, BOX_RISE).lie).not.toBe(LEVEL_LIE);
-    expect(lying(RUN / 2, 0.5, UPHILL, 4 * BOX_RISE).lie).toBe(LEVEL_LIE);
+  it('lies level where a kerb holds its box up over the slope, and along that slope where none does', () => {
+    // The box's middle is over the foot of the slope and its edge on the kerb, whose top its base is at.
+    const [x, kerbTop] = [RUN - SPAN.halfWidth / 2, 2];
+    expect(bank().lying(x, 0.5, UPHILL, kerbTop).lie).not.toBe(LEVEL_LIE);
+    expect(bank({ kerb: RUN }).lying(x, 0.5, UPHILL, kerbTop).lie).toBe(LEVEL_LIE);
   });
 
   it('lies level on blocks: a step is no slope, with the body on it or over its edge', () => {

@@ -1455,24 +1455,27 @@ describe('lying prone', () => {
   });
 
   /** A hillside of grass terraces one block wide and one high, rising towards -x: as steep as the ground eases. */
-  const hillside = () => {
+  const hillside = () => terraced((x) => -x);
+  /** A stepped pyramid of the same terraces on level ground, whose four faces meet in ridges along its diagonals. */
+  const pyramid = () => terraced((x, z) => -Math.min(4, Math.max(Math.abs(x), Math.abs(z))));
+  /** Grass columns whose top block is in row `top` of their cell. */
+  const terraced = (top: (x: number, z: number) => number) => {
     const world = new World();
     const grass = registry.blockIds.get('grass')!;
     const reach = 8;
     for (let x = -reach; x < reach; x++) {
       for (let z = -reach; z < reach; z++) {
-        for (let y = -reach - 1; y <= -x; y++) {
+        for (let y = -reach - 1; y <= top(x, z); y++) {
           world.setBlock(x, y, z, grass);
         }
       }
     }
     const isSolid: SolidAt = (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid;
-    /** A player dropped onto the hillside's middle from `drop` blocks over where a body rests there. */
-    const dropped = (drop: number) => {
-      const settled = makeRuntime({ world, isSolid, spawn: [0.5, 3, 0.5] });
+    /** A player dropped at (`x`, `z`) from `drop` blocks over where a body rests there. */
+    const dropped = (drop: number, [x, z]: readonly [number, number] = [0.5, 0.5]) => {
+      const settled = makeRuntime({ world, isSolid, spawn: [x, top(Math.floor(x), Math.floor(z)) + 3, z] });
       settled.advance(60);
-      const [x, rest, z] = settled.session.body.pos;
-      return makeRuntime({ world, isSolid, spawn: [x, rest + drop, z] });
+      return makeRuntime({ world, isSolid, spawn: [x, settled.session.body.pos[1] + drop, z] });
     };
     return { dropped };
   };
@@ -1495,9 +1498,24 @@ describe('lying prone', () => {
     },
   );
 
+  it.each([-2.75, -3, -3.25])(
+    'keeps a lie whatever way it faces on a ridge, where its box rests far above the ground it lies along (at %f)',
+    (along) => {
+      const runtime = pyramid().dropped(0, [along, along]);
+      const { session } = runtime;
+      runtime.toggleProne();
+      runtime.advance(30);
+      expect(session.stance).toBe('prone');
+      expect(session.body.onGround).toBe(true);
+      const facings = 16;
+      for (let facing = 0; facing < facings; facing++) {
+        expect(session.playerLie((facing * 2 * Math.PI) / facings), `facing ${facing} of ${facings}`).toBeDefined();
+      }
+    },
+  );
+
   it('is level in the air, and lies along the slope from the tick it lands', () => {
-    // A hand's breadth of fall: the body is over the slope and all but on it for the whole drop.
-    const runtime = hillside().dropped(0.08);
+    const runtime = hillside().dropped(1);
     const { session } = runtime;
     runtime.toggleProne();
     let airborne = 0;

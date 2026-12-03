@@ -43,14 +43,10 @@ export type Heading = readonly [number, number];
 const SAMPLE_SPACING = 0.25;
 /**
  * A rise between neighbouring samples past this many times their distance is a step and not a slope, and the body does
- * not lie over it. The steepest slope rises one block per block, so this is twice any slope.
+ * not lie over it. It is above the steepest a slope gets, which is where two rises meet in a corner, and under a
+ * block's step between samples; see `packages/engine/src/core/rampSurface.ts`, `slopeRiseAt`.
  */
 const STEP_GRADE = 2;
-/**
- * How far, in blocks, a resting body's base may stand over its plane beyond what the plane's own rise explains: the
- * ground between samples and the gap physics keeps over a surface. Farther, the body is not resting on that ground.
- */
-const REST_SLACK = 0.1;
 
 /** Whether ground at height `to` continues the ground at `from`, `distance` blocks away, as a slope does. */
 const continues = (from: number, to: number, distance: number): boolean => Math.abs(to - from) <= STEP_GRADE * distance;
@@ -130,6 +126,46 @@ const samplesUnder = (ground: LieGround, base: Readonly<Vec3>, heading: Heading,
   return samples;
 };
 
+/**
+ * Where the upright box's footprint is probed, in half widths from its middle: its edges and corners. A lying body's
+ * box is narrower than two cells, so every cell under it holds one of these or the middle.
+ */
+const FOOTPRINT_REACHES = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((z) => [x, z] as const)).filter(([x, z]) => x || z);
+
+/**
+ * Whether something the body does not lie on holds its upright box up: ground under the box's footprint that a step
+ * parts from the ground under its middle and that stands higher than all of it, such as the rim of a hole. The box
+ * rests on the highest ground under it, so that ground and not the slope carries the body.
+ */
+const heldOverGround = (ground: LieGround, [x, y, z]: Readonly<Vec3>, halfWidth: number): boolean => {
+  const middle = groundNear(ground, x, y, z);
+  if (middle === undefined) {
+    return false;
+  }
+  const steps = Math.ceil((halfWidth * Math.SQRT2) / SAMPLE_SPACING);
+  let followed = middle;
+  const parted: number[] = [];
+  for (const [reachX, reachZ] of FOOTPRINT_REACHES) {
+    const [endX, endZ] = [x + reachX * halfWidth, z + reachZ * halfWidth];
+    const stride = (Math.hypot(reachX, reachZ) * halfWidth) / steps;
+    let from: number | undefined = middle;
+    for (let index = 1; index <= steps && from !== undefined; index++) {
+      const next = groundNear(
+        ground,
+        x + (reachX * halfWidth * index) / steps,
+        from,
+        z + (reachZ * halfWidth * index) / steps,
+      );
+      from = next !== undefined && continues(from, next, stride) ? next : undefined;
+      followed = Math.max(followed, from ?? followed);
+    }
+    if (from === undefined) {
+      parted.push(groundNear(ground, endX, y, endZ) ?? Number.NEGATIVE_INFINITY);
+    }
+  }
+  return parted.some((height) => height > followed);
+};
+
 /** The least-squares rise of `samples` along and across the heading; a direction the samples do not span stays level. */
 const fittedRise = (samples: readonly Sample[]): readonly [along: number, across: number] => {
   const mean = [0, 1, 2].map((axis) => samples.reduce((sum, sample) => sum + sample[axis]!, 0) / samples.length);
@@ -156,9 +192,8 @@ const fittedRise = (samples: readonly Sample[]): readonly [along: number, across
  * turns from one to the other as it crawls over because its samples cross one at a time. The plane then rests on the
  * highest ground under it, as a stiff body would, so no part of the body sinks in.
  *
- * A body lies only on ground it rests on. Its upright box rests on the highest ground under its footprint, so its base
- * stands over the plane by what the plane rises across that box and no more. A base farther up is in the air or held
- * up by something the plane does not follow, such as the rim of a hole, and that body is level.
+ * A body lies only on ground it rests on: one that something else holds up over the slope is level; see
+ * `heldOverGround`. Whether the body rests at all is the caller's to know, since a body in the air is over ground too.
  */
 export const groundLie = (ground: LieGround, base: Readonly<Vec3>, heading: Heading, span: LieSpan): GroundLie => {
   const samples = samplesUnder(ground, base, heading, span);
@@ -166,14 +201,15 @@ export const groundLie = (ground: LieGround, base: Readonly<Vec3>, heading: Head
     return LEVEL_LIE;
   }
   const [along, across] = fittedRise(samples);
-  if (along === 0 && across === 0) {
+  if ((along === 0 && across === 0) || heldOverGround(ground, base, span.halfWidth)) {
     return LEVEL_LIE;
   }
   const lift = Math.max(...samples.map(([u, v, height]) => height - along * u - across * v)) - base[1];
   const [forwardX, forwardZ] = heading;
-  const gradient: GroundLie['gradient'] = [along * forwardX - across * forwardZ, along * forwardZ + across * forwardX];
-  const riseAcrossBox = (Math.abs(gradient[0]) + Math.abs(gradient[1])) * span.halfWidth;
-  return -lift > riseAcrossBox + REST_SLACK ? LEVEL_LIE : { gradient, lift };
+  return {
+    gradient: [along * forwardX - across * forwardZ, along * forwardZ + across * forwardX],
+    lift,
+  };
 };
 
 /** The turn that lays an upright body on the lie's plane: the shortest one, so it does not turn the body's heading. */
