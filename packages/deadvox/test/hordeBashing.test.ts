@@ -6,6 +6,7 @@ import { type BashOutcome, BlockEntities, makeScale, type SolidAt, type Vec3, Wo
 import { expect, it } from 'vitest';
 import { baseContentSources, stackActorFigureFiles } from './baseContentFiles.ts';
 import { fixtureMaterials, fixtureSounds } from './economyFixtures.ts';
+import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
@@ -59,7 +60,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
   const hum = { key: 'fixture-plant', pos: [5, 1, -14] as Vec3, radiusMetres: 20 / SHAMBLER.agent!.hearing };
   // The arrival radius reaches from home to the hum, so the horde held at the door is always inside it.
   const hordeArrivalRadiusMetres = (home[2] - hum.pos[2]) * SCALE.blockSize;
-  const type = { ...SHAMBLER, strength: 5, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
+  const type = { ...SHAMBLER, agent: { ...SHAMBLER.agent!, hordeArrivalRadiusMetres } };
   const sense = (): PlayerSense => ({
     pos: [1000, 1, 1000],
     facing: [0, 0, 1],
@@ -90,7 +91,7 @@ const bashAtDoor = (outcome: BashOutcome, { restoreAfterFirstBlow = false, secon
       bashObstacle: () => {
         blows += 1;
         blowTimes.push(elapsed);
-        return outcome;
+        return { outcome, shoved: false };
       },
       bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined,
     });
@@ -154,13 +155,16 @@ it('lets a horde give up a hum once blows that do the door no harm have held it 
   expect(leftSoundAt).toBeGreaterThanOrEqual(hordeResistedBashHoldSimSeconds);
 });
 
-const actorBashSounds = (strength: number) => {
+const BASH_STRIKE = 'horde_bash_strike';
+
+/** Sounds played while one shambler bashes the door with a strike of `impulse`. */
+const actorBashSounds = (impulse: number) => {
   const played: SoundEmission[] = [];
   let session: ReturnType<typeof createSession>;
   const solid: SolidAt = (x, y, z) =>
     FLOOR(x, y, z) || (z === 0 && y >= 1 && y <= 4 && (x < 4 || x > 5)) || session.inventory.entities.isSolid(x, y, z);
   session = createSession({
-    registry,
+    registry: withMeleeClasses(registry, bodyStrikeClass(BASH_STRIKE, { impulse })),
     actorFigureFiles: stackActorFigureFiles(registry),
     world: new World(),
     isSolid: solid,
@@ -184,7 +188,7 @@ const actorBashSounds = (strength: number) => {
     onRead: () => undefined,
   });
   session.inventory.entities.add({ type: 'bash_door', pos: [4, 1, 0], size: [2, 4, 1], facing: 'n' });
-  session.actors.add({ ...SHAMBLER, strength }, [5, 1, 6], [0, 0, -1]);
+  session.actors.add({ ...SHAMBLER, bashStrike: BASH_STRIKE }, [5, 1, 6], [0, 0, -1]);
   for (let frame = 0; frame < 60 * 20; frame++) {
     session.actors.tick(1 / 60, frame / 60);
   }

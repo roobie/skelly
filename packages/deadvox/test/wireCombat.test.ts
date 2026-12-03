@@ -12,10 +12,14 @@ import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { physicsFor } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
+
+const THRUST_STRIKE = bodyStrikeClass('fixture_thrust_strike', { damage: 1 });
+const WRESTLE_STRIKE = bodyStrikeClass('fixture_wrestle_strike', { damage: 5 });
 
 const fixture = (reachMetres = 2.1, moves?: NonNullable<ActorDef['attack']>['moves']) => {
   const registry = baseRegistry();
@@ -44,7 +48,10 @@ const fixture = (reachMetres = 2.1, moves?: NonNullable<ActorDef['attack']>['mov
   wire(fence);
   const hits: number[] = [];
   const figures = stackActorFigureFiles(registry);
+  const { meleeClasses, damageKinds } = withMeleeClasses(registry, THRUST_STRIKE, WRESTLE_STRIKE);
   const system = new ActorSystem({
+    meleeClasses,
+    damageKinds,
     isSolid: solid,
     isOpaque: opaque,
     isSoundBlocking: soundBlocking,
@@ -132,8 +139,14 @@ it('requires enough content-defined zombie reach to start and land a thrust thro
 
 it('chooses only motion-clear moves at contact when a zombie also has a blocked high-weight move', () => {
   const template = baseRegistry().actors.get('shambler')!.attack!.moves[0]!;
-  const thrust = { ...template, id: 'fixture_thrust', motion: 'thrust' as const, damage: 1, weight: 1 };
-  const wrestle = { ...template, id: 'fixture_wrestle', motion: 'wrestle' as const, damage: 5, weight: 1000 };
+  const thrust = { ...template, id: 'fixture_thrust', motion: 'thrust' as const, strike: THRUST_STRIKE.id, weight: 1 };
+  const wrestle = {
+    ...template,
+    id: 'fixture_wrestle',
+    motion: 'wrestle' as const,
+    strike: WRESTLE_STRIKE.id,
+    weight: 1000,
+  };
   const { system, actor, hits } = fixture(2.1, [wrestle, thrust]);
   system.tick(1 / 60);
   expect(actor.attackWindup).toBeGreaterThan(0);
@@ -141,7 +154,7 @@ it('chooses only motion-clear moves at contact when a zombie also has a blocked 
     system.tick(1 / 60);
   }
   expect(hits.length).toBeGreaterThan(0);
-  expect(hits.every((damage) => damage === thrust.damage)).toBe(true);
+  expect(hits.every((damage) => damage === THRUST_STRIKE.body!.damage)).toBe(true);
 });
 
 it('rechecks the blocker at zombie contact when a solid wall replaces the wire during windup', () => {

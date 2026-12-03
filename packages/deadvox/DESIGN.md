@@ -104,7 +104,7 @@ read_if:
   - you're changing military progression, loot economy admission, table-versus-source authority or loot unit planning, ground supply or roll-once persistence, including debug overlays
   - you're changing firearm case ejection, landing, or save presentation
   - you're diagnosing or changing inventory stalls from firearm attachment candidate discovery
-  - you're changing when a running game warns before page exit relative to its last save
+  - you're changing why live play, including disposable practice, warns before page exit, which page loads the game starts without that warning, or how the main menu treats recent saves
   - you're changing what the death card identifies about the played world
   - you're changing what the death-screen loot tally counts
   - you're changing the shoulder slot, weapon slings or how a slung gun is carried
@@ -201,7 +201,7 @@ switch adaptation off and tune it, so a mod can choose a fixed scale or a
 different trade (`PILLARS.md`, "Content forward compatibility"). Explicit player
 choices retain ownership rather than being overwritten by adaptation. See
 `packages/mods/skelly.graphics/graphics.jsonnet`, `packages/presentation/src/render/adaptiveScale.ts`, `AdaptiveScale`,
-`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`, and `packages/presentation/src/render/screenScale.ts`, `ScreenScale`.
+`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`.
 Look changes made for performance
 follow `packages/deadvox/GRAPHICS.md`, "Look decisions".
 
@@ -495,7 +495,9 @@ another directly, which keeps consequences observable and boundaries testable.
 
 ## Saves
 
-Leaving or reloading a live save-backed game asks the browser to confirm when its latest completed storage write or successful saved-world load is older than the content-defined real-time window; nothing can be lost right after a load. For saves, the window counts from the completed storage write, not from the saved snapshot. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, halted play and games without save storage do not prompt. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
+When the player leaves or reloads the page, the browser asks to confirm throughout live play. A player holding W to run can tap Ctrl and send Ctrl+W accidentally, ending practice as readily as any other live run, so neither disposable practice nor a recent save makes that departure safe. The main menu keeps its real-time window after the latest completed storage write or successful saved-world load, because opening it first is deliberate and nothing can be lost right after a load. It uses real time because the page, not the game, is what the player closes, so it keeps counting while paused or while the Sim clock is sped up. Title screens, dead games, input replay and runs that deliberately disable saving do not prompt.
+
+A page load the game starts, from a button it draws or a recovery it offers, never asks. The ask exists for a stray keystroke, not for a button pressed on purpose, and a load that cannot be cancelled cannot leave the game half-changed: a cancelled new-world load would keep the new seed in the address, and a cancelled recovery reload would keep a failed world running without its recovery box. One module starts every such load and lets it pass the ask, and lint fails a direct load anywhere else in game code; see `packages/presentation/src/ui/pageLoad.ts`, `askBeforePageLeave`, and `tools/lint/game-page-load.grit`. A hash the player edits or follows still asks, because the game reloads on any hash change and only a hash change the game made passes. Save timing and triggers are owned by `docs/decisions/0002-saves.md`. See `packages/presentation/src/presentation/play.ts`, `startPlay`; `packages/presentation/src/ui/saveController.ts`, `SaveController`; and `packages/presentation/src/ui/leaveConfirmation.ts`, `shouldConfirmPageLeave`.
 
 ## World
 
@@ -2175,7 +2177,8 @@ tools. See `packages/presentation/src/render/avatarMannequin.ts`, `createAvatarM
 Exertion must consume nourishment and recovery, rather than letting activity cost
 nothing beyond a short pause for breath. Resting metabolism remains independent
 of exertion, so idle and sleeping time do not pay for activity that never happened.
-See `packages/engine/src/core/needs.ts`, `spendStamina` and `stepNeeds`, and
+See `packages/engine/src/core/body.ts`, `bindExertionNeeds`;
+`packages/engine/src/core/needs.ts`, `applyExertion` and `stepNeeds`; and
 `packages/mods/skelly.body/body.jsonnet`, `costPerStamina` and `drainPerGameHour`.
 Body temperature is not simulated; #366 is the trigger for deciding how the heat
 property serves it.
@@ -2494,6 +2497,38 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   `packages/engine/src/core/meleeCombat.ts`, `meleeBlock` and `blockJolt`;
   `packages/presentation/src/render/playView.ts`, `createPlayView`; `packages/engine/src/game/session.ts`,
   `blockedDamage`; and `packages/mods/skelly.melee/melee-items.jsonnet`, `melee_combat`.
+- **One strike path.** One owner resolves every melee strike, the player's and an
+  enemy's, so strength feeds damage and impulse for everyone and a stronger enemy
+  hits harder through the same rule as a stronger player. A second description of an
+  enemy's blow on its moves would drift from the class and be tech debt
+  (`GLOSSARY.md`, "Tech debt"), so each move, a pounce included, names one strike
+  entry and carries no damage of its own. A strike's base is the blow at strength 100,
+  and strength scales it by its damage kind's curve, which only a melee kind carries.
+  The kind is the one owner, because every strike already names its kind, the player's
+  weapon and an enemy's move alike, so a mod changes one value and player and enemies
+  follow it together. A strong enemy says so in its strength attribute, not in a bigger base, because
+  every later reader of strength reads the attribute. A strike resolves once, when the player's action begins or
+  contact with a target is admitted, so a saved strike never resolves again and
+  loading cannot change a blow. An enemy strikes with its own body entries, never the
+  player's fists, so its claws and bite tune without touching the player. A type with
+  no bash strike never bashes, however strong it is. See
+  `packages/engine/src/core/meleeStrike.ts`, `resolveMeleeStrike`; and
+  `packages/engine/src/core/schema/damageKinds.ts`, `DamageKindSchema`.
+- **A blow shoves.** A direct blow on a free piece, the player's or an enemy's, has two
+  independent outcomes: its full damage, then, if the piece still stands, a shove one
+  cell away from the striker. Strong enemies must be able to push a barricade out of
+  their way, and a shove is one more thing an ordinary blow can do, not a branch that
+  swaps damage out. Reading the shove first would make a piece's damage depend on what
+  stands behind it, so damage never changes with whether the piece moved. The shove reads
+  the raw impulse, not the damage left after the material's resistance, because a soft
+  piece that shrugs off a blunt blow is no harder to push; so a blow too weak to mark a
+  piece may still move it. The gate is only the speed the impulse gives the piece's live
+  mass, what it holds included, so a loaded piece is harder to shove and a blow moves one
+  cell at most. A piece that breaks instead of sliding is a weak barricade, which is the
+  right message. Fastened pieces, doors, windows, vehicles and goals never move, and a
+  blast, fragments or a tearing load never shove: they have no striker to shove away
+  from. The actor goes on by its ordinary pursuit, so no actor move is coupled to the
+  piece. See `packages/engine/src/core/furnitureMove.ts`, `shoveFurniture`.
 - **Firearms** come from the gun authoring tool's assemblies: part choices decide calibre,
   capacity, handling and noise. Ammunition and magazines are items; a magazine holds its
   cartridges and fits a rifle's magazine slot (see "Magazines" and "Rifles" below). The
@@ -2929,7 +2964,18 @@ would shade its own skin. The search stops at the car's own light-blocking geome
 cell above the roof is not the sky a seat under the roof sees, so a surface that meets its own
 body first samples the shaded cells inside it, while one facing out through glass still finds
 open sky. Only the car's own cells and geometry count there, because they alone key its
-render; a neighbour shades it through the field. Each layout-parked vehicle gets
+render; a neighbour shades it through the field. The search runs for every vertex whenever
+a build is drawn anew, such as when a part is fitted in play, so it must not freeze a frame.
+Reusing a part's anchors while its model and placement stand would not do: a fitting changes
+the geometry its neighbours' searches stop at, so nearly every part of a compact car is
+re-anchored anyway. Instead each ray tests only the boxes it can reach first, through a tree
+built once per build: a box beyond every search's reach, or behind a nearer entry, changes no
+anchor, so the pass is cheap and its anchors stay exactly those of testing every box. A
+build is drawn anew only when what it is drawn from changes, its own part models arriving
+included: the model library loads its models after the world appears, and redrawing every
+build on each of those loads held the frame rate to a crawl. For the same reason a build that
+stands unchanged is not even projected each frame; see
+`packages/presentation/src/render/vehicles.ts`, `DrawnFrom`. Each layout-parked vehicle gets
 its own field because open sky outside every field would otherwise leave a car on open
 ground unshaded; layout vehicles keep their origin in play, so their fields can be fixed
 when the world is set up. Only a few field volumes are resident at once, so a street of
@@ -2938,6 +2984,7 @@ field rebuild is worker transport work, too costly to pay every frame for a movi
 when a vehicle can be driven (#322), it should leave the occluders while it moves and
 rejoin them, and gain a field where it stops, once it parks. See `packages/engine/src/core/skyField.ts`, `SkyFields.setOccluders`,
 `packages/presentation/src/render/skyAnchor.ts`, `addSkyCellAnchors`,
+`packages/presentation/src/render/skyAnchor.ts`, `OwnGeometry`,
 `packages/presentation/src/render/skylight.ts`, `RESIDENT_FIELDS`,
 `packages/engine/src/core/vehicleProjection.ts`, `VehicleOccupancy.boxes`, and
 `packages/engine/src/game/layoutVehicles.ts`, `layoutVehicleSkyBoxes`.
@@ -2971,8 +3018,9 @@ reachable mobs only and no own-body occlusion are accepted picture trade-offs fo
 changes from lamp cube-map redraws; keeping a second mob-map path would preserve an unneeded alternative.
 Sun maps, flashlight maps and rules-side light queries keep their own contracts. Incapacitated mobs remain
 crowd; walls, corpses, debris, the player, carried models and vehicles remain mapped, subject to the holder
-exclusion below. Fixture capsules stay debug-only and off by default pending the adoption decision
-on #2141.
+exclusion below. Fixture capsules stay debug-only and off by default. In #2141's adoption check, BR reruns the crowded
+fixture measurement after the per-mob sphere cull; they turn on only if they fit the headroom, otherwise a
+separate card asks whether they merit a per-lamp shadow pass.
 See `packages/presentation/src/render/capsuleShadows.ts`, `CapsuleShadows`, and
 `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.updateCapsules`.
 The look fixture is in `mods/skelly.deadvox.scenario.test-house.lamp-crowd-look/README.md`, "Capsule look".
@@ -3640,7 +3688,7 @@ restart the hunt. See `packages/engine/src/core/agentHorde.ts`,
 `validHordeSnapshotState`; and `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`.
 
 The piece decides what a blow does (`DESIGN.md`, "Base building and electricity").
-Bashing comes from strength, not movement or silhouette. A zombie must leave
+Bashing comes from a bash strike, not movement or silhouette. A zombie must leave
 passable clutter alone rather than wrecking it: only an obstruction with no local
 way past warrants a blow. A landed blow commits it to the piece instead of sliding
 away. The bash interval must survive loading so a save cannot restart noise blows.
@@ -3719,7 +3767,7 @@ cannot be authored, blended or added to without a code change per animation.
   bypass support through destruction cascades. See `packages/engine/src/core/furnitureMove.ts`,
   `removalRefusal`.
 - **Doors and locks.** A matching key is the quiet route. The noisy fallback needs the door's forcing tool, not always a crowbar, so finding that tool is part of the trade. How a door yields follows from its material and its own resistance; flimsy and burglary-safe leaves need not yield alike. Forced entry destroys the lock so the breach is one-way. A leaf shows its state, because the player has to see which doors no longer hold, and how close the rest are to giving way, before trusting one: damage repaints it in steps as it grows toward breaking, and a broken leaf has its own look. The leaf's material in the shared furniture material table authors both, so a mod retunes them; the steps and redraws work as for any piece (`DESIGN.md`, "Block entities").
-- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. Zombie strength and a melee weapon's impulse share one scale, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
+- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. A zombie's bash is its bash strike's impulse, on the same scale as a melee weapon's, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
 - **Door bar.** Barring holds a door shut at the player's choice, so where to bar is a decision about which side to be on. A bar set on a shut door lies on the setter's side: that side must lift it before opening, and the far side is refused. Setting and lifting take time and both hands. The barred side is door state beside the lock, not item state, so a bar on a door survives a save and a bar item is just the thing that sets it; setting spends the item and lifting gives one back. A broken leaf loses its bar with its lock, and boarded doors take no bar. See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.setBar` and `BlockEntities.liftBar`, `packages/engine/src/core/options.ts`, `heldDoorBar`, and `packages/engine/src/core/schema/items.ts`, `ItemSchema`.
 - **Forcing routes trade time against noise.** A door offers more than one forcing method so the player chooses how to pay: the crowbar's prying is slow and the quieter route, the sledgehammer's hammering is fast and the louder one, and it is heavy and two-handed to carry. Each method names its own strike sound and times, so the choice is content, and the noise reaches zombies through the same hearing as any sound. Forcing by method and destroying a leaf by damage stay separate, so boarded doors and bashing leave this choice alone. See `packages/engine/src/core/prying.ts`, `pryPlan`, and `packages/engine/src/core/agentPerception.ts`, `hearPlayer`.
 - **Cutting.** A torch strike is an ordinary blow everywhere: a cutting tool strikes with its own strength and damage kind, and the target's resistance to that kind, reduced in the one step terrain and pieces share (`DESIGN.md`, "Damage, destruction and dismemberment"), decides what it cuts. So a cut has no authored time; it follows from the blows against the target's durability. Other cutters are values, not rules: each tool strikes with its own kind and strength, and metal's cut resistance and minimum strength already keep a hacksaw off steel cells. Every metal block cuts, with no opt-out, because a block that should not is honestly a different material, which is content and changes no code. Steel shrugs off the hand-struck kinds so that only heat really gets in, and a brute's bash holds against a steel door or roof hatch, since one that bashed through would make that false. An actor strong enough to rip a steel door off gets through by its own blow strength, never by lowering steel's resistance (#2056). Plastic takes heat whole, so a torch melts through it fastest, as players expect. Timber resists heat fully, and wood offers a door no cut method, only because a torch does not yet set timber burning through the cell-fire owner (#2046).
@@ -4194,17 +4242,20 @@ The current state of the look, and its open items, are in [GRAPHICS.md](GRAPHICS
   owner rather than building a second sun-only list. See
   `packages/presentation/src/render/flatShadowCasters.ts`, `FlatShadowCasters`.
   Cost profiling must measure CPU service, including culling and draw submission,
-  because the measured frame is CPU-bound rather than waiting for the GPU.
-  Attribution by caster class must not substitute post-cull object submission time
-  for that full cost. In debug, measure each class with a scratch redraw after
-  the real sun refresh, using the same draw path and a sun-light copy with its
-  own map. The independent map leaves the real shadows untouched, while each
-  sample pays three's culling, matrix, geometry and depth-material cost. One run
-  measures every class without hiding any shadows or depending on traversal
-  order. These are independent diagnostic redraws, not additive shares of the
-  real draw's time. See `packages/presentation/src/render/shadows.ts`,
-  `Shadows.drawSunScratch`, and
-  `packages/presentation/src/render/shadowCasterClasses.ts`, `SUN_CASTER_CLASSES`.
+  because a CPU-bound frame cannot be explained by post-cull submission time alone.
+  Scratch measurement is explicitly requested, never implied by attaching a debug
+  observer: the extra redraws otherwise make ordinary debug play slower than real
+  play. The recorder owns the request so diagnostics and measurement callers cannot
+  disagree. The switch belongs beside the readout's numbers and JSON export buttons,
+  because that readout is the consumer of the measurement. It is a plain readout
+  button, not an engine input action: a renderer measurement switch needs no default
+  key or place in the shared action catalogue. One scratch redraw per class measures
+  every class without hiding shadows
+  or depending on traversal order. Independent maps preserve the real shadows; the
+  samples are independent diagnostic redraws, not additive shares of the real draw's
+  time. See
+  `src/debug/shadowRedraws.ts`, `ShadowRedrawRecorder`, and
+  `packages/presentation/src/render/shadows.ts`, `Shadows.drawSunScratch`.
   The sun map is not split into a static-caster copy plus moving casters
   redrawn each frame. A split can only save the static casters' share of the
   real refresh, and the real refresh is cheap. The casters identified as static

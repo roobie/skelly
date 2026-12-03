@@ -67,6 +67,7 @@ import {
 import { type ActorTickScratch, createActorTickScratch } from './actorTickScratch.ts';
 import { snapshotAgent, validActorEventState, validHordeMemberState, validObstacleWanderState } from './agentSave.ts';
 import type { BashOutcome } from './blockEntities.ts';
+import type { Blow } from './blow.ts';
 import type { BodyRegion, DamageKind } from './body.ts';
 import { severedBoneSet } from './boneTree.ts';
 import type { ProjectileVolleyRequest } from './castRules.ts';
@@ -85,7 +86,7 @@ import {
   sphereExitDistance,
 } from './castVolleys.ts';
 import type { MeleeBlocker } from './collision.ts';
-import type { ActorDef } from './content.ts';
+import type { ActorDef, DamageKindDef, MeleeClassDef } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { ExposureContact } from './damageExposure.ts';
 import type { DayPhaseState } from './dayPhase.ts';
@@ -98,6 +99,7 @@ import { HUMANOID_REGION_NAMES } from './humanoidRegionNames.ts';
 import { restoreItem } from './items.ts';
 import { copySpentLights, lightSpotOf } from './lightMemory.ts';
 import type { MeleeMotion } from './meleeMotion.ts';
+import { resolveBodyStrike } from './meleeStrike.ts';
 import { modified } from './modifiers.ts';
 import {
   type Body,
@@ -112,6 +114,7 @@ import {
   stepBody,
   stepBodyHorizontal,
 } from './physics.ts';
+import { slopeRiseAt } from './rampSurface.ts';
 import { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { ActorBody } from './schema/actors.ts';
@@ -331,6 +334,12 @@ export interface ActorSystemState {
   castProjectiles: CastProjectileState[];
 }
 
+/** What an obstacle bash did: its damage, and apart from it whether it shoved the piece it struck. */
+export interface ObstacleBlow {
+  outcome: BashOutcome;
+  shoved: boolean;
+}
+
 export interface ActorSystemOptions {
   inventory?: import('./inventory.ts').Inventory;
   activeActorRadiusMetres: number;
@@ -357,12 +366,18 @@ export interface ActorSystemOptions {
   restrained?: ((id: EntityId) => boolean) | undefined;
   /** Visibility alone uses sight opacity. */
   isOpaque: SolidAt;
+  /** What stops an actor's sight of the player: `isOpaque` with the slopes over the ground; omitted, `isOpaque`. */
+  sightCells?: RayAt;
   blockSize: number;
   physics: PhysicsParams;
   tuning: SenseDef;
   player: () => PlayerSense;
   dayPhase: () => DayPhaseState;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
+  /** The melee classes an actor's moves and bash name by id, each a body strike. */
+  meleeClasses: ReadonlyMap<string, MeleeClassDef>;
+  /** The damage kinds those strikes name, whose rows scale each strike by the actor's attributes. */
+  damageKinds: ReadonlyMap<string, DamageKindDef>;
   hurtPlayer: (blow: ActorBlow) => void;
   /** The id is what a renderer keys its corpse on; the actor is already out of the store. */
   onDeath?: (id: EntityId, actor: Actor) => void;
@@ -397,10 +412,11 @@ export interface ActorSystemOptions {
   /** Presentation-only recoil for a confirmed hit. */
   onMeleeContact?: (impulse: number) => void;
   /**
-   * A bash at a pursuing actor's obstacle contact: `ahead` is its box moved the obstacle lookahead along its aim.
-   * The terrain or piece owner resolves it and makes its noise; the outcome when the obstacle took the blow.
+   * A bash at a pursuing actor's obstacle contact: `ahead` is its box moved the obstacle lookahead along its aim,
+   * `blow` its type's bash strike resolved against the actor, and `striker` the actor's own body. The terrain or
+   * piece owner resolves it and makes its noise; the outcome when the obstacle took the blow.
    */
-  bashObstacle?: (ahead: Body, strength: number, kind: string) => BashOutcome | undefined;
+  bashObstacle?: (ahead: Body, blow: Blow, striker: Body) => ObstacleBlow | undefined;
   /**
    * Whether a bashable terrain cell or piece stands in the box moved the obstacle lookahead along an aim. A held-up
    * actor asks this before probing for a way past (#1957), so open air never starts a probe.
@@ -613,8 +629,11 @@ interface JumpObstacleProbe {
 
 const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSize }: JumpObstacleProbe): boolean => {
   const maxJumpMetres = (jumpSpeed * jumpSpeed) / (2 * physics.gravity * blockSize);
-  const probeX = Math.floor(body.pos[0] + (direction[0] * 0.65) / blockSize);
-  const probeZ = Math.floor(body.pos[2] + (direction[2] * 0.65) / blockSize);
+  const [aheadX, aheadZ] = [
+    body.pos[0] + (direction[0] * 0.65) / blockSize,
+    body.pos[2] + (direction[2] * 0.65) / blockSize,
+  ];
+  const [probeX, probeZ] = [Math.floor(aheadX), Math.floor(aheadZ)];
   const footCell = Math.floor(body.pos[1] + 0.01);
   const maxTop = Math.floor(body.pos[1] + maxJumpMetres / blockSize);
   let top = footCell;
@@ -624,11 +643,14 @@ const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSi
   if (top === footCell) {
     return false;
   }
-  const riseMetres = (top - body.pos[1]) * blockSize;
+  // The obstacle's ground is its top block's, raised by any slope on it.
+  const slope = physics.slopes?.(probeX, top, probeZ);
+  const ground = top + (slope ? slopeRiseAt(slope, aheadX, aheadZ) : 0);
+  const riseMetres = (ground - body.pos[1]) * blockSize;
   if (riseMetres <= physics.stepHeight * blockSize || riseMetres > maxJumpMetres) {
     return false;
   }
-  for (let y = top; y < Math.ceil(top + body.height); y++) {
+  for (let y = top; y < Math.ceil(ground + body.height); y++) {
     if (isSolid(probeX, y, probeZ)) {
       return false;
     }
@@ -1231,8 +1253,8 @@ export class ActorSystem {
               home: copy(position),
               mode: 'idle',
               investigationTier: undefined,
-              behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.size + 1}`),
-              soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.size + 1}`),
+              behaviorRng: Rng.stream(this.options.seed ?? 0, `actor:${this.store.nextId}`),
+              soundRng: Rng.stream(this.options.seed ?? 0, `actor-sound:${this.store.nextId}`),
               idleSoundTimer: 8,
               modeTimer: 0,
               searchAnchor: undefined,
@@ -1265,8 +1287,8 @@ export class ActorSystem {
         onGround: false,
       },
       facing: direction,
-      dismemberRng: Rng.stream(this.options.seed ?? 0, `actor-dismember:${this.store.size + 1}`),
-      spitRng: Rng.stream(this.options.seed ?? 0, `actor-spit:${this.store.size + 1}`),
+      dismemberRng: Rng.stream(this.options.seed ?? 0, `actor-dismember:${this.store.nextId}`),
+      spitRng: Rng.stream(this.options.seed ?? 0, `actor-spit:${this.store.nextId}`),
       horizontalSpeed: 0,
       obstacleContact: false,
       headYaw: 0,
@@ -1303,13 +1325,6 @@ export class ActorSystem {
     };
     const id = this.store.add(actor);
     this.trackEquipment(id, actor);
-    // EntityStore ids are stable within the world's entity lifetime.
-    if (actor.agent) {
-      actor.agent.behaviorRng = Rng.stream(this.options.seed ?? 0, `actor:${id}`);
-      actor.agent.soundRng = Rng.stream(this.options.seed ?? 0, `actor-sound:${id}`);
-    }
-    actor.dismemberRng = Rng.stream(this.options.seed ?? 0, `actor-dismember:${id}`);
-    actor.spitRng = Rng.stream(this.options.seed ?? 0, `actor-spit:${id}`);
     if (actor.agent && type.agent) {
       actor.agent.idleSoundTimer = inRange(actor.agent.soundRng, type.agent.idleSound.intervalSimSeconds);
       this.agent.beginIdle(actor);
@@ -1423,6 +1438,7 @@ export class ActorSystem {
     scratch.blockSize = blockSize;
     scratch.isSolid = isSolid;
     scratch.isOpaque = this.options.isOpaque;
+    scratch.sightCells = this.options.sightCells ?? this.options.isOpaque;
     const entries = [...this.store.entries()].filter(
       ([id, actor]) => actor.tier === 'background' && id % sliceCount === sliceIndex,
     );
@@ -1833,11 +1849,12 @@ export class ActorSystem {
         const moves = reachableActorMoves(actor, pos, player.pos, this.options);
         if (moves.length > 0) {
           const move = pickActorMove(moves, scratch.rng.next());
+          const strike = resolveBodyStrike(this.options, move.strike, actor);
           this.options.hurtPlayer({
-            damage: move.damage,
+            damage: strike.damage,
             hitRegions: move.hitRegions,
             attacker: scratch.id,
-            kind: move.damageKind,
+            kind: strike.kind,
             guardable: true,
           });
         }
@@ -1866,11 +1883,12 @@ export class ActorSystem {
       const time = actor.pounceSimSeconds + dt;
       if (actor.pounceSimSeconds < hitAt && time >= hitAt && pounceLands(actor, pos, player.pos, this.options)) {
         const move = pickActorMove(pounce.moves, scratch.rng.next());
+        const strike = resolveBodyStrike(this.options, move.strike, actor);
         this.options.hurtPlayer({
-          damage: move.damage,
+          damage: strike.damage,
           hitRegions: move.hitRegions,
           attacker: scratch.id,
-          kind: move.damageKind,
+          kind: strike.kind,
           guardable: false,
         });
       }
@@ -2073,6 +2091,7 @@ export class ActorSystem {
     scratch.blockSize = blockSize;
     scratch.isSolid = isSolid;
     scratch.isOpaque = this.options.isOpaque;
+    scratch.sightCells = this.options.sightCells ?? this.options.isOpaque;
     scratch.groundedAtTickStart = groundedAtTickStart;
     this.agent.indexIdleSoundDensity();
     for (const [id, actor] of entries) {

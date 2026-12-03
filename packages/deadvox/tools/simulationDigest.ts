@@ -132,6 +132,8 @@ const system = new ActorSystem({
   attributes: registry.attributes,
   seed: SEED,
   activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
+  meleeClasses: registry.meleeClasses,
+  damageKinds: registry.damageKinds,
   actorFigureFiles,
   isSolid: solid,
   isOpaque: solid,

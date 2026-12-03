@@ -38,7 +38,17 @@
   },
   "assist": { "includes": ["**", "!packages/skelly-assets/**"], "actions": { "source": { "organizeImports": "on" } } },
   // GritQL plugins run with the linter. Each one holds a rule Biome has no built-in for; the why is in its message.
-  "plugins": ["./tools/lint/no-locale-order.grit"],
+  "plugins": [
+    "./tools/lint/no-locale-order.grit",
+    {
+      "path": "./tools/lint/game-page-load.grit",
+      "includes": [
+        "**/packages/deadvox/src/**",
+        "**/packages/presentation/src/**",
+        "!**/packages/presentation/src/ui/pageLoad.ts"
+      ]
+    }
+  ],
   "linter": {
     "includes": ["**", "!packages/skelly-assets/**"],
     "rules": {

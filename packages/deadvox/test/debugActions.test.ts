@@ -1,5 +1,6 @@
 import { BindingRegistry, debugSpawnActorRow } from '@skelly/engine/input';
 import type { Weather } from '@skelly/engine/sky';
+import { World } from '@skelly/engine/world';
 import type { DebugHooks } from '@skelly/presentation/debug';
 import { DebugGunPose } from '@skelly/presentation/internal/presentation/debugGunPose.ts';
 import { TONE_MODES } from '@skelly/presentation/render';
@@ -230,6 +231,7 @@ const makeActions = (
   const gunPose = new DebugGunPose(true);
   const hooks = {
     sim,
+    engine: { simulationWorld: new World() },
     capsuleShadows: {
       fixtures: false,
     },
@@ -304,7 +306,6 @@ const makeActions = (
     driveSpike: {
       takeNearestCar: async () => undefined,
       cycleSurface: () => undefined,
-      stepRampRun: () => undefined,
       cycleModel: () => undefined,
       toggleRecording: () => undefined,
       togglePerfRecording: () => undefined,
@@ -325,7 +326,6 @@ const makeActions = (
         return lookAheadOn;
       },
       surface: 'voxels',
-      rampRunCells: 4,
       model: 'arcade',
       car: undefined,
       lapState: 'no lap',

@@ -29,6 +29,7 @@ import type { StreamerStats } from '@skelly/engine/world';
 import { type Body, siteGenerationOf } from '@skelly/engine/world';
 import type { RenderedEngine } from '@skelly/presentation/play';
 import { applySky, flashlightDaylightScale, MobActorMeshes } from '@skelly/presentation/render';
+import { reloadPage, replacePage } from '@skelly/presentation/ui';
 import type { HashState } from '../hashState.ts';
 import { pageUrl, replacePageUrl } from '../pageUrl.ts';
 import { linkStartMod } from '../product/page.ts';
@@ -184,11 +185,11 @@ export const loadNextRun = (index: number, runCount: number): void => {
   const { query, hash } = pageUrl();
   const next = nextRunHash(hash, index, runCount);
   if (next === undefined) {
-    location.replace('?bench=report');
+    replacePage('?bench=report');
     return;
   }
   replacePageUrl(query, next);
-  location.reload();
+  reloadPage();
 };
 
 /** @internal Exported for tests. */
@@ -368,6 +369,8 @@ export const startBench = (
       actors = new ActorSystem({
         attributes: engine.registry.attributes,
         activeActorRadiusMetres: siteGenerationOf(engine.registry).activeActorRadiusMetres,
+        meleeClasses: engine.registry.meleeClasses,
+        damageKinds: engine.registry.damageKinds,
         actorFigureFiles,
         seed: config.seed,
         isSolid: parked.isSolid,

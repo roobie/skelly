@@ -156,6 +156,7 @@ interface WirePayload {
     fire: SaveSnapshot['world']['fire'];
     rubble: SaveSnapshot['world']['rubble'];
     support: SaveSnapshot['world']['support'];
+    dug: SaveSnapshot['world']['dug'];
   };
   character: {
     id: string;
@@ -185,7 +186,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 82;
+export const SAVE_SCHEMA_VERSION = 84;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -271,7 +272,7 @@ const progression = obj({
   practice: record(nonNegative),
   learnedRecipes: arr(str({ nonEmpty: true })),
   abilities: record(obj({ level: nonNegativeInt, practice: nonNegative })),
-  pools: record(obj({ amount: nonNegative })),
+  pools: record(obj({ amount: nonNegative, depletionDelayRemainingSimSeconds: nonNegative })),
 });
 const vec3 = tuple(finite, finite, finite);
 const acidGlob = obj({
@@ -338,8 +339,6 @@ const needs = obj({
   calories: num({ min: 0, max: 100 }),
   hydration: num({ min: 0, max: 100 }),
   fatigue: nonNegative,
-  stamina: num({ min: 0, max: 100 }),
-  staminaRegenDelayRemainingSimSeconds: nonNegative,
 });
 const bodyRegionDamage = obj({
   head: num({ min: 0, max: 100 }),
@@ -1036,6 +1035,8 @@ const supportSchema = obj({
   lost: arr(tuple(safeInt, safeInt, safeInt)),
 });
 
+const dugSchema = arr(tuple(safeInt, safeInt, safeInt));
+
 const spawnTime = union(enumeration(SPAWN_TIME_NAMES), nonNegative);
 const actorSpawnEligibility = obj({
   members: arr(str({ nonEmpty: true })),
@@ -1096,6 +1097,7 @@ const wirePayloadSchema = obj({
     fire: fireSchema,
     rubble: rubbleSchema,
     support: supportSchema,
+    dug: dugSchema,
   }),
   character: obj({
     id: str({ nonEmpty: true }),
@@ -1546,6 +1548,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions)
       fire: structuredClone(snapshot.world.fire),
       rubble: structuredClone(snapshot.world.rubble),
       support: structuredClone(snapshot.world.support),
+      dug: structuredClone(snapshot.world.dug),
     },
     character: {
       id: snapshot.character.id,
@@ -1625,6 +1628,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
       fire: structuredClone(wire.world.fire),
       rubble: structuredClone(wire.world.rubble),
       support: structuredClone(wire.world.support),
+      dug: structuredClone(wire.world.dug),
     },
     character: {
       ...wire.character,
@@ -2271,6 +2275,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
         fire: fireSchema,
         rubble: rubbleSchema,
         support: supportSchema,
+        dug: dugSchema,
       }),
       character: obj({
         id: str({ nonEmpty: true }),

@@ -32,7 +32,7 @@ const absentLeaf = () => {
 };
 
 const models = {
-  version: 1,
+  has: () => true,
   part: () => new Group(),
 };
 
@@ -41,6 +41,45 @@ const placedHolder = (rendered: VehicleMeshes, id: number, index: number) =>
   rendered.groupFor(id)!.children[index]!.children[0]!;
 
 describe('production vehicle projection', () => {
+  it('keeps negative and widely separated cell addresses equal to projected boxes in each channel', () => {
+    const { inventory } = createRuntime();
+    const id = inventory.registerVehicle({
+      ...spec('projection.addresses'),
+      origin: [-40, 7, -40],
+    });
+    const parts = projectVehicleParts(registry, id, inventory.vehicles.get(id)!, scale.blockSize);
+    expect(parts.length).toBeGreaterThan(0);
+    const probes = parts.flatMap(({ boxes }) =>
+      boxes.flatMap(({ min, max }) => {
+        const inside = min.map((value) => Math.floor(value / scale.blockSize)) as [number, number, number];
+        return [
+          inside,
+          [inside[0], inside[1] + 1, inside[2] - 131_072],
+          max.map((value) => Math.ceil(value / scale.blockSize)),
+        ] as [number, number, number][];
+      }),
+    );
+    for (const channel of [undefined, 'sight', 'light'] as const) {
+      const occupancy = new VehicleOccupancy(registry, inventory.vehicles, scale.blockSize, channel);
+      for (const cell of probes) {
+        const expected = parts.some(
+          (part) =>
+            (channel === undefined ||
+              Number(registry.items.get(part.item.type)?.vehicle?.obstruction[channel] ?? 0) > 0) &&
+            part.boxes.some(({ min, max }) =>
+              cell.every(
+                (value, axis) =>
+                  value >= Math.floor(min[axis]! / scale.blockSize) && value < Math.ceil(max[axis]! / scale.blockSize),
+              ),
+            ),
+        );
+        expect(occupancy.isSolid(...cell)).toBe(expected);
+        expect(occupancy.isSolidFor(id, ...cell)).toBe(expected);
+        expect(occupancy.isSolidExcept(id, ...cell)).toBe(false);
+      }
+    }
+  });
+
   it('redraws a vehicle when its finishes switch, so the option applies during play', () => {
     const { inventory } = createRuntime();
     const id = inventory.registerVehicle(spec('projection.finishes'));
@@ -136,7 +175,16 @@ describe('production vehicle projection', () => {
         const cellsAt = (clock: number) =>
           vehiclePartCellsAt(registry, inventory.vehicles.get(id)!, scale.blockSize, { fittingId, clock });
         const reach = [...cellsAt(0), ...cellsAt(1)];
-        const solidity = () => reach.map((cell) => occupancy.isSolid(...cell));
+        const solidity = () => {
+          const runs = occupancy.boxes();
+          return reach.map((cell) => {
+            const solid = occupancy.isSolid(...cell);
+            expect(
+              runs.some(({ min, max }) => cell.every((value, axis) => value >= min[axis]! && value < max[axis]!)),
+            ).toBe(solid);
+            return solid;
+          });
+        };
         const shut = solidity();
         inventory.vehicles.setOpen(registry, id, fittingId, true);
         expect(
@@ -183,7 +231,7 @@ describe('production vehicle projection', () => {
         const original = paint.color.clone();
         const rendered = new VehicleMeshes(
           registry,
-          { version: 1, part: () => scene.clone() } as never,
+          { has: () => true, part: () => scene.clone() } as never,
           scale.blockSize,
         );
         rendered.sync(inventory.vehicles, 0);
@@ -406,7 +454,7 @@ describe('production vehicle projection', () => {
         inventory.registerVehicle({ ...spec('projection.neighbour'), origin: [13, 7, -7] });
       }
       const id = inventory.registerVehicle(spec('projection.anchored'));
-      const solid = { version: 1, part: () => new Group().add(new Mesh(new BoxGeometry(0.4, 0.4, 0.4))) };
+      const solid = { has: () => true, part: () => new Group().add(new Mesh(new BoxGeometry(0.4, 0.4, 0.4))) };
       const rendered = new VehicleMeshes(registry, solid as never, scale.blockSize);
       rendered.sync(inventory.vehicles, 0);
       const anchors: number[] = [];

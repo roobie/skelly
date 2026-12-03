@@ -107,6 +107,7 @@ export interface PlayStatus {
   readonly speed: number;
   readonly paused: boolean;
   readonly needs: Readonly<Needs>;
+  readonly exertion: { readonly amount: number; readonly maximum: number; readonly share: number };
   readonly pain: Readonly<PainReading>;
   readonly painTier: string | undefined;
   readonly health: number;
@@ -132,12 +133,15 @@ export interface PlayHudState extends PlayStatus {
 }
 
 /** The readout's view of the pools `character` holds. */
-export const heldPoolsStatus = (character: Character, registry: Registry): PlayStatus['pools'] =>
-  character.heldPools().map((pool) => ({
-    name: registry.pools.get(pool)!.name,
-    amount: character.poolAmount(pool)!,
-    maximum: character.poolMaximum(pool)!,
-  }));
+export const heldPoolsStatus = (character: Character, registry: Registry, exertion: string): PlayStatus['pools'] =>
+  character
+    .heldPools()
+    .filter((pool) => pool !== exertion)
+    .map((pool) => ({
+      name: registry.pools.get(pool)!.name,
+      amount: character.poolAmount(pool)!,
+      maximum: character.poolMaximum(pool)!,
+    }));
 
 type StatsText = ScreenText['stats'];
 /** Readout entries on one line are spaced apart rather than punctuated. */
@@ -145,15 +149,15 @@ const GAP = '   ';
 const whole = (template: string, value: number): string => fillText(template, { value: countText(value) });
 
 export const playNeedsText = (
-  { needs, pain, painTier, health, blood, bleeding, lightCharge, pools }: PlayStatus,
+  { needs, exertion, pain, painTier, health, blood, bleeding, lightCharge, pools }: PlayStatus,
   text: StatsText,
 ): string => {
-  const { calories, hydration, fatigue, stamina } = needs;
+  const { calories, hydration, fatigue } = needs;
   return [
     [
       whole(text.health, health),
       whole(text.blood, blood),
-      whole(text.stamina, stamina),
+      whole(text.stamina, exertion.share * 100),
       ...(lightCharge === undefined ? [] : [whole(text.light, lightCharge * 100)]),
       // A recovering pool reads its fraction, so a cast it refuses never shows the cost rounded up as held.
       ...pools.map(({ name, amount, maximum }) =>

@@ -59,7 +59,7 @@ const makeSession = (restore?: Parameters<typeof createSession>[0]['restore'], h
             twoHanded: false,
             hands: { right: null, left: null },
           },
-          session.sim.body.staminaRules,
+          session.sim.body,
         );
       },
       yaw: () => 0,
@@ -138,6 +138,27 @@ describe('player melee restore at the contact tolerance edge', () => {
     }
     expect(uninterrupted.contacts).toHaveLength(1);
     expect(restored.contacts).toHaveLength(0);
+  });
+});
+
+describe('player melee restore of a modified swing', () => {
+  it('restores a saved swing whose damage a modifier resolved to zero', () => {
+    const hands = { right: null, left: null };
+    const owner = new PlayerCombat({ playPlayerMeleeSwing: () => undefined, resolvePlayerMelee: () => false });
+    expect(
+      owner.beginMeleeSwing({
+        origin: [0, 2, 0],
+        direction: [0, 0, -1],
+        weapon: { ...FISTS_MELEE, damage: 0 },
+        profile: 'fists',
+        twoHanded: false,
+        hands,
+      }),
+    ).toBe(true);
+    const saved = owner.snapshotState();
+    const restored = new PlayerCombat({ playPlayerMeleeSwing: () => undefined, resolvePlayerMelee: () => false });
+    expect(() => restored.restoreState(structuredClone(saved), registry)).not.toThrow();
+    expect(restored.activeMeleeAction?.weapon.damage).toBe(0);
   });
 });
 

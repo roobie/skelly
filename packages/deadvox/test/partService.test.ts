@@ -3,7 +3,6 @@
 // continue, finish and cancel, through the same commands a screen records.
 import { housingBlueprint, housingContentIssues } from '@skelly/engine/internal/core/housing.ts';
 import { type PlacedPowerDevice, placedPowerDevices } from '@skelly/engine/internal/core/sitePower.ts';
-import { applyStartState } from '@skelly/engine/internal/core/startState.ts';
 import { furnitureActionsFor } from '@skelly/engine/internal/game/furnitureActions.ts';
 import {
   applyReplayActionPayload,
@@ -118,23 +117,14 @@ const emptyHands = (runtime: Runtime) => {
 
 /** The look's start on the module's deck, with empty hands. */
 const stage = () => {
-  const runtime = createRuntime(undefined, false, undefined, { registry, spawn, powerDevices: powered });
+  const runtime = createRuntime(undefined, false, undefined, {
+    registry,
+    spawn,
+    powerDevices: powered,
+    startState: { def: start },
+  });
   placeFloor(runtime);
   const { inventory } = runtime;
-  for (const held of [inventory.hands.left, inventory.hands.right]) {
-    if (held && !inventory.consume(held)) {
-      throw new Error('Fixture hands did not empty');
-    }
-  }
-  applyStartState(inventory, start, {
-    fresh: true,
-    calendar: runtime.sim.calendar,
-    character: runtime.session.character,
-    body: runtime.sim.body,
-    damageCell: () => {
-      throw new Error('Unexpected start cell damage');
-    },
-  });
   emptyHands(runtime);
   const piece = inventory.furnishSpawn({ spec: module.entitySpec!, loot: [] })!;
   advance(runtime, 1);

@@ -7,7 +7,7 @@ import { PILE_GRID } from './inventoryScale.ts';
 import type { Item } from './items.ts';
 import { footprint } from './items.ts';
 import type { Body } from './physics.ts';
-import { PILE_BUNDLE_WIDTH, pileBundleHeight, pileLayout } from './pileLayout.ts';
+import { PILE_BUNDLE_WIDTH, type PileFloor, type PileLayout, pileBundleHeight, pileLayout } from './pileLayout.ts';
 import type { SolidAt } from './raycast.ts';
 import { pileScatterPlacements } from './scatterPile.ts';
 import { PILE_DISPLAY_KIND } from './schema.ts';
@@ -53,6 +53,8 @@ interface InteractionPickOptions extends FurniturePickOptions {
   readonly inventory: Pick<Inventory, 'registry' | 'piles'>;
   readonly worldSeed: number;
   readonly hasModel: (id: string) => boolean;
+  /** The floor piles rest on, as they are drawn. */
+  readonly floor?: PileFloor;
   /** Downed bodies, which F clears. */
   readonly downedBodies?: Iterable<{
     readonly id: EntityId;
@@ -108,25 +110,28 @@ const nearerItem = (current: ItemHit | undefined, candidate: ItemHit | undefined
 const modelHit = (options: {
   readonly inventory: Pick<Inventory, 'registry'>;
   readonly pile: Pile;
-  readonly placed: Pile['items'][number];
+  readonly model: PileLayout['models'][number];
   readonly origin: Vec3;
   readonly direction: Vec3;
   readonly maxDistance: number;
+  readonly blockSize: number;
 }): ItemHit | undefined => {
-  const { inventory, pile, placed, origin, direction, maxDistance } = options;
+  const { inventory, pile, model, origin, direction, maxDistance, blockSize } = options;
+  const { placed } = model;
   const def = inventory.registry.items.get(placed.item.type);
   if (!def) {
     return undefined;
   }
   const [w, h] = footprint(def, placed.rotated!);
   const heightBlocks = Math.max(0.15, w / PILE_GRID.w, h / PILE_GRID.h);
+  const base = model.at[1] / blockSize;
   const distanceBlocks = rayBoxDistance({
     origin,
     direction,
-    low: [pile.pos[0] + placed.x! / PILE_GRID.w, pile.pos[1], pile.pos[2] + placed.y! / PILE_GRID.h],
+    low: [pile.pos[0] + placed.x! / PILE_GRID.w, base, pile.pos[2] + placed.y! / PILE_GRID.h],
     high: [
       pile.pos[0] + (placed.x! + w) / PILE_GRID.w,
-      pile.pos[1] + heightBlocks,
+      base + heightBlocks,
       pile.pos[2] + (placed.y! + h) / PILE_GRID.h,
     ],
     maxDistance,
@@ -137,20 +142,22 @@ const modelHit = (options: {
 const bundleHit = (options: {
   readonly inventory: Pick<Inventory, 'registry'>;
   readonly pile: Pile;
-  readonly bundle: Pile['items'];
+  readonly layout: PileLayout;
   readonly origin: Vec3;
   readonly direction: Vec3;
   readonly maxDistance: number;
   readonly blockSize: number;
 }): ItemHit | undefined => {
-  const { inventory, pile, bundle, origin, direction, maxDistance, blockSize } = options;
+  const { inventory, pile, layout, origin, direction, maxDistance, blockSize } = options;
+  const { bundle } = layout;
   const heightBlocks = pileBundleHeight(inventory.registry, bundle) / blockSize;
   const halfWidth = PILE_BUNDLE_WIDTH / 2;
+  const base = layout.bundleBase / blockSize;
   const distanceBlocks = rayBoxDistance({
     origin,
     direction,
-    low: [pile.pos[0] + 0.5 - halfWidth, pile.pos[1], pile.pos[2] + 0.5 - halfWidth],
-    high: [pile.pos[0] + 0.5 + halfWidth, pile.pos[1] + heightBlocks, pile.pos[2] + 0.5 + halfWidth],
+    low: [pile.pos[0] + 0.5 - halfWidth, base, pile.pos[2] + 0.5 - halfWidth],
+    high: [pile.pos[0] + 0.5 + halfWidth, base + heightBlocks, pile.pos[2] + 0.5 + halfWidth],
     maxDistance,
   });
   const item = [...bundle].sort((a, b) => a.item.uid - b.item.uid)[0]?.item;
@@ -168,28 +175,27 @@ const hitPile = (options: {
   readonly blockSize: number;
   readonly worldSeed: number;
   readonly hasModel: (id: string) => boolean;
+  readonly floor: PileFloor | undefined;
 }): ItemHit | undefined => {
-  const { inventory, pile, origin, direction, maxDistance, blockSize, worldSeed, hasModel } = options;
+  const { inventory, pile, origin, direction, maxDistance, blockSize, worldSeed, hasModel, floor } = options;
   const regularPile = {
     ...pile,
     items: pile.items.filter(
       ({ item }) => inventory.registry.items.get(item.type)?.pileDisplay !== PILE_DISPLAY_KIND.scatter,
     ),
   };
-  const layout = pileLayout(inventory.registry, regularPile, blockSize, hasModel);
+  const layout = pileLayout(inventory.registry, regularPile, blockSize, { hasModel, floor });
   let nearest: ItemHit | undefined;
-  for (const { placed } of layout.models) {
-    nearest = nearerItem(nearest, modelHit({ inventory, pile, placed, origin, direction, maxDistance }));
+  for (const model of layout.models) {
+    nearest = nearerItem(nearest, modelHit({ inventory, pile, model, origin, direction, maxDistance, blockSize }));
   }
-  nearest = nearerItem(
-    nearest,
-    bundleHit({ inventory, pile, bundle: layout.bundle, origin, direction, maxDistance, blockSize }),
-  );
+  nearest = nearerItem(nearest, bundleHit({ inventory, pile, layout, origin, direction, maxDistance, blockSize }));
   for (const { item, position } of pileScatterPlacements({
     registry: inventory.registry,
     pile,
     worldSeed,
     blockSize,
+    floor,
   })) {
     const low = position.map(
       (coordinate, axis) => coordinate / blockSize - SCATTER_PICK_HALF_EXTENTS_METRES[axis]! / blockSize,
@@ -217,6 +223,7 @@ const nearestGroundItem = (options: InteractionPickOptions, direction: Vec3): It
         blockSize: options.blockSize,
         worldSeed: options.worldSeed,
         hasModel: options.hasModel,
+        floor: options.floor,
       }),
     );
   }
