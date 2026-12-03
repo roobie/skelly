@@ -152,6 +152,8 @@ const intentionallyUnofferedDeadvoxParams = {
   ragdollSweep: 'A seeded debug-only corpse sample, not a launcher gameplay option.',
   decals: 'A presentation comparison switch for authored-decal review, not a launcher gameplay option.',
   ramps: 'A comparison switch that turns slopes on or off to read their triangle cost, not a launcher gameplay option.',
+  rampCost:
+    'A one-off measurement for the slopes default-on decision, opened from its own link in the default world; the launcher bench carries its own start.',
   skyRoute:
     'A bounded hardware diagnostic owns its complete launch preset; it is not an independent launcher tuning option.',
   'save-backend': 'A storage-backend override used by save-storage browser contracts.',
