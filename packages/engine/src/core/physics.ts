@@ -144,27 +144,32 @@ const overlapsTerrain = (body: Body, isSolid: SolidAt, clear?: ClearCells, known
  * The highest slope surface over a box's footprint in the row its base is in, or -Infinity where none lies there. A
  * slope fills an open cell over solid ground, so in any higher row the box meets that ground block first.
  */
-const slopeTop = (body: Body, slopes: SlopeAt): number => {
+const slopeTop = (body: Body, slopes: SlopeAt, enough = Number.POSITIVE_INFINITY): number => {
   const [x, y, z] = body.pos;
   const halfX = body.halfWidth;
   const halfZ = body.halfDepth ?? halfX;
   const row = Math.floor(y);
   let top = Number.NEGATIVE_INFINITY;
-  for (let cz = Math.floor(z - halfZ); cz < Math.ceil(z + halfZ); cz++) {
-    for (let cx = Math.floor(x - halfX); cx < Math.ceil(x + halfX); cx++) {
+  for (let cz = Math.floor(z - halfZ); cz < Math.ceil(z + halfZ) && top <= enough; cz++) {
+    for (let cx = Math.floor(x - halfX); cx < Math.ceil(x + halfX) && top <= enough; cx++) {
       const cell = slopes(cx, row, cz);
       if (cell) {
-        const low = [Math.max(0, x - halfX - cx), Math.max(0, z - halfZ - cz)] as const;
-        const high = [Math.min(1, x + halfX - cx), Math.min(1, z + halfZ - cz)] as const;
-        top = Math.max(top, row + highestRiseOver(cell, low, high));
+        const area = [
+          Math.max(0, x - halfX - cx),
+          Math.max(0, z - halfZ - cz),
+          Math.min(1, x + halfX - cx),
+          Math.min(1, z + halfZ - cz),
+        ] as const;
+        top = Math.max(top, row + highestRiseOver(cell, area));
       }
     }
   }
   return top;
 };
 
+/** Whether a body's base lies under a slope; it stops at the first cell that shows it. */
 const meetsSlope = (body: Body, slopes: SlopeAt | undefined): boolean =>
-  slopes !== undefined && body.pos[1] < slopeTop(body, slopes);
+  slopes !== undefined && body.pos[1] < slopeTop(body, slopes, body.pos[1]);
 
 /** Learns whether a body's box is clear where it stands before a move, so the move tests only what it enters. */
 const primeClearCells = (body: Body, isSolid: SolidAt, clear: ClearCells | undefined): void => {

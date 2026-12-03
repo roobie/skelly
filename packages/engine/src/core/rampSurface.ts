@@ -388,32 +388,27 @@ const riseWithin = ({ rises: [h00, h01, h10, h11], diagonal }: RampCell, u: numb
 export const slopeRiseAt = (cell: RampCell, x: number, z: number): number => riseWithin(cell, x - cell.x, z - cell.z);
 
 /**
- * A cell's highest rise over the rectangle from (`u0`, `v0`) to (`u1`, `v1`) across it. Each triangle of the split is
+ * A cell's highest rise over the rectangle `u0`, `v0`, `u1`, `v1` across it, from its low to its high corner. Each triangle of the split is
  * flat, so the highest point is a corner of the rectangle or where the split's diagonal crosses its edges.
  */
 export const highestRiseOver = (
   cell: RampCell,
-  [u0, v0]: readonly [number, number],
-  [u1, v1]: readonly [number, number],
+  [u0, v0, u1, v1]: readonly [number, number, number, number],
 ): number => {
-  const across = (u: number) => (cell.diagonal === 0 ? u : 1 - u);
-  const points: [number, number][] = [
-    [u0, v0],
-    [u0, v1],
-    [u1, v0],
-    [u1, v1],
-    [u0, across(u0)],
-    [u1, across(u1)],
-    [across(v0), v0],
-    [across(v1), v1],
-  ];
-  let highest = Number.NEGATIVE_INFINITY;
-  for (const [u, v] of points) {
-    if (u >= u0 && u <= u1 && v >= v0 && v <= v1) {
-      highest = Math.max(highest, riseWithin(cell, u, v));
-    }
-  }
-  return highest;
+  // Bodies ask this per footprint cell on every move, so it builds no list of points.
+  const flip = cell.diagonal !== 0;
+  const riseIn = (u: number, v: number) =>
+    u >= u0 && u <= u1 && v >= v0 && v <= v1 ? riseWithin(cell, u, v) : Number.NEGATIVE_INFINITY;
+  return Math.max(
+    riseWithin(cell, u0, v0),
+    riseWithin(cell, u0, v1),
+    riseWithin(cell, u1, v0),
+    riseWithin(cell, u1, v1),
+    riseIn(u0, flip ? 1 - u0 : u0),
+    riseIn(u1, flip ? 1 - u1 : u1),
+    riseIn(flip ? 1 - v0 : v0, v0),
+    riseIn(flip ? 1 - v1 : v1, v1),
+  );
 };
 
 /** The height, in blocks, of the ground whose top block is in row `y` at (`x`, `z`): the block's top, raised by any slope on it. */

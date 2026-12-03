@@ -40,12 +40,15 @@ export class RampGround {
   private readonly world: RampWorld;
   private readonly blocks: RampRead['blocks'];
   private changes = 0;
+  /** The field last asked of, which the next query most likely falls in. */
+  private last: RampField = NO_GROUND;
 
   constructor(world: RampWorld, blocks: RampRead['blocks']) {
     this.world = world;
     this.blocks = blocks;
     const dropAround = (cx: number, cy: number, cz: number) => {
       this.changes += 1;
+      this.last = NO_GROUND;
       for (let dy = 0; dy < ROWS_READ; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
@@ -65,14 +68,24 @@ export class RampGround {
   }
 
   readonly slopeAt: SlopeAt = (x, y, z) => {
-    const field = this.world.ramps.on ? this.fieldOf(toChunk(x), toChunk(y - 1), toChunk(z)) : undefined;
-    return field && rampCellAt(field, x, y - 1, z);
+    if (!this.world.ramps.on) {
+      return;
+    }
+    // A body or ray asks of the cells around it in turn, nearly always within the chunk it last asked of.
+    const { last } = this;
+    const { min, max } = last.box;
+    const inLast = x >= min[0] && x < max[0] && y > min[1] && y <= max[1] && z >= min[2] && z < max[2];
+    const field = inLast ? last : this.fieldOf(toChunk(x), toChunk(y - 1), toChunk(z));
+    if (field && field !== last) {
+      this.last = field;
+    }
+    return field && field.cells.size > 0 ? rampCellAt(field, x, y - 1, z) : undefined;
   };
 
   /** A pile's floor: the slope filling its cell holds what lies there up, so it is drawn and picked over the slope. */
   readonly pileFloor: PileFloor = (pos, low, high) => {
     const cell = this.slopeAt(pos[0], pos[1], pos[2]);
-    return pos[1] + (cell ? highestRiseOver(cell, low, high) : 0);
+    return pos[1] + (cell ? highestRiseOver(cell, [...low, ...high]) : 0);
   };
 
   /** Moves whenever a slope may have changed, so what is drawn on slopes knows to look again. */
@@ -145,16 +158,16 @@ export const boxUnderSlope = (slopes: SlopeAt, low: Readonly<Vec3>, high: Readon
     for (let z = Math.floor(low[2]); z < Math.ceil(high[2]); z++) {
       for (let x = Math.floor(low[0]); x < Math.ceil(high[0]); x++) {
         const cell = slopes(x, y, z);
-        if (
-          cell &&
-          low[1] <
-            y +
-              highestRiseOver(
-                cell,
-                [Math.max(0, low[0] - x), Math.max(0, low[2] - z)],
-                [Math.min(1, high[0] - x), Math.min(1, high[2] - z)],
-              )
-        ) {
+        if (!cell) {
+          continue;
+        }
+        const area = [
+          Math.max(0, low[0] - x),
+          Math.max(0, low[2] - z),
+          Math.min(1, high[0] - x),
+          Math.min(1, high[2] - z),
+        ] as const;
+        if (low[1] < y + highestRiseOver(cell, area)) {
           return true;
         }
       }
