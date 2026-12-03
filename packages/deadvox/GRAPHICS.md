@@ -10,6 +10,7 @@ read_if:
   - you're interpreting or changing debug draw submission counters
   - you're changing crowd pose texture transfers
   - you're changing shader warm-up, first-frame GPU readiness or the point-light shader loop
+  - you're changing fabric shader sharing or rubber bump shading
   - you're changing held or worn model invalidation or material lifetime
   - you're changing how vehicle bodies reflect the sky, their clear coats or the option that switches them
 ---
@@ -77,6 +78,16 @@ Cached surface noise exchanges repeated arithmetic hashes for a filtered, repeat
 Sun shadows must block buried rooms even when a thick solid's sun-facing surface lies outside the bounded shadow map. Retain its interior-facing surface as an occluder too, without dropping the entry faces that prevent PCF leaks at joined interior corners. See `packages/presentation/src/render/shadows.ts`, `Shadows.drawMaps`, and `test/browser/underground-sun.ts`, `undergroundSunProof`.
 
 Wide ambient occlusion darkens indirect light according to enclosure, while direct sun and flashlight lighting remain separate. The mesher's corner AO remains unchanged. Weathering changes rendering only; building-geometry changes are tracked separately by #396. See `packages/engine/src/core/occlusion.ts` and `packages/presentation/src/render/chunks.ts`, `chunkMaterial`.
+
+## Fabric grain
+
+All fabric kinds share a shader program for otherwise equivalent materials so fewer programs
+compile before the world is ready. Under uniform kind selection the GPU compiler may evaluate
+rubber's noise-to-normal differences differently from a per-kind program, so its bump shading
+can differ slightly. That difference is accepted because it changes looks only, not simulation,
+content values, saves or interaction geometry. Do not retain a separate rubber program merely
+to preserve its pixels. See `packages/presentation/src/render/fabricGrain.ts`, `fabricGrain`,
+and `packages/presentation/src/render/modelMaterials.ts`, `modelMaterialWarmUp`.
 
 ## Material lifetime
 
