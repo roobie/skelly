@@ -48,7 +48,11 @@ const hitCell = (
   }
   const { owner = [0, 0, 0], normal, distance } = hit;
   // A shape bounded by its cell cannot be entered before the cell.
-  return { block: cell.map((value, axis) => value + owner[axis]!) as Vec3, normal, distance: Math.max(distance, ray.enter) };
+  return {
+    block: cell.map((value, axis) => value + owner[axis]!) as Vec3,
+    normal,
+    distance: Math.max(distance, ray.enter),
+  };
 };
 
 /**

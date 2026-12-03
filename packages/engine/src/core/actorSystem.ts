@@ -114,8 +114,8 @@ import {
   stepBody,
   stepBodyHorizontal,
 } from './physics.ts';
-import { Rng } from './random.ts';
 import { slopeRiseAt } from './rampSurface.ts';
+import { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
 import type { ActorBody } from './schema/actors.ts';
 import type { MeleeCharge, SenseDef } from './schema.ts';
@@ -629,7 +629,10 @@ interface JumpObstacleProbe {
 
 const canJumpObstacle = ({ body, direction, isSolid, physics, jumpSpeed, blockSize }: JumpObstacleProbe): boolean => {
   const maxJumpMetres = (jumpSpeed * jumpSpeed) / (2 * physics.gravity * blockSize);
-  const [aheadX, aheadZ] = [body.pos[0] + (direction[0] * 0.65) / blockSize, body.pos[2] + (direction[2] * 0.65) / blockSize];
+  const [aheadX, aheadZ] = [
+    body.pos[0] + (direction[0] * 0.65) / blockSize,
+    body.pos[2] + (direction[2] * 0.65) / blockSize,
+  ];
   const [probeX, probeZ] = [Math.floor(aheadX), Math.floor(aheadZ)];
   const footCell = Math.floor(body.pos[1] + 0.01);
   const maxTop = Math.floor(body.pos[1] + maxJumpMetres / blockSize);

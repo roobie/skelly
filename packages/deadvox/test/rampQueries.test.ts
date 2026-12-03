@@ -1,0 +1,238 @@
+import { requireDayCycle } from '@skelly/engine/content';
+import { seesPlayer } from '@skelly/engine/internal/core/agentPerception.ts';
+import { steppedItemFlight } from '@skelly/engine/internal/core/itemThrow.ts';
+import { RampGround, slopeRays } from '@skelly/engine/internal/core/rampGround.ts';
+import { type RampRead, slopeRiseAt } from '@skelly/engine/internal/core/rampSurface.ts';
+import { MESH_REACH, World } from '@skelly/engine/internal/core/world.ts';
+import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
+import {
+  type Body,
+  makeScale,
+  type PhysicsParams,
+  raycast,
+  type SolidAt,
+  stepBody,
+  type Vec3,
+} from '@skelly/engine/world';
+import { describe, expect, it } from 'vitest';
+import { stackActorFigureFiles } from './baseContentFiles.ts';
+import { baseRegistry } from './baseRegistry.ts';
+import { createPlayerBody, physicsFor } from './playerFixture.ts';
+import { TEST_SENSE_TUNING } from './senseFixture.ts';
+import { ActorSystem } from './zombieSystemFixture.ts';
+
+const registry = baseRegistry();
+const SHAMBLER = registry.actors.get('shambler')!;
+const NOON = dayPhaseAt(requireDayCycle(registry), 12 * 3600);
+const SCALE = makeScale(0.5);
+const PHYSICS = physicsFor(SCALE);
+const FRAME = 1 / 60;
+/** A walk, in blocks per second. */
+const WALK = 2.8;
+
+const [AIR, SOFT] = [0, 1];
+/** Soft ground eases a one-block rise over as many cells as a ramp reaches. */
+const BLOCKS: RampRead['blocks'] = [{ solid: false }, { solid: true, rampLength: MESH_REACH }];
+/** A column of flat ground past the bank's slope. */
+const PIT_X = MESH_REACH + 4;
+
+/**
+ * Soft ground with its top in row 0, and a one-block bank on it where x < 0, whose slope runs down to x = `MESH_REACH`.
+ * `place` edits the ground once its slopes have been read, so a test also proves the edit reaches them.
+ */
+const bankedWorld = (place: (world: World) => void = () => undefined) => {
+  const world = new World();
+  for (let x = -3 * MESH_REACH; x < 3 * MESH_REACH; x++) {
+    for (let z = -MESH_REACH; z < MESH_REACH; z++) {
+      for (let y = -1; y <= (x < 0 ? 1 : 0); y++) {
+        world.setBlock(x, y, z, SOFT);
+      }
+    }
+  }
+  const ground = new RampGround(world, BLOCKS);
+  const isSolid: SolidAt = (x, y, z) => BLOCKS[world.getBlock(x, y, z)]!.solid;
+  for (const y of [0, 1]) {
+    ground.slopeAt(PIT_X, y, 0);
+  }
+  place(world);
+  const physics: PhysicsParams = { ...PHYSICS, slopes: ground.slopeAt };
+  return { world, ground, isSolid, physics };
+};
+
+/** The drawn ground's highest point under a body's footprint in row 1, sampled on a fine grid. */
+const drawnTop = ({ slopeAt }: RampGround, { pos: [x, , z], halfWidth }: Body): number => {
+  let top = 1;
+  for (let i = 0; i <= 20; i++) {
+    for (let j = 0; j <= 20; j++) {
+      const [px, pz] = [x - halfWidth + (i / 10) * halfWidth, z - halfWidth + (j / 10) * halfWidth];
+      const cell = slopeAt(Math.floor(px), 1, Math.floor(pz));
+      top = Math.max(top, 1 + (cell ? slopeRiseAt(cell, px, pz) : 0));
+    }
+  }
+  return top;
+};
+
+type Bank = ReturnType<typeof bankedWorld>;
+
+/** Lets a standing body come to rest. */
+const settle = (body: Body, { isSolid, physics }: Pick<Bank, 'isSolid' | 'physics'>) => {
+  body.vel[0] = 0;
+  for (let frame = 0; frame < 30; frame++) {
+    stepBody(body, FRAME, isSolid, physics);
+  }
+};
+
+/** Steps a body walking along x at `speed` until `done`, calling `onFrame` after each step, then lets it settle. */
+const walk = (
+  body: Body,
+  bank: Bank,
+  { speed, done, onFrame = () => undefined }: { speed: number; done: () => boolean; onFrame?: () => void },
+) => {
+  for (let frame = 0; frame < 20 * 60 && !done(); frame++) {
+    body.vel[0] = speed;
+    body.vel[2] = 0;
+    stepBody(body, FRAME, bank.isSolid, bank.physics);
+    onFrame();
+  }
+  settle(body, bank);
+};
+
+describe('feet on the ramp surface', () => {
+  it('rests a body walked onto a slope at the drawn height mid-slope', () => {
+    const bank = bankedWorld();
+    const body = createPlayerBody(SCALE, 2 * MESH_REACH, 1, 0.5);
+    walk(body, bank, { speed: -WALK, done: () => body.pos[0] <= MESH_REACH / 2 });
+    expect(body.onGround).toBe(true);
+    expect(body.pos[1]).toBeGreaterThan(1.25);
+    expect(body.pos[1]).toBeCloseTo(drawnTop(bank.ground, body), 3);
+  });
+
+  it('keeps a body grounded on every step as it walks down a slope', () => {
+    const bank = bankedWorld();
+    const body = createPlayerBody(SCALE, -2, 2, 0.5);
+    stepBody(body, FRAME, bank.isSolid, bank.physics);
+    const airborne: number[] = [];
+    walk(body, bank, {
+      speed: WALK,
+      done: () => body.pos[0] > MESH_REACH + 2,
+      onFrame: () => {
+        if (!body.onGround) {
+          airborne.push(body.pos[0]);
+        }
+      },
+    });
+    expect(body.pos[1]).toBeCloseTo(1, 3);
+    expect(airborne).toEqual([]);
+  });
+
+  it('keeps the edge of a pit the player dug a step, where a blasted pit eases', () => {
+    const pitFloor = (dug: boolean) => {
+      const bank = bankedWorld((world) => (dug ? world.dig(PIT_X, 0, 0) : world.setBlock(PIT_X, 0, 0, AIR)));
+      const body = createPlayerBody(SCALE, PIT_X + 0.5, 0.5, 0.5);
+      body.halfWidth = 0.2;
+      settle(body, bank);
+      return body.pos[1];
+    };
+    expect(pitFloor(true)).toBeCloseTo(0, 3);
+    expect(pitFloor(false)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('the ramp surface beyond feet', () => {
+  it('rests a dropped item on the slope', () => {
+    const { isSolid, ground } = bankedWorld();
+    const [x, z] = [MESH_REACH / 2 + 0.5, 0.5];
+    const flight = steppedItemFlight({
+      from: [x * SCALE.blockSize, 4 * SCALE.blockSize, z * SCALE.blockSize],
+      direction: [0, -1, 0],
+      distanceMetres: 0.1,
+      gravityMetresPerSimSecondSquared: 9.8,
+      flightSimSeconds: 1,
+      drag: 0,
+      blockSize: SCALE.blockSize,
+      minY: -8,
+      isSolid,
+      slopes: ground.slopeAt,
+    });
+    const surface = 1 + slopeRiseAt(ground.slopeAt(Math.floor(x), 1, Math.floor(z))!, x, z);
+    const rest = flight.points.at(-1)![1] / SCALE.blockSize;
+    expect(flight.landing).toEqual([Math.floor(x), 1, Math.floor(z)]);
+    expect(rest).toBeGreaterThanOrEqual(surface);
+    expect(rest - surface).toBeLessThan(0.25);
+  });
+
+  it('meets a level shot or pick on the slope before the bank behind it, on the ground block', () => {
+    const { isSolid, ground } = bankedWorld();
+    const origin: Vec3 = [2 * MESH_REACH, 1.5, 0.5];
+    const hit = raycast(origin, [-1, 0, 0], 3 * MESH_REACH, slopeRays(isSolid, ground))!;
+    const at = origin[0] - hit.distance;
+    expect(hit.block).toEqual([Math.floor(at), 0, 0]);
+    expect(slopeRiseAt(ground.slopeAt(Math.floor(at), 1, 0)!, at, origin[2])).toBeCloseTo(0.5, 6);
+  });
+
+  it('sees a prone player at the foot of a natural one-block bank', () => {
+    const { isSolid, ground, physics } = bankedWorld();
+    const sees = (sloped: boolean) => {
+      const body = createPlayerBody(SCALE, 0.5, 1, 0.5);
+      settle(body, { isSolid, physics: sloped ? physics : PHYSICS });
+      const prone: PlayerSense = {
+        pos: body.pos,
+        facing: [1, 0, 0],
+        movement: 'still',
+        lit: false,
+        lightSeenFrom: 40,
+        eyeHeightMetres: 0.3,
+        stance: 'prone',
+      };
+      return seesPlayer({
+        def: SHAMBLER,
+        from: [-MESH_REACH, 2, 0.5],
+        facing: [1, 0, 0],
+        player: prone,
+        dayPhase: NOON.phase,
+        sightBlend: NOON.sightBlend,
+        blockSize: SCALE.blockSize,
+        isSolid: sloped ? slopeRays(isSolid, ground) : isSolid,
+        tuning: TEST_SENSE_TUNING,
+      });
+    };
+    expect(sees(false)).toBe(false);
+    expect(sees(true)).toBe(true);
+  });
+
+  it('walks a zombie up an eight-cell bank on its slope, without jumping', () => {
+    const { isSolid, physics, ground } = bankedWorld();
+    const system = new ActorSystem({
+      player: () => ({
+        pos: [-2 * MESH_REACH, 2, 0.5],
+        facing: [1, 0, 0],
+        movement: 'still',
+        lit: false,
+        lightSeenFrom: 40,
+        eyeHeightMetres: 1.3,
+        stance: 'standing',
+      }),
+      isSolid,
+      isOpaque: isSolid,
+      dayPhase: () => NOON,
+      blockSize: SCALE.blockSize,
+      physics,
+      tuning: TEST_SENSE_TUNING,
+      actorFigureFiles: stackActorFigureFiles(registry),
+      hurtPlayer: () => undefined,
+    });
+    const actor = system.store.get(system.add(SHAMBLER, [MESH_REACH + 4, 1, 0.5], [-1, 0, 0]))!;
+    let [rising, offSurface] = [0, 0];
+    for (let frame = 0; frame < 20 * 60 && actor.body.pos[0] > -2; frame++) {
+      system.tick(FRAME);
+      rising = Math.max(rising, actor.body.vel[1]);
+      if (actor.body.onGround && actor.body.pos[0] - actor.body.halfWidth > 0) {
+        offSurface = Math.max(offSurface, Math.abs(actor.body.pos[1] - drawnTop(ground, actor.body)));
+      }
+    }
+    expect(actor.body.pos[0]).toBeLessThanOrEqual(-2);
+    expect(actor.body.pos[1]).toBeCloseTo(2, 3);
+    expect(rising).toBe(0);
+    expect(offSurface).toBeLessThan(0.01);
+  });
+});

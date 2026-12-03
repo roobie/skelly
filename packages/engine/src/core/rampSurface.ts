@@ -334,7 +334,11 @@ export const slopeRiseAt = (cell: RampCell, x: number, z: number): number => ris
  * A cell's highest rise over the rectangle from (`u0`, `v0`) to (`u1`, `v1`) across it. Each triangle of the split is
  * flat, so the highest point is a corner of the rectangle or where the split's diagonal crosses its edges.
  */
-export const highestRiseOver = (cell: RampCell, [u0, v0]: readonly [number, number], [u1, v1]: readonly [number, number]): number => {
+export const highestRiseOver = (
+  cell: RampCell,
+  [u0, v0]: readonly [number, number],
+  [u1, v1]: readonly [number, number],
+): number => {
   const across = (u: number) => (cell.diagonal === 0 ? u : 1 - u);
   const points: [number, number][] = [
     [u0, v0],
