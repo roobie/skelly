@@ -211,10 +211,12 @@ it.each([undefined, '', ' \t '])('labels name %j with saved facts in rows and co
   });
   document.getElementById('go')!.click();
   expect(document.getElementById('save-confirmation')!.hidden).toBe(false);
-  expect(document.getElementById('save-confirm-title')!.textContent).toContain(facts);
+  expect(document.getElementById('save-confirm-title')!.textContent).toBe(
+    fillText(screenText.save.replaceWorld, { world: facts! }),
+  );
 });
 
-it('allows duplicate world names while showing facts beneath each and confirming the selected target', async () => {
+it('allows duplicate world names while showing facts beneath each', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
   const snapshots = ['same-name-first', 'same-name-second'].map((id) => ({
@@ -236,7 +238,9 @@ it('allows duplicate world names while showing facts beneath each and confirming
   });
   document.getElementById('go')!.click();
   expect(document.getElementById('save-confirmation')!.hidden).toBe(false);
-  expect(document.getElementById('save-confirm-title')!.textContent).toContain(snapshots[1]!.world.name);
+  expect(document.getElementById('save-confirm-title')!.textContent).toBe(
+    fillText(screenText.save.replaceWorld, { world: snapshots[1]!.world.name }),
+  );
 });
 
 it('shows a readable incompatible world name and facts without admitting it for Continue', async () => {
@@ -258,8 +262,8 @@ it.each(['trim', 'cap', 'blank'] as const)('keeps normalized %s names through sa
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();
   const limit = saveFixtureRegistry.ui.get(fixtureIds.ui)!.worldNameMaxLength;
-  const raw = { cap: `  ${'x'.repeat(limit + 3)}  `, trim: '  Fixture camp  ', blank: ' \t ' }[rule];
-  const expected = raw.trim().slice(0, limit).trim();
+  const raw = { cap: `  ${'🌍'.repeat(limit + 3)}  `, trim: '  Fixture camp  ', blank: ' \t ' }[rule];
+  const expected = { cap: '🌍'.repeat(limit), trim: 'Fixture camp', blank: '' }[rule];
   const controller = title();
   stubLiveRecord(controller, await recordFor('name-victim', identity));
   await controller.prepare();

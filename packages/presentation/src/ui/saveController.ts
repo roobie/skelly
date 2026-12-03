@@ -26,10 +26,10 @@ import {
 import {
   assertFoodExposure,
   calendarAt,
+  dayOf,
   type HandedCharacter,
   type RealTimestamp,
   realTimestamp,
-  SECONDS_PER_DAY,
 } from '@skelly/engine/sim';
 import { countText, fillText, savedTimeText } from '@skelly/engine/text';
 import { html, render } from 'lit-html';
@@ -540,11 +540,7 @@ export class SaveController {
     return {
       name: decoded.snapshot.world.name ?? '',
       facts: fillText(this.text.worldFacts, {
-        day: countText(
-          Math.floor(
-            calendarAt(decoded.worldOptions.clock, decoded.snapshot.character.simulation.time) / SECONDS_PER_DAY,
-          ) + 1,
-        ),
+        day: countText(dayOf(calendarAt(decoded.worldOptions.clock, decoded.snapshot.character.simulation.time))),
         savedRealTimeOfDay: savedTimeText(saved.getHours(), saved.getMinutes()),
       }),
     };
@@ -1020,7 +1016,10 @@ export class SaveController {
       if (!this.registry) {
         throw new Error('World naming requires loaded interface content');
       }
-      this.worldName = trimmed.slice(0, claimed(this.registry.ui, 'interface')!.worldNameMaxLength).trim();
+      this.worldName = Array.from(trimmed)
+        .slice(0, claimed(this.registry.ui, 'interface')!.worldNameMaxLength)
+        .join('')
+        .trim();
     } else {
       this.worldName = '';
     }
