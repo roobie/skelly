@@ -1,9 +1,10 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import type { WheelFitting } from './carModel.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
-import { type DriveInput, isIdle, type WheelPose } from './driveInput.ts';
+import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
-import { FORWARD, GRAVITY, LEFT, staticLoadShares, UP } from './vehicleFrame.ts';
+import { FORWARD, GRAVITY, LEFT, restingLoadShares, standingAtRest, UP } from './vehicleFrame.ts';
+import { driveEffort, idleFor } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
 
@@ -49,6 +50,11 @@ const MIN_NORMAL_ALIGNMENT = 0.1;
  * neither grips harder nor overshoots into a slide the other way.
  */
 const SIDE_SLIP_SHARE = 0.8;
+/**
+ * The same share for the wheels in a track. A tyre slides sideways only once it has lost its grip, but a track scrubs
+ * across the ground along its whole run whenever its build turns, so at a tyre's share a tracked build barely turns.
+ */
+const TRACK_SIDE_SLIP_SHARE = 0.25;
 /** The controller counts the push along a tyre at this fraction when it weighs it against the push across. */
 const FORWARD_GRIP_WEIGHT = 0.5;
 
@@ -91,13 +97,15 @@ interface BodyFrame {
  * under the hub, which finds the ground the wheel really stands on.
  */
 export const createRaycastModel = ({ api, world, body, car }: ContactContext): ContactModel => {
-  const shares = staticLoadShares(
-    car.wheels.map(({ axle }) => axle),
-    car.centreOfMass,
-  );
+  const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const driveline = drivelineOf(car);
-  const driven = car.wheels.filter(({ driven: isDriven }) => isDriven).length;
-  const sideDamping = SIDE_SLIP_SHARE / car.wheels.length;
+  // The engine's pull is shared among the driven wheels that stand on the ground, not those a track lifts clear of it.
+  const standing = standingAtRest(car.wheels);
+  const driven = car.wheels.filter(({ driven: isDriven }, index) => isDriven && standing[index]).length;
+  const idle = idleFor(car);
+  const sideDamping = car.wheels.map(
+    ({ trackSide }) => (trackSide === undefined ? SIDE_SLIP_SHARE : TRACK_SIDE_SLIP_SHARE) / car.wheels.length,
+  );
   const omega = 2 * Math.PI * RAYCAST_TUNING.suspensionHz;
   // A spring's length is its rest length less this sag under its share of the weight; the cast reaches no further than
   // the rest length, so a wheel can extend by the sag and no more before it leaves the ground.
@@ -240,16 +248,15 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
 
   /** One wheel's engine thrust and brake, each as the most impulse it may apply in one step. */
   const driveImpulses = (frame: BodyFrame, input: DriveInput, wheel: WheelFitting, load: number) => {
-    const direction = input.reverse ? -1 : 1;
+    const effort = driveEffort(wheel, input);
     const nose = FORWARD.clone().applyQuaternion(frame.q);
-    const along = direction * new Vector3().copy(body.linvel()).dot(nose);
-    const thrust = wheel.driven
-      ? (input.throttle * direction * driveline.driveAccel(along, input.reverse) * car.massKg) / driven
-      : 0;
+    const along = (effort < 0 ? -1 : 1) * new Vector3().copy(body.linvel()).dot(nose);
+    // The gear is the driver's, not the wheel's: a track run backwards to turn the build pulls as hard as the other.
+    const thrust = effort === 0 ? 0 : (effort * driveline.driveAccel(along, input.reverse) * car.massKg) / driven;
     const decel = Math.max(
       input.brake * RAYCAST_TUNING.brakeDecel,
       input.handbrake && wheel.driven ? RAYCAST_TUNING.handbrakeDecel : 0,
-      isIdle(input) ? RAYCAST_TUNING.parkingDecel : 0,
+      idle(input) ? RAYCAST_TUNING.parkingDecel : 0,
     );
     // A wheel's brake is the most impulse it may apply in one step, so a deceleration is its force times the step.
     return { thrust: thrust * world.timestep, brake: decel * load * world.timestep };
@@ -265,7 +272,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   /** The impulse that would stop a tyre sliding sideways at its contact. */
   const sideImpulse = (frame: BodyFrame, contact: WheelContact): number => {
     const { axle } = tyreAxes(frame, contact);
-    return -speedAt(contact.point, axle) * effectiveMass(frame, contact.point, axle) * sideDamping;
+    return -speedAt(contact.point, axle) * effectiveMass(frame, contact.point, axle) * sideDamping[contact.index]!;
   };
 
   /**
@@ -307,7 +314,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     step(input: DriveInput) {
       const frame = frameOf();
       // An impulse applied to a body that slept while parked does not wake it.
-      if (!isIdle(input)) {
+      if (!idle(input)) {
         body.wakeUp();
       }
       car.wheels.forEach((wheel, index) => {

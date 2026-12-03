@@ -113,6 +113,18 @@
           "facing": "n",
           "placementKey": "driveSpike.militaryCargoTruck",
           "position": [6, 21, 17.5]
+        },
+        {
+          "blueprint": "cv9040",
+          "facing": "n",
+          "placementKey": "driveSpike.cv9040",
+          "position": [-8, 21, 17.399999999999999]
+        },
+        {
+          "blueprint": "light_tactical_vehicle",
+          "facing": "n",
+          "placementKey": "driveSpike.lightTacticalVehicle",
+          "position": [6, 21, 10.5]
         }
       ],
       "woodlands": [
