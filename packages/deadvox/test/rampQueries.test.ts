@@ -1,10 +1,11 @@
-import { PILE_DISPLAY_KIND, requireDayCycle } from '@skelly/engine/content';
+import { type ActorDef, PILE_DISPLAY_KIND, requireDayCycle } from '@skelly/engine/content';
 import { seesPlayer } from '@skelly/engine/internal/core/agentPerception.ts';
 import { pickInteractionTarget } from '@skelly/engine/internal/core/interactionPick.ts';
 import { steppedItemFlight } from '@skelly/engine/internal/core/itemThrow.ts';
 import type { BodyShape } from '@skelly/engine/internal/core/physics.ts';
 import { boxUnderSlope, RampGround, slopeRays, underSlope } from '@skelly/engine/internal/core/rampGround.ts';
 import { type RampRead, slopeRiseAt } from '@skelly/engine/internal/core/rampSurface.ts';
+import { simRate } from '@skelly/engine/internal/core/time.ts';
 import { MESH_REACH, World } from '@skelly/engine/internal/core/world.ts';
 import { Inventory, type PileFloor } from '@skelly/engine/inventory';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
@@ -29,11 +30,29 @@ import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
-const SHAMBLER = registry.actors.get('shambler')!;
 const NOON = dayPhaseAt(requireDayCycle(registry), 12 * 3600);
 const SCALE = makeScale(0.5);
 const PHYSICS = physicsFor(SCALE);
 const FRAME = 1 / 60;
+const figure = registry.actors.get('shambler')!;
+/**
+ * The shambler's figure as a zombie that sees the player across the bank by day, chases at a steady walk and could
+ * jump a block, so a climb without a jump shows the slope carried it.
+ */
+const CLIMBER: ActorDef = {
+  ...figure,
+  chaseMotion: {
+    ...figure.chaseMotion!,
+    swayDegrees: 0,
+    speedMultiplier: { min: 1, max: 1 },
+    stumbleChancePerSimSecond: simRate(0),
+  },
+  agent: { ...figure.agent!, sight: 25, nightSight: 25, sightCone: 60, lightSightScale: 1 },
+  eyeHeightMetres: 1.3,
+  speed: { ...figure.speed, chaseMetresPerSimSecond: simRate(2.8) },
+  canJumpObstacles: true,
+  jumpMetresPerSimSecond: simRate(4.7),
+};
 /** A walk, in blocks per second. */
 const WALK = 2.8;
 
@@ -305,7 +324,7 @@ describe('the ramp surface beyond feet', () => {
         stance: 'prone',
       };
       return seesPlayer({
-        def: SHAMBLER,
+        def: CLIMBER,
         from: [-MESH_REACH, 2, 0.5],
         facing: [1, 0, 0],
         player: prone,
@@ -341,7 +360,7 @@ describe('the ramp surface beyond feet', () => {
       actorFigureFiles: stackActorFigureFiles(registry),
       hurtPlayer: () => undefined,
     });
-    const actor = system.store.get(system.add(SHAMBLER, [MESH_REACH + 4, 1, 0.5], [-1, 0, 0]))!;
+    const actor = system.store.get(system.add(CLIMBER, [MESH_REACH + 4, 1, 0.5], [-1, 0, 0]))!;
     let [rising, offSurface] = [0, 0];
     for (let frame = 0; frame < 20 * 60 && actor.body.pos[0] > -2; frame++) {
       system.tick(FRAME);
