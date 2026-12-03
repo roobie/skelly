@@ -3,14 +3,7 @@ import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
 import { type RebuildCause, TerrainColliders, type TerrainUpdate } from './terrainColliders.ts';
-import {
-  DEFAULT_RAMP_RUN_CELLS,
-  type PatchReach,
-  type SurfaceKind,
-  type TerrainPatch,
-  type TerrainSource,
-  type WindowCentre,
-} from './terrainSurfaces.ts';
+import type { PatchReach, SurfaceKind, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
 import { GRAVITY } from './vehicleFrame.ts';
 
 export const STEP_SECONDS = 1 / PHYSICS_RATE;
@@ -60,8 +53,6 @@ export interface SpikeWorldOptions {
   readonly source: TerrainSource;
   readonly surface: SurfaceKind;
   readonly reach?: PatchReach;
-  /** The cells the ramps surface spreads a one-block rise over; the surface's default when absent. */
-  readonly rampRunCells?: number;
   /** Whether the driven car's collision is swept between steps; on when absent, and off only to measure what it saves. */
   readonly carCcd?: boolean;
 }
@@ -78,7 +69,6 @@ export class SpikeWorld {
   private readonly world: SpikeWorldHandle;
   private readonly terrain: TerrainColliders;
   private surfaceKind: SurfaceKind;
-  private rampRunCells: number;
   private body: SpikeBody | undefined;
   private readonly parked: SpikeBody[] = [];
   private contact: ContactModel | undefined;
@@ -90,7 +80,6 @@ export class SpikeWorld {
     this.options = options;
     this.reach = options.reach ?? DEFAULT_REACH;
     this.surfaceKind = options.surface;
-    this.rampRunCells = options.rampRunCells ?? DEFAULT_RAMP_RUN_CELLS;
     this.world = new options.api.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = STEP_SECONDS;
     this.terrain = new TerrainColliders(options.api, this.world, options.source);
@@ -123,7 +112,7 @@ export class SpikeWorld {
   /** Told after each step that moves a car, with what it cost; the perf recording listens here. */
   onStepTiming: ((timing: StepTiming) => void) | undefined;
 
-  /** Told after every change to the terrain colliders, whether a step or a change of car, surface or ramp length caused it. */
+  /** Told after every change to the terrain colliders, whether a step or a change of car or surface caused it. */
   onRebuild: ((timing: RebuildTiming) => void) | undefined;
 
   /** How far the simulation clock has run into the next step, 0 to 1, for drawing between steps. */
@@ -183,14 +172,6 @@ export class SpikeWorld {
 
   setSurface(kind: SurfaceKind): void {
     this.surfaceKind = kind;
-    if (this.body) {
-      this.updateTerrain('other');
-    }
-  }
-
-  /** Replaces the ramp pieces when the run length changes, so a piece's reads are always those of the length it was built with; other surfaces ignore it. */
-  setRampRunCells(cells: number): void {
-    this.rampRunCells = cells;
     if (this.body) {
       this.updateTerrain('other');
     }
@@ -312,10 +293,7 @@ export class SpikeWorld {
   /** Brings the terrain colliders to the window around the car; `cause` names a change made under it. */
   private updateTerrain(cause?: RebuildCause): TerrainUpdate | undefined {
     const centre = this.carPose()!.position;
-    const update = this.terrain.update(
-      { kind: this.surfaceKind, rampRunCells: this.rampRunCells, centre, reach: this.reach },
-      cause,
-    );
+    const update = this.terrain.update({ kind: this.surfaceKind, centre, reach: this.reach }, cause);
     if (update) {
       this.onRebuild?.({ ...update, centre });
     }

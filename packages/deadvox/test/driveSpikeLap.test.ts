@@ -5,7 +5,6 @@ import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../s
 import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap } from '../src/debug/driveSpike/lap.ts';
 import { SpikeWorld } from '../src/debug/driveSpike/spikeWorld.ts';
-import { DEFAULT_RAMP_RUN_CELLS } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { api, FLAT, type ParkedCar, sourceOf, wheeledCars } from './driveSpikeSupport.ts';
 
 const STEPS = 240;
@@ -48,12 +47,7 @@ describe('drive spike lap', () => {
         car: car!.blueprint,
         start: car!.placement,
         steps,
-        recorded: {
-          model: contact,
-          surface: 'voxels',
-          rampRunCells: DEFAULT_RAMP_RUN_CELLS,
-          finish: finishOf(recorded),
-        },
+        recorded: { model: contact, surface: 'voxels', finish: finishOf(recorded) },
       };
       const loaded = parseLap(lapJson(lap));
       const replayed = drive(car!, contact, loaded.steps);
@@ -70,7 +64,7 @@ describe('drive spike lap', () => {
       car: car!.blueprint,
       start: car!.placement,
       steps: [varied(0)],
-      recorded: { model: 'arcade', surface: 'voxels', rampRunCells: DEFAULT_RAMP_RUN_CELLS, finish: '0' },
+      recorded: { model: 'arcade', surface: 'voxels', finish: '0' },
     };
     const text = lapJson(lap).replace('[1,0,0,0,0]', '[1,0,0,"on",0]');
 

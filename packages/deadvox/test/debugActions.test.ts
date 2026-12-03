@@ -228,8 +228,15 @@ const makeActions = (
   let thirdPerson = false;
   let perceptionLabels = false;
   const gunPose = new DebugGunPose(true);
+  const streamer = {
+    drawnRamps: false,
+    setDrawnRamps(drawn: boolean) {
+      streamer.drawnRamps = drawn;
+    },
+  };
   const hooks = {
     sim,
+    engine: { streamer },
     capsuleShadows: {
       fixtures: false,
     },
@@ -304,7 +311,6 @@ const makeActions = (
     driveSpike: {
       takeNearestCar: async () => undefined,
       cycleSurface: () => undefined,
-      stepRampRun: () => undefined,
       cycleModel: () => undefined,
       toggleRecording: () => undefined,
       togglePerfRecording: () => undefined,
@@ -325,7 +331,6 @@ const makeActions = (
         return lookAheadOn;
       },
       surface: 'voxels',
-      rampRunCells: 4,
       model: 'arcade',
       car: undefined,
       lapState: 'no lap',

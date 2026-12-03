@@ -4,9 +4,10 @@
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { OCCLUSION_RADIUS, WIDE } from './occlusion.ts';
+import type { RampBox, RampRead } from './rampSurface.ts';
 import { BLOCK_PATTERNS } from './schema.ts';
 import { type ChunkBlocks, neighbourIndex, Shell } from './shell.ts';
-import type { World } from './world.ts';
+import { MESH_REACH, type World } from './world.ts';
 
 /** Surface pattern id (index into BLOCK_PATTERNS) per runtime block id, for the mesher. */
 export const blockPatterns = (registry: Registry): Uint8Array =>
@@ -35,6 +36,8 @@ export const BEDROCK = 0xff_ff;
 export interface Neighbourhood {
   readonly chunks: readonly ChunkBlocks[];
   readonly onFloor: boolean;
+  /** Per chunk, ordered like `chunks`, the cells the player placed or dug, by `localIndex`; see `playerWorkIn`. */
+  readonly playerWork?: readonly (readonly number[])[];
 }
 
 /** The coordinates of the 27 chunks around `coords`, ordered by `neighbourIndex`. */
@@ -95,6 +98,54 @@ export const wideFrom = (neighbourhood: Neighbourhood, occluders?: Uint8Array): 
   }
   return out;
 };
+
+/**
+ * Blocks beyond a chunk's faces that its ramp field reads: a ramp reaches `MESH_REACH` columns, and the mesher reads
+ * the field one cell past the chunk, where a slope meets the faces of the chunk's edge blocks.
+ */
+const RAMP_BORDER = MESH_REACH + 1;
+
+/** The box of the ramp field a chunk's mesh reads, chunk-local: the ground one cell past its sides and below it. */
+export const RAMP_BOX: RampBox = { min: [-1, -1, -1], max: [CHUNK + 1, CHUNK, CHUNK + 1] };
+
+/**
+ * The terrain around one chunk as its ramp field reads it, in chunk-local coordinates. Cells beyond what the
+ * neighbourhood holds read as air, as `paddedFrom` reads missing chunks.
+ */
+export const rampReadFrom = (neighbourhood: Neighbourhood, blocks: RampRead['blocks']): RampRead => {
+  const shell = new Shell(RAMP_BORDER, false);
+  shell.fill(neighbourhood.chunks);
+  const ids = shell.out;
+  const side = CHUNK + 2 * RAMP_BORDER;
+  const at = (x: number, y: number, z: number): number =>
+    x + RAMP_BORDER + side * (z + RAMP_BORDER + side * (y + RAMP_BORDER));
+  const within = (value: number): boolean => value >= -RAMP_BORDER && value < CHUNK + RAMP_BORDER;
+  const inside = (x: number, y: number, z: number): boolean => within(x) && within(y) && within(z);
+  const hard = new Set<number>();
+  neighbourhood.playerWork?.forEach((cells, chunk) => {
+    // The inverse of `neighbourIndex`.
+    const [ox, oz, oy] = [(chunk % 3) - 1, (Math.floor(chunk / 3) % 3) - 1, Math.floor(chunk / 9) - 1];
+    for (const cell of cells) {
+      const [x, y, z] = [
+        ox * CHUNK + (cell % CHUNK),
+        oy * CHUNK + Math.floor(cell / (CHUNK * CHUNK)),
+        oz * CHUNK + (Math.floor(cell / CHUNK) % CHUNK),
+      ];
+      if (inside(x, y, z)) {
+        hard.add(at(x, y, z));
+      }
+    }
+  });
+  return {
+    blocks,
+    blockAt: (x, y, z) => (inside(x, y, z) ? ids[at(x, y, z)]! : 0),
+    hard: (x, y, z) => inside(x, y, z) && hard.has(at(x, y, z)),
+  };
+};
+
+/** Each block's solidity and ramp length by runtime id, for `rampReadFrom`. */
+export const blockRamps = (registry: Registry): RampRead['blocks'] =>
+  registry.blocks.map(({ solid, rampLength }) => ({ solid, ...(rampLength === undefined ? {} : { rampLength }) }));
 
 /** `paddedFrom` read straight from the world. */
 export const extractPadded = (world: World, coords: Vec3, bottomCy = Number.NEGATIVE_INFINITY): Uint16Array =>
