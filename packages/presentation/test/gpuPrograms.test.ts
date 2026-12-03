@@ -50,7 +50,11 @@ it('with parallel compilation, checks every finished program in one step and wai
     expect(each.getUniforms).toHaveBeenCalledOnce();
   }
   expect(compiling.getUniforms).not.toHaveBeenCalled();
+  expect(programs.completed).toBe(finished.length);
+  expect(programs.step(renderer)).toBe(false);
+  expect(programs.completed).toBe(finished.length);
   compiling.state.complete = true;
   expect(programs.step(renderer)).toBe(true);
   expect(compiling.getUniforms).toHaveBeenCalledOnce();
+  expect(programs.completed).toBe(finished.length + 1);
 });

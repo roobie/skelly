@@ -103,6 +103,9 @@ export function createEngine(
   measure('renderer', rendererStart);
   renderer?.setPixelRatio(Math.min(globalThis.devicePixelRatio, 2));
   if (renderer) {
+    renderer.debug.onShaderError = (gl, program) => {
+      throw new Error(`Shader program failed: ${gl.getProgramInfoLog(program) ?? ''}`);
+    };
     renderer.localClippingEnabled = true;
     view.appendChild(renderer.domElement);
   }

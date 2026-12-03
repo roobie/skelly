@@ -20,6 +20,7 @@ export const programsByName = (renderer: WebGLRenderer): Record<string, number> 
  * it, each step checks programs within a real-time budget, so a blocking link cannot hold the loading mask still.
  */
 export class GpuPrograms {
+  completed = 0;
   private readonly ready = new WeakSet<object>();
   private readonly budget: RealSeconds;
   private readonly now: RealClock;
@@ -42,6 +43,7 @@ export class GpuPrograms {
       }
       program.getUniforms();
       this.ready.add(program);
+      this.completed += 1;
     }
     return unchecked === 0;
   }

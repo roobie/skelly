@@ -259,6 +259,7 @@ export class Skylight {
         selected.every((index) => this.active.includes(index)) &&
         !this.atlasDirty &&
         !this.metadataDirty,
+      completedFields: fields.filter((index) => this.drawnCurrent(index)).length,
       workUnits: fields.reduce(
         (sum, index) =>
           sum +

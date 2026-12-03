@@ -2134,13 +2134,14 @@ const startPlayWith = (
     worldLoading.check([viewX, body.pos[1], viewZ], now, {
       lightingPosition: [camera.position.x / s, camera.position.y / s, camera.position.z / s],
       warmUp: () => view.startWarmUp(),
+      drawProgress: () => view.loadingProgress(),
       prepareDraw: () => {
         preparingDraw = true;
         return view.prepareFirstFrame();
       },
     });
     drawWorldLoading();
-    if (worldLoading.state === 'failed') {
+    if (worldLoading.state === 'failed' || worldLoading.state === 'slow') {
       input.unlock();
     } else if (worldLoading.ready && !wasReady) {
       input.controls.cancel();
