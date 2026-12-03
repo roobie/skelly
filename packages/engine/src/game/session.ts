@@ -18,6 +18,7 @@ import {
   type HitImpulse,
   type MeleeResult,
   type MeleeWeapon,
+  type ObstacleBlow,
 } from '../core/actorSystem.ts';
 import { loweredStanceTuning } from '../core/agentPerception.ts';
 import {
@@ -60,7 +61,7 @@ import {
 import { createColumnSupply } from '../core/columnSupply.ts';
 import { consumableCovers, consumableRefusal, spendConsumable } from '../core/consumableSlot.ts';
 import { type RecipeDef, type Registry, requireDayCycle } from '../core/content.ts';
-import { CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
+import { boxCentre, CHUNK, toChunk, type Vec3 } from '../core/coords.ts';
 import { type ActionRefusal, coreMessage } from '../core/coreText.ts';
 import { CraftCommands } from '../core/craftCommands.ts';
 import { type CraftPreference, planCraft } from '../core/crafting.ts';
@@ -102,6 +103,7 @@ import {
   removalRefusal,
   removeFurniture,
   ruinFurniture,
+  shoveFurniture,
   slideDestination,
   slideFurniture,
   spreadActorDrop,
@@ -1809,6 +1811,19 @@ export const createSession = (options: SessionOptions) => {
     }
     return outcome;
   };
+  /**
+   * A direct blow on a piece, the player's strike or an actor's bash: its damage, then apart from it a shove of the
+   * piece the damage left standing (`packages/deadvox/DESIGN.md`, "A blow shoves"). Blasts and tearing have no striker
+   * to shove away from, so they stay with `bashPiece`.
+   */
+  const strikeStandingPiece = (target: BlockEntity, blow: Blow, striker: Body): ObstacleBlow | undefined => {
+    const outcome = bashPiece(target, blow);
+    if (!outcome) {
+      return undefined;
+    }
+    const shoved = entities.byUid(target.uid) === target && shoveFurniture(furnitureMover(), target, blow, striker);
+    return { outcome, shoved };
+  };
   /** A climber a piece can't bear tears it off: the load decides it, so it ruins with no blow, as loud as one. */
   const tearPiece = (piece: BlockEntity): void => {
     settlePiece(piece, entities.ruin(piece), true);
@@ -2013,7 +2028,7 @@ export const createSession = (options: SessionOptions) => {
     const hit = raycast(origin, direction, reachBlocks, meleeRayCells(weapon.motion));
     const piece = hit && entities.at(...hit.block);
     if (piece && entities.isSolid(...hit.block)) {
-      return bashPiece(piece, blow) !== undefined;
+      return strikeStandingPiece(piece, blow, body) !== undefined;
     }
     return hit ? strikeTerrainCell(hit.block, blow) : false;
   };
@@ -2062,6 +2077,8 @@ export const createSession = (options: SessionOptions) => {
     attributes: registry.attributes,
     inventory,
     rayCells,
+    meleeClasses: registry.meleeClasses,
+    damageKinds: registry.damageKinds,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
     actorFigureFiles,
     store: actorStore,
@@ -2079,18 +2096,18 @@ export const createSession = (options: SessionOptions) => {
       blockSize: s,
     }),
     meleeBlocker,
-    bashObstacle: (ahead, strength, kind) => {
+    bashObstacle: (ahead, blow, striker) => {
       const piece = entities.pieceTouching(ahead);
       if (piece) {
-        return bashPiece(piece, { strength, kind });
+        return strikeStandingPiece(piece, blow, striker);
       }
       const cell = terrainCellTouching(ahead);
       if (!cell) {
         return;
       }
-      const outcome = applyTerrainStrike(cell, { strength, kind })?.outcome;
+      const outcome = applyTerrainStrike(cell, blow)?.outcome;
       // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
-      return outcome === 'refused' ? undefined : outcome;
+      return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
     },
     bashableAhead: (ahead) => entities.pieceTouching(ahead) !== undefined || terrainCellTouching(ahead) !== undefined,
     standingChanges: {
@@ -2455,11 +2472,6 @@ export const createSession = (options: SessionOptions) => {
     crush: crushBodies,
     beforeRelocate: (entity) => power?.beforeRemove(simTimestamp(sim.time), entity),
   });
-  const boxCentre = (pos: Readonly<Vec3>, size: Readonly<Vec3>): Vec3 => [
-    pos[0] + size[0] / 2,
-    pos[1] + size[1] / 2,
-    pos[2] + size[2] / 2,
-  ];
   const liftPiece = (uid: number, floorLocked = false): string | undefined => {
     const entity = entities.byUid(uid);
     if (!entity) {
@@ -3677,7 +3689,7 @@ export const createSession = (options: SessionOptions) => {
     slideFurniture: slidePiece,
     placeFurniture: placePiece,
     removeFurniture: removePiece,
-    /** One blow on a piece, landed as an actor's bash or the player's strike lands it. */
+    /** One blow's damage on a piece, without the shove a striker's blow adds. */
     bashFurniture: bashPiece,
     turnFurniture: () => turnCarried(inventory),
     tipFurniture: () => tipCarried(inventory),

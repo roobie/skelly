@@ -106,6 +106,7 @@ import { validateWornState, wornSlotOf } from './wornState.ts';
 
 export type {
   ActorDef,
+  DamageKindDef,
   FigureDef,
   FurnitureDef,
   ItemDef,
@@ -2331,6 +2332,27 @@ const checkActorFigures = (registry: Registry, report: Report) => {
   }
 };
 
+/** A move, pounce or bash strike names a body strike of its own, never the player's fists claimant. */
+const checkActorStrikes = (registry: Registry, actor: ActorDef, report: Report): void => {
+  const check = (path: string, id: string): void => {
+    const meleeClass = registry.meleeClasses.get(id);
+    if (!meleeClass?.body) {
+      report('actors', actor.id, path, `no body strike "${id}"`);
+    } else if (meleeClass.capability === 'unarmed') {
+      report('actors', actor.id, path, `"${id}" is the player's fists; an actor strikes with its own body`);
+    }
+  };
+  actor.attack?.moves.forEach((move, i) => {
+    check(`.attack.moves[${i}].strike`, move.strike);
+  });
+  actor.pounce?.moves.forEach((move, i) => {
+    check(`.pounce.moves[${i}].strike`, move.strike);
+  });
+  if (actor.bashStrike !== undefined) {
+    check('.bashStrike', actor.bashStrike);
+  }
+};
+
 const checkActorCapsules = (registry: Registry, actor: ActorDef, report: Report): void => {
   const capsuleBudget = claimed(registry.senses, 'player')?.light.capsuleShadow.capsulesPerMob;
   if (capsuleBudget !== undefined && actor.shadowCapsules.length > capsuleBudget) {
@@ -2355,6 +2377,7 @@ const checkActors = (registry: Registry, report: Report) => {
     if (actor.loot !== undefined && !registry.loot.has(actor.loot)) {
       report('actors', actor.id, '.loot', `no loot table "${actor.loot}"`);
     }
+    checkActorStrikes(registry, actor, report);
     const quality = actor.downed?.dismember.quality;
     if (quality !== undefined && !qualities.has(quality)) {
       report('actors', actor.id, '.downed.dismember.quality', `no tool quality "${quality}"`);
@@ -3314,8 +3337,9 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   for (const tuning of registry.body.values()) {
     named('body', tuning.id, '.pain.attributes.knockoutAt', tuning.pain.attributes?.knockoutAt);
   }
-  for (const meleeClass of registry.meleeClasses.values()) {
-    named('meleeClasses', meleeClass.id, '.attributes.impulse', meleeClass.attributes?.impulse);
+  for (const kind of registry.damageKinds.values()) {
+    named('damageKinds', kind.id, '.attributes.damage', kind.attributes?.damage);
+    named('damageKinds', kind.id, '.attributes.impulse', kind.attributes?.impulse);
   }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);

@@ -2494,6 +2494,38 @@ its bodily cues should remain diegetic. See `Body.pain` in `packages/engine/src/
   `packages/engine/src/core/meleeCombat.ts`, `meleeBlock` and `blockJolt`;
   `packages/presentation/src/render/playView.ts`, `createPlayView`; `packages/engine/src/game/session.ts`,
   `blockedDamage`; and `packages/mods/skelly.melee/melee-items.jsonnet`, `melee_combat`.
+- **One strike path.** One owner resolves every melee strike, the player's and an
+  enemy's, so strength feeds damage and impulse for everyone and a stronger enemy
+  hits harder through the same rule as a stronger player. A second description of an
+  enemy's blow on its moves would drift from the class and be tech debt
+  (`GLOSSARY.md`, "Tech debt"), so each move, a pounce included, names one strike
+  entry and carries no damage of its own. A strike's base is the blow at strength 100,
+  and strength scales it by its damage kind's curve, which only a melee kind carries.
+  The kind is the one owner, because every strike already names its kind, the player's
+  weapon and an enemy's move alike, so a mod changes one value and player and enemies
+  follow it together. A strong enemy says so in its strength attribute, not in a bigger base, because
+  every later reader of strength reads the attribute. A strike resolves once, when the player's action begins or
+  contact with a target is admitted, so a saved strike never resolves again and
+  loading cannot change a blow. An enemy strikes with its own body entries, never the
+  player's fists, so its claws and bite tune without touching the player. A type with
+  no bash strike never bashes, however strong it is. See
+  `packages/engine/src/core/meleeStrike.ts`, `resolveMeleeStrike`; and
+  `packages/engine/src/core/schema/damageKinds.ts`, `DamageKindSchema`.
+- **A blow shoves.** A direct blow on a free piece, the player's or an enemy's, has two
+  independent outcomes: its full damage, then, if the piece still stands, a shove one
+  cell away from the striker. Strong enemies must be able to push a barricade out of
+  their way, and a shove is one more thing an ordinary blow can do, not a branch that
+  swaps damage out. Reading the shove first would make a piece's damage depend on what
+  stands behind it, so damage never changes with whether the piece moved. The shove reads
+  the raw impulse, not the damage left after the material's resistance, because a soft
+  piece that shrugs off a blunt blow is no harder to push; so a blow too weak to mark a
+  piece may still move it. The gate is only the speed the impulse gives the piece's live
+  mass, what it holds included, so a loaded piece is harder to shove and a blow moves one
+  cell at most. A piece that breaks instead of sliding is a weak barricade, which is the
+  right message. Fastened pieces, doors, windows, vehicles and goals never move, and a
+  blast, fragments or a tearing load never shove: they have no striker to shove away
+  from. The actor goes on by its ordinary pursuit, so no actor move is coupled to the
+  piece. See `packages/engine/src/core/furnitureMove.ts`, `shoveFurniture`.
 - **Firearms** come from the gun authoring tool's assemblies: part choices decide calibre,
   capacity, handling and noise. Ammunition and magazines are items; a magazine holds its
   cartridges and fits a rifle's magazine slot (see "Magazines" and "Rifles" below). The
@@ -3649,7 +3681,7 @@ restart the hunt. See `packages/engine/src/core/agentHorde.ts`,
 `validHordeSnapshotState`; and `mods/skelly.deadvox.actors/enemies.jsonnet`, `agent`.
 
 The piece decides what a blow does (`DESIGN.md`, "Base building and electricity").
-Bashing comes from strength, not movement or silhouette. A zombie must leave
+Bashing comes from a bash strike, not movement or silhouette. A zombie must leave
 passable clutter alone rather than wrecking it: only an obstruction with no local
 way past warrants a blow. A landed blow commits it to the piece instead of sliding
 away. The bash interval must survive loading so a save cannot restart noise blows.
@@ -3728,7 +3760,7 @@ cannot be authored, blended or added to without a code change per animation.
   bypass support through destruction cascades. See `packages/engine/src/core/furnitureMove.ts`,
   `removalRefusal`.
 - **Doors and locks.** A matching key is the quiet route. The noisy fallback needs the door's forcing tool, not always a crowbar, so finding that tool is part of the trade. How a door yields follows from its material and its own resistance; flimsy and burglary-safe leaves need not yield alike. Forced entry destroys the lock so the breach is one-way. A leaf shows its state, because the player has to see which doors no longer hold, and how close the rest are to giving way, before trusting one: damage repaints it in steps as it grows toward breaking, and a broken leaf has its own look. The leaf's material in the shared furniture material table authors both, so a mod retunes them; the steps and redraws work as for any piece (`DESIGN.md`, "Block entities").
-- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. Zombie strength and a melee weapon's impulse share one scale, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
+- **Breach by strength.** A door leaf yields to blows by its piece's breach, so flimsy and burglary-safe leaves yield differently. A blow below the minimum strength does nothing, so a weak attacker cannot grind through by waiting; stronger blows add up until they reach the durability. A zombie's bash is its bash strike's impulse, on the same scale as a melee weapon's, so a zombie's bash and a player's strike meet the same gate; a swing that meets no zombie strikes the standing piece, leaf or furniture, in its reach, and the material selects its no-damage sound when the blow records no damage or its damage sound when it does. Every blow makes a noise zombies hear. A broken leaf stands open with its lock gone and cannot be shut, so the breach is one-way, as forcing is, and movement, sight and sound treat it as an open doorway. Damage short of breaking leaves a boarded leaf's opening sides as they were. A container's front is its body, so a blow on it damages the whole piece; on a piece that is no door leaf, the breach sets the durability its condition is measured against, and reaching it ruins the piece (`DESIGN.md`, "Damage, destruction and dismemberment"). See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.bash`, `packages/engine/src/game/session.ts`, `bashPiece` and `strikePiece`, and `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`.
 - **Door bar.** Barring holds a door shut at the player's choice, so where to bar is a decision about which side to be on. A bar set on a shut door lies on the setter's side: that side must lift it before opening, and the far side is refused. Setting and lifting take time and both hands. The barred side is door state beside the lock, not item state, so a bar on a door survives a save and a bar item is just the thing that sets it; setting spends the item and lifting gives one back. A broken leaf loses its bar with its lock, and boarded doors take no bar. See `packages/engine/src/core/blockEntities.ts`, `BlockEntities.setBar` and `BlockEntities.liftBar`, `packages/engine/src/core/options.ts`, `heldDoorBar`, and `packages/engine/src/core/schema/items.ts`, `ItemSchema`.
 - **Forcing routes trade time against noise.** A door offers more than one forcing method so the player chooses how to pay: the crowbar's prying is slow and the quieter route, the sledgehammer's hammering is fast and the louder one, and it is heavy and two-handed to carry. Each method names its own strike sound and times, so the choice is content, and the noise reaches zombies through the same hearing as any sound. Forcing by method and destroying a leaf by damage stay separate, so boarded doors and bashing leave this choice alone. See `packages/engine/src/core/prying.ts`, `pryPlan`, and `packages/engine/src/core/agentPerception.ts`, `hearPlayer`.
 - **Cutting.** A torch strike is an ordinary blow everywhere: a cutting tool strikes with its own strength and damage kind, and the target's resistance to that kind, reduced in the one step terrain and pieces share (`DESIGN.md`, "Damage, destruction and dismemberment"), decides what it cuts. So a cut has no authored time; it follows from the blows against the target's durability. Other cutters are values, not rules: each tool strikes with its own kind and strength, and metal's cut resistance and minimum strength already keep a hacksaw off steel cells. Every metal block cuts, with no opt-out, because a block that should not is honestly a different material, which is content and changes no code. Steel shrugs off the hand-struck kinds so that only heat really gets in, and a brute's bash holds against a steel door or roof hatch, since one that bashed through would make that false. An actor strong enough to rip a steel door off gets through by its own blow strength, never by lowering steel's resistance (#2056). Plastic takes heat whole, so a torch melts through it fastest, as players expect. Timber resists heat fully, and wood offers a door no cut method, only because a torch does not yet set timber burning through the cell-fire owner (#2046).

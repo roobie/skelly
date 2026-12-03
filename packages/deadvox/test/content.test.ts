@@ -12,6 +12,7 @@ import { BindingRegistry } from '@skelly/engine/input';
 import { resolveSpawnTime } from '@skelly/engine/internal/core/clock.ts';
 import { validateContent } from '@skelly/engine/internal/core/content.ts';
 import { corpseLootPoint, lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
+import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { blockPatterns, blockWeatherability } from '@skelly/engine/internal/core/meshInput.ts';
 import { checkReachability } from '@skelly/engine/internal/core/reachability.ts';
 import {
@@ -605,14 +606,18 @@ describe('content', () => {
   it('keeps runner attack damage within the shambler damage ceilings', () => {
     const shambler = baseRegistry.actors.get('shambler')!;
     const runner = baseRegistry.actors.get('runner')!;
-    const highestShamblerDamage = Math.max(...shambler.attack!.moves.map(({ damage }) => damage));
-    const weightedDamage = (moves: NonNullable<typeof shambler.attack>['moves']) =>
-      moves.reduce((total, { damage, weight }) => total + damage * weight, 0) /
-      moves.reduce((total, { weight }) => total + weight, 0);
+    type Actor = typeof shambler;
+    type Move = NonNullable<Actor['attack']>['moves'][number];
+    // Innate strength scales each strike, so the ceilings compare what each type actually deals.
+    const damageOf = (actor: Actor) => (move: Move) => resolveBodyStrike(baseRegistry, move.strike, actor).damage;
+    const highestShamblerDamage = Math.max(...shambler.attack!.moves.map(damageOf(shambler)));
+    const weightedDamage = (actor: Actor) =>
+      actor.attack!.moves.reduce((total, move) => total + damageOf(actor)(move) * move.weight, 0) /
+      actor.attack!.moves.reduce((total, { weight }) => total + weight, 0);
 
     expect(runner.attack!.moves.length).toBeGreaterThan(0);
-    expect(Math.max(...runner.attack!.moves.map(({ damage }) => damage))).toBeLessThanOrEqual(highestShamblerDamage);
-    expect(weightedDamage(runner.attack!.moves)).toBeLessThanOrEqual(weightedDamage(shambler.attack!.moves));
+    expect(Math.max(...runner.attack!.moves.map(damageOf(runner)))).toBeLessThanOrEqual(highestShamblerDamage);
+    expect(weightedDamage(runner)).toBeLessThanOrEqual(weightedDamage(shambler));
   });
 
   it('rejects negative and unknown bleeding region factors', () => {
@@ -1641,8 +1646,7 @@ describe('content', () => {
                 {
                   id: 'swipe',
                   weight: 1,
-                  damage: 5,
-                  damageKind: 'blunt',
+                  strike: baseRegistry.actors.get('shambler')!.bashStrike!,
                   hitRegions: [{ region: 'torso', weight: 1 }],
                 },
               ],
@@ -1675,8 +1679,7 @@ describe('content', () => {
                 {
                   id: 'swipe',
                   weight: 1,
-                  damage: 5,
-                  damageKind: 'blunt',
+                  strike: baseRegistry.actors.get('shambler')!.bashStrike!,
                   hitRegions: [{ region: 'torso', weight: 1 }],
                 },
               ],
@@ -2851,6 +2854,9 @@ describe('content references', () => {
           templates: [template],
           actors: [actor],
           actorFigures: fixtureActorFigures(actor),
+          meleeClasses: [...new Set([actor.bashStrike!, ...actor.attack!.moves.map(({ strike }) => strike)])].map(
+            (id) => baseRegistry.meleeClasses.get(id)!,
+          ),
           sounds,
         },
       },
@@ -2908,7 +2914,6 @@ describe('content references', () => {
             spawnWeight: 1,
             canJumpObstacles: true,
             jumpMetresPerSimSecond: 3,
-            strength: 1,
             sounds: actorSounds,
             severedItems: {},
             severedImpulseScale: 1,
@@ -2944,8 +2949,7 @@ describe('content references', () => {
                   id: 'swipe',
                   motion: 'swing',
                   weight: 1,
-                  damage: 5,
-                  damageKind: 'blunt',
+                  strike: baseRegistry.actors.get('shambler')!.bashStrike!,
                   hitRegions: [{ region: 'torso', weight: 1 }],
                 },
               ],
@@ -3020,6 +3024,7 @@ describe('content references', () => {
             },
           },
         ],
+        meleeClasses: [baseRegistry.meleeClasses.get(baseRegistry.actors.get('shambler')!.bashStrike!)!],
         items: [
           {
             id: 'torch_lamp',
@@ -3063,6 +3068,10 @@ const templateSoundDefinitions = (
   }
 ).sounds.filter(({ id }) => templateShamblerSoundIds.has(id));
 const templateDismember = baseRegistry.actors.get('shambler')!.downed!.dismember;
+const shamblerType = baseRegistry.actors.get('shambler')!;
+const templateStrikes = [
+  ...new Set([shamblerType.bashStrike!, ...shamblerType.attack!.moves.map(({ strike }) => strike)]),
+].map((id) => baseRegistry.meleeClasses.get(id)!);
 const templateBase = [
   {
     source: 'template-blocks.json',
@@ -3081,6 +3090,7 @@ const templateBase = [
         { id: 'fixture_door', name: 'Door', size: [1, 1, 1], color: '#7a5534' },
         { id: 'crate', name: 'Crate', size: [2, 2, 2], color: '#7a5534' },
       ],
+      meleeClasses: templateStrikes,
       items: [
         {
           id: 'blade',

@@ -20,7 +20,7 @@ The code word is grapple. "Grab" already means the ladder grab, the pickup anima
 
 **The block names a target height, legs or chest.** The height sets where the reach line ends, so a crawler's line runs to the shins and a chest grapple needs the chest-to-chest line that melee uses now (`packages/engine/src/core/actorMotion.ts`, `grabOrigin`, `withinAttackReach`). The reach geometry then backs the region, which is more than a label: a crawler cannot grapple legs it cannot reach. The move's `hitRegions` still chooses where its damage lands, so a crawler can grapple the legs and bite an arm as two separate rolls.
 
-**Strength is two numbers in content.** The block holds the slow fraction, the damage that breaks the grapple and its longest duration. There is no strength stat, and the brute is "stronger" only because its numbers are higher. A brute-only branch in code would break the moment a third grabber arrived.
+**Strength is two numbers in content.** The block holds the slow fraction, the damage that breaks the grapple and its longest duration. The grapple reads no strength attribute, and the brute's grapple is "stronger" only because its numbers are higher. A brute-only branch in code would break the moment a third grabber arrived.
 
 **The session keeps a list of records.** Each record names the grabber, the target and the region. The list shape costs a little against a single field on the player, and buys multiple grabbers and non-player targets later without a reshape. The first slice only ever produces zombie-holds-player records.
 
