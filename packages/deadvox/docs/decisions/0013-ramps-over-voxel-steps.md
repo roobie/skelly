@@ -61,12 +61,16 @@ prone cover at the foot of a natural one-block bank goes.
 A placed block that grew a cone, or a pit drawn and walked as filled, would make
 player work read wrong, so player-changed cells are told apart and keep hard edges.
 The mark is on the cell, not the block type: a dug cell is open air, so only a mark
-on that cell can say the ground beneath was dug rather than blasted. A cell is
-marked only by the player's own building, blows and tools; blasts, collapse and
-actors leave none, since that ground is to ease. The mark ends with any later change
-of its cell, as a placed block's does, so ground that fills a pit eases again.
-The marks change where feet stand, so they are simulation state and saved. See
-`packages/engine/src/core/rampSurface.ts`, `playerWork`.
+on that cell can say the ground beneath was dug rather than blasted. Only two kinds
+of player work mark a cell: building marks the block it places, and the player's
+blows and tools that break standing ground mark the cell they empty. Blasts,
+collapse and actors leave no mark, since that ground is to ease. Breaking a block the
+player placed digs nothing, because its cell was open before it. Clearing rubble
+digs nothing either: it takes away debris that fell, and leaves the ground as it
+was. The mark ends with any later change of its cell, so ground that fills a pit
+eases again. The marks are saved because they will change where feet stand once
+#2147 wires `packages/engine/src/core/rampSurface.ts`, `playerWork` into the field
+that ground queries read.
 
 Ramp lengths are set on default content: nothing draws or walks a slope until #2147,
 so they change no play. Ramp cells do not merge greedily, so they cost more triangles than flat
