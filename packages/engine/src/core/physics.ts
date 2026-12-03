@@ -743,18 +743,19 @@ export const separateBodies = ({
   terrainShapeOf,
 }: Separation & { bodies: readonly Body[] }): void => {
   const clear: ClearCells = new Map();
+  const collision: PairContext = {
+    isSolid,
+    bodies: obstacles,
+    shapeOf,
+    terrainShapeOf,
+    meetShapes: false,
+    clear,
+  };
   for (let i = 0; i < bodies.length; i++) {
     const first = bodies[i]!;
     for (let j = i + 1; j < bodies.length; j++) {
       const second = bodies[j]!;
-      separatePair(first, second, dt / blockSize, {
-        isSolid,
-        bodies: obstacles,
-        shapeOf,
-        terrainShapeOf,
-        meetShapes: false,
-        clear,
-      });
+      separatePair(first, second, dt / blockSize, collision);
     }
   }
 };
