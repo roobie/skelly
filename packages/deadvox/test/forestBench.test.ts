@@ -85,7 +85,7 @@ const groundIndicesNearStart = (config: GameConfig, registry: StartupContent['re
     const ramps = world.meshChunk(...at)
       ? rampField(rampReadFrom(neighbourhoodOf(world, at), blockRamps(registry)), RAMP_BOX)
       : undefined;
-    if (ramps && ramps.cells.size > 0) {
+    if (ramps && ramps.cells.length > 0) {
       const padded = extractPadded(world, at);
       drawn.off += buildMesh(padded, blockColors(registry)).indices.length;
       drawn.on += buildMesh(padded, blockColors(registry), { ramps }).indices.length;
