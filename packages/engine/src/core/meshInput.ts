@@ -4,7 +4,7 @@
 import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { OCCLUSION_RADIUS, WIDE } from './occlusion.ts';
-import type { RampBox, RampRead } from './rampSurface.ts';
+import { chunksHold, type RampBox, type RampRead } from './rampSurface.ts';
 import { BLOCK_PATTERNS } from './schema.ts';
 import { type ChunkBlocks, neighbourIndex, Shell } from './shell.ts';
 import { MESH_REACH, type World } from './world.ts';
@@ -110,12 +110,19 @@ export const RAMP_BOX: RampBox = { min: [-1, -1, -1], max: [CHUNK + 1, CHUNK, CH
 
 /**
  * The terrain around one chunk as its ramp field reads it, in chunk-local coordinates. Cells beyond what the
- * neighbourhood holds read as air, as `paddedFrom` reads missing chunks.
+ * neighbourhood holds read as air, as `paddedFrom` reads missing chunks. The blocks are copied out on the first cell
+ * read, so a field that `holds` shows to bear no slope costs no copy.
  */
 export const rampReadFrom = (neighbourhood: Neighbourhood, blocks: RampRead['blocks']): RampRead => {
-  const shell = new Shell(RAMP_BORDER, false);
-  shell.fill(neighbourhood.chunks);
-  const ids = shell.out;
+  let ids: Uint16Array | Uint8Array | undefined;
+  const copied = () => {
+    if (!ids) {
+      const shell = new Shell(RAMP_BORDER, false);
+      shell.fill(neighbourhood.chunks);
+      ids = shell.out;
+    }
+    return ids;
+  };
   const side = CHUNK + 2 * RAMP_BORDER;
   const at = (x: number, y: number, z: number): number =>
     x + RAMP_BORDER + side * (z + RAMP_BORDER + side * (y + RAMP_BORDER));
@@ -136,10 +143,16 @@ export const rampReadFrom = (neighbourhood: Neighbourhood, blocks: RampRead['blo
       }
     }
   });
+  const chunkHolds = chunksHold((cx, cy, cz) =>
+    Math.max(Math.abs(cx), Math.abs(cy), Math.abs(cz)) <= 1 ? neighbourhood.chunks[neighbourIndex(cx, cy, cz)]! : 0,
+  );
   return {
     blocks,
-    blockAt: (x, y, z) => (inside(x, y, z) ? ids[at(x, y, z)]! : 0),
+    blockAt: (x, y, z) => (inside(x, y, z) ? copied()[at(x, y, z)]! : 0),
     hard: (x, y, z) => inside(x, y, z) && hard.has(at(x, y, z)),
+    // Past the border every cell reads as air, whatever its chunk holds, so a box reaching past it is never ruled out.
+    holds: (box, marked) =>
+      !(inside(...box.min) && inside(box.max[0] - 1, box.max[1] - 1, box.max[2] - 1)) || chunkHolds(box, marked),
   };
 };
 

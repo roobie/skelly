@@ -1,7 +1,7 @@
-import type { Chunk } from './chunk.ts';
 import { CHUNK, chunkNumber, toChunk, toLocal, type Vec3 } from './coords.ts';
 import type { PileFloor } from './pileLayout.ts';
 import {
+  chunksHold,
   highestRiseOver,
   playerWork,
   type RampCell,
@@ -112,14 +112,15 @@ export class RampGround {
   }
 
   /**
-   * Builds the fields a column's chunks, from row `lowest` to `highest`, still lack, and returns how many it built, so
-   * a caller with a frame budget pays for them there and a query finds them built. It reads the columns around it, so
-   * it is for a column whose neighbours have arrived: a field built before one arrives is dropped when it does.
+   * Builds the fields a column's chunks, from row `lowest` to `highest`, still lack, and returns how many of them read
+   * ground that bears a slope, so a caller with a frame budget pays for them there and a query finds them built; a
+   * field with no such ground costs next to nothing. It reads the columns around it, so it is for a column whose
+   * neighbours have arrived: a field built before one arrives is dropped when it does.
    */
   warmColumn(cx: number, cz: number, [lowest, highest]: readonly [number, number]): number {
     let built = 0;
     for (let cy = lowest; this.world.ramps.on && cy <= highest; cy++) {
-      if (!this.fields.has(chunkNumber(cx, cy, cz)) && (this.fieldOf(cx, cy, cz) ?? NO_GROUND) !== NO_GROUND) {
+      if (!this.fields.has(chunkNumber(cx, cy, cz)) && (this.fieldOf(cx, cy, cz)?.levels ?? 0) > 0) {
         built += 1;
       }
     }
@@ -186,21 +187,9 @@ export class RampGround {
     if (typeof chunk !== 'object') {
       return undefined;
     }
-    const field = this.holdsNoGround(chunk) ? NO_GROUND : this.build(cx, cy, cz);
+    const field = this.build(cx, cy, cz);
     this.fields.set(key, field);
     return field;
-  }
-
-  /**
-   * Whether a chunk plainly holds no ground under open air, so its field is empty without a build: it is all open air,
-   * or all one block under a chunk that is all one block too, as most chunks under the surface are.
-   */
-  private holdsNoGround(chunk: Chunk): boolean {
-    if (chunk.uniformId === undefined || chunk.uniformId === AIR) {
-      return chunk.uniformId === AIR;
-    }
-    const above = this.world.getChunk(chunk.cx, chunk.cy + 1, chunk.cz);
-    return typeof above === 'object' && above.uniformId !== undefined && above.uniformId !== AIR;
   }
 
   private build(cx: number, cy: number, cz: number): RampField {
@@ -212,13 +201,18 @@ export class RampGround {
         }
       }
     }
+    const chunkAt = (x: number, y: number, z: number) => chunks[x - cx + 1 + 3 * (z - cz + 1 + 3 * (y - cy))];
     const read: RampRead = {
       blocks: this.blocks,
       blockAt: (x, y, z) => {
-        const chunk = chunks[toChunk(x) - cx + 1 + 3 * (toChunk(z) - cz + 1 + 3 * (toChunk(y) - cy))];
-        return typeof chunk === 'object' ? chunk.get(toLocal(x), toLocal(y), toLocal(z)) : 0;
+        const chunk = chunkAt(toChunk(x), toChunk(y), toChunk(z));
+        return typeof chunk === 'object' ? chunk.get(toLocal(x), toLocal(y), toLocal(z)) : AIR;
       },
       hard: playerWork(this.world),
+      holds: chunksHold((x, y, z) => {
+        const chunk = chunkAt(x, y, z);
+        return typeof chunk === 'object' ? (chunk.raw() ?? chunk.uniformId ?? AIR) : AIR;
+      }),
     };
     const origin: Vec3 = [cx * CHUNK, cy * CHUNK, cz * CHUNK];
     return rampField(read, { min: origin, max: [origin[0] + CHUNK, origin[1] + CHUNK, origin[2] + CHUNK] });

@@ -207,4 +207,34 @@ describe('ramp mesh', () => {
     expect(pit((world, x, z) => world.setBlock(x, TOP, z, 0))).toBeGreaterThan(0);
     expect(pit((world, x, z) => world.dig(x, TOP, z))).toBe(0);
   });
+
+  it("skips no slope whose ground or open air lies in a neighbour's cells of the field's box", () => {
+    // Each world holds its slopes where the chunk's own blocks alone show no ground that bears one.
+    const fill = (world: World, [x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, id: number) => {
+      for (let y = y0; y < y1; y++) {
+        for (let z = z0; z < z1; z++) {
+          for (let x = x0; x < x1; x++) {
+            world.setBlock(x, y, z, id);
+          }
+        }
+      }
+    };
+    // Ground and its bank wholly in the chunk beside, sloping onto the column of it the box takes in.
+    const beside = new World();
+    fill(beside, [-12, 0, LO], [0, 1, HI], GROUND);
+    fill(beside, [-6, 1, LO], [-5, 2, HI], RAISED);
+    // The chunk solid ground to its top, open only to the chunk above, where the bank stands.
+    const solid = new World();
+    fill(solid, [...RAMP_BOX.min], [...RAMP_BOX.max], GROUND);
+    solid.setBlock(16, RAMP_BOX.max[1], 16, RAISED);
+    for (const world of [beside, solid]) {
+      const [neighbourhood] = new SentChunks().send(world, [0, 0, 0], -10);
+      const received = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood });
+      const read = rampReadFrom(received.neighbourhood, rampBlocks);
+      const cellByCell: RampRead = { blocks: read.blocks, blockAt: read.blockAt, hard: read.hard };
+      const field = rampField(read, RAMP_BOX);
+      expect(field.cells.length).toBeGreaterThan(0);
+      expect(field).toEqual(rampField(cellByCell, RAMP_BOX));
+    }
+  });
 });
