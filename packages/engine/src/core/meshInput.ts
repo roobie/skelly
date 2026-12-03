@@ -151,8 +151,8 @@ export const rampReadFrom = (neighbourhood: Neighbourhood, blocks: RampRead['blo
     blockAt: (x, y, z) => (inside(x, y, z) ? copied()[at(x, y, z)]! : 0),
     hard: (x, y, z) => inside(x, y, z) && hard.has(at(x, y, z)),
     // Past the border every cell reads as air, whatever its chunk holds, so a box reaching past it is never ruled out.
-    holds: (box, marked) =>
-      !(inside(...box.min) && inside(box.max[0] - 1, box.max[1] - 1, box.max[2] - 1)) || chunkHolds(box, marked),
+    holds: (box, sought) =>
+      !(inside(...box.min) && inside(box.max[0] - 1, box.max[1] - 1, box.max[2] - 1)) || chunkHolds(box, sought),
   };
 };
 

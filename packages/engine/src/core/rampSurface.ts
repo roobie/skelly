@@ -18,11 +18,12 @@ export interface RampRead {
    */
   readonly hard: (x: number, y: number, z: number) => boolean;
   /**
-   * Whether any cell of `box` holds a block `marked` flags by runtime id; see `chunksHold`. A read that keeps its terrain
-   * in chunks answers from each chunk's own store, so a field skips a box with no ground that could bear a slope
-   * without reading it cell by cell.
+   * Whether any cell of `box` holds a block whose runtime id `sought` flags with 1; see `chunksHold`. A read that keeps
+   * its terrain in chunks answers from each chunk's own store, so a field skips a box with no ground that could bear a
+   * slope without reading it cell by cell. It may answer true where `blockAt` shows no such block, never false where
+   * it shows one, since a false answer drops every slope in the box.
    */
-  readonly holds?: (box: RampBox, marked: Uint8Array) => boolean;
+  readonly holds?: (box: RampBox, sought: Uint8Array) => boolean;
 }
 
 /**
@@ -32,11 +33,11 @@ export interface RampRead {
  */
 export const chunksHold =
   (chunkAt: (cx: number, cy: number, cz: number) => ChunkBlocks): NonNullable<RampRead['holds']> =>
-  ({ min, max }, marked) => {
+  ({ min, max }, sought) => {
     for (let cy = toChunk(min[1]); cy <= toChunk(max[1] - 1); cy++) {
       for (let cz = toChunk(min[2]); cz <= toChunk(max[2] - 1); cz++) {
         for (let cx = toChunk(min[0]); cx <= toChunk(max[0] - 1); cx++) {
-          if (storeHolds(chunkAt(cx, cy, cz), [cx, cy, cz], { min, max }, marked)) {
+          if (storeHolds(chunkAt(cx, cy, cz), [cx, cy, cz], { min, max }, sought)) {
             return true;
           }
         }
@@ -45,10 +46,10 @@ export const chunksHold =
     return false;
   };
 
-/** Whether the cells of `box` within the chunk `at`, which stores `blocks`, hold a block `marked` flags. */
-const storeHolds = (blocks: ChunkBlocks, at: Readonly<Vec3>, { min, max }: RampBox, marked: Uint8Array): boolean => {
+/** Whether the cells of `box` within the chunk `at`, which stores `blocks`, hold a block whose id `sought` flags. */
+const storeHolds = (blocks: ChunkBlocks, at: Readonly<Vec3>, { min, max }: RampBox, sought: Uint8Array): boolean => {
   if (typeof blocks === 'number') {
-    return marked[blocks] === 1;
+    return sought[blocks] === 1;
   }
   const local = (axis: 0 | 1 | 2) =>
     [Math.max(min[axis] - CHUNK * at[axis], 0), Math.min(max[axis] - CHUNK * at[axis], CHUNK)] as const;
@@ -57,7 +58,7 @@ const storeHolds = (blocks: ChunkBlocks, at: Readonly<Vec3>, { min, max }: RampB
     for (let z = z0; z < z1; z++) {
       const row = localIndex(0, y, z);
       for (let x = row + x0; x < row + x1; x++) {
-        if (marked[blocks[x]!] === 1) {
+        if (sought[blocks[x]!] === 1) {
           return true;
         }
       }
@@ -271,7 +272,7 @@ const bearingGround = (read: RampRead, { min, max }: RampBox): (RampBox | undefi
 };
 
 /** Open air, flagged for `RampRead['holds']`: block id 0 is air in every registry. */
-const AIR = Uint8Array.of(1);
+const AIR_FLAG = Uint8Array.of(1);
 
 const bearingIds = new WeakMap<RampRead['blocks'], Uint8Array>();
 
@@ -293,7 +294,7 @@ const slopeBearing = (blocks: RampRead['blocks']): Uint8Array => {
 const mayBear = (read: RampRead, { min, max }: RampBox): boolean =>
   !read.holds ||
   (read.holds({ min, max }, slopeBearing(read.blocks)) &&
-    read.holds({ min: [min[0], min[1] + 1, min[2]], max: [max[0], max[1] + 1, max[2]] }, AIR));
+    read.holds({ min: [min[0], min[1] + 1, min[2]], max: [max[0], max[1] + 1, max[2]] }, AIR_FLAG));
 
 /** Whether the block `id` in a cell under open air is ground a slope can form on. */
 const bearsSlope = (read: RampRead, id: number, [x, y, z]: Readonly<Vec3>): boolean => {

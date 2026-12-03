@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../src/core/coords.ts';
 import type { MeshData } from '../src/core/mesher.ts';
 import { RAMP_BOX, rampReadFrom } from '../src/core/meshInput.ts';
+import { RampGround } from '../src/core/rampGround.ts';
 import { playerWorkIn, type RampRead, rampField } from '../src/core/rampSurface.ts';
 import { MESH_REACH, World } from '../src/core/world.ts';
 import type { MesherInit } from '../src/game/mesherProtocol.ts';
@@ -208,7 +209,7 @@ describe('ramp mesh', () => {
     expect(pit((world, x, z) => world.dig(x, TOP, z))).toBe(0);
   });
 
-  it("skips no slope whose ground or open air lies in a neighbour's cells of the field's box", () => {
+  it('skips no slope whose ground or open air lies in a neighbouring chunk, in the mesh or the simulation', () => {
     // Each world holds its slopes where the chunk's own blocks alone show no ground that bears one.
     const fill = (world: World, [x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, id: number) => {
       for (let y = y0; y < y1; y++) {
@@ -235,6 +236,10 @@ describe('ramp mesh', () => {
       const field = rampField(read, RAMP_BOX);
       expect(field.cells.length).toBeGreaterThan(0);
       expect(field).toEqual(rampField(cellByCell, RAMP_BOX));
+      // The simulation builds a field per chunk from the world's own chunks, so each slope is its chunk's to keep.
+      const ground = new RampGround(world, rampBlocks);
+      expect(field.cells.map(({ x, y, z }) => ground.slopeAt(x, y + 1, z))).toEqual(field.cells);
+      ground.dispose();
     }
   });
 });
