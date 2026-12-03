@@ -933,7 +933,7 @@ export class Inventory {
     return item;
   }
 
-  actorItems: () => Iterable<readonly [number, Pick<Actor, 'worn'>]> = () => [];
+  actorItems: () => Iterable<readonly [number, Pick<Actor, 'worn' | 'carry'>]> = () => [];
 
   validateActorItems(actors: readonly { id: number; actor: ActorState }[]): void {
     validateInventoryTree(this.registry, this.snapshotState(), this.vehicles.snapshotState(), actors);
@@ -1026,6 +1026,7 @@ export class Inventory {
           ...(spotOf(location) ? { at: spotOf(location)! } : {}),
         };
       case 'actorWorn':
+      case 'actorCarry':
         throw new Error('Live actor equipment has no receiving target');
       case 'corpseWorn':
         throw new Error('Corpse garments have no receiving target');
@@ -2444,6 +2445,7 @@ export class Inventory {
   placeOf(location: Location): Place | undefined {
     switch (location.kind) {
       case 'actorWorn':
+      case 'actorCarry':
         return { kind: 'actor', actorId: location.actorId };
       case 'buried':
         return { kind: 'buried', cell: location.cell };
@@ -3385,6 +3387,7 @@ export class Inventory {
         this.entities.hostWork(from.entity, undefined);
         return;
       case 'actorWorn':
+      case 'actorCarry':
         throw new Error('Live actor equipment cannot be removed');
       case 'work':
         throw new Error('Craft inputs are owned by the work item');
@@ -3526,6 +3529,12 @@ const validateWorkHosting = (state: InventoryState, tree: readonly { item: ItemS
 };
 
 const validateActorWornState = (registry: Registry, actor: ActorState): void => {
+  if (!Array.isArray(actor.carry)) {
+    throw new Error('Missing actor carry ownership');
+  }
+  if (actor.outfit !== undefined && !registry.actorOutfits.has(actor.outfit)) {
+    throw new Error(`Missing actor outfit ${actor.outfit}`);
+  }
   if (!actor.worn || typeof actor.worn !== 'object' || Array.isArray(actor.worn)) {
     throw new Error('Missing actor worn ownership');
   }

@@ -22,9 +22,6 @@ import type { inputBindings } from '../../src/product/input.ts';
 import type { saveTestHandle } from '../../src/saveTestHandle.ts';
 import type { mountChargerFlow } from './charger-flow.ts';
 import type { BrowserFailureFrame, BrowserFailureFrames } from './failure-diagnostics.mjs';
-import type { GateEvent, StartGesture } from './firefox-first-click.mjs';
-import type { FirefoxUiStartupSample } from './firefox-ui.mjs';
-import type * as FirefoxUiActors from './firefox-ui-actors.ts';
 import type { FullAutoProbe } from './full-auto.mjs';
 import type { statePixelFixture } from './item-state-pixels.ts';
 import type { mountRecoveryProbe } from './liquid-recovery-ui.ts';
@@ -364,14 +361,6 @@ declare global {
   var __casePoolResult: CasePoolResult;
   var recordModelLoadAudit: (record: ModelLoadAuditRecord) => void;
 
-  var firefoxUiActors: typeof FirefoxUiActors;
-  var firefoxUiFrames: number;
-  var firefoxUiStartupSample: FirefoxUiStartupSample | undefined;
-  var firefoxGateEvents: GateEvent[];
-  var firefoxF10Prevented: boolean;
-  var firefoxNativeInitialTime: number;
-  var firefoxNativeGateEvents: GateEvent[];
-  var __startGesture: StartGesture;
   var fullAutoProbe: FullAutoProbe;
   /** The page half of `simulation-wait.mjs`, `waitForSimulation`, keyed by wait id. */
   var simulationWaits:

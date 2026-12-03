@@ -1,13 +1,6 @@
 {
   "meleeClasses": [
     {
-      "attributes": {
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "damageVariance": 0.050000000000000003,
       "headDamageMultiplier": 1.7,
       "id": "blunt",
@@ -16,13 +9,6 @@
       "speedMultiplier": 0.84999999999999998
     },
     {
-      "attributes": {
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "damageVariance": 0.17999999999999999,
       "headDamageMultiplier": 1,
       "id": "cut",
@@ -31,13 +17,6 @@
       "speedMultiplier": 1
     },
     {
-      "attributes": {
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
-      },
       "damageVariance": 0.40000000000000002,
       "headDamageMultiplier": 1,
       "id": "pierce",
@@ -46,12 +25,10 @@
       "speedMultiplier": 1.1499999999999999
     },
     {
-      "attributes": {
-        "impulse": {
-          "strength": {
-            "exponent": 1
-          }
-        }
+      "body": {
+        "damage": 8,
+        "damageKind": "blunt",
+        "impulse": 4
       },
       "capability": "unarmed",
       "damageVariance": 0,
@@ -63,10 +40,7 @@
       "unarmed": {
         "contactFraction": 0.40000000000000002,
         "cooldownSimSeconds": 0.80000000000000004,
-        "damage": 8,
-        "damageKind": "blunt",
         "hitSound": "melee_hit_fist",
-        "impulse": 4,
         "motion": "swing",
         "reach": 0.10000000000000001,
         "stamina": 4,

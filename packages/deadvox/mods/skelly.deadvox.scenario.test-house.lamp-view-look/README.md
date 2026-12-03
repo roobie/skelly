@@ -12,7 +12,7 @@ Follow its forecourt past the opening without entering, then look down toward it
 behind a jamb: its spill must still light the visible outside floor. This separates seeing the source from
 seeing what it illuminates, without ignition or skill setup.
 
-Use the debug panel's item-shadow readout while facing the rooms, then turn away and back.
+Open Diagnostics → Live readouts in the debug panel and use the item-shadow readout while facing the rooms, then turn away and back.
 A selected closed-room lamp must contribute to culled lamps, not drawn maps; a visible spill may take its slot. The glazed room must remain illuminated;
 a settled dropped map need not draw again until a caster changes. Turning back must refresh it before
 showing its shadow. Walk around the closed room: its exterior must not glow from the lamp inside.

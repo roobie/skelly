@@ -16,7 +16,10 @@ type TransitionInput = MenuStateInput & { pointerLockChanged?: boolean; resumeRe
 const cases: {
   name: string;
   input: TransitionInput;
-  expected: Omit<ReturnType<typeof computeMenuState>, 'goLabel'>;
+  expected: Omit<
+    ReturnType<typeof computeMenuState>,
+    'goLabel' | 'inputContext' | 'allowsDebugMenus' | 'pauseOnAttentionLoss'
+  >;
 }[] = [
   {
     name: 'start: not started shows the overlay and pauses',
@@ -180,7 +183,7 @@ const cases: {
     },
   },
   {
-    name: 'a frame between resume request and pointer lock does not reopen the pause menu',
+    name: 'pending resume keeps the visible pause card interactive until lock arrives',
     input: { ...base, started: true, mainMenuOpen: false, resumeRequested: true },
     expected: {
       started: true,
@@ -188,7 +191,7 @@ const cases: {
       inventoryOpen: false,
       debugMenuOpen: false,
       closeOtherMenus: false,
-      menuPointer: false,
+      menuPointer: true,
       overlayHidden: false,
       paused: true,
     },
@@ -440,6 +443,90 @@ describe('save controls flow through the shared menu state', () => {
 });
 
 describe('menu and pause state transitions', () => {
+  it('derives the same input and menu admission for every visible card regardless of remembered intent', () => {
+    const flags = [
+      'started',
+      'mainMenuOpen',
+      'inventoryOpen',
+      'readingOpen',
+      'debugMenuOpen',
+      'spawnMenuOpen',
+      'reviewMapOpen',
+      'pointerLocked',
+      'dead',
+      'pointerLockChanged',
+      'resumeRequested',
+      'titleActive',
+      'loading',
+    ] as const;
+    const visibleIntents = new Set<string>();
+    for (let bits = 0; bits < 2 ** flags.length; bits += 1) {
+      const input = { ...base };
+      for (const [index, flag] of flags.entries()) {
+        input[flag] = Boolean(bits & (1 << index));
+      }
+      const state = computeMenuState(input);
+      if (!state.overlayHidden) {
+        expect(state.inputContext, JSON.stringify(input)).toBe(input.loading || input.titleActive ? 'title' : 'menu');
+        expect(state.menuPointer).toBe(true);
+        expect(state.allowsDebugMenus, JSON.stringify(input)).toBe(false);
+        expect(state.pauseOnAttentionLoss).toBe(false);
+        visibleIntents.add(`${state.inputContext}:${input.mainMenuOpen}:${state.allowsDebugMenus}`);
+      }
+    }
+    expect(visibleIntents).toContain('menu:false:false');
+    expect(visibleIntents).toContain('menu:true:false');
+  });
+
+  it.each([
+    { owner: { debugMenuOpen: true }, context: 'debug-panel', attention: true },
+    { owner: { debugMenuOpen: true, pointerLocked: true }, context: 'debug-panel', attention: false },
+    { owner: { debugMenuOpen: true, spawnMenuOpen: true }, context: 'spawn', attention: true },
+    { owner: { pointerLocked: true }, context: undefined, attention: false },
+    { owner: { inventoryOpen: true }, context: 'inventory', attention: true },
+    { owner: { inventoryOpen: true, pointerLocked: true }, context: 'inventory', attention: false },
+    { owner: { readingOpen: true }, context: 'reading', attention: true },
+    { owner: { readingOpen: true, pointerLocked: true }, context: 'reading', attention: false },
+    { owner: { reviewMapOpen: true }, context: 'review-map', attention: false },
+    { owner: { dead: true }, context: 'menu', attention: false },
+  ])('keeps the active or terminal input owner when the pause card is hidden: %j', ({ owner, context, attention }) => {
+    expect(
+      computeMenuState({
+        ...base,
+        started: true,
+        mainMenuOpen: false,
+        debugMenuOpen: false,
+        ...owner,
+      }),
+    ).toMatchObject({
+      mainMenuOpen: false,
+      overlayHidden: true,
+      paused: false,
+      inputContext: context,
+      pauseOnAttentionLoss: attention,
+      allowsDebugMenus: true,
+    });
+  });
+
+  it('keeps an unlocked editing panel active until the unlock is applied as a pause intent', () => {
+    const editing = { ...base, started: true, mainMenuOpen: false, debugMenuOpen: true, pointerLocked: false };
+    expect(computeMenuState(editing)).toMatchObject({
+      mainMenuOpen: false,
+      debugMenuOpen: true,
+      overlayHidden: true,
+      paused: false,
+      menuPointer: true,
+    });
+    expect(computeMenuState({ ...editing, pointerLockChanged: true })).toMatchObject({
+      mainMenuOpen: true,
+      debugMenuOpen: false,
+      closeOtherMenus: true,
+      overlayHidden: false,
+      paused: true,
+      menuPointer: true,
+    });
+  });
+
   it('keeps an unentered title screen visible and paused despite inventory or debug requests', () => {
     const state = computeMenuState({
       ...base,
@@ -481,6 +568,12 @@ describe('menu and pause state transitions', () => {
   });
 
   it.each(cases)('$name', ({ input, expected }) => {
-    expect(computeMenuState(input)).toEqual({ ...expected, goLabel: expect.any(String) });
+    const {
+      inputContext: _owner,
+      allowsDebugMenus: _admission,
+      pauseOnAttentionLoss: _attention,
+      ...presentation
+    } = computeMenuState(input);
+    expect(presentation).toEqual({ ...expected, goLabel: expect.any(String) });
   });
 });
