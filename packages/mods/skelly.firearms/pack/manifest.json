@@ -88,6 +88,62 @@
     },
     {
       "kind": "json",
+      "path": "gungen/ar15_barrel_16_mid.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_bolt_carrier.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_charging_handle.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_flash_hider.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_gas_block_low.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_grip.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_handguard_free_float.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_lower.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_port_cover.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_rail_front_sight.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_rear_sight.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_stock_collapsible.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_tube_carbine.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/ar15_upper_flattop.model.json"
+    },
+    {
+      "kind": "json",
       "path": "gungen/barrel_ak_medium.model.json"
     },
     {
@@ -97,10 +153,6 @@
     {
       "kind": "json",
       "path": "gungen/barrel_ar_large_medium.model.json"
-    },
-    {
-      "kind": "json",
-      "path": "gungen/barrel_ar_medium.model.json"
     },
     {
       "kind": "json",
@@ -121,10 +173,6 @@
     {
       "kind": "json",
       "path": "gungen/bolt_carrier_ak.model.json"
-    },
-    {
-      "kind": "json",
-      "path": "gungen/bolt_carrier_ar.model.json"
     },
     {
       "kind": "json",
@@ -184,10 +232,6 @@
     },
     {
       "kind": "json",
-      "path": "gungen/charging_handle_ar.model.json"
-    },
-    {
-      "kind": "json",
       "path": "gungen/charging_handle_ar_large.model.json"
     },
     {
@@ -205,10 +249,6 @@
     {
       "kind": "json",
       "path": "gungen/front_sight_ak.model.json"
-    },
-    {
-      "kind": "json",
-      "path": "gungen/front_sight_ar.model.json"
     },
     {
       "kind": "json",
@@ -232,15 +272,7 @@
     },
     {
       "kind": "json",
-      "path": "gungen/grip_standard.model.json"
-    },
-    {
-      "kind": "json",
       "path": "gungen/handguard_ak.model.json"
-    },
-    {
-      "kind": "json",
-      "path": "gungen/handguard_ar_clamped.model.json"
     },
     {
       "kind": "json",
@@ -269,10 +301,6 @@
     {
       "kind": "json",
       "path": "gungen/lower_ak.model.json"
-    },
-    {
-      "kind": "json",
-      "path": "gungen/lower_ar.model.json"
     },
     {
       "kind": "json",
@@ -376,10 +404,6 @@
     },
     {
       "kind": "json",
-      "path": "gungen/receiver_ar.model.json"
-    },
-    {
-      "kind": "json",
       "path": "gungen/receiver_ar_large.model.json"
     },
     {
@@ -477,10 +501,6 @@
     {
       "kind": "json",
       "path": "gungen/stock_m4_long.model.json"
-    },
-    {
-      "kind": "json",
-      "path": "gungen/stock_m4_medium.model.json"
     },
     {
       "kind": "json",
@@ -704,6 +724,62 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/ar15_barrel_16_mid.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_bolt_carrier.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_charging_handle.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_flash_hider.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_gas_block_low.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_grip.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_handguard_free_float.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_lower.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_port_cover.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_rail_front_sight.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_rear_sight.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_stock_collapsible.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_tube_carbine.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/ar15_upper_flattop.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/barrel_ak_medium.glb"
     },
     {
@@ -713,10 +789,6 @@
     {
       "kind": "asset",
       "path": "assets/models/barrel_ar_large_medium.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/barrel_ar_medium.glb"
     },
     {
       "kind": "asset",
@@ -737,10 +809,6 @@
     {
       "kind": "asset",
       "path": "assets/models/bolt_carrier_ak.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/bolt_carrier_ar.glb"
     },
     {
       "kind": "asset",
@@ -816,10 +884,6 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/charging_handle_ar.glb"
-    },
-    {
-      "kind": "asset",
       "path": "assets/models/charging_handle_ar_large.glb"
     },
     {
@@ -837,10 +901,6 @@
     {
       "kind": "asset",
       "path": "assets/models/front_sight_ak.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/front_sight_ar.glb"
     },
     {
       "kind": "asset",
@@ -864,15 +924,7 @@
     },
     {
       "kind": "asset",
-      "path": "assets/models/grip_standard.glb"
-    },
-    {
-      "kind": "asset",
       "path": "assets/models/handguard_ak.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/handguard_ar_clamped.glb"
     },
     {
       "kind": "asset",
@@ -901,10 +953,6 @@
     {
       "kind": "asset",
       "path": "assets/models/lower_ak.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/lower_ar.glb"
     },
     {
       "kind": "asset",
@@ -1005,10 +1053,6 @@
     {
       "kind": "asset",
       "path": "assets/models/receiver_ak.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/receiver_ar.glb"
     },
     {
       "kind": "asset",
@@ -1117,10 +1161,6 @@
     {
       "kind": "asset",
       "path": "assets/models/stock_m4_long.glb"
-    },
-    {
-      "kind": "asset",
-      "path": "assets/models/stock_m4_medium.glb"
     },
     {
       "kind": "asset",
