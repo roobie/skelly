@@ -55,6 +55,11 @@ refused rather than ignored. A capability carries only the numbers its reader ne
 Driven and steered belong to the part type, not the fitting, so converting a vehicle's drive means swapping a part,
 which is also a gameplay hook: finding a driven axle.
 
+A track is a capability of its own and not a wheel, because a band has no axle or radius and a reader that rolls on
+wheels would roll on it wrongly. What the band rests on is what it runs round, so its supports alone say which sprocket
+drives it and which wheels carry it, and a build that loses a track loses that side's drive with no second flag to keep
+in step.
+
 Structure is marked explicitly so code can tell a supporting part from one whose capabilities were forgotten, and an
 empty list can later be refused as an authoring mistake. Getting in and moving are separate: a bonnet moves without
 being a way in, and an open cart is a way in without moving.
