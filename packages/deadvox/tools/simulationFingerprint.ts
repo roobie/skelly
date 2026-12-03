@@ -56,6 +56,8 @@ export const SIMULATION_ENTRIES = [
   'engine/core/vehicleWork.ts',
   'engine/core/storage.ts',
   'engine/core/soundPicker.ts',
+  // The ground surface every body, ray and car meets, so it decides movement and hits.
+  'engine/core/rampSurface.ts',
   'engine/game/player.ts',
   'engine/game/rest.ts',
   'engine/game/survival.ts',
