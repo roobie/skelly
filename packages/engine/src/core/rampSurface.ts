@@ -526,6 +526,45 @@ const prismFaces = (triangle: readonly [Vec3, Vec3, Vec3]): StrutFace[] => {
   ];
 };
 
+/** A flat piece of a slope's surface, by its corners as (x, height, z). */
+export type RampTriangle = readonly [Vec3, Vec3, Vec3];
+
+/**
+ * The two triangles a slope's surface splits into along its diagonal, measured from the low corner of its ground
+ * block's top in a world of `size` to a block. Each is flat where the cell's four corners are not.
+ */
+export const rampTriangles = (
+  { rises, diagonal }: Pick<RampCell, 'rises' | 'diagonal'>,
+  size: number,
+): [RampTriangle, RampTriangle] => {
+  const corner = (u: number, v: number): Vec3 => [u * size, rises[2 * u + v]! * size, v * size];
+  const [a, b, c, d] = [corner(0, 0), corner(0, 1), corner(1, 0), corner(1, 1)];
+  return diagonal === 0
+    ? [
+        [a, b, d],
+        [a, d, c],
+      ]
+    : [
+        [a, b, c],
+        [b, d, c],
+      ];
+};
+
+/** The triangles of a slope that stand above its ground block's top, which alone add to the solid the block is. */
+const risingTriangles = (cell: Pick<RampCell, 'rises' | 'diagonal'>, size: number): RampTriangle[] =>
+  rampTriangles(cell, size).filter((triangle) => triangle.some(([, height]) => height > 0));
+
+/**
+ * A slope's solid for a physics world, as the corner points of one convex hull per rising triangle, measured as
+ * `rampTriangles` measures: the triangle's corners and a point under each on the bottom of the ground block. The block
+ * fills that depth already, so reaching into it only keeps a hull's low edge from being a knife blade. Every collider
+ * world builds its slopes from these, so a rigid body rests on the surface the field's heights describe.
+ */
+export const rampPrisms = (cell: Pick<RampCell, 'rises' | 'diagonal'>, size: number): Float64Array[] =>
+  risingTriangles(cell, size).map((triangle) =>
+    Float64Array.from(triangle.flatMap(([x, height, z]) => [x, height, z, x, -size, z])),
+  );
+
 /** A slope's hit belongs to its ground block, the block beneath the cell it fills. */
 const GROUND: Vec3 = [0, -1, 0];
 
@@ -536,27 +575,7 @@ const GROUND: Vec3 = [0, -1, 0];
  * through the slope it starts in, so whatever rests or is held there is not stopped where it stands.
  */
 export const rampRayShape = (cell: RampCell): RayShape => {
-  const [h00, h01, h10, h11] = cell.rises;
-  const [a, b, c, d]: [Vec3, Vec3, Vec3, Vec3] = [
-    [0, h00, 0],
-    [0, h01, 1],
-    [1, h10, 0],
-    [1, h11, 1],
-  ];
-  const triangles = (
-    cell.diagonal === 0
-      ? [
-          [a, b, d],
-          [a, d, c],
-        ]
-      : [
-          [a, b, c],
-          [b, d, c],
-        ]
-  ) as [Vec3, Vec3, Vec3][];
-  const shapes = triangles
-    .filter((triangle) => triangle.some((corner) => corner[1] > 0))
-    .map((triangle) => convexShape(prismFaces(triangle)));
+  const shapes = risingTriangles(cell, 1).map((triangle) => convexShape(prismFaces(triangle)));
   return (origin, direction, maximum) => {
     const [u, y, v] = origin;
     if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && y >= 0 && y < riseWithin(cell, u, v)) {

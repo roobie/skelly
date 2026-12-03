@@ -18,6 +18,7 @@ import {
   type Vec3,
   voxelBounds,
 } from '@skelly/engine/pose';
+import { type RampCell, rampPrisms } from '@skelly/engine/world';
 import RAPIER from './ragdollRapier.ts';
 import { angularVelocity, type RigidBody, type RigidWorld } from './rigidImpulse.ts';
 
@@ -204,6 +205,24 @@ export interface Ragdoll {
   sleepSteps?: number;
 }
 
+const blockCollider = (size: number, [x, y, z]: Vec3) =>
+  RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2).setTranslation(
+    (x + 0.5) * size,
+    (y + 0.5) * size,
+    (z + 0.5) * size,
+  );
+
+/**
+ * A slope's colliders, from the solids every collider world builds its slopes of; see
+ * `packages/engine/src/core/rampSurface.ts`, `rampPrisms`. Each is placed by its ground block, as a block's own
+ * collider is, so the solver's single precision costs a slope no more than it costs a block far from the origin.
+ */
+const slopeColliders = (slope: RampCell, size: number) =>
+  rampPrisms(slope, size).flatMap((points) => {
+    const hull = RAPIER.ColliderDesc.convexHull(Float32Array.from(points));
+    return hull ? [hull.setTranslation(slope.x * size, (slope.y + 1) * size, slope.z * size)] : [];
+  });
+
 let initialization: Promise<void> | undefined;
 export const initializeRagdollPhysics = (): Promise<void> => {
   initialization ??= RAPIER.init();
@@ -232,7 +251,9 @@ export class RagdollWorld {
   private readonly corpses = new Set<Ragdoll>();
   private readonly debris = new Map<Ragdoll, { body: RigidBody; ground: RigidWorld; cell: string }>();
   private readonly terrain = new Map<Ragdoll, { ground: RigidWorld; cell: string }>();
-  private readonly cells = new Map<string, { collider: InstanceType<typeof RAPIER.Collider>; users: number }>();
+  private readonly cells = new Map<string, { colliders: InstanceType<typeof RAPIER.Collider>[]; users: number }>();
+  /** Ground switched off under bodies, to remove once none is left; see `releaseCell`. */
+  private readonly retired: InstanceType<typeof RAPIER.Collider>[] = [];
   private remainder = 0;
   private disposed = false;
 
@@ -465,31 +486,55 @@ export class RagdollWorld {
     return piece;
   }
 
-  private buildGround(corpse: Ragdoll, position: Vec3, ground: RigidWorld): void {
+  /** Holds the ground around `position` for a body and gives up the rest, which may lie `underBodies` when the ground itself changed. */
+  private buildGround(corpse: Ragdoll, position: Vec3, ground: RigidWorld, underBodies = false): void {
     const size = ground.blockSize;
     const origin = position.map((value) => Math.floor(value / size));
     const desired = new Set<string>();
     const radius = this.config.footprintMetres.map((value) => Math.ceil(value / size));
+    const rows = [origin[1]! - radius[1]!, origin[1]! + radius[1]!] as const;
     for (let x = origin[0]! - radius[0]!; x <= origin[0]! + radius[0]!; x++) {
-      for (let y = origin[1]! - radius[1]!; y <= origin[1]! + radius[1]!; y++) {
-        for (let z = origin[2]! - radius[2]!; z <= origin[2]! + radius[2]!; z++) {
-          if (ground.isSolid(x, y, z)) {
-            const key = `${size}:${x}:${y}:${z}`;
-            desired.add(key);
-            this.retainCell(corpse, key, size, [x, y, z]);
-          }
+      for (let z = origin[2]! - radius[2]!; z <= origin[2]! + radius[2]!; z++) {
+        for (const key of this.retainColumn(corpse, ground, [x, z], rows)) {
+          desired.add(key);
         }
       }
     }
     for (const key of corpse.ground) {
       if (!desired.has(key)) {
-        this.releaseCell(key);
+        this.releaseCell(key, underBodies);
         corpse.ground.delete(key);
       }
     }
   }
 
-  private retainCell(corpse: Ragdoll, key: string, size: number, [x, y, z]: Vec3): void {
+  /** Retains the ground of one column's rows, `lowest` to `highest`, for a body, and returns its cells' keys. */
+  private retainColumn(
+    corpse: Ragdoll,
+    ground: RigidWorld,
+    [x, z]: readonly [number, number],
+    [lowest, highest]: readonly [number, number],
+  ): string[] {
+    const size = ground.blockSize;
+    const keys: string[] = [];
+    // A slope lies only in an open cell over ground, so only those cells ask for one.
+    let overGround = ground.isSolid(x, lowest - 1, z);
+    for (let y = lowest; y <= highest; y++) {
+      const solid = ground.isSolid(x, y, z);
+      const slope = solid || !overGround ? undefined : ground.slopeAt?.(x, y, z);
+      overGround = solid;
+      if (solid) {
+        keys.push(`${size}:${x}:${y}:${z}`);
+        this.retainCell(corpse, keys.at(-1)!, () => [blockCollider(size, [x, y, z])]);
+      } else if (slope) {
+        keys.push(`slope:${size}:${x}:${y}:${z}`);
+        this.retainCell(corpse, keys.at(-1)!, () => slopeColliders(slope, size));
+      }
+    }
+    return keys;
+  }
+
+  private retainCell(corpse: Ragdoll, key: string, shapes: () => InstanceType<typeof RAPIER.ColliderDesc>[]): void {
     if (corpse.ground.has(key)) {
       return;
     }
@@ -497,11 +542,7 @@ export class RagdollWorld {
     if (!cell) {
       cell = {
         users: 0,
-        collider: this.world!.createCollider(
-          RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2)
-            .setTranslation((x + 0.5) * size, (y + 0.5) * size, (z + 0.5) * size)
-            .setFriction(this.config.friction),
-        ),
+        colliders: shapes().map((shape) => this.world!.createCollider(shape.setFriction(this.config.friction))),
       };
       this.cells.set(key, cell);
     }
@@ -509,16 +550,61 @@ export class RagdollWorld {
     corpse.ground.add(key);
   }
 
+  /**
+   * Brings every body's ground up to date after the world's slopes went or came, and lets the bodies at rest fall
+   * again, so none is left lying on a slope that is gone or under one that arrived. A body whose colliders are hidden
+   * holds no ground and stays.
+   */
+  groundChanged(): void {
+    for (const corpse of this.corpses) {
+      const [trunk] = corpse.parts;
+      const ground = (this.terrain.get(corpse) ?? this.debris.get(corpse))?.ground;
+      if (!(trunk?.body.isEnabled() && ground)) {
+        continue;
+      }
+      if (corpse.settled) {
+        corpse.settled = false;
+        corpse.steps = 0;
+        for (const part of corpse.parts) {
+          part.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+        }
+      }
+      this.buildGround(corpse, array(trunk.body.translation()), ground, true);
+    }
+  }
+
   private cellAt(position: Vec3, size: number): string {
     return position.map((value) => Math.floor(value / size)).join(':');
   }
 
-  private releaseCell(key: string): void {
+  /**
+   * Gives up one body's hold on a cell of ground, which goes with its last holder. Ground that goes from `underBodies`
+   * is switched off and kept until no body is left, because the solver panics some steps after a collider is removed
+   * that a jointed body was resting on, and switching it off does not (#2239). The kept ground does not build up in
+   * play: only the debug action flips the slope switch after the world is set up.
+   */
+  private releaseCell(key: string, underBodies = false): void {
     const cell = this.cells.get(key)!;
     cell.users -= 1;
-    if (cell.users === 0) {
-      this.world?.removeCollider(cell.collider, false);
-      this.cells.delete(key);
+    if (cell.users > 0) {
+      return;
+    }
+    this.cells.delete(key);
+    for (const collider of cell.colliders) {
+      if (underBodies) {
+        collider.setEnabled(false);
+        this.retired.push(collider);
+      } else {
+        this.world?.removeCollider(collider, false);
+      }
+    }
+  }
+
+  private removeRetired(): void {
+    if (this.world?.bodies.len() === 0) {
+      for (const collider of this.retired.splice(0)) {
+        this.world.removeCollider(collider, false);
+      }
     }
   }
 
@@ -641,10 +727,18 @@ export class RagdollWorld {
     }
   }
 
+  /**
+   * Takes a body out of the physics, past meeting the ground. It gives up its ground too: ground it still held would
+   * stay under the bodies beside it after a change of the world's slopes took it from them.
+   */
   hideColliders(corpse: Ragdoll): void {
     for (const part of corpse.parts) {
       part.body.setEnabled(false);
     }
+    for (const key of corpse.ground) {
+      this.releaseCell(key);
+    }
+    corpse.ground.clear();
   }
 
   counts(): { bodies: number; colliders: number; joints: number } {
@@ -672,6 +766,7 @@ export class RagdollWorld {
     this.corpses.delete(corpse);
     this.debris.delete(corpse);
     this.terrain.delete(corpse);
+    this.removeRetired();
   }
 
   dispose(): void {
@@ -680,6 +775,7 @@ export class RagdollWorld {
     this.world = undefined;
     this.corpses.clear();
     this.cells.clear();
+    this.retired.length = 0;
     this.debris.clear();
     this.terrain.clear();
   }
