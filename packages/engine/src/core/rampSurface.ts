@@ -24,6 +24,12 @@ export const playerWork =
   (x, y, z) =>
     world.dug.has(x, y, z) || world.support.isPlaced([x, y, z]);
 
+/** The cells of one chunk that `playerWork` reads as the player's, by `localIndex`, so a mesher can read them. */
+export const playerWorkIn = (world: Pick<World, 'support' | 'dug'>, [cx, cy, cz]: Vec3): number[] => [
+  ...world.dug.inChunk(cx, cy, cz),
+  ...world.support.placedIn(cx, cy, cz),
+];
+
 /** The cells a field covers: `min` inclusive, `max` exclusive. */
 export interface RampBox {
   readonly min: Readonly<Vec3>;
