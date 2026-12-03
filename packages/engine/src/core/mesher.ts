@@ -27,7 +27,7 @@ import {
   WIDE,
   wideIndex,
 } from './occlusion.ts';
-import { rampMesh, type SlopePolygon, type TrimmedFace } from './rampMesh.ts';
+import { rampMesh, risingSides, type SlopePolygon, sideBit, type TrimmedFace } from './rampMesh.ts';
 import type { RampField } from './rampSurface.ts';
 import { type StrutShape, strutFaces } from './strutShape.ts';
 import { type Point2, type WireMeshes, wirePolygons } from './wireMesh.ts';
@@ -61,6 +61,8 @@ interface Face {
   side2: number[];
   /** Index into `uv` (and so into the per-corner key fields) of the corner at (cu, cv), at cu + 2 * cv. */
   cornerAt: number[];
+  /** For a side face, the `risingSides` bit of the slope cell in front of it: the side that faces back at it. */
+  slopeSide: number;
 }
 
 /** Padded-array index step along x, y and z (see paddedIndex). */
@@ -93,6 +95,7 @@ for (const d of [0, 1, 2] as const) {
       side1: uv.map(([cu]) => (cu ? 1 : -1) * STRIDE[u]!),
       side2: uv.map(([, cv]) => (cv ? 1 : -1) * STRIDE[v]!),
       cornerAt: [0, 1, 2, 3].map((i) => uv.findIndex(([a, b]) => a + 2 * b === i)),
+      slopeSide: d === 1 ? 0 : sideBit(-normal[0], -normal[2]),
     });
   }
 }
@@ -148,7 +151,7 @@ interface Context {
   vweather: number[];
   indices: number[];
   wide: Uint8Array | undefined;
-  /** 1 at the padded index of each ground block a slope lies on. */
+  /** Nonzero at the padded index of each ground block a slope lies on: `SLOPE_GROUND` with its `risingSides`. */
   rampGround: Uint8Array;
 }
 
@@ -188,7 +191,7 @@ const faceKey = (ctx: Context, face: Face, base: number): number => {
   const sloped =
     face === UP
       ? ctx.rampGround[base]
-      : face.d !== 1 && ctx.rampGround[base + face.front - STRIDE[1]!] && solid(ctx, base);
+      : ((ctx.rampGround[base + face.front - STRIDE[1]!] ?? 0) & face.slopeSide) !== 0 && solid(ctx, base);
   return sloped ? 0 : blockFaceKey(ctx, face, base);
 };
 
@@ -464,15 +467,19 @@ const withinPadded = (value: number): boolean => value >= -1 && value <= CHUNK;
 /** Whether chunk-local (`x`, `y`, `z`) lies in the padded array. */
 const inPadded = (x: number, y: number, z: number): boolean => withinPadded(x) && withinPadded(y) && withinPadded(z);
 
+/** The `rampGround` bit set for every slope cell, above any of its `risingSides` bits. */
+const SLOPE_GROUND = 1 << 4;
+
 /** `Context.rampGround` for a chunk's ramp field: a padded array's worth of flags, or none to read as all clear. */
 const groundUnder = (ramps: RampField | undefined): Uint8Array => {
   if (!ramps) {
     return new Uint8Array(0);
   }
   const flags = new Uint8Array(PADDED ** 3);
-  for (const { x, y, z } of ramps.cells.values()) {
+  for (const cell of ramps.cells.values()) {
+    const { x, y, z } = cell;
     if (inPadded(x, y, z)) {
-      flags[paddedIndex(x + 1, y + 1, z + 1)] = 1;
+      flags[paddedIndex(x + 1, y + 1, z + 1)] = SLOPE_GROUND | risingSides(cell);
     }
   }
   return flags;
@@ -520,6 +527,10 @@ const emitPolygon = (ctx: Context, points: readonly Vec3[], facing: Vec3, look: 
   }
 };
 
+/** The block face whose normal is `facing`, an axis direction. */
+const faceToward = (facing: Vec3): Face =>
+  FACES.find((candidate) => candidate.normal.every((value, axis) => value === facing[axis]))!;
+
 /** The wide occlusion level at corner (`x`, `z`) of the top of the ground block in row `y`, as an upward face has it. */
 const topShade = (ctx: Context, x: number, y: number, z: number): number =>
   ctx.sums ? vertexOcclusion(ctx.sums, UP, y, z + (CHUNK + 1) * x) : OPEN_LEVEL;
@@ -529,22 +540,25 @@ const topShade = (ctx: Context, x: number, y: number, z: number): number =>
  * point stands above the ground, lit as the ground's top is at that corner. Slopes take no corner AO: the crease it
  * darkens at a bank's foot is what the slope fills.
  */
-const slopeLook =
-  (ctx: Context, { ground, raised, base, facing }: SlopePolygon) =>
-  (point: Vec3): VertexLook => {
+const slopeLook = (ctx: Context, { ground, raised, base, facing }: SlopePolygon) => {
+  const face = faceToward(facing);
+  return (point: Vec3): VertexLook => {
     const blend = Math.min(1, Math.max(0, point[1] - base));
     const color = [0, 1, 2].map(
       (channel) => ctx.colors[ground * 3 + channel]! * (1 - blend) + ctx.colors[raised * 3 + channel]! * blend,
     ) as Vec3;
+    const weather: number[] = [];
+    weatherAt(weather, ctx.wide, face, point[0], point[1], point[2]);
     return {
       color,
       pattern: ctx.patterns[ground] ?? 0,
       weatherable: ctx.weatherable[ground] ?? 0,
       occlusion: occlusionByte(topShade(ctx, point[0], base - 1, point[2])),
-      weather: [1, 0],
+      weather: weather as [number, number],
       cellOffset: [facing[0] * 0.5, point[1] - (base - 0.5), facing[2] * 0.5],
     };
   };
+};
 
 /** Bilinear mix of four corner values at (`u`, `v`) across a unit face, corners given as (cu, cv) at cu + 2 * cv. */
 const bilinear = (corners: readonly number[], u: number, v: number): number =>
@@ -552,7 +566,7 @@ const bilinear = (corners: readonly number[], u: number, v: number): number =>
 
 /** A trimmed face's vertex: the block's own look, with its face's corner AO and occlusion mixed across the face. */
 const trimmedLook = (ctx: Context, { cell, facing }: TrimmedFace) => {
-  const face = FACES.find((candidate) => candidate.normal.every((value, axis) => value === facing[axis]))!;
+  const face = faceToward(facing);
   const base = paddedIndex(cell[0] + 1, cell[1] + 1, cell[2] + 1);
   const key = blockFaceKey(ctx, face, base);
   const id = ctx.padded[base]!;

@@ -59,6 +59,23 @@ const SIDES = [
   { dx: 0, dz: 1, corners: [1, 3] },
 ] as const;
 
+type Side = (typeof SIDES)[number];
+
+/** Whether `cell`'s slope stands above its ground anywhere along `side`, so a block face there is partly covered. */
+const risesAlong = (cell: RampCell, { corners }: Side): boolean =>
+  cell.rises[corners[0]]! > 0 || cell.rises[corners[1]]! > 0;
+
+/** The bit for the side of a cell that steps by (`dx`, `dz`) to its neighbour, in `risingSides`. */
+export const sideBit = (dx: number, dz: number): number =>
+  1 << SIDES.findIndex((side) => side.dx === dx && side.dz === dz);
+
+/**
+ * A bit per side where `cell`'s slope rises: a solid block across such a side shows only the part of its face above
+ * the slope, while across any other side the slope leaves its face whole.
+ */
+export const risingSides = (cell: RampCell): number =>
+  SIDES.reduce((bits, side, at) => (risesAlong(cell, side) ? bits | (1 << at) : bits), 0);
+
 const UP: Vec3 = [0, 1, 0];
 
 const inChunk = (x: number, y: number, z: number): boolean =>
@@ -193,10 +210,12 @@ const floor = (point: Vec3, height: number): Vec3 => [point[0], height, point[2]
 
 /**
  * Closes one side of `cell`. A neighbouring slope shares the edge's heights and needs nothing. A solid block keeps the
- * part of its face above the slope, drawn by the chunk that holds the block. Anything else gets a wall from the
- * ground's top up to the slope, drawn by the chunk that holds the slope.
+ * part of its face above the slope, drawn by the chunk that holds the block, or its whole face where the slope does not
+ * rise along that side. Anything else gets a wall from the ground's top up to the slope, drawn by the chunk that holds
+ * the slope.
  */
-const closeSide = ({ input, at, mesh }: Walk, cell: RampCell, { dx, dz, corners }: (typeof SIDES)[number]): void => {
+const closeSide = ({ input, at, mesh }: Walk, cell: RampCell, side: Side): void => {
+  const { dx, dz, corners } = side;
   const { x, y, z, rises } = cell;
   const top = y + 1;
   const [nx, nz] = [x + dx, z + dz];
@@ -209,7 +228,7 @@ const closeSide = ({ input, at, mesh }: Walk, cell: RampCell, { dx, dz, corners 
   }) as [Vec3, Vec3];
   if (input.closes(nx, top, nz)) {
     const points = distinct([a, b, floor(b, top + 1), floor(a, top + 1)]);
-    if (inChunk(nx, top, nz) && points.length >= 3) {
+    if (risesAlong(cell, side) && inChunk(nx, top, nz) && points.length >= 3) {
       mesh.trims.push({ cell: [nx, top, nz], facing: [-dx, 0, -dz], points });
     }
     return;

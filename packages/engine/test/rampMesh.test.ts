@@ -8,24 +8,25 @@ import type { MesherInit } from '../src/game/mesherProtocol.ts';
 import { buildRequestedMesh, HeldChunks } from '../src/game/meshRequest.ts';
 import { SentChunks } from '../src/game/sentChunks.ts';
 
-const [GROUND, RAISED] = [1, 2];
-/** Fixture blocks: two ramp-bearing blocks of different look. */
+const [GROUND, RAISED, HARD] = [1, 2, 3];
+/** Fixture blocks: two ramp-bearing blocks of different look, and one that keeps square edges. */
 const rampBlocks: RampRead['blocks'] = [
   { solid: false },
   { solid: true, rampLength: MESH_REACH },
   { solid: true, rampLength: MESH_REACH },
+  { solid: true },
 ];
-const colors = new Uint8Array([0, 0, 0, 40, 160, 40, 220, 200, 120]);
-const patterns = new Uint8Array([0, 4, 9]);
+const colors = new Uint8Array([0, 0, 0, 40, 160, 40, 220, 200, 120, 120, 120, 120]);
+const patterns = new Uint8Array([0, 4, 9, 0]);
 const init: MesherInit = {
   type: 'init',
   colors,
   patterns,
-  weatherable: new Uint8Array(3),
+  weatherable: new Uint8Array(4),
   wireMeshes: [],
-  liquids: new Uint8Array(3),
+  liquids: new Uint8Array(4),
   fencePosts: [],
-  occluders: new Uint8Array([0, 1, 1]),
+  occluders: new Uint8Array([0, 1, 1, 1]),
   rampBlocks,
 };
 
@@ -167,6 +168,28 @@ describe('ramp mesh', () => {
     const received = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood });
     const cells = rampField(rampReadFrom(received.neighbourhood, rampBlocks), RAMP_BOX).cells.size;
     expect(slopeTriangles(meshOf(world))).toBeLessThan(2 * cells);
+  });
+
+  it('leaves a wall face whole and merged where the slope beside it does not rise along it', () => {
+    // A bank's slope runs down toward a hard wall and meets it at the slope's foot, at its ground's height.
+    const [bankX, wallX] = [16, 16 - MESH_REACH - 1];
+    const world = slab(1);
+    for (let z = LO; z < HI; z++) {
+      world.setBlock(bankX, TOP + 1, z, RAISED);
+      world.setBlock(wallX, TOP + 1, z, HARD);
+      world.setBlock(wallX, TOP + 2, z, HARD);
+    }
+    const mesh = meshOf(world);
+    expect(slopeTriangles(mesh)).toBeGreaterThan(0);
+    let wallTriangles = 0;
+    for (let at = 0; at < mesh.indices.length; at += 3) {
+      const vertex = mesh.indices[at]!;
+      const facesOut = mesh.normals[3 * vertex]! > 0 && mesh.normals[3 * vertex + 1] === 0;
+      wallTriangles += facesOut && point(mesh, vertex)[0] === wallX + 1 ? 1 : 0;
+    }
+    // Cut into a piece per cell, the wall's face would cost at least two triangles for each one along it.
+    expect(wallTriangles).toBeGreaterThan(0);
+    expect(wallTriangles).toBeLessThan(2 * (HI - LO));
   });
 
   it('draws no slope into a pit the player dug, as it does into one left open', () => {
