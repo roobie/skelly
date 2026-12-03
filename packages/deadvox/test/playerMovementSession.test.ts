@@ -1012,13 +1012,12 @@ describe('session movement consequences', () => {
     runtime.toggleCrouch();
     runtime.setIntent({ ...IDLE, forward: 1, sprint: true });
     const { session } = runtime;
-    const { needs } = session.sim;
-    const { stamina } = needs;
+    const stamina = session.sim.body.exertion.amount;
     runtime.advance(60);
 
     expect(session.stance).toBe('crouching');
     expect(session.sprinting).toBe(false);
-    expect(needs.stamina).toBe(stamina);
+    expect(session.sim.body.exertion.amount).toBe(stamina);
   });
 });
 

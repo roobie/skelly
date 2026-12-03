@@ -228,8 +228,15 @@ const makeActions = (
   let thirdPerson = false;
   let perceptionLabels = false;
   const gunPose = new DebugGunPose(true);
+  const streamer = {
+    drawnRamps: false,
+    setDrawnRamps(drawn: boolean) {
+      streamer.drawnRamps = drawn;
+    },
+  };
   const hooks = {
     sim,
+    engine: { streamer },
     capsuleShadows: {
       fixtures: false,
     },

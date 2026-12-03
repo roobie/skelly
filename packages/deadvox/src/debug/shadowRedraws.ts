@@ -61,6 +61,7 @@ interface FrameRow {
   readonly measurement: MeasurementLabel | null;
   readonly pointLights: PointLightRow | null;
   readonly frame: number;
+  readonly measureScratch: boolean;
   /** Null on the first recorded frame, which has none before it. */
   readonly elapsedRealMs: number | null;
   readonly phase: ShadowPhase | null;
@@ -195,6 +196,12 @@ const measurementSummary = (rows: readonly FrameRow[]) => {
 
 /** Keeps one row per drawn frame: why the sun's shadow map was due, what was drawn, and what changed the meshes. */
 export class ShadowRedrawRecorder {
+  measureScratch = false;
+
+  toggleScratch(): void {
+    this.measureScratch = !this.measureScratch;
+  }
+
   private readonly hooks: ShadowRedrawHooks;
   private readonly rows: FrameRow[] = [];
   private frame = 0;
@@ -289,6 +296,7 @@ export class ShadowRedrawRecorder {
           ? { pose: current.pose.id, crowd: current.pose.crowd, fixtures: current.fixtures }
           : null,
       frame: this.frame,
+      measureScratch: this.measureScratch,
       pointLights: this.hooks.pointLights?.() ?? null,
       elapsedRealMs: this.lastDrawnAt === undefined ? null : now - this.lastDrawnAt,
       phase: this.markedPhase ?? null,
@@ -359,6 +367,7 @@ export class ShadowRedrawRecorder {
       url,
       start: engine.config.startId,
       seed: engine.config.seed,
+      measureScratch: this.measureScratch,
       simSpeed: sim.compression.c,
       paused: sim.paused,
       lightVector: rows.at(-1)?.decision?.toSun ?? null,
@@ -389,6 +398,8 @@ const countsText = (counts: Readonly<Partial<Record<string, number>>>): string =
     .join(' · ') || '–';
 
 interface ShadowRedrawsView {
+  readonly measureScratch: boolean;
+  readonly toggleScratch: () => void;
   readonly counts: ShadowRedrawCounts;
   readonly thresholds: SunShadowTuning['redraw'];
   readonly phase: ShadowPhase | undefined;
@@ -406,10 +417,14 @@ export const shadowRedrawsTemplate = (view: ShadowRedrawsView): TemplateResult =
       <strong>Shadow redraws · ${counts.frames} frames</strong>
       <span>draws · ${countsText(counts.draws)}</span>
       <span>sun draw CPU · ${counts.refreshCpuRealMs.mean?.toFixed(2) ?? '–'} ms mean · ${counts.refreshCpuRealMs.total.toFixed(2)} ms total</span>
-      ${(Object.keys(SUN_CASTER_CLASSES) as CasterClass[]).map((kind) => {
-        const timing = counts.scratchCpuRealMs[kind];
-        return html`<span>scratch ${SUN_CASTER_CLASSES[kind]} · ${timing.mean?.toFixed(2) ?? '–'} ms mean · ${timing.total.toFixed(2)} ms total</span>`;
-      })}
+      ${
+        view.measureScratch
+          ? (Object.keys(SUN_CASTER_CLASSES) as CasterClass[]).map((kind) => {
+              const timing = counts.scratchCpuRealMs[kind];
+              return html`<span>scratch ${SUN_CASTER_CLASSES[kind]} · ${timing.mean?.toFixed(2) ?? '–'} ms mean · ${timing.total.toFixed(2)} ms total</span>`;
+            })
+          : html`<span>scratch measurement · off</span>`
+      }
       <span>due ${counts.due} · light off ${counts.lightOff}</span>
       <span>reasons · ${countsText(counts.reasons)}</span>
       <span>mesh changes · ${countsText(counts.meshOperations)}</span>
@@ -417,6 +432,7 @@ export const shadowRedrawsTemplate = (view: ShadowRedrawsView): TemplateResult =
       <span>thresholds · position ${thresholds.positionTexels} texels · direction² ${thresholds.directionChordSquared} · idle ${thresholds.idleFrames} frames · mesh window ${thresholds.meshFrames} frames</span>
       <div class="debug-shadow-redraws-actions">
         <button class="debug-shadow-redraws-button" type="button" @click=${view.cyclePhase}>Phase: ${view.phase ?? 'none'} (${view.phaseKey})</button>
+        <button class="debug-shadow-redraws-button" type="button" aria-pressed=${view.measureScratch} @click=${view.toggleScratch}>Scratch measurement: ${view.measureScratch ? 'on' : 'off'}</button>
         <button class="debug-shadow-redraws-button" type="button" @click=${view.copy}>Copy JSON</button>
         <button class="debug-shadow-redraws-button" type="button" @click=${view.download}>Download JSON</button>
         <output aria-live="polite">${view.status}</output>

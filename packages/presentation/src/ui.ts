@@ -7,6 +7,7 @@ export { mountFullscreenOptions } from './ui/fullscreenOptions.ts';
 export { positionLookedAtReadout } from './ui/hud.ts';
 export { mountInputOptions } from './ui/inputOptions.ts';
 export { chooseMods } from './ui/modsPanel.ts';
+export { openPage, reloadForHashChange, reloadPage, replacePage } from './ui/pageLoad.ts';
 export { contentLookup, SaveController } from './ui/saveController.ts';
 export { createSkyRoutePanel } from './ui/skyRoutePanel.ts';
 export { buildHeartbeatSoundGuide, buildSoundGuide, renderHeartbeatSoundGuide } from './ui/soundGuide.ts';

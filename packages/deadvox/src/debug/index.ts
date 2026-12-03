@@ -1181,6 +1181,14 @@ export const createDebugActions = ({
         run: () => look.togglePatterns(),
       },
       {
+        id: 'debug.ramps-toggle',
+        label: 'Ramp slopes',
+        description: 'Draw eased slopes over one-block rises, or steps; the terrain around is remeshed in place.',
+        group: 'look',
+        state: () => hooks.engine.streamer.drawnRamps,
+        run: () => hooks.engine.streamer.setDrawnRamps(!hooks.engine.streamer.drawnRamps),
+      },
+      {
         id: 'debug.ambient-occlusion-toggle',
         label: 'Wide ambient occlusion',
         description: 'Shade geometry with wide ambient occlusion.',
@@ -2263,6 +2271,11 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     render(
       shadowRedraws && shadowRedrawsOpen
         ? shadowRedrawsTemplate({
+            measureScratch: shadowRedraws.measureScratch,
+            toggleScratch: () => {
+              shadowRedraws.toggleScratch();
+              drawShell();
+            },
             counts: shadowRedraws.counts(),
             thresholds: sunShadowTuning.redraw,
             phase: shadowRedraws.phase,

@@ -51,6 +51,7 @@ import {
 } from './economyFixtures.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
 import { defaultWeatheringId, fixtureIds } from './fixtures/capabilityIds.ts';
+import { EXERTION_POOL_FIXTURE } from './simulationFixture.ts';
 
 const CONTEXTUAL_KEY_LABEL = /^(?:[A-Za-z]+|[0-9]|[^\p{L}\p{N}\s]+)$/u;
 const INPUT_GESTURE =
@@ -651,6 +652,7 @@ describe('content', () => {
       {
         source: 'heartbeat-fixture.json',
         data: {
+          pools: [{ ...EXERTION_POOL_FIXTURE, id: body.resources.exertion }],
           sounds: [single, pair],
           wearSlots: [...baseRegistry.wearSlots.values()],
           body: events.map((event, index) => ({

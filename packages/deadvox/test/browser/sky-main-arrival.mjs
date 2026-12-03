@@ -72,6 +72,8 @@ const stairsStart = {
 // protocol stays unlisted: its module is type-only, so nothing links it at runtime.
 export const mainSourceOverlays = [
   'deadvox:main.ts',
+  // The route helper starts a page load through the presentation UI, so keep its UI contract with main's revision.
+  'deadvox:product/page.ts',
   'deadvox:bench/run.ts',
   'deadvox:bench/post.ts',
   // The debug entry calls its camera URL writer, whose call contract is not covered by export shims.
@@ -501,6 +503,53 @@ export function adaptMainArmParts(source) {
     );
 }
 
+// Base play applies the start after construction, but the branch session must own the first resource grant.
+// Pass the authored start at construction instead; applying it again would grant the body pool twice.
+/** @param {string} source */
+export const adaptMainStartState = (source) =>
+  source
+    .replace(
+      `  const session = createSession({
+    registry,
+    actorFigureFiles,
+    scenario: engine.scenario,`,
+      `  const session = createSession({
+    registry,
+    actorFigureFiles,
+    ...(options.restore
+      ? {}
+      : {
+          startState: {
+            def: requireStart(config.content, config.startId, config.debug),
+            debugStartKit: config.debug,
+            loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
+          },
+        }),
+    scenario: engine.scenario,`,
+    )
+    .replace(
+      `  if (!options.restore) {
+    applyStartState(inventory, requireStart(config.content, config.startId, config.debug), {
+      fresh: true,
+      debugStartKit: config.debug,
+      calendar: sim.calendar,
+      character: session.character,
+      body: sim.body,
+      damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
+      igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      loseSupport: (cell) => engine.simulationWorld.support.lost(registry, cell, s),
+    });
+  }`,
+      '',
+    );
+
+// Base HUD and heartbeat consume a percentage on Needs; the branch body owns that resource now.
+/** @param {string} source */
+export const adaptMainExertion = (source) =>
+  source
+    .replaceAll('needs: sim.needs,', 'needs: { ...sim.needs, stamina: sim.body.exertion.share * 100 },')
+    .replaceAll('audio.updateHeartbeat(sim.needs.stamina)', 'audio.updateHeartbeat(sim.body.exertion.share * 100)');
+
 /** @param {string} source */
 const adaptMainBenchShadows = (source) =>
   `import { graphicsTuningOf as mainGraphicsTuningOf } from '@skelly/engine/look';\n${source}`
@@ -543,6 +592,7 @@ const adaptMainPlayViewShadows = (source) =>
 const OVERLAY_ADAPTERS = {
   'deadvox:bench/post.ts': (source) => adaptMainBenchShadows(adaptMainWeather(source)),
   'deadvox:debug/index.ts': (source) => adaptMainDebugShadows(adaptMainWeather(source)),
+  'presentation:presentation/play.ts': (source) => adaptMainExertion(adaptMainStartState(source)),
   'presentation:render/playView.ts': (source) => adaptMainPlayViewShadows(adaptMainWeather(source)),
   'presentation:render/playerFigure.ts': adaptMainArmParts,
   'presentation:presentation/engine.ts': (source) =>

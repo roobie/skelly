@@ -101,6 +101,7 @@ export const SIMULATION_EXCLUSIONS = [
   // Render-only until weather affects the simulation; then remove this entry and save its state (ADR 0002).
   'engine/core/weather.ts',
   'engine/core/mesher.ts',
+  'engine/core/rampMesh.ts',
   'engine/core/wireMesh.ts',
   'engine/core/fencePosts.ts',
   // What the mesher reads from the world (block arrays copied out of chunks) and its helpers: presentation only.

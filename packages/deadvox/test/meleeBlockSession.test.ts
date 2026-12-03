@@ -60,19 +60,14 @@ const withFullBlockChance = (chance: number, content = registry) => ({
 /** A player who starts winded and stays so for the whole fixture, as after a long sprint. */
 const winded = {
   ...registry,
-  body: new Map([
-    [
-      'player',
-      {
-        ...playerBody,
-        needs: {
-          ...playerBody.needs,
-          spawn: { ...playerBody.needs.spawn, stamina: 0 },
-          stamina: { ...playerBody.needs.stamina, recoverPerSimSecond: simRate(0.001) },
-        },
-      },
-    ],
-  ]),
+  pools: new Map(
+    [...registry.pools].map(([id, pool]) => [
+      id,
+      id === playerBody.resources.exertion
+        ? { ...pool, recovery: { clock: 'sim' as const, perSimSecond: simRate(0.001) } }
+        : pool,
+    ]),
+  ),
 };
 
 const strike = ({
@@ -117,6 +112,9 @@ const strike = ({
       blocks.push({ jolt: jolt.strength, full });
     },
   });
+  if (content.pools === winded.pools) {
+    session.sim.body.spendExertion(session.sim.needs, session.sim.body.exertion.amount);
+  }
   session.sim.paused = false;
   session.actors.add(actor, [at, 1, 0], [-1, 0, 0]);
   const hit = vi.spyOn(session.sim, 'hit');
@@ -129,7 +127,7 @@ const strike = ({
     causes: hit.mock.calls.map(([, cause]) => cause),
     blockSounds: sounds.filter((event) => event.startsWith('player_block_')),
     blocks,
-    stamina: session.sim.needs.stamina,
+    stamina: session.sim.body.exertion.amount,
     practice: session.character.practice[fixtureIds.meleeCombat] ?? 0,
   };
 };

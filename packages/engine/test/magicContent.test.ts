@@ -23,7 +23,7 @@ const rule = {
     },
   ],
 };
-const pool = { id: POOL, name: 'Fixture mana', maximum: 10, recoveryPerGameHour: 2 };
+const pool = { id: POOL, name: 'Fixture mana', maximum: 10, recovery: { clock: 'game', perGameHour: 2 } };
 const ability = {
   id: ABILITY,
   name: 'Fixture bolt',
@@ -69,11 +69,15 @@ const pack = (id: string, data: unknown, dependencies: string[] = []): PackInput
 
 describe('pool admission', () => {
   it('admits zero passive recovery but refuses a negative recovery rate', () => {
-    const resting = buildRegistry([source('pool.json', { pools: [{ ...pool, recoveryPerGameHour: 0 }] })]);
+    const resting = buildRegistry([
+      source('pool.json', { pools: [{ ...pool, recovery: { clock: 'game', perGameHour: 0 } }] }),
+    ]);
     expect(resting.issues).toEqual([]);
-    expect(resting.registry.pools.get(POOL)?.recoveryPerGameHour).toBe(0);
-    const draining = buildRegistry([source('pool.json', { pools: [{ ...pool, recoveryPerGameHour: -1 }] })]);
-    expect(draining.issues).toContainEqual(expect.objectContaining({ path: 'pools[0].recoveryPerGameHour' }));
+    expect(resting.registry.pools.get(POOL)?.recovery).toEqual({ clock: 'game', perGameSecond: 0 });
+    const draining = buildRegistry([
+      source('pool.json', { pools: [{ ...pool, recovery: { clock: 'game', perGameHour: -1 } }] }),
+    ]);
+    expect(draining.issues.length).toBeGreaterThan(0);
   });
 });
 

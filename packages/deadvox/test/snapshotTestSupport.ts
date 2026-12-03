@@ -114,6 +114,7 @@ export function createRuntime(
   options: {
     spawn?: Vec3;
     start?: number;
+    startState?: Parameters<typeof createSession>[0]['startState'];
     yaw?: number;
     active?: boolean;
     intent?: () => MoveIntent;
@@ -192,6 +193,7 @@ export function createRuntime(
   }
   const session = createSession({
     registry: contentRegistry,
+    ...(!snapshot && options.startState ? { startState: options.startState } : {}),
     actorFigureFiles: withFixtureFigures(stackActorFigureFiles(contentRegistry), options.fixtureFigures ?? {}),
     ...(options.powerDevices ? { powerDevices: options.powerDevices } : {}),
     ...(options.skyBoxes
@@ -269,19 +271,21 @@ export function createRuntime(
     for (const [cx, cz] of columns) {
       session.onColumn(cx, cz, site);
     }
-    const backpack = inventory.create('school_backpack');
-    const beans = inventory.create('canned_beans');
-    if (!inventory.add(backpack, { kind: 'hand', side: 'right' })) {
-      throw new Error('Could not hold fixture backpack');
+    if (!options.startState) {
+      const backpack = inventory.create('school_backpack');
+      const beans = inventory.create('canned_beans');
+      if (!inventory.add(backpack, { kind: 'hand', side: 'right' })) {
+        throw new Error('Could not hold fixture backpack');
+      }
+      inventory.add(beans, { kind: 'pocket', owner: backpack, pocket: 0 });
+      const rag = inventory.create('rag');
+      inventory.add(rag, { kind: 'pile', pos: [editCx * CHUNK + 2, editChunk.cy * CHUNK + 1, editCz * CHUNK + 2] });
+      const flashlight = inventory.create('flashlight');
+      if (!inventory.add(flashlight, { kind: 'hand', side: 'left' }) || survival.use(flashlight) !== undefined) {
+        throw new Error('Could not hold and light fixture flashlight');
+      }
+      quickbar.assign(0, beans);
     }
-    inventory.add(beans, { kind: 'pocket', owner: backpack, pocket: 0 });
-    const rag = inventory.create('rag');
-    inventory.add(rag, { kind: 'pile', pos: [editCx * CHUNK + 2, editChunk.cy * CHUNK + 1, editCz * CHUNK + 2] });
-    const flashlight = inventory.create('flashlight');
-    if (!inventory.add(flashlight, { kind: 'hand', side: 'left' }) || survival.use(flashlight) !== undefined) {
-      throw new Error('Could not hold and light fixture flashlight');
-    }
-    quickbar.assign(0, beans);
     const container = [...entities.all].find((entity) => entity.pockets);
     if (container) {
       entities.markSearched(container);
