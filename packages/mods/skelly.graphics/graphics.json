@@ -123,6 +123,36 @@
         "label": "Smaller sun shadow map",
         "options": [false, true]
       },
+      "smoke": {
+        "billboards": {
+          "grey": "#9a9a9a",
+          "maxPerCell": 32,
+          "maxScreenFraction": 0.80000000000000004,
+          "maxSizeCells": 0.5,
+          "maxSprites": 16384,
+          "motionFadeFraction": 0.14999999999999999,
+          "nearFadeEndMetres": 0.12,
+          "nearFadeStartMetres": 0.02,
+          "opacityPerDensity": 1.2,
+          "sizeCells": 0.40000000000000002,
+          "sizePerDensity": 0.01,
+          "spritesPerDensity": 4
+        },
+        "defaultPath": "billboards",
+        "frames": {
+          "edgePower": 0.5,
+          "frameCount": 12,
+          "frameSize": 64,
+          "frequency": 3,
+          "loopGameSeconds": 24,
+          "octaves": 3,
+          "persistence": 0.5,
+          "seed": 73,
+          "turbulence": 0.34999999999999998
+        },
+        "resolution": 0.5,
+        "timingSamples": 600
+      },
       "streamHysteresisM": 16,
       "sunShadow": {
         "debugReachMetres": [12, 16, 24, 36, 40, 64],

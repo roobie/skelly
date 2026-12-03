@@ -76,9 +76,46 @@ const ownerState = (inventory: Inventory): string =>
     inventory.foodClock(),
   ]);
 
+const installSupply = (supplies: readonly Supply[], ensureColumn: (cx: number, cz: number) => void): void => {
+  const columns = new Map<string, Column>();
+  for (const supply of supplies) {
+    columns.set(keyOf(supply.column), supply.column);
+    for (const {
+      spec: { pos, size },
+    } of supply.furniture) {
+      for (let cx = Math.floor(pos[0] / CHUNK); cx < Math.ceil((pos[0] + size[0]) / CHUNK); cx++) {
+        for (let cz = Math.floor(pos[2] / CHUNK); cz < Math.ceil((pos[2] + size[2]) / CHUNK); cz++) {
+          columns.set(keyOf([cx, cz]), [cx, cz]);
+        }
+      }
+    }
+  }
+  for (const [cx, cz] of ordered(columns.values())) {
+    ensureColumn(cx, cz);
+  }
+};
+
 /** Arrival and event planning share the same complete furnishing program. */
 export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, seed: number, blockSize: number) => {
   const owner: SupplyOwner = { inventory, consumed, seed, blockSize };
+  const arrive = (
+    cx: number,
+    cz: number,
+    source: ColumnSource,
+    ensureColumn?: (cx: number, cz: number) => void,
+  ): void => {
+    const column: Column = [cx, cz];
+    if (consumed.has(keyOf(column))) {
+      return;
+    }
+    const supply = authoredSupply(owner, source, column);
+    furnish(inventory.projectAt(touchedBlocks(supply)), supply);
+    if (ensureColumn) {
+      installSupply([supply], ensureColumn);
+    }
+    furnish(inventory, supply);
+    consumed.add(keyOf(column));
+  };
   // Arrival is never undone, so a block once furnished stays furnished.
   const furnished = new Set<string>();
   return {
@@ -99,22 +136,24 @@ export const createColumnSupply = (inventory: Inventory, consumed: Set<string>, 
       return complete;
     },
     project: (source: ColumnSource) => new SupplyProjection(owner, source),
+    complete(columns: readonly Column[], source: ColumnSource, ensureColumn: (cx: number, cz: number) => void): void {
+      const closure = new Map<string, Column>();
+      for (const [cx, cz] of columns) {
+        for (const column of [[cx, cz] as const, ...source.supplySourcesIn(columnArea(cx, cz))]) {
+          closure.set(keyOf(column), column);
+        }
+      }
+      for (const [cx, cz] of ordered(closure.values())) {
+        arrive(cx, cz, source, ensureColumn);
+      }
+    },
     /** Whether the column a piece's origin belongs to has been furnished, so the piece exists unless something removed it. */
     arrived: (origin: Readonly<Vec3>): boolean => consumed.has(keyOf([toChunk(origin[0]), toChunk(origin[2])])),
     /**
      * Validates on the owners this column's supply can meet, then publishes, so a supply that throws publishes
      * nothing and the cost follows the column, not the world.
      */
-    arrive(cx: number, cz: number, source: ColumnSource): void {
-      const column: Column = [cx, cz];
-      if (consumed.has(keyOf(column))) {
-        return;
-      }
-      const supply = authoredSupply(owner, source, column);
-      furnish(inventory.projectAt(touchedBlocks(supply)), supply);
-      furnish(inventory, supply);
-      consumed.add(keyOf(column));
-    },
+    arrive,
   };
 };
 
@@ -240,20 +279,7 @@ class SupplyProjection {
     if (revision !== this.revision) {
       throw new Error('Supply closure changed; replan before publication');
     }
-    const install = new Map(this.columns);
-    for (const supply of this.supplies) {
-      for (const spawn of supply.furniture) {
-        const { pos, size } = spawn.spec;
-        for (let cx = Math.floor(pos[0] / CHUNK); cx < Math.ceil((pos[0] + size[0]) / CHUNK); cx++) {
-          for (let cz = Math.floor(pos[2] / CHUNK); cz < Math.ceil((pos[2] + size[2]) / CHUNK); cz++) {
-            install.set(keyOf([cx, cz]), [cx, cz]);
-          }
-        }
-      }
-    }
-    for (const [cx, cz] of ordered(install.values())) {
-      ensureColumn(cx, cz);
-    }
+    installSupply(this.supplies, ensureColumn);
     for (const supply of this.supplies) {
       furnish(this.owner.inventory, supply);
     }

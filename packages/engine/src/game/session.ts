@@ -1046,6 +1046,13 @@ export const createSession = (options: SessionOptions) => {
   const { isLightBlocking: furnitureLight = options.isOpaque } = options;
   const isLightBlocking = withLightVehicles(furnitureLight, vehicleLight);
   const columnSupply = createColumnSupply(inventory, rolledColumns, seed, scale.blockSize);
+  world.smoke.configure(seed, inventory.entities, (columns) => {
+    const context = options.terrainDestruction;
+    if (!context) {
+      throw new Error('Smoke needs canonical supply');
+    }
+    columnSupply.complete(columns, context.source, (cx, cz) => context.terrain.ensureColumn(cx, cz));
+  });
   inventory.burial = world.rubble;
   const fuses = new Fuses(
     registry,
@@ -1999,7 +2006,7 @@ export const createSession = (options: SessionOptions) => {
   sim.scheduler.register({
     id: 'fire',
     rate: PHYSICS_RATE,
-    enabled: () => world.fire.burning,
+    enabled: () => world.fire.burning || world.smoke.active,
     tick: (dt, time) => {
       const context = options.terrainDestruction;
       const tuning = claimed(registry.fireTuning, 'fire');
@@ -2109,10 +2116,14 @@ export const createSession = (options: SessionOptions) => {
     }
     return 'discarded';
   };
+  const smokeTuning = claimed(registry.fireTuning, 'fire')?.smoke;
+  const smokeClear = (origin: Vec3, target: Vec3): boolean =>
+    !smokeTuning || world.smoke.opticalDepth(origin, target, smokeTuning.grainBlocks, s) < smokeTuning.sightDepth;
   const actorSystem = new ActorSystem({
     attributes: registry.attributes,
     inventory,
     rayCells,
+    smokeClear,
     meleeClasses: registry.meleeClasses,
     damageKinds: registry.damageKinds,
     activeActorRadiusMetres: siteGenerationOf(registry).activeActorRadiusMetres,
@@ -3301,6 +3312,7 @@ export const createSession = (options: SessionOptions) => {
     });
     world.blockDamage.restoreState(restored.world.blockDamage, registry, options.onRestoreIssue);
     world.fire.restoreState(restored.world.fire, registry, options.onRestoreIssue);
+    world.smoke.restoreState(restored.world.smoke, claimed(registry.fireTuning, 'fire')?.smoke);
     world.rubble.restoreState(restored.world.rubble, registry, options.onRestoreIssue);
     world.support.restoreState(restored.world.support, registry, options.onRestoreIssue);
     world.dug.restoreState(restored.world.dug, options.onRestoreIssue);
@@ -3449,6 +3461,7 @@ export const createSession = (options: SessionOptions) => {
     rayCells,
     terrainRayCells,
     isOpaque,
+    smokeClear,
     isSoundBlocking: worldSoundBlocking(world, registry, {
       entities: inventory.entities,
       physical: physicalSolid,
@@ -3674,6 +3687,15 @@ export const createSession = (options: SessionOptions) => {
     },
     strikeTerrainCell,
     igniteTerrainCell,
+    seedSmoke: (entries: readonly { cell: Vec3; density: number }[]): void => {
+      const tuning = claimed(registry.fireTuning, 'fire')?.smoke;
+      world.smoke.restoreState({ ...world.smoke.snapshotState(), entries: structuredClone([...entries]) }, tuning);
+      const context = options.terrainDestruction;
+      if (!(context && tuning)) {
+        throw new Error('Smoky start needs canonical terrain and fire tuning');
+      }
+      world.smoke.advance({ terrain: context.terrain, registry, tuning, sources: [], elapsedGameSeconds: 0 });
+    },
     damageTerrainCell,
     projectSupply: (source: ColumnSource) => columnSupply.project(source),
     /** Furniture (with its loot) and spawns arrive with their column; saved state makes revisits idempotent. */
@@ -3744,6 +3766,43 @@ export const createSession = (options: SessionOptions) => {
     /** Where the carried piece would stand if put down at an aimed cell, or why it can't be. */
     furniturePlacement: (aimed: Readonly<Vec3>) =>
       entities.carrying()?.floorLocked ? floorLockedPlacement(furnitureMover()) : placement(furnitureMover(), aimed),
+    measureSmoke: () => {
+      const context = options.terrainDestruction;
+      const tuning = claimed(registry.fireTuning, 'fire')?.smoke;
+      if (!(context && tuning)) {
+        throw new Error('Smoke measurement needs terrain and tuning');
+      }
+      const saved = world.smoke.snapshotState();
+      const fire = world.fire.snapshotState();
+      const losses = { ...world.smoke.losses };
+      let elapsed = 0;
+      const reset = () => {
+        world.smoke.resetState(saved, tuning);
+        Object.assign(world.smoke.losses, losses);
+        elapsed = 0;
+      };
+      return {
+        tuning: { ...tuning },
+        reset,
+        step: () => {
+          if (!sim.paused) {
+            throw new Error('Smoke measurement needs a paused session');
+          }
+          world.smoke.advance({
+            terrain: context.terrain,
+            registry,
+            tuning,
+            elapsedGameSeconds: tuning.stepGameSeconds,
+            sources: fire.entries.map(({ cell, endsAtGameSeconds }) => ({
+              cell,
+              remainingGameSeconds: Math.max(0, endsAtGameSeconds - fire.timeGameSeconds - elapsed),
+            })),
+          });
+          elapsed += tuning.stepGameSeconds;
+        },
+        restore: reset,
+      };
+    },
     /** Advances an explicit Sim-time step (through rest, if any) and the player's own sounds. */
     frame: (dt: number, until?: number): void => {
       if (scenarioRun?.won) {
@@ -3818,6 +3877,8 @@ export const createSession = (options: SessionOptions) => {
       body: sim.body,
       damageCell: (cell, damage) => session.damageTerrainCell(cell, damage),
       igniteCell: (cell, strength) => session.igniteTerrainCell(cell, strength),
+      seedSmoke: (entries) => session.seedSmoke(entries),
+      loseSupport: (cell) => world.support.lost(registry, cell, s),
     },
     restored !== undefined,
   );

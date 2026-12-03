@@ -62,6 +62,7 @@ import { debugRow, updateDebugDetail } from './rows.ts';
 import { attachShadowRedraws, type ShadowRedrawRecorder, shadowRedrawsTemplate } from './shadowRedraws.ts';
 import { readShamblerCount, writeShamblerCount } from './shamblerCount.ts';
 import { type SpawnContext, spawnActorType, spawnShamblers } from './shamblerSpawning.ts';
+import { smokeMeasurement } from './smokeMeasurement.ts';
 
 import { measureSessionSnapshot } from './snapshotMeasurement.ts';
 
@@ -649,6 +650,7 @@ const panelTemplate = ({
       ${button({ id: 'export-metrics', label: 'Download metrics', description: 'Download recorded session performance measurements.' }, exportMetrics)}
     `,
     diagnostics: html`
+      <div id="smoke-timings-root"></div>
       ${debugRow({
         id: 'debug-axis-toggle',
         label: 'Axis gizmo',
@@ -670,6 +672,7 @@ const panelTemplate = ({
   <div id="sky-route-root"></div>
   <div id="shadow-redraws-root"></div>
   <div id="debug-ui-root">
+    <div id="smoke-progress-root"></div>
     <div id="debug-center-x" ?hidden=${!crosshairVisible} aria-hidden="true"></div>
     <div class="debug-marker" ?hidden=${open} @click=${toggleOpen}>DEBUG · ${labelForAction('debug.panel-toggle')}</div>
     <div class="debug-marker debug-frozen" ?hidden=${!gameFrozen}>FROZEN · ${labelForAction('debug.freeze-game')}</div>
@@ -1614,6 +1617,18 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   }
   /** The whole simulation is stopped (M); play.ts reads it each frame and combines it with the pause menu. */
   let gameFrozen = initialLook.freeze;
+  const smokeRun = hooks.engine.mood?.smoke
+    ? smokeMeasurement(
+        hooks,
+        {
+          get: () => gameFrozen,
+          set: (value) => {
+            gameFrozen = value;
+          },
+        },
+        downloadJson,
+      )
+    : undefined;
   const lookState = (): LookUrlState => ({
     tone: look.toneKey,
     exposure: look.exposure,
@@ -2193,6 +2208,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       render(f3OverlayTemplate(readout, f3Open, hooks.input.yaw, hooks.input.pitch), f3Root);
     }
     drawShadowRedraws();
+    drawSmokeTimings();
     drawActorPoseTrace();
   }
   async function copyViewLink(): Promise<void> {
@@ -2259,6 +2275,103 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     download = undefined;
     shellKey = '';
     drawShell();
+  }
+  function drawSmokeTimings(): void {
+    const progressRoot = host.querySelector<HTMLElement>('#smoke-progress-root');
+    if (progressRoot) {
+      render(
+        html`<div class="debug-marker debug-smoke-progress" role="status" ?hidden=${!smokeRun?.running}>${smokeRun?.progress}</div>`,
+        progressRoot,
+      );
+    }
+    const root = host.querySelector<HTMLElement>('#smoke-timings-root');
+    const smoke = hooks.engine.mood?.smoke;
+    if (!(root && smoke && smokeRun)) {
+      return;
+    }
+    const timings = smoke.timings();
+    const p95 = (values: readonly number[]) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted.length > 0 ? sorted[Math.ceil(sorted.length * 0.95) - 1]!.toFixed(2) : 'unavailable';
+    };
+    render(
+      html`<details><summary>Smoke pass</summary>
+      ${
+        smokeRun.eligible
+          ? html`<button type="button" data-smoke-comparison @click=${() => {
+              if (smokeRun!.running) {
+                smokeRun!.stop();
+              } else {
+                smokeRun!.start();
+              }
+              drawSmokeTimings();
+            }}>${smokeRun.running ? 'Stop comparison' : 'Run smoke comparison'}</button>
+      <div role="status">${smokeRun.progress}</div>
+      <div>Each start measures its own vertical rate. Run the other start for the other rate.
+        The route freezes other simulation and restores the captured smoke after each phase.
+        Escape or Stop cancels and exports partial samples.</div>`
+          : nothing
+      }
+      <fieldset ?disabled=${smokeRun.running}>
+      <label><input type="checkbox" .checked=${smoke.debug}
+        @change=${() => {
+          smoke.debug = !smoke.debug;
+          drawSmokeTimings();
+        }}>Record timings</label>
+      ${(['billboards', 'march'] as const).map(
+        (path) =>
+          html`<button type="button" @click=${() => {
+            smoke.setPath(path);
+            drawSmokeTimings();
+          }}>${path}</button>`,
+      )}
+      <div>Path ${smoke.path}; march resolution ${smoke.resolution}</div>
+      ${(['billboards', 'march'] as const).map((path) => {
+        const rows = timings.frames.filter((row) => row.path === path);
+        return html`<div>${path}: ${rows.length} frames;
+          frame interval p95 ${p95(rows.flatMap((row) => (row.frameRealMs === null ? [] : [row.frameRealMs])))} ms;
+          GPU frame p95 ${p95(rows.flatMap((row) => (row.gpuRealMs === undefined ? [] : [row.gpuRealMs])))} ms;
+          CPU draw p95 ${p95(rows.map((row) => row.cpuRealMs))} ms</div>`;
+      })}
+      ${[
+        { resolution: 1, label: 'Full' },
+        { resolution: 0.5, label: 'Half' },
+        { resolution: 0.25, label: 'Quarter' },
+      ].map(
+        ({ resolution, label }) =>
+          html`<button type="button" @click=${() => {
+            smoke.resolution = resolution;
+            drawSmokeTimings();
+          }}>${label}</button>`,
+      )}
+      <button type="button" @click=${() => {
+        smoke.clearTimings();
+        drawSmokeTimings();
+      }}>Clear timings</button>
+      <button type="button" @click=${() =>
+        downloadJson(
+          'skelly-smoke-timings.json',
+          JSON.stringify(
+            {
+              build: getBuildRevision(),
+              url: location.href,
+              path: smoke.path,
+              resolution: smoke.resolution,
+              renderer: hooks.engine.renderer?.getContext().getParameter(hooks.engine.renderer.getContext().VERSION),
+              ...smoke.timings(),
+            },
+            null,
+            2,
+          ),
+        )}>Export timings</button>
+      </fieldset>
+      <div>Recording holds adaptive render scale. Frame intervals include the whole game frame;
+        GPU queries cover the whole draw, including hands and post effects. CPU draw time is submission only.
+        GPU unavailable means timer queries are unsupported or busy. Switch paths without clearing;
+        one export retains a bounded sample window for each path. The first interval after a switch is omitted.</div>
+    </details>`,
+      root,
+    );
   }
   function shadowRedrawsExport(recorder: ShadowRedrawRecorder): string {
     const { query, hash } = lookAddress();
@@ -2515,6 +2628,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
                   registry: engine.registry,
                   entities: engine.entities,
                   isSolid: hooks.solidity.rayCells,
+                  smokeClear: hooks.solidity.smokeClear,
                   blockSize: engine.config.scale.blockSize,
                 },
                 eye,
@@ -2598,6 +2712,10 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     },
     updateTransientDraw: (nowMs) => transientDraw.update(nowMs),
     frameDrawn: (now) => {
+      if (smokeRun?.running) {
+        smokeRun.frameDrawn();
+        drawSmokeTimings();
+      }
       updateDebugDetail(host);
       shadowRedraws?.frameDrawn(now);
       if (actorPoseTrace?.enabled) {
@@ -2611,7 +2729,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     stepNoclip: (step: DebugNoclipStep) => stepNoclip(step, playerTuning(hooks.engine.registry)),
     update(next: DebugReadout) {
       readout = next;
-      syncCamUrl();
+      if (!smokeRun?.running) {
+        syncCamUrl();
+      }
       updateShotTargetRange(performance.now());
       drawShell();
     },

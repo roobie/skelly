@@ -46,6 +46,7 @@ export class AgentController {
   private readonly options: Pick<
     ActorSystemOptions,
     | 'isSoundBlocking'
+    | 'smokeClear'
     | 'isSunExposedAt'
     | 'tuning'
     | 'onSound'
@@ -111,6 +112,7 @@ export class AgentController {
     perception.dayPhase = dayState.phase;
     perception.sightBlend = dayState.sightBlend;
     perception.blockSize = blockSize;
+    perception.smokeClear = this.options.smokeClear;
     perception.isSolid = sightCells;
     perception.isSunExposedAt = this.options.isSunExposedAt;
     perception.tuning = this.options.tuning;
@@ -122,6 +124,7 @@ export class AgentController {
       dayPhase: dayState.phase,
       blockSize,
       isOpaque,
+      smokeClear: this.options.smokeClear,
       isSunExposedAt: this.options.isSunExposedAt,
       tuning: this.options.tuning,
     };

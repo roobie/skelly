@@ -11,6 +11,7 @@ export interface SimulationWorld
       World,
       | 'blockDamage'
       | 'fire'
+      | 'smoke'
       | 'rubble'
       | 'support'
       | 'dug'
@@ -40,6 +41,9 @@ export class SimulationTerrain implements SimulationWorld {
 
   get fire(): World['fire'] {
     return this.state.fire;
+  }
+  get smoke(): World['smoke'] {
+    return this.state.smoke;
   }
   get blockDamage(): World['blockDamage'] {
     return this.state.blockDamage;

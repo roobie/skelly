@@ -60,11 +60,18 @@ export interface DebugHooks {
   }[];
   readonly fixtureLightSlots?: () => readonly { readonly intensity: number; readonly position: readonly number[] }[];
   /** The session's solid and sight rule, which counts parked vehicles; the engine's own queries do not. */
-  readonly solidity: { readonly isSolid: SolidAt; readonly isOpaque: SolidAt; readonly rayCells: RayAt };
+  readonly solidity: {
+    readonly isSolid: SolidAt;
+    readonly isOpaque: SolidAt;
+    readonly rayCells: RayAt;
+    readonly smokeClear: (origin: Vec3, target: Vec3) => boolean;
+  };
   readonly body: Body;
   readonly inventory: Inventory;
   readonly character: Character;
   readonly newGame: boolean;
+  readonly measureSmoke: Session['measureSmoke'];
+  readonly playerEyeHeightMetres: number;
   readonly sim: Simulation;
   /** Debug tools may set the look direction (hash `cam` restore, debug/camUrl.ts). */
   readonly input: { yaw: number; pitch: number };

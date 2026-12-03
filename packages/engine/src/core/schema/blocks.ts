@@ -19,6 +19,7 @@ import {
 } from 'valibot';
 import { footstepSoundId } from '../footsteps.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
+import { smokeOutflowBound } from '../smokeBudget.ts';
 import { BlowSoundsSchema } from './blowSounds.ts';
 import { capabilityField } from './capability.ts';
 import {
@@ -134,6 +135,25 @@ export const FireTuningSchema = strictObject({
   id: Id,
   capability: capabilityField('fireTuning'),
   cellsPerTick: pipe(Count, minValue(1)),
+  smoke: pipe(
+    strictObject({
+      grainBlocks: literal(1),
+      stepGameSeconds: Positive,
+      emissionPerGameSecond: NonNegative,
+      riseFraction: Fraction,
+      diffusionFraction: Fraction,
+      verticalDiffusionFraction: optional(Fraction),
+      spreadNoise: pipe(
+        Fraction,
+        check((value) => value < 1, 'Smoke noise must be less than one'),
+      ),
+      decayFraction: pipe(Fraction, gtValue(0)),
+      cutoff: Positive,
+      sightDepth: Positive,
+    }),
+    // A donor must afford drift plus six maximum-noise gradients even when all neighbours are empty.
+    check((smoke) => smokeOutflowBound(smoke) <= 1, 'Smoke step outflow exceeds the donor budget'),
+  ),
 });
 
 /** How a support cascade paces itself (`packages/deadvox/SLICE-5.md`, "Support"). */

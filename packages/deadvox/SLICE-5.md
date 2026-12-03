@@ -1,7 +1,8 @@
 ---
 read_if:
   - you're planning or implementing Holding ground construction, electricity or fire
-  - you're changing cell-fire ownership, material load crumbling, burn-out support, charred clearing or its fire-look fixture
+  - you're changing cell-fire ownership, smoke transport, canonical frontier supply, density or persistence, material load crumbling, burn-out support, charred clearing or its fire-look fixture
+  - you're changing smoke sight, viewer-path extinction or hidden-target identity previews
   - you're deciding Slice 5 scope, BR gates, technical spikes or play acceptance
   - you're integrating base appliances, door bashing, its decision-code ownership or unattended simulation
   - you're implementing bear traps, data-driven events or the playtest waves
@@ -323,11 +324,83 @@ implementation selects; this plan retains only the cross-system obligations.
   Falling and burning retain separate authored results because gravity and
   exhaustion are different events; see `packages/engine/src/core/schema/blocks.ts`,
   `BlockMaterialSchema`.
-- **Smoke effects:** smoke is a visual, sight-blocking field, so visible smoke has
-  a sensory consequence rather than being decoration. Smoke inhalation levels are
-  deferred to #1074; reconsider them when a shared body-effect model exists for
-  fire and firearm discharge, avoiding a fire-only health shortcut. Transported
-  harmful volumes and ventilation are not prerequisites for this slice.
+- **Smoke effects:** smoke is an amount, not a blocking shape: thin layers must add
+  optical depth while isolated wisps need not hide someone. The sparse density owner
+  is separate from fire because residual smoke must continue after the last flame.
+  A straight indoor cross hides nobody beyond the source columns. One gradient
+  rule on every face, with upward drift, gives both plume width and banking smoke
+  without a sky test or a second visible field. Rise against diffusion sets layer
+  thickness; emission against decay sets density. A long fire can therefore cover
+  lower sight lines without room, heat or capacity state. The separate vertical
+  rate exists only for the tuning comparison under #2061, not a second model.
+  Heat could later change the rise rate at the same seam rather than replace
+  transport. Queue pressure must not prolong emission.
+  See `packages/engine/src/core/smoke.ts`, `Smoke`, and
+  `packages/engine/src/core/fire.ts`, `Fire.tick`.
+  Reusing buffers and ceiling information leaves simulation headroom for transport
+  rather than repeated allocation and terrain reads. Simultaneous fixed-neighbour
+  gathering prevents a newly received amount from moving twice, without global
+  sample sorting. Separate air intervals protect storeys from floor leakage.
+  Canonical terrain and the entity solidity owner keep doors, windows and furniture
+  independent of rendering; completing authored supply before reads prevents the
+  player's exploration path from choosing where smoke can pass. See
+  `packages/engine/src/core/smoke.ts`, `Smoke.step` and `Smoke.prepareFrontier`,
+  and `packages/engine/src/core/columnSupply.ts`, `createColumnSupply`.
+  Under #2061, coarser grain and fast-forward wait for a measurement showing need
+  after the storage change. A per-step work cap is rejected because smoke speed
+  would depend on load. The far rule remains open for an explicit decision, not
+  an implicit change when smoke leaves the view.
+  Actor and lamp recognition integrate the same optical depth after the existing
+  geometry check, including smoke around the source and observer: hard-wall endpoint
+  exemptions must not make an embedded lamp visible. Active and background decisions
+  share the rule. Smoke remains separate from physical obstruction so bullets,
+  bodies, blind strikes and hearing retain their ordinary reach. See
+  `packages/engine/src/core/agentPerception.ts`, `seesPlayer` and `visibleLightTarget`,
+  and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.aimAt`.
+  Lamp-to-surface illumination is not attenuated: senses recognize sources, not
+  lit surfaces, and adding medium transport to every lamp pass spends frame budget
+  without changing that stimulus. Presentation shares the density rather than
+  deriving a second field from flame meshes, so a look experiment cannot change
+  what blocks AI sight. Under #2061, generated billboards and the depth-read march
+  are mutually exclusive picture candidates pending laptop review, not two paths
+  intended to merge. The field, sight and saves remain independent of that choice.
+  Sprite motion stays inside occupied cells rather than predicting its own smoke;
+  the buffers are render projections, not another store of amount. The billboard
+  candidate composites after ordinary blended world surfaces so foreground smoke
+  dims fire independently of the batch's world-origin depth. A representative
+  centroid cannot guarantee that for a cloud spanning the flame. This priority
+  can also veil a nearer flame or pane with smoke behind it; the laptop review
+  must judge that trade-off rather than mistake it for exact transparent sorting.
+  Admission budgets reject oversized atlas work and instance allocations before
+  load: fitting a GPU texture alone does not bound generation work. See
+  `packages/engine/src/core/schema/graphics.ts`, `SMOKE_RESOURCE_LIMITS`,
+  `packages/presentation/src/render/smokeSprites.ts`, `SmokeSprites`,
+  `packages/presentation/src/render/smokeBillboards.ts`, `SmokeBillboards`, and
+  `packages/presentation/src/render/smokePass.ts`, `SmokePass`.
+  The GPU cache follows authoritative field changes, not rendered frames, because
+  rebuilding an unchanged field needlessly spends frame headroom; see
+  `packages/presentation/src/render/smokeField.ts`, `SmokeField.sync`.
+  Texture packing must not change the authored grain or blur across walls: it is
+  a cache of amount, not a second simulation. Offscreen item pictures must not
+  inherit the viewer's medium, because an inventory icon is not a view from inside
+  the hazard. The picture belongs to world views, including optic cameras, not
+  environmental reflection bakes or inventory reference scenes.
+  Hidden targets offer no passive name or outline. Deliberate use retains physical
+  reach: losing recognition does not turn smoke into a wall or prevent opening an
+  unseen crate. See `packages/presentation/src/presentation/play.ts`, `affordanceForFrame`.
+  Laptop frame-cost and visual acceptance remain open under #2061. One labelled
+  recorder retains both walks so switching candidates does not erase the control.
+  Whole-frame intervals and asynchronous GPU draw queries avoid mistaking CPU
+  submission for execution cost; an unavailable GPU timer is not zero. Recording
+  holds adaptive render scale so it cannot silently change the workload between
+  paths. The prepared scene, rather than an isolated plane, exposes overdraw and
+  blended fire while measuring. See
+  `packages/deadvox/mods/skelly.deadvox.scenario.test-house.smoke-look/README.md`
+  and `packages/deadvox/src/debug/index.ts`, `drawSmokeTimings`.
+  Smoke inhalation levels are deferred to #1074; reconsider them when a shared
+  body-effect model exists for fire and firearm discharge, avoiding a fire-only
+  health shortcut. Transported harmful volumes and ventilation are not prerequisites
+  for this slice.
 - **Fire suppression:** include direct extinguishing, so players can act on a
   burning shelter rather than only remove fuel or retreat. Application resources
   and persistence need proof; detailed water/heat transport is not required.

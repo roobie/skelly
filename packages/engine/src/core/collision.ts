@@ -9,7 +9,7 @@ import { type VehicleObstructionChannel, VehicleOccupancy } from './vehicleProje
 
 /** Solid terrain blocks alone, for checks that track furniture themselves. */
 export const terrainSolid =
-  (world: TerrainRead, registry: Registry): SolidAt =>
+  (world: Pick<TerrainRead, 'getBlock'>, registry: Registry): SolidAt =>
   (x, y, z) => {
     const block = world.getBlock(x, y, z);
     return block === NOT_LOADED || (block !== 0 && registry.blocks[block]!.solid);
@@ -33,7 +33,7 @@ const vehicleChannel = (
 
 /** Physical blockers, including closed doors/furniture and occupied parked-vehicle cells. */
 export const worldSolid = (
-  world: TerrainRead,
+  world: Pick<TerrainRead, 'getBlock'>,
   registry: Registry,
   entities: BlockEntities,
   { vehicles, blockSize = 1 }: VehicleCollisionOptions = {},

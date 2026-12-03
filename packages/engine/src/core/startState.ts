@@ -215,6 +215,24 @@ export const startSkills = (
   };
 };
 
+const applyStartSmoke = (
+  inventory: Inventory,
+  start: StartDef,
+  seedSmoke: ((entries: readonly { cell: Vec3; density: number }[]) => void) | undefined,
+): void => {
+  if (!start.smoke?.length) {
+    return;
+  }
+  try {
+    if (!seedSmoke) {
+      throw new Error('Smoky start needs a smoke owner');
+    }
+    seedSmoke(start.smoke);
+  } catch (error) {
+    startFailure(inventory, start, 'smoke', error);
+  }
+};
+
 export const debugStartKitFor = (registry: Pick<Inventory['registry'], 'items'>, start: StartDef) => {
   const kit = [...registry.items.values()].find((item) => item.debugStartKit);
   if (!kit?.wearable) {
@@ -265,6 +283,7 @@ export const applyStartState = (
     damageCell: (cell: Vec3, damage: number) => void;
     /** Ignites an authored cell through the session's fire owner. */
     igniteCell?: (cell: Vec3, strength: number) => boolean;
+    seedSmoke?: (entries: readonly { cell: Vec3; density: number }[]) => void;
     loseSupport?: (cell: Vec3) => void;
   },
 ): void => {
@@ -310,4 +329,5 @@ export const applyStartState = (
     }
   }
   applyStartFires(inventory, start, context.igniteCell);
+  applyStartSmoke(inventory, start, context.seedSmoke);
 };

@@ -195,6 +195,7 @@ export function createEngine(
     : {};
   measure('render features', renderFeaturesStart);
   drawing.mood?.setMsaaSamples(msaaSamples);
+  drawing.mood?.setSmokeTuning(graphicsTuning.smoke);
   const graphics = new GraphicsControls(graphicsTuning, { meshes, ...drawing }, { source: graphicsSource });
 
   const resize = () => {

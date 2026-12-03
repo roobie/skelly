@@ -8,6 +8,13 @@ export class GpuFrameTime {
     this.gl = gl;
   }
 
+  dispose(): void {
+    if (this.pending && !this.gl.isContextLost()) {
+      this.gl.deleteQuery(this.pending.query);
+    }
+    this.pending = undefined;
+  }
+
   begin(getScale: () => number, consume: (ms: number, scale: number) => void): (() => void) | undefined {
     const { gl } = this;
     const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');

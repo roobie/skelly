@@ -3,6 +3,7 @@ import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegi
 import type { MeleeWeapon } from '@skelly/engine/internal/core/actorSystem.ts';
 import { type MeleeProfile, meleeContactTime } from '@skelly/engine/internal/core/meleePose.ts';
 import type { SwungMeleeClassDef } from '@skelly/engine/internal/core/meleeStrike.ts';
+import { projectileShot } from '@skelly/engine/internal/core/pellets.ts';
 import { type MeleeActionState, PlayerCombat } from '@skelly/engine/internal/core/playerCombat.ts';
 import {
   resolveMeleeWeapon,
@@ -94,7 +95,7 @@ const makeSystem = (
   isSolid: SolidAt = FLOOR,
   results: string[] = [],
   sounds: string[] = [],
-  options: { weaponHits?: number[]; seed?: number } = {},
+  options: { weaponHits?: number[]; seed?: number; smokeClear?: (origin: Vec3, target: Vec3) => boolean } = {},
 ) => {
   const { weaponHits = [], seed = 0 } = options;
   const system = new ActorSystem({
@@ -102,6 +103,7 @@ const makeSystem = (
     player: () => blockedPlayer,
     isSolid,
     isOpaque: isSolid,
+    smokeClear: options.smokeClear,
     blockSize: BLOCK_SIZE,
     physics: physicsFor(SCALE),
     tuning: TEST_SENSE_TUNING,
@@ -547,6 +549,24 @@ describe('player melee action', () => {
     expect(wallResults).toEqual(['miss']);
     expect(wallTarget.actor.regions.head).toBe(SHAMBLER.regions.head);
     expect(combatFor(wallSystem).snapshotState().playerAttackWait).toBeCloseTo(0.55);
+  });
+
+  it('hides smoke-obscured aim metadata but still resolves blind strikes and bullets', () => {
+    let obscured = false;
+    const system = makeSystem(FLOOR, [], [], { smokeClear: () => !obscured });
+    const { id, actor } = makeTarget(system);
+    const ray = headRay(actor, id);
+    expect(system.aimAt(ray.origin, ray.direction, BASE_WEAPON)).toBeDefined();
+    const before = actor.regions.head!;
+    obscured = true;
+    expect(system.aimAt(ray.origin, ray.direction, BASE_WEAPON)).toBeUndefined();
+    expect(start(system, ray)).toBe(true);
+    advance(system, 0.25);
+    expect(actor.regions.head!).toBeLessThan(before);
+    const ammo = [...registry.items.values()].find((item) => item.ammo && item.ammo.damage > 0)!.ammo!;
+    const blindRay = headRay(actor, id);
+    expect(system.aimAt(blindRay.origin, blindRay.direction, BASE_WEAPON)).toBeUndefined();
+    expect(system.firePellets(projectileShot(ammo, blindRay.origin, [blindRay.direction])).hits).toBeGreaterThan(0);
   });
 
   it.each([

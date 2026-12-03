@@ -8,6 +8,7 @@ import {
   minValue,
   number,
   optional,
+  picklist,
   pipe,
   strictObject,
 } from 'valibot';
@@ -20,6 +21,17 @@ import { Color, Count, Fraction, Id, NonNegative, Positive, PositiveRealSeconds,
 /** The view radii a run accepts, from the content default or a debug hash. */
 export const VIEW_RADIUS_BOUNDS_M = { min: 32, max: 256 } as const;
 
+/** @internal Admission budgets bound load-time work and allocation, independently of authored look defaults. */
+export const SMOKE_RESOURCE_LIMITS = {
+  frameCount: 64,
+  frameSize: 256,
+  octaves: 8,
+  atlasPixels: 1_048_576,
+  generationSamples: 4_194_304,
+  maxSprites: 16_384,
+  maxPerCell: 64,
+  timingSamples: 16_384,
+} as const;
 /** A view radius in metres, within the bounds a run accepts. */
 export const ViewRadiusM = pipe(
   number(),
@@ -45,6 +57,53 @@ export const GraphicsTuningSchema = strictObject({
    * `packages/deadvox/docs/body-point-clearance.md`, "Margins are content".
    */
   cameraWallPadMetres: NonNegative,
+  smoke: strictObject({
+    resolution: pipe(
+      number(),
+      check((value) => [1, 0.5, 0.25].includes(value), 'must be full, half or quarter'),
+    ),
+    timingSamples: pipe(number(), integer(), minValue(1), maxValue(SMOKE_RESOURCE_LIMITS.timingSamples)),
+    defaultPath: picklist(['billboards', 'march']),
+    frames: pipe(
+      strictObject({
+        frameCount: pipe(number(), integer(), minValue(2), maxValue(SMOKE_RESOURCE_LIMITS.frameCount)),
+        frameSize: pipe(number(), integer(), minValue(2), maxValue(SMOKE_RESOURCE_LIMITS.frameSize)),
+        loopGameSeconds: Positive,
+        turbulence: NonNegative,
+        frequency: Positive,
+        octaves: pipe(number(), integer(), minValue(1), maxValue(SMOKE_RESOURCE_LIMITS.octaves)),
+        persistence: Fraction,
+        edgePower: Positive,
+        seed: pipe(number(), integer()),
+      }),
+      check(({ frameCount, frameSize, octaves }) => {
+        const pixels = frameCount * frameSize * frameSize;
+        return (
+          pixels <= SMOKE_RESOURCE_LIMITS.atlasPixels && pixels * octaves <= SMOKE_RESOURCE_LIMITS.generationSamples
+        );
+      }, 'smoke atlas exceeds the generation budget'),
+    ),
+    billboards: pipe(
+      strictObject({
+        maxSprites: pipe(number(), integer(), minValue(1), maxValue(SMOKE_RESOURCE_LIMITS.maxSprites)),
+        maxPerCell: pipe(number(), integer(), minValue(1), maxValue(SMOKE_RESOURCE_LIMITS.maxPerCell)),
+        spritesPerDensity: Positive,
+        sizeCells: Positive,
+        sizePerDensity: NonNegative,
+        maxSizeCells: pipe(Positive, maxValue(1 / Math.SQRT2)),
+        opacityPerDensity: Positive,
+        grey: Color,
+        nearFadeStartMetres: NonNegative,
+        nearFadeEndMetres: Positive,
+        maxScreenFraction: pipe(Positive, maxValue(1)),
+        motionFadeFraction: pipe(Positive, maxValue(0.5)),
+      }),
+      check(
+        (value) => value.sizeCells <= value.maxSizeCells && value.nearFadeStartMetres < value.nearFadeEndMetres,
+        'sprite size and near fade must be ordered',
+      ),
+    ),
+  }),
   opticLens: strictObject({
     rimSoftness: pipe(Positive, maxValue(0.5)),
     reticleAntiAliasWidth: pipe(Positive, maxValue(2)),

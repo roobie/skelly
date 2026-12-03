@@ -1063,6 +1063,156 @@ const heldItemChecks = async (chromium, port) => {
       'the held compass card is visible: hiding it changes its marks and needle on screen',
     );
   });
+  await timePhase('smoke-extinction-pixels', async () => {
+    const proof = await page.evaluate(async () => {
+      const path = '/test/browser/smoke-picture.ts';
+      const { smokePictureProbe } = /** @type {typeof import('./smoke-picture.ts')} */ (await import(path));
+      return smokePictureProbe(globalThis.primaryActionTest);
+    });
+    process.stdout.write(`Smoke extinction pixels and host render cost: ${JSON.stringify(proof)}\n`);
+    assert.ok(proof.clearPixel > 0.9, 'the clear control surface is bright');
+    assert.ok(proof.obscuredPixel < proof.clearPixel * 0.05, 'dense field extinguishes the surface behind it');
+    assert.ok(proof.insidePixel < proof.clearPixel * 0.05, 'inside-volume rays also extinguish the background');
+    assert.ok(
+      proof.foregroundPixel > proof.insidePixel + proof.clearPixel * 0.1,
+      'the near surface clips the optical path',
+    );
+    assert.ok(proof.alternatePixel > proof.clearPixel * 0.9, 'the alternate clear ray remains bright');
+    assert.ok(proof.unchangedUploads, 'unchanged density does not rebuild or upload the field');
+    assert.ok(
+      proof.resolutions.every(({ pixel }) => pixel < proof.clearPixel * 0.05),
+      'every pass resolution integrates the opaque viewer path',
+    );
+    assert.ok(
+      proof.blendedPixel > 0.2 && proof.blendedPixel < 0.4,
+      'the near blended pane is dimmed for its own path, not the extinguished background path',
+    );
+    assert.ok(
+      proof.lateClear > 0.9 && proof.lateObscured < proof.lateClear * 0.05,
+      'late opaque item-flame materials retain their own extinction outside the world depth pass',
+    );
+    assert.ok(proof.lateUnmarched > proof.lateClear * 0.9, 'billboard mode disables the retained per-material march');
+    assert.ok(proof.billboards.instances > 0, 'the billboard pixel control draws occupied instances');
+    assert.ok(
+      proof.billboards.lit > proof.billboards.unlit,
+      'smoke beside a lamp is brighter than the same smoke unlit',
+    );
+    assert.ok(proof.billboards.changed > 0, 'billboard smoke changes when game time advances');
+    assert.ok(proof.off.calls > 0 && proof.on.calls > 0, 'both timing paths actually draw');
+    assert.equal(proof.glError, 0, 'the field draws without a WebGL error');
+    const authored = JSON.parse(
+      await readFile(resolve(projectRoot, 'mods/skelly.deadvox.scenario.test-house.smoke-look/starts.json'), 'utf8'),
+    );
+    const [graphics] = JSON.parse(
+      await readFile(resolve(projectRoot, 'mods/skelly.deadvox.actors/graphics-actors.json'), 'utf8'),
+    ).graphics;
+    const startMod = Object.assign(
+      inlineStartMod(
+        'browser.smoke-measurement',
+        {
+          ...authored.starts[0],
+          id: 'browser_smoke_measurement',
+          kit: [],
+          recipes: [],
+          smoke: authored.starts[0].smoke.slice(0, 1),
+          fires: authored.starts[0].fires.slice(0, 1),
+        },
+        { dependencies: ['skelly.deadvox.scenario.test-house.smoke-look', 'skelly.deadvox.actors', 'skelly.graphics'] },
+      ),
+      {
+        overrides: [
+          { pack: 'skelly.deadvox.actors', entry: 'graphics:core' },
+          { pack: 'skelly.graphics', entry: 'graphics:core' },
+        ],
+        graphics: [{ ...graphics, smoke: { ...graphics.smoke, timingSamples: 4 } }],
+      },
+    );
+    await loadStartScreen(
+      page,
+      playTestUrl({
+        stage: 'primary-action-pixel',
+        port,
+        startMod,
+        mods: ['skelly.deadvox.scenario.test-house.smoke-look'],
+        hash: {
+          debug: true,
+          freeze: true,
+          seed: 73,
+          radius: 32,
+          ...stageLookBaseline,
+          post: false,
+          sunshadow: false,
+          torchshadow: false,
+        },
+      }),
+    );
+    await enterLoadedWorld(page);
+    const savedSmoke = await page.evaluate(() => {
+      const runtime = globalThis.skellyPlayTest;
+      if (!runtime.debugTools) {
+        throw new Error('Smoke comparison needs debug tools');
+      }
+      runtime.debugTools.handleAction('debug.panel-toggle');
+      return runtime.engine.simulationWorld.smoke.snapshotState();
+    });
+    const diagnostics = page.locator('[data-group="diagnostics"] .debug-group-header');
+    if ((await diagnostics.getAttribute('aria-expanded')) === 'false') {
+      await diagnostics.evaluate((element) => /** @type {HTMLElement} */ (element).click());
+    }
+    await page
+      .locator('#smoke-timings-root summary')
+      .evaluate((element) => /** @type {HTMLElement} */ (element).click());
+    const completedDownload = page.waitForEvent('download');
+    await page.locator('[data-smoke-comparison]').evaluate((element) => /** @type {HTMLElement} */ (element).click());
+    const file = await completedDownload;
+    /** @type {{status: string, fixture: string, stepsPerPhase: number, phases: {phase: string, path: string, raw: ReturnType<import('../../../presentation/src/render/smokePass.ts').SmokePass['timings']>}[]}} */
+    const result = JSON.parse(await readFile(await file.path(), 'utf8'));
+    await writeFile(
+      resolve(projectRoot, 'test-results/primary-action/smoke-comparison.json'),
+      JSON.stringify(result, null, 2),
+    );
+    assert.equal(result.status, 'complete');
+    assert.equal(result.fixture, 'browser_smoke_measurement');
+    assert.deepEqual(
+      result.phases.map((phase) => phase.phase),
+      ['billboards-off', 'billboards-on', 'march-off', 'march-on'],
+    );
+    for (const phase of result.phases) {
+      assert.equal(phase.raw.frames.length, result.stepsPerPhase);
+      assert.equal(phase.raw.steps.length, result.stepsPerPhase);
+      assert.ok(phase.raw.frames.every((row) => row.phase === phase.phase && row.path === phase.path));
+      assert.ok(
+        phase.raw.steps.every(
+          (row) =>
+            row.phase === phase.phase &&
+            row.sample.amountCells > 0 &&
+            row.sample.bufferBytes > 0 &&
+            row.sample.visitedCells > 0,
+        ),
+      );
+      assert.ok(
+        phase.raw.frames.every(
+          (row) => row.width > 0 && row.height > 0 && row.renderScale > 0 && Number.isFinite(row.eyeHeightOpticalDepth),
+        ),
+      );
+      assert.ok(phase.raw.frames.every((row) => row.gpuQueryAvailable || !('gpuRealMs' in row)));
+    }
+    assert.ok(
+      result.phases
+        .find((phase) => phase.phase === 'billboards-on')
+        ?.raw.frames.some((row) => row.sprites > 0 && row.spriteUploadBytes > 0),
+    );
+    assert.ok(
+      result.phases
+        .find((phase) => phase.phase === 'march-on')
+        ?.raw.frames.some((row) => row.bricks > 0 && row.uploadBytes > 0),
+    );
+    const restoredSmoke = await page.evaluate(() =>
+      globalThis.skellyPlayTest.engine.simulationWorld.smoke.snapshotState(),
+    );
+    assert.deepEqual(restoredSmoke, savedSmoke);
+    assert.deepEqual(pageErrors, []);
+  });
 };
 
 // Long-gun ADS acquisition is Combat-owned simulation time: the fixture raises with the debug hip

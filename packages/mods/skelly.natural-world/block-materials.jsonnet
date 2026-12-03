@@ -37,7 +37,20 @@ local charredMaterial = material('charred', 0, 12, 12, 0, resistance(0, 0, 0, 0,
   structural: true, fallsTo: { block: 'charred_remains' }, crumblesUnderLoad: true,
 };
 {
-  fireTuning: [{ id: 'core', capability: 'fire', cellsPerTick: 64 }],
+  fireTuning: [{
+    id: 'core', capability: 'fire', cellsPerTick: 64,
+    smoke: {
+      grainBlocks: 1,
+      stepGameSeconds: 0.25,
+      emissionPerGameSecond: 20,
+      riseFraction: 0.12,
+      diffusionFraction: 0.08,
+      spreadNoise: 0.65,
+      decayFraction: 0.002,
+      cutoff: 0.001,
+      sightDepth: 3,
+    },
+  }],
   blockMaterials: materials + [charredMaterial],
   blocks: beams([
     { id: 'steel', material: 'metal', name: 'Steel beam', color: '#6e4436', footstep: 'footstep_stone', span: beamCalibration.materials.metal.clearSpanMetres },

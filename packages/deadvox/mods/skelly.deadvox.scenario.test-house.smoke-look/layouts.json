@@ -1,0 +1,860 @@
+{
+  "layouts": [
+    {
+      "actors": [
+        {
+          "chance": 1,
+          "position": [2.5, 21, 15],
+          "type": "shambler"
+        },
+        {
+          "chance": 1,
+          "position": [-3.5, 21, 16],
+          "type": "shambler"
+        }
+      ],
+      "attemptPolicy": {
+        "compressionThreshold": 1,
+        "countHidden": false,
+        "countPaused": false,
+        "exportFormat": "metrics",
+        "limits": {
+          "history": 512,
+          "marks": 128,
+          "pockets": 128
+        },
+        "persist": true,
+        "persistIntervalRealMs": 5000,
+        "persistOnInterruption": true,
+        "resumeStored": true
+      },
+      "bays": [
+        {
+          "facing": "e",
+          "position": [-19, 21, -7]
+        },
+        {
+          "facing": "e",
+          "position": [-14, 21, -7]
+        }
+      ],
+      "bounds": {
+        "x0": -240,
+        "x1": 270,
+        "z0": -80,
+        "z1": 340
+      },
+      "buildings": [
+        {
+          "position": [4, 20.5, -4.5],
+          "rotation": 0,
+          "template": "test_house_home"
+        },
+        {
+          "position": [-5, 20.5, -7],
+          "rotation": 0,
+          "template": "test_house_shed"
+        },
+        {
+          "position": [-22, 20.5, -12],
+          "rotation": 0,
+          "template": "test_house_garage"
+        },
+        {
+          "position": [-22.5, 20.5, -8.5],
+          "rotation": 0,
+          "template": "test_house_garage_ladder"
+        },
+        {
+          "position": [-2, 20.5, 4.5],
+          "rotation": 0,
+          "template": "test_house_garden_wall"
+        },
+        {
+          "position": [-4, 20.5, -1],
+          "rotation": 0,
+          "template": "test_house_path"
+        },
+        {
+          "position": [3, 20.5, -1.5],
+          "rotation": 0,
+          "template": "test_house_step"
+        },
+        {
+          "position": [2, 20.5, 0.5],
+          "rotation": 0,
+          "template": "test_house_outdoor_stock"
+        },
+        {
+          "position": [-2, 20.5, 0.5],
+          "rotation": 0,
+          "template": "test_house_sign"
+        },
+        {
+          "position": [-2, 20.5, -3],
+          "rotation": 0,
+          "template": "test_house_loose_wardrobe"
+        },
+        {
+          "position": [-12.5, 20.5, -3],
+          "rotation": 0,
+          "template": "test_house_showroom"
+        },
+        {
+          "position": [0, 20.5, -11.5],
+          "rotation": 0,
+          "template": "test_house_reading_booth"
+        },
+        {
+          "position": [-12, 20.5, 14],
+          "rotation": 0,
+          "template": "test_house_fire_shed"
+        },
+        {
+          "position": [-5, 20.5, 14],
+          "rotation": 0,
+          "template": "test_house_fire_post"
+        },
+        {
+          "position": [1, 20.5, 14],
+          "rotation": 0,
+          "template": "smoke_room_small"
+        },
+        {
+          "position": [7, 20.5, 14],
+          "rotation": 0,
+          "template": "smoke_room_medium"
+        },
+        {
+          "position": [18, 20.5, 14],
+          "rotation": 0,
+          "template": "smoke_room_large"
+        },
+        {
+          "position": [1, 20.5, 20],
+          "rotation": 0,
+          "template": "smoke_window_wall"
+        },
+        {
+          "position": [1, 20.5, 32],
+          "rotation": 0,
+          "template": "smoke_floor_labels"
+        }
+      ],
+      "demo": true,
+      "ground": 20.5,
+      "id": "testHouseSmokeLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "player": {
+        "bearing": 70,
+        "position": [-0.5, 21, 17.5]
+      },
+      "showroom": {
+        "capacity": 3,
+        "facing": "s",
+        "focusDistance": 1,
+        "row": [-12, 21.5, -1],
+        "slots": [],
+        "spacing": 1
+      },
+      "terrain": [
+        {
+          "centre": [-48, -25],
+          "kind": "hill",
+          "radii": [30, 24],
+          "rise": 5
+        },
+        {
+          "centre": [40, -12],
+          "kind": "hill",
+          "radii": [25, 24],
+          "rise": 3
+        },
+        {
+          "centre": [-60, 38],
+          "kind": "hill",
+          "radii": [45, 32],
+          "rise": 5
+        },
+        {
+          "centre": [30, 115],
+          "depth": 9,
+          "kind": "basin",
+          "radii": [190, 95]
+        },
+        {
+          "kind": "ridge",
+          "points": [[-200, 210], [-90, 235], [60, 230], [225, 205]],
+          "rise": 26,
+          "width": 70
+        },
+        {
+          "centre": [115, 235],
+          "kind": "hill",
+          "radii": [65, 48],
+          "rise": 36
+        }
+      ],
+      "tracks": [
+        {
+          "points": [[-4, -0.5], [3.5, -0.5]],
+          "surface": "dressed_stone",
+          "width": 1
+        },
+        {
+          "points": [[6, 6], [6, 12], [12, 25]],
+          "surface": "dressed_stone",
+          "width": 1
+        }
+      ],
+      "vehicles": [
+        {
+          "blueprint": "hatchback",
+          "facing": "e",
+          "placementKey": "testHouse.parked-hatchback",
+          "position": [-19, 21, -7]
+        }
+      ],
+      "water": [
+        {
+          "level": 19.5,
+          "polygon": [[-165, 115], [-120, 35], [25, 20], [165, 35], [225, 115], [165, 195], [25, 215], [-120, 195]],
+          "shore": 2
+        }
+      ],
+      "weatheringProfile": "proper",
+      "woodlands": [
+        {
+          "polygon": [[-85, -65], [-32, -65], [-28, -18], [-26, 45], [-80, 65]],
+          "profile": "woodland"
+        }
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "id": "smoke_room_small",
+      "layers": [
+        ["kkkkkk", "kkkkkk", "kkkkkk", "kkkkkk", "kkkkkk", "kkkkkk"],
+        ["kkkkkk", "kt...k", "k....k", "k....k", "k....k", "kkddkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkddkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkddkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkddkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkkkkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkkkkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkkkkk"],
+        ["kkkkkk", "kkkkkk", "kkrrkk", "kkrrkk", "kkkkkk", "kkkkkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkkkkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkkkkk"],
+        ["kkkkkk", "k....k", "k....k", "k....k", "k....k", "kkkkkk"],
+        ["kkkkkk", "kkkkkk", "kkrrkk", "kkrrkk", "kkkkkk", "kkkkkk"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "d": {
+          "facing": "n",
+          "furniture": "wood_door",
+          "wear": 0
+        },
+        "k": "concrete",
+        "r": "plank_floor",
+        "t": "plank_wall"
+      },
+      "size": [6, 13, 6]
+    },
+    {
+      "id": "smoke_room_medium",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "k................k",
+          "kkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkk"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "k": "concrete"
+      },
+      "size": [18, 9, 18]
+    },
+    {
+      "id": "smoke_room_large",
+      "layers": [
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "k................................k",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        [
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "k": "concrete"
+      },
+      "size": [34, 9, 34]
+    },
+    {
+      "id": "smoke_window_wall",
+      "layers": [
+        ["kkkkkkkkkk"],
+        ["kwwwkkkkkk"],
+        ["kwwwkkkkkk"],
+        ["kwwwkkkkkk"],
+        ["kkkkkkkkkk"],
+        ["kkkkkwwwkk"],
+        ["kkkkkwwwkk"],
+        ["kkkkkwwwkk"],
+        ["kkkkkkkkkk"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "k": "concrete",
+        "w": {
+          "facing": "n",
+          "furniture": "clear_casement_window",
+          "wear": 0
+        }
+      },
+      "size": [10, 9, 1]
+    },
+    {
+      "id": "smoke_floor_labels",
+      "layers": [
+        ["kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"],
+        ["ss..........mm....................ll"],
+        ["ss..........mm....................ll"],
+        ["ss..........mm....................ll"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "k": "concrete",
+        "l": {
+          "furniture": "smoke_label_large"
+        },
+        "m": {
+          "furniture": "smoke_label_medium"
+        },
+        "s": {
+          "furniture": "smoke_label_small"
+        }
+      },
+      "size": [36, 4, 1]
+    }
+  ]
+}

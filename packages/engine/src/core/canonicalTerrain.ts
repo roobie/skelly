@@ -23,6 +23,13 @@ export class CanonicalTerrain {
   private readonly scratch = new Map<string, Chunk[]>();
   private readonly natural = new Map<string, Chunk>();
 
+  onRead: (() => void) | undefined;
+  onGenerateColumn: (() => void) | undefined;
+
+  get scratchColumnCount(): number {
+    return this.scratch.size;
+  }
+
   readonly world: CanonicalWorld;
   readonly terrain: TerrainEvaluator;
 
@@ -35,6 +42,7 @@ export class CanonicalTerrain {
     const key = `${cx},${cz}`;
     let column = this.scratch.get(key);
     if (!column) {
+      this.onGenerateColumn?.();
       column = this.terrain.generateColumn(cx, cz);
       this.scratch.set(key, column);
     }
@@ -69,6 +77,7 @@ export class CanonicalTerrain {
   }
 
   getBlock(x: number, y: number, z: number): number {
+    this.onRead?.();
     const chunk = this.getChunk(toChunk(x), toChunk(y), toChunk(z));
     if (!chunk) {
       throw new Error(`Terrain query outside world height: ${x},${y},${z}`);

@@ -1924,11 +1924,18 @@ const startPlayWith = (
     admitMenu: (): boolean => currentMenuState().allowsDebugMenus,
     weather,
     flashlight,
-    solidity: { isSolid: session.physicalSolid, isOpaque: session.isOpaque, rayCells: session.rayCells },
+    solidity: {
+      isSolid: session.physicalSolid,
+      isOpaque: session.isOpaque,
+      rayCells: session.rayCells,
+      smokeClear: session.smokeClear,
+    },
     body,
     inventory,
     character: session.character,
     newGame: options.restore === undefined,
+    measureSmoke: session.measureSmoke,
+    playerEyeHeightMetres: session.playerEyeHeightMetres,
     sim,
     input: input.controls,
     debugModifierHeld: () => keyboardInput.held('debug.gate'),
@@ -3211,7 +3218,12 @@ const startPlayWith = (
   };
   /** The solid block in the crosshair within use reach, by its condition and name. */
   const blockHint = (): HintText | undefined => {
-    const hit = raycast(eye(), lookDir(), reachTuning(registry).useReachMetres / s, session.rayCells);
+    const origin = eye();
+    const direction = lookDir();
+    const hit = raycast(origin, direction, reachTuning(registry).useReachMetres / s, session.rayCells);
+    if (hit && !session.smokeClear(origin, origin.map((v, axis) => v + direction[axis]! * hit.distance) as Vec3)) {
+      return undefined;
+    }
     const block = hit && cellCondition(engine.simulationWorld, registry, hit.block);
     return (
       block &&
@@ -3274,13 +3286,14 @@ const startPlayWith = (
   ) => {
     const { target, carry, pick } = seen;
     // The furniture menu lasts only as long as the press that opened it; picking owns the use key, so it opens no ring.
+    const actionTarget = interactionPressTarget ?? target;
     const choosingFurniture =
       pick === undefined &&
-      target?.kind === 'furniture' &&
-      !target.entity.window &&
+      actionTarget?.kind === 'furniture' &&
+      !actionTarget.entity.window &&
       !carry &&
       (replayPlayer !== undefined || keyboardInput.held('world.interact'));
-    actionMenu.sync('furniture', choosingFurniture ? target.entity.uid : undefined, sim.paused);
+    actionMenu.sync('furniture', choosingFurniture ? actionTarget.entity.uid : undefined, sim.paused);
     syncHeldActionMenu(sim.paused);
     const interactionHint = interactionHintFor(target, carry, pick);
     drawActionMenu(visible.interaction && input.locked && !debugTools?.buildOn);
@@ -3650,7 +3663,10 @@ const startPlayWith = (
       ...(interactionDistanceBlocks === undefined ? {} : { interactionDistanceBlocks }),
     });
     const actorAim = debugTools.aimEnabled ? actorSystem.aimAt(ray.origin, ray.direction, meleeWeapon()) : undefined;
-    debugTools.updateAim(actorAim);
+    const target =
+      actorAim &&
+      (ray.origin.map((v, axis) => v + (ray.direction[axis]! * actorAim.distanceMetres) / s) as Vec3 | undefined);
+    debugTools.updateAim(target && !session.smokeClear(eye(), target) ? undefined : actorAim);
     debugTools.updateLookedAt(ray.origin, ray.direction, input.locked);
   };
 
@@ -3785,7 +3801,14 @@ const startPlayWith = (
 
   const affordanceForFrame = (visible: Readonly<HudOptionsState>) =>
     interactionAffordance(
-      interactionTargetAt,
+      () => {
+        const target = interactionTargetAt();
+        const origin = eye();
+        const direction = lookDir();
+        const point =
+          target && (origin.map((v, axis) => v + direction[axis]! * target.distanceBlocks) as Vec3 | undefined);
+        return point && !session.smokeClear(origin, point) ? undefined : target;
+      },
       visible.interaction || visible.interactionOutline,
       input.locked,
       Boolean(debugTools?.buildOn),

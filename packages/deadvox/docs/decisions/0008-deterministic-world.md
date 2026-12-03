@@ -7,6 +7,7 @@ read_if:
   - you're changing the readiness-dependent width of zombie drop searches at the loaded edge
   - you're separating simulation publication from render residency
   - you're changing how time compression is derived
+  - you're budgeting smoke or other deterministic simulation work
   - you're changing what generation or save identity covers once mods evaluate expressions
   - you're asking whether and when multiplayer ships and what it asks of the simulation
   - you're deciding where catch-up must agree with ordinary ticking and where the coarse model takes over
@@ -35,6 +36,7 @@ The same seed and the same inputs give the same world and the same simulation, b
 - **Numbers.** The simulation core and worldgen compute with doubles. The engine's approximated Math functions and `**` are banned there by lint, and a project-owned deterministic math module, built only from operations the spec rounds exactly, provides them. Mod expressions call only that module. Randomness comes only from the seeded streams.
 - **Enforcement.** The lint ban, and a check that compares simulation and worldgen fingerprints on two engines, both gate CI.
 - **Time compression** is a pure function of simulated input. Frame rate decides how fast the simulation runs in real time, never its outcome.
+- **Work budgets.** Smoke and other deterministic simulation work must never stop at a wall-clock budget. Any budget counts work, such as cells or recipients per tick: elapsed milliseconds would make replay and lockstep peers produce different results on different machines. Cache unchanged terrain-derived structure instead of repeatedly rebuilding it; see `packages/engine/src/core/smoke.ts`, `Smoke`.
 - **Streaming.** Simulation effects may follow the player's position, which is an input, but never the timing of a column load or unload. Tier changes are computed from position on the tick; the streamer serves them and does not cause them.
   The narrow exception is the readiness-bounded floor search for zombie loot and severed items. Its rare loaded-edge restriction is accepted because no owner remains to hold a drop that cannot land. Readiness must follow simulation publication, never worker completion or render residency; this permits no other simulation effect to follow load timing. See `DESIGN.md`, "Dropped items land".
 - **Around the player.** The player's region and all eight neighbouring regions are simulated, each with the player's presence as an input. With several players, the simulated set is the union of their blocks.

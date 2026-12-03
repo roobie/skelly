@@ -8,6 +8,7 @@ import { Mood } from '@skelly/presentation/render';
 import { PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import baseDayCycle from '../../mods/skelly.day-cycle/dayCycle.json' with { type: 'json' };
+import baseGraphics from '../../mods/skelly.graphics/graphics.json' with { type: 'json' };
 import baseWeathering from '../../mods/skelly.weathering/weathering.json' with { type: 'json' };
 import productWeathering from '../mods/skelly.deadvox.weathering/deadvox-weathering.json' with { type: 'json' };
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
@@ -22,6 +23,7 @@ const scale = { label: 'Fixture scale', min: 0.2, max: 1, default: 0.7 };
 const toggle = { label: 'Fixture toggle', options: [false, true], default: true };
 const tuning = {
   opticLens: { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 },
+  smoke: baseGraphics.graphics[0]!.smoke,
   renderScale: {
     ...scale,
     adaptive: {

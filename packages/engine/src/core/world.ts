@@ -7,6 +7,7 @@ import type { FallRecord } from './fall.ts';
 import { Fire } from './fire.ts';
 import { RampSwitch } from './rampSwitch.ts';
 import { Rubble } from './rubble.ts';
+import { Smoke } from './smoke.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { SupportState } from './structureSupport.ts';
 
@@ -83,6 +84,7 @@ export class World {
   readonly chunks = new Map<string, Chunk>();
   readonly blockDamage = new BlockDamage(this);
   readonly fire = new Fire(this);
+  readonly smoke = new Smoke();
   readonly rubble = new Rubble(this);
   readonly support = new SupportState(this);
   readonly dug = new DugCells(this);

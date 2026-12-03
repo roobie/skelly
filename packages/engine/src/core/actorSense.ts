@@ -74,6 +74,7 @@ export interface PerceptionInput {
   dayPhase: DayPhase;
   sightBlend: number;
   blockSize: number;
+  smokeClear?: ((origin: Vec3, target: Vec3) => boolean) | undefined;
   /** What stops sight, slopes included. */
   isSolid: RayAt;
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;

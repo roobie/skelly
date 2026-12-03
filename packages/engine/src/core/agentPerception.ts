@@ -209,6 +209,7 @@ export const seesPlayer = ({
   sightBlend,
   blockSize,
   isSolid,
+  smokeClear,
   isSunExposedAt,
   tuning,
 }: PerceptionInput): boolean => {
@@ -232,7 +233,9 @@ export const seesPlayer = ({
   const rayOrigin: Vec3 = [from[0], from[1] + actor.eyeHeightMetres / blockSize, from[2]];
   const rayTarget: Vec3 = [player.pos[0], player.pos[1] + player.eyeHeightMetres / blockSize, player.pos[2]];
   const toTarget = sub(rayTarget, rayOrigin);
-  const clear = raycast(rayOrigin, unit(toTarget), Math.hypot(...toTarget), isSolid) === undefined;
+  const clear =
+    raycast(rayOrigin, unit(toTarget), Math.hypot(...toTarget), isSolid) === undefined &&
+    (smokeClear?.(rayOrigin, rayTarget) ?? true);
   if (player.lit && clear && playerLightScale > 0) {
     sightRange = Math.max(sightRange, player.lightSeenFrom * playerLightScale * lightSpotScale);
   } else {
@@ -248,12 +251,13 @@ interface LightView {
   dayPhase: DayPhase;
   blockSize: number;
   isOpaque: SolidAt;
+  smokeClear?: PerceptionInput['smokeClear'];
   isSunExposedAt?: ((position: Vec3) => boolean) | undefined;
   tuning: SenseDef;
 }
 
 const canSeeLight = (
-  { def: actor, from, facing, dayPhase, blockSize, isOpaque, isSunExposedAt, tuning }: LightView,
+  { def: actor, from, facing, dayPhase, blockSize, isOpaque, smokeClear, isSunExposedAt, tuning }: LightView,
   source: SensedLightSource,
 ): number | undefined => {
   const delta = sub(source.pos, from);
@@ -276,7 +280,9 @@ const canSeeLight = (
   }
   const origin: Vec3 = [from[0], from[1] + actor.eyeHeightMetres / blockSize, from[2]];
   // The one wall check for light, so the sense and the picture agree on what a cover stops.
-  return reaches(origin, target, isOpaque, source.body) ? distance : undefined;
+  return reaches(origin, target, isOpaque, source.body) && (smokeClear?.(origin, target) ?? true)
+    ? distance
+    : undefined;
 };
 
 /** A remembered spot is dark when the light test would see it lit from here and the light owners say nothing there is. */

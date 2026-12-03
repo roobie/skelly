@@ -28,6 +28,7 @@ import type { PlayerCombatState } from './playerCombat.ts';
 import { PLAYER_STANCES } from './playerStance.ts';
 import { memberKeysMatch } from './savedParticipation.ts';
 import type { SaveSnapshot } from './saveState.ts';
+import { makeScale } from './scale.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
@@ -154,6 +155,7 @@ interface WirePayload {
     rolledColumns: string[];
     blockDamage: SaveSnapshot['world']['blockDamage'];
     fire: SaveSnapshot['world']['fire'];
+    smoke: SaveSnapshot['world']['smoke'];
     rubble: SaveSnapshot['world']['rubble'];
     support: SaveSnapshot['world']['support'];
     dug: SaveSnapshot['world']['dug'];
@@ -186,7 +188,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 84;
+export const SAVE_SCHEMA_VERSION = 85;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -1024,6 +1026,14 @@ const fireSchema = obj({
   entries: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), endsAtGameSeconds: num() })),
 });
 
+const smokeSchema = obj({
+  noiseSeed: num({ integer: true, min: 0, max: 0xff_ff_ff_ff }),
+  transportPhase: num({ integer: true, min: 0, max: 0xff_ff_ff_ff }),
+  remainderGameSeconds: num({ min: 0 }),
+  entries: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), density: positive })),
+  pending: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), density: positive })),
+});
+
 const rubbleSchema = obj({
   nextEpoch: positiveInt,
   entries: arr(obj({ cell: tuple(safeInt, safeInt, safeInt), epoch: safeInt, buried: opt(placedGrid) })),
@@ -1095,6 +1105,7 @@ const wirePayloadSchema = obj({
     rolledColumns: arr(str({ nonEmpty: true })),
     blockDamage: blockDamageSchema,
     fire: fireSchema,
+    smoke: smokeSchema,
     rubble: rubbleSchema,
     support: supportSchema,
     dug: dugSchema,
@@ -1546,6 +1557,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions)
       rolledColumns: [...snapshot.world.rolledColumns],
       blockDamage: structuredClone(snapshot.world.blockDamage),
       fire: structuredClone(snapshot.world.fire),
+      smoke: structuredClone(snapshot.world.smoke),
       rubble: structuredClone(snapshot.world.rubble),
       support: structuredClone(snapshot.world.support),
       dug: structuredClone(snapshot.world.dug),
@@ -1626,6 +1638,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
       rolledColumns: [...wire.world.rolledColumns],
       blockDamage: structuredClone(wire.world.blockDamage),
       fire: structuredClone(wire.world.fire),
+      smoke: structuredClone(wire.world.smoke),
       rubble: structuredClone(wire.world.rubble),
       support: structuredClone(wire.world.support),
       dug: structuredClone(wire.world.dug),
@@ -1829,6 +1842,17 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     spawnKeys.add(key);
   }
   const snapshot = restoreWirePayload(wire);
+  const smokeScale = makeScale(worldOptions.blockSize);
+  for (const samples of [snapshot.world.smoke.entries, snapshot.world.smoke.pending]) {
+    const cells = new Set<string>();
+    for (const { cell } of samples) {
+      const key = cell.join(',');
+      if (cells.has(key) || cell[1] < smokeScale.minCy * CHUNK || cell[1] >= (smokeScale.maxCy + 1) * CHUNK) {
+        throw new Error('Invalid saved smoke cell');
+      }
+      cells.add(key);
+    }
+  }
   const spawner = new ActorSpawner();
   spawner.restoreState(snapshot.world.spawned);
   spawner.restoreEligibility(snapshot.world.actorSpawnEligibility, (id) => !lookup || lookup('actor', id));
@@ -2273,6 +2297,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
         rolledColumns: arr(str({ nonEmpty: true })),
         blockDamage: blockDamageSchema,
         fire: fireSchema,
+        smoke: smokeSchema,
         rubble: rubbleSchema,
         support: supportSchema,
         dug: dugSchema,
