@@ -126,7 +126,7 @@ export const applyModelMaterials = (scene: Object3D, table: Readonly<Record<stri
   });
 };
 
-/** A sheened stand-in drawing `kind`'s grain; the grain's numbers are uniforms, so any numbers share its program. */
+/** A sheened stand-in; all fabric kinds and grain numbers share its program. */
 const fabricStandIn = (kind: (typeof FABRIC_KINDS)[number]): MeshPhysicalMaterial => {
   const material = new MeshPhysicalMaterial({ sheen: 1 });
   material.userData.fabric = { kind, grain: 1, relief: 0, noise: 0, crease: 0, fold: 1 };
@@ -136,9 +136,9 @@ const fabricStandIn = (kind: (typeof FABRIC_KINDS)[number]): MeshPhysicalMateria
 /**
  * Hidden meshes holding one material for each shader program variant an exported model's material takes, so the
  * scene's warm-up compiles them before any model has loaded. A model material varies the program only by see-through,
- * double-sidedness, a colour texture, a sheen and a fabric's kind of grain (colour, finish, grain numbers and texels are
+ * double-sidedness, a colour texture, a sheen and fabric grain (colour, finish, grain kind, grain numbers and texels are
  * uniforms), and a lit item's glow adds its own. Fabric warms only opaque and one-sided, the form models wear it in,
- * because each grain program is costly to compile. `instanced` adds the instanced copies ground piles draw with,
+ * because extra program variants are costly to compile. `instanced` adds the instanced copies ground piles draw with,
  * `skyAnchored` the sky-anchored copies vehicles draw with, and `finishedVariants` the finished copies vehicles draw
  * with while that option is on, anchored as vehicles anchor them, so turning it on compiles nothing. Finished copies
  * come from the base variants only, because the modelMaterials test refuses a finish that has a fabric. Content outside
@@ -160,7 +160,7 @@ export const modelMaterialWarmUp = ({
       new MeshPhysicalMaterial({ transparent, side, sheen: 1 }),
     ]),
   );
-  const variants = [...base, ...FABRIC_KINDS.map(fabricStandIn)];
+  const variants = [...base, fabricStandIn(FABRIC_KINDS[0])];
   // Exported models carry positions and normals, and three.js keys a program on both.
   const geometry = new BufferGeometry()
     .setAttribute('position', new Float32BufferAttribute([], 3))
