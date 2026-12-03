@@ -1,3 +1,4 @@
+import { RampSwitch } from '@skelly/engine/internal/core/rampSwitch.ts';
 import { Streamer } from '@skelly/engine/internal/game/streamer.ts';
 import type { MesherPort } from '@skelly/engine/mesh';
 import { CHUNK, makeScale, World } from '@skelly/engine/world';
@@ -15,7 +16,15 @@ const silentWorker: MesherPort = { listen: () => undefined, post: () => undefine
 const around = (cx: number, cz: number): string[] =>
   [-1, 0, 1].flatMap((dz) => [-1, 0, 1].map((dx) => `${cx + dx},${cz + dz}`));
 
-it('readies a column’s ground once its surroundings are published and resident, again when they change, within the frame’s column budget', () => {
+/** What readying a column's ground costs of the frame's budget: more than the whole budget for some columns. */
+const costOf = (cx: number, cz: number): number => ((cx + cz) % 2 === 0 ? 1 : COLUMNS_PER_FRAME + 1);
+
+/**
+ * A streamer whose every publication and readying is checked as it happens, with what breaks a rule noted in `faults`:
+ * each starts with budget left in its frame, and a column is readied only among published, resident columns.
+ */
+const harness = () => {
+  const ramps = new RampSwitch(false);
   const streamer = new Streamer({
     world: new World(),
     meshes: {
@@ -34,34 +43,44 @@ it('readies a column’s ground once its surroundings are published and resident
     preloadRings: 0,
     columnsPerFrame: COLUMNS_PER_FRAME,
     hysteresis: 1.5,
+    ramps,
   });
   const published = new Set<string>();
   /** Columns readied since anything around them last changed. */
   const ready = new Set<string>();
+  const faults: string[] = [];
   let spent = 0;
   const changed = (cx: number, cz: number) => {
     for (const column of around(cx, cz)) {
       ready.delete(column);
     }
   };
+  const spend = (cost: number, what: string) => {
+    if (spent >= COLUMNS_PER_FRAME) {
+      faults.push(`${what} with ${spent} of the frame's budget spent`);
+    }
+    spent += cost;
+  };
+  const resident = (column: string) => {
+    const [cx, cz] = column.split(',').map(Number) as [number, number];
+    return published.has(column) && streamer.hasGeneratedColumn(cx, cz);
+  };
   streamer.onColumn = (cx, cz) => {
     published.add(`${cx},${cz}`);
     changed(cx, cz);
-    spent += 1;
+    spend(1, `published ${cx},${cz}`);
   };
   streamer.onColumnUnload = (cx, cz) => {
     published.delete(`${cx},${cz}`);
     changed(cx, cz);
   };
   streamer.warmColumn = (cx, cz) => {
-    for (const column of around(cx, cz)) {
-      expect(published).toContain(column);
-      const [x, z] = column.split(',').map(Number) as [number, number];
-      expect(streamer.hasGeneratedColumn(x, z)).toBe(true);
+    if (!around(cx, cz).every(resident)) {
+      faults.push(`readied ${cx},${cz} before its surroundings`);
     }
     ready.add(`${cx},${cz}`);
-    spent += 1;
-    return 1;
+    spend(costOf(cx, cz), `readied ${cx},${cz}`);
+    return costOf(cx, cz);
   };
   const surrounded = () =>
     [...published].filter((column) => {
@@ -69,22 +88,40 @@ it('readies a column’s ground once its surroundings are published and resident
       return around(cx, cz).every((near) => published.has(near));
     });
   /**
-   * Streams around a column until a frame publishes nothing, so all of it is published, and every published column
-   * with published surroundings has its ground readied.
+   * Streams around a column until a frame spends nothing, so all of it is published, and every published column with
+   * published surroundings has its ground readied. Returns how many such columns there are, or 0 if that never comes.
    */
-  const stream = (cx: number, cz: number) => {
-    let frames = 0;
-    do {
+  const stream = (cx: number, cz: number): number => {
+    for (let frames = 0; frames < FRAME_LIMIT; frames++) {
       spent = 0;
       streamer.update((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK);
-      expect(spent).toBeLessThanOrEqual(COLUMNS_PER_FRAME);
-      frames += 1;
-    } while (frames < FRAME_LIMIT && !(spent === 0 && surrounded().every((column) => ready.has(column))));
-    expect(frames).toBeLessThan(FRAME_LIMIT);
-    expect(surrounded()).not.toHaveLength(0);
+      if (spent === 0 && surrounded().every((column) => ready.has(column))) {
+        return surrounded().length;
+      }
+    }
+    return 0;
   };
-  stream(0, 0);
+  return { ramps, ready, faults, stream };
+};
+
+it('readies a column’s ground once its surroundings are published and resident, again when they change, out of the frame’s column budget', () => {
+  const { faults, stream } = harness();
   // Far enough that the first columns unload, then one step, so columns at the old edge gain and lose neighbours.
-  stream(12, 0);
-  stream(13, 1);
+  for (const [cx, cz] of [
+    [0, 0],
+    [12, 0],
+    [13, 1],
+  ] as const) {
+    expect(stream(cx, cz), `around ${cx}, ${cz}`).toBeGreaterThan(0);
+  }
+  expect(faults).toEqual([]);
+});
+
+it('readies the ground of the columns already streamed in when slopes are turned on', () => {
+  const { ramps, ready, stream } = harness();
+  const streamed = stream(0, 0);
+  ready.clear();
+  ramps.set(true);
+  expect(stream(0, 0)).toBe(streamed);
+  expect(streamed).toBeGreaterThan(0);
 });

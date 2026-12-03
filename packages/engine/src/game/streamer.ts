@@ -270,7 +270,12 @@ export class Streamer {
 
   constructor(opts: StreamerOptions) {
     this.opts = opts;
-    this.unwatchRamps = opts.ramps?.watch(() => this.remeshDrawn());
+    this.unwatchRamps = opts.ramps?.watch((on) => {
+      this.remeshDrawn();
+      if (on) {
+        this.unwarmPublished();
+      }
+    });
     this.sources = opts.debug ? new MeshSources() : undefined;
     opts.meshes.setRevealedColumns(new Set());
     this.occluders = Uint8Array.from({ length: opts.colors.length / 3 }, (_, id) =>
@@ -768,6 +773,14 @@ export class Streamer {
           this.unwarmed.delete(key);
         }
       }
+    }
+  }
+
+  /** Leaves the ground of every published column to be readied again, as slopes turned on leave none of it built. */
+  private unwarmPublished(): void {
+    this.settled = false;
+    for (const key of this.published) {
+      this.unwarmed.set(key, key.split(',').map(Number) as [number, number]);
     }
   }
 
