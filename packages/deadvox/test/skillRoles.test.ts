@@ -64,6 +64,7 @@ const sourcesWithoutSkills = () =>
         ...file,
         skills: undefined,
         skillProgression: undefined,
+        starts: file.starts?.map((start) => ({ ...start, skills: {} })),
         layouts: file.layouts?.map((layout) => ({
           ...layout,
           showroom: layout.showroom && {

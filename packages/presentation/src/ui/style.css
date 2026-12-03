@@ -1,9 +1,11 @@
 :root {
+  --debug-panel-side: min(27.5rem, calc(100vw - 1.5rem));
   --ui-layer-startup-content: 1;
   --ui-layer-card-scroll-cue: 2;
   --ui-layer-perception-labels: 4;
   --ui-layer-damage: 8;
   --ui-layer-debug-aim-readout: 9;
+  --ui-layer-debug-ui-overlay: 10;
   --ui-layer-inventory: 20;
   --ui-layer-inventory-feedback: 21;
   --ui-layer-crafting: 21;
@@ -14,11 +16,11 @@
   --ui-layer-item-viewer: 24;
   --ui-layer-reading: 40;
   --ui-layer-debug-ui: 50;
-  --ui-layer-debug-overlay: 1000;
+  --ui-layer-debug-diagnostics: 1000;
   --ui-layer-unconscious: 2000;
   --ui-layer-menu-overlay: 2001;
-  /* Above the pause menu, whose layer takes every click, so a paused phase can be marked. */
-  --ui-layer-debug-shadow-redraws: 2002;
+  /* Above the pause and unconscious screens, so paused-phase records and trace exports stay usable. */
+  --ui-layer-debug-paused: 2002;
   --ui-layer-save-recovery: 2002;
   --ui-layer-game-cursor: 2003;
   --ui-layer-startup-screen: 3000;
@@ -360,12 +362,8 @@ body.unconscious::after {
   background: radial-gradient(ellipse at center, transparent 45%, rgb(190 0 0 / 82%) 100%);
 }
 
-.debug-aim-readout {
-  position: fixed;
-  left: 50%;
-  top: calc(50% + 1.125rem);
-  z-index: var(--ui-layer-debug-aim-readout);
-  transform: translateX(-50%);
+.debug-aim-readout,
+.debug-overlay-readout {
   padding: calc(var(--ui-spacing) * 0.125rem) calc(var(--ui-spacing) * 0.375rem);
   border-radius: 0.1875rem;
   pointer-events: none;
@@ -377,7 +375,15 @@ body.unconscious::after {
   white-space: nowrap;
   text-shadow: 0 1px 2px #000;
 }
-.debug-aim-readout:empty {
+.debug-aim-readout {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 1.125rem);
+  z-index: var(--ui-layer-debug-aim-readout);
+  transform: translateX(-50%);
+}
+.debug-aim-readout:empty,
+.debug-overlay-readout:empty {
   display: none;
 }
 #debug-ui-root #debug-look-readout {
@@ -386,13 +392,6 @@ body.unconscious::after {
 }
 #debug-ui-root #debug-drive-readout {
   top: var(--debug-corner-inset);
-}
-#debug-ui-root #debug-mouse-readout {
-  top: auto;
-  right: var(--debug-corner-inset);
-  bottom: calc(var(--debug-corner-inset) + var(--debug-axis-gizmo-size) + var(--bottom-hud-gap));
-  left: auto;
-  transform: none;
 }
 
 #crosshair {
@@ -2269,6 +2268,32 @@ body.inventory-open:is(.inventory-tab-crafting, .inventory-tab-repair) #crafting
   z-index: var(--ui-layer-debug-ui);
   pointer-events: none;
 }
+#debug-overlay-root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: calc(var(--ui-spacing) * 0.5rem);
+  padding: var(--debug-corner-inset);
+  padding-bottom: calc(
+    var(--debug-overlay-bottom, var(--bottom-hud-inset)) +
+    var(--debug-overlay-gap, var(--bottom-hud-gap))
+  );
+  pointer-events: none;
+}
+/* The panel claims the right side; this owner gives every debug overlay the remaining space. */
+#debug-ui-root:has(.debug-panel:not([hidden])) + #debug-overlay-root {
+  right: calc(var(--debug-panel-side) + 1.5rem);
+}
+#actor-pose-trace-root {
+  position: relative;
+  z-index: var(--ui-layer-debug-paused);
+}
+#actor-pose-trace-root[hidden] {
+  display: none;
+}
 #debug-ui-root #debug-center-x {
   position: fixed;
   left: 50%;
@@ -2319,9 +2344,14 @@ body.inventory-open #debug-ui-root #debug-center-x {
   position: fixed;
   top: 2.25rem;
   right: 0.75rem;
-  width: min(27.5rem, calc(100vw - 1.5rem));
+  width: var(--debug-panel-side);
   max-height: calc(100vh - 3rem);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font:
+    0.6875rem / 1.4 ui-monospace,
+    monospace;
   padding: calc(var(--ui-spacing) * 0.75rem);
   border: 1px solid var(--line);
   border-radius: 0.5rem;
@@ -2329,10 +2359,23 @@ body.inventory-open #debug-ui-root #debug-center-x {
   box-shadow: 0 8px 32px rgb(0 0 0 / 45%);
   pointer-events: auto;
 }
+#debug-ui-root .debug-panel[hidden] {
+  display: none;
+}
+#debug-ui-root .debug-panel-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+#debug-ui-root .debug-detail-area {
+  order: -1;
+  flex: 0 0 4.9em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.375rem;
+}
 #debug-ui-root .debug-panel .debug-panel-header,
-#debug-ui-root .debug-readout,
-#debug-ui-root .debug-actor-count,
-#debug-ui-root .debug-actions {
+#debug-ui-root .debug-readout {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--ui-spacing) * 0.375rem);
@@ -2401,10 +2444,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root .debug-panel .debug-actor-count button {
   cursor: pointer;
 }
-#debug-ui-root .debug-panel .debug-actor-count {
-  align-items: center;
-}
-/* A group: a full-width header button (title left, keys right) over its buttons. */
 #debug-ui-root .debug-panel .debug-group {
   margin-top: calc(var(--ui-spacing) * 0.375rem);
 }
@@ -2432,21 +2471,19 @@ body.inventory-open #debug-ui-root #debug-center-x {
   flex: none;
   margin-right: auto;
 }
-#debug-ui-root .debug-panel .debug-group-keys {
-  min-width: 0;
-  overflow: hidden;
+#debug-ui-root .debug-panel [data-debug-header-readout] {
   color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+#debug-ui-root .debug-panel .debug-group-body > .debug-group {
+  margin-left: calc(var(--ui-spacing) * 0.5rem);
+  border-left: 1px solid var(--line);
+  padding-left: calc(var(--ui-spacing) * 0.375rem);
 }
 #debug-ui-root .debug-panel .debug-group-body {
   padding-top: calc(var(--ui-spacing) * 0.375rem);
 }
 #debug-ui-root .debug-panel .debug-firearms-skill-tuning {
-  display: grid;
-  grid-template-columns: minmax(6.5625rem, 1fr) minmax(5.625rem, 1.2fr) 3.5em;
-  align-items: center;
-  gap: calc(var(--ui-spacing) * 0.25rem) calc(var(--ui-spacing) * 0.5rem);
+  display: block;
   margin: calc(var(--ui-spacing) * 0.5rem) 0;
   border: 1px solid var(--line);
   padding: calc(var(--ui-spacing) * 0.375rem);
@@ -2454,10 +2491,7 @@ body.inventory-open #debug-ui-root #debug-center-x {
   font-size: 0.625rem;
 }
 #debug-ui-root .debug-panel .debug-attributes {
-  display: grid;
-  grid-template-columns: minmax(6.5625rem, 1fr) minmax(5.625rem, 1.2fr);
-  align-items: center;
-  gap: calc(var(--ui-spacing) * 0.25rem) calc(var(--ui-spacing) * 0.5rem);
+  display: block;
   color: var(--text);
   font-size: 0.625rem;
 }
@@ -2475,9 +2509,58 @@ body.inventory-open #debug-ui-root #debug-center-x {
     monospace;
   text-align: right;
 }
-#debug-ui-root .debug-panel .debug-firearms-skill-tuning button,
-#debug-ui-root .debug-panel .debug-firearms-skill-tuning output:not([for]) {
-  grid-column: 1 / -1;
+#debug-ui-root .debug-panel .debug-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 11.25rem;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  margin: 0.375rem 0;
+  font:
+    0.6875rem / 1.4 ui-monospace,
+    monospace;
+}
+#debug-ui-root .debug-panel .debug-row-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+#debug-ui-root .debug-panel .debug-row input:not([type="checkbox"]),
+#debug-ui-root .debug-panel .debug-row .combo-box {
+  flex: 1 1 0;
+  min-width: 3em;
+  width: 100%;
+}
+#debug-ui-root .debug-panel .debug-row button,
+#debug-ui-root .debug-panel .debug-row input {
+  font: inherit;
+}
+#debug-ui-root .debug-panel .debug-row-value {
+  flex: 0 0 auto;
+  min-width: 2.5em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+#debug-ui-root .debug-panel .debug-row .debug-row-stepper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+#debug-ui-root .debug-panel .debug-row-key > span {
+  display: block;
+}
+#debug-ui-root .debug-panel .debug-row-key .debug-chord {
+  white-space: nowrap;
+}
+#debug-ui-root .debug-panel .debug-row-key {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-size: 0.625rem;
+}
+#debug-ui-root .debug-snapshot-result-row {
+  flex-wrap: wrap;
 }
 #debug-ui-root .debug-panel p {
   margin: calc(var(--ui-spacing) * 0.375rem) 0 0;
@@ -2509,49 +2592,46 @@ body.inventory-open #debug-ui-root #debug-center-x {
 #debug-ui-root #spawn {
   pointer-events: auto;
 }
-#debug-ui-root .debug-axis-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--ui-spacing) * 0.375rem);
-  margin: 0 0 calc(var(--ui-spacing) * 0.5rem);
-  color: var(--text);
-  font:
-    0.6875rem ui-monospace,
-    monospace;
+#debug-axis-gizmo-root,
+#debug-mouse-readout {
+  z-index: var(--ui-layer-debug-diagnostics);
 }
-#debug-ui-root .debug-axis-toggle input {
-  margin: 0;
-}
-#debug-axis-gizmo {
-  position: fixed;
+#debug-ui-root #debug-mouse-readout {
+  top: auto;
   right: var(--debug-corner-inset);
-  bottom: var(--debug-corner-inset);
-  width: var(--debug-axis-gizmo-size);
-  height: var(--debug-axis-gizmo-size);
-  pointer-events: none;
+  bottom: calc(var(--debug-corner-inset) + var(--debug-axis-gizmo-size) + var(--bottom-hud-gap));
+  left: auto;
+  transform: none;
 }
-#debug-axis-gizmo[hidden] {
-  display: none;
+#debug-axis-gizmo-root {
+  flex: none;
 }
-#debug-target-range {
-  position: fixed;
-  right: 5.75rem;
-  bottom: 2.25rem;
-  padding: calc(var(--ui-spacing) * 0.1875rem) calc(var(--ui-spacing) * 0.3125rem);
+.debug-axis-overlay {
+  display: grid;
+  justify-items: end;
   color: #eee;
-  background: rgb(0 0 0 / 65%);
   font:
     0.6875rem ui-monospace,
     monospace;
   pointer-events: none;
 }
+.debug-axis-overlay[hidden],
+#debug-axis-gizmo[hidden],
 #debug-target-range[hidden] {
   display: none;
+}
+#debug-axis-gizmo {
+  width: var(--debug-axis-gizmo-size);
+  height: var(--debug-axis-gizmo-size);
+}
+#debug-target-range {
+  padding: calc(var(--ui-spacing) * 0.1875rem) calc(var(--ui-spacing) * 0.3125rem);
+  background: rgb(0 0 0 / 65%);
 }
 
 #f3-debug-overlay {
   position: fixed;
-  z-index: var(--ui-layer-debug-overlay);
+  z-index: var(--ui-layer-debug-ui-overlay);
   top: 0.5rem;
   left: 0.5rem;
   max-width: min(48rem, calc(100vw - 1rem));
@@ -2574,12 +2654,14 @@ body.inventory-open #debug-ui-root #debug-center-x {
   color: #ffcf7a;
 }
 
-.debug-shadow-redraws,
-.debug-actor-pose-trace {
+.debug-shadow-redraws {
   position: fixed;
-  z-index: var(--ui-layer-debug-shadow-redraws);
+  z-index: var(--ui-layer-debug-paused);
   bottom: 4rem;
   left: 0.5rem;
+}
+.debug-shadow-redraws,
+.debug-actor-pose-trace {
   max-width: min(32rem, calc(100vw - 1rem));
   display: grid;
   gap: calc(var(--ui-spacing) * 0.2rem);
@@ -2591,10 +2673,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
     monospace;
   pointer-events: auto;
 }
-.debug-actor-pose-trace {
-  left: auto;
-  right: 0.5rem;
-}
 .debug-shadow-redraws-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2604,14 +2682,6 @@ body.inventory-open #debug-ui-root #debug-center-x {
 .debug-actor-pose-trace-button {
   font: inherit;
   cursor: pointer;
-}
-
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="look"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="post"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="lighting"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="atmosphere"],
-#debug-ui-root[data-rendering="unavailable"] .debug-panel [data-group="diagnostics"] {
-  display: none;
 }
 
 #reading {

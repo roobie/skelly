@@ -44,39 +44,141 @@ const CELL_EXIT_STEP = 0.25;
 /** A ray leaving a surface it lies on would otherwise count that surface's own box as ahead of it. */
 const ENTRY_EPSILON = 1e-4;
 
-/** How far along `direction` the ray from `origin` first enters a box ahead of it; boxes it starts in or on don't count. */
-const firstEntry = (origin: Vector3, direction: Vector3, boxes: readonly SkyBounds[]): number => {
-  const from = origin.toArray();
-  const along = direction.toArray();
-  let nearest = Number.POSITIVE_INFINITY;
-  for (const { min, max } of boxes) {
-    let near = Number.NEGATIVE_INFINITY;
-    let far = Number.POSITIVE_INFINITY;
-    for (let axis = 0; axis < 3 && near <= far; axis++) {
-      const [start, step] = [from[axis]!, along[axis]!];
-      if (step === 0) {
-        if (start < min[axis]! || start > max[axis]!) {
-          far = Number.NEGATIVE_INFINITY;
-        }
+/**
+ * How far, in blocks, own geometry can cut a surface's search short: the search ends half a step past its reach, and
+ * the sample stays a receiver step short of the geometry. Geometry farther along a ray changes no anchor, so a ray
+ * stops looking past it; the further half step covers rounding.
+ */
+const OWN_GEOMETRY_REACH = CELL_EXIT_REACH + CELL_EXIT_STEP + SKY_RECEIVER_STEP;
+
+/** Boxes this many or fewer share a leaf of `OwnGeometry`'s tree. */
+const LEAF_BOXES = 4;
+
+/** Where a ray stands inside a box: from `near` to `far` along it, an empty span when it misses. */
+interface Span {
+  near: number;
+  far: number;
+}
+
+/** The ray's span inside the box at `at` in `bounds`, packed min x, y, z then max x, y, z, written into `span`. */
+const slab = (bounds: Float64Array, at: number, ray: Float64Array, span: Span): void => {
+  let near = Number.NEGATIVE_INFINITY;
+  let far = Number.POSITIVE_INFINITY;
+  for (let axis = 0; axis < 3 && near <= far; axis++) {
+    const start = ray[axis]!;
+    const step = ray[3 + axis]!;
+    const min = bounds[at + axis]!;
+    const max = bounds[at + 3 + axis]!;
+    if (step === 0) {
+      if (start < min || start > max) {
+        far = Number.NEGATIVE_INFINITY;
+      }
+      continue;
+    }
+    const a = (min - start) / step;
+    const b = (max - start) / step;
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  span.near = near;
+  span.far = far;
+};
+
+/**
+ * A body's own light-blocking geometry (`addSkyCellAnchors`, `own`), boxes in blocks, in a bounding-box tree built
+ * once per body, so a ray tests only the boxes in branches it passes through near enough to matter. A branch's
+ * bounds hold its boxes' exact coordinates, and rounding never moves a quotient past a larger one, so a ray that
+ * enters a box enters every branch around it: what the tree skips could not have been the first entry.
+ */
+export class OwnGeometry {
+  /** The boxes packed as `slab` reads them, each leaf's boxes together. */
+  private readonly boxes: Float64Array;
+  /** Each branch's bounds, packed as `boxes`; a branch's first child follows it. */
+  private readonly bounds: Float64Array;
+  /** Per branch: a leaf's first box and box count, or an inner branch's second child and 0. */
+  private readonly links: Int32Array;
+  private readonly pending: Int32Array;
+  private readonly ray = new Float64Array(6);
+  private readonly span: Span = { near: 0, far: 0 };
+
+  constructor(boxes: readonly SkyBounds[]) {
+    const packed: number[] = [];
+    const bounds: number[] = [];
+    const links: number[] = [];
+    const branch = (group: SkyBounds[]): void => {
+      const at = links.length / 2;
+      const min = [0, 1, 2].map((axis) => Math.min(...group.map((box) => box.min[axis]!)));
+      const max = [0, 1, 2].map((axis) => Math.max(...group.map((box) => box.max[axis]!)));
+      bounds.push(...min, ...max);
+      if (group.length <= LEAF_BOXES) {
+        links.push(packed.length / 6, group.length);
+        packed.push(...group.flatMap((box) => [...box.min, ...box.max]));
+        return;
+      }
+      links.push(0, 0);
+      const widest = [0, 1, 2].reduce((wide, next) =>
+        max[next]! - min[next]! > max[wide]! - min[wide]! ? next : wide,
+      );
+      const centre = (box: SkyBounds): number => box.min[widest]! + box.max[widest]!;
+      const sorted = [...group].sort((a, b) => centre(a) - centre(b));
+      const half = Math.ceil(sorted.length / 2);
+      branch(sorted.slice(0, half));
+      links[at * 2] = links.length / 2;
+      branch(sorted.slice(half));
+    };
+    if (boxes.length > 0) {
+      branch([...boxes]);
+    }
+    this.boxes = Float64Array.from(packed);
+    this.bounds = Float64Array.from(bounds);
+    this.links = Int32Array.from(links);
+    this.pending = new Int32Array(links.length / 2);
+  }
+
+  /**
+   * How far along `direction` the ray from `origin` first enters a box ahead of it; boxes it starts in or on don't
+   * count. An entry beyond `OWN_GEOMETRY_REACH` may read as none.
+   */
+  firstEntry(origin: Vector3, direction: Vector3): number {
+    const { ray, span, bounds, links, boxes, pending } = this;
+    origin.toArray(ray, 0);
+    direction.toArray(ray, 3);
+    let nearest = Number.POSITIVE_INFINITY;
+    let waiting = links.length > 0 ? 1 : 0;
+    pending[0] = 0;
+    while (waiting > 0) {
+      waiting -= 1;
+      const at = pending[waiting]!;
+      slab(bounds, at * 6, ray, span);
+      const { near, far } = span;
+      if (!(near <= far) || far <= ENTRY_EPSILON || near >= nearest || near > OWN_GEOMETRY_REACH) {
         continue;
       }
-      const [a, b] = [(min[axis]! - start) / step, (max[axis]! - start) / step];
-      near = Math.max(near, Math.min(a, b));
-      far = Math.min(far, Math.max(a, b));
+      const first = links[at * 2]!;
+      const count = links[at * 2 + 1]!;
+      if (count === 0) {
+        pending[waiting] = first;
+        pending[waiting + 1] = at + 1;
+        waiting += 2;
+        continue;
+      }
+      for (let box = first; box < first + count; box++) {
+        slab(boxes, box * 6, ray, span);
+        if (span.near > ENTRY_EPSILON && span.near <= span.far) {
+          nearest = Math.min(nearest, span.near);
+        }
+      }
     }
-    if (near > ENTRY_EPSILON && near <= far) {
-      nearest = Math.min(nearest, near);
-    }
+    return nearest;
   }
-  return nearest;
-};
+}
 
 /**
  * Gives a placed model's geometry a sky anchor per vertex: the vertex carried along its normal until the receiver's
  * step past it lands in a cell the sky field counts as open, as `addSkyAnchors` does for an envelope, so a body that
  * blocks sky light doesn't shade its own skin. `toWorld` places the geometry; `blocked` takes a cell in blocks.
  *
- * The search never passes the body's own geometry (`own`, boxes in blocks): an open cell beyond the roof is not the
+ * The search never passes the body's own geometry (`own`): an open cell beyond the roof is not the
  * sky a seat under it sees. A surface that finds no open cell before its own geometry or within reach samples where it
  * stands, short of that geometry, and reads the shade the body's cells carry.
  */
@@ -90,7 +192,7 @@ export const addSkyCellAnchors = (
   }: {
     toWorld: Matrix4;
     blocked: (x: number, y: number, z: number) => boolean;
-    own: readonly SkyBounds[];
+    own: Pick<OwnGeometry, 'firstEntry'>;
     blockSize: number;
   },
 ): void => {
@@ -106,7 +208,7 @@ export const addSkyCellAnchors = (
     point.fromBufferAttribute(position, vertex).applyMatrix4(toWorld).divideScalar(blockSize);
     direction.fromBufferAttribute(normal, vertex).applyMatrix3(normalToWorld).normalize();
     // The receiver samples a step past its anchor, so the sample must stop that step short of the body's geometry.
-    const limit = firstEntry(point, direction, own) - SKY_RECEIVER_STEP;
+    const limit = own.firstEntry(point, direction) - SKY_RECEIVER_STEP;
     let moved = Math.min(0, limit);
     for (let reach = 0; reach <= CELL_EXIT_REACH && reach < limit; reach += CELL_EXIT_STEP) {
       probe

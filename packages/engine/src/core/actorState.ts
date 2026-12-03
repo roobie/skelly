@@ -208,6 +208,7 @@ export type ActorState = Omit<
   Actor,
   'agent' | 'type' | 'tier' | 'dismemberRng' | 'spitRng' | 'renderPrevious' | 'modifiers' | 'worn' | 'carry'
 > & {
+  attributeMembers: string[];
   agent?: SavedAgentState;
   type: string;
   dismemberRng: RngState;
@@ -299,6 +300,7 @@ const actorSnapshotFields = [
   'carved',
   'agent',
   'chaseStance',
+  'attributeMembers',
   'attributes',
 ] as const satisfies readonly (keyof ActorState)[];
 type ActorSnapshotField = (typeof actorSnapshotFields)[number];
@@ -367,6 +369,7 @@ const actorSnapshotProjectors = {
   severed: (actor) => [...actor.severed],
   carved: (actor) => [...actor.carved],
   chaseStance: (actor) => actor.chaseStance,
+  attributeMembers: (actor) => Object.keys(actor.attributes).sort(),
   attributes: (actor) => ({ ...actor.attributes }),
 } satisfies Omit<ActorSnapshotProjectors, 'agent' | 'worn' | 'carry'>;
 

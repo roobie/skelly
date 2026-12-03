@@ -3,7 +3,7 @@ import meleeContent from '../../mods/skelly.melee-classes/melee-classes.json' wi
 import uiContent from '../../mods/skelly.ui/ui.json' with { type: 'json' };
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { fixtureBodySounds } from './fixtures/bodySounds.ts';
-import { BODY_TUNING_FIXTURE } from './simulationFixture.ts';
+import { BODY_TUNING_FIXTURE, EXERTION_POOL_FIXTURE } from './simulationFixture.ts';
 
 const event = 'fixture_selection';
 const ui = { ...structuredClone(uiContent.ui[0]!), refusalSound: event };
@@ -26,6 +26,7 @@ const selections = [
     path: 'body[0].sounds.strain',
     data: {
       body: [{ ...BODY_TUNING_FIXTURE, id: 'fixture_body', sounds: { ...BODY_TUNING_FIXTURE.sounds, strain: event } }],
+      pools: [EXERTION_POOL_FIXTURE],
     },
     providers: fixtureBodySounds(BODY_TUNING_FIXTURE),
   },

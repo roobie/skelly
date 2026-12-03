@@ -1,6 +1,7 @@
 import { requireDayCycle } from '@skelly/engine/content';
 import { actorHobbled, pounceClipOf } from '@skelly/engine/internal/core/actorPose.ts';
 import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
+import { resolveBodyStrike } from '@skelly/engine/internal/core/meleeStrike.ts';
 import { actorPoseInputFor } from '@skelly/engine/pose';
 import { dayPhaseAt, type PlayerSense } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
@@ -41,7 +42,7 @@ interface Hurt {
   readonly pounceSimSecondsBefore: number | undefined;
 }
 
-const harness = () => {
+const harness = (type = LEAPER) => {
   const hurts: Hurt[] = [];
   let pounceSimSecondsBefore: number | undefined;
   const system = new ActorSystem({
@@ -53,11 +54,12 @@ const harness = () => {
     physics: physicsFor(SCALE),
     tuning: TEST_SENSE_TUNING,
     actorFigureFiles: FIGURES,
+    meleeClasses: registry.meleeClasses,
     hurtPlayer: ({ damage }) => {
       hurts.push({ damage, pounceSimSecondsBefore });
     },
   });
-  const id = system.add({ ...LEAPER, dismember: { chance: 0, headOnKillChance: 0 } }, [inBand, 1, 0], [-1, 0, 0]);
+  const id = system.add({ ...type, dismember: { chance: 0, headOnKillChance: 0 } }, [inBand, 1, 0], [-1, 0, 0]);
   const actor = system.store.get(id)!;
   const tick = (): void => {
     pounceSimSecondsBefore = actor.pounceSimSeconds;
@@ -82,6 +84,20 @@ describe('leaper', () => {
     expect(before).toBeLessThan(clip.hitAtSimSeconds!);
     expect(before + FRAME).toBeGreaterThanOrEqual(clip.hitAtSimSeconds!);
     expect(actor.pounceWait).toBeGreaterThan(0);
+  });
+
+  it("lands a pounce as its strike resolved at the leaper's strength", () => {
+    const pounceDamage = (strength: number) => {
+      const { actor, hurts, tick } = harness({ ...LEAPER, attributes: { ...LEAPER.attributes, strength } });
+      for (let frame = 0; frame < 600 && !hurts.some((hurt) => hurt.pounceSimSecondsBefore !== undefined); frame++) {
+        tick();
+      }
+      const [hit] = hurts.filter((hurt) => hurt.pounceSimSecondsBefore !== undefined);
+      expect(hit, `strength ${strength}`).toBeDefined();
+      expect(hit!.damage).toBe(resolveBodyStrike(registry, POUNCE.moves[0]!.strike, actor).damage);
+      return hit!.damage;
+    };
+    expect(pounceDamage(300)).toBeGreaterThan(pounceDamage(50));
   });
 
   it('cannot pounce once a hind leg is cut', () => {

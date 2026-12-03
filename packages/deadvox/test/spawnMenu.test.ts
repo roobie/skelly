@@ -155,7 +155,6 @@ describe('spawnMenuViewModel', () => {
       driveSpike: {
         takeNearestCar: async () => undefined,
         cycleSurface: () => undefined,
-        stepRampRun: () => undefined,
         cycleModel: () => undefined,
         toggleRecording: () => undefined,
         togglePerfRecording: () => undefined,
@@ -165,8 +164,9 @@ describe('spawnMenuViewModel', () => {
         loadLap: async () => undefined,
         toggleWireframe: () => undefined,
         wireframe: true,
+        toggleLookAhead: () => undefined,
+        lookAhead: false,
         surface: 'voxels',
-        rampRunCells: 4,
         model: 'arcade',
         car: undefined,
         lapState: 'no lap',

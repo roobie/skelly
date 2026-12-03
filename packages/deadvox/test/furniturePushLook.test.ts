@@ -1,6 +1,5 @@
 import { bundledModIdsFromUrl, selectBundledMods } from '@skelly/engine/packs';
 import { configFromUrl, createSession, IDLE } from '@skelly/engine/session';
-import { applyStartState } from '@skelly/engine/sim';
 import { createWorldSetup, toChunk, type Vec3 } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it } from 'vitest';
@@ -36,6 +35,10 @@ const playLook = () => {
   }
   const session = createSession({
     registry,
+    startState: {
+      def: registry.starts.get(config.startId)!,
+      loseSupport: (cell) => simulation.support.lost(registry, cell, config.scale.blockSize),
+    },
     actorFigureFiles: stackActorFigureFiles(registry),
     world: simulation,
     scale: config.scale,
@@ -63,13 +66,6 @@ const playLook = () => {
       session.onColumn(toChunk(Math.floor(feet[0])) + dx, toChunk(Math.floor(feet[2])) + dz, setup);
     }
   }
-  applyStartState(session.inventory, registry.starts.get(config.startId)!, {
-    fresh: true,
-    character: session.character,
-    body: session.sim.body,
-    damageCell: session.damageTerrainCell,
-    loseSupport: (cell) => simulation.support.lost(registry, cell, config.scale.blockSize),
-  });
   return session;
 };
 

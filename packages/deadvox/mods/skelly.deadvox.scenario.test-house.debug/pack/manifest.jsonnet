@@ -6,6 +6,7 @@ manifest(
   id='skelly.deadvox.scenario.test-house.debug',
   tier='scenario',
   optIn=true,
+  debugOnly=true,
   content=['layouts', 'starts'],
   dependencies=kit.dependencies([
     scenario, 'skelly.building-blocks', 'skelly.chemical-lights', 'skelly.containers', 'skelly.deadvox.buildings', 'skelly.deadvox.site-generation',

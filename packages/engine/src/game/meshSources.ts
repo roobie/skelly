@@ -8,8 +8,8 @@ export type TerrainEditSource =
   | 'landing'
   | 'debugBuild';
 
-/** Why a chunk's drawn mesh changed: an edit, or the stream loading and unloading terrain. */
-export type MeshSource = TerrainEditSource | 'streaming';
+/** Why a chunk's drawn mesh changed: an edit, the stream loading and unloading terrain, or slopes turned on or off. */
+export type MeshSource = TerrainEditSource | 'streaming' | 'drawnRamps';
 
 type SourcesByKey = Map<string, Set<MeshSource>>;
 

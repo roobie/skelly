@@ -2,6 +2,7 @@
 // so a refusal leaves the world as it was (`packages/deadvox/DESIGN.md`, "Moving furniture").
 
 import { type BlockEntities, type BlockEntity, boxIntersectsBody } from './blockEntities.ts';
+import type { Blow } from './blow.ts';
 import { claimed } from './capabilities.ts';
 import type { FurnitureDef } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
@@ -1054,6 +1055,37 @@ export const commitFurnitureSlide = (mover: FurnitureSpace, plan: FurnitureSlide
     inventory.entities.drop(fallen, y);
   }
   shiftSettledPiles(inventory, moves);
+};
+
+/**
+ * A direct blow's shove, read apart from its damage: a free piece moves one cell away from its striker when the blow's
+ * whole impulse over the piece's mass, with what it holds, reaches the content's minimum speed
+ * (`packages/deadvox/DESIGN.md`, "A blow shoves"). Whether it moved.
+ */
+export const shoveFurniture = (
+  mover: FurnitureMover,
+  entity: BlockEntity,
+  blow: Blow,
+  striker: Pick<Body, 'pos'>,
+): boolean => {
+  const { inventory } = mover;
+  const massKg = inventory.entities.massKg(entity);
+  const { minimumSpeedMetresPerSimSecond } = reachTuning(inventory.registry).furnitureMove.shove;
+  if (!(massKg !== undefined && massKg > 0 && blow.strength / massKg >= minimumSpeedMetresPerSimSecond)) {
+    return false;
+  }
+  const pos = slideDestination(striker, entity);
+  const direction: [number, number] = [pos[0] - entity.pos[0], pos[2] - entity.pos[2]];
+  if (direction[0] === 0 && direction[1] === 0) {
+    return false;
+  }
+  const context = spatialContext(mover);
+  const plan = planFurnitureSlide(context, entity, direction);
+  if (typeof plan === 'string') {
+    return false;
+  }
+  commitFurnitureSlide(context, plan);
+  return true;
 };
 
 export const slideDestination = (source: Pick<Body, 'pos'>, entity: BlockEntity): Vec3 => {

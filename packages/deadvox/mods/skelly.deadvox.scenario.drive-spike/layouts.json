@@ -75,17 +75,17 @@
         },
         {
           "points": [[-14, 0], [130, 0]],
-          "surface": "asphalt",
+          "surface": "dirt",
           "width": 8
         },
         {
           "points": [[-14, 40], [130, 40]],
-          "surface": "asphalt",
+          "surface": "dirt",
           "width": 8
         },
         {
           "points": [[-14, -45], [130, -45]],
-          "surface": "asphalt",
+          "surface": "dirt",
           "width": 8
         }
       ],

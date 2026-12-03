@@ -176,6 +176,60 @@ describe('actor outfit admission', () => {
 });
 
 describe('one actor outfit draw', () => {
+  const delayedOutfitSave = () => {
+    const world = runtime();
+    const pos: [number, number, number] = [100, 3, 100];
+    const column = toChunk(pos[0]);
+    world.session.onColumn(column, column, {
+      actorsIn: () => [{ type: type.id, pos, outfitMix: mix, window: { fromGameTimeOfDay: 'midnight' } }],
+      furnitureIn: () => [],
+      lootPointsIn: () => [],
+      supplySourcesIn: () => [],
+    });
+    return { saved: capture(world), column };
+  };
+
+  it('round-trips a delayed outfit mix and uses it when the admitted actor spawns', async () => {
+    const { saved, column } = delayedOutfitSave();
+    expect(saved.world.actorSpawnEligibility.instances).toHaveLength(1);
+    const decoded = await decodeSave(await encodeFixture(saved), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    });
+    const eligibility = decoded.snapshot.world.actorSpawnEligibility;
+    expect(eligibility.instances[0]!.spawn.outfitMix).toBe(mix);
+    const world = runtime();
+    const existing = new Set([...world.zombies.store.entries()].map(([id]) => id));
+    const spawner = new ActorSpawner();
+    spawner.restoreState(decoded.snapshot.world.spawned);
+    spawner.restoreEligibility(eligibility, (id) => registry.actors.has(id));
+    spawner.onColumn({
+      cx: column,
+      cz: column,
+      site: { actorsIn: () => [] },
+      registry,
+      actors: world.zombies,
+    });
+    spawner.advance({ calendar: 0, registry, actors: world.zombies });
+    const spawned = [...world.zombies.store.entries()].filter(([id]) => !existing.has(id));
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0]![1].outfit).toBe(outfit);
+    expect(spawner.snapshotEligibility().members).toEqual([]);
+  });
+
+  it('refuses loading a delayed outfit mix removed from running content', async () => {
+    const { saved } = delayedOutfitSave();
+    expect(saved.world.actorSpawnEligibility.instances).toHaveLength(1);
+    const bytes = await encodeFixture(saved);
+    const changed = { ...registry, outfitMixes: new Map(registry.outfitMixes) };
+    changed.outfitMixes.delete(mix);
+    await expect(
+      decodeSave(bytes, {
+        version: formatVersion,
+        contentLookup: (...query) => contentLookup(changed, ...query),
+      }),
+    ).rejects.toThrow(`Unknown outfitMix content id "${mix}"`);
+  });
   it('a one-entry mix supplies real carried stock without worn items or player access', () => {
     const world = runtime({
       ...registry,

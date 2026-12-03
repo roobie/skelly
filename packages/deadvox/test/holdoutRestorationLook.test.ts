@@ -3,7 +3,6 @@
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
 import { housingBlueprint, requirementFailures } from '@skelly/engine/internal/core/housing.ts';
 import { placedPowerDevices } from '@skelly/engine/internal/core/sitePower.ts';
-import { applyStartState } from '@skelly/engine/internal/core/startState.ts';
 import { selectBundledMods } from '@skelly/engine/packs';
 import { AuthoredSite, makeScale, type Vec3 } from '@skelly/engine/world';
 import { expect, it } from 'vitest';
@@ -17,7 +16,7 @@ it('restores the look module from the kit spare once its one seeded failure is f
   const selected = withReusedBuilds(() =>
     selectBundledMods(productModIntake, [], [], {
       startMod: { form: 'id', id: mod },
-      debugStartKit: true,
+      debug: true,
     }),
   );
   expect(selected.issues).toEqual([]);
@@ -44,6 +43,7 @@ it('restores the look module from the kit spare once its one seeded failure is f
     spawn,
     powerDevices: [module, lamp],
     seed: start!.seed!,
+    startState: { def: start!, debugStartKit: true },
   });
   const floor = registry.blockIds.get(registry.blocks.find((block) => block.solid)!.id)!;
   for (let x = mx - 4; x <= mx + 8; x++) {
@@ -52,22 +52,6 @@ it('restores the look module from the kit spare once its one seeded failure is f
     }
   }
   const { inventory } = runtime;
-  // The runtime fixture's own hands stand in for no start, so they go before the look's start applies.
-  for (const held of [inventory.hands.left, inventory.hands.right]) {
-    if (held && !inventory.consume(held)) {
-      throw new Error('Fixture hands did not empty');
-    }
-  }
-  applyStartState(inventory, start!, {
-    fresh: true,
-    debugStartKit: true,
-    calendar: runtime.sim.calendar,
-    character: runtime.session.character,
-    body: runtime.sim.body,
-    damageCell: () => {
-      throw new Error('Unexpected start cell damage');
-    },
-  });
   const piece = inventory.furnishSpawn({ spec: module.entitySpec!, loot: [] })!;
   const lit = () => {
     advance(runtime, 1);

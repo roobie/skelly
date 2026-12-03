@@ -44,6 +44,7 @@ import {
   type SitePower,
   type SolidAt,
   type Vec3,
+  type ViewShape,
 } from '@skelly/engine/world';
 import { Frustum, Matrix4, Vector3 } from 'three';
 import type { PackAssetFiles } from '../presentation/bundledAssets.ts';
@@ -118,6 +119,11 @@ export interface DetachedView {
   readonly yaw: number;
   readonly pitch: number;
   readonly roll?: number;
+  /**
+   * The columns around the view that are meshed, when a debug tool shapes them; the disc of the view radius otherwise.
+   * The same object keeps what was streamed, so a tool hands over a new one only when the shape changes.
+   */
+  readonly meshShape?: ViewShape;
 }
 
 export interface PlayCameraFrame {
@@ -479,7 +485,10 @@ export const createPlayView = (
     inventory.entities,
     (entity, def) => (def.corpse ? corpses.figure(entity, def) : furniture.pieceMesh(entity, def)),
     reachTuning(registry).furnitureMove.carriedView,
-    () => models.version,
+    {
+      of: (entity, def) => (def.corpse ? corpses.modelsOf(entity, def) : furniture.modelsOf(def)),
+      has: (id) => models.has(id),
+    },
   );
   held.attach(carriedPiece.group);
   scene.add(carriedPiece.floorGroup);

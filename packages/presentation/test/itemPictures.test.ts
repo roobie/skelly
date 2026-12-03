@@ -60,15 +60,19 @@ it('fits projected bounds to the framing margin on their binding axis', () => {
 
 it('does not cache missing pictures while models load, and reuses completed stills', () => {
   const { registry, inv } = fixture();
-  const models = { version: 0, has: () => models.version > 0, groundLook: vi.fn(() => new Group()) };
+  const loaded = new Set<string>();
+  const models = { has: (id: string) => loaded.has(id), groundLook: vi.fn(() => new Group()) };
   const paint = vi.fn(() => 'still');
   const pictures = new ItemPictures(registry, models, 2, { painter: { paint, view: vi.fn(), dispose: vi.fn() } });
   expect(pictures.picture(inv.create('text_only'))).toBeUndefined();
   const item = inv.create('pictured');
   expect(pictures.picture(item)).toBeUndefined();
   expect(paint).not.toHaveBeenCalled();
-  models.version += 1;
-  expect(pictures.version).toBe(models.version);
+  const waiting = pictures.version;
+  loaded.add('other');
+  expect(pictures.version, 'a model no picture waits for loaded').toBe(waiting);
+  loaded.add('pictured');
+  expect(pictures.version, 'the awaited model loaded').toBeGreaterThan(waiting);
   expect(pictures.picture(item)).toBe('still');
   expect(pictures.picture(inv.create('pictured'))).toBe('still');
   expect(paint).toHaveBeenCalledTimes(1);
@@ -77,7 +81,7 @@ it('does not cache missing pictures while models load, and reuses completed stil
 it('caches each item picture by its grid footprint', () => {
   const { registry, inv } = fixture();
   const paint = vi.fn((_model: unknown, _pose: unknown, _width: number, _height: number) => 'still');
-  const pictures = new ItemPictures(registry, { version: 1, has: () => true, groundLook: () => new Group() }, 3, {
+  const pictures = new ItemPictures(registry, { has: () => true, groundLook: () => new Group() }, 3, {
     painter: { paint, view: vi.fn(), dispose: vi.fn() },
   });
   const item = inv.create('pictured');
@@ -96,7 +100,7 @@ it('caches each item picture by its grid footprint', () => {
 
 it('evicts the least recently used still and regenerates it on demand within capacity', () => {
   const { registry, inv } = fixture();
-  const models = { version: 1, has: () => true, groundLook: () => new Group() };
+  const models = { has: () => true, groundLook: () => new Group() };
   const paint = vi.fn(() => `still-${paint.mock.calls.length}`);
   const pictures = new ItemPictures(registry, models, 2, { painter: { paint, view: vi.fn(), dispose: vi.fn() } });
   const [a, b, c] = ['pictured', 'other', 'third'].map((id) => inv.create(id));
@@ -114,7 +118,7 @@ it('evicts the least recently used still and regenerates it on demand within cap
 it('clears pictures and disposes its painter exactly once without restarting it', () => {
   const { registry, inv } = fixture();
   const painter = { paint: vi.fn(() => 'still'), view: vi.fn(), dispose: vi.fn() };
-  const pictures = new ItemPictures(registry, { version: 1, has: () => true, groundLook: () => new Group() }, 1, {
+  const pictures = new ItemPictures(registry, { has: () => true, groundLook: () => new Group() }, 1, {
     painter,
   });
   const item = inv.create('pictured');

@@ -3,6 +3,7 @@ manifest(
   id='skelly.deadvox.scenario.debug',
   tier='scenario',
   optIn=true,
+  debugOnly=true,
   debugStartKit=true,
   content=['catalogue', 'debug-items'],
   dependencies=[

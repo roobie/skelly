@@ -56,6 +56,8 @@ export const SIMULATION_ENTRIES = [
   'engine/core/vehicleWork.ts',
   'engine/core/storage.ts',
   'engine/core/soundPicker.ts',
+  // The decided ground surface for bodies, rays and cars (wiring open in #2147), so it is to decide movement and hits.
+  'engine/core/rampSurface.ts',
   'engine/game/player.ts',
   'engine/game/rest.ts',
   'engine/game/survival.ts',
@@ -99,6 +101,7 @@ export const SIMULATION_EXCLUSIONS = [
   // Render-only until weather affects the simulation; then remove this entry and save its state (ADR 0002).
   'engine/core/weather.ts',
   'engine/core/mesher.ts',
+  'engine/core/rampMesh.ts',
   'engine/core/wireMesh.ts',
   'engine/core/fencePosts.ts',
   // What the mesher reads from the world (block arrays copied out of chunks) and its helpers: presentation only.
