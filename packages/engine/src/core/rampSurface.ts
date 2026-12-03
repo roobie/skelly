@@ -327,6 +327,34 @@ const riseWithin = ({ rises: [h00, h01, h10, h11], diagonal }: RampCell, u: numb
   return u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
 };
 
+/** How far a slope rises above its ground block's top at (`x`, `z`) within its cell. */
+export const slopeRiseAt = (cell: RampCell, x: number, z: number): number => riseWithin(cell, x - cell.x, z - cell.z);
+
+/**
+ * A cell's highest rise over the rectangle from (`u0`, `v0`) to (`u1`, `v1`) across it. Each triangle of the split is
+ * flat, so the highest point is a corner of the rectangle or where the split's diagonal crosses its edges.
+ */
+export const highestRiseOver = (cell: RampCell, [u0, v0]: readonly [number, number], [u1, v1]: readonly [number, number]): number => {
+  const across = (u: number) => (cell.diagonal === 0 ? u : 1 - u);
+  const points: [number, number][] = [
+    [u0, v0],
+    [u0, v1],
+    [u1, v0],
+    [u1, v1],
+    [u0, across(u0)],
+    [u1, across(u1)],
+    [across(v0), v0],
+    [across(v1), v1],
+  ];
+  let highest = Number.NEGATIVE_INFINITY;
+  for (const [u, v] of points) {
+    if (u >= u0 && u <= u1 && v >= v0 && v <= v1) {
+      highest = Math.max(highest, riseWithin(cell, u, v));
+    }
+  }
+  return highest;
+};
+
 /** The height, in blocks, of the ground whose top block is in row `y` at (`x`, `z`): the block's top, raised by any slope on it. */
 export const surfaceHeightAt = (field: RampField, x: number, y: number, z: number): number => {
   const [cellX, cellZ] = [Math.floor(x), Math.floor(z)];
@@ -356,9 +384,13 @@ const prismFaces = (triangle: readonly [Vec3, Vec3, Vec3]): StrutFace[] => {
   ];
 };
 
+/** A slope's hit belongs to its ground block, the block beneath the cell it fills. */
+const GROUND: Vec3 = [0, -1, 0];
+
 /**
  * The slope's solid in the open cell above its ground block, for `raycast` in that cell's own coordinates: the two
- * prisms under the cell's surface triangles, so a ray meets the same surface the field's heights describe.
+ * prisms under the cell's surface triangles, so a ray meets the same surface the field's heights describe. A hit
+ * belongs to the ground block, so damage and digging on a slope go to it.
  */
 export const rampRayShape = (cell: RampCell): RayShape => {
   const [h00, h01, h10, h11] = cell.rises;
@@ -390,6 +422,6 @@ export const rampRayShape = (cell: RampCell): RayShape => {
         nearest = hit;
       }
     }
-    return nearest;
+    return nearest && { ...nearest, owner: GROUND };
   };
 };

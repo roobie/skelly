@@ -21,6 +21,8 @@ const byRow = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[1] - b[1] || a
  */
 export class DugCells {
   private readonly chunks = new Map<string, ChunkMarks>();
+  /** Changes whenever a mark is added or ended, so a cache of what the marks shape knows when to rebuild. */
+  version = 0;
 
   private readonly world: World;
 
@@ -42,13 +44,17 @@ export class DugCells {
       this.chunks.set(key, marks);
     }
     marks.cells.add(localIndex(toLocal(x), toLocal(y), toLocal(z)));
+    this.version += 1;
   }
 
   clear(x: number, y: number, z: number): void {
     const key = chunkKey(toChunk(x), toChunk(y), toChunk(z));
     const marks = this.chunks.get(key);
-    if (marks?.cells.delete(localIndex(toLocal(x), toLocal(y), toLocal(z))) && marks.cells.size === 0) {
-      this.chunks.delete(key);
+    if (marks?.cells.delete(localIndex(toLocal(x), toLocal(y), toLocal(z)))) {
+      this.version += 1;
+      if (marks.cells.size === 0) {
+        this.chunks.delete(key);
+      }
     }
   }
 

@@ -130,7 +130,7 @@ describe('ramp surface', () => {
     }
   });
 
-  it('meets a ray at the height the field gives', () => {
+  it('meets a ray at the height the field gives, on the ground block', () => {
     const field = rampField(bankedGround(SOFT, [SOFT]), box(0, MESH_REACH, 0, 4));
     const [x, z] = [1.3, 2.6];
     const shapes = (cx: number, cy: number, cz: number) => {
@@ -138,7 +138,7 @@ describe('ramp surface', () => {
       return cell ? rampRayShape(cell) : cy < 1;
     };
     const hit = raycast([x, 3, z], [0, -1, 0], 5, shapes);
-    expect(hit?.block).toEqual([1, 1, 2]);
+    expect(hit?.block).toEqual([1, 0, 2]);
     expect(3 - hit!.distance).toBeCloseTo(surfaceHeightAt(field, x, 0, z), 9);
   });
 });

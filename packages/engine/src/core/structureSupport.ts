@@ -195,6 +195,8 @@ const registryBearings = new WeakMap<Registry, Set<keyof typeof BEARING_OFFSETS 
  */
 export class SupportState {
   private readonly placedCells = new Map<string, Vec3>();
+  /** Changes whenever a placed mark is added or ended, so a cache of what the marks shape knows when to rebuild. */
+  placedVersion = 0;
   private readonly frontier: CascadeEntry[] = [];
   private readonly queued = new Map<string, CascadeEntry>();
   private readonly lostCells = new Map<string, Vec3>();
@@ -296,11 +298,14 @@ export class SupportState {
       throw new Error('Invalid placed cell');
     }
     this.placedCells.set(keyOf(cell), [...cell] as Vec3);
+    this.placedVersion += 1;
     this.world.touchColumn(toChunk(cell[0]), toChunk(cell[2]));
   }
 
   clear(cell: Readonly<Vec3>): void {
-    this.placedCells.delete(keyOf(cell));
+    if (this.placedCells.delete(keyOf(cell))) {
+      this.placedVersion += 1;
+    }
   }
 
   snapshotState(): Readonly<SavedSupport> {
@@ -358,6 +363,7 @@ export class SupportState {
         continue;
       }
       this.placedCells.set(keyOf(cell), [x, y, z]);
+      this.placedVersion += 1;
     }
     return issues;
   }

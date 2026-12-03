@@ -17,12 +17,16 @@ const nearestAxis = (tMax: Vec3): 0 | 1 | 2 => {
 
 export type SolidAt = (x: number, y: number, z: number) => boolean;
 
-/** Intersects a bounded cell-local shape; distances remain parameters of the original ray. */
+/**
+ * Intersects a bounded cell-local shape; distances remain parameters of the original ray. A hit names its `owner`, the
+ * offset from the shape's cell to the block it belongs to, when that is another block: a slope fills the open cell
+ * above its ground.
+ */
 export type RayShape = (
   origin: Vec3,
   direction: Vec3,
   maximum: number,
-) => Pick<RayHit, 'distance' | 'normal'> | undefined;
+) => (Pick<RayHit, 'distance' | 'normal'> & { readonly owner?: Readonly<Vec3> }) | undefined;
 export type RayAt = (x: number, y: number, z: number) => boolean | RayShape;
 
 const hitCell = (
@@ -39,10 +43,21 @@ const hitCell = (
   }
   const local = ray.origin.map((v, axis) => v - cell[axis]!) as Vec3;
   const hit = candidate(local, ray.dir, ray.exit);
+  if (!(hit && hit.distance <= ray.exit)) {
+    return undefined;
+  }
+  const { owner = [0, 0, 0], normal, distance } = hit;
   // A shape bounded by its cell cannot be entered before the cell.
-  return hit && hit.distance <= ray.exit
-    ? { block: [...cell], ...hit, distance: Math.max(hit.distance, ray.enter) }
-    : undefined;
+  return { block: cell.map((value, axis) => value + owner[axis]!) as Vec3, normal, distance: Math.max(distance, ray.enter) };
+};
+
+/**
+ * The open cell across the face a hit met, where a block placed against it goes. A slanted face counts as the face its
+ * normal leans toward most, so a hit on a slope gives the cell the slope fills.
+ */
+export const faceCell = ({ block, normal }: RayHit): Vec3 => {
+  const leaning = [1, 0, 2].reduce((best, axis) => (Math.abs(normal[axis]!) > Math.abs(normal[best]!) ? axis : best));
+  return block.map((value, axis) => value + (axis === leaning ? Math.sign(normal[axis]!) : 0)) as Vec3;
 };
 
 /** Walks the voxel grid along a ray (Amanatides & Woo) and returns the first solid block. */
