@@ -151,6 +151,7 @@ const gauntletScenarioIds = () =>
 const intentionallyUnofferedDeadvoxParams = {
   ragdollSweep: 'A seeded debug-only corpse sample, not a launcher gameplay option.',
   decals: 'A presentation comparison switch for authored-decal review, not a launcher gameplay option.',
+  ramps: 'A comparison switch that draws slopes as steps to read their triangle cost, not a launcher gameplay option.',
   skyRoute:
     'A bounded hardware diagnostic owns its complete launch preset; it is not an independent launcher tuning option.',
   'save-backend': 'A storage-backend override used by save-storage browser contracts.',
