@@ -73,6 +73,8 @@ interface TyreGrab {
   readonly side: number;
   readonly pressing: number;
   readonly grounded: number;
+  /** How many driven wheels share the engine's pull this step. */
+  readonly pulling: number;
 }
 
 /** The body's pose for one step, read once. */
@@ -100,8 +102,12 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const driveline = drivelineOf(car);
   // The engine's pull is shared among the driven wheels that stand on the ground, not those a track lifts clear of it.
+  // When a step or a bank brings more of them down than stand at rest, all that touch share it, so the wheels
+  // together never pull harder than the driveline does.
   const standing = standingAtRest(car.wheels);
-  const driven = car.wheels.filter(({ driven: isDriven }, index) => isDriven && standing[index]).length;
+  const drivenStanding = car.wheels.filter(({ driven }, index) => driven && standing[index]).length;
+  const pullingAmong = (contacts: readonly WheelContact[]): number =>
+    Math.max(drivenStanding, contacts.filter(({ index }) => car.wheels[index]!.driven).length);
   const idle = idleFor(car);
   const sideDamping = car.wheels.map(
     ({ trackSide }) => (trackSide === undefined ? SIDE_SLIP_SHARE : TRACK_SIDE_SLIP_SHARE) / car.wheels.length,
@@ -247,12 +253,17 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   };
 
   /** One wheel's engine thrust and brake, each as the most impulse it may apply in one step. */
-  const driveImpulses = (frame: BodyFrame, input: DriveInput, wheel: WheelFitting, load: number) => {
+  const driveImpulses = (
+    frame: BodyFrame,
+    input: DriveInput,
+    wheel: WheelFitting,
+    { load, pulling }: { readonly load: number; readonly pulling: number },
+  ) => {
     const effort = driveEffort(wheel, input);
     const nose = FORWARD.clone().applyQuaternion(frame.q);
     const along = (effort < 0 ? -1 : 1) * new Vector3().copy(body.linvel()).dot(nose);
     // The gear is the driver's, not the wheel's: a track run backwards to turn the build pulls as hard as the other.
-    const thrust = effort === 0 ? 0 : (effort * driveline.driveAccel(along, input.reverse) * car.massKg) / driven;
+    const thrust = effort === 0 ? 0 : (effort * driveline.driveAccel(along, input.reverse) * car.massKg) / pulling;
     const decel = Math.max(
       input.brake * RAYCAST_TUNING.brakeDecel,
       input.handbrake && wheel.driven ? RAYCAST_TUNING.handbrakeDecel : 0,
@@ -283,8 +294,8 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const { index, point } = contact;
     const wheel = car.wheels[index]!;
     const { axle, forward } = tyreAxes(frame, contact);
-    const { thrust, brake } = driveImpulses(frame, input, wheel, shares[index]! * car.massKg);
-    const { side, pressing, grounded } = load;
+    const { side, pressing, grounded, pulling } = load;
+    const { thrust, brake } = driveImpulses(frame, input, wheel, { load: shares[index]! * car.massKg, pulling });
     const stopping = (-speedAt(point, forward) * effectiveMass(frame, point, forward)) / grounded;
     const resistance = driveline.rollingDecel * shares[index]! * car.massKg * world.timestep;
     const held = resistance + (thrust === 0 ? brake : 0);
@@ -332,11 +343,12 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       const pressings = contacts.map((contact) => suspend(frame, contact));
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const sides = contacts.map((contact) => sideImpulse(frame, contact));
+      const pulling = pullingAmong(contacts);
       contacts.forEach((contact, at) => {
         lengths[contact.index] = contact.length;
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;
-        grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]!, grounded: contacts.length });
+        grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]!, grounded: contacts.length, pulling });
       });
     },
     wheelPoses(): readonly WheelPose[] {

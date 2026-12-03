@@ -313,7 +313,7 @@ local lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, '
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
 // the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
 // what it runs round, and resting on the driven sprocket is what makes it driven, so the supports say how the vehicle
-// rolls and steers; the sprocket stays first, since a fitting moves with its first support.
+// rolls and steers.
 local fightingVehicleSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/cv9040.placements.json').sites;
 local fightingVehicleSupports = {
   belly: [],

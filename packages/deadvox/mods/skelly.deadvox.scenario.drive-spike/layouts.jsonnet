@@ -52,7 +52,7 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
       { blueprint: 'light_tactical_vehicle', placementKey: 'driveSpike.lightTacticalVehicle', position: [6, 21, 10.5], facing: 'n' },
     ],
     actors: [],
-    // Nearest the light tactical vehicle, so taking the nearest car takes it.
-    player: { position: [5, 21, 7], bearing: 180 },
+    // Beside the tracked build and facing the pad, so taking the nearest car takes the one whose drive is the newest to try.
+    player: { position: [-8, 21, 21.5], bearing: 0 },
   }],
 }
