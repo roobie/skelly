@@ -13,6 +13,7 @@
       "material": "soil",
       "name": "Grass",
       "pattern": "noise",
+      "rampLength": 8,
       "solid": true,
       "weatherable": false
     },
@@ -29,6 +30,7 @@
       "material": "soil",
       "name": "Dirt",
       "pattern": "noise",
+      "rampLength": 8,
       "solid": true,
       "weatherable": false
     },
@@ -77,6 +79,7 @@
       "material": "soil",
       "name": "Sand",
       "pattern": "noise",
+      "rampLength": 8,
       "solid": true,
       "weatherable": false
     },

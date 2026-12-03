@@ -458,6 +458,7 @@ const makeActor = (
   const type = options.type ?? SHAMBLER;
   return {
     worn: {},
+    carry: [],
     agent: {
       home: [...position],
       mode: 'idle' as AgentMode,

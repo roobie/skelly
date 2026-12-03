@@ -39,6 +39,7 @@ import { contentLookup } from '@skelly/presentation/ui';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
+import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { skilledAt, skilledIn } from './fixtures/skilled.ts';
 import { SOLE_LIFTS, SOLED_BOOTS, soledFootwearRegistry } from './fixtures/soledFootwear.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
@@ -740,8 +741,9 @@ describe('attacker modifiers', () => {
   it('applies attacker damage modifiers once at delivery so a stronger hit opens a deeper wound', () => {
     const tuning = registry.body.get('player')!;
     const tier = tuning.bleeding.tiers[0]!;
+    const Strike = bodyStrikeClass('fixture_hit', { damageKind: 'cut', damage: 4 });
     const content = {
-      ...registry,
+      ...withMeleeClasses(registry, Strike),
       body: new Map([
         [
           'player',
@@ -765,8 +767,7 @@ describe('attacker modifiers', () => {
       id: 'fixture-hit',
       motion: 'swing',
       weight: 1,
-      damage: 4,
-      damageKind: 'cut',
+      strike: Strike.id,
       hitRegions: [{ region: 'leftArm', weight: 1 }],
     };
     const type: ActorDef = {
@@ -789,13 +790,13 @@ describe('attacker modifiers', () => {
       }
       expect(hit).toHaveBeenCalledTimes(1);
       expect(hit.mock.calls[0]![2]).toBe('leftArm');
-      expect(hit.mock.calls[0]![3]).toEqual({ kind: move.damageKind });
+      expect(hit.mock.calls[0]![3]).toEqual({ kind: Strike.body!.damageKind });
       return { damage: hit.mock.calls[0]![0], bleeding: session.sim.body.bleedingTier('leftArm') };
     };
     const plain = strike(false);
     const boosted = strike(true);
-    expect(plain.damage).toBe(move.damage);
-    expect(boosted.damage).toBe(move.damage * 2 + 4);
+    expect(plain.damage).toBe(Strike.body!.damage);
+    expect(boosted.damage).toBe(Strike.body!.damage * 2 + 4);
     expect(plain.bleeding).toBe(content.body.get('player')!.bleeding.tiers[0]);
     expect(boosted.bleeding).toBe(content.body.get('player')!.bleeding.tiers[1]);
   });

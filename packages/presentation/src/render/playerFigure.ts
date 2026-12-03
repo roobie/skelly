@@ -148,6 +148,12 @@ const playerFigureLayout = (
   };
 };
 
+/** The models a figure's body and limbs are drawn with. */
+export const figureModelIds = (figure: FigureDef): string[] => [
+  figure.body.model,
+  ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),
+];
+
 /** Where the first-person view hangs an arm, in the eye's frame (`src/render/hands.ts`, `HeldItems`). */
 export const firstPersonShoulder = (figure: FigureDef, side: HandSide): Vec3 => {
   const [x, y, z] = figure.armRig.shoulderFromEye;

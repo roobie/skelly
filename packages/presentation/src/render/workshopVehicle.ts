@@ -99,6 +99,12 @@ const contentDisplay = (look: VehicleLook, content: ContentVehicleView): Group =
   return group.clone();
 };
 
+/** The part models a vehicle look is drawn with. */
+export const vehicleLookModels = (look: VehicleLook, registry: Registry): string[] =>
+  (registry.vehicleBlueprints.get(look.blueprint)?.fittings ?? [])
+    .filter(({ id }) => !look.removed.includes(id))
+    .flatMap(({ part }) => registry.items.get(part)?.model ?? []);
+
 /**
  * Renders a furniture def's vehicle look in the piece's pose, standing on the piece's own floor. Collision turns the
  * piece about its box's centre (`packages/engine/src/core/orientation.ts`, `rotatedPoint`), so the look is anchored

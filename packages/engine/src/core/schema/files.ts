@@ -2,6 +2,7 @@ import { array, check, type InferOutput, optional, pipe, strictObject } from 'va
 import { ItemScarcitySchema } from '../loot.ts';
 import { PowerDeviceSchema, PowerTuningSchema } from '../powerContent.ts';
 import { AbilitySchema } from './abilities.ts';
+import { ActorOutfitSchema, OutfitMixSchema } from './actorOutfits.ts';
 import {
   ActorFigureSchema,
   ActorSchema,
@@ -153,6 +154,8 @@ const SECTION_DESCRIPTOR = {
     label: 'actor types',
     order: 6,
   },
+  actorOutfits: { schema: optional(array(ActorOutfitSchema)), label: 'actor outfits', order: 6.3 },
+  outfitMixes: { schema: optional(array(OutfitMixSchema)), label: 'outfit mixes', order: 6.4 },
   actorFigures: { schema: optional(array(ActorFigureSchema)), label: 'actor figures', order: 6.1 },
   wieldMotions: { schema: optional(array(WieldMotionSchema)), label: 'wield motions', order: 6.2 },
   figures: { schema: optional(array(FigureSchema)), label: 'figures', order: 3 },
@@ -294,6 +297,8 @@ export type RecipeDef = InferOutput<typeof RecipeSchema>;
 export type RecipeCategoryDef = InferOutput<typeof RecipeCategorySchema>;
 
 export type MeleeClassDef = InferOutput<typeof MeleeClassSchema>;
+
+export type DamageKindDef = InferOutput<typeof DamageKindSchema>;
 
 export type BodyTuningDef = InferOutput<typeof BodyTuningSchema>;
 

@@ -20,6 +20,7 @@ import { PerspectiveCamera } from 'three';
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { bodyStrikeClass, withMeleeClasses } from './fixtures/bodyStrike.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
@@ -36,12 +37,12 @@ const actorFootstepEvents = new Set<SoundId | undefined>(
   ),
 );
 
+const BLOCK_STRIKE = bodyStrikeClass('fixture_blow', { damage: 10 });
 const blockBlow: NonNullable<ActorDef['attack']>['moves'][number] = {
   id: 'fixture-blow',
   motion: 'swing',
   weight: 1,
-  damage: 10,
-  damageKind: 'blunt',
+  strike: BLOCK_STRIKE.id,
   hitRegions: [{ region: 'leftArm', weight: 1 }],
 };
 const shamblerDef = registry.actors.get('shambler')!;
@@ -52,7 +53,7 @@ const playerBody = registry.body.get('player')!;
  * so the first blow is stopped whole and the second can only be partly paid for.
  */
 const blockContent = {
-  ...registry,
+  ...withMeleeClasses(registry, BLOCK_STRIKE),
   combatPolicy: new Map(
     [...registry.combatPolicy].map(([id, policy]) => [
       id,
@@ -61,7 +62,7 @@ const blockContent = {
         melee: {
           ...policy.melee!,
           blockChanceMinimum: 1,
-          staminaPerAbsorbedPoint: (0.6 * playerBody.needs.spawn.stamina) / blockBlow.damage,
+          staminaPerAbsorbedPoint: (0.6 * playerBody.needs.spawn.stamina) / BLOCK_STRIKE.body!.damage,
           // Skill moves neither the full-block chance nor the stamina cost, so both hold at any level.
           skills: { mitigation: policy.melee!.skills?.mitigation },
         },

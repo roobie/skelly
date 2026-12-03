@@ -111,4 +111,5 @@ export {
   type TerrainWorkerSource,
   type ToTerrain,
 } from './game/terrainProtocol.ts';
+export type { ViewShape } from './game/viewShape.ts';
 export { createWorldSetup, playerStartFromWorld, siteForReviewMap, type WorldSetup } from './game/worldSetup.ts';
