@@ -140,6 +140,25 @@ it('branch modules beside the overlays are refused a name the overlaid base copy
   ]);
 });
 
+it('branch package aliases report runtime names missing from the overlaid export target', () => {
+  const base = new Map([['engine:game/rules.ts', 'export const kept = 1;\n']]);
+  for (const { specifier, exports } of [
+    { specifier: '@skelly/engine/rules', exports: { './rules': './src/game/rules.ts' } },
+    { specifier: '@skelly/engine/internal/game/rules.ts', exports: { './internal/*': { 'skelly-test': './src/*' } } },
+  ]) {
+    const branch = new Map([
+      [
+        'presentation:render/view.ts',
+        `import { kept, added as local, type Pose } from '${specifier}';\nimport { added } from 'three';\n`,
+      ],
+    ]);
+    const packageExports = new Map([['engine', exports]]);
+    assert.deepEqual(overlayBoundaryGaps(base, branch, packageExports), [
+      { importer: 'presentation:render/view.ts', module: 'engine:game/rules.ts', names: ['added'] },
+    ]);
+  }
+});
+
 const MISSING_WORKSPACE = /No workspace package named missing/;
 
 it('main reads find the package where each revision places it, after the branch moves it', () => {
