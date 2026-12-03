@@ -10,6 +10,7 @@ import { MESH_REACH } from './world.ts';
 export interface RampRead {
   /** Block definitions by runtime id. */
   readonly blocks: readonly Pick<BlockDef, 'solid' | 'rampLength'>[];
+  /** The block's runtime id, 0 for open air. */
   readonly blockAt: (x: number, y: number, z: number) => number;
   /**
    * Whether the player placed or dug a cell. Player work keeps hard edges: a placed block raises no ramp, and no ramp
@@ -117,7 +118,8 @@ const lengthAt = (read: RampRead, x: number, y: number, z: number): number =>
 /**
  * What each column is to the ground at level `y`: flat ground with its ramp length (0 where it keeps a hard edge), or
  * a column exactly one block higher with its raised block's ramp length and id. Read from the column's own blocks, so
- * a roof or canopy far above it changes nothing.
+ * a roof or canopy far above it changes nothing. Ground is flat only under open air: a slope fills the cell above its
+ * ground, and a liquid or any other block there keeps that cell to itself.
  */
 const levelColumns = (read: RampRead, y: number, { xStart, zStart, spanX, spanZ }: Columns) => {
   const level = {
@@ -142,9 +144,9 @@ const classifyColumn = (
   if (!solidAt(read, x, y, z)) {
     return;
   }
-  if (!solidAt(read, x, y + 1, z)) {
+  if (read.blockAt(x, y + 1, z) === 0) {
     level.ground[at] = read.hard(x, y + 1, z) ? 0 : lengthAt(read, x, y, z);
-  } else if (!solidAt(read, x, y + 2, z)) {
+  } else if (solidAt(read, x, y + 1, z) && !solidAt(read, x, y + 2, z)) {
     level.raised[at] = lengthAt(read, x, y + 1, z);
     level.raisedIds[at] = read.blockAt(x, y + 1, z);
   }

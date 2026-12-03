@@ -12,13 +12,14 @@ import {
 import { raycast } from '../src/core/raycast.ts';
 import { MESH_REACH } from '../src/core/world.ts';
 
-const [AIR, SOFT, SHORT, HARD] = [0, 1, 2, 3];
+const [AIR, SOFT, SHORT, HARD, WATER] = [0, 1, 2, 3, 4];
 /** Fixture blocks: soft ground eases over the longest run, short ground over a few cells, hard ground not at all. */
 const blocks: RampRead['blocks'] = [
   { solid: false },
   { solid: true, rampLength: MESH_REACH },
   { solid: true, rampLength: 3 },
   { solid: true },
+  { solid: false },
 ];
 
 /** Terrain whose column at (x, z) is `stack(x, z)` from row 0 up, solid below row 0. */
@@ -65,6 +66,13 @@ describe('ramp surface', () => {
     const hard = rampField(bankedGround(HARD, [SOFT]), window);
     expect(hard.cells.size).toBe(0);
     expect(surfaceHeightAt(hard, 0.5, 1.5, 0)).toBe(1);
+  });
+
+  it('lays no slope in a cell a liquid fills', () => {
+    const window = box(0, MESH_REACH, 0, 4);
+    const bed = (above: number) => terrain((x) => (x < 0 ? [SOFT, SOFT] : x === 0 ? [SOFT, above] : [SOFT]));
+    expect(rampCellAt(rampField(bed(AIR), window), 0, 0, 1)).toBeDefined();
+    expect(rampCellAt(rampField(bed(WATER), window), 0, 0, 1)).toBeUndefined();
   });
 
   it('keeps a rise of two blocks a wall', () => {
