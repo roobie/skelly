@@ -2,6 +2,7 @@
 read_if:
   - you decide what surface a vehicle drives on, or a body walks on, over voxel terrain
   - you author a block type's ramp length or a block that must keep a hard edge
+  - you add a way to break or place terrain and must say whether it is the player's own work
   - you change how terrain is drawn, collided with, ray cast or picked where it slopes
   - you ask why a car climbs a one-block rise or stops at a plinth
 tags: [deadvox, adr, vehicles, driving, terrain, voxels]
@@ -59,6 +60,13 @@ prone cover at the foot of a natural one-block bank goes.
 
 A placed block that grew a cone, or a pit drawn and walked as filled, would make
 player work read wrong, so player-changed cells are told apart and keep hard edges.
+The mark is on the cell, not the block type: a dug cell is open air, so only a mark
+on that cell can say the ground beneath was dug rather than blasted. A cell is
+marked only by the player's own building, blows and tools; blasts, collapse and
+actors leave none, since that ground is to ease. The mark ends with any later change
+of its cell, as a placed block's does, so ground that fills a pit eases again.
+The marks change where feet stand, so they are simulation state and saved. See
+`packages/engine/src/core/rampSurface.ts`, `playerWork`.
 
 Ramp lengths are set on default content: nothing draws or walks a slope until #2147,
 so they change no play. Ramp cells do not merge greedily, so they cost more triangles than flat

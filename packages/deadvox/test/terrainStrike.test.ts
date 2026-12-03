@@ -272,6 +272,7 @@ const fixture = (
       },
       cell,
       { strength, kind },
+      'work',
     );
   const playerStrike = (strength: number) => {
     const hands = { right: null, left: null };
@@ -729,6 +730,7 @@ describe('supply-aware terrain destruction', () => {
       },
       cell,
       { strength: 20, kind: 'blunt' },
+      'work',
     );
     expect(result?.outcome).toBe('broken');
     const items = [...f.inventory.items()].filter(({ item }) => item.type === stock);
@@ -936,6 +938,7 @@ describe('supply-aware terrain destruction', () => {
       },
       cell,
       { strength: 20, kind: 'blunt' },
+      'work',
     );
     expect(projection.revision).toBeGreaterThan(1);
     expect(result?.outcome).toBe('refused');
@@ -963,6 +966,28 @@ describe('supply-aware terrain destruction', () => {
     expect(f.inventory.itemByUid(grenade.uid)).toBeUndefined();
     expect(f.world.getBlock(...cell)).not.toBe(f.floor);
     expect(f.inventory.entities.at(...lampPos)).toBeUndefined();
+  });
+
+  it("marks the player's own break as dug and a blast's not", () => {
+    const worked = fixture({ resident: true, arrived: true });
+    expect(worked.playerStrike(20)).toBe(true);
+    expect(worked.world.getBlock(...cell)).toBe(0);
+    expect(worked.world.dug.has(...cell)).toBe(true);
+    const blasted = fixture({ resident: true, arrived: true });
+    const grenade = blasted.inventory.create(grenadeType);
+    blasted.session.fuses.togglePin(grenade);
+    expect(blasted.inventory.add(grenade, { kind: 'pile', pos: [cell[0], cell[1] - 2, cell[2]] })).toBe(true);
+    blasted.session.sim.scheduler.advance(blasted.registry.items.get(grenadeType)!.explosive!.fuseSimSeconds + 0.5);
+    expect(blasted.world.getBlock(...cell)).toBe(0);
+    expect(blasted.world.dug.snapshotState()).toEqual([]);
+  });
+
+  it('keeps a dug mark through a save', async () => {
+    const variant = { resident: true, arrived: true };
+    const f = fixture(variant);
+    expect(f.playerStrike(20)).toBe(true);
+    const restored = await restore(f, variant);
+    expect(restored.world.dug.has(...cell)).toBe(true);
   });
 
   it('removes a floorless fixed leaf instead of merely opening it', () => {

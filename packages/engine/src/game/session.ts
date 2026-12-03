@@ -182,7 +182,7 @@ import { freezeSnapshot } from '../core/snapshotData.ts';
 import { type SolidBricks, worldBricks } from '../core/solidBricks.ts';
 import type { SoundId } from '../core/soundEvents.ts';
 import { type SoundEmission, type SoundEmissionMeta, SoundPicker } from '../core/soundPicker.ts';
-import { cascadeSupport, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
+import { cascadeSupport, type StrikeOrigin, strikeTerrain, type TerrainStrikeResult } from '../core/terrainStrike.ts';
 import { gameSecondsOver, simTimestamp } from '../core/time.ts';
 import type { VehicleWorkTarget } from '../core/vehicleInstances.ts';
 import { vehicleOpeningPlan } from '../core/vehicleOpening.ts';
@@ -1829,7 +1829,12 @@ export const createSession = (options: SessionOptions) => {
     settlePiece(piece, entities.ruin(piece), true);
   };
   /** Lands one blow on a terrain cell; undefined when nothing there takes it. */
-  const applyTerrainStrike = (cell: Vec3, blow: Blow, sound = true): TerrainStrikeResult | undefined => {
+  const applyTerrainStrike = (
+    cell: Vec3,
+    blow: Blow,
+    origin: StrikeOrigin,
+    sound = true,
+  ): TerrainStrikeResult | undefined => {
     const context = options.terrainDestruction;
     if (!context) {
       return undefined;
@@ -1844,6 +1849,7 @@ export const createSession = (options: SessionOptions) => {
       },
       cell,
       blow,
+      origin,
     );
     if (!result) {
       return undefined;
@@ -1865,13 +1871,17 @@ export const createSession = (options: SessionOptions) => {
     }
     return result;
   };
-  /** The player's terrain blow; only the player hears why a trunk holding canopy refuses it. */
+  /** The player's terrain blow, or a blast's; only the player hears why a trunk holding canopy refuses it. */
   const strikeTerrainCell = (
     cell: Vec3,
     blow: Blow,
-    { sound = true, refusal = true }: { readonly sound?: boolean; readonly refusal?: boolean } = {},
+    {
+      sound = true,
+      refusal = true,
+      origin = 'work',
+    }: { readonly sound?: boolean; readonly refusal?: boolean; readonly origin?: StrikeOrigin } = {},
   ): boolean => {
-    const result = applyTerrainStrike(cell, blow, sound);
+    const result = applyTerrainStrike(cell, blow, origin, sound);
     if (refusal && result?.cause === 'canopy') {
       (options.refusal ?? options.notice)(coreMessage(registry, 'trunkHoldsCanopy'));
     }
@@ -2105,7 +2115,7 @@ export const createSession = (options: SessionOptions) => {
       if (!cell) {
         return;
       }
-      const outcome = applyTerrainStrike(cell, blow)?.outcome;
+      const outcome = applyTerrainStrike(cell, blow, 'force')?.outcome;
       // A refused terrain break leaves the obstacle intact without a landed blow, so the actor keeps looking for a way.
       return outcome === undefined || outcome === 'refused' ? undefined : { outcome, shoved: false };
     },
@@ -2340,7 +2350,7 @@ export const createSession = (options: SessionOptions) => {
     let sounds = 0;
     const sound = () => sounds < soundLimit;
     for (const { cell, strength, kind } of targets.cells) {
-      if (strikeTerrainCell(cell, { strength, kind }, { sound: sound(), refusal: false }) && sound()) {
+      if (strikeTerrainCell(cell, { strength, kind }, { sound: sound(), refusal: false, origin: 'force' }) && sound()) {
         sounds += 1;
       }
     }
@@ -3209,7 +3219,7 @@ export const createSession = (options: SessionOptions) => {
         return { stop: plan.reason };
       }
       spendConsumable(inventory, plan.tool, plan.strikeFuel);
-      const result = applyTerrainStrike([...cell], plan.blow, false);
+      const result = applyTerrainStrike([...cell], plan.blow, 'work', false);
       if (!result) {
         return { stop: coreMessage(registry, 'gone') };
       }
@@ -3261,6 +3271,7 @@ export const createSession = (options: SessionOptions) => {
     world.fire.restoreState(restored.world.fire, registry, options.onRestoreIssue);
     world.rubble.restoreState(restored.world.rubble, registry, options.onRestoreIssue);
     world.support.restoreState(restored.world.support, registry, options.onRestoreIssue);
+    world.dug.restoreState(restored.world.dug, options.onRestoreIssue);
     actorSystem.restoreState(restored.world.actors, (id) => registry.actors.get(id));
     playerCombat.restoreState(restored.character.playerCombat, registry);
     spawner.restoreState(restored.world.spawned);
