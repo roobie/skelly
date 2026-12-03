@@ -1,3 +1,4 @@
+import type { Chunk } from './chunk.ts';
 import { CHUNK, chunkNumber, toChunk, toLocal, type Vec3 } from './coords.ts';
 import type { PileFloor } from './pileLayout.ts';
 import {
@@ -13,7 +14,7 @@ import {
 } from './rampSurface.ts';
 import type { RayAt, RayShape } from './raycast.ts';
 import type { ChunkRead, ChunkSource } from './terrainRead.ts';
-import type { World } from './world.ts';
+import { MESH_REACH, type World } from './world.ts';
 
 /** The slope filling the open cell (`x`, `y`, `z`) over the ground block beneath it, if one lies there. */
 export type SlopeAt = (x: number, y: number, z: number) => RampCell | undefined;
@@ -30,14 +31,19 @@ const NO_GROUND: RampField = {
   rows: { low: 0, high: -1 },
 };
 
+/** Blocks above a ground block that its slope reads: the cell the slope fills, and the one over a block raised there. */
+const BLOCKS_READ_ABOVE = 2;
+
 /** Chunk rows a field of ground in one chunk reads: its own and the one above, since a ramp reads two blocks up. */
 const ROWS_READ = 2;
 
 /**
  * The one ramp surface every ground query meets: feet, items, shots, sight and picking. One field per chunk of ground,
- * built when a query first reaches it and dropped when a chunk it reads, or a player-work mark in one, changes, since a
- * slope reads columns as far as `MESH_REACH` around it, within a chunk's neighbours. Player work keeps hard edges; see
- * `playerWork`. While the world's `ramps` switch is off there are no slopes, so the ground is its blocks.
+ * dropped when a cell it reads, or a player-work mark on one, changes, since a slope reads columns as far as
+ * `MESH_REACH` around it, within a chunk's neighbours. A field is built when a query first reaches its chunk, or
+ * before that by `warmColumn` as its terrain streams in, so the build is not paid within a query. Player work keeps
+ * hard edges; see `playerWork`. While the world's `ramps` switch is off there are no slopes, so the ground is its
+ * blocks.
  */
 export class RampGround {
   private readonly fields = new Map<number, RampField>();
@@ -54,18 +60,15 @@ export class RampGround {
   constructor(world: RampWorld, blocks: RampRead['blocks']) {
     this.world = world;
     this.blocks = blocks;
-    const dropAround = (cx: number, cy: number, cz: number) => {
-      this.last = NO_GROUND;
-      for (let dy = 0; dy < ROWS_READ; dy++) {
-        for (let dz = -1; dz <= 1; dz++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            this.drop(chunkNumber(cx + dx, cy - dy, cz + dz));
-          }
-        }
-      }
-    };
-    const dropAroundCell = ([x, y, z]: Readonly<Vec3>) => dropAround(toChunk(x), toChunk(y), toChunk(z));
-    // While the switch is off no field is built or read, so nothing is kept that a change would have to drop.
+    // A field reads the columns in reach of its chunk and the blocks just above it, so one changed cell drops only the
+    // fields that near it, mostly its own chunk's; a chunk that arrives, leaves or is replaced drops all around it.
+    const dropReading = ([x, y, z]: Readonly<Vec3>) =>
+      this.dropWithin(
+        [toChunk(x - MESH_REACH), toChunk(y - BLOCKS_READ_ABOVE), toChunk(z - MESH_REACH)],
+        [toChunk(x + MESH_REACH), toChunk(y), toChunk(z + MESH_REACH)],
+      );
+    const dropAround = (cx: number, cy: number, cz: number, cell?: Readonly<Vec3>) =>
+      cell ? dropReading(cell) : this.dropWithin([cx - 1, cy - (ROWS_READ - 1), cz - 1], [cx + 1, cy, cz + 1]);
     const flip = () => {
       this.floorChanges += 1;
       this.fields.clear();
@@ -74,8 +77,8 @@ export class RampGround {
     };
     this.unwatch = [
       world.watchChunks(dropAround),
-      world.dug.watchMarks(dropAroundCell),
-      world.support.watchPlaced(dropAroundCell),
+      world.dug.watchMarks(dropReading),
+      world.support.watchPlaced(dropReading),
       world.ramps.watch(flip),
     ];
   }
@@ -87,11 +90,39 @@ export class RampGround {
     }
   }
 
-  private drop(key: number): void {
-    this.fields.delete(key);
-    if (this.floorChunks.delete(key)) {
-      this.floorChanges += 1;
+  /** Drops the fields of the chunks from `low` to `high`, both inclusive. */
+  private dropWithin([lowX, lowY, lowZ]: Readonly<Vec3>, [highX, highY, highZ]: Readonly<Vec3>): void {
+    // While the switch is off no field is built or read, so nothing is kept that a change would have to drop.
+    if (!this.world.ramps.on) {
+      return;
     }
+    this.last = NO_GROUND;
+    for (let cy = lowY; cy <= highY; cy++) {
+      for (let cz = lowZ; cz <= highZ; cz++) {
+        for (let cx = lowX; cx <= highX; cx++) {
+          const key = chunkNumber(cx, cy, cz);
+          this.fields.delete(key);
+          if (this.floorChunks.delete(key)) {
+            this.floorChanges += 1;
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Builds the fields a column's chunks, from row `lowest` to `highest`, still lack, and returns how many it built, so
+   * a caller with a frame budget pays for them there and a query finds them built. It reads the columns around it, so
+   * it is for a column whose neighbours have arrived: a field built before one arrives is dropped when it does.
+   */
+  warmColumn(cx: number, cz: number, [lowest, highest]: readonly [number, number]): number {
+    let built = 0;
+    for (let cy = lowest; this.world.ramps.on && cy <= highest; cy++) {
+      if (!this.fields.has(chunkNumber(cx, cy, cz)) && (this.fieldOf(cx, cy, cz) ?? NO_GROUND) !== NO_GROUND) {
+        built += 1;
+      }
+    }
+    return built;
   }
 
   readonly slopeAt: SlopeAt = (x, y, z) => {
@@ -143,7 +174,7 @@ export class RampGround {
   };
 
   // A chunk not loaded gets no field and is kept out of the cache, which only chunk events empty, so a body falling
-  // past the loaded world keeps nothing. A chunk of open air holds no ground, so its field is empty without a build.
+  // past the loaded world keeps nothing.
   private fieldOf(cx: number, cy: number, cz: number): RampField | undefined {
     const key = chunkNumber(cx, cy, cz);
     const known = this.fields.get(key);
@@ -154,9 +185,21 @@ export class RampGround {
     if (typeof chunk !== 'object') {
       return undefined;
     }
-    const field = chunk.uniformId === AIR ? NO_GROUND : this.build(cx, cy, cz);
+    const field = this.holdsNoGround(chunk) ? NO_GROUND : this.build(cx, cy, cz);
     this.fields.set(key, field);
     return field;
+  }
+
+  /**
+   * Whether a chunk plainly holds no ground under open air, so its field is empty without a build: it is all open air,
+   * or all one block under a chunk that is all one block too, as most chunks under the surface are.
+   */
+  private holdsNoGround(chunk: Chunk): boolean {
+    if (chunk.uniformId === undefined || chunk.uniformId === AIR) {
+      return chunk.uniformId === AIR;
+    }
+    const above = this.world.getChunk(chunk.cx, chunk.cy + 1, chunk.cz);
+    return typeof above === 'object' && above.uniformId !== undefined && above.uniformId !== AIR;
   }
 
   private build(cx: number, cy: number, cz: number): RampField {

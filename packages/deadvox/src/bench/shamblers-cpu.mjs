@@ -93,6 +93,10 @@ if (counts.some((n) => !Number.isSafeInteger(n) || n <= 0 || n > 500) || new Set
 const engine = createHeadlessShamblerWorld(seed, registry, { hills });
 engine.world.ramps.set(ramps);
 const ground = new RampGround(engine.world, registry.blocks);
+// Streaming builds a column's slopes before a body gets there, so the ticks timed below meet built ground as a game's do.
+for (const { cx, cy, cz } of engine.world.chunks.values()) {
+  ground.warmColumn(cx, cz, [cy, cy]);
+}
 const sightCells = slopeRays(engine.isOpaque, ground);
 const playerBody = findShamblerBenchPlayer(engine);
 /** @type {import('@skelly/engine/sim').PlayerSense} */

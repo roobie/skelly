@@ -22,7 +22,7 @@ import {
 } from '@skelly/engine/world';
 import { PileMeshes } from '@skelly/presentation/render';
 import { Box3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { createPlayerBody, physicsFor } from './playerFixture.ts';
@@ -62,19 +62,25 @@ const BLOCKS: RampRead['blocks'] = [{ solid: false }, { solid: true, rampLength:
 /** A column of flat ground past the bank's slope. */
 const PIT_X = MESH_REACH + 4;
 
-/**
- * Soft ground with its top in row 0, and a one-block bank on it where x < 0, whose slope runs down to x = `MESH_REACH`.
- * `place` edits the ground once its slopes have been read, so a test also proves the edit reaches them.
- */
-const bankedWorld = (place: (world: World) => void = () => undefined) => {
+/** Soft ground with its top in row `top`, and a one-block bank on it where x < 0, whose slope runs down to x = `MESH_REACH`. */
+const bankOn = (top: number): World => {
   const world = new World();
   for (let x = -3 * MESH_REACH; x < 3 * MESH_REACH; x++) {
     for (let z = -MESH_REACH; z < MESH_REACH; z++) {
-      for (let y = -1; y <= (x < 0 ? 1 : 0); y++) {
+      for (let y = top - 1; y <= (x < 0 ? top + 1 : top); y++) {
         world.setBlock(x, y, z, SOFT);
       }
     }
   }
+  return world;
+};
+
+/**
+ * A bank on ground with its top in row 0. `place` edits the ground once its slopes have been read, so a test also
+ * proves the edit reaches them.
+ */
+const bankedWorld = (place: (world: World) => void = () => undefined) => {
+  const world = bankOn(0);
   const ground = new RampGround(world, BLOCKS);
   const isSolid: SolidAt = (x, y, z) => BLOCKS[world.getBlock(x, y, z)]!.solid;
   for (const y of [0, 1]) {
@@ -293,6 +299,37 @@ describe('the ramp surface beyond feet', () => {
     world.setBlock(cell[0], 1, cell[2] + 2, SOFT);
     world.ramps.set(false);
     expect(ground.pileVersion).toBe(before);
+  });
+
+  it('answers a query of a warmed column without reading the terrain for it', () => {
+    const { world } = bankedWorld();
+    const ground = new RampGround(world, BLOCKS);
+    expect(ground.warmColumn(0, 0, [-1, 0])).toBeGreaterThan(0);
+    expect(ground.warmColumn(0, 0, [-1, 0])).toBe(0);
+    const reads = vi.spyOn(world, 'getChunk');
+    expect(ground.slopeAt(MESH_REACH / 2, 1, 0)).toBeDefined();
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('answers as freshly built ground does after a change across a chunk corner from the slopes that read it', () => {
+    // The ground's top row is the last of its chunk and the bank ends at a chunk's side, so the bank's blocks lie in
+    // the chunks beside and above the ground whose slopes rise to them.
+    const world = bankOn(-1);
+    const slopes = ({ slopeAt }: RampGround) =>
+      Array.from({ length: MESH_REACH }, (_, x) => [-1, 0, 1].map((z) => slopeAt(x, 0, z)));
+    const ground = new RampGround(world, BLOCKS);
+    // Raising the bank changes the highest row a slope reads; cutting it changes the nearest column one reads.
+    for (const [y, block] of [
+      [1, SOFT],
+      [0, AIR],
+    ] as const) {
+      const before = slopes(ground);
+      for (const z of [-1, 0, 1]) {
+        world.setBlock(-1, y, z, block);
+      }
+      expect(slopes(ground)).toEqual(slopes(new RampGround(world, BLOCKS)));
+      expect(slopes(ground)).not.toEqual(before);
+    }
   });
 
   it('meets a level shot or pick on the slope before the bank behind it, on the ground block', () => {
