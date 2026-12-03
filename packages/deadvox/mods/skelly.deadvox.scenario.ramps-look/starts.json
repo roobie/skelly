@@ -4,6 +4,7 @@
       "allSkills": 10,
       "debugOnly": true,
       "density": null,
+      "drawnRamps": true,
       "id": "rampslook",
       "kit": [
         {

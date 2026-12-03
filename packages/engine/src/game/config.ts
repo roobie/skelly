@@ -53,8 +53,9 @@ export interface GameConfig {
   site: SiteName;
   authoredDecals: boolean;
   /**
-   * Terrain draws its eased slopes; hash `ramps:false` draws every rise as a step instead, so the debug overlay's
-   * triangle count shows what slopes cost; see `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
+   * Terrain draws its eased slopes, as the start asks; hash `ramps` overrides it either way, so the debug overlay's
+   * triangle count read with and without slopes shows what they cost; see
+   * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
    */
   drawnRamps: boolean;
   /** The city's tallest buildings, in storeys, from the start. */
@@ -150,7 +151,7 @@ const configForStart = ({
     debug: false,
     site: selectedStart.site,
     authoredDecals: true,
-    drawnRamps: true,
+    drawnRamps: selectedStart.drawnRamps ?? false,
     storeys: selectedStart.storeys ?? 1,
     density: selectedStart.density ?? null,
     weatheringProfileId: profileId,
@@ -283,7 +284,7 @@ export const startConfigFromUrl = (
   });
   config.debug = debug;
   config.authoredDecals = hash.decals !== false;
-  config.drawnRamps = hash.ramps !== false;
+  config.drawnRamps = hash.ramps ?? config.drawnRamps;
   Object.assign(config, sweepFromUrl(query, hash.ragdollSweep, config, ragdollSweepViewer));
   applyWeatheringConfig(config, hash);
   const weatheringSplit = debugWeatheringSplit(hash, config.site);

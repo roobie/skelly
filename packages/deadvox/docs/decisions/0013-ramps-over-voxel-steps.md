@@ -73,8 +73,10 @@ eases again. The marks are saved because they will change where feet stand once
 that ground queries read.
 
 Slopes are drawn at every distance, since a ring where ground turns back into steps
-would show. A slope merges with its neighbours only along a level contour, so a
-straight bank stays cheap while a cone costs two triangles a cell. That cost is read on
-the reference laptop class as the debug overlay's triangle count against the same view
-drawn as steps; see `packages/engine/src/game/config.ts`, `drawnRamps`. Walking and
-casting on slopes, and the vehicle colliders built on them, are open in #2147.
+would show. They cost more triangles than flat faces; see
+`packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until
+that cost is measured on the reference laptop class and ground queries follow them,
+both in #2147, because a slope drawn but not walked is worse than none. A start may
+turn them on for a look; see `packages/engine/src/game/config.ts`, `drawnRamps`.
+Walking and casting on slopes, and the vehicle colliders built on them, are open in
+#2147.
