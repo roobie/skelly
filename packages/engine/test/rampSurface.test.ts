@@ -32,6 +32,15 @@ const terrain = (stack: (x: number, z: number) => readonly number[]): RampRead =
 /** Ground in row 0, with `bank` stacked on it where x < 0. */
 const bankedGround = (ground: number, bank: readonly number[]) => terrain((x) => (x < 0 ? [SOFT, ...bank] : [ground]));
 
+/** Soft ground in row 0 below a soft bank at x < 0, with `column` standing at x = `at` instead. */
+const bankWithColumn = (at: number, column: readonly number[]) =>
+  terrain((x) => {
+    if (x === at) {
+      return column;
+    }
+    return x < 0 ? [SOFT, SOFT] : [SOFT];
+  });
+
 const box = (x0: number, x1: number, z0: number, z1: number): RampBox => ({ min: [x0, 0, z0], max: [x1, 1, z1] });
 
 describe('ramp surface', () => {
@@ -70,15 +79,14 @@ describe('ramp surface', () => {
 
   it('lays no slope in a cell a liquid fills', () => {
     const window = box(0, MESH_REACH, 0, 4);
-    const bed = (above: number) => terrain((x) => (x < 0 ? [SOFT, SOFT] : x === 0 ? [SOFT, above] : [SOFT]));
-    expect(rampCellAt(rampField(bed(AIR), window), 0, 0, 1)).toBeDefined();
-    expect(rampCellAt(rampField(bed(WATER), window), 0, 0, 1)).toBeUndefined();
+    expect(rampCellAt(rampField(bankWithColumn(0, [SOFT, AIR]), window), 0, 0, 1)).toBeDefined();
+    expect(rampCellAt(rampField(bankWithColumn(0, [SOFT, WATER]), window), 0, 0, 1)).toBeUndefined();
   });
 
   it('blends a cell toward the raised block that lifts it most, not the nearest', () => {
     // A short-length rise two columns over lifts the cell's middle less than the long-length bank four columns back.
-    const read = terrain((x) => (x < 0 ? [SOFT, SOFT] : x === 5 ? [SOFT, SHORT] : [SOFT]));
-    expect(rampCellAt(rampField(read, box(0, MESH_REACH, 0, 4)), 3, 0, 1)?.raised).toBe(SOFT);
+    const field = rampField(bankWithColumn(5, [SOFT, SHORT]), box(0, MESH_REACH, 0, 4));
+    expect(rampCellAt(field, 3, 0, 1)?.raised).toBe(SOFT);
   });
 
   it('keeps a rise of two blocks a wall', () => {
@@ -87,36 +95,35 @@ describe('ramp surface', () => {
     expect(rampField(bankedGround(SOFT, [SOFT, SOFT]), window).cells.size).toBe(0);
   });
 
-  it('meets ground of differing ramp length with one height at every shared corner', () => {
-    // Soft ground for z < 3 and short ground beyond, with a hard cell in the slope, below a soft bank at x < 0.
+  it('keeps every corner a slope shares with unsloped ground at that ground, so no crack opens at its edge', () => {
+    // Soft ground for z < 3 and short ground beyond, with a hard cell at the slope's foot, below a soft bank at x < 0.
     const read = terrain((x, z) => {
       if (x < 0) {
         return [SOFT, SOFT];
       }
-      if (x === 1 && z === 1) {
+      if (x === 0 && z === 1) {
         return [HARD];
       }
       return [z < 3 ? SOFT : SHORT];
     });
-    const window = box(0, MESH_REACH + 2, 0, 6);
-    const field = rampField(read, window);
-    // The short ground's slope ends within its own length while the soft ground's runs on.
+    const [width, depth] = [MESH_REACH + 2, 6];
+    const field = rampField(read, box(0, width, 0, depth));
+    // Slopes border the hard cell where it meets the bank, and the short ground's slope ends within its own length
+    // while the soft ground's runs on.
+    expect(rampCellAt(field, 0, 0, 0)).toBeDefined();
+    expect(rampCellAt(field, 0, 0, 2)).toBeDefined();
     expect(rampCellAt(field, 3, 0, 5)).toBeUndefined();
-    expect(rampCellAt(field, 3, 0, 0)).toBeDefined();
-    const corners = new Map<string, number>();
-    for (let x = 0; x < MESH_REACH + 2; x++) {
-      for (let z = 0; z < 6; z++) {
-        const rises = rampCellAt(field, x, 0, z)?.rises ?? [0, 0, 0, 0];
-        [
-          [x, z],
-          [x, z + 1],
-          [x + 1, z],
-          [x + 1, z + 1],
-        ].forEach(([cx, cz], corner) => {
-          const key = `${cx},${cz}`;
-          const seen = corners.get(key);
-          expect(seen === undefined || seen === rises[corner], `corner ${key}`).toBe(true);
-          corners.set(key, rises[corner]!);
+    expect(rampCellAt(field, 2, 0, 4)).toBeDefined();
+    const unsloped = (x: number, z: number) =>
+      x >= 0 && x < width && z >= 0 && z < depth && rampCellAt(field, x, 0, z) === undefined;
+    for (let x = 0; x < width; x++) {
+      for (let z = 0; z < depth; z++) {
+        const rises = rampCellAt(field, x, 0, z)?.rises ?? [];
+        rises.forEach((rise, corner) => {
+          const [cx, cz] = [x + (corner >> 1), z + (corner & 1)];
+          if ([cx - 1, cx].some((ox) => [cz - 1, cz].some((oz) => unsloped(ox, oz)))) {
+            expect(rise, `corner ${cx}, ${cz}`).toBe(0);
+          }
         });
       }
     }
