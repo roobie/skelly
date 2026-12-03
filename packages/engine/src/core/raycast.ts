@@ -5,6 +5,8 @@ export interface RayHit {
   /** Face that was hit, pointing out of the block. Zero if the ray starts inside it. */
   normal: Vec3;
   distance: number;
+  /** The cell the hit shape fills, where that is not `block`: the open cell a slope fills above its ground block. */
+  shapeCell?: Vec3;
 }
 
 /** The axis whose next grid boundary is closest along the ray. */
@@ -46,22 +48,27 @@ const hitCell = (
   if (!(hit && hit.distance <= ray.exit)) {
     return undefined;
   }
-  const { owner = [0, 0, 0], normal, distance } = hit;
+  const { owner, normal, distance } = hit;
   // A shape bounded by its cell cannot be entered before the cell.
-  return {
-    block: cell.map((value, axis) => value + owner[axis]!) as Vec3,
-    normal,
-    distance: Math.max(distance, ray.enter),
-  };
+  const reached = { normal, distance: Math.max(distance, ray.enter) };
+  return owner
+    ? { ...reached, block: cell.map((value, axis) => value + owner[axis]!) as Vec3, shapeCell: [...cell] }
+    : { ...reached, block: [...cell] };
 };
 
 /**
- * The open cell across the face a hit met, where a block placed against it goes. A slanted face counts as the face its
- * normal leans toward most, so a hit on a slope gives the cell the slope fills.
+ * The open cell across the face a hit met, where a block placed against it goes: one step along each axis the face
+ * points along, so a slanted strut face places as an axis face does. A shape filling a cell other than its block's, a
+ * slope, counts as the face its normal leans toward most: its top places in the cell the slope fills, and its side
+ * beside that cell rather than beside the ground block under it.
  */
-export const faceCell = ({ block, normal }: RayHit): Vec3 => {
+export const faceCell = ({ block, normal, shapeCell }: RayHit): Vec3 => {
+  if (!shapeCell) {
+    return block.map((value, axis) => value + Math.sign(normal[axis]!)) as Vec3;
+  }
   const leaning = [1, 0, 2].reduce((best, axis) => (Math.abs(normal[axis]!) > Math.abs(normal[best]!) ? axis : best));
-  return block.map((value, axis) => value + (axis === leaning ? Math.sign(normal[axis]!) : 0)) as Vec3;
+  const from = leaning === 1 ? block : shapeCell;
+  return from.map((value, axis) => value + (axis === leaning ? Math.sign(normal[axis]!) : 0)) as Vec3;
 };
 
 /** Walks the voxel grid along a ray (Amanatides & Woo) and returns the first solid block. */

@@ -430,7 +430,8 @@ const GROUND: Vec3 = [0, -1, 0];
 /**
  * The slope's solid in the open cell above its ground block, for `raycast` in that cell's own coordinates: the two
  * prisms under the cell's surface triangles, so a ray meets the same surface the field's heights describe. A hit
- * belongs to the ground block, so damage and digging on a slope go to it.
+ * belongs to the ground block, so damage and digging on a slope go to it. A ray that starts under the surface passes
+ * through the slope it starts in, so whatever rests or is held there is not stopped where it stands.
  */
 export const rampRayShape = (cell: RampCell): RayShape => {
   const [h00, h01, h10, h11] = cell.rises;
@@ -455,6 +456,10 @@ export const rampRayShape = (cell: RampCell): RayShape => {
     .filter((triangle) => triangle.some((corner) => corner[1] > 0))
     .map((triangle) => convexShape(prismFaces(triangle)));
   return (origin, direction, maximum) => {
+    const [u, y, v] = origin;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && y >= 0 && y < riseWithin(cell, u, v)) {
+      return;
+    }
     let nearest: ReturnType<RayShape>;
     for (const shape of shapes) {
       const hit = shape(origin, direction, maximum);
