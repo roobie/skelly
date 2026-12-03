@@ -44,7 +44,7 @@ const rampsFrom = (source: TerrainSource): RampPatch => {
 
 const rampsOf = (ground: Ground): RampPatch => rampsFrom(sourceOf(ground));
 
-/** The ramp cells' four corner rises in metres, by `x,z`; the test grounds are one height per column, so a column fixes the cell. */
+/** The ramp cells' four corner rises in blocks, by `x,z`; the test grounds are one height per column, so a column fixes the cell. */
 const risesOf = (patch: RampPatch): Map<string, number[]> => {
   const out = new Map<string, number[]>();
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
