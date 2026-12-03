@@ -1,5 +1,5 @@
 import { CHUNK, chunkKey, localIndex, toChunk, toLocal, type Vec3 } from './coords.ts';
-import { freezeSnapshot } from './snapshotData.ts';
+import { freezeSnapshot, warnRestoreIssue } from './snapshotData.ts';
 import type { World } from './world.ts';
 
 /** Cells the player dug out that are still open, sorted by y, x, z. */
@@ -12,11 +12,6 @@ interface ChunkMarks {
 
 const validCell = (cell: Readonly<Vec3>): boolean => cell.length === 3 && cell.every(Number.isSafeInteger);
 const byRow = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[1] - b[1] || a[0] - b[0] || a[2] - b[2];
-
-const warnRestoreIssue = (issue: string): void => {
-  // biome-ignore lint/suspicious/noConsole: discarded corrupt save data must remain visible in diagnostics without a UI subscriber.
-  console.warn(issue);
-};
 
 /**
  * World-owned marks on the open cells the player emptied by their own work, so the ground they dug down to keeps hard
