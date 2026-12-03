@@ -4,7 +4,7 @@ import type { RayShape } from './raycast.ts';
 import type { BlockDef } from './schema.ts';
 import type { BlockBox } from './structure.ts';
 import type { StrutFace } from './strutShape.ts';
-import { MESH_REACH } from './world.ts';
+import { MESH_REACH, type World } from './world.ts';
 
 /** What a ramp field reads of the world's terrain. */
 export interface RampRead {
@@ -18,6 +18,12 @@ export interface RampRead {
    */
   readonly hard: (x: number, y: number, z: number) => boolean;
 }
+
+/** A world's player work as a field reads it: a cell the player placed a block in or dug out. */
+export const playerWork =
+  (world: Pick<World, 'support' | 'dug'>): RampRead['hard'] =>
+  (x, y, z) =>
+    world.dug.has(x, y, z) || world.support.isPlaced([x, y, z]);
 
 /** The cells a field covers: `min` inclusive, `max` exclusive. */
 export type RampBox = Pick<BlockBox, 'min' | 'max'>;

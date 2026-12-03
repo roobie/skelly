@@ -120,6 +120,8 @@ export class FurnitureMeshes {
   private entities: BlockEntities | undefined;
   private markedUid: string | undefined;
   private markedOpen: boolean | undefined;
+  /** The piece `mark` outlined and the definition it used, so a sync that changes the piece can redraw its outline. */
+  private marked: { readonly entity: BlockEntity; readonly definition: FurnitureDef | undefined } | undefined;
   private drawn = -1;
   private glowing = new Set<BlockEntity>();
   private drawnReveal = -1;
@@ -163,6 +165,7 @@ export class FurnitureMeshes {
     }
     this.markedUid = entity ? `furniture:${entity.uid}` : undefined;
     this.markedOpen = entity?.open;
+    this.marked = entity ? { entity, definition } : undefined;
     if (!entity) {
       this.marker.visible = false;
       return;
@@ -195,6 +198,7 @@ export class FurnitureMeshes {
   ): void {
     this.markedUid = uid;
     this.markedOpen = undefined;
+    this.marked = undefined;
     if (!uid || (this.reveal && !this.reveal.isRevealed(position[0] / this.blockSize, position[2] / this.blockSize))) {
       this.marker.visible = false;
       return;
@@ -258,8 +262,26 @@ export class FurnitureMeshes {
     for (const key of redraw) {
       this.redrawBatch(key, entities);
     }
+    this.remarkChanged(changed, entities);
     if (this.group.children.at(-1) !== this.marker) {
       this.group.add(this.marker);
+    }
+  }
+
+  /**
+   * `mark` keeps its outline while the same piece stays targeted, so whatever moves, turns or reshapes the outlined
+   * piece must redraw it here, the one place every standing change reaches. The target owner decides on its next
+   * `mark` whether a piece that left the world stays targeted.
+   */
+  private remarkChanged(changed: ReadonlySet<BlockEntity>, entities: BlockEntities): void {
+    const { marked } = this;
+    if (!(marked && changed.has(marked.entity))) {
+      return;
+    }
+    const { entity, definition } = marked;
+    this.markedUid = undefined;
+    if (entities.byUid(entity.uid) === entity) {
+      this.mark(entity, definition);
     }
   }
 

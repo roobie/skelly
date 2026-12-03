@@ -1997,7 +1997,7 @@ const startPlayWith = (
     },
     feet,
     showNotice,
-    strikeTerrainCell: (cell, blow) => !replayPlayer && session.strikeTerrainCell(cell, blow),
+    strikeTerrainCell: (cell, blow, origin) => !replayPlayer && session.strikeTerrainCell(cell, blow, origin),
     igniteTerrainCell: (cell, strength) => !replayPlayer && session.igniteTerrainCell(cell, strength),
     repairCell: (cell) => {
       if (replayPlayer) {
