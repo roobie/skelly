@@ -109,6 +109,12 @@
           "position": [-8, 21, 10]
         },
         {
+          "blueprint": "classic_4x4_independent",
+          "facing": "n",
+          "placementKey": "driveSpike.classic4x4Independent",
+          "position": [6, 21, 6.5]
+        },
+        {
           "blueprint": "military_cargo_truck",
           "facing": "n",
           "placementKey": "driveSpike.militaryCargoTruck",
