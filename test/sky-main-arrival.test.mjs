@@ -10,6 +10,7 @@ import {
   adaptMainArmParts,
   adaptMainExertion,
   adaptMainStartState,
+  adaptMainThumbMount,
   baseOnlyWorkspacePlugin,
   mainArrivalGit,
   mainOverlayPath,
@@ -103,6 +104,33 @@ it('main figure arm reads follow the branch segments listing parts, and a base t
   );
   const listed = adaptMainArmParts(single);
   assert.equal(adaptMainArmParts(listed), listed);
+});
+
+it('main figure loads every model a part draws with and mounts the arm segments modelled apart before hanging them', () => {
+  const base = `export const figureModelIds = (figure: FigureDef): string[] => [
+  figure.body.model,
+  ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),
+];
+    for (const part of this.layout.parts) {
+      if (this.drawn.has(part) || !this.models.has(part.model)) {
+        continue;
+      }
+      const scene = this.models.part(part.model)!;
+      const chain = this.pivotedParts[pivotedKind(part.name)];`;
+  const adapted = adaptMainThumbMount(base);
+  assert.ok(
+    adapted.startsWith(
+      "import { figurePartModels as mainFigurePartModels, mountedArmSegments as mainMountedArmSegments } from '@skelly/engine/content';",
+    ),
+  );
+  assert.ok(adapted.includes('flatMap((part) => mainFigurePartModels(figure, part))'));
+  assert.ok(!adapted.includes('!this.models.has(part.model)'));
+  assert.ok(adapted.includes('mainFigurePartModels(this.figure, part.name).every((id) => this.models.has(id))'));
+  assert.ok(
+    adapted.indexOf('mainMountArmSegments({ definition: this.modelDefs.get(part.model)!, scene }') <
+      adapted.indexOf('const chain = this.pivotedParts'),
+    'the mounted thumb is in the arm before its pivots look for its parts',
+  );
 });
 
 it('main HUD and heartbeat read the body resource percentage rather than the removed need', () => {
