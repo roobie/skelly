@@ -478,7 +478,14 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       const slides = contacts.map((contact) => slideOf(frame, contact));
       const { demand, weights } = driveRequest(car, input);
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
-      reading = powertrain?.step(demand, spinRates, weights, isGrounded);
+      // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
+      const onBelt = (index: number) =>
+        isGrounded(index) ||
+        car.wheels.some(
+          ({ trackSide }, other) =>
+            trackSide !== undefined && trackSide === car.wheels[index]!.trackSide && isGrounded(other),
+        );
+      reading = powertrain?.step(demand, spinRates, weights, onBelt);
       torques = reading?.torques ?? [];
       spinFreeWheels(input, isGrounded, demand.throttle);
       contacts.forEach((contact, at) => {
