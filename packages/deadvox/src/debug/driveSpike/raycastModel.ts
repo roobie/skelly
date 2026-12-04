@@ -29,7 +29,10 @@ export const RAYCAST_TUNING = {
   /** The most a spring pushes, as a multiple of the weight it carries. */
   peakForceFactor: 4,
   frictionSlip: 8,
-  /** How much of the height of a tyre's contact below the centre of mass its grip rolls the car about; 1 is all of it. */
+  /**
+   * How much of the height of a tyre's contact below the centre of mass its grip rolls the car about; 1 is all of it.
+   * Below 1 it stands for side grip harder than a road tyre's; see `docs/vehicle-feasibility.md`, "Drive spike contact models".
+   */
   rollInfluence: 0.1,
   /** Floors for a wheel fitting that has no radius or width of its own, which a collision shape cannot take. */
   thinnestWheelMetres: 0.02,
@@ -92,7 +95,7 @@ interface BodyFrame {
  * axis, not a ray, so the ground ahead of and below the hub is found at the tyre's rim: the spring compresses as the
  * wheel meets the lip of a step, and the car rides up it. Each spring is sized to the load its wheel carries, so the
  * heavier end sits no lower and rings no slower, and tyre friction at the contact then lets the weight placement show in
- * how the car grips and turns. Wheels a solid axle or a bogie couples hang and press as their beam lets them; see
+ * how the car grips and turns. Wheels a solid axle, a bogie or an anti-roll bar couples hang and press as it lets them; see
  * `packages/engine/src/core/vehicleSuspension.ts`, `hangWheels`. Steering, drive and braking follow each wheel's
  * `steered` and `driven` roles read from the build. A car with no throttle, brake or handbrake is held by a parking
  * brake, so it does not roll off a slope. The spring, friction circle and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only
