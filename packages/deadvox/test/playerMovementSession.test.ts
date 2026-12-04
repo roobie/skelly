@@ -1384,7 +1384,7 @@ describe('lying prone', () => {
   });
 
   /** Grass with its top in row 0 and a one-block bank on it where x < 0, the player standing on the bank's slope. */
-  const onBank = () => {
+  const onBank = (content = registry) => {
     const world = new World();
     const grass = registry.blockIds.get('grass')!;
     const run = registry.blocks[grass]!.rampLength!;
@@ -1403,7 +1403,7 @@ describe('lying prone', () => {
       const slope = slopeAt(Math.floor(x), row, Math.floor(z));
       return y - row - (slope ? slopeRiseAt(slope, x, z) : 0);
     };
-    const runtime = makeRuntime({ world, isSolid, spawn: [run / 2, 2, 0.5] });
+    const runtime = makeRuntime({ world, isSolid, content, spawn: [run / 2, 2, 0.5] });
     runtime.advance(30);
     return { runtime, world, above };
   };
@@ -1427,6 +1427,37 @@ describe('lying prone', () => {
     world.ramps.set(false);
     runtime.advance(30);
     expect(session.playerLie(Uphill)).toBeUndefined();
+  });
+
+  it('fades the slope lie through both the drop to prone and the rise to crouch', () => {
+    const { runtime } = onBank(baseRegistry());
+    const { session } = runtime;
+    const angle = () => {
+      const lie = session.playerLie(Uphill);
+      return lie ? Math.atan(Math.hypot(...lie.gradient)) : 0;
+    };
+    const upright = angle();
+    runtime.toggleProne();
+    runtime.advance(1);
+    const dropFrames = Math.ceil(session.stanceTransition!.durationSimSeconds * PHYSICS_RATE);
+    runtime.advance(Math.floor(dropFrames / 2));
+    const dropping = angle();
+    runtime.advance(dropFrames);
+    expect(session.stance).toBe('prone');
+    const prone = angle();
+    expect(dropping).toBeGreaterThan(upright);
+    expect(dropping).toBeLessThan(prone);
+
+    runtime.toggleCrouch();
+    runtime.advance(1);
+    const riseFrames = Math.ceil(session.stanceTransition!.durationSimSeconds * PHYSICS_RATE);
+    runtime.advance(Math.floor(riseFrames / 2));
+    const rising = angle();
+    expect(rising).toBeGreaterThan(upright);
+    expect(rising).toBeLessThan(prone);
+    runtime.advance(riseFrames);
+    expect(session.stance).toBe('crouching');
+    expect(angle()).toBe(upright);
   });
 
   it('drops a knocked-out body prone along the slope, where it stays after waking until the player rises', () => {

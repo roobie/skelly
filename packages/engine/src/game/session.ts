@@ -1525,7 +1525,8 @@ export const createSession = (options: SessionOptions) => {
    * from where the box rests, not from the figure's soles, so worn soles raise a lying figure as they do a standing one.
    */
   const playerLie = (yaw: number): GroundLie | undefined => {
-    if (playerStance !== 'prone' || !world.ramps.on || !body.onGround) {
+    const proneWeight = stanceController.value((stance) => (stance === 'prone' ? 1 : 0));
+    if (proneWeight === 0 || !world.ramps.on || !body.onGround) {
       return undefined;
     }
     const { hipHeightMetres } = claimed(registry.figures, 'player')!;
@@ -1535,7 +1536,12 @@ export const createSession = (options: SessionOptions) => {
       halfWidth: Player.halfWidth / s,
     });
     // Level ground is no lie at all, so a body on it is posed exactly as it is with slopes off.
-    return lie === LEVEL_LIE ? undefined : lie;
+    return lie === LEVEL_LIE
+      ? undefined
+      : {
+          gradient: [lie.gradient[0] * proneWeight, lie.gradient[1] * proneWeight],
+          lift: lie.lift * proneWeight,
+        };
   };
   /** The eye the simulation aims and picks from; the drawn view's ADS blend never moves it. */
   const playerEye = (look: PlayerLook = playerLook()): Vec3 =>
