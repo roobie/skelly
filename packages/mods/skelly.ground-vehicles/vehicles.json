@@ -4272,6 +4272,10 @@
               "q": 4.4000000000000004
             }
           ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
           "cylinders": 4,
           "idleSimRpm": 750,
           "inertiaRealSeconds": 0.10000000000000001,
@@ -4674,6 +4678,10 @@
               "q": 1.5
             }
           ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
           "cylinders": 6,
           "idleSimRpm": 650,
           "inertiaRealSeconds": 0.29999999999999999,
@@ -5771,6 +5779,10 @@
               "q": 4
             }
           ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
           "cylinders": 4,
           "idleSimRpm": 750,
           "inertiaRealSeconds": 0.10000000000000001,
@@ -5882,6 +5894,10 @@
               "q": 2.1499999999999999
             }
           ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 700,
@@ -7345,6 +7361,10 @@
               "q": 1.5
             }
           ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
           "cylinders": 6,
           "idleSimRpm": 650,
           "inertiaRealSeconds": 0.29999999999999999,
@@ -8005,6 +8025,10 @@
               "q": 1
             }
           ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 600,
@@ -8799,6 +8823,10 @@
               "q": 2.1499999999999999
             }
           ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 700,
@@ -9247,6 +9275,10 @@
               "q": 4
             }
           ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
           "cylinders": 4,
           "idleSimRpm": 750,
           "inertiaRealSeconds": 0.10000000000000001,
@@ -9994,6 +10026,10 @@
               "q": 1
             }
           ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 600,
@@ -10429,6 +10465,10 @@
               "q": 1.5
             }
           ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
           "cylinders": 6,
           "idleSimRpm": 650,
           "inertiaRealSeconds": 0.29999999999999999,

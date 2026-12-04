@@ -77,6 +77,7 @@ local siteName(id) =
       overrun: { airflow: 0.06, airflowHz: 700, tone: 0.04, toneOrder: 1.5, pops: { chance: 0.15, thinning: 0.6, gain: 0.6 } },
       pipe: { feedback: 0.5, dampingHz: 700, bankLengthMetres: 0.4, mix: 0.7 },
       virtualBass: { hz: 120, gain: 0.6 },
+      cabin: { lowpassHz: 1800, gain: 0.9 },
       whines: [],
       inertiaRealSeconds: 0.1,
     },
@@ -90,6 +91,7 @@ local siteName(id) =
       overrun: { airflow: 0.08, airflowHz: 500, tone: 0.05, toneOrder: 1.5 },
       pipe: { feedback: 0.55, dampingHz: 450, bankLengthMetres: 0.6, mix: 0.7 },
       virtualBass: { hz: 90, gain: 0.5 },
+      cabin: { lowpassHz: 1200, gain: 0.55 },
       inertiaRealSeconds: 0.3,
     },
     // A V8 with its banks crossed fires them in an uneven order, which is its burble.

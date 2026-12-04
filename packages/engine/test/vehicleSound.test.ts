@@ -30,6 +30,7 @@ const engine: EngineVoiceDef = {
   pipe: { lengthsMetres: [2], feedback: 0.5, dampingHz: 600, bankLengthMetres: 0.4, mix: 0.7 },
   body: [{ hz: 150, q: 2, gainDb: 6 }],
   virtualBass: { hz: 120, gain: 0.5 },
+  cabin: { lowpassHz: 1500, gain: 0.5 },
   whines: [],
   inertiaRealSeconds: 0.1,
 };

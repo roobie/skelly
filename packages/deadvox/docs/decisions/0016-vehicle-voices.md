@@ -27,8 +27,10 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
   glides with rpm, a timbre that brightens with load and a roll noise whose band follows speed and ground. A
   one-shot suits an impact; a hard landing or a kerb strike may use one later. The graph is in
   `packages/presentation/src/presentation/vehicleSynth.ts`, `VehicleSynth`, and
-  `packages/presentation/src/presentation/audio.ts`, `updateVehicleVoices`, routes it through the same world category and wall filter as a world loop, so volumes, occlusion and distance
-  need nothing new.
+  `packages/presentation/src/presentation/audio.ts`, `updateVehicleVoices`, routes it through the same world category
+  and wall filter as a world loop, so volumes, occlusion and distance need nothing new. The car the listener sits in
+  is the exception: it plays head-locked, through its engine voice's `cabin` lowpass and level instead of a wall,
+  because a driver hears the engine through the firewall and the bonnet, and the same on every attitude of the car.
 - **A plain sound state between the vehicle and the voice.** The voices read only
   `packages/engine/src/core/vehicleSound.ts`, `VehicleSoundState` (engine speed and load; per wheel contact,
   rolling speed, slip and ground), and `vehicleVoiceParams` maps it to synth settings without Web Audio. The drive

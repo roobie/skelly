@@ -1,5 +1,5 @@
 import type { Registry } from '@skelly/engine/content';
-import { simRate } from '@skelly/engine/sim';
+import { simPerMinute } from '@skelly/engine/sim';
 import {
   BLOCK_FOOTSTEP_FAMILY,
   type EngineSoundState,
@@ -35,9 +35,12 @@ export const voicesOfCar = (
   );
 };
 
-/** The engine's state from the driveline's own engine speed; a car without a powertrain has none, so it stands still. */
+/**
+ * The engine's state from the driveline's own engine speed, which is in revolutions per sim minute where a voice's
+ * range is a rate per sim second; a car without a powertrain has none, so it stands still.
+ */
 const engineOf = (reading: DriveReading | undefined, { throttle }: Pick<DriveInput, 'throttle'>): EngineSoundState => ({
-  revolutionRate: simRate(reading?.revs ?? 0),
+  revolutionRate: simPerMinute(reading?.revs ?? 0),
   load: throttle,
 });
 

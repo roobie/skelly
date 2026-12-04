@@ -31,6 +31,10 @@
               "q": 1
             }
           ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 600,

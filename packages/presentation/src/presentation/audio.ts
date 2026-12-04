@@ -471,7 +471,7 @@ export class GameAudio {
     nodes: Nodes,
     heard: HeardAt,
   ): VehicleVoice {
-    const synth = new VehicleSynth(context);
+    const synth = new VehicleSynth(context, occupied);
     const voice = { synth, occupied, route: routeVoice(context, synth.output, nodes.categories.get('world')!, heard) };
     this.vehicleVoices.set(key, voice);
     return voice;

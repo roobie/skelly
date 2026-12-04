@@ -114,6 +114,8 @@ export const EngineVoiceSchema = pipe(
     ),
     /** The low band below `hz` made audible on a small speaker by the harmonics a clipped copy of it adds. */
     virtualBass: strictObject({ hz: Positive, gain: NonNegative }),
+    /** What reaches a driver sitting in the car: the firewall and bonnet take the highs away and some of the level. */
+    cabin: strictObject({ lowpassHz: Positive, gain: Fraction }),
     whines: pipe(array(WhineSchema), maxLength(MAX_ENGINE_WHINES)),
     /** How slowly the revs follow the throttle, the flywheel's mass. */
     inertiaRealSeconds: Positive,
