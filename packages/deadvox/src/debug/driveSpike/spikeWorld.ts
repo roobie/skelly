@@ -1,4 +1,5 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
+import type { DriveReading } from '@skelly/engine/vehicles';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
@@ -135,6 +136,11 @@ export class SpikeWorld {
   /** The wheels as the contact model left them; empty while the car has none. */
   wheelPoses(): readonly WheelPose[] {
     return this.contact?.wheelPoses() ?? [];
+  }
+
+  /** The car's gear and engine speed as the contact model left them; none while the car has no powertrain. */
+  driveReading(): DriveReading | undefined {
+    return this.contact?.driveReading?.();
   }
 
   /**

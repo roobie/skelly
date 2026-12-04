@@ -1,12 +1,12 @@
-import { hangWheels } from '@skelly/engine/vehicles';
+import { type DriveReading, hangWheels, Powertrain } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import type { WheelFitting } from './carModel.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
-import { FORWARD, GRAVITY, LEFT, restingLoadShares, standingAtRest, UP } from './vehicleFrame.ts';
-import { driveEffort, idleFor } from './wheelDrive.ts';
+import { FORWARD, GRAVITY, LEFT, restingLoadShares, UP } from './vehicleFrame.ts';
+import { driveRequest, idleFor } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
 
@@ -70,13 +70,12 @@ interface WheelContact {
   readonly length: number;
 }
 
-/** What one tyre has to work with: the sideways impulse that would stop its slide, the force pressing it down, and how many wheels share the ground. */
+/** What one tyre has to work with: the sideways impulse that would stop its slide, the force pressing it down, how many wheels share the ground and how far the pedal is down. */
 interface TyreGrab {
   readonly side: number;
   readonly pressing: number;
   readonly grounded: number;
-  /** How many driven wheels share the engine's pull this step. */
-  readonly pulling: number;
+  readonly pedal: number;
 }
 
 /** The body's pose for one step, read once. */
@@ -94,7 +93,7 @@ interface BodyFrame {
  * heavier end sits no lower and rings no slower, and tyre friction at the contact then lets the weight placement show in
  * how the car grips and turns. Wheels a solid axle or a bogie couples hang and press as their beam lets them; see
  * `packages/engine/src/core/vehicleSuspension.ts`, `hangWheels`. Steering, drive and braking follow each wheel's
- * `steered` and `driven` roles read from the build. A car with no throttle, brake or handbrake is held by a parking
+ * `steered` role and drive leg read from the build. A car with no throttle, brake or handbrake is held by a parking
  * brake, so it does not roll off a slope. The spring, friction circle and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only
  * cast rays: its side impulse from start-of-step velocities, its rolling stop shared among the wheels on the ground,
  * its forward push weighed at half in the friction circle and applied at the contact. Only the side push acts at the
@@ -104,13 +103,16 @@ interface BodyFrame {
 export const createRaycastModel = ({ api, world, body, car }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const driveline = drivelineOf(car);
-  // The engine's pull is shared among the driven wheels that stand on the ground, not those a track lifts clear of it.
-  // When a step or a bank brings more of them down than stand at rest, all that touch share it, so the wheels
-  // together never pull harder than the driveline does.
-  const standing = standingAtRest(car.wheels);
-  const drivenStanding = car.wheels.filter(({ driven }, index) => driven && standing[index]).length;
-  const pullingAmong = (contacts: readonly WheelContact[]): number =>
-    Math.max(drivenStanding, contacts.filter(({ index }) => car.wheels[index]!.driven).length);
+  const powertrain =
+    car.drive &&
+    new Powertrain(
+      car.drive,
+      car.wheels.map(({ leg }) => leg),
+    );
+  // The torque each wheel is driven with this step, which a wheel off the ground keeps: its differential gives it its
+  // share whatever the others have to grip with.
+  let reading: DriveReading | undefined;
+  let torques: readonly number[] = [];
   const idle = idleFor(car);
   const sideDamping = car.wheels.map(
     ({ trackSide }) => (trackSide === undefined ? SIDE_SLIP_SHARE : TRACK_SIDE_SLIP_SHARE) / car.wheels.length,
@@ -280,25 +282,26 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     return force;
   };
 
+  /** How fast each wheel turns, in radians a second along its own way of rolling: on the ground by its contact, else by the nose. */
+  const wheelSpeeds = (frame: BodyFrame, contacts: readonly WheelContact[]): number[] => {
+    const nose = new Vector3().copy(body.linvel()).dot(FORWARD.clone().applyQuaternion(frame.q));
+    return car.wheels.map((wheel, index) => {
+      const contact = contacts.find((candidate) => candidate.index === index);
+      const along = contact ? speedAt(contact.point, tyreAxes(frame, contact).forward) : nose;
+      return along / Math.max(wheel.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
+    });
+  };
+
   /** One wheel's engine thrust and brake, each as the most impulse it may apply in one step. */
-  const driveImpulses = (
-    frame: BodyFrame,
-    input: DriveInput,
-    wheel: WheelFitting,
-    { load, pulling }: { readonly load: number; readonly pulling: number },
-  ) => {
-    const effort = driveEffort(wheel, input);
-    const nose = FORWARD.clone().applyQuaternion(frame.q);
-    const along = (effort < 0 ? -1 : 1) * new Vector3().copy(body.linvel()).dot(nose);
-    // The gear is the driver's, not the wheel's: a track run backwards to turn the build pulls as hard as the other.
-    const thrust = effort === 0 ? 0 : (effort * driveline.driveAccel(along, input.reverse) * car.massKg) / pulling;
+  const driveImpulses = (input: DriveInput, wheel: WheelFitting, index: number, load: number) => {
+    const radius = Math.max(wheel.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
     const decel = Math.max(
       input.brake * RAYCAST_TUNING.brakeDecel,
-      input.handbrake && wheel.driven ? RAYCAST_TUNING.handbrakeDecel : 0,
+      input.handbrake && wheel.leg !== undefined ? RAYCAST_TUNING.handbrakeDecel : 0,
       idle(input) ? RAYCAST_TUNING.parkingDecel : 0,
     );
     // A wheel's brake is the most impulse it may apply in one step, so a deceleration is its force times the step.
-    return { thrust: thrust * world.timestep, brake: decel * load * world.timestep };
+    return { thrust: ((torques[index] ?? 0) / radius) * world.timestep, brake: decel * load * world.timestep };
   };
 
   /** A tyre's directions on the ground: along its axle, flattened onto the surface, and the way it rolls. */
@@ -322,11 +325,12 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const { index, point } = contact;
     const wheel = car.wheels[index]!;
     const { axle, forward } = tyreAxes(frame, contact);
-    const { side, pressing, grounded, pulling } = load;
-    const { thrust, brake } = driveImpulses(frame, input, wheel, { load: shares[index]! * car.massKg, pulling });
+    const { side, pressing, grounded, pedal } = load;
+    const { thrust, brake } = driveImpulses(input, wheel, index, shares[index]! * car.massKg);
     const stopping = (-speedAt(point, forward) * effectiveMass(frame, point, forward)) / grounded;
     const resistance = driveline.rollingDecel * shares[index]! * car.massKg * world.timestep;
-    const held = resistance + (thrust === 0 ? brake : 0);
+    // A wheel the pedal drives is not braked; one the pedal is off, or nothing drives, is.
+    const held = resistance + (pedal > 0 && wheel.leg !== undefined ? 0 : brake);
     const rolling = thrust + clamp(stopping, -held, held);
     // Grip is a circle: the push along (weighed at half) and across the tyre together cannot exceed what the spring presses it on with.
     const grab = RAYCAST_TUNING.frictionSlip * pressing * world.timestep;
@@ -379,13 +383,21 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       const pressings = contacts.map((contact) => suspend(frame, contact, hung[contact.index]!.press));
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const sides = contacts.map((contact) => sideImpulse(frame, contact));
-      const pulling = pullingAmong(contacts);
+      const { demand, weights } = driveRequest(car, input);
+      reading = powertrain?.step(demand, wheelSpeeds(frame, contacts), weights);
+      torques = reading?.torques ?? [];
       contacts.forEach((contact, at) => {
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;
-        grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]!, grounded: contacts.length, pulling });
+        grip(frame, input, contact, {
+          side: sides[at]!,
+          pressing: pressings[at]!,
+          grounded: contacts.length,
+          pedal: demand.throttle,
+        });
       });
     },
+    driveReading: () => reading,
     wheelPoses(): readonly WheelPose[] {
       return car.wheels.map((_, index) => ({
         steerRadians: steerAngles[index]!,

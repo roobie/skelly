@@ -184,7 +184,7 @@ describe('car drawing', () => {
       massKg: 20,
       spins: true,
       steered: true,
-      driven: false,
+      leg: undefined,
       sprung: true,
     },
   ];
