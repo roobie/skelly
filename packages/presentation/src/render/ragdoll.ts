@@ -200,6 +200,13 @@ export interface Ragdoll {
   readonly anchors: InstanceType<typeof RAPIER.RigidBody>[];
   readonly ground: Set<string>;
   readonly joints: InstanceType<typeof RAPIER.ImpulseJoint>[];
+  search?: {
+    low: Vec3;
+    high: Vec3;
+    indices: readonly number[];
+    corners: ReadonlyMap<number, readonly Vec3[]>;
+    position: Vec3;
+  };
   steps: number;
   settled: boolean;
   removed: boolean;
@@ -243,6 +250,7 @@ interface RagdollSpawn {
   excluded?: ReadonlySet<number>;
   launch?: Vec3;
   reach?: number;
+  search?: { low: Vec3; high: Vec3; indices: readonly number[] };
   scale?: number;
   motion?: Partial<Motion>;
   motionScale?: Partial<Motion>;
@@ -307,7 +315,20 @@ export class RagdollWorld {
       settled: false,
       removed: false,
     };
+    if (input.search) {
+      corpse.search = {
+        ...input.search,
+        corners: new Map(
+          input.search.indices.map((index) => [
+            index,
+            groupBounds(body, [index]).corners.map((corner) => scaled(corner, scale)),
+          ]),
+        ),
+        position: [...position],
+      };
+    }
     this.corpses.add(corpse);
+    this.constrain(corpse);
     void this.ready.then(() => {
       if (!corpse.removed && this.world) {
         this.build(corpse, input);
@@ -334,12 +355,38 @@ export class RagdollWorld {
     }: RagdollSpawn,
   ): void {
     const world = this.world!;
-    const groups = ragdollGroups(
+    let groups = ragdollGroups(
       this.config,
       bodySkeleton(body),
       corpse.excluded,
       authoredRagdollGroups(this.config, model),
     );
+    if (corpse.search) {
+      const merged = new Set<number>([0]);
+      groups.forEach((group, index) => {
+        if (!group.indices.some((boneIndex) => corpse.search!.indices.includes(boneIndex))) {
+          return;
+        }
+        let at: number | undefined = index;
+        while (at !== undefined && !merged.has(at)) {
+          merged.add(at);
+          at = groups[at]!.parent;
+        }
+      });
+      const retained = groups.flatMap((group, index) => (merged.has(index) ? [] : [{ group, index }]));
+      const remap = new Map(retained.map(({ index }, offset) => [index, offset + 1]));
+      const root = {
+        ...groups[0]!,
+        indices: groups.flatMap((group, index) => (merged.has(index) ? group.indices : [])),
+      };
+      groups = [
+        root,
+        ...retained.map(({ group }) => ({
+          ...group,
+          parent: group.parent === undefined ? undefined : (remap.get(group.parent) ?? 0),
+        })),
+      ];
+    }
     const motion = ragdollMotion(
       this.config.motion,
       this.config.kindMotion[model] ?? {},
@@ -424,7 +471,11 @@ export class RagdollWorld {
     if (reach !== undefined && corpse.parts[0]) {
       const trunk = corpse.parts[0].body;
       const anchor = world.createRigidBody(
-        RAPIER.RigidBodyDesc.fixed().setTranslation(position[0], trunk.translation().y, position[2]),
+        RAPIER.RigidBodyDesc.fixed().setTranslation(
+          corpse.search?.position[0] ?? position[0],
+          trunk.translation().y,
+          corpse.search?.position[2] ?? position[2],
+        ),
       );
       corpse.anchors.push(anchor);
       corpse.joints.push(
@@ -668,6 +719,7 @@ export class RagdollWorld {
     }
     corpse.steps += 1;
     this.readback(corpse);
+    this.constrain(corpse);
     const asleep = corpse.parts.every((part) => part.body.isSleeping());
     if (asleep || corpse.steps >= this.config.stepBudget) {
       if (asleep) {
@@ -677,6 +729,61 @@ export class RagdollWorld {
       for (const part of corpse.parts) {
         part.body.setBodyType(RAPIER.RigidBodyType.Fixed, false);
       }
+    }
+  }
+
+  setSearch(corpse: Ragdoll, low: Vec3, high: Vec3, position: Vec3): void {
+    const { search } = corpse;
+    if (!search) {
+      return;
+    }
+    const delta = position.map((value, axis) => value - search.position[axis]!) as [number, number, number];
+    for (const anchor of corpse.anchors) {
+      const at = anchor.translation();
+      anchor.setTranslation({ x: at.x + delta[0], y: at.y + delta[1], z: at.z + delta[2] }, true);
+    }
+    this.translateCorpse(corpse, delta);
+    if (delta.some((value) => value !== 0)) {
+      const terrain = this.terrain.get(corpse);
+      if (terrain) {
+        this.buildGround(corpse, position, terrain.ground);
+      }
+    }
+    search.low = low;
+    search.high = high;
+    search.position = [...position];
+    this.constrain(corpse);
+  }
+
+  private constrain(corpse: Ragdoll): void {
+    const { search } = corpse;
+    if (!search) {
+      return;
+    }
+    const points = [...search.corners].flatMap(([index, corners]) => {
+      if (corpse.excluded.has(index)) {
+        return [];
+      }
+      const transform = corpse.transforms.get(index)!;
+      return corners.map((corner) => applyPoint(transform, corner));
+    });
+    if (points.length === 0) {
+      return;
+    }
+    const delta = torsoContainmentOffset(points, search);
+    this.translateCorpse(corpse, delta);
+  }
+
+  private translateCorpse(corpse: Ragdoll, delta: readonly number[]): void {
+    for (const part of corpse.parts) {
+      const at = part.body.translation();
+      part.body.setTranslation({ x: at.x + delta[0]!, y: at.y + delta[1]!, z: at.z + delta[2]! }, false);
+    }
+    for (const [index, transform] of corpse.transforms) {
+      corpse.transforms.set(index, {
+        ...transform,
+        t: transform.t.map((value, axis) => value + delta[axis]!) as [number, number, number],
+      });
     }
   }
 
@@ -783,4 +890,21 @@ export class RagdollWorld {
     this.debris.clear();
     this.terrain.clear();
   }
+}
+
+export function torsoContainmentOffset(points: readonly Vec3[], search: { readonly low: Vec3; readonly high: Vec3 }) {
+  if (points.length === 0) {
+    return [0, 0, 0];
+  }
+  const low = [0, 1, 2].map((axis) => Math.min(...points.map((point) => point[axis]!)));
+  const high = [0, 1, 2].map((axis) => Math.max(...points.map((point) => point[axis]!)));
+  const delta = [0, 1, 2].map((axis) => {
+    const minimum = search.low[axis]! - low[axis]!;
+    const maximum = search.high[axis]! - high[axis]!;
+    if (minimum > maximum + 1e-9) {
+      throw new Error('Prone envelope cannot contain its torso');
+    }
+    return Math.max(minimum, Math.min(0, maximum));
+  });
+  return delta;
 }

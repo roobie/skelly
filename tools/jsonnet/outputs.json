@@ -785,6 +785,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/templates.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/templates.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.playtest.debug/catalogue.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.playtest.debug/catalogue.json"
     },
@@ -1643,6 +1659,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.rubble-look/starts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.rubble-look/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/bodies.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/bodies.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.saved-body-look/starts.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.test-house.severed-look/layouts.jsonnet",

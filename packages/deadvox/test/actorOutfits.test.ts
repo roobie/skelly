@@ -248,7 +248,6 @@ describe('one actor outfit draw', () => {
     expect(world.inventory.locate(stock)).toEqual({ kind: 'actorCarry', actorId: id, index: 0 });
     expect(world.inventory.carriedTools().some((item) => item.uid === stock.uid)).toBe(false);
     expect(new HandlingQueue(world.inventory).enqueue(stock, { kind: 'hand', side: 'left' }).ok).toBe(false);
-    expect(() => world.zombies.injureVitals(id, Number.MAX_SAFE_INTEGER)).toThrow('Equipped actor death');
   });
   it('a draw stays in the mix support, including a deliberately empty outfit', () => {
     const content = {

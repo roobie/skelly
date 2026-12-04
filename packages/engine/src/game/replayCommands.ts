@@ -36,6 +36,7 @@ export type ReplayActionPayload =
   | { kind: 'charger.stop'; entityUid: number }
   | { kind: 'furniture.turn' }
   | { kind: 'furniture.tip' }
+  | { kind: 'body.search'; bodyId: number }
   | { kind: 'actor.downed'; actorId: number; way: DownedBodyWay }
   | { kind: 'inventory.search'; entityUid: number }
   | ({ kind: 'inventory.work'; itemUid: number; operation: WorkOperation } & RecoveryChoices)
@@ -123,6 +124,7 @@ const PAYLOAD_KINDS = [
   'charger.stop',
   'furniture.turn',
   'furniture.tip',
+  'body.search',
   'actor.downed',
   'inventory.search',
   'inventory.work',
@@ -494,6 +496,8 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
       return isTriple(payload.pos, Number.isSafeInteger);
     case 'cell.cut':
       return isTriple(payload.cell, Number.isSafeInteger);
+    case 'body.search':
+      return isUid(payload.bodyId);
     case 'actor.downed':
       return isUid(payload.actorId) && isDownedBodyWay(payload.way);
     case 'item.pickup':
@@ -603,6 +607,7 @@ export interface ReplayCommandOwners {
   tip: () => string | undefined;
   /** Starts cutting the terrain cell with whichever carried tool cuts it. */
   cutCell: (cell: [number, number, number]) => string | undefined;
+  searchDeadBody?: (bodyId: number) => string | undefined;
   clearDownedBody: (actorId: number, way: DownedBodyWay) => string | undefined;
   craftStart: (recipeId: string, preference?: CraftPreference, sources?: CraftSources) => ActionRefusal | undefined;
   craftPlace?: (
@@ -717,6 +722,8 @@ export const applyReplayActionPayload = (
       return owners.tip();
     case 'cell.cut':
       return owners.cutCell(payload.cell);
+    case 'body.search':
+      return owners.searchDeadBody?.(payload.bodyId);
     case 'actor.downed':
       return owners.clearDownedBody(payload.actorId, payload.way);
     case 'power.set':

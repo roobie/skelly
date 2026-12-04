@@ -268,7 +268,9 @@ export class HandlingQueue {
       return coreMessage(registry, 'fitted');
     }
     let current =
-      from.kind === 'corpseWorn' ? undefined : this.inventory.targetState(this.inventory.targetForLocation(from));
+      from.kind === 'bodyWorn' || from.kind === 'bodyCarry'
+        ? undefined
+        : this.inventory.targetState(this.inventory.targetForLocation(from));
     // An automatic grid target means this container/pile; an explicit spot still permits rearranging it.
     if (current && 'at' in current && !('at' in job.target && job.target.at)) {
       const { at: _spot, ...owner } = current;

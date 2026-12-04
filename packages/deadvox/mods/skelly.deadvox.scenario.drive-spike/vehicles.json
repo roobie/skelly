@@ -2,6 +2,27 @@
   "items": [
     {
       "category": "misc",
+      "id": "ballast_weight",
+      "model": "gearbox_truck",
+      "name": "Ballast weight",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": [],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "crossmember_light",
       "model": "beam_axle_light",
       "name": "Crossmember",
@@ -32,11 +53,12 @@
       "name": "Rear strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 4.0999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -137,6 +159,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "hatchback_gearbox",
           "supportedBy": ["engine"]
@@ -237,6 +262,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
@@ -255,6 +283,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "hatchback_front_strut",
@@ -404,7 +435,7 @@
         {
           "at": [0, 0.29999999999999999, 1],
           "id": "ballast",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         }
       ],
@@ -474,6 +505,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "hatchback_gearbox",
           "supportedBy": ["engine"]
@@ -574,6 +608,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
@@ -592,6 +629,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "hatchback_front_strut",
@@ -741,7 +781,7 @@
         {
           "at": [0, 0.5, -1.5],
           "id": "ballast",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         }
       ],
@@ -843,9 +883,12 @@
         },
         {
           "at": [0, 0.45000000000000001, 0.63],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
@@ -864,6 +907,10 @@
         },
         {
           "at": [0, 0.33000000000000002, -0.5],
+          "drive": {
+            "from": "gearbox",
+            "output": "rear"
+          },
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "prop_shaft_short",
@@ -871,6 +918,10 @@
         },
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "drive": {
+            "from": "gearbox",
+            "output": "front"
+          },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
@@ -979,6 +1030,9 @@
         },
         {
           "at": [-0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "front_strut_near",
           "part": "front_strut",
@@ -986,6 +1040,9 @@
         },
         {
           "at": [0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "front_strut_far",
           "mirror": true,
@@ -1087,6 +1144,9 @@
         },
         {
           "at": [-0.70499999999999996, 0.40200000000000002, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "rear_strut_near",
           "part": "rear_strut",
@@ -1094,6 +1154,9 @@
         },
         {
           "at": [0.70499999999999996, 0.40200000000000002, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "rear_strut_far",
           "mirror": true,
@@ -1164,6 +1227,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, 2.2000000000000002],
+          "drive": {
+            "from": "front_shaft"
+          },
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "military_truck_front_axle",
@@ -1171,6 +1237,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -1.3799999999999999],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-olive",
           "id": "rear_axle_0",
           "part": "military_truck_axle",
@@ -1178,6 +1247,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -2.5499999999999998],
+          "drive": {
+            "from": "inter_axle_shaft"
+          },
           "finish": "paint-olive",
           "id": "rear_axle_1",
           "part": "military_truck_axle",
@@ -1192,6 +1264,9 @@
         },
         {
           "at": [0, 0.94000000000000006, 1.5249999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy",
@@ -1199,6 +1274,9 @@
         },
         {
           "at": [0, 0.42000000000000004, 0.099999999999999978],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "military_truck_transfer_case",
@@ -1206,6 +1284,10 @@
         },
         {
           "at": [0, 0.59999999999999998, 1.1899999999999999],
+          "drive": {
+            "from": "transfer_case",
+            "output": "front"
+          },
           "finish": "paint-olive",
           "id": "front_shaft",
           "part": "military_truck_front_shaft",
@@ -1220,6 +1302,10 @@
         },
         {
           "at": [0, 0.88, -0.16500000000000004],
+          "drive": {
+            "from": "transfer_case",
+            "output": "rear"
+          },
           "finish": "paint-olive",
           "id": "prop_shaft",
           "part": "prop_shaft_long",
@@ -1227,6 +1313,10 @@
         },
         {
           "at": [0, 0.66200000000000003, -1.9649999999999999],
+          "drive": {
+            "from": "rear_axle_0",
+            "output": "through"
+          },
           "finish": "paint-olive",
           "id": "inter_axle_shaft",
           "part": "prop_shaft_short",
@@ -1553,6 +1643,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "hatchback_gearbox",
           "supportedBy": ["engine"]
@@ -1653,6 +1746,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
@@ -1671,6 +1767,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "hatchback_front_strut",
@@ -1820,31 +1919,31 @@
         {
           "at": [0, 0.29999999999999999, 1],
           "id": "ballast",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [-0.25, 1.45, 0.10000000000000001],
           "id": "load_0_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [-0.25, 1.45, -0.70000000000000007],
           "id": "load_0_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.25, 1.45, 0.10000000000000001],
           "id": "load_1_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.25, 1.45, -0.70000000000000007],
           "id": "load_1_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         }
       ],
@@ -1914,6 +2013,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "hatchback_gearbox",
           "supportedBy": ["engine"]
@@ -2014,6 +2116,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
@@ -2032,6 +2137,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "hatchback_front_strut",
@@ -2181,31 +2289,31 @@
         {
           "at": [0, 0.5, -1.5],
           "id": "ballast",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [-0.25, 1.45, 0.10000000000000001],
           "id": "load_0_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [-0.25, 1.45, -0.70000000000000007],
           "id": "load_0_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.25, 1.45, 0.10000000000000001],
           "id": "load_1_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.25, 1.45, -0.70000000000000007],
           "id": "load_1_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         }
       ],
@@ -2307,13 +2415,19 @@
         },
         {
           "at": [0, 0.45000000000000001, 0.63],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.032000000000000028, 1.3400000000000001],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "front_axle",
           "part": "beam_axle_light",
@@ -2321,6 +2435,9 @@
         },
         {
           "at": [0, 0.032000000000000028, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "rear_axle",
           "part": "beam_axle_light",
@@ -2328,6 +2445,10 @@
         },
         {
           "at": [0, 0.33000000000000002, -0.5],
+          "drive": {
+            "from": "gearbox",
+            "output": "rear"
+          },
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "prop_shaft_short",
@@ -2335,6 +2456,10 @@
         },
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "drive": {
+            "from": "gearbox",
+            "output": "front"
+          },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
@@ -2552,25 +2677,25 @@
         {
           "at": [-0.25, 1.95, 0.10000000000000001],
           "id": "load_0_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [-0.25, 1.95, -0.70000000000000007],
           "id": "load_0_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.25, 1.95, 0.10000000000000001],
           "id": "load_1_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.25, 1.95, -0.70000000000000007],
           "id": "load_1_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         }
       ],
@@ -2672,9 +2797,12 @@
         },
         {
           "at": [0, 0.45000000000000001, 0.63],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
@@ -2693,6 +2821,10 @@
         },
         {
           "at": [0, 0.33000000000000002, -0.5],
+          "drive": {
+            "from": "gearbox",
+            "output": "rear"
+          },
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "prop_shaft_short",
@@ -2700,6 +2832,10 @@
         },
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "drive": {
+            "from": "gearbox",
+            "output": "front"
+          },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
@@ -2808,6 +2944,9 @@
         },
         {
           "at": [-0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "front_strut_near",
           "part": "front_strut",
@@ -2815,6 +2954,9 @@
         },
         {
           "at": [0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "front_strut_far",
           "mirror": true,
@@ -2916,6 +3058,9 @@
         },
         {
           "at": [-0.70499999999999996, 0.40200000000000002, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "rear_strut_near",
           "part": "rear_strut",
@@ -2923,6 +3068,9 @@
         },
         {
           "at": [0.70499999999999996, 0.40200000000000002, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "rear_strut_far",
           "mirror": true,
@@ -2932,25 +3080,25 @@
         {
           "at": [-0.25, 1.95, 0.10000000000000001],
           "id": "load_0_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [-0.25, 1.95, -0.70000000000000007],
           "id": "load_0_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.25, 1.95, 0.10000000000000001],
           "id": "load_1_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.25, 1.95, -0.70000000000000007],
           "id": "load_1_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["shell"]
         }
       ],
@@ -3038,6 +3186,9 @@
         },
         {
           "at": [0, 0, 1.6499999999999999],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-fde",
           "id": "front_axle",
           "part": "light_tactical_vehicle_portal_axle",
@@ -3045,6 +3196,9 @@
         },
         {
           "at": [0, 0, -1.95],
+          "drive": {
+            "from": "rear_prop_shaft"
+          },
           "finish": "paint-fde",
           "id": "rear_axle",
           "part": "light_tactical_vehicle_portal_axle",
@@ -3059,13 +3213,20 @@
         },
         {
           "at": [0, 0.57999999999999996, 0.58999999999999997],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-fde",
           "id": "gearbox",
-          "part": "gearbox_truck",
+          "part": "gearbox_truck_4wd",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.54000000000000004, -0.87],
+          "drive": {
+            "from": "gearbox",
+            "output": "rear"
+          },
           "finish": "paint-fde",
           "id": "rear_prop_shaft",
           "part": "light_tactical_vehicle_rear_prop_shaft",
@@ -3073,6 +3234,10 @@
         },
         {
           "at": [-0.20000000000000001, 0.55000000000000004, 1.02],
+          "drive": {
+            "from": "gearbox",
+            "output": "front"
+          },
           "finish": "paint-fde",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
@@ -3284,19 +3449,19 @@
         {
           "at": [-0.5, 0.94999999999999996, -1.99],
           "id": "load_0_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0, 0.94999999999999996, -1.99],
           "id": "load_1_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.5, 0.94999999999999996, -1.99],
           "id": "load_2_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         }
       ],
@@ -3363,6 +3528,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, 2.2000000000000002],
+          "drive": {
+            "from": "front_shaft"
+          },
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "military_truck_front_axle",
@@ -3370,6 +3538,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -1.3799999999999999],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-olive",
           "id": "rear_axle_0",
           "part": "military_truck_axle",
@@ -3377,6 +3548,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -2.5499999999999998],
+          "drive": {
+            "from": "inter_axle_shaft"
+          },
           "finish": "paint-olive",
           "id": "rear_axle_1",
           "part": "military_truck_axle",
@@ -3391,6 +3565,9 @@
         },
         {
           "at": [0, 0.94000000000000006, 1.5249999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy",
@@ -3398,6 +3575,9 @@
         },
         {
           "at": [0, 0.42000000000000004, 0.099999999999999978],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "military_truck_transfer_case",
@@ -3405,6 +3585,10 @@
         },
         {
           "at": [0, 0.59999999999999998, 1.1899999999999999],
+          "drive": {
+            "from": "transfer_case",
+            "output": "front"
+          },
           "finish": "paint-olive",
           "id": "front_shaft",
           "part": "military_truck_front_shaft",
@@ -3419,6 +3603,10 @@
         },
         {
           "at": [0, 0.88, -0.16500000000000004],
+          "drive": {
+            "from": "transfer_case",
+            "output": "rear"
+          },
           "finish": "paint-olive",
           "id": "prop_shaft",
           "part": "prop_shaft_long",
@@ -3426,6 +3614,10 @@
         },
         {
           "at": [0, 0.66200000000000003, -1.9649999999999999],
+          "drive": {
+            "from": "rear_axle_0",
+            "output": "through"
+          },
           "finish": "paint-olive",
           "id": "inter_axle_shaft",
           "part": "prop_shaft_short",
@@ -3682,97 +3874,97 @@
         {
           "at": [-0.75, 1.5, -0.20000000000000001],
           "id": "load_0_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.75, 1.5, -1],
           "id": "load_0_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.75, 1.5, -1.8],
           "id": "load_0_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.75, 1.5, -2.6000000000000005],
           "id": "load_0_3",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.25, 1.5, -0.20000000000000001],
           "id": "load_1_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.25, 1.5, -1],
           "id": "load_1_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.25, 1.5, -1.8],
           "id": "load_1_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.25, 1.5, -2.6000000000000005],
           "id": "load_1_3",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.25, 1.5, -0.20000000000000001],
           "id": "load_2_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.25, 1.5, -1],
           "id": "load_2_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.25, 1.5, -1.8],
           "id": "load_2_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.25, 1.5, -2.6000000000000005],
           "id": "load_2_3",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.75, 1.5, -0.20000000000000001],
           "id": "load_3_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.75, 1.5, -1],
           "id": "load_3_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.75, 1.5, -1.8],
           "id": "load_3_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.75, 1.5, -2.6000000000000005],
           "id": "load_3_3",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         }
       ],
@@ -3839,6 +4031,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, 2.2000000000000002],
+          "drive": {
+            "from": "front_shaft"
+          },
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "military_truck_front_axle",
@@ -3846,6 +4041,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -1.3799999999999999],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-olive",
           "id": "rear_axle_0",
           "part": "military_truck_axle",
@@ -3853,6 +4051,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -2.5499999999999998],
+          "drive": {
+            "from": "inter_axle_shaft"
+          },
           "finish": "paint-olive",
           "id": "rear_axle_1",
           "part": "military_truck_axle",
@@ -3867,6 +4068,9 @@
         },
         {
           "at": [0, 0.94000000000000006, 1.5249999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy",
@@ -3874,6 +4078,9 @@
         },
         {
           "at": [0, 0.42000000000000004, 0.099999999999999978],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "military_truck_transfer_case",
@@ -3881,6 +4088,10 @@
         },
         {
           "at": [0, 0.59999999999999998, 1.1899999999999999],
+          "drive": {
+            "from": "transfer_case",
+            "output": "front"
+          },
           "finish": "paint-olive",
           "id": "front_shaft",
           "part": "military_truck_front_shaft",
@@ -3895,6 +4106,10 @@
         },
         {
           "at": [0, 0.88, -0.16500000000000004],
+          "drive": {
+            "from": "transfer_case",
+            "output": "rear"
+          },
           "finish": "paint-olive",
           "id": "prop_shaft",
           "part": "prop_shaft_long",
@@ -3902,6 +4117,10 @@
         },
         {
           "at": [0, 0.66200000000000003, -1.9649999999999999],
+          "drive": {
+            "from": "rear_axle_0",
+            "output": "through"
+          },
           "finish": "paint-olive",
           "id": "inter_axle_shaft",
           "part": "prop_shaft_short",
@@ -4164,97 +4383,97 @@
         {
           "at": [-0.75, 1.5, -0.20000000000000001],
           "id": "load_0_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.75, 1.5, -1],
           "id": "load_0_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.75, 1.5, -1.8],
           "id": "load_0_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.75, 1.5, -2.6000000000000005],
           "id": "load_0_3",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.25, 1.5, -0.20000000000000001],
           "id": "load_1_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.25, 1.5, -1],
           "id": "load_1_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.25, 1.5, -1.8],
           "id": "load_1_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [-0.25, 1.5, -2.6000000000000005],
           "id": "load_1_3",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.25, 1.5, -0.20000000000000001],
           "id": "load_2_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.25, 1.5, -1],
           "id": "load_2_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.25, 1.5, -1.8],
           "id": "load_2_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.25, 1.5, -2.6000000000000005],
           "id": "load_2_3",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.75, 1.5, -0.20000000000000001],
           "id": "load_3_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.75, 1.5, -1],
           "id": "load_3_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.75, 1.5, -1.8],
           "id": "load_3_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         },
         {
           "at": [0.75, 1.5, -2.6000000000000005],
           "id": "load_3_3",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["bed_floor"]
         }
       ],
@@ -4454,6 +4673,9 @@
         },
         {
           "at": [0, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-olive",
           "id": "transmission",
           "part": "cv9040_transmission",
@@ -4538,6 +4760,9 @@
         },
         {
           "at": [-1.24, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "transmission"
+          },
           "finish": "paint-olive",
           "id": "sprocket_near",
           "part": "track_sprocket_armoured",
@@ -4546,6 +4771,9 @@
         },
         {
           "at": [1.24, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "transmission"
+          },
           "finish": "paint-olive",
           "id": "sprocket_far",
           "mirror": true,
@@ -4967,55 +5195,55 @@
         {
           "at": [-0.5, 1.05, -0.69999999999999996],
           "id": "load_0_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         },
         {
           "at": [-0.5, 1.05, -1.5],
           "id": "load_0_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         },
         {
           "at": [-0.5, 1.05, -2.2999999999999998],
           "id": "load_0_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         },
         {
           "at": [0, 1.05, -0.69999999999999996],
           "id": "load_1_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         },
         {
           "at": [0, 1.05, -1.5],
           "id": "load_1_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         },
         {
           "at": [0, 1.05, -2.2999999999999998],
           "id": "load_1_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         },
         {
           "at": [0.5, 1.05, -0.69999999999999996],
           "id": "load_2_0",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         },
         {
           "at": [0.5, 1.05, -1.5],
           "id": "load_2_1",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         },
         {
           "at": [0.5, 1.05, -2.2999999999999998],
           "id": "load_2_2",
-          "part": "gearbox_truck",
+          "part": "ballast_weight",
           "supportedBy": ["belly"]
         }
       ],

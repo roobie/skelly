@@ -433,10 +433,6 @@ export class LongActions {
   private readonly sim: Simulation;
   constructor(sim: Simulation) {
     this.sim = sim;
-    if (!sim.scheduler.persistedIds().has('needs')) {
-      throw new Error('Long actions must register after needs to preserve the preceding sleep boundary');
-    }
-    sim.scheduler.register({ id: 'long-action', rate: 1, maxStep: 30, tick: (_dt, time) => this.advance(time) });
   }
   private bodyActionRefusal(): string | undefined {
     return this.sim.actionRefusal;
@@ -1196,7 +1192,7 @@ export class LongActions {
       this.failedEffect(job, error);
     }
   }
-  private advance(time: number): void {
+  advance(time: number): void {
     const job = this.current;
     if (!job) {
       return;

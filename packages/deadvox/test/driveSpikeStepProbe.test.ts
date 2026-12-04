@@ -339,7 +339,7 @@ sweepGroup('hill crest probe', () => {
   it('reports how the heaviest four-wheel-drive build and each build on more than two axles go over a hill of one-block rises', () => {
     const steerable = parkedCars().filter(({ model }) => model.wheels.some(({ steered }) => steered));
     const allDriven = steerable.filter(
-      ({ model }) => axlesOf(model).length === 2 && model.wheels.every(({ driven }) => driven),
+      ({ model }) => axlesOf(model).length === 2 && model.wheels.every(({ leg }) => leg !== undefined),
     );
     const reference = allDriven.reduce((best, each) => (each.model.massKg > best.model.massKg ? each : best));
     const cars = [reference, ...steerable.filter(({ model }) => axlesOf(model).length > 2)];

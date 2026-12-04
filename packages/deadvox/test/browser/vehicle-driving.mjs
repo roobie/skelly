@@ -105,8 +105,12 @@ export async function runDrivingProbes(vite, engines, selected) {
   );
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
   const replays = runContactReplay(api);
-  for (const [cell, { movedMetres }] of Object.entries(replays)) {
+  for (const [cell, { movedMetres, gears }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
+    // The jointed model's wheels are motors that chase a speed, so it has no gears to change.
+    if (cell.startsWith('four-wheel gear change') && !cell.includes(' jointed ')) {
+      assert(gears.length > 1, `${cell}: the replayed car changes gear (${gears})`);
+    }
   }
   /** @param {ReturnType<typeof runContactReplay>} other */
   const replayDivergences = (other) =>

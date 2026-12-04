@@ -33,7 +33,6 @@ import {
   snapshotPlaced,
   weightOf,
 } from './items.ts';
-import type { WornItems } from './itemTree.ts';
 import { type Pose, rotatedSize, rotationOf, type Tip } from './orientation.ts';
 import { type Body, bodyOverlapsBlock } from './physics.ts';
 import { BLOCK_SIZE } from './scale.ts';
@@ -71,7 +70,6 @@ export interface BlockEntity {
   readonly fixed?: true;
   /** One grid per pocket of the furniture's container. */
   pockets?: Placed[][];
-  worn?: WornItems<Item>;
   /** The world job on this piece, running or paused, which reserves it (`BlockEntities.useRefusal`). */
   work?: Item | undefined;
   /**
@@ -134,7 +132,6 @@ export interface BlockEntityState {
   damage?: number;
   broken?: true;
   pockets?: PlacedState[][];
-  worn?: WornItems<ItemState>;
   work?: ItemState;
   housing?: HousingOverride<ItemState>[];
   charging?: ChargingState;
@@ -512,11 +509,7 @@ export class BlockEntities {
     const contentsKg = (entity.pockets ?? [])
       .flat()
       .reduce((total, { item }) => total + weightOf(this.registry, item) / 1000, 0);
-    const wornKg = Object.values(entity.worn ?? {}).reduce(
-      (total, item) => total + (item ? weightOf(this.registry, item) / 1000 : 0),
-      0,
-    );
-    return ownMassKg + contentsKg + wornKg;
+    return ownMassKg + contentsKg;
   }
 
   /** Every piece, the carried one too, so what it holds stays owned while it travels. */
@@ -611,21 +604,10 @@ export class BlockEntities {
         ...(entity.pockets === undefined
           ? {}
           : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
-        ...this.wornSnapshot(entity, foodAt),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
       })),
     });
-  }
-
-  private wornSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'worn'> {
-    return entity.worn === undefined
-      ? {}
-      : {
-          worn: Object.fromEntries(
-            Object.entries(entity.worn).flatMap(([slot, item]) => (item ? [[slot, snapshotItem(item, foodAt)]] : [])),
-          ),
-        };
   }
 
   private housingSnapshot(entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'housing'> {
@@ -771,11 +753,6 @@ export class BlockEntities {
     }
     if (saved.pockets) {
       entity.pockets = saved.pockets.map((grid) => grid.map((placed) => restorePlaced(this.registry, placed)));
-    }
-    if (saved.worn) {
-      entity.worn = Object.fromEntries(
-        Object.entries(saved.worn).map(([slot, item]) => [slot, restoreItem(this.registry, item!)]),
-      );
     }
     if (saved.work) {
       if (saved.carried) {
@@ -1014,6 +991,9 @@ export class BlockEntities {
     if (!def) {
       throw new Error(`content does not define furniture "${spec.type}"`);
     }
+    if (def.corpse) {
+      throw new Error('Dead people belong to saved body records');
+    }
     const window = this.createWindow(spec, def);
     const entity: BlockEntity = {
       uid,
@@ -1202,11 +1182,7 @@ export class BlockEntities {
    */
   removalRefusal(entity: BlockEntity): string | undefined {
     const messages = claimed(this.registry.ui, 'interface')!.furnitureMoveMessages;
-    if (
-      Object.values(entity.worn ?? {}).some(Boolean) ||
-      entity.pockets?.some((grid) => grid.length > 0) ||
-      this.housingView(entity).some(({ part }) => part)
-    ) {
+    if (entity.pockets?.some((grid) => grid.length > 0) || this.housingView(entity).some(({ part }) => part)) {
       return messages.holdsItems;
     }
     const barricaded = this.inDoorway(entity) && [...placementCells(entity)].some((pos) => this.cells.has(key(...pos)));
@@ -1235,15 +1211,23 @@ export class BlockEntities {
   }
 
   /**
-   * Takes a ruined piece out of the world for good, and its pockets with it; the caller lays what they held on
-   * piles (`src/core/furnitureMove.ts`, `ruinFurniture`): a blow can't be refused, so the removal refusals don't apply
-   * (`packages/deadvox/DESIGN.md`, "Edits persist").
+   * Takes a piece out of the world for good, standing or carried, and its pockets with it. Neither loss can be
+   * refused, so the removal refusals don't apply: a ruined piece's caller lays what it held on piles
+   * (`src/core/furnitureMove.ts`, `ruinFurniture`; `packages/deadvox/DESIGN.md`, "Edits persist"), and a dead
+   * character's carried piece with no room goes with its contents (`packages/deadvox/DESIGN.md`, "Character").
    */
   destroy(entity: BlockEntity): void {
-    if (this.byOrigin.get(key(...entity.origin)) !== entity || entity.carried) {
-      throw new Error('Only a live standing block entity can be destroyed');
+    if (this.byOrigin.get(key(...entity.origin)) !== entity) {
+      throw new Error('Only a live block entity can be destroyed');
     }
-    this.changeParts(entity, () => this.unlink(entity));
+    this.changeParts(entity, () => {
+      if (entity.carried) {
+        entity.carried = false;
+        entity.floorLocked = undefined;
+        this.held = undefined;
+      }
+      this.unlink(entity);
+    });
   }
 
   private unlink(entity: BlockEntity): void {

@@ -1,5 +1,14 @@
 export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
+  type DriveDemand,
+  type DriveLeg,
+  type DrivePlan,
+  type DriveReading,
+  drivePlanOf,
+  Powertrain,
+  REVERSE_GEAR,
+} from './core/vehicleDriveline.ts';
+export {
   copyVehicleWorkPlacement,
   type VehicleInstance,
   VehicleInstances,

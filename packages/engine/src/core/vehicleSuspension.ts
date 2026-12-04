@@ -78,7 +78,7 @@ export interface HungWheel {
 type Fitting = Pick<PlacedFitting, 'id' | 'supportedBy' | 'suspension' | 'antiRoll'>;
 
 /** Every fitting resting on `root`, however far down its chain, and those resting on nothing else. */
-const restingOn = (placed: readonly Fitting[], root: string) => {
+export const restingOn = (placed: readonly Fitting[], root: string) => {
   const any = new Set([root]);
   const wholly = new Set([root]);
   for (let grown = true; grown; ) {

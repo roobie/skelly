@@ -4,15 +4,25 @@ import { type PosedBoneBox, posedHumanoidRegionBoxes } from '@skelly/engine/inte
 import { RampGround } from '@skelly/engine/internal/core/rampGround.ts';
 import { slopeRiseAt } from '@skelly/engine/internal/core/rampSurface.ts';
 import { World } from '@skelly/engine/internal/core/world.ts';
-import { figureVariantOf } from '@skelly/engine/pose';
+import { Inventory } from '@skelly/engine/inventory';
+import {
+  boneVoxelCentres,
+  figureVariantOf,
+  proneSearchBody,
+  proneTorsoIndices,
+  voxelBounds,
+} from '@skelly/engine/pose';
 import type { Actor } from '@skelly/engine/sim';
 import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
+import { MobActorMeshes as RenderMobActorMeshes } from '@skelly/presentation/render';
 import { describe, expect, it } from 'vitest';
+import { ragdollConfig } from '../src/product/ragdoll.ts';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
 import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { LOOK_FIXTURE } from './lookFixture.ts';
 import { MobActorMeshes } from './mobActorsFixture.ts';
-import { physicsFor } from './playerFixture.ts';
+import { physicsFor, WORLD_GRAVITY } from './playerFixture.ts';
 import { TEST_SENSE_TUNING } from './senseFixture.ts';
 import { ActorSystem } from './zombieSystemFixture.ts';
 
@@ -89,7 +99,7 @@ describe('a crawling body on sloped ground', () => {
 
 describe('a crawling body drawn on sloped ground', () => {
   /** Actors on the bank, the player far off, drawn by a renderer reading the same slopes. */
-  const drawnBank = () => {
+  const drawnBank = (inventory?: Inventory) => {
     const { ground } = bank();
     const system = new ActorSystem({
       tuning: TEST_SENSE_TUNING,
@@ -108,6 +118,7 @@ describe('a crawling body drawn on sloped ground', () => {
       physics: { ...physicsFor(makeScale(BLOCK)), slopes: ground.slopes },
       hurtPlayer: () => undefined,
       actorFigureFiles: FIGURES,
+      ...(inventory ? { inventory } : {}),
     });
     const renderer = new MobActorMeshes(BLOCK, 2, { actors: registry.actors, actorFigureFiles: FIGURES });
     renderer.setWorld(ground.isSolid, BLOCK, ground.slopes);
@@ -123,7 +134,7 @@ describe('a crawling body drawn on sloped ground', () => {
       }
       return { id, actor };
     };
-    return { system, renderer, settled };
+    return { system, renderer, settled, ground };
   };
 
   it('starts the ragdoll of a crawler killed on a slope from the body as it lay, not level', async () => {
@@ -153,6 +164,79 @@ describe('a crawling body drawn on sloped ground', () => {
         });
       });
       await renderer.whenCorpsesReady();
+    } finally {
+      renderer.dispose();
+    }
+  });
+
+  it('reloads a saved corpse along its ground with the whole torso contained at zero drift', () => {
+    const inventory = new Inventory(registry);
+    const { system, renderer: liveRenderer, ground, settled } = drawnBank(inventory);
+    liveRenderer.dispose();
+    const { id, actor } = settled(registry.actors.get('shambler')!, [ON_SLOPE[0], ON_SLOPE[1] + 0.1, ON_SLOPE[2]]);
+    system.injureVitals(id, 1000);
+    expect(system.store.get(id)).toBeUndefined();
+    const restored = Inventory.restoreState(registry, inventory.snapshotState());
+    const [record] = restored.deadBodies.values();
+    expect(record).toBeDefined();
+    expect(record!.sourceActorId).toBeUndefined();
+    const savedPlace = [...record!.body.pos];
+    const savedFacing = [...record!.facing];
+    const figure = actorFigure(FIGURES, actor.type, actor.figureSeed).body;
+    const renderer = new RenderMobActorMeshes(BLOCK, 2, {
+      look: LOOK_FIXTURE.mobActors,
+      maxCorpses: 2,
+      handlingReachMetres: 1,
+      gravityMetresPerSimSecondSquared: WORLD_GRAVITY,
+      ragdoll: { ...ragdollConfig, downedDriftMetres: 0 },
+      actorFigureFiles: FIGURES,
+      actors: registry.actors,
+      savedBodies: restored.deadBodies,
+    });
+    renderer.setWorld(ground.isSolid, BLOCK, ground.slopes);
+    const drawId = -record!.id;
+    const checkTorso = (): void => {
+      const proxy = proneSearchBody(figure, record!.body.pos, BLOCK, 0);
+      const low = [proxy.pos[0] - proxy.halfWidth, proxy.pos[1], proxy.pos[2] - proxy.halfWidth].map((v) => v * BLOCK);
+      const high = [proxy.pos[0] + proxy.halfWidth, proxy.pos[1] + proxy.height, proxy.pos[2] + proxy.halfWidth].map(
+        (v) => v * BLOCK,
+      );
+      const torso = proneTorsoIndices(figure);
+      expect(torso.length).toBeGreaterThan(0);
+      for (const index of torso) {
+        const matrix = renderer.boneMatrix(drawId, figure.bones[index]!.id)!;
+        expect(matrix).toBeDefined();
+        for (const corner of voxelBounds(boneVoxelCentres(figure, [index]), figure.voxelSize).corners) {
+          const point = [0, 1, 2].map(
+            (axis) =>
+              matrix[axis * 4]! * corner[0] +
+              matrix[axis * 4 + 1]! * corner[1] +
+              matrix[axis * 4 + 2]! * corner[2] +
+              matrix[axis * 4 + 3]!,
+          );
+          for (let axis = 0; axis < 3; axis++) {
+            expect(point[axis]!).toBeGreaterThanOrEqual(low[axis]! - 1e-6);
+            expect(point[axis]!).toBeLessThanOrEqual(high[axis]! + 1e-6);
+          }
+        }
+      }
+      expect(record!.body.pos).toEqual(savedPlace);
+      expect(record!.facing).toEqual(savedFacing);
+    };
+    try {
+      renderer.sync(system.store);
+      const root = figure.bones[0]!.id;
+      const tilted = renderer.boneMatrix(drawId, root)!;
+      expect(tilted).toBeDefined();
+      // The canonical spine faces uphill; a level reload loses its vertical rise.
+      expect(tilted[5]!).toBeGreaterThan(Math.hypot(tilted[1]!, tilted[9]!) / RUN / 2);
+      checkTorso();
+      renderer.setWorld(ground.isSolid, BLOCK, () => undefined);
+      renderer.groundChanged();
+      renderer.sync(system.store);
+      const level = renderer.boneMatrix(drawId, root)!;
+      expect(Math.abs(level[5]!)).toBeLessThan(1e-6);
+      checkTorso();
     } finally {
       renderer.dispose();
     }

@@ -1,45 +1,247 @@
 {
-  "assets/models/apple.glb": { "materials": ["plastic-red", "wood-walnut", "plastic-green"] },
-  "assets/models/beans.glb": { "materials": ["paint-terracotta", "paperboard-tan"] },
-  "assets/models/canned_beans.glb": { "materials": ["steel-grey", "paint-terracotta"] },
-  "assets/models/canned_soup.glb": { "materials": ["steel-grey", "paperboard-tan"] },
-  "assets/models/cattail_jelly.glb": { "materials": ["glass-clear", "wax-cream", "steel-grey", "tape-grey"] },
-  "assets/models/chocolate_bar.glb": { "materials": ["paperboard-brown", "paperboard-tan"] },
-  "assets/models/crackers.glb": { "materials": ["paperboard-tan", "paint-terracotta"] },
+  "assets/models/apple.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.07999999821186066, 0.03999999910593033]
+    },
+    "materials": ["plastic-red", "wood-walnut", "plastic-green"]
+  },
+  "assets/models/beans.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.0560000017285347],
+      "max": [0.0560000017285347, 0.04399999976158142, 0.0560000017285347]
+    },
+    "materials": ["paint-terracotta", "paperboard-tan"]
+  },
+  "assets/models/canned_beans.glb": {
+    "bounds": {
+      "min": [-0.03799999877810478, 0, -0.03799999877810478],
+      "max": [0.03799999877810478, 0.11400000005960464, 0.03799999877810478]
+    },
+    "materials": ["steel-grey", "paint-terracotta"]
+  },
+  "assets/models/canned_soup.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.03400000184774399],
+      "max": [0.03400000184774399, 0.12399999797344208, 0.03400000184774399]
+    },
+    "materials": ["steel-grey", "paperboard-tan"]
+  },
+  "assets/models/cattail_jelly.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.03400000184774399],
+      "max": [0.03400000184774399, 0.0820000022649765, 0.03400000184774399]
+    },
+    "materials": ["glass-clear", "wax-cream", "steel-grey", "tape-grey"]
+  },
+  "assets/models/chocolate_bar.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.035999998450279236],
+      "max": [0.07599999755620956, 0.012000000104308128, 0.035999998450279236]
+    },
+    "materials": ["paperboard-brown", "paperboard-tan"]
+  },
+  "assets/models/crackers.glb": {
+    "bounds": {
+      "min": [-0.07000000029802322, 0, -0.029999999329447746],
+      "max": [0.07000000029802322, 0.20000000298023224, 0.029999999329447746]
+    },
+    "materials": ["paperboard-tan", "paint-terracotta"]
+  },
   "assets/models/crystallizing_sugar.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.03200000151991844],
+      "max": [0.02800000086426735, 0.10999999940395355, 0.03200000151991844]
+    },
     "materials": ["glass-clear", "resin-honey", "wood-birch", "wood-pine", "steel-grey", "salt-white"]
   },
-  "assets/models/empty_can.glb": { "materials": ["steel-grey", "paint-terracotta", "paperboard-tan"] },
-  "assets/models/empty_soda_can.glb": { "materials": ["steel-grey", "plastic-red"] },
-  "assets/models/fermenting_eggs.glb": { "materials": ["glass-clear", "syrup-green", "wax-cream"] },
+  "assets/models/empty_can.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, -0.009999999776482582, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.1899999976158142, 0.03999999910593033]
+    },
+    "materials": ["steel-grey", "paint-terracotta", "paperboard-tan"]
+  },
+  "assets/models/empty_soda_can.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.03400000184774399],
+      "max": [0.03400000184774399, 0.12200000137090683, 0.03400000184774399]
+    },
+    "materials": ["steel-grey", "plastic-red"]
+  },
+  "assets/models/fermenting_eggs.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.052000001072883606],
+      "max": [0.052000001072883606, 0.13199999928474426, 0.052000001072883606]
+    },
+    "materials": ["glass-clear", "syrup-green", "wax-cream"]
+  },
   "assets/models/fermenting_pickles.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.05000000074505806],
+      "max": [0.05000000074505806, 0.13600000739097595, 0.05000000074505806]
+    },
     "materials": ["glass-clear", "syrup-green", "cloth-cotton", "cord-cotton", "leaf-green", "plant-dried"]
   },
   "assets/models/fermenting_sauerkraut.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.05000000074505806],
+      "max": [0.05000000074505806, 0.13600000739097595, 0.05000000074505806]
+    },
     "materials": ["glass-clear", "jelly-pale", "cloth-cotton", "cord-cotton", "straw-pale", "stone-grey"]
   },
-  "assets/models/hard_rind_fruit.glb": { "materials": ["chitin-brown", "bark", "plant-dried", "plant-purple"] },
-  "assets/models/jelly_fruit.glb": { "materials": ["jelly-teal", "verdigris", "plant-dried", "crystal-glow-white"] },
-  "assets/models/juice_carton.glb": { "materials": ["paperboard-tan", "plastic-green"] },
-  "assets/models/koji_rice.glb": { "materials": ["paint-cream", "cloth-sage"] },
+  "assets/models/hard_rind_fruit.glb": {
+    "bounds": {
+      "min": [-0.12800000607967377, 0, -0.12800000607967377],
+      "max": [0.12800000607967377, 0.2840000092983246, 0.12800000607967377]
+    },
+    "materials": ["chitin-brown", "bark", "plant-dried", "plant-purple"]
+  },
+  "assets/models/jelly_fruit.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.03400000184774399],
+      "max": [0.05400000140070915, 0.06800000369548798, 0.03400000184774399]
+    },
+    "materials": ["jelly-teal", "verdigris", "plant-dried", "crystal-glow-white"]
+  },
+  "assets/models/juice_carton.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.20999999344348907, 0.03999999910593033]
+    },
+    "materials": ["paperboard-tan", "plastic-green"]
+  },
+  "assets/models/koji_rice.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.05999999865889549],
+      "max": [0.05999999865889549, 0.035999998450279236, 0.05999999865889549]
+    },
+    "materials": ["paint-cream", "cloth-sage"]
+  },
   "assets/models/koji_rice_parcel.glb": {
+    "bounds": {
+      "min": [-0.08799999952316284, 0, -0.02800000086426735],
+      "max": [0.08799999952316284, 0.06199999898672104, 0.02800000086426735]
+    },
     "materials": ["straw-pale", "jute", "cloth-cream", "plant-dried", "fleece-pale", "cloth-sage"]
   },
-  "assets/models/mouldy_soy_wheat_cake.glb": { "materials": ["mushroom-pale", "fleece-pale", "cloth-sage"] },
-  "assets/models/opened_beans.glb": { "materials": ["steel-grey", "paint-terracotta", "paperboard-tan"] },
-  "assets/models/opened_soda.glb": { "materials": ["steel-grey", "plastic-red", "paperboard-tan", "paint-oxblood"] },
-  "assets/models/opened_soup.glb": { "materials": ["steel-grey", "paperboard-tan", "paint-terracotta"] },
-  "assets/models/pale_bush_berries.glb": { "materials": ["pearl", "plant-purple", "verdigris"] },
-  "assets/models/ration_dessert_pouch.glb": { "materials": ["polymer-fde", "paint-red"] },
-  "assets/models/ration_entree_pouch.glb": { "materials": ["polymer-fde", "paint-charcoal"] },
-  "assets/models/ration_jam_packet.glb": { "materials": ["polymer-fde", "paint-oxblood"] },
-  "assets/models/ration_meal_bag.glb": { "materials": ["polymer-fde", "paint-charcoal"] },
-  "assets/models/ration_side_pouch.glb": { "materials": ["polymer-fde", "paint-olive"] },
-  "assets/models/ration_spread_packet.glb": { "materials": ["polymer-fde", "paperboard-brown"] },
-  "assets/models/snack_box.glb": { "materials": ["paint-red", "paperboard-tan", "paint-cream", "plastic-yellow"] },
-  "assets/models/soda.glb": { "materials": ["glass-clear", "paint-oxblood"] },
-  "assets/models/soda_can.glb": { "materials": ["steel-grey", "plastic-red"] },
-  "assets/models/soup.glb": { "materials": ["paint-terracotta", "plastic-green"] },
-  "assets/models/stimulant_cola.glb": { "materials": ["paint-oxblood", "glass-clear", "plastic-red", "tape-grey"] },
-  "assets/models/water_bottle.glb": { "materials": ["glass-grey", "steel-grey", "plastic-blue"] }
+  "assets/models/mouldy_soy_wheat_cake.glb": {
+    "bounds": {
+      "min": [-0.07199999690055847, 0, -0.04600000008940697],
+      "max": [0.07199999690055847, 0.04600000008940697, 0.04800000041723251]
+    },
+    "materials": ["mushroom-pale", "fleece-pale", "cloth-sage"]
+  },
+  "assets/models/opened_beans.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, -0.009999999776482582, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.1899999976158142, 0.03999999910593033]
+    },
+    "materials": ["steel-grey", "paint-terracotta", "paperboard-tan"]
+  },
+  "assets/models/opened_soda.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, -0.009999999776482582, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.18000000715255737, 0.03999999910593033]
+    },
+    "materials": ["steel-grey", "plastic-red", "paperboard-tan", "paint-oxblood"]
+  },
+  "assets/models/opened_soup.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.1899999976158142, 0.03999999910593033]
+    },
+    "materials": ["steel-grey", "paperboard-tan", "paint-terracotta"]
+  },
+  "assets/models/pale_bush_berries.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.024000000208616257],
+      "max": [0.03799999877810478, 0.041999999433755875, 0.024000000208616257]
+    },
+    "materials": ["pearl", "plant-purple", "verdigris"]
+  },
+  "assets/models/ration_dessert_pouch.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.035999998450279236],
+      "max": [0.05999999865889549, 0.009999999776482582, 0.035999998450279236]
+    },
+    "materials": ["polymer-fde", "paint-red"]
+  },
+  "assets/models/ration_entree_pouch.glb": {
+    "bounds": {
+      "min": [-0.09600000083446503, 0, -0.05999999865889549],
+      "max": [0.09600000083446503, 0.019999999552965164, 0.05999999865889549]
+    },
+    "materials": ["polymer-fde", "paint-charcoal"]
+  },
+  "assets/models/ration_jam_packet.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.02199999988079071],
+      "max": [0.03999999910593033, 0.00800000037997961, 0.02199999988079071]
+    },
+    "materials": ["polymer-fde", "paint-oxblood"]
+  },
+  "assets/models/ration_meal_bag.glb": {
+    "bounds": {
+      "min": [-0.13199999928474426, 0, -0.07599999755620956],
+      "max": [0.13199999928474426, 0.04399999976158142, 0.07599999755620956]
+    },
+    "materials": ["polymer-fde", "paint-charcoal"]
+  },
+  "assets/models/ration_side_pouch.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.04600000008940697],
+      "max": [0.07599999755620956, 0.014000000432133675, 0.04600000008940697]
+    },
+    "materials": ["polymer-fde", "paint-olive"]
+  },
+  "assets/models/ration_spread_packet.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.02199999988079071],
+      "max": [0.03999999910593033, 0.00800000037997961, 0.02199999988079071]
+    },
+    "materials": ["polymer-fde", "paperboard-brown"]
+  },
+  "assets/models/snack_box.glb": {
+    "bounds": {
+      "min": [-0.04600000008940697, 0, -0.026000000536441803],
+      "max": [0.04600000008940697, 0.11999999731779099, 0.02800000086426735]
+    },
+    "materials": ["paint-red", "paperboard-tan", "paint-cream", "plastic-yellow"]
+  },
+  "assets/models/soda.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.11599999666213989, 0.03999999910593033]
+    },
+    "materials": ["glass-clear", "paint-oxblood"]
+  },
+  "assets/models/soda_can.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.03400000184774399],
+      "max": [0.03400000184774399, 0.12200000137090683, 0.03400000184774399]
+    },
+    "materials": ["steel-grey", "plastic-red"]
+  },
+  "assets/models/soup.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.0560000017285347],
+      "max": [0.0560000017285347, 0.03999999910593033, 0.0560000017285347]
+    },
+    "materials": ["paint-terracotta", "plastic-green"]
+  },
+  "assets/models/stimulant_cola.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.02800000086426735],
+      "max": [0.02800000086426735, 0.15199999511241913, 0.02800000086426735]
+    },
+    "materials": ["paint-oxblood", "glass-clear", "plastic-red", "tape-grey"]
+  },
+  "assets/models/water_bottle.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.25, 0.03999999910593033]
+    },
+    "materials": ["glass-grey", "steel-grey", "plastic-blue"]
+  }
 }

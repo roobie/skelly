@@ -378,7 +378,7 @@ export const FurnitureSchema = pipe(
       }),
     ),
     /**
-     * A dead human, drawn as the figure lying in its corpse pose and wearing its owned items
+     * Seeds a saved human body and its worn items; the furniture definition owns neither
      * (`packages/deadvox/DESIGN.md`, "Dead humans").
      */
     corpse: optional(strictObject({ figure: Id, worn: array(Id) })),

@@ -888,6 +888,10 @@
   "models": [
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.1250000000000009, 1, 3.8125000000000004],
+        "min": [-1.1250000000000009, 0.46875, -4.03125]
+      },
       "file": "assets/models/fire_engine_chassis.glb",
       "id": "fire_engine_chassis",
       "itemPresentation": {
@@ -998,6 +1002,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.3437500000000004, 3.0625, 3.9062500000000004],
+        "min": [-1.3437499999999998, 0.625, 0.84374999999999978]
+      },
       "file": "assets/models/fire_engine_cab.glb",
       "id": "fire_engine_cab",
       "itemPresentation": {
@@ -1197,6 +1205,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.1562500000000009, 2.9375, 3.9062500000000004],
+        "min": [-1.1562499999999991, 2.125, 3.7187499999999996]
+      },
       "file": "assets/models/fire_engine_windscreen.glb",
       "id": "fire_engine_windscreen",
       "itemPresentation": {
@@ -1223,6 +1235,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.1562500000000009, 2.09375, 3.8750000000000004],
+        "min": [-1.1562499999999993, 1.21875, 3.4062499999999996]
+      },
       "file": "assets/models/fire_engine_dashboard.glb",
       "id": "fire_engine_dashboard",
       "itemPresentation": {
@@ -1253,6 +1269,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.2500000000000009, 2.15625, 3.9375000000000004],
+        "min": [-1.2499999999999991, 1.09375, 3.8749999999999996]
+      },
       "file": "assets/models/fire_engine_front_panel.glb",
       "id": "fire_engine_front_panel",
       "itemPresentation": {
@@ -1304,6 +1324,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.2500000000000009, 1.09375, 4],
+        "min": [-1.2499999999999991, 0.53125, 3.8749999999999996]
+      },
       "file": "assets/models/fire_engine_front_bumper.glb",
       "id": "fire_engine_front_bumper",
       "itemPresentation": {
@@ -1334,6 +1358,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.1562499999999991, 0.75, -3.9999999999999996],
+        "min": [-1.1562500000000009, 0.5, -4.09375]
+      },
       "file": "assets/models/fire_engine_rear_underrun.glb",
       "id": "fire_engine_rear_underrun",
       "itemPresentation": {
@@ -1368,6 +1396,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.1562499999999991, 2.875, 3.6250000000000004],
+        "min": [-1.3124999999999996, 1.21875, 2.2187500000000004]
+      },
       "file": "assets/models/fire_engine_door.glb",
       "id": "fire_engine_door",
       "itemPresentation": {
@@ -1438,6 +1470,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.1562499999999996, 2.875, 2.1562500000000004],
+        "min": [-1.3124999999999998, 1.21875, 0.96875000000000022]
+      },
       "file": "assets/models/fire_engine_crew_door.glb",
       "id": "fire_engine_crew_door",
       "itemPresentation": {
@@ -1508,6 +1544,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.2499999999999991, 1.28125, 3.5937500000000004],
+        "min": [-1.2812499999999996, 1.1875, 2.2187500000000004]
+      },
       "file": "assets/models/fire_engine_door_stripe.glb",
       "id": "fire_engine_door_stripe",
       "itemPresentation": {
@@ -1534,6 +1574,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.2499999999999996, 1.28125, 2.1250000000000004],
+        "min": [-1.2812499999999998, 1.1875, 0.93750000000000022]
+      },
       "file": "assets/models/fire_engine_crew_door_stripe.glb",
       "id": "fire_engine_crew_door_stripe",
       "itemPresentation": {
@@ -1560,6 +1604,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.2812500000000009, 1.28125, 3.9062500000000004],
+        "min": [-1.2812499999999998, 1.1875, 0.84374999999999967]
+      },
       "file": "assets/models/fire_engine_cab_stripe.glb",
       "id": "fire_engine_cab_stripe",
       "itemPresentation": {
@@ -1606,6 +1654,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.28125, 3, 0.84375000000000022],
+        "min": [-1.2812500000000007, 0.71875, -3.8437500000000004]
+      },
       "file": "assets/models/fire_engine_body.glb",
       "id": "fire_engine_body",
       "itemPresentation": {
@@ -1825,6 +1877,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.81249999999999911, 2.9375, -3.8125],
+        "min": [-0.81250000000000089, 1.15625, -3.84375]
+      },
       "file": "assets/models/fire_engine_rear_wall.glb",
       "id": "fire_engine_rear_wall",
       "itemPresentation": {
@@ -1852,6 +1908,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.81249999999999978, 2.90625, -0.81249999999999978],
+        "min": [-0.81250000000000056, 1.15625, -2.46875]
+      },
       "file": "assets/models/fire_engine_water_tank.glb",
       "id": "fire_engine_water_tank",
       "itemPresentation": {
@@ -1878,6 +1938,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.50000000000000011, 3.25, 0.53125000000000011],
+        "min": [-0.50000000000000078, 3, -3.28125]
+      },
       "file": "assets/models/fire_engine_gantry.glb",
       "id": "fire_engine_gantry",
       "itemPresentation": {
@@ -1936,6 +2000,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.31250000000000039, 3.34375, 1.6875],
+        "min": [-0.31250000000000083, 3.25, -3.75]
+      },
       "file": "assets/models/fire_engine_roof_ladder.glb",
       "id": "fire_engine_roof_ladder",
       "itemPresentation": {
@@ -2018,6 +2086,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.1874999999999991, 2.90625, -3.8437499999999996],
+        "min": [-1.1875000000000009, 1.15625, -4]
+      },
       "file": "assets/models/fire_engine_pump_panel.glb",
       "id": "fire_engine_pump_panel",
       "itemPresentation": {
@@ -2092,6 +2164,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.71874999999999911, 2.84375, -3.84375],
+        "min": [-0.718750000000001, 2.34375, -4.34375]
+      },
       "file": "assets/models/fire_engine_hose_reel.glb",
       "id": "fire_engine_hose_reel",
       "itemPresentation": {
@@ -2146,6 +2222,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.1562499999999991, 0.9375, -3.8437499999999996],
+        "min": [-1.1562500000000009, 0.8125, -4.09375]
+      },
       "file": "assets/models/fire_engine_rear_step.glb",
       "id": "fire_engine_rear_step",
       "itemPresentation": {
@@ -2176,6 +2256,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.1874999999999998, 2.90625, 0.78125000000000022],
+        "min": [-1.25, 1.28125, -0.49999999999999972]
+      },
       "file": "assets/models/fire_engine_locker_shutter_fore.glb",
       "id": "fire_engine_locker_shutter_fore",
       "itemPresentation": {
@@ -2291,6 +2375,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.1875000000000002, 2.90625, -0.59374999999999978],
+        "min": [-1.2500000000000002, 1.28125, -1.3124999999999998]
+      },
       "file": "assets/models/fire_engine_locker_shutter_mid.glb",
       "id": "fire_engine_locker_shutter_mid",
       "itemPresentation": {
@@ -2406,6 +2494,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.1875000000000002, 2.90625, -1.3437499999999998],
+        "min": [-1.2500000000000007, 1.28125, -2.5624999999999996]
+      },
       "file": "assets/models/fire_engine_locker_shutter_wheel.glb",
       "id": "fire_engine_locker_shutter_wheel",
       "itemPresentation": {
@@ -2521,6 +2613,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.1875000000000007, 2.90625, -2.5937499999999996],
+        "min": [-1.2500000000000009, 1.28125, -3.7812499999999996]
+      },
       "file": "assets/models/fire_engine_locker_shutter_aft.glb",
       "id": "fire_engine_locker_shutter_aft",
       "itemPresentation": {
@@ -2636,6 +2732,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87499999999999978, 2.4375, 0.78125000000000022],
+        "min": [-1.1875, 1.5625, -0.49999999999999978]
+      },
       "file": "assets/models/fire_engine_locker_stowage_fore.glb",
       "id": "fire_engine_locker_stowage_fore",
       "itemPresentation": {
@@ -2869,6 +2969,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87500000000000011, 2.875, -0.62499999999999978],
+        "min": [-0.90625000000000033, 1.4375, -1.2812499999999998]
+      },
       "file": "assets/models/fire_engine_locker_stowage_mid.glb",
       "id": "fire_engine_locker_stowage_mid",
       "itemPresentation": {
@@ -2977,6 +3081,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87500000000000033, 2.40625, -1.3437499999999998],
+        "min": [-1.1875000000000007, 1.875, -2.5625]
+      },
       "file": "assets/models/fire_engine_locker_stowage_wheel.glb",
       "id": "fire_engine_locker_stowage_wheel",
       "itemPresentation": {
@@ -3167,6 +3275,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87500000000000056, 1.9375, -2.5937499999999996],
+        "min": [-1.1875000000000009, 1.90625, -3.78125]
+      },
       "file": "assets/models/fire_engine_locker_stowage_aft.glb",
       "id": "fire_engine_locker_stowage_aft",
       "itemPresentation": {
@@ -3316,6 +3428,9 @@
         },
         {
           "at": [0, 0.39999999999999997, 1.7149999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-red",
           "id": "gearbox",
           "part": "gearbox_heavy",
@@ -3365,6 +3480,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -1.95],
+          "drive": {
+            "from": "prop_shaft_1"
+          },
           "finish": "paint-red",
           "id": "rear_axle_0",
           "part": "beam_axle_truck_bare",
@@ -3372,6 +3490,9 @@
         },
         {
           "at": [0, 0.76000000000000001, 0.44249999999999989],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-red",
           "id": "prop_shaft_0",
           "part": "prop_shaft_long",
@@ -3379,6 +3500,9 @@
         },
         {
           "at": [0, 0.76000000000000001, -1.1524999999999999],
+          "drive": {
+            "from": "prop_shaft_0"
+          },
           "finish": "paint-red",
           "id": "prop_shaft_1",
           "part": "prop_shaft_long",

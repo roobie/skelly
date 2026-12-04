@@ -56,7 +56,7 @@ export const mountRecoveryProbe = (base: Registry, clock: ClockSettings) => {
   root.id = 'inventory';
   root.dataset.recoveryProbe = '';
   document.body.append(root);
-  const screen = new InventoryScreen(root, inventory, queue, {
+  const screen = new InventoryScreen(root, inventory, () => queue, {
     bindings: new BindingRegistry(INPUT_BINDINGS),
     reach,
     feet: () => feet,

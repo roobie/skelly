@@ -386,7 +386,7 @@ function setup(contentRegistry = registry, handedness: 'left' | 'right' = 'right
     attachmentCandidates: (_firearmUid: number, _slotId: string) => [{ item: beans }],
   };
   const root = document.querySelector<HTMLElement>('#inventory')!;
-  const screen = new InventoryScreen(root, inv, queue, hooks);
+  const screen = new InventoryScreen(root, inv, () => queue, hooks);
   screen.open();
   return {
     root,
