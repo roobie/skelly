@@ -53,7 +53,7 @@ it('cants the ADS gun, bore and sight camera as one physical frame in either lea
     const cant = (point: readonly number[]) =>
       new Vector3(...point).applyAxisAngle(new Vector3(0, 0, 1), lean.rollRadians);
     expect(new Vector3(...gun.muzzleDirection).distanceTo(cant(unrolled.muzzleDirection))).toBeLessThan(1e-12);
-    const camera = adsCameraEye({ figure, pose, ads, pitch });
+    const camera = adsCameraEye({ figure, pose, ads });
     expect(camera.fits).toBe(true);
     const offset = new Vector3(...camera.eye)
       .sub(new Vector3(...pose.eye))
@@ -186,7 +186,7 @@ const cameraCase = ({ model, stance, pitch, side, aimFrame }: ReturnType<typeof 
   const figure = baseRegistry.figures.get('player')!;
   const ads = { model, side, aimFrame };
   const body = playerLookPose({ figure, models: baseRegistry.models, pitch, stance, ads });
-  const camera = adsCameraEye({ figure, pose: body, ads, pitch });
+  const camera = adsCameraEye({ figure, pose: body, ads });
   const gun = heldFirearmTransform({
     holds: figure.holds,
     model,
@@ -296,7 +296,7 @@ it('puts the eye on a scoped long gun sight line in every stance within the came
     for (const pitch of stance === 'prone' ? [-LOOK_PITCH_LIMIT, ...pitches] : pitches) {
       const ads = { model: scoped, side: 'right' as const, aimFrame: NEUTRAL_AIM };
       const pose = playerLookPose({ figure, models: registry.models, pitch, stance, ads });
-      const camera = adsCameraEye({ figure, pose, ads, pitch });
+      const camera = adsCameraEye({ figure, pose, ads });
       expect(camera.fits, `scoped ${stance} ${pitch}`).toBe(true);
     }
   }

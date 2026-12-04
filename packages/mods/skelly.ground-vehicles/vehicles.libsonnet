@@ -5,7 +5,8 @@ local landings = import 'packages/mods/skelly.audio.impact/landings.libsonnet';
 // finish and which sites spin are authored here. A site's near and far twins and its numbered row share a stem, and a
 // support named by stem resolves to the fitting's own twin and row, its row alone or its side alone, whichever the
 // release has, so a road wheel rests on its own road arm or axle and a side plate on its own hull side without a
-// support per site.
+// support per site. A stem the release has only as a numbered row the fitting is not in resolves to that whole row on
+// the fitting's side, so a track rests on every road wheel it wraps however many the release gives it.
 local siteName(id) =
   local words = std.split(id, '_');
   local sided = std.member(['near', 'far'], words[std.length(words) - 1]);
@@ -116,14 +117,15 @@ local siteName(id) =
       local name = siteName(site.id);
       local own(support) =
         local found = [candidate for candidate in [support + name.suffix, support + name.row, support + name.side] if std.setMember(candidate, ids)];
-        if std.length(found) > 0 then found[0] else support;
+        local row = [id for id in ids if siteName(id).stem == support && siteName(id).side == name.side];
+        if std.length(found) > 0 then [found[0]] else if std.setMember(support, ids) || std.length(row) == 0 then [support] else row;
       assert std.objectHas(supports, name.stem) : 'author what holds up the released site ' + site.id;
       // A site's swing says how far a part opens before it touches something, and `rides` names the swinging part a
       // site moves with; Deadvox plays no swing, so the fitting leaves both out rather than carry fields nothing reads.
       // A rider rests on the part it rides instead (its authored support). A stowage site's `stowed` is the release's
       // load-out of its own kit, which this game need not have, so the game authors its own; `behind` stays, since the
       // closure it names keeps the stowage out of reach while shut.
-      std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed'], site) + { supportedBy: [own(support) for support in supports[name.stem]], finish: finish }
+      std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed'], site) + { supportedBy: std.flattenArrays([own(support) for support in supports[name.stem]]), finish: finish }
       + (if std.member(spins, name.stem) then { spin: true } else {})
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})
       for site in sites

@@ -70,6 +70,7 @@ export {
   fusedMassCollisionEnvelope,
   fusedMassTypeOf,
 } from './core/fusedMassFigure.ts';
+export { type GroundLie, laidAlongGround, lieRotation } from './core/groundLie.ts';
 export {
   blendHeldFirearmTransforms,
   type HeldFirearmTransformInput,

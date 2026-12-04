@@ -311,7 +311,9 @@ local tacticalSupports = {
 };
 local lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, 'paint-fde', ['front_wheel', 'rear_wheel']);
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
-// the hull on each side, and each track rests on the sprocket and idler it wraps.
+// the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
+// what it runs round, and resting on the driven sprocket is what makes it driven, so the supports say how the vehicle
+// rolls and steers.
 local fightingVehicleSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/cv9040.placements.json').sites;
 local fightingVehicleSupports = {
   belly: [],
@@ -355,7 +357,7 @@ local fightingVehicleSupports = {
   road_wheel: ['road_arm'],
   sprocket: ['transmission'],
   idler: ['side'],
-  track: ['sprocket', 'idler'],
+  track: ['sprocket', 'idler', 'road_wheel'],
 };
 // The links do not scroll, so the track band stays put while the wheels it wraps turn.
 local fightingVehicle = releasedFittings(fightingVehicleSites, fightingVehicleSupports, 'paint-olive', ['sprocket', 'idler', 'road_wheel']);
@@ -917,7 +919,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']),
     part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], ['driven']),
     part('track_idler_armoured', 'Track idler', [6, 6], []),
-    part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['wheel']),
+    part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']),
     part('classic_4x4_shell', '4×4 body shell', pileSize, ['structure', 'protection', 'storage']),
     part('classic_4x4_windscreen', '4×4 windscreen', pileSize, ['glazing']),
     part('classic_4x4_tailgate', '4×4 tailgate', pileSize, ['entry', 'glazing'], opening=opens.lid),

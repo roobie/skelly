@@ -246,6 +246,23 @@ along the ground does, and the twist and the lean are bounded together by the
 camera offset budget. See
 `packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`.
 
+On a slope the lying body lies along the ground under its whole length, because a
+level body sinks its chest into the bank and floats its legs off it. The
+simulation owns that lie, not the renderer: the eye, the held gun and the
+first-person arms are the drawn body's own, so a tilt only the renderer knew
+would leave the camera and the muzzle where the body is not. The lie is read from
+where the body is and keeps no state, so it cannot disagree with the ground after
+a load. Over a crest of eased ground it turns gradually, because the body's length
+crosses it a little at a time; at a hard edge, and on landing, it changes at once,
+because the ground itself does. The look stays the player's: the head and arms take up the
+difference and what is held is not canted, so the horizon and the sights stay
+level. The box the body collides with and is hit by stays the low upright one and
+does not turn with the drawn body, because movement and clearance are ruled by
+the box and a turned box would change where a prone body fits. A body lies only on
+ground it rests on: in the air it is level, since a body that took up a slope's
+lie before landing would swing its head through a drop it has not made. See
+`packages/engine/src/core/groundLie.ts`, `groundLie`.
+
 The drawn pose must fit its collision height, so a head never pokes through a
 ceiling the body fits under. Visual blending hides the change of shape, but must
 not delay the eye used by sight and collision. See
