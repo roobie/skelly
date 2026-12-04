@@ -73,11 +73,7 @@ function(model)
   assert check.rifle == model.id : 'the pose-tool press check is for %s, not %s' % [check.rifle, model.id];
   assert std.sort(names) == std.sort(std.objectFields(firstPerson)) : 'every pose frame needs its first-person view';
   model {
-    gun: {
-      [field]: model.gun[field]
-      for field in std.objectFields(model.gun)
-      if field != 'moving'
-    } + {
+    gun+: {
       pressCheck: {
         easing: check.easing,
         keys: [
