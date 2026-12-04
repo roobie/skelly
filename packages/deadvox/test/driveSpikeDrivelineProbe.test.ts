@@ -1,6 +1,6 @@
 // What each build's driveline does from a standing start at full throttle on flat ground: the time to 100 km/h, the top
 // speed it reaches and how long it spends in each gear. It reports and asserts only that the run stayed finite, because
-// a stage's claim is the change in these figures, not a threshold. See `docs/vehicle-feasibility.md`, "Driveline probe".
+// a stage's claim is the change in these figures, not a threshold. See `docs/vehicle-feasibility.md`, "Handling probes".
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { decimalText } from '@skelly/engine/text';

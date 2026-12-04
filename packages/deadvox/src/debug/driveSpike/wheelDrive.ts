@@ -8,7 +8,7 @@ const { clamp } = MathUtils;
 type Wheels = Pick<CarModel, 'wheels'>;
 
 /** What the driver asks of the drive along the nose: 1 is full ahead, -1 full astern. */
-export const driveAhead = ({ throttle, reverse }: DriveInput): number => (reverse ? -throttle : throttle);
+const driveAhead =({ throttle, reverse }: DriveInput): number => (reverse ? -throttle : throttle);
 
 /** What the driver asks of the track on `side` (1 left, -1 right, 0 a lone middle track): the steer drives the sides apart. */
 const sideEffort = (input: DriveInput, side: number): number => clamp(driveAhead(input) + side * input.steer, -1, 1);
