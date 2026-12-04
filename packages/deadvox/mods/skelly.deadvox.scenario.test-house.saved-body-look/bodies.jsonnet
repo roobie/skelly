@@ -1,10 +1,17 @@
-local shambler = [actor for actor in (import '../skelly.deadvox.actors/enemies.jsonnet').actors if actor.id == 'shambler'][0];
+local actors = (import '../skelly.deadvox.actors/enemies.jsonnet').actors;
+local shambler = [actor for actor in actors if actor.id == 'shambler'][0];
+local horde = [actor for actor in actors if actor.id == 'medic_shambler'][0];
 local inventory = (import 'packages/mods/skelly.inventory/inventory.jsonnet').inventory[0];
 {
-  actors: [shambler + {
-    agent:: null,
-    regions: { [part]: 1 for part in std.objectFields(shambler.regions) },
-  }],
+  actors: [
+    shambler + {
+      capability: ['settlementWanderer'],
+      agent:: null,
+      regions: { [part]: 1 for part in std.objectFields(shambler.regions) },
+    },
+    // Retained layouts still need an agent-bearing horde provider.
+    horde + { capability: ['settlementHorde'] },
+  ],
   actorOutfits: [{
     id: 'saved_body_clothed',
     worn: {

@@ -405,6 +405,25 @@ describe('one actor outfit draw', () => {
       }),
     ).toThrow('Duplicate item id');
   });
+  it('admits the saved-body look with stationary victims and an agent-bearing retained horde', () => {
+    const packs = admitPacks(
+      selectFolderClosure(
+        ['skelly.deadvox', 'skelly.deadvox.scenario.test-house.saved-body-look'],
+        readAvailablePacks(process.cwd()),
+        [],
+      ),
+    );
+    expect(packs.issues).toEqual([]);
+    const result = buildRegistry(packs.sources);
+    expect(result.issues).toEqual([]);
+    const start = result.registry.starts.get('savedbodylook')!;
+    const layout = result.registry.layouts.get(start.site)!;
+    expect(layout.actors.length).toBeGreaterThan(0);
+    for (const spawn of layout.actors) {
+      expect(result.registry.actors.get(spawn.type)!.agent).toBeUndefined();
+      expect(spawn.outfitMix).toBeDefined();
+    }
+  });
   it('threads the authored fixture and template marker source through the column spawner', () => {
     const packs = admitPacks(
       selectFolderClosure(
