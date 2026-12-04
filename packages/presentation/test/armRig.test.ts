@@ -1,9 +1,17 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: the shared arm-length assertion is called only by tests.
 
-import type { ArmRigDef } from '@skelly/engine/content';
-import { Object3D, Quaternion, Vector3 } from 'three';
+import type { ArmRigDef, ArmSegment } from '@skelly/engine/content';
+import { BoxGeometry, Mesh, Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { type ArmRig, type ArmTarget, mountArmSegments, solveArmRig } from '../src/render/armRig.ts';
+import {
+  ARM_NODE,
+  type ArmRig,
+  type ArmRigSegmentModel,
+  type ArmTarget,
+  buildArmRig,
+  mountArmSegments,
+  solveArmRig,
+} from '../src/render/armRig.ts';
 
 const rigOf = (upperLength: number, foreLength: number): ArmRig => ({
   side: 'right',
@@ -82,6 +90,64 @@ describe('mountArmSegments', () => {
         .toArray()
         .map((value) => Number(value.toFixed(6))),
     ).toEqual([-2, 2, 3]);
+  });
+});
+
+describe('buildArmRig', () => {
+  /** An arm with one part per segment and a thumb model, its root half a unit up its own y, mounted turned a quarter. */
+  const armWithMountedThumb = (): ArmRigSegmentModel & {
+    segments: ReadonlyMap<ArmSegment, ArmRigSegmentModel>;
+  } => {
+    const partOf = (part: string): Mesh => {
+      const mesh = new Mesh(new BoxGeometry(0.1, 0.1, 0.1));
+      mesh.userData.part = part;
+      return mesh;
+    };
+    const arm = new Object3D();
+    arm.add(partOf('upper'), partOf('fore'), partOf('palm'), partOf('finger'));
+    const thumb = new Object3D();
+    thumb.add(partOf('thumb'));
+    return {
+      definition: {
+        anchors: {
+          shoulder: [0, 0, 0],
+          elbow: [0, -0.3, 0],
+          wrist: [0, -0.55, 0],
+          knuckles: [0, -0.65, 0],
+          grip: [0, -0.6, 0],
+          thumbRoot: [0.02, -0.57, 0.03],
+        },
+      },
+      scene: arm,
+      segments: new Map([['thumb', { definition: { anchors: { thumbRoot: [0, 0.5, 0] } }, scene: thumb }]]),
+    };
+  };
+  const rig = {
+    upper: { parts: ['upper'], pivot: 'shoulder' },
+    fore: { parts: ['fore'], pivot: 'elbow' },
+    hand: { parts: ['palm'], pivot: 'wrist' },
+    fingers: { parts: ['finger'], pivot: 'knuckles' },
+    thumb: {
+      parts: ['thumb'],
+      pivot: 'thumbRoot',
+      mount: { model: 'thumb', anchor: 'thumbRoot', turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] },
+    },
+    grip: 'grip',
+  } as unknown as ArmRigDef;
+  const open = { fingersDegrees: 0, thumbAcrossDegrees: 0, thumbInDegrees: 0 };
+  /** The thumb pivot, from the wrist in the arm model's frame, of a `side` arm. */
+  const thumbPivot = (side: 'right' | 'left'): Vector3 => {
+    const built = buildArmRig(armWithMountedThumb(), rig, side, open);
+    const thumb = built.hand.getObjectByName(ARM_NODE.thumb)!;
+    return thumb.position.clone();
+  };
+
+  it('turns a left thumb about its own root mirrored onto the left palm', () => {
+    const right = thumbPivot('right');
+    const left = thumbPivot('left');
+    // The mounted root stands at the arm's anchor plus the thumb root turned a quarter about z: half a unit in -x.
+    expect(right.toArray().map((value) => Number(value.toFixed(6)))).toEqual([-0.48, -0.02, 0.03]);
+    expect(left.toArray().map((value) => Number(value.toFixed(6)))).toEqual([0.48, -0.02, 0.03]);
   });
 });
 
