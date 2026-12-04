@@ -229,7 +229,7 @@ export class Powertrain {
     this.legOf.forEach((leg, wheel) => {
       if (leg !== undefined && counted(wheel)) {
         sums[leg]! += speeds[wheel]!;
-        wheels[leg]!++;
+        wheels[leg]! += 1;
       }
     });
     let [weighted, shares] = [0, 0];
