@@ -59,10 +59,24 @@ const engineVoice = {
   cylinders: 4,
   idleSimRpm: 800,
   redlineSimRpm: 6000,
-  harmonics: [1],
-  breath: 0.2,
-  cutoffHz: { idle: 600, full: 3000 },
-  gain: { idle: 0.2, full: 0.8 },
+  level: 0.5,
+  unevenness: { timing: 0.05, gain: 0.05 },
+  wobble: { timing: 0.03, gain: 0.05 },
+  pulse: {
+    attackDegrees: { idle: 5, redline: 15 },
+    decayDegrees: { idle: 30, redline: 70 },
+    gain: { off: 0.3, full: 1 },
+    lowCutHz: 40,
+  },
+  turbulence: { depth: 0.4, surge: 2 },
+  intake: { gain: { off: 0.05, full: 0.2 }, hz: 900 },
+  mechanical: { gain: { off: 0.1, full: 0.03 }, hz: 2500, q: 1 },
+  overrun: { airflow: 0.1, airflowHz: 700, tone: 0.05, toneOrder: 1.5 },
+  pipe: { lengthsMetres: [2], feedback: 0.5, dampingHz: 600, bankLengthMetres: 0.4, mix: 0.7 },
+  body: [{ hz: 150, q: 2, gainDb: 6 }],
+  virtualBass: { hz: 120, gain: 0.5 },
+  whines: [],
+  inertiaRealSeconds: 0.1,
 };
 const groundVoice = { gain: 0.3, bandHz: 500, q: 1, riseHz: 100, squeal: 0 };
 const tyreVoice = (ground?: string) => ({

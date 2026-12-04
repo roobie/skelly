@@ -9,35 +9,120 @@ import {
   minValue,
   number,
   optional,
+  picklist,
   pipe,
   record,
   strictObject,
 } from 'valibot';
 import { Fraction, Id, NonNegative, Positive, SimPerMinute } from './primitives.ts';
 
-/** How many harmonics of the firing frequency an engine voice may stack; more than this is not an engine's tone. */
-export const MAX_ENGINE_HARMONICS = 8;
+/** How many fixed resonances of the body an engine voice may carry; the synth has this many filters. */
+export const MAX_ENGINE_BODY_RESONANCES = 2;
+
+/** How many cylinders an engine fires, how many pipe lengths it rings, and how many whines it carries. */
+const MAX_ENGINE_CYLINDERS = 16;
+const MAX_PIPE_LENGTHS = 3;
+const MAX_ENGINE_WHINES = 4;
+
+/** A pipe that gave all of a pulse back would ring for ever. */
+const MAX_PIPE_FEEDBACK = 0.95;
+
+/** A value at idle and at redline, and a value off the throttle and at full load; each is read between its two ends. */
+const PerRevs = strictObject({ idle: Positive, redline: Positive });
+const PerLoad = strictObject({ off: NonNegative, full: NonNegative });
+
+/** A gear's whine follows its shaft speed, so it has an order of the crankshaft's; a turbo's has a pitch and a lag. */
+const WhineSchema = pipe(
+  strictObject({
+    kind: picklist(['gear', 'turbo']),
+    gain: PerLoad,
+    /** Gear: how many times the crankshaft's rate the whine runs at, the gear teeth times the shaft's ratio. */
+    order: optional(Positive),
+    /** Turbo: the pitch at full spool. */
+    hz: optional(Positive),
+    /** Turbo: how slowly the spool follows the throttle, since it follows its own speed and not the crank's. */
+    lagRealSeconds: optional(Positive),
+  }),
+  check(({ kind, order }) => kind !== 'gear' || order !== undefined, 'a gear whine needs an order'),
+  check(
+    ({ kind, hz, lagRealSeconds }) => kind !== 'turbo' || (hz !== undefined && lagRealSeconds !== undefined),
+    'a turbo whine needs a pitch and a lag',
+  ),
+);
 
 /**
- * How an engine part sounds, synthesized live from its speed and load. The tone is the firing frequency
- * (`packages/engine/src/core/vehicleSound.ts`, `firingHz`) and its harmonics; the rest is breath and the filter that dulls it.
+ * How an engine part sounds, synthesized live from its speed and load. Every part of the sound locks to one crank
+ * phase: a pressure pulse per cylinder, shaped in crank angle, summed per bank into a fixed pipe, with intake,
+ * mechanical, knock, overrun and whine voices beside it. Nothing that resonates follows the revs, which is what makes
+ * an engine read big rather than toy-like.
  */
 export const EngineVoiceSchema = pipe(
   strictObject({
-    cylinders: pipe(number(), integer(), minValue(1), maxValue(16)),
+    cylinders: pipe(number(), integer(), minValue(1), maxValue(MAX_ENGINE_CYLINDERS)),
+    /** The bank each cylinder sits on, in firing order; a V engine fires its banks in the order that gives its burble. */
+    firingBanks: optional(array(pipe(number(), integer(), minValue(0), maxValue(1)))),
     /** Authored in revolutions per sim minute; read as a rate per sim second, like a gun's `roundsPerSimMinute`. */
     idleSimRpm: SimPerMinute,
     redlineSimRpm: SimPerMinute,
-    /** The gain of each harmonic of the firing frequency, the fundamental first; a hollow voice has few, a rasping one many. */
-    harmonics: pipe(array(Fraction), minLength(1), maxLength(MAX_ENGINE_HARMONICS)),
-    /** The share of the voice that is intake and exhaust noise rather than tone. */
-    breath: Fraction,
-    /** The lowpass cutoff over the tone, from an engine idling unloaded to one at redline under full load. */
-    cutoffHz: strictObject({ idle: Positive, full: Positive }),
-    /** The loudness, over the same span. */
-    gain: strictObject({ idle: Fraction, full: Fraction }),
+    /** The loudness of the whole engine, so a big one is louder than a small one. */
+    level: Fraction,
+    /** How far each cylinder's firing time and force stay off an even spread, as a share of the firing interval and of the force. */
+    unevenness: strictObject({ timing: Fraction, gain: Fraction }),
+    /** How far each cylinder's time and force wander cycle to cycle, slowly. */
+    wobble: strictObject({ timing: Fraction, gain: Fraction }),
+    /** One cylinder's pressure pulse: how fast it rises and how fast it dies, in crank degrees, narrow at idle. */
+    pulse: strictObject({
+      attackDegrees: PerRevs,
+      decayDegrees: PerRevs,
+      gain: PerLoad,
+      /** The pulses are all of one sign, and below this nothing of them is heard; their steady part and lowest tones go. */
+      lowCutHz: Positive,
+    }),
+    /** Noise on the pulses that load opens up, and how much a surge in the revs adds to it. */
+    turbulence: strictObject({ depth: Fraction, surge: NonNegative }),
+    /** Air drawn in on each firing: loud on the throttle, quiet off it. */
+    intake: strictObject({ gain: PerLoad, hz: Positive }),
+    /** The valvetrain and the combustion's rattle, a band of noise that changes little with the revs. */
+    mechanical: strictObject({ gain: PerLoad, hz: Positive, q: Positive }),
+    /** A diesel's knock: a burst of noise on each firing, sharp in crank degrees. */
+    knock: optional(strictObject({ gain: NonNegative, hz: Positive, q: Positive, decayDegrees: Positive })),
+    /** With the throttle closed at speed the fuel is cut: airflow noise and a tone at an order of the crank replace the firing. */
+    overrun: strictObject({
+      airflow: NonNegative,
+      airflowHz: Positive,
+      tone: NonNegative,
+      /** The tone's pitch as a multiple of the crankshaft's rate. */
+      toneOrder: Positive,
+      /** Backfires that thin out as the revs fall: the chance of a pop each cycle, how much of it each pop leaves, its force. */
+      pops: optional(strictObject({ chance: Fraction, thinning: Fraction, gain: NonNegative })),
+    }),
+    /** The exhaust as pipes that ring: each length is a resonance that stays where it is as the revs change. */
+    pipe: strictObject({
+      lengthsMetres: pipe(array(Positive), minLength(1), maxLength(MAX_PIPE_LENGTHS)),
+      /** How much of a pulse comes round again, and how fast the pipe's walls and muffler take its highs away. */
+      feedback: pipe(number(), minValue(0), maxValue(MAX_PIPE_FEEDBACK)),
+      dampingHz: Positive,
+      /** The short pipe each bank gives its pulses to before they meet in the shared one. */
+      bankLengthMetres: Positive,
+      /** How much of the pipe's ring is heard against the pulses themselves. */
+      mix: Fraction,
+    }),
+    /** The resonances of the body and cab, which stay where they are; a bigger body sits lower and wider. */
+    body: pipe(
+      array(strictObject({ hz: Positive, q: Positive, gainDb: number() })),
+      maxLength(MAX_ENGINE_BODY_RESONANCES),
+    ),
+    /** The low band below `hz` made audible on a small speaker by the harmonics a clipped copy of it adds. */
+    virtualBass: strictObject({ hz: Positive, gain: NonNegative }),
+    whines: pipe(array(WhineSchema), maxLength(MAX_ENGINE_WHINES)),
+    /** How slowly the revs follow the throttle, the flywheel's mass. */
+    inertiaRealSeconds: Positive,
   }),
   check(({ idleSimRpm, redlineSimRpm }) => redlineSimRpm > idleSimRpm, 'the redline must lie above the idle'),
+  check(
+    ({ cylinders, firingBanks }) => firingBanks === undefined || firingBanks.length === cylinders,
+    'a bank is named for every cylinder',
+  ),
 );
 
 export type EngineVoiceDef = InferOutput<typeof EngineVoiceSchema>;

@@ -7,6 +7,7 @@ export {
   initialFootstepClock,
   isHardLanding,
 } from './core/footsteps.ts';
+export { MAX_ENGINE_BODY_RESONANCES } from './core/schema/vehicleVoices.ts';
 export type { SoundEventId, SoundId } from './core/soundEvents.ts';
 export { soundOcclusion } from './core/soundOcclusion.ts';
 export type { SoundEmission } from './core/soundPicker.ts';

@@ -37,14 +37,31 @@ export interface VehicleVoices {
   readonly wheels: readonly (TyreVoiceDef | undefined)[];
 }
 
-/** What an engine synth sets, all in hertz or as gains. */
+/**
+ * What an engine synth is set to: the voice, which stays the same while the engine sounds, and the targets its sources
+ * move towards. Gains are linear; the pulse's angles are in crank degrees.
+ */
 export interface EngineParams {
-  readonly harmonics: readonly number[];
-  readonly firingHz: number;
-  /** The loudness of the tone and of the breath. */
-  readonly toneGain: number;
-  readonly breathGain: number;
-  readonly cutoffHz: number;
+  readonly voice: EngineVoiceDef;
+  /** Crankshaft revolutions per sim second; every source of the engine locks to its phase. */
+  readonly revolutionRate: SimRate;
+  readonly attackDegrees: number;
+  readonly decayDegrees: number;
+  readonly pulseGain: number;
+  readonly turbulence: number;
+  readonly intakeGain: number;
+  readonly mechanicalGain: number;
+  readonly knockGain: number;
+  /** The fuel-cut airflow and the tone at an order of the crank, which replace the firing off the throttle at speed. */
+  readonly airflowGain: number;
+  readonly overrunToneGain: number;
+  /** The chance of a backfire each cycle. */
+  readonly popChance: number;
+  /** Where the turbo's spool is heading, 0 to 1. */
+  readonly spoolTarget: number;
+  /** Each whine's gain, in the voice's order. */
+  readonly whineGains: readonly number[];
+  readonly level: number;
 }
 
 /** What a tyre synth sets: a band of roll noise and a band of squeal. */
@@ -79,24 +96,39 @@ export const voicesOfParts = (
   };
 };
 
-/** How often a four-stroke engine fires: each cylinder once in two revolutions. */
-export const firingHz = (revolutionRate: SimRate, cylinders: number): number => (revolutionRate * cylinders) / 2;
+/** The throttle share under which the engine counts as off the throttle, and so cuts its fuel at speed. */
+const CLOSED_THROTTLE = 0.1;
+
+/** How fast combustion and knock noise open up with load: slowly at first, as a throttle's airflow does. */
+const LOAD_CURVE_EXPONENT = 0.7;
 
 /**
- * The engine's tone and breath at `state`: the firing frequency follows the engine speed, and the loudness and the
- * brightness follow the load and the speed together, so an engine coasting at high speed is still raised and an idling
- * one stays audible.
+ * The engine at `state`: the load and the speed set each source's level and the pulse's sharpness, while the
+ * resonances are the voice's own and never follow the revs. Off the throttle at speed the fuel is cut, and the firing
+ * gives way to airflow and the overrun tone.
  */
 export const engineParams = (voice: EngineVoiceDef, { revolutionRate, load }: EngineSoundState): EngineParams => {
   const speedShare = clamp01((revolutionRate - voice.idleSimRpm) / (voice.redlineSimRpm - voice.idleSimRpm));
-  const effort = (clamp01(load) + speedShare) / 2;
-  const loudness = lerp(voice.gain.idle, voice.gain.full, effort);
+  const loaded = clamp01(load);
+  const opened = loaded ** LOAD_CURVE_EXPONENT;
+  const cut = (1 - clamp01(loaded / CLOSED_THROTTLE)) * speedShare;
+  const { pulse, intake, mechanical, knock, overrun } = voice;
   return {
-    harmonics: voice.harmonics,
-    firingHz: firingHz(revolutionRate, voice.cylinders),
-    toneGain: loudness * (1 - voice.breath),
-    breathGain: loudness * voice.breath,
-    cutoffHz: lerp(voice.cutoffHz.idle, voice.cutoffHz.full, effort),
+    voice,
+    revolutionRate,
+    attackDegrees: lerp(pulse.attackDegrees.idle, pulse.attackDegrees.redline, speedShare),
+    decayDegrees: lerp(pulse.decayDegrees.idle, pulse.decayDegrees.redline, speedShare),
+    pulseGain: lerp(pulse.gain.off, pulse.gain.full, loaded) * (1 - cut),
+    turbulence: voice.turbulence.depth * opened,
+    intakeGain: lerp(intake.gain.off, intake.gain.full, loaded) * (1 - cut),
+    mechanicalGain: lerp(mechanical.gain.off, mechanical.gain.full, loaded),
+    knockGain: (knock?.gain ?? 0) * opened * (1 - cut),
+    airflowGain: overrun.airflow * cut,
+    overrunToneGain: overrun.tone * cut,
+    popChance: (overrun.pops?.chance ?? 0) * cut,
+    spoolTarget: loaded,
+    whineGains: voice.whines.map(({ gain }) => lerp(gain.off, gain.full, loaded)),
+    level: voice.level,
   };
 };
 

@@ -8,6 +8,8 @@ const RELEASE_SECONDS = 0.15;
 /** One vehicle's engine and tyres, mixed into `output` for the caller to route. */
 export class VehicleSynth {
   readonly output: GainNode;
+  /** Settles once the engine's worklet is running; a voice sounds without it, but without the engine. */
+  readonly ready: Promise<void>;
   private readonly engine: EngineSynth;
   private readonly tyres: TyreSynth;
   private readonly context: BaseAudioContext;
@@ -16,6 +18,7 @@ export class VehicleSynth {
     this.context = context;
     this.output = context.createGain();
     this.engine = new EngineSynth(context, this.output);
+    this.ready = this.engine.ready;
     this.tyres = new TyreSynth(context, this.output);
   }
 

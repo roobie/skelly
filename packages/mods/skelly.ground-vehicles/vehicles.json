@@ -3789,46 +3789,46 @@
         "tyreVoice": {
           "fullSpeedMetresPerSimSecond": 25,
           "ground": {
-            "bandHz": 1800,
-            "gain": 0.29999999999999999,
-            "q": 0.80000000000000004,
-            "riseHz": 1200,
+            "bandHz": 300,
+            "gain": 0.5,
+            "q": 0.69999999999999996,
+            "riseHz": 150,
             "squeal": 1
           },
           "grounds": {
             "footstep_grass": {
-              "bandHz": 450,
-              "gain": 0.29999999999999999,
+              "bandHz": 200,
+              "gain": 0.5,
               "q": 0.59999999999999998,
-              "riseHz": 300,
+              "riseHz": 120,
               "squeal": 0.14999999999999999
             },
             "footstep_leaves": {
-              "bandHz": 500,
-              "gain": 0.29999999999999999,
+              "bandHz": 250,
+              "gain": 0.45000000000000001,
               "q": 0.59999999999999998,
-              "riseHz": 300,
+              "riseHz": 120,
               "squeal": 0.10000000000000001
             },
             "footstep_mud": {
-              "bandHz": 260,
-              "gain": 0.40000000000000002,
+              "bandHz": 130,
+              "gain": 0.59999999999999998,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 80,
               "squeal": 0.050000000000000003
             },
             "footstep_sand": {
-              "bandHz": 380,
-              "gain": 0.34999999999999998,
+              "bandHz": 180,
+              "gain": 0.55000000000000004,
               "q": 0.5,
-              "riseHz": 250,
+              "riseHz": 100,
               "squeal": 0
             },
             "footstep_wood": {
-              "bandHz": 1200,
-              "gain": 0.29999999999999999,
+              "bandHz": 500,
+              "gain": 0.45000000000000001,
               "q": 0.69999999999999996,
-              "riseHz": 800,
+              "riseHz": 250,
               "squeal": 0.5
             }
           },
@@ -4249,22 +4249,88 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.20000000000000001,
-          "cutoffHz": {
-            "full": 4200,
-            "idle": 700
-          },
-          "cylinders": 4,
-          "gain": {
-            "full": 0.59999999999999998,
-            "idle": 0.25
-          },
-          "harmonics": [
-            0.29999999999999999, 0.59999999999999998, 1, 0.84999999999999998, 0.59999999999999998, 0.45000000000000001,
-            0.29999999999999999, 0.20000000000000001
+          "body": [
+            {
+              "gainDb": 3.2999999999999998,
+              "hz": 190,
+              "q": 3.6000000000000001
+            },
+            {
+              "gainDb": 3,
+              "hz": 304,
+              "q": 4.4000000000000004
+            }
           ],
-          "idleSimRpm": 850,
-          "redlineSimRpm": 6500
+          "cylinders": 4,
+          "idleSimRpm": 750,
+          "inertiaRealSeconds": 0.10000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "level": 0.216,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.3439999999999999, 0.91391999999999995],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "redlineSimRpm": 6500,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "gain": 0.59999999999999998,
+            "hz": 120
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "timing": 0.029999999999999999
+          }
         },
         "obstruction": {
           "combat": true,
@@ -4464,46 +4530,46 @@
         "tyreVoice": {
           "fullSpeedMetresPerSimSecond": 18,
           "ground": {
-            "bandHz": 900,
-            "gain": 0.40000000000000002,
-            "q": 0.69999999999999996,
-            "riseHz": 500,
+            "bandHz": 160,
+            "gain": 0.69999999999999996,
+            "q": 0.59999999999999998,
+            "riseHz": 90,
             "squeal": 0.69999999999999996
           },
           "grounds": {
             "footstep_grass": {
-              "bandHz": 350,
-              "gain": 0.34999999999999998,
+              "bandHz": 130,
+              "gain": 0.65000000000000002,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0.10000000000000001
             },
             "footstep_leaves": {
-              "bandHz": 400,
-              "gain": 0.34999999999999998,
+              "bandHz": 150,
+              "gain": 0.59999999999999998,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0.080000000000000002
             },
             "footstep_mud": {
-              "bandHz": 220,
-              "gain": 0.45000000000000001,
+              "bandHz": 90,
+              "gain": 0.80000000000000004,
               "q": 0.59999999999999998,
-              "riseHz": 150,
+              "riseHz": 60,
               "squeal": 0.029999999999999999
             },
             "footstep_sand": {
-              "bandHz": 300,
-              "gain": 0.40000000000000002,
+              "bandHz": 110,
+              "gain": 0.69999999999999996,
               "q": 0.5,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0
             },
             "footstep_wood": {
-              "bandHz": 800,
-              "gain": 0.34999999999999998,
+              "bandHz": 300,
+              "gain": 0.59999999999999998,
               "q": 0.69999999999999996,
-              "riseHz": 400,
+              "riseHz": 150,
               "squeal": 0.40000000000000002
             }
           },
@@ -4573,22 +4639,98 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.29999999999999999,
-          "cutoffHz": {
-            "full": 2600,
-            "idle": 600
-          },
-          "cylinders": 6,
-          "gain": {
-            "full": 0.65000000000000002,
-            "idle": 0.29999999999999999
-          },
-          "harmonics": [
-            0.59999999999999998, 1, 0.90000000000000002, 0.90000000000000002, 0.59999999999999998, 0.5,
-            0.34999999999999998, 0.25
+          "body": [
+            {
+              "gainDb": 4.75,
+              "hz": 107.14285714285714,
+              "q": 1.6666666666666665
+            },
+            {
+              "gainDb": 3,
+              "hz": 171.42857142857144,
+              "q": 1.5
+            }
           ],
-          "idleSimRpm": 700,
-          "redlineSimRpm": 3800
+          "cylinders": 6,
+          "idleSimRpm": 650,
+          "inertiaRealSeconds": 0.29999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": 0.29999999999999999,
+            "hz": 1200,
+            "q": 0.80000000000000004
+          },
+          "level": 0.39000000000000001,
+          "mechanical": {
+            "gain": {
+              "full": 0.040000000000000001,
+              "off": 0.080000000000000002
+            },
+            "hz": 2200,
+            "q": 0.90000000000000002
+          },
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.04, 1.3872000000000002],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "redlineSimRpm": 2800,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "gain": 0.5,
+            "hz": 90
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.029999999999999999,
+                "off": 0.01
+              },
+              "kind": "gear",
+              "order": 14
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "timing": 0.050000000000000003
+          }
         },
         "obstruction": {
           "combat": true,
@@ -5575,22 +5717,88 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.20000000000000001,
-          "cutoffHz": {
-            "full": 4200,
-            "idle": 700
-          },
-          "cylinders": 4,
-          "gain": {
-            "full": 0.59999999999999998,
-            "idle": 0.25
-          },
-          "harmonics": [
-            0.29999999999999999, 0.59999999999999998, 1, 0.84999999999999998, 0.59999999999999998, 0.45000000000000001,
-            0.29999999999999999, 0.20000000000000001
+          "body": [
+            {
+              "gainDb": 3.5,
+              "hz": 150,
+              "q": 3.3333333333333335
+            },
+            {
+              "gainDb": 3,
+              "hz": 240,
+              "q": 4
+            }
           ],
-          "idleSimRpm": 850,
-          "redlineSimRpm": 6500
+          "cylinders": 4,
+          "idleSimRpm": 750,
+          "inertiaRealSeconds": 0.10000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "level": 0.23999999999999999,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.4399999999999999, 0.97920000000000007],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "redlineSimRpm": 6500,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "gain": 0.59999999999999998,
+            "hz": 120
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "timing": 0.029999999999999999
+          }
         },
         "obstruction": {
           "combat": true,
@@ -5614,22 +5822,89 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.17999999999999999,
-          "cutoffHz": {
-            "full": 3200,
-            "idle": 500
-          },
-          "cylinders": 8,
-          "gain": {
-            "full": 0.69999999999999996,
-            "idle": 0.29999999999999999
-          },
-          "harmonics": [
-            0.5, 0.90000000000000002, 1, 0.69999999999999996, 0.5, 0.29999999999999999, 0.20000000000000001,
-            0.10000000000000001
+          "body": [
+            {
+              "gainDb": 4.4249999999999998,
+              "hz": 111.05263157894737,
+              "q": 2.0999999999999996
+            },
+            {
+              "gainDb": 3,
+              "hz": 177.68421052631581,
+              "q": 2.1499999999999999
+            }
           ],
+          "cylinders": 8,
+          "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 700,
-          "redlineSimRpm": 6000
+          "inertiaRealSeconds": 0.17999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "level": 0.35099999999999998,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.8839999999999999, 1.28112],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "redlineSimRpm": 6000,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "gain": 0.59999999999999998,
+            "hz": 120
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "timing": 0.029999999999999999
+          }
         },
         "obstruction": {
           "combat": true,
@@ -6483,46 +6758,46 @@
         "tyreVoice": {
           "fullSpeedMetresPerSimSecond": 25,
           "ground": {
-            "bandHz": 1800,
-            "gain": 0.29999999999999999,
-            "q": 0.80000000000000004,
-            "riseHz": 1200,
+            "bandHz": 300,
+            "gain": 0.5,
+            "q": 0.69999999999999996,
+            "riseHz": 150,
             "squeal": 1
           },
           "grounds": {
             "footstep_grass": {
-              "bandHz": 450,
-              "gain": 0.29999999999999999,
+              "bandHz": 200,
+              "gain": 0.5,
               "q": 0.59999999999999998,
-              "riseHz": 300,
+              "riseHz": 120,
               "squeal": 0.14999999999999999
             },
             "footstep_leaves": {
-              "bandHz": 500,
-              "gain": 0.29999999999999999,
+              "bandHz": 250,
+              "gain": 0.45000000000000001,
               "q": 0.59999999999999998,
-              "riseHz": 300,
+              "riseHz": 120,
               "squeal": 0.10000000000000001
             },
             "footstep_mud": {
-              "bandHz": 260,
-              "gain": 0.40000000000000002,
+              "bandHz": 130,
+              "gain": 0.59999999999999998,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 80,
               "squeal": 0.050000000000000003
             },
             "footstep_sand": {
-              "bandHz": 380,
-              "gain": 0.34999999999999998,
+              "bandHz": 180,
+              "gain": 0.55000000000000004,
               "q": 0.5,
-              "riseHz": 250,
+              "riseHz": 100,
               "squeal": 0
             },
             "footstep_wood": {
-              "bandHz": 1200,
-              "gain": 0.29999999999999999,
+              "bandHz": 500,
+              "gain": 0.45000000000000001,
               "q": 0.69999999999999996,
-              "riseHz": 800,
+              "riseHz": 250,
               "squeal": 0.5
             }
           },
@@ -6831,46 +7106,46 @@
         "tyreVoice": {
           "fullSpeedMetresPerSimSecond": 25,
           "ground": {
-            "bandHz": 1800,
-            "gain": 0.29999999999999999,
-            "q": 0.80000000000000004,
-            "riseHz": 1200,
+            "bandHz": 300,
+            "gain": 0.5,
+            "q": 0.69999999999999996,
+            "riseHz": 150,
             "squeal": 1
           },
           "grounds": {
             "footstep_grass": {
-              "bandHz": 450,
-              "gain": 0.29999999999999999,
+              "bandHz": 200,
+              "gain": 0.5,
               "q": 0.59999999999999998,
-              "riseHz": 300,
+              "riseHz": 120,
               "squeal": 0.14999999999999999
             },
             "footstep_leaves": {
-              "bandHz": 500,
-              "gain": 0.29999999999999999,
+              "bandHz": 250,
+              "gain": 0.45000000000000001,
               "q": 0.59999999999999998,
-              "riseHz": 300,
+              "riseHz": 120,
               "squeal": 0.10000000000000001
             },
             "footstep_mud": {
-              "bandHz": 260,
-              "gain": 0.40000000000000002,
+              "bandHz": 130,
+              "gain": 0.59999999999999998,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 80,
               "squeal": 0.050000000000000003
             },
             "footstep_sand": {
-              "bandHz": 380,
-              "gain": 0.34999999999999998,
+              "bandHz": 180,
+              "gain": 0.55000000000000004,
               "q": 0.5,
-              "riseHz": 250,
+              "riseHz": 100,
               "squeal": 0
             },
             "footstep_wood": {
-              "bandHz": 1200,
-              "gain": 0.29999999999999999,
+              "bandHz": 500,
+              "gain": 0.45000000000000001,
               "q": 0.69999999999999996,
-              "riseHz": 800,
+              "riseHz": 250,
               "squeal": 0.5
             }
           },
@@ -6979,22 +7254,98 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.29999999999999999,
-          "cutoffHz": {
-            "full": 2600,
-            "idle": 600
-          },
-          "cylinders": 6,
-          "gain": {
-            "full": 0.65000000000000002,
-            "idle": 0.29999999999999999
-          },
-          "harmonics": [
-            0.59999999999999998, 1, 0.90000000000000002, 0.90000000000000002, 0.59999999999999998, 0.5,
-            0.34999999999999998, 0.25
+          "body": [
+            {
+              "gainDb": 4.75,
+              "hz": 107.14285714285714,
+              "q": 1.6666666666666665
+            },
+            {
+              "gainDb": 3,
+              "hz": 171.42857142857144,
+              "q": 1.5
+            }
           ],
-          "idleSimRpm": 700,
-          "redlineSimRpm": 3800
+          "cylinders": 6,
+          "idleSimRpm": 650,
+          "inertiaRealSeconds": 0.29999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": 0.29999999999999999,
+            "hz": 1200,
+            "q": 0.80000000000000004
+          },
+          "level": 0.39000000000000001,
+          "mechanical": {
+            "gain": {
+              "full": 0.040000000000000001,
+              "off": 0.080000000000000002
+            },
+            "hz": 2200,
+            "q": 0.90000000000000002
+          },
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.04, 1.3872000000000002],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "redlineSimRpm": 2800,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "gain": 0.5,
+            "hz": 90
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.029999999999999999,
+                "off": 0.01
+              },
+              "kind": "gear",
+              "order": 14
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "timing": 0.050000000000000003
+          }
         },
         "obstruction": {
           "combat": true,
@@ -7519,22 +7870,108 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.34999999999999998,
-          "cutoffHz": {
-            "full": 2200,
-            "idle": 450
-          },
-          "cylinders": 8,
-          "gain": {
-            "full": 0.75,
-            "idle": 0.34999999999999998
-          },
-          "harmonics": [
-            0.69999999999999996, 1, 0.90000000000000002, 0.80000000000000004, 0.59999999999999998, 0.40000000000000002,
-            0.29999999999999999, 0.20000000000000001
+          "body": [
+            {
+              "gainDb": 6,
+              "hz": 100,
+              "q": 0.80000000000000004
+            },
+            {
+              "gainDb": 3,
+              "hz": 160,
+              "q": 1
+            }
           ],
+          "cylinders": 8,
+          "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 600,
-          "redlineSimRpm": 3200
+          "inertiaRealSeconds": 0.45000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": 0.29999999999999999,
+            "hz": 1200,
+            "q": 0.80000000000000004
+          },
+          "level": 0.5,
+          "mechanical": {
+            "gain": {
+              "full": 0.040000000000000001,
+              "off": 0.080000000000000002
+            },
+            "hz": 2200,
+            "q": 0.90000000000000002
+          },
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.6399999999999997, 1.7951999999999999],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "redlineSimRpm": 2500,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "gain": 0.5,
+            "hz": 90
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.02,
+                "off": 0.0050000000000000001
+              },
+              "kind": "gear",
+              "order": 18
+            },
+            {
+              "gain": {
+                "full": 0.02,
+                "off": 0
+              },
+              "hz": 2200,
+              "kind": "turbo",
+              "lagRealSeconds": 1.2
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "timing": 0.050000000000000003
+          }
         },
         "obstruction": {
           "combat": true,
@@ -8212,22 +8649,89 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.17999999999999999,
-          "cutoffHz": {
-            "full": 3200,
-            "idle": 500
-          },
-          "cylinders": 8,
-          "gain": {
-            "full": 0.69999999999999996,
-            "idle": 0.29999999999999999
-          },
-          "harmonics": [
-            0.5, 0.90000000000000002, 1, 0.69999999999999996, 0.5, 0.29999999999999999, 0.20000000000000001,
-            0.10000000000000001
+          "body": [
+            {
+              "gainDb": 4.4249999999999998,
+              "hz": 111.05263157894737,
+              "q": 2.0999999999999996
+            },
+            {
+              "gainDb": 3,
+              "hz": 177.68421052631581,
+              "q": 2.1499999999999999
+            }
           ],
+          "cylinders": 8,
+          "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 700,
-          "redlineSimRpm": 6000
+          "inertiaRealSeconds": 0.17999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "level": 0.35099999999999998,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.8839999999999999, 1.28112],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "redlineSimRpm": 6000,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "gain": 0.59999999999999998,
+            "hz": 120
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "timing": 0.029999999999999999
+          }
         },
         "obstruction": {
           "combat": true,
@@ -8427,46 +8931,46 @@
         "tyreVoice": {
           "fullSpeedMetresPerSimSecond": 25,
           "ground": {
-            "bandHz": 1800,
-            "gain": 0.29999999999999999,
-            "q": 0.80000000000000004,
-            "riseHz": 1200,
+            "bandHz": 300,
+            "gain": 0.5,
+            "q": 0.69999999999999996,
+            "riseHz": 150,
             "squeal": 1
           },
           "grounds": {
             "footstep_grass": {
-              "bandHz": 450,
-              "gain": 0.29999999999999999,
+              "bandHz": 200,
+              "gain": 0.5,
               "q": 0.59999999999999998,
-              "riseHz": 300,
+              "riseHz": 120,
               "squeal": 0.14999999999999999
             },
             "footstep_leaves": {
-              "bandHz": 500,
-              "gain": 0.29999999999999999,
+              "bandHz": 250,
+              "gain": 0.45000000000000001,
               "q": 0.59999999999999998,
-              "riseHz": 300,
+              "riseHz": 120,
               "squeal": 0.10000000000000001
             },
             "footstep_mud": {
-              "bandHz": 260,
-              "gain": 0.40000000000000002,
+              "bandHz": 130,
+              "gain": 0.59999999999999998,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 80,
               "squeal": 0.050000000000000003
             },
             "footstep_sand": {
-              "bandHz": 380,
-              "gain": 0.34999999999999998,
+              "bandHz": 180,
+              "gain": 0.55000000000000004,
               "q": 0.5,
-              "riseHz": 250,
+              "riseHz": 100,
               "squeal": 0
             },
             "footstep_wood": {
-              "bandHz": 1200,
-              "gain": 0.29999999999999999,
+              "bandHz": 500,
+              "gain": 0.45000000000000001,
               "q": 0.69999999999999996,
-              "riseHz": 800,
+              "riseHz": 250,
               "squeal": 0.5
             }
           },
@@ -8587,22 +9091,88 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.20000000000000001,
-          "cutoffHz": {
-            "full": 4200,
-            "idle": 700
-          },
-          "cylinders": 4,
-          "gain": {
-            "full": 0.59999999999999998,
-            "idle": 0.25
-          },
-          "harmonics": [
-            0.29999999999999999, 0.59999999999999998, 1, 0.84999999999999998, 0.59999999999999998, 0.45000000000000001,
-            0.29999999999999999, 0.20000000000000001
+          "body": [
+            {
+              "gainDb": 3.5,
+              "hz": 150,
+              "q": 3.3333333333333335
+            },
+            {
+              "gainDb": 3,
+              "hz": 240,
+              "q": 4
+            }
           ],
-          "idleSimRpm": 850,
-          "redlineSimRpm": 6500
+          "cylinders": 4,
+          "idleSimRpm": 750,
+          "inertiaRealSeconds": 0.10000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "level": 0.23999999999999999,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.4399999999999999, 0.97920000000000007],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "redlineSimRpm": 6500,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "gain": 0.59999999999999998,
+            "hz": 120
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "timing": 0.029999999999999999
+          }
         },
         "obstruction": {
           "combat": true,
@@ -9262,22 +9832,108 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.34999999999999998,
-          "cutoffHz": {
-            "full": 2200,
-            "idle": 450
-          },
-          "cylinders": 8,
-          "gain": {
-            "full": 0.75,
-            "idle": 0.34999999999999998
-          },
-          "harmonics": [
-            0.69999999999999996, 1, 0.90000000000000002, 0.80000000000000004, 0.59999999999999998, 0.40000000000000002,
-            0.29999999999999999, 0.20000000000000001
+          "body": [
+            {
+              "gainDb": 6,
+              "hz": 100,
+              "q": 0.80000000000000004
+            },
+            {
+              "gainDb": 3,
+              "hz": 160,
+              "q": 1
+            }
           ],
+          "cylinders": 8,
+          "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
           "idleSimRpm": 600,
-          "redlineSimRpm": 3200
+          "inertiaRealSeconds": 0.45000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": 0.29999999999999999,
+            "hz": 1200,
+            "q": 0.80000000000000004
+          },
+          "level": 0.5,
+          "mechanical": {
+            "gain": {
+              "full": 0.040000000000000001,
+              "off": 0.080000000000000002
+            },
+            "hz": 2200,
+            "q": 0.90000000000000002
+          },
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.6399999999999997, 1.7951999999999999],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "redlineSimRpm": 2500,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "gain": 0.5,
+            "hz": 90
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.02,
+                "off": 0.0050000000000000001
+              },
+              "kind": "gear",
+              "order": 18
+            },
+            {
+              "gain": {
+                "full": 0.02,
+                "off": 0
+              },
+              "hz": 2200,
+              "kind": "turbo",
+              "lagRealSeconds": 1.2
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "timing": 0.050000000000000003
+          }
         },
         "obstruction": {
           "combat": true,
@@ -9393,46 +10049,46 @@
         "tyreVoice": {
           "fullSpeedMetresPerSimSecond": 18,
           "ground": {
-            "bandHz": 900,
-            "gain": 0.40000000000000002,
-            "q": 0.69999999999999996,
-            "riseHz": 500,
+            "bandHz": 160,
+            "gain": 0.69999999999999996,
+            "q": 0.59999999999999998,
+            "riseHz": 90,
             "squeal": 0.69999999999999996
           },
           "grounds": {
             "footstep_grass": {
-              "bandHz": 350,
-              "gain": 0.34999999999999998,
+              "bandHz": 130,
+              "gain": 0.65000000000000002,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0.10000000000000001
             },
             "footstep_leaves": {
-              "bandHz": 400,
-              "gain": 0.34999999999999998,
+              "bandHz": 150,
+              "gain": 0.59999999999999998,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0.080000000000000002
             },
             "footstep_mud": {
-              "bandHz": 220,
-              "gain": 0.45000000000000001,
+              "bandHz": 90,
+              "gain": 0.80000000000000004,
               "q": 0.59999999999999998,
-              "riseHz": 150,
+              "riseHz": 60,
               "squeal": 0.029999999999999999
             },
             "footstep_sand": {
-              "bandHz": 300,
-              "gain": 0.40000000000000002,
+              "bandHz": 110,
+              "gain": 0.69999999999999996,
               "q": 0.5,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0
             },
             "footstep_wood": {
-              "bandHz": 800,
-              "gain": 0.34999999999999998,
+              "bandHz": 300,
+              "gain": 0.59999999999999998,
               "q": 0.69999999999999996,
-              "riseHz": 400,
+              "riseHz": 150,
               "squeal": 0.40000000000000002
             }
           },
@@ -9565,22 +10221,98 @@
           "default": "item_drop_wood"
         },
         "engineVoice": {
-          "breath": 0.29999999999999999,
-          "cutoffHz": {
-            "full": 2600,
-            "idle": 600
-          },
-          "cylinders": 6,
-          "gain": {
-            "full": 0.65000000000000002,
-            "idle": 0.29999999999999999
-          },
-          "harmonics": [
-            0.59999999999999998, 1, 0.90000000000000002, 0.90000000000000002, 0.59999999999999998, 0.5,
-            0.34999999999999998, 0.25
+          "body": [
+            {
+              "gainDb": 4.75,
+              "hz": 107.14285714285714,
+              "q": 1.6666666666666665
+            },
+            {
+              "gainDb": 3,
+              "hz": 171.42857142857144,
+              "q": 1.5
+            }
           ],
-          "idleSimRpm": 700,
-          "redlineSimRpm": 3800
+          "cylinders": 6,
+          "idleSimRpm": 650,
+          "inertiaRealSeconds": 0.29999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": 0.29999999999999999,
+            "hz": 1200,
+            "q": 0.80000000000000004
+          },
+          "level": 0.39000000000000001,
+          "mechanical": {
+            "gain": {
+              "full": 0.040000000000000001,
+              "off": 0.080000000000000002
+            },
+            "hz": 2200,
+            "q": 0.90000000000000002
+          },
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.04, 1.3872000000000002],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "redlineSimRpm": 2800,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "surge": 3
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "gain": 0.5,
+            "hz": 90
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.029999999999999999,
+                "off": 0.01
+              },
+              "kind": "gear",
+              "order": 14
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "timing": 0.050000000000000003
+          }
         },
         "obstruction": {
           "combat": true,
@@ -9675,46 +10407,46 @@
         "tyreVoice": {
           "fullSpeedMetresPerSimSecond": 18,
           "ground": {
-            "bandHz": 900,
-            "gain": 0.40000000000000002,
-            "q": 0.69999999999999996,
-            "riseHz": 500,
+            "bandHz": 160,
+            "gain": 0.69999999999999996,
+            "q": 0.59999999999999998,
+            "riseHz": 90,
             "squeal": 0.69999999999999996
           },
           "grounds": {
             "footstep_grass": {
-              "bandHz": 350,
-              "gain": 0.34999999999999998,
+              "bandHz": 130,
+              "gain": 0.65000000000000002,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0.10000000000000001
             },
             "footstep_leaves": {
-              "bandHz": 400,
-              "gain": 0.34999999999999998,
+              "bandHz": 150,
+              "gain": 0.59999999999999998,
               "q": 0.59999999999999998,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0.080000000000000002
             },
             "footstep_mud": {
-              "bandHz": 220,
-              "gain": 0.45000000000000001,
+              "bandHz": 90,
+              "gain": 0.80000000000000004,
               "q": 0.59999999999999998,
-              "riseHz": 150,
+              "riseHz": 60,
               "squeal": 0.029999999999999999
             },
             "footstep_sand": {
-              "bandHz": 300,
-              "gain": 0.40000000000000002,
+              "bandHz": 110,
+              "gain": 0.69999999999999996,
               "q": 0.5,
-              "riseHz": 200,
+              "riseHz": 70,
               "squeal": 0
             },
             "footstep_wood": {
-              "bandHz": 800,
-              "gain": 0.34999999999999998,
+              "bandHz": 300,
+              "gain": 0.59999999999999998,
               "q": 0.69999999999999996,
-              "riseHz": 400,
+              "riseHz": 150,
               "squeal": 0.40000000000000002
             }
           },

@@ -745,7 +745,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['structure']) + {
       vehicle+: { mount: 'hatchback_rear_axle', sites: { wheel: { near: 'Near rear wheel', far: 'Far rear wheel' } } },
     },
-    part('hatchback_engine', 'Hatchback engine', [6, 5], ['power'], engineVoice=voices.engines.petrolFour),
+    part('hatchback_engine', 'Hatchback engine', [6, 5], ['power'], engineVoice=voices.engines.petrolSmall),
     part('hatchback_gearbox', 'Hatchback gearbox', [3, 3], ['transmission']),
     part('hatchback_radiator', 'Hatchback radiator', [10, 4], []),
     part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']),

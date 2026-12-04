@@ -49,7 +49,30 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
   (`packages/deadvox/tools/simulationFingerprint.ts`, `SIMULATION_EXCLUSIONS`), while the voice fields on parts are
   content, so retuning one changes content identity like any content change; only their schema is simulation source.
 
+- **The engine is an audio worklet with a crank clock and fixed pipe resonance.** A synth whose resonances glide
+  with the revs sounds like a toy: a real engine's exhaust, intake and body ring at lengths that do not change, and
+  only the firing pulses follow the revs. So one crank phase drives every cylinder's pulse, shaped in crank
+  degrees (sharper at idle), summed per bank into a damped feedback-delay pipe and then a shared one, with the banks'
+  firing order and a per-cylinder timing, force and slow-wander spread making the half orders and the uneven
+  burble; no oscillator is detuned or run at a sub-harmonic. Load shows as pulse strength, load-gated turbulence and
+  intake, never as a clip on the whole mix. Off the throttle at speed the fuel is cut: airflow and a tone replace
+  the firing, and backfires thin out. A gear whine is locked to the crank's order and a turbo whine follows its
+  own lagging spool. The sample loop runs in an AudioWorklet because per-sample feedback delays and one clock
+  cannot be built from Web Audio nodes; its model has no audio API in it
+  (`packages/presentation/src/presentation/engineModel.ts`, `createEngineModel`). The body's few resonances, a
+  virtual bass for small speakers on the low band only, and a cut of what no headphone plays stay Web Audio nodes
+  (`packages/presentation/src/presentation/engineSynth.ts`, `EngineSynth`).
+- **The voice is data, size is litres in Jsonnet.** Every number of the sound, from pulse shape to pipe damping to
+  which whines a truck carries, is preset data under `EngineVoiceSchema`, so a mod changes an engine without code.
+  Displacement is not a schema field: the Jsonnet preset helper derives level, body resonance and pipe lengths from
+  one litres number, so a sizing rule is content that a mod can change, and the schema stays a plain description of
+  a sound.
+- **Tyres.** Roll noise grows with speed and with mass, heavier tyres weighting the low-mid band. Octave-band speed
+  slopes after the CNOSSOS road-noise model and a track's own tones are not done; see Limits.
+
 ## Limits
+
+The tyre voice is still one band per ground and not CNOSSOS octave bands, and a track has no tones.
 
 A tracked build's belt stations carry no wheel part, so a track is silent until a track part has a voice of its
 own. The stand-in engine speed is a fixed five-gear map of the spike, and its slip is the car's side-slip and a

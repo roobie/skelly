@@ -36,12 +36,15 @@ export const voicesOfCar = (
 };
 
 /**
- * Stand-in for the driveline's engine speed (#2255). Five gears of fixed top speeds, each run from a share of its
- * range up to its top, with the engine revving with the throttle while the car stands.
+ * Stand-in for the driveline's engine speed (#2255). Five gears of fixed top speeds, tall enough that an engine cruises
+ * low in its range and shifts early: each gear runs from the low share to the high share of the voice's own range,
+ * the throttle pushes the revs up a little, and the engine revs with the throttle while the car stands.
  */
-const STAND_IN_GEAR_TOP_SPEEDS = [7, 14, 22, 32, 45] as const;
-const STAND_IN_SHIFT_DROP = 0.4;
-const STAND_IN_NEUTRAL_REV = 0.6;
+const STAND_IN_GEAR_TOP_SPEEDS = [6, 12, 19, 28, 40] as const;
+const STAND_IN_SHARE_LOW = 0.2;
+const STAND_IN_SHARE_HIGH = 0.5;
+const STAND_IN_THROTTLE_PUSH = 0.1;
+const STAND_IN_NEUTRAL_REV = 0.4;
 
 const standInSpeedShare = (speed: number): number => {
   const found = STAND_IN_GEAR_TOP_SPEEDS.findIndex((limit) => speed <= limit);
@@ -49,7 +52,8 @@ const standInSpeedShare = (speed: number): number => {
   const top = STAND_IN_GEAR_TOP_SPEEDS[gear]!;
   const bottom = gear > 0 ? STAND_IN_GEAR_TOP_SPEEDS[gear - 1]! : 0;
   const run = clamp((speed - bottom) / (top - bottom), 0, 1);
-  return gear > 0 ? STAND_IN_SHIFT_DROP + (1 - STAND_IN_SHIFT_DROP) * run : run;
+  const low = gear > 0 ? STAND_IN_SHARE_LOW : 0;
+  return low + (STAND_IN_SHARE_HIGH - low) * run;
 };
 
 /** The engine's state from the car's speed and the throttle, within `voice`'s own speed range. */
@@ -58,7 +62,7 @@ const standInEngine = (
   speed: number,
   { throttle }: Pick<DriveInput, 'throttle'>,
 ): EngineSoundState => {
-  const share = Math.max(standInSpeedShare(speed), throttle * STAND_IN_NEUTRAL_REV);
+  const share = Math.max(standInSpeedShare(speed) + throttle * STAND_IN_THROTTLE_PUSH, throttle * STAND_IN_NEUTRAL_REV);
   const idle = voice?.idleSimRpm ?? 0;
   return { revolutionRate: simRate(idle + share * ((voice?.redlineSimRpm ?? 0) - idle)), load: throttle };
 };

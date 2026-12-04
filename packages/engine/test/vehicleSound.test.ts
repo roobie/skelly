@@ -3,7 +3,6 @@ import type { EngineVoiceDef, TyreVoiceDef } from '../src/core/schema/vehicleVoi
 import { simPerMinute } from '../src/core/time.ts';
 import {
   engineParams,
-  firingHz,
   type VehicleSoundState,
   type VehicleVoices,
   vehicleVoiceParams,
@@ -15,10 +14,31 @@ const engine: EngineVoiceDef = {
   cylinders: 4,
   idleSimRpm: simPerMinute(800),
   redlineSimRpm: simPerMinute(6000),
-  harmonics: [0.5, 1, 0.5],
-  breath: 0.25,
-  cutoffHz: { idle: 600, full: 3000 },
-  gain: { idle: 0.2, full: 0.8 },
+  level: 0.5,
+  unevenness: { timing: 0.05, gain: 0.05 },
+  wobble: { timing: 0.03, gain: 0.05 },
+  pulse: {
+    attackDegrees: { idle: 5, redline: 15 },
+    decayDegrees: { idle: 30, redline: 70 },
+    gain: { off: 0.3, full: 1 },
+    lowCutHz: 40,
+  },
+  turbulence: { depth: 0.4, surge: 2 },
+  intake: { gain: { off: 0.05, full: 0.2 }, hz: 900 },
+  mechanical: { gain: { off: 0.1, full: 0.03 }, hz: 2500, q: 1 },
+  overrun: { airflow: 0.1, airflowHz: 700, tone: 0.05, toneOrder: 1.5 },
+  pipe: { lengthsMetres: [2], feedback: 0.5, dampingHz: 600, bankLengthMetres: 0.4, mix: 0.7 },
+  body: [{ hz: 150, q: 2, gainDb: 6 }],
+  virtualBass: { hz: 120, gain: 0.5 },
+  whines: [],
+  inertiaRealSeconds: 0.1,
+};
+
+const turboed: EngineVoiceDef = {
+  ...engine,
+  whines: [{ kind: 'turbo', gain: { off: 0, full: 0.1 }, hz: 2000, lagRealSeconds: 1 }],
+  knock: { gain: 0.4, hz: 1500, q: 1, decayDegrees: 10 },
+  overrun: { ...engine.overrun, pops: { chance: 0.2, thinning: 0.5, gain: 0.5 } },
 };
 
 /** The test's own ground row, named as a block's footstep event is. */
@@ -40,27 +60,53 @@ const stateOf = (wheels: readonly WheelSoundState[], perMinute = 3000, load = 0.
 });
 
 describe('engine voice', () => {
-  it('rises in pitch with engine speed', () => {
-    const slow = engineParams(engine, { revolutionRate: simPerMinute(1000), load: 0.5 });
-    const fast = engineParams(engine, { revolutionRate: simPerMinute(5000), load: 0.5 });
-    expect(fast.firingHz).toBeGreaterThan(slow.firingHz);
+  const at = (rpm: number, load: number) => ({ revolutionRate: simPerMinute(rpm), load });
+  const read = (voice: EngineVoiceDef, rpm = 3000, load = 0.5) => engineParams(voice, at(rpm, load));
+
+  it('keeps the voice and follows the crank rate', () => {
+    expect(read(engine, 5000).voice).toBe(engine);
+    expect(read(engine, 5000).revolutionRate).toBeGreaterThan(read(engine, 1000).revolutionRate);
   });
 
-  it('brightens and loudens with load', () => {
-    const coasting = engineParams(engine, { revolutionRate: simPerMinute(3000), load: 0 });
-    const pulling = engineParams(engine, { revolutionRate: simPerMinute(3000), load: 1 });
-    expect(pulling.cutoffHz).toBeGreaterThan(coasting.cutoffHz);
-    expect(pulling.toneGain).toBeGreaterThan(coasting.toneGain);
+  it('sharpens the pulse at idle against redline', () => {
+    expect(read(engine, 800).attackDegrees).toBeLessThan(read(engine, 6000).attackDegrees);
+    expect(read(engine, 800).decayDegrees).toBeLessThan(read(engine, 6000).decayDegrees);
   });
 
-  it('fires twice as often with twice the cylinders at the same speed', () => {
-    const speed = simPerMinute(3000);
-    expect(firingHz(speed, 8)).toBeCloseTo(2 * firingHz(speed, 4));
+  it('opens the pulses, the turbulence and the intake with load', () => {
+    const [closed, open] = [read(engine, 3000, 0.2), read(engine, 3000, 1)];
+    expect(open.pulseGain).toBeGreaterThan(closed.pulseGain);
+    expect(open.turbulence).toBeGreaterThan(closed.turbulence);
+    expect(open.intakeGain).toBeGreaterThan(closed.intakeGain);
   });
 
-  it('stays audible at idle', () => {
-    const idling = engineParams(engine, { revolutionRate: engine.idleSimRpm, load: 0 });
-    expect(idling.toneGain + idling.breathGain).toBeGreaterThan(0);
+  it('lets the mechanical rattle show most off the throttle', () => {
+    expect(read(engine, 3000, 0.2).mechanicalGain).toBeGreaterThan(read(engine, 3000, 1).mechanicalGain);
+  });
+
+  it('cuts the fuel off the throttle at speed, and not at idle', () => {
+    const lifted = read(engine, 5000, 0);
+    expect(lifted.airflowGain).toBeGreaterThan(0);
+    expect(lifted.pulseGain).toBeLessThan(read(engine, 5000, 1).pulseGain);
+    expect(read(engine, 800, 0).airflowGain).toBe(0);
+  });
+
+  it('knocks, spools and backfires only when its voice has them', () => {
+    const lifted = at(5000, 0);
+    const full = at(3000, 1);
+    expect(engineParams(engine, full).knockGain).toBe(0);
+    expect(engineParams(turboed, full).knockGain).toBeGreaterThan(0);
+    expect(engineParams(engine, lifted).popChance).toBe(0);
+    expect(engineParams(turboed, lifted).popChance).toBeGreaterThan(0);
+    expect(engineParams(engine, full).whineGains).toEqual([]);
+    expect(engineParams(turboed, full).whineGains[0]).toBeGreaterThan(
+      engineParams(turboed, at(3000, 0)).whineGains[0]!,
+    );
+    expect(engineParams(turboed, full).spoolTarget).toBeGreaterThan(engineParams(turboed, at(3000, 0)).spoolTarget);
+  });
+
+  it('passes the whole engine level through', () => {
+    expect(read({ ...engine, level: 0.25 }).level).toBe(0.25);
   });
 });
 
