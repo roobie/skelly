@@ -1,14 +1,20 @@
 import { Rng } from '@skelly/engine/math';
-import { makeScale, ReentrySpawnSearch, type Vec3 } from '@skelly/engine/world';
+import { makeScale, OutwardSearch, standingPosition, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 
 const scale = makeScale(0.5);
 const radius = 100;
-const setup = { spawn: { pos: [10, 2, -4] as Vec3, yaw: 1.25 }, groundAt: () => 2 };
-const search = (seed = 7) => new ReentrySpawnSearch(setup, scale, radius, Rng.stream(seed, 'reentry-spawn'));
+const search = (seed = 7) =>
+  new OutwardSearch({
+    origin: [10, 2, -4],
+    heightAt: () => 2,
+    radiusMetres: radius,
+    rng: Rng.stream(seed, 'outward-search'),
+    candidateAt: (metres) => standingPosition(metres, scale),
+  });
 
 /** Probes every candidate as blocked and returns them in blocks. */
-const blockedPicks = (subject: ReentrySpawnSearch, attempts: number): Vec3[] => {
+const blockedPicks = (subject: OutwardSearch, attempts: number): Vec3[] => {
   const seen: Vec3[] = [];
   subject.advance((candidate) => {
     seen.push(candidate);
@@ -19,13 +25,12 @@ const blockedPicks = (subject: ReentrySpawnSearch, attempts: number): Vec3[] => 
 
 const metresApart = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[2] - b[2]) * scale.blockSize;
 
-describe('reentry spawn search', () => {
-  it('admits the exact spawn when it is clear', () => {
+describe('outward search', () => {
+  it('takes the origin itself when it is clear', () => {
     const subject = search();
-    const spawn = subject.advance(() => 'clear', 4);
-    expect(spawn).toEqual(subject.candidate);
-    expect(metresApart(spawn!, [10 / scale.blockSize, 0, -4 / scale.blockSize])).toBe(0);
-    expect(subject.yaw).toBe(setup.spawn.yaw);
+    const found = subject.advance(() => 'clear', 4);
+    expect(found).toEqual(subject.candidate);
+    expect(metresApart(found!, [10 / scale.blockSize, 0, -4 / scale.blockSize])).toBe(0);
   });
 
   it('picks each blocked retry within the radius of the previous blocked pick', () => {

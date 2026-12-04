@@ -150,14 +150,15 @@ import {
   type Facing,
   faceCell,
   NOT_LOADED,
+  OutwardSearch,
   panelFor,
   placementCells,
   playerStartFromWorld,
-  ReentrySpawnSearch,
   raycast,
   registerLayoutVehicles,
   rotatedSize,
   rotationOf,
+  standingPosition,
   type Vec3,
   type WorldDestination,
   windowParts,
@@ -4122,7 +4123,7 @@ const startPlayWith = (
   let reentry:
     | {
         readonly baseline: ReentryDef;
-        readonly search: ReentrySpawnSearch;
+        readonly search: OutwardSearch;
         readonly handedness: HandSide;
       }
     | undefined;
@@ -4137,12 +4138,13 @@ const startPlayWith = (
     const { reentry: baseline } = requireStart(config.content, config.startId, config.debug);
     reentry = {
       baseline,
-      search: new ReentrySpawnSearch(
-        engine,
-        scale,
-        baseline.blockedSpawnRadiusMetres,
-        sim.rng(`reentry-spawn:${dead.time}`),
-      ),
+      search: new OutwardSearch({
+        origin: engine.spawn.pos,
+        heightAt: (x, z) => engine.groundAt(x, z),
+        radiusMetres: baseline.blockedSpawnRadiusMetres,
+        rng: sim.rng(`reentry-spawn:${dead.time}`),
+        candidateAt: (metres) => standingPosition(metres, scale),
+      }),
       handedness: creation.handedness(),
     };
     deathRoot.hidden = true;
@@ -4171,7 +4173,8 @@ const startPlayWith = (
     cancelHeldInput();
     input.controls.cancel();
     keyboardInput.cancel();
-    input.controls.yaw = search.yaw;
+    // Every pick keeps the spawn's facing, so the new character looks the way the start was authored.
+    input.controls.yaw = engine.spawn.yaw;
     input.controls.pitch = 0;
     input.controls.walking = false;
     snapshotIds = { ...snapshotIds, characterId: crypto.randomUUID() };

@@ -101,6 +101,7 @@ import {
   liftFurniture,
   placeFurniture,
   placement,
+  releaseFurniture,
   removalRefusal,
   removeFurniture,
   ruinFurniture,
@@ -229,6 +230,7 @@ import {
 } from './firearmHandling.ts';
 import { MagazineHandling } from './magazineHandling.ts';
 import type { TerrainEditSource } from './meshSources.ts';
+import { OutwardSearch } from './outwardSearch.ts';
 import {
   createPlayerBody,
   type MoveIntent,
@@ -2674,19 +2676,43 @@ export const createSession = (options: SessionOptions) => {
     return false;
   };
   /**
-   * The world lets go of a dead character: a trap stops holding its body, and a piece it carried stands at the death
-   * site, so neither passes to the next character.
+   * Stands a dead character's piece at the first free spot an outward search from the body finds, at the body's
+   * height so it settles onto whatever floor lies below.
    */
-  const releaseDeadCharacterHolds = (): void => {
+  const releaseCarriedNearby = (dead: NonNullable<Simulation['dead']>): void => {
+    const { radiusMetres, attempts } = reachTuning(registry).furnitureMove.deathRelease;
+    const origin: Vec3 = [body.pos[0] * s, feet()[1] * s, body.pos[2] * s];
+    const search = new OutwardSearch({
+      origin,
+      heightAt: () => origin[1],
+      radiusMetres,
+      rng: sim.rng(`death-release:${dead.time}`),
+      candidateAt: (metres) => [Math.floor(metres[0] / s), Math.floor(metres[1] / s), Math.floor(metres[2] / s)],
+    });
+    const mover = furnitureMover();
+    // Unloaded columns are skipped rather than awaited, since the release happens in one step.
+    search.advance(
+      ([x, y, z]) => (options.ready(x, z) && !releaseFurniture(mover, [x, y, z]) ? 'clear' : 'blocked'),
+      attempts,
+    );
+  };
+  /**
+   * The world lets go of a dead character: a trap stops holding its body, and a piece it carried stays in the world,
+   * which owns it, so neither passes to the next character.
+   */
+  const releaseDeadCharacterHolds = (dead: NonNullable<Simulation['dead']>): void => {
     traps.releasePlayer();
     const carried = entities.carrying();
     if (!carried || (!carried.floorLocked && setCarriedDownBeside())) {
       return;
     }
-    // A dragged piece stands where the drag left it; a lifted one with no room beside goes back where it came from.
+    // A dragged piece stands where the drag left it, and a lifted one with no room beside goes back where it came
+    // from; one with room at neither goes to a free spot near the body.
     if (!entities.covered(carried.pos, carried.size)) {
       entities.place(carried, carried.pos);
+      return;
     }
+    releaseCarriedNearby(dead);
   };
   const putDownWornOut = (): void => {
     if (setCarriedDownBeside()) {
@@ -3474,7 +3500,7 @@ export const createSession = (options: SessionOptions) => {
       }
       sim.actions.cancel();
       queue.cancel();
-      releaseDeadCharacterHolds();
+      releaseDeadCharacterHolds(sim.dead);
       retiredCharacters.push({ body, health: sim.body, character });
       character = createSessionCharacter(registry, handedness, undefined, () => inventory.itemModifiers());
       inventory.replaceCharacter(character);

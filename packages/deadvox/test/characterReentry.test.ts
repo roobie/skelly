@@ -1,6 +1,6 @@
 import type { FurnitureDef, Registry } from '@skelly/engine/content';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { makeScale, type Vec3, World } from '@skelly/engine/world';
+import { makeScale, placementCells, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistryWith } from './baseRegistry.ts';
@@ -83,17 +83,28 @@ const NEARBY: Vec3[] = [-2, -1, 0, 1, 2].flatMap((dx) =>
   [-2, -1, 0, 1, 2].map((dz): Vec3 => [STAND[0] + dx, STAND[1], STAND[2] + dz]),
 );
 
+/** Open ground around the closet, so the only room for the piece lies outside it. */
+const YARD = 24;
+const solidAt = (world: World) => (x: number, y: number, z: number) =>
+  registry.blocks[world.getBlock(x, y, z)]?.solid === true;
+
 /**
  * A character lifts the closet's long piece and turns it, so standing at its origin it would reach into the nook
- * piece; the closet has no room for it turned, and the character dies holding it.
+ * piece; the closet, a stone block standing in an open yard, has no room for it turned, and the character dies
+ * holding it.
  */
 const crampedDeathWithLiftedPiece = () => {
   const world = new World();
   const stone = registry.blockIds.get('stone')!;
+  for (let x = -YARD; x <= 7 + YARD; x++) {
+    for (let z = -YARD; z <= 7 + YARD; z++) {
+      world.setBlock(x, 0, z, stone);
+    }
+  }
   const room = (x: number, y: number, z: number) =>
     y >= 1 && y <= CLOSET_HEIGHT && ROOM_COLUMNS.some(([cx, , cz]) => cx === x && cz === z);
   for (let x = 0; x <= 7; x++) {
-    for (let y = 0; y <= CLOSET_HEIGHT + 1; y++) {
+    for (let y = 1; y <= CLOSET_HEIGHT + 1; y++) {
       for (let z = 0; z <= 7; z++) {
         if (!room(x, y, z)) {
           world.setBlock(x, y, z, stone);
@@ -101,7 +112,7 @@ const crampedDeathWithLiftedPiece = () => {
       }
     }
   }
-  const solid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]?.solid === true;
+  const solid = solidAt(world);
   const session = createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
@@ -129,7 +140,7 @@ const crampedDeathWithLiftedPiece = () => {
   const nearbyRefusals = NEARBY.map((cell) => session.placeFurniture(cell));
   session.sim.hurt(session.sim.body.health, 'fixture');
   session.frame(1);
-  return { session, piece, nook, lifted, turned, originRefusal, nearbyRefusals };
+  return { session, world, piece, nook, lifted, turned, originRefusal, nearbyRefusals };
 };
 
 describe('controlled character lifetime', () => {
@@ -237,17 +248,22 @@ describe('controlled character lifetime', () => {
     }
   });
 
-  // Where such a piece goes awaits BR's ruling; whatever it is, the next character must not inherit it.
-  it.fails('keeps a piece that fits neither beside nor back at its origin from passing to the next character', () => {
-    const { session, piece } = crampedDeathWithLiftedPiece();
+  it('stands a piece that fits neither beside nor back at its origin on a free spot in the world', () => {
+    const { session, world, piece } = crampedDeathWithLiftedPiece();
     try {
       session.replaceControlledCharacter({
         handedness: 'right',
         spawn: [STAND[0] + 0.5, 1, STAND[2] + 0.5],
         start: baseline,
       });
-      expect.soft(session.entities.carrying()).toBeUndefined();
-      expect.soft(session.entities.byUid(piece!.uid)).toBe(piece);
+      const solid = solidAt(world);
+      const cells = [...placementCells(piece!)];
+      expect(session.entities.carrying()).toBeUndefined();
+      expect(session.entities.byUid(piece!.uid)).toBe(piece);
+      expect(cells.every(([x, y, z]) => !solid(x, y, z) && session.entities.filling(x, y, z) === piece)).toBe(true);
+      const [, standsAt] = piece!.pos;
+      const supported = ([x, y, z]: Vec3) => solid(x, y - 1, z) || session.entities.filling(x, y - 1, z) !== undefined;
+      expect(cells.some((cell) => cell[1] === standsAt && supported(cell))).toBe(true);
     } finally {
       session.dispose();
     }

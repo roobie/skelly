@@ -75,8 +75,6 @@ export const SIMULATION_ENTRIES = [
   'engine/game/session.ts',
   'engine/game/simulationStepper.ts',
   'engine/game/worldSetup.ts',
-  // Where play admits a new character into the running world, which decides that character's whole run.
-  'engine/game/reentrySpawn.ts',
   // The Rapier f64 supply decides physics results; its only permitted importer, the supply seam, carries the
   // binaries into simulation identity until a consumer's import reaches them on its own.
   'src/core/rapier.ts',

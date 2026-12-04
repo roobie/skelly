@@ -2267,7 +2267,15 @@ written around. A blocked spawn must never stop a
 rejoin, so the character goes to a random spot near it instead, and near that
 spot again while each pick stays blocked. The pick draws from the world's seeded
 random streams so the world's own randomness stays reproducible. The radius is
-content because it is a feel choice. See `packages/engine/src/game/reentrySpawn.ts`, `ReentrySpawnSearch`.
+content because it is a feel choice. See `packages/engine/src/game/outwardSearch.ts`, `OutwardSearch`.
+
+A piece a character carried belongs to the world, not to whoever carries it, so a
+dead character never hands furniture to the next one. At death the piece goes down
+beside the body, or back where it came from; with room at neither, the same
+outward search finds it a free spot near the body, so it always stays in the world
+for anyone to find. The search radius and its number of tries are content for the
+same reason as the spawn's. See `packages/engine/src/game/session.ts`,
+`releaseDeadCharacterHolds`.
 
 The death card identifies the world actually played so a continued save is not
 mistaken for a different world. Returning and retaking an item must not inflate
