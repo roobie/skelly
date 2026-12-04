@@ -72,7 +72,7 @@ const UiScreenTextSchema = strictObject({
     'rail-top': ['number'],
     'rail-side': ['number'],
     'rail-bottom': ['number'],
-    muzzle: [],
+    muzzle: ['number'],
     sling: [],
     'light-mount': [],
   }),

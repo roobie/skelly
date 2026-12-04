@@ -29,7 +29,7 @@
     'rail-top': 'Top rail {number}',
     'rail-side': 'Side rail {number}',
     'rail-bottom': 'Bottom rail {number}',
-    muzzle: 'Muzzle',
+    muzzle: 'Muzzle {number}',
     sling: 'Sling mount',
     'light-mount': 'Light mount',
   },
