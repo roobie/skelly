@@ -65,7 +65,24 @@ const ratingIssue = ({
 
 type PathIssue = readonly [path: string, message: string];
 
-const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
+/** Voices on a part that cannot sound them, and ground rows that name no sound event, so a typo is not silently unheard. */
+const voiceIssues = (part: NonNullable<ItemDef['vehicle']>, { sounds }: Pick<Registry, 'sounds'>): PathIssue[] => {
+  const issues: PathIssue[] = [];
+  if (part.engineVoice && !part.capabilities.includes('power')) {
+    issues.push(['.vehicle.engineVoice', 'only a power part has an engine voice']);
+  }
+  if (part.tyreVoice && !part.capabilities.includes('wheel')) {
+    issues.push(['.vehicle.tyreVoice', 'only a wheel part has a tyre voice']);
+  }
+  for (const ground of Object.keys(part.tyreVoice?.grounds ?? {})) {
+    if (!sounds.has(ground)) {
+      issues.push([`.vehicle.tyreVoice.grounds.${ground}`, `no sound event "${ground}"`]);
+    }
+  }
+  return issues;
+};
+
+const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pick<Registry, 'sounds'>): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (part.cargoSpace && !part.addon) {
     issues.push(['.vehicle.addon', 'a cargo space needs an add-on face requirement']);
@@ -77,13 +94,7 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] 
   if (rating) {
     issues.push(['.vehicle', rating]);
   }
-  if (part.engineVoice && !part.capabilities.includes('power')) {
-    issues.push(['.vehicle.engineVoice', 'only a power part has an engine voice']);
-  }
-  if (part.tyreVoice && !part.capabilities.includes('wheel')) {
-    issues.push(['.vehicle.tyreVoice', 'only a wheel part has a tyre voice']);
-  }
-  return issues;
+  return [...issues, ...voiceIssues(part, registry)];
 };
 
 /**
@@ -302,7 +313,7 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
     }
     if (item.vehicle) {
       issues.push(
-        ...partMetadataIssues(item.vehicle).map(([path, problem]) => ({
+        ...partMetadataIssues(item.vehicle, registry).map(([path, problem]) => ({
           section: 'items' as const,
           id: item.id,
           path,

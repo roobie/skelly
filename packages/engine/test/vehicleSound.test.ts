@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineVoiceDef, TyreVoiceDef } from '../src/core/schema/vehicleVoices.ts';
+import { simPerMinute } from '../src/core/time.ts';
 import {
   engineParams,
+  firingHz,
   type VehicleSoundState,
   type VehicleVoices,
   vehicleVoiceParams,
@@ -11,8 +13,8 @@ import {
 
 const engine: EngineVoiceDef = {
   cylinders: 4,
-  idleSimRpm: 800,
-  redlineSimRpm: 6000,
+  idleSimRpm: simPerMinute(800),
+  redlineSimRpm: simPerMinute(6000),
   harmonics: [0.5, 1, 0.5],
   breath: 0.25,
   cutoffHz: { idle: 600, full: 3000 },
@@ -32,27 +34,32 @@ const tyre: TyreVoiceDef = {
 const rolling: WheelSoundState = { contact: true, rollSpeed: 15, slip: 0, ground: undefined };
 const airborne: WheelSoundState = { ...rolling, contact: false };
 
-const stateOf = (wheels: readonly WheelSoundState[], simRpm = 3000, load = 0.5): VehicleSoundState => ({
-  engine: { simRpm, load },
+const stateOf = (wheels: readonly WheelSoundState[], perMinute = 3000, load = 0.5): VehicleSoundState => ({
+  engine: { revolutionRate: simPerMinute(perMinute), load },
   wheels,
 });
 
 describe('engine voice', () => {
   it('rises in pitch with engine speed', () => {
-    const slow = engineParams(engine, { simRpm: 1000, load: 0.5 });
-    const fast = engineParams(engine, { simRpm: 5000, load: 0.5 });
+    const slow = engineParams(engine, { revolutionRate: simPerMinute(1000), load: 0.5 });
+    const fast = engineParams(engine, { revolutionRate: simPerMinute(5000), load: 0.5 });
     expect(fast.firingHz).toBeGreaterThan(slow.firingHz);
   });
 
   it('brightens and loudens with load', () => {
-    const coasting = engineParams(engine, { simRpm: 3000, load: 0 });
-    const pulling = engineParams(engine, { simRpm: 3000, load: 1 });
+    const coasting = engineParams(engine, { revolutionRate: simPerMinute(3000), load: 0 });
+    const pulling = engineParams(engine, { revolutionRate: simPerMinute(3000), load: 1 });
     expect(pulling.cutoffHz).toBeGreaterThan(coasting.cutoffHz);
     expect(pulling.toneGain).toBeGreaterThan(coasting.toneGain);
   });
 
+  it('fires twice as often with twice the cylinders at the same speed', () => {
+    const speed = simPerMinute(3000);
+    expect(firingHz(speed, 8)).toBeCloseTo(2 * firingHz(speed, 4));
+  });
+
   it('stays audible at idle', () => {
-    const idling = engineParams(engine, { simRpm: engine.idleSimRpm, load: 0 });
+    const idling = engineParams(engine, { revolutionRate: engine.idleSimRpm, load: 0 });
     expect(idling.toneGain + idling.breathGain).toBeGreaterThan(0);
   });
 });

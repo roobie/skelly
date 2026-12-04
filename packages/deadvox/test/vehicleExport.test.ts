@@ -55,6 +55,23 @@ const modPart = (
   ],
 });
 
+const engineVoice = {
+  cylinders: 4,
+  idleSimRpm: 800,
+  redlineSimRpm: 6000,
+  harmonics: [1],
+  breath: 0.2,
+  cutoffHz: { idle: 600, full: 3000 },
+  gain: { idle: 0.2, full: 0.8 },
+};
+const groundVoice = { gain: 0.3, bandHz: 500, q: 1, riseHz: 100, squeal: 0 };
+const tyreVoice = (ground?: string) => ({
+  fullSpeedMetresPerSimSecond: 20,
+  ground: groundVoice,
+  ...(ground ? { grounds: { [ground]: groundVoice } } : {}),
+  squeal: { hz: 1000, q: 10, gain: 0.5, onsetSlip: 0.2, fullSlip: 0.8 },
+});
+
 const fitting = (id: string, part: string, supportedBy: string[] = []) => ({ id, part, at: [0, 0, 0], supportedBy });
 const blueprint = (...fittings: object[]) => ({ vehicleBlueprints: [{ id: 'fixture_cart', name: 'Cart', fittings }] });
 
@@ -198,6 +215,21 @@ describe('vehicle export contract', () => {
       'vehicleBlueprints[0].fittings[0].finish',
     ],
     ['a lifting part without a rated load', modPart('fixture_cell', ['lift']), 'items[0].vehicle'],
+    [
+      'an engine voice on a part that is no power part',
+      modPart('fixture_cell', ['structure'], undefined, { engineVoice }),
+      'items[0].vehicle.engineVoice',
+    ],
+    [
+      'a tyre voice on a part that is no wheel',
+      modPart('fixture_cell', ['structure'], undefined, { tyreVoice: tyreVoice() }),
+      'items[0].vehicle.tyreVoice',
+    ],
+    [
+      'a tyre voice ground that names no sound event',
+      modPart('fixture_cell', ['wheel'], undefined, { tyreVoice: tyreVoice('footstep_no_such_ground') }),
+      'items[0].vehicle.tyreVoice.grounds.footstep_no_such_ground',
+    ],
     [
       'a rated load on a part that does not lift',
       modPart('fixture_cell', ['structure'], undefined, { ratedLoadKg: 500 }),

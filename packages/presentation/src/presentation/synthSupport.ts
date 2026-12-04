@@ -1,7 +1,7 @@
 /** How fast a voice follows a new setting, so a parameter that jumps does not click. */
 const SMOOTHING_SECONDS = 0.04;
 
-export const NOISE_SECONDS = 2;
+const NOISE_SECONDS = 2;
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -19,16 +19,26 @@ const noiseOf = (context: BaseAudioContext): AudioBuffer => {
   return buffer;
 };
 
-/** A looping noise source started `offsetSeconds` into the buffer, so two bands of it are not the same noise. */
-export const noiseSource = (context: BaseAudioContext, offsetSeconds: number): AudioBufferSourceNode => {
+/**
+ * A looping noise source started `share` of the way into the buffer, so bands that start at different shares are not
+ * the same noise.
+ */
+export const noiseSource = (context: BaseAudioContext, share: number): AudioBufferSourceNode => {
   const source = context.createBufferSource();
   source.buffer = noiseOf(context);
   source.loop = true;
-  source.start(0, offsetSeconds);
+  source.start(0, share * NOISE_SECONDS);
   return source;
 };
 
-/** Moves `param` towards `value`, rather than to it, so a setting that jumps does not click. */
-export const approach = (param: AudioParam, value: number, context: BaseAudioContext): void => {
-  param.setTargetAtTime(value, context.currentTime, SMOOTHING_SECONDS);
+/**
+ * Moves `param` towards `value`, rather than to it, so a setting that jumps does not click. A voice's first setting
+ * is set at once, since there is no earlier sound to glide from.
+ */
+export const approach = (param: AudioParam, value: number, context: BaseAudioContext, first: boolean): void => {
+  if (first) {
+    param.setValueAtTime(value, context.currentTime);
+  } else {
+    param.setTargetAtTime(value, context.currentTime, SMOOTHING_SECONDS);
+  }
 };

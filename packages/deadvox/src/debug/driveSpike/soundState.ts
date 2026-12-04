@@ -1,5 +1,7 @@
 import type { Registry } from '@skelly/engine/content';
+import { simRate } from '@skelly/engine/sim';
 import {
+  BLOCK_FOOTSTEP_FAMILY,
   type EngineSoundState,
   type VehicleSoundState,
   type VehicleVoices,
@@ -34,8 +36,8 @@ export const voicesOfCar = (
 };
 
 /**
- * STAND-IN until the driveline stage gives the engine its own speed from the gears. Five gears of fixed top speeds,
- * each run from a share of its range up to its top, with the engine revving with the throttle while the car stands.
+ * Stand-in for the driveline's engine speed (#2255). Five gears of fixed top speeds, each run from a share of its
+ * range up to its top, with the engine revving with the throttle while the car stands.
  */
 const STAND_IN_GEAR_TOP_SPEEDS = [7, 14, 22, 32, 45] as const;
 const STAND_IN_SHIFT_DROP = 0.4;
@@ -50,7 +52,7 @@ const standInSpeedShare = (speed: number): number => {
   return gear > 0 ? STAND_IN_SHIFT_DROP + (1 - STAND_IN_SHIFT_DROP) * run : run;
 };
 
-/** The engine's state from the car's speed and the throttle, within `voice`'s own rpm range. */
+/** The engine's state from the car's speed and the throttle, within `voice`'s own speed range. */
 const standInEngine = (
   voice: VehicleVoices['engine'],
   speed: number,
@@ -58,11 +60,11 @@ const standInEngine = (
 ): EngineSoundState => {
   const share = Math.max(standInSpeedShare(speed), throttle * STAND_IN_NEUTRAL_REV);
   const idle = voice?.idleSimRpm ?? 0;
-  return { simRpm: idle + share * ((voice?.redlineSimRpm ?? 0) - idle), load: throttle };
+  return { revolutionRate: simRate(idle + share * ((voice?.redlineSimRpm ?? 0) - idle)), load: throttle };
 };
 
 /**
- * STAND-IN until the tyre stage measures slip at each contact: how far the car points off the way it travels, plus a
+ * Stand-in for the tyre model's slip at each contact (#2255): how far the car points off the way it travels, plus a
  * locked wheel under the brake or the handbrake.
  */
 const SIDESLIP_TO_SLIP = 4;
@@ -92,7 +94,7 @@ const groundUnder = (
   for (let y = top; y > top - GROUND_PROBE_BLOCKS; y--) {
     const block = blocks[source.blockAt(x, y, z)];
     if (block?.solid) {
-      return block.footsteps?.player;
+      return block.footsteps?.[BLOCK_FOOTSTEP_FAMILY];
     }
   }
   return undefined;

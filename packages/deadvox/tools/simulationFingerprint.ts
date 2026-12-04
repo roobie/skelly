@@ -122,6 +122,8 @@ export const SIMULATION_EXCLUSIONS = [
   // Its public-cartography types describe printable features, not simulation or saved state.
   'engine/core/publicCartography.ts',
   'engine/game/audioPresentation.ts',
+  // Vehicle voices are heard, never simulated: the mapping reads a sound state and writes nothing back.
+  'engine/core/vehicleSound.ts',
   'engine/game/actorAudio.ts',
   // Debug ragdoll staging and its tuning are presentation; corpse physics must not invalidate saves.
   'engine/game/ragdollConfig.ts',

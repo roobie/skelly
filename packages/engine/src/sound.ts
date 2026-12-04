@@ -1,6 +1,12 @@
 export { type DropReceiverContext, pileDropSound } from './core/dropSounds.ts';
 export { foliageRustle, initialRustleClock } from './core/foliageRustle.ts';
-export { advanceFootsteps, footstepEventAt, initialFootstepClock, isHardLanding } from './core/footsteps.ts';
+export {
+  advanceFootsteps,
+  BLOCK_FOOTSTEP_FAMILY,
+  footstepEventAt,
+  initialFootstepClock,
+  isHardLanding,
+} from './core/footsteps.ts';
 export type { SoundEventId, SoundId } from './core/soundEvents.ts';
 export { soundOcclusion } from './core/soundOcclusion.ts';
 export type { SoundEmission } from './core/soundPicker.ts';

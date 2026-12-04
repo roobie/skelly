@@ -1,9 +1,11 @@
 import type { Registry } from './content.ts';
 import type { EngineVoiceDef, TyreVoiceDef } from './schema/vehicleVoices.ts';
+import type { SimRate } from './time.ts';
 
 /** How hard and how fast the engine runs, as the sound reads it. */
 export interface EngineSoundState {
-  readonly simRpm: number;
+  /** Crankshaft revolutions per sim second. */
+  readonly revolutionRate: SimRate;
   /** 0 closed throttle to 1 full load. */
   readonly load: number;
 }
@@ -11,7 +13,7 @@ export interface EngineSoundState {
 /** What one wheel does to the ground, as the sound reads it. */
 export interface WheelSoundState {
   readonly contact: boolean;
-  /** How fast the tyre rolls over the ground, in metres per second. */
+  /** How fast the tyre rolls over the ground, in metres per sim second. */
   readonly rollSpeed: number;
   /** 0 gripping to 1 sliding. */
   readonly slip: number;
@@ -77,18 +79,21 @@ export const voicesOfParts = (
   };
 };
 
+/** How often a four-stroke engine fires: each cylinder once in two revolutions. */
+export const firingHz = (revolutionRate: SimRate, cylinders: number): number => (revolutionRate * cylinders) / 2;
+
 /**
  * The engine's tone and breath at `state`: the firing frequency follows the engine speed, and the loudness and the
  * brightness follow the load and the speed together, so an engine coasting at high speed is still raised and an idling
  * one stays audible.
  */
-export const engineParams = (voice: EngineVoiceDef, { simRpm, load }: EngineSoundState): EngineParams => {
-  const speedShare = clamp01((simRpm - voice.idleSimRpm) / (voice.redlineSimRpm - voice.idleSimRpm));
+export const engineParams = (voice: EngineVoiceDef, { revolutionRate, load }: EngineSoundState): EngineParams => {
+  const speedShare = clamp01((revolutionRate - voice.idleSimRpm) / (voice.redlineSimRpm - voice.idleSimRpm));
   const effort = (clamp01(load) + speedShare) / 2;
   const loudness = lerp(voice.gain.idle, voice.gain.full, effort);
   return {
     harmonics: voice.harmonics,
-    firingHz: (Math.max(0, simRpm) * voice.cylinders) / 120,
+    firingHz: firingHz(revolutionRate, voice.cylinders),
     toneGain: loudness * (1 - voice.breath),
     breathGain: loudness * voice.breath,
     cutoffHz: lerp(voice.cutoffHz.idle, voice.cutoffHz.full, effort),

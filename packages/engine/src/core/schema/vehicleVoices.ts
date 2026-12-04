@@ -13,20 +13,21 @@ import {
   record,
   strictObject,
 } from 'valibot';
-import { Fraction, Id, NonNegative, Positive } from './primitives.ts';
+import { Fraction, Id, NonNegative, Positive, SimPerMinute } from './primitives.ts';
 
 /** How many harmonics of the firing frequency an engine voice may stack; more than this is not an engine's tone. */
 export const MAX_ENGINE_HARMONICS = 8;
 
 /**
  * How an engine part sounds, synthesized live from its speed and load. The tone is the firing frequency
- * (`rpm * cylinders / 120`, a four-stroke) and its harmonics; the rest is breath and the filter that dulls it.
+ * (`packages/engine/src/core/vehicleSound.ts`, `firingHz`) and its harmonics; the rest is breath and the filter that dulls it.
  */
 export const EngineVoiceSchema = pipe(
   strictObject({
     cylinders: pipe(number(), integer(), minValue(1), maxValue(16)),
-    idleSimRpm: Positive,
-    redlineSimRpm: Positive,
+    /** Authored in revolutions per sim minute; read as a rate per sim second, like a gun's `roundsPerSimMinute`. */
+    idleSimRpm: SimPerMinute,
+    redlineSimRpm: SimPerMinute,
     /** The gain of each harmonic of the firing frequency, the fundamental first; a hollow voice has few, a rasping one many. */
     harmonics: pipe(array(Fraction), minLength(1), maxLength(MAX_ENGINE_HARMONICS)),
     /** The share of the voice that is intake and exhaust noise rather than tone. */

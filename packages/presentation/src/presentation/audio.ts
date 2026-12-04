@@ -216,10 +216,11 @@ const routeVoice = (
 };
 
 const stopVehicleVoice = ({ synth, route }: VehicleVoice): void => {
-  synth.stop();
-  for (const node of route ? [route.filter, route.wallGain, route.panner] : []) {
-    node.disconnect();
-  }
+  synth.release(() => {
+    for (const node of route ? [route.filter, route.wallGain, route.panner] : []) {
+      node.disconnect();
+    }
+  });
 };
 
 /** Thin Web Audio adapter; sound choices live in pure core modules and what is heard in `hearing.ts`. */
