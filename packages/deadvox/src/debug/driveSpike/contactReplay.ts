@@ -16,7 +16,6 @@ import { SURFACE_KINDS, type TerrainSource } from './terrainSurfaces.ts';
 
 const BLOCK_METRES = 0.5;
 const GROUND_BLOCK = 10;
-const STEPS = 360;
 
 /** Flat ground with a one-block step and then a row of one-block kerbs across the car's path along +x. */
 const groundBlock = (x: number): number => {
@@ -97,9 +96,10 @@ type Drive = (tick: number) => DriveInput;
  */
 const throttleAndWeave: Drive = (tick) => keys({ throttle: 1, steer: weave(tick) });
 
-const BRAKE_FROM_TICK = 120;
-const HANDBRAKE_FROM_TICK = 170;
-const REVERSE_FROM_TICK = 220;
+// The slowest model needs this long to move the car well clear of its start before the brake.
+const BRAKE_FROM_TICK = 240;
+const HANDBRAKE_FROM_TICK = 290;
+const REVERSE_FROM_TICK = 340;
 
 /** Throttle, then brake, then handbrake, then reverse, weaving throughout, so each of those inputs shapes the trace. */
 const brakeHandbrakeReverse: Drive = (tick) => {
@@ -120,10 +120,10 @@ const hatchback = carOn([1.3, -1.3], 2.1, [1874, 2053, 399]);
 const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
 
 /** The cars and drives replayed, by name. */
-const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly drive: Drive }>> = {
-  'four-wheel throttle': { car: hatchback, drive: throttleAndWeave },
-  'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse },
-  'three-axle throttle': { car: threeAxle, drive: throttleAndWeave },
+const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly drive: Drive; readonly steps: number }>> = {
+  'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
+  'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
+  'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
 };
 
 /** One scenario on one model and surface: the per-step trace of the car's pose, and the farthest the car got from its start. */
@@ -135,7 +135,7 @@ export interface ContactReplay {
 /** Every scenario on every contact model and surface, keyed `"<scenario> <model> <surface>"`. */
 export function runContactReplay(api: SpikeApi) {
   const replays: Record<string, ContactReplay> = {};
-  for (const [name, { car, drive }] of Object.entries(SCENARIOS)) {
+  for (const [name, { car, drive, steps }] of Object.entries(SCENARIOS)) {
     for (const contact of CONTACT_MODEL_NAMES) {
       for (const surface of SURFACE_KINDS) {
         const spike = new SpikeWorld({ api, source: ground, surface });
@@ -143,7 +143,7 @@ export function runContactReplay(api: SpikeApi) {
         spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
         const trace: Trace[] = [];
         let farthestSquared = 0;
-        for (let tick = 0; tick < STEPS; tick++) {
+        for (let tick = 0; tick < steps; tick++) {
           spike.driveInput = drive(tick);
           spike.step();
           const { position, rotation } = spike.carPose()!;
