@@ -104,7 +104,7 @@ it('brings the aimed pistol sight to the dominant eye on the dominant side of th
       const fromEye = (side: 'right' | 'left') => Math.hypot(...sight.map((v, axis) => v - pose.eyes[side][axis]!));
       expect(fromEye(handedness)).toBeLessThan(fromEye(off));
       expect((pose.eye[0] + sight[0]) * outward).toBeGreaterThan(0);
-      expect(adsCameraEye({ figure, pose, ads, pitch }).eye[0] * outward).toBeGreaterThan(0);
+      expect(adsCameraEye({ figure, pose, ads }).eye[0] * outward).toBeGreaterThan(0);
     }
   }
 });
@@ -318,7 +318,7 @@ it('keeps pistol grip contacts within fixed arm reach through the look bounds st
             aimFrame: NEUTRAL_AIM,
             loweredPitchRadians: 0,
             stockSeat: bodyPose.stockSeats.right,
-            seatFrame: playerHeldSeatFrame(bodyPose, pitch),
+            seatFrame: playerHeldSeatFrame(bodyPose),
             adsEyes: bodyPose.eyes,
           });
           const gltfScene = source.heldByHand.get('right')!.children[0]!.children[0]!.children[0]!;
