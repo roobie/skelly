@@ -2653,8 +2653,8 @@ export const createSession = (options: SessionOptions) => {
     }
     return reason;
   };
-  /** Worn out, the player sets the piece down in front, or beside, wherever it first fits. */
-  const putDownWornOut = (): void => {
+  /** Sets the carried piece down in front of the player, or beside, wherever it first fits; false when nowhere does. */
+  const setCarriedDownBeside = (): boolean => {
     const carried = entities.carrying()!;
     const [fx, , fz] = aimDirection(sampledInput().yaw, 0, NEUTRAL_AIM);
     const length = Math.hypot(fx, fz) || 1;
@@ -2666,9 +2666,29 @@ export const createSession = (options: SessionOptions) => {
       const dz = (fx * Math.sin(angle) + fz * Math.cos(angle)) / length;
       const aimed: Vec3 = [Math.floor(body.pos[0] + dx * clear), y, Math.floor(body.pos[2] + dz * clear)];
       if (!placePiece(aimed)) {
-        (options.refusal ?? options.notice)(claimed(registry.ui, 'interface')!.furnitureMoveMessages.wornOut);
-        return;
+        return true;
       }
+    }
+    return false;
+  };
+  /**
+   * The world lets go of a dead character: a trap stops holding its body, and a piece it carried stands at the death
+   * site, so neither passes to the next character.
+   */
+  const releaseDeadCharacterHolds = (): void => {
+    traps.releasePlayer();
+    const carried = entities.carrying();
+    if (!carried || (!carried.floorLocked && setCarriedDownBeside())) {
+      return;
+    }
+    // A dragged piece stands where the drag left it; a lifted one with no room beside goes back where it came from.
+    if (!entities.covered(carried.pos, carried.size)) {
+      entities.place(carried, carried.pos);
+    }
+  };
+  const putDownWornOut = (): void => {
+    if (setCarriedDownBeside()) {
+      (options.refusal ?? options.notice)(claimed(registry.ui, 'interface')!.furnitureMoveMessages.wornOut);
     }
   };
 
@@ -3452,6 +3472,7 @@ export const createSession = (options: SessionOptions) => {
       }
       sim.actions.cancel();
       queue.cancel();
+      releaseDeadCharacterHolds();
       retiredCharacters.push({ body, health: sim.body, character });
       character = createSessionCharacter(registry, handedness, undefined, () => inventory.itemModifiers());
       inventory.replaceCharacter(character);
