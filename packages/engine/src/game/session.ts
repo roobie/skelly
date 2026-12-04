@@ -3432,14 +3432,20 @@ export const createSession = (options: SessionOptions) => {
   let crafting = new CraftCommands({ inventory, character, sim, queue, reach });
   const retiredCharacters: { body: Body; health: Simulation['body']; character: Character }[] = [];
   const session = {
+    /** Whether a new character's standing body fits at `position` without overlapping the world. */
+    characterFitsAt: (position: Readonly<Vec3>): boolean =>
+      !bodyOverlapsTerrain(createPlayerBody(scale, [...position], Player), physicalSolid),
+    /** Admits a new character in place of the dead one; the world, its owners and its history carry on. */
     replaceControlledCharacter: ({
       handedness,
       spawn,
       start,
+      debugStartKit = false,
     }: {
       handedness: HandSide;
       spawn: Vec3;
       start: Parameters<typeof applyPersonalStartState>[1];
+      debugStartKit?: boolean;
     }): void => {
       if (!sim.dead) {
         throw new Error('Only a dead character can be replaced');
@@ -3488,7 +3494,7 @@ export const createSession = (options: SessionOptions) => {
       bindForcing();
       bindCutting();
       crafting = new CraftCommands({ inventory, character, sim, queue, reach });
-      applyPersonalStartState(inventory, start, { character, body: sim.body, calendar: sim.calendar });
+      applyPersonalStartState(inventory, start, { character, body: sim.body, calendar: sim.calendar, debugStartKit });
       aim = makeAim();
       scenarioRun?.replaceCharacter();
       wonByControlledCharacter = false;

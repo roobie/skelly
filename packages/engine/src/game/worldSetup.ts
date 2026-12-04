@@ -263,6 +263,13 @@ export function createWorldSetup(
   };
 }
 
+/** A spot in metres as the block-space position a body stands at, just clear of the ground it stands on. */
+export const standingPosition = ([x, y, z]: Readonly<Vec3>, { blockSize }: Scale): Vec3 => [
+  x / blockSize,
+  y / blockSize + 0.01,
+  z / blockSize,
+];
+
 /**
  * Resolve the initial pose in block space; restored state bypasses debug starts and focus. A focus the site
  * does not show falls back to the default spawn and is returned as `unknownFocus`, so the caller can say so.
@@ -273,23 +280,19 @@ export function playerStartFromWorld(
   debugStart?: DebugStart,
   start: { restoring?: boolean; focus?: string | undefined } = {},
 ): { position: Vec3; yaw: number; unknownFocus?: string } {
-  const { blockSize } = scale;
   const fresh = !start.restoring;
   if (debugStart && fresh) {
     const { x, z, yawDegrees } = debugStart;
     return {
-      position: [x / blockSize, setup.groundAt(x, z) / blockSize + 0.01, z / blockSize],
+      position: standingPosition([x, setup.groundAt(x, z), z], scale),
       yaw: yawDegrees === undefined ? setup.spawn.yaw : (yawDegrees * Math.PI) / 180,
     };
   }
   const focus = fresh ? start.focus : undefined;
   const focused = focus === undefined ? undefined : setup.site?.focus?.(focus);
-  const {
-    pos: [x, y, z],
-    yaw,
-  } = focused ?? setup.spawn;
+  const { pos, yaw } = focused ?? setup.spawn;
   return {
-    position: [x / blockSize, y / blockSize + 0.01, z / blockSize],
+    position: standingPosition(pos, scale),
     yaw,
     ...(focus !== undefined && !focused ? { unknownFocus: focus } : {}),
   };

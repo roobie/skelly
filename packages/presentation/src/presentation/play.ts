@@ -1,12 +1,13 @@
 // Normal play: walk, look, loot, manage what you carry, eat, drink and light your way.
 // The simulation core runs the clock, the player's physics, needs and the handling
-// queue; Esc pauses it. When health runs out, the death screen offers a new world.
+// queue; Esc pauses it. When health runs out, the death screen offers a new character in the running world.
 
 import {
   type ActorFigureFiles,
   type BodyTuningDef,
   loadActorFigureFiles,
   type RecipeDef,
+  type ReentryDef,
   repairTargetName,
 } from '@skelly/engine/content';
 import {
@@ -152,6 +153,7 @@ import {
   panelFor,
   placementCells,
   playerStartFromWorld,
+  ReentrySpawnSearch,
   raycast,
   registerLayoutVehicles,
   rotatedSize,
@@ -181,6 +183,7 @@ import { renderAudioOptions } from '../ui/audioOptions.ts';
 import { chargerPanel } from '../ui/chargerPanel.ts';
 import { mountCraftPanel } from '../ui/craftController.ts';
 import { runningCraftPresentation } from '../ui/craftReadout.ts';
+import { type CharacterCreation, characterCreation } from '../ui/characterCreation.ts';
 import { showDeath } from '../ui/death.ts';
 import { appendError } from '../ui/errorLog.ts';
 import { type ErrorReportContext, setErrorReportContext } from '../ui/errorReport.ts';
@@ -1133,7 +1136,11 @@ const startPlayWith = (
     worldReady: () => worldLoading.ready,
     pointerLocked: () => input.locked,
     menuPointer: () => input.menuPointer,
-    beforeSleep: () => options.saveController?.beforeSleep(),
+    beforeSleep: () => {
+      if (!deathRecorded) {
+        options.saveController?.beforeSleep();
+      }
+    },
     replaying: () => replayPlayer !== undefined,
     replayPlayer: () => replayPlayer,
     replaySample: () => replaySample,
@@ -1360,23 +1367,12 @@ const startPlayWith = (
   });
   document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
 
-  const {
-    sim,
-    inventory,
-    entities,
-    queue,
-    firearms,
-    magazines,
-    aim,
-    quickbar,
-    survival,
-    rest,
-    body,
-    feet,
-    pileDistance,
-    entityDistance,
-    nameOf,
-  } = session;
+  const { sim, inventory, entities, feet, pileDistance, entityDistance, nameOf } = session;
+  let { queue, firearms, magazines, aim, quickbar, survival, rest, body, playerCombat } = session;
+  /** A new character after death brings its own owners, while the world's owners above stay. */
+  const bindControlledCharacter = (): void => {
+    ({ queue, firearms, magazines, aim, quickbar, survival, rest, body, playerCombat } = session);
+  };
   // What a pile settles on, for the sound its arrival makes.
   const dropReceivers = {
     blockIdAt: (x: number, y: number, z: number) => engine.simulationWorld.getBlock(x, y, z),
@@ -1440,7 +1436,12 @@ const startPlayWith = (
   if (!(options.saveController || options.restore)) {
     snapshotIds = { worldId: crypto.randomUUID(), characterId: crypto.randomUUID() };
   }
-  const { actors: actorSystem, playerCombat, actorStore } = session;
+  /**
+   * Set once this world's death checkpoint is queued. The save keeps that record and writes no new character, since
+   * saving a new character in the same world needs save identity per character (#2197).
+   */
+  let deathRecorded = false;
+  const { actors: actorSystem, actorStore } = session;
   const { load: applyColumnLoad, unload: applyColumnUnload } = columnArrival(session, engine);
   const replayDriver = createInputReplayDriver(replayPlayer, {
     terrain: {
@@ -1653,7 +1654,7 @@ const startPlayWith = (
     actionRefusal: () => sim.body.actionRefusal,
     attachmentCandidates: (firearmUid, slotId) => session.firearmAttachments.offers(firearmUid, slotId),
   };
-  screen = new InventoryScreen(inventoryPanel, inventory, queue, hooks);
+  screen = new InventoryScreen(inventoryPanel, inventory, () => queue, hooks);
 
   // Render-free play has no pictures, so the target keeps its name and rows without a second rendering path.
   const worldTargetView = () =>
@@ -1931,9 +1932,13 @@ const startPlayWith = (
     weather,
     flashlight,
     solidity: { isSolid: session.physicalSolid, isOpaque: session.isOpaque, rayCells: session.rayCells },
-    body,
+    get body() {
+      return body;
+    },
     inventory,
-    character: session.character,
+    get character() {
+      return session.character;
+    },
     newGame: options.restore === undefined,
     sim,
     input: input.controls,
@@ -3756,7 +3761,9 @@ const startPlayWith = (
 
   const prepareStreaming = (now: RealTimestamp): void => {
     keyboardInput.reconcileFocus();
-    streamer.update(body.pos[0], body.pos[2], viewCentre(), detachedViewOf()?.meshShape);
+    // A new character's spot streams in before the character stands there.
+    const [x, , z] = reentry?.search.candidate ?? body.pos;
+    streamer.update(x, z, viewCentre(), detachedViewOf()?.meshShape);
     if (!worldLoading.ready && replayDriver && !replayDriver.initializeColumns()) {
       worldLoading.fail('Recorded terrain could not be initialized. Reload and choose another replay.');
     }
@@ -3870,7 +3877,6 @@ const startPlayWith = (
     }
     if (sim.dead) {
       die(sim.dead);
-      return false;
     }
     return true;
   };
@@ -3929,8 +3935,11 @@ const startPlayWith = (
     caseEffects.update(sim.time);
     updateGore(dt);
     impactEffects.update(dt, config.debug && debugLaserEnabled);
+    advanceReentry();
     simulationMs = realNow() - mark;
-    options.saveController?.afterFrame();
+    if (!deathRecorded) {
+      options.saveController?.afterFrame();
+    }
     updateGuidance();
     observePlaytestFrame(elapsedReal, now);
     debugTools?.advanceRagdollSweep(dt);
@@ -4105,11 +4114,84 @@ const startPlayWith = (
     });
   };
 
-  /** Stops play and shows what happened; "New world" reloads with the next seed. */
-  const die = ({ cause, time }: { cause: string; time: number }) => {
-    options.saveController?.finishDeath();
+  /** The death the card shows, so a death is presented once while the world keeps running behind it. */
+  let presentedDeath: (typeof sim)['dead'];
+  /** When the controlled character entered, for how long it survived. */
+  let characterEnteredAt = 0;
+  /** The new character on its way in: its start's reentry baseline, spawn search and the hand chosen on the card. */
+  let reentry:
+    | {
+        readonly baseline: ReentryDef;
+        readonly search: ReentrySpawnSearch;
+        readonly handedness: HandSide;
+      }
+    | undefined;
+  const deathRoot = $('death');
+
+  const beginReentry = (creation: CharacterCreation): void => {
+    const { dead } = sim;
+    if (!dead || reentry) {
+      return;
+    }
+    const { reentry: baseline } = requireStart(config.content, config.startId, config.debug);
+    reentry = {
+      baseline,
+      search: new ReentrySpawnSearch(
+        engine,
+        scale,
+        baseline.blockedSpawnRadiusMetres,
+        sim.rng(`reentry-spawn:${dead.time}`),
+      ),
+      handedness: creation.handedness(),
+    };
+    deathRoot.hidden = true;
+    // The card's click is the gesture that may take the pointer, so the new character starts under control.
+    input.lock();
+  };
+
+  /** Tries the new character's spot each frame; admits the character once a body fits there. */
+  const advanceReentry = (): void => {
+    if (!reentry) {
+      return;
+    }
+    const { baseline, search, handedness } = reentry;
+    const spawn = search.advance((candidate) => {
+      if (!engine.simulationWorld.ready(candidate[0], candidate[2])) {
+        return 'unready';
+      }
+      return session.characterFitsAt(candidate) ? 'clear' : 'blocked';
+    }, baseline.spawnAttemptsPerFrame);
+    if (!spawn) {
+      return;
+    }
+    reentry = undefined;
+    session.replaceControlledCharacter({ handedness, spawn, start: baseline, debugStartKit: config.debug });
+    bindControlledCharacter();
+    cancelHeldInput();
+    input.controls.cancel();
+    keyboardInput.cancel();
+    input.controls.yaw = search.yaw;
+    input.controls.pitch = 0;
+    input.controls.walking = false;
+    snapshotIds = { ...snapshotIds, characterId: crypto.randomUUID() };
+    characterEnteredAt = sim.time;
+    presentedDeath = undefined;
+    sim.paused = syncMenuState().paused || (debugTools?.frozen ?? false);
+  };
+
+  /** Shows what happened to the controlled character; the world keeps running behind the card. */
+  const die = (dead: NonNullable<(typeof sim)['dead']>) => {
+    if (presentedDeath === dead) {
+      return;
+    }
+    presentedDeath = dead;
+    const { cause, time } = dead;
+    if (!deathRecorded) {
+      deathRecorded = true;
+      options.saveController?.finishDeath();
+    }
     input.unlock();
-    const survived = elapsedGameSeconds(sim.clock, time);
+    const survived = elapsedGameSeconds(sim.clock, time) - elapsedGameSeconds(sim.clock, characterEnteredAt);
     recording?.metrics.recordDeath(cause, survived);
     recording?.save();
     mainMenuOpen = false;
@@ -4128,14 +4210,13 @@ const startPlayWith = (
       looted: inventory.looted,
       searched: [...entities.all].filter((e) => e.searched).length,
     };
-    showDeath(
-      $('death'),
-      registry,
-      summary,
-      guide
-        ? { act: restartPractice, label: guide.definition.chrome.restart }
-        : { act: () => options.page.newWorld(config.seed + 1) },
-    );
+    if (guide) {
+      showDeath(deathRoot, registry, summary, { act: restartPractice, label: guide.definition.chrome.restart });
+      return;
+    }
+    // Each new character is asked for its hand the way a first character is.
+    const creation = characterCreation($('new-character-options') as HTMLFieldSetElement);
+    showDeath(deathRoot, registry, summary, { act: () => beginReentry(creation), creation: creation.element });
   };
   if (options.saveController) {
     snapshotIds = options.saveController.bindSession(
