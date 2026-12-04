@@ -50,6 +50,7 @@ import {
   Vector3,
 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { baseRegistry } from './baseRegistry.ts';
 import { figureAnchorAt } from './figureAnchors.ts';
 import { loadFigureModels } from './figureModels.ts';
@@ -628,7 +629,10 @@ describe('player figure', () => {
     });
     expect(shod.eye.distanceTo(new Vector3(...gameplayEye).multiplyScalar(scale.blockSize))).toBeLessThan(1e-9);
   });
-  it('hangs each empty-handed arm clear of the trunk from the elbow down, standing still', () => {
+  it("hangs each empty-handed forearm the content's clearance off the trunk's side, standing still", () => {
+    const { trunkClearanceMetres } = JSON.parse(compileJsonnetFile('packages/mods/skelly.body/arm-rest.libsonnet')) as {
+      trunkClearanceMetres: number;
+    };
     const meshes = playerMeshes();
     meshes.sync({
       ...STANDING,
@@ -656,7 +660,10 @@ describe('player figure', () => {
     for (const arm of ['leftArm', 'rightArm'] as const) {
       const fore = boxOf(arm, ['fore']);
       const gap = Math.max(fore.min.x - trunk.max.x, trunk.min.x - fore.max.x);
-      expect(gap, `${arm} forearm stands clear of the trunk's side`).toBeGreaterThan(0);
+      // The drawn meshes sit within the rig's bound boxes the swing is worked out from, so the gap is at least the margin.
+      expect(gap, `${arm} forearm stands the clearance off the trunk's side`).toBeGreaterThanOrEqual(
+        trunkClearanceMetres - 1e-6,
+      );
     }
   });
   it('turns the neck under free look without moving the torso or firearm stock seats', () => {

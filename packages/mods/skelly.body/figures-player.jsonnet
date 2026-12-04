@@ -8,6 +8,7 @@ local segment(part, pivot) = { part: part, pivot: pivot };
 local armSegment(parts, pivot, mount=null) = { parts: parts, pivot: pivot }
   + if mount == null then {} else { mount: mount };
 local doll = import 'doll.libsonnet';
+local armsAtRest = import 'arm-rest.libsonnet';
 local bust = doll.bust;
 local hipHeight = doll.standingHeight('hip_left');
 // A lowered stance is authored by where its hips come to rest, which the legs' and trunk's build sets, not by how far
@@ -37,10 +38,8 @@ local restTurn(model, mirrored) = [
   for site in doll.sites
   if site.model == model && std.get(site, 'mirror', false) == mirrored
 ][0];
-// How far clear of the bare trunk the hanging arms rest, room for the sleeve and the shirt between them.
-local armTrunkClearanceMetres = 0.01;
 local armRest(mirrored) = quaternion.aboutAxisOf(
-  restTurn('player_arm', mirrored), doll.armSwingClearingTrunk(armTrunkClearanceMetres)
+  restTurn('player_arm', mirrored), doll.armSwingClearingTrunk(armsAtRest.trunkClearanceMetres)
 );
 local limb(model, joint, turn=null) = { model: model, joint: joint }
   + if turn == null then {} else { turn: turn };
