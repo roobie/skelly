@@ -2,6 +2,7 @@ import { placedFittings } from '@skelly/engine/vehicles';
 import { describe, expect, it } from 'vitest';
 import { driverEyeOf } from '../src/debug/driveSpike/driveCamera.ts';
 import { axlesOf } from '../src/debug/driveSpike/vehicleFrame.ts';
+import { steersByTracks } from '../src/debug/driveSpike/wheelDrive.ts';
 import { driveSpikeRegistry, parkedCars } from './driveSpikeSupport.ts';
 import { registry } from './snapshotTestSupport.ts';
 
@@ -25,6 +26,56 @@ describe('the wheel roles of shipped builds', () => {
       expect(mean(steered.map(({ axle }) => axle[2])), blueprint).toBeGreaterThan(
         mean(model.wheels.map(({ axle }) => axle[2])),
       );
+    }
+  });
+});
+
+describe('the builds the drive spike parks on its pad', () => {
+  const content = driveSpikeRegistry();
+  const onPad = new Set(content.layouts.get('driveSpike')?.vehicles?.map(({ blueprint }) => blueprint));
+  const pad = parkedCars(content).filter(({ blueprint }) => onPad.has(blueprint));
+
+  it('can each be driven and steered from a driver seat, by roles their content gives them', () => {
+    expect(onPad.size).toBeGreaterThan(0);
+    expect(pad.length).toBe(onPad.size);
+    for (const { blueprint, vehicle, model } of pad) {
+      expect(
+        model.wheels.some(({ driven }) => driven),
+        `${blueprint} is driven`,
+      ).toBe(true);
+      expect(steersByTracks(model) || model.wheels.some(({ steered }) => steered), `${blueprint} steers`).toBe(true);
+      expect(driverEyeOf(content, vehicle), `${blueprint} has a driver seat`).toBeDefined();
+    }
+  });
+
+  it('include a build that steers by a driven track on each side and has no steered wheel', () => {
+    const tracked = pad.filter(({ model }) => steersByTracks(model));
+    expect(tracked.length).toBeGreaterThan(0);
+    for (const { blueprint, model } of tracked) {
+      expect(
+        model.wheels.some(({ steered }) => steered),
+        blueprint,
+      ).toBe(false);
+      // The band, not each wheel's own support chain, drives what it runs round: an idler rests on the hull side.
+      expect(
+        model.wheels.every(({ driven, trackSide }) => driven || trackSide === undefined),
+        blueprint,
+      ).toBe(true);
+    }
+  });
+
+  it('lay a belt between the wheels a track runs round, and draw a fitting only at the wheels', () => {
+    for (const { blueprint, vehicle, model } of pad) {
+      const fittings = new Set(placedFittings(content, vehicle).map(({ id }) => id));
+      const inTracks = model.wheels.filter(({ trackSide }) => trackSide !== undefined);
+      const stations = inTracks.filter(({ fittingId }) => fittingId === undefined);
+      expect(stations.length > 0, blueprint).toBe(inTracks.length > 0);
+      expect(
+        model.wheels.every(({ fittingId, trackSide }) =>
+          fittingId === undefined ? trackSide !== undefined : fittings.has(fittingId),
+        ),
+        blueprint,
+      ).toBe(true);
     }
   });
 });

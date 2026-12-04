@@ -12,15 +12,27 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { evaluateJsonnetFile, JSONNET_VERSION, jsonnetDependencies, REPOSITORY_ROOT, runProcess } from './index.mjs';
+import stripJsonComments from 'strip-json-comments';
+import {
+  evaluateJsonnetFile,
+  importCandidates,
+  JSONNET_VERSION,
+  jsonnetDependencies,
+  REPOSITORY_ROOT,
+  runProcess,
+} from './index.mjs';
 
 const BIOME_EXECUTABLE = resolve(REPOSITORY_ROOT, 'node_modules/@biomejs/biome/bin/biome');
 const OUTPUT_MANIFEST = resolve(REPOSITORY_ROOT, 'tools/jsonnet/outputs.json');
 const CACHE_DIRECTORY = resolve(REPOSITORY_ROOT, 'node_modules/.cache/skelly-jsonnet');
 const BIOME_CONFIG = resolve(REPOSITORY_ROOT, 'biome.jsonc');
+const PROCESSED_PATHS = /Files processed:\s*([\s\S]*?)(?:VERBOSE|$)/;
+const PROCESSED_PATH = /^\s*- (.+)$/;
+const BATCH_DIAGNOSTICS = /Found [1-9]\d* (?:warning|error)|diagnostics exceeds the limit/i;
+const FORMAT_DIAGNOSTIC_HEADER = /\n[^\n]+ format ━/;
 // Files outside a source's import closure that still shape its output: this compile pipeline, the pinned compiler,
 // and the formatter's version and its only configuration (see `formatArguments`).
 const PIPELINE_FILES = [
@@ -48,6 +60,13 @@ const SOURCE_ROOTS = [
 /** @typedef {{ source: string, output: string }} SourceFile */
 /** @typedef {{ target: string, reused: boolean }} OutputResult */
 /** @typedef {ReturnType<typeof createCacheContext>} CacheContext */
+/**
+ * One output's last compile. `closure` is the source and its import closure, repository-relative, as the compiler
+ * listed it; `absent` the paths, missing then, where a new file could change what an import in it resolves to, or
+ * null when those are unknown.
+ * @typedef {{ key: string, output: string, closure: string[], absent: string[] | null }} CacheEntry
+ */
+/** @typedef {{ key: string, closure: string[], absent: string[] | null }} CacheKey */
 
 /**
  * @param {string} directory
@@ -119,19 +138,25 @@ function formatWorkingDirectory() {
 }
 
 /**
+ * The path the formatter sees for an output: Tiled maps are JSON under another extension.
+ * @param {string} output
+ */
+function formatPath(output) {
+  return output.endsWith('.tmj') ? `${output}.json` : output;
+}
+
+/**
  * Formats with the root configuration alone: an explicit config path, no VCS ignore lookup, and an empty working
  * directory, so only `PIPELINE_FILES` shape the result. The repository-relative path keeps path overrides matching.
- * @param {string} target
+ * @param {string[]} inputs either one `--stdin-file-path=` or files to rewrite in place
  */
-function formatArguments(target) {
-  const formatPath = target.endsWith('.tmj') ? `${target}.json` : target;
-  return [
-    BIOME_EXECUTABLE,
-    'format',
-    '--vcs-enabled=false',
-    `--config-path=${BIOME_CONFIG}`,
-    `--stdin-file-path=${relative(REPOSITORY_ROOT, formatPath)}`,
-  ];
+function formatArguments(inputs) {
+  return [BIOME_EXECUTABLE, 'format', '--vcs-enabled=false', `--config-path=${BIOME_CONFIG}`, ...inputs];
+}
+
+/** @param {string} target */
+function stdinFormatArguments(target) {
+  return formatArguments([`--stdin-file-path=${formatPath(relative(REPOSITORY_ROOT, target))}`]);
 }
 
 /**
@@ -139,7 +164,7 @@ function formatArguments(target) {
  * @param {string} target
  */
 export function formatJson(source, target) {
-  return execFileSync(process.execPath, formatArguments(target), {
+  return execFileSync(process.execPath, stdinFormatArguments(target), {
     cwd: formatWorkingDirectory(),
     encoding: 'utf8',
     input: source,
@@ -147,21 +172,102 @@ export function formatJson(source, target) {
   });
 }
 
-/**
- * @param {string} source
- * @param {string} target
- */
-function formatJsonAsync(source, target) {
-  return runProcess(process.execPath, formatArguments(target), { cwd: formatWorkingDirectory(), input: source });
+function formatterMaxFileSize() {
+  const config = /** @type {{ files?: { maxSize?: unknown } }} */ (
+    JSON.parse(stripJsonComments(readFileSync(BIOME_CONFIG, 'utf8')))
+  );
+  const { files } = config;
+  if (typeof files?.maxSize !== 'number') {
+    throw new Error('Biome formatter configuration has no numeric files.maxSize');
+  }
+  return files.maxSize;
+}
+
+/** @param {string} report */
+function processedPaths(report) {
+  const section = PROCESSED_PATHS.exec(report)?.[1] ?? '';
+  return new Set(
+    section.split('\n').flatMap((line) => {
+      const match = PROCESSED_PATH.exec(line);
+      return match ? [match[1]] : [];
+    }),
+  );
 }
 
 /**
- * @param {string} source
- * @param {string} target
- * @param {string} repositoryRoot
+ * @param {string[]} paths
+ * @param {string} report
  */
-async function buildOutput(source, target, repositoryRoot) {
-  return formatJsonAsync(await evaluateJsonnetFile(source, repositoryRoot), target);
+export function checkedBatchPaths(paths, report) {
+  if (BATCH_DIAGNOSTICS.test(report) || FORMAT_DIAGNOSTIC_HEADER.test(report)) {
+    throw new Error('Biome emitted diagnostics while formatting a Jsonnet output batch');
+  }
+  const processed = processedPaths(report);
+  const missing = paths.filter((path) => !processed.has(path));
+  if (missing.length > 0) {
+    throw new Error(`Biome did not process ${missing.join(', ')}`);
+  }
+  return processed;
+}
+
+/**
+ * Formats every document with one formatter process per core rather than one per document, whose start costs more
+ * than its formatting. Each batch formats copies at their repository-relative paths inside the empty working directory.
+ * @template {{ output: string, text: string }} T `output` repository-relative
+ * @param {T[]} documents
+ * @returns {Promise<(T & { formatted: string })[]>}
+ */
+async function formatDocuments(documents) {
+  if (documents.length === 0) {
+    return [];
+  }
+  const maxSize = formatterMaxFileSize();
+  const oversized = documents.filter(({ text }) => Buffer.byteLength(text) >= maxSize);
+  const batched = documents.filter(({ text }) => Buffer.byteLength(text) < maxSize);
+  const size = Math.ceil(batched.length / availableParallelism());
+  const batches =
+    batched.length === 0
+      ? []
+      : Array.from({ length: Math.ceil(batched.length / size) }, (_, index) =>
+          batched.slice(index * size, (index + 1) * size),
+        );
+  const formatted = await forEachInParallel(batches, async (batch) => {
+    const directory = mkdtempSync(join(formatWorkingDirectory(), 'batch-'));
+    try {
+      for (const { output, text } of batch) {
+        const path = join(directory, formatPath(output));
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      }
+      const paths = batch.map(({ output }) => formatPath(output));
+      const report = await runProcess(
+        process.execPath,
+        formatArguments(['--write', '--verbose', '--colors=off', '--max-diagnostics=none', '--', ...paths]),
+        { cwd: directory, includeStderr: true },
+      );
+      checkedBatchPaths(paths, report);
+      return batch.map((document) => ({
+        ...document,
+        formatted: readFileSync(join(directory, formatPath(document.output)), 'utf8'),
+      }));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+  const result = new Map(formatted.flat().map((document) => [document.output, document]));
+  for (const document of oversized) {
+    result.set(document.output, {
+      ...document,
+      formatted: formatJson(document.text, resolve(REPOSITORY_ROOT, document.output)),
+    });
+  }
+  return documents.map((document) => {
+    const formattedDocument = result.get(document.output);
+    if (formattedDocument === undefined) {
+      throw new Error(`Formatter produced no result for ${document.output}`);
+    }
+    return formattedDocument;
+  });
 }
 
 /** @param {string | Buffer} bytes */
@@ -245,25 +351,78 @@ function createCacheContext(repositoryRoot, cacheDirectory) {
 }
 
 /**
- * The cache key of one output: the pipeline, the source and output paths, and the path and bytes of the source and
- * of every file in its import closure as the pinned compiler resolves it on this run. Null when the closure is
- * unknown, so the source is always compiled.
+ * The pipeline, the source and output paths, and the path and bytes of every file in the closure. Throws when one of
+ * them cannot be read.
  * @param {SourceFile} file
+ * @param {string[]} closure
  * @param {CacheContext} context
  */
-async function cacheKey({ source, output }, context) {
-  const { repositoryRoot, hashFile, pipeline, fallbackPaths, enabled } = context;
-  if (!enabled) {
-    return null;
-  }
-  const absoluteSource = resolve(repositoryRoot, source);
+function closureKey({ source, output }, closure, context) {
+  const { repositoryRoot, hashFile, pipeline } = context;
+  const hashes = closure.map((path) => [path, hashFile(resolve(repositoryRoot, path))]);
+  return sha256(JSON.stringify([pipeline, source, output, hashes]));
+}
+
+/**
+ * The source's import closure as the pinned compiler lists it, and the missing paths where a new file could change
+ * it. Null when the compiler cannot list it.
+ * @param {string} source
+ * @param {CacheContext} context
+ * @returns {Promise<{ closure: string[], absent: string[] | null } | null>}
+ */
+async function listClosure(source, context) {
+  const { repositoryRoot, fallbackPaths } = context;
   const dependencies = await jsonnetDependencies(source, repositoryRoot, fallbackPaths);
   if (dependencies === null) {
     return null;
   }
+  const files = [resolve(repositoryRoot, source), ...dependencies];
+  const searchPaths = [...fallbackPaths, repositoryRoot];
+  /** @type {Set<string>} */
+  const absent = new Set();
+  for (const path of files) {
+    const candidates = importCandidates(path, readFileSync(path, 'utf8'), searchPaths);
+    if (candidates === null) {
+      return { closure: files.map((file) => relative(repositoryRoot, file)), absent: null };
+    }
+    for (const candidate of candidates) {
+      if (!existsSync(candidate)) {
+        absent.add(relative(repositoryRoot, candidate));
+      }
+    }
+  }
+  return { closure: files.map((file) => relative(repositoryRoot, file)), absent: [...absent].sort() };
+}
+
+/**
+ * The cache key of one output, with the closure it covers. The last listed closure still holds when none of its
+ * files changed and no file appeared where one of its imports could resolve instead, so the compiler lists it again
+ * only otherwise. Null when the closure is unknown, so the source is always compiled.
+ * @param {SourceFile} file
+ * @param {CacheEntry | null} entry
+ * @param {CacheContext} context
+ * @returns {Promise<CacheKey | null>}
+ */
+async function cacheKey(file, entry, context) {
+  if (!context.enabled) {
+    return null;
+  }
   try {
-    const closure = [absoluteSource, ...dependencies].map((path) => [relative(repositoryRoot, path), hashFile(path)]);
-    return sha256(JSON.stringify([pipeline, source, output, closure]));
+    if (entry?.absent?.every((path) => !existsSync(resolve(context.repositoryRoot, path)))) {
+      const key = closureKey(file, entry.closure, context);
+      if (key === entry.key) {
+        return { key, closure: entry.closure, absent: entry.absent };
+      }
+    }
+  } catch {
+    // A file of the last closure is gone, so the compiler lists the closure again.
+  }
+  const listed = await listClosure(file.source, context);
+  if (listed === null) {
+    return null;
+  }
+  try {
+    return { key: closureKey(file, listed.closure, context), ...listed };
   } catch {
     return null;
   }
@@ -278,17 +437,53 @@ function cacheEntryPath(output, context) {
 }
 
 /**
+ * @param {unknown} value
+ * @returns {value is string[]}
+ */
+const isStrings = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/**
+ * @param {unknown} value
+ * @returns {value is CacheEntry}
+ */
+function isCacheEntry(value) {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const { key, output, closure, absent } = /** @type {Record<string, unknown>} */ (value);
+  return (
+    typeof key === 'string' &&
+    typeof output === 'string' &&
+    isStrings(closure) &&
+    (absent === null || isStrings(absent))
+  );
+}
+
+/**
+ * The entry, or null when there is none or it is unreadable, so the output compiles as if never cached.
  * @param {string} entryPath
+ * @returns {CacheEntry | null}
+ */
+function readCacheEntry(entryPath) {
+  try {
+    const entry = /** @type {unknown} */ (JSON.parse(readFileSync(entryPath, 'utf8')));
+    return isCacheEntry(entry) ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {CacheEntry | null} entry
  * @param {string} key
  * @param {string} target
  */
-function cachedOutputIsCurrent(entryPath, key, target) {
-  if (!(existsSync(entryPath) && existsSync(target))) {
+function cachedOutputIsCurrent(entry, key, target) {
+  if (!(entry?.key === key && existsSync(target))) {
     return false;
   }
   try {
-    const entry = /** @type {{ key?: unknown, output?: unknown }} */ (JSON.parse(readFileSync(entryPath, 'utf8')));
-    return entry.key === key && entry.output === sha256(readFileSync(target));
+    return entry.output === sha256(readFileSync(target));
   } catch {
     return false;
   }
@@ -301,37 +496,54 @@ function cachedOutputIsCurrent(entryPath, key, target) {
  * @param {{ repositoryRoot?: string, cacheDirectory?: string }} [options]
  * @returns {Promise<OutputResult[]>}
  */
-export function compileOutputs(files, { repositoryRoot = REPOSITORY_ROOT, cacheDirectory = CACHE_DIRECTORY } = {}) {
+export async function compileOutputs(
+  files,
+  { repositoryRoot = REPOSITORY_ROOT, cacheDirectory = CACHE_DIRECTORY } = {},
+) {
   const context = createCacheContext(repositoryRoot, cacheDirectory);
-  return forEachInParallel(files, async (file) => {
+  const planned = await forEachInParallel(files, async (file) => {
     const target = resolve(repositoryRoot, file.output);
-    const key = await cacheKey(file, context);
     const entryPath = cacheEntryPath(file.output, context);
-    if (key !== null && cachedOutputIsCurrent(entryPath, key, target)) {
+    const entry = readCacheEntry(entryPath);
+    const key = await cacheKey(file, entry, context);
+    if (key !== null && cachedOutputIsCurrent(entry, key.key, target)) {
       return { target, reused: true };
     }
-    const compiled = await buildOutput(file.source, target, repositoryRoot);
-    writeAtomically(target, compiled);
-    if (key !== null) {
-      writeAtomically(entryPath, JSON.stringify({ key, output: sha256(compiled) }));
-    }
-    return { target, reused: false };
+    const text = await evaluateJsonnetFile(file.source, repositoryRoot);
+    return { target, reused: false, compile: { output: file.output, text, entryPath, key } };
   });
+  const pending = planned.flatMap(({ compile }) => (compile ? [compile] : []));
+  for (const { output, formatted, entryPath, key } of await formatDocuments(pending)) {
+    writeAtomically(resolve(repositoryRoot, output), formatted);
+    if (key !== null) {
+      /** @type {CacheEntry} */
+      const written = { ...key, output: sha256(formatted) };
+      writeAtomically(entryPath, JSON.stringify(written));
+    }
+  }
+  return planned.map(({ target, reused }) => ({ target, reused }));
 }
 
 /**
  * @param {SourceFile[]} files
  * @returns {Promise<OutputResult[]>}
  */
-function checkOutputs(files) {
-  return forEachInParallel(files, async ({ source, output }) => {
+async function checkOutputs(files) {
+  const evaluated = await forEachInParallel(files, async (file) => ({
+    ...file,
+    text: await evaluateJsonnetFile(file.source, REPOSITORY_ROOT),
+  }));
+  const results = (await formatDocuments(evaluated)).map(({ source, output, formatted }) => {
     const target = resolve(REPOSITORY_ROOT, output);
-    const compiled = await buildOutput(source, target, REPOSITORY_ROOT);
-    if (!existsSync(target) || readFileSync(target, 'utf8') !== compiled) {
-      throw new Error(`Generated output is stale for ${source}; run npm run content:compile`);
-    }
-    return { target, reused: false };
+    return { source, target, current: existsSync(target) && readFileSync(target, 'utf8') === formatted };
   });
+  const stale = results.filter(({ current }) => !current);
+  if (stale.length > 0) {
+    throw new Error(
+      stale.map(({ source }) => `Generated output is stale for ${source}; run npm run content:compile`).join('\n'),
+    );
+  }
+  return results.map(({ target }) => ({ target, reused: false }));
 }
 
 /** @param {SourceFile[]} currentFiles */

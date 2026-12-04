@@ -1493,7 +1493,12 @@ const startPlayWith = (
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
     slopes: session.slopes,
-    pileGround: { floor: session.pileFloor, version: session.pileGroundVersion },
+    pileGround: { floor: session.pileFloor, version: session.restingGroundVersion },
+    restingGround: {
+      isSolid: session.physicalSolid,
+      slopes: session.restingSlopes,
+      version: session.restingGroundVersion,
+    },
     phases: worldLoading.phases,
   });
   input.setMouseLookOverride((movementX, movementY) => {
@@ -2443,6 +2448,8 @@ const startPlayWith = (
   const lookDir = (): Vec3 =>
     aimDirection(replaySample?.yaw ?? input.controls.yaw, replaySample?.pitch ?? input.controls.pitch, NEUTRAL_AIM);
   const clearHeldPoint = (point: Vec3): Vec3 => session.clearPlayerPoint(point, 'held');
+  /** The ground the drawn avatar lies along, read as the session reads it so the view's eye is the simulation's. */
+  const avatarLie = () => session.playerLie(spectator.avatarYaw(input.controls.yaw));
   /** The view's eye, kept from walls by the session's own clamp so its picks agree with the simulation's. */
   const eye = (): Vec3 =>
     session.clearPlayerPoint(
@@ -2456,6 +2463,7 @@ const startPlayWith = (
         figure: claimed(registry.figures, 'player')!,
         models: registry.models,
         ads: adsViewPose(),
+        lie: avatarLie(),
       }),
       'eye',
     );
@@ -2468,13 +2476,14 @@ const startPlayWith = (
       stance: session.stance,
       lean: session.lean,
       ads: adsViewPose(),
+      lying: { lie: avatarLie(), yaw: spectator.avatarYaw(input.controls.yaw) },
     });
   /** The body's seats and eyes a held firearm is placed from, so the shot leaves the drawn gun. */
   const heldBodyInput = (side: HandSide) => {
     const pose = heldBodyPose();
     return {
       stockSeat: pose.stockSeats[side],
-      seatFrame: playerHeldSeatFrame(pose, input.controls.pitch),
+      seatFrame: playerHeldSeatFrame(pose),
       leanRollRadians: session.lean.rollRadians,
       adsEyes: pose.eyes,
     };
@@ -3350,6 +3359,7 @@ const startPlayWith = (
       stridePhase: session.playerStridePhase,
       stance: session.stance,
       lean: session.lean,
+      lie: avatarLie(),
       ads: adsViewPose(),
       adsAim: adsAimShown,
       eye: eye(),

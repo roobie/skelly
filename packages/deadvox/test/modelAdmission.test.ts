@@ -6,8 +6,14 @@ import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 const fixture = JSON.parse(compileJsonnetFile('packages/deadvox/test/fixtures/content/model-admission.libsonnet')) as {
   content: ContentFile;
   missing: ContentFile;
+  skippedLayoutCollections: ModelDef[];
   contexts: ModelDef[][];
 };
+
+it('skips layout collections while admitting named item models', () => {
+  expect(fixture.skippedLayoutCollections.some(({ id }) => id === 'fixture_used')).toBe(true);
+  expect(fixture.skippedLayoutCollections.some(({ id }) => id === 'fixture_unused')).toBe(false);
+});
 
 it('admits named released rows from each model consumer without admitting unnamed catalogue rows', () => {
   expect(fixture.contexts).not.toEqual([]);

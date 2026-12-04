@@ -5,6 +5,7 @@ read_if:
   - you tag items Hunting or Military, or change NVG tiers or placement
   - you write or change the dead-row or untabled-item loot checks
   - you extend a loot table from a mod, a setting or a scenario
+  - you thin a place's loot or change a place's abundance
 tags: [deadvox, loot, content, mods, validation]
 ---
 
@@ -74,6 +75,24 @@ dead-row check fails validation. If it comes to cost more than it gives, change 
 The scope is the union of the places in every playable bundled stack: a row is dead only if no
 stack's place admits it. A row used by one scenario and unreached in another is therefore not
 flagged, so scenarios need not skip or accept each other's default rows.
+
+## Place abundance
+
+A place's abundance thins its loot once, on the place, not on the tables it shares; the gate is
+`packages/engine/src/core/loot.ts`, `keepsRoll`, applied by `selectLootParts`. Fixed and required
+loot is exempt, and the places that carry a factor are listed in
+`packages/deadvox/mods/skelly.deadvox.scenario.gauntlet.city/gauntlet.jsonnet`, `cityPlaces`.
+
+Why it sits on the place:
+
+- One gate in the context keeps the odds exact while other mods add rows. A nothing row's share
+  would shift with the weights of the rows around it.
+- The place is one fact. Copying a uniform cut into every table it stocks repeats that fact, and
+  the copies drift.
+- The factor multiplies whatever the tables yield, so a mod that thins a base table still leaves
+  the place below it by the same share.
+- The place already hands its usage and tier to every point, so one more field reaches them
+  without touching the tables.
 
 ## Open
 

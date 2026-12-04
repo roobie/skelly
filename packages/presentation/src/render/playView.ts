@@ -12,7 +12,9 @@ import { defaultShadows, graphicsTuningOf, lookDefaultsOf, lookOf, moodOf } from
 import {
   adsCameraEye,
   figureStancePose,
+  type GroundLie,
   type LeanFrame,
+  laidAlongGround,
   type MeleePoseFrame,
   type PlayerAdsPose,
   type PlayerStance,
@@ -63,7 +65,7 @@ import { CapsuleShadows } from './capsuleShadows.ts';
 import { CarriedPiece } from './carriedPiece.ts';
 import { CaseEffects } from './caseEffects.ts';
 import { CastShots } from './castShots.ts';
-import { CorpseFigures } from './corpseFigures.ts';
+import { CorpseFigures, type RestingGround } from './corpseFigures.ts';
 import { AuthoredDecals } from './decals.ts';
 import { DrawCounters } from './drawCounters.ts';
 import { FallDrops } from './fallDrops.ts';
@@ -142,6 +144,8 @@ export interface PlayCameraFrame {
   readonly adsAim?: number;
   readonly stance: PlayerStance;
   readonly lean?: LeanFrame | undefined;
+  /** The ground the lying avatar rests along; see `PlayerFigurePose`, `lie`. */
+  readonly lie?: GroundLie | undefined;
   readonly eye: Vec3;
   /** Where the body lets a held item's lead point sit, in blocks; see `PlayerFigurePose`, `clearHeldPoint`. */
   readonly clearHeldPoint?: (point: Vec3) => Vec3;
@@ -289,6 +293,7 @@ export const createPlayView = (
     physicalSolid,
     slopes,
     pileGround = FLAT_GROUND,
+    restingGround,
     probes = {},
     phases = new LoadPhases(),
   }: {
@@ -311,6 +316,8 @@ export const createPlayView = (
     slopes?: SlopeAt;
     /** The ground the session rests piles on. */
     pileGround?: PileGround;
+    /** The ground placed dead bodies lie along; without it they lie level. */
+    restingGround?: RestingGround;
     /** The developer's view probes, as the product read them from its page. */
     probes?: ViewProbes;
   },
@@ -488,7 +495,7 @@ export const createPlayView = (
   const pieceFalls = engine.entities.falls.reader();
   const terrainFalls = engine.simulationWorld.falls.reader();
   const instruments = new PlantInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
-  const corpses = new CorpseFigures(s, registry, models, meshes);
+  const corpses = new CorpseFigures(s, registry, models, { reveal: meshes, ground: restingGround });
   const carriedPiece = new CarriedPiece(
     inventory.entities,
     (entity, def) => (def.corpse ? corpses.figure(entity, def) : furniture.pieceMesh(entity, def)),
@@ -573,7 +580,9 @@ export const createPlayView = (
         })
       : new ActorMeshes(s, undefined, meshes);
   actorMeshes.hiddenByFall = (actor) => fallDrops.hidesBuriedCells(actor.body.buried);
-  actorMeshes.setWorld?.(physicalSolid, s);
+  actorMeshes.setWorld?.(physicalSolid, s, slopes);
+  // Never taken off: the bodies outlive `dispose`, which a page hidden for a checkpoint runs while play goes on.
+  engine.simulationWorld.ramps.watch(() => actorMeshes.groundChanged?.());
   scene.add(actorMeshes.group);
   // The shadow passes pick the renderer's figures per light (a no-op for the box fallback).
   engine.shadows?.attachCrowd(actorMeshes);
@@ -634,15 +643,17 @@ export const createPlayView = (
       stance,
       ads: sightedAds,
       lean: frame.lean,
+      lying: { lie: frame.lie, yaw },
     });
-    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds, pitch });
+    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds });
     const aim = frame.adsAim ?? 1;
     const delta = placed.eye.map((value, axis) => (value - pose.eye[axis]!) * aim) as Vec3;
-    return [
+    const upright: Vec3 = [
       (delta[0] * Math.cos(yaw) + delta[2] * Math.sin(yaw)) / s,
       delta[1] / s,
       (-delta[0] * Math.sin(yaw) + delta[2] * Math.cos(yaw)) / s,
     ];
+    return frame.lie ? laidAlongGround(frame.lie, upright) : upright;
   };
   /** The player's own camera, in blocks: the eye moved by step smoothing and the ADS offset, then kept from walls. */
   const ownCameraPosition = (frame: PlayCameraFrame, stepOffset: number): Vec3 => {
@@ -834,6 +845,7 @@ export const createPlayView = (
         stancePose: figureStancePose(playerFigure, stance, frame.ads !== undefined),
         ads: frame.ads,
         lean: frame.lean,
+        lie: frame.lie,
         dt,
         inventory,
         eye,

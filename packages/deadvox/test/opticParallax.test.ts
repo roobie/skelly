@@ -48,7 +48,7 @@ it('allows skill-dependent unity optic parallax and adds walking misalignment', 
     const aimFrame = aim.advance({ ...step, yaw: 0.02 });
     const ads = { model, side: 'right' as const, aimFrame };
     const pose = playerLookPose({ figure, models: registry.models, pitch: 0, stance: 'standing', ads });
-    const camera = adsCameraEye({ figure, pose, ads, pitch: 0 });
+    const camera = adsCameraEye({ figure, pose, ads });
     expect(camera.fits).toBe(true);
     const gun = heldFirearmTransform({
       holds: figure.holds,
