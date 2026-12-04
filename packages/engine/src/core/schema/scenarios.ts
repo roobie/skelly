@@ -30,6 +30,7 @@ import {
   FixedLootOverride,
   LayoutRect,
   PerimeterCrossingSchema,
+  PopulationSchema,
   SiteLayoutSchema,
 } from './layouts.ts';
 import { Count, Id, PositiveGameHours } from './primitives.ts';
@@ -175,6 +176,8 @@ const CityScenarioSchema = strictObject({
     roadsideOffset: pipe(Count, minValue(1), maxValue(32)),
     /** Stragglers added to each group on top of its baseline settlement count. */
     extraStragglers: pipe(Count, maxValue(16)),
+    /** Population sources resolved where each actor or horde is created. */
+    outfit: optional(PopulationSchema),
   }),
   city: strictObject({
     settlementKind: Id,

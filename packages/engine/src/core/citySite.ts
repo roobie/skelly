@@ -26,6 +26,8 @@ export class CitySite implements Site {
   readonly plan: CityPlan;
   readonly spawn: Site['spawn'];
   readonly publicCartography: readonly PublicCartographicFeature[];
+  /** A scenario site supplies population source resolution for event-created hordes. */
+  readonly outfitMixAt?: Site['outfitMixAt'];
   protected readonly byColumn = new Map<string, Placement[]>();
   private readonly paving: number;
   private readonly lootColumns: ReadonlyMap<string, readonly LootSpawnPoint[]>;

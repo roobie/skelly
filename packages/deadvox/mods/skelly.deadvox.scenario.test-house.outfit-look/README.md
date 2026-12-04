@@ -8,9 +8,9 @@ read_if:
 [Open the fixture](/?start-mod=skelly.deadvox.scenario.test-house.outfit-look#{debug:true}).
 Use a secure origin and add `save:true` to the hash for save/load checks.
 
-The stationary neighbours put empty, fixed and table-backed outfits within immediate
-view; see `layouts.jsonnet`, `layouts`, and `outfits.jsonnet`, `actorOutfits`.
-The existing debug aim readout exposes the saved outfit and owned item identities,
+The stationary neighbours exercise the explicit spawn, placed-building, population-area
+and site-default sources, with a moving horde nearby; see `layouts.jsonnet`, `layouts`,
+and `outfits.jsonnet`, `actorOutfits`. The existing debug aim readout exposes the saved outfit and owned item identities,
 because baked clothes cannot communicate carried stock. The figures deliberately
 retain baked clothes: this checks ownership, not crowd garment rendering.
 

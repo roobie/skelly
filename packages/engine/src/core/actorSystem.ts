@@ -1347,7 +1347,8 @@ export class ActorSystem {
     return id;
   }
 
-  addHorde(id: string, type: ActorDef, center: Vec3, count: number): void {
+  // biome-ignore lint/complexity/useMaxParams: Horde identity and creation parameters remain distinct from actor state.
+  addHorde(id: string, type: ActorDef, center: Vec3, count: number, outfitMix?: string): void {
     if (
       !(type.agent && id) ||
       this.agentHorde.hordes.has(id) ||
@@ -1379,7 +1380,9 @@ export class ActorSystem {
         (Math.sin(angle) * radiusMetres) / this.options.blockSize,
       ];
       const position: Vec3 = [center[0] + offset[0], center[1], center[2] + offset[2]];
-      const member = this.store.get(this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]]))!;
+      const member = this.store.get(
+        this.add(type, position, [center[0] - position[0], 0, center[2] - position[2]], outfitMix),
+      )!;
       member.agent!.hordeId = id;
       member.agent!.hordeOffset = offset;
       member.agent!.home = copy(position);
@@ -1388,8 +1391,12 @@ export class ActorSystem {
   }
 
   /** A horde sent from `center` to `target`, which also becomes its last attention. */
-  releaseHorde(id: string, type: ActorDef, { center, count, target }: { center: Vec3; count: number; target: Vec3 }) {
-    this.addHorde(id, type, center, count);
+  releaseHorde(
+    id: string,
+    type: ActorDef,
+    { center, count, target, outfitMix }: { center: Vec3; count: number; target: Vec3; outfitMix?: string },
+  ) {
+    this.addHorde(id, type, center, count, outfitMix);
     const horde = this.agentHorde.hordes.get(id)!.state;
     horde.attention = copy(target);
     horde.target = copy(target);

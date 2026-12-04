@@ -1,7 +1,9 @@
+import { lotRect } from './cityLots.ts';
 import { buildCityPlan, type CityGrid, cityGridOf } from './cityPlan.ts';
 import { CitySite } from './citySite.ts';
 import type { Registry } from './content.ts';
 import { toChunk, type Vec3 } from './coords.ts';
+import { populationOutfitMix } from './populationOutfits.ts';
 import { hash3, Rng } from './random.ts';
 import type { Scale } from './scale.ts';
 import type { StartPlacementDef } from './scenarioStart.ts';
@@ -14,6 +16,7 @@ import { terrainHeight } from './worldgen.ts';
 
 export class ScenarioCitySite extends CitySite {
   readonly scenario: CityScenarioDef;
+  override readonly outfitMixAt: NonNullable<CitySite['outfitMixAt']>;
   private readonly population = new Map<string, ActorSpawn[]>();
   private readonly hordes = new Map<string, HordeSpawn[]>();
 
@@ -45,6 +48,12 @@ export class ScenarioCitySite extends CitySite {
       }),
     );
     this.scenario = scenario;
+    const populationSources = (this.plan.lots ?? []).map(({ definition }) => ({
+      ...lotRect(definition),
+      outfitMix: definition.outfitMix,
+    }));
+    this.outfitMixAt = (position, explicitMix) =>
+      populationOutfitMix(position, scenario.population.outfit, populationSources, explicitMix);
     const population = scenarioCityPopulation(this, scenario);
     this.population = population.actors;
     this.hordes = population.hordes;
@@ -124,10 +133,22 @@ const hordeGroupStarts = (seed: number, starts: number[], population: CityScenar
   );
 };
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: City sources share one resolution path for ordinary, authored and horde spawns.
 export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, population }: CityScenarioDef) => {
   const actors = new Map<string, ActorSpawn[]>();
   const hordes = new Map<string, HordeSpawn[]>();
   const { grid, floor } = site.plan;
+  const populationSources = (site.plan.lots ?? []).map(({ definition }) => ({
+    ...lotRect(definition),
+    outfitMix: definition.outfitMix,
+  }));
+  const outfitMixAt =
+    site.outfitMixAt ??
+    ((position, explicitMix) => populationOutfitMix(position, population.outfit, populationSources, explicitMix));
+  const outfitSpawn = <T extends ActorSpawn | HordeSpawn>(spawn: T): T => {
+    const outfitMix = outfitMixAt(spawn.pos, spawn.outfitMix);
+    return outfitMix === undefined ? spawn : { ...spawn, outfitMix };
+  };
   const ordinary = ordinaryBuildings(site);
   const weights = ordinarySpawnWeights(site.registry);
   const append = <T extends { pos: Vec3 }>(columns: Map<string, T[]>, spawn: T) => {
@@ -151,30 +172,35 @@ export const scenarioCityPopulation = (site: CitySite, { id: scenarioId, populat
       roadsideOffset,
       extraWanderers: extraStragglers,
     })) {
-      append(actors, spawn);
+      append(actors, outfitSpawn(spawn));
     }
     if (hordeStarts.has(start)) {
       append(
         hordes,
-        settlementHordeSpawn(site.registry, seed, road, {
-          roadHeightAt: () => floor,
-          id: `scenario:${scenarioId}:horde:${start}`,
-        }),
+        outfitSpawn(
+          settlementHordeSpawn(site.registry, seed, road, {
+            roadHeightAt: () => floor,
+            id: `scenario:${scenarioId}:horde:${start}`,
+          }),
+        ),
       );
     }
   }
   for (const spawn of authoredHordeSpawns(site, population, scenarioId)) {
-    append(hordes, spawn);
+    append(hordes, outfitSpawn(spawn));
   }
   const authored = authoredMarkers ? site.placements.filter((placement) => !ordinary.includes(placement)) : [];
   for (const marker of authored.flatMap(placedSpawns)) {
     if (Rng.stream(site.seed, `scenario:${scenarioId}:spawn:${marker.pos.join(',')}`).chance(marker.chance)) {
-      append(actors, {
-        type: marker.actor,
-        pos: marker.pos,
-        outfitMix: marker.outfitMix,
-        ...(marker.window ? { window: marker.window } : {}),
-      });
+      append(
+        actors,
+        outfitSpawn({
+          type: marker.actor,
+          pos: marker.pos,
+          outfitMix: marker.outfitMix,
+          ...(marker.window ? { window: marker.window } : {}),
+        }),
+      );
     }
   }
   return { actors, hordes };
