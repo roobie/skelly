@@ -137,7 +137,8 @@ local handPose(fingers, thumbAcross, thumbIn) = {
           pivot: 'head',
           // The assets fit head gear on the bust's centre line, under the eyes, at the height of `frame` in
           // `packages/skelly-assets/models/head-band.libsonnet`. The built bust doesn't export it, and that source
-          // imports from the assets' own root, so it can't be read from here.
+          // imports from the assets' own root, so it can't be read from here; this copy stands until the bust
+          // exports the frame as an anchor (roobie/skelly-assets#463).
           at: [0, 0.8345 - bust.anchors.head[1], 0 - bust.anchors.head[2]],
           turn: [0, 180, 0],
           insideView: true,
