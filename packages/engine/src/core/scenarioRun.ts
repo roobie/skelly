@@ -64,7 +64,7 @@ const ruleTimestamps = (state: ScenarioRunState): number[] => {
 
 export const assertScenarioRun = (
   state: ScenarioRunState | null,
-  { calendar, scenario }: { calendar: number; dead: boolean; scenario?: string },
+  { calendar, dead, scenario }: { calendar: number; dead: boolean; scenario?: string },
 ): void => {
   if (state === null) {
     if (scenario !== undefined) {
@@ -95,10 +95,16 @@ export const assertScenarioRun = (
   ]) {
     if (
       timestamp !== null &&
-      (!Number.isFinite(timestamp) || timestamp < state.startedAtGameTimestamp || timestamp > calendar)
+      (!Number.isFinite(timestamp) ||
+        timestamp < state.startedAtGameTimestamp ||
+        timestamp > calendar ||
+        (state.completedAtGameTimestamp !== null && timestamp > state.completedAtGameTimestamp))
     ) {
       throw new Error('Invalid scenario run timestamp');
     }
+  }
+  if (dead && state.completedAtGameTimestamp !== null) {
+    throw new Error('Dead attempt cannot be won');
   }
 };
 
@@ -177,22 +183,31 @@ export class ScenarioRun {
   complete(calendar: number): void {
     this.history.completedAtGameTimestamp ??= calendar;
   }
+  // A win ends the world's attempt, so nothing a character does afterwards counts toward it.
   observeFrame(seconds: number, active: boolean): void {
-    if (active && Number.isFinite(seconds) && seconds > 0) {
+    if (!this.won && active && Number.isFinite(seconds) && seconds > 0) {
       this.character.activeRealSeconds += seconds;
     }
   }
   moved(before: Vec3, after: Vec3, blockSize: number): void {
-    this.character.distanceMetres += Math.hypot(...after.map((value, axis) => value - before[axis]!)) * blockSize;
+    if (!this.won) {
+      this.character.distanceMetres += Math.hypot(...after.map((value, axis) => value - before[axis]!)) * blockSize;
+    }
   }
   read(calendar: number): void {
-    this.character.firstFurnitureReadAtGameTimestamp ??= calendar;
+    if (!this.won) {
+      this.character.firstFurnitureReadAtGameTimestamp ??= calendar;
+    }
   }
   entered(calendar: number): void {
-    this.character.firstLadderUseAtGameTimestamp ??= calendar;
+    if (!this.won) {
+      this.character.firstLadderUseAtGameTimestamp ??= calendar;
+    }
   }
   discover(event: DiscoveryEvent, calendar: number): void {
-    this.character.discovery[event] ??= calendar;
+    if (!this.won) {
+      this.character.discovery[event] ??= calendar;
+    }
   }
   snapshot(): Readonly<ScenarioRunState> {
     return freezeSnapshot(structuredClone({ ...this.history, ...this.character }));
