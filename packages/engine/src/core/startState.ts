@@ -271,18 +271,55 @@ export const applyStartState = (
   if (!context.fresh) {
     return;
   }
-  applyStartKit(
-    inventory,
-    start,
-    context.calendar,
-    debugStartParents(inventory, start, context.debugStartKit, context.calendar),
-  );
+  applyPersonalStartState(inventory, start, context);
+  applyStartKit(inventory, { ...start, kit: startKitByOwner(start.kit).world }, context.calendar);
   for (const cell of start.supportLoss ?? []) {
     if (!context.loseSupport) {
       throw new Error('A collapsing start needs a support owner');
     }
     context.loseSupport([...cell]);
   }
+  for (const [index, entry] of (start.blockDamage ?? []).entries()) {
+    try {
+      context.damageCell(entry.cell, entry.damage);
+    } catch (error) {
+      startFailure(inventory, start, `blockDamage[${index}]`, error);
+    }
+  }
+  applyStartFires(inventory, start, context.igniteCell);
+};
+
+const startKitByOwner = (kit: readonly StartKitEntry[]) => {
+  const world = new Set<string>();
+  for (const entry of startKitOrder(
+    kit,
+    (_entry, _suffix, message) => {
+      throw new Error(message);
+    },
+    new Set([DEBUG_START_KIT_ID]),
+  )!) {
+    const { destination } = entry;
+    if (
+      destination.kind === 'pile' ||
+      ((destination.kind === 'slot' || destination.kind === 'pocket') && world.has(destination.parent))
+    ) {
+      world.add(entry.id);
+    }
+  }
+  return { world: kit.filter((entry) => world.has(entry.id)), personal: kit.filter((entry) => !world.has(entry.id)) };
+};
+
+export const applyPersonalStartState = (
+  inventory: Inventory,
+  start: StartDef,
+  context: Pick<Parameters<typeof applyStartState>[2], 'calendar' | 'debugStartKit' | 'character' | 'body'>,
+): void => {
+  applyStartKit(
+    inventory,
+    { ...start, kit: startKitByOwner(start.kit).personal },
+    context.calendar,
+    debugStartParents(inventory, start, context.debugStartKit, context.calendar),
+  );
   try {
     context.character.initializeAttributes(start.attributes ?? {});
     context.character.initializeProgression(startSkills(inventory.registry.skills, start), start.recipes);
@@ -302,12 +339,4 @@ export const applyStartState = (
       startFailure(inventory, start, `wounds[${index}]`, error);
     }
   }
-  for (const [index, entry] of (start.blockDamage ?? []).entries()) {
-    try {
-      context.damageCell(entry.cell, entry.damage);
-    } catch (error) {
-      startFailure(inventory, start, `blockDamage[${index}]`, error);
-    }
-  }
-  applyStartFires(inventory, start, context.igniteCell);
 };

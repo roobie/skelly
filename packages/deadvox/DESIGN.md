@@ -1,5 +1,6 @@
 ---
 read_if:
+  - you change death, new-character admission, shared scenario history or reentry grants
   - you change explosive fuse ownership, burial or detonation locations
   - you change shared item-source refusal or carried-item guidance
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
@@ -2221,13 +2222,20 @@ and rises only when the player asks, since once the player can act again the sta
 theirs to choose. See `Body.advance` in `packages/engine/src/core/body.ts`
 and `updateStance` in `packages/engine/src/game/session.ts`.
 
-Death is permanent. A new run starts a new world or a new character in the same
-world; the prior character's item piles remain. The death card identifies the
-world the player actually played, including a continued save. Its loot tally
-counts distinct item units taken from containers, not inventory actions, so
-returning and retaking an item is not another find. See `die` in
-`packages/presentation/src/presentation/play.ts`, `showDeath` in `packages/presentation/src/ui/death.ts`, and `Inventory.countLooted`
-in `packages/engine/src/core/inventory.ts`.
+Death ends a character, not the world: one player's death cannot reset a world
+other players inhabit. Reentry creates a different character rather than healing
+the dead one. World effects belong to the world, so personal admission must not
+repeat them. Shared goals and event history survive a change of character because
+an event's effects cannot be undone for everyone else. See
+`packages/engine/src/game/session.ts`, `replaceControlledCharacter`;
+`packages/engine/src/core/sim.ts`, `Simulation.replaceCharacter`;
+`packages/engine/src/core/startState.ts`, `applyPersonalStartState`; and
+`packages/engine/src/core/scenarioRun.ts`, `ScenarioRun.replaceCharacter`.
+
+The death card identifies the world actually played so a continued save is not
+mistaken for a different world. Returning and retaking an item must not inflate
+the loot tally. See `packages/presentation/src/ui/death.ts`, `showDeath`, and
+`packages/engine/src/core/inventory.ts`, `Inventory.countLooted`.
 
 ### Moving in the air
 
