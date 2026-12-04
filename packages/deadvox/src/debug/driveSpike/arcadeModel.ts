@@ -33,7 +33,7 @@ export const ARCADE_TUNING = {
   gripFast: 4,
   gripHandbrake: 1.2,
   gripFastSpeed: 12,
-  /** The most a car turns, whatever its steer, speed and wheelbase. */
+  /** The most a wheeled car turns, whatever its steer, speed, wheelbase and weight placement. */
   yawMax: 1.5,
   yawFalloffSpeed: 14,
   /** The share of the yaw rate lost by `yawFalloffSpeed`. */
@@ -238,10 +238,11 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const turning = (input: DriveInput, frame: Frame, normal: Vector3, along: number): Vector3 => {
     const speed = Math.abs(along);
     const falloff = 1 - ARCADE_TUNING.yawFalloff * clamp(speed / ARCADE_TUNING.yawFalloffSpeed, 0, 1);
-    const bicycleYaw = (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase;
-    const yawCurve = clamp(bicycleYaw * falloff, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
+    // A car left on one axle has no wheelbase to turn about.
+    const bicycleYaw = wheelbase > 0 ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
+    const yawCurve = clamp(bicycleYaw * falloff * yawGain, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
     // Tracks run against each other turn the build whichever way it rolls, and where it stands.
-    const yaw = byTracks ? -tracksAsBody(input).turn * ARCADE_TUNING.trackYawMax : yawCurve * yawGain;
+    const yaw = byTracks ? -tracksAsBody(input).turn * ARCADE_TUNING.trackYawMax : yawCurve;
     const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
     aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
     return normal.clone().multiplyScalar(yaw).add(aligned);

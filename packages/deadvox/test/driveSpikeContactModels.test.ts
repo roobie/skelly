@@ -461,7 +461,8 @@ describe('the arcade model turns a car by its wheelbase', () => {
       Math.abs(
         run({ car: stretched(factor), contact: 'arcade', input: { throttle: 0.5, steer: 0.3 }, seconds: 1.5 }).turn,
       );
-    expect(turnOf(2)).toBeLessThan(turnOf(1));
+    // The bicycle form halves the turn; the margin keeps simulation noise from passing a model that ignores the wheelbase.
+    expect(turnOf(2)).toBeLessThan(0.75 * turnOf(1));
   });
 });
 
