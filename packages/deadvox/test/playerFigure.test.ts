@@ -1203,8 +1203,11 @@ describe('player figure', () => {
     } as ModelLibrary;
     const upperPart = playerFigure.armRig.upper.parts[0]!;
     const forePart = playerFigure.armRig.fore.parts[0]!;
-    for (const type of ['baseball_bat', 'rifle_assault']) {
-      expect(registry.items.get(type)!.twoHanded, type).toBe(true);
+    const twoHanded = [...registry.items.values()].filter((item) => item.twoHanded && !item.workInProgress);
+    const holds = [twoHanded.find((item) => item.weapon && !item.firearm), twoHanded.find((item) => item.firearm)].map(
+      (item) => item!.id,
+    );
+    for (const type of holds) {
       mountedLoaded = false;
       const inventory = new Inventory(registry);
       expect(inventory.add(inventory.create(type), { kind: 'hand', side: 'right' })).toBe(true);
