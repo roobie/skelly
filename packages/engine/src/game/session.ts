@@ -982,9 +982,11 @@ export const createSession = (options: SessionOptions) => {
     text,
   };
   setStanceHeight(stanceBody, playerStance);
+  /** Settles the stance the player asks for; a knocked-out body drops prone and stays down until the player rises. */
   const updateStance = (): void => {
     const toggle = controls.consumeStanceToggle?.();
-    const wanted = debug?.()?.noclip ? playerStance : nextStance(playerStance, toggle);
+    const chosen = debug?.()?.noclip ? playerStance : nextStance(playerStance, toggle);
+    const wanted = sim.body.unconscious ? 'prone' : chosen;
     playerStance = settleStance(stanceBody, playerStance, wanted, options.refusal ?? options.notice);
   };
   const loweredStance = () => loweredStanceTuning(Player, playerStance);
