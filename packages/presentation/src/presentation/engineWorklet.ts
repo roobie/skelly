@@ -5,7 +5,7 @@ const [processorUrl] = Object.values(
 
 const loaded = new WeakMap<BaseAudioContext, Promise<boolean>>();
 
-const warnSilent = (reason: string, error?: unknown): void => {
+export const warnSilent = (reason: string, error?: unknown): void => {
   // biome-ignore lint/suspicious/noConsole: a silent engine must say why to a developer or a player on an odd origin.
   console.warn(`The engine voice is silent: ${reason}`, ...(error === undefined ? [] : [error]));
 };

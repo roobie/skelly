@@ -1,6 +1,6 @@
 import { type EngineParams, MAX_ENGINE_BODY_RESONANCES } from '@skelly/engine/sound';
 import { ENGINE_PROCESSOR, type EngineMessage } from './engineMessages.ts';
-import { loadEngineProcessor } from './engineWorklet.ts';
+import { loadEngineProcessor, warnSilent } from './engineWorklet.ts';
 import { approach } from './synthSupport.ts';
 
 /** Below this nothing of an engine is heard, but its energy would eat the headroom of the mix. */
@@ -93,7 +93,13 @@ export class EngineSynth {
     if (this.stopped) {
       return;
     }
-    this.node = new AudioWorkletNode(this.context, ENGINE_PROCESSOR, { numberOfInputs: 0, outputChannelCount: [1] });
+    try {
+      this.node = new AudioWorkletNode(this.context, ENGINE_PROCESSOR, { numberOfInputs: 0, outputChannelCount: [1] });
+    } catch (error) {
+      warnSilent('its audio worklet node could not start.', error);
+      return;
+    }
+    this.node.onprocessorerror = (event) => warnSilent('its processor failed while running.', event);
     this.node.connect(this.input);
     this.push();
   }

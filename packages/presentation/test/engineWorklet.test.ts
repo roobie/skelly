@@ -49,4 +49,11 @@ describe('engine worklet loading', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]?.[0]).toContain('did not load');
   });
+
+  it('stays silent and warns when the worklet node cannot be made', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const synth = new VehicleSynth(contextWith({ addModule: () => Promise.resolve() }));
+    await expect(synth.ready).resolves.toBeUndefined();
+    expect(warn.mock.calls[0]?.[0]).toContain('could not start');
+  });
 });
