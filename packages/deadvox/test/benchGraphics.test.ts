@@ -53,7 +53,17 @@ it('benchmark engines use mod defaults despite saved graphics preferences', () =
     {
       source: 'fixture',
       data: {
-        starts: [{ id: 'fixture_graphics_start', reentry: fixtureReentry(), site: 'city', kit: [], wounds: [], skills: {}, recipes: [] }],
+        starts: [
+          {
+            id: 'fixture_graphics_start',
+            reentry: fixtureReentry(),
+            site: 'city',
+            kit: [],
+            wounds: [],
+            skills: {},
+            recipes: [],
+          },
+        ],
         graphics: [
           {
             id: fixtureIds.graphics,

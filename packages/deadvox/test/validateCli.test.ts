@@ -107,7 +107,15 @@ describe('validate CLI', () => {
         join(root, 'start.json'),
         JSON.stringify({
           starts: [
-            { id: 'fixture_start', reentry: fixtureReentry(), site: 'city', kit: [], wounds: [], skills: {}, recipes: ['torch'] },
+            {
+              id: 'fixture_start',
+              reentry: fixtureReentry(),
+              site: 'city',
+              kit: [],
+              wounds: [],
+              skills: {},
+              recipes: ['torch'],
+            },
           ],
         }),
       );
@@ -129,7 +137,15 @@ describe('validate CLI', () => {
         join(base, 'starts.json'),
         JSON.stringify({
           starts: [
-            { id: 'fixture_base_start', reentry: fixtureReentry(), site: 'city', kit: [], wounds: [], skills: {}, recipes: [] },
+            {
+              id: 'fixture_base_start',
+              reentry: fixtureReentry(),
+              site: 'city',
+              kit: [],
+              wounds: [],
+              skills: {},
+              recipes: [],
+            },
           ],
         }),
       );
@@ -239,7 +255,10 @@ describe('validate CLI', () => {
       mkdirSync(join(opt, 'pack'), { recursive: true });
       writeFileSync(
         join(opt, 'starts.json'),
-        JSON.stringify({ starts: [{ id: 'fixture_opt_start', reentry: fixtureReentry(), site: 'city', kit: [], wounds: [], skills: {} }],
+        JSON.stringify({
+          starts: [
+            { id: 'fixture_opt_start', reentry: fixtureReentry(), site: 'city', kit: [], wounds: [], skills: {} },
+          ],
         }),
       );
       writeFileSync(
