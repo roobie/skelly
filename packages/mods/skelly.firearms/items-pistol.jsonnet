@@ -39,7 +39,7 @@ local pistol = import 'packages/skelly-assets/built/skelly.firearms/gungen/pisto
     pistol + {
       hold: 'forward',
       hands: {
-        seat: [0, -0.32, -0.3],
+        seat: [0, -0.32, -0.23],
         loweredPitchRadians: 0,
         torsoForwardDegrees: 20,
         elbowBendSide: [0.4, -1, 1],
