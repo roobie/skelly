@@ -47,6 +47,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { figureAnchorAt } from './figureAnchors.ts';
 import { loadFigureModels } from './figureModels.ts';
+import { firearmCertifyingItem } from './firearmAttachmentFixture.ts';
 import { fitFixtureOptic } from './fixtures/debugStarts.ts';
 import { SOLE_LIFTS, SOLED_BOOTS, soledFootwearRegistry } from './fixtures/soledFootwear.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
@@ -464,10 +465,10 @@ describe('held light presentation', () => {
 });
 
 describe('optic lens presentation', () => {
-  // The rifle ships with iron sights; the scope fits its rail once they come off.
   const Scope = 'optic_lpvo_1_6x';
+  const scopedRifle = firearmCertifyingItem(registry, Scope);
   it('projects the optic ocular at the authored hold standoff rather than optical relief', () => {
-    const item = registry.items.get('rifle_assault')!;
+    const item = registry.items.get(scopedRifle)!;
     const source = registry.models.get(item.model!)!;
     const { adsStandoffByPitch, adsViewEyeReliefMetres, ...hands } = source.hands!;
     const standoffs = [0.3, 0.6] as const;
@@ -502,7 +503,7 @@ describe('optic lens presentation', () => {
 
   it('carries the mounted optic export into the ADS lens frame', () => {
     const inventory = new Inventory(registry);
-    const firearm = inventory.create('rifle_assault');
+    const firearm = inventory.create(scopedRifle);
     fitFixtureOptic(inventory, firearm, Scope);
     if (!inventory.add(firearm, { kind: 'hand', side: 'right' })) {
       throw new Error('Fixture firearm could not be held');

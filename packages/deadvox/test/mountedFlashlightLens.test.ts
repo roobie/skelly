@@ -3,14 +3,15 @@ import { HeldItems } from '@skelly/presentation/render';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
-import { withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import { firearmCertifying, withDefaultMountedLight } from './firearmAttachmentFixture.ts';
 
 const registry = baseRegistry();
+const LIGHT_GUN = firearmCertifying(registry, 'flashlight-mount');
 
 it('resolves the lens of a light mounted on a held weapon through the weapon model', () => {
-  const mounted = withDefaultMountedLight(registry, 'rifle_assault', 'flashlight');
+  const mounted = withDefaultMountedLight(registry, LIGHT_GUN, 'flashlight');
   const inventory = new Inventory(mounted.registry);
-  const gun = inventory.create('rifle_assault');
+  const gun = inventory.create(LIGHT_GUN);
   const light = gun.slots![mounted.fitted.mountedAt]!;
   expect(inventory.add(gun, { kind: 'hand', side: 'right' })).toBe(true);
   expect(toggleLight(mounted.registry, light, 0)).toBeUndefined();

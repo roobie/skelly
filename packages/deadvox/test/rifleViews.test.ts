@@ -226,8 +226,13 @@ it('draws the magazine a rifle really has, in hand and on the ground: its own mo
 });
 
 it('replaces a baked default attachment with its owned model and leaves the baked node hidden when removed', async () => {
-  const rifleModel = content.models.get(modelOf(RIFLE))!;
-  const [defaultAttachment] = rifleModel.gun?.attachments ?? [];
+  const defaulted = [...content.items.values()].find(
+    (item) => item.model !== undefined && content.models.get(item.model)?.gun?.attachments?.length,
+  );
+  if (!defaulted) {
+    throw new Error('generated content has no firearm with a default attachment');
+  }
+  const [defaultAttachment] = content.models.get(modelOf(defaulted.id))!.gun!.attachments!;
   const opticDef =
     defaultAttachment &&
     [...content.items.values()].find((item) => {
@@ -238,14 +243,14 @@ it('replaces a baked default attachment with its owned model and leaves the bake
     throw new Error('generated rifle has no registered default attachment');
   }
   const inventory = new Inventory(content);
-  const rifle = inventory.create(RIFLE);
+  const rifle = inventory.create(defaulted.id);
   const slotId = defaultAttachment.mountedAt;
   const optic = rifle.slots?.[slotId];
   if (!optic) {
     throw new Error('generated rifle has no default attachment child');
   }
   const opticModel = modelOf(optic.type);
-  const models = await library([modelOf(RIFLE), opticModel]);
+  const models = await library([modelOf(defaulted.id), opticModel]);
   const findNode = (root: Object3D) => {
     let found: Object3D | undefined;
     root.traverse((node) => {
@@ -376,7 +381,7 @@ const heldGun = async (type: string) => {
       scene.updateMatrixWorld(true);
       let barrel: Object3D | undefined;
       scene.traverse((object) => {
-        barrel ??= object.userData.name === 'barrel:barrel' ? object : undefined;
+        barrel ??= String(object.userData.name).startsWith('barrel:') ? object : undefined;
       });
       if (!barrel) {
         throw new Error(`No barrel node drawn for ${type}`);

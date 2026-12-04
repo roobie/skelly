@@ -1,7 +1,62 @@
-import type { ModelDef, Registry } from '@skelly/engine/content';
+import type { ItemDef, ModelDef, Registry } from '@skelly/engine/content';
 
 export type FixtureAttachment = NonNullable<NonNullable<ModelDef['gun']>['attachment']>;
 export type FixtureFittedAttachment = NonNullable<NonNullable<ModelDef['gun']>['attachments']>[number];
+
+/**
+ * The first firearm item whose model certifies an attachment item matching `wanted` on at least one slot (and, with
+ * `unfitted`, ships without fitted attachments that could occupy the slot), so a test exercising that attachment
+ * does not pin which gun the roster happens to dress with it.
+ */
+const findFirearmCertifying = (
+  registry: Registry,
+  wanted: (item: ItemDef) => boolean,
+  unfitted: boolean,
+): string | undefined => {
+  const certified = new Set(
+    [...registry.items.values()].flatMap((item) => {
+      const attachment = item.model === undefined ? undefined : registry.models.get(item.model)?.gun?.attachment;
+      return attachment && wanted(item) ? [attachment.id] : [];
+    }),
+  );
+  const firearm = [...registry.items.values()].find((item) => {
+    const gun = item.model === undefined ? undefined : registry.models.get(item.model)?.gun;
+    return (
+      !(unfitted && gun?.attachments?.length) &&
+      Object.values(gun?.compatibility ?? {}).some((ids) => ids.some((id) => certified.has(id)))
+    );
+  });
+  return firearm?.id;
+};
+
+const required = (firearm: string | undefined, description: string): string => {
+  if (!firearm) {
+    throw new Error(`Base content needs a firearm that certifies ${description}`);
+  }
+  return firearm;
+};
+
+/** A firearm certifying some attachment of `kind` (an optic, a suppressor, a flashlight mount). */
+export const firearmCertifying = (registry: Registry, kind: string, { unfitted = false } = {}): string =>
+  required(
+    findFirearmCertifying(
+      registry,
+      (item) => registry.models.get(item.model ?? '')?.gun?.attachment?.kind === kind,
+      unfitted,
+    ),
+    `a ${kind}`,
+  );
+
+/** A firearm certifying the attachment item `itemType` itself. */
+export const firearmCertifyingItem = (registry: Registry, itemType: string): string =>
+  required(
+    findFirearmCertifying(registry, (item) => item.id === itemType, false),
+    itemType,
+  );
+
+/** Whether any firearm certifies the attachment item `itemType`; an attachment no gun takes cannot be fitted in a test. */
+export const isCertifiedAnywhere = (registry: Registry, itemType: string): boolean =>
+  findFirearmCertifying(registry, (item) => item.id === itemType, false) !== undefined;
 
 export const withDefaultAttachment = (
   base: Registry,

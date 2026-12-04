@@ -114,7 +114,12 @@ it('runtime firearm skill sliders tune the held gun and reset when its save is l
 });
 
 it('saves and restores fitted attachment identity and a nested light battery', async () => {
-  const firearm = registry.items.get('rifle_assault')!;
+  const firearm = [...registry.items.values()].find(
+    (item) => item.model !== undefined && registry.models.get(item.model)?.gun?.attachments?.length,
+  );
+  if (!firearm) {
+    throw new Error('Base content needs a firearm with a default attachment');
+  }
   const firearmModel = registry.models.get(firearm.model!)!;
   const [defaultAttachment] = firearmModel.gun?.attachments ?? [];
   const defaultItem =
@@ -127,7 +132,7 @@ it('saves and restores fitted attachment identity and a nested light battery', a
     throw new Error('The firearm export has no registered default attachment');
   }
   const original = session([]);
-  const rifle = original.inventory.create('rifle_assault');
+  const rifle = original.inventory.create(firearm.id);
   const optic = rifle.slots?.[defaultAttachment.mountedAt];
   const flashlight = original.inventory.create('flashlight');
   const battery = flashlight.slots?.consumable;

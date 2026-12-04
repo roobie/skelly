@@ -6,7 +6,7 @@ import { SKILL_LEVEL_MAX } from '@skelly/engine/internal/core/skillLevels.ts';
 import { skillActivityPractice } from '@skelly/engine/internal/core/skillTraining.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { MagazineHandling } from '@skelly/engine/internal/game/magazineHandling.ts';
-import { defOf, HandlingQueue, Inventory } from '@skelly/engine/inventory';
+import { HandlingQueue, Inventory } from '@skelly/engine/inventory';
 import { Character, firearmsCombatTuning, practiceForNextLevel, reachTuning } from '@skelly/engine/sim';
 import { searchTime, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
@@ -301,11 +301,17 @@ describe('Firearms Combat attachment work', () => {
     if (!(backpack && inventory.move(backpack, { kind: 'worn' }).ok)) {
       throw new Error('Could not free the hand for the attachment fixture');
     }
-    const firearm = inventory.create('rifle_assault');
+    const defaulted = [...registry.items.values()].find(
+      (item) => item.model !== undefined && registry.models.get(item.model)?.gun?.attachments?.length,
+    );
+    if (!defaulted) {
+      throw new Error('Base content needs a firearm with a default attachment');
+    }
+    const firearm = inventory.create(defaulted.id);
     if (!inventory.add(firearm, { kind: 'hand', side: 'right' })) {
       throw new Error('Could not hold the attachment fixture firearm');
     }
-    const slot = registry.models.get(defOf(registry, 'rifle_assault').model!)!.gun!.attachments![0]!.mountedAt;
+    const slot = registry.models.get(defaulted.model!)!.gun!.attachments![0]!.mountedAt;
     const fitted = firearm.slots?.[slot];
     if (!fitted) {
       throw new Error('The fixture firearm has no default attachment to remove');

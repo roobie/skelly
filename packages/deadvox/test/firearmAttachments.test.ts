@@ -18,8 +18,11 @@ const freshRegistry = () => ({
   models: new Map(baseRegistry.models),
 });
 
+const DEFAULTED_RIFLE = 'rifle_ak';
+const UNFITTED_RIFLE = 'rifle_assault';
+
 const exportedDefault = (registry: Registry) => {
-  const firearmModel = registry.models.get(defOf(registry, 'rifle_assault').model!)!;
+  const firearmModel = registry.models.get(defOf(registry, DEFAULTED_RIFLE).model!)!;
   const [attachment] = firearmModel.gun?.attachments ?? [];
   if (!attachment) {
     throw new Error('Fixture firearm has no exported default attachment');
@@ -40,13 +43,13 @@ const fixture = (massKg = 0.4) => {
   const item = { ...exported.item, weight: massKg * 1000 };
   registry.items.set(item.id, item);
   const inventory = new Inventory(registry);
-  return { registry, inventory, rifle: inventory.create('rifle_assault'), ...exported, item };
+  return { registry, inventory, rifle: inventory.create(DEFAULTED_RIFLE), ...exported, item };
 };
 
-const attachmentFixture = (itemType: string) => {
-  const fitted = withDefaultAttachment(baseRegistry, 'rifle_assault', itemType);
+const attachmentFixture = (itemType: string, firearmType = UNFITTED_RIFLE) => {
+  const fitted = withDefaultAttachment(baseRegistry, firearmType, itemType);
   const inventory = new Inventory(fitted.registry);
-  const rifle = inventory.create('rifle_assault');
+  const rifle = inventory.create(firearmType);
   if (slotsReason(fitted.registry, rifle.type, rifle.slots)) {
     throw new Error('Factory-created fitted attachment is not accepted by slotsReason');
   }
@@ -147,7 +150,7 @@ describe('muzzle load', () => {
   });
 
   it('maps the foregrip to improved aim and stance response', () => {
-    const fitted = attachmentFixture('foregrip');
+    const fitted = attachmentFixture('foregrip', 'rifle_ak');
 
     const response = firearmAttachmentResponse(fitted.registry, fitted.rifle);
 
