@@ -562,7 +562,7 @@
         },
         "attachmentSlot": {
           "light-mount": "Light mount",
-          "muzzle": "Muzzle",
+          "muzzle": "Muzzle {number}",
           "rail-bottom": "Bottom rail {number}",
           "rail-side": "Side rail {number}",
           "rail-top": "Top rail {number}",

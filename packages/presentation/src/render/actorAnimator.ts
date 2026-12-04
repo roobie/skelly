@@ -1,4 +1,4 @@
-import { type FigureDef, HELD_DISPLAY_KIND, type ModelDef } from '@skelly/engine/content';
+import { type FigureDef, figurePartModels, HELD_DISPLAY_KIND, type ModelDef } from '@skelly/engine/content';
 import {
   actionClock,
   defOf,
@@ -1243,9 +1243,12 @@ export class ActorAnimator {
   /** Rebuilds what's held when the hands changed or a model loaded. */
   private sync(activeEmpty: boolean): void {
     const { right, left } = this.inventory.hands;
-    // Charge drain and unrelated model loads must not discard the materials' compiled programs.
+    // Charge drain and unrelated model loads must not discard the materials' compiled programs. An arm is rigged only
+    // once every model it is made of has loaded, the ones mounted on it too.
     const version = JSON.stringify([
-      ...(['rightArm', 'leftArm'] as const).map((part) => this.models?.has(this.figure.limbs[part].model)),
+      ...(['rightArm', 'leftArm'] as const).map((part) =>
+        figurePartModels(this.figure, part).map((id) => this.models?.has(id)),
+      ),
       ...[right, left].map((item) => {
         if (!item) {
           return null;

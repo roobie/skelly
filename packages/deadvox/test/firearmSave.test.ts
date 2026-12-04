@@ -23,6 +23,7 @@ import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { firearmWithDefaults } from './firearmAttachmentFixture.ts';
 import { presentationFlight } from './itemFlightFixture.ts';
 import { PLAYER } from './playerFixture.ts';
 import { chargedRifle, rifleAmmunition, rifleInHand, settle } from './rifleFixture.ts';
@@ -114,7 +115,7 @@ it('runtime firearm skill sliders tune the held gun and reset when its save is l
 });
 
 it('saves and restores fitted attachment identity and a nested light battery', async () => {
-  const firearm = registry.items.get('rifle_assault')!;
+  const firearm = firearmWithDefaults(registry);
   const firearmModel = registry.models.get(firearm.model!)!;
   const [defaultAttachment] = firearmModel.gun?.attachments ?? [];
   const defaultItem =
@@ -127,7 +128,7 @@ it('saves and restores fitted attachment identity and a nested light battery', a
     throw new Error('The firearm export has no registered default attachment');
   }
   const original = session([]);
-  const rifle = original.inventory.create('rifle_assault');
+  const rifle = original.inventory.create(firearm.id);
   const optic = rifle.slots?.[defaultAttachment.mountedAt];
   const flashlight = original.inventory.create('flashlight');
   const battery = flashlight.slots?.consumable;

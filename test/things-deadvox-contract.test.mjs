@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
-import { ARM_SEGMENTS, buildRegistry, LEG_SEGMENTS, ModelSchema } from '@skelly/engine/content';
+import { buildRegistry, figurePartNames, ModelSchema } from '@skelly/engine/content';
 import { typeWeightGrams } from '@skelly/engine/inventory';
 import { namedNodes } from '@skelly/presentation/render';
 import { readStackContentSources } from '../packages/deadvox/tools/readBundledPacks.ts';
@@ -25,33 +25,8 @@ const { safeParse } = deadvoxRequire('valibot');
 const CUT_OVER = readCutOver('things');
 const exported = CUT_OVER.rows.map((use) => ({ ...use, id: use.row.id, ...pinnedFiles(use) }));
 const { registry, issues } = buildRegistry(readStackContentSources(PACKAGE_ROOT, 'skelly.deadvox'));
-/** Each part a figure row names: its model, the anchors the row names on it and, for a limb, its rig's parts. */
-const figureParts = [...registry.figures.values()].flatMap((figure) => [
-  {
-    model: figure.body.model,
-    joints: { ...figure.body.joints, 'head pivot': figure.body.head.pivot },
-    parts: [figure.body.head.part],
-  },
-  ...Object.entries(figure.limbs).map(([limb, { model, joint }]) => {
-    if (!limb.endsWith('Arm')) {
-      const legPivots = Object.fromEntries(
-        LEG_SEGMENTS.map((segment) => [`${segment} pivot`, figure.legRig[segment].pivot]),
-      );
-      return {
-        model,
-        joints: { [limb]: joint, ...legPivots },
-        parts: LEG_SEGMENTS.map((segment) => figure.legRig[segment].part),
-      };
-    }
-    const rig = figure.armRig;
-    const pivots = Object.fromEntries(ARM_SEGMENTS.map((segment) => [`${segment} pivot`, rig[segment].pivot]));
-    return {
-      model,
-      joints: { [limb]: joint, grip: rig.grip, ...pivots },
-      parts: ARM_SEGMENTS.flatMap((segment) => rig[segment].parts),
-    };
-  }),
-]);
+/** Each model a figure row draws, with the anchors and parts the row names on it. */
+const figureParts = [...registry.figures.values()].flatMap(figurePartNames);
 // Models drawn only on a figure: its parts, and the worn looks items name in their `figureModels` but none holds.
 const itemModels = new Set([...registry.items.values()].map(({ model }) => model));
 const figureModels = new Set([
@@ -158,11 +133,11 @@ describe('thing tool exports satisfy the Deadvox contract', () => {
     for (const part of figureParts) {
       const out = exported.find(({ id }) => id === part.model);
       assert.ok(out, `${part.model}: no consumed export`);
-      for (const [joint, anchor] of Object.entries(part.joints)) {
-        assert.ok(out.modelEntry.anchors?.[anchor], `${part.model}: ${joint} names missing anchor ${anchor}`);
+      for (const [path, anchor] of part.anchors) {
+        assert.ok(out.modelEntry.anchors?.[anchor], `${part.model}: ${path} names missing anchor ${anchor}`);
       }
-      for (const rigPart of part.parts) {
-        assert.ok(out.modelEntry.parts?.[rigPart], `${part.model}: rig names missing part ${rigPart}`);
+      for (const [path, rigPart] of part.parts) {
+        assert.ok(out.modelEntry.parts?.[rigPart], `${part.model}: ${path} names missing part ${rigPart}`);
       }
     }
   });
