@@ -12,6 +12,8 @@ const rigOf = (upperLength: number, foreLength: number): ArmRig => ({
   hand: new Object3D(),
   upperLength,
   foreLength,
+  upperSegment: new Vector3(0, -upperLength, 0),
+  foreSegment: new Vector3(0, -foreLength, 0),
   gripFromWrist: new Vector3(0.01, 0.03, 0.02),
 });
 
@@ -99,6 +101,22 @@ describe('solveArmRig', () => {
     const solved = solveArmRig(rig, at);
     expect(solved.upperScale).toBeGreaterThan(1);
     expect(solved.upperScale).toBeCloseTo(solved.foreScale, 6);
+  });
+
+  it('lays a segment whose joint stands off the line below its pivot onto the solved joints, stretched or not', () => {
+    const upperSegment = new Vector3(0.01, -0.3, -0.02);
+    const foreSegment = new Vector3(-0.005, -0.2, 0.015);
+    const laid: ArmRig = { ...rigOf(upperSegment.length(), foreSegment.length()), upperSegment, foreSegment };
+    for (const grip of [new Vector3(0.1, -0.5, -0.3), new Vector3(0.1, -0.5, -1.3)]) {
+      const at = target(grip, new Quaternion());
+      const solved = solveArmRig(laid, at);
+      const drawn = (segment: Vector3, scale: number, turn: Quaternion) =>
+        new Vector3(segment.x, segment.y * scale, segment.z).applyQuaternion(turn);
+      const elbow = solved.shoulder.clone().add(drawn(laid.upperSegment, solved.upperScale, solved.upper));
+      expect(elbow.distanceTo(solved.elbow)).toBeLessThan(1e-9);
+      const wrist = elbow.add(drawn(laid.foreSegment, solved.foreScale, solved.fore));
+      expect(wrist.distanceTo(wristOf(laid, at, solved.hand))).toBeLessThan(1e-9);
+    }
   });
 
   it('keeps both segment lengths with the shoulder in place for an ordinary reachable grip', () => {

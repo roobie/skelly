@@ -38,6 +38,10 @@ export interface ArmRig {
   readonly hand: Object3D;
   readonly upperLength: number;
   readonly foreLength: number;
+  /** The model's upper arm, shoulder to elbow. */
+  readonly upperSegment: Vector3;
+  /** The model's forearm, elbow to wrist. */
+  readonly foreSegment: Vector3;
   /** From the wrist to the grip point, in the hand frame. */
   readonly gripFromWrist: Vector3;
 }
@@ -180,6 +184,8 @@ export const buildArmRig = (
   const modelOrigin = new Object3D();
   modelOrigin.position.copy(pivots.upper).negate();
   shoulder.add(modelOrigin);
+  const upperSegment = pivots.fore.clone().sub(pivots.upper);
+  const foreSegment = pivots.hand.clone().sub(pivots.fore);
   const built = {
     attachmentParents: new Map<string | undefined, Object3D>([
       [undefined, modelOrigin],
@@ -193,8 +199,10 @@ export const buildArmRig = (
     shoulder,
     elbow,
     hand,
-    upperLength: pivots.fore.distanceTo(pivots.upper),
-    foreLength: pivots.hand.distanceTo(pivots.fore),
+    upperLength: upperSegment.length(),
+    foreLength: foreSegment.length(),
+    upperSegment,
+    foreSegment,
     gripFromWrist,
   };
   return built;
@@ -232,6 +240,18 @@ export interface ArmTarget {
   readonly minimumBendDegrees?: number;
 }
 
+const DOWN = new Vector3(0, -1, 0);
+
+/**
+ * How a segment's pivot stretches along y, and the turn that then lays the stretched segment onto -y, so it spans
+ * `length` along the line the solver lays it on. An arm model's joint need not stand straight below the one above it.
+ */
+const laySegment = (segment: Vector3, length: number): { scale: number; along: Quaternion } => {
+  const scale = Math.sqrt(Math.max(0, 1 + (length ** 2 - segment.lengthSq()) / segment.y ** 2));
+  const stretched = new Vector3(segment.x, segment.y * scale, segment.z).normalize();
+  return { scale, along: new Quaternion().setFromUnitVectors(stretched, DOWN) };
+};
+
 /** Shoulder and grip contacts win over length constraints: sliding the root leaves a floating sleeve. */
 export const solveArmRig = (
   rig: ArmRig,
@@ -261,13 +281,15 @@ export const solveArmRig = (
     const hinge = axis.clone().cross(bend).normalize();
     const upperDown = elbow.clone().sub(shoulder).normalize().negate();
     const foreDown = wrist.clone().sub(elbow).normalize().negate();
+    const upperLaid = laySegment(rig.upperSegment, upperLength);
+    const foreLaid = laySegment(rig.foreSegment, foreLength);
     return {
       shoulder: shoulder.clone(),
-      upperScale: upperLength / rig.upperLength,
-      foreScale: foreLength / rig.foreLength,
+      upperScale: upperLaid.scale,
+      foreScale: foreLaid.scale,
       elbow,
-      upper: basis(hinge, upperDown, hinge.clone().cross(upperDown)),
-      fore: basis(hinge, foreDown, hinge.clone().cross(foreDown)),
+      upper: basis(hinge, upperDown, hinge.clone().cross(upperDown)).multiply(upperLaid.along),
+      fore: basis(hinge, foreDown, hinge.clone().cross(foreDown)).multiply(foreLaid.along),
       hand,
       forearm: foreDown.clone().negate(),
     };

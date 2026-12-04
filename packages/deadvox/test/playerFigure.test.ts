@@ -107,13 +107,12 @@ const expectConnectedArm = (arm: Group, rig: ArmRig, label: string): void => {
     4,
   );
   expect(
-    rig.shoulder.localToWorld(new Vector3(0, -rig.upperLength, 0)).distanceTo(joints.elbow),
+    rig.shoulder.localToWorld(rig.upperSegment.clone()).distanceTo(joints.elbow),
     `${label} elbow seam`,
   ).toBeLessThan(1e-6);
-  expect(
-    rig.elbow.localToWorld(new Vector3(0, -rig.foreLength, 0)).distanceTo(joints.wrist),
-    `${label} wrist seam`,
-  ).toBeLessThan(1e-6);
+  expect(rig.elbow.localToWorld(rig.foreSegment.clone()).distanceTo(joints.wrist), `${label} wrist seam`).toBeLessThan(
+    1e-6,
+  );
   expect(joints.hand.distanceTo(joints.grip), `${label} hand on grip`).toBeLessThan(1e-6);
   expect(joints.grip.distanceTo(joints.wrist), `${label} grip from wrist`).toBeCloseTo(rig.gripFromWrist.length(), 4);
 };

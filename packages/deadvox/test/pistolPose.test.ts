@@ -171,7 +171,7 @@ it('keeps pistol palms attached to their held and moving slide contacts without 
         const anchor = state.gripAnchors.get(side)!;
         if (progress === 0) {
           const elbow = rig.elbow.getWorldPosition(new Vector3());
-          const wrist = rig.elbow.localToWorld(new Vector3(0, -rig.foreLength, 0));
+          const wrist = rig.elbow.localToWorld(rig.foreSegment.clone());
           expect(elbow.y, `${side} hip elbow stays below the shoulder`).toBeLessThan(
             rig.shoulder.getWorldPosition(new Vector3()).y,
           );
