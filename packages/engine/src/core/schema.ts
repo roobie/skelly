@@ -76,6 +76,10 @@ export type {
   NightVision,
   RoundFeedPoseTuning,
   VehicleCapability,
+  VehicleDriveLink,
+  VehicleEngine,
+  VehicleGearbox,
+  VehicleSplit,
   VehicleSuspension,
   WearSlot,
 } from './schema/items.ts';

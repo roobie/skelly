@@ -17,7 +17,9 @@ import { defaultGroups } from './vehicle-feasibility-groups.mjs';
 
 const { firefox, webkit } = await import('playwright');
 
-const groups = [...defaultGroups, 'local-rapier'];
+/** A group's name is the first word of its step; the rest are the engines the step is limited to. */
+const groupNames = [...new Set(defaultGroups.map((step) => step.split(' ')[0]))];
+const groups = [...groupNames, 'local-rapier'];
 const args = process.argv.slice(2);
 const group = args[0] !== undefined && groups.includes(args[0]) ? args.shift() : undefined;
 assert(
@@ -25,7 +27,7 @@ assert(
   `usage: vehicle-feasibility.mjs [${groups.join('|')}] [node|chromium|firefox|webkit ...]`,
 );
 const selected = args;
-const selectedGroups = group === undefined ? defaultGroups : [group];
+const selectedGroups = group === undefined ? groupNames : [group];
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const vite = await createStageServer({

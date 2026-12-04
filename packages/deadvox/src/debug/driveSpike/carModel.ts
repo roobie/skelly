@@ -1,6 +1,8 @@
 import type { Registry } from '@skelly/engine/content';
 import {
   assembledVehicle,
+  type DrivePlan,
+  drivePlanOf,
   type PlacedFitting,
   placedFittings,
   rollingRadius,
@@ -31,7 +33,11 @@ export interface WheelFitting {
   readonly spins: boolean;
   /** A wheel takes the role from its support chain (wheel, hub, axle), as a fitting resting on a steered one is steered. */
   readonly steered: boolean;
-  readonly driven: boolean;
+  /**
+   * The leg of the build's drive plan that drives it (`CarModel.drive`), or none when nothing does. It takes the leg
+   * from the drive links, so stripping a shaft leaves the wheels it fed undriven.
+   */
+  readonly leg: number | undefined;
   /**
    * Whether it hangs from the suspension and is drawn riding it, as a road wheel does. A sprocket or an idler is fixed
    * to the hull and only turns, though a contact model springs it like any other wheel.
@@ -56,6 +62,8 @@ export interface CarModel {
   /** The boxes of every fitting but the wheels and tracks, for a contact model that rolls on something other than their boxes. */
   readonly hullBoxes: readonly Box[];
   readonly wheels: readonly WheelFitting[];
+  /** What drives the wheels and how, or none for a build whose links reach no wheel. */
+  readonly drive: DrivePlan | undefined;
   /** The beams its suspension parts couple wheels by, indexed into `wheels`; a wheel on none hangs on its own spring. */
   readonly beams: readonly SuspensionBeam[];
 }
@@ -163,7 +171,7 @@ export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number):
           massKg: bandMassKg / stationCount,
           spins: false,
           steered: false,
-          driven: from.driven,
+          leg: from.leg,
           sprung: false,
           ...(from.trackSide === undefined ? {} : { trackSide: from.trackSide }),
         };
@@ -177,7 +185,11 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
   const placed = placedFittings(registry, vehicle);
   const { massKg, centreOfMass } = assembledVehicle(vehicle.blueprint ?? vehicle.placementKey, placed);
   const steered = resting(placed, 'steered');
-  const driven = resting(placed, 'driven');
+  const drive = drivePlanOf(placed);
+  const legOf = (id: string): number | undefined => {
+    const leg = drive?.legs.findIndex(({ carries }) => carries.has(id));
+    return leg === undefined || leg < 0 ? undefined : leg;
+  };
   const authored = registry.vehicleBlueprints.get(vehicle.blueprint ?? '')?.fittings ?? [];
   const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
   // A track wraps what it rests on: its sprocket, its idler and its road wheels.
@@ -191,7 +203,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     massKg: fitting.massKg,
     spins: authored.some(({ id, spin }) => id === fitting.id && spin === true),
     steered: steered.has(fitting.id),
-    driven: driven.has(fitting.id),
+    leg: legOf(fitting.id),
     sprung: fitting.capabilities.includes('wheel'),
   });
   const wheelsOn = (track: PlacedFitting | undefined): WheelFitting[] =>
@@ -217,7 +229,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
         ...rim,
         rollingRadiusMetres: rim.rollingRadiusMetres + bandMetres,
         // The sprocket drives the band, and the band every wheel it runs under.
-        driven: driven.has(track.id),
+        leg: legOf(track.id),
         trackSide: Math.sign(x - middle) as -1 | 0 | 1,
       })),
       track.massKg,
@@ -234,6 +246,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
       .filter(({ id, capabilities }) => !(capabilities.includes('wheel') || runningGear.has(id)))
       .flatMap(({ collision }) => collision),
     wheels,
+    drive,
     beams: suspensionOf(placed, wheels).beams,
   };
 };

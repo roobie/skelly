@@ -1,3 +1,4 @@
+import type { DriveReading } from '@skelly/engine/vehicles';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { CarModel } from './carModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
@@ -29,6 +30,8 @@ export interface ContactModel {
   step: (input: DriveInput) => void;
   /** Where each wheel is drawn, indexed like `CarModel.wheels`. */
   wheelPoses: () => readonly WheelPose[];
+  /** The gear and engine speed of the last step, for a model whose build has a powertrain. */
+  driveReading?: () => DriveReading | undefined;
   /** Takes back what the model added to the world, if it added anything; the car's body stays. */
   dispose?: () => void;
 }

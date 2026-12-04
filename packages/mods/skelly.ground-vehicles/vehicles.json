@@ -4133,11 +4133,12 @@
       "name": "Hatchback front strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["steered", "driven", "structure"],
+        "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 4.4000000000000004,
         "mount": "hatchback_front_strut",
         "obstruction": {
           "combat": true,
@@ -4194,6 +4195,12 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 30,
+          "idleRevs": 850,
+          "redlineRevs": 6000,
+          "torqueCurve": [[850, 80], [2000, 100], [3500, 118], [5000, 110], [6000, 90]]
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4214,6 +4221,11 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [3.6000000000000001, 2.0499999999999998, 1.3600000000000001, 1, 0.80000000000000004],
+          "reverseRatio": 3.2999999999999998,
+          "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
           "combat": true,
@@ -4420,11 +4432,12 @@
       "name": "Truck rear axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.0999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4446,6 +4459,12 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 110,
+          "idleRevs": 700,
+          "redlineRevs": 2900,
+          "torqueCurve": [[700, 380], [1200, 560], [1800, 640], [2400, 580], [2900, 430]]
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4466,6 +4485,11 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [6.2000000000000002, 3.5, 2.1000000000000001, 1.3500000000000001, 1, 0.78000000000000003],
+          "reverseRatio": 5.5999999999999996,
+          "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
           "combat": true,
@@ -5357,11 +5381,12 @@
       "name": "Live axle",
       "size": [12, 3],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 3.5,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5430,6 +5455,12 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 40,
+          "idleRevs": 800,
+          "redlineRevs": 6500,
+          "torqueCurve": [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]]
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5450,6 +5481,12 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "engine": {
+          "brakingNm": 75,
+          "idleRevs": 750,
+          "redlineRevs": 6200,
+          "torqueCurve": [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]]
         },
         "obstruction": {
           "combat": true,
@@ -5509,32 +5546,12 @@
       "name": "Front strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["steered", "driven", "structure"],
+        "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "obstruction": {
-          "combat": true,
-          "light": 0.34999999999999998,
-          "sight": true,
-          "sound": true
-        }
-      },
-      "workInProgress": false
-    },
-    {
-      "category": "misc",
-      "id": "front_strut_undriven",
-      "model": "front_strut",
-      "name": "Undriven front strut",
-      "size": [4, 6],
-      "vehicle": {
-        "capabilities": ["steered", "driven", "structure"],
-        "drops": {
-          "brass_case": "brass_case_9mm_on_metal",
-          "default": "item_drop_wood"
-        },
+        "finalDrive": 4.0999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5577,11 +5594,46 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "gearbox": {
+          "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 2.6000000000000001,
+          "shiftMargin": 0.050000000000000003
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_inline_4wd",
+      "model": "gearbox_inline",
+      "name": "Inline gearbox with transfer case",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 2.6000000000000001,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
         }
       },
       "workInProgress": false
@@ -5597,6 +5649,11 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [3.6000000000000001, 2.1000000000000001, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 3.2999999999999998,
+          "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
           "combat": true,
@@ -6541,11 +6598,12 @@
       "name": "Portal axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 4.5999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6690,6 +6748,12 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 90,
+          "idleRevs": 750,
+          "redlineRevs": 3600,
+          "torqueCurve": [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]]
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6711,11 +6775,46 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "gearbox": {
+          "ratios": [4.7999999999999998, 2.7000000000000002, 1.6000000000000001, 1, 0.75],
+          "reverseRatio": 4.4000000000000004,
+          "shiftMargin": 0.050000000000000003
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_truck_4wd",
+      "model": "gearbox_truck",
+      "name": "Truck gearbox with transfer case",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [4.7999999999999998, 2.7000000000000002, 1.6000000000000001, 1, 0.75],
+          "reverseRatio": 4.4000000000000004,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
         }
       },
       "workInProgress": false
@@ -7212,6 +7311,12 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 300,
+          "idleRevs": 700,
+          "redlineRevs": 2600,
+          "torqueCurve": [[700, 1400], [1200, 2100], [1800, 2400], [2200, 2200], [2600, 1700]]
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7358,6 +7463,11 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [4.2000000000000002, 2.5, 1.6000000000000001, 1],
+          "reverseRatio": 4,
+          "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
           "combat": true,
@@ -7582,11 +7692,12 @@
       "name": "Track drive sprocket",
       "size": [6, 6],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": [],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.5999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7886,6 +7997,12 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "engine": {
+          "brakingNm": 70,
+          "idleRevs": 700,
+          "redlineRevs": 5200,
+          "torqueCurve": [[700, 280], [1800, 360], [3000, 400], [4200, 370], [5200, 290]]
         },
         "obstruction": {
           "combat": true,
@@ -8189,6 +8306,12 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "engine": {
+          "brakingNm": 40,
+          "idleRevs": 800,
+          "redlineRevs": 6500,
+          "torqueCurve": [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]]
         },
         "obstruction": {
           "combat": true,
@@ -8847,6 +8970,12 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 160,
+          "idleRevs": 700,
+          "redlineRevs": 3200,
+          "torqueCurve": [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]]
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8868,11 +8997,46 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "gearbox": {
+          "ratios": [6.5, 3.7999999999999998, 2.3999999999999999, 1.55, 1, 0.75],
+          "reverseRatio": 6,
+          "shiftMargin": 0.050000000000000003
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_heavy_4wd",
+      "model": "gearbox_heavy",
+      "name": "Heavy gearbox with transfer case",
+      "size": [6, 4],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [6.5, 3.7999999999999998, 2.3999999999999999, 1.55, 1, 0.75],
+          "reverseRatio": 6,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
         }
       },
       "workInProgress": false
@@ -8926,11 +9090,12 @@
       "name": "Driven axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.7999999999999998,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9052,11 +9217,12 @@
       "name": "Heavy drive axle",
       "size": [12, 3],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.5999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9077,6 +9243,12 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "engine": {
+          "brakingNm": 220,
+          "idleRevs": 650,
+          "redlineRevs": 2800,
+          "torqueCurve": [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]]
         },
         "obstruction": {
           "combat": true,
@@ -26136,6 +26308,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "hatchback_gearbox",
           "supportedBy": ["engine"]
@@ -26236,6 +26411,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
@@ -26254,6 +26432,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "hatchback_front_strut",
@@ -26558,6 +26739,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "id": "rear_axle",
           "part": "hoist_rear_axle",
           "supportedBy": ["frame_rail_near", "frame_rail_far"]
@@ -26570,12 +26754,18 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "hoist_gearbox",
           "supportedBy": ["engine", "crossmember_gearbox"]
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "prop_shaft",
           "part": "hoist_prop_shaft",
           "supportedBy": ["gearbox", "rear_axle"]
@@ -26914,6 +27104,9 @@
         },
         {
           "at": [0.35999999999999999, 0.29999999999999999, 1.3799999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "gearbox_transaxle",
           "supportedBy": ["engine"]
@@ -27045,12 +27238,18 @@
         },
         {
           "at": [-0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
@@ -27189,6 +27388,9 @@
         },
         {
           "at": [0.35999999999999999, 0.29999999999999999, 1.3799999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "gearbox_transaxle",
           "supportedBy": ["engine"]
@@ -27327,12 +27529,18 @@
         },
         {
           "at": [-0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
@@ -27469,18 +27677,27 @@
         },
         {
           "at": [0, 0.20000000000000001, 0.55000000000000004],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "gearbox_inline",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, -0.0030000000000000001, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "id": "rear_axle",
           "part": "beam_axle_light",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0.23999999999999999, -0.38],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "prop_shaft",
           "part": "prop_shaft_short",
           "supportedBy": ["gearbox", "rear_axle"]
@@ -27570,14 +27787,14 @@
         {
           "at": [-0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_near",
-          "part": "front_strut_undriven",
+          "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_far",
           "mirror": true,
-          "part": "front_strut_undriven",
+          "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
@@ -27746,6 +27963,9 @@
         },
         {
           "at": [0, 0, 1.6499999999999999],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-fde",
           "id": "front_axle",
           "part": "light_tactical_vehicle_portal_axle",
@@ -27753,6 +27973,9 @@
         },
         {
           "at": [0, 0, -1.95],
+          "drive": {
+            "from": "rear_prop_shaft"
+          },
           "finish": "paint-fde",
           "id": "rear_axle",
           "part": "light_tactical_vehicle_portal_axle",
@@ -27767,13 +27990,20 @@
         },
         {
           "at": [0, 0.57999999999999996, 0.58999999999999997],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-fde",
           "id": "gearbox",
-          "part": "gearbox_truck",
+          "part": "gearbox_truck_4wd",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.54000000000000004, -0.87],
+          "drive": {
+            "from": "gearbox",
+            "output": "rear"
+          },
           "finish": "paint-fde",
           "id": "rear_prop_shaft",
           "part": "light_tactical_vehicle_rear_prop_shaft",
@@ -27781,6 +28011,10 @@
         },
         {
           "at": [-0.20000000000000001, 0.55000000000000004, 1.02],
+          "drive": {
+            "from": "gearbox",
+            "output": "front"
+          },
           "finish": "paint-fde",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
@@ -28186,6 +28420,9 @@
         },
         {
           "at": [0, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-olive",
           "id": "transmission",
           "part": "cv9040_transmission",
@@ -28270,6 +28507,9 @@
         },
         {
           "at": [-1.24, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "transmission"
+          },
           "finish": "paint-olive",
           "id": "sprocket_near",
           "part": "track_sprocket_armoured",
@@ -28278,6 +28518,9 @@
         },
         {
           "at": [1.24, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "transmission"
+          },
           "finish": "paint-olive",
           "id": "sprocket_far",
           "mirror": true,
@@ -28795,13 +29038,19 @@
         },
         {
           "at": [0, 0.45000000000000001, 0.63],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.032000000000000028, 1.3400000000000001],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "front_axle",
           "part": "beam_axle_light",
@@ -28809,6 +29058,9 @@
         },
         {
           "at": [0, 0.032000000000000028, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "rear_axle",
           "part": "beam_axle_light",
@@ -28816,6 +29068,10 @@
         },
         {
           "at": [0, 0.33000000000000002, -0.5],
+          "drive": {
+            "from": "gearbox",
+            "output": "rear"
+          },
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "prop_shaft_short",
@@ -28823,6 +29079,10 @@
         },
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "drive": {
+            "from": "gearbox",
+            "output": "front"
+          },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
@@ -29136,6 +29396,9 @@
         },
         {
           "at": [0.35999999999999999, 0.29999999999999999, 1.3799999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-silver",
           "id": "gearbox",
           "part": "gearbox_transaxle",
@@ -29322,6 +29585,9 @@
         },
         {
           "at": [-0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-silver",
           "id": "front_strut_near",
           "part": "front_strut",
@@ -29329,6 +29595,9 @@
         },
         {
           "at": [0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-silver",
           "id": "front_strut_far",
           "mirror": true,

@@ -19,7 +19,7 @@ describe('the wheel roles of shipped builds', () => {
     for (const { blueprint, model } of roadCars) {
       const steered = model.wheels.filter((wheel) => wheel.steered);
       expect(
-        model.wheels.some((wheel) => wheel.driven),
+        model.wheels.some(({ leg }) => leg !== undefined),
         blueprint,
       ).toBe(true);
       expect(steered.length, blueprint).toBeGreaterThan(0);
@@ -40,7 +40,7 @@ describe('the builds the drive spike parks on its pad', () => {
     expect(pad.length).toBe(onPad.size);
     for (const { blueprint, vehicle, model } of pad) {
       expect(
-        model.wheels.some(({ driven }) => driven),
+        model.wheels.some(({ leg }) => leg !== undefined),
         `${blueprint} is driven`,
       ).toBe(true);
       expect(steersByTracks(model) || model.wheels.some(({ steered }) => steered), `${blueprint} steers`).toBe(true);
@@ -58,7 +58,7 @@ describe('the builds the drive spike parks on its pad', () => {
       ).toBe(false);
       // The band, not each wheel's own support chain, drives what it runs round: an idler rests on the hull side.
       expect(
-        model.wheels.every(({ driven, trackSide }) => driven || trackSide === undefined),
+        model.wheels.every(({ leg, trackSide }) => leg !== undefined || trackSide === undefined),
         blueprint,
       ).toBe(true);
     }
@@ -88,7 +88,7 @@ describe('the cargo truck the drive spike parks', () => {
     const { wheels } = truck!.model;
     const axles = axlesOf(truck!.model);
     expect(axles.length).toBeGreaterThan(2);
-    expect(wheels.every(({ spins, driven }) => spins && driven)).toBe(true);
+    expect(wheels.every(({ spins, leg }) => spins && leg !== undefined)).toBe(true);
     axles.forEach((axle, order) => {
       expect(
         axle.every((index) => wheels[index]!.steered === (order === 0)),
