@@ -37,7 +37,7 @@ const beamOf = (suspension: VehicleSuspension): SuspensionBeam => {
 };
 
 const loadsOn = (beams: readonly SuspensionBeam[], grounds: readonly (number | undefined)[]) =>
-  hangWheels(beams, grounds, STIFFNESS).map(({ spring }) => spring);
+  hangWheels(beams, grounds, STIFFNESS).map(({ press }) => press);
 
 describe('reading suspension from the support chain', () => {
   it('couples the two wheels a solid axle carries through their struts, and the struts ride it', () => {
@@ -67,7 +67,14 @@ describe('reading suspension from the support chain', () => {
     expect(issues.some((issue) => issue.includes('wheel_far'))).toBe(true);
   });
 
-  it('makes a bogie one beam on each side, from the wheel ahead of its pivot to the one behind', () => {
+  it('reports a solid axle whose springs stand wider than its wheels and couples nothing on it', () => {
+    const { placed, wheels } = beamAxle(solid(TRACK + 0.1));
+    const { beams, issues } = suspensionOf(placed, wheels);
+    expect(beams).toEqual([]);
+    expect(issues).toHaveLength(1);
+  });
+
+  const bogieTruck = (wheelX: number) => {
     const bogie: VehicleSuspension = { kind: 'bogie', articulationMetres: 0.3, pivot: [0, 0.6, -2] };
     const axles = [-1.4, -2.6];
     const placed = [
@@ -81,18 +88,30 @@ describe('reading suspension from the support chain', () => {
     const wheels = axles.flatMap((z, index) =>
       [-1, 1].map((side) => ({
         fittingId: `wheel_${index}_${side < 0 ? 'near' : 'far'}`,
-        axle: [side, 0.5, z] as const,
+        axle: [side * wheelX, 0.5, z] as const,
       })),
     );
+    return { axles, placed, wheels };
+  };
+
+  it('makes a bogie one beam on each side, from the wheel ahead of its pivot to the one behind', () => {
+    const { axles, placed, wheels } = bogieTruck(1);
     const { beams, issues } = suspensionOf(placed, wheels);
     expect(issues).toEqual([]);
     expect(beams.map(({ ends }) => ends.map((index) => wheels[index]!.axle[2]))).toEqual([axles, axles]);
     expect(beams.every(({ riders }) => riders.includes('axle_0') && riders.includes('axle_1'))).toBe(true);
   });
+
+  it('reports a bogie with a wheel on its pivot’s line, on neither side, and couples nothing on it', () => {
+    const { placed, wheels } = bogieTruck(0);
+    const { beams, issues } = suspensionOf(placed, wheels);
+    expect(beams).toEqual([]);
+    expect(issues).toHaveLength(1);
+  });
 });
 
 describe('a solid axle', () => {
-  it('with its springs at the wheels presses each wheel as a spring of its own would', () => {
+  it('with equally stiff springs at the wheels presses each wheel as a spring of its own would', () => {
     const beam = beamOf(solid(TRACK));
     const grounds = [0.12, 0.03];
     expect(loadsOn([beam], grounds)).toEqual(loadsOn([], grounds));
@@ -113,7 +132,7 @@ describe('a solid axle', () => {
     const [up, down] = hangWheels([beam], [0.2, 0], STIFFNESS);
     expect(up!.touching).toBe(true);
     expect(down!.touching).toBe(false);
-    expect(down!.spring).toBe(0);
+    expect(down!.press).toBe(0);
     expect(up!.compression - down!.compression).toBeLessThanOrEqual(limit);
     expect(down!.compression).toBeGreaterThan(0);
   });
@@ -149,6 +168,8 @@ describe('a bogie', () => {
       [0.01, 0.2],
     ]) {
       const [front, back] = loadsOn([beam], grounds);
+      expect(front).toBeGreaterThan(0);
+      expect(back).toBeGreaterThan(0);
       expect(front! * 0.4).toBeCloseTo(back! * 0.8, 9);
     }
   });
@@ -157,13 +178,13 @@ describe('a bogie', () => {
     const beam = beamAbout(0.6, 0.6);
     const [front, back] = hangWheels([beam], [0.2, undefined], STIFFNESS);
     expect(front!.touching).toBe(true);
-    expect(front!.spring).toBeGreaterThan(0);
+    expect(front!.press).toBeGreaterThan(0);
     expect(back!.touching).toBe(false);
     expect(front!.compression - back!.compression).toBeCloseTo(beam.articulationMetres, 12);
   });
 
   it('swings free, carrying nothing, when the back axle has no ground and the front is pressed too little to reach the limit', () => {
     const beam = beamAbout(0.6, 0.6);
-    expect(hangWheels([beam], [0.05, undefined], STIFFNESS).map(({ spring }) => spring)).toEqual([0, 0]);
+    expect(hangWheels([beam], [0.05, undefined], STIFFNESS).map(({ press }) => press)).toEqual([0, 0]);
   });
 });

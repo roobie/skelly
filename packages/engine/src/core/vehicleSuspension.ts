@@ -31,7 +31,9 @@ export interface SuspensionBeam {
   readonly articulationMetres: number;
   /**
    * The share of the roll stiffness its springs would give if they sat at the wheels: the square of their spacing
-   * over the wheels', for a solid axle, and none for a bogie, which turns freely about its pivot.
+   * over the wheels', for a solid axle, and none for a bogie, which turns freely about its pivot. The beam heaves on
+   * its springs together and turns on them as if each end's were as stiff as their mean, so springs at the wheels
+   * match springs of their own only where the two are equally stiff.
    */
   readonly twistShare: number;
   /** The fittings that rest wholly on the part, wheels aside, so they move with the beam. */
@@ -51,7 +53,7 @@ export interface HungWheel {
   readonly compression: number;
   readonly touching: boolean;
   /** What its spring presses it onto its ground with, in the stiffness's units times metres; 0 off the ground. */
-  readonly spring: number;
+  readonly press: number;
 }
 
 type Fitting = Pick<PlacedFitting, 'id' | 'supportedBy' | 'suspension'>;
@@ -129,13 +131,22 @@ const solidBeams = (part: CouplingPart<'solid'>, wheels: readonly SuspendedWheel
   const [far, near] = [...carried].sort(byAxis(wheels, 0)).reverse() as [number, number];
   const [left, right] = [wheels[far]!.axle, wheels[near]!.axle];
   const pivot: Vec3 = [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2, (left[2] + right[2]) / 2];
-  const spacing = suspension.springTrackMetres / (left[0] - right[0]);
+  const track = left[0] - right[0];
+  // Springs outboard of the wheels would stiffen the axle's twist past springs of the wheels' own.
+  if (suspension.springTrackMetres > track) {
+    return [`${fittingId} spaces its springs ${suspension.springTrackMetres} m apart, wider than its ${track} m track`];
+  }
+  const spacing = suspension.springTrackMetres / track;
   return [beamOf(part, wheels, { along: 0, ends: [far, near], pivot, twistShare: spacing * spacing })];
 };
 
 const bogieBeams = (part: CouplingPart<'bogie'>, wheels: readonly SuspendedWheel[]): (SuspensionBeam | string)[] => {
   const { fittingId, suspension, carried } = part;
   const { pivot } = suspension;
+  const centred = carried.filter((index) => wheels[index]!.axle[0] === pivot[0]);
+  if (centred.length > 0) {
+    return [`${fittingId} is a bogie with a wheel on its pivot's line, on neither side`];
+  }
   const sides = [
     carried.filter((index) => wheels[index]!.axle[0] > pivot[0]),
     carried.filter((index) => wheels[index]!.axle[0] < pivot[0]),
@@ -182,13 +193,11 @@ export const suspensionOf = (placed: readonly Fitting[], wheels: readonly Suspen
   };
 };
 
-const ON_ITS_OWN = { compression: 0, touching: false, spring: 0 } as const;
+const ON_ITS_OWN = { compression: 0, touching: false, press: 0 } as const;
 
 /** A wheel on its own spring touches only ground within its spring's reach. */
 const hangAlone = (ground: number | undefined, stiffness: number): HungWheel =>
-  ground !== undefined && ground >= 0
-    ? { compression: ground, touching: true, spring: stiffness * ground }
-    : ON_ITS_OWN;
+  ground !== undefined && ground >= 0 ? { compression: ground, touching: true, press: stiffness * ground } : ON_ITS_OWN;
 
 /**
  * Where a beam's two wheels hang, the beam quasi-static and massless. Its springs push down at the pivot with the
@@ -220,8 +229,8 @@ const hangBeam = (
     if (!(pivot > 0)) {
       return [ON_ITS_OWN, ON_ITS_OWN];
     }
-    const touching = { compression: x, touching: true, spring: heave * pivot };
-    const hanging = { compression: x - drop, touching: false, spring: 0 };
+    const touching = { compression: x, touching: true, press: heave * pivot };
+    const hanging = { compression: x - drop, touching: false, press: 0 };
     return end === 0 ? [touching, hanging] : [hanging, touching];
   };
   const [g1, g2] = grounds;
@@ -240,8 +249,8 @@ const hangBeam = (
   const [f1, f2] = loads(g1, g2);
   if (f1 >= 0 && f2 >= 0) {
     return [
-      { compression: g1, touching: true, spring: f1 },
-      { compression: g2, touching: true, spring: f2 },
+      { compression: g1, touching: true, press: f1 },
+      { compression: g2, touching: true, press: f2 },
     ];
   }
   if (f1 < 0 && f2 < 0) {
