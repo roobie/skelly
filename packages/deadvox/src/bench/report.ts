@@ -36,6 +36,8 @@ export const HEADERS = [
   'Sprint p95 ms / slow / holes',
   'Work ms p95 look / jog / sprint',
   'Render ms p50 / p95',
+  'Slopes',
+  'Terrain k tris',
 ] as const;
 
 /** @internal Exported for tests. */
@@ -78,13 +80,102 @@ export const resultRow = (r: RunResult): string[] => [
   `${f(r.sprint.msP95)} / ${pct(r.sprint.slowFraction)} / ${r.sprint.holesMax}${r.interrupted ? ' ⚠' : ''}`,
   `${f(r.look.work.p95)} / ${f(r.jog.work.p95)} / ${f(r.sprint.work.p95)}`,
   `${f(r.render.median)} / ${f(r.render.p95)}`,
+  r.ramps ? 'on' : 'off',
+  f(r.terrainTriangles / 1000, 0),
+];
+
+const markdownLines = (headers: readonly string[], rows: readonly (readonly string[])[]): string[] => {
+  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`;
+  return [line(headers), line(headers.map(() => '---')), ...rows.map(line)];
+};
+
+/** @internal Exported for tests. */
+export const markdownTable = (record: BenchRecord): string =>
+  markdownLines(HEADERS, record.runs.map(resultRow)).join('\n');
+
+/** One plan config measured with slopes off and with slopes on. */
+interface RampCost {
+  readonly off: RunResult;
+  readonly on: RunResult;
+}
+
+/**
+ * Each slopes-off run with the slopes-on run of its block size and radius; a config measured only one way has no
+ * cost to show.
+ * @internal Exported for tests.
+ */
+export const rampCosts = (runs: readonly RunResult[]): RampCost[] =>
+  runs
+    .filter((off) => !off.ramps)
+    .flatMap((off) => {
+      const on = runs.find((run) => run.ramps && run.blockSize === off.blockSize && run.radiusM === off.radiusM);
+      return on ? [{ off, on }] : [];
+    });
+
+/** @internal Exported for tests. */
+export const RAMP_COST_HEADERS = ['Measure', 'Slopes off', 'Slopes on', 'Change'] as const;
+
+const signed = (n: number): string => (Number.isFinite(n) ? `${n > 0 ? '+' : ''}${n.toFixed(1)}` : '–');
+
+/** A count or a time, whose change reads as a share of the slopes-off value. */
+const amount = (label: string, value: (run: RunResult) => number, digits = 1) => ({
+  label,
+  cells: ({ off, on }: RampCost): string[] => [
+    f(value(off), digits),
+    f(value(on), digits),
+    `${signed((100 * (value(on) - value(off))) / value(off))}%`,
+  ],
+});
+
+/**
+ * A share of frames, whose change reads in percentage points: the acceptance bar is itself a share, and a share of
+ * a share would hide how near it a run is.
+ */
+const share = (label: string, value: (run: RunResult) => number) => ({
+  label,
+  cells: ({ off, on }: RampCost): string[] => [
+    `${f(100 * value(off))}%`,
+    `${f(100 * value(on))}%`,
+    `${signed(100 * (value(on) - value(off)))} points`,
+  ],
+});
+
+const PHASES = [
+  ['Look', 'look'],
+  ['Jog', 'jog'],
+  ['Sprint', 'sprint'],
+] as const;
+
+const RAMP_COST_MEASURES = [
+  amount('Terrain k tris', (run) => run.terrainTriangles / 1000, 0),
+  amount('Look drawn k tris', (run) => run.look.triangles / 1000, 0),
+  amount('Mesh ms p50', (run) => run.meshMs.median),
+  amount('Mesh ms p95', (run) => run.meshMs.p95),
+  ...PHASES.flatMap(([label, phase]) => [
+    amount(`${label} frame ms p95`, (run) => run[phase].msP95),
+    share(`${label} frames over 18 ms`, (run) => run[phase].slowFraction),
+    amount(`${label} work ms p95`, (run) => run[phase].work.p95),
+  ]),
+  amount('Render ms p95', (run) => run.render.p95),
 ];
 
 /** @internal Exported for tests. */
-export const markdownTable = (record: BenchRecord): string => {
-  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`;
-  return [line(HEADERS), line(HEADERS.map(() => '---')), ...record.runs.map((r) => line(resultRow(r)))].join('\n');
-};
+export const rampCostRows = (cost: RampCost): string[][] =>
+  RAMP_COST_MEASURES.map(({ label, cells }) => [label, ...cells(cost)]);
+
+/** A run that was hidden or stopped loading early measured other terrain than its pair, so their difference is no cost. */
+const incomparable = (run: RunResult): boolean => run.interrupted || run.load.timedOut;
+
+const rampCostTitle = ({ off, on }: RampCost): string =>
+  `Slope cost: ${off.blockSize} m blocks, ${off.radiusM} m radius${incomparable(off) || incomparable(on) ? ' ⚠ not comparable: a run timed out loading or its tab was hidden' : ''}`;
+
+const rampCostMarkdown = (runs: readonly RunResult[]): string[] =>
+  rampCosts(runs).flatMap((cost) => [
+    '',
+    rampCostTitle(cost),
+    '',
+    ...markdownLines(RAMP_COST_HEADERS, rampCostRows(cost)),
+  ]);
 
 const environmentLines = (record: BenchRecord): string[] => {
   const { env } = record;
@@ -125,7 +216,12 @@ export const markdownReport = (record: BenchRecord): string => {
       ...environmentLines(record).map((l) => `- ${l}`),
     ].join('\n');
   }
-  return [markdownTable(record), '', ...environmentLines(record).map((l) => `- ${l}`)].join('\n');
+  return [
+    markdownTable(record),
+    ...rampCostMarkdown(record.runs),
+    '',
+    ...environmentLines(record).map((l) => `- ${l}`),
+  ].join('\n');
 };
 
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
@@ -206,27 +302,37 @@ const showShamblerReport = (card: HTMLElement, record: BenchRecord, againHref: s
   );
 };
 
-const showWorldReport = (card: HTMLElement, record: BenchRecord, againHref: string): void => {
+const tableOf = (headers: readonly string[], rows: readonly (readonly string[])[]): HTMLTableElement => {
   const table = element('table');
   const head = table.createTHead().insertRow();
-  for (const h of HEADERS) {
+  for (const h of headers) {
     head.append(element('th', h));
   }
   const body = table.createTBody();
-  for (const result of record.runs) {
+  for (const cells of rows) {
     const row = body.insertRow();
-    for (const cell of resultRow(result)) {
+    for (const cell of cells) {
       row.insertCell().textContent = cell;
     }
   }
+  return table;
+};
+
+const showWorldReport = (
+  card: HTMLElement,
+  record: BenchRecord,
+  again: { readonly world: string; readonly rampCost: string },
+): void => {
+  const table = tableOf(HEADERS, record.runs.map(resultRow));
+  const costs = rampCosts(record.runs);
   const markdown = markdownReport(record);
   const status = element('p');
   status.className = 'status';
   const text = element('textarea');
   text.readOnly = true;
   text.value = markdown;
-  const again = element('a', 'Run again');
-  again.href = againHref;
+  const rerun = element('a', 'Run again');
+  rerun.href = costs.length > 0 ? again.rampCost : again.world;
   const play = element('a', 'Play');
   play.href = './';
   const env = element('ul');
@@ -238,16 +344,17 @@ const showWorldReport = (card: HTMLElement, record: BenchRecord, againHref: stri
   buttons.append(
     copyButton('Copy Markdown', markdown, status),
     copyButton('Copy JSON', JSON.stringify(record, null, 2), status),
-    again,
+    rerun,
     play,
   );
   card.replaceChildren(
     element('h1', 'Benchmark results'),
     element(
       'p',
-      'Paste the Markdown back. "Slow" is the share of frames over 18 ms; "holes" is the most nearby columns still unmeshed at once; "work" is CPU time per frame (streaming, simulation, submitting the render), out of the 16.7 ms a 60 fps frame has; "render" is the render call plus waiting for the GPU to draw it.',
+      'Paste the Markdown back. "Slow" is the share of frames over 18 ms; "holes" is the most nearby columns still unmeshed at once; "work" is CPU time per frame (streaming, simulation, submitting the render), out of the 16.7 ms a 60 fps frame has; "render" is the render call plus waiting for the GPU to draw it; "terrain tris" counts all the terrain held once the view radius had loaded, in and out of view.',
     ),
     table,
+    ...costs.flatMap((cost) => [element('h2', rampCostTitle(cost)), tableOf(RAMP_COST_HEADERS, rampCostRows(cost))]),
     env,
     buttons,
     status,
@@ -259,7 +366,7 @@ const showWorldReport = (card: HTMLElement, record: BenchRecord, againHref: stri
 export const showReport = (
   card: HTMLElement,
   record: BenchRecord | undefined,
-  again: { readonly world: string; readonly shamblers: string },
+  again: { readonly world: string; readonly rampCost: string; readonly shamblers: string },
 ): void => {
   card.classList.add('report');
   if (!record || (record.runs.length === 0 && !record.shamblers?.length)) {
@@ -267,6 +374,6 @@ export const showReport = (
   } else if (record.shamblers?.length) {
     showShamblerReport(card, record, again.shamblers);
   } else {
-    showWorldReport(card, record, again.world);
+    showWorldReport(card, record, again);
   }
 };

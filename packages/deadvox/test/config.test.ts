@@ -66,19 +66,11 @@ it("takes a start row's view radius over the content default, and a hash radius 
   expect(radiusFor({ radius: hashed }).radiusM).toBe(hashed);
 });
 
-it('gives the ground slopes only for a start that asks for them, and a hash ramps key over the start either way', () => {
-  const { id, ramps: _ramps, ...start } = startForSite(BUNDLED_CONTENT, 'city');
-  const withStart = (row: typeof start) => {
-    const starts = new Map(BUNDLED_CONTENT.registry.starts).set(id, { ...row, id });
-    return startedOn({ ...BUNDLED_CONTENT, registry: { ...BUNDLED_CONTENT.registry, starts } }, 'city');
-  };
-  const drawn = (row: typeof start, hash: { ramps?: boolean }) =>
-    readConfig(new URLSearchParams(), hash, withStart(row), ragdollSweepViewer).ramps;
-  const asking = { ...start, ramps: true as const };
-  expect(drawn(start, {})).toBe(false);
-  expect(drawn(asking, {})).toBe(true);
-  expect(drawn(start, { ramps: true })).toBe(true);
-  expect(drawn(asking, { ramps: false })).toBe(false);
+it('gives a start with no slope setting ground slopes, and the hash ramps key turns them off', () => {
+  const drawn = (hash: { ramps?: boolean }) =>
+    readConfig(new URLSearchParams(), hash, startedOn(BUNDLED_CONTENT, 'city'), ragdollSweepViewer).ramps;
+  expect(drawn({})).toBe(true);
+  expect(drawn({ ramps: false })).toBe(false);
 });
 
 it('takes the ready ring from content and caps it at the requested view', () => {
