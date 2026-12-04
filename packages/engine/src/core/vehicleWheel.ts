@@ -81,3 +81,13 @@ export const wheelStep = (
   const impulse = reach >= 0 ? Math.min(Math.max(wanted, 0), reach) : Math.max(Math.min(wanted, 0), reach);
   return { impulse, rate: held(driven - (impulse * wheel.radiusMetres) / wheel.inertia, holding) };
 };
+
+/**
+ * The rate a lifted wheel turns at when a belt holds it to the wheels of its track on the ground: the mean of their rim
+ * speeds over its own radius. The belt is one band, so a wheel the ground has left runs with it instead of spinning up
+ * on its own; with no wheel of the track grounded there is no belt speed to follow.
+ */
+export const beltRate = (radiusMetres: number, groundedRimSpeeds: readonly number[]): number | undefined =>
+  groundedRimSpeeds.length === 0
+    ? undefined
+    : groundedRimSpeeds.reduce((sum, speed) => sum + speed, 0) / groundedRimSpeeds.length / radiusMetres;

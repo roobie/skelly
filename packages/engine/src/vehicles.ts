@@ -46,6 +46,7 @@ export {
 } from './core/vehicleSuspension.ts';
 export { type TyreForce, type TyreMotion, tyreForce } from './core/vehicleTyres.ts';
 export {
+  beltRate,
   type WheelGround,
   type WheelSpin,
   type WheelStepped,

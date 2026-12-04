@@ -1,5 +1,6 @@
 import {
   barDamping,
+  beltRate,
   type DriveReading,
   hangWheels,
   Powertrain,
@@ -340,16 +341,20 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       if (grounded(index)) {
         return;
       }
-      const belt = car.wheels.flatMap(({ trackSide }, other) =>
-        wheel.trackSide !== undefined && trackSide === wheel.trackSide && grounded(other)
-          ? [spinRates[other]! * radii[other]!]
-          : [],
-      );
-      if (belt.length === 0) {
+      const belt =
+        wheel.trackSide === undefined
+          ? undefined
+          : beltRate(
+              radii[index]!,
+              car.wheels.flatMap(({ trackSide }, other) =>
+                trackSide === wheel.trackSide && grounded(other) ? [spinRates[other]! * radii[other]!] : [],
+              ),
+            );
+      if (belt === undefined) {
         spinWheel(index, undefined, wheelTorques(input, wheel, index, pedal));
         return;
       }
-      spinRates[index] = belt.reduce((sum, speed) => sum + speed, 0) / belt.length / radii[index]!;
+      spinRates[index] = belt;
       spins[index] = spins[index]! + spinRates[index]! * world.timestep;
     });
   };

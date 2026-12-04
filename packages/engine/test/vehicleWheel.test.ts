@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type WheelGround, type WheelSpin, wheelStep } from '../src/core/vehicleWheel.ts';
+import { beltRate, type WheelGround, type WheelSpin, wheelStep } from '../src/core/vehicleWheel.ts';
 
 const DT = 1 / 60;
 const CAR_KG = 300;
@@ -27,10 +27,17 @@ describe('wheelStep', () => {
     const { rate } = wheelStep({ ...WHEEL, rate: 10 }, { drive: 100, held: 0 }, DT);
     expect(rate).toBeGreaterThan(10);
     for (const start of [-30, 30]) {
-      const braked = wheelStep({ ...WHEEL, rate: start }, { drive: 0, held: 1e6 }, DT).rate;
-      expect(Math.abs(braked)).toBeLessThanOrEqual(Math.abs(start));
-      expect(braked * start).toBeGreaterThanOrEqual(0);
+      const locked = wheelStep({ ...WHEEL, rate: start }, { drive: 0, held: 1e6 }, DT).rate;
+      expect(locked, 'a huge hold stops it, and no more').toBe(0);
+      const slowed = wheelStep({ ...WHEEL, rate: start }, { drive: 0, held: 600 }, DT).rate;
+      expect(Math.abs(slowed)).toBeLessThan(Math.abs(start));
+      expect(slowed * start).toBeGreaterThan(0);
     }
+  });
+
+  it('runs a lifted wheel of a track at the mean rim speed of its grounded wheels, and has none to follow with none grounded', () => {
+    expect(beltRate(0.5, [2, 4])).toBeCloseTo(6);
+    expect(beltRate(0.5, [])).toBeUndefined();
   });
 
   it('never adds energy to the wheel and the car beyond what the drive puts in', () => {
