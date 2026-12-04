@@ -3,7 +3,7 @@ local player = (import 'packages/mods/skelly.body/player.jsonnet').player[0];
 local hatch = std.filter(function(row) row.id == 'roof_hatch', (import 'packages/mods/skelly.structures/structures-furniture.jsonnet').furniture)[0];
 {
   player: [player + { stanceChange+: {
-    crouching+: { standing: 4 }, prone+: { crouching: 4 },
+    prone+: { crouching: 4 },
   } }],
   furniture: [hatch + { id: 'stance_look_hatch', door+: { handlingSimSeconds: 0.02 } }],
   templates: [{
