@@ -1505,7 +1505,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
   let readout = emptyReadout;
   let shellKey = '';
   let noclip = false;
-  const build = new BuildMode(hooks.engine, hooks.body, hooks.engine.config.scale.blockSize, {
+  const build = new BuildMode(hooks.engine, () => hooks.body, hooks.engine.config.scale.blockSize, {
     rayCells: hooks.solidity.rayCells,
     // The build tool's strikes stand in for the player's own blows, so what they break is dug.
     strikeTerrainCell: (cell, blow) => hooks.strikeTerrainCell(cell, blow, 'work') !== undefined,

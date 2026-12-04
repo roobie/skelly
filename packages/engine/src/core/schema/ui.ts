@@ -160,11 +160,11 @@ const UiScreenTextSchema = strictObject({
     noLoot: [],
     lootCount: ['count', 'item'],
     feedback: [],
-    newWorld: [],
+    newCharacter: [],
     spanLong: ['hrs', 'mins'],
     spanShort: ['mins'],
   }),
-  win: slottedTable({ heading: [], seed: ['seed'], played: ['hrs'], export: [], newWorld: [], freshAttempt: [] }),
+  win: slottedTable({ heading: [], seed: ['seed'], played: ['hrs'], export: [], newWorld: [] }),
   rest: slottedTable({ waiting: [], fallingAsleep: [], until: ['rest', 'clock'], stop: ['key'] }),
   /** The continue-or-stop prompt an interruption raises, on the rest card and in the world prompt. */
   prompt: slottedTable({ interruption: ['reason'], continue: ['key'], stop: ['key'] }),

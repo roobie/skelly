@@ -58,6 +58,7 @@ const shouldDouse = (spec: LightSpec, location: LightLocation, path: string, spr
 };
 
 export interface SurvivalHooks {
+  scheduleLights?: (tick: (elapsed: GameSeconds) => void) => void;
   /** Where a swapped-out consumable is dropped; undefined with no ground nearby. */
   feet: (item: Item) => Target | undefined;
   notice: (text: string) => void;
@@ -185,12 +186,17 @@ export class Survival {
       }
       return undefined;
     });
-    sim.scheduler.register({
-      id: 'lights',
-      rate: 1,
-      maxStep: 30,
-      tick: (dt, time) => this.tickLights(gameSecondsOver(sim.clock, dt, time)),
-    });
+    const tickLights = this.tickLights.bind(this);
+    if (hooks.scheduleLights) {
+      hooks.scheduleLights(tickLights);
+    } else {
+      sim.scheduler.register({
+        id: 'lights',
+        rate: 1,
+        maxStep: 30,
+        tick: (dt, time) => tickLights(gameSecondsOver(sim.clock, dt, time)),
+      });
+    }
   }
 
   pourRefusal(sourceUid: number, receiverUid: number): string | undefined {

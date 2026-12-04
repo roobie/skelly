@@ -460,7 +460,7 @@ const debugBuild = (f: Fixture) => {
     scene: new Scene(),
     isOpaque: worldSolid(f.world, f.registry, f.inventory.entities),
   } as unknown as Engine;
-  const build = new BuildMode(engine, f.session.body, 1, {
+  const build = new BuildMode(engine, () => f.session.body, 1, {
     rayCells: f.session.rayCells,
     strikeTerrainCell: (target, blow) => {
       blows.push(blow);

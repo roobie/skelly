@@ -6,6 +6,7 @@ import process from 'node:process';
 import { CONTENT_CAPABILITIES } from '@skelly/engine/internal/core/capabilities.ts';
 import { describe, expect, it } from 'vitest';
 import { validate as runValidation } from '../src/cli/validate.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const COMBINATION_CAP =
   /FAIL {2}test\/fixtures\/content\/recipe-too-many-combinations\.json recipes\[0\]\.components: (\d+) component combinations exceeds maximum (\d+)/;
@@ -105,7 +106,17 @@ describe('validate CLI', () => {
       writeFileSync(
         join(root, 'start.json'),
         JSON.stringify({
-          starts: [{ id: 'fixture_start', site: 'city', kit: [], wounds: [], skills: {}, recipes: ['torch'] }],
+          starts: [
+            {
+              id: 'fixture_start',
+              reentry: fixtureReentry(),
+              site: 'city',
+              kit: [],
+              wounds: [],
+              skills: {},
+              recipes: ['torch'],
+            },
+          ],
         }),
       );
       const run = validateAt(root, fixture, 'start.json');
@@ -125,7 +136,17 @@ describe('validate CLI', () => {
       writeFileSync(
         join(base, 'starts.json'),
         JSON.stringify({
-          starts: [{ id: 'fixture_base_start', site: 'city', kit: [], wounds: [], skills: {}, recipes: [] }],
+          starts: [
+            {
+              id: 'fixture_base_start',
+              reentry: fixtureReentry(),
+              site: 'city',
+              kit: [],
+              wounds: [],
+              skills: {},
+              recipes: [],
+            },
+          ],
         }),
       );
       writeFileSync(
@@ -187,7 +208,15 @@ describe('validate CLI', () => {
         join(opt, 'starts.json'),
         JSON.stringify({
           starts: [
-            { id: 'fixture_opt_start', site: 'city', kit: [], wounds: [], skills: {}, recipes: ['fixture_opt_recipe'] },
+            {
+              id: 'fixture_opt_start',
+              reentry: fixtureReentry(),
+              site: 'city',
+              kit: [],
+              wounds: [],
+              skills: {},
+              recipes: ['fixture_opt_recipe'],
+            },
           ],
         }),
       );
@@ -226,7 +255,11 @@ describe('validate CLI', () => {
       mkdirSync(join(opt, 'pack'), { recursive: true });
       writeFileSync(
         join(opt, 'starts.json'),
-        JSON.stringify({ starts: [{ id: 'fixture_opt_start', site: 'city', kit: [], wounds: [], skills: {} }] }),
+        JSON.stringify({
+          starts: [
+            { id: 'fixture_opt_start', reentry: fixtureReentry(), site: 'city', kit: [], wounds: [], skills: {} },
+          ],
+        }),
       );
       writeFileSync(
         join(opt, 'pack/manifest.json'),

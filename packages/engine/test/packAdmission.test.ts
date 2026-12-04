@@ -3,6 +3,7 @@ import { buildRegistry } from '../src/content.ts';
 import { BundleAdmission } from '../src/core/bundleAdmission.ts';
 import { validateContent } from '../src/core/content.ts';
 import { admitPacks, type PackInput, packContentHash, packStartIssues } from '../src/packs.ts';
+import { FIXTURE_START_REENTRY } from './fixtures/startReentry.ts';
 
 const pack = (id: string, dependencies: string[] = []): PackInput => ({
   source: `${id}/pack.json`,
@@ -25,7 +26,15 @@ it('requires an entry default to resolve to an admitted normal start', () => {
   expect(packStartIssues([input], empty)).toEqual([
     expect.objectContaining({ source: input.source, path: 'defaultStart' }),
   ]);
-  const row = { id: input.manifest.defaultStart, site: 'city', kit: [], wounds: [], skills: {}, recipes: [] };
+  const row = {
+    id: input.manifest.defaultStart,
+    site: 'city',
+    kit: [],
+    wounds: [],
+    skills: {},
+    recipes: [],
+    reentry: FIXTURE_START_REENTRY,
+  };
   const supplied = (debugOnly = false) =>
     buildRegistry([
       { source: 'fixture-starts', data: { starts: [{ ...row, ...(debugOnly ? { debugOnly: true } : {}) }] } },

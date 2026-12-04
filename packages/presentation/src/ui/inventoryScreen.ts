@@ -1079,7 +1079,8 @@ export class InventoryScreen {
     | 'version'
     | 'worn'
   >;
-  private readonly queue: Pick<HandlingQueue, 'jobs' | 'busy' | 'remaining'>;
+  /** The controlled character's queue, read when drawn: a new character after death brings its own. */
+  private readonly queue: () => Pick<HandlingQueue, 'jobs' | 'busy' | 'remaining'>;
   private readonly hooks: ScreenHooks;
   private readonly bindings: BindingRegistry;
   private readonly tabs = new InventoryTabState();
@@ -1150,7 +1151,7 @@ export class InventoryScreen {
       | 'version'
       | 'worn'
     >,
-    queue: Pick<HandlingQueue, 'jobs' | 'busy' | 'remaining'>,
+    queue: () => Pick<HandlingQueue, 'jobs' | 'busy' | 'remaining'>,
     hooks: ScreenHooks,
   ) {
     const { bindings } = hooks;
@@ -2511,7 +2512,7 @@ export class InventoryScreen {
   private renderQueue(): void {
     const queueRoot = this.root.querySelector<HTMLElement>('.inv-queue');
     if (queueRoot) {
-      render(queueTemplate(this.queue, this.text(), this.bindings), queueRoot);
+      render(queueTemplate(this.queue(), this.text(), this.bindings), queueRoot);
     }
   }
 

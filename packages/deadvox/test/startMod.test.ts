@@ -18,9 +18,11 @@ import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { startupContent } from './baseRegistry.ts';
 import { gameUrl, inlineStartMod } from './browser/gameUrl.mjs';
 import { reuseBundledBuilds, withReusedBuilds } from './bundledContentReuse.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const row = (id: string, startTimeGameTimeOfDay = '06:30') => ({
   id,
+  reentry: fixtureReentry(),
   site: 'city',
   startTimeGameTimeOfDay,
   kit: [],

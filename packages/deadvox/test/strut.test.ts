@@ -82,7 +82,7 @@ describe('strut content and geometry', () => {
     const strikes: Vec3[] = [];
     const build = new BuildMode(
       engine,
-      { pos: [2, 0, 2], vel: [0, 0, 0], halfWidth: 0.3, height: 1.8, onGround: true },
+      () => ({ pos: [2, 0, 2], vel: [0, 0, 0], halfWidth: 0.3, height: 1.8, onGround: true }),
       5,
       {
         rayCells: blockRayQuery(

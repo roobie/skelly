@@ -698,13 +698,14 @@ describe('snapshot state components', () => {
     const dead = new Simulation({ seed: 9 });
     dead.hurt(5, 'a bite');
     dead.hurt(1000, 'a bite');
+    const diedAt = dead.time;
     dead.frame(1 / 60);
     dead.frame(1 / 60);
     const state = dead.snapshotState();
     const loaded = new Simulation({ seed: 9, clock: structuredClone(state.clock) });
     loaded.restoreState(structuredClone(state));
 
-    expect(state.dead).toEqual({ cause: 'a bite', time: dead.time });
+    expect(state.dead).toEqual({ cause: 'a bite', time: diedAt });
     expect(state.pendingInterrupt).toBeUndefined();
     expect(loaded.dead).toEqual(dead.dead);
     expect(loaded.paused).toBe(true);

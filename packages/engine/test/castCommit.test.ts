@@ -87,6 +87,7 @@ const registry: Registry = (() => {
               },
               slide: { stepSimSeconds: 1 },
               shove: { minimumSpeedMetresPerSimSecond: 1 },
+              deathRelease: { radiusMetres: 1, attempts: 1 },
               carriedView: { offsetMetres: [0, 0, 0], sizeMetres: 1, bobMetres: 0, bobPerRealSecond: 0 },
             },
           },

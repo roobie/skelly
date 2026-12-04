@@ -3,6 +3,7 @@ import { resolveAbilityCost } from '../src/core/abilities.ts';
 import { buildRegistry, type ContentSource } from '../src/core/content.ts';
 import { admitPacks, type PackInput } from '../src/core/packAdmission.ts';
 import { FIXTURE_SHOT_LOOK } from './fixtures/shotLook.ts';
+import { FIXTURE_START_REENTRY } from './fixtures/startReentry.ts';
 
 const POOL = 'fixture_mana';
 const ABILITY = 'fixture_bolt';
@@ -40,7 +41,15 @@ const magic = {
   pools: [pool],
   abilities: [ability],
 };
-const start = { id: START, site: 'forest', kit: [], wounds: [], skills: {}, recipes: [] };
+const start = {
+  id: START,
+  site: 'forest',
+  kit: [],
+  wounds: [],
+  skills: {},
+  recipes: [],
+  reentry: FIXTURE_START_REENTRY,
+};
 const cast = {
   casterId: 'fixture_caster',
   abilityId: ABILITY,

@@ -16,7 +16,7 @@ import { Forest } from '../core/forest.ts';
 import { graphicsTuningOf } from '../core/graphicsTuning.ts';
 import { blockLiquids, blockPatterns, blockRamps, blockWeatherability } from '../core/meshInput.ts';
 import { playerWorkIn } from '../core/rampSurface.ts';
-import type { Scale } from '../core/scale.ts';
+import { type Scale, standingPosition } from '../core/scale.ts';
 import { ScenarioCitySite } from '../core/scenarioCity.ts';
 import type { ScenarioKind } from '../core/scenarioKinds.ts';
 import type { AttemptPolicyDef } from '../core/schema/attemptPolicy.ts';
@@ -273,23 +273,19 @@ export function playerStartFromWorld(
   debugStart?: DebugStart,
   start: { restoring?: boolean; focus?: string | undefined } = {},
 ): { position: Vec3; yaw: number; unknownFocus?: string } {
-  const { blockSize } = scale;
   const fresh = !start.restoring;
   if (debugStart && fresh) {
     const { x, z, yawDegrees } = debugStart;
     return {
-      position: [x / blockSize, setup.groundAt(x, z) / blockSize + 0.01, z / blockSize],
+      position: standingPosition([x, setup.groundAt(x, z), z], scale),
       yaw: yawDegrees === undefined ? setup.spawn.yaw : (yawDegrees * Math.PI) / 180,
     };
   }
   const focus = fresh ? start.focus : undefined;
   const focused = focus === undefined ? undefined : setup.site?.focus?.(focus);
-  const {
-    pos: [x, y, z],
-    yaw,
-  } = focused ?? setup.spawn;
+  const { pos, yaw } = focused ?? setup.spawn;
   return {
-    position: [x / blockSize, y / blockSize + 0.01, z / blockSize],
+    position: standingPosition(pos, scale),
     yaw,
     ...(focus !== undefined && !focused ? { unknownFocus: focus } : {}),
   };

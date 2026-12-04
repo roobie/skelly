@@ -411,7 +411,7 @@ try {
             const details = firearms.describe(gun);
             const inventoryRoot = document.createElement('div');
             document.body.append(inventoryRoot);
-            const screen = new InventoryScreen(inventoryRoot, inventory, queue, {
+            const screen = new InventoryScreen(inventoryRoot, inventory, () => queue, {
               bindings: inputBindings,
               feet: () => [0, 1, 0],
               reach: bindReach({

@@ -61,6 +61,7 @@ export interface DebugHooks {
   readonly fixtureLightSlots?: () => readonly { readonly intensity: number; readonly position: readonly number[] }[];
   /** The session's solid and sight rule, which counts parked vehicles; the engine's own queries do not. */
   readonly solidity: { readonly isSolid: SolidAt; readonly isOpaque: SolidAt; readonly rayCells: RayAt };
+  /** The controlled character's body and character; read them at each use, since a new character replaces both. */
   readonly body: Body;
   readonly inventory: Inventory;
   readonly character: Character;
