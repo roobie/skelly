@@ -38,7 +38,6 @@ local empty = ['....', '....', '....', '....'];
 local platform = ['pppp', 'pppp', 'pppp', 'pppp'];
 local soffit = ['====', '====', '====', '===='];
 local slot = function(id, kind, ref, at, extent) { id: id, at: at, size: extent, turn: 0, choices: [{ ref: { kind: kind, id: ref }, weight: 1 }] };
-local inBox = function(boxes, fx, fz) std.any([fx >= b.at[0] && fx < b.at[0] + b.size[0] && fz >= b.at[1] && fz < b.at[1] + b.size[1] for b in boxes]);
 // The stair rises one block per step along x; the run's foot is open so the landing below keeps its body space.
 local stairRun = [[std.join('', [if x < 2 + y then '.' else 'p' for x in std.range(0, 11)]) for _ in std.range(0, 1)] for y in std.range(0, height - 1)];
 local stair = {
@@ -95,15 +94,33 @@ local stair = {
       }
       for x in std.range(0, std.length(plan[z]) - 1)
     ] for z in std.range(0, std.length(plan) - 1)];
+    // Boxes and markers are looked up by column rather than scanned at each of the level's thousands of columns.
+    local columnKey = function(fx, fz) '' + (fx + size[0] * fz);
+    local boxColumns = function(boxes) {
+      [columnKey(fx, fz)]: true
+      for b in boxes
+      for fx in std.range(std.max(b.at[0], 0), std.min(b.at[0] + b.size[0], size[0]) - 1)
+      for fz in std.range(std.max(b.at[1], 0), std.min(b.at[1] + b.size[1], size[2]) - 1)
+    };
+    local voided = boxColumns(std.get(level, 'voids', []));
+    local passed = boxColumns(level.through);
+    local holes = boxColumns(level.holes);
+    // A key outside the level would alias a column inside it.
+    local placed = [m for m in level.markers if m[0] >= 0 && m[0] < size[0] && m[2] >= 0 && m[2] < size[2]];
+    local markers = {
+      [key]: [m[1] for m in placed if columnKey(m[0], m[2]) == key]
+      for key in std.set([columnKey(m[0], m[2]) for m in placed])
+    };
     local columns = [[
       local x = std.floor(fx / scale);
       local z = std.floor(fz / scale);
       local p = planCells[z][x];
+      local key = columnKey(fx, fz);
       p + {
-        voided: inBox(std.get(level, 'voids', []), fx, fz),
-        through: inBox(level.through, fx, fz),
-        hole: inBox(level.holes, fx, fz),
-        markers: [m[1] for m in level.markers if m[0] == fx && m[2] == fz],
+        voided: std.objectHas(voided, key),
+        through: std.objectHas(passed, key),
+        hole: std.objectHas(holes, key),
+        markers: std.get(markers, key, []),
         opening: if p.room == null then null else opening(p.room, p.token, fx % scale, fz % scale, x, z),
         cardOrigin: p.card && fx % scale == 0 && fz % scale == 0,
       }

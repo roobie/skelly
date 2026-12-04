@@ -56,8 +56,9 @@ interface InteractionPickOptions extends FurniturePickOptions {
   readonly hasModel: (id: string) => boolean;
   /** The floor piles rest on, as they are drawn. */
   readonly floor?: PileFloor;
-  /** Downed bodies, which F clears. */
+  /** Saved dead bodies, which F searches. */
   readonly deadBodies?: Iterable<{ readonly id: number; readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'> }>;
+  /** Downed bodies, which F clears. */
   readonly downedBodies?: Iterable<{
     readonly id: EntityId;
     readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'>;

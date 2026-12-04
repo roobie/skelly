@@ -34,6 +34,8 @@ const MIN_LOAD_SHARE = 0.02;
 /**
  * Each wheel's share of the weight, spread evenly and then tilted along each ground axis until the shares balance on the
  * centre of mass, so a spring is as stiff as the load it carries and the springs do not pitch or roll a lopsided car.
+ *
+ * @internal Exported for tests, which weigh a build's wheels as the models do.
  */
 export const staticLoadShares = (
   axles: readonly (readonly [number, number, number])[],
@@ -51,4 +53,35 @@ export const staticLoadShares = (
   const shares = axles.map((_, index) => Math.max(MIN_LOAD_SHARE, 1 / count + alongX[index]! + alongZ[index]!));
   const total = shares.reduce((sum, share) => sum + share, 0);
   return shares.map((share) => share / total);
+};
+
+interface RestingWheel {
+  readonly axle: readonly [number, number, number];
+  readonly rollingRadiusMetres: number;
+}
+
+/** How far above the lowest wheel's foot a wheel's own may hang and still stand on level ground with it. */
+const STANDING_SLACK_METRES = 0.05;
+
+/** Which wheels stand on level ground when the build is parked: a track's rise to its sprocket and idler hangs clear. */
+export const standingAtRest = (wheels: readonly RestingWheel[]): boolean[] => {
+  const feet = wheels.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres);
+  const lowest = Math.min(...feet);
+  return feet.map((foot) => foot - lowest <= STANDING_SLACK_METRES);
+};
+
+/**
+ * `staticLoadShares` among the wheels that stand at rest. A wheel that hangs clear carries nothing then, but it gets
+ * a standing wheel's mean share, so its spring is as stiff as theirs when a step or a bank comes up under it.
+ */
+export const restingLoadShares = (
+  wheels: readonly RestingWheel[],
+  centreOfMass: readonly [number, number, number],
+): number[] => {
+  const standing = standingAtRest(wheels).flatMap((stands, index) => (stands ? [index] : []));
+  const shares = staticLoadShares(
+    standing.map((index) => wheels[index]!.axle),
+    centreOfMass,
+  );
+  return wheels.map((_, index) => shares[standing.indexOf(index)] ?? 1 / shares.length);
 };

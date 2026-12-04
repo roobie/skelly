@@ -184,6 +184,7 @@ describe('car drawing', () => {
       spins: true,
       steered: true,
       driven: false,
+      sprung: true,
     },
   ];
   const parked = { position: [20, 4, 7] as const, yaw: 1.1 };

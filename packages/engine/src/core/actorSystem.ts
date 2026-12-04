@@ -116,7 +116,7 @@ import {
   stepBody,
   stepBodyHorizontal,
 } from './physics.ts';
-import { humanProneSearchBody, proneSearchBody } from './proneBody.ts';
+import { proneSearchBody } from './proneBody.ts';
 import { slopeRiseAt } from './rampSurface.ts';
 import { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
@@ -704,6 +704,8 @@ export class ActorSystem {
 
   readonly store: EntityStore<Actor>;
   private readonly options: ActorSystemOptions;
+  /** What every actor poses against, its hit regions and its spit included: the ground a crawling body lies along. */
+  private readonly poseScene: ActorPoseScene;
   private globs: { state: AcidGlobState; type: ActorDef }[] = [];
   private puddles: { state: AcidPuddleState; type: ActorDef }[] = [];
   private nextPuddleId = 0;
@@ -747,6 +749,12 @@ export class ActorSystem {
 
   constructor(options: ActorSystemOptions) {
     this.options = options;
+    const { blockSize, actorFigureFiles, isSolid, physics } = options;
+    this.poseScene = {
+      blockSize,
+      actorFigureFiles,
+      ...(physics.slopes ? { ground: { isSolid, slopes: physics.slopes } } : {}),
+    };
     this.store = options.store ?? new MapEntityStore<Actor>();
     this.solidBricks = options.solidBricks ?? testedBricks(options.isSolid);
 
@@ -1931,7 +1939,7 @@ export class ActorSystem {
         return;
       }
       const chest = spitChest(player, this.options.tuning, blockSize);
-      const origin = spitOrigin(actor, scratch.id, this.options);
+      const origin = spitOrigin(actor, scratch.id, this.poseScene);
       if (!spitLineClear(origin, chest, this.options.rayCells ?? isSolid)) {
         return;
       }
@@ -1983,7 +1991,7 @@ export class ActorSystem {
     if (actor.agent) {
       this.agent.finishMovementDecision();
     }
-    const poseInput = actorPoseInputFor(actor, id, this.options);
+    const poseInput = actorPoseInputFor(actor, id, this.poseScene);
     const stanceTarget = targetStanceWeight(poseInput);
     actor.stanceWeight = advanceStanceWeight(actor.stanceWeight ?? stanceTarget, stanceTarget, dt);
   }
@@ -2425,17 +2433,11 @@ export class ActorSystem {
   deadBodySearch(record: DeadBody): Body {
     const inventory = this.options.inventory!;
     const drift = claimed(inventory.registry.inventory, 'player')!.deadBodies.driftMetres;
-    if ('actor' in record.look) {
-      return proneSearchBody(
-        this.figureFor(inventory.registry.actors.get(record.look.actor)!, record.look.figureSeed).body,
-        record.body.pos,
-        this.options.blockSize,
-        drift,
-      );
+    if (!('actor' in record.look)) {
+      throw new Error('Actor body search needs actor appearance');
     }
-    const figure = inventory.registry.figures.get(record.look.figure)!;
-    return humanProneSearchBody(
-      { figure, models: inventory.registry.models },
+    return proneSearchBody(
+      this.figureFor(inventory.registry.actors.get(record.look.actor)!, record.look.figureSeed).body,
       record.body.pos,
       this.options.blockSize,
       drift,
@@ -2446,6 +2448,10 @@ export class ActorSystem {
     const { inventory } = this.options;
     if (inventory) {
       for (const record of inventory.deadBodies.values()) {
+        // Missing terrain reads solid, which would lift a body resting between cell boundaries.
+        if (!(this.options.isLoaded?.(record.body.pos[0], record.body.pos[2]) ?? true)) {
+          continue;
+        }
         this.prepareDeadBody(record, inventory);
         const [, before] = record.body.pos;
         record.body.vel[0] = 0;
@@ -2524,7 +2530,7 @@ export class ActorSystem {
     nearest: RegionHit | undefined,
   ): RegionHit | undefined {
     const { blockSize } = this.options;
-    const posed = posedRegionsForActor({ id, actor, scene: this.options, poseCache });
+    const posed = posedRegionsForActor({ id, actor, scene: this.poseScene, poseCache });
     const figure = actor.type.model === 'fused-mass' ? this.fusedMassOf(actor.type, actor.figureSeed) : undefined;
     let found = nearest;
     for (const regionId of Object.keys(actor.regions)) {

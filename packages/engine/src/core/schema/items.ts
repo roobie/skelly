@@ -97,6 +97,8 @@ const VEHICLE_CAPABILITIES = [
   'structure',
   /** A road wheel, the part a vehicle rolls on. */
   'wheel',
+  /** A band of links round the fittings it rests on; a vehicle on two of them steers by running them at different speeds. */
+  'track',
   /** Raises heavy loads; the part names its rated load. */
   'lift',
   /** Braces a lifting vehicle against the ground; a vehicle that lifts needs one. */

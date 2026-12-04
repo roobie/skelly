@@ -8,6 +8,13 @@ local references(value) =
     for key in std.objectFields(value)
   ])
   else [];
+// Map layout places content by id and names no model, and a consumer's map pieces can cost more to
+// evaluate than all the rest of it, so the walk leaves those collections unevaluated. Layout schemas
+// are strict and carry no model field, so extending them must also extend admission.
+local layout = { mapStyles: true, mapPieces: true, mapAssemblies: true, mapSites: true, mapPools: true };
+local named(pack) = { [key]: pack[key] for key in std.objectFields(pack) if !std.objectHas(layout, key) };
+// The `index` rows that the packs in `consumers` name.
 function(index, consumers)
-  local used = std.set(references(consumers));
-  [model for model in index if std.setMember(model.id, used)]
+  // Membership by object key: go-jsonnet's set membership test scans.
+  local used = { [id]: true for id in std.set(references([named(pack) for pack in consumers])) };
+  [model for model in index if std.objectHas(used, model.id)]

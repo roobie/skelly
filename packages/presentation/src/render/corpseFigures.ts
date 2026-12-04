@@ -1,8 +1,9 @@
 import type { Registry } from '@skelly/engine/content';
-import type { Inventory } from '@skelly/engine/inventory';
+import type { DeadBody, Inventory } from '@skelly/engine/inventory';
 import type { ColumnReveal } from '@skelly/engine/mesh';
+import { groundLie, LEVEL_LIE, type LieGround, lieRotation } from '@skelly/engine/pose';
 import type { Body } from '@skelly/engine/world';
-import { Group, Vector3 } from 'three';
+import { Group, Quaternion, Vector3 } from 'three';
 import { bakeMeshes, disposeBaked } from './bakedMeshes.ts';
 import { type ModelLibrary, visibleBounds } from './models.ts';
 import { FIGURE_PIVOT, figureModelIds, PlayerMeshes, type WornPresentation } from './playerFigure.ts';
@@ -58,6 +59,11 @@ const dispose = (corpse: Corpse): void => {
   corpse.meshes.dispose();
 };
 
+/** The ground dead bodies lie along, and a version that moves whenever the slopes under one may have changed. */
+export interface RestingGround extends LieGround {
+  readonly version: () => number;
+}
+
 /** Human appearance is a reader of the same saved owners as killed actors. */
 export class CorpseFigures {
   readonly group = new Group();
@@ -66,11 +72,18 @@ export class CorpseFigures {
   private readonly registry: Registry;
   private readonly models: ModelLibrary;
   private readonly reveal: ColumnReveal | undefined;
-  constructor(blockSize: number, registry: Registry, models: ModelLibrary, reveal?: ColumnReveal) {
+  private readonly ground: RestingGround | undefined;
+  constructor(
+    blockSize: number,
+    registry: Registry,
+    models: ModelLibrary,
+    { reveal, ground }: { reveal?: ColumnReveal; ground?: RestingGround | undefined } = {},
+  ) {
     this.blockSize = blockSize;
     this.registry = registry;
     this.models = models;
     this.reveal = reveal;
+    this.ground = ground;
   }
 
   sync(inventory: Inventory): void {
@@ -105,8 +118,7 @@ export class CorpseFigures {
         this.group.add(corpse.group);
       }
       settle(corpse);
-      corpse.group.rotation.y = Math.atan2(-record.facing[2], record.facing[0]);
-      corpse.group.position.set(...record.body.pos).multiplyScalar(this.blockSize);
+      this.place(corpse, record);
       corpse.group.visible =
         corpse.settled && (this.reveal?.isRevealed(record.body.pos[0], record.body.pos[2]) ?? true);
       if (corpse.settled) {
@@ -115,6 +127,24 @@ export class CorpseFigures {
     }
     this.pruneMissingBodies(present);
   }
+  private place(corpse: Corpse, record: DeadBody) {
+    corpse.group.rotation.set(0, Math.atan2(-record.facing[2], record.facing[0]), 0);
+    corpse.group.position.set(...record.body.pos);
+    if (this.ground && 'type' in record.look) {
+      const { size } = this.registry.furniture.get(record.look.type)!;
+      const lie = groundLie(this.ground, record.body.pos, [record.facing[0], record.facing[2]], {
+        ahead: size[0] / 2,
+        behind: size[0] / 2,
+        halfWidth: size[2] / 2,
+      });
+      if (lie !== LEVEL_LIE) {
+        corpse.group.quaternion.premultiply(new Quaternion(...lieRotation(lie)));
+        corpse.group.position.y += lie.lift;
+      }
+    }
+    corpse.group.position.multiplyScalar(this.blockSize);
+  }
+
   private pruneMissingBodies(present: Set<number>) {
     for (const [id, corpse] of this.corpses) {
       if (!present.has(id)) {

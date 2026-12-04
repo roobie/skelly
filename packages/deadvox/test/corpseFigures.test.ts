@@ -1,7 +1,9 @@
 import { type ContentSource, FIGURE_LIMBS, type FurnitureDef, validateContent } from '@skelly/engine/content';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
+import { RampGround } from '@skelly/engine/internal/core/rampGround.ts';
+import { World } from '@skelly/engine/internal/core/world.ts';
 import { Inventory } from '@skelly/engine/inventory';
-import { CorpseFigures } from '@skelly/presentation/internal/render/corpseFigures.ts';
+import { CorpseFigures, type RestingGround } from '@skelly/presentation/internal/render/corpseFigures.ts';
 import type { ModelLibrary } from '@skelly/presentation/render';
 import { Box3, type BufferGeometry, Mesh, type Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -57,6 +59,42 @@ const vertexBounds = (meshes: readonly Mesh[]): Box3 => {
     }
   }
   return box;
+};
+/** The lowest drawn point among the vertices whose world x passes `where`, in metres. */
+const lowestVertex = (meshes: readonly Mesh[], where: (x: number) => boolean): number => {
+  let lowest = Number.POSITIVE_INFINITY;
+  const point = new Vector3();
+  for (const mesh of meshes) {
+    const position = mesh.geometry.getAttribute('position');
+    for (let vertex = 0; vertex < position.count; vertex++) {
+      point.fromBufferAttribute(position, vertex).applyMatrix4(mesh.matrixWorld);
+      if (where(point.x)) {
+        lowest = Math.min(lowest, point.y);
+      }
+    }
+  }
+  return lowest;
+};
+
+/** Grass with its top in row 0 and a one-block bank on it where x < 0, whose slope falls along +x for `run` blocks. */
+const bank = () => {
+  const world = new World();
+  const grass = registry.blockIds.get('grass')!;
+  const run = registry.blocks[grass]!.rampLength!;
+  for (let x = -2 * run; x < 3 * run; x++) {
+    for (let z = -run; z < run; z++) {
+      for (let y = -1; y <= (x < 0 ? 1 : 0); y++) {
+        world.setBlock(x, y, z, grass);
+      }
+    }
+  }
+  const rampGround = new RampGround(world, registry.blocks);
+  const ground: RestingGround = {
+    isSolid: (x, y, z) => registry.blocks[world.getBlock(x, y, z)]!.solid,
+    slopes: rampGround.restingSlopeAt,
+    version: () => rampGround.restingVersion,
+  };
+  return { world, ground, run };
 };
 
 describe('dead human content', () => {
@@ -137,6 +175,33 @@ describe('saved human drawing', () => {
     corpses.sync(inventory);
     expect(corpses.group.children[0]).not.toBe(before);
     corpses.dispose();
+  });
+
+  it('lies along the slope under it, and as on level ground once slopes are off', () => {
+    const { world, ground, run } = bank();
+    // The body runs along x, the bank's fall line, centred on the middle of its slope.
+    const [length] = def.size;
+    const inventory = new Inventory(registry);
+    const pos = [run / 2 - length / 2, 1, 0] as [number, number, number];
+    inventory.furnish({ type: def.id, pos, size: def.size, facing: 'e' });
+    expect(inventory.authoredBodyAt(pos)).toBeDefined();
+    const middle = (run / 2) * BLOCK_SIZE;
+    /** How much higher the body's underside is at its uphill end (-x) than at its downhill end, in metres. */
+    const fall = (corpses: CorpseFigures) => {
+      corpses.sync(inventory);
+      const quarter = (length / 4) * BLOCK_SIZE;
+      const uphill = lowestVertex(shownMeshes(corpses.group), (x) => x < middle - quarter);
+      const downhill = lowestVertex(shownMeshes(corpses.group), (x) => x > middle + quarter);
+      return uphill - downhill;
+    };
+    const level = new CorpseFigures(BLOCK_SIZE, registry, models);
+    const laid = new CorpseFigures(BLOCK_SIZE, registry, models, { ground });
+    // The ends of each half's quarter are half the body apart; half the slope's rise over that tells laid from level.
+    expect(fall(laid) - fall(level)).toBeGreaterThan(((length / 2 / run) * BLOCK_SIZE) / 2);
+    world.ramps.set(false);
+    expect(fall(laid)).toBe(fall(level));
+    level.dispose();
+    laid.dispose();
   });
 
   it('reload draws prone at engine feet, and an emptied owner removes its drawing', () => {

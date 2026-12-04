@@ -88,7 +88,7 @@ const cornerBoxes = (input: Input, side: HandSide): LeanBox[] => {
     lookPitchRadians: pitch,
     loweredPitchRadians: input.loweredPitchRadians,
     stockSeat: pose.stockSeats[side],
-    seatFrame: playerHeldSeatFrame(pose, pitch),
+    seatFrame: playerHeldSeatFrame(pose),
     adsEyes: pose.eyes,
     leanRollRadians: pose.lateralLean?.frame.rollRadians,
   });

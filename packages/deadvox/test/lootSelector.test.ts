@@ -116,6 +116,31 @@ describe('central loot selection', () => {
     expect(selectLootType(registry, point(), [{ type: 'stock', weight: 1 }, { weight: 1 }], rng)).toBeUndefined();
   });
 
+  it('thins top-level rolls by abundance, leaves the default stream alone, and spares fixed and required loot', () => {
+    const registry = fixture();
+    registry.loot.set('many', { id: 'many', rolls: [200, 200], entries: [{ id: 'stock', item: 'stock', weight: 1 }] });
+    const at = (abundance: number | undefined, extra: Partial<LootSpawnPoint> = {}): LootSpawnPoint => {
+      const source = point();
+      return {
+        ...source,
+        context: abundance === undefined ? source.context : { ...source.context, abundance },
+        supply: { kind: 'table', table: 'many' },
+        ...extra,
+      };
+    };
+    const seeded = (source: LootSpawnPoint) => rollLoot(registry, source, Rng.stream(31, 'abundance'));
+    const count = (rolled: { count: number }[]) => rolled.reduce((sum, entry) => sum + entry.count, 0);
+
+    expect(seeded(at(1))).toEqual(seeded(at(undefined)));
+    expect(count(seeded(at(0.5)))).toBeGreaterThan(0);
+    expect(count(seeded(at(0.5)))).toBeLessThan(count(seeded(at(1))));
+
+    const fixed: LootSpawnPoint['supply'] = { kind: 'fixed', items: [{ item: 'stock', count: 3 }] };
+    expect(count(seeded(at(0, { supply: fixed })))).toBe(3);
+    const requiredTable = at(0, { required: true });
+    expect(seeded(requiredTable)).toEqual(seeded(at(1, { required: true })));
+  });
+
   it('rejects required fixed supply and automatically fitted descendants that do not clear the point', () => {
     const registry = fixture();
     const source = { ...point(), required: true, supply: { kind: 'fixed', items: [{ item: 'wrong_usage' }] } } as const;
