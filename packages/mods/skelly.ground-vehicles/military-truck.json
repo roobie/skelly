@@ -12,6 +12,24 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engineVoice": {
+          "breath": 0.34999999999999998,
+          "cutoffHz": {
+            "full": 2200,
+            "idle": 450
+          },
+          "cylinders": 8,
+          "gain": {
+            "full": 0.75,
+            "idle": 0.34999999999999998
+          },
+          "harmonics": [
+            0.69999999999999996, 1, 0.90000000000000002, 0.80000000000000004, 0.59999999999999998, 0.40000000000000002,
+            0.29999999999999999, 0.20000000000000001
+          ],
+          "idleRpm": 600,
+          "redlineRpm": 3200
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -353,6 +371,60 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyreVoice": {
+          "fullSpeedMetresPerSecond": 18,
+          "ground": {
+            "bandHz": 900,
+            "gain": 0.40000000000000002,
+            "q": 0.69999999999999996,
+            "riseHz": 500,
+            "squeal": 0.69999999999999996
+          },
+          "grounds": {
+            "footstep_grass": {
+              "bandHz": 350,
+              "gain": 0.34999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 200,
+              "squeal": 0.10000000000000001
+            },
+            "footstep_leaves": {
+              "bandHz": 400,
+              "gain": 0.34999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 200,
+              "squeal": 0.080000000000000002
+            },
+            "footstep_mud": {
+              "bandHz": 220,
+              "gain": 0.45000000000000001,
+              "q": 0.59999999999999998,
+              "riseHz": 150,
+              "squeal": 0.029999999999999999
+            },
+            "footstep_sand": {
+              "bandHz": 300,
+              "gain": 0.40000000000000002,
+              "q": 0.5,
+              "riseHz": 200,
+              "squeal": 0
+            },
+            "footstep_wood": {
+              "bandHz": 800,
+              "gain": 0.34999999999999998,
+              "q": 0.69999999999999996,
+              "riseHz": 400,
+              "squeal": 0.40000000000000002
+            }
+          },
+          "squeal": {
+            "fullSlip": 0.75,
+            "gain": 0.40000000000000002,
+            "hz": 800,
+            "onsetSlip": 0.34999999999999998,
+            "q": 12
+          }
         }
       },
       "workInProgress": false

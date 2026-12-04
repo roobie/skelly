@@ -78,7 +78,7 @@ local cargoTruckSupports = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_cargo_truck_tilt.model.json',
   ],
   items: [
-    part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power']),
+    part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power'], engineVoice=vehicles.voices.engines.dieselV8),
     part('exhaust_side_high', 'High side exhaust', [8, 3], []),
     part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']),
     part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']),
@@ -95,7 +95,7 @@ local cargoTruckSupports = {
     part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
     part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']),
-    part('military_truck_wheel', 'Military truck wheel', [6, 6], ['wheel']),
+    part('military_truck_wheel', 'Military truck wheel', [6, 6], ['wheel'], tyreVoice=vehicles.voices.tyres.heavy),
     part('military_truck_door', 'Military truck door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('military_truck_wing', 'Military truck wing', pileSize, ['structure', 'protection']),
     part('military_truck_rear_mudguard', 'Military truck rear mudguard', pileSize, ['protection']),

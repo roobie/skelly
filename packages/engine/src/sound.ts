@@ -7,6 +7,17 @@ export type { SoundEmission } from './core/soundPicker.ts';
 export { type SoundEmissionMeta, SoundPicker } from './core/soundPicker.ts';
 export { renderSoundRecipe, soundRecipeFor, soundVariantKey } from './core/soundSynth.ts';
 export {
+  type EngineParams,
+  type EngineSoundState,
+  type TyreParams,
+  type VehicleSoundState,
+  type VehicleVoiceParams,
+  type VehicleVoices,
+  vehicleVoiceParams,
+  voicesOfParts,
+  type WheelSoundState,
+} from './core/vehicleSound.ts';
+export {
   caseLandingCue,
   createRefusalPresenter,
   type HeartbeatTarget,

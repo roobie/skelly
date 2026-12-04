@@ -77,6 +77,12 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] 
   if (rating) {
     issues.push(['.vehicle', rating]);
   }
+  if (part.engineVoice && !part.capabilities.includes('power')) {
+    issues.push(['.vehicle.engineVoice', 'only a power part has an engine voice']);
+  }
+  if (part.tyreVoice && !part.capabilities.includes('wheel')) {
+    issues.push(['.vehicle.tyreVoice', 'only a wheel part has a tyre voice']);
+  }
   return issues;
 };
 

@@ -53,6 +53,7 @@ import {
   SkillLevel,
 } from './primitives.ts';
 import { slotted } from './ui.ts';
+import { EngineVoiceSchema, TyreVoiceSchema } from './vehicleVoices.ts';
 
 // ---- items ----
 
@@ -1034,6 +1035,10 @@ export const ItemSchema = strictObject({
       ),
       /** The heaviest load a `lift` part raises; one rating, not a chart over reach. */
       ratedLoadKg: optional(Positive),
+      /** How a `power` part sounds while its vehicle is driven; without one the engine is silent. */
+      engineVoice: optional(EngineVoiceSchema),
+      /** How a `wheel` part's tyre sounds on the ground; without one the wheel is silent. */
+      tyreVoice: optional(TyreVoiceSchema),
       /**
        * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
        * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.
