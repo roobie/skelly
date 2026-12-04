@@ -1,0 +1,137 @@
+import type { Registry } from '@skelly/engine/content';
+import {
+  type EngineSoundState,
+  type VehicleSoundState,
+  type VehicleVoices,
+  voicesOfParts,
+  type WheelSoundState,
+} from '@skelly/engine/sound';
+import { placedFittings, type VehicleInstance } from '@skelly/engine/vehicles';
+import { MathUtils, Vector3 } from 'three';
+import type { CarModel } from './carModel.ts';
+import type { DriveInput, WheelPose } from './driveInput.ts';
+import { forwardOf, placementOf } from './poseTrail.ts';
+import type { CarPose } from './spikeWorld.ts';
+import type { TerrainSource } from './terrainSurfaces.ts';
+
+const { clamp } = MathUtils;
+
+/** What a wheel's ground reads of a block: whether it bears the wheel, and the footstep event that names its sound. */
+type GroundBlock = Pick<Registry['blocks'][number], 'solid' | 'footsteps'>;
+
+/** The voices of the parts `vehicle` is built from, with the wheels indexed like `car.wheels`. */
+export const voicesOfCar = (
+  registry: Registry,
+  vehicle: VehicleInstance,
+  car: Pick<CarModel, 'wheels'>,
+): VehicleVoices => {
+  const partOf = new Map(placedFittings(registry, vehicle).map(({ id, part }) => [id, part]));
+  return voicesOfParts(
+    registry,
+    [...partOf.values()],
+    car.wheels.map(({ fittingId }) => (fittingId === undefined ? undefined : partOf.get(fittingId))),
+  );
+};
+
+/**
+ * STAND-IN until the driveline stage gives the engine its own speed from the gears. Five gears of fixed top speeds,
+ * each run from a share of its range up to its top, with the engine revving with the throttle while the car stands.
+ */
+const STAND_IN_GEAR_TOP_SPEEDS = [7, 14, 22, 32, 45] as const;
+const STAND_IN_SHIFT_DROP = 0.4;
+const STAND_IN_NEUTRAL_REV = 0.6;
+
+const standInSpeedShare = (speed: number): number => {
+  const found = STAND_IN_GEAR_TOP_SPEEDS.findIndex((limit) => speed <= limit);
+  const gear = found < 0 ? STAND_IN_GEAR_TOP_SPEEDS.length - 1 : found;
+  const top = STAND_IN_GEAR_TOP_SPEEDS[gear]!;
+  const bottom = gear > 0 ? STAND_IN_GEAR_TOP_SPEEDS[gear - 1]! : 0;
+  const run = clamp((speed - bottom) / (top - bottom), 0, 1);
+  return gear > 0 ? STAND_IN_SHIFT_DROP + (1 - STAND_IN_SHIFT_DROP) * run : run;
+};
+
+/** The engine's state from the car's speed and the throttle, within `voice`'s own rpm range. */
+const standInEngine = (
+  voice: VehicleVoices['engine'],
+  speed: number,
+  { throttle }: Pick<DriveInput, 'throttle'>,
+): EngineSoundState => {
+  const share = Math.max(standInSpeedShare(speed), throttle * STAND_IN_NEUTRAL_REV);
+  const idle = voice?.idleRpm ?? 0;
+  return { rpm: idle + share * ((voice?.redlineRpm ?? 0) - idle), load: throttle };
+};
+
+/**
+ * STAND-IN until the tyre stage measures slip at each contact: how far the car points off the way it travels, plus a
+ * locked wheel under the brake or the handbrake.
+ */
+const SIDESLIP_TO_SLIP = 4;
+const BRAKE_LOCK_SLIP = 0.6;
+
+const standInSlip = (
+  sideslip: number,
+  { brake, handbrake }: Pick<DriveInput, 'brake' | 'handbrake'>,
+  steered: boolean,
+): number => {
+  const locked = handbrake && !steered ? 1 : brake * BRAKE_LOCK_SLIP;
+  return clamp(Math.max(sideslip * SIDESLIP_TO_SLIP, locked), 0, 1);
+};
+
+/** How far the ground is searched under a wheel, so a wheel in a dip still finds its footing. */
+const GROUND_PROBE_BLOCKS = 3;
+
+/** The footstep event of the first solid block at or below `point`, which names how the ground under a wheel sounds. */
+const groundUnder = (
+  source: Pick<TerrainSource, 'blockAt' | 'blockSize'>,
+  blocks: readonly GroundBlock[],
+  point: Vector3,
+): string | undefined => {
+  const { blockSize } = source;
+  const [x, z] = [Math.floor(point.x / blockSize), Math.floor(point.z / blockSize)];
+  const top = Math.floor(point.y / blockSize);
+  for (let y = top; y > top - GROUND_PROBE_BLOCKS; y--) {
+    const block = blocks[source.blockAt(x, y, z)];
+    if (block?.solid) {
+      return block.footsteps?.player;
+    }
+  }
+  return undefined;
+};
+
+/** What the spike measures of the car and its ground this frame. */
+export interface SpikeSoundInputs {
+  readonly car: Pick<CarModel, 'wheels'>;
+  readonly voices: VehicleVoices;
+  readonly pose: CarPose;
+  readonly wheelPoses: readonly WheelPose[];
+  readonly input: DriveInput;
+  readonly source: Pick<TerrainSource, 'blockAt' | 'blockSize'>;
+  readonly blocks: readonly GroundBlock[];
+}
+
+/** The plain sound state of the car as the drive spike has it: measured contact and ground, stand-in engine speed and slip. */
+export const spikeSoundState = ({
+  car,
+  voices,
+  pose,
+  wheelPoses,
+  input,
+  source,
+  blocks,
+}: SpikeSoundInputs): VehicleSoundState => {
+  const { position, rotation } = placementOf(pose);
+  const nose = forwardOf(rotation);
+  // The sine of the angle between where the car points and where it goes, which is the share of its speed it moves sideways.
+  const sideslip = pose.speed > 0 ? Math.abs(nose.x * Math.cos(pose.heading) - nose.z * Math.sin(pose.heading)) : 0;
+  const wheels = car.wheels.map(({ axle, steered }, index): WheelSoundState => {
+    const contact = wheelPoses[index]?.inContact ?? false;
+    const at = new Vector3(...axle).applyQuaternion(rotation).add(position);
+    return {
+      contact,
+      rollSpeed: pose.speed,
+      slip: standInSlip(sideslip, input, steered),
+      ground: contact ? groundUnder(source, blocks, at) : undefined,
+    };
+  });
+  return { engine: standInEngine(voices.engine, pose.speed, input), wheels };
+};
