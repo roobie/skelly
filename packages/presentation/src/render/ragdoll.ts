@@ -6,6 +6,7 @@ import {
   bodySkeleton,
   boneTransforms,
   boneVoxelCentres,
+  type Mat3,
   massProperties,
   mat3ToQuat,
   mulMM,
@@ -234,6 +235,8 @@ interface RagdollSpawn {
   pose: Pose;
   position: Vec3;
   yaw: number;
+  /** The turn that laid the yawed body along the ground it lay on, so the fall starts from the body as drawn. */
+  lie?: Mat3 | undefined;
   direction: number;
   seed: number;
   ground: RigidWorld;
@@ -279,16 +282,17 @@ export class RagdollWorld {
   }
 
   spawn(input: RagdollSpawn): Ragdoll {
-    const { body, pose, position, yaw } = input;
+    const { body, pose, position, yaw, lie } = input;
     const scale = input.scale ?? 1;
     const yawMatrix = rotY((yaw * 180) / Math.PI);
+    const turn = lie ? mulMM(lie, yawMatrix) : yawMatrix;
     const posed = boneTransforms(bodySkeleton(body), pose);
     const transforms = new Map<number, Transform>();
     body.bones.forEach((bone, index) => {
       const source = posed.get(bone.id)!;
-      const t = mulMV(yawMatrix, scaled(source.t, scale));
+      const t = mulMV(turn, scaled(source.t, scale));
       transforms.set(index, {
-        r: mulMM(yawMatrix, source.r),
+        r: mulMM(turn, source.r),
         t: [t[0] + position[0], t[1] + position[1], t[2] + position[2]],
       });
     });

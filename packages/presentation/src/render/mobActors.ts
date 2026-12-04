@@ -72,6 +72,7 @@ import {
   type ActorPoseScene,
   acidSpitWindupProgress,
   actorCrawls,
+  actorLiesAlongGround,
   actorLocomotionTrace,
   actorPoseInputFor,
   allocateBoneTransforms,
@@ -1782,8 +1783,9 @@ export class MobActorMeshes implements ActorRenderer {
       body: variant.body,
       model: variant.body.model,
       pose: corpse.basePose,
-      position: corpse.worldPos,
+      position: liftedBy(corpse.worldPos, corpse.lie),
       yaw: corpse.yaw,
+      lie: corpse.lie?.turn,
       direction: corpse.direction,
       seed: this.options.ragdollSeed ?? corpse.poseSeed,
       scale: variant.scale,
@@ -2369,6 +2371,7 @@ export class MobActorMeshes implements ActorRenderer {
           pose: state.lastPose,
           position: [placement.x, placement.y, placement.z],
           yaw: placement.yawRad,
+          lie: placement.lie,
           direction: -1,
           seed: this.options.ragdollSeed ?? state.id ^ actor.figureSeed,
           ground: this.rigidWorld(),
@@ -2653,8 +2656,8 @@ export class MobActorMeshes implements ActorRenderer {
 
   /**
    * The numbers posing the body reads, or undefined when the pose also depends on something else (a fall in
-   * progress, a gaze that is turning or following the player). The pose is root-local, so placement is among them
-   * only where there is ground a body may lie along, since the lie is read from where the body is.
+   * progress, a gaze that is turning or following the player). The pose is root-local, so where the body is and how
+   * it faces are among them only for a body that may lie along the ground, since its lie is read from both.
    */
   private poseStampOf(
     state: ActorRenderState,
@@ -2688,7 +2691,9 @@ export class MobActorMeshes implements ActorRenderer {
       actor.regions.leftLeg!,
       actor.regions.rightLeg!,
       actor.severed.join(','),
-      ...(this.poseScene.ground ? [...placement.position, actor.body.onGround ? 1 : 0] : []),
+      ...(this.poseScene.ground && actorLiesAlongGround(actor, variant)
+        ? [...placement.position, ...actor.facing, actor.body.onGround ? 1 : 0]
+        : []),
     ];
   }
 

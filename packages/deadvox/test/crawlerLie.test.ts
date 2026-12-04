@@ -1,14 +1,20 @@
-import { actorFigure } from '@skelly/engine/content';
+import { type ActorDef, actorFigure } from '@skelly/engine/content';
 import type { ActorPoseInput } from '@skelly/engine/internal/core/actorPose.ts';
 import { type PosedBoneBox, posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import { RampGround } from '@skelly/engine/internal/core/rampGround.ts';
 import { slopeRiseAt } from '@skelly/engine/internal/core/rampSurface.ts';
 import { World } from '@skelly/engine/internal/core/world.ts';
 import { figureVariantOf } from '@skelly/engine/pose';
-import type { SolidAt, Vec3 } from '@skelly/engine/world';
+import type { Actor } from '@skelly/engine/sim';
+import { makeScale, type SolidAt, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { dayStateAtHour } from './dayPhaseFixture.ts';
+import { MobActorMeshes } from './mobActorsFixture.ts';
+import { physicsFor } from './playerFixture.ts';
+import { TEST_SENSE_TUNING } from './senseFixture.ts';
+import { ActorSystem } from './zombieSystemFixture.ts';
 
 const registry = baseRegistry();
 const FIGURES = stackActorFigureFiles(registry);
@@ -78,5 +84,94 @@ describe('a crawling body on sloped ground', () => {
     const { world, ground } = bank();
     world.ramps.set(false);
     expect(boxesOf(crawlerUphill(ground))).toEqual(boxesOf(crawlerUphill()));
+  });
+});
+
+describe('a crawling body drawn on sloped ground', () => {
+  /** Actors on the bank, the player far off, drawn by a renderer reading the same slopes. */
+  const drawnBank = () => {
+    const { ground } = bank();
+    const system = new ActorSystem({
+      tuning: TEST_SENSE_TUNING,
+      isOpaque: ground.isSolid,
+      isSolid: ground.isSolid,
+      player: () => ({
+        pos: [100, 1, 100],
+        facing: [0, 0, 1],
+        movement: 'still',
+        lit: false,
+        lightSeenFrom: 40,
+        eyeHeightMetres: 1.3,
+      }),
+      dayPhase: () => dayStateAtHour(12),
+      blockSize: BLOCK,
+      physics: { ...physicsFor(makeScale(BLOCK)), slopes: ground.slopes },
+      hurtPlayer: () => undefined,
+      actorFigureFiles: FIGURES,
+    });
+    const renderer = new MobActorMeshes(BLOCK, 2, { actors: registry.actors, actorFigureFiles: FIGURES });
+    renderer.setWorld(ground.isSolid, BLOCK, ground.slopes);
+    /** Adds an actor and lets it settle onto the ground. */
+    const settled = (type: ActorDef, at: Vec3) => {
+      const id = system.add(type, at, [-1, 0, 0]);
+      const actor = system.store.get(id)!;
+      for (let tick = 0; tick < 120 && !actor.body.onGround; tick++) {
+        system.tick(1 / 60);
+      }
+      if (!actor.body.onGround) {
+        throw new Error(`${type.id} never came to rest on the bank`);
+      }
+      return { id, actor };
+    };
+    return { system, renderer, settled };
+  };
+
+  it('starts the ragdoll of a crawler killed on a slope from the body as it lay, not level', async () => {
+    const { system, renderer, settled } = drawnBank();
+    try {
+      const { id, actor } = settled(CRAWLER, [ON_SLOPE[0], ON_SLOPE[1] + 0.1, ON_SLOPE[2]]);
+      renderer.sync(system.store);
+      const bones = actorFigure(FIGURES, CRAWLER, actor.figureSeed).body.bones.map(({ id: bone }) => bone);
+      const alive = bones.map((bone) => renderer.boneMatrix(id, bone)!);
+      system.store.remove(id);
+      renderer.actorDied(id, actor);
+      renderer.sync(system.store);
+      bones.forEach((bone, index) => {
+        renderer.boneMatrix(id, bone)!.forEach((value, cell) => {
+          expect(value, `${bone}[${cell}]`).toBeCloseTo(alive[index]![cell]!, 4);
+        });
+      });
+      await renderer.whenCorpsesReady();
+    } finally {
+      renderer.dispose();
+    }
+  });
+
+  it('poses a moving crawler again as it moves, and not a moving shambler, whose pose where it is does not shape', () => {
+    const { system, renderer, settled } = drawnBank();
+    const posed: Actor[] = [];
+    const internals = renderer as unknown as {
+      posedFrame: (state: unknown, actor: Actor, ...rest: unknown[]) => unknown;
+    };
+    const original = internals.posedFrame.bind(renderer);
+    internals.posedFrame = (state, actor, ...rest) => {
+      posed.push(actor);
+      return original(state, actor, ...rest);
+    };
+    try {
+      const crawler = settled(CRAWLER, [ON_SLOPE[0], ON_SLOPE[1] + 0.1, ON_SLOPE[2]]).actor;
+      const shambler = settled(registry.actors.get('shambler')!, [2 * RUN, 1.1, 0.5]).actor;
+      renderer.sync(system.store);
+      for (const actor of [crawler, shambler]) {
+        actor.body.pos[0] -= 0.25;
+        actor.renderPrevious = { ...actor.renderPrevious, pos: [...actor.body.pos] };
+      }
+      posed.length = 0;
+      renderer.sync(system.store);
+      expect(posed).toContain(crawler);
+      expect(posed).not.toContain(shambler);
+    } finally {
+      renderer.dispose();
+    }
   });
 });

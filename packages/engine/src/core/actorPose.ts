@@ -194,7 +194,12 @@ type ClipSetName = keyof ActorClips;
 const figureKeyOf = ({ body }: ActorFigureFile): string => actorFigureKey(body.type, body.seed);
 
 /** The clip set the pose reads: a legless body and an injured standing one move on their crawl set. */
-const locomotionOf = (input: ActorPoseInput): Locomotion =>
+interface LocomotionInput {
+  readonly crawling?: boolean | undefined;
+  readonly figure: Pick<ActorFigureFile, 'body' | 'clips'>;
+}
+
+const locomotionOf = (input: LocomotionInput): Locomotion =>
   input.crawling || input.figure.clips.standing === undefined ? 'crawling' : 'standing';
 
 const clipSetOf = (input: ActorPoseInput, locomotion: ClipSetName): ClipSet => {
@@ -621,6 +626,14 @@ const posedAcid = (input: ActorPoseInput): PosedActor => {
   };
 };
 
+/** Whether a body lies along the ground under it: a humanoid on its crawl set. */
+const liesAlongGround = (input: LocomotionInput): boolean =>
+  input.figure.body.bodyPlan === 'humanoid' && locomotionOf(input) === 'crawling';
+
+/** Whether `posedActor` may lay this actor along the ground, so where it is and how it faces shape its pose. */
+export const actorLiesAlongGround = (actor: Actor, figure: LocomotionInput['figure']): boolean =>
+  liesAlongGround({ figure, crawling: actorCrawls(actor, figure.body) });
+
 /**
  * How a humanoid on its crawl set lies along the ground under it, or undefined while it is upright or the ground is
  * level. Its span is the posed body's own reach along and across its facing, so the drawn body and its hit regions
@@ -632,7 +645,7 @@ const crawlLie = (
   transforms: ReturnType<typeof boneTransforms>,
   hidden: ReadonlySet<string>,
 ): GroundLie | undefined => {
-  if (!input.ground || locomotionOf(input) !== 'crawling') {
+  if (!(input.ground && liesAlongGround(input))) {
     return undefined;
   }
   let [ahead, behind, halfWidth] = [0, 0, 0];
@@ -672,7 +685,7 @@ export const posedActor = (input: ActorPoseInput): PosedActor => {
   const pose = model === 'leaper' ? leaperPose(input) : humanoidPose(input);
   const transforms = boneTransforms(bones, pose);
   const hidden = severedBoneSet(bones, input.severed);
-  const lie = model === 'leaper' ? undefined : crawlLie(input, bones, transforms, hidden);
+  const lie = crawlLie(input, bones, transforms, hidden);
   const [x, y, z] = input.position;
   return {
     pose,

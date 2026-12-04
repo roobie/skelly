@@ -16,6 +16,7 @@ export {
   type ActorPoseScene,
   acidSpitWindupProgress,
   actorCrawls,
+  actorLiesAlongGround,
   actorLocomotionTrace,
   actorPoseInputFor,
   posedActor,

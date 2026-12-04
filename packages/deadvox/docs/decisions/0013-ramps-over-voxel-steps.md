@@ -102,8 +102,8 @@ A crawling actor's hit regions lie along the slope with its drawn body, while th
 player's box stays upright. An actor is hit on the boxes of its drawn bones, so a shot
 meets what the player sees; regions left level would let a shot pass through the
 raised end of a body drawn on a slope and strike air at the lowered end. The player is
-hit by the box movement and clearance rule, and turning that box would change where a
-prone body fits; the actor's own movement box stays upright for the same reason.
+hit on the box that movement and clearance use, and turning that box would change
+where a prone body fits; the actor's own movement box stays upright for the same reason.
 
 A corpse falls onto the slope and rests on it, because one that fell to the blocks
 would lie sunk in drawn ground. When the switch flips, a corpse at rest falls again
