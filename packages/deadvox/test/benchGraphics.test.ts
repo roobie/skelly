@@ -12,6 +12,7 @@ import baseWeathering from '../../mods/skelly.weathering/weathering.json' with {
 import productWeathering from '../mods/skelly.deadvox.weathering/deadvox-weathering.json' with { type: 'json' };
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 import { SUN_SHADOW_FIXTURE } from './lookFixture.ts';
 
 const owner = vi.hoisted(() => ({ setup: undefined as unknown }));
@@ -52,7 +53,7 @@ it('benchmark engines use mod defaults despite saved graphics preferences', () =
     {
       source: 'fixture',
       data: {
-        starts: [{ id: 'fixture_graphics_start', site: 'city', kit: [], wounds: [], skills: {}, recipes: [] }],
+        starts: [{ id: 'fixture_graphics_start', reentry: fixtureReentry(), site: 'city', kit: [], wounds: [], skills: {}, recipes: [] }],
         graphics: [
           {
             id: fixtureIds.graphics,
