@@ -82,7 +82,11 @@ export class EngineSynth {
     shaper.oversample = '2x';
     link(hub, this.bassLow, drive, shaper, this.bassBand, this.bassGain, cuts[0]!);
     this.clock.start();
-    this.ready = loadEngineProcessor(context).then(() => this.attach());
+    this.ready = loadEngineProcessor(context).then((available) => {
+      if (available) {
+        this.attach();
+      }
+    });
   }
 
   private attach(): void {
