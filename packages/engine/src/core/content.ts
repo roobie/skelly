@@ -2980,11 +2980,8 @@ const checkHeartbeatSounds = (registry: Registry, report: Report): void => {
   }
 };
 
-/**
- * Each figure part's model exists and holds every anchor the row names on it, and each limb model holds its rig's
- * parts and pivots, so neither the view nor a stance bends a part that isn't there.
- */
-interface FigurePartNames {
+/** A model a figure row draws, with the anchors and parts the row names on it. */
+export interface FigurePartNames {
   path: string;
   model: string;
   /** Each named anchor as the row path that names it and the anchor name. */
@@ -2993,7 +2990,11 @@ interface FigurePartNames {
   parts: [string, string][];
 }
 
-const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
+/**
+ * Each model a figure draws, with what the row names on it, so a check can find each anchor and part on the model
+ * that holds it: neither the view nor a stance may bend a part that isn't there.
+ */
+export const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
   const segmentParts = (segment: ArmSegment): [string, string][] =>
     figure.armRig[segment].parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]);
   const armSegments = ARM_SEGMENTS.filter((segment) => figure.armRig[segment].mount === undefined);
