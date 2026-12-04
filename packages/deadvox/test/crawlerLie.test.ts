@@ -133,6 +133,17 @@ describe('a crawling body drawn on sloped ground', () => {
       renderer.sync(system.store);
       const bones = actorFigure(FIGURES, CRAWLER, actor.figureSeed).body.bones.map(({ id: bone }) => bone);
       const alive = bones.map((bone) => renderer.boneMatrix(id, bone)!);
+      // The same body drawn with no ground to lie along, so the live draw is shown to lie along the slope.
+      const levelRenderer = new MobActorMeshes(BLOCK, 2, { actors: registry.actors, actorFigureFiles: FIGURES });
+      levelRenderer.sync(system.store);
+      const level = bones.map((bone) => levelRenderer.boneMatrix(id, bone)!);
+      levelRenderer.dispose();
+      // Bone translations sit in cells 3, 7 and 11; up the slope is -x.
+      const byX = alive.map((matrix, index) => ({ x: matrix[3]!, index })).sort((a, b) => a.x - b.x);
+      const [uphill, downhill] = [byX[0]!, byX.at(-1)!];
+      const rise = (draw: readonly (readonly number[])[]) => draw[uphill.index]![7]! - draw[downhill.index]![7]!;
+      // A body lying along the slope rises by its grade between its ends; half that tells it from a level body.
+      expect(rise(alive) - rise(level)).toBeGreaterThan((downhill.x - uphill.x) / RUN / 2);
       system.store.remove(id);
       renderer.actorDied(id, actor);
       renderer.sync(system.store);
