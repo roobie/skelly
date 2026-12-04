@@ -34,6 +34,7 @@ export interface CarPose {
   readonly rotation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
   /** The bearing of the car's ground velocity, as `Math.atan2(vx, vz)`. */
   readonly heading: number;
+  readonly velocity: { readonly x: number; readonly y: number; readonly z: number };
   readonly speed: number;
   readonly angularSpeed: number;
 }
@@ -235,6 +236,7 @@ export class SpikeWorld {
       position: { x, y, z },
       rotation: this.body.rotation(),
       heading: atan2Of(vx, vz),
+      velocity: { x: vx, y: vy, z: vz },
       speed: Math.sqrt(vx * vx + vy * vy + vz * vz),
       angularSpeed: Math.sqrt(wx * wx + wy * wy + wz * wz),
     };

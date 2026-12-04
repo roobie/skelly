@@ -7,14 +7,15 @@ import { availableParallelism, loadavg } from 'node:os';
 import process from 'node:process';
 import { percentile } from '@skelly/engine/math';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
+import { Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
-import { IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
+import { IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
-import { RideLog, upOf } from './driveSpikeRide.ts';
+import { forwardOf, RideLog, rightOf, upOf } from './driveSpikeRide.ts';
 import {
   api,
   cruise,
@@ -211,11 +212,99 @@ const MANOEUVRES: readonly Manoeuvre[] = [
 ];
 
 /** A build with a loaded twin in the content, which is how the pad's builds carry cargo. */
-const loadedPairs = (cars: ReadonlyMap<string, ParkedCar>): { empty: ParkedCar; loaded: ParkedCar }[] =>
+interface LoadedPair {
+  readonly empty: ParkedCar;
+  readonly loaded: ParkedCar;
+}
+
+const loadedPairs = (cars: ReadonlyMap<string, ParkedCar>): LoadedPair[] =>
   [...cars.values()].flatMap((empty) => {
     const loaded = cars.get(`${empty.blueprint}_loaded`);
     return loaded ? [{ empty, loaded }] : [];
   });
+
+/**
+ * Whether the twin's load stands on top of the empty build's hull, as the cars' roof loads do: a top-heavy stress
+ * case heavier than any roof is rated for, which says where a build starts to tip rather than how it carries cargo.
+ */
+const onTheRoof = ({ empty, loaded }: LoadedPair): boolean => {
+  const own = new Set(empty.vehicle.fittings.map(({ id }) => id));
+  const load = loaded.vehicle.fittings.filter(({ id }) => !own.has(id));
+  const hullTop = Math.max(...empty.model.hullBoxes.map(({ max }) => max[1]));
+  return Math.min(...load.map(({ at }) => at[1])) >= hullTop;
+};
+
+/** How far a rigid build leans before its centre of mass passes over the wheels it leans onto. */
+interface Stance {
+  /** The static roll threshold, in g: the lateral acceleration that lifts its inner wheels, track over twice its height. */
+  readonly rollThresholdG: number;
+  /** The roll, in radians, at which its centre of mass stands over its outer wheels. */
+  readonly rollTip: number;
+  /** The pitch, in radians, at which its centre of mass stands over its nearer end axle. */
+  readonly pitchTip: number;
+}
+
+const stanceOf = ({ model }: ParkedCar): Stance => {
+  const axles = axlesOf(model);
+  const across = (axle: readonly number[]) => axle.map((index) => model.wheels[index]!.axle[0]);
+  const tracks = axles.map((axle) => Math.max(...across(axle)) - Math.min(...across(axle)));
+  const track = tracks.reduce((sum, each) => sum + each, 0) / tracks.length;
+  const height =
+    model.centreOfMass[1] -
+    Math.min(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[1] - rollingRadiusMetres));
+  const [front, back] = [axles[0]!, axles.at(-1)!].map((axle) => model.wheels[axle[0]!]!.axle[2]);
+  const lever = Math.min(front! - model.centreOfMass[2], model.centreOfMass[2] - back!);
+  return {
+    rollThresholdG: track / (2 * height),
+    rollTip: Math.atan(track / (2 * height)),
+    pitchTip: Math.atan(lever / height),
+  };
+};
+
+/** The lateral acceleration is read as the change in velocity over this many steps, so one step's knock is not a turn. */
+const LATERAL_WINDOW_STEPS = Math.ceil(0.1 / STEP_SECONDS);
+
+/**
+ * The steadiest turn the tyres pull a body through and which way it first tips. Lateral acceleration is read across
+ * the body, level, over windows in which at least half its wheels stood on the ground throughout, and only until it
+ * first leans past its tip angle: a body in the air or falling is pushed sideways by what its hull strikes, which is no
+ * tyre's grip.
+ */
+class TipWatch {
+  peakLateralG = 0;
+  tipped: 'side' | 'end' | undefined;
+  private readonly velocities: Vector3[] = [];
+  private readonly carried: boolean[] = [];
+  private readonly stance: Stance;
+
+  constructor(stance: Stance) {
+    this.stance = stance;
+  }
+
+  step(pose: CarPose, wheels: readonly WheelPose[]): void {
+    if (this.tipped) {
+      return;
+    }
+    const velocity = new Vector3(pose.velocity.x, pose.velocity.y, pose.velocity.z);
+    this.velocities.push(velocity);
+    this.carried.push(2 * wheels.filter(({ inContact }) => inContact).length >= wheels.length);
+    const across = rightOf(pose).setY(0);
+    const then = this.velocities.length > LATERAL_WINDOW_STEPS ? this.velocities.shift() : undefined;
+    if (this.carried.length > LATERAL_WINDOW_STEPS + 1) {
+      this.carried.shift();
+    }
+    if (then && this.carried.every(Boolean) && across.lengthSq() > 0) {
+      const turn = velocity.clone().sub(then).dot(across.normalize()) / (LATERAL_WINDOW_STEPS * STEP_SECONDS);
+      this.peakLateralG = Math.max(this.peakLateralG, Math.abs(turn) / GRAVITY);
+    }
+    const lean = (axis: Vector3) => Math.abs(Math.asin(Math.min(1, Math.max(-1, axis.y))));
+    if (lean(rightOf(pose)) > this.stance.rollTip) {
+      this.tipped = 'side';
+    } else if (lean(forwardOf(pose)) > this.stance.pitchTip) {
+      this.tipped = 'end';
+    }
+  }
+}
 
 const swerveSteer = (since: number, firstLock: 1 | -1): number => {
   if (since < SWERVE_STEPS) {
@@ -225,14 +314,15 @@ const swerveSteer = (since: number, firstLock: 1 | -1): number => {
 };
 
 /** Brings the car to speed, meets the manoeuvre at z = 0 and reads how far the body tipped over the next seconds. */
-const manoeuvre = (car: ParkedCar, { ground }: Manoeuvre, { lateral = 0, along = 0, firstLock }: Offset) => {
+const manoeuvre = (car: ParkedCar, stance: Stance, { ground }: Manoeuvre, offset: Offset) => {
+  const { lateral = 0, along = 0, firstLock } = offset;
   const spike = spikeFor(car, ground, lateral, FAST_RUN_UP_METRES + along);
   const nose = noseOf(car);
   const ride = new RideLog();
+  const watch = new TipWatch(stance);
   let arrival: number | undefined;
   let aftermath = 0;
   let lowestUp = 1;
-  let fastest = 0;
   for (let tick = 0; tick < RUN_STEPS_MAX && aftermath < AFTERMATH_STEPS; tick++) {
     const before = spike.carPose()!;
     const underway = arrival !== undefined;
@@ -248,9 +338,10 @@ const manoeuvre = (car: ParkedCar, { ground }: Manoeuvre, { lateral = 0, along =
     }
     if (arrival !== undefined) {
       aftermath += 1;
-      ride.step(pose, spike.wheelPoses());
+      const wheels = spike.wheelPoses();
+      ride.step(pose, wheels);
+      watch.step(pose, wheels);
       lowestUp = Math.min(lowestUp, upOf(pose).y);
-      fastest = Math.max(fastest, pose.speed);
     }
   }
   const pose = spike.carPose()!;
@@ -261,51 +352,96 @@ const manoeuvre = (car: ParkedCar, { ground }: Manoeuvre, { lateral = 0, along =
   return {
     pose,
     overturned,
+    tipped: watch.tipped,
+    peakLateralG: watch.peakLateralG,
     row:
       `${end} | ${decimalText((arrival ?? 0) * 3.6)} | ${decimalText(tiltDegrees(lowestUp))}° | ` +
-      `${decimalText(ride.steepestRollDegrees)}° | ${percentText(ride.wheelsOffShare)}`,
+      `${decimalText(ride.steepestRollDegrees)}° | ${hundredthsText(watch.peakLateralG)} | ${percentText(ride.wheelsOffShare)}`,
   };
 };
 
-/** Every manoeuvre at every offset for one build, with how many of them overturned it. */
+/**
+ * What tipped an overturned build. Past the static roll threshold the turn alone lifts a rigid build's inner wheels, so
+ * a roll there is physical and kept; a build that went over its end was launched, which no roll threshold governs.
+ */
+const overturnText = (
+  stance: Stance,
+  { tipped, peakLateralG }: Pick<ReturnType<typeof manoeuvre>, 'tipped' | 'peakLateralG'>,
+) => {
+  const turn = `${hundredthsText(peakLateralG)} g`;
+  if (tipped === 'end') {
+    return `over its end at ${turn}`;
+  }
+  return `over its side at ${turn}, ${peakLateralG > stance.rollThresholdG ? 'past' : 'within'} the threshold`;
+};
+
+/** Every manoeuvre at every offset for one build, and what tipped each overturn. */
 const allManoeuvres = (car: ParkedCar, carriedKg: number) => {
+  const stance = stanceOf(car);
   const rows: string[] = [];
+  const overturns: string[] = [];
   const blownUp: string[] = [];
-  let overturns = 0;
   for (const move of MANOEUVRES) {
     for (const offset of move.offsets) {
-      const { pose, row, overturned } = manoeuvre(car, move, offset);
+      const run = manoeuvre(car, stance, move, offset);
+      const { pose, row, overturned } = run;
       rows.push(`| ${car.blueprint} | ${countText(Math.round(carriedKg))} | ${move.name} | ${offset.label} | ${row} |`);
-      overturns += overturned ? 1 : 0;
+      if (overturned) {
+        overturns.push(`${move.name} ${offset.label}: ${overturnText(stance, run)}`);
+      }
       if (!finite(pose)) {
         blownUp.push(`${car.blueprint} ${move.name} ${offset.label}`);
       }
     }
   }
-  return { rows, overturns, blownUp };
+  const summary =
+    `- ${car.blueprint}, roll threshold ${hundredthsText(stance.rollThresholdG)} g: ${overturns.length} of ${rows.length}` +
+    (overturns.length > 0 ? `; ${overturns.join('; ')}` : '');
+  return { rows, summary, blownUp };
+};
+
+/** The rows and overturns of a group of pairs, under its heading. */
+const groupReport = (heading: string, pairs: readonly LoadedPair[]) => {
+  const report = [
+    '',
+    heading,
+    '| Build | Load kg | Manoeuvre | Offset | End | km/h in | Tilt | Roll | Peak lateral g | Wheels off |',
+    '|---|---|---|---|---|---|---|---|---|---|',
+  ];
+  const summaries: string[] = [];
+  const blownUp: string[] = [];
+  for (const { empty, loaded } of pairs) {
+    for (const car of [empty, loaded]) {
+      const run = allManoeuvres(car, car.model.massKg - empty.model.massKg);
+      report.push(...run.rows);
+      summaries.push(run.summary);
+      blownUp.push(...run.blownUp);
+    }
+  }
+  return { lines: [...report, '', 'Overturns by build:', ...summaries], blownUp };
 };
 
 sweepGroup('overturn at speed probe', () => {
   it('reports how far each pad build, empty and loaded, tips over a full-lock swerve and one-block rises past 100 km/h', () => {
     const pairs = loadedPairs(carsByBlueprint());
     expect(pairs.length, 'a build with a loaded twin').toBeGreaterThan(0);
-    const report = [
-      `Target ${FAST_SPEED} m/s on ${SURFACE}; tilt is the most the body's up axis leant from upright, roll the steepest side lean`,
-      '| Build | Load kg | Manoeuvre | Offset | End | km/h in | Tilt | Roll | Wheels off |',
-      '|---|---|---|---|---|---|---|---|---|',
+    const groups = [
+      groupReport(
+        'Loads on a bed or in a hull',
+        pairs.filter((pair) => !onTheRoof(pair)),
+      ),
+      groupReport('Loads on the roof: a top-heavy stress case, apart from the others', pairs.filter(onTheRoof)),
     ];
-    const overturns: string[] = [];
-    const blownUp: string[] = [];
-    for (const { empty, loaded } of pairs) {
-      for (const car of [empty, loaded]) {
-        const run = allManoeuvres(car, car.model.massKg - empty.model.massKg);
-        report.push(...run.rows);
-        overturns.push(`- ${car.blueprint}: ${run.overturns} of ${run.rows.length}`);
-        blownUp.push(...run.blownUp);
-      }
-    }
-    report.push('', 'Overturns by build:', ...overturns);
-    expect(blownUp, 'runs that ended in a non-finite pose').toEqual([]);
+    const report = [
+      `Target ${FAST_SPEED} m/s on ${SURFACE}; tilt is the most the body's up axis leant from upright, roll the steepest ` +
+        `side lean. Peak lateral g is the hardest turn over ${LATERAL_WINDOW_STEPS} steps on at least half the wheels ` +
+        'before the body first leant past its tip angle; an overturn names the way it first tipped.',
+      ...groups.flatMap(({ lines }) => lines),
+    ];
+    expect(
+      groups.flatMap(({ blownUp }) => blownUp),
+      'runs that ended in a non-finite pose',
+    ).toEqual([]);
     process.stdout.write(`${report.join('\n')}\n`);
   });
 });
