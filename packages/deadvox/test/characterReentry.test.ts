@@ -89,11 +89,11 @@ const solidAt = (world: World) => (x: number, y: number, z: number) =>
   registry.blocks[world.getBlock(x, y, z)]?.solid === true;
 
 /**
- * A character lifts the closet's long piece and turns it, so standing at its origin it would reach into the nook
- * piece; the closet, a stone block standing in an open yard, has no room for it turned, and the character dies
- * holding it.
+ * A character lifts the closet's long piece, which holds a token, and turns it, so standing at its origin it would
+ * reach into the nook piece; the closet, a stone block standing in an open yard, has no room for it turned, and the
+ * character dies holding it. With the yard unloaded, no spot outside the closet is ready either.
  */
-const crampedDeathWithLiftedPiece = () => {
+const crampedDeathWithLiftedPiece = ({ yardLoaded = true } = {}) => {
   const world = new World();
   const stone = registry.blockIds.get('stone')!;
   for (let x = -YARD; x <= 7 + YARD; x++) {
@@ -123,16 +123,17 @@ const crampedDeathWithLiftedPiece = () => {
     seed: 12,
     start: 43_200,
     spawn: [STAND[0] + 0.5, STAND[1], STAND[2] + 0.5],
-    ready: () => true,
+    ready: (x, z) => yardLoaded || (x >= 0 && x <= 7 && z >= 0 && z <= 7),
     controls,
     audio: { play: () => undefined },
     notice: () => undefined,
     onRead: () => undefined,
   });
-  const furnish = (type: string, pos: Vec3) =>
-    session.inventory.furnish({ type, pos: [...pos], size: registry.furniture.get(type)!.size, facing: 'n' });
+  const furnish = (type: string, pos: Vec3, contents: { type: string; count: number; condition: number }[] = []) =>
+    session.inventory.furnish({ type, pos: [...pos], size: registry.furniture.get(type)!.size, facing: 'n' }, contents);
   const nook = furnish(NOOK_PIECE, NOOK);
-  const piece = furnish(LONG_PIECE, ORIGIN);
+  const piece = furnish(LONG_PIECE, ORIGIN, [{ type: 'reentry_token', count: 1, condition: 1 }]);
+  const held = piece?.pockets?.flat().map(({ item }) => item) ?? [];
   const lifted = piece && session.liftFurniture(piece.uid);
   const turned = session.turnFurniture();
   // Each refusal leaves the piece carried; a placement that succeeds instead fails the preconditions.
@@ -140,7 +141,7 @@ const crampedDeathWithLiftedPiece = () => {
   const nearbyRefusals = NEARBY.map((cell) => session.placeFurniture(cell));
   session.sim.hurt(session.sim.body.health, 'fixture');
   session.frame(1);
-  return { session, world, piece, nook, lifted, turned, originRefusal, nearbyRefusals };
+  return { session, world, piece, held, nook, lifted, turned, originRefusal, nearbyRefusals };
 };
 
 describe('controlled character lifetime', () => {
@@ -232,9 +233,10 @@ describe('controlled character lifetime', () => {
   });
 
   it('dies holding a lifted piece that fits neither beside nor back at its origin', () => {
-    const { session, piece, nook, lifted, turned, originRefusal, nearbyRefusals } = crampedDeathWithLiftedPiece();
+    const { session, piece, held, nook, lifted, turned, originRefusal, nearbyRefusals } = crampedDeathWithLiftedPiece();
     try {
       expect(piece).toBeDefined();
+      expect(held).not.toHaveLength(0);
       expect(nook).toBeDefined();
       expect(lifted).toBeUndefined();
       expect(turned).toBeUndefined();
@@ -264,6 +266,25 @@ describe('controlled character lifetime', () => {
       const [, standsAt] = piece!.pos;
       const supported = ([x, y, z]: Vec3) => solid(x, y - 1, z) || session.entities.filling(x, y - 1, z) !== undefined;
       expect(cells.some((cell) => cell[1] === standsAt && supported(cell))).toBe(true);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('deletes a piece the outward search finds no room for, with what it holds', () => {
+    const { session, piece, held } = crampedDeathWithLiftedPiece({ yardLoaded: false });
+    try {
+      expect(session.entities.carrying()).toBe(piece);
+      expect(held).not.toHaveLength(0);
+      expect(held.every((item) => session.inventory.itemByUid(item.uid) === item)).toBe(true);
+      session.replaceControlledCharacter({
+        handedness: 'right',
+        spawn: [STAND[0] + 0.5, 1, STAND[2] + 0.5],
+        start: baseline,
+      });
+      expect(session.entities.carrying()).toBeUndefined();
+      expect(session.entities.byUid(piece!.uid)).toBeUndefined();
+      expect(held.filter((item) => session.inventory.itemByUid(item.uid) !== undefined)).toEqual([]);
     } finally {
       session.dispose();
     }

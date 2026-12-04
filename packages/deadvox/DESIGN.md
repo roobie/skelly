@@ -2289,9 +2289,12 @@ random streams so the world's own randomness stays reproducible. The radius is
 content because it is a feel choice. See `packages/engine/src/game/outwardSearch.ts`, `OutwardSearch`.
 
 A piece a character carried belongs to the world, not to whoever carries it, so
-replacing a dead character sets its piece back into the world rather than passing
-it to the next character. See `packages/engine/src/game/session.ts`,
-`releaseDeadCharacterHolds`.
+replacing a dead character never passes the piece to the next one. It goes down
+beside the body, else back where it came from, else wherever a search outward
+from the body finds room, so it stays in the world when it can. A piece with room
+nowhere the search tries is deleted with what it holds: one sure outcome is
+simpler than letting the world hold overlapping pieces, and such a cramped spot is
+rare. See `packages/engine/src/game/session.ts`, `releaseDeadCharacterHolds`.
 
 The death card identifies the world actually played so a continued save is not
 mistaken for a different world. Returning and retaking an item must not inflate

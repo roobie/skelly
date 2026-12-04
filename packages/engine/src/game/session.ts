@@ -2701,9 +2701,9 @@ export const createSession = (options: SessionOptions) => {
   };
   /**
    * Stands a dead character's piece at the first free spot an outward search from the body finds, at the body's
-   * height so it settles onto whatever floor lies below.
+   * height so it settles onto whatever floor lies below; a piece the search finds no room for goes, with what it holds.
    */
-  const releaseCarriedNearby = (dead: NonNullable<Simulation['dead']>): void => {
+  const releaseCarriedNearby = (dead: NonNullable<Simulation['dead']>, carried: BlockEntity): void => {
     const { radiusMetres, attempts } = reachTuning(registry).furnitureMove.deathRelease;
     const origin: Vec3 = [body.pos[0] * s, feet()[1] * s, body.pos[2] * s];
     const search = new OutwardSearch({
@@ -2715,14 +2715,18 @@ export const createSession = (options: SessionOptions) => {
     });
     const mover = furnitureMover();
     // Unloaded columns are skipped rather than awaited, since the release happens in one step.
-    search.advance(
+    const found = search.advance(
       ([x, y, z]) => (options.ready(x, z) && !releaseFurniture(mover, [x, y, z]) ? 'clear' : 'blocked'),
       attempts,
     );
+    if (!found) {
+      forgetPiece(carried);
+      entities.destroy(carried);
+    }
   };
   /**
    * The world lets go of a dead character as the next one is admitted: a trap stops holding its body, and a piece it
-   * carried, which the world owns, is set down in the world wherever the tries below find room.
+   * carried, which the world owns, never passes to the next character.
    */
   const releaseDeadCharacterHolds = (dead: NonNullable<Simulation['dead']>): void => {
     traps.releasePlayer();
@@ -2736,7 +2740,7 @@ export const createSession = (options: SessionOptions) => {
       entities.place(carried, carried.pos);
       return;
     }
-    releaseCarriedNearby(dead);
+    releaseCarriedNearby(dead, carried);
   };
   const putDownWornOut = (): void => {
     if (setCarriedDownBeside()) {
