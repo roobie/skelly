@@ -44,12 +44,25 @@ const figureParts = [...registry.figures.values()].flatMap((figure) => [
       };
     }
     const rig = figure.armRig;
-    const pivots = Object.fromEntries(ARM_SEGMENTS.map((segment) => [`${segment} pivot`, rig[segment].pivot]));
+    // A segment drawn from its own model hangs on the arm by its mount anchor; its pivot and parts are its model's.
+    const onArm = ARM_SEGMENTS.filter((segment) => rig[segment].model === undefined);
+    const mounted = ARM_SEGMENTS.flatMap((segment) => {
+      const { mount } = rig[segment];
+      return mount === undefined ? [] : [[`${segment} mount`, mount.anchor]];
+    });
+    const pivots = Object.fromEntries([
+      ...onArm.map((segment) => [`${segment} pivot`, rig[segment].pivot]),
+      ...mounted,
+    ]);
     return {
       model,
       joints: { [limb]: joint, grip: rig.grip, ...pivots },
-      parts: ARM_SEGMENTS.flatMap((segment) => rig[segment].parts),
+      parts: onArm.flatMap((segment) => rig[segment].parts),
     };
+  }),
+  ...ARM_SEGMENTS.flatMap((segment) => {
+    const { model, pivot, parts } = figure.armRig[segment];
+    return model === undefined ? [] : [{ model, joints: { [`${segment} pivot`]: pivot }, parts }];
   }),
 ]);
 // Models drawn only on a figure: its parts, and the worn looks items name in their `figureModels` but none holds.
