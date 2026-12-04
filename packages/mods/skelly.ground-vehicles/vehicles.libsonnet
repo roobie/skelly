@@ -61,6 +61,12 @@ local siteName(id) =
       verbs: { open: 'Raise', close: 'Lower' },
     },
   },
+  // A hand-authored build's drive links: fittings by id, each taking its drive from the fitting (and output) `links`
+  // names. A fitting not named takes none.
+  linked(fittings, links):: [
+    if std.objectHas(links, fitting.id) then fitting { drive: if std.isString(links[fitting.id]) then { from: links[fitting.id] } else links[fitting.id] } else fitting
+    for fitting in fittings
+  ],
   // A vehicle part: an item whose exported model carries its physics. Hidden like the shade, for the same reason. A
   // part whose model moves names how it opens (`opens`); content validation refuses one that moves without it.
   part(id, name, size, capabilities, description=null, opening=null):: {
@@ -110,11 +116,13 @@ local siteName(id) =
   },
   // A finish repaints only the materials a model marks paintable, so every site takes it and the models decide. A
   // spinning site turns about its axle, the model's x axis through its place, as the vehicle travels. `stowed` is the
-  // load-out by site stem, slot id to item.
-  releasedFittings(sites, supports, finish, spins=[], stowed={})::
+  // load-out by site stem, slot id to item. `drives` is where a site stem takes its drive from, `{ from: stem, output }`
+  // (or the id of one site of a numbered row), resolved like a support so a wheel's axle is its own side's and row's.
+  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={})::
     local ids = std.set([site.id for site in sites]);
     [
       local name = siteName(site.id);
+      local driveKey = if std.objectHas(drives, site.id) then site.id else name.stem;
       local own(support) =
         local found = [candidate for candidate in [support + name.suffix, support + name.row, support + name.side] if std.setMember(candidate, ids)];
         local row = [id for id in ids if siteName(id).stem == support && siteName(id).side == name.side];
@@ -128,6 +136,7 @@ local siteName(id) =
       std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed'], site) + { supportedBy: std.flattenArrays([own(support) for support in supports[name.stem]]), finish: finish }
       + (if std.member(spins, name.stem) then { spin: true } else {})
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})
+      + (if std.objectHas(drives, driveKey) then { drive: drives[driveKey] { from: own(drives[driveKey].from)[0] } } else {})
       for site in sites
     ],
 }

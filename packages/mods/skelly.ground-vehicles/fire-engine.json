@@ -3316,6 +3316,9 @@
         },
         {
           "at": [0, 0.39999999999999997, 1.7149999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-red",
           "id": "gearbox",
           "part": "gearbox_heavy",
@@ -3365,6 +3368,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -1.95],
+          "drive": {
+            "from": "prop_shaft_1"
+          },
           "finish": "paint-red",
           "id": "rear_axle_0",
           "part": "beam_axle_truck_bare",
@@ -3372,6 +3378,9 @@
         },
         {
           "at": [0, 0.76000000000000001, 0.44249999999999989],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-red",
           "id": "prop_shaft_0",
           "part": "prop_shaft_long",
@@ -3379,6 +3388,9 @@
         },
         {
           "at": [0, 0.76000000000000001, -1.1524999999999999],
+          "drive": {
+            "from": "prop_shaft_0"
+          },
           "finish": "paint-red",
           "id": "prop_shaft_1",
           "part": "prop_shaft_long",

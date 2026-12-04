@@ -90,6 +90,10 @@ local apcSupports = {
     bin('apc_wall_locker', 'Wall locker', [10, 6], [8, 8], 1.2),
   ],
   vehicleBlueprints: [
-    { id: 'apc', name: 'Troop carrier', fittings: vehicles.releasedFittings(apcSites, apcSupports, 'paint-olive', ['wheel']) },
+    { id: 'apc', name: 'Troop carrier', fittings: vehicles.releasedFittings(apcSites, apcSupports, 'paint-olive', ['wheel'], drives={
+      gearbox: { from: 'engine' },
+      axle_2: { from: 'gearbox' },
+      axle_3: { from: 'gearbox' },
+    }) },
   ],
 }))

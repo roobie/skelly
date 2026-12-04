@@ -1,8 +1,9 @@
 // A mass-placement pair: the hatchback carrying one ballast weight low in the engine bay, and the same car carrying it
 // in the boot. Same parts, so the same total mass, and the weight moves by about a third of the car's length with
-// nothing tuned to the difference. The weight is a spare truck gearbox: compact and heavy enough to shift the centre of
-// mass noticeably between two places that fit its box. It is a part the ground-vehicles pack already declares and the
-// hatchback does not use, so this pack declares no model of its own.
+// nothing tuned to the difference. The weight is a spare truck gearbox's model: compact and heavy enough to shift the
+// centre of mass noticeably between two places that fit its box. Its part has no capability, so it cannot join the
+// drive however a build links its parts, and it reuses the ground-vehicles model, so this pack declares no model of its
+// own.
 //
 // Every build the pad stands on also has a loaded twin that carries a block of the same weights in a place it leaves
 // empty, so no load cuts into another fitting. The handling probes then weigh each build empty and laden by blueprint,
@@ -21,11 +22,17 @@ local blueprintOf(id) = [blueprint for blueprint in groundVehicles.vehicleBluepr
 local itemOf(id) = [item for item in groundVehicles.items if item.id == id][0];
 local hatchback = blueprintOf('hatchback');
 local classic4x4 = blueprintOf('classic_4x4');
+local gearbox = itemOf('gearbox_truck');
+local ballast = std.objectRemoveKey(gearbox, 'vehicle') + {
+  id: 'ballast_weight',
+  name: 'Ballast weight',
+  vehicle: std.objectRemoveKey(gearbox.vehicle, 'gearbox') + { capabilities: [] },
+};
 // The model's origin is the centre of its base, so a fitting's place is where the box's base should stand.
 local carrying(id, name, at) = hatchback + {
   id: id,
   name: name,
-  fittings: hatchback.fittings + [{ id: 'ballast', part: 'gearbox_truck', at: at, supportedBy: ['shell'] }],
+  fittings: hatchback.fittings + [{ id: 'ballast', part: ballast.id, at: at, supportedBy: ['shell'] }],
 };
 
 // A weight is 110 kg and stands 0.44 m across and 0.75 m along the vehicle; a load is a grid of them.
@@ -37,7 +44,7 @@ local loaded(blueprint, load) = blueprint + {
   fittings: blueprint.fittings + [
     {
       id: 'load_%d_%d' % [column, row],
-      part: 'gearbox_truck',
+      part: ballast.id,
       at: [
         load.at[0] + (column - (load.columns - 1) / 2) * weightAcross,
         load.at[1],
@@ -51,11 +58,12 @@ local loaded(blueprint, load) = blueprint + {
 };
 
 // A 4x4 on independent supports. The front struts rest on the hull and carry both steering and drive as they did on
-// the beam; the rear wheels gain the struts the front has, without its steering.
+// the beam; the rear wheels gain the struts the front has, without its steering. Each strut takes its drive from the
+// shaft its beam took, and the crossmembers that stay carry none.
 local crossmember = itemOf('beam_axle_light') + {
   id: 'crossmember_light',
   name: 'Crossmember',
-  vehicle+: { capabilities: ['structure'], suspension:: null },
+  vehicle+: { capabilities: ['structure'], suspension:: null, finalDrive:: null },
 };
 local rearStrut = itemOf('front_strut') + {
   id: 'rear_strut',
@@ -68,13 +76,14 @@ local rearStrutFor(side) = fittingOf('front_strut_' + side) + {
   part: 'rear_strut',
   at: [fittingOf('front_strut_' + side).at[0], fittingOf('front_strut_' + side).at[1], fittingOf('rear_wheel_' + side).at[2]],
   supportedBy: ['shell'],
+  drive: { from: 'prop_shaft' },
 };
 local independent = classic4x4 + {
   id: 'classic_4x4_independent',
   name: '4×4, independent suspension',
   fittings: [
-    if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then fitting + { part: 'crossmember_light' }
-    else if std.startsWith(fitting.id, 'front_strut_') then fitting + { supportedBy: ['shell'] }
+    if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then std.objectRemoveKey(fitting, 'drive') + { part: 'crossmember_light' }
+    else if std.startsWith(fitting.id, 'front_strut_') then fitting + { supportedBy: ['shell'], drive: { from: 'front_prop_shaft' } }
     else if std.startsWith(fitting.id, 'rear_wheel_') then fitting + { supportedBy: ['rear_strut_' + std.split(fitting.id, '_')[2]] }
     else fitting
     for fitting in classic4x4.fittings
@@ -120,7 +129,7 @@ local portalLoad = { at: [0, 0.95, -1.99], columns: 3, rows: 1, on: 'bed_floor' 
 local bedLoad = { at: [0, 1.5, -0.2], columns: 4, rows: 4, on: 'bed_floor' };
 local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
-  items: [crossmember, rearStrut, bogie],
+  items: [ballast, crossmember, rearStrut, bogie],
   vehicleBlueprints: [
     ballastFront,
     ballastAft,

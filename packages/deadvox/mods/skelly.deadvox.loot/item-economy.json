@@ -1957,12 +1957,6 @@
       "usage": []
     },
     {
-      "id": "front_strut_undriven",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
       "id": "fuel_tank_car",
       "notLoot": false,
       "tiers": [],
