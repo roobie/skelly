@@ -153,6 +153,7 @@ describe('vehicle export contract', () => {
   });
 
   const bare = { ...battery, id: 'fixture_cell', parts: { body: { massKg: 1, centreOfMass: [0, 0, 0] } } };
+  const solidAxle = { kind: 'solid', articulationMetres: 0.3, springTrackMetres: 1 };
   // Each row names the path its issue must point at, so a refusal can't pass for another reason.
   const refusals: [string, object, string][] = [
     ['an unsupported capability', modPart('fixture_cell', ['teleport']), '.vehicle.capabilities[0]'],
@@ -240,6 +241,19 @@ describe('vehicle export contract', () => {
       {
         ...modPart('fixture_cell', ['lift'], undefined, { ratedLoadKg: 500 }),
         ...blueprint(fitting('crane', 'fixture_cell')),
+      },
+      'vehicleBlueprints[0].fittings',
+    ],
+    [
+      'a suspension on a part that is no structure',
+      modPart('fixture_cell', [], undefined, { suspension: solidAxle }),
+      'items[0].vehicle.suspension',
+    ],
+    [
+      'a solid axle carrying no wheels',
+      {
+        ...modPart('fixture_cell', ['structure'], undefined, { suspension: solidAxle }),
+        ...blueprint(fitting('axle', 'fixture_cell')),
       },
       'vehicleBlueprints[0].fittings',
     ],

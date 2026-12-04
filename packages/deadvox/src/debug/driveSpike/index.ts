@@ -388,7 +388,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     const drawn = trail.drawn(pose, spike.stepShare);
-    hooks.vehicleMeshes.carry(car.id, carryOf(car.parked, drawn, car.model.wheels, spike.wheelPoses()));
+    hooks.vehicleMeshes.carry(car.id, carryOf(car.parked, drawn, car.model, spike.wheelPoses()));
     if (!driving) {
       return;
     }

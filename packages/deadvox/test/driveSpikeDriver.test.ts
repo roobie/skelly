@@ -1,3 +1,4 @@
+import { suspensionOf } from '@skelly/engine/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
@@ -187,6 +188,7 @@ describe('car drawing', () => {
       sprung: true,
     },
   ];
+  const car = { wheels, beams: [] };
   const parked = { position: [20, 4, 7] as const, yaw: 1.1 };
   const drawn: Placement = { position: new Vector3(25, 6, 3), rotation: turned(-0.4, 0.2, 0.1) };
   const parkedPoint = (local: Vector3): Vector3 =>
@@ -197,18 +199,18 @@ describe('car drawing', () => {
   const drawnPoint = (local: Vector3): Vector3 => local.clone().applyQuaternion(drawn.rotation).add(drawn.position);
 
   it('carries any point of the parked build to the same point of the car at its drawn pose', () => {
-    const { body } = carryOf(parked, drawn, wheels, []);
+    const { body } = carryOf(parked, drawn, car, []);
     const local = new Vector3(-0.7, 1.3, 2.1);
 
     expect(parkedPoint(local).applyMatrix4(body).distanceTo(drawnPoint(local))).toBeCloseTo(0, CLOSE);
   });
 
   it('leaves a wheel at rest unmoved and keeps a turned wheel’s axle where its suspension puts it', () => {
-    const rest = carryOf(parked, drawn, wheels, [
+    const rest = carryOf(parked, drawn, car, [
       { steerRadians: 0, spinRadians: 0, suspensionMetres: 0, inContact: true },
     ]);
     const lift = 0.05;
-    const turnedWheel = carryOf(parked, drawn, wheels, [
+    const turnedWheel = carryOf(parked, drawn, car, [
       { steerRadians: 0.4, spinRadians: 2, suspensionMetres: lift, inContact: true },
     ]);
     const axle = new Vector3(...wheels[0]!.axle);
@@ -222,6 +224,40 @@ describe('car drawing', () => {
   });
 
   it('poses no wheel the contact model left out', () => {
-    expect(carryOf(parked, drawn, wheels, []).parts.size).toBe(0);
+    expect(carryOf(parked, drawn, car, []).parts.size).toBe(0);
+  });
+
+  it('draws a solid axle, and what rides on it, through both its wheels’ hubs', () => {
+    const across = (x: number, fittingId: string) => ({ ...wheels[0]!, fittingId, axle: [x, 0.3, 1.2] as const });
+    const axleCar = {
+      wheels: [across(0.8, 'far'), across(-0.8, 'near')],
+      beams: suspensionOf(
+        [
+          { id: 'axle', supportedBy: [], suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } },
+          { id: 'strut', supportedBy: ['axle'] },
+          { id: 'far', supportedBy: ['axle'] },
+          { id: 'near', supportedBy: ['strut'] },
+        ],
+        [across(0.8, 'far'), across(-0.8, 'near')],
+      ).beams,
+    };
+    const lifts = [0.12, -0.04];
+    const { parts } = carryOf(
+      parked,
+      drawn,
+      axleCar,
+      lifts.map((suspensionMetres) => ({ steerRadians: 0, spinRadians: 0, suspensionMetres, inContact: true })),
+    );
+    const hub = (index: number) => new Vector3(...axleCar.wheels[index]!.axle);
+    const drawnHub = (index: number) => parkedPoint(hub(index).add(new Vector3(0, lifts[index]!, 0)));
+    const carriedHub = (id: string, index: number) => parkedPoint(hub(index)).applyMatrix4(parts.get(id)!);
+    const middle = (a: Vector3, b: Vector3) => a.clone().add(b).multiplyScalar(0.5);
+    const direction = (a: Vector3, b: Vector3) => a.clone().sub(b).normalize();
+
+    for (const id of ['axle', 'strut']) {
+      const [far, near] = [carriedHub(id, 0), carriedHub(id, 1)];
+      expect(middle(far, near).distanceTo(middle(drawnHub(0), drawnHub(1)))).toBeCloseTo(0, CLOSE);
+      expect(direction(far, near).distanceTo(direction(drawnHub(0), drawnHub(1)))).toBeCloseTo(0, CLOSE);
+    }
   });
 });

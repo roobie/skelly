@@ -543,4 +543,4 @@ export const formatVersion: SaveVersionComponents = {
 export const formatWorldOptions = { blockSize: 0.5, site: 'forest' as const, storeys: 1, density: 0.75 };
 export const contentLookup = (...query: SaveContentQuery): boolean => lookupSaveContent(registry, ...query);
 export const encodeFixture = (snapshot: SaveSnapshot, generation = 7) =>
-  encodeSave(snapshot, { generation, version: formatVersion, worldOptions: formatWorldOptions });
+  encodeSave(snapshot, { generation, version: formatVersion, worldOptions: formatWorldOptions, savedAtRealMs: 0 });

@@ -816,7 +816,10 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('box_van_front', 'Box van front wall', pileSize, ['protection']),
     part('box_van_roof', 'Box van roof', pileSize, ['protection']),
     part('beacon_blue', 'Blue beacon', [2, 2], ['light']),
-    part('beam_axle_light', 'Live axle', [12, 3], ['driven', 'structure']),
+    // One beam carries both wheels and rolls as they meet the ground; its springs sit inboard of the wheels.
+    part('beam_axle_light', 'Live axle', [12, 3], ['driven', 'structure']) + {
+      vehicle+: { suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } },
+    },
     part('bench_seat_2', 'Two-seat rear bench', pileSize, ['seat']),
     part('bench_seat_3', 'Three-seat rear bench', pileSize, ['seat']),
     part('engine_i4_petrol', 'Four-cylinder petrol engine', [6, 5], ['power'], engineVoice=voices.engines.petrolFour),

@@ -1700,7 +1700,8 @@ const startPlayWith = (
           JSON.stringify(
             {
               build: getBuildRevision(),
-              saveIdentity: options.saveController?.namespace || null,
+              saveWorldAddress: options.saveController?.worldKey || null,
+              saveIdentity: options.saveController?.compatibilityDigest ?? null,
               site: config.site,
               seed: sim.seed,
               worldId: snapshot.world.id,

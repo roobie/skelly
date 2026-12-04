@@ -97,10 +97,13 @@ export interface EncodeSaveOptions {
   /** Git revision is diagnostic metadata only and is not part of the compatibility digest. */
   buildRevision?: string;
   worldOptions: SaveWorldOptions;
+  /** Storage supplies Unix-epoch real milliseconds; replay and synthetic encodes use the epoch to stay deterministic. */
+  savedAtRealMs?: number;
   maxPayloadBytes?: number;
 }
 
 export interface DecodeSaveOptions {
+  addressedWorld?: string;
   /** Omit in the built game to compare against its injected simulation fingerprint and pack identities. */
   version?: SaveVersionComponents;
   /** Running revision is shown in refusal messages but never gates compatibility. */
@@ -115,6 +118,7 @@ export interface DecodedSave {
   versionIdentity: SaveVersionIdentity;
   generation: number;
   worldOptions: SaveWorldIdentity;
+  savedAtRealMs: number;
 }
 
 interface EncodedChunk extends SavedChunk {
@@ -132,8 +136,10 @@ interface Region {
 }
 
 interface WirePayload {
+  savedAtRealMs: number;
   world: {
     id: string;
+    name?: string;
     options: SaveWorldIdentity;
     power?: SaveSnapshot['world']['power'];
     regions: Record<string, Region>;
@@ -186,7 +192,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 85;
+export const SAVE_SCHEMA_VERSION = 86;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -1067,8 +1073,10 @@ const actorSpawnEligibility = obj({
 });
 
 const wirePayloadSchema = obj({
+  savedAtRealMs: nonNegativeInt,
   world: obj({
     id: str({ nonEmpty: true }),
+    name: opt(str()),
     options: worldIdentitySchema,
     power: opt(powerState),
     regions: record(
@@ -1476,7 +1484,7 @@ function parseRegionKey(key: string): [number, number] {
   return [x, z];
 }
 
-function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions): WirePayload {
+function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions, savedAtRealMs: number): WirePayload {
   const regionChunks = WORLD_REGION_METRES / (CHUNK * worldOptions.blockSize);
   if (!Number.isSafeInteger(regionChunks) || regionChunks <= 0) {
     throw new Error('World block size does not map chunks to 512 m regions');
@@ -1531,8 +1539,10 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions)
   });
   const { inventory: savedInventory } = snapshot.character;
   const wire: WirePayload = {
+    savedAtRealMs,
     world: {
       id: snapshot.world.id,
+      ...(snapshot.world.name === undefined ? {} : { name: snapshot.world.name }),
       ...(snapshot.world.power ? { power: structuredClone(snapshot.world.power) } : {}),
       options: {
         ...worldOptions,
@@ -1622,6 +1632,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
   const snapshot: SaveSnapshot = {
     world: {
       id: wire.world.id,
+      ...(wire.world.name === undefined ? {} : { name: wire.world.name }),
       ...(wire.world.power ? { power: structuredClone(wire.world.power) } : {}),
       columns,
       vehicles: {
@@ -2277,6 +2288,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
     obj({
       world: obj({
         id: str({ nonEmpty: true }),
+        name: opt(str()),
         vehicles: vehiclesStateSchema,
         power: opt(powerState),
         columns: arr(
@@ -2364,10 +2376,10 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
   }
 }
 
-function packPayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions): WirePayload {
+function packPayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions, savedAtRealMs: number): WirePayload {
   assertSnapshot(snapshot);
   validateSchema(worldOptionsSchema, worldOptions, 'worldOptions');
-  const wire = makeWirePayload(snapshot, worldOptions);
+  const wire = makeWirePayload(snapshot, worldOptions, savedAtRealMs);
   return wire;
 }
 
@@ -2390,7 +2402,7 @@ export async function encodeSave(snapshot: SaveSnapshot, options: EncodeSaveOpti
   if (!Number.isSafeInteger(maxPayloadBytes) || maxPayloadBytes < 1) {
     throw new Error('Invalid payload limit');
   }
-  const payload = packPayload(snapshotCopy, worldOptions);
+  const payload = packPayload(snapshotCopy, worldOptions, options.savedAtRealMs ?? 0);
   validateSchema(wirePayloadSchema, payload, 'payload');
   validateWire(payload);
   const payloadBytes = canonicalBytes(payload);
@@ -2509,6 +2521,9 @@ export async function decodeSave(input: Uint8Array | ArrayBuffer, options: Decod
   validateSchema(wirePayloadSchema, payload, 'payload');
   const worldOptions = payload.world.options;
   const snapshot = validateWire(payload, contentLookup);
+  if (options.addressedWorld !== undefined && snapshot.world.id !== options.addressedWorld) {
+    throw new Error('Save payload world does not match its storage address');
+  }
   return {
     snapshot: freezeSnapshot(snapshot),
     versionIdentity: {
@@ -2517,6 +2532,7 @@ export async function decodeSave(input: Uint8Array | ArrayBuffer, options: Decod
       buildRevision: parsed.versionIdentity.buildRevision,
     },
     generation: parsed.generation,
+    savedAtRealMs: payload.savedAtRealMs,
     worldOptions: freezeSnapshot(structuredClone(worldOptions)) as SaveWorldIdentity,
   };
 }
