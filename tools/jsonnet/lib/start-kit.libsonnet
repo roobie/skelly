@@ -32,12 +32,14 @@ local common = {
   ],
   defaultForSite: true,
 };
-// Debug-only with every skill at the top level; see `docs/PROCESS.md`, "Reviews by eye and by play".
-local look = { debugOnly: true, allSkills: 10 };
+// Debug-only with every skill at the top level and without inherited beans; see `docs/PROCESS.md`, "Reviews by eye and by play".
+local withoutInheritedBeans = { kit: [entry for entry in super.kit if entry.id != 'beans'] };
+local look = withoutInheritedBeans + { debugOnly: true, allSkills: 10 };
 {
   day: day,
   common: common,
-  // Every debug, review and test fixture start builds on this.
+  withoutInheritedBeans: withoutInheritedBeans,
+  // Every debug, review and test fixture start inherits this look.
   fixture: common + look,
   // Turns a scenario's own start row into a fixture, so the look keeps its placement.
   look: look,
@@ -51,4 +53,5 @@ local look = { debugOnly: true, allSkills: 10 };
   } + (if std.objectHas(layout, 'startTimeGameTimeOfDay') then {
     startTimeGameTimeOfDay: layout.startTimeGameTimeOfDay,
   } else {}) for layout in layouts],
+  testStartsFromLayouts(layouts):: [start + self.withoutInheritedBeans for start in self.fromLayouts(layouts)],
 }

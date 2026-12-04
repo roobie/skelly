@@ -5,14 +5,23 @@ import { innateAttributes, knownAttributes, savedAttributesMatch } from './attri
 import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { HandSide } from './inventory.ts';
-import { type EffectActor, type EffectTrace, type Modifier, modified, type SkilledActor } from './modifiers.ts';
+import {
+  type ConditionFeed,
+  type ConditionInputs,
+  type EffectActor,
+  type EffectTrace,
+  type Modifier,
+  modified,
+  type SkilledActor,
+} from './modifiers.ts';
+import type { Needs } from './needs.ts';
+import { recoveryIntegral } from './recoveryIntegral.ts';
 import { ResourcePools } from './resourcePools.ts';
 import { memberKeysMatch } from './savedParticipation.ts';
 import type { AbilityDef } from './schema/abilities.ts';
 import type { StartDef } from './schema/starts.ts';
 import { SKILL_LEVEL_LEGENDARY, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN } from './skillLevels.ts';
 import { freezeSnapshot } from './snapshotData.ts';
-import type { GameSeconds, SimSeconds } from './time.ts';
 
 /** The character view inventory mechanisms read: which hand leads, and what effects resolve against. */
 export interface HandedCharacter extends EffectActor {
@@ -42,6 +51,7 @@ export interface CharacterState {
   attributes: Record<string, number>;
   skills: Record<string, number>;
   practice: Record<string, number>;
+  waitingPractice: Record<string, { tier: number; amount: number }[]>;
   learnedRecipes: string[];
   abilities: Record<string, AbilityState>;
   pools: Record<string, PoolState>;
@@ -161,6 +171,7 @@ export class Character implements HandedCharacter, SkilledActor {
   /** Known abilities are opt-in, independently of body resources. */
   private readonly abilities = new Map<string, AbilityState>();
   readonly resources: ResourcePools;
+  private readonly waiting = new Map<string, Map<number, number>>();
 
   constructor(registry: Registry, options: CharacterOptions = {}) {
     const side = options.handedness ?? DEFAULT_HANDED_CHARACTER.handedness;
@@ -283,14 +294,6 @@ export class Character implements HandedCharacter, SkilledActor {
     state.practice = state.level >= def.progression.maximumLevel ? 0 : remaining % threshold;
   }
 
-  /**
-   * Moves each pool toward its maximum at its recovery rate, in closed form so one long step and many short ones
-   * agree; an amount above the maximum drains toward it at the same rate.
-   */
-  recoverPools(span: GameSeconds, sim: SimSeconds): void {
-    this.resources.recover(span, sim);
-  }
-
   private knownAbility(ability: string): AbilityState {
     const state = this.abilities.get(ability);
     if (!state) {
@@ -315,6 +318,14 @@ export class Character implements HandedCharacter, SkilledActor {
       attributes: { ...this.attributes },
       skills: { ...this.skills },
       practice: { ...this.practice },
+      waitingPractice: Object.fromEntries(
+        [...this.waiting]
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([skill, buckets]) => [
+            skill,
+            [...buckets].sort(([a], [b]) => a - b).map(([tier, amount]) => ({ tier, amount })),
+          ]),
+      ),
       learnedRecipes: [...this.learnedRecipes].sort(),
       abilities: sorted(this.abilities),
       pools: this.resources.snapshot(),
@@ -332,17 +343,209 @@ export class Character implements HandedCharacter, SkilledActor {
     ) {
       throw new Error(`Invalid practice award for ${skill}`);
     }
-    let level = this.skills[skill]!;
+    const level = this.skills[skill]!;
     if (level >= tier || amount === 0) {
       return;
     }
-    let remaining = this.practice[skill]! + this.practiceGain(amount);
+    if (this.registry.skills.get(skill)?.waitingRecovery) {
+      const buckets = this.waiting.get(skill) ?? new Map<number, number>();
+      const total = (buckets.get(tier) ?? 0) + amount;
+      if (!Number.isFinite(total)) {
+        throw new Error(`Waiting practice overflow for ${skill}`);
+      }
+      buckets.set(tier, total);
+      this.waiting.set(skill, buckets);
+      return;
+    }
+    this.creditPractice(skill, this.practiceGain(amount), tier);
+  }
+
+  private creditPractice(skill: string, amount: number, tier: number): void {
+    let level = this.skills[skill]!;
+    let remaining = this.practice[skill]! + amount;
     while (level < tier && remaining >= practiceForNextLevel(this.registry, level)) {
       remaining -= practiceForNextLevel(this.registry, level);
       level += 1;
     }
     this.skills[skill] = level;
     this.practice[skill] = level >= tier ? 0 : remaining;
+  }
+
+  /** Converts only the fatigue actually cleared by a sleeping needs segment; no budget survives the segment. */
+  convertSleepingRecovery(before: Readonly<Needs>, after: Readonly<Needs>): void {
+    const cleared = before.fatigue - after.fatigue;
+    if (!(cleared > 0)) {
+      return;
+    }
+    const progression = claimed(this.registry.skillProgression, 'progression');
+    const conditions = progression?.recoveryConditions ?? [];
+    const { inputsAt, boundaries } = this.recoveryTrajectory(before, after, cleared, conditions);
+    const factor = (at: number): number => {
+      const inputs = inputsAt(at);
+      if (inputs.calories <= 0) {
+        return 0;
+      }
+      return modified('practice.gain', 1, this, {
+        attributes: progression?.attributes?.practice,
+        conditions,
+        conditionInputs: inputs,
+      });
+    };
+    for (const [skill, buckets] of this.waiting) {
+      const cap = (this.registry.skills.get(skill)!.waitingRecovery!.levelsPerFullRecovery * cleared) / 100;
+      for (let index = 1; index < boundaries.length; index += 1) {
+        convertRecoveryRange.call(this, { index, skill, buckets, cap });
+      }
+      for (const tier of buckets.keys()) {
+        if (tier <= this.skills[skill]!) {
+          buckets.delete(tier);
+        }
+      }
+      if (buckets.size === 0) {
+        this.waiting.delete(skill);
+      }
+    }
+
+    function convertRecoveryRange(
+      this: Character,
+      { index, skill, buckets, cap }: { index: number; skill: string; buckets: Map<number, number>; cap: number },
+    ): void {
+      let at = boundaries[index - 1]!;
+      const end = boundaries[index]!;
+      while (at < end) {
+        const level = this.skills[skill]!;
+        this.pruneWaitingTiers(buckets, level);
+        const tier = Math.min(...buckets.keys());
+        if (!Number.isFinite(tier) || level >= SKILL_LEVEL_LEGENDARY) {
+          break;
+        }
+        const threshold = practiceForNextLevel(this.registry, level);
+        const rate = cap * threshold;
+        const effectiveRate = (t: number): number => rate * Math.min(1, factor(t));
+        const rawRate = (t: number): number => {
+          const gain = factor(t);
+          return gain > 0 ? (rate * Math.min(1, gain)) / gain : 0;
+        };
+        const raw = buckets.get(tier)!;
+        const gap = threshold - this.practice[skill]!;
+        const effective = recoveryIntegral(effectiveRate, at, end);
+        const debit = recoveryIntegral(rawRate, at, end);
+        if (effective <= 0 || debit <= 0) {
+          break;
+        }
+        const until = this.conversionBoundary({ end, effective, gap, debit, raw, at, effectiveRate, rawRate });
+        applyConversion.call(this, { raw, rawRate, until, gap, effectiveRate, tier, threshold });
+        if (until <= at) {
+          break;
+        }
+        at = until;
+      }
+
+      function applyConversion(
+        this: Character,
+        {
+          raw,
+          rawRate,
+          until,
+          gap,
+          effectiveRate,
+          tier,
+          threshold,
+        }: {
+          raw: number;
+          rawRate: (t: number) => number;
+          until: number;
+          gap: number;
+          effectiveRate: (t: number) => number;
+          tier: number;
+          threshold: number;
+        },
+      ) {
+        const used = Math.min(raw, recoveryIntegral(rawRate, at, until));
+        const gained = Math.min(gap, recoveryIntegral(effectiveRate, at, until));
+        buckets.set(tier, Math.max(0, raw - used));
+        if (raw - used <= raw * 1e-12) {
+          buckets.delete(tier);
+        }
+        this.creditPractice(skill, gap - gained <= threshold * 1e-12 ? gap : gained, tier);
+      }
+    }
+  }
+
+  private pruneWaitingTiers(buckets: Map<number, number>, level: number) {
+    for (const tier of buckets.keys()) {
+      if (tier <= level || buckets.get(tier) === 0) {
+        buckets.delete(tier);
+      }
+    }
+  }
+
+  private conversionBoundary({
+    end,
+    effective,
+    gap,
+    debit,
+    raw,
+    at,
+    effectiveRate,
+    rawRate,
+  }: {
+    end: number;
+    effective: number;
+    gap: number;
+    debit: number;
+    raw: number;
+    at: number;
+    effectiveRate: (t: number) => number;
+    rawRate: (t: number) => number;
+  }): number {
+    let until = end;
+    const reachesLevel = effective >= gap;
+    const emptiesBucket = debit >= raw;
+    if (reachesLevel || emptiesBucket) {
+      let low = at;
+      let high = end;
+      for (let step = 0; step < 50; step += 1) {
+        const middle = (low + high) / 2;
+        if (recoveryIntegral(effectiveRate, at, middle) >= gap || recoveryIntegral(rawRate, at, middle) >= raw) {
+          high = middle;
+        } else {
+          low = middle;
+        }
+      }
+      until = high;
+    }
+    return until;
+  }
+
+  private recoveryTrajectory(
+    before: Readonly<Needs>,
+    after: Readonly<Needs>,
+    cleared: number,
+    conditions: readonly ConditionFeed[],
+  ) {
+    const inputsAt = (at: number): ConditionInputs => ({
+      calories: before.calories + (after.calories - before.calories) * at,
+      hydration: before.hydration + (after.hydration - before.hydration) * at,
+      fatigue: before.fatigue - cleared * at,
+      anyCriticalNeed: 0,
+    });
+    const boundaries = [0, 1];
+    for (const feed of conditions) {
+      const start = inputsAt(0)[feed.input];
+      const end = inputsAt(1)[feed.input];
+      if (end === start) {
+        continue;
+      }
+      for (const knot of feed.curve) {
+        const at = (knot.at - start) / (end - start);
+        if (at > 0 && at < 1) {
+          boundaries.push(at);
+        }
+      }
+    }
+    boundaries.sort((a, b) => a - b);
+    return { inputsAt, boundaries };
   }
 
   learnRecipes(recipes: readonly string[]): void {
@@ -388,6 +591,7 @@ export class Character implements HandedCharacter, SkilledActor {
       }
       character.practice[id] = practice;
     }
+    Character.restoreWaitingPractice(state, registry, character);
     for (const id of state.learnedRecipes) {
       if (!registry.recipes.has(id) || character.learnedRecipes.has(id)) {
         throw new Error(`Invalid learned recipe ${id}`);
@@ -396,6 +600,34 @@ export class Character implements HandedCharacter, SkilledActor {
     }
     character.restoreMagic(state);
     return character;
+  }
+
+  private static restoreWaitingPractice(state: CharacterState, registry: Registry, character: Character) {
+    if (state.waitingPractice === undefined) {
+      throw new Error('Missing saved waiting practice');
+    }
+    for (const [skill, rows] of Object.entries(state.waitingPractice)) {
+      if (!(registry.skills.get(skill)?.waitingRecovery && Array.isArray(rows))) {
+        throw new Error(`Invalid waiting practice skill ${skill}`);
+      }
+      const buckets = new Map<number, number>();
+      for (const { tier, amount } of rows) {
+        if (
+          !Number.isSafeInteger(tier) ||
+          tier <= character.skills[skill]! ||
+          tier > SKILL_LEVEL_LEGENDARY ||
+          !Number.isFinite(amount) ||
+          amount < 0 ||
+          buckets.has(tier)
+        ) {
+          throw new Error(`Invalid waiting practice bucket for ${skill}`);
+        }
+        buckets.set(tier, amount);
+      }
+      if (buckets.size > 0) {
+        character.waiting.set(skill, buckets);
+      }
+    }
   }
 
   private restoreMagic({ abilities, pools }: Pick<CharacterState, 'abilities' | 'pools'>): void {

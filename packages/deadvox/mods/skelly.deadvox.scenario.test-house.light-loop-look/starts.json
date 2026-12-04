@@ -40,15 +40,6 @@
             "parent": "hoodie",
             "pocket": 0
           },
-          "id": "beans",
-          "item": "canned_beans"
-        },
-        {
-          "destination": {
-            "kind": "pocket",
-            "parent": "hoodie",
-            "pocket": 0
-          },
           "id": "matches",
           "item": "matches"
         },

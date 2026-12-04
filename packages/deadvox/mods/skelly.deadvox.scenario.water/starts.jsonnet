@@ -1,1 +1,1 @@
-{ starts: (import 'tools/jsonnet/lib/start-kit.libsonnet').fromLayouts((import 'layouts-water.jsonnet').layouts) }
+{ starts: (import 'tools/jsonnet/lib/start-kit.libsonnet').testStartsFromLayouts((import 'layouts-water.jsonnet').layouts) }
