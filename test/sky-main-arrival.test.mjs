@@ -134,10 +134,7 @@ it('main figure loads every model a part draws with and mounts the arm segments 
     mount !== -1 && mount < adapted.indexOf('const chain = this.pivotedParts'),
     'the mounted thumb is in the arm before its pivots look for its parts',
   );
-  assert.ok(
-    adapted.includes("part.name === 'leftArm' ? 'left' : 'right',"),
-    'the left arm mirrors its mounted thumb onto its own palm',
-  );
+  assert.ok(adapted.includes('ARM_SIDE[part.name]!,'), 'the left arm mirrors its mounted thumb onto its own palm');
 });
 
 const HELD_RIG_UNMATCHED = /no longer reads/;

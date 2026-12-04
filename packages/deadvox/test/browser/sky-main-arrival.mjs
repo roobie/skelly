@@ -535,7 +535,7 @@ ${source}`
           { definition: this.modelDefs.get(part.model)!, scene },
           this.figure.armRig,
           new Map(segments),
-          part.name === 'leftArm' ? 'left' : 'right',
+          ARM_SIDE[part.name]!,
         );
       }
 `,
