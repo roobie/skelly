@@ -100,11 +100,6 @@ export const StartSchema = strictObject({
   startTimeGameTimeOfDay: optional(GameTimeOfDay),
   /** The run's view radius in place of the graphics default; a debug hash radius still wins. */
   viewRadiusM: optional(ViewRadiusM),
-  /**
-   * The run's ground has eased slopes, drawn and walked, which stay off by default until their triangle cost is measured
-   * (#2147); a debug hash `ramps` still wins.
-   */
-  ramps: optional(literal(true)),
   placement: optional(
     strictObject({
       template: Id,
