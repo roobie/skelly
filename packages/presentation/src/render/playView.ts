@@ -331,17 +331,24 @@ export const createPlayView = (
   let programsStarted = false;
   let programsFinished = false;
   let programFailure: unknown;
+  let compiled = 0;
   /** Compiles every program the prepared scene, its shadows and its passes need; resolves once they are built. */
   const compilePrograms = (): Promise<unknown> =>
-    Promise.all([
-      view.warmUp(),
-      gpuUploads?.warmUp(),
-      renderer
-        ? shadows?.warmUpCasters((root, shadowCamera, point) =>
-            shadowPrograms.warmUp(renderer, root, shadowCamera, { point, lighting: scene }),
-          )
-        : Promise.resolve(),
-    ]);
+    Promise.all(
+      [
+        view.warmUp(),
+        gpuUploads?.warmUp(),
+        renderer
+          ? shadows?.warmUpCasters((root, shadowCamera, point) =>
+              shadowPrograms.warmUp(renderer, root, shadowCamera, { point, lighting: scene }),
+            )
+          : Promise.resolve(),
+      ].map((work) =>
+        Promise.resolve(work).then(() => {
+          compiled += 1;
+        }),
+      ),
+    );
   const drawCounters = config.debug && renderer ? new DrawCounters(renderer) : undefined;
   const dayCycle = requireDayCycle(registry);
   const look = lookDefaultsOf(registry);
@@ -969,7 +976,11 @@ export const createPlayView = (
           programFailure = error;
         });
     },
+    loadingProgress: (): number => compiled + gpuPrograms.completed + (gpuUploads?.completed ?? 0),
     prepareFirstFrame: (): boolean => {
+      if (renderer?.getContext().isContextLost()) {
+        throw new Error('Graphics context lost during world loading');
+      }
       if (programFailure !== undefined) {
         throw programFailure;
       }
@@ -987,7 +998,8 @@ export const createPlayView = (
             programFailure = error;
           });
       }
-      if (!programsReady || (renderer && !gpuPrograms.step(renderer))) {
+      const linked = !renderer || gpuPrograms.step(renderer);
+      if (!(programsReady && linked)) {
         return false;
       }
       if (!programsFinished) {

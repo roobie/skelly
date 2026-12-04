@@ -52,7 +52,7 @@ const requestedCounts = [];
 /** @type {number | undefined} */
 let seed = 1;
 let sawSeed = false;
-// Slopes are off as in a default start, so a run with and one without `--ramps` show what they cost.
+// Slopes are off unless asked for, so a run with and one without `--ramps` show what they cost.
 let ramps = false;
 // The forest floor is flat and so has no slope; hills give the slopes rises to ease.
 let hills = false;
