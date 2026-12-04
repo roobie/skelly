@@ -9,6 +9,7 @@ import { it } from 'node:test';
 import {
   adaptMainArmParts,
   adaptMainExertion,
+  adaptMainHeldThumbMount,
   adaptMainStartState,
   adaptMainThumbMount,
   baseOnlyWorkspacePlugin,
@@ -131,6 +132,27 @@ it('main figure loads every model a part draws with and mounts the arm segments 
       adapted.indexOf('const chain = this.pivotedParts'),
     'the mounted thumb is in the arm before its pivots look for its parts',
   );
+});
+
+const HELD_RIG_UNMATCHED = /no longer reads/;
+
+it('main held arms rig the arm model with the models mounted on it, once they load', () => {
+  const base = `    const scene = definition && this.models?.has(definition.id) ? this.models.part(definition.id) : undefined;
+    if (definition && scene) {
+      registerBaseParts(this.baseParts, part, scene);
+      const rig = buildArmRig({ definition, scene }, this.figure.armRig, side, this.figure.armRig.handPoses[pose]);
+      arm.add(rig.shoulder, rig.elbow, rig.hand);`;
+  const adapted = adaptMainHeldThumbMount(base);
+  assert.ok(
+    adapted.startsWith("import { mountedArmSegments as mainMountedArmSegments } from '@skelly/engine/content';"),
+  );
+  assert.ok(!adapted.includes('buildArmRig({ definition, scene },'));
+  assert.ok(adapted.includes('{ definition, scene, segments: new Map(mainSegments) }'));
+  assert.ok(
+    adapted.includes('mainSegments.length === mainMountedArmSegments(this.figure.armRig).length'),
+    'the arm waits for every mounted model rather than rigging without the thumb',
+  );
+  assert.throws(() => adaptMainHeldThumbMount('const rig = buildArmRig(model, rig, side, pose);'), HELD_RIG_UNMATCHED);
 });
 
 it('main HUD and heartbeat read the body resource percentage rather than the removed need', () => {
