@@ -184,7 +184,7 @@ it('keeps pistol palms attached to their held and moving slide contacts without 
         const palm = new Vector3(0, 0, 1).transformDirection(rig.hand.matrixWorld);
         expect(curled.dot(straight), `${side} fingers curl past the front strap`).toBeLessThanOrEqual(0);
         expect(curled.dot(palm), `${side} fingers turn toward the grip`).toBeGreaterThan(0);
-        expect(knuckles.y, `${side} knuckles wrap the grip below the trigger guard`).toBeLessThan(model.grip!.at[1]);
+        expect(knuckles.y, `${side} knuckles wrap the grip below the slide`).toBeLessThan(model.grip!.at[1]);
         expect(
           rig.hand.getWorldPosition(new Vector3()).distanceTo(anchor.getWorldPosition(new Vector3())),
         ).toBeLessThan(1e-6);
@@ -241,7 +241,8 @@ const highestIn = (frame: Object3D, box: Box3): number =>
     ),
   );
 
-it('holds the pistol by its grip alone: no finger or thumb of either hand rises over it into the frame', async () => {
+// The grip anchor stands where the grip meets the slide's underside, so every digit below it keeps out of the slide.
+it('keeps every finger and thumb of both pistol hands out of the slide, below the grip anchor', async () => {
   const { figure, model, gun, view } = await pistolFixture();
   const digits = new Set([...figure.armRig.fingers.parts, ...figure.armRig.thumb.parts]);
   try {
@@ -253,17 +254,20 @@ it('holds the pistol by its grip alone: no finger or thumb of either hand rises 
       const state = heldState(view) as { armRigs: Map<string, ArmRig>; heldByHand: Map<string, Object3D> };
       const gunFrame = heldModelFrame(state.heldByHand.get('right')!.children[0]!);
       expect(state.armRigs.size).toBe(2);
+      let checked = 0;
       for (const [side, rig] of state.armRigs) {
         rig.hand.traverse((node) => {
           if (!digits.has(node.userData.part)) {
             return;
           }
+          checked += 1;
           expect(
             highestIn(gunFrame, new Box3().setFromObject(node, true)),
-            `${side} ${node.userData.part} ADS=${aimingDownSights} below where the grip meets the frame`,
+            `${side} ${node.userData.part} ADS=${aimingDownSights} below the slide`,
           ).toBeLessThan(model.grip!.at[1]);
         });
       }
+      expect(checked, 'every digit of both hands is checked').toBe(2 * digits.size);
     }
   } finally {
     view.dispose();
