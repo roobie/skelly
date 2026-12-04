@@ -18,6 +18,7 @@ import {
 } from '@skelly/engine/sound';
 import type { SolidAt, Vec3 } from '@skelly/engine/world';
 import { bundledAssetUrl, type PackAssetFiles } from './bundledAssets.ts';
+import { loadEngineProcessor } from './engineWorklet.ts';
 import { VehicleSynth } from './vehicleSynth.ts';
 
 const SETTINGS_KEY = 'skelly.audio.settings';
@@ -52,6 +53,11 @@ export interface VehicleVoiceFeed {
   /** Names the vehicle stably across frames. */
   readonly key: string;
   readonly positionMetres: Vec3;
+  /**
+   * Whether the listener sits in this vehicle. Its own engine and tyres are then heard from inside: centred, at full
+   * level and through no wall, whichever way the car turns or whatever terrain its body passes through.
+   */
+  readonly occupied: boolean;
   readonly params: VehicleVoiceParams;
 }
 
@@ -67,6 +73,7 @@ interface SpatialRoute {
 /** A vehicle's synthesized voices and where they are routed to. */
 interface VehicleVoice {
   readonly synth: VehicleSynth;
+  readonly occupied: boolean;
   readonly route: SpatialRoute | undefined;
 }
 
@@ -302,6 +309,8 @@ export class GameAudio {
       master.connect(burial);
       burial.connect(this.context.destination);
       this.nodes = { master, categories, burial };
+      // Loaded now, so the first engine to sound finds its processor ready instead of waiting on the module's fetch.
+      void loadEngineProcessor(this.context);
       this.applyVolumes();
       this.updateListener(this.hearing.listener, this.listenerForward);
     }
@@ -431,9 +440,10 @@ export class GameAudio {
    * routed to the world category and the wall filter like a loop. Called after `updateListener` on each frame.
    */
   updateVehicleVoices(feeds: readonly VehicleVoiceFeed[]): void {
-    const listed = new Set(feeds.map(({ key }) => key));
+    const feeding = new Map(feeds.map((feed) => [feed.key, feed]));
     for (const [key, voice] of this.vehicleVoices) {
-      if (this.disposed || !listed.has(key)) {
+      // A voice is routed once, so one whose listener got in or out of its vehicle starts afresh.
+      if (this.disposed || feeding.get(key)?.occupied !== voice.occupied) {
         stopVehicleVoice(voice);
         this.vehicleVoices.delete(key);
       }
@@ -444,10 +454,11 @@ export class GameAudio {
     }
     for (const feed of feeds) {
       const heard = {
-        audibility: this.hearing.audibility(VEHICLE_VOICE_SOUND, feed.positionMetres, false),
+        audibility: this.hearing.audibility(VEHICLE_VOICE_SOUND, feed.positionMetres, feed.occupied),
         positionMetres: feed.positionMetres,
       };
-      const voice = this.vehicleVoices.get(feed.key) ?? this.startVehicleVoice(feed.key, context, nodes, heard);
+      const voice =
+        this.vehicleVoices.get(feed.key) ?? this.startVehicleVoice(feed.key, feed.occupied, context, nodes, heard);
       if (voice.route) {
         aimRoute(voice.route, heard);
       }
@@ -455,9 +466,15 @@ export class GameAudio {
     }
   }
 
-  private startVehicleVoice(key: string, context: AudioContext, nodes: Nodes, heard: HeardAt): VehicleVoice {
+  private startVehicleVoice(
+    key: string,
+    occupied: boolean,
+    context: AudioContext,
+    nodes: Nodes,
+    heard: HeardAt,
+  ): VehicleVoice {
     const synth = new VehicleSynth(context);
-    const voice = { synth, route: routeVoice(context, synth.output, nodes.categories.get('world')!, heard) };
+    const voice = { synth, occupied, route: routeVoice(context, synth.output, nodes.categories.get('world')!, heard) };
     this.vehicleVoices.set(key, voice);
     return voice;
   }

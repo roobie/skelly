@@ -421,7 +421,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     });
     const { x, y, z } = pose.position;
     hooks.vehicleAudio.feed([
-      { key: car.key, positionMetres: [x, y, z], params: vehicleVoiceParams(car.voices, state) },
+      { key: car.key, positionMetres: [x, y, z], occupied: true, params: vehicleVoiceParams(car.voices, state) },
     ]);
   };
 

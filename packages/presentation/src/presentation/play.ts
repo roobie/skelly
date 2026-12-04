@@ -4015,7 +4015,11 @@ const startPlayWith = (
     audio.setOutputMuted(unconsciousPresentation);
     updateBuriedPresentation();
     audio.updateHeartbeat(sim.body.exertion.share * 100);
-    audio.updateListener([camera.position.x, camera.position.y, camera.position.z], lookDir());
+    const detached = detachedViewOf();
+    audio.updateListener(
+      [camera.position.x, camera.position.y, camera.position.z],
+      detached ? aimDirection(detached.yaw, detached.pitch, NEUTRAL_AIM) : lookDir(),
+    );
     audio.updateLoops(worldLoops());
     audio.updateVehicleVoices(vehicleVoiceFeeds);
     menuPointer.update();
