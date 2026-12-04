@@ -98,6 +98,9 @@ export const mainSourceOverlays = [
   'engine:core/forest.ts',
   'engine:core/canonicalTerrain.ts',
   'engine:game/weatheringTestSite.ts',
+  // Play reads the session's members, and the session builds the ramp ground and reads its members; the three pair.
+  'engine:game/session.ts',
+  'engine:core/rampGround.ts',
   'presentation:presentation/engine.ts',
   'presentation:render/distanceFog.ts',
   'presentation:presentation/graphicsControls.ts',

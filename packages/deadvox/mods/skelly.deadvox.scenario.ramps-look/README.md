@@ -5,7 +5,7 @@ read_if:
 
 # Ramps look
 
-Open the [start](/?start-mod=skelly.deadvox.scenario.ramps-look#{debug:true}). Its ground has slopes, drawn and walked, which other starts leave off.
+Open the [start](/?start-mod=skelly.deadvox.scenario.ramps-look#{debug:true}). Its ground gathers the slope cases in one view.
 
 The features face the player in two rows: grass terraces, a sand dune, a grass verge above an asphalt lane and a concrete plinth in front; a sand and grass bank and a pit beside a crater behind. Each one tries one rule of `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`: where slopes meet and merge, whose colour a slope wears, which blocks keep square edges and where a fall into a hole stays a step.
 

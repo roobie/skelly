@@ -83,7 +83,7 @@
     reset: 'Reset to defaults',
     restored: 'Defaults restored',
   },
-  worldLoading: { loading: 'Loading world…', failed: 'Unable to load the world: {error}', reload: 'Reload game' },
+  worldLoading: { loading: 'Loading world…', slow: 'Still preparing graphics', failed: 'Unable to load the world: {error}', reload: 'Reload game' },
   startup: {
     linkRefused: 'Unknown link setting: {name}',
     startModRows: 'Start mod start rows: {count}, need 1',

@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
@@ -66,10 +66,10 @@ export function compileJsonnetFile(sourcePath, repositoryRoot = REPOSITORY_ROOT)
  * Runs `executable` without blocking, so a caller can keep several compiler processes busy at once.
  * @param {string} executable
  * @param {string[]} args
- * @param {{ cwd?: string, input?: string }} [options]
+ * @param {{ cwd?: string, input?: string, includeStderr?: boolean }} [options]
  * @returns {Promise<string>}
  */
-export function runProcess(executable, args, { cwd = process.cwd(), input = '' } = {}) {
+export function runProcess(executable, args, { cwd = process.cwd(), input = '', includeStderr = false } = {}) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(executable, args, { cwd, stdio: 'pipe' });
     /** @type {Buffer[]} */
@@ -81,13 +81,14 @@ export function runProcess(executable, args, { cwd = process.cwd(), input = '' }
     child.on('error', reject);
     child.on('close', (code) => {
       const output = Buffer.concat(stdout).toString('utf8');
+      const errorOutput = Buffer.concat(stderr).toString('utf8');
       if (code === 0) {
-        resolvePromise(output);
+        resolvePromise(includeStderr ? `${output}${errorOutput}` : output);
         return;
       }
       reject(
         Object.assign(new Error(`${executable} exited with ${code}`), {
-          stderr: Buffer.concat(stderr).toString('utf8'),
+          stderr: errorOutput,
         }),
       );
     });
@@ -133,4 +134,37 @@ export async function jsonnetDependencies(sourcePath, repositoryRoot = REPOSITOR
   } catch {
     return null;
   }
+}
+
+const IMPORT_KEYWORD = /\bimport(?:str|bin)?\b\s*/g;
+const PLAIN_LITERAL = /^(['"])([^'"\\\n]*)\1/;
+// An import takes a string literal, and only a string or a comment can open with these; any other next character
+// makes the word prose, as in a comment.
+const UNREAD_IMPORT_START = /^['"@|/#]/;
+
+/**
+ * Every path an import in `text`, the file at `importer`, could resolve to: beside the importer, then under each
+ * search path. The compiler alone decides which one an import takes; this only names where a new file could change
+ * that. Null when an import is written in a form this does not read, so its paths are unknown.
+ * @param {string} importer
+ * @param {string} text
+ * @param {string[]} searchPaths
+ * @returns {string[] | null}
+ */
+export function importCandidates(importer, text, searchPaths) {
+  /** @type {string[]} */
+  const candidates = [];
+  for (const match of text.matchAll(IMPORT_KEYWORD)) {
+    const rest = text.slice(match.index + match[0].length);
+    const literal = PLAIN_LITERAL.exec(rest);
+    if (literal) {
+      const path = /** @type {string} */ (literal[2]);
+      candidates.push(
+        ...(isAbsolute(path) ? [path] : [dirname(importer), ...searchPaths].map((base) => resolve(base, path))),
+      );
+    } else if (UNREAD_IMPORT_START.test(rest)) {
+      return null;
+    }
+  }
+  return candidates;
 }

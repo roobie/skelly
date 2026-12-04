@@ -35,10 +35,12 @@ export const carryOf = (
   const fromParked = parkedMatrix(parked);
   const toParked = fromParked.clone().invert();
   const parts = new Map<string, Matrix4>();
-  wheels.forEach((wheel, index) => {
+  wheels.forEach(({ fittingId, axle, sprung }, index) => {
     const pose = poses[index];
-    if (pose) {
-      parts.set(wheel.fittingId, fromParked.clone().multiply(wheelMatrix(wheel.axle, pose)).multiply(toParked));
+    if (pose && fittingId !== undefined) {
+      // A wheel fixed to the hull turns where it is, however far the model's spring under it has moved.
+      const turned = wheelMatrix(axle, sprung ? pose : { ...pose, suspensionMetres: 0 });
+      parts.set(fittingId, fromParked.clone().multiply(turned).multiply(toParked));
     }
   });
   return {

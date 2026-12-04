@@ -1,1 +1,1 @@
-{ starts: (import 'tools/jsonnet/lib/start-kit.libsonnet').fromLayouts((import 'locks.jsonnet').layouts) }
+{ starts: (import 'tools/jsonnet/lib/start-kit.libsonnet').testStartsFromLayouts((import 'locks.jsonnet').layouts) }

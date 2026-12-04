@@ -16,6 +16,7 @@ read_if:
   - you author recipes or item take-apart yields
   - you change liquid recovery destinations or spill consent
   - you change recipe knowledge ownership, skill entitlement or explicit acquisition
+  - you change exertion training, waiting practice, nourishment or sleep conversion
   - you're changing fixed-reservoir lamp fuel, burn accounting or service admission
   - you decide how realism should trade off against tedium
   - you change food exposure ownership or ambient catch-up
@@ -201,7 +202,7 @@ switch adaptation off and tune it, so a mod can choose a fixed scale or a
 different trade (`PILLARS.md`, "Content forward compatibility"). Explicit player
 choices retain ownership rather than being overwritten by adaptation. See
 `packages/mods/skelly.graphics/graphics.jsonnet`, `packages/presentation/src/render/adaptiveScale.ts`, `AdaptiveScale`,
-`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`, and `packages/presentation/src/render/screenScale.ts`, `ScreenScale`.
+`packages/presentation/src/render/mood.ts`, `Mood.setRenderScale`.
 Look changes made for performance
 follow `packages/deadvox/GRAPHICS.md`, "Look decisions".
 
@@ -245,6 +246,23 @@ prone, the torso twists the opposite way to a standing aim, as a shooter lying
 along the ground does, and the twist and the lean are bounded together by the
 camera offset budget. See
 `packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`.
+
+On a slope the lying body lies along the ground under its whole length, because a
+level body sinks its chest into the bank and floats its legs off it. The
+simulation owns that lie, not the renderer: the eye, the held gun and the
+first-person arms are the drawn body's own, so a tilt only the renderer knew
+would leave the camera and the muzzle where the body is not. The lie is read from
+where the body is and keeps no state, so it cannot disagree with the ground after
+a load. Over a crest of eased ground it turns gradually, because the body's length
+crosses it a little at a time; at a hard edge, and on landing, it changes at once,
+because the ground itself does. The look stays the player's: the head and arms take up the
+difference and what is held is not canted, so the horizon and the sights stay
+level. The box the body collides with and is hit by stays the low upright one and
+does not turn with the drawn body, because movement and clearance are ruled by
+the box and a turned box would change where a prone body fits. A body lies only on
+ground it rests on: in the air it is level, since a body that took up a slope's
+lie before landing would swing its head through a drop it has not made. See
+`packages/engine/src/core/groundLie.ts`, `groundLie`.
 
 The drawn pose must fit its collision height, so a head never pokes through a
 ceiling the body fits under. Visual blending hides the change of shape, but must
@@ -2174,12 +2192,27 @@ tools. See `packages/presentation/src/render/avatarMannequin.ts`, `createAvatarM
 `avatarPoses`; `packages/presentation/src/render/heldPresentation.ts`, `heldItemPoses`; and
 `src/debug/groups.ts`, `DEBUG_GROUPS`.
 
-Exertion must consume nourishment and recovery, rather than letting activity cost
-nothing beyond a short pause for breath. Resting metabolism remains independent
-of exertion, so idle and sleeping time do not pay for activity that never happened.
-See `packages/engine/src/core/body.ts`, `bindExertionNeeds`;
-`packages/engine/src/core/needs.ts`, `applyExertion` and `stepNeeds`; and
-`packages/mods/skelly.body/body.jsonnet`, `costPerStamina` and `drainPerGameHour`.
+Using a trained skill costs nothing extra; the cost belongs in progressing, so
+food and recovery matter rather than only a short pause for breath. Exertion
+training earns only for food the body actually paid for: eating later must not
+make unfuelled activity pay in full. Resting metabolism remains independent of
+exertion so inactivity never pays an activity's cost. See
+`packages/engine/src/core/body.ts`, `connectResources`; and
+`packages/engine/src/core/needs.ts`, `applyExertion`.
+
+Waiting practice carries without expiry, but only sleep that clears debt can
+convert it. This makes interrupted naps compose without rewarding wake events,
+rest, onset or sleep after full recovery. Each skill's conversion cap is also its
+good-condition rate; nourishment can only lower it. Source tiers survive waiting
+so weak training cannot buy stronger levels, and achieved levels do not fade.
+Carried work has no amount maximum: later, lower gain may still use it. Storage
+bounds the bucket count instead of retaining an activity log, and overflowing
+additions are refused rather than silently clipping usable work. The by-eye check
+of waiting practice happens on Athletics (#2115), where sleep raises a real skill
+and shows what it changes; the mechanism alone only shows a level with no
+player-facing cue.
+See `packages/engine/src/core/character.ts`, `Character.awardPractice` and
+`Character.convertSleepingRecovery`; and `packages/engine/src/core/sim.ts`, `needsTiming`.
 Body temperature is not simulated; #366 is the trigger for deciding how the heat
 property serves it.
 
@@ -2198,9 +2231,11 @@ unresolved direction; its expression format is not chosen.
 Treatment uses a wielded item. The default action treats the worst bleeding
 first, then the most damaged region, because blood loss is what kills soonest.
 Infection risk is deterministic and time-based, with an antiseptic window.
-Knockout is timed: the player is prone, the screen is black, and audio is muted;
-death while unconscious transitions to the death screen. See `Body.advance` in
-`packages/engine/src/core/body.ts` and `playerEyeHeightMetres` in `packages/engine/src/game/session.ts`.
+Knockout is timed: the player drops prone, the screen is black, and audio is muted;
+death while unconscious transitions to the death screen. The body wakes lying where it fell
+and rises only when the player asks, since once the player can act again the stance is
+theirs to choose. See `Body.advance` in `packages/engine/src/core/body.ts`
+and `updateStance` in `packages/engine/src/game/session.ts`.
 
 Death is permanent. A new run starts a new world or a new character in the same
 world; the prior character's item piles remain. The death card identifies the
