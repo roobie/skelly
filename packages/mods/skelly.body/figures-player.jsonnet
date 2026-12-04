@@ -13,6 +13,25 @@ local hipHeight = doll.standingHeight('hip_left');
 // A lowered stance is authored by where its hips come to rest, which the legs' and trunk's build sets, not by how far
 // they fall from standing.
 local hipDropTo(restingMetres) = hipHeight - restingMetres;
+local legAnchors = doll.leg.anchors;
+// How far a leg-model bone reaches down once the leg turns forward by the given degrees about the hip's x.
+local reachDown(from, to, forwardDegrees) =
+  local angle = forwardDegrees * std.pi / 180;
+  local y = legAnchors[to][1] - legAnchors[from][1];
+  local z = legAnchors[to][2] - legAnchors[from][2];
+  0 - (y * std.cos(angle) + z * std.sin(angle));
+// A crouch's ankle undoes the thigh's and knee's turn, so the foot lies flat and the hip rests above the sole by the
+// turned thigh and shin and the ankle's standing height.
+local crouchLegs(legsForwardDegrees, kneeBendDegrees) = {
+  hipDropMetres: hipDropTo(
+    reachDown('hip', 'knee', legsForwardDegrees)
+    + reachDown('knee', 'ankle', legsForwardDegrees - kneeBendDegrees)
+    + hipHeight + legAnchors.ankle[1] - legAnchors.hip[1]
+  ),
+  legsForwardDegrees: legsForwardDegrees,
+  kneeBendDegrees: kneeBendDegrees,
+  ankleDegrees: kneeBendDegrees - legsForwardDegrees,
+};
 // Each limb model is drawn on both sides, so a mirrored site's turn is the turn that model takes on the left.
 local restTurn(model, mirrored) = [
   site.turn
@@ -195,18 +214,14 @@ local handPose(fingers, thumbAcross, thumbIn) = {
       mannequinPlacement: { aheadMetres: 1.2, asideMetres: 1.2 },
       // Collision follows stance, not gaze; fitting the drawing back into that box would detach the aimed head.
       stancePoses: {
-        crouching: {
-          // The bent leg's sole meets the ground.
-          hipDropMetres: hipDropTo(0.491),
+        crouching: crouchLegs(65, 120) + {
           torsoForwardDegrees: 50,
-          legsForwardDegrees: 65,
-          kneeBendDegrees: 120,
-          ankleDegrees: 55,
           armsForwardDegrees: 70,
           elbowBendDegrees: 115,
           headUpDegrees: 45,
         },
         prone: {
+          // Tuning, not read from the doll: where the hips rest with the body lying on the ground.
           hipDropMetres: hipDropTo(0.2),
           torsoForwardDegrees: 90,
           legsForwardDegrees: -90,
@@ -221,6 +236,7 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         blendRealSeconds: 0.2,
       },
       proneAdsPose: {
+        // The prone hips, tuned the same way.
         hipDropMetres: hipDropTo(0.2),
         // Low enough that an upper arm's length props the shoulders, which stand behind the trunk's centre line.
         torsoForwardDegrees: 70,
