@@ -121,6 +121,12 @@
           "position": [6, 21, 17.5]
         },
         {
+          "blueprint": "military_cargo_truck_bogie",
+          "facing": "n",
+          "placementKey": "driveSpike.militaryCargoTruckBogie",
+          "position": [6, 21, 21.5]
+        },
+        {
           "blueprint": "cv9040",
           "facing": "n",
           "placementKey": "driveSpike.cv9040",

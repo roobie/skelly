@@ -1,3 +1,4 @@
+import { suspensionOf } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
@@ -70,7 +71,23 @@ const carOn = (
       ),
     ],
     wheels,
+    beams: [],
   };
+};
+
+const SOLID_AXLE = { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } as const;
+
+/**
+ * A car from `carOn` with each axle a solid beam, its springs inboard, so its two wheels share what the step and the
+ * kerbs do to them. `carOn` lays an axle's two wheels side by side.
+ */
+const onSolidAxles = (car: CarModel): CarModel => {
+  const axleOf = (wheelIndex: number) => `axle-${Math.floor(wheelIndex / 2)}`;
+  const fittings = car.wheels.flatMap(({ fittingId }, index) => [
+    ...(index % 2 === 0 ? [{ id: axleOf(index), supportedBy: [], suspension: SOLID_AXLE }] : []),
+    { id: fittingId!, supportedBy: [axleOf(index)] },
+  ]);
+  return { ...car, beams: suspensionOf(fittings, car.wheels).beams };
 };
 
 const WEAVE_TICKS = 180;
@@ -124,6 +141,7 @@ const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly driv
   'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
   'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
   'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
+  'four-wheel solid axles throttle': { car: onSolidAxles(hatchback), drive: throttleAndWeave, steps: 360 },
 };
 
 /** One scenario on one model and surface: the per-step trace of the car's pose, and the farthest the car got from its start. */

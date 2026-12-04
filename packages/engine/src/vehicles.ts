@@ -21,4 +21,14 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
+export {
+  type BeamPose,
+  beamPose,
+  type HungWheel,
+  hangWheels,
+  type SuspendedWheel,
+  type SuspensionBeam,
+  type SuspensionReading,
+  suspensionOf,
+} from './core/vehicleSuspension.ts';
 export { vehicleWorkHooks } from './core/vehicleWork.ts';
