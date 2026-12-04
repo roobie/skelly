@@ -386,7 +386,7 @@
         "hipDropMetres": 0.72999999916702496,
         "kneeBendDegrees": 0,
         "legsForwardDegrees": -90,
-        "torsoForwardDegrees": 58
+        "torsoForwardDegrees": 70
       },
       "stancePoses": {
         "blendRealSeconds": 0.20000000000000001,
@@ -403,7 +403,7 @@
         "prone": {
           "ankleDegrees": 0,
           "armsForwardDegrees": 150,
-          "elbowBendDegrees": 60,
+          "elbowBendDegrees": 20,
           "headUpDegrees": 0,
           "hipDropMetres": 0.72999999916702496,
           "kneeBendDegrees": 0,

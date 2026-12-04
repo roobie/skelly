@@ -204,14 +204,17 @@ local handPose(fingers, thumbAcross, thumbIn) = {
           kneeBendDegrees: 0,
           ankleDegrees: 0,
           armsForwardDegrees: 150,
-          elbowBendDegrees: 60,
+          // Bent little: the shoulders stand behind the trunk's centre line, so a lying body lifts them off the ground,
+          // and the forearms reach down to lay the hands on it.
+          elbowBendDegrees: 20,
           headUpDegrees: 0,
         },
         blendRealSeconds: 0.2,
       },
       proneAdsPose: {
         hipDropMetres: hipDropTo(0.2),
-        torsoForwardDegrees: 58,
+        // Low enough that an upper arm's length props the shoulders, which stand behind the trunk's centre line.
+        torsoForwardDegrees: 70,
         legsForwardDegrees: -90,
         kneeBendDegrees: 0,
         ankleDegrees: 0,
