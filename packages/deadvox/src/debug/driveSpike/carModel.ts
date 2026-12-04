@@ -4,6 +4,8 @@ import {
   type PlacedFitting,
   placedFittings,
   rollingRadius,
+  type SuspensionBeam,
+  suspensionOf,
   type VehicleInstance,
   yawForFacing,
 } from '@skelly/engine/vehicles';
@@ -54,6 +56,8 @@ export interface CarModel {
   /** The boxes of every fitting but the wheels and tracks, for a contact model that rolls on something other than their boxes. */
   readonly hullBoxes: readonly Box[];
   readonly wheels: readonly WheelFitting[];
+  /** The beams its suspension parts couple wheels by, indexed into `wheels`; a wheel on none hangs on its own spring. */
+  readonly beams: readonly SuspensionBeam[];
 }
 
 /** Where a parked build stands: the vehicle frame's origin in metres and its turn about up. */
@@ -72,7 +76,9 @@ const sizeOf = ({ min, max }: Box): Vec3 => [max[0] - min[0], max[1] - min[1], m
 const addInertia = (inertia: [number, number, number], mass: number, size: Vec3, offset: Vec3) => {
   for (const axis of [0, 1, 2] as const) {
     const [a, b] = [(axis + 1) % 3, (axis + 2) % 3] as const;
-    inertia[axis] += (mass / 12) * (size[a]! ** 2 + size[b]! ** 2) + mass * (offset[a]! ** 2 + offset[b]! ** 2);
+    inertia[axis] +=
+      (mass / 12) * (size[a]! * size[a]! + size[b]! * size[b]!) +
+      mass * (offset[a]! * offset[a]! + offset[b]! * offset[b]!);
   }
 };
 
@@ -134,7 +140,8 @@ export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number):
   const spans = run.slice(1).map((to, index) => {
     const from = run[index]!;
     // Not `Math.hypot`, which engines round differently; a square root of a sum is exact arithmetic in every engine.
-    const length = Math.sqrt((to.axle[1] - from.axle[1]) ** 2 + (to.axle[2] - from.axle[2]) ** 2);
+    const [rise, ahead] = [to.axle[1] - from.axle[1], to.axle[2] - from.axle[2]];
+    const length = Math.sqrt(rise * rise + ahead * ahead);
     const radius = Math.min(from.rollingRadiusMetres, to.rollingRadiusMetres);
     return { from, to, stations: radius > 0 ? Math.max(0, Math.ceil(length / radius) - 1) : 0 };
   });
@@ -217,6 +224,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     ),
   );
   const runningGear = new Set([...tracks.map(({ id }) => id), ...trackOf.keys()]);
+  const wheels = [...wheelsOn(undefined), ...tracked];
   return {
     massKg,
     centreOfMass,
@@ -225,7 +233,8 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     hullBoxes: placed
       .filter(({ id, capabilities }) => !(capabilities.includes('wheel') || runningGear.has(id)))
       .flatMap(({ collision }) => collision),
-    wheels: [...wheelsOn(undefined), ...tracked],
+    wheels,
+    beams: suspensionOf(placed, wheels).beams,
   };
 };
 

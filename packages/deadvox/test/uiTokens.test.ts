@@ -52,6 +52,7 @@ const tuning = {
   coreMessages,
   coreActionLabels: slottedFixture(CORE_LABEL_SLOTS),
   screenText: baseUi.ui[0]!.screenText,
+  worldNameMaxLength: baseUi.ui[0]!.worldNameMaxLength,
   furnitureMoveMessages: Object.fromEntries(
     [
       'tooHeavy',

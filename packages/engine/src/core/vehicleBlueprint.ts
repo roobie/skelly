@@ -11,10 +11,11 @@ import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSp
 import type { Registry } from './content.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
-import type { ContentSection, ItemDef, VehicleCapability, VehicleFittingDef } from './schema.ts';
+import type { ContentSection, ItemDef, VehicleCapability, VehicleFittingDef, VehicleSuspension } from './schema.ts';
 import { slotRefusal } from './stowage.ts';
 import type { VehicleInstance, VehicleWorkPlacement } from './vehicleInstances.ts';
 import { carriedIssues } from './vehiclePose.ts';
+import { suspensionOf } from './vehicleSuspension.ts';
 
 type Vec3 = readonly [number, number, number];
 
@@ -63,6 +64,18 @@ const ratingIssue = ({
   return !lifts && ratedLoadKg !== undefined ? 'only a lifting part has a rated load' : undefined;
 };
 
+/** A suspension couples the wheels resting on the part, so only a part others rest on has one. */
+const suspensionIssue = ({
+  capabilities,
+  suspension,
+}: {
+  capabilities: readonly VehicleCapability[];
+  suspension?: VehicleSuspension | undefined;
+}) =>
+  suspension && !capabilities.includes('structure')
+    ? 'only a structure part, which others rest on, has a suspension'
+    : undefined;
+
 type PathIssue = readonly [path: string, message: string];
 
 const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
@@ -76,6 +89,10 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] 
   const rating = ratingIssue(part);
   if (rating) {
     issues.push(['.vehicle', rating]);
+  }
+  const suspension = suspensionIssue(part);
+  if (suspension) {
+    issues.push(['.vehicle.suspension', suspension]);
   }
   return issues;
 };
@@ -248,6 +265,18 @@ const spinIssues = (registry: Registry, vehicle: string, fittings: readonly Vehi
         ];
   });
 
+/** Suspension parts that leave a factory build's wheels uncoupled: each must carry the wheels its kind pairs. */
+const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  if (!fittings.some(({ part }) => registry.items.get(part)?.vehicle?.suspension)) {
+    return [];
+  }
+  const placed = fittings.map((fitting) => placeFitting(registry, fitting));
+  const wheels = fittings.flatMap(({ id, at }, index) =>
+    placed[index]!.capabilities.includes('wheel') ? [{ fittingId: id, axle: at }] : [],
+  );
+  return suspensionOf(placed, wheels).issues.map((issue): PathIssue => ['.fittings', issue]);
+};
+
 /** A blueprint's own issues; it is placed only once its references and parts are sound. */
 const blueprintIssues = (
   registry: Registry,
@@ -266,6 +295,7 @@ const blueprintIssues = (
       (issue): PathIssue => ['.fittings', issue],
     ),
     ...(addons ? placementIssues(registry, fittings, cellMetres) : []),
+    ...couplingIssues(registry, fittings),
   ];
 };
 
@@ -330,6 +360,8 @@ export interface PlacedFitting {
   /** The voxel lattice its drawn collision lies on: planes `grain` metres apart through `origin`. */
   readonly lattice?: { readonly grain: number; readonly origin: Vec3 };
   readonly addon?: NonNullable<NonNullable<ItemDef['vehicle']>['addon']>;
+  /** How it couples the wheels resting on it, a bogie's pivot placed in the vehicle frame. */
+  readonly suspension?: VehicleSuspension;
   /** A cargo space's size and pocket. */
   readonly cargo?: {
     readonly cells: CargoCells;
@@ -411,6 +443,9 @@ const cargoBody = (registry: Registry, fitting: VehicleFittingDef, [x, y, z]: Ca
 const placeMotion = (fitting: VehicleFittingDef, motion: Motion): Motion =>
   transformMotion(motion, { ...(fitting.mirror ? reflection(0) : IDENTITY_RIGID), shift: fitting.at });
 
+const placeSuspension = (fitting: VehicleFittingDef, suspension: VehicleSuspension): VehicleSuspension =>
+  suspension.kind === 'bogie' ? { ...suspension, pivot: [...place(fitting, suspension.pivot)] } : suspension;
+
 /** Places a fitting of validated content; mass and centre come only from the part's export. */
 export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): PlacedFitting => {
   const item = registry.items.get(fitting.part);
@@ -426,6 +461,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     part: fitting.part,
     capabilities: item.vehicle.capabilities,
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
+    ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
     supportedBy: fitting.supportedBy,
     massKg: modelMassKg({ parts: model.parts }),
     ...(cells ? cargoBody(registry, fitting, cells) : partBody(fitting, Object.values(model.parts))),

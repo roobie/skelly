@@ -54,6 +54,19 @@
       },
       "reach": 4,
       "sprint": 6.5,
+      "stanceChange": {
+        "crouching": {
+          "prone": 0.34999999999999998,
+          "standing": 0.23999999999999999
+        },
+        "prone": {
+          "crouching": 2
+        },
+        "standing": {
+          "crouching": 0.29999999999999999,
+          "prone": 0.45000000000000001
+        }
+      },
       "stepHeight": 0.5,
       "walk": 1.8
     }

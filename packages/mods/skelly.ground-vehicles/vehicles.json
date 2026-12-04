@@ -5423,6 +5423,11 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "suspension": {
+          "articulationMetres": 0.40000000000000002,
+          "kind": "solid",
+          "springTrackMetres": 1
         }
       },
       "workInProgress": false
