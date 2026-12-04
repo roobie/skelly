@@ -11,7 +11,7 @@ import fs, {
   writeFileSync,
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -44,6 +44,36 @@ test('formatter preserves a generated document larger than the subprocess defaul
   const source = JSON.stringify(document);
   const formatted = formatJson(source, 'packages/deadvox/mods/fixture.pack/fixture.json');
   assert.deepEqual(JSON.parse(formatted), document);
+});
+
+test('an oversized output in a mixed formatter batch uses the stdin formatter', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'jsonnet-oversized-format-test-'));
+  try {
+    const files = Array.from({ length: availableParallelism() + 1 }, (_, index) => ({
+      source: `content/${index}.jsonnet`,
+      output: `content/${index}.json`,
+    }));
+    mkdirSync(join(root, 'content'), { recursive: true });
+    writeFileSync(join(root, files[0].source), "{ large: std.repeat('x', 9 * 1024 * 1024) }\n");
+    for (const file of files.slice(1)) {
+      writeFileSync(join(root, file.source), '{ small: true }\n');
+    }
+
+    await compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') });
+
+    const large = files[0];
+    assert.ok(
+      readFileSync(join(root, large.output), 'utf8') ===
+        formatJson(compileJsonnetFile(join(root, large.source), root), large.output),
+    );
+    assert.ok(
+      (await compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') })).every(
+        ({ reused }) => reused,
+      ),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 const OTHER = { source: 'content/other.jsonnet', output: 'content/other.json' };

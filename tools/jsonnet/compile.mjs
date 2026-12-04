@@ -28,6 +28,14 @@ const BIOME_EXECUTABLE = resolve(REPOSITORY_ROOT, 'node_modules/@biomejs/biome/b
 const OUTPUT_MANIFEST = resolve(REPOSITORY_ROOT, 'tools/jsonnet/outputs.json');
 const CACHE_DIRECTORY = resolve(REPOSITORY_ROOT, 'node_modules/.cache/skelly-jsonnet');
 const BIOME_CONFIG = resolve(REPOSITORY_ROOT, 'biome.jsonc');
+
+function formatterMaxFileSize() {
+  const match = /"maxSize"\s*:\s*(\d+)/.exec(readFileSync(BIOME_CONFIG, 'utf8'));
+  if (match?.[1] === undefined) {
+    throw new Error('Biome formatter configuration has no files.maxSize');
+  }
+  return Number(match[1]);
+}
 // Files outside a source's import closure that still shape its output: this compile pipeline, the pinned compiler,
 // and the formatter's version and its only configuration (see `formatArguments`).
 const PIPELINE_FILES = [
@@ -190,11 +198,19 @@ async function formatDocuments(documents) {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, text);
       }
-      const paths = batch.map(({ output }) => formatPath(output));
-      await runProcess(process.execPath, formatArguments(['--write', '--', ...paths]), { cwd: directory });
+      const maxSize = formatterMaxFileSize();
+      const oversized = new Set(
+        batch.filter(({ text }) => Buffer.byteLength(text) > maxSize).map(({ output }) => output),
+      );
+      const paths = batch.filter(({ output }) => !oversized.has(output)).map(({ output }) => formatPath(output));
+      if (paths.length > 0) {
+        await runProcess(process.execPath, formatArguments(['--write', '--', ...paths]), { cwd: directory });
+      }
       return batch.map((document) => ({
         ...document,
-        formatted: readFileSync(join(directory, formatPath(document.output)), 'utf8'),
+        formatted: oversized.has(document.output)
+          ? formatJson(document.text, resolve(REPOSITORY_ROOT, document.output))
+          : readFileSync(join(directory, formatPath(document.output)), 'utf8'),
       }));
     } finally {
       rmSync(directory, { recursive: true, force: true });
