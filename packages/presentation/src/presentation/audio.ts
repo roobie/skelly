@@ -13,10 +13,12 @@ import {
   type SoundId,
   soundRecipeFor,
   soundVariantKey,
+  type VehicleVoiceParams,
   VoiceCaps,
 } from '@skelly/engine/sound';
 import type { SolidAt, Vec3 } from '@skelly/engine/world';
 import { bundledAssetUrl, type PackAssetFiles } from './bundledAssets.ts';
+import { VehicleSynth } from './vehicleSynth.ts';
 
 const SETTINGS_KEY = 'skelly.audio.settings';
 const CATEGORIES = ['world', 'body', 'ui'] as const;
@@ -45,10 +47,27 @@ export interface WorldLoop {
   readonly positionMetres: Vec3;
 }
 
+/** A driven vehicle's voices for one frame: where it is, and what its engine and tyres are set to. */
+export interface VehicleVoiceFeed {
+  /** Names the vehicle stably across frames. */
+  readonly key: string;
+  readonly positionMetres: Vec3;
+  readonly params: VehicleVoiceParams;
+}
+
+/** Vehicle voices play in the world, like any loop the world makes. */
+const VEHICLE_VOICE_SOUND = { category: 'world' } as const;
+
 interface SpatialRoute {
   filter: BiquadFilterNode;
   wallGain: GainNode;
   panner: PannerNode;
+}
+
+/** A vehicle's synthesized voices and where they are routed to. */
+interface VehicleVoice {
+  readonly synth: VehicleSynth;
+  readonly route: SpatialRoute | undefined;
 }
 
 interface Loop {
@@ -196,6 +215,13 @@ const routeVoice = (
   return route;
 };
 
+const stopVehicleVoice = ({ synth, route }: VehicleVoice): void => {
+  synth.stop();
+  for (const node of route ? [route.filter, route.wallGain, route.panner] : []) {
+    node.disconnect();
+  }
+};
+
 /** Thin Web Audio adapter; sound choices live in pure core modules and what is heard in `hearing.ts`. */
 export class GameAudio {
   private readonly buffers = new Map<string, AudioBuffer>();
@@ -210,6 +236,7 @@ export class GameAudio {
   private readonly files: PackAssetFiles;
   private readonly voiceCaps = new VoiceCaps<Voice>(VOICE_FADE_SECONDS);
   private readonly loops = new Map<string, Loop>();
+  private readonly vehicleVoices = new Map<string, VehicleVoice>();
   private readonly heartbeat: HeartbeatTuning;
   private heartbeatTarget: HeartbeatTarget;
   private heartbeatNextAt = Number.NEGATIVE_INFINITY;
@@ -232,6 +259,7 @@ export class GameAudio {
   dispose(): void {
     this.disposed = true;
     this.updateLoops([]);
+    this.updateVehicleVoices([]);
   }
 
   get settings(): AudioVolumes {
@@ -395,6 +423,42 @@ export class GameAudio {
         this.startLoop(key, loop);
       }
     }
+  }
+
+  /**
+   * Sounds each listed vehicle until it leaves the list: its engine and tyres are synthesized live from `params`, and
+   * routed to the world category and the wall filter like a loop. Called after `updateListener` on each frame.
+   */
+  updateVehicleVoices(feeds: readonly VehicleVoiceFeed[]): void {
+    const listed = new Set(feeds.map(({ key }) => key));
+    for (const [key, voice] of this.vehicleVoices) {
+      if (this.disposed || !listed.has(key)) {
+        stopVehicleVoice(voice);
+        this.vehicleVoices.delete(key);
+      }
+    }
+    const { context, nodes } = this;
+    if (this.disposed || !(context && nodes) || context.state !== 'running') {
+      return;
+    }
+    for (const feed of feeds) {
+      const heard = {
+        audibility: this.hearing.audibility(VEHICLE_VOICE_SOUND, feed.positionMetres, false),
+        positionMetres: feed.positionMetres,
+      };
+      const voice = this.vehicleVoices.get(feed.key) ?? this.startVehicleVoice(feed.key, context, nodes, heard);
+      if (voice.route) {
+        aimRoute(voice.route, heard);
+      }
+      voice.synth.update(feed.params);
+    }
+  }
+
+  private startVehicleVoice(key: string, context: AudioContext, nodes: Nodes, heard: HeardAt): VehicleVoice {
+    const synth = new VehicleSynth(context);
+    const voice = { synth, route: routeVoice(context, synth.output, nodes.categories.get('world')!, heard) };
+    this.vehicleVoices.set(key, voice);
+    return voice;
   }
 
   private startLoop(key: string, loop: Loop): void {

@@ -234,7 +234,7 @@ import { contentLookup, type SaveController } from '../ui/saveController.ts';
 import { vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
 import { showWin } from '../ui/win.ts';
 import { mountWorldLoading } from '../ui/worldLoading.ts';
-import { GameAudio, type WorldLoop } from './audio.ts';
+import { GameAudio, type VehicleVoiceFeed, type WorldLoop } from './audio.ts';
 import { BackquoteOrbitGesture } from './backquoteOrbitGesture.ts';
 import { bundledAssetUrl, type PackAssetFiles, type PresentationAssets } from './bundledAssets.ts';
 import { DebugGunPose } from './debugGunPose.ts';
@@ -1055,6 +1055,7 @@ const startPlayWith = (
     return entity && furnitureMenuEntries(entity);
   };
   let audio: GameAudio;
+  let vehicleVoiceFeeds: readonly VehicleVoiceFeed[] = [];
   const playSessionSound = (sound: Readonly<SoundEmission>): void =>
     audio.play(sound, sound.position.map((v) => v * s) as Vec3);
 
@@ -1952,6 +1953,11 @@ const startPlayWith = (
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
     vehicleMeshes: view.vehicles,
+    vehicleAudio: {
+      feed: (feeds) => {
+        vehicleVoiceFeeds = feeds;
+      },
+    },
     capsuleShadows: view.capsuleShadows,
     fixtureLightSlots: () =>
       view.lightPool.lights.slice(view.lightPool.itemSlots).map((light) => ({
@@ -3975,6 +3981,7 @@ const startPlayWith = (
     audio.updateHeartbeat(sim.body.exertion.share * 100);
     audio.updateListener([camera.position.x, camera.position.y, camera.position.z], lookDir());
     audio.updateLoops(worldLoops());
+    audio.updateVehicleVoices(vehicleVoiceFeeds);
     menuPointer.update();
 
     const affordance = affordanceForFrame(visible);
