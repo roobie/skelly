@@ -669,9 +669,10 @@ that lie or the visible torso could escape its search envelope. See
 `packages/engine/src/core/deadBody.ts`, `snapshotDeadBody`, and
 `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.canonicalCorpseLie`.
 
-Bodies rot away so they never pile up forever. Rot uses simulation time so every
-player in a shared world sees the same body leave, and saving must not renew its
-lifetime. Authored bodies belong to world creation, not first arrival, so streaming
+Body rot takes days, not minutes. Bodies leave on their own so they never pile up
+forever. Rot uses simulation time so every player in a shared world sees the same
+body leave, and saving must not renew its lifetime. Authored bodies belong to world
+creation, not first arrival, so streaming
 cannot make them younger. A rotted body leaves on time even in a cramped spot; kit
 without room goes with it, just as other actor drops do. See
 `packages/engine/src/core/inventory.ts`, `Inventory.rotDeadBodies`, and

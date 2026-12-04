@@ -15,5 +15,6 @@ local inventory = (import 'packages/mods/skelly.inventory/inventory.jsonnet').in
     carried: { kind: 'fixed', items: [{ item: 'bandage', condition: 0.6 }] },
   }],
   outfitMixes: [{ id: 'saved_body_clothed', entries: [{ outfit: 'saved_body_clothed', weight: 1 }] }],
+  // Look-only shortcut: production decay takes days; the look must not require that wait.
   inventory: [inventory + { deadBodies: inventory.deadBodies + { capacity: 4, rotSimSeconds: 30 } }],
 }

@@ -37,7 +37,7 @@
         "capacity": 64,
         "driftMetres": 2,
         "removeWhenEmpty": false,
-        "rotSimSeconds": 3600
+        "rotSimSeconds": 604800
       },
       "furnitureMove": {
         "carriedView": {
