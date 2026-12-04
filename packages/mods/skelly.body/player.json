@@ -60,7 +60,7 @@
           "standing": 0.12
         },
         "prone": {
-          "crouching": 0.90000000000000002
+          "crouching": 2
         },
         "standing": {
           "crouching": 0.29999999999999999,

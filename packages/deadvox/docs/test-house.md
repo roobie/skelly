@@ -195,9 +195,11 @@ The stance looks require explicit debug start selection: prepared skill levels a
 a timing modifier are comparison tools, not ordinary rewards. The faster companion
 feeds the same transition durations rather than replacing them, so the look can
 expose modifier sampling without maintaining a second timing table. Shared authored
-geometry keeps clearance comparisons independent of the selected timing. Fixture
-rise timing leaves room to close the overhead hatch during a switch: judging a
-blocked rise must not depend on a near-simultaneous pair of presses. See
+geometry keeps clearance comparisons independent of the selected timing. Closing
+the hatch before asking to stand makes refusal observable without racing a fast
+rise. A press during a switch must still be remembered, independently of clearance
+refusal. The looks inherit baseline timings so clearance checks do not disguise
+ordinary stance speed. See
 `mods/skelly.deadvox.scenario.test-house.stance-look/layouts.jsonnet`, `layouts`;
 `mods/skelly.deadvox.scenario.test-house.stance-look/starts.jsonnet`, `starts`; and
 `mods/skelly.deadvox.scenario.test-house.stance-fast-look/starts.jsonnet`, `starts`.

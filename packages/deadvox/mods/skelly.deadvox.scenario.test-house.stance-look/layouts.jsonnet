@@ -2,9 +2,7 @@ local layout = (import '../skelly.deadvox.scenario.test-house/layouts-test-house
 local player = (import 'packages/mods/skelly.body/player.jsonnet').player[0];
 local hatch = std.filter(function(row) row.id == 'roof_hatch', (import 'packages/mods/skelly.structures/structures-furniture.jsonnet').furniture)[0];
 {
-  player: [player + { stanceChange+: {
-    prone+: { crouching: 4 },
-  } }],
+  player: [player],
   furniture: [hatch + { id: 'stance_look_hatch', door+: { handlingSimSeconds: 0.02 } }],
   templates: [{
     id: 'test_house_stance_look',
