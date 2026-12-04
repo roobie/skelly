@@ -1,5 +1,5 @@
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
-import { GameAudio, type VehicleVoiceFeed } from '@skelly/presentation/audio';
+import { GameAudio } from '@skelly/presentation/audio';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
 import { BASE_SENSE_TUNING } from './senseFixture.ts';
@@ -152,7 +152,7 @@ describe('GameAudio vehicle voices', () => {
     audio.unlock();
     return audio;
   };
-  const feed = (occupied: boolean): VehicleVoiceFeed[] => [
+  const feed = (occupied: boolean): Parameters<GameAudio['updateVehicleVoices']>[0] => [
     { key: 'car', positionMetres: [3, 0, 0], occupied, params: {} },
   ];
 
