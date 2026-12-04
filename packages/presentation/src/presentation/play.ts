@@ -1137,7 +1137,7 @@ const startPlayWith = (
     pointerLocked: () => input.locked,
     menuPointer: () => input.menuPointer,
     beforeSleep: () => {
-      if (!deathRecorded) {
+      if (deathSnapshot === undefined) {
         options.saveController?.beforeSleep();
       }
     },
@@ -1431,16 +1431,16 @@ const startPlayWith = (
     worldId: options.restore?.world.id ?? '',
     characterId: options.restore?.character.id ?? '',
   };
-  const captureSnapshot = () => session.snapshot(snapshotIds);
+  /**
+   * The world as its controlled character died. Every later capture returns it, so the save keeps the death record
+   * and never writes a new character, since saving one in the same world needs save identity per character (#2197).
+   */
+  let deathSnapshot: ReturnType<typeof session.snapshot> | undefined;
+  const captureSnapshot = () => deathSnapshot ?? session.snapshot(snapshotIds);
   const snapshotHistory = createSnapshotHistory();
   if (!(options.saveController || options.restore)) {
     snapshotIds = { worldId: crypto.randomUUID(), characterId: crypto.randomUUID() };
   }
-  /**
-   * Set once this world's death checkpoint is queued. The save keeps that record and writes no new character, since
-   * saving a new character in the same world needs save identity per character (#2197).
-   */
-  let deathRecorded = false;
   const { actors: actorSystem, actorStore } = session;
   const { load: applyColumnLoad, unload: applyColumnUnload } = columnArrival(session, engine);
   const replayDriver = createInputReplayDriver(replayPlayer, {
@@ -3937,7 +3937,7 @@ const startPlayWith = (
     impactEffects.update(dt, config.debug && debugLaserEnabled);
     advanceReentry();
     simulationMs = realNow() - mark;
-    if (!deathRecorded) {
+    if (deathSnapshot === undefined) {
       options.saveController?.afterFrame();
     }
     updateGuidance();
@@ -4130,7 +4130,8 @@ const startPlayWith = (
 
   const beginReentry = (creation: CharacterCreation): void => {
     const { dead } = sim;
-    if (!dead || reentry) {
+    // A replay plays recorded input only; admitting a live character would put play under a replay.
+    if (!dead || reentry || replayPlayer) {
       return;
     }
     const { reentry: baseline } = requireStart(config.content, config.startId, config.debug);
@@ -4186,8 +4187,8 @@ const startPlayWith = (
     }
     presentedDeath = dead;
     const { cause, time } = dead;
-    if (!deathRecorded) {
-      deathRecorded = true;
+    if (deathSnapshot === undefined) {
+      deathSnapshot = session.snapshot(snapshotIds);
       options.saveController?.finishDeath();
     }
     input.unlock();

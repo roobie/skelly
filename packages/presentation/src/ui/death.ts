@@ -7,7 +7,7 @@ export interface DeathSummary {
   cause: string;
   /** Seed of the world this survivor played. */
   worldSeed: number;
-  /** Game seconds from the start to death. */
+  /** Game seconds from the character's entry to its death. */
   survived: number;
   /** Items taken out of furniture, by type. */
   looted: ReadonlyMap<string, number>;

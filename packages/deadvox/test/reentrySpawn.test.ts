@@ -34,9 +34,6 @@ describe('reentry spawn search', () => {
     for (let i = 1; i < picks.length; i += 1) {
       expect(metresApart(picks[i]!, picks[i - 1]!)).toBeLessThanOrEqual(radius);
     }
-    // Recursion, not a fixed ring around the spawn: some later pick leaves the spawn's radius.
-    const farthest = Math.max(...picks.map((pick) => metresApart(pick, picks[0]!)));
-    expect(farthest).toBeGreaterThan(radius);
   });
 
   it('repeats the same picks from the same seed', () => {

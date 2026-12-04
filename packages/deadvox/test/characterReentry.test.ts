@@ -116,7 +116,7 @@ describe('controlled character lifetime', () => {
       expect(session.inventory.itemByUid(pileToken.uid)).toBe(pileToken);
       expect(session.inventory.pileAt([3, 1, 0])).toBeUndefined();
     }
-    expect({
+    const after = {
       scheduler: session.sim.scheduler,
       actors: session.actors,
       spawner: session.spawner,
@@ -124,7 +124,10 @@ describe('controlled character lifetime', () => {
       piles: session.inventory.piles,
       entities: session.entities,
       vehicles: session.vehicles,
-    }).toEqual(shared);
+    };
+    for (const [owner, instance] of Object.entries(shared)) {
+      expect(after[owner as keyof typeof shared], owner).toBe(instance);
+    }
     session.dispose();
   });
 });

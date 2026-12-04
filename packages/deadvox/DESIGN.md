@@ -1295,7 +1295,7 @@ Completion stops the attempt, while presentation distinguishes victory from
 acknowledged storage. A failed write leaves the earlier checkpoint intact and
 keeps ordinary save recovery visible, rather than claiming the win is durable.
 A restored completion remains terminal and cannot count another success. The win
-card offers a new world or leaving, never a fresh attempt at the same world,
+card offers a new world, never a fresh attempt at the same world,
 because one player cannot reset a shared world's goals and history. See
 `packages/engine/src/game/session.ts`, `activateGoal`; `packages/engine/src/core/scenarioRun.ts`, `ScenarioRun`;
 `packages/engine/src/core/saveFormat.ts`, `validateWire`; and `packages/presentation/src/ui/saveController.ts`, `finishWin`.
@@ -2249,9 +2249,9 @@ players' worlds cannot wait for one player's death card. See
 A new character enters at the start's authored spawn, the place the start was
 written around. A blocked spawn must never stop a
 rejoin, so the character goes to a random spot near it instead, and near that
-spot again while each pick stays blocked. The pick is seeded so a replay admits
-the character where play did. The radius is content because it is a feel
-choice. See `packages/engine/src/game/reentrySpawn.ts`, `ReentrySpawnSearch`.
+spot again while each pick stays blocked. The pick draws from the world's seeded
+random streams so the world's own randomness stays reproducible. The radius is
+content because it is a feel choice. See `packages/engine/src/game/reentrySpawn.ts`, `ReentrySpawnSearch`.
 
 The death card identifies the world actually played so a continued save is not
 mistaken for a different world. Returning and retaking an item must not inflate
