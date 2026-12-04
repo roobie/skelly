@@ -181,7 +181,14 @@ it("anchors a real build's surfaces exactly as testing every own box on every ra
 
 describe.runIf(benchmarking)('vehicle render cost benchmark', () => {
   // The drive spike's parked builds, which its start draws while the model library loads.
-  const spike = ['hatchback_ballast_front', 'classic_4x4', 'hatchback_ballast_aft', 'military_cargo_truck'];
+  const spike = [
+    'hatchback_ballast_front',
+    'classic_4x4',
+    'hatchback_ballast_aft',
+    'military_cargo_truck',
+    'cv9040',
+    'light_tactical_vehicle',
+  ];
 
   it('times one parked build drawn whole, and a frame of parked builds that stand unchanged', async () => {
     const content = driveSpikeRegistry();
