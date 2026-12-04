@@ -31,6 +31,7 @@ import type { SavedColumn } from './world.ts';
 export interface SaveSnapshot {
   world: {
     id: string;
+    name?: string;
     columns: SavedColumn[];
     blockDamage: SavedBlockDamage;
     fire: SavedFire;
