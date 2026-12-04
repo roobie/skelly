@@ -44,7 +44,7 @@ export const staticLoadShares = (
   const count = axles.length;
   const tilt = (axis: 0 | 2): number[] => {
     const mean = axles.reduce((sum, axle) => sum + axle[axis], 0) / count;
-    const spread = axles.reduce((sum, axle) => sum + (axle[axis] - mean) ** 2, 0);
+    const spread = axles.reduce((sum, axle) => sum + (axle[axis] - mean) * (axle[axis] - mean), 0);
     const lever = spread > 0 ? (centreOfMass[axis] - mean) / spread : 0;
     return axles.map((axle) => lever * (axle[axis] - mean));
   };

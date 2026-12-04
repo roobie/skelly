@@ -9,8 +9,8 @@ import { SpikeWorld } from './spikeWorld.ts';
 import { SURFACE_KINDS, type TerrainSource } from './terrainSurfaces.ts';
 
 /**
- * The drive spike's contact models replayed from one input sequence over block-scale ground, traced every step, so
- * two engines that run the same Rapier build can be compared field by field. The car and the ground are made here
+ * The drive spike's contact models replayed from fixed input sequences over block-scale ground, traced every step, so
+ * two engines that run the same Rapier build can be compared field by field. The cars and the ground are made here
  * rather than read from content, so the replay loads in a bare page.
  */
 
@@ -48,76 +48,117 @@ const wheel = (fittingId: string, x: number, z: number, front: boolean): WheelFi
   sprung: true,
 });
 
-const wheels = [
-  wheel('front-left', 0.75, 1.3, true),
-  wheel('front-right', -0.75, 1.3, true),
-  wheel('rear-left', 0.75, -1.3, false),
-  wheel('rear-right', -0.75, -1.3, false),
-];
-const hull = [{ min: [-0.85, 0.35, -2.1], max: [0.85, 1.4, 2.1] }] as const;
-
-/** A plain hatchback-sized car: one hull box on four wheels, driven at the rear and steered at the front. */
-const car: CarModel = {
-  massKg: 1200,
-  centreOfMass: [0, 0.6, 0],
-  inertiaDiagonal: [1874, 2053, 399],
-  hullBoxes: hull,
-  boxes: [
-    ...hull,
-    ...wheels.map(
-      ({ axle: [x, y, z] }) => ({ min: [x - 0.1, y - 0.32, z - 0.32], max: [x + 0.1, y + 0.32, z + 0.32] }) as const,
-    ),
-  ],
-  wheels,
+/** A car of one hull box on wheels at `axleZs`, front first: the first axle steers and the others drive. */
+const carOn = (
+  axleZs: readonly number[],
+  halfLength: number,
+  inertiaDiagonal: CarModel['inertiaDiagonal'],
+): CarModel => {
+  const wheels = axleZs.flatMap((z, index) => [
+    wheel(`axle-${index}-left`, 0.75, z, index === 0),
+    wheel(`axle-${index}-right`, -0.75, z, index === 0),
+  ]);
+  const hull = [{ min: [-0.85, 0.35, -halfLength], max: [0.85, 1.4, halfLength] }] as const;
+  return {
+    massKg: 1200,
+    centreOfMass: [0, 0.6, 0],
+    inertiaDiagonal,
+    hullBoxes: hull,
+    boxes: [
+      ...hull,
+      ...wheels.map(
+        ({ axle: [x, y, z] }) => ({ min: [x - 0.1, y - 0.32, z - 0.32], max: [x + 0.1, y + 0.32, z + 0.32] }) as const,
+      ),
+    ],
+    wheels,
+  };
 };
 
 const WEAVE_TICKS = 180;
 
+/** A triangle wave, because engines round `Math.sin` differently and the input must not be what differs. */
+const weave = (tick: number): number => 0.25 * (1 - Math.abs((((4 * tick) / WEAVE_TICKS) % 4) - 2));
+
+const keys = (held: Partial<DriveInput>): DriveInput => ({
+  throttle: 0,
+  brake: 0,
+  steer: 0,
+  handbrake: false,
+  reverse: false,
+  ...held,
+});
+
+/** The input held on a step, from its number. */
+type Drive = (tick: number) => DriveInput;
+
 /**
  * Full throttle with a weave, so a car that reaches the step or the kerbs meets them at an angle and every wheel
  * loads differently. Not every model gets that far; the stage holds each only to moving.
- * The weave is a triangle wave because engines round `Math.sin` differently, and the input must not be what differs.
  */
-const inputAt = (tick: number): DriveInput => ({
-  throttle: 1,
-  brake: 0,
-  steer: 0.25 * (1 - Math.abs((((4 * tick) / WEAVE_TICKS) % 4) - 2)),
-  handbrake: false,
-  reverse: false,
-});
+const throttleAndWeave: Drive = (tick) => keys({ throttle: 1, steer: weave(tick) });
 
-/** One model on one surface: the per-step trace of the car's pose, and how far the car ended from its start. */
+const BRAKE_FROM_TICK = 120;
+const HANDBRAKE_FROM_TICK = 170;
+const REVERSE_FROM_TICK = 220;
+
+/** Throttle, then brake, then handbrake, then reverse, weaving throughout, so each of those inputs shapes the trace. */
+const brakeHandbrakeReverse: Drive = (tick) => {
+  const steer = weave(tick);
+  if (tick < BRAKE_FROM_TICK) {
+    return keys({ throttle: 1, steer });
+  }
+  if (tick < HANDBRAKE_FROM_TICK) {
+    return keys({ brake: 1, steer });
+  }
+  if (tick < REVERSE_FROM_TICK) {
+    return keys({ handbrake: true, steer });
+  }
+  return keys({ throttle: 1, reverse: true, steer });
+};
+
+const hatchback = carOn([1.3, -1.3], 2.1, [1874, 2053, 399]);
+const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
+
+/** The cars and drives replayed, by name. */
+const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly drive: Drive }>> = {
+  'four-wheel throttle': { car: hatchback, drive: throttleAndWeave },
+  'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse },
+  'three-axle throttle': { car: threeAxle, drive: throttleAndWeave },
+};
+
+/** One scenario on one model and surface: the per-step trace of the car's pose, and the farthest the car got from its start. */
 export interface ContactReplay {
   readonly trace: Trace[];
   readonly movedMetres: number;
 }
 
-/** Every contact model on every surface, keyed `"<model> <surface>"`. */
+/** Every scenario on every contact model and surface, keyed `"<scenario> <model> <surface>"`. */
 export function runContactReplay(api: SpikeApi) {
   const replays: Record<string, ContactReplay> = {};
-  for (const contact of CONTACT_MODEL_NAMES) {
-    for (const surface of SURFACE_KINDS) {
-      const spike = new SpikeWorld({ api, source: ground, surface });
-      const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw: Math.PI / 2 } as const;
-      spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
-      const trace: Trace[] = [];
-      for (let tick = 0; tick < STEPS; tick++) {
-        spike.driveInput = inputAt(tick);
-        spike.step();
-        const { position, rotation } = spike.carPose()!;
-        trace.push(
-          fieldTrace(tick, [
-            ['position', { ...position }],
-            ['rotation', { ...rotation }],
-          ]),
-        );
+  for (const [name, { car, drive }] of Object.entries(SCENARIOS)) {
+    for (const contact of CONTACT_MODEL_NAMES) {
+      for (const surface of SURFACE_KINDS) {
+        const spike = new SpikeWorld({ api, source: ground, surface });
+        const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw: Math.PI / 2 } as const;
+        spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
+        const trace: Trace[] = [];
+        let farthestSquared = 0;
+        for (let tick = 0; tick < STEPS; tick++) {
+          spike.driveInput = drive(tick);
+          spike.step();
+          const { position, rotation } = spike.carPose()!;
+          const [dx, dz] = [position.x - start.position[0], position.z - start.position[2]];
+          farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
+          trace.push(
+            fieldTrace(tick, [
+              ['position', { ...position }],
+              ['rotation', { ...rotation }],
+            ]),
+          );
+        }
+        spike.dispose();
+        replays[`${name} ${contact} ${surface}`] = { trace, movedMetres: Math.sqrt(farthestSquared) };
       }
-      const { x, z } = spike.carPose()!.position;
-      spike.dispose();
-      replays[`${contact} ${surface}`] = {
-        trace,
-        movedMetres: Math.hypot(x - start.position[0], z - start.position[2]),
-      };
     }
   }
   return replays;
