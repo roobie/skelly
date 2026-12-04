@@ -23,6 +23,22 @@
         },
         {
           "at": [0, 0, 0],
+          "covers": ["clavicle"],
+          "frame": "left_clavicle",
+          "model": "hoodie_worn_clavicle",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
+          "covers": ["clavicle"],
+          "frame": "right_clavicle",
+          "model": "hoodie_worn_clavicle",
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        },
+        {
+          "at": [0, 0, 0],
           "covers": ["upper"],
           "frame": "left_sleeve",
           "model": "hoodie_worn_upper",
