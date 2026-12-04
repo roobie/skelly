@@ -83,6 +83,7 @@ export {
   FIGURE_LIMBS,
   type FigureJoint,
   type FigureLimb,
+  figurePartModels,
   type GraphicsTuningDef,
   type GunModelDef,
   type HandPoseDef,

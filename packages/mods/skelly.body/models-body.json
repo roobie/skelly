@@ -51,6 +51,28 @@
     },
     {
       "anchors": {
+        "clavicle": [0, 0, 0]
+      },
+      "file": "assets/models/player_clavicle.glb",
+      "id": "player_clavicle",
+      "itemPresentation": {
+        "materials": ["organic"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["skin"],
+      "parts": {
+        "clavicle": {
+          "centreOfMass": [-0.11877985569135621, -0.016810778972169049, -0.093237667501104432],
+          "massKg": 1,
+          "node": "clavicle:bust"
+        }
+      }
+    },
+    {
+      "anchors": {
         "elbow": [0, -0.27439999999999998, -0.0046999999999999958],
         "grip": [-1.4771387750186201e-16, -0.60299999999999998, 0],
         "knuckles": [-1.6314442717111868e-16, -0.66600000000000004, 0],

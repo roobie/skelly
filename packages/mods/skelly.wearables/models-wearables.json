@@ -527,6 +527,26 @@
       }
     },
     {
+      "covers": ["clavicle"],
+      "file": "assets/models/jacket_worn_clavicle.glb",
+      "id": "jacket_worn_clavicle",
+      "itemPresentation": {
+        "materials": ["cloth"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["cloth"],
+      "parts": {
+        "jacket_worn_clavicle": {
+          "centreOfMass": [-0.12909546754618773, -0.012879469538852672, -0.096595995774176102],
+          "massKg": 0.10000000000000001,
+          "node": "jacket_worn_clavicle:compound"
+        }
+      }
+    },
+    {
       "file": "assets/models/jacket_worn_upper.glb",
       "id": "jacket_worn_upper",
       "itemPresentation": {
@@ -582,6 +602,26 @@
           "centreOfMass": [0, 0.35074711143246745, -0.0047096583216464224],
           "massKg": 0.10000000000000001,
           "node": "hoodie_worn_body:compound"
+        }
+      }
+    },
+    {
+      "covers": ["clavicle"],
+      "file": "assets/models/hoodie_worn_clavicle.glb",
+      "id": "hoodie_worn_clavicle",
+      "itemPresentation": {
+        "materials": ["cloth"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["cloth"],
+      "parts": {
+        "hoodie_worn_clavicle": {
+          "centreOfMass": [-0.12235034421932039, -0.016140578680451774, -0.094599015116250615],
+          "massKg": 0.10000000000000001,
+          "node": "hoodie_worn_clavicle:compound"
         }
       }
     },
@@ -704,6 +744,26 @@
       "soleLift": 0.025000000000000001
     },
     {
+      "covers": ["ball"],
+      "file": "assets/models/rubber_boots_worn_toe.glb",
+      "id": "rubber_boots_worn_toe",
+      "itemPresentation": {
+        "materials": ["polymer", "polymer", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["upper", "sole"],
+      "parts": {
+        "rubber_boots_worn_toe": {
+          "centreOfMass": [0, 0.011405144096684227, 0.034120483421134183],
+          "massKg": 0.10000000000000001,
+          "node": "rubber_boots_worn_toe:compound"
+        }
+      }
+    },
+    {
       "file": "assets/models/rubber_boots_worn_shaft.glb",
       "id": "rubber_boots_worn_shaft",
       "itemPresentation": {
@@ -741,6 +801,25 @@
         }
       },
       "soleLift": 0.025000000000000001
+    },
+    {
+      "file": "assets/models/sneakers_worn_toe.glb",
+      "id": "sneakers_worn_toe",
+      "itemPresentation": {
+        "materials": ["polymer", "cloth", "polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "paintable": ["upper", "sole"],
+      "parts": {
+        "sneakers_worn_toe": {
+          "centreOfMass": [0, 0.0068029790115098163, 0.034266215301286394],
+          "massKg": 0.10000000000000001,
+          "node": "sneakers_worn_toe:compound"
+        }
+      }
     },
     {
       "file": "assets/models/sneakers_worn_shaft.glb",

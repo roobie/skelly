@@ -7,6 +7,7 @@ import {
   type FigureDef,
   type FigureJoint,
   type FigureLimb,
+  figurePartModels,
   LEG_SEGMENTS,
   type LegSegment,
   type ModelDef,
@@ -155,9 +156,7 @@ const playerFigureLayout = (
 
 /** The models a figure's body and limbs are drawn with. */
 export const figureModelIds = (figure: FigureDef): string[] => [
-  figure.body.model,
-  ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),
-  ...mountedArmSegments(figure.armRig).map(([, model]) => model),
+  ...new Set((['body', ...FIGURE_LIMBS] as const).flatMap((part) => figurePartModels(figure, part))),
 ];
 
 /** Where the first-person view hangs an arm, in the eye's frame (`src/render/hands.ts`, `HeldItems`). */
@@ -245,6 +244,7 @@ export const FIGURE_PIVOT: Readonly<Record<'head' | LegSegment | 'elbow' | 'wris
   head: 'figure-head',
   shin: 'leg-knee',
   foot: 'leg-ankle',
+  toes: 'leg-ball',
   elbow: 'figure-elbow',
   wrist: 'figure-wrist',
 };
@@ -332,43 +332,43 @@ const hiddenWornGroupNamesOf = (registry: Registry): ReadonlySet<string> => {
   return names;
 };
 
-const armSegmentModels = (
-  figure: FigureDef,
-  modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>,
-  models: ModelLibrary,
-): Map<ArmSegment, ArmRigSegmentModel> | undefined => {
-  const segments = new Map<ArmSegment, ArmRigSegmentModel>();
-  for (const [segment, id] of mountedArmSegments(figure.armRig)) {
-    if (!models.has(id)) {
-      return undefined;
-    }
-    segments.set(segment, { definition: modelDefs.get(id)!, scene: models.part(id)! });
-  }
-  return segments;
-};
-
-const mountFigureArmSegments = ({
-  part,
-  scene,
-  figure,
-  modelDefs,
-  models,
-}: {
-  part: FigurePart;
-  scene: Object3D;
+interface FigureModelSources {
   figure: FigureDef;
   modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>;
   models: ModelLibrary;
-}): boolean => {
-  if (!isArm(part.name)) {
-    return true;
-  }
-  const segments = armSegmentModels(figure, modelDefs, models);
-  if (!segments) {
-    return false;
-  }
+}
+
+const mountFigureArmSegments = (
+  part: FigurePart,
+  scene: Object3D,
+  { figure, modelDefs, models }: FigureModelSources,
+): void => {
+  const segments = new Map<ArmSegment, ArmRigSegmentModel>(
+    mountedArmSegments(figure.armRig).map(([segment, id]) => [
+      segment,
+      { definition: modelDefs.get(id)!, scene: models.part(id)! },
+    ]),
+  );
   mountArmSegments({ definition: modelDefs.get(part.model)!, scene }, figure.armRig, segments);
-  return true;
+};
+
+/** Hangs both clavicles from the spine pivot at their joints, so they turn with the trunk. */
+const mountClavicles = (
+  spine: Object3D,
+  anchors: Readonly<Record<string, Vec3>>,
+  { figure, models }: FigureModelSources,
+): void => {
+  const { clavicle, spine: spineSegment } = figure.body;
+  const spineAt = new Vector3(...anchors[spineSegment.pivot]!);
+  for (const side of ['left', 'right'] as const) {
+    const scene = models.part(clavicle.model)!;
+    scene.name = `figure-clavicle-${side}`;
+    scene.position.set(...anchors[clavicle.joints[side]]!).sub(spineAt);
+    if (side === 'left') {
+      scene.scale.x = -1;
+    }
+    spine.add(scene);
+  }
 };
 
 /** The actor's common body and held presentation, independent of observing camera. */
@@ -388,7 +388,7 @@ export class PlayerMeshes {
   private readonly layout: PlayerFigureLayout;
   /** Each part's drawn model, once it has loaded. */
   private readonly drawn = new Map<FigurePart, Group>();
-  /** Each drawn part's pivots: the body's head, each leg's knee then ankle, each arm's elbow then wrist. */
+  /** Each drawn part's pivots: the body's head, each leg's knee, ankle then ball, each arm's elbow then wrist. */
   private readonly pivots = new Map<FigurePart, Object3D[]>();
   private readonly modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>;
   private readonly pivotedParts: Readonly<Record<PivotedKind, readonly PivotedParts[]>>;
@@ -718,20 +718,23 @@ export class PlayerMeshes {
   /** Adds each part whose model has loaded since the last sync. */
   private syncModels(): void {
     for (const part of this.layout.parts) {
-      if (this.drawn.has(part) || !this.models.has(part.model)) {
+      if (this.drawn.has(part) || !figurePartModels(this.figure, part.name).every((id) => this.models.has(id))) {
         continue;
       }
       const model = new Group();
       model.name = `figure-${part.name}`;
       const scene = this.models.part(part.model)!;
-      if (
-        !mountFigureArmSegments({ part, scene, figure: this.figure, modelDefs: this.modelDefs, models: this.models })
-      ) {
-        continue;
+      const sources = { figure: this.figure, modelDefs: this.modelDefs, models: this.models };
+      if (isArm(part.name)) {
+        mountFigureArmSegments(part, scene, sources);
       }
       const chain = this.pivotedParts[pivotedKind(part.name)];
       const anchors = this.modelDefs.get(part.model)?.anchors ?? {};
-      this.pivots.set(part, hangFromPivots(scene, anchors, chain));
+      const pivots = hangFromPivots(scene, anchors, chain);
+      this.pivots.set(part, pivots);
+      if (part.name === 'body') {
+        mountClavicles(pivots[0]!, anchors, sources);
+      }
       this.addNeckSkin(part);
       registerBaseParts(this.baseParts, part.name, scene);
       model.add(restOnJoint(scene, part.name === 'body' ? undefined : this.figure.limbs[part.name], anchors));
@@ -755,6 +758,7 @@ export class PlayerMeshes {
       frame.layers.set(this.layer);
       frame.position.set(...entry.at);
       frame.rotation.set(...(entry.turn.map((degrees) => degrees * RADIANS) as Vec3));
+      frame.scale.x = entry.mirror ? -1 : 1;
       parent.add(frame);
       this.attachmentFrames.set(name, frame);
     }

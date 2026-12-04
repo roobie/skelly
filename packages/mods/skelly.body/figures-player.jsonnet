@@ -7,12 +7,16 @@ local quaternion = import 'tools/jsonnet/lib/quaternion.libsonnet';
 local segment(part, pivot) = { part: part, pivot: pivot };
 local armSegment(parts, pivot, mount=null) = { parts: parts, pivot: pivot }
   + if mount == null then {} else { mount: mount };
-// The doll the assets pose: where each model sits on the bust, turned as it rests. Each limb model is drawn on both
-// sides, so a mirrored site's turn is the turn that model takes on the left.
-local dollSites = (import 'packages/skelly-assets/built/skelly.body/motions/doll.rig.json').doll;
+local doll = import 'doll.libsonnet';
+local bust = doll.bust;
+local hipHeight = doll.standingHeight('hip_left');
+// A lowered stance is authored by where its hips come to rest, which the legs' and trunk's build sets, not by how far
+// they fall from standing.
+local hipDropTo(restingMetres) = hipHeight - restingMetres;
+// Each limb model is drawn on both sides, so a mirrored site's turn is the turn that model takes on the left.
 local restTurn(model, mirrored) = [
   site.turn
-  for site in dollSites
+  for site in doll.sites
   if site.model == model && std.get(site, 'mirror', false) == mirrored
 ][0];
 local limb(model, joint, turn=null) = { model: model, joint: joint }
@@ -20,8 +24,11 @@ local limb(model, joint, turn=null) = { model: model, joint: joint }
 local frame(part, pivot=null) = {
   part: part, at: [0, 0, 0], turn: [0, 0, 0], insideView: false,
 } + if pivot == null then {} else { pivot: pivot };
-local bust = [model for model in (import 'packages/skelly-assets/built/skelly.body/things/index.json') if model.id == 'player_bust'][0];
 local torsoFrame = frame('body', 'spine') + { at: [0 - value for value in bust.anchors.spine] };
+// A garment's clavicle piece is modelled on the right clavicle, so the left frame mirrors it.
+local clavicleFrame(joint, mirror) = frame('body', 'spine') + {
+  at: [bust.anchors[joint][axis] - bust.anchors.spine[axis] for axis in [0, 1, 2]],
+} + if mirror then { mirror: true } else {};
 local handPose(fingers, thumbAcross, thumbIn) = {
   fingersDegrees: fingers,
   thumbAcrossDegrees: thumbAcross,
@@ -32,8 +39,8 @@ local handPose(fingers, thumbAcross, thumbIn) = {
     {
       id: 'player',
       capability: 'player',
-      // Stands the bust's eyes at the player's eye height; the leg model's hip-to-sole length matches it.
-      hipHeightMetres: 0.82,
+      // Stands the figure as the doll stands, barefoot on the ground; the player's eye is the doll's (player.jsonnet).
+      hipHeightMetres: hipHeight,
       body: {
         model: 'player_bust',
         joints: {
@@ -46,6 +53,7 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         neck: segment('neck', 'neck'),
         head: segment('head', 'head'),
         eyes: ['eye_left', 'eye_right'],
+        clavicle: { model: 'player_clavicle', joints: { left: 'clavicle_left', right: 'clavicle_right' } },
       },
       // Each limb is mirror-symmetric, so one model hangs on either side. The arms rest swung out from the trunk as
       // the doll holds them, so the hands hang clear of the hips.
@@ -96,13 +104,22 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         // Where the view hangs the right arm, from the eye; the left mirrors it.
         shoulderFromEye: [0.3, -0.55, 0.05],
       },
-      // Gear shares the body's anchors and camera mask so it cannot reveal a hidden body's interior. The head frame sits
-      // just under the eyes, where the assets seat goggles and lamps (`headFrameRise` in
-      // `packages/skelly-assets/models/measures/bust.libsonnet`); the built bust doesn't export it.
+      // Gear shares the body's anchors and camera mask so it cannot reveal a hidden body's interior.
       attachmentFrames: {
-        head: { part: 'body', pivot: 'head', at: [0, 0.1058, 0], turn: [0, 180, 0], insideView: true },
+        head: {
+          part: 'body',
+          pivot: 'head',
+          // The assets fit head gear on the bust's centre line, under the eyes, at the height of `frame` in
+          // `packages/skelly-assets/models/head-band.libsonnet`. The built bust doesn't export it, and that source
+          // imports from the assets' own root, so it can't be read from here.
+          at: [0, 0.8345 - bust.anchors.head[1], 0 - bust.anchors.head[2]],
+          turn: [0, 180, 0],
+          insideView: true,
+        },
         torso: torsoFrame,
         clothing_body: torsoFrame,
+        left_clavicle: clavicleFrame('clavicle_left', true),
+        right_clavicle: clavicleFrame('clavicle_right', false),
         left_sleeve: frame('leftArm'),
         right_sleeve: frame('rightArm'),
         left_cuff: frame('leftArm', 'elbow'),
@@ -115,6 +132,8 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         right_hem: frame('rightLeg', 'knee'),
         left_boot: frame('leftLeg', 'ankle'),
         right_boot: frame('rightLeg', 'ankle'),
+        left_toes: frame('leftLeg', 'ball'),
+        right_toes: frame('rightLeg', 'ball'),
       },
       holds: {
         // The chin-high guard must stay inside both view and world arm reach.
@@ -133,10 +152,11 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         // A switched-on off-hand item stays visible and directed forward alongside an aimed firearm.
         aimActiveOffHand: { offset: [0, 0.25, 0.02], rotation: [0, 0, 0] },
       },
-      // A stance bends each leg at the knee and ankle about these parts and anchors.
+      // A stance bends each leg at the knee and ankle about these parts and anchors; the toes ride the foot.
       legRig: {
         shin: segment('shin', 'knee'),
         foot: segment('foot', 'ankle'),
+        toes: segment('ball', 'ball'),
       },
       gait: { legSwingDegrees: 12.6, armSwingDegrees: 10 },
       // The eye's keeps what the simulation sees and picks from off a wall's face; a held item's leaves room for the
@@ -167,7 +187,8 @@ local handPose(fingers, thumbAcross, thumbIn) = {
       // Collision follows stance, not gaze; fitting the drawing back into that box would detach the aimed head.
       stancePoses: {
         crouching: {
-          hipDropMetres: 0.374,
+          // The bent leg's sole meets the ground.
+          hipDropMetres: hipDropTo(0.491),
           torsoForwardDegrees: 50,
           legsForwardDegrees: 65,
           kneeBendDegrees: 120,
@@ -177,7 +198,7 @@ local handPose(fingers, thumbAcross, thumbIn) = {
           headUpDegrees: 45,
         },
         prone: {
-          hipDropMetres: 0.62,
+          hipDropMetres: hipDropTo(0.2),
           torsoForwardDegrees: 90,
           legsForwardDegrees: -90,
           kneeBendDegrees: 0,
@@ -189,7 +210,7 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         blendRealSeconds: 0.2,
       },
       proneAdsPose: {
-        hipDropMetres: 0.62,
+        hipDropMetres: hipDropTo(0.2),
         torsoForwardDegrees: 58,
         legsForwardDegrees: -90,
         kneeBendDegrees: 0,

@@ -3575,6 +3575,7 @@ describe('content', () => {
       model: string;
       joint: string;
       joints: Record<string, string>;
+      clavicle: { model: string };
     }
     interface Rig {
       fore: { parts: string[]; pivot: string };
@@ -3608,7 +3609,12 @@ describe('content', () => {
     const mountedModels = Object.values(player.armRig as Record<string, { mount?: { model: string } }>).flatMap(
       (segment) => segment.mount?.model ?? [],
     );
-    const figureModelIds = new Set([body.model, ...Object.values(limbs).map(({ model }) => model), ...mountedModels]);
+    const figureModelIds = new Set([
+      body.model,
+      body.clavicle.model,
+      ...Object.values(limbs).map(({ model }) => model),
+      ...mountedModels,
+    ]);
     const models = base.flatMap(
       ({ data }) => (data as { models?: { id: string }[] }).models?.filter(({ id }) => figureModelIds.has(id)) ?? [],
     );
@@ -3659,7 +3665,10 @@ describe('content', () => {
       parts: Record<string, unknown>;
     }
     const player = (figuresFile.data as { figures: Record<string, unknown>[] }).figures[0]!;
-    const { body, limbs } = player as { body: { model: string }; limbs: Record<string, { model: string }> };
+    const { body, limbs } = player as {
+      body: { model: string; clavicle: { model: string } };
+      limbs: Record<string, { model: string }>;
+    };
     const baseModels = base.flatMap(({ data }) => (data as { models?: Model[] }).models ?? []);
     const modelOf = (id: string) => baseModels.find((model) => model.id === id)!;
     // The fixture arms keep the player arm's anchors, which the rest of the row names, and own every part name, so no
@@ -3692,7 +3701,7 @@ describe('content', () => {
         armRig: { ...rig, thumb: { ...rig.thumb, parts: ['fixture_thumb', 'fixture_hand'] } },
       },
     ].map((change, index) => ({ ...player, ...change, id: `fixture_figure_${index}`, capability: undefined }));
-    const otherModelIds = new Set([body.model, limbs.leftLeg!.model, limbs.rightLeg!.model]);
+    const otherModelIds = new Set([body.model, body.clavicle.model, limbs.leftLeg!.model, limbs.rightLeg!.model]);
     const models = [
       ...[...otherModelIds].map(modelOf),
       fixtureArm('fixture_arm', Object.values(segmentParts)),

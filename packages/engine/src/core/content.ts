@@ -75,6 +75,7 @@ import {
   type FigureDef,
   type FigureLimb,
   type FurnitureDef,
+  figurePartModels,
   type HandsModelDef,
   HELD_DISPLAY_KIND,
   type ItemDef,
@@ -1245,15 +1246,19 @@ const checkFigureAttachment = (item: ItemDef, index: number, registry: Registry,
       report('items', item.id, `${path}.frame`, `figure "${figure.id}" has no frame "${entry.frame}"`);
       continue;
     }
-    const model = frame.part === 'body' ? figure.body.model : figure.limbs[frame.part].model;
-    const drawn = registry.models.get(model);
+    const models = figurePartModels(figure, frame.part);
+    const draws = (name: string): boolean =>
+      models.some((id) => {
+        const drawn = registry.models.get(id);
+        return drawn?.parts?.[name] !== undefined || drawn?.pieces?.includes(name) === true;
+      });
     for (const [coverIndex, name] of (entry.covers ?? []).entries()) {
-      if (!(drawn?.parts?.[name] || drawn?.pieces?.includes(name))) {
+      if (!draws(name)) {
         report(
           'items',
           item.id,
           `${path}.covers[${coverIndex}]`,
-          `figure "${figure.id}": model "${model}" has no part or region "${name}"`,
+          `figure "${figure.id}": part "${frame.part}" draws no part or region "${name}"`,
         );
       }
     }
@@ -3035,9 +3040,14 @@ const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
           figure.body[joint].pivot,
         ]),
         ...figure.body.eyes.map((eye, index): [string, string] => [`.body.eyes[${index}]`, eye]),
+        ...Object.entries(figure.body.clavicle.joints).map(([side, anchor]): [string, string] => [
+          `.body.clavicle.joints.${side}`,
+          anchor,
+        ]),
       ],
       parts: (['spine', 'neck', 'head'] as const).map((joint) => [`.body.${joint}.part`, figure.body[joint].part]),
     },
+    { path: '.body.clavicle', model: figure.body.clavicle.model, anchors: [], parts: [] },
     ...mountedSegments,
     ...FIGURE_LIMBS.map((limb): FigurePartNames => {
       const arm = isArm(limb);

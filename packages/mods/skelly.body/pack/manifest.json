@@ -87,6 +87,10 @@
     },
     {
       "kind": "json",
+      "path": "things/player_clavicle.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/player_leg.model.json"
     },
     {
@@ -584,6 +588,10 @@
     {
       "kind": "asset",
       "path": "assets/models/player_bust.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/player_clavicle.glb"
     },
     {
       "kind": "asset",

@@ -130,13 +130,16 @@ export const mountedArmSegments = (rig: ArmRigDef): [ArmSegment, string][] =>
     return mount ? [[segment, mount.model]] : [];
   });
 
-/** The leg model's segments below the thigh, each turned about its own joint as a stance bends the leg. */
-export const LEG_SEGMENTS = ['shin', 'foot'] as const;
+/**
+ * The leg model's segments below the thigh, each hung from the one before and turned about its own joint as a stance
+ * bends the leg.
+ */
+export const LEG_SEGMENTS = ['shin', 'foot', 'toes'] as const;
 
 export type LegSegment = (typeof LEG_SEGMENTS)[number];
 
 /** Both leg models' rig, from the hip down; the thigh is the rest of the model. */
-const LegRigSchema = strictObject({ shin: SegmentSchema, foot: SegmentSchema });
+const LegRigSchema = strictObject({ shin: SegmentSchema, foot: SegmentSchema, toes: SegmentSchema });
 
 export type HandPoseDef = InferOutput<typeof HandPoseSchema>;
 
@@ -186,6 +189,11 @@ export const FigureSchema = strictObject({
     neck: SegmentSchema,
     head: SegmentSchema,
     eyes: tuple([Id, Id]),
+    /**
+     * The shoulder girdle, drawn apart from the trunk: its model hangs at each joint anchor and turns with the spine.
+     * The model is the right side's; the left draws it mirrored across x.
+     */
+    clavicle: strictObject({ model: Id, joints: strictObject({ left: Id, right: Id }) }),
   }),
   limbs: strictObject({
     leftArm: FigureLimbSchema,
@@ -203,6 +211,8 @@ export const FigureSchema = strictObject({
       pivot: optional(Id),
       at: tuple([number(), number(), number()]),
       turn: tuple([number(), number(), number()]),
+      /** Mirrors what hangs on the frame across its x, for a piece modelled for the right side worn on the left. */
+      mirror: optional(vBoolean()),
       insideView: vBoolean(),
     }),
   ),
@@ -260,3 +270,14 @@ export const FigureSchema = strictObject({
   /** How a dead body lies. It rests on its lowest point, so it has no hip drop. */
   corpsePose: omit(StancePoseSchema, ['hipDropMetres']),
 });
+
+/** Every model a drawn figure part is made of: its own and those hung on it. */
+export const figurePartModels = (figure: InferOutput<typeof FigureSchema>, part: 'body' | FigureLimb): string[] => {
+  if (part === 'body') {
+    return [figure.body.model, figure.body.clavicle.model];
+  }
+  const { model } = figure.limbs[part];
+  return part === 'leftArm' || part === 'rightArm'
+    ? [model, ...mountedArmSegments(figure.armRig).map(([, mounted]) => mounted)]
+    : [model];
+};

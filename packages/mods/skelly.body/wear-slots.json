@@ -33,7 +33,15 @@
       "selfView": "frame"
     },
     {
-      "attachmentFrames": ["clothing_body", "left_sleeve", "right_sleeve", "left_cuff", "right_cuff"],
+      "attachmentFrames": [
+        "clothing_body",
+        "left_clavicle",
+        "right_clavicle",
+        "left_sleeve",
+        "right_sleeve",
+        "left_cuff",
+        "right_cuff"
+      ],
       "capability": ["underLayerFit"],
       "id": "torso",
       "inventory": {
@@ -74,7 +82,7 @@
       "selfView": "frame"
     },
     {
-      "attachmentFrames": ["left_boot", "right_boot", "left_hem", "right_hem"],
+      "attachmentFrames": ["left_boot", "right_boot", "left_toes", "right_toes", "left_hem", "right_hem"],
       "id": "feet",
       "inventory": {
         "order": 5,

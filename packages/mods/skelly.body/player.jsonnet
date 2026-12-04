@@ -7,7 +7,8 @@ local body = import 'packages/skelly-assets/built/skelly.body/actors/player.1.bo
     halfWidth: 0.3,
     height: 1.8,
     bodyMassKg: body.bodyMassKg,
-    eye: 1.62,
+    // The simulation sees from where the drawn figure's eyes stand.
+    eye: (import 'doll.libsonnet').standingHeight('eye_left'),
     walk: 1.8,
     jog: 4.3,
     sprint: 6.5,

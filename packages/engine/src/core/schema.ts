@@ -16,6 +16,7 @@ export {
   ARM_SEGMENTS,
   FIGURE_LIMB_JOINTS,
   FIGURE_LIMBS,
+  figurePartModels,
   LEG_SEGMENTS,
   mountedArmSegments,
 } from './schema/figures.ts';
