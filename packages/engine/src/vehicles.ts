@@ -22,7 +22,9 @@ export {
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
 export {
+  type AntiRollBar,
   type BeamPose,
+  barDamping,
   beamPose,
   type HungWheel,
   hangWheels,
@@ -30,5 +32,6 @@ export {
   type SuspensionBeam,
   type SuspensionReading,
   suspensionOf,
+  type WheelCoupling,
 } from './core/vehicleSuspension.ts';
 export { vehicleWorkHooks } from './core/vehicleWork.ts';

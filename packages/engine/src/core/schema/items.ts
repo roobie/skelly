@@ -840,6 +840,19 @@ const VehicleSuspensionSchema = variant('kind', [
 
 export type VehicleSuspension = InferOutput<typeof VehicleSuspensionSchema>;
 
+/**
+ * An anti-roll bar across the two wheels resting on the part, one on each side. For each metre one wheel's spring is
+ * compressed past the other's it presses that wheel down and the other up by `stiffnessNewtonsPerMetre`, and for each
+ * metre per second that difference grows by `dampingNewtonSecondsPerMetre`, so it resists roll and leaves a level bump
+ * alone.
+ */
+const VehicleAntiRollSchema = strictObject({
+  stiffnessNewtonsPerMetre: Positive,
+  dampingNewtonSecondsPerMetre: Positive,
+});
+
+export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;
+
 /** Which part-provided site a placement is: the providing part's item, its site key, and the position it takes. */
 export const VehicleSiteRefSchema = strictObject({
   provider: Id,
@@ -1055,6 +1068,8 @@ export const ItemSchema = strictObject({
        * with no such part on its support chain hangs on its own spring.
        */
       suspension: optional(VehicleSuspensionSchema),
+      /** How the part resists the two wheels resting on it rolling against each other (`src/core/vehicleSuspension.ts`, `suspensionOf`). */
+      antiRoll: optional(VehicleAntiRollSchema),
       /**
        * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
        * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.

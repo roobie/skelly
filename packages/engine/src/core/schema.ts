@@ -75,6 +75,7 @@ export type {
   MeleeCharge,
   NightVision,
   RoundFeedPoseTuning,
+  VehicleAntiRoll,
   VehicleCapability,
   VehicleSuspension,
   WearSlot,

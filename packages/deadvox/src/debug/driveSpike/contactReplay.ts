@@ -1,4 +1,4 @@
-import { suspensionOf } from '@skelly/engine/vehicles';
+import { type PlacedFitting, suspensionOf } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
@@ -72,22 +72,25 @@ const carOn = (
     ],
     wheels,
     beams: [],
+    bars: [],
   };
 };
 
-const SOLID_AXLE = { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } as const;
+const SOLID_AXLE = { suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } } as const;
+const ANTI_ROLL_AXLE = { antiRoll: { stiffnessNewtonsPerMetre: 20_000, dampingNewtonSecondsPerMetre: 1500 } } as const;
 
 /**
- * A car from `carOn` with each axle a solid beam, its springs inboard, so its two wheels share what the step and the
- * kerbs do to them. `carOn` lays an axle's two wheels side by side.
+ * A car from `carOn` with its two wheels on each axle resting on one axle part, which couples them as the part says, so
+ * the step and the kerbs reach both. `carOn` lays an axle's two wheels side by side.
  */
-const onSolidAxles = (car: CarModel): CarModel => {
+const onAxleParts = (car: CarModel, axle: Pick<PlacedFitting, 'suspension' | 'antiRoll'>): CarModel => {
   const axleOf = (wheelIndex: number) => `axle-${Math.floor(wheelIndex / 2)}`;
   const fittings = car.wheels.flatMap(({ fittingId }, index) => [
-    ...(index % 2 === 0 ? [{ id: axleOf(index), supportedBy: [], suspension: SOLID_AXLE }] : []),
+    ...(index % 2 === 0 ? [{ id: axleOf(index), supportedBy: [], ...axle }] : []),
     { id: fittingId!, supportedBy: [axleOf(index)] },
   ]);
-  return { ...car, beams: suspensionOf(fittings, car.wheels).beams };
+  const { beams, bars } = suspensionOf(fittings, car.wheels);
+  return { ...car, beams, bars };
 };
 
 const WEAVE_TICKS = 180;
@@ -141,7 +144,12 @@ const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly driv
   'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
   'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
   'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
-  'four-wheel solid axles throttle': { car: onSolidAxles(hatchback), drive: throttleAndWeave, steps: 360 },
+  'four-wheel solid axles throttle': { car: onAxleParts(hatchback, SOLID_AXLE), drive: throttleAndWeave, steps: 360 },
+  'four-wheel anti-roll bars throttle': {
+    car: onAxleParts(hatchback, ANTI_ROLL_AXLE),
+    drive: throttleAndWeave,
+    steps: 360,
+  },
 };
 
 /** One scenario on one model and surface: the per-step trace of the car's pose, and the farthest the car got from its start. */

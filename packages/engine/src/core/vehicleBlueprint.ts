@@ -11,7 +11,14 @@ import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSp
 import type { Registry } from './content.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
-import type { ContentSection, ItemDef, VehicleCapability, VehicleFittingDef, VehicleSuspension } from './schema.ts';
+import type {
+  ContentSection,
+  ItemDef,
+  VehicleAntiRoll,
+  VehicleCapability,
+  VehicleFittingDef,
+  VehicleSuspension,
+} from './schema.ts';
 import { slotRefusal } from './stowage.ts';
 import type { VehicleInstance, VehicleWorkPlacement } from './vehicleInstances.ts';
 import { carriedIssues } from './vehiclePose.ts';
@@ -64,16 +71,14 @@ const ratingIssue = ({
   return !lifts && ratedLoadKg !== undefined ? 'only a lifting part has a rated load' : undefined;
 };
 
-/** A suspension couples the wheels resting on the part, so only a part others rest on has one. */
-const suspensionIssue = ({
-  capabilities,
-  suspension,
-}: {
-  capabilities: readonly VehicleCapability[];
-  suspension?: VehicleSuspension | undefined;
-}) =>
-  suspension && !capabilities.includes('structure')
-    ? 'only a structure part, which others rest on, has a suspension'
+/** A suspension or an anti-roll bar couples the wheels resting on the part, so only a part others rest on has one. */
+const couplingIssue = (
+  capabilities: readonly VehicleCapability[],
+  coupling: VehicleSuspension | VehicleAntiRoll | undefined,
+  what: string,
+) =>
+  coupling && !capabilities.includes('structure')
+    ? `only a structure part, which others rest on, has ${what}`
     : undefined;
 
 type PathIssue = readonly [path: string, message: string];
@@ -90,9 +95,13 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] 
   if (rating) {
     issues.push(['.vehicle', rating]);
   }
-  const suspension = suspensionIssue(part);
+  const suspension = couplingIssue(part.capabilities, part.suspension, 'a suspension');
   if (suspension) {
     issues.push(['.vehicle.suspension', suspension]);
+  }
+  const antiRoll = couplingIssue(part.capabilities, part.antiRoll, 'an anti-roll bar');
+  if (antiRoll) {
+    issues.push(['.vehicle.antiRoll', antiRoll]);
   }
   return issues;
 };
@@ -265,9 +274,16 @@ const spinIssues = (registry: Registry, vehicle: string, fittings: readonly Vehi
         ];
   });
 
-/** Suspension parts that leave a factory build's wheels uncoupled: each must carry the wheels its kind pairs. */
+/**
+ * Suspension parts and anti-roll bars that leave a factory build's wheels uncoupled: each must carry the wheels its
+ * kind pairs.
+ */
 const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
-  if (!fittings.some(({ part }) => registry.items.get(part)?.vehicle?.suspension)) {
+  const couples = ({ part }: VehicleFittingDef) => {
+    const vehicle = registry.items.get(part)?.vehicle;
+    return vehicle?.suspension !== undefined || vehicle?.antiRoll !== undefined;
+  };
+  if (!fittings.some(couples)) {
     return [];
   }
   const placed = fittings.map((fitting) => placeFitting(registry, fitting));
@@ -362,6 +378,8 @@ export interface PlacedFitting {
   readonly addon?: NonNullable<NonNullable<ItemDef['vehicle']>['addon']>;
   /** How it couples the wheels resting on it, a bogie's pivot placed in the vehicle frame. */
   readonly suspension?: VehicleSuspension;
+  /** How it resists the two wheels resting on it rolling against each other. */
+  readonly antiRoll?: VehicleAntiRoll;
   /** A cargo space's size and pocket. */
   readonly cargo?: {
     readonly cells: CargoCells;
@@ -462,6 +480,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     capabilities: item.vehicle.capabilities,
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
     ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
+    ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
     supportedBy: fitting.supportedBy,
     massKg: modelMassKg({ parts: model.parts }),
     ...(cells ? cargoBody(registry, fitting, cells) : partBody(fitting, Object.values(model.parts))),

@@ -1,5 +1,6 @@
 import type { Registry } from '@skelly/engine/content';
 import {
+  type AntiRollBar,
   assembledVehicle,
   type PlacedFitting,
   placedFittings,
@@ -58,6 +59,8 @@ export interface CarModel {
   readonly wheels: readonly WheelFitting[];
   /** The beams its suspension parts couple wheels by, indexed into `wheels`; a wheel on none hangs on its own spring. */
   readonly beams: readonly SuspensionBeam[];
+  /** The anti-roll bars its axles carry across pairs of wheels, indexed into `wheels`, as stiff as their parts state. */
+  readonly bars: readonly AntiRollBar[];
 }
 
 /** Where a parked build stands: the vehicle frame's origin in metres and its turn about up. */
@@ -225,6 +228,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
   );
   const runningGear = new Set([...tracks.map(({ id }) => id), ...trackOf.keys()]);
   const wheels = [...wheelsOn(undefined), ...tracked];
+  const { beams, bars } = suspensionOf(placed, wheels);
   return {
     massKg,
     centreOfMass,
@@ -234,7 +238,8 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
       .filter(({ id, capabilities }) => !(capabilities.includes('wheel') || runningGear.has(id)))
       .flatMap(({ collision }) => collision),
     wheels,
-    beams: suspensionOf(placed, wheels).beams,
+    beams,
+    bars,
   };
 };
 
