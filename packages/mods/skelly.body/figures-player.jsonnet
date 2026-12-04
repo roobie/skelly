@@ -53,7 +53,11 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         neck: segment('neck', 'neck'),
         head: segment('head', 'head'),
         eyes: ['eye_left', 'eye_right'],
-        clavicle: { model: 'player_clavicle', joints: { left: 'clavicle_left', right: 'clavicle_right' } },
+        // The girdle is modelled on the right clavicle, so the left mirrors it.
+        clavicle: {
+          model: 'player_clavicle',
+          joints: { left: { anchor: 'clavicle_left', mirror: true }, right: { anchor: 'clavicle_right' } },
+        },
       },
       // Each limb is mirror-symmetric, so one model hangs on either side. The arms rest swung out from the trunk as
       // the doll holds them, so the hands hang clear of the hips.

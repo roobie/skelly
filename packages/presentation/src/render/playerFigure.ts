@@ -363,10 +363,9 @@ const mountClavicles = (
   for (const side of ['left', 'right'] as const) {
     const scene = models.part(clavicle.model)!;
     scene.name = `figure-clavicle-${side}`;
-    scene.position.set(...anchors[clavicle.joints[side]]!).sub(spineAt);
-    if (side === 'left') {
-      scene.scale.x = -1;
-    }
+    const { anchor, mirror } = clavicle.joints[side];
+    scene.position.set(...anchors[anchor]!).sub(spineAt);
+    scene.scale.x = mirror ? -1 : 1;
     spine.add(scene);
   }
 };

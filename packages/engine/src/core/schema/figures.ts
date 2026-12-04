@@ -173,6 +173,8 @@ const AdsViewBlendSchema = strictObject({
 
 import { capabilityField } from './capability.ts';
 
+const ClavicleJointSchema = strictObject({ anchor: Id, mirror: optional(vBoolean()) });
+
 export const FigureSchema = strictObject({
   id: Id,
   capability: capabilityField('figures'),
@@ -190,10 +192,13 @@ export const FigureSchema = strictObject({
     head: SegmentSchema,
     eyes: tuple([Id, Id]),
     /**
-     * The shoulder girdle, drawn apart from the trunk: its model hangs at each joint anchor and turns with the spine.
-     * The model is the right side's; the left draws it mirrored across x.
+     * The shoulder girdle, drawn apart from the trunk: its model hangs at each joint's anchor and turns with the spine.
+     * A joint that mirrors draws the model across its x, for a girdle modelled for the other side.
      */
-    clavicle: strictObject({ model: Id, joints: strictObject({ left: Id, right: Id }) }),
+    clavicle: strictObject({
+      model: Id,
+      joints: strictObject({ left: ClavicleJointSchema, right: ClavicleJointSchema }),
+    }),
   }),
   limbs: strictObject({
     leftArm: FigureLimbSchema,

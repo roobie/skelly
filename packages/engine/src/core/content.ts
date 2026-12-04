@@ -3040,8 +3040,8 @@ export const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
           figure.body[joint].pivot,
         ]),
         ...figure.body.eyes.map((eye, index): [string, string] => [`.body.eyes[${index}]`, eye]),
-        ...Object.entries(figure.body.clavicle.joints).map(([side, anchor]): [string, string] => [
-          `.body.clavicle.joints.${side}`,
+        ...Object.entries(figure.body.clavicle.joints).map(([side, { anchor }]): [string, string] => [
+          `.body.clavicle.joints.${side}.anchor`,
           anchor,
         ]),
       ],

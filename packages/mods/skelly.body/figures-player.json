@@ -261,8 +261,13 @@
       "body": {
         "clavicle": {
           "joints": {
-            "left": "clavicle_left",
-            "right": "clavicle_right"
+            "left": {
+              "anchor": "clavicle_left",
+              "mirror": true
+            },
+            "right": {
+              "anchor": "clavicle_right"
+            }
           },
           "model": "player_clavicle"
         },
