@@ -106,7 +106,7 @@ export const nextTimeOfDay = (calendar: number, timeOfDay: number): number => {
 };
 
 /** Day number, starting at 1. */
-const dayOf = (calendar: number): number => Math.floor(calendar / SECONDS_PER_DAY) + 1;
+export const dayOf = (calendar: number): number => Math.floor(calendar / SECONDS_PER_DAY) + 1;
 
 /** "Day 1, 10:00". */
 export const formatClock = (calendar: number): string => {
