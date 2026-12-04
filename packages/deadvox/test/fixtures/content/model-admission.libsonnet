@@ -5,14 +5,14 @@ local released = [row('fixture_used'), row('fixture_unused')];
 {
   content: (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
     items: [item],
-    models: admit(released, { items: [item] }),
+    models: admit(released, [{ items: [item] }]),
   }),
   missing: (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
     items: [item { model: 'fixture_missing' }],
-    models: admit(released, { items: [item { model: 'fixture_missing' }] }),
+    models: admit(released, [{ items: [item { model: 'fixture_missing' }] }]),
   }),
   contexts: [
-    admit(released, consumer)
+    admit(released, [consumer])
     for consumer in [
       { items: [item] },
       { graphics: [{ gore: { chunks: { models: ['fixture_used'] } } }] },
