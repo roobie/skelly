@@ -108,7 +108,6 @@ export const buildArmRig = (
     scene,
     segments = new Map(),
   }: ArmRigSegmentModel & { segments?: ReadonlyMap<ArmSegment, ArmRigSegmentModel> },
-
   rig: ArmRigDef,
   side: HandSide,
   pose: HandPoseDef,
