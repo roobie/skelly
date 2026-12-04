@@ -1117,7 +1117,7 @@ describe('canonical save format', () => {
     badMagic.magic = 'NOT_A_SAVE';
     malformed.push({ name: 'magic', bytes: sealEnvelope(badMagic), message: 'Invalid value' });
     const badSchema = parseEnvelope(valid);
-    badSchema.schemaVersion = 1;
+    badSchema.schemaVersion = formatVersion.schemaVersion - 1;
     malformed.push({ name: 'schema version', bytes: sealEnvelope(badSchema), message: 'schema mismatch' });
 
     const badRle = parseEnvelope(valid);
