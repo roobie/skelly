@@ -55,7 +55,7 @@ An unusable save must neither strand the player nor be lost silently. Starting f
 
 After death, do not offer that world for Continue, regardless of mods or writes by other worlds. Mark death synchronously before queuing the final write; an alive snapshot may not clear the world-local marker. Starting a new world after death retires the dead world only after the new world's first durable commit, under the same generation guard as Start over; otherwise ordinary deaths would accumulate worlds without a removal path. Whole-world retirement removes its marker only after acknowledged cleanup; unrelated saves and cleanup conflicts leave it in place. If browser preferences prevent the synchronous marker and the final durable write also fails, crash-safe death cannot be promised. See `packages/presentation/src/ui/saveController.ts`, `finishDeath` and `flush`.
 
-Death ends the character, not the world: a new character enters the same running world; see `packages/deadvox/DESIGN.md`, "Character". A save does not tell one character from the next, so every capture after a death writes the death snapshot and nothing the new character does is saved; see `packages/presentation/src/presentation/play.ts`, `captureSnapshot`.
+Death ends the character, not the world: a new character enters the same running world; see `packages/deadvox/DESIGN.md`, "Character". Until #2256, a save does not tell one character from the next, so every capture after a death writes the death snapshot and nothing the new character does is saved; see `packages/presentation/src/presentation/play.ts`, `captureSnapshot`.
 
 A completed scenario checkpoints its terminal outcome without treating the write
 request as durable success. Only storage acknowledgement grants that claim;

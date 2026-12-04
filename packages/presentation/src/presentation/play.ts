@@ -1434,7 +1434,7 @@ const startPlayWith = (
   };
   /**
    * The world as its controlled character died. Every later capture returns it, so the save keeps the death record
-   * and never writes a new character, since a save does not tell one character from the next.
+   * and never writes a new character, since until #2256 a save does not tell one character from the next.
    */
   let deathSnapshot: ReturnType<typeof session.snapshot> | undefined;
   const captureSnapshot = () => deathSnapshot ?? session.snapshot(snapshotIds);
