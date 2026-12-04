@@ -1,4 +1,48 @@
 {
+  "items": [
+    {
+      "category": "misc",
+      "id": "crossmember_light",
+      "model": "beam_axle_light",
+      "name": "Crossmember",
+      "size": [12, 3],
+      "vehicle": {
+        "capabilities": ["structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "rear_strut",
+      "model": "front_strut",
+      "name": "Rear strut",
+      "size": [4, 6],
+      "vehicle": {
+        "capabilities": ["driven", "structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    }
+  ],
   "vehicleBlueprints": [
     {
       "fittings": [
@@ -673,6 +717,3520 @@
       ],
       "id": "hatchback_ballast_aft",
       "name": "Hatchback, ballast aft"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "shell",
+          "part": "classic_4x4_shell",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "windscreen",
+          "part": "classic_4x4_windscreen",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tailgate",
+          "part": "classic_4x4_tailgate",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "bonnet",
+          "part": "classic_4x4_bonnet",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_bumper",
+          "part": "classic_4x4_front_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "rear_bumper",
+          "part": "classic_4x4_rear_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "dashboard",
+          "part": "classic_4x4_dashboard",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.48999999999999999, 1.25],
+          "finish": "paint-sand",
+          "id": "engine",
+          "part": "engine_v8_petrol_core",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.32000000000000001, 0.626, 1.4849999999999999],
+          "finish": "paint-sand",
+          "id": "alternator",
+          "part": "alternator_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "finish": "paint-sand",
+          "id": "starter_motor",
+          "part": "starter_motor_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.029999999999999999, 1.05, 1.25],
+          "finish": "paint-sand",
+          "id": "air_box",
+          "part": "air_box_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "finish": "paint-sand",
+          "id": "fuel_pump",
+          "part": "fuel_pump_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.626, 1.5600000000000001],
+          "finish": "paint-sand",
+          "id": "drive_belt",
+          "part": "drive_belt_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.45000000000000001, 0.63],
+          "finish": "paint-sand",
+          "id": "gearbox",
+          "part": "gearbox_inline",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.032000000000000028, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_axle",
+          "part": "crossmember_light",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.032000000000000028, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_axle",
+          "part": "crossmember_light",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.33000000000000002, -0.5],
+          "finish": "paint-sand",
+          "id": "prop_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["gearbox", "rear_axle"]
+        },
+        {
+          "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "finish": "paint-sand",
+          "id": "front_prop_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["gearbox", "front_axle"]
+        },
+        {
+          "at": [0, 0.5, 1.8],
+          "finish": "paint-sand",
+          "id": "radiator",
+          "part": "radiator_van",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.16, 0.35999999999999999, -1.7000000000000002],
+          "finish": "paint-sand",
+          "id": "fuel_tank",
+          "part": "fuel_tank_van",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.27000000000000002, -1.7000000000000002],
+          "finish": "paint-sand",
+          "id": "exhaust",
+          "part": "exhaust_car",
+          "supportedBy": ["engine", "shell"]
+        },
+        {
+          "at": [0.37, 1.04, 0.19999999999999996],
+          "finish": "paint-sand",
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.77000000000000002, 0.19999999999999996],
+          "finish": "paint-sand",
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.69999999999999996, -1],
+          "finish": "paint-sand",
+          "id": "rear_bench",
+          "part": "bench_seat_2",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 1.2, -2.0700000000000003],
+          "finish": "paint-sand",
+          "id": "spare_wheel",
+          "part": "spare_wheel_carrier",
+          "supportedBy": ["tailgate"]
+        },
+        {
+          "at": [0, 0.37, -2.1000000000000001],
+          "finish": "paint-sand",
+          "id": "tow_hitch",
+          "part": "tow_hitch",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_wing_near",
+          "part": "classic_4x4_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_wing_far",
+          "mirror": true,
+          "part": "classic_4x4_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_door_near",
+          "part": "classic_4x4_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_door_far",
+          "mirror": true,
+          "part": "classic_4x4_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tail_lamp_near",
+          "part": "classic_4x4_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "classic_4x4_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_strut_near",
+          "part": "front_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_strut_far",
+          "mirror": true,
+          "part": "front_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.755, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_wheel_near",
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.755, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.755, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_wheel_near",
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["rear_strut_near"]
+        },
+        {
+          "at": [0.755, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["rear_strut_far"]
+        },
+        {
+          "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
+          "finish": "paint-sand",
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.37, 0.52000000000000002, -0.050000000000000003],
+          "finish": "paint-sand",
+          "id": "front_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.87, 1.24, 0.55999999999999994],
+          "finish": "paint-sand",
+          "id": "door_mirror_near",
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.87, 1.24, 0.55999999999999994],
+          "finish": "paint-sand",
+          "id": "door_mirror_far",
+          "mirror": true,
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.59999999999999998, 0.76000000000000001, 2.0649999999999999],
+          "finish": "paint-sand",
+          "id": "headlamp_near",
+          "part": "headlamp_round",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.59999999999999998, 0.76000000000000001, 2.0649999999999999],
+          "finish": "paint-sand",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "headlamp_round",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.44, 0.71999999999999997, 0.94999999999999996],
+          "finish": "paint-sand",
+          "id": "battery_tray",
+          "part": "battery_tray",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.44, 0.75, 0.94999999999999996],
+          "finish": "paint-sand",
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [-0.70499999999999996, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_strut_near",
+          "part": "rear_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.70499999999999996, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_strut_far",
+          "mirror": true,
+          "part": "rear_strut",
+          "supportedBy": ["shell"]
+        }
+      ],
+      "id": "classic_4x4_independent",
+      "name": "4×4, independent suspension"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "id": "shell",
+          "part": "hatchback_shell",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "windscreen",
+          "part": "hatchback_windscreen",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "tailgate",
+          "part": "hatchback_tailgate",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "bonnet",
+          "part": "hatchback_bonnet",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_bumper",
+          "part": "hatchback_front_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_bumper",
+          "part": "hatchback_rear_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_axle",
+          "part": "hatchback_rear_axle",
+          "service": {
+            "durationSimSeconds": 45,
+            "mount": "hatchback_rear_axle",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "hatchback_shell"
+          },
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "engine",
+          "part": "hatchback_engine",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "gearbox",
+          "part": "hatchback_gearbox",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "radiator",
+          "part": "hatchback_radiator",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "fuel_tank",
+          "part": "hatchback_fuel_tank",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "exhaust",
+          "part": "hatchback_exhaust",
+          "supportedBy": ["engine", "shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "dashboard",
+          "part": "hatchback_dashboard",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.37, 0.78000000000000003, 0.29999999999999999],
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.55000000000000004, 0.29999999999999999],
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_seat",
+          "part": "hatchback_rear_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_door_near",
+          "part": "hatchback_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_door_far",
+          "mirror": true,
+          "part": "hatchback_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_door_near",
+          "part": "hatchback_rear_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_door_far",
+          "mirror": true,
+          "part": "hatchback_rear_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_wing_near",
+          "part": "hatchback_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_wing_far",
+          "mirror": true,
+          "part": "hatchback_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "tail_lamp_near",
+          "part": "hatchback_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "hatchback_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_strut_near",
+          "part": "hatchback_front_strut",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_front_strut",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "hatchback_shell"
+          },
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_strut_far",
+          "mirror": true,
+          "part": "hatchback_front_strut",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_front_strut",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "hatchback_shell"
+          },
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_near",
+          "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_wheel",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_wheel",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_near",
+          "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_wheel",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_wheel",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.37, 0.29999999999999999, 0],
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.37, 0.29999999999999999, 0],
+          "id": "front_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "id": "door_mirror_near",
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "id": "door_mirror_far",
+          "mirror": true,
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.56000000000000005, 0.64000000000000001, 1.95],
+          "id": "headlamp_near",
+          "part": "car_headlamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.56000000000000005, 0.64000000000000001, 1.95],
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "car_headlamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.55000000000000004, 1.54],
+          "id": "battery_tray",
+          "part": "battery_tray",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.58000000000000007, 1.54],
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [0, 0.29999999999999999, 1],
+          "id": "ballast",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.25, 0.5, -0.90000000000000002],
+          "id": "load_0_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.25, 0.5, -1.7000000000000002],
+          "id": "load_0_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.25, 0.5, -0.90000000000000002],
+          "id": "load_1_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.25, 0.5, -1.7000000000000002],
+          "id": "load_1_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        }
+      ],
+      "id": "hatchback_ballast_front_loaded",
+      "name": "Hatchback, ballast forward, loaded"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "id": "shell",
+          "part": "hatchback_shell",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "windscreen",
+          "part": "hatchback_windscreen",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "tailgate",
+          "part": "hatchback_tailgate",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "bonnet",
+          "part": "hatchback_bonnet",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_bumper",
+          "part": "hatchback_front_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_bumper",
+          "part": "hatchback_rear_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_axle",
+          "part": "hatchback_rear_axle",
+          "service": {
+            "durationSimSeconds": 45,
+            "mount": "hatchback_rear_axle",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "rear_axle",
+            "provider": "hatchback_shell"
+          },
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "engine",
+          "part": "hatchback_engine",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "gearbox",
+          "part": "hatchback_gearbox",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "radiator",
+          "part": "hatchback_radiator",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "fuel_tank",
+          "part": "hatchback_fuel_tank",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "exhaust",
+          "part": "hatchback_exhaust",
+          "supportedBy": ["engine", "shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "dashboard",
+          "part": "hatchback_dashboard",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.37, 0.78000000000000003, 0.29999999999999999],
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.55000000000000004, 0.29999999999999999],
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_seat",
+          "part": "hatchback_rear_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_door_near",
+          "part": "hatchback_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_door_far",
+          "mirror": true,
+          "part": "hatchback_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_door_near",
+          "part": "hatchback_rear_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "rear_door_far",
+          "mirror": true,
+          "part": "hatchback_rear_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_wing_near",
+          "part": "hatchback_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_wing_far",
+          "mirror": true,
+          "part": "hatchback_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "tail_lamp_near",
+          "part": "hatchback_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "hatchback_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_strut_near",
+          "part": "hatchback_front_strut",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_front_strut",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "near",
+            "provider": "hatchback_shell"
+          },
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "id": "front_strut_far",
+          "mirror": true,
+          "part": "hatchback_front_strut",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_front_strut",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "front_strut",
+            "position": "far",
+            "provider": "hatchback_shell"
+          },
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.75, 0.316, 1.24],
+          "id": "front_wheel_near",
+          "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_wheel",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.75, 0.316, 1.24],
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_wheel",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "hatchback_front_strut"
+          },
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.75, 0.316, -1.27],
+          "id": "rear_wheel_near",
+          "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_wheel",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "near",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.75, 0.316, -1.27],
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "wheel_205_55r16",
+          "service": {
+            "durationSimSeconds": 30,
+            "mount": "hatchback_wheel",
+            "qualities": {
+              "wrenching": 1
+            }
+          },
+          "site": {
+            "key": "wheel",
+            "position": "far",
+            "provider": "hatchback_rear_axle"
+          },
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.37, 0.29999999999999999, 0],
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.37, 0.29999999999999999, 0],
+          "id": "front_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "id": "door_mirror_near",
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.86750000000000005, 0.97999999999999998, 0.66000000000000003],
+          "id": "door_mirror_far",
+          "mirror": true,
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.56000000000000005, 0.64000000000000001, 1.95],
+          "id": "headlamp_near",
+          "part": "car_headlamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.56000000000000005, 0.64000000000000001, 1.95],
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "car_headlamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.55000000000000004, 1.54],
+          "id": "battery_tray",
+          "part": "battery_tray",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.58000000000000007, 1.54],
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [0, 0.5, -1.5],
+          "id": "ballast",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.25, 0.5, -0.90000000000000002],
+          "id": "load_0_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.25, 0.5, -1.7000000000000002],
+          "id": "load_0_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.25, 0.5, -0.90000000000000002],
+          "id": "load_1_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.25, 0.5, -1.7000000000000002],
+          "id": "load_1_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        }
+      ],
+      "id": "hatchback_ballast_aft_loaded",
+      "name": "Hatchback, ballast aft, loaded"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "shell",
+          "part": "classic_4x4_shell",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "windscreen",
+          "part": "classic_4x4_windscreen",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tailgate",
+          "part": "classic_4x4_tailgate",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "bonnet",
+          "part": "classic_4x4_bonnet",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_bumper",
+          "part": "classic_4x4_front_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "rear_bumper",
+          "part": "classic_4x4_rear_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "dashboard",
+          "part": "classic_4x4_dashboard",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.48999999999999999, 1.25],
+          "finish": "paint-sand",
+          "id": "engine",
+          "part": "engine_v8_petrol_core",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.32000000000000001, 0.626, 1.4849999999999999],
+          "finish": "paint-sand",
+          "id": "alternator",
+          "part": "alternator_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "finish": "paint-sand",
+          "id": "starter_motor",
+          "part": "starter_motor_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.029999999999999999, 1.05, 1.25],
+          "finish": "paint-sand",
+          "id": "air_box",
+          "part": "air_box_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "finish": "paint-sand",
+          "id": "fuel_pump",
+          "part": "fuel_pump_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.626, 1.5600000000000001],
+          "finish": "paint-sand",
+          "id": "drive_belt",
+          "part": "drive_belt_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.45000000000000001, 0.63],
+          "finish": "paint-sand",
+          "id": "gearbox",
+          "part": "gearbox_inline",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.032000000000000028, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_axle",
+          "part": "beam_axle_light",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.032000000000000028, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_axle",
+          "part": "beam_axle_light",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.33000000000000002, -0.5],
+          "finish": "paint-sand",
+          "id": "prop_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["gearbox", "rear_axle"]
+        },
+        {
+          "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "finish": "paint-sand",
+          "id": "front_prop_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["gearbox", "front_axle"]
+        },
+        {
+          "at": [0, 0.5, 1.8],
+          "finish": "paint-sand",
+          "id": "radiator",
+          "part": "radiator_van",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.16, 0.35999999999999999, -1.7000000000000002],
+          "finish": "paint-sand",
+          "id": "fuel_tank",
+          "part": "fuel_tank_van",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.27000000000000002, -1.7000000000000002],
+          "finish": "paint-sand",
+          "id": "exhaust",
+          "part": "exhaust_car",
+          "supportedBy": ["engine", "shell"]
+        },
+        {
+          "at": [0.37, 1.04, 0.19999999999999996],
+          "finish": "paint-sand",
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.77000000000000002, 0.19999999999999996],
+          "finish": "paint-sand",
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.69999999999999996, -1],
+          "finish": "paint-sand",
+          "id": "rear_bench",
+          "part": "bench_seat_2",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 1.2, -2.0700000000000003],
+          "finish": "paint-sand",
+          "id": "spare_wheel",
+          "part": "spare_wheel_carrier",
+          "supportedBy": ["tailgate"]
+        },
+        {
+          "at": [0, 0.37, -2.1000000000000001],
+          "finish": "paint-sand",
+          "id": "tow_hitch",
+          "part": "tow_hitch",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_wing_near",
+          "part": "classic_4x4_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_wing_far",
+          "mirror": true,
+          "part": "classic_4x4_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_door_near",
+          "part": "classic_4x4_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_door_far",
+          "mirror": true,
+          "part": "classic_4x4_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tail_lamp_near",
+          "part": "classic_4x4_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "classic_4x4_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_strut_near",
+          "part": "front_strut",
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_strut_far",
+          "mirror": true,
+          "part": "front_strut",
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [-0.755, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_wheel_near",
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.755, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.755, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_wheel_near",
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.755, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
+          "finish": "paint-sand",
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.37, 0.52000000000000002, -0.050000000000000003],
+          "finish": "paint-sand",
+          "id": "front_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.87, 1.24, 0.55999999999999994],
+          "finish": "paint-sand",
+          "id": "door_mirror_near",
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.87, 1.24, 0.55999999999999994],
+          "finish": "paint-sand",
+          "id": "door_mirror_far",
+          "mirror": true,
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.59999999999999998, 0.76000000000000001, 2.0649999999999999],
+          "finish": "paint-sand",
+          "id": "headlamp_near",
+          "part": "headlamp_round",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.59999999999999998, 0.76000000000000001, 2.0649999999999999],
+          "finish": "paint-sand",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "headlamp_round",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.44, 0.71999999999999997, 0.94999999999999996],
+          "finish": "paint-sand",
+          "id": "battery_tray",
+          "part": "battery_tray",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.44, 0.75, 0.94999999999999996],
+          "finish": "paint-sand",
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [-0.25, 0.55000000000000004, -1],
+          "id": "load_0_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.25, 0.55000000000000004, -1.8],
+          "id": "load_0_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.25, 0.55000000000000004, -1],
+          "id": "load_1_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.25, 0.55000000000000004, -1.8],
+          "id": "load_1_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        }
+      ],
+      "id": "classic_4x4_loaded",
+      "name": "4×4, loaded"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "shell",
+          "part": "classic_4x4_shell",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "windscreen",
+          "part": "classic_4x4_windscreen",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tailgate",
+          "part": "classic_4x4_tailgate",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "bonnet",
+          "part": "classic_4x4_bonnet",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_bumper",
+          "part": "classic_4x4_front_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "rear_bumper",
+          "part": "classic_4x4_rear_bumper",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "dashboard",
+          "part": "classic_4x4_dashboard",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.48999999999999999, 1.25],
+          "finish": "paint-sand",
+          "id": "engine",
+          "part": "engine_v8_petrol_core",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.32000000000000001, 0.626, 1.4849999999999999],
+          "finish": "paint-sand",
+          "id": "alternator",
+          "part": "alternator_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.27539999999999998, 0.67100000000000004, 1.0800000000000001],
+          "finish": "paint-sand",
+          "id": "starter_motor",
+          "part": "starter_motor_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.029999999999999999, 1.05, 1.25],
+          "finish": "paint-sand",
+          "id": "air_box",
+          "part": "air_box_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.108, 1.0476000000000001, 0.95860000000000001],
+          "finish": "paint-sand",
+          "id": "fuel_pump",
+          "part": "fuel_pump_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.626, 1.5600000000000001],
+          "finish": "paint-sand",
+          "id": "drive_belt",
+          "part": "drive_belt_light",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.45000000000000001, 0.63],
+          "finish": "paint-sand",
+          "id": "gearbox",
+          "part": "gearbox_inline",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.032000000000000028, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_axle",
+          "part": "crossmember_light",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.032000000000000028, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_axle",
+          "part": "crossmember_light",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0.33000000000000002, -0.5],
+          "finish": "paint-sand",
+          "id": "prop_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["gearbox", "rear_axle"]
+        },
+        {
+          "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "finish": "paint-sand",
+          "id": "front_prop_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["gearbox", "front_axle"]
+        },
+        {
+          "at": [0, 0.5, 1.8],
+          "finish": "paint-sand",
+          "id": "radiator",
+          "part": "radiator_van",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.16, 0.35999999999999999, -1.7000000000000002],
+          "finish": "paint-sand",
+          "id": "fuel_tank",
+          "part": "fuel_tank_van",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.41999999999999998, 0.27000000000000002, -1.7000000000000002],
+          "finish": "paint-sand",
+          "id": "exhaust",
+          "part": "exhaust_car",
+          "supportedBy": ["engine", "shell"]
+        },
+        {
+          "at": [0.37, 1.04, 0.19999999999999996],
+          "finish": "paint-sand",
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.77000000000000002, 0.19999999999999996],
+          "finish": "paint-sand",
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 0.69999999999999996, -1],
+          "finish": "paint-sand",
+          "id": "rear_bench",
+          "part": "bench_seat_2",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 1.2, -2.0700000000000003],
+          "finish": "paint-sand",
+          "id": "spare_wheel",
+          "part": "spare_wheel_carrier",
+          "supportedBy": ["tailgate"]
+        },
+        {
+          "at": [0, 0.37, -2.1000000000000001],
+          "finish": "paint-sand",
+          "id": "tow_hitch",
+          "part": "tow_hitch",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_wing_near",
+          "part": "classic_4x4_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_wing_far",
+          "mirror": true,
+          "part": "classic_4x4_front_wing",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_door_near",
+          "part": "classic_4x4_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "front_door_far",
+          "mirror": true,
+          "part": "classic_4x4_front_door",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tail_lamp_near",
+          "part": "classic_4x4_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-sand",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "classic_4x4_tail_lamp",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_strut_near",
+          "part": "front_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_strut_far",
+          "mirror": true,
+          "part": "front_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.755, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_wheel_near",
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["front_strut_near"]
+        },
+        {
+          "at": [0.755, 0.40200000000000002, 1.3400000000000001],
+          "finish": "paint-sand",
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["front_strut_far"]
+        },
+        {
+          "at": [-0.755, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_wheel_near",
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["rear_strut_near"]
+        },
+        {
+          "at": [0.755, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "wheel_265_75r16",
+          "spin": true,
+          "supportedBy": ["rear_strut_far"]
+        },
+        {
+          "at": [-0.37, 0.52000000000000002, -0.050000000000000003],
+          "finish": "paint-sand",
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.37, 0.52000000000000002, -0.050000000000000003],
+          "finish": "paint-sand",
+          "id": "front_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.87, 1.24, 0.55999999999999994],
+          "finish": "paint-sand",
+          "id": "door_mirror_near",
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.87, 1.24, 0.55999999999999994],
+          "finish": "paint-sand",
+          "id": "door_mirror_far",
+          "mirror": true,
+          "part": "door_mirror",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.59999999999999998, 0.76000000000000001, 2.0649999999999999],
+          "finish": "paint-sand",
+          "id": "headlamp_near",
+          "part": "headlamp_round",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.59999999999999998, 0.76000000000000001, 2.0649999999999999],
+          "finish": "paint-sand",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "headlamp_round",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.44, 0.71999999999999997, 0.94999999999999996],
+          "finish": "paint-sand",
+          "id": "battery_tray",
+          "part": "battery_tray",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.44, 0.75, 0.94999999999999996],
+          "finish": "paint-sand",
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [-0.70499999999999996, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_strut_near",
+          "part": "rear_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.70499999999999996, 0.40200000000000002, -1.2],
+          "finish": "paint-sand",
+          "id": "rear_strut_far",
+          "mirror": true,
+          "part": "rear_strut",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.25, 0.55000000000000004, -1],
+          "id": "load_0_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [-0.25, 0.55000000000000004, -1.8],
+          "id": "load_0_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.25, 0.55000000000000004, -1],
+          "id": "load_1_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        },
+        {
+          "at": [0.25, 0.55000000000000004, -1.8],
+          "id": "load_1_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["shell"]
+        }
+      ],
+      "id": "classic_4x4_independent_loaded",
+      "name": "4×4, independent suspension, loaded"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "frame",
+          "part": "light_tactical_vehicle_frame",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "hull",
+          "part": "light_tactical_vehicle_hull",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "bonnet",
+          "part": "light_tactical_vehicle_bonnet",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "grille",
+          "part": "light_tactical_vehicle_grille",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "brush_guard",
+          "part": "light_tactical_vehicle_brush_guard",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "bed_floor",
+          "part": "light_tactical_vehicle_bed_floor",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "tailgate",
+          "part": "light_tactical_vehicle_tailgate",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "windscreen",
+          "part": "light_tactical_vehicle_windscreen",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "dashboard",
+          "part": "light_tactical_vehicle_dashboard",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "roof_hatch",
+          "part": "light_tactical_vehicle_roof_hatch",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "steering_box",
+          "part": "light_tactical_vehicle_steering_box",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, 1.6499999999999999],
+          "finish": "paint-fde",
+          "id": "front_axle",
+          "part": "light_tactical_vehicle_portal_axle",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0, -1.95],
+          "finish": "paint-fde",
+          "id": "rear_axle",
+          "part": "light_tactical_vehicle_portal_axle",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0.5, 1.3799999999999999],
+          "finish": "paint-fde",
+          "id": "engine",
+          "part": "engine_i6_diesel",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0.57999999999999996, 0.58999999999999997],
+          "finish": "paint-fde",
+          "id": "gearbox",
+          "part": "gearbox_truck",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.54000000000000004, -0.87],
+          "finish": "paint-fde",
+          "id": "rear_prop_shaft",
+          "part": "light_tactical_vehicle_rear_prop_shaft",
+          "supportedBy": ["gearbox", "rear_axle"]
+        },
+        {
+          "at": [-0.20000000000000001, 0.55000000000000004, 1.02],
+          "finish": "paint-fde",
+          "id": "front_prop_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["gearbox", "front_axle"]
+        },
+        {
+          "at": [0, 0.62, 2.02],
+          "finish": "paint-fde",
+          "id": "radiator",
+          "part": "radiator_van",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0, 0.35999999999999999, -2.27],
+          "finish": "paint-fde",
+          "id": "fuel_tank",
+          "part": "fuel_tank_car",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [-0.29999999999999999, 0.52000000000000002, -1.3999999999999999],
+          "finish": "paint-fde",
+          "id": "exhaust",
+          "part": "exhaust_military",
+          "supportedBy": ["engine", "frame"]
+        },
+        {
+          "at": [0.57999999999999996, 1.3200000000000001, 0.5],
+          "finish": "paint-fde",
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 1, 0.29999999999999999],
+          "finish": "paint-fde",
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [-0.92000000000000004, 0.46999999999999997, 1.6499999999999999],
+          "finish": "paint-fde",
+          "id": "front_wheel_near",
+          "part": "light_tactical_vehicle_wheel",
+          "spin": true,
+          "supportedBy": ["front_axle", "steering_box"]
+        },
+        {
+          "at": [0.92000000000000004, 0.46999999999999997, 1.6499999999999999],
+          "finish": "paint-fde",
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "light_tactical_vehicle_wheel",
+          "spin": true,
+          "supportedBy": ["front_axle", "steering_box"]
+        },
+        {
+          "at": [-0.92000000000000004, 0.46999999999999997, -1.95],
+          "finish": "paint-fde",
+          "id": "rear_wheel_near",
+          "part": "light_tactical_vehicle_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0.92000000000000004, 0.46999999999999997, -1.95],
+          "finish": "paint-fde",
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "light_tactical_vehicle_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "front_door_near",
+          "part": "light_tactical_vehicle_front_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "front_door_far",
+          "mirror": true,
+          "part": "light_tactical_vehicle_front_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "rear_door_near",
+          "part": "light_tactical_vehicle_rear_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-fde",
+          "id": "rear_door_far",
+          "mirror": true,
+          "part": "light_tactical_vehicle_rear_door",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.57999999999999996, 0.66000000000000003, 0.20000000000000001],
+          "finish": "paint-fde",
+          "id": "front_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.57999999999999996, 0.66000000000000003, 0.20000000000000001],
+          "finish": "paint-fde",
+          "id": "front_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.57999999999999996, 0.66000000000000003, -0.88],
+          "finish": "paint-fde",
+          "id": "rear_seat_near",
+          "part": "front_seat",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.57999999999999996, 0.66000000000000003, -0.88],
+          "finish": "paint-fde",
+          "id": "rear_seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.93000000000000005, 1.28, 0.66000000000000003],
+          "finish": "paint-fde",
+          "id": "mirror_near",
+          "part": "door_mirror",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.93000000000000005, 1.28, 0.66000000000000003],
+          "finish": "paint-fde",
+          "id": "mirror_far",
+          "mirror": true,
+          "part": "door_mirror",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.71999999999999997, 0.85999999999999999, 2.2599999999999998],
+          "finish": "paint-fde",
+          "id": "headlamp_near",
+          "part": "light_tactical_vehicle_headlamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.71999999999999997, 0.85999999999999999, 2.2599999999999998],
+          "finish": "paint-fde",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "light_tactical_vehicle_headlamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.93999999999999995, 0.80000000000000004, 2.2799999999999998],
+          "finish": "paint-fde",
+          "id": "side_lamp_near",
+          "part": "marker_lamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.93999999999999995, 0.80000000000000004, 2.2799999999999998],
+          "finish": "paint-fde",
+          "id": "side_lamp_far",
+          "mirror": true,
+          "part": "marker_lamp",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [-0.88, 0.92000000000000004, -2.5187499999999998],
+          "finish": "paint-fde",
+          "id": "tail_lamp_near",
+          "part": "tail_lamp_small",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.88, 0.92000000000000004, -2.5187499999999998],
+          "finish": "paint-fde",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "tail_lamp_small",
+          "supportedBy": ["hull"]
+        },
+        {
+          "at": [0.5, 0.90000000000000002, 1.25],
+          "finish": "paint-fde",
+          "id": "battery_tray",
+          "part": "truck_battery_tray",
+          "supportedBy": ["frame"]
+        },
+        {
+          "at": [0.5, 0.93000000000000005, 1.25],
+          "finish": "paint-fde",
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [-0.25, 0.69999999999999996, -0.40000000000000002],
+          "id": "load_0_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.25, 0.69999999999999996, -1.2000000000000002],
+          "id": "load_0_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.25, 0.69999999999999996, -2],
+          "id": "load_0_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.25, 0.69999999999999996, -0.40000000000000002],
+          "id": "load_1_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.25, 0.69999999999999996, -1.2000000000000002],
+          "id": "load_1_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.25, 0.69999999999999996, -2],
+          "id": "load_1_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        }
+      ],
+      "id": "light_tactical_vehicle_loaded",
+      "name": "Light tactical vehicle, loaded"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "chassis",
+          "part": "military_truck_chassis",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "cab",
+          "part": "military_truck_cab",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "windscreen",
+          "part": "military_truck_windscreen",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "dashboard",
+          "part": "military_truck_dashboard",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "bonnet",
+          "part": "military_truck_bonnet",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "grille",
+          "part": "military_truck_grille",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "front_bumper",
+          "part": "military_truck_front_bumper",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_bumper",
+          "part": "military_truck_rear_bumper",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.0020000000000000018, 2.2000000000000002],
+          "finish": "paint-olive",
+          "id": "front_axle",
+          "part": "military_truck_front_axle",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.0020000000000000018, -1.3799999999999999],
+          "finish": "paint-olive",
+          "id": "rear_axle_0",
+          "part": "military_truck_axle",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.0020000000000000018, -2.5499999999999998],
+          "finish": "paint-olive",
+          "id": "rear_axle_1",
+          "part": "military_truck_axle",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 1.02, 2.5],
+          "finish": "paint-olive",
+          "id": "engine",
+          "part": "engine_v8_diesel",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.94000000000000006, 1.5249999999999999],
+          "finish": "paint-olive",
+          "id": "gearbox",
+          "part": "gearbox_heavy",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0, 0.42000000000000004, 0.099999999999999978],
+          "finish": "paint-olive",
+          "id": "transfer_case",
+          "part": "military_truck_transfer_case",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.59999999999999998, 1.1899999999999999],
+          "finish": "paint-olive",
+          "id": "front_shaft",
+          "part": "military_truck_front_shaft",
+          "supportedBy": ["transfer_case", "front_axle"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "winch",
+          "part": "military_truck_winch",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.88, -0.16500000000000004],
+          "finish": "paint-olive",
+          "id": "prop_shaft",
+          "part": "prop_shaft_long",
+          "supportedBy": ["transfer_case", "rear_axle_0"]
+        },
+        {
+          "at": [0, 0.66200000000000003, -1.9649999999999999],
+          "finish": "paint-olive",
+          "id": "inter_axle_shaft",
+          "part": "prop_shaft_short",
+          "supportedBy": ["rear_axle_0", "rear_axle_1"]
+        },
+        {
+          "at": [0, 0.97999999999999998, 3.0600000000000001],
+          "finish": "paint-olive",
+          "id": "radiator",
+          "part": "radiator_truck",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [-0.76000000000000001, 0.55000000000000004, -0.080000000000000002],
+          "finish": "paint-olive",
+          "id": "fuel_tank",
+          "part": "military_truck_fuel_tank",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [-1.02, 1.05, 0.33999999999999997],
+          "finish": "paint-olive",
+          "id": "exhaust",
+          "part": "exhaust_side_high",
+          "supportedBy": ["engine", "chassis"]
+        },
+        {
+          "at": [0.52000000000000002, 2.0499999999999998, 1.3],
+          "finish": "paint-olive",
+          "id": "steering_wheel",
+          "part": "steering_wheel",
+          "supportedBy": ["dashboard"]
+        },
+        {
+          "at": [0, 1.5, 1.2000000000000002],
+          "finish": "paint-olive",
+          "id": "gear_lever",
+          "part": "gear_lever",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0.95999999999999996, -0.074999999999999734],
+          "finish": "paint-olive",
+          "id": "battery_tray",
+          "part": "truck_battery_tray",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0.98999999999999999, -0.074999999999999734],
+          "finish": "paint-olive",
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [-0.95999999999999996, 0.52200000000000002, 2.2000000000000002],
+          "finish": "paint-olive",
+          "id": "front_wheel_near",
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [0.95999999999999996, 0.52200000000000002, 2.2000000000000002],
+          "finish": "paint-olive",
+          "id": "front_wheel_far",
+          "mirror": true,
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["front_axle"]
+        },
+        {
+          "at": [-0.95999999999999996, 0.52200000000000002, -1.3799999999999999],
+          "finish": "paint-olive",
+          "id": "middle_wheel_near",
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle_0"]
+        },
+        {
+          "at": [0.95999999999999996, 0.52200000000000002, -1.3799999999999999],
+          "finish": "paint-olive",
+          "id": "middle_wheel_far",
+          "mirror": true,
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle_0"]
+        },
+        {
+          "at": [-0.95999999999999996, 0.52200000000000002, -2.5499999999999998],
+          "finish": "paint-olive",
+          "id": "rear_wheel_near",
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle_1"]
+        },
+        {
+          "at": [0.95999999999999996, 0.52200000000000002, -2.5499999999999998],
+          "finish": "paint-olive",
+          "id": "rear_wheel_far",
+          "mirror": true,
+          "part": "military_truck_wheel",
+          "spin": true,
+          "supportedBy": ["rear_axle_1"]
+        },
+        {
+          "at": [-0.52000000000000002, 1.22, 0.87],
+          "finish": "paint-olive",
+          "id": "seat_near",
+          "part": "front_seat",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0.52000000000000002, 1.22, 0.87],
+          "finish": "paint-olive",
+          "id": "seat_far",
+          "mirror": true,
+          "part": "front_seat",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "door_near",
+          "part": "military_truck_door",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "door_far",
+          "mirror": true,
+          "part": "military_truck_door",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "wing_near",
+          "part": "military_truck_wing",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "wing_far",
+          "mirror": true,
+          "part": "military_truck_wing",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_mudguard_near",
+          "part": "military_truck_rear_mudguard",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_mudguard_far",
+          "mirror": true,
+          "part": "military_truck_rear_mudguard",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-1.02, 1.9199999999999999, 1.46],
+          "finish": "paint-olive",
+          "id": "mirror_near",
+          "part": "door_mirror_large",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [1.02, 1.9199999999999999, 1.46],
+          "finish": "paint-olive",
+          "id": "mirror_far",
+          "mirror": true,
+          "part": "door_mirror_large",
+          "supportedBy": ["cab"]
+        },
+        {
+          "at": [-0.38, 1.4550000000000001, 3.27],
+          "finish": "paint-olive",
+          "id": "headlamp_near",
+          "part": "headlamp_military",
+          "supportedBy": ["grille"]
+        },
+        {
+          "at": [0.38, 1.4550000000000001, 3.27],
+          "finish": "paint-olive",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "headlamp_military",
+          "supportedBy": ["grille"]
+        },
+        {
+          "at": [-0.99999999999999989, 1.52, 2.7000000000000002],
+          "finish": "paint-olive",
+          "id": "side_lamp_near",
+          "part": "marker_lamp",
+          "supportedBy": ["wing_near"]
+        },
+        {
+          "at": [0.99999999999999989, 1.52, 2.7000000000000002],
+          "finish": "paint-olive",
+          "id": "side_lamp_far",
+          "mirror": true,
+          "part": "marker_lamp",
+          "supportedBy": ["wing_far"]
+        },
+        {
+          "at": [-0.82999999999999996, 0.71999999999999997, -3.4099999999999997],
+          "finish": "paint-olive",
+          "id": "tail_lamp_near",
+          "part": "tail_lamp_small",
+          "supportedBy": ["rear_bumper"]
+        },
+        {
+          "at": [0.82999999999999996, 0.71999999999999997, -3.4099999999999997],
+          "finish": "paint-olive",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "tail_lamp_small",
+          "supportedBy": ["rear_bumper"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "bed_floor",
+          "part": "military_cargo_truck_bed_floor",
+          "supportedBy": ["chassis"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "bed",
+          "part": "military_cargo_truck_bed",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "tailgate",
+          "part": "military_cargo_truck_tailgate",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "tilt",
+          "part": "military_cargo_truck_tilt",
+          "supportedBy": ["bed"]
+        },
+        {
+          "at": [-0.75, 1.47, 0],
+          "id": "load_0_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.75, 1.47, -0.80000000000000004],
+          "id": "load_0_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.75, 1.47, -1.6000000000000001],
+          "id": "load_0_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.75, 1.47, -2.4000000000000004],
+          "id": "load_0_3",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.75, 1.47, -3.2000000000000002],
+          "id": "load_0_4",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.25, 1.47, 0],
+          "id": "load_1_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.25, 1.47, -0.80000000000000004],
+          "id": "load_1_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.25, 1.47, -1.6000000000000001],
+          "id": "load_1_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.25, 1.47, -2.4000000000000004],
+          "id": "load_1_3",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [-0.25, 1.47, -3.2000000000000002],
+          "id": "load_1_4",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.25, 1.47, 0],
+          "id": "load_2_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.25, 1.47, -0.80000000000000004],
+          "id": "load_2_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.25, 1.47, -1.6000000000000001],
+          "id": "load_2_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.25, 1.47, -2.4000000000000004],
+          "id": "load_2_3",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.25, 1.47, -3.2000000000000002],
+          "id": "load_2_4",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.75, 1.47, 0],
+          "id": "load_3_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.75, 1.47, -0.80000000000000004],
+          "id": "load_3_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.75, 1.47, -1.6000000000000001],
+          "id": "load_3_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.75, 1.47, -2.4000000000000004],
+          "id": "load_3_3",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        },
+        {
+          "at": [0.75, 1.47, -3.2000000000000002],
+          "id": "load_3_4",
+          "part": "gearbox_truck",
+          "supportedBy": ["bed_floor"]
+        }
+      ],
+      "id": "military_cargo_truck_loaded",
+      "name": "Military cargo truck, loaded"
+    },
+    {
+      "fittings": [
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "belly",
+          "part": "cv9040_hull_belly",
+          "supportedBy": []
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "nose",
+          "part": "cv9040_hull_nose",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "roof",
+          "part": "cv9040_hull_roof",
+          "supportedBy": ["side_near", "side_far"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "engine_deck",
+          "part": "cv9040_engine_deck",
+          "supportedBy": ["nose", "roof"]
+        },
+        {
+          "at": [0, 1.6499999999999999, -0.20000000000000001],
+          "finish": "paint-olive",
+          "id": "turret_ring",
+          "part": "cv9040_turret_ring",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0, 1.7, -0.20000000000000001],
+          "finish": "paint-olive",
+          "id": "turret",
+          "part": "cv9040_turret_core",
+          "supportedBy": ["turret_ring"]
+        },
+        {
+          "at": [0, 2.0699999999999998, 0.64999999999999991],
+          "finish": "paint-olive",
+          "id": "main_gun",
+          "part": "bofors_40mm_l70_autocannon",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.35999999999999999, 2.0699999999999998, 0.64999999999999991],
+          "finish": "paint-olive",
+          "id": "coaxial_machine_gun",
+          "part": "ksp_m39_machine_gun",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.45000000000000001, 2.4500000000000002, 0.099999999999999978],
+          "finish": "paint-olive",
+          "id": "gunner_sight",
+          "part": "ifv_gunner_sight",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-0.45000000000000001, 2.4500000000000002, 0.099999999999999978],
+          "finish": "paint-olive",
+          "id": "commander_sight",
+          "part": "ifv_commander_sight",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-0.45000000000000001, 2.4500000000000002, -1.05],
+          "finish": "paint-olive",
+          "id": "turret_periscope_0",
+          "part": "ifv_turret_periscope",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.45000000000000001, 2.4500000000000002, -1.05],
+          "finish": "paint-olive",
+          "id": "turret_periscope_1",
+          "part": "ifv_turret_periscope",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-0.45000000000000001, 2.4500000000000002, -0.5],
+          "finish": "paint-olive",
+          "id": "commander_hatch",
+          "part": "ifv_turret_hatch",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.45000000000000001, 2.4500000000000002, -0.5],
+          "finish": "paint-olive",
+          "id": "gunner_hatch",
+          "part": "ifv_turret_hatch",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-1.1200000000000001, 2.2000000000000002, -0.44000000000000006],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_0",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-1.1200000000000001, 2.2000000000000002, -0.30000000000000004],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_1",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [-1.1200000000000001, 2.2000000000000002, -0.16],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_2",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [1.1200000000000001, 2.2000000000000002, -0.44000000000000006],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_3",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [1.1200000000000001, 2.2000000000000002, -0.30000000000000004],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_4",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [1.1200000000000001, 2.2000000000000002, -0.16],
+          "finish": "paint-olive",
+          "id": "smoke_launcher_5",
+          "part": "galix_launcher_76mm",
+          "supportedBy": ["turret"]
+        },
+        {
+          "at": [0.089999999999999997, 0.55000000000000004, 1.1000000000000001],
+          "finish": "paint-olive",
+          "id": "engine",
+          "part": "engine_v8_diesel_heavy_core",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.53000000000000003, 0.75, 1.5550000000000002],
+          "finish": "paint-olive",
+          "id": "alternator",
+          "part": "alternator_heavy",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.43500000000000005, 0.82500000000000007, 0.73500000000000021],
+          "finish": "paint-olive",
+          "id": "starter_motor",
+          "part": "starter_motor_heavy",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.68200000000000016, 1.05, 1.1000000000000001],
+          "finish": "paint-olive",
+          "id": "air_box",
+          "part": "air_box_heavy",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.045000000000000012, 1.3700000000000001, 0.55950000000000011],
+          "finish": "paint-olive",
+          "id": "fuel_pump",
+          "part": "fuel_pump_heavy",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [0.089999999999999997, 0.75, 1.675],
+          "finish": "paint-olive",
+          "id": "drive_belt",
+          "part": "drive_belt_heavy",
+          "supportedBy": ["engine"]
+        },
+        {
+          "at": [-0.34000000000000002, 0.55000000000000004, 0.29999999999999999],
+          "finish": "paint-olive",
+          "id": "radiator",
+          "part": "radiator_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.83999999999999997, 2.6200000000000001],
+          "finish": "paint-olive",
+          "id": "transmission",
+          "part": "cv9040_transmission",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.54000000000000004, 1.6509999999999998, 1.3600000000000001],
+          "finish": "paint-olive",
+          "id": "driver_hatch",
+          "part": "cv9040_driver_hatch",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0.54000000000000004, 0.55000000000000004, 2.1499999999999999],
+          "finish": "paint-olive",
+          "id": "driver_seat",
+          "part": "front_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "ammo_rack",
+          "part": "cv9040_ammo_rack",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.84000000000000008, 1.6499999999999999, 1.78],
+          "finish": "paint-olive",
+          "id": "driver_periscope_0",
+          "part": "apc_periscope",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0.54000000000000004, 1.6499999999999999, 1.78],
+          "finish": "paint-olive",
+          "id": "driver_periscope_1",
+          "part": "apc_periscope",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0.24000000000000005, 1.6499999999999999, 1.78],
+          "finish": "paint-olive",
+          "id": "driver_periscope_2",
+          "part": "apc_periscope",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [-1.24, 0, 0],
+          "finish": "paint-olive",
+          "id": "track_near",
+          "part": "cv9040_track_band",
+          "supportedBy": [
+            "sprocket_near",
+            "idler_near",
+            "road_wheel_0_near",
+            "road_wheel_1_near",
+            "road_wheel_2_near",
+            "road_wheel_3_near",
+            "road_wheel_4_near",
+            "road_wheel_5_near",
+            "road_wheel_6_near"
+          ]
+        },
+        {
+          "at": [1.24, 0, 0],
+          "finish": "paint-olive",
+          "id": "track_far",
+          "mirror": true,
+          "part": "cv9040_track_band",
+          "supportedBy": [
+            "sprocket_far",
+            "idler_far",
+            "road_wheel_0_far",
+            "road_wheel_1_far",
+            "road_wheel_2_far",
+            "road_wheel_3_far",
+            "road_wheel_4_far",
+            "road_wheel_5_far",
+            "road_wheel_6_far"
+          ]
+        },
+        {
+          "at": [-1.24, 0.83999999999999997, 2.6200000000000001],
+          "finish": "paint-olive",
+          "id": "sprocket_near",
+          "part": "track_sprocket_armoured",
+          "spin": true,
+          "supportedBy": ["transmission"]
+        },
+        {
+          "at": [1.24, 0.83999999999999997, 2.6200000000000001],
+          "finish": "paint-olive",
+          "id": "sprocket_far",
+          "mirror": true,
+          "part": "track_sprocket_armoured",
+          "spin": true,
+          "supportedBy": ["transmission"]
+        },
+        {
+          "at": [-1.24, 0.62, -2.7799999999999998],
+          "finish": "paint-olive",
+          "id": "idler_near",
+          "part": "track_idler_armoured",
+          "spin": true,
+          "supportedBy": ["side_near"]
+        },
+        {
+          "at": [1.24, 0.62, -2.7799999999999998],
+          "finish": "paint-olive",
+          "id": "idler_far",
+          "mirror": true,
+          "part": "track_idler_armoured",
+          "spin": true,
+          "supportedBy": ["side_far"]
+        },
+        {
+          "at": [-1.24, 0.40000000000000002, -2.1000000000000001],
+          "finish": "paint-olive",
+          "id": "road_wheel_0_near",
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_0_near"]
+        },
+        {
+          "at": [1.24, 0.40000000000000002, -2.1000000000000001],
+          "finish": "paint-olive",
+          "id": "road_wheel_0_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_0_far"]
+        },
+        {
+          "at": [-1.24, 0.40000000000000002, -1.4300000000000002],
+          "finish": "paint-olive",
+          "id": "road_wheel_1_near",
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_1_near"]
+        },
+        {
+          "at": [1.24, 0.40000000000000002, -1.4300000000000002],
+          "finish": "paint-olive",
+          "id": "road_wheel_1_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_1_far"]
+        },
+        {
+          "at": [-1.24, 0.40000000000000002, -0.76000000000000001],
+          "finish": "paint-olive",
+          "id": "road_wheel_2_near",
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_2_near"]
+        },
+        {
+          "at": [1.24, 0.40000000000000002, -0.76000000000000001],
+          "finish": "paint-olive",
+          "id": "road_wheel_2_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_2_far"]
+        },
+        {
+          "at": [-1.24, 0.40000000000000002, -0.089999999999999858],
+          "finish": "paint-olive",
+          "id": "road_wheel_3_near",
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_3_near"]
+        },
+        {
+          "at": [1.24, 0.40000000000000002, -0.089999999999999858],
+          "finish": "paint-olive",
+          "id": "road_wheel_3_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_3_far"]
+        },
+        {
+          "at": [-1.24, 0.40000000000000002, 0.58000000000000007],
+          "finish": "paint-olive",
+          "id": "road_wheel_4_near",
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_4_near"]
+        },
+        {
+          "at": [1.24, 0.40000000000000002, 0.58000000000000007],
+          "finish": "paint-olive",
+          "id": "road_wheel_4_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_4_far"]
+        },
+        {
+          "at": [-1.24, 0.40000000000000002, 1.25],
+          "finish": "paint-olive",
+          "id": "road_wheel_5_near",
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_5_near"]
+        },
+        {
+          "at": [1.24, 0.40000000000000002, 1.25],
+          "finish": "paint-olive",
+          "id": "road_wheel_5_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_5_far"]
+        },
+        {
+          "at": [-1.24, 0.40000000000000002, 1.9200000000000004],
+          "finish": "paint-olive",
+          "id": "road_wheel_6_near",
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_6_near"]
+        },
+        {
+          "at": [1.24, 0.40000000000000002, 1.9200000000000004],
+          "finish": "paint-olive",
+          "id": "road_wheel_6_far",
+          "mirror": true,
+          "part": "road_wheel_armoured",
+          "spin": true,
+          "supportedBy": ["road_arm_6_far"]
+        },
+        {
+          "at": [0, 0.40000000000000002, -2.1000000000000001],
+          "finish": "paint-olive",
+          "id": "road_arm_0_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, -2.1000000000000001],
+          "finish": "paint-olive",
+          "id": "road_arm_0_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, -1.4300000000000002],
+          "finish": "paint-olive",
+          "id": "road_arm_1_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, -1.4300000000000002],
+          "finish": "paint-olive",
+          "id": "road_arm_1_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, -0.76000000000000001],
+          "finish": "paint-olive",
+          "id": "road_arm_2_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, -0.76000000000000001],
+          "finish": "paint-olive",
+          "id": "road_arm_2_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, -0.089999999999999858],
+          "finish": "paint-olive",
+          "id": "road_arm_3_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, -0.089999999999999858],
+          "finish": "paint-olive",
+          "id": "road_arm_3_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, 0.58000000000000007],
+          "finish": "paint-olive",
+          "id": "road_arm_4_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, 0.58000000000000007],
+          "finish": "paint-olive",
+          "id": "road_arm_4_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, 1.25],
+          "finish": "paint-olive",
+          "id": "road_arm_5_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, 1.25],
+          "finish": "paint-olive",
+          "id": "road_arm_5_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, 1.9200000000000004],
+          "finish": "paint-olive",
+          "id": "road_arm_6_near",
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0.40000000000000002, 1.9200000000000004],
+          "finish": "paint-olive",
+          "id": "road_arm_6_far",
+          "mirror": true,
+          "part": "cv9040_road_arm",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "side_near",
+          "part": "cv9040_hull_side",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "side_far",
+          "mirror": true,
+          "part": "cv9040_hull_side",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "fuel_tank_near",
+          "part": "cv9040_fuel_tank",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "fuel_tank_far",
+          "mirror": true,
+          "part": "cv9040_fuel_tank",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-1.25, 1.3937956204379562, 2.5],
+          "finish": "paint-olive",
+          "id": "headlamp_near",
+          "part": "headlamp_military",
+          "supportedBy": ["nose"]
+        },
+        {
+          "at": [1.25, 1.3937956204379562, 2.5],
+          "finish": "paint-olive",
+          "id": "headlamp_far",
+          "mirror": true,
+          "part": "headlamp_military",
+          "supportedBy": ["nose"]
+        },
+        {
+          "at": [-1.3, 1.45, -3.23],
+          "finish": "paint-olive",
+          "id": "tail_lamp_near",
+          "part": "tail_lamp_small",
+          "supportedBy": ["rear"]
+        },
+        {
+          "at": [1.3, 1.45, -3.23],
+          "finish": "paint-olive",
+          "id": "tail_lamp_far",
+          "mirror": true,
+          "part": "tail_lamp_small",
+          "supportedBy": ["rear"]
+        },
+        {
+          "at": [-0.5, 0.55000000000000004, -0.75],
+          "finish": "paint-olive",
+          "id": "battery_tray",
+          "part": "truck_battery_tray",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.5, 0.58000000000000007, -0.75],
+          "finish": "paint-olive",
+          "id": "battery",
+          "part": "car_battery",
+          "supportedBy": ["battery_tray"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear",
+          "part": "cv9040_hull_rear",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "rear_door",
+          "part": "cv9040_rear_door",
+          "supportedBy": ["rear"]
+        },
+        {
+          "at": [0, 1.6509999999999998, -2.5649999999999999],
+          "finish": "paint-olive",
+          "id": "troop_hatch",
+          "part": "cv9040_troop_hatch",
+          "supportedBy": ["roof"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "side_skirt_near",
+          "part": "cv9040_side_skirt",
+          "supportedBy": ["side_near"]
+        },
+        {
+          "at": [0, 0, 0],
+          "finish": "paint-olive",
+          "id": "side_skirt_far",
+          "mirror": true,
+          "part": "cv9040_side_skirt",
+          "supportedBy": ["side_far"]
+        },
+        {
+          "at": [-0.78999999999999992, 0.55000000000000004, -2.7999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_0_near",
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.78999999999999992, 0.55000000000000004, -2.7999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_0_far",
+          "mirror": true,
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.78999999999999992, 0.55000000000000004, -2.2999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_1_near",
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.78999999999999992, 0.55000000000000004, -2.2999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_1_far",
+          "mirror": true,
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.78999999999999992, 0.55000000000000004, -1.7999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_2_near",
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.78999999999999992, 0.55000000000000004, -1.7999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_2_far",
+          "mirror": true,
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.78999999999999992, 0.55000000000000004, -1.2999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_3_near",
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.78999999999999992, 0.55000000000000004, -1.2999999999999998],
+          "finish": "paint-olive",
+          "id": "troop_seat_3_far",
+          "mirror": true,
+          "part": "cv9040_troop_seat",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.75, 1, 0.59999999999999998],
+          "id": "load_0_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.75, 1, -0.20000000000000007],
+          "id": "load_0_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.75, 1, -1],
+          "id": "load_0_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.75, 1, -1.8000000000000003],
+          "id": "load_0_3",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.75, 1, -2.6000000000000001],
+          "id": "load_0_4",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.25, 1, 0.59999999999999998],
+          "id": "load_1_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.25, 1, -0.20000000000000007],
+          "id": "load_1_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.25, 1, -1],
+          "id": "load_1_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.25, 1, -1.8000000000000003],
+          "id": "load_1_3",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [-0.25, 1, -2.6000000000000001],
+          "id": "load_1_4",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.25, 1, 0.59999999999999998],
+          "id": "load_2_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.25, 1, -0.20000000000000007],
+          "id": "load_2_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.25, 1, -1],
+          "id": "load_2_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.25, 1, -1.8000000000000003],
+          "id": "load_2_3",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.25, 1, -2.6000000000000001],
+          "id": "load_2_4",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.75, 1, 0.59999999999999998],
+          "id": "load_3_0",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.75, 1, -0.20000000000000007],
+          "id": "load_3_1",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.75, 1, -1],
+          "id": "load_3_2",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.75, 1, -1.8000000000000003],
+          "id": "load_3_3",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        },
+        {
+          "at": [0.75, 1, -2.6000000000000001],
+          "id": "load_3_4",
+          "part": "gearbox_truck",
+          "supportedBy": ["belly"]
+        }
+      ],
+      "id": "cv9040_loaded",
+      "name": "Tracked fighting vehicle, loaded"
     }
   ]
 }
