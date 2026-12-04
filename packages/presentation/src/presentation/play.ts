@@ -2461,6 +2461,11 @@ const startPlayWith = (
 
   const lookDir = (): Vec3 =>
     aimDirection(replaySample?.yaw ?? input.controls.yaw, replaySample?.pitch ?? input.controls.pitch, NEUTRAL_AIM);
+  /** The way the listener faces: where a drawn detached view looks, else the way the player looks. */
+  const listenerForward = (): Vec3 => {
+    const detached = detachedViewOf();
+    return detached ? aimDirection(detached.yaw, detached.pitch, NEUTRAL_AIM) : lookDir();
+  };
   const clearHeldPoint = (point: Vec3): Vec3 => session.clearPlayerPoint(point, 'held');
   /** The ground the drawn avatar lies along, read as the session reads it so the view's eye is the simulation's. */
   const avatarLie = () => session.playerLie(spectator.avatarYaw(input.controls.yaw));
@@ -4015,11 +4020,7 @@ const startPlayWith = (
     audio.setOutputMuted(unconsciousPresentation);
     updateBuriedPresentation();
     audio.updateHeartbeat(sim.body.exertion.share * 100);
-    const detached = detachedViewOf();
-    audio.updateListener(
-      [camera.position.x, camera.position.y, camera.position.z],
-      detached ? aimDirection(detached.yaw, detached.pitch, NEUTRAL_AIM) : lookDir(),
-    );
+    audio.updateListener([camera.position.x, camera.position.y, camera.position.z], listenerForward());
     audio.updateLoops(worldLoops());
     audio.updateVehicleVoices(vehicleVoiceFeeds);
     menuPointer.update();

@@ -113,24 +113,22 @@ const countingContext = () => {
     listener: { setPosition: () => undefined, setOrientation: () => undefined },
     audioWorklet: {
       addModule: () => {
-        counts.modules++;
+        counts.modules += 1;
         return Promise.resolve();
       },
     },
     resume: () => Promise.resolve(),
     createBuffer: () => ({ getChannelData: () => [] }),
     createPanner: () => {
-      counts.panners++;
+      counts.panners += 1;
       return anyNode();
     },
   };
   const context = new Proxy(own, {
-    get: (target, name) =>
-      typeof name === 'string' && name in target
-        ? target[name]
-        : typeof name === 'string' && name.startsWith('create')
-          ? anyNode
-          : undefined,
+    get: (target, name) => {
+      const key = String(name);
+      return key in target || !key.startsWith('create') ? target[key] : anyNode;
+    },
   });
   return { context, counts };
 };

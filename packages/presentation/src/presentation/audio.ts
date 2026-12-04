@@ -457,8 +457,7 @@ export class GameAudio {
         audibility: this.hearing.audibility(VEHICLE_VOICE_SOUND, feed.positionMetres, feed.occupied),
         positionMetres: feed.positionMetres,
       };
-      const voice =
-        this.vehicleVoices.get(feed.key) ?? this.startVehicleVoice(feed.key, feed.occupied, context, nodes, heard);
+      const voice = this.vehicleVoices.get(feed.key) ?? this.startVehicleVoice(feed, context, nodes, heard);
       if (voice.route) {
         aimRoute(voice.route, heard);
       }
@@ -467,8 +466,7 @@ export class GameAudio {
   }
 
   private startVehicleVoice(
-    key: string,
-    occupied: boolean,
+    { key, occupied }: VehicleVoiceFeed,
     context: AudioContext,
     nodes: Nodes,
     heard: HeardAt,
