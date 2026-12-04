@@ -157,6 +157,19 @@ describe('the powertrain', () => {
     expect(inAir).toBe(onGround);
   });
 
+  it('keeps its gear while a wheel in the air spins up and the ground speed stays low, though the revs race', () => {
+    const [crawl, onNear] = [rolling(CRAWL, 1)[0]!, (wheel: number) => wheel === 0];
+    const held = powertrainOf(2).step(THROTTLE, [crawl, crawl], ahead(), onNear);
+    for (const metresPerSecond of [20, 40, 80]) {
+      const spun = powertrainOf(2).step(THROTTLE, [crawl, rolling(metresPerSecond, 1)[0]!], ahead(), onNear);
+      expect(spun.gear, `wheel in the air at ${metresPerSecond} m/s`).toBe(held.gear);
+      expect(spun.revs).toBeGreaterThan(held.revs);
+      expect(spun.torques[0], 'the wheel on the ground keeps its pull').toBe(held.torques[0]);
+    }
+    const unmoored = powertrainOf(2).step(THROTTLE, [0, rolling(80, 1)[0]!], ahead(), () => false);
+    expect(unmoored.gear, 'none grounded holds it').toBe(held.gear);
+  });
+
   it('holds the car back off the throttle, as the engine drags against the wheels', () => {
     const powertrain = powertrainOf(2);
     for (const metresPerSecond of [10, 25]) {

@@ -478,7 +478,9 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const slides = contacts.map((contact) => slideOf(frame, contact));
       const { demand, weights } = driveRequest(car, input);
-      reading = powertrain?.step(demand, spinRates, weights);
+      reading = powertrain?.step(demand, spinRates, weights, (wheel) =>
+        contacts.some((contact) => contact.index === wheel),
+      );
       torques = reading?.torques ?? [];
       spinFreeWheels(input, contacts, demand.throttle);
       contacts.forEach((contact, at) => {
