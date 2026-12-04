@@ -80,8 +80,9 @@ local independent = classic4x4 + {
 local ballastFront = carrying('hatchback_ballast_front', 'Hatchback, ballast forward', [0, 0.3, 1]);
 local ballastAft = carrying('hatchback_ballast_aft', 'Hatchback, ballast aft', [0, 0.5, -1.5]);
 // Where each build carries a load, by the first weight's front-most place. Each is a place the build leaves empty: the
-// cars carry theirs on the roof, because the boot holds the aft ballast and no cabin has room for a weight; the lighter
-// tactical vehicle and the truck carry theirs on the bed floor and the tracked build in its hull.
+// cars carry theirs on the roof as a top-heavy stress case, because both twins of the ballast pair must carry the same
+// load in the same place and the aft twin's boot is taken; the light tactical vehicle and the truck carry theirs on the
+// bed floor and the tracked build in its hull.
 local roofLoad = { at: [0, 1.95, 0.1], columns: 2, rows: 2, on: 'shell' };
 local hatchbackRoofLoad = roofLoad + { at: [0, 1.45, 0.1] };
 local portalLoad = { at: [0, 0.95, -1.99], columns: 3, rows: 1, on: 'bed_floor' };
