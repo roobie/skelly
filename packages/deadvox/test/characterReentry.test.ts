@@ -1,11 +1,13 @@
+import type { FurnitureDef, Registry } from '@skelly/engine/content';
 import { createSession, IDLE } from '@skelly/engine/session';
-import { makeScale, World } from '@skelly/engine/world';
+import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistryWith } from './baseRegistry.ts';
+import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { fixtureStart } from './fixtures/debugStarts.ts';
 
-const registry = baseRegistryWith([
+const base = baseRegistryWith([
   {
     source: 'reentry-fixture',
     data: {
@@ -13,28 +15,52 @@ const registry = baseRegistryWith([
     },
   },
 ]);
+/** Light pieces as tall as the closet, so nothing can stand on one there. */
+const CLOSET_HEIGHT = 4;
+const LONG_PIECE = 'reentry_long_piece';
+const NOOK_PIECE = 'reentry_nook_piece';
+const closetPiece = (id: string, size: Vec3): [string, FurnitureDef] => [
+  id,
+  {
+    ...base.furniture.get('crate')!,
+    id,
+    size,
+    shape: [{ position: [0, 0, 0], size }],
+    solidFill: 0.1,
+    massKg: base.inventory.get(fixtureIds.player)!.furnitureMove.lift.averageKg / 2,
+  },
+];
+const registry: Registry = {
+  ...base,
+  furniture: new Map([
+    ...base.furniture,
+    closetPiece(LONG_PIECE, [2, CLOSET_HEIGHT, 1]),
+    closetPiece(NOOK_PIECE, [1, CLOSET_HEIGHT, 1]),
+  ]),
+};
 
-/** Solid ground, and with `shaft`, solid rock everywhere but a one-cell-wide shaft around the spawn. */
-const runtime = (shaft = false) =>
+const controls = {
+  active: () => true,
+  intent: () => IDLE,
+  yaw: () => 0,
+  pitch: () => 0,
+  walking: () => false,
+  descending: () => false,
+};
+
+const runtime = () =>
   createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
     world: new World(),
-    isSolid: (x, y, z) => y === 0 || (shaft && (Math.abs(x) > 1 || Math.abs(z) > 1)),
+    isSolid: (_x, y) => y === 0,
     isOpaque: () => false,
     scale: makeScale(0.5),
     seed: 12,
     start: 43_200,
     spawn: [0, 1, 0],
     ready: () => true,
-    controls: {
-      active: () => true,
-      intent: () => IDLE,
-      yaw: () => 0,
-      pitch: () => 0,
-      walking: () => false,
-      descending: () => false,
-    },
+    controls,
     audio: { play: () => undefined },
     notice: () => undefined,
     onRead: () => undefined,
@@ -44,18 +70,66 @@ const baseline = fixtureStart([
   { id: 'token', item: 'reentry_token', destination: { kind: 'hand', role: 'dominant' } },
 ]);
 
-/** A character dies in a shaft holding a lifted crate whose origin another crate has since filled. */
+/**
+ * A stone closet as tall as its pieces: the character's cell, the long piece's two cells beside it along x, and a nook
+ * off the long piece's first cell along z, which the nook piece fills.
+ */
+const STAND: Vec3 = [3, 1, 3];
+const ORIGIN: Vec3 = [4, 1, 3];
+const NOOK: Vec3 = [4, 1, 4];
+const ROOM_COLUMNS = [STAND, ORIGIN, [5, 1, 3], NOOK];
+/** Every cell a piece could be set down on near the character, at the character's feet. */
+const NEARBY: Vec3[] = [-2, -1, 0, 1, 2].flatMap((dx) =>
+  [-2, -1, 0, 1, 2].map((dz): Vec3 => [STAND[0] + dx, STAND[1], STAND[2] + dz]),
+);
+
+/**
+ * A character lifts the closet's long piece and turns it, so standing at its origin it would reach into the nook
+ * piece; the closet has no room for it turned, and the character dies holding it.
+ */
 const crampedDeathWithLiftedPiece = () => {
-  const session = runtime(true);
-  const crate = registry.furniture.get('crate')!;
-  const spec = { type: crate.id, size: crate.size, facing: 'n' as const };
-  const piece = session.inventory.furnish({ ...spec, pos: [3, 1, 3] })!;
-  session.entities.lift(piece);
-  // One cell over, so its own origin differs while its footprint overlaps the lifted crate's.
-  const filler = session.inventory.furnish({ ...spec, pos: [4, 1, 4] })!;
+  const world = new World();
+  const stone = registry.blockIds.get('stone')!;
+  const room = (x: number, y: number, z: number) =>
+    y >= 1 && y <= CLOSET_HEIGHT && ROOM_COLUMNS.some(([cx, , cz]) => cx === x && cz === z);
+  for (let x = 0; x <= 7; x++) {
+    for (let y = 0; y <= CLOSET_HEIGHT + 1; y++) {
+      for (let z = 0; z <= 7; z++) {
+        if (!room(x, y, z)) {
+          world.setBlock(x, y, z, stone);
+        }
+      }
+    }
+  }
+  const solid = (x: number, y: number, z: number) => registry.blocks[world.getBlock(x, y, z)]?.solid === true;
+  const session = createSession({
+    registry,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    world,
+    isSolid: solid,
+    isOpaque: solid,
+    scale: makeScale(0.5),
+    seed: 12,
+    start: 43_200,
+    spawn: [STAND[0] + 0.5, STAND[1], STAND[2] + 0.5],
+    ready: () => true,
+    controls,
+    audio: { play: () => undefined },
+    notice: () => undefined,
+    onRead: () => undefined,
+  });
+  const furnish = (type: string, pos: Vec3) =>
+    session.inventory.furnish({ type, pos: [...pos], size: registry.furniture.get(type)!.size, facing: 'n' });
+  const nook = furnish(NOOK_PIECE, NOOK);
+  const piece = furnish(LONG_PIECE, ORIGIN);
+  const lifted = piece && session.liftFurniture(piece.uid);
+  const turned = session.turnFurniture();
+  // Each refusal leaves the piece carried; a placement that succeeds instead fails the preconditions.
+  const originRefusal = session.placeFurniture(ORIGIN);
+  const nearbyRefusals = NEARBY.map((cell) => session.placeFurniture(cell));
   session.sim.hurt(session.sim.body.health, 'fixture');
   session.frame(1);
-  return { session, piece, filler };
+  return { session, piece, nook, lifted, turned, originRefusal, nearbyRefusals };
 };
 
 describe('controlled character lifetime', () => {
@@ -146,20 +220,36 @@ describe('controlled character lifetime', () => {
     session.dispose();
   });
 
-  it('dies holding a lifted piece with no room beside and its origin filled', () => {
-    const { session, piece, filler } = crampedDeathWithLiftedPiece();
-    expect(session.entities.carrying()).toBe(piece);
-    expect(session.entities.covered(piece.pos, piece.size)).toBe(true);
-    expect(session.entities.at(...filler.pos)).toBe(filler);
-    session.dispose();
+  it('dies holding a lifted piece that fits neither beside nor back at its origin', () => {
+    const { session, piece, nook, lifted, turned, originRefusal, nearbyRefusals } = crampedDeathWithLiftedPiece();
+    try {
+      expect(piece).toBeDefined();
+      expect(nook).toBeDefined();
+      expect(lifted).toBeUndefined();
+      expect(turned).toBeUndefined();
+      expect(originRefusal).toBeTypeOf('string');
+      expect(nearbyRefusals.every((refusal) => typeof refusal === 'string')).toBe(true);
+      expect(session.sim.dead).toBeDefined();
+      expect(session.entities.carrying()).toBe(piece);
+      expect(session.entities.covered(piece!.pos, piece!.size)).toBe(true);
+    } finally {
+      session.dispose();
+    }
   });
 
   // Where such a piece goes awaits BR's ruling; whatever it is, the next character must not inherit it.
-  it.fails('keeps a piece with no room beside and its origin filled from passing to the next character', () => {
+  it.fails('keeps a piece that fits neither beside nor back at its origin from passing to the next character', () => {
     const { session, piece } = crampedDeathWithLiftedPiece();
-    session.replaceControlledCharacter({ handedness: 'right', spawn: [0, 1, 0], start: baseline });
-    expect(session.entities.carrying()).toBeUndefined();
-    expect(session.entities.byUid(piece.uid)).toBe(piece);
-    session.dispose();
+    try {
+      session.replaceControlledCharacter({
+        handedness: 'right',
+        spawn: [STAND[0] + 0.5, 1, STAND[2] + 0.5],
+        start: baseline,
+      });
+      expect.soft(session.entities.carrying()).toBeUndefined();
+      expect.soft(session.entities.byUid(piece!.uid)).toBe(piece);
+    } finally {
+      session.dispose();
+    }
   });
 });
