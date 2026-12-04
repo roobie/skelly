@@ -20,14 +20,13 @@ local reachDown(from, to, forwardDegrees) =
   local y = legAnchors[to][1] - legAnchors[from][1];
   local z = legAnchors[to][2] - legAnchors[from][2];
   0 - (y * std.cos(angle) + z * std.sin(angle));
-// A crouch's ankle undoes the thigh's and knee's turn, so the foot lies flat and the hip rests above the sole by the
-// turned thigh and shin and the ankle's standing height.
+// How far below the hip the ankle stands with the thigh turned forward and the knee bent.
+local legReach(legsForwardDegrees, kneeBendDegrees) =
+  reachDown('hip', 'knee', legsForwardDegrees) + reachDown('knee', 'ankle', legsForwardDegrees - kneeBendDegrees);
+// A crouch's ankle undoes the thigh's and knee's turn, so the foot lies flat as it stands, and the hips drop by
+// however much less the bent leg reaches than the straight one.
 local crouchLegs(legsForwardDegrees, kneeBendDegrees) = {
-  hipDropMetres: hipDropTo(
-    reachDown('hip', 'knee', legsForwardDegrees)
-    + reachDown('knee', 'ankle', legsForwardDegrees - kneeBendDegrees)
-    + hipHeight + legAnchors.ankle[1] - legAnchors.hip[1]
-  ),
+  hipDropMetres: legReach(0, 0) - legReach(legsForwardDegrees, kneeBendDegrees),
   legsForwardDegrees: legsForwardDegrees,
   kneeBendDegrees: kneeBendDegrees,
   ankleDegrees: kneeBendDegrees - legsForwardDegrees,
