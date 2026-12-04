@@ -1051,7 +1051,7 @@ export const ItemSchema = strictObject({
       /** The heaviest load a `lift` part raises; one rating, not a chart over reach. */
       ratedLoadKg: optional(Positive),
       /**
-       * How the part couples the wheels resting on it (`src/core/vehicleSuspension.ts`, `suspensionBeams`). A wheel
+       * How the part couples the wheels resting on it (`src/core/vehicleSuspension.ts`, `suspensionOf`). A wheel
        * with no such part on its support chain hangs on its own spring.
        */
       suspension: optional(VehicleSuspensionSchema),

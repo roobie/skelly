@@ -1,3 +1,4 @@
+import { hangWheels } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import type { WheelFitting } from './carModel.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
@@ -91,8 +92,9 @@ interface BodyFrame {
  * axis, not a ray, so the ground ahead of and below the hub is found at the tyre's rim: the spring compresses as the
  * wheel meets the lip of a step, and the car rides up it. Each spring is sized to the load its wheel carries, so the
  * heavier end sits no lower and rings no slower, and tyre friction at the contact then lets the weight placement show in
- * how the car grips and turns. Steering, drive and braking follow each wheel's `steered` and `driven` roles read from
- * the build. A car with no throttle, brake or handbrake is held by a parking brake, so it does not roll off a slope.
+ * how the car grips and turns. Wheels a solid axle or a bogie couples hang and press as their beam lets them; see
+ * `packages/engine/src/core/vehicleSuspension.ts`, `hangWheels`. Steering, drive and braking follow each wheel's
+ * `steered` and `driven` roles read from the build. A car with no throttle, brake or handbrake is held by a parking brake, so it does not roll off a slope.
  * The spring, friction circle and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only
  * cast rays: its side impulse from start-of-step velocities, its rolling stop shared among the wheels on the ground,
  * its forward push weighed at half in the friction circle and applied at the contact. Only the side push acts at the
@@ -119,6 +121,15 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const sag = GRAVITY / (omega * omega);
   const rest = sag + RAYCAST_TUNING.parkedLengthMetres;
   const reach = RAYCAST_TUNING.castHeadroomMetres;
+  // Spring and damper are per unit of the car's mass, as the controller defines them.
+  const stiffness = shares.map((share) => omega * omega * share);
+  // A wheel on a beam may hang below its spring's rest length, as far as the beam articulates, so it casts that far.
+  const droop = car.wheels.map(() => 0);
+  for (const { ends, articulationMetres } of car.beams) {
+    for (const end of ends) {
+      droop[end] = articulationMetres;
+    }
+  }
   const steerAngles = car.wheels.map(() => 0);
   const lengths = car.wheels.map(() => rest);
   const spins = car.wheels.map(() => 0);
@@ -188,7 +199,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       frame.up.clone().negate(),
       shapes[index]!,
       0,
-      reach + rest,
+      reach + rest + droop[index]!,
       true,
       undefined,
       undefined,
@@ -220,7 +231,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const radius = Math.max(car.wheels[index]!.rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres);
     const hit = world.castRayAndGetNormal(
       new api.Ray(start, frame.up.clone().negate()),
-      reach + rest + radius,
+      reach + rest + droop[index]! + radius,
       true,
       undefined,
       undefined,
@@ -246,16 +257,18 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     return hit ? (groundOf(frame, index, start, hit) ?? castUnderHub(frame, index, start)) : undefined;
   };
 
-  /** Pushes the car up off the ground by the wheel's spring and damper, and returns the force, which bounds its grip. */
-  const suspend = (frame: BodyFrame, contact: WheelContact): number => {
+  /**
+   * Pushes the car up off the ground by the wheel's spring, as `spring` per unit of the car's mass, and its damper, and
+   * returns the force, which bounds its grip.
+   */
+  const suspend = (frame: BodyFrame, contact: WheelContact, spring: number): number => {
     const share = shares[contact.index]!;
     const alignment = contact.normal.dot(frame.up);
     const flat = alignment >= MIN_NORMAL_ALIGNMENT;
     const slant = flat ? 1 / alignment : 1 / MIN_NORMAL_ALIGNMENT;
     const closing = flat ? speedAt(contact.point, contact.normal) * slant : 0;
     const damping = 2 * RAYCAST_TUNING.dampingRatio * omega * share;
-    // Spring and damper are per unit of the car's mass, as the controller defines them.
-    const perMass = omega * omega * share * (rest - contact.length) * slant - damping * closing;
+    const perMass = spring * slant - damping * closing;
     const force = clamp(perMass * car.massKg, 0, share * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor);
     body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
     return force;
@@ -345,16 +358,23 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
         return;
       }
       dragThrough();
-      const contacts = car.wheels.flatMap((_, index) => cast(frame, index) ?? []);
-      lengths.fill(rest);
+      const casts = car.wheels.map((_, index) => cast(frame, index));
+      const hung = hangWheels(
+        car.beams,
+        casts.map((contact) => contact && rest - contact.length),
+        stiffness,
+      );
+      const contacts = casts.flatMap((contact, index) => (contact && hung[index]!.touching ? [contact] : []));
+      hung.forEach(({ compression }, index) => {
+        lengths[index] = rest - compression;
+      });
       touching.fill(false);
       loads.fill(0);
-      const pressings = contacts.map((contact) => suspend(frame, contact));
+      const pressings = contacts.map((contact) => suspend(frame, contact, hung[contact.index]!.spring));
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const sides = contacts.map((contact) => sideImpulse(frame, contact));
       const pulling = pullingAmong(contacts);
       contacts.forEach((contact, at) => {
-        lengths[contact.index] = contact.length;
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;
         grip(frame, input, contact, { side: sides[at]!, pressing: pressings[at]!, grounded: contacts.length, pulling });
