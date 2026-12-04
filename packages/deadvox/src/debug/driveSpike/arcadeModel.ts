@@ -59,7 +59,7 @@ export const ARCADE_TUNING = {
  * Not `Math.tan`, which engines round differently: the [3/2] Pade approximant of tan, built from products and one
  * division only, is exactly rounded in every engine and within a thousandth of the tangent over the steering lock.
  */
-const tanOf = (x: number): number => (x * (15 - x ** 2)) / (15 - 6 * x ** 2);
+const tanOf = (x: number): number => (x * (15 - x * x)) / (15 - 6 * x * x);
 
 const sign = (value: number): number => (value < 0 ? -1 : 1);
 
