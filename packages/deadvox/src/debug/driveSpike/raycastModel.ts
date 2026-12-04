@@ -335,8 +335,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
    * A wheel off the ground has no tyre, so it spins up under its share of the drive, as an open differential lets it. A
    * wheel in a track is held to the belt, which the track's wheels on the ground run at one speed.
    */
-  const spinFreeWheels = (input: DriveInput, contacts: readonly WheelContact[], pedal: number): void => {
-    const grounded = (index: number) => contacts.some((contact) => contact.index === index);
+  const spinFreeWheels = (input: DriveInput, grounded: (index: number) => boolean, pedal: number): void => {
     car.wheels.forEach((wheel, index) => {
       if (grounded(index)) {
         return;
@@ -478,11 +477,10 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const slides = contacts.map((contact) => slideOf(frame, contact));
       const { demand, weights } = driveRequest(car, input);
-      reading = powertrain?.step(demand, spinRates, weights, (wheel) =>
-        contacts.some((contact) => contact.index === wheel),
-      );
+      const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
+      reading = powertrain?.step(demand, spinRates, weights, isGrounded);
       torques = reading?.torques ?? [];
-      spinFreeWheels(input, contacts, demand.throttle);
+      spinFreeWheels(input, isGrounded, demand.throttle);
       contacts.forEach((contact, at) => {
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;

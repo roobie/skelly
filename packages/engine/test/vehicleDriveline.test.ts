@@ -164,10 +164,29 @@ describe('the powertrain', () => {
       const spun = powertrainOf(2).step(THROTTLE, [crawl, rolling(metresPerSecond, 1)[0]!], ahead(), onNear);
       expect(spun.gear, `wheel in the air at ${metresPerSecond} m/s`).toBe(held.gear);
       expect(spun.revs).toBeGreaterThan(held.revs);
-      expect(spun.torques[0], 'the wheel on the ground keeps its pull').toBe(held.torques[0]);
     }
-    const unmoored = powertrainOf(2).step(THROTTLE, [0, rolling(80, 1)[0]!], ahead(), () => false);
-    expect(unmoored.gear, 'none grounded holds it').toBe(held.gear);
+  });
+
+  it('holds a higher gear while no driven wheel is on the ground', () => {
+    const powertrain = powertrainOf(2);
+    let cruising = 0;
+    for (let step = 0; step < 6; step++) {
+      cruising = powertrain.step(THROTTLE, rolling(15), ahead()).gear;
+    }
+    expect(cruising, 'a gear above the first').toBeGreaterThan(0);
+    expect(powertrain.step(THROTTLE, [0, 0], ahead(), () => false).gear).toBe(cruising);
+  });
+
+  it('lets a wheel in the air take in no more energy than the engine makes, however long the other wheel holds still', () => {
+    const [inertia, seconds, step] = [1, 10, 1 / 60];
+    const powertrain = powertrainOf(2);
+    const peakWatts = Math.max(...ENGINE.torqueCurve.map(([revs, torque]) => (torque * revs * 2 * Math.PI) / 60));
+    let rate = 0;
+    for (let tick = 0; tick < seconds / step; tick++) {
+      const { torques } = powertrain.step(THROTTLE, [0, rate], ahead(), (wheel) => wheel === 0);
+      rate += (torques[1]! * step) / inertia;
+    }
+    expect((inertia * rate * rate) / 2).toBeLessThanOrEqual(peakWatts * seconds);
   });
 
   it('holds the car back off the throttle, as the engine drags against the wheels', () => {

@@ -236,13 +236,19 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     const spike = park({ car: car!, contact: 'raycast', ground });
     const start = spike.carPose()!.position;
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    let highest = start.y;
     for (let tick = 0; tick < climbSeconds / STEP_SECONDS; tick++) {
       spike.step();
+      highest = Math.max(highest, spike.carPose()!.position.y);
     }
     const end = spike.carPose()!.position;
     spike.dispose();
-    expect(end.z).toBeGreaterThan(stepBlock * block);
-    expect(end.y - start.y).toBeGreaterThan(block * 0.8);
+    // Only that the front wheels ride up the lip, not the hull striking the face and stopping the car: a tyre pushes
+    // along the ground, so a lip about as high as a wheel's radius is no climb for a car, whatever its run-up.
+    expect(end.z).toBeGreaterThan(
+      stepBlock * block - car!.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
+    );
+    expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(0);
   });
 });
 

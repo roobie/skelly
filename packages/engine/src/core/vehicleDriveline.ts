@@ -273,8 +273,9 @@ export class Powertrain {
    * One step: the gear it shifts to and the torque at each wheel, given each wheel's speed in radians a second along
    * the nose and its `weight`, how much of the asked drive it takes from -1 to 1 (a track run against the other turns
    * the build). The engine's own braking is not weighted: it holds back whatever way the wheels turn. The engine's
-   * revs follow every wheel, so a wheel spinning in the air races the engine, but the gear and the pull are taken from
-   * the wheels `grounded` names, as a transmission that detects wheelspin does, and the gear is held while none is.
+   * revs and its pull follow every wheel, so a wheel spinning in the air races the engine until the redline cuts it out,
+   * but the gear is chosen from the wheels `grounded` names, as a transmission that detects wheelspin does, and is
+   * held while none is.
    */
   step(
     demand: DriveDemand,
@@ -290,9 +291,7 @@ export class Powertrain {
     const raw = Math.abs(output) * ratio * REVS_PER_RADIAN;
     const coupled = Math.min(Math.max(raw, engine.idleRevs), engine.redlineRevs);
     const revs = demand.throttle > 0 ? Math.min(Math.max(coupled, this.launchRevs), engine.redlineRevs) : coupled;
-    // The pull is the engine's at the speed of the wheels on the ground: a racing wheel in the air does not cut it out.
-    const pulled = Math.abs(onGround ?? output) * ratio * REVS_PER_RADIAN;
-    const drive = demand.throttle * this.pullAt(pulled) * ratio * (this.gear === REVERSE_GEAR ? -1 : 1);
+    const drive = demand.throttle * this.pullAt(raw) * ratio * (this.gear === REVERSE_GEAR ? -1 : 1);
     // A slipping clutch passes no braking, so it follows the speed the wheels turn the engine at, not the raised one.
     const rev = (coupled - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
     const braking = -Math.sign(output) * (1 - demand.throttle) * engine.brakingNm * rev * ratio;
