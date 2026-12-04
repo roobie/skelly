@@ -3757,9 +3757,12 @@ the body rather than making first person another art obligation. Missing model,
 anchor or rig data must fail validation instead of silently drawing a partial
 body. An arm segment names every part that turns with it: the finger bones curl as one rigid piece about
 the knuckles and the thumb bones about the thumb root, and the arm model's per-bone joints stay unposed
-until #1675. The leg rig names only the shin and foot, and every other leg-model part turns with the
-thigh: first person draws every leg part, so none can vanish, and a thigh fitting such as a pouch needs no
-rig entry. Hit regions keep a box layout because the body simulation, not the drawn
+until #1675. The leg rig names the shin, the foot and the toes, each hung from the one before, so the toes
+ride the foot; every other leg-model part turns with the thigh: first person draws every leg part, so none
+can vanish, and a thigh fitting such as a pouch needs no rig entry. The clavicles and the thumb are models
+of their own, drawn apart from the bust and the arm and hung at their anchors, because the assets cut them
+off: a clavicle carries the shoulder's flesh forward without turning the chest, and one thumb model sits
+turned on either doll's hand so one glove fits both. Hit regions keep a box layout because the body simulation, not the drawn
 shape, decides where a hit lands. Gore placement must not change with the observer. See `packages/engine/src/core/schema/figures.ts`, `FigureSchema`,
 `packages/presentation/src/render/armRig.ts`, `buildArmRig`, and `packages/presentation/src/render/playerFigure.ts`,
 `playerFigureLayout` and `PLAYER_REGION_BOXES`.
