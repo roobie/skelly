@@ -10,6 +10,7 @@ local common = {
   storeys: 1,
   density: null,
   startTimeGameTimeOfDay: day.defaultStartGameTimeOfDay,
+  reentry: import 'reentry.libsonnet',
   kit: [
     { id: 'jeans', item: 'jeans', count: 1, condition: 0.7, destination: { kind: 'worn' } },
     { id: 'sneakers', item: 'sneakers', count: 1, condition: 0.8, destination: { kind: 'worn' } },
@@ -32,9 +33,14 @@ local common = {
   ],
   defaultForSite: true,
 };
-// Debug-only with every skill at the top level and without inherited beans; see `docs/PROCESS.md`, "Reviews by eye and by play".
+// Debug-only with every skill at the top level and without inherited beans, for the first character and every new
+// one; see `docs/PROCESS.md`, "Reviews by eye and by play".
 local withoutInheritedBeans = { kit: [entry for entry in super.kit if entry.id != 'beans'] };
-local look = withoutInheritedBeans + { debugOnly: true, allSkills: 10 };
+local look = withoutInheritedBeans + {
+  debugOnly: true,
+  allSkills: 10,
+  reentry: (import 'reentry.libsonnet') + withoutInheritedBeans + { id: 'debug_reentry', allSkills: 10 },
+};
 {
   day: day,
   common: common,

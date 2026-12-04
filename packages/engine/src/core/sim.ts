@@ -92,16 +92,17 @@ export class Simulation {
   readonly scheduler = new Scheduler();
   readonly events = new EventQueue<Timed<SimEvent>>();
   readonly compression: Compression;
-  readonly actions: LongActions;
-  readonly needs: Needs;
-  readonly body: Body;
-  readonly exposures: DamageExposures;
-  private readonly onImpact: SimOptions['onImpact'];
-  private readonly impervious: NonNullable<SimOptions['impervious']>;
-  private readonly protectionShare: NonNullable<SimOptions['protectionShare']>;
+  actions: LongActions;
+  needs: Needs;
+  body: Body;
+  exposures: DamageExposures;
+  private onImpact: SimOptions['onImpact'];
+  private onSleepingRecovery: SimOptions['onSleepingRecovery'];
+  private impervious: NonNullable<SimOptions['impervious']>;
+  private protectionShare: NonNullable<SimOptions['protectionShare']>;
   /** Esc pauses everything; the inventory screen doesn't. */
   paused = false;
-  /** Set when health reaches 0; from then on nothing advances. */
+  /** Terminal for the controlled character, not the world scheduler. */
   dead: { cause: string; time: number } | undefined;
   /** Debug-only control is owned by the game; damage sources still run normally. */
   godMode = false;
@@ -118,12 +119,13 @@ export class Simulation {
       this.body.connectResources(options.resources);
     }
     this.onImpact = options.onImpact;
+    this.onSleepingRecovery = options.onSleepingRecovery;
     this.impervious = options.impervious ?? (() => false);
     this.protectionShare = options.protectionShare ?? (() => 0);
     this.exposures = new DamageExposures(options.bodyTuning, (id) => this.rng(`exposure:${id}`).next());
     this.scheduler.register({
       id: 'damage-exposure',
-      enabled: () => this.exposures.active,
+      enabled: () => !this.dead && this.exposures.active,
       rate: 60,
       maxStep: NEEDS_MAX_STEP,
       tick: (_dt, time) => this.advanceExposuresTo(time),
@@ -136,6 +138,7 @@ export class Simulation {
     this.interrupts = this.events.reader();
     this.scheduler.register({
       id: 'needs',
+      enabled: () => !this.dead,
       rate: NEEDS_RATE,
       maxStep: NEEDS_MAX_STEP,
       tick: (dt, time) => {
@@ -144,17 +147,26 @@ export class Simulation {
         for (let index = 1; index < boundaries.length && this.body.health > 0; index += 1) {
           const a = boundaries[index - 1]!;
           const b = boundaries[index]!;
-          this.advanceNeedsSegment({ rest, a, start, onsetEnd, wake, b, awake, options });
+          this.advanceNeedsSegment({ rest, a, start, onsetEnd, wake, b, awake });
         }
         if (this.body.health <= 0) {
           this.die(coreMessage(this.registry, causeOf(this.needs) ?? 'causeInjuries'));
         }
       },
     });
-    // A due treatment resolves before this tick advances an early infection to antibiotic-only.
+    // Long actions tick after needs, which preserves the preceding sleep boundary, and before the body, so a due
+    // treatment resolves before this tick advances an early infection to antibiotic-only.
     this.actions = new LongActions(this);
     this.scheduler.register({
+      id: 'long-action',
+      enabled: () => !this.dead,
+      rate: 1,
+      maxStep: 30,
+      tick: (_dt, time) => this.actions.advance(time),
+    });
+    this.scheduler.register({
       id: 'body',
+      enabled: () => !this.dead,
       rate: NEEDS_RATE,
       maxStep: NEEDS_MAX_STEP,
       tick: (dt, time) => {
@@ -169,6 +181,29 @@ export class Simulation {
     });
   }
 
+  replaceCharacter(options: SimOptions): void {
+    if (!this.dead) {
+      throw new Error('Only a dead character can be replaced');
+    }
+    this.actions.cancel();
+    const fresh = new Simulation(options);
+    this.body = fresh.body;
+    this.needs = fresh.needs;
+    this.exposures = fresh.exposures;
+    this.exposures.seek(this.time);
+    this.actions = new LongActions(this);
+    this.onImpact = fresh.onImpact;
+    this.onSleepingRecovery = fresh.onSleepingRecovery;
+    this.impervious = fresh.impervious;
+    this.protectionShare = fresh.protectionShare;
+    this.pendingInterrupt = undefined;
+    this.interrupts.read();
+    this.compression.stop();
+    this.compression.snap();
+    this.godMode = false;
+    this.dead = undefined;
+  }
+
   private advanceNeedsSegment({
     rest,
     a,
@@ -177,7 +212,6 @@ export class Simulation {
     wake,
     b,
     awake,
-    options,
   }: {
     rest: RestAction | undefined;
     a: number;
@@ -186,7 +220,6 @@ export class Simulation {
     wake: number;
     b: number;
     awake: Readonly<Record<Need, number>>;
-    options: SimOptions;
   }): void {
     const recovering =
       rest !== undefined &&
@@ -201,7 +234,7 @@ export class Simulation {
       rates: recovering ? { ...awake, fatigue: rest.rate } : awake,
       recoveryFactor: asleep ? this.body.sleepRecoveryFactor : 1,
       state: asleep ? 'asleep' : 'awake',
-      onSleepingRecovery: options.onSleepingRecovery,
+      onSleepingRecovery: this.onSleepingRecovery,
       interruptRest:
         rest === undefined
           ? undefined
@@ -504,6 +537,7 @@ export class Simulation {
       return;
     }
     this.dead = { cause, time: this.time };
+    this.actions.cancel();
     this.pendingInterrupt = undefined;
     this.compression.stop();
     this.compression.snap();
@@ -546,7 +580,7 @@ export class Simulation {
 
   /** Advances by an already-planned Sim-time step. Real-time conversion belongs to the outer frame driver. */
   frame(simDt: SimSeconds, until?: number): number {
-    if (this.paused || this.dead) {
+    if (this.paused) {
       return 0;
     }
     // Events emitted between frames (input, debug keys) count too.
@@ -554,11 +588,15 @@ export class Simulation {
     const { c } = this.compression;
     const wanted = Math.min(simDt, this.compression.limits.maxSimPerFrame ?? Number.POSITIVE_INFINITY);
     const dt = until === undefined ? wanted : Math.min(wanted, Math.max(0, until - this.time));
-    const hadAction = this.actions.job !== undefined;
+    const wasDead = this.dead !== undefined;
+    const hadAction = !wasDead && this.actions.job !== undefined;
     const advanced = this.scheduler.advance(
       dt,
       c,
-      () => this.dead !== undefined || this.checkInterruptions() || (hadAction && this.actions.job === undefined),
+      () =>
+        (!wasDead && this.dead !== undefined) ||
+        this.checkInterruptions() ||
+        (hadAction && this.actions.job === undefined),
     );
     this.actions.syncInterruption();
     return advanced;
@@ -566,7 +604,7 @@ export class Simulation {
 
   /** Advances one replay step in Real time, scaled by the recorded compression. */
   frameReplay(realSeconds: number): number {
-    if (this.paused || this.dead) {
+    if (this.paused) {
       return 0;
     }
     if (!Number.isFinite(realSeconds) || realSeconds < 0) {
@@ -575,11 +613,15 @@ export class Simulation {
     this.checkInterruptions();
     const { c } = this.compression;
     const dt = Math.min(realSeconds * c, this.compression.limits.maxSimPerFrame);
-    const hadAction = this.actions.job !== undefined;
+    const wasDead = this.dead !== undefined;
+    const hadAction = !wasDead && this.actions.job !== undefined;
     const advanced = this.scheduler.advance(
       dt,
       c,
-      () => this.dead !== undefined || this.checkInterruptions() || (hadAction && this.actions.job === undefined),
+      () =>
+        (!wasDead && this.dead !== undefined) ||
+        this.checkInterruptions() ||
+        (hadAction && this.actions.job === undefined),
     );
     this.actions.syncInterruption();
     return advanced;

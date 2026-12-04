@@ -316,12 +316,34 @@ const validQuickbarOrigin = (target: TargetState): boolean => {
   }
 };
 
+const createPersonalInventory = (character: HandedCharacter) => ({
+  character,
+  hands: {} as Partial<Record<HandSide, Item>>,
+  worn: Object.create(null) as WornItems<Item>,
+  looted: new Map<string, number>(),
+  quickbarOrigins: new Map<number, TargetState>(),
+});
+
 export class Inventory {
   readonly registry: Registry;
-  readonly character: HandedCharacter;
   readonly factory: ItemFactory;
-  readonly hands: Partial<Record<HandSide, Item>> = {};
-  readonly worn: WornItems<Item> = Object.create(null);
+  private personal: ReturnType<typeof createPersonalInventory>;
+  private readonly retiredCharacters: ReturnType<typeof createPersonalInventory>[] = [];
+  get character() {
+    return this.personal.character;
+  }
+  get hands() {
+    return this.personal.hands;
+  }
+  get worn() {
+    return this.personal.worn;
+  }
+  get looted() {
+    return this.personal.looted;
+  }
+  private get quickbarOrigins() {
+    return this.personal.quickbarOrigins;
+  }
   readonly piles = new Map<string, Pile>();
   readonly deadBodies = new Map<number, DeadBody>();
   private readonly deadBodyOrigins = new Map<string, { pos: Vec3; id: number }>();
@@ -410,9 +432,12 @@ export class Inventory {
       }
     }
   }
-  /** What's been taken out of furniture, by item type: the death screen's looting summary. */
-  readonly looted = new Map<string, number>();
-  private readonly quickbarOrigins = new Map<number, TargetState>();
+
+  replaceCharacter(character: HandedCharacter): void {
+    this.retiredCharacters.push(this.personal);
+    this.personal = createPersonalInventory(character);
+    this.version += 1;
+  }
   readonly entities: BlockEntities;
   readonly vehicles = new VehicleInstances();
   /** Goes up on every change, so views know when to redraw. */
@@ -585,7 +610,7 @@ export class Inventory {
     character: HandedCharacter = DEFAULT_HANDED_CHARACTER,
   ) {
     this.registry = registry;
-    this.character = character;
+    this.personal = createPersonalInventory(character);
     this.factory = factory;
     this.entities = entities;
   }

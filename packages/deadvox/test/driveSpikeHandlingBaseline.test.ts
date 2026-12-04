@@ -135,8 +135,16 @@ const cross = (car: ParkedCar, offset: number) => {
   };
 };
 
-/** The builds the crossed-ground probe compares: the 4x4 with its beam axles, its independent twin and the truck. */
-const CROSSED_BUILDS = ['classic_4x4', 'classic_4x4_independent', 'military_cargo_truck'] as const;
+/**
+ * The matched pairs the crossed-ground probe compares: the 4x4 on its solid axles against its independent twin, and the
+ * truck on a tandem bogie against its own axles on equal springs.
+ */
+const CROSSED_BUILDS = [
+  'classic_4x4',
+  'classic_4x4_independent',
+  'military_cargo_truck_bogie',
+  'military_cargo_truck',
+] as const;
 
 sweepGroup('crossed ground probe', () => {
   it('reports which axles hang and what each wheel carries on diagonally rising ground, over a set of approach offsets', () => {

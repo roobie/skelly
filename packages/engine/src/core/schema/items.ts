@@ -824,6 +824,22 @@ const VehicleServiceFields = {
  */
 const VehicleSiteNamesSchema = record(Id, union([Name, record(Id, Name)]));
 
+/**
+ * A beam that shares what its wheels meet. `articulationMetres` is the most one end may rise over the other, a height
+ * rather than an angle so the beam is posed without trigonometry.
+ */
+const VehicleSuspensionSchema = variant('kind', [
+  /**
+   * A beam axle: its near and far wheel roll it about its middle. Its springs sit `springTrackMetres` apart, inboard of
+   * the wheels, so a wheel pushed up tips the beam and presses the other down rather than lifting it.
+   */
+  strictObject({ kind: literal('solid'), articulationMetres: Positive, springTrackMetres: Positive }),
+  /** A tandem bogie: on each side a beam carries the wheels of two axles and pitches about `pivot`, in the part's frame. */
+  strictObject({ kind: literal('bogie'), articulationMetres: Positive, pivot: ModelPointSchema }),
+]);
+
+export type VehicleSuspension = InferOutput<typeof VehicleSuspensionSchema>;
+
 /** Which part-provided site a placement is: the providing part's item, its site key, and the position it takes. */
 export const VehicleSiteRefSchema = strictObject({
   provider: Id,
@@ -1034,6 +1050,11 @@ export const ItemSchema = strictObject({
       ),
       /** The heaviest load a `lift` part raises; one rating, not a chart over reach. */
       ratedLoadKg: optional(Positive),
+      /**
+       * How the part couples the wheels resting on it (`src/core/vehicleSuspension.ts`, `suspensionOf`). A wheel
+       * with no such part on its support chain hangs on its own spring.
+       */
+      suspension: optional(VehicleSuspensionSchema),
       /**
        * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
        * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.

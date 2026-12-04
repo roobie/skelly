@@ -19,9 +19,27 @@ export interface ScenarioRunState {
   discovery: ScenarioDiscoveryState;
   ruleMembers: string[];
   ruleAnchorsAtGameTimestamp: Record<string, number>;
-  /** When each one-shot event rule fired, by rule id; absence means not yet. */
   eventsFiredAtGameTimestamp: Record<string, number>;
 }
+
+type WorldHistory = Pick<
+  ScenarioRunState,
+  | 'scenario'
+  | 'startedAtGameTimestamp'
+  | 'completedAtGameTimestamp'
+  | 'ruleMembers'
+  | 'ruleAnchorsAtGameTimestamp'
+  | 'eventsFiredAtGameTimestamp'
+>;
+type CharacterRun = Omit<ScenarioRunState, keyof WorldHistory>;
+
+const freshCharacterRun = (): CharacterRun => ({
+  activeRealSeconds: 0,
+  distanceMetres: 0,
+  firstFurnitureReadAtGameTimestamp: null,
+  firstLadderUseAtGameTimestamp: null,
+  discovery: emptyDiscovery(),
+});
 
 const discoveryTimestamps = (state: ScenarioDiscoveryState): (number | null)[] => {
   if (!state || DISCOVERY_EVENTS.some((event) => !(event in state))) {
@@ -91,7 +109,8 @@ export const assertScenarioRun = (
 };
 
 export class ScenarioRun {
-  private readonly state: ScenarioRunState;
+  private readonly history: WorldHistory;
+  private character: CharacterRun;
   constructor(
     scenario: string,
     calendar: number,
@@ -107,75 +126,90 @@ export class ScenarioRun {
         throw new Error('Unknown scenario rule member');
       }
     }
-    this.state = restored
-      ? structuredClone(restored)
-      : {
-          scenario,
-          startedAtGameTimestamp: calendar,
-          completedAtGameTimestamp: null,
-          activeRealSeconds: 0,
-          distanceMetres: 0,
-          firstFurnitureReadAtGameTimestamp: null,
-          firstLadderUseAtGameTimestamp: null,
-          discovery: emptyDiscovery(),
-          ruleMembers: [...rules],
-          ruleAnchorsAtGameTimestamp: Object.fromEntries(rules.map((id) => [id, calendar])),
-          eventsFiredAtGameTimestamp: {},
-        };
+    if (restored) {
+      const {
+        scenario: id,
+        startedAtGameTimestamp,
+        completedAtGameTimestamp,
+        ruleMembers,
+        ruleAnchorsAtGameTimestamp,
+        eventsFiredAtGameTimestamp,
+        ...character
+      } = structuredClone(restored);
+      this.history = {
+        scenario: id,
+        startedAtGameTimestamp,
+        completedAtGameTimestamp,
+        ruleMembers,
+        ruleAnchorsAtGameTimestamp,
+        eventsFiredAtGameTimestamp,
+      };
+      this.character = character;
+    } else {
+      this.history = {
+        scenario,
+        startedAtGameTimestamp: calendar,
+        completedAtGameTimestamp: null,
+        ruleMembers: [...rules],
+        ruleAnchorsAtGameTimestamp: Object.fromEntries(rules.map((id) => [id, calendar])),
+        eventsFiredAtGameTimestamp: {},
+      };
+      this.character = freshCharacterRun();
+    }
+  }
+  replaceCharacter(): void {
+    this.character = freshCharacterRun();
   }
   get won(): boolean {
-    return this.state.completedAtGameTimestamp !== null;
+    return this.history.completedAtGameTimestamp !== null;
   }
   get startedAt(): number {
-    return this.state.startedAtGameTimestamp;
+    return this.history.startedAtGameTimestamp;
   }
   ruleAnchor(rule: string): number | undefined {
-    return Object.hasOwn(this.state.ruleAnchorsAtGameTimestamp, rule)
-      ? this.state.ruleAnchorsAtGameTimestamp[rule]
+    return Object.hasOwn(this.history.ruleAnchorsAtGameTimestamp, rule)
+      ? this.history.ruleAnchorsAtGameTimestamp[rule]
       : undefined;
   }
   fired(rule: string): boolean {
-    return Object.hasOwn(this.state.eventsFiredAtGameTimestamp, rule);
+    return Object.hasOwn(this.history.eventsFiredAtGameTimestamp, rule);
   }
   fire(rule: string, calendar: number): void {
-    if (!this.state.ruleMembers.includes(rule)) {
+    if (!this.history.ruleMembers.includes(rule)) {
       throw new Error(`Unadmitted scenario rule ${rule}`);
     }
-    if (!this.won) {
-      this.state.eventsFiredAtGameTimestamp[rule] ??= calendar;
-    }
+    this.history.eventsFiredAtGameTimestamp[rule] ??= calendar;
   }
   complete(calendar: number): void {
-    if (!this.won) {
-      this.state.completedAtGameTimestamp = calendar;
-    }
+    this.history.completedAtGameTimestamp ??= calendar;
   }
+  // A win ends the world's attempt, so nothing a character does afterwards counts toward it.
   observeFrame(seconds: number, active: boolean): void {
     if (!this.won && active && Number.isFinite(seconds) && seconds > 0) {
-      this.state.activeRealSeconds += seconds;
+      this.character.activeRealSeconds += seconds;
     }
   }
   moved(before: Vec3, after: Vec3, blockSize: number): void {
     if (!this.won) {
-      this.state.distanceMetres += Math.hypot(...after.map((value, axis) => value - before[axis]!)) * blockSize;
+      this.character.distanceMetres += Math.hypot(...after.map((value, axis) => value - before[axis]!)) * blockSize;
     }
   }
   read(calendar: number): void {
     if (!this.won) {
-      this.state.firstFurnitureReadAtGameTimestamp ??= calendar;
+      this.character.firstFurnitureReadAtGameTimestamp ??= calendar;
     }
   }
   entered(calendar: number): void {
     if (!this.won) {
-      this.state.firstLadderUseAtGameTimestamp ??= calendar;
+      this.character.firstLadderUseAtGameTimestamp ??= calendar;
     }
   }
   discover(event: DiscoveryEvent, calendar: number): void {
     if (!this.won) {
-      this.state.discovery[event] ??= calendar;
+      this.character.discovery[event] ??= calendar;
     }
   }
   snapshot(): Readonly<ScenarioRunState> {
-    return freezeSnapshot(structuredClone(this.state));
+    return freezeSnapshot(structuredClone({ ...this.history, ...this.character }));
   }
 }

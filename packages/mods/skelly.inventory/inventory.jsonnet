@@ -38,6 +38,7 @@
         },
         slide: { stepSimSeconds: 2 },
         shove: { minimumSpeedMetresPerSimSecond: 0.5 },
+        deathRelease: { radiusMetres: 8, attempts: 64 },
         carriedView: {
           offsetMetres: [0, -0.5, -0.9],
           sizeMetres: 0.45,

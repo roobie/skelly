@@ -390,10 +390,8 @@ describe('death', () => {
     const cause = coreMessage(live.registry, 'causeThirstAndHunger');
     expect(live.dead!.cause).toBe(cause);
     expect(fast.dead!.cause).toBe(cause);
-    // Nothing moves after death.
-    const at = live.time;
-    expect(live.frame(1)).toBe(0);
-    expect(live.time).toBe(at);
+    // The world runs on after death, and the character dies once.
+    live.frame(1);
     expect(events.read().filter((e) => e.kind === 'death')).toHaveLength(1);
   });
 

@@ -1217,13 +1217,23 @@ const blocksApproach = (inventory: Inventory, entity: BlockEntity, cells: Readon
  * returns why not, leaving everything as it was.
  */
 export const placeFurniture = (mover: FurnitureMover, aimed: Readonly<Vec3>): string | undefined => {
-  const { inventory } = mover;
-  const carried = inventory.entities.carrying()!;
-  const result = carried.floorLocked ? floorLockedPlacement(mover) : placement(mover, aimed);
+  const carried = mover.inventory.entities.carrying()!;
+  return standCarried(mover, carried.floorLocked ? floorLockedPlacement(mover) : placement(mover, aimed));
+};
+
+/**
+ * Stands a piece its dead carrier let go of at a cell, as a put-down would but past any reach, since no one is
+ * reaching; returns why not, leaving everything as it was.
+ */
+export const releaseFurniture = (mover: FurnitureMover, cell: Readonly<Vec3>): string | undefined =>
+  standCarried(mover, placement(mover, cell, true));
+
+const standCarried = (mover: FurnitureMover, result: Placement): string | undefined => {
   if ('refusal' in result) {
     return result.refusal;
   }
-  const entity = carried;
+  const { inventory } = mover;
+  const entity = inventory.entities.carrying()!;
   const shadow = new Shadow(mover.terrainSolid, inventory.entities);
   shadow.fill(entity, result.pos, true);
   const moves = resettlePiles(mover, shadow, pilesOver(inventory, [{ pos: result.pos, size: [...entity.size] }]));

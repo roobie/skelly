@@ -4,6 +4,8 @@ import {
   type PlacedFitting,
   placedFittings,
   rollingRadius,
+  type SuspensionBeam,
+  suspensionOf,
   type VehicleInstance,
   yawForFacing,
 } from '@skelly/engine/vehicles';
@@ -54,6 +56,8 @@ export interface CarModel {
   /** The boxes of every fitting but the wheels and tracks, for a contact model that rolls on something other than their boxes. */
   readonly hullBoxes: readonly Box[];
   readonly wheels: readonly WheelFitting[];
+  /** The beams its suspension parts couple wheels by, indexed into `wheels`; a wheel on none hangs on its own spring. */
+  readonly beams: readonly SuspensionBeam[];
 }
 
 /** Where a parked build stands: the vehicle frame's origin in metres and its turn about up. */
@@ -220,6 +224,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     ),
   );
   const runningGear = new Set([...tracks.map(({ id }) => id), ...trackOf.keys()]);
+  const wheels = [...wheelsOn(undefined), ...tracked];
   return {
     massKg,
     centreOfMass,
@@ -228,7 +233,8 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
     hullBoxes: placed
       .filter(({ id, capabilities }) => !(capabilities.includes('wheel') || runningGear.has(id)))
       .flatMap(({ collision }) => collision),
-    wheels: [...wheelsOn(undefined), ...tracked],
+    wheels,
+    beams: suspensionOf(placed, wheels).beams,
   };
 };
 
