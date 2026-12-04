@@ -270,6 +270,7 @@ const progression = obj({
   attributes: record(positive),
   skills: record(skillLevel),
   practice: record(nonNegative),
+  waitingPractice: record(arr(obj({ tier: skillLevel, amount: nonNegative }))),
   learnedRecipes: arr(str({ nonEmpty: true })),
   abilities: record(obj({ level: nonNegativeInt, practice: nonNegative })),
   pools: record(obj({ amount: nonNegative, depletionDelayRemainingSimSeconds: nonNegative })),
@@ -2116,6 +2117,9 @@ function validateProgressionReferences(
   }
   for (const skill of Object.keys(saved.skills)) {
     check('skill', skill, `character.progression.skills.${skill}`);
+  }
+  for (const skill of Object.keys(saved.waitingPractice)) {
+    check('skill', skill, `character.progression.waitingPractice.${skill}`);
   }
   for (const skill of Object.keys(saved.practice)) {
     check('skill', skill, `character.progression.practice.${skill}`);

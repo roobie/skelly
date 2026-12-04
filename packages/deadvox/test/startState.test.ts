@@ -248,9 +248,7 @@ it('bounds authored skill levels and rejects side-named hands', () => {
 });
 
 describe('debug and fixture starts', () => {
-  it('start the player with every content skill at its top level unless the start opts out', () => {
-    // Every fixture start is walked against its own pack's stack, as `src/cli/validate.ts` scopes each start: the
-    // base registry already holds the default packs, so only the stack's opt-in files are laid over it.
+  const fixtureStarts = () => {
     const available = readAvailablePacks('.');
     const contentOf = (pack: (typeof available)[number]) =>
       pack.manifest.files
@@ -269,12 +267,39 @@ describe('debug and fixture starts', () => {
       }
       return stack;
     };
-    const fixtures = available.flatMap((pack) =>
+    return available.flatMap((pack) =>
       contentOf(pack)
         .flatMap(({ data }) => (data as { starts?: StartDef[] }).starts ?? [])
-        .filter((start) => start.debugOnly && start.allSkills !== null)
+        .filter((start) => start.debugOnly)
         .map((start) => ({ start: parse(StartSchema, start), registry: stackOf(pack) })),
     );
+  };
+
+  it('places every fixture start kit', () => {
+    const fixtures = fixtureStarts();
+    expect(fixtures).not.toEqual([]);
+    for (const { start, registry } of fixtures) {
+      const character = new Character(registry, { handedness: 'right' });
+      const inventory = new Inventory(registry, undefined, undefined, character);
+      const body = new Body(claimed(registry.body, 'player')!);
+      expect(() =>
+        applyStartState(inventory, start, {
+          fresh: true,
+          debugStartKit: true,
+          character,
+          body,
+          damageCell: () => undefined,
+          igniteCell: () => true,
+          loseSupport: () => undefined,
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  it('start the player with every content skill at its top level unless the start opts out', () => {
+    // Every fixture start is walked against its own pack's stack, as `src/cli/validate.ts` scopes each start: the
+    // base registry already holds the default packs, so only the stack's opt-in files are laid over it.
+    const fixtures = fixtureStarts().filter(({ start }) => start.allSkills !== null);
     expect(fixtures.length).toBeGreaterThan(0);
     for (const { start, registry } of fixtures) {
       expect(registry.skills.size).toBeGreaterThan(0);
