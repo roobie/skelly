@@ -237,11 +237,13 @@ const runtime = (
     buildYard(world, worldContent.blockIds.get('stone')!);
   }
   const played: Readonly<SoundEmission>[] = [];
+  const { entities } = new Inventory(worldContent);
   // The game's solidity query holds standing pieces as well as terrain, so a piece stands in an actor's way.
   const solid = (x: number, y: number, z: number): boolean =>
-    worldContent.blocks[world.getBlock(x, y, z)]?.solid === true || session.entities.isSolid(x, y, z);
+    worldContent.blocks[world.getBlock(x, y, z)]?.solid === true || entities.isSolid(x, y, z);
   const session = createSession({
     registry: worldContent,
+    entities,
     actorFigureFiles: stackActorFigureFiles(worldContent),
     world,
     isSolid: solid,
