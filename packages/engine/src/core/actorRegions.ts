@@ -115,7 +115,7 @@ interface PoseBoxContext {
   readonly body: ActorBody;
   readonly voxels: ReadonlyMap<string, BoneVoxels>;
   readonly hidden: ReadonlySet<string>;
-  readonly yaw: Mat3;
+  readonly orientation: Mat3;
   readonly position: Vec3;
   readonly blockSize: number;
   readonly geometryScale: number;
@@ -127,7 +127,7 @@ const posedBlockPoint = (context: PoseBoxContext, transform: Transform, point: r
     transform.r,
     point.map((coordinate) => coordinate * context.geometryScale),
   );
-  const world = applyR(context.yaw, [
+  const world = applyR(context.orientation, [
     transform.t[0] * context.geometryScale + local[0],
     transform.t[1] * context.geometryScale + local[1],
     transform.t[2] * context.geometryScale + local[2],
@@ -148,14 +148,12 @@ const posedVoxelBounds = (
   let lowest = Number.POSITIVE_INFINITY;
   let highest = Number.NEGATIVE_INFINITY;
   for (const point of voxels.centres) {
-    const [, y] = applyR(transform.r, point);
+    const [, y] = posedBlockPoint(context, transform, point);
     lowest = Math.min(lowest, y);
     highest = Math.max(highest, y);
   }
-  const toBlockY = (y: number): number =>
-    context.position[1] + (transform.t[1] * context.geometryScale + y * context.geometryScale) / context.blockSize;
   const margin = ((context.body.voxelSize / 2) * context.geometryScale) / context.blockSize;
-  return { bottomY: toBlockY(lowest) - margin, topY: toBlockY(highest) + margin };
+  return { bottomY: lowest - margin, topY: highest + margin };
 };
 
 const makePosedBoneBox = (region: ActorHitRegion, box: BodyBox, context: PoseBoxContext): PosedBoneBox | undefined => {
@@ -172,7 +170,7 @@ const makePosedBoneBox = (region: ActorHitRegion, box: BodyBox, context: PoseBox
     bone: box.bone,
     ...(isHead ? posedVoxelBounds(context, transform, summary) : {}),
     center: posedBlockPoint(context, transform, box.center),
-    rotation: mulMM(context.yaw, transform.r),
+    rotation: mulMM(context.orientation, transform.r),
     halfSize: box.halfSize.map((extent) => extent * context.geometryScale) as Vec3,
     voxelCentroid: posedBlockPoint(context, transform, summary.centroid),
     voxelCount: summary.count,
@@ -187,7 +185,7 @@ const poseContextFor = (input: ActorPoseInput): PoseBoxContext => {
     body,
     voxels: boneVoxelsOf(body),
     hidden: posed.hidden,
-    yaw: posed.yaw,
+    orientation: posed.orientation,
     position: posed.position,
     blockSize: posed.blockSize,
     geometryScale: body.scale,
