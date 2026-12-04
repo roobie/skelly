@@ -1738,8 +1738,22 @@ try {
     });
     await pressAction(page, 'ui.inventory-toggle');
     logPhase('take-apart and Continue yield inventory to progress');
+    // Which long gun certifies the foregrip is the gun authoring's call, so the flow asks the content.
+    const gunType = await page.evaluate(() => {
+      const { registry } = globalThis.skellyPlayTest.session.inventory;
+      /** @param {string | undefined} id */
+      const gunOf = (id) => (id === undefined ? undefined : registry.models.get(id)?.gun);
+      const grip = gunOf(registry.items.get('foregrip')?.model)?.attachment?.id;
+      return [...registry.items.values()].find(
+        (def) =>
+          def.firearm &&
+          def.twoHanded &&
+          Object.values(gunOf(def.model)?.compatibility ?? {}).some((certified) => certified.includes(grip)),
+      )?.id;
+    });
+    assert.ok(gunType, 'some long gun certifies the foregrip');
     await spawn('foregrip');
-    await spawn('rifle_assault');
+    await spawn(gunType);
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => {
       const inventory = document.querySelector('#inventory');
@@ -1803,7 +1817,7 @@ try {
       return uid;
     };
     const gripUid = await uidFor('foregrip');
-    const rifleUid = await uidFor('rifle_assault');
+    const rifleUid = await uidFor(gunType);
     assert.ok(Number.isSafeInteger(gripUid) && Number.isSafeInteger(rifleUid));
     await clickThroughMenuCursor(`#inventory [data-uid="${gripUid}"]`);
     await pressAction(page, 'inventory.best-pocket');
@@ -2011,7 +2025,7 @@ try {
       screen.update();
     });
     const fitButtons = page.locator('#inventory .inv-details button.inv-option').filter({ hasText: /Fit .*foregrip/i });
-    assert.ok((await fitButtons.count()) > 0, 'held AR offers the pocketed foregrip as a fit action');
+    assert.ok((await fitButtons.count()) > 0, 'the held long gun offers the pocketed foregrip as a fit action');
     const fitButton = fitButtons.first();
     await fitButton.scrollIntoViewIfNeeded();
     const slotId = await fitButton.evaluate((button) =>
@@ -2544,7 +2558,7 @@ try {
     );
     logPhase('shared control states under locked pointer');
     process.stdout.write(
-      `Chromium: live held-AR pocketed-foregrip fit/removal via locked menu click ${JSON.stringify({ fitSettled, removalSettled })}\n`,
+      `Chromium: live held-long-gun pocketed-foregrip fit/removal via locked menu click ${JSON.stringify({ fitSettled, removalSettled })}\n`,
     );
   }
   if (scenarioFlow === 'crafting') {
