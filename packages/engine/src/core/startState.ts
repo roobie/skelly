@@ -215,7 +215,10 @@ export const startSkills = (
   };
 };
 
-export const debugStartKitFor = (registry: Pick<Inventory['registry'], 'items'>, start: Pick<PersonalStartDef, 'kit'>) => {
+export const debugStartKitFor = (
+  registry: Pick<Inventory['registry'], 'items'>,
+  start: Pick<PersonalStartDef, 'kit'>,
+) => {
   const kit = [...registry.items.values()].find((item) => item.debugStartKit);
   if (!kit?.wearable) {
     return;
@@ -228,7 +231,11 @@ export const debugStartKitFor = (registry: Pick<Inventory['registry'], 'items'>,
     : kit;
 };
 
-const applyDebugStartKit = (inventory: Inventory, start: PersonalStartDef, calendar: number | undefined): Item | undefined => {
+const applyDebugStartKit = (
+  inventory: Inventory,
+  start: PersonalStartDef,
+  calendar: number | undefined,
+): Item | undefined => {
   const kit = debugStartKitFor(inventory.registry, start);
   if (kit?.wearable && !inventory.worn[kit.wearable.slot]) {
     applyStartKit(

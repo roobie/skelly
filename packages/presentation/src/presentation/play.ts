@@ -180,10 +180,10 @@ import {
 import type { RagdollConfig } from '../render/ragdoll.ts';
 import { mountActionRadial } from '../ui/actionRadial.ts';
 import { renderAudioOptions } from '../ui/audioOptions.ts';
+import { type CharacterCreation, characterCreation } from '../ui/characterCreation.ts';
 import { chargerPanel } from '../ui/chargerPanel.ts';
 import { mountCraftPanel } from '../ui/craftController.ts';
 import { runningCraftPresentation } from '../ui/craftReadout.ts';
-import { type CharacterCreation, characterCreation } from '../ui/characterCreation.ts';
 import { showDeath } from '../ui/death.ts';
 import { appendError } from '../ui/errorLog.ts';
 import { type ErrorReportContext, setErrorReportContext } from '../ui/errorReport.ts';

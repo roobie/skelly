@@ -4,8 +4,15 @@ import type { StartDef, StartKitEntry } from '@skelly/engine/internal/core/schem
 import { defOf, firearmSlotIds, type Inventory, type Item } from '@skelly/engine/inventory';
 
 export const fixtureReentry = (): StartDef['reentry'] => ({
-  id: 'fixture_reentry', kit: [], wounds: [], skills: {}, recipes: [], abilities: [], pools: [],
-  blockedSpawnRadiusMetres: 5, spawnAttemptsPerFrame: 3,
+  id: 'fixture_reentry',
+  kit: [],
+  wounds: [],
+  skills: {},
+  recipes: [],
+  abilities: [],
+  pools: [],
+  blockedSpawnRadiusMetres: 5,
+  spawnAttemptsPerFrame: 3,
 });
 
 export const fixtureStart = (kit: StartKitEntry[], site = 'testHouse'): StartDef => ({

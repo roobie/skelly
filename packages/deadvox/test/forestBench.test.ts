@@ -32,9 +32,9 @@ import {
 } from '../src/bench/run.ts';
 import { readPageUrl } from '../src/pageUrl.ts';
 import { productModIntake } from '../src/product/mods.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { configFromUrl, content } from './fixtures/startupContent.ts';
-import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const FOREST_START: StartDef = {
   id: 'fixture_bench_forest_start',

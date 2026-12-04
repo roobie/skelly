@@ -3,7 +3,7 @@ import type { HandSide } from '@skelly/engine/inventory';
 /** The choices a new character is made with, read when the player confirms. */
 export interface CharacterCreation {
   readonly element: HTMLFieldSetElement;
-  handedness(): HandSide;
+  readonly handedness: () => HandSide;
 }
 
 /** Copies the first-entry creation fields, so every new character is asked the same way and its own default. */

@@ -10,7 +10,13 @@ import { knownItemSlot, magazineContentsReason } from './magazine.ts';
 import { assertPaperMapItem } from './paperMap.ts';
 import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
-import { type PersonalStartDef, startRowKey, type StartDef, type StartKitEntry, type StartRowList } from './schema/starts.ts';
+import {
+  type PersonalStartDef,
+  type StartDef,
+  type StartKitEntry,
+  type StartRowList,
+  startRowKey,
+} from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
 import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
 import { wornOccupancyIssue, wornSlotOf } from './wornState.ts';
@@ -283,18 +289,29 @@ export const startIssues = (registry: Registry): StartIssue[] => {
       }
     };
     start.reentry.kit.forEach((entry, index) => {
-      if (entry.destination.kind === 'pile') reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
+      if (entry.destination.kind === 'pile') {
+        reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
+      }
     });
-    for (const [personal, personalFail] of [[start, fail], [start.reentry, reentryFail]] as const) {
+    for (const [personal, personalFail] of [
+      [start, fail],
+      [start.reentry, reentryFail],
+    ] as const) {
       kitIssues(registry, personal, personalFail);
       magicIssues(registry, personal, personalFail);
       unknownIds(registry, personal, 'skills', personalFail);
       unknownIds(registry, personal, 'attributes', personalFail);
       personal.recipes.forEach((id, index) => {
-        if (!registry.recipes.has(id)) personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
+        if (!registry.recipes.has(id)) {
+          personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
+        }
       });
       if (body && personal.pools.some(({ pool }) => pool === body.resources.exertion)) {
-        rowFail(personalFail, 'pools', body.resources.exertion)('.pool', 'body resource is already granted by the body');
+        rowFail(
+          personalFail,
+          'pools',
+          body.resources.exertion,
+        )('.pool', 'body resource is already granted by the body');
       }
       personal.wounds.forEach((wound, index) => {
         if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {

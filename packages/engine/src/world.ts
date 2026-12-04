@@ -112,6 +112,7 @@ export {
 export { columnArrival } from './game/columnArrival.ts';
 export { layoutVehicleQueries, registerLayoutVehicles } from './game/layoutVehicles.ts';
 export type { MeshSource, TerrainEditSource } from './game/meshSources.ts';
+export { type ReentrySpawnProbe, ReentrySpawnSearch } from './game/reentrySpawn.ts';
 export type { StreamerStats } from './game/streamer.ts';
 export {
   createTerrainService,
@@ -121,5 +122,4 @@ export {
   type ToTerrain,
 } from './game/terrainProtocol.ts';
 export type { ViewShape } from './game/viewShape.ts';
-export { ReentrySpawnSearch, type ReentrySpawnProbe } from './game/reentrySpawn.ts';
 export { createWorldSetup, playerStartFromWorld, siteForReviewMap, type WorldSetup } from './game/worldSetup.ts';

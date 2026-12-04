@@ -837,10 +837,7 @@ export const gauntletFlow = async (browser, baseUrl) => {
           true,
         );
         await deadCharacter.dispose();
-        assert.equal(
-          await deadPage.evaluate(() => globalThis.skellyPlayTest.session.character.handedness),
-          hand,
-        );
+        assert.equal(await deadPage.evaluate(() => globalThis.skellyPlayTest.session.character.handedness), hand);
         await deadPage.evaluate(() =>
           globalThis.skellyPlayTest.session.sim.hurt(9999, 'gauntlet second death fixture'),
         );
