@@ -288,9 +288,9 @@ describe('debug and fixture starts', () => {
           debugStartKit: true,
           character,
           body,
-          damageCell: () => {},
+          damageCell: () => undefined,
           igniteCell: () => true,
-          loseSupport: () => {},
+          loseSupport: () => undefined,
         }),
       ).not.toThrow();
     }
