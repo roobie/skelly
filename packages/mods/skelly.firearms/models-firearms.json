@@ -9714,7 +9714,8 @@
               "offHand": "handle",
               "parts": {
                 "carrier": 0.29999999999999999,
-                "handle": 0.29999999999999999
+                "handle": 0.29999999999999999,
+                "port-cover:ar15-port-cover": 1
               },
               "turnDegrees": {
                 "pitch": -5,
@@ -9736,7 +9737,8 @@
               "offHand": "handle",
               "parts": {
                 "carrier": 0.29999999999999999,
-                "handle": 0.29999999999999999
+                "handle": 0.29999999999999999,
+                "port-cover:ar15-port-cover": 1
               },
               "turnDegrees": {
                 "pitch": -5,
@@ -9756,7 +9758,9 @@
                 "yaw": -5
               },
               "offHand": "handle",
-              "parts": {},
+              "parts": {
+                "port-cover:ar15-port-cover": 1
+              },
               "turnDegrees": {
                 "pitch": -4,
                 "roll": 55,
@@ -9775,7 +9779,9 @@
                 "yaw": -3
               },
               "offHand": "port",
-              "parts": {},
+              "parts": {
+                "port-cover:ar15-port-cover": 1
+              },
               "turnDegrees": {
                 "pitch": -3,
                 "roll": 40,

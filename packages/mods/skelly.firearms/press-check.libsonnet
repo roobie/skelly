@@ -61,11 +61,17 @@ local pull = 0.3;
 
 local numbered(names) = std.sort(names, function(name) std.parseInt(std.split(name, '-')[1]));
 
-// The pose tool names a moved part by its exported node; the game names it by its action part.
-local partShares(action, moved) = {
-  [id]: std.min(pull, moved[std.split(action.parts[id].node, ':')[0]])
-  for id in std.objectFields(action.parts)
-  if std.objectHas(moved, std.split(action.parts[id].node, ':')[0])
+// The pose tool names a moved part by its exported node; the game names an action part by its id and a part that moves
+// apart from the action, as the port cover does, by its node. The pull cuts only the action's stroke.
+local nodeName(node) = std.split(node, ':')[0];
+local partShares(gun, moved) = {
+  [id]: std.min(pull, moved[nodeName(gun.action.parts[id].node)])
+  for id in std.objectFields(gun.action.parts)
+  if std.objectHas(moved, nodeName(gun.action.parts[id].node))
+} + {
+  [part.node]: moved[nodeName(part.node)]
+  for part in std.get(gun, 'moving', [])
+  if std.objectHas(moved, nodeName(part.node))
 };
 
 function(model)
@@ -81,7 +87,7 @@ function(model)
           firstPerson[name]
           + (if std.objectHas(frame, 'into') then { intoSimSeconds: frame.into } else {})
           + (if std.objectHas(frame, 'hold') then { holdSimSeconds: frame.hold } else {})
-          + (if std.objectHas(frame, 'moved') then { parts: partShares(model.gun.action, frame.moved) } else {})
+          + (if std.objectHas(frame, 'moved') then { parts: partShares(model.gun, frame.moved) } else {})
           for name in names
         ],
       },
