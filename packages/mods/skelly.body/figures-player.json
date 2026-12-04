@@ -10,7 +10,7 @@
           "ownBodyHide": ["spine", "neck"],
           "proneTorsoRollDegrees": -12,
           "stockShoulderLimitMetres": 0.10000000000000001,
-          "stockShoulderOffset": [-0.059999999999999998, 0.029999999999999999, 0.01],
+          "stockShoulderOffset": [-0.021000000000000001, 0.050000000000000003, -0.014999999999999999],
           "torsoRollDegrees": 25,
           "viewBlend": {
             "blendBackRealSeconds": 0.20000000000000001,
@@ -64,43 +64,43 @@
         "handPoses": {
           "fist": {
             "fingersDegrees": 95,
-            "thumbAcrossDegrees": 60,
-            "thumbInDegrees": 45
+            "thumbAcrossDegrees": 96,
+            "thumbInDegrees": 22
           },
           "forend": {
             "fingersDegrees": 90,
-            "thumbAcrossDegrees": 55,
-            "thumbInDegrees": 30
+            "thumbAcrossDegrees": 83,
+            "thumbInDegrees": 4
           },
           "holding": {
             "fingersDegrees": 80,
-            "thumbAcrossDegrees": 50,
-            "thumbInDegrees": 30
+            "thumbAcrossDegrees": 78,
+            "thumbInDegrees": 4
           },
           "open": {
             "fingersDegrees": 10,
-            "thumbAcrossDegrees": 10,
+            "thumbAcrossDegrees": 0,
             "thumbInDegrees": 0
           },
           "pistolCup": {
             "fingersDegrees": 95,
-            "thumbAcrossDegrees": 20,
-            "thumbInDegrees": 10
+            "thumbAcrossDegrees": 45,
+            "thumbInDegrees": -18
           },
           "pistolGrip": {
             "fingersDegrees": 85,
-            "thumbAcrossDegrees": 70,
-            "thumbInDegrees": 35
+            "thumbAcrossDegrees": 100,
+            "thumbInDegrees": 10
           },
           "pistolWrap": {
             "fingersDegrees": 95,
-            "thumbAcrossDegrees": 45,
-            "thumbInDegrees": 20
+            "thumbAcrossDegrees": 71,
+            "thumbInDegrees": -7
           },
           "stockWrist": {
             "fingersDegrees": 90,
-            "thumbAcrossDegrees": 65,
-            "thumbInDegrees": 35
+            "thumbAcrossDegrees": 95,
+            "thumbInDegrees": 10
           }
         },
         "minimumBendDegrees": {

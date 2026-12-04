@@ -91,15 +91,18 @@ local handPose(fingers, thumbAcross, thumbIn) = {
           down: [0.3, -std.sqrt(1 - 0.09), 0],
         },
         minimumBendDegrees: { up: 0, down: 45 },
+        // A thumb's turns are counted from its rest, where it already leans out from the palm and forward, so it
+        // swings further across and less toward the palm than from a thumb hanging along the hand. An open hand
+        // leaves it at rest, clear of whatever the palm shows.
         handPoses: {
-          fist: handPose(95, 60, 45),
-          holding: handPose(80, 50, 30),
-          open: handPose(10, 10, 0),
-          pistolGrip: handPose(85, 70, 35),
-          pistolWrap: handPose(95, 45, 20),
-          pistolCup: handPose(95, 20, 10),
-          stockWrist: handPose(90, 65, 35),
-          forend: handPose(90, 55, 30),
+          fist: handPose(95, 96, 22),
+          holding: handPose(80, 78, 4),
+          open: handPose(10, 0, 0),
+          pistolGrip: handPose(85, 100, 10),
+          pistolWrap: handPose(95, 71, -7),
+          pistolCup: handPose(95, 45, -18),
+          stockWrist: handPose(90, 95, 10),
+          forend: handPose(90, 83, 4),
         },
         // Where the view hangs the right arm, from the eye; the left mirrors it.
         shoulderFromEye: [0.3, -0.55, 0.05],
@@ -178,7 +181,9 @@ local handPose(fingers, thumbAcross, thumbIn) = {
           proneTorsoRollDegrees: -12,
           headRollDegrees: 45,
           neckLengthToleranceFraction: 0.05,
-          stockShoulderOffset: [-0.06, 0.03, 0.01],
+          // The butt rides high in the pocket just inside and ahead of the shoulder joint, which stands behind the
+          // chest's middle, so the comb comes up under the cheek of a face that stands tall above the jaw.
+          stockShoulderOffset: [-0.021, 0.05, -0.015],
           viewBlend: { easing: 'smoothstep', blendBackRealSeconds: 0.2 },
         },
       },
