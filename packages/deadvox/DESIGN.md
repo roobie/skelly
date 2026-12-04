@@ -3918,8 +3918,10 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
    surviving parts as world items. Broken attached mass still matters; detached mass
    does not. A part type is an item, `packages/engine/src/core/schema/items.ts`, `ItemSchema`;
    a build owns its fittings, `packages/engine/src/core/vehicleInstances.ts`, `VehicleBuild`.
-4. **Networks at the fidelity play needs.** Steering is a per-part property. Drive is a
-   per-axle driven flag, so front, rear or all-wheel drive is a build choice. Power and
+4. **Networks at the fidelity play needs.** Steering is a per-part property. Drive
+   follows the drive links from the engine, so front, rear or all-wheel drive is a build
+   choice and a missing shaft cuts the drive past it; see
+   `docs/decisions/0015-handling-on-parts.md`, "Decision". Power and
    fuel are vehicle-wide pools: is there a charged battery, is there a tank with gas. The
    fuel tank is a liquid container, and the battery is part of the electricity system,
    which is a graph with batteries as nodes at base scale (see
@@ -3970,8 +3972,9 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
     channels to sight, hearing, combat, light, projectiles and blasts. Shared furniture
     reasons are in `docs/content.md`, "Furniture solidity".
 
-**Driving and access.** Road-going arcade handling is sufficient for v1 beta;
-greater realism is the post-beta direction under #322. Driving and parked collision
+**Driving and access.** Handling aims for as much realism as play and the
+deterministic performance contract allow, with its data on the parts; see
+`docs/decisions/0015-handling-on-parts.md`, "Decision". Driving and parked collision
 use the project-owned Rapier f64 build shared with ragdolls, under
 `docs/decisions/0009-rapier-f64-build.md`, "Decision". Engine selection does not
 establish handling or integration acceptance. Determinism and streaming
