@@ -23,7 +23,8 @@
             "take_apart": 270
           },
           "gun": {
-            "press-check": 0
+            "press-check": 0,
+            "shut-cover": 90
           },
           "held": {
             "consumable:unload": 180,
@@ -119,6 +120,7 @@
           "chamberSpent": "There's a spent case in the chamber",
           "changeMagazine": "Change magazine",
           "charge": "Charge {gun}",
+          "coverShut": "The port cover is shut",
           "cylinderClosed": "The cylinder is closed",
           "cylinderDetail": "Cylinder: {loaded}/{chambers} loaded",
           "cylinderOpen": "The cylinder is open",
@@ -137,6 +139,7 @@
           "rack": "Rack {gun}",
           "removeMagazine": "Remove magazine",
           "retainedRoundDetail": "Retained round: {round}",
+          "shutCover": "Shut {gun} port cover",
           "spentCase": "spent case",
           "takesNoMagazine": "It takes no magazine",
           "tubeDetail": "Tube: {count}/{capacity} shells"
@@ -678,7 +681,8 @@
         },
         "emote": {
           "gun": "Gun",
-          "press-check": "Press-check"
+          "press-check": "Press-check",
+          "shut-cover": "Shut cover"
         },
         "handling": {
           "castPreparing": "Preparing {spell}",
