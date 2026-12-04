@@ -1,0 +1,83 @@
+/**
+ * One wheel's spin through one step: the drive turns it, its tyre pushes the car and is pushed back by it, and the
+ * brakes and rolling resistance hold it back. Rapier-free, with the speeds and masses a contact model measures passed
+ * in, so its invariants are testable without a physics engine (`packages/deadvox/docs/decisions/0015-handling-on-parts.md`).
+ */
+
+export interface WheelSpin {
+  /** Radians a second, positive along the nose. */
+  readonly rate: number;
+  /** Kilograms square metres. */
+  readonly inertia: number;
+  readonly radiusMetres: number;
+}
+
+export interface WheelTorques {
+  /** Newton metres the drive turns the wheel with; negative holds it back. */
+  readonly drive: number;
+  /** The most newton metres the brakes and rolling resistance hold the wheel back with, never turning it the other way. */
+  readonly held: number;
+}
+
+/** The ground under a wheel in contact. */
+export interface WheelGround {
+  /** The car's speed along the wheel at the contact. */
+  readonly along: number;
+  /** The car's effective mass along the wheel at the contact, as this wheel's share of it. */
+  readonly carMassKg: number;
+  /** The force the tyre pushes the car along with when its rim moves at `rimSpeed`; it is capped here, not in the tyre. */
+  readonly push: (rimSpeed: number) => number;
+}
+
+export interface WheelStepped {
+  /** The impulse along the wheel the tyre applies to the car; the wheel takes the opposite. */
+  readonly impulse: number;
+  readonly rate: number;
+}
+
+/** `rate` brought towards zero by `by`, and no further. */
+const held = (rate: number, by: number): number => rate - Math.sign(rate) * Math.min(Math.abs(rate), by);
+
+/**
+ * The impulse that brings the wheel's rim to the car's speed at the contact, with the brakes holding the wheel. The
+ * speed the rim and the car differ by falls as the impulse grows, because the wheel's reaction slows its rim and the
+ * push speeds the car, so one impulse closes the gap; it is the one of the three ranges of a held wheel (turning
+ * forward, locked, turning back) that its own range contains.
+ */
+const matchingImpulse = (driven: number, wheel: WheelSpin, holding: number, ground: WheelGround): number => {
+  const { inertia, radiusMetres: radius } = wheel;
+  const { along, carMassKg } = ground;
+  const wheelMassKg = 1 / (1 / carMassKg + (radius * radius) / inertia);
+  const turning = (sign: 1 | -1) => ((driven - sign * holding) * radius - along) * wheelMassKg;
+  const locked = -along * carMassKg;
+  const forward = turning(1);
+  if (driven - (forward * radius) / inertia > holding) {
+    return forward;
+  }
+  if (Math.abs(driven - (locked * radius) / inertia) <= holding) {
+    return locked;
+  }
+  return turning(-1);
+};
+
+/**
+ * Steps one wheel. In the air it only turns under the drive, held back by its brakes. On the ground its tyre pushes the
+ * car by the force its slip gives, but by no more than takes the rim and the car to one speed, so a wheel and the ground
+ * settle together instead of overshooting; a brake that holds a locked wheel lets it push the car to rest.
+ */
+export const wheelStep = (
+  wheel: WheelSpin,
+  { drive, held: hold }: WheelTorques,
+  timestepSeconds: number,
+  ground?: WheelGround,
+): WheelStepped => {
+  const driven = wheel.rate + (drive * timestepSeconds) / wheel.inertia;
+  const holding = (hold * timestepSeconds) / wheel.inertia;
+  if (!ground) {
+    return { impulse: 0, rate: held(driven, holding) };
+  }
+  const reach = matchingImpulse(driven, wheel, holding, ground);
+  const wanted = ground.push(driven * wheel.radiusMetres) * timestepSeconds;
+  const impulse = reach >= 0 ? Math.min(Math.max(wanted, 0), reach) : Math.max(Math.min(wanted, 0), reach);
+  return { impulse, rate: held(driven - (impulse * wheel.radiusMetres) / wheel.inertia, holding) };
+};

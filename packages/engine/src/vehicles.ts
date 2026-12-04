@@ -45,4 +45,11 @@ export {
   type WheelCoupling,
 } from './core/vehicleSuspension.ts';
 export { type TyreForce, type TyreMotion, tyreForce } from './core/vehicleTyres.ts';
+export {
+  type WheelGround,
+  type WheelSpin,
+  type WheelStepped,
+  type WheelTorques,
+  wheelStep,
+} from './core/vehicleWheel.ts';
 export { vehicleWorkHooks } from './core/vehicleWork.ts';
