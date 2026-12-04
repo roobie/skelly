@@ -112,7 +112,11 @@ export function createHandUse(deps: HandUseDeps): HandUse {
       floor: session.pileFloor,
       downedBodies: [...session.actorStore.entries()]
         .filter(([, actor]) => actor.incapacitated)
-        .map(([id, actor]) => ({ id, body: actor.body })),
+        .map(([id, actor]) => ({ id, body: session.actors.searchBody(actor) })),
+      deadBodies: [...session.inventory.deadBodies.values()].map((body) => ({
+        id: body.id,
+        body: session.inventory.deadBodySearchBody(body, s),
+      })),
     });
   };
   /** The furniture in the crosshair from the session's eye, if the pick found furniture. */

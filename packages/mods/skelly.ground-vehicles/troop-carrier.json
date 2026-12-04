@@ -144,6 +144,10 @@
   "models": [
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.96875000000000011, 2.25, -0.31249999999999978],
+        "min": [-1.0937500000000007, 2, -2.59375]
+      },
       "file": "assets/models/apc_rifle_rack.glb",
       "id": "apc_rifle_rack",
       "itemPresentation": {
@@ -174,6 +178,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87500000000000022, 1.3125, 0.81249999999999989],
+        "min": [0.46875, 0.8125, -1.9428902930940239e-16]
+      },
       "file": "assets/models/apc_ammo_rack.glb",
       "id": "apc_ammo_rack",
       "itemPresentation": {
@@ -205,6 +213,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.93749999999999989, 1.1875, 0.46875000000000028],
+        "min": [-1.34375, 0.625, -0.34374999999999972]
+      },
       "file": "assets/models/apc_stowage_bin.glb",
       "id": "apc_stowage_bin",
       "itemPresentation": {
@@ -240,6 +252,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.78125, 2.1875, 0.65625000000000022],
+        "min": [-1.15625, 1.3125, -0.18749999999999983]
+      },
       "file": "assets/models/apc_wall_locker.glb",
       "id": "apc_wall_locker",
       "itemPresentation": {

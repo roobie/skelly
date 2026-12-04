@@ -192,7 +192,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 86;
+export const SAVE_SCHEMA_VERSION = 87;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -628,6 +628,29 @@ const targetStateSchema = obj({
 });
 const inventoryCore = obj({
   nextItemUid: positiveInt,
+  nextDeadBodyId: positiveInt,
+  deadBodyOrigins: arr(obj({ pos: vec3, id: positiveInt })),
+  deadBodies: arr(
+    obj({
+      id: positiveInt,
+      rotAtSimTimestamp: nonNegative,
+      look: union(
+        obj({ actor: str({ id: true }), figureSeed: safeInt }),
+        obj({ figure: str({ id: true }), type: str({ id: true }) }),
+      ),
+      pos: vec3,
+      facing: vec3,
+      wounds: record(nonNegative),
+      severed: arr(str({ nonEmpty: true })),
+      carved: arr(nonNegativeInt),
+      searched: bool,
+      worn: record(
+        lazy(() => itemSchema),
+        str({ id: true }),
+      ),
+      carry: arr(lazy(() => itemSchema)),
+    }),
+  ),
   hands: obj({ right: opt(lazy(() => itemSchema)), left: opt(lazy(() => itemSchema)) }),
   worn: record(
     lazy(() => itemSchema),
@@ -664,12 +687,6 @@ const blockEntitySchema = obj({
   bar: opt(obj({ side: enumeration(['front', 'back']), item: str({ id: true }) })),
   boarding: opt(obj({ side: enumeration(['front', 'back']), type: str({ id: true }), open: opt(enumeration([true])) })),
   pockets: opt(arr(arr(pocketEntrySchema))),
-  worn: opt(
-    record(
-      lazy(() => itemSchema),
-      str({ id: true }),
-    ),
-  ),
   work: opt(lazy(() => itemSchema)),
   housing: opt(arr(obj({ slot: str({ id: true }), item: opt(lazy(() => itemSchema)) }))),
   charging: opt(obj({ batteryUid: positiveInt, atGameMilliseconds: nonNegativeInt })),
@@ -1590,6 +1607,9 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       aim: snapshot.character.aim,
       inventory: {
         nextItemUid: savedInventory.nextItemUid,
+        nextDeadBodyId: savedInventory.nextDeadBodyId,
+        deadBodies: savedInventory.deadBodies,
+        deadBodyOrigins: savedInventory.deadBodyOrigins,
         hands: savedInventory.hands,
         worn: savedInventory.worn,
         looted: savedInventory.looted,
@@ -2174,6 +2194,14 @@ function validateActorEquipmentReferences(
       check('outfitMix', spawn.outfitMix, `world.actorSpawnEligibility.instances[${index}].spawn.outfitMix`);
     }
   }
+  for (const deadRecord of snapshot.character.inventory.deadBodies) {
+    check(
+      'actor' in deadRecord.look ? 'actor' : 'furniture',
+      'actor' in deadRecord.look ? deadRecord.look.actor : deadRecord.look.type,
+      `inventory.deadBodies.${deadRecord.id}.look`,
+    );
+    validateWornReferences(deadRecord.worn, lookup, `inventory.deadBodies.${deadRecord.id}.worn`);
+  }
   for (const [index, savedActor] of snapshot.world.actors.actors.entries()) {
     if (savedActor.actor.outfit !== undefined) {
       check('actorOutfit', savedActor.actor.outfit, `world.actors[${index}].outfit`);
@@ -2215,7 +2243,6 @@ function validateContentReferences(snapshot: SaveSnapshot, lookup: SaveContentLo
   }
   for (const [ei, entity] of snapshot.character.inventory.entities.entities.entries()) {
     check('furniture', entity.type, `character.inventory.entities[${ei}].type`);
-    validateWornReferences(entity.worn ?? {}, lookup, `character.inventory.entities[${ei}].worn`);
   }
   const grabbed = grabbedLadder(snapshot);
   if (grabbed) {

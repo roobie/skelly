@@ -175,9 +175,22 @@ describe('controlled character lifetime', () => {
       spawner: session.spawner,
       factory: session.inventory.factory,
       piles: session.inventory.piles,
+      deadBodies: session.inventory.deadBodies,
       entities: session.entities,
       vehicles: session.vehicles,
     };
+    const bodyDef = [...registry.furniture.values()].find((def) => def.corpse)!;
+    const bodyOrigin: Vec3 = [6, 1, 0];
+    session.inventory.furnish(
+      { type: bodyDef.id, pos: bodyOrigin, size: bodyDef.size, facing: 'n' },
+      [{ type: 'reentry_token', count: 1, condition: 1 }],
+      [],
+      1,
+    );
+    const savedBody = session.inventory.authoredBodyAt(bodyOrigin)!;
+    const bodyToken = [...session.inventory.items()].find(({ item }) => item.type === 'reentry_token')!.item;
+    expect(savedBody).toBeDefined();
+    expect(bodyToken).toBeDefined();
     const token = session.inventory.create('reentry_token');
     expect(session.inventory.add(token, { kind: 'hand', side: 'right' })).toBe(true);
     const pileToken = session.inventory.create('reentry_token');
@@ -215,6 +228,8 @@ describe('controlled character lifetime', () => {
       expect(session.character.handedness).toBe(handedness);
       session.frame(1);
       expect(session.inventory.itemByUid(pileToken.uid)).toBe(pileToken);
+      expect(session.inventory.deadBodies.get(savedBody.id)).toBe(savedBody);
+      expect(session.inventory.itemByUid(bodyToken.uid)).toBe(bodyToken);
       expect(session.inventory.pileAt([3, 1, 0])).toBeUndefined();
     }
     const after = {
@@ -223,6 +238,7 @@ describe('controlled character lifetime', () => {
       spawner: session.spawner,
       factory: session.inventory.factory,
       piles: session.inventory.piles,
+      deadBodies: session.inventory.deadBodies,
       entities: session.entities,
       vehicles: session.vehicles,
     };

@@ -1111,6 +1111,7 @@ export const createSession = (options: SessionOptions) => {
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
+  inventory.simTimestamp = () => sim.time;
   inventory.cellRepair = worldCellRepair(world, registry);
   const bindWorldPlacement = () => {
     if (!options.terrainDestruction) {
@@ -2345,6 +2346,8 @@ export const createSession = (options: SessionOptions) => {
     },
   });
   inventory.actorItems = () => actorSystem.itemOwners();
+  inventory.downedBodyProxy = (actor) => actorSystem.searchBody(actor);
+  inventory.deadBodyProxy = (record) => actorSystem.deadBodySearch(record);
   const makePlayerCombat = () =>
     new PlayerCombat(
       {
@@ -2557,6 +2560,7 @@ export const createSession = (options: SessionOptions) => {
             actors: actorSystem,
           });
         }
+        inventory.rotDeadBodies(time, placeActorDrop);
         actorSystem.tickActive(dt, time, heldItemUids());
       } finally {
         actorTickPlayerSense = undefined;
@@ -3285,6 +3289,43 @@ export const createSession = (options: SessionOptions) => {
 
   /** Containers with a search queued, so pressing again doesn't queue another. */
   const searching = new Set<BlockEntity>();
+  queue.registerAction('body.search', (params): string | undefined => {
+    const record = inventory.deadBodies.get(Number(params.bodyId));
+    if (!record) {
+      return text.common.gone;
+    }
+    if (!inventory.canReachDeadBody(record)) {
+      return text.common.tooFar;
+    }
+    inventory.markDeadBodySearched(record.id);
+    return undefined;
+  });
+  const searchDeadBody = (id: number): string | undefined => {
+    const record = inventory.deadBodies.get(id);
+    if (!record) {
+      return text.common.gone;
+    }
+    if (!inventory.canReachDeadBody(record)) {
+      return text.common.tooFar;
+    }
+    if (
+      record.searched ||
+      queue.jobs.some((job) => job.kind === 'action' && job.jobType === 'body.search' && job.params.bodyId === id)
+    ) {
+      return undefined;
+    }
+    const name =
+      'actor' in record.look
+        ? registry.actors.get(record.look.actor)!.name
+        : registry.furniture.get(record.look.type)!.name;
+    queue.enqueueAction(
+      'body.search',
+      fillText(text.play.search, { furniture: name }),
+      inventory.scaleHandlingTime(reachTuning(registry).search.minSimSeconds),
+      { bodyId: id },
+    );
+    return undefined;
+  };
   const nameOf = (entity: BlockEntity) => entities.defOf(entity).name.toLowerCase();
   /** Cancels the work that names a piece leaving the world, so a save never names a missing piece. */
   const forgetPiece = (entity: BlockEntity): void => {
@@ -3779,6 +3820,7 @@ export const createSession = (options: SessionOptions) => {
       const plan = cutPlan(cell, toolUid);
       return plan.ok ? sim.actions.beginCutting(cell, plan.tool.uid, plan.strikeIntervalSimSeconds) : plan.reason;
     },
+    searchDeadBody,
     downedBodyPlan: (id: EntityId, way: DownedBodyWay) => downedBodyPlan(reachPlayer, actorStore.get(id), way),
     /** Queues finishing off or dismembering a downed body; returns why not. */
     clearDownedBody: (id: EntityId, way: DownedBodyWay) =>

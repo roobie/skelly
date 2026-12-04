@@ -284,15 +284,6 @@ it('lets a player climb to the fixed matching key beside the roof corpse in the 
         bottom.pos[2] + bottom.size[2] / 2 + oz * 2,
       ];
       const entities = new BlockEntities(registry);
-      for (const piece of station.pieces) {
-        entities.add({
-          type: piece.furniture,
-          pos: piece.pos,
-          size: piece.size,
-          facing: piece.facing,
-          ...(piece.lock ? { lock: piece.lock } : {}),
-        });
-      }
       const [sx, sy, sz] = station.size;
       const solid = (x: number, y: number, z: number) =>
         entities.isSolid(x, y, z) ||
@@ -331,6 +322,15 @@ it('lets a player climb to the fixed matching key beside the roof corpse in the 
         notice: () => undefined,
         onRead: () => undefined,
       });
+      for (const piece of station.pieces) {
+        session.inventory.furnish({
+          type: piece.furniture,
+          pos: piece.pos,
+          size: piece.size,
+          facing: piece.facing,
+          ...(piece.lock ? { lock: piece.lock } : {}),
+        });
+      }
       expect(session.grabLadder(entities.at(...bottom.pos)!)).toBeUndefined();
       const speed = registry.furniture.get(bottom.furniture)!.climbable!.speedMetresPerSimSecond;
       const frames = Math.ceil((((corpse.pos[1] - spawn[1]) * scale.blockSize) / speed + 3) * 60);

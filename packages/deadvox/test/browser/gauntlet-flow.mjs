@@ -619,13 +619,19 @@ export const gauntletFlow = async (browser, baseUrl) => {
       };
       /** @param {Seal} seal */
       const sealStock = async (seal) => {
+        const body = seal.held ? session.inventory.authoredBodyAt(seal.key) : undefined;
+        if (body) {
+          session.searchDeadBody(body.id);
+          await until(() => body.searched, Math.ceil((session.queue.remaining + 1) * 60), 'keycard body search');
+          return [...Object.values(body.worn), ...body.carry].flatMap((item) => (item ? [...subtreeItems(item)] : []));
+        }
         const holder = seal.held ? engine.entities.at(...seal.key) : undefined;
         if (!holder) {
           return (session.inventory.pileAt(seal.key)?.items ?? []).flatMap(({ item }) => [...subtreeItems(item)]);
         }
         session.search(holder);
         await until(() => holder.searched, Math.ceil((session.queue.remaining + 1) * 60), 'keycard container search');
-        const roots = [...Object.values(holder.worn ?? {}), ...(holder.pockets ?? []).flat().map(({ item }) => item)];
+        const roots = (holder.pockets ?? []).flat().map(({ item }) => item);
         return roots.flatMap((item) => (item ? [...subtreeItems(item)] : []));
       };
       /** @param {Seal} seal */

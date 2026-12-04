@@ -97,6 +97,9 @@ export class ScenarioRouteSpace {
     }
     this.columns.add(column);
     for (const spawn of this.site.furnitureIn(cx, cz)) {
+      if (this.site.registry.furniture.get(spawn.spec.type)?.corpse) {
+        continue;
+      }
       const entity = this.entities.add(spawn.spec)!;
       // Only reversible, initially unlocked doors belong to the construction route.
       if (this.entities.defOf(entity).door && (!entity.lock?.locked || this.admittedLocks.has(entity.lock.id))) {
