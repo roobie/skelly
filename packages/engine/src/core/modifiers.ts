@@ -1,3 +1,5 @@
+import type { InferOutput } from 'valibot';
+import type { ConditionFeedsSchema } from './schema/conditions.ts';
 import { SKILL_LEVEL_MAX } from './skillLevels.ts';
 
 /** The range a resolved value cannot leave, whatever skills and modifiers do to it. */
@@ -148,7 +150,7 @@ export interface EffectFeeds {
   readonly conditionInputs?: ConditionInputs | undefined;
 }
 
-export type ConditionInput = 'calories' | 'hydration' | 'fatigue' | 'anyCriticalNeed';
+export type ConditionInput = NonNullable<InferOutput<typeof ConditionFeedsSchema>>[number]['input'];
 export type ConditionInputs = Readonly<Record<ConditionInput, number>>;
 export interface ConditionFeed {
   readonly input: ConditionInput;
@@ -305,7 +307,8 @@ const conditionFactor = (feed: ConditionFeed, input: number): number => {
  * The one point where attributes, skills and modifiers change a number a mechanism reads from content, so a source
  * added later reaches every mechanism that reads through it (`packages/deadvox/docs/magic-mod.md`, "Skills and the
  * resolver"). The base is scaled by each feeding attribute's shape, then by each feeding skill's curve, then by the
- * product of the effect's modifiers' multipliers, then their adds join, and the effect's bound holds the result. A
+ * product of the effect's modifiers' multipliers, then their adds join, then condition factors scale it before the
+ * effect's bound holds the result. A
  * contest reads the feeds' difficulty as what it is against.
  */
 export const resolve = (

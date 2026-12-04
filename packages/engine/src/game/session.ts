@@ -4,6 +4,7 @@
 // captures is what the game runs. Sounds, notices and debug tools reach in through
 // callbacks; nothing here draws or listens.
 
+import type { StartDef } from '../content.ts';
 import { actionText, fillText } from '../core/actionText.ts';
 import { type ActorFigureFiles, actorFigure } from '../core/actorFigureFiles.ts';
 import type { LightPlace, LightPlaceQuery, PlayerMovement, VocalNoise } from '../core/actorSense.ts';
@@ -549,7 +550,7 @@ export interface ResolvedFirearmTrajectory extends FirearmTrajectory {
 
 export interface SessionOptions {
   startState?: {
-    def: import('../core/schema/starts.ts').StartDef;
+    def: StartDef;
     debugStartKit?: boolean;
     loseSupport?: (cell: Vec3) => void;
   };
@@ -1160,11 +1161,13 @@ export const createSession = (options: SessionOptions) => {
     bodyTuning,
     effects: character,
     resources: character.resources,
+    onSleepingRecovery: (before, after) => character.convertSleepingRecovery(before, after),
     ...playerWearHooks(inventory, bodyTuning),
     analgesics: (item) => registry.items.get(item)?.analgesic,
     compressionCaps: playerCompressionCaps(registry, options.scenario?.compression),
     clock: sessionClock(options, dayCycle.clockRatio),
   });
+
   const { compression } = sim;
   let scenarioRun: ScenarioRun | undefined;
   const audioEvents = sim.events.reader();
