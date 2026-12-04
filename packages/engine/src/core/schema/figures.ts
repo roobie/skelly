@@ -74,7 +74,7 @@ const SegmentSchema = strictObject({ part: Id, pivot: Id });
 /**
  * One arm segment: its parts turn together about its pivot anchor. A segment drawn by a model of its own (`mount`)
  * hangs that model's pivot anchor at the arm model's `anchor`, turned by `turn` in the arm model's frame; its parts and
- * pivot are then that model's.
+ * pivot are then that model's. The mount is authored on the right arm; the left mirrors it.
  */
 const ArmSegmentSchema = strictObject({
   parts: pipe(array(Id), minLength(1)),
