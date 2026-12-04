@@ -31,7 +31,7 @@ import type { HeldPresentation } from '@skelly/presentation/internal/render/held
 import { createHeldViews } from '@skelly/presentation/internal/render/heldViews.ts';
 import { heldModelFrame, indexModelMaterials, prepareModel } from '@skelly/presentation/internal/render/models.ts';
 import { HeldItems, type ModelLibrary, PlayerMeshes } from '@skelly/presentation/render';
-import { type Object3D, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
@@ -220,6 +220,50 @@ it('keeps pistol palms attached to their held and moving slide contacts without 
       expect(support.hand.getWorldPosition(new Vector3()).distanceTo(target)).toBeLessThan(1e-6);
       expect(support.shoulder.scale.y).toBeLessThanOrEqual(1 + 1e-6);
       expect(support.elbow.scale.y).toBeLessThanOrEqual(1 + 1e-6);
+    }
+  } finally {
+    view.dispose();
+  }
+});
+
+/** How high a world box's highest corner stands in `frame`. */
+const highestIn = (frame: Object3D, box: Box3): number =>
+  Math.max(
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map(
+      (corner) =>
+        frame.worldToLocal(
+          new Vector3(
+            corner & 1 ? box.max.x : box.min.x,
+            corner & 2 ? box.max.y : box.min.y,
+            corner & 4 ? box.max.z : box.min.z,
+          ),
+        ).y,
+    ),
+  );
+
+it('holds the pistol by its grip alone: no finger or thumb of either hand rises over it into the frame', async () => {
+  const { figure, model, gun, view } = await pistolFixture();
+  const digits = new Set([...figure.armRig.fingers.parts, ...figure.armRig.thumb.parts]);
+  try {
+    for (const aimingDownSights of [false, true]) {
+      view.update(new PerspectiveCamera(), undefined, 0, {
+        firearms: [],
+        readiness: { uid: gun.uid, progress: 1, aimingDownSights },
+      });
+      const state = heldState(view) as { armRigs: Map<string, ArmRig>; heldByHand: Map<string, Object3D> };
+      const gunFrame = heldModelFrame(state.heldByHand.get('right')!.children[0]!);
+      expect(state.armRigs.size).toBe(2);
+      for (const [side, rig] of state.armRigs) {
+        rig.hand.traverse((node) => {
+          if (!digits.has(node.userData.part)) {
+            return;
+          }
+          expect(
+            highestIn(gunFrame, new Box3().setFromObject(node, true)),
+            `${side} ${node.userData.part} ADS=${aimingDownSights} below where the grip meets the frame`,
+          ).toBeLessThan(model.grip!.at[1]);
+        });
+      }
     }
   } finally {
     view.dispose();
