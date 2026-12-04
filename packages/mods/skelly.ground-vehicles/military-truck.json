@@ -372,11 +372,11 @@
         },
         "tyre": {
           "lateral": {
-            "friction": 0.80000000000000004,
+            "friction": 0.69999999999999996,
             "peakSlip": 0.16
           },
           "longitudinal": {
-            "friction": 0.90000000000000002,
+            "friction": 0.75,
             "peakSlip": 0.12
           }
         }

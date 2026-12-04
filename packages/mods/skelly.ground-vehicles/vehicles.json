@@ -4417,11 +4417,11 @@
         },
         "tyre": {
           "lateral": {
-            "friction": 0.80000000000000004,
+            "friction": 0.69999999999999996,
             "peakSlip": 0.16
           },
           "longitudinal": {
-            "friction": 0.90000000000000002,
+            "friction": 0.75,
             "peakSlip": 0.12
           }
         }
@@ -6391,11 +6391,11 @@
         },
         "tyre": {
           "lateral": {
-            "friction": 0.84999999999999998,
+            "friction": 0.75,
             "peakSlip": 0.17999999999999999
           },
           "longitudinal": {
-            "friction": 1,
+            "friction": 0.80000000000000004,
             "peakSlip": 0.14000000000000001
           }
         }
@@ -6696,11 +6696,11 @@
         },
         "tyre": {
           "lateral": {
-            "friction": 0.84999999999999998,
+            "friction": 0.75,
             "peakSlip": 0.17999999999999999
           },
           "longitudinal": {
-            "friction": 1,
+            "friction": 0.80000000000000004,
             "peakSlip": 0.14000000000000001
           }
         }
@@ -8273,11 +8273,11 @@
         },
         "tyre": {
           "lateral": {
-            "friction": 0.84999999999999998,
+            "friction": 0.75,
             "peakSlip": 0.17999999999999999
           },
           "longitudinal": {
-            "friction": 1,
+            "friction": 0.80000000000000004,
             "peakSlip": 0.14000000000000001
           }
         }
@@ -9207,11 +9207,11 @@
         },
         "tyre": {
           "lateral": {
-            "friction": 0.80000000000000004,
+            "friction": 0.69999999999999996,
             "peakSlip": 0.16
           },
           "longitudinal": {
-            "friction": 0.90000000000000002,
+            "friction": 0.75,
             "peakSlip": 0.12
           }
         }
@@ -9434,11 +9434,11 @@
         },
         "tyre": {
           "lateral": {
-            "friction": 0.80000000000000004,
+            "friction": 0.69999999999999996,
             "peakSlip": 0.16
           },
           "longitudinal": {
-            "friction": 0.90000000000000002,
+            "friction": 0.75,
             "peakSlip": 0.12
           }
         }
