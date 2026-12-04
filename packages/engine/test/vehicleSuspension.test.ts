@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { VehicleSuspension } from '../src/core/schema.ts';
-import { beamPose, hangWheels, type SuspensionBeam, suspensionOf } from '../src/core/vehicleSuspension.ts';
+import type { VehicleAntiRoll, VehicleSuspension } from '../src/core/schema.ts';
+import {
+  type AntiRollBar,
+  barDamping,
+  beamPose,
+  hangWheels,
+  type SuspensionBeam,
+  suspensionOf,
+} from '../src/core/vehicleSuspension.ts';
 
 const TRACK = 1.6;
 const STIFFNESS = [1000, 1000] as const;
+const ANTI_ROLL: VehicleAntiRoll = { stiffnessNewtonsPerMetre: 600, dampingNewtonSimSecondsPerMetre: 40 };
 
 const solid = (springTrackMetres: number, articulationMetres = 0.3): VehicleSuspension => ({
   kind: 'solid',
@@ -11,11 +19,14 @@ const solid = (springTrackMetres: number, articulationMetres = 0.3): VehicleSusp
   springTrackMetres,
 });
 
-/** A beam axle whose wheels rest on struts, so the axle couples them through a chain of two supports. */
-const beamAxle = (suspension: VehicleSuspension) => ({
+/**
+ * An axle whose wheels rest on struts, so the axle couples them through a chain of two supports: a beam axle with a
+ * suspension, a crossmember with only an anti-roll bar, or a beam with both.
+ */
+const beamAxle = (suspension?: VehicleSuspension, antiRoll?: VehicleAntiRoll) => ({
   placed: [
     { id: 'body', supportedBy: [] },
-    { id: 'axle', supportedBy: ['body'], suspension },
+    { id: 'axle', supportedBy: ['body'], ...(suspension ? { suspension } : {}), ...(antiRoll ? { antiRoll } : {}) },
     { id: 'strut_far', supportedBy: ['axle'] },
     { id: 'strut_near', supportedBy: ['axle'] },
     { id: 'wheel_far', supportedBy: ['strut_far'] },
@@ -36,8 +47,36 @@ const beamOf = (suspension: VehicleSuspension): SuspensionBeam => {
   return beams[0]!;
 };
 
-const loadsOn = (beams: readonly SuspensionBeam[], grounds: readonly (number | undefined)[]) =>
-  hangWheels(beams, grounds, STIFFNESS).map(({ press }) => press);
+/** The bar a crossmember with `antiRoll` makes of the axle fixture's wheels. */
+const barOf = (antiRoll: VehicleAntiRoll): AntiRollBar => {
+  const { placed, wheels } = beamAxle(undefined, antiRoll);
+  const { bars, issues } = suspensionOf(placed, wheels);
+  if (issues.length > 0 || bars.length !== 1) {
+    throw new Error(`The crossmember fixture reads as ${bars.length} bars: ${issues.join('; ')}`);
+  }
+  return bars[0]!;
+};
+
+const loadsOn = (
+  beams: readonly SuspensionBeam[],
+  grounds: readonly (number | undefined)[],
+  bars: readonly AntiRollBar[] = [],
+) => hangWheels({ beams, bars }, grounds, STIFFNESS).map(({ press }) => press);
+
+const PEAK = 1000;
+
+/** What the test bar's damping adds to each of two wheels compressing at `rates`, each pressing with `forces`. */
+const dampedOn = (
+  rates: readonly (number | undefined)[],
+  forces: readonly number[] = [PEAK / 2, PEAK / 2],
+  peak = PEAK,
+) =>
+  barDamping(
+    [barOf(ANTI_ROLL)],
+    rates.map((compressing, index) => ({ compressing, force: forces[index]!, peak })),
+  );
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 describe('reading suspension from the support chain', () => {
   it('couples the two wheels a solid axle carries through their struts, and the struts ride it', () => {
@@ -123,13 +162,13 @@ describe('a solid axle', () => {
     const [alone] = loadsOn([], [0.12, -0.02]);
     expect(low).toBeGreaterThan(0);
     expect(high).toBeLessThan(alone!);
-    expect(hangWheels([], [0.12, -0.02], STIFFNESS)[1]!.touching).toBe(false);
+    expect(hangWheels({ beams: [], bars: [] }, [0.12, -0.02], STIFFNESS)[1]!.touching).toBe(false);
   });
 
   it('hangs the lower wheel once the ground differs by more than the articulation, the beam at its limit', () => {
     const limit = 0.1;
     const beam = beamOf(solid(TRACK / 2, limit));
-    const [up, down] = hangWheels([beam], [0.2, 0], STIFFNESS);
+    const [up, down] = hangWheels({ beams: [beam], bars: [] }, [0.2, 0], STIFFNESS);
     expect(up!.touching).toBe(true);
     expect(down!.touching).toBe(false);
     expect(down!.press).toBe(0);
@@ -176,7 +215,7 @@ describe('a bogie', () => {
 
   it('carries on its front axle alone when the back one has no ground and the beam tips to its limit', () => {
     const beam = beamAbout(0.6, 0.6);
-    const [front, back] = hangWheels([beam], [0.2, undefined], STIFFNESS);
+    const [front, back] = hangWheels({ beams: [beam], bars: [] }, [0.2, undefined], STIFFNESS);
     expect(front!.touching).toBe(true);
     expect(front!.press).toBeGreaterThan(0);
     expect(back!.touching).toBe(false);
@@ -185,6 +224,84 @@ describe('a bogie', () => {
 
   it('swings free, carrying nothing, when the back axle has no ground and the front is pressed too little to reach the limit', () => {
     const beam = beamAbout(0.6, 0.6);
-    expect(hangWheels([beam], [0.05, undefined], STIFFNESS).map(({ press }) => press)).toEqual([0, 0]);
+    expect(loadsOn([beam], [0.05, undefined])).toEqual([0, 0]);
+  });
+});
+
+describe('an anti-roll bar', () => {
+  it('takes its stiffness and damping from the part that carries both wheels, the far wheel first', () => {
+    const bar = barOf(ANTI_ROLL);
+    expect(bar.stiffness).toBe(ANTI_ROLL.stiffnessNewtonsPerMetre);
+    expect(bar.damping).toBe(ANTI_ROLL.dampingNewtonSimSecondsPerMetre);
+    const { wheels } = beamAxle();
+    expect(wheels[bar.ends[0]]!.axle[0]).toBeGreaterThan(wheels[bar.ends[1]]!.axle[0]);
+  });
+
+  it('reports a bar on a part carrying one wheel and couples nothing on it', () => {
+    const { placed, wheels } = beamAxle(undefined, ANTI_ROLL);
+    const stripped = suspensionOf(
+      placed.filter(({ id }) => id !== 'wheel_near'),
+      wheels.slice(0, 1),
+    );
+    expect(stripped.bars).toEqual([]);
+    expect(stripped.issues).toHaveLength(1);
+  });
+
+  it('does nothing on a level bump', () => {
+    const level = [0.08, 0.08];
+    expect(loadsOn([], level, [barOf(ANTI_ROLL)])).toEqual(loadsOn([], level));
+    expect(loadsOn([beamOf(solid(TRACK / 2))], level, [barOf(ANTI_ROLL)])).toEqual(
+      loadsOn([beamOf(solid(TRACK / 2))], level),
+    );
+    expect(dampedOn([0.3, 0.3])).toEqual([0, 0]);
+  });
+
+  it('resists roll on springs of their own: the compressed side presses harder, the other lighter, the total kept', () => {
+    const rolled = [0.12, 0.08];
+    const alone = loadsOn([], rolled);
+    const barred = loadsOn([], rolled, [barOf(ANTI_ROLL)]);
+    expect(barred[0]).toBeGreaterThan(alone[0]!);
+    expect(barred[1]).toBeLessThan(alone[1]!);
+    expect(sum(barred)).toBeCloseTo(sum(alone), 9);
+  });
+
+  it('stiffens a solid axle’s turn on its springs', () => {
+    const { placed, wheels } = beamAxle(solid(TRACK / 2), ANTI_ROLL);
+    const { beams, bars } = suspensionOf(placed, wheels);
+    const stiffened = loadsOn(beams, [0.12, 0.08], bars);
+    const [high, low] = loadsOn(beams, [0.12, 0.08]);
+    expect(stiffened[0]).toBeGreaterThan(high!);
+    expect(stiffened[1]).toBeLessThan(low!);
+  });
+
+  it('lifts a wheel it would have to pull down, which hangs above its ground carrying nothing', () => {
+    const bar = barOf({ ...ANTI_ROLL, stiffnessNewtonsPerMetre: 4 * STIFFNESS[0] });
+    const [high, low] = hangWheels({ beams: [], bars: [bar] }, [0.12, 0.01], STIFFNESS);
+    expect(high!.touching).toBe(true);
+    expect(low!.touching).toBe(false);
+    expect(low!.press).toBe(0);
+    expect(low!.compression).toBeGreaterThan(0.01);
+  });
+
+  it('damps the two wheels moving apart, pressing the side compressing faster and easing the other', () => {
+    const [faster, slower] = dampedOn([0.4, -0.1]);
+    expect(faster).toBeGreaterThan(0);
+    expect(faster! + slower!).toBe(0);
+    expect(dampedOn([0.4, undefined])).toEqual([0, 0]);
+  });
+
+  it('moves no more force than the giving wheel has nor than the taking wheel has room for, so it adds no energy', () => {
+    const fast = [0.4, -0.4];
+    for (const [forces, peak] of [
+      [[PEAK / 2, 1], PEAK],
+      [[PEAK - 1, PEAK / 2], PEAK],
+    ] as const) {
+      const added = dampedOn(fast, forces, peak);
+      expect(added[0]! + added[1]!).toBe(0);
+      for (const [end, gain] of added.entries()) {
+        expect(forces[end]! + gain).toBeGreaterThanOrEqual(0);
+        expect(forces[end]! + gain).toBeLessThanOrEqual(peak);
+      }
+    }
   });
 });

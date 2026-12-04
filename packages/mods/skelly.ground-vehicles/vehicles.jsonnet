@@ -41,6 +41,8 @@ local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
 local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } };
+// A car axle's bar, as stiff at the wheels as a road car's.
+local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
 // What an engine and a gearbox give the drive (`packages/engine/src/core/schema/items.ts`, `VehicleEngineSchema`,
 // `VehicleGearboxSchema`).
 local engine(id, name, size, data) = part(id, name, size, ['power']) + { vehicle+: { engine: data } };
@@ -778,8 +780,13 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hatchback_front_strut', 'Hatchback front strut', [4, 6], ['steered', 'structure']) + {
       vehicle+: { mount: 'hatchback_front_strut', finalDrive: 4.4, sites: { wheel: { near: 'Near front wheel', far: 'Far front wheel' } } },
     },
+    // A twist beam, like the saloons': its twist is the axle's anti-roll bar.
     part('hatchback_rear_axle', 'Hatchback rear axle', [12, 4], ['structure']) + {
-      vehicle+: { mount: 'hatchback_rear_axle', sites: { wheel: { near: 'Near rear wheel', far: 'Far rear wheel' } } },
+      vehicle+: {
+        mount: 'hatchback_rear_axle',
+        sites: { wheel: { near: 'Near rear wheel', far: 'Far rear wheel' } },
+        antiRoll: carAntiRoll,
+      },
     },
     engine('hatchback_engine', 'Hatchback engine', [6, 5], {
       idleRevs: 850,
@@ -862,9 +869,14 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('box_van_front', 'Box van front wall', pileSize, ['protection']),
     part('box_van_roof', 'Box van roof', pileSize, ['protection']),
     part('beacon_blue', 'Blue beacon', [2, 2], ['light']),
-    // One beam carries both wheels and rolls as they meet the ground; its springs sit inboard of the wheels.
+    // One beam carries both wheels and rolls as they meet the ground; its springs sit inboard of the wheels, so a bar
+    // across the axle gives back some of the roll stiffness they lose there.
     part('beam_axle_light', 'Live axle', [12, 3], ['structure']) + {
-      vehicle+: { finalDrive: 3.5, suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } },
+      vehicle+: {
+        finalDrive: 3.5,
+        suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 },
+        antiRoll: carAntiRoll,
+      },
     },
     part('bench_seat_2', 'Two-seat rear bench', pileSize, ['seat']),
     part('bench_seat_3', 'Three-seat rear bench', pileSize, ['seat']),
@@ -916,7 +928,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('taxi_roof_sign', 'Taxi roof sign', [3, 2], []),
     part('taxi_front_door_band', 'Taxi front door band', pileSize, []),
     part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
-    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']),
+    // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
+    part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } },
     part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel']),
     part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']),
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']),

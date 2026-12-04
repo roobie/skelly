@@ -28,11 +28,37 @@
       "name": "Crossmember",
       "size": [12, 3],
       "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSimSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "twin_front_strut",
+      "model": "front_strut",
+      "name": "Front strut, beam gearing",
+      "size": [4, 6],
+      "vehicle": {
+        "capabilities": ["steered", "structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "finalDrive": 3.5,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -54,7 +80,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "finalDrive": 4.0999999999999996,
+        "finalDrive": 3.5,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -1031,8 +1057,8 @@
           },
           "finish": "paint-sand",
           "id": "front_strut_near",
-          "part": "front_strut",
-          "supportedBy": ["shell"]
+          "part": "twin_front_strut",
+          "supportedBy": ["front_axle"]
         },
         {
           "at": [0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
@@ -1042,8 +1068,8 @@
           "finish": "paint-sand",
           "id": "front_strut_far",
           "mirror": true,
-          "part": "front_strut",
-          "supportedBy": ["shell"]
+          "part": "twin_front_strut",
+          "supportedBy": ["front_axle"]
         },
         {
           "at": [-0.755, 0.40200000000000002, 1.3400000000000001],
@@ -1146,7 +1172,7 @@
           "finish": "paint-sand",
           "id": "rear_strut_near",
           "part": "rear_strut",
-          "supportedBy": ["shell"]
+          "supportedBy": ["rear_axle"]
         },
         {
           "at": [0.70499999999999996, 0.40200000000000002, -1.2],
@@ -1157,7 +1183,7 @@
           "id": "rear_strut_far",
           "mirror": true,
           "part": "rear_strut",
-          "supportedBy": ["shell"]
+          "supportedBy": ["rear_axle"]
         }
       ],
       "id": "classic_4x4_independent",
@@ -2945,8 +2971,8 @@
           },
           "finish": "paint-sand",
           "id": "front_strut_near",
-          "part": "front_strut",
-          "supportedBy": ["shell"]
+          "part": "twin_front_strut",
+          "supportedBy": ["front_axle"]
         },
         {
           "at": [0.70499999999999996, 0.40200000000000002, 1.3400000000000001],
@@ -2956,8 +2982,8 @@
           "finish": "paint-sand",
           "id": "front_strut_far",
           "mirror": true,
-          "part": "front_strut",
-          "supportedBy": ["shell"]
+          "part": "twin_front_strut",
+          "supportedBy": ["front_axle"]
         },
         {
           "at": [-0.755, 0.40200000000000002, 1.3400000000000001],
@@ -3060,7 +3086,7 @@
           "finish": "paint-sand",
           "id": "rear_strut_near",
           "part": "rear_strut",
-          "supportedBy": ["shell"]
+          "supportedBy": ["rear_axle"]
         },
         {
           "at": [0.70499999999999996, 0.40200000000000002, -1.2],
@@ -3071,7 +3097,7 @@
           "id": "rear_strut_far",
           "mirror": true,
           "part": "rear_strut",
-          "supportedBy": ["shell"]
+          "supportedBy": ["rear_axle"]
         },
         {
           "at": [-0.25, 1.95, 0.10000000000000001],

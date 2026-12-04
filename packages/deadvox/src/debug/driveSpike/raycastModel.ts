@@ -1,4 +1,4 @@
-import { type DriveReading, hangWheels, Powertrain } from '@skelly/engine/vehicles';
+import { barDamping, type DriveReading, hangWheels, Powertrain, type WheelCoupling } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import type { WheelFitting } from './carModel.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
@@ -29,7 +29,10 @@ export const RAYCAST_TUNING = {
   /** The most a spring pushes, as a multiple of the weight it carries. */
   peakForceFactor: 4,
   frictionSlip: 8,
-  /** How much of the height of a tyre's contact below the centre of mass its grip rolls the car about; 1 is all of it. */
+  /**
+   * How much of the height of a tyre's contact below the centre of mass its grip rolls the car about; 1 is all of it.
+   * Below 1 it stands for side grip harder than a road tyre's; see `docs/vehicle-feasibility.md`, "Drive spike contact models".
+   */
   rollInfluence: 0.1,
   /** Floors for a wheel fitting that has no radius or width of its own, which a collision shape cannot take. */
   thinnestWheelMetres: 0.02,
@@ -91,7 +94,7 @@ interface BodyFrame {
  * axis, not a ray, so the ground ahead of and below the hub is found at the tyre's rim: the spring compresses as the
  * wheel meets the lip of a step, and the car rides up it. Each spring is sized to the load its wheel carries, so the
  * heavier end sits no lower and rings no slower, and tyre friction at the contact then lets the weight placement show in
- * how the car grips and turns. Wheels a solid axle or a bogie couples hang and press as their beam lets them; see
+ * how the car grips and turns. Wheels a solid axle, a bogie or an anti-roll bar couples hang and press as it lets them; see
  * `packages/engine/src/core/vehicleSuspension.ts`, `hangWheels`. Steering, drive and braking follow each wheel's
  * `steered` role and drive leg read from the build. A car with no throttle, brake or handbrake is held by a parking
  * brake, so it does not roll off a slope. The spring, friction circle and impulse bookkeeping follow Rapier's own ray-cast vehicle controller, which can only
@@ -127,16 +130,26 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const stiffness = shares.map((share) => omega * omega * share);
   // A wheel on a beam may hang below its spring's rest length, as far as the beam articulates, so it casts that far.
   const droop = car.wheels.map(() => 0);
-  // A wheel's force is capped by the load it carries; a beam may rest its whole load on one wheel, so its wheels are
-  // capped by the beam's.
+  // A wheel's force is capped by the load it carries; a beam or an anti-roll bar may rest its whole pair's load on one
+  // wheel, so its wheels are capped by the pair's.
   const capShares = [...shares];
-  for (const { ends, articulationMetres } of car.beams) {
-    const beamShare = ends.reduce((sum, end) => sum + shares[end]!, 0);
+  for (const { ends } of [...car.beams, ...car.bars]) {
+    const pairShare = ends.reduce((sum, end) => sum + shares[end]!, 0);
     for (const end of ends) {
-      droop[end] = articulationMetres;
-      capShares[end] = beamShare;
+      capShares[end] = pairShare;
     }
   }
+  for (const { ends, articulationMetres } of car.beams) {
+    for (const end of ends) {
+      droop[end] = articulationMetres;
+    }
+  }
+  // A bar's stiffness hangs the wheels per unit of the car's mass, as the springs do; its damping acts in newtons.
+  const coupling: WheelCoupling = {
+    beams: car.beams,
+    bars: car.bars.map((bar) => ({ ...bar, stiffness: bar.stiffness / car.massKg })),
+  };
+  const peakOf = (index: number): number => capShares[index]! * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor;
   const steerAngles = car.wheels.map(() => 0);
   const lengths = car.wheels.map(() => rest);
   const spins = car.wheels.map(() => 0);
@@ -265,21 +278,38 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   };
 
   /**
-   * Pushes the car up off the ground by the wheel's spring, as `press` per unit of the car's mass, and its damper, and
-   * returns the force, which bounds its grip.
+   * How much more of the wheel's spring than of the contact normal's push a push along the suspension axis takes, and
+   * whether the contact is ground at all rather than a wall's face.
+   */
+  const slantOf = (frame: BodyFrame, { normal }: WheelContact) => {
+    const alignment = normal.dot(frame.up);
+    const flat = alignment >= MIN_NORMAL_ALIGNMENT;
+    return { flat, slant: flat ? 1 / alignment : 1 / MIN_NORMAL_ALIGNMENT };
+  };
+
+  /** How fast the wheel's spring is extending, from the body's motion at the contact now; none on a wall's face. */
+  const extendingAt = (frame: BodyFrame, contact: WheelContact): number => {
+    const { flat, slant } = slantOf(frame, contact);
+    return flat ? speedAt(contact.point, contact.normal) * slant : 0;
+  };
+
+  /**
+   * Pushes the car up off the ground by the wheel's spring and its anti-roll bar's stiffness, as `press` per unit of the
+   * car's mass, and by its damper, and returns the force, which bounds its grip. The damper reads the body's motion after
+   * the wheels suspended before it, as the controller's does.
    */
   const suspend = (frame: BodyFrame, contact: WheelContact, press: number): number => {
     const share = shares[contact.index]!;
-    const alignment = contact.normal.dot(frame.up);
-    const flat = alignment >= MIN_NORMAL_ALIGNMENT;
-    const slant = flat ? 1 / alignment : 1 / MIN_NORMAL_ALIGNMENT;
-    const closing = flat ? speedAt(contact.point, contact.normal) * slant : 0;
     const damping = 2 * RAYCAST_TUNING.dampingRatio * omega * share;
-    const perMass = press * slant - damping * closing;
-    const peak = capShares[contact.index]! * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor;
-    const force = clamp(perMass * car.massKg, 0, peak);
-    body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
+    const perMass = press * slantOf(frame, contact).slant - damping * extendingAt(frame, contact);
+    const force = clamp(perMass * car.massKg, 0, peakOf(contact.index));
+    pushOff(contact, force);
     return force;
+  };
+
+  /** Pushes the car off one wheel's ground along its normal by `force`, which pulls when negative. */
+  const pushOff = (contact: WheelContact, force: number): void => {
+    body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
   };
 
   /** How fast each wheel turns, in radians a second along its own way of rolling: on the ground by its contact, else by the nose. */
@@ -370,7 +400,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       dragThrough();
       const casts = car.wheels.map((_, index) => cast(frame, index));
       const hung = hangWheels(
-        car.beams,
+        coupling,
         casts.map((contact) => contact && rest - contact.length),
         stiffness,
       );
@@ -380,7 +410,27 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       });
       touching.fill(false);
       loads.fill(0);
+      // The bars damp the wheels' motion of the start of the step, before any wheel's spring has pushed.
+      const compressing = car.wheels.map((): number | undefined => undefined);
+      for (const contact of contacts) {
+        compressing[contact.index] = -extendingAt(frame, contact);
+      }
       const pressings = contacts.map((contact) => suspend(frame, contact, hung[contact.index]!.press));
+      const forces = car.wheels.map(() => 0);
+      contacts.forEach(({ index }, at) => {
+        forces[index] = pressings[at]!;
+      });
+      const damped = barDamping(
+        coupling.bars,
+        car.wheels.map((_, index) => ({ compressing: compressing[index], force: forces[index]!, peak: peakOf(index) })),
+      );
+      contacts.forEach((contact, at) => {
+        const gain = damped[contact.index]!;
+        if (gain !== 0) {
+          pushOff(contact, gain);
+          pressings[at]! += gain;
+        }
+      });
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const sides = contacts.map((contact) => sideImpulse(frame, contact));
       const { demand, weights } = driveRequest(car, input);

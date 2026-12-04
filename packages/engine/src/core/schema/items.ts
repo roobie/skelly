@@ -839,6 +839,19 @@ const VehicleSuspensionSchema = variant('kind', [
 
 export type VehicleSuspension = InferOutput<typeof VehicleSuspensionSchema>;
 
+/**
+ * An anti-roll bar across the two wheels resting on the part, one on each side. For each metre one wheel's spring is
+ * compressed past the other's it presses that wheel down and the other up by `stiffnessNewtonsPerMetre`, and for each
+ * metre per second that difference grows by `dampingNewtonSimSecondsPerMetre`, so it resists roll and leaves a level bump
+ * alone.
+ */
+const VehicleAntiRollSchema = strictObject({
+  stiffnessNewtonsPerMetre: Positive,
+  dampingNewtonSimSecondsPerMetre: Positive,
+});
+
+export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;
+
 /** Which part-provided site a placement is: the providing part's item, its site key, and the position it takes. */
 export const VehicleSiteRefSchema = strictObject({
   provider: Id,
@@ -1112,6 +1125,8 @@ export const ItemSchema = strictObject({
        * with no such part on its support chain hangs on its own spring.
        */
       suspension: optional(VehicleSuspensionSchema),
+      /** How the part resists the two wheels resting on it rolling against each other (`src/core/vehicleSuspension.ts`, `suspensionOf`). */
+      antiRoll: optional(VehicleAntiRollSchema),
       /** An engine's torque and speed range; only a `power` part has one (`src/core/vehicleDriveline.ts`, `drivePlanOf`). */
       engine: optional(VehicleEngineSchema),
       /** A gearbox's gears; only a `transmission` part has them. */
