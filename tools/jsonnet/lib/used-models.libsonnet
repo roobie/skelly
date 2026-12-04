@@ -9,8 +9,8 @@ local references(value) =
   ])
   else [];
 // Map layout places content by id and names no model, and a consumer's map pieces can cost more to
-// evaluate than all the rest of it, so the walk leaves those collections unevaluated. A model named
-// in one would be missing from the pack, which validation reports.
+// evaluate than all the rest of it, so the walk leaves those collections unevaluated. Layout schemas
+// are strict and carry no model field, so extending them must also extend admission.
 local layout = { mapStyles: true, mapPieces: true, mapAssemblies: true, mapSites: true, mapPools: true };
 local named(pack) = { [key]: pack[key] for key in std.objectFields(pack) if !std.objectHas(layout, key) };
 // The `index` rows that the packs in `consumers` name.

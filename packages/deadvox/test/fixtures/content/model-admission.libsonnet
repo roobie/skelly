@@ -11,6 +11,14 @@ local released = [row('fixture_used'), row('fixture_unused')];
     items: [item { model: 'fixture_missing' }],
     models: admit(released, [{ items: [item { model: 'fixture_missing' }] }]),
   }),
+  skippedLayoutCollections: admit(released, [{
+    items: [item],
+    mapStyles: error 'mapStyles must not be walked',
+    mapPieces: error 'mapPieces must not be walked',
+    mapAssemblies: error 'mapAssemblies must not be walked',
+    mapSites: error 'mapSites must not be walked',
+    mapPools: error 'mapPools must not be walked',
+  }]),
   contexts: [
     admit(released, [consumer])
     for consumer in [
