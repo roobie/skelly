@@ -28,6 +28,29 @@ export const axlesOf = ({
   return axles.sort((a, b) => b.z - a.z).map((axle) => axle.wheels);
 };
 
+/**
+ * The distance from the steered axles to the unsteered ones, each group at the mean of its stations, so a tandem rear
+ * turns about its middle. A build with only steered or only unsteered wheels has no such pair, so it falls back to the
+ * span of its end axles, which is zero for a build on one axle or none.
+ */
+export const wheelbaseOf = ({
+  wheels,
+}: {
+  readonly wheels: readonly { readonly axle: readonly number[]; readonly steered: boolean }[];
+}): number => {
+  const stations = axlesOf({ wheels }).map((axle) => ({
+    z: wheels[axle[0]!]!.axle[2] ?? 0,
+    steered: axle.some((index) => wheels[index]!.steered),
+  }));
+  const meanOf = (group: readonly { z: number }[]): number => group.reduce((sum, { z }) => sum + z, 0) / group.length;
+  const steered = stations.filter((station) => station.steered);
+  const unsteered = stations.filter((station) => !station.steered);
+  if (steered.length > 0 && unsteered.length > 0) {
+    return Math.abs(meanOf(steered) - meanOf(unsteered));
+  }
+  return stations.length > 0 ? stations[0]!.z - stations.at(-1)!.z : 0;
+};
+
 /** No wheel carries less than this fraction of the weight, so a lever rule never unloads a wheel entirely. */
 const MIN_LOAD_SHARE = 0.02;
 

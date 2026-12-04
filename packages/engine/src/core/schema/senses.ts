@@ -10,6 +10,7 @@ export const SenseSchema = strictObject({
   chestEyeFraction: Fraction,
   /** Real seconds the crouch key is held before it lies down instead of toggling crouch. */
   crouchProneHoldRealSeconds: Positive,
+  standing: LoweredStanceSchema,
   crouch: LoweredStanceSchema,
   /** Below crouch: the player lies down and crawls. */
   prone: LoweredStanceSchema,

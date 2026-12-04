@@ -41,7 +41,7 @@ read_if:
   - you trade near-player shadow detail against distance
   - you change sun shadow redraw coalescing, movement thresholds or CPU cost attribution
   - you're choosing world scale, view distance, performance targets or the default render scale
-  - you change player movement, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
+  - you change player or walking-actor movement effects, launch limits, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
   - you change standing water, basins, the flooded-lot check, water evaluation ownership or how liquids are meshed
   - you're changing ladders, roof hatches or where the player can climb above a fight
@@ -225,16 +225,36 @@ advancement even when the saved numbers are finite. See `packages/engine/src/cor
 
 ### Crouching and lying prone
 
-Lower stances trade mobility for low routes: collision and eye height must agree,
-and lying flat leaves nothing to jump from. Rising must not put the player inside
-an overhead solid or skip straight from lying flat to standing. Keep stance
-transitions in `packages/engine/src/game/player.ts`, `nextStance`, and clearance in
-`packages/engine/src/game/session.ts`, `settleStance`, rather than duplicating either rule in input
-or rendering.
+Lower stances trade mobility for low routes. Body, eye and shot must agree throughout
+a switch, so simulation time owns the moving pose. Rising sweeps the collider;
+lowering removes volume and must allow escape from an existing overlap.
+Dropping a press feels unresponsive, especially when rising from prone needs two
+presses: finish first, retain only the latest pending press, and resolve it from
+the stance reached. A key never reverses the body; an obstruction does, with one
+no-room notice and the old pending press discarded. A fresh press during the
+safe return is remembered in that same latest-only slot: recovery must not add
+another reason to lose input. Impossible saved returns are refused as
+malformed rather than inventing a recovery pose; see
+`packages/engine/src/core/saveFormat.ts`, `assertStanceTransition`.
+Commitment is tuning, not a prone special case, so duration is content per
+transition, sampled on departure through the actor's effects. See
+`packages/engine/src/core/playerStance.ts`, `nextStance`, and
+`packages/engine/src/game/stance.ts`, `StanceController`.
 
-Hearing and sight treat a prone player as they treat a crouched one, through
-prone's own content fields, because how lying down should affect noticing is
-still open (#550). The camera and the spit's chest target follow the eye height,
+Sprint and jump are refused until the switch settles: a switch is a committed
+body movement, and both actions need a settled stance. Blending fades values;
+it does not grant these permissions. See `packages/engine/src/game/session.ts`,
+`createSession`.
+
+Stance-derived numbers fade with the body through one interpolation owner,
+because being noticed, moving and steadying describe the same changing body,
+not separate arrival events. Authored endpoints include standing; a missing
+endpoint is a content error, not a neutral runtime substitute. Hearing's movement
+class contributes to the same fading range, rather than snapping on arrival;
+perception applies the resolved contributions once. Pose caps and sighted torso
+roll use the same body-progress reader so surviving aim cannot snap at arrival. See `packages/engine/src/game/stance.ts`,
+`StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
+`SenseSchema`. The camera and the spit's chest target follow the eye height,
 so each stance moves them without stance-specific code.
 
 Lying prone, the drawn body rests on the ground: a floating body reads wrong,
@@ -264,10 +284,11 @@ ground it rests on: in the air it is level, since a body that took up a slope's
 lie before landing would swing its head through a drop it has not made. See
 `packages/engine/src/core/groundLie.ts`, `groundLie`.
 
-The drawn pose must fit its collision height, so a head never pokes through a
-ceiling the body fits under. Visual blending hides the change of shape, but must
-not delay the eye used by sight and collision. See
-`packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`, and
+The drawn pose must follow the simulation's blend, not a second render-time
+clock: a delayed drawing would disagree with collision and shots. Aim, readiness,
+firing and handling survive a switch. A grab refuses a new switch but lets an
+existing one finish. See
+`packages/engine/src/game/session.ts`, `createSession`, and
 `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 
 The crouch must read as a crouch to anyone watching the avatar, not as sitting:
@@ -287,12 +308,10 @@ the only near-ground exception.
 Zombies use the passage only if their ordinary collision body fits; they do not
 crouch or gain a type-specific exception.
 
-A restored stance must take its height from admitted content rather than saved
-body dimensions. See `packages/engine/src/core/saveFormat.ts`, `decodeSave`;
-`packages/engine/src/game/session.ts`, `setStanceHeight`; `packages/engine/src/core/schema/player.ts`, `PlayerSchema`
-and `SenseSchema`; `packages/engine/src/core/agentPerception.ts`, `loweredStanceTuning`;
-`mods/skelly.deadvox.camp/camp.libsonnet`, `camp_wall_run_crouch_hole`; and
-`packages/engine/src/core/spawnClearance.ts`, `actorBodyDimensions`.
+A restored switch must reconstruct its collider from admitted content and saved
+progress rather than trusting saved body dimensions, because the controller owns
+the pose throughout continuation. See `packages/engine/src/game/stance.ts`,
+`StanceController`, and `packages/engine/src/core/saveFormat.ts`, `decodeSave`.
 
 ### Block shapes
 
@@ -2245,6 +2264,32 @@ returning and retaking an item is not another find. See `die` in
 `packages/presentation/src/presentation/play.ts`, `showDeath` in `packages/presentation/src/ui/death.ts`, and `Inventory.countLooted`
 in `packages/engine/src/core/inventory.ts`.
 
+### Movement effects
+
+One speed effect serves every player gait, keeping proportional gains in proportion
+instead of privileging one control mode. Resolve the chosen base before downstream
+movement penalties so an additive effect changes speed, not a dimensionless factor.
+Every walking actor reads the same effect with its own attributes and authored skills:
+an effect carried by an actor must not be inert or borrow the player's character.
+Crawling and pounce travel remain separate authored locomotion, not running gains.
+See `packages/engine/src/game/player.ts`, `steer`, and
+`packages/engine/src/core/actorMotion.ts`, `WalkingSpeedOwner`.
+
+Jump limits belong to the final resolved launch speed because jump height decides
+reach: a skill-only bound would let attributes or gear bypass it. Resolve only on
+takeoff so an in-flight progression or equipment change cannot accelerate a body
+with nothing to push against. See `packages/engine/src/core/schema/player.ts`,
+`PlayerSchema`, and `packages/engine/src/game/player.ts`, `steer`.
+
+Walking is a hot actor path, so ordinary effect reads avoid allocating debug
+explanations and feed-entry arrays. Locomotion eligibility is cached separately
+from effect values so injury classification does not allocate on every speed read,
+while changing attributes, skills or modifiers still affects the next decision.
+Traced reads share the same arithmetic rather than a second resolver that could
+disagree with the debug view. See
+`packages/engine/src/core/modifiers.ts`, `modified`, `resolve` and `applyFeeds`, and
+`packages/engine/src/core/actorMotion.ts`, `WalkingSpeedOwner`.
+
 ### Moving in the air
 
 Bodies and falling presentation share content-owned real-world gravity so living
@@ -3918,8 +3963,10 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
    surviving parts as world items. Broken attached mass still matters; detached mass
    does not. A part type is an item, `packages/engine/src/core/schema/items.ts`, `ItemSchema`;
    a build owns its fittings, `packages/engine/src/core/vehicleInstances.ts`, `VehicleBuild`.
-4. **Networks at the fidelity play needs.** Steering is a per-part property. Drive is a
-   per-axle driven flag, so front, rear or all-wheel drive is a build choice. Power and
+4. **Networks at the fidelity play needs.** Steering is a per-part property. Drive
+   follows the drive links from the engine, so front, rear or all-wheel drive is a build
+   choice and a missing shaft cuts the drive past it; see
+   `docs/decisions/0015-handling-on-parts.md`, "Decision". Power and
    fuel are vehicle-wide pools: is there a charged battery, is there a tank with gas. The
    fuel tank is a liquid container, and the battery is part of the electricity system,
    which is a graph with batteries as nodes at base scale (see
@@ -3970,8 +4017,9 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
     channels to sight, hearing, combat, light, projectiles and blasts. Shared furniture
     reasons are in `docs/content.md`, "Furniture solidity".
 
-**Driving and access.** Road-going arcade handling is sufficient for v1 beta;
-greater realism is the post-beta direction under #322. Driving and parked collision
+**Driving and access.** Handling aims for as much realism as play and the
+deterministic performance contract allow, with its data on the parts; see
+`docs/decisions/0015-handling-on-parts.md`, "Decision". Driving and parked collision
 use the project-owned Rapier f64 build shared with ragdolls, under
 `docs/decisions/0009-rapier-f64-build.md`, "Decision". Engine selection does not
 establish handling or integration acceptance. Determinism and streaming
