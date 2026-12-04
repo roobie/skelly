@@ -820,6 +820,32 @@ export const gauntletFlow = async (browser, baseUrl) => {
         const { writing, queued } = globalThis.skellySaveTest.saveState();
         return !(writing || queued);
       });
+      // The world keeps running behind the card, and the card admits a new character, twice in a row.
+      const diedAt = await deadPage.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
+      await deadPage.waitForFunction((time) => globalThis.skellyPlayTest.session.sim.time > time, diedAt);
+      for (const hand of ['left', 'right']) {
+        const deadCharacter = await deadPage.evaluateHandle(() => globalThis.skellyPlayTest.session.character);
+        await deadPage.selectOption('#reentry-dominant-hand', hand);
+        await deadPage.click('#death button');
+        await deadPage.waitForFunction(() => !globalThis.skellyPlayTest.session.sim.dead);
+        assert.equal(await deadPage.locator('#death').isHidden(), true);
+        assert.equal(
+          await deadPage.evaluate(
+            (previous) => globalThis.skellyPlayTest.session.character !== previous,
+            deadCharacter,
+          ),
+          true,
+        );
+        await deadCharacter.dispose();
+        assert.equal(
+          await deadPage.evaluate(() => globalThis.skellyPlayTest.session.character.handedness),
+          hand,
+        );
+        await deadPage.evaluate(() =>
+          globalThis.skellyPlayTest.session.sim.hurt(9999, 'gauntlet second death fixture'),
+        );
+        await deadPage.locator('#death').waitFor({ state: 'visible' });
+      }
       await deadPage.reload();
       await deadPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
       assert.equal(await deadPage.locator('#continue').isEnabled(), false);
