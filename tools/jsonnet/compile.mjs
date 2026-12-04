@@ -29,6 +29,10 @@ const BIOME_EXECUTABLE = resolve(REPOSITORY_ROOT, 'node_modules/@biomejs/biome/b
 const OUTPUT_MANIFEST = resolve(REPOSITORY_ROOT, 'tools/jsonnet/outputs.json');
 const CACHE_DIRECTORY = resolve(REPOSITORY_ROOT, 'node_modules/.cache/skelly-jsonnet');
 const BIOME_CONFIG = resolve(REPOSITORY_ROOT, 'biome.jsonc');
+const PROCESSED_PATHS = /Files processed:\s*([\s\S]*?)(?:VERBOSE|$)/;
+const PROCESSED_PATH = /^\s*- (.+)$/;
+const BATCH_DIAGNOSTICS = /Found [1-9]\d* (?:warning|error)|diagnostics exceeds the limit/i;
+const FORMAT_DIAGNOSTIC_HEADER = /\n[^\n]+ format ━/;
 // Files outside a source's import closure that still shape its output: this compile pipeline, the pinned compiler,
 // and the formatter's version and its only configuration (see `formatArguments`).
 const PIPELINE_FILES = [
@@ -172,18 +176,19 @@ function formatterMaxFileSize() {
   const config = /** @type {{ files?: { maxSize?: unknown } }} */ (
     JSON.parse(stripJsonComments(readFileSync(BIOME_CONFIG, 'utf8')))
   );
-  if (typeof config.files?.maxSize !== 'number') {
+  const { files } = config;
+  if (typeof files?.maxSize !== 'number') {
     throw new Error('Biome formatter configuration has no numeric files.maxSize');
   }
-  return config.files.maxSize;
+  return files.maxSize;
 }
 
 /** @param {string} report */
 function processedPaths(report) {
-  const section = /Files processed:\s*([\s\S]*?)(?:VERBOSE|$)/.exec(report)?.[1] ?? '';
+  const section = PROCESSED_PATHS.exec(report)?.[1] ?? '';
   return new Set(
     section.split('\n').flatMap((line) => {
-      const match = /^\s*- (.+)$/.exec(line);
+      const match = PROCESSED_PATH.exec(line);
       return match ? [match[1]] : [];
     }),
   );
@@ -194,7 +199,7 @@ function processedPaths(report) {
  * @param {string} report
  */
 export function checkedBatchPaths(paths, report) {
-  if (/Found [1-9]\d* (?:warning|error)|diagnostics exceeds the limit/i.test(report)) {
+  if (BATCH_DIAGNOSTICS.test(report) || FORMAT_DIAGNOSTIC_HEADER.test(report)) {
     throw new Error('Biome emitted diagnostics while formatting a Jsonnet output batch');
   }
   const processed = processedPaths(report);

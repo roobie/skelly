@@ -15,11 +15,14 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import stripJsonComments from 'strip-json-comments';
 import { checkedBatchPaths, compileJsonnetSources, compileOutputs, formatJson, selectWithin } from './compile.mjs';
 import { compileJsonnetFile, REPOSITORY_ROOT } from './index.mjs';
 
 const NO_SOURCES = /No Jsonnet sources/;
 const CANNOT_CHECK = /cannot be checked/;
+const BATCH_DIAGNOSTICS = /Biome emitted diagnostics/;
+const IGNORED_BATCH_PATH = /Biome did not process packages\/deadvox\/dist\/ignored.json/;
 
 test('a partial compile selects only sources inside its directories and refuses an empty selection', () => {
   const files = [
@@ -47,22 +50,22 @@ test('formatter preserves a generated document larger than the subprocess defaul
 });
 
 function biomeMaxSize() {
-  const config = readFileSync(join(REPOSITORY_ROOT, 'biome.jsonc'), 'utf8');
-  const maxSize = /"maxSize"\s*:\s*(\d+)/.exec(config)?.[1];
-  assert.ok(maxSize);
-  return Number(maxSize);
+  const config = JSON.parse(stripJsonComments(readFileSync(join(REPOSITORY_ROOT, 'biome.jsonc'), 'utf8')));
+  return config.files?.maxSize;
 }
 
 test('a lone exact-limit output uses the stdin formatter', async () => {
   const root = mkdtempSync(join(tmpdir(), 'jsonnet-exact-limit-format-test-'));
   try {
     const file = { source: 'content/exact.jsonnet', output: 'content/exact.json' };
+    const maxSize = biomeMaxSize();
+    assert.equal(typeof maxSize, 'number');
     mkdirSync(join(root, 'content'), { recursive: true });
     writeFileSync(join(root, file.source), "{ large: '' }\n");
     const overhead = Buffer.byteLength(compileJsonnetFile(join(root, file.source), root));
-    writeFileSync(join(root, file.source), `{ large: std.repeat('x', ${biomeMaxSize() - overhead}) }\n`);
+    writeFileSync(join(root, file.source), `{ large: std.repeat('x', ${maxSize - overhead}) }\n`);
 
-    assert.equal(Buffer.byteLength(compileJsonnetFile(join(root, file.source), root)), biomeMaxSize());
+    assert.equal(Buffer.byteLength(compileJsonnetFile(join(root, file.source), root)), maxSize);
     await compileOutputs([file], { repositoryRoot: root, cacheDirectory: join(root, 'cache') });
     assert.ok(
       readFileSync(join(root, file.output), 'utf8') ===
@@ -80,18 +83,21 @@ test('an exact-limit output in a mixed formatter batch uses the stdin formatter'
       source: `content/${index}.jsonnet`,
       output: `content/${index}.json`,
     }));
+    const [large, ...small] = files;
+    assert.ok(large);
+    const maxSize = biomeMaxSize();
+    assert.equal(typeof maxSize, 'number');
     mkdirSync(join(root, 'content'), { recursive: true });
-    writeFileSync(join(root, files[0].source), "{ large: '' }\n");
-    const overhead = Buffer.byteLength(compileJsonnetFile(join(root, files[0].source), root));
-    writeFileSync(join(root, files[0].source), `{ large: std.repeat('x', ${biomeMaxSize() - overhead}) }\n`);
-    for (const file of files.slice(1)) {
+    writeFileSync(join(root, large.source), "{ large: '' }\n");
+    const overhead = Buffer.byteLength(compileJsonnetFile(join(root, large.source), root));
+    writeFileSync(join(root, large.source), `{ large: std.repeat('x', ${maxSize - overhead}) }\n`);
+    for (const file of small) {
       writeFileSync(join(root, file.source), '{ small: true }\n');
     }
 
-    assert.equal(Buffer.byteLength(compileJsonnetFile(join(root, files[0].source), root)), biomeMaxSize());
+    assert.equal(Buffer.byteLength(compileJsonnetFile(join(root, large.source), root)), maxSize);
     await compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') });
 
-    const large = files[0];
     assert.ok(
       readFileSync(join(root, large.output), 'utf8') ===
         formatJson(compileJsonnetFile(join(root, large.source), root), large.output),
@@ -109,7 +115,7 @@ test('an exact-limit output in a mixed formatter batch uses the stdin formatter'
 test('an unrecognised formatter diagnostic rejects a batch', () => {
   assert.throws(
     () => checkedBatchPaths(['content/example.json'], 'Files processed:\n  - content/example.json\nFound 1 warning.'),
-    /Biome emitted diagnostics/,
+    BATCH_DIAGNOSTICS,
   );
 });
 
@@ -128,7 +134,7 @@ test('an output ignored by Biome fails a mixed formatter batch', async () => {
 
     await assert.rejects(
       compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') }),
-      /Biome did not process packages\/deadvox\/dist\/ignored.json/,
+      IGNORED_BATCH_PATH,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
