@@ -9,8 +9,9 @@
 // and no probe invents a mass.
 //
 // The independent twin of the classic 4x4 has the same wheels in the same places, but no wheel rests on a beam: each
-// rests on a strut of its own. The beams stay as crossmembers that carry no wheel, so the twin's mass and silhouette are
-// the 4x4's, plus the two rear struts' own weight.
+// rests on a strut of its own. The beams stay as crossmembers that carry the struts and keep the axle's anti-roll bar,
+// so the twin's mass, silhouette and bars are the 4x4's, plus the two rear struts' own weight, and the pair differs only
+// in what couples an axle's wheels.
 //
 // The bogie twin of the cargo truck hangs its two rear axles from a tandem bogie, whose walking beams share the load
 // between them about a trunnion midway between the axles, where the truck's own axles each hang on their own springs.
@@ -50,8 +51,8 @@ local loaded(blueprint, load) = blueprint + {
   ],
 };
 
-// A 4x4 on independent supports. The front struts rest on the hull and carry both steering and drive as they did on
-// the beam; the rear wheels gain the struts the front has, without its steering.
+// A 4x4 on independent supports. The front struts carry both steering and drive as they did on the beam; the rear
+// wheels gain the struts the front has, without its steering.
 local crossmember = itemOf('beam_axle_light') + {
   id: 'crossmember_light',
   name: 'Crossmember',
@@ -67,14 +68,13 @@ local rearStrutFor(side) = fittingOf('front_strut_' + side) + {
   id: 'rear_strut_' + side,
   part: 'rear_strut',
   at: [fittingOf('front_strut_' + side).at[0], fittingOf('front_strut_' + side).at[1], fittingOf('rear_wheel_' + side).at[2]],
-  supportedBy: ['shell'],
+  supportedBy: ['rear_axle'],
 };
 local independent = classic4x4 + {
   id: 'classic_4x4_independent',
   name: '4×4, independent suspension',
   fittings: [
     if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then fitting + { part: 'crossmember_light' }
-    else if std.startsWith(fitting.id, 'front_strut_') then fitting + { supportedBy: ['shell'] }
     else if std.startsWith(fitting.id, 'rear_wheel_') then fitting + { supportedBy: ['rear_strut_' + std.split(fitting.id, '_')[2]] }
     else fitting
     for fitting in classic4x4.fittings

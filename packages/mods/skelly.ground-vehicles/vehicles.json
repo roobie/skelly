@@ -4161,6 +4161,10 @@
       "name": "Hatchback rear axle",
       "size": [12, 4],
       "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -5357,6 +5361,10 @@
       "name": "Live axle",
       "size": [12, 3],
       "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
         "capabilities": ["driven", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -6268,6 +6276,10 @@
       "name": "Twist beam axle",
       "size": [12, 3],
       "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
