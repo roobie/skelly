@@ -3,10 +3,10 @@
 // nothing tuned to the difference. The weight is a spare truck gearbox: compact and heavy enough to shift the centre of
 // mass noticeably between two places that fit its box. It is a part the ground-vehicles pack already declares and the
 // hatchback does not use, so this pack declares no model of its own.
-// Both places are ones the shell leaves empty, so the weight cuts into no other fitting.
 //
-// Every build the pad stands on also has a loaded twin that carries a block of the same weights where its cargo rides,
-// so the handling probes weigh each build empty and laden by blueprint and no probe invents a mass.
+// Every build the pad stands on also has a loaded twin that carries a block of the same weights in a place it leaves
+// empty, so no load cuts into another fitting. The handling probes then weigh each build empty and laden by blueprint,
+// and no probe invents a mass.
 //
 // The independent twin of the classic 4x4 has the same wheels in the same places, but no wheel rests on a beam: each
 // rests on a strut of its own. The beams stay as crossmembers that carry no wheel, so the twin's mass and silhouette are
@@ -79,23 +79,24 @@ local independent = classic4x4 + {
 
 local ballastFront = carrying('hatchback_ballast_front', 'Hatchback, ballast forward', [0, 0.3, 1]);
 local ballastAft = carrying('hatchback_ballast_aft', 'Hatchback, ballast aft', [0, 0.5, -1.5]);
-// Where each build carries a load, by the first weight's front-most place: the boot, the load area behind the seats, the
-// truck's bed on its floor and the tracked build's hull.
-local bootLoad = { at: [0, 0.5, -0.9], columns: 2, rows: 2, on: 'shell' };
-local backLoad = { at: [0, 0.55, -1.0], columns: 2, rows: 2, on: 'shell' };
-local portalLoad = { at: [0, 0.7, -0.4], columns: 2, rows: 3, on: 'bed_floor' };
-local bedLoad = { at: [0, 1.47, 0], columns: 4, rows: 5, on: 'bed_floor' };
-local hullLoad = { at: [0, 1.0, 0.6], columns: 4, rows: 5, on: 'belly' };
+// Where each build carries a load, by the first weight's front-most place. Each is a place the build leaves empty: the
+// cars carry theirs on the roof, because the boot holds the aft ballast and no cabin has room for a weight; the lighter
+// tactical vehicle and the truck carry theirs on the bed floor and the tracked build in its hull.
+local roofLoad = { at: [0, 1.95, 0.1], columns: 2, rows: 2, on: 'shell' };
+local hatchbackRoofLoad = roofLoad + { at: [0, 1.45, 0.1] };
+local portalLoad = { at: [0, 0.95, -1.99], columns: 3, rows: 1, on: 'bed_floor' };
+local bedLoad = { at: [0, 1.5, -0.2], columns: 4, rows: 4, on: 'bed_floor' };
+local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
   items: [crossmember, rearStrut],
   vehicleBlueprints: [
     ballastFront,
     ballastAft,
     independent,
-    loaded(ballastFront, bootLoad),
-    loaded(ballastAft, bootLoad),
-    loaded(classic4x4, backLoad),
-    loaded(independent, backLoad),
+    loaded(ballastFront, hatchbackRoofLoad),
+    loaded(ballastAft, hatchbackRoofLoad),
+    loaded(classic4x4, roofLoad),
+    loaded(independent, roofLoad),
     loaded(blueprintOf('light_tactical_vehicle'), portalLoad),
     loaded(blueprintOf('military_cargo_truck'), bedLoad),
     loaded(blueprintOf('cv9040'), hullLoad),
