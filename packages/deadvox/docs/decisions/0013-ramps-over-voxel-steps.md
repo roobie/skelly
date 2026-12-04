@@ -5,6 +5,7 @@ read_if:
   - you add a way to break or place terrain and must say whether it is the player's own work
   - you change how terrain is drawn, collided with, ray cast or picked where it slopes
   - you ask why a car climbs a one-block rise or stops at a plinth
+  - you change how a lying body, or a crawler's hit regions, follow a slope
 tags: [deadvox, adr, vehicles, driving, terrain, voxels]
 ---
 
@@ -84,16 +85,25 @@ eases again. The marks are saved because they change where feet stand.
 A body walking down a slope follows it rather than falling a little each step, so it
 stays grounded and can still jump and step.
 
-A body lying prone on a slope lies along it, since a level body on drawn sloped ground
-sinks in at one end and floats at the other. It rests on the highest ground under
+Every body lying on a slope lies along it: the prone or knocked-out player, a crawling
+actor and a placed dead body. A level body on drawn sloped ground sinks in at one end
+and floats at the other, and one rule for all of them keeps any one from looking sunk
+beside another. Each rests on the highest ground under
 its length, as a stiff body would, so over a crest it bridges rather than sinks. A
 step between blocks is no slope, and the ground decides which is which by how
 steeply it rises, not the size of the body on it, so the steepest slope is still
 lain along. The body's lie is fitted only to the ground that runs on from under
 its middle without a step: the part of it past a hard edge overhangs that edge,
 and a body held up by an edge over a slope lies level, not along the slope below.
-The reasons for where that lie is owned are in `packages/deadvox/DESIGN.md`,
+The reasons for where the player's lie is owned are in `packages/deadvox/DESIGN.md`,
 "Crouching and lying prone".
+
+A crawling actor's hit regions lie along the slope with its drawn body, while the prone
+player's box stays upright. An actor is hit on the boxes of its drawn bones, so a shot
+meets what the player sees; regions left level would let a shot pass through the
+raised end of a body drawn on a slope and strike air at the lowered end. The player is
+hit on the box that movement and clearance use, and turning that box would change
+where a prone body fits; the actor's own movement box stays upright for the same reason.
 
 A corpse falls onto the slope and rests on it, because one that fell to the blocks
 would lie sunk in drawn ground. When the switch flips, a corpse at rest falls again

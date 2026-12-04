@@ -16,6 +16,7 @@ export {
   type ActorPoseScene,
   acidSpitWindupProgress,
   actorCrawls,
+  actorLiesAlongGround,
   actorLocomotionTrace,
   actorPoseInputFor,
   posedActor,
@@ -70,7 +71,14 @@ export {
   fusedMassCollisionEnvelope,
   fusedMassTypeOf,
 } from './core/fusedMassFigure.ts';
-export { type GroundLie, laidAlongGround, lieRotation } from './core/groundLie.ts';
+export {
+  type GroundLie,
+  groundLie,
+  LEVEL_LIE,
+  type LieGround,
+  laidAlongGround,
+  lieRotation,
+} from './core/groundLie.ts';
 export {
   blendHeldFirearmTransforms,
   type HeldFirearmTransformInput,

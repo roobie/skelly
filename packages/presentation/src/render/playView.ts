@@ -65,7 +65,7 @@ import { CapsuleShadows } from './capsuleShadows.ts';
 import { CarriedPiece } from './carriedPiece.ts';
 import { CaseEffects } from './caseEffects.ts';
 import { CastShots } from './castShots.ts';
-import { CorpseFigures } from './corpseFigures.ts';
+import { CorpseFigures, type RestingGround } from './corpseFigures.ts';
 import { AuthoredDecals } from './decals.ts';
 import { DrawCounters } from './drawCounters.ts';
 import { FallDrops } from './fallDrops.ts';
@@ -293,6 +293,7 @@ export const createPlayView = (
     physicalSolid,
     slopes,
     pileGround = FLAT_GROUND,
+    restingGround,
     probes = {},
     phases = new LoadPhases(),
   }: {
@@ -315,6 +316,8 @@ export const createPlayView = (
     slopes?: SlopeAt;
     /** The ground the session rests piles on. */
     pileGround?: PileGround;
+    /** The ground placed dead bodies lie along; without it they lie level. */
+    restingGround?: RestingGround;
     /** The developer's view probes, as the product read them from its page. */
     probes?: ViewProbes;
   },
@@ -492,7 +495,7 @@ export const createPlayView = (
   const pieceFalls = engine.entities.falls.reader();
   const terrainFalls = engine.simulationWorld.falls.reader();
   const instruments = new PlantInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
-  const corpses = new CorpseFigures(s, registry, models, meshes);
+  const corpses = new CorpseFigures(s, registry, models, { reveal: meshes, ground: restingGround });
   const carriedPiece = new CarriedPiece(
     inventory.entities,
     (entity, def) => (def.corpse ? corpses.figure(entity, def) : furniture.pieceMesh(entity, def)),

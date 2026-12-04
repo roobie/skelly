@@ -699,6 +699,8 @@ export class ActorSystem {
 
   readonly store: EntityStore<Actor>;
   private readonly options: ActorSystemOptions;
+  /** What every actor poses against, its hit regions and its spit included: the ground a crawling body lies along. */
+  private readonly poseScene: ActorPoseScene;
   private globs: { state: AcidGlobState; type: ActorDef }[] = [];
   private puddles: { state: AcidPuddleState; type: ActorDef }[] = [];
   private nextPuddleId = 0;
@@ -741,6 +743,12 @@ export class ActorSystem {
 
   constructor(options: ActorSystemOptions) {
     this.options = options;
+    const { blockSize, actorFigureFiles, isSolid, physics } = options;
+    this.poseScene = {
+      blockSize,
+      actorFigureFiles,
+      ...(physics.slopes ? { ground: { isSolid, slopes: physics.slopes } } : {}),
+    };
     this.store = options.store ?? new MapEntityStore<Actor>();
     this.solidBricks = options.solidBricks ?? testedBricks(options.isSolid);
 
@@ -1924,7 +1932,7 @@ export class ActorSystem {
         return;
       }
       const chest = spitChest(player, this.options.tuning, blockSize);
-      const origin = spitOrigin(actor, scratch.id, this.options);
+      const origin = spitOrigin(actor, scratch.id, this.poseScene);
       if (!spitLineClear(origin, chest, this.options.rayCells ?? isSolid)) {
         return;
       }
@@ -1976,7 +1984,7 @@ export class ActorSystem {
     if (actor.agent) {
       this.agent.finishMovementDecision();
     }
-    const poseInput = actorPoseInputFor(actor, id, this.options);
+    const poseInput = actorPoseInputFor(actor, id, this.poseScene);
     const stanceTarget = targetStanceWeight(poseInput);
     actor.stanceWeight = advanceStanceWeight(actor.stanceWeight ?? stanceTarget, stanceTarget, dt);
   }
@@ -2452,7 +2460,7 @@ export class ActorSystem {
     nearest: RegionHit | undefined,
   ): RegionHit | undefined {
     const { blockSize } = this.options;
-    const posed = posedRegionsForActor({ id, actor, scene: this.options, poseCache });
+    const posed = posedRegionsForActor({ id, actor, scene: this.poseScene, poseCache });
     const figure = actor.type.model === 'fused-mass' ? this.fusedMassOf(actor.type, actor.figureSeed) : undefined;
     let found = nearest;
     for (const regionId of Object.keys(actor.regions)) {

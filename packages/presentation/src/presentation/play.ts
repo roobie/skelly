@@ -1493,7 +1493,12 @@ const startPlayWith = (
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
     slopes: session.slopes,
-    pileGround: { floor: session.pileFloor, version: session.pileGroundVersion },
+    pileGround: { floor: session.pileFloor, version: session.restingGroundVersion },
+    restingGround: {
+      isSolid: session.physicalSolid,
+      slopes: session.restingSlopes,
+      version: session.restingGroundVersion,
+    },
     phases: worldLoading.phases,
   });
   input.setMouseLookOverride((movementX, movementY) => {

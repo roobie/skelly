@@ -1412,6 +1412,22 @@ describe('lying prone', () => {
     expect(session.playerLie(Uphill)).toBeUndefined();
   });
 
+  it('drops a knocked-out body prone along the slope, where it stays after waking until the player rises', () => {
+    const { runtime } = onBank();
+    const { session } = runtime;
+    expect(session.stance).toBe('standing');
+    session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    session.sim.body.impact(30, 'torso', { kind: 'blunt' });
+    expect(session.sim.body.unconscious).toBe(true);
+    runtime.advance(30);
+    expect(session.stance).toBe('prone');
+    expect(session.playerLie(Uphill)!.gradient[0]).toBeLessThan(0);
+    const { knockoutSimSeconds } = [...registry.body.values()].find((entry) => entry.capability === 'player')!;
+    runtime.advance(Math.ceil((knockoutSimSeconds + 1) * 60));
+    expect(session.sim.body.unconscious).toBe(false);
+    expect(session.stance).toBe('prone');
+  });
+
   it('carries the prone eye with the head, as high over the slope facing up it as facing down it', () => {
     const { runtime, above } = onBank();
     const { session } = runtime;

@@ -6,8 +6,9 @@ import { type Quaternion, rotateVector, rotationBetween } from './spatial.ts';
 
 /**
  * How a lying body rests on the ground under its length: the plane it lies along. It is read from where the body is and
- * nothing else, so the drawn body and its eye agree at every tick and after a load with no state to keep. The box the
- * body collides and is hit by does not turn with it; see `packages/deadvox/DESIGN.md`, "Crouching and lying prone".
+ * nothing else, so the drawn body and its eye agree at every tick and after a load with no state to keep. A box a body
+ * moves by does not turn with it; why a crawler's hit regions do is in
+ * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Reasons and limits".
  */
 export interface GroundLie {
   /** The plane's rise per block along world x and along world z. */

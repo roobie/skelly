@@ -2215,9 +2215,11 @@ unresolved direction; its expression format is not chosen.
 Treatment uses a wielded item. The default action treats the worst bleeding
 first, then the most damaged region, because blood loss is what kills soonest.
 Infection risk is deterministic and time-based, with an antiseptic window.
-Knockout is timed: the player is prone, the screen is black, and audio is muted;
-death while unconscious transitions to the death screen. See `Body.advance` in
-`packages/engine/src/core/body.ts` and `playerEyeHeightMetres` in `packages/engine/src/game/session.ts`.
+Knockout is timed: the player drops prone, the screen is black, and audio is muted;
+death while unconscious transitions to the death screen. The body wakes lying where it fell
+and rises only when the player asks, since once the player can act again the stance is
+theirs to choose. See `Body.advance` in `packages/engine/src/core/body.ts`
+and `updateStance` in `packages/engine/src/game/session.ts`.
 
 Death is permanent. A new run starts a new world or a new character in the same
 world; the prior character's item piles remain. The death card identifies the
