@@ -1,3 +1,4 @@
+import { type DriveReading, Powertrain } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
@@ -5,7 +6,7 @@ import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
 import { axlesOf, FORWARD, LEFT, restingLoadShares, standingAtRest, UP, wheelbaseOf } from './vehicleFrame.ts';
-import { driveAhead, idleFor, steersByTracks, tracksAsBody } from './wheelDrive.ts';
+import { driveRequest, idleFor, steersByTracks, tracksAsBody } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
 
@@ -25,8 +26,11 @@ export const ARCADE_TUNING = {
   /** Ground steeper than this from level is a wall, not something to drive on. */
   steepestDriveable: 0.5,
   brakeDecel: 10,
-  /** What the engine holds the car back by once the driver lets go of the throttle. */
-  engineBrakeDecel: 1.2,
+  /**
+   * The most the engine's torque moves the car, either way. This model has no tyre to slip, so the stand-in for grip is
+   * a flat limit rather than a friction circle on each wheel; the raycast model has the circle.
+   */
+  tractionAccel: 5,
   /** Below this speed over the ground, with no throttle, the car stays put: it has a parking hold, so it never creeps. */
   holdSpeed: 0.4,
   /** Lateral slip dies at this rate per second, from slow to fast; faster cars slide more. */
@@ -113,6 +117,13 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const driveline = drivelineOf(car);
   const byTracks = steersByTracks(car);
   const idle = idleFor(car);
+  const powertrain =
+    car.drive &&
+    new Powertrain(
+      car.drive,
+      car.wheels.map(({ leg }) => leg),
+    );
+  let reading: DriveReading | undefined;
   const wheels = car.wheels.map(({ axle, rollingRadiusMetres, steered }) => ({
     axle: new Vector3(...axle),
     radius: rollingRadiusMetres,
@@ -141,6 +152,9 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const wheelbase = wheelbaseOf(car);
   const yawGain = 1 - ARCADE_TUNING.loadTransfer * frontHeaviness;
   const tallestWheel = Math.max(...wheels.map(({ radius }) => radius));
+
+  /** Every wheel rolling at `along` over the ground, in radians a second. */
+  const speedsAt = (along: number): number[] => wheels.map(({ radius }) => along / radius);
 
   const cast = (origin: Vector3, direction: Vector3, length: number): Ground | undefined => {
     const hit = world.castRayAndGetNormal(
@@ -212,23 +226,27 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     return edgeAhead(frame, heading, distance);
   };
 
-  /** The change in speed along the nose from the engine, as far as a drop ahead allows. */
+  /**
+   * The change in speed along the nose from the engine, as far as a drop ahead allows: the wheels' torques at the
+   * speed the wheels roll at, held to what the tyres could grip. The engine's own braking is among them.
+   */
   const driving = (input: DriveInput, along: number, edge: Edges): number => {
-    const demand = byTracks ? tracksAsBody(input).ahead : driveAhead(input);
-    const direction = input.reverse ? -1 : 1;
-    const blocked = direction > 0 ? edge.forward : edge.behind;
-    const pull = driveline.driveAccel(along * direction, input.reverse);
-    return (blocked ? 0 : demand) * pull * STEP_SECONDS;
+    const { demand, weights } = driveRequest(car, input);
+    reading = powertrain?.step(demand, speedsAt(along), weights);
+    const pull =
+      (reading?.torques ?? []).reduce((sum, torque, index) => sum + torque / wheels[index]!.radius, 0) / massKg;
+    // A pull against the way the car moves, the engine's braking, takes it away from any edge it is heading for.
+    const blocked = pull * along >= 0 && (pull > 0 ? edge.forward : edge.behind);
+    return (blocked ? 0 : clamp(pull, -ARCADE_TUNING.tractionAccel, ARCADE_TUNING.tractionAccel)) * STEP_SECONDS;
   };
 
   const slowing = (along: number, rate: number): number =>
     -sign(along) * Math.min(Math.abs(along), rate * STEP_SECONDS);
 
-  /** The change in speed along the nose from the tyres and the brakes, or the engine's braking when the car is let go. */
+  /** The change in speed along the nose from the tyres and the brakes. */
   const braking = (input: DriveInput, along: number): number => {
     const brakes = ARCADE_TUNING.brakeDecel * Math.max(input.brake, input.handbrake ? 1 : 0);
-    const engine = input.throttle === 0 ? ARCADE_TUNING.engineBrakeDecel : 0;
-    return slowing(along, driveline.rollingDecel + (brakes > 0 ? brakes : engine));
+    return slowing(along, driveline.rollingDecel + brakes);
   };
 
   /** The extra braking that stops a car short of a drop it is moving towards. */
@@ -309,6 +327,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         spins[index] = spins[index]! + ((along - yawRate * wheel.axle.x) / wheel.radius) * STEP_SECONDS;
       });
     },
+    driveReading: () => reading,
     wheelPoses(): readonly WheelPose[] {
       return wheels.map(({ steered }, index) => ({
         steerRadians: steered ? -steer * MAX_STEER_RADIANS : 0,

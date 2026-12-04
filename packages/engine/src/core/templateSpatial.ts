@@ -441,6 +441,9 @@ export const templateClimbCertificate = (
     }
   }
   for (const piece of placedPieces(placement)) {
+    if (registry.furniture.get(piece.furniture)?.corpse) {
+      continue;
+    }
     entities.add({
       type: piece.furniture,
       pos: piece.pos,

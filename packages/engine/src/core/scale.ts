@@ -2,7 +2,7 @@
 // metres; the voxel grid is in blocks. The game uses BLOCK_SIZE; the benchmark can
 // build other scales to compare them.
 
-import { CHUNK } from './coords.ts';
+import { CHUNK, type Vec3 } from './coords.ts';
 
 /** The world's vertical extent in metres (`packages/deadvox/DESIGN.md`, "Performance and scale"). */
 export const WORLD_BOTTOM_M = -48;
@@ -23,6 +23,13 @@ export const makeScale = (blockSize: number): Scale => ({
   minCy: Math.floor(WORLD_BOTTOM_M / blockSize / CHUNK),
   maxCy: Math.ceil(WORLD_TOP_M / blockSize / CHUNK) - 1,
 });
+
+/** A spot in metres as the block-space position a body stands at, just clear of the ground it stands on. */
+export const standingPosition = ([x, y, z]: Readonly<Vec3>, { blockSize }: Scale): Vec3 => [
+  x / blockSize,
+  y / blockSize + 0.01,
+  z / blockSize,
+];
 
 /** How many chunks a horizontal distance in metres spans, rounded up. */
 export const chunksFor = (scale: Scale, metres: number): number => Math.ceil(metres / (CHUNK * scale.blockSize));

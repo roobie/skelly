@@ -11,9 +11,14 @@ export interface SpawnBodyDimensions {
  * Collision dimensions in voxel blocks, matching the bodies used by ActorSystem. A fused mass's come from its content
  * `spawnEnvelope`, so content admission needs no figure file.
  */
+export const humanBodyDimensions = (blockSize: number): SpawnBodyDimensions => ({
+  halfWidth: 0.28 / blockSize,
+  height: 1.7 / blockSize,
+});
+
 export const actorBodyDimensions = (type: ActorDef, blockSize: number): SpawnBodyDimensions => {
   if (type.model !== 'fused-mass') {
-    return { halfWidth: 0.28 / blockSize, height: 1.7 / blockSize };
+    return humanBodyDimensions(blockSize);
   }
   const envelope = type.spawnEnvelope;
   if (!envelope) {

@@ -31,7 +31,7 @@ export const downedBodyPlan = (player: ReachPlayer, actor: Actor | undefined, wa
   if (!(actor && downed)) {
     return { ok: false, reason: text.downedBody.gone };
   }
-  if (!bodyInReach(player, actor.body)) {
+  if (!bodyInReach(player, player.inventory.downedBodyProxy(actor))) {
     return { ok: false, reason: text.common.tooFar };
   }
   const name = actor.type.name.toLowerCase();

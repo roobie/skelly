@@ -14,6 +14,7 @@ import { readAvailablePacks } from '../tools/readBundledPacks.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { fixtureSources } from './economyFixtures.ts';
 import { makeAttemptLayout } from './fixtures/attemptPolicy.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 import { FIXTURE_ABILITY, FIXTURE_POOL, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
 
 const layout = makeAttemptLayout({ player: { position: [0, 0.5, 0], bearing: 0 } });
@@ -22,6 +23,7 @@ const MISSING_SKILL = 'fixture_missing_skill';
 const PLACEMENT_REFUSAL = /fixture-start.json.*kit entry "stock".*refused/;
 const makeStart = (overrides: Partial<StartDef> = {}): StartDef => ({
   id: 'fixture_start',
+  reentry: fixtureReentry(),
   site: layout.id,
   kit: [
     { id: 'bag', item: 'fixture_start_bag', condition: 0.7, destination: { kind: 'worn' } },

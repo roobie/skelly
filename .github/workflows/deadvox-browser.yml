@@ -110,6 +110,10 @@ jobs:
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 2
         run: node test/browser/primary-action-pixel.mjs held
+      - name: Saved-body pixel contract
+        if: ${{ inputs.shard == 'input' }}
+        timeout-minutes: 2
+        run: node test/browser/primary-action-pixel.mjs saved-bodies
       - name: Lake surface pixel contract
         if: ${{ inputs.shard == 'input' }}
         timeout-minutes: 2
@@ -165,10 +169,18 @@ jobs:
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 3
         run: npx playwright install firefox webkit
-      - name: Vehicle driving and contact agreement (Node, Chromium, Firefox, WebKit)
+      - name: Vehicle driving and contact agreement (Node, Chromium)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1
-        run: node test/browser/vehicle-feasibility.mjs driving
+        run: node test/browser/vehicle-feasibility.mjs driving chromium
+      - name: Vehicle driving and contact agreement (Node, Firefox)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs driving firefox
+      - name: Vehicle driving and contact agreement (Node, WebKit)
+        if: ${{ inputs.shard == 'stages' }}
+        timeout-minutes: 1
+        run: node test/browser/vehicle-feasibility.mjs driving webkit
       - name: Vehicle f64 schedule and restore agreement (Node, Chromium, Firefox, WebKit)
         if: ${{ inputs.shard == 'stages' }}
         timeout-minutes: 1

@@ -132,6 +132,11 @@ local fireEngineStowed = {
     for locker in lockers
   ],
   vehicleBlueprints: [
-    { id: 'fire_engine', name: 'Fire engine', fittings: vehicles.releasedFittings(fireEngineSites, fireEngineSupports, 'paint-red', ['front_wheel', 'rear_wheel', 'rear_inner_wheel', 'front_wheel_brake_disc', 'rear_inner_wheel_0_brake_disc'], fireEngineStowed) },
+    { id: 'fire_engine', name: 'Fire engine', fittings: vehicles.releasedFittings(fireEngineSites, fireEngineSupports, 'paint-red', ['front_wheel', 'rear_wheel', 'rear_inner_wheel', 'front_wheel_brake_disc', 'rear_inner_wheel_0_brake_disc'], fireEngineStowed, drives={
+      gearbox: { from: 'engine' },
+      prop_shaft_0: { from: 'gearbox' },
+      prop_shaft_1: { from: 'prop_shaft_0' },
+      rear_axle: { from: 'prop_shaft_1' },
+    }) },
   ],
 }))

@@ -1,4 +1,5 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
+import type { DriveReading } from '@skelly/engine/vehicles';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
@@ -34,6 +35,7 @@ export interface CarPose {
   readonly rotation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
   /** The bearing of the car's ground velocity, as `Math.atan2(vx, vz)`. */
   readonly heading: number;
+  readonly velocity: { readonly x: number; readonly y: number; readonly z: number };
   readonly speed: number;
   readonly angularSpeed: number;
 }
@@ -137,6 +139,11 @@ export class SpikeWorld {
     return this.contact?.wheelPoses() ?? [];
   }
 
+  /** The car's gear and engine speed as the contact model left them; none while the car has no powertrain. */
+  driveReading(): DriveReading | undefined {
+    return this.contact?.driveReading?.();
+  }
+
   /**
    * Puts the car in the world, replacing any earlier one, `liftMetres` above where it is parked. Without a contact
    * model the car stands on its wheels' own collision boxes; with one the wheels are the model's to place, so the hull
@@ -235,6 +242,7 @@ export class SpikeWorld {
       position: { x, y, z },
       rotation: this.body.rotation(),
       heading: atan2Of(vx, vz),
+      velocity: { x: vx, y: vy, z: vz },
       speed: Math.sqrt(vx * vx + vy * vy + vz * vz),
       angularSpeed: Math.sqrt(wx * wx + wy * wy + wz * wz),
     };

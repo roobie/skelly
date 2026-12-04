@@ -2,20 +2,21 @@
 read_if:
   - you add or change how a driven vehicle sounds (its engine, its tyres on the ground)
   - you decide where a vehicle's sound data lives, or what feeds it
-  - you replace the drive spike's stand-in engine speed or slip with the driveline or tyre model's
+  - you replace the drive spike's stand-in slip with the tyre model's
   - you ask why a car with a swapped engine or wheel sounds different, or why one build is silent
 tags: [deadvox, adr, vehicles, audio, content]
 ---
 
 # 16. Vehicle voices: synthesized live, data on the parts
 
-**Status:** accepted; the drive spike feeds it stand-in engine speed and slip until #2255 supplies the real ones.
+**Status:** accepted; the drive spike feeds it the driveline's engine speed and a stand-in slip until #2255's tyre model supplies the real one.
 
 ## Context
 
 A driven car is heard through its engine and through its tyres on the ground. Both change continuously with
 state: engine speed and load, and each wheel's contact, rolling speed, slip and ground. The simulation measures a
-wheel's contact and rolling speed and the ground under it, but has no engine speed or slip yet; #2255 adds them.
+wheel's contact and rolling speed and the ground under it, and the driveline measures engine speed, but nothing
+measures slip yet; #2255 adds it.
 The sound pipeline plays recorded or rendered one-shots and loops of them; see
 `packages/engine/src/core/soundSynth.ts`, `renderSoundRecipe`, and
 `packages/presentation/src/presentation/audio.ts`, `GameAudio`.
@@ -31,8 +32,8 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
 - **A plain sound state between the vehicle and the voice.** The voices read only
   `packages/engine/src/core/vehicleSound.ts`, `VehicleSoundState` (engine speed and load; per wheel contact,
   rolling speed, slip and ground), and `vehicleVoiceParams` maps it to synth settings without Web Audio. The drive
-  spike fills it from stand-ins; the driveline stage supplies real engine speed and the tyre stage real slip, and
-  the voices do not change. The mapping is pure, so its contracts are tested without a browser.
+  spike fills it from the driveline's engine speed and a stand-in slip; the tyre stage supplies real slip, and the
+  voices do not change. The mapping is pure, so its contracts are tested without a browser.
 - **Data on the part that has the property**, as `0015-handling-on-parts.md` rules for handling. An engine part
   carries `vehicle.engineVoice`, a wheel part `vehicle.tyreVoice`, each paired with the `power` or `wheel`
   capability by `packages/engine/src/core/vehicleBlueprint.ts`. Sound content (the `sounds` section) was the
@@ -75,5 +76,5 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
 The tyre voice is still one band per ground and not CNOSSOS octave bands, and a track has no tones.
 
 A tracked build's belt stations carry no wheel part, so a track is silent until a track part has a voice of its
-own. The stand-in engine speed is a fixed five-gear map of the spike, and its slip is the car's side-slip and a
-locked wheel under the brake; both exist to give the spike's drive something to hear.
+own. The stand-in slip is the car's side-slip and a locked wheel under the brake; it exists to give the spike's
+drive something to hear.

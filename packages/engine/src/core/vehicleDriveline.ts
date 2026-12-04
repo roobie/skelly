@@ -1,0 +1,296 @@
+/**
+ * A vehicle's driveline: where the engine's drive goes and what the wheels get of it. The links content gives a build
+ * (`drive` on its fittings) say which wheels the engine drives, and the parts' own data (`vehicle.engine`, `gearbox`,
+ * `finalDrive` and `split`) say how: an engine's torque curve, the gears an automatic box picks from it, the final drive
+ * of each axle, and how a part that divides the drive shares it. A contact model measures how fast each wheel turns; this
+ * says what torque each wheel is driven with. It is free of Rapier and uses only exactly rounded arithmetic
+ * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
+ */
+import type { VehicleEngine, VehicleGearbox } from './schema.ts';
+import type { PlacedFitting } from './vehicleBlueprint.ts';
+import { restingOn } from './vehicleSuspension.ts';
+
+/** The output of a part with a final drive that goes to the wheels it carries, as against the fittings fed from it. */
+const OWN_WHEELS = 'wheels';
+
+type DriveFitting = Pick<PlacedFitting, 'id' | 'supportedBy' | 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'drive'>;
+
+/** One part with a final drive that the engine's drive reaches, and what it passes to the wheels it carries. */
+export interface DriveLeg {
+  readonly fittingId: string;
+  /** The share of the gearbox's output torque it receives. */
+  readonly share: number;
+  readonly finalDrive: number;
+  /** The fitting itself and everything resting on it: the wheels it drives are those among them. */
+  readonly carries: ReadonlySet<string>;
+}
+
+/** What drives a build: its engine and gearbox, and the legs the gearbox's output reaches. */
+export interface DrivePlan {
+  readonly engine: VehicleEngine;
+  readonly gearbox: VehicleGearbox;
+  readonly legs: readonly DriveLeg[];
+}
+
+/** The fittings fed by each fitting, by its id; a link to a fitting the build lacks feeds nothing. */
+const fedBy = (placed: readonly DriveFitting[]): ReadonlyMap<string, readonly DriveFitting[]> => {
+  const ids = new Set(placed.map(({ id }) => id));
+  const fed = new Map<string, DriveFitting[]>();
+  for (const fitting of placed) {
+    if (fitting.drive && ids.has(fitting.drive.from)) {
+      fed.set(fitting.drive.from, [...(fed.get(fitting.drive.from) ?? []), fitting]);
+    }
+  }
+  return fed;
+};
+
+/**
+ * What a fitting passes to each fitting it feeds, and to its own wheels if it has a final drive and the drive has been
+ * geared by now: by its `split` where it divides the drive, and otherwise equally, which is an open differential. An
+ * output nothing is fed from gives its share to the others, as the torque goes where the load is.
+ */
+const sharesOf = (
+  node: DriveFitting,
+  fed: readonly DriveFitting[],
+  ownsWheels: boolean,
+): { readonly own: number; readonly each: ReadonlyMap<DriveFitting, number> } => {
+  const onOutput = (output: string) => fed.filter((child) => (child.drive?.output ?? '') === output).length;
+  const weightOf = (child: DriveFitting): number =>
+    node.split ? (node.split[child.drive?.output ?? ''] ?? 0) / onOutput(child.drive?.output ?? '') : 1;
+  const ownWeight = node.split ? (node.split[OWN_WHEELS] ?? 0) : 1;
+  const own = ownsWheels ? ownWeight : 0;
+  const total = own + fed.reduce((sum, child) => sum + weightOf(child), 0);
+  return {
+    own: total > 0 ? own / total : 0,
+    each: new Map(fed.map((child) => [child, total > 0 ? weightOf(child) / total : 0])),
+  };
+};
+
+/**
+ * The plan for the drive that reaches the wheels, or none when it does not: no engine, no gearbox between the engine
+ * and a part with a final drive, or a chain of links a stripped part has broken. The first engine in the build is the
+ * one that drives it.
+ */
+export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefined => {
+  const engine = placed.find((fitting) => fitting.engine);
+  if (!engine) {
+    return undefined;
+  }
+  const fed = fedBy(placed);
+  const visited = new Set<string>();
+  const legs: DriveLeg[] = [];
+  const geared: { box?: VehicleGearbox } = {};
+  const walk = (node: DriveFitting, share: number, past: boolean): void => {
+    if (visited.has(node.id)) {
+      return;
+    }
+    visited.add(node.id);
+    if (!past && node.gearbox) {
+      geared.box = node.gearbox;
+    }
+    const afterGearbox = past || node.gearbox !== undefined;
+    const children = fed.get(node.id) ?? [];
+    const { own, each } = sharesOf(node, children, afterGearbox && node.finalDrive !== undefined);
+    if (own > 0 && node.finalDrive !== undefined) {
+      legs.push({
+        fittingId: node.id,
+        share: share * own,
+        finalDrive: node.finalDrive,
+        carries: new Set([node.id, ...restingOn(placed, node.id).any]),
+      });
+    }
+    for (const child of children) {
+      walk(child, share * (each.get(child) ?? 0), afterGearbox);
+    }
+  };
+  walk(engine, 1, false);
+  return geared.box && legs.length > 0 ? { engine: engine.engine!, gearbox: geared.box, legs } : undefined;
+};
+
+type DriveLinkFitting = Pick<PlacedFitting, 'id' | 'engine' | 'finalDrive' | 'split' | 'drive'>;
+
+/**
+ * Why a build's drive links are not sound, by fitting id: a link from no fitting of the build, from a fitting that
+ * feeds itself round a loop, naming no output of the part it comes from or an output where the part has none, or a part
+ * that feeds fittings and wheels both without saying how it shares between them.
+ */
+export const driveLinkIssues = (fittings: readonly DriveLinkFitting[]): (readonly [id: string, message: string])[] => {
+  const byId = new Map(fittings.map((fitting) => [fitting.id, fitting]));
+  const loops = (start: DriveLinkFitting): boolean => {
+    for (let at: DriveLinkFitting | undefined = start, steps = 0; at?.drive; steps++) {
+      at = byId.get(at.drive.from);
+      if (at === start || steps > fittings.length) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const linkIssues = fittings.flatMap((fitting): (readonly [string, string])[] => {
+    if (!fitting.drive) {
+      return [];
+    }
+    const { from, output } = fitting.drive;
+    const source = byId.get(from);
+    if (!source || from === fitting.id) {
+      return [[fitting.id, `is driven from "${from}", which is no other fitting`]];
+    }
+    if (loops(fitting)) {
+      return [[fitting.id, 'is driven round a loop']];
+    }
+    if (source.split && (output === undefined || source.split[output] === undefined)) {
+      return [[fitting.id, `must name one of the outputs of "${from}"`]];
+    }
+    return !source.split && output !== undefined
+      ? [[fitting.id, `names an output of "${from}", which has no split`]]
+      : [];
+  });
+  const feeds = new Set(fittings.flatMap(({ drive }) => drive?.from ?? []));
+  const unsplit = fittings.flatMap(({ id, finalDrive, split }): (readonly [string, string])[] =>
+    feeds.has(id) && finalDrive !== undefined && split?.[OWN_WHEELS] === undefined
+      ? [[id, `feeds fittings and its own wheels, so its split needs a "${OWN_WHEELS}" output`]]
+      : [],
+  );
+  // Only wheel ends sharing an axle are divided by an open differential; any other division is the part's to declare.
+  const undivided = fittings.flatMap(({ id, split }): (readonly [string, string])[] => {
+    const fed = fittings.filter(({ drive }) => drive?.from === id);
+    return !split && fed.length > 1 && fed.some(({ finalDrive }) => finalDrive === undefined)
+      ? [[id, 'divides the drive between fittings and needs a split to say how']]
+      : [];
+  });
+  return [...linkIssues, ...unsplit, ...undivided];
+};
+
+/** The gear a gearbox is in: from the lowest, or in reverse. */
+export const REVERSE_GEAR = -1;
+
+/** What the driver asks of the drive: how far the throttle is open, and whether the box is in reverse. */
+export interface DriveDemand {
+  readonly throttle: number;
+  readonly reverse: boolean;
+}
+
+/** What the drive did on a step. */
+export interface DriveReading {
+  readonly gear: number;
+  /** The engine's speed, held between idle and the redline. */
+  readonly revs: number;
+  /** The torque each wheel is driven with, in newton metres, positive towards the nose; a closed throttle brakes. */
+  readonly torques: readonly number[];
+}
+
+/** Revolutions per minute for one radian a second. */
+const REVS_PER_RADIAN = 30 / Math.PI;
+
+/** The torque curve's value at `revs`, held to its ends. */
+const curveAt = (curve: VehicleEngine['torqueCurve'], revs: number): number => {
+  const next = curve.findIndex(([speed]) => speed >= revs);
+  if (next <= 0) {
+    return curve[Math.max(0, next)]![1];
+  }
+  const [[lowRevs, low], [highRevs, high]] = [curve[next - 1]!, curve[next]!];
+  return low + ((high - low) * (revs - lowRevs)) / (highRevs - lowRevs);
+};
+
+/**
+ * An engine through an automatic gearbox, driven by what the wheels do. The engine turns with the driven wheels, but
+ * under the throttle never slower than its peak torque, as a slipping clutch lets it, so a car pulls away at full
+ * strength. It shifts to the gear that pulls hardest
+ * at the wheels, by the engine's torque curve, and holds the gear it is in while no other pulls much harder. Reverse is a
+ * gear of the box, so its speed follows from the engine's redline and the reverse ratio, with no limit of its own.
+ */
+export class Powertrain {
+  private readonly plan: DrivePlan;
+  private readonly legOf: readonly (number | undefined)[];
+  private readonly wheelsOnLeg: readonly number[];
+  /** Where the engine turns while the clutch slips under the throttle: at its peak torque. */
+  private readonly launchRevs: number;
+  private gear = 0;
+
+  /** `legOf` gives, for each wheel, the index in `plan.legs` of the leg that drives it, if any. */
+  constructor(plan: DrivePlan, legOf: readonly (number | undefined)[]) {
+    this.plan = plan;
+    this.launchRevs = plan.engine.torqueCurve.reduce((peak, point) => (point[1] > peak[1] ? point : peak))[0];
+    this.legOf = legOf;
+    this.wheelsOnLeg = plan.legs.map((_, leg) => legOf.filter((own) => own === leg).length);
+  }
+
+  private ratioOf(gear: number): number {
+    return gear === REVERSE_GEAR ? this.plan.gearbox.reverseRatio : this.plan.gearbox.ratios[gear]!;
+  }
+
+  /** The speed of the gearbox's output, along the nose, from how fast the wheels it drives are turning. */
+  private outputSpeed(speeds: readonly number[]): number {
+    const { legs } = this.plan;
+    const sums = legs.map(() => 0);
+    this.legOf.forEach((leg, wheel) => {
+      if (leg !== undefined) {
+        sums[leg]! += speeds[wheel]!;
+      }
+    });
+    let [weighted, shares] = [0, 0];
+    legs.forEach(({ share, finalDrive }, leg) => {
+      if (this.wheelsOnLeg[leg]! > 0) {
+        weighted += (share * finalDrive * sums[leg]!) / this.wheelsOnLeg[leg]!;
+        shares += share;
+      }
+    });
+    return shares > 0 ? weighted / shares : 0;
+  }
+
+  /** The engine's torque at `revs` with the throttle open, and none past the redline, where it cuts out. */
+  private pullAt(revs: number): number {
+    const { redlineRevs, torqueCurve } = this.plan.engine;
+    return revs > redlineRevs ? 0 : curveAt(torqueCurve, Math.max(revs, this.launchRevs));
+  }
+
+  private nextGear({ throttle, reverse }: DriveDemand, speed: number): number {
+    if (reverse) {
+      return REVERSE_GEAR;
+    }
+    const { ratios, shiftMargin } = this.plan.gearbox;
+    const { idleRevs, redlineRevs } = this.plan.engine;
+    const gear = Math.max(this.gear, 0);
+    const [highest, revsIn] = [ratios.length - 1, (at: number) => speed * ratios[at]! * REVS_PER_RADIAN];
+    if (throttle > 0) {
+      const pullIn = (at: number) => this.pullAt(revsIn(at)) * ratios[at]!;
+      if (gear < highest && pullIn(gear + 1) > pullIn(gear) * (1 + shiftMargin)) {
+        return gear + 1;
+      }
+      return gear > 0 && pullIn(gear - 1) > pullIn(gear) * (1 + shiftMargin) ? gear - 1 : gear;
+    }
+    if (gear < highest && revsIn(gear) > redlineRevs) {
+      return gear + 1;
+    }
+    return gear > 0 && revsIn(gear) < idleRevs ? gear - 1 : gear;
+  }
+
+  /**
+   * One step: the gear it shifts to and the torque at each wheel, given each wheel's speed in radians a second along
+   * the nose and its `weight`, how much of the asked drive it takes from -1 to 1 (a track run against the other turns
+   * the build). The engine's own braking is not weighted: it holds back whatever way the wheels turn.
+   */
+  step(demand: DriveDemand, speeds: readonly number[], weights: readonly number[]): DriveReading {
+    const { engine, legs } = this.plan;
+    const output = this.outputSpeed(speeds);
+    this.gear = this.nextGear(demand, Math.abs(output));
+    const ratio = this.ratioOf(this.gear);
+    const raw = Math.abs(output) * ratio * REVS_PER_RADIAN;
+    const coupled = Math.min(Math.max(raw, engine.idleRevs), engine.redlineRevs);
+    const revs = demand.throttle > 0 ? Math.min(Math.max(coupled, this.launchRevs), engine.redlineRevs) : coupled;
+    const drive = demand.throttle * this.pullAt(raw) * ratio * (this.gear === REVERSE_GEAR ? -1 : 1);
+    // A slipping clutch passes no braking, so it follows the speed the wheels turn the engine at, not the raised one.
+    const rev = (coupled - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
+    const braking = -Math.sign(output) * (1 - demand.throttle) * engine.brakingNm * rev * ratio;
+    return {
+      gear: this.gear,
+      revs,
+      torques: this.legOf.map((leg, wheel) => {
+        if (leg === undefined) {
+          return 0;
+        }
+        const { share, finalDrive } = legs[leg]!;
+        return (share * finalDrive * (drive * weights[wheel]! + braking)) / this.wheelsOnLeg[leg]!;
+      }),
+    };
+  }
+}

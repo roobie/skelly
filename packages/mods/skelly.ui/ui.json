@@ -669,7 +669,7 @@
           "feedback": "Send feedback",
           "heading": "You died",
           "lootCount": "{count} × {item}",
-          "newWorld": "New world",
+          "newCharacter": "New character",
           "noLoot": "none",
           "seed": "World seed: {seed}",
           "spanLong": "{hrs} h {mins} min",
@@ -1044,7 +1044,6 @@
         },
         "win": {
           "export": "Export attempt",
-          "freshAttempt": "Fresh attempt on this seed",
           "heading": "You won",
           "newWorld": "New world",
           "played": "Elapsed game hours: {hrs}",

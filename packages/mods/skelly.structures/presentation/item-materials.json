@@ -1,32 +1,165 @@
 {
-  "assets/models/half_length_of_rail.glb": { "materials": ["scrap-rusted", "steel-bright", "plastic-charcoal"] },
+  "assets/models/half_length_of_rail.glb": {
+    "bounds": {
+      "min": [-0.25200000405311584, 0, -0.07599999755620956],
+      "max": [0.25200000405311584, 0.1720000058412552, 0.07599999755620956]
+    },
+    "materials": ["scrap-rusted", "steel-bright", "plastic-charcoal"]
+  },
   "assets/models/length_of_light_rail.glb": {
+    "bounds": {
+      "min": [-0.6000000238418579, 0, -0.44999998807907104],
+      "max": [0.6000000238418579, 0.12600000202655792, 0.44999998807907104]
+    },
     "materials": ["wood-walnut", "scrap-rusted", "steel-bright", "iron-dull"]
   },
-  "assets/models/length_of_rail.glb": { "materials": ["scrap-rusted", "steel-bright", "plastic-charcoal"] },
-  "assets/models/medieval_plank_door.glb": { "materials": ["wood-oak", "iron-dull"] },
-  "assets/models/medieval_stone_arch_4m.glb": { "materials": ["mortar-grey", "stone-limestone", "stone-grey"] },
-  "assets/models/medieval_stone_arch_doorway.glb": { "materials": ["stone-grey", "mortar-grey", "stone-limestone"] },
-  "assets/models/medieval_stone_battlement.glb": { "materials": ["stone-grey", "mortar-grey", "stone-limestone"] },
-  "assets/models/medieval_stone_buttress.glb": { "materials": ["mortar-grey", "stone-limestone", "stone-grey"] },
-  "assets/models/medieval_stone_floor.glb": { "materials": ["mortar-grey", "stone-limestone", "stone-grey"] },
-  "assets/models/medieval_stone_pier.glb": { "materials": ["mortar-grey", "stone-limestone", "stone-grey"] },
-  "assets/models/medieval_stone_plinth.glb": { "materials": ["mortar-grey", "stone-limestone", "stone-grey"] },
-  "assets/models/medieval_stone_slit_window.glb": { "materials": ["stone-grey", "mortar-grey", "stone-limestone"] },
-  "assets/models/medieval_stone_stair.glb": { "materials": ["stone-limestone", "stone-grey"] },
-  "assets/models/medieval_stone_vault_4m.glb": { "materials": ["mortar-grey", "stone-limestone", "stone-grey"] },
-  "assets/models/medieval_stone_vault_end_4m.glb": { "materials": ["stone-limestone", "mortar-grey", "stone-grey"] },
-  "assets/models/medieval_stone_wall.glb": { "materials": ["stone-grey", "mortar-grey", "stone-limestone"] },
-  "assets/models/medieval_tile_roof_4m.glb": { "materials": ["clay-terracotta"] },
-  "assets/models/medieval_tile_verge_4m.glb": { "materials": ["clay-terracotta"] },
-  "assets/models/medieval_timber_braced_wall.glb": { "materials": ["chalk-white", "wood-walnut"] },
-  "assets/models/medieval_timber_doorway.glb": { "materials": ["chalk-white", "wood-walnut"] },
-  "assets/models/medieval_timber_floor.glb": { "materials": ["wood-oak"] },
-  "assets/models/medieval_timber_gable_4m.glb": { "materials": ["chalk-white", "wood-walnut"] },
-  "assets/models/medieval_timber_post.glb": { "materials": ["wood-walnut"] },
-  "assets/models/medieval_timber_wall.glb": { "materials": ["chalk-white", "wood-walnut"] },
-  "assets/models/medieval_timber_window.glb": { "materials": ["chalk-white", "wood-walnut"] },
-  "assets/models/peephole.glb": { "materials": ["brass-polished", "glass-clear", "brass-dull", "plastic-black"] },
-  "assets/models/traffic_cone.glb": { "materials": ["plastic-orange", "reflective-yellow"] },
-  "assets/models/warrior_statue.glb": { "materials": ["stone-whet", "stone-grey"] }
+  "assets/models/length_of_rail.glb": {
+    "bounds": { "min": [-0.5, 0, -0.07599999755620956], "max": [0.5, 0.1720000058412552, 0.07599999755620956] },
+    "materials": ["scrap-rusted", "steel-bright", "plastic-charcoal"]
+  },
+  "assets/models/medieval_plank_door.glb": {
+    "bounds": {
+      "min": [-0.5600000023841858, 0.03999999910593033, -0.03999999910593033],
+      "max": [0.5600000023841858, 2.1600000858306885, 0.11999999731779099]
+    },
+    "materials": ["wood-oak", "iron-dull"]
+  },
+  "assets/models/medieval_stone_arch_4m.glb": {
+    "bounds": { "min": [-2, 0, -0.20000000298023224], "max": [2, 2, 0.20000000298023224] },
+    "materials": ["mortar-grey", "stone-limestone", "stone-grey"]
+  },
+  "assets/models/medieval_stone_arch_doorway.glb": {
+    "bounds": {
+      "min": [-0.800000011920929, 0, -0.20000000298023224],
+      "max": [0.800000011920929, 3, 0.20000000298023224]
+    },
+    "materials": ["stone-grey", "mortar-grey", "stone-limestone"]
+  },
+  "assets/models/medieval_stone_battlement.glb": {
+    "bounds": { "min": [-1, 0, -0.20000000298023224], "max": [1, 1.2000000476837158, 0.20000000298023224] },
+    "materials": ["stone-grey", "mortar-grey", "stone-limestone"]
+  },
+  "assets/models/medieval_stone_buttress.glb": {
+    "bounds": { "min": [-0.30000001192092896, 0, 0], "max": [0.30000001192092896, 3, 1] },
+    "materials": ["mortar-grey", "stone-limestone", "stone-grey"]
+  },
+  "assets/models/medieval_stone_floor.glb": {
+    "bounds": { "min": [-1, -0.20000000298023224, -1], "max": [1, 0, 1] },
+    "materials": ["mortar-grey", "stone-limestone", "stone-grey"]
+  },
+  "assets/models/medieval_stone_pier.glb": {
+    "bounds": {
+      "min": [-0.20000000298023224, 0, -0.20000000298023224],
+      "max": [0.20000000298023224, 3, 0.20000000298023224]
+    },
+    "materials": ["mortar-grey", "stone-limestone", "stone-grey"]
+  },
+  "assets/models/medieval_stone_plinth.glb": {
+    "bounds": { "min": [-1, 0, -1], "max": [1, 1.5, 1] },
+    "materials": ["mortar-grey", "stone-limestone", "stone-grey"]
+  },
+  "assets/models/medieval_stone_slit_window.glb": {
+    "bounds": {
+      "min": [-0.800000011920929, 0, -0.20000000298023224],
+      "max": [0.800000011920929, 3, 0.20000000298023224]
+    },
+    "materials": ["stone-grey", "mortar-grey", "stone-limestone"]
+  },
+  "assets/models/medieval_stone_stair.glb": {
+    "bounds": { "min": [-0.800000011920929, 0, -1], "max": [0.800000011920929, 1.5, 1] },
+    "materials": ["stone-limestone", "stone-grey"]
+  },
+  "assets/models/medieval_stone_vault_4m.glb": {
+    "bounds": { "min": [-2, 0, -1], "max": [2, 2, 1] },
+    "materials": ["mortar-grey", "stone-limestone", "stone-grey"]
+  },
+  "assets/models/medieval_stone_vault_end_4m.glb": {
+    "bounds": { "min": [-2, 0, -0.20000000298023224], "max": [2, 2, 0.20000000298023224] },
+    "materials": ["stone-limestone", "mortar-grey", "stone-grey"]
+  },
+  "assets/models/medieval_stone_wall.glb": {
+    "bounds": {
+      "min": [-0.800000011920929, 0, -0.20000000298023224],
+      "max": [0.800000011920929, 3, 0.20000000298023224]
+    },
+    "materials": ["stone-grey", "mortar-grey", "stone-limestone"]
+  },
+  "assets/models/medieval_tile_roof_4m.glb": {
+    "bounds": {
+      "min": [-2.299999952316284, -0.30000001192092896, -1],
+      "max": [2.299999952316284, 2.119999885559082, 1]
+    },
+    "materials": ["clay-terracotta"]
+  },
+  "assets/models/medieval_tile_verge_4m.glb": {
+    "bounds": {
+      "min": [-2.299999952316284, -0.30000001192092896, 0],
+      "max": [2.299999952316284, 2.119999885559082, 0.30000001192092896]
+    },
+    "materials": ["clay-terracotta"]
+  },
+  "assets/models/medieval_timber_braced_wall.glb": {
+    "bounds": {
+      "min": [-0.8999999761581421, 0, -0.10000000149011612],
+      "max": [0.8999999761581421, 3, 0.10000000149011612]
+    },
+    "materials": ["chalk-white", "wood-walnut"]
+  },
+  "assets/models/medieval_timber_doorway.glb": {
+    "bounds": {
+      "min": [-0.8999999761581421, 0, -0.10000000149011612],
+      "max": [0.8999999761581421, 3, 0.10000000149011612]
+    },
+    "materials": ["chalk-white", "wood-walnut"]
+  },
+  "assets/models/medieval_timber_floor.glb": {
+    "bounds": { "min": [-1, -0.20000000298023224, -1], "max": [1, 0, 1] },
+    "materials": ["wood-oak"]
+  },
+  "assets/models/medieval_timber_gable_4m.glb": {
+    "bounds": { "min": [-2, 0, -0.10000000149011612], "max": [2, 2, 0.10000000149011612] },
+    "materials": ["chalk-white", "wood-walnut"]
+  },
+  "assets/models/medieval_timber_post.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.10000000149011612],
+      "max": [0.10000000149011612, 3, 0.10000000149011612]
+    },
+    "materials": ["wood-walnut"]
+  },
+  "assets/models/medieval_timber_wall.glb": {
+    "bounds": {
+      "min": [-0.8999999761581421, 0, -0.10000000149011612],
+      "max": [0.8999999761581421, 3, 0.10000000149011612]
+    },
+    "materials": ["chalk-white", "wood-walnut"]
+  },
+  "assets/models/medieval_timber_window.glb": {
+    "bounds": {
+      "min": [-0.8999999761581421, 0, -0.10000000149011612],
+      "max": [0.8999999761581421, 3, 0.10000000149011612]
+    },
+    "materials": ["chalk-white", "wood-walnut"]
+  },
+  "assets/models/peephole.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.009999999776482582],
+      "max": [0.026000000536441803, 0.02199999988079071, 0.009999999776482582]
+    },
+    "materials": ["brass-polished", "glass-clear", "brass-dull", "plastic-black"]
+  },
+  "assets/models/traffic_cone.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.15199999511241913],
+      "max": [0.15199999511241913, 0.4519999921321869, 0.15199999511241913]
+    },
+    "materials": ["plastic-orange", "reflective-yellow"]
+  },
+  "assets/models/warrior_statue.glb": {
+    "bounds": {
+      "min": [-0.6800000071525574, 0, -0.6299999952316284],
+      "max": [0.9036652102264768, 2.882503884017012, 0.6299999952316284]
+    },
+    "materials": ["stone-whet", "stone-grey"]
+  }
 }

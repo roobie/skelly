@@ -75,7 +75,12 @@ export type {
   MeleeCharge,
   NightVision,
   RoundFeedPoseTuning,
+  VehicleAntiRoll,
   VehicleCapability,
+  VehicleDriveLink,
+  VehicleEngine,
+  VehicleGearbox,
+  VehicleSplit,
   VehicleSuspension,
   WearSlot,
 } from './schema/items.ts';

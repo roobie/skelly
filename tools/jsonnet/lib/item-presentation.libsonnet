@@ -16,7 +16,7 @@ function(metadata, overrides={}, supplies={}) {
     local filename = std.strReplace(std.strReplace(model.file, 'assets/models/', ''), '.glb', '');
     local materials = if std.objectHas(overrides, filename) then overrides[filename] else [classify(m) for m in asset.materials];
     assert std.length(materials) == std.length(asset.materials) : 'Wear classes must cover every material: ' + model.id;
-    model + (if std.objectHas(asset, 'pieces') then { pieces: asset.pieces } else {}) + { itemPresentation: {
+    model + (if std.objectHas(asset, 'bounds') then { drawnBounds: asset.bounds } else {}) + (if std.objectHas(asset, 'pieces') then { pieces: asset.pieces } else {}) + { itemPresentation: {
       materials: materials,
       wear: 'core',
       supply: if std.objectHas(supplies, model.id) then supplies[model.id] else { kind: 'none' },

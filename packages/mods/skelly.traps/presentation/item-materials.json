@@ -1,1 +1,9 @@
-{ "assets/models/bear_trap.glb": { "materials": ["steel-parkerized", "steel-grey"] } }
+{
+  "assets/models/bear_trap.glb": {
+    "bounds": {
+      "min": [-0.47999998927116394, 0, -0.1599999964237213],
+      "max": [0.33000001311302185, 0.029999999329447746, 0.1599999964237213]
+    },
+    "materials": ["steel-parkerized", "steel-grey"]
+  }
+}

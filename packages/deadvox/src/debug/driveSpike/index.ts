@@ -412,8 +412,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     }
     const state = spikeSoundState({
       car: car.model,
-      voices: car.voices,
       pose,
+      drive: spike.driveReading(),
       wheelPoses: spike.wheelPoses(),
       input: spike.driveInput,
       source: terrain,

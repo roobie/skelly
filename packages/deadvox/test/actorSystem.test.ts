@@ -3693,6 +3693,30 @@ describe('background actor tier', () => {
     expect(actor.body.pos).toEqual(before);
   });
 
+  it('does not let unloaded collision lift a saved body at a fractional height, and resumes gravity on reload', () => {
+    let loaded = true;
+    const inventory = new Inventory(registry);
+    const system = new ActorSystem({
+      ...senses(
+        () => player([0, 1, 0]),
+        (x, y, z) => !loaded || FLOOR(x, y, z),
+      ),
+      inventory,
+      isLoaded: () => loaded,
+    });
+    const id = system.add(SHAMBLER, [2, 1.25, 0]);
+    system.injureVitals(id, Number.MAX_SAFE_INTEGER);
+    const record = [...inventory.deadBodies.values()].find((body) => body.sourceActorId === id)!;
+    expect(record).toBeDefined();
+    const before = structuredClone(record.body);
+    loaded = false;
+    system.tickActive(1 / 20, 0);
+    expect(record.body).toEqual(before);
+    loaded = true;
+    system.tickActive(1 / 20, 1 / 20);
+    expect(record.body.pos[1]).toBeLessThan(before.pos[1]);
+  });
+
   it('hears a distant gunshot through the existing player-noise stimulus', () => {
     const noise = { id: 1, pos: [0, 1, 0] as Vec3, radiusMetres: 80, expiresAt: 0.5 };
     const target = { ...player([0, 1, 0]), vocalNoise: noise };

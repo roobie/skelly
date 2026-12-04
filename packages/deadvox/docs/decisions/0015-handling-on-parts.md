@@ -14,12 +14,11 @@ tags: [deadvox, adr, vehicles, driving, handling, content]
 ## Context
 
 A car runs and handles by the parts fitted; see `DESIGN.md`, "Vehicles". The drive
-spike's car models are stand-ins: one engine and one body shape drive every build (see
-`src/debug/driveSpike/driveline.ts`, `drivelineOf`), and one set of suspension and tyre
+spike's car models are stand-ins: one drag coefficient and air density stand in for every
+body (see `src/debug/driveSpike/driveline.ts`, `drivelineOf`), and one set of suspension and tyre
 constants holds every car up (see `src/debug/driveSpike/raycastModel.ts`,
-`RAYCAST_TUNING`). The parts already say which wheels steer and which are driven, and a
-wheel takes that role from its support chain; see `src/debug/driveSpike/carModel.ts`,
-`resting`.
+`RAYCAST_TUNING`). The parts already say which wheels steer, and a wheel takes that role from its support
+chain; see `src/debug/driveSpike/carModel.ts`, `resting`.
 
 ## Decision
 

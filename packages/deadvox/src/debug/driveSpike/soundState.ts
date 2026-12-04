@@ -8,7 +8,7 @@ import {
   voicesOfParts,
   type WheelSoundState,
 } from '@skelly/engine/sound';
-import { placedFittings, type VehicleInstance } from '@skelly/engine/vehicles';
+import { type DriveReading, placedFittings, type VehicleInstance } from '@skelly/engine/vehicles';
 import { MathUtils, Vector3 } from 'three';
 import type { CarModel } from './carModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
@@ -35,37 +35,11 @@ export const voicesOfCar = (
   );
 };
 
-/**
- * Stand-in for the driveline's engine speed (#2255). Five gears of fixed top speeds, tall enough that an engine cruises
- * low in its range and shifts early: each gear runs from the low share to the high share of the voice's own range,
- * the throttle pushes the revs up a little, and the engine revs with the throttle while the car stands.
- */
-const STAND_IN_GEAR_TOP_SPEEDS = [6, 12, 19, 28, 40] as const;
-const STAND_IN_SHARE_LOW = 0.2;
-const STAND_IN_SHARE_HIGH = 0.5;
-const STAND_IN_THROTTLE_PUSH = 0.1;
-const STAND_IN_NEUTRAL_REV = 0.4;
-
-const standInSpeedShare = (speed: number): number => {
-  const found = STAND_IN_GEAR_TOP_SPEEDS.findIndex((limit) => speed <= limit);
-  const gear = found < 0 ? STAND_IN_GEAR_TOP_SPEEDS.length - 1 : found;
-  const top = STAND_IN_GEAR_TOP_SPEEDS[gear]!;
-  const bottom = gear > 0 ? STAND_IN_GEAR_TOP_SPEEDS[gear - 1]! : 0;
-  const run = clamp((speed - bottom) / (top - bottom), 0, 1);
-  const low = gear > 0 ? STAND_IN_SHARE_LOW : 0;
-  return low + (STAND_IN_SHARE_HIGH - low) * run;
-};
-
-/** The engine's state from the car's speed and the throttle, within `voice`'s own speed range. */
-const standInEngine = (
-  voice: VehicleVoices['engine'],
-  speed: number,
-  { throttle }: Pick<DriveInput, 'throttle'>,
-): EngineSoundState => {
-  const share = Math.max(standInSpeedShare(speed) + throttle * STAND_IN_THROTTLE_PUSH, throttle * STAND_IN_NEUTRAL_REV);
-  const idle = voice?.idleSimRpm ?? 0;
-  return { revolutionRate: simRate(idle + share * ((voice?.redlineSimRpm ?? 0) - idle)), load: throttle };
-};
+/** The engine's state from the driveline's own engine speed; a car without a powertrain has none, so it stands still. */
+const engineOf = (reading: DriveReading | undefined, { throttle }: Pick<DriveInput, 'throttle'>): EngineSoundState => ({
+  revolutionRate: simRate(reading?.revs ?? 0),
+  load: throttle,
+});
 
 /**
  * Stand-in for the tyre model's slip at each contact (#2255): how far the car points off the way it travels, plus a
@@ -107,19 +81,19 @@ const groundUnder = (
 /** What the spike measures of the car and its ground this frame. */
 export interface SpikeSoundInputs {
   readonly car: Pick<CarModel, 'wheels'>;
-  readonly voices: VehicleVoices;
   readonly pose: CarPose;
+  readonly drive: DriveReading | undefined;
   readonly wheelPoses: readonly WheelPose[];
   readonly input: DriveInput;
   readonly source: Pick<TerrainSource, 'blockAt' | 'blockSize'>;
   readonly blocks: readonly GroundBlock[];
 }
 
-/** The plain sound state of the car as the drive spike has it: measured contact and ground, stand-in engine speed and slip. */
+/** The plain sound state of the car as the drive spike has it: measured contact, ground and engine speed, stand-in slip. */
 export const spikeSoundState = ({
   car,
-  voices,
   pose,
+  drive,
   wheelPoses,
   input,
   source,
@@ -139,5 +113,5 @@ export const spikeSoundState = ({
       ground: contact ? groundUnder(source, blocks, at) : undefined,
     };
   });
-  return { engine: standInEngine(voices.engine, pose.speed, input), wheels };
+  return { engine: engineOf(drive, input), wheels };
 };
