@@ -14,12 +14,13 @@ const registry = baseRegistryWith([
   },
 ]);
 
-const runtime = () =>
+/** Solid ground, and with `shaft`, solid rock everywhere but a one-cell-wide shaft around the spawn. */
+const runtime = (shaft = false) =>
   createSession({
     registry,
     actorFigureFiles: stackActorFigureFiles(registry),
     world: new World(),
-    isSolid: (_x, y) => y === 0,
+    isSolid: (x, y, z) => y === 0 || (shaft && (Math.abs(x) > 1 || Math.abs(z) > 1)),
     isOpaque: () => false,
     scale: makeScale(0.5),
     seed: 12,
@@ -42,6 +43,20 @@ const runtime = () =>
 const baseline = fixtureStart([
   { id: 'token', item: 'reentry_token', destination: { kind: 'hand', role: 'dominant' } },
 ]);
+
+/** A character dies in a shaft holding a lifted crate whose origin another crate has since filled. */
+const crampedDeathWithLiftedPiece = () => {
+  const session = runtime(true);
+  const crate = registry.furniture.get('crate')!;
+  const spec = { type: crate.id, size: crate.size, facing: 'n' as const };
+  const piece = session.inventory.furnish({ ...spec, pos: [3, 1, 3] })!;
+  session.entities.lift(piece);
+  // One cell over, so its own origin differs while its footprint overlaps the lifted crate's.
+  const filler = session.inventory.furnish({ ...spec, pos: [4, 1, 4] })!;
+  session.sim.hurt(session.sim.body.health, 'fixture');
+  session.frame(1);
+  return { session, piece, filler };
+};
 
 describe('controlled character lifetime', () => {
   it('keeps world ticks running after death without advancing the dead personal systems', () => {
@@ -128,6 +143,23 @@ describe('controlled character lifetime', () => {
     for (const [owner, instance] of Object.entries(shared)) {
       expect(after[owner as keyof typeof shared], owner).toBe(instance);
     }
+    session.dispose();
+  });
+
+  it('dies holding a lifted piece with no room beside and its origin filled', () => {
+    const { session, piece, filler } = crampedDeathWithLiftedPiece();
+    expect(session.entities.carrying()).toBe(piece);
+    expect(session.entities.covered(piece.pos, piece.size)).toBe(true);
+    expect(session.entities.at(...filler.pos)).toBe(filler);
+    session.dispose();
+  });
+
+  // Where such a piece goes awaits BR's ruling; whatever it is, the next character must not inherit it.
+  it.fails('keeps a piece with no room beside and its origin filled from passing to the next character', () => {
+    const { session, piece } = crampedDeathWithLiftedPiece();
+    session.replaceControlledCharacter({ handedness: 'right', spawn: [0, 1, 0], start: baseline });
+    expect(session.entities.carrying()).toBeUndefined();
+    expect(session.entities.byUid(piece.uid)).toBe(piece);
     session.dispose();
   });
 });
