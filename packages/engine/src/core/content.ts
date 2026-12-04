@@ -3359,6 +3359,11 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
     named('damageKinds', kind.id, '.attributes.damage', kind.attributes?.damage);
     named('damageKinds', kind.id, '.attributes.impulse', kind.attributes?.impulse);
   }
+  for (const tuning of registry.player.values()) {
+    named('player', tuning.id, '.stanceChange.attributes', tuning.stanceChange.attributes);
+    named('player', tuning.id, '.movement.attributes', tuning.movement.attributes);
+    named('player', tuning.id, '.jumpEffects.attributes', tuning.jumpEffects?.attributes);
+  }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);
   }
@@ -3368,6 +3373,7 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   }
   for (const actor of registry.actors.values()) {
     named('actors', actor.id, '.attributes', actor.attributes);
+    named('actors', actor.id, '.speed.attributes', actor.speed.attributes);
   }
   for (const item of registry.items.values()) {
     item.modifiers?.forEach(({ attribute }, index) => {

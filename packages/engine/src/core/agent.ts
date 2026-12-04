@@ -20,6 +20,7 @@ import {
   turnActorBodyLook,
   turnActorHeadLook,
   unit,
+  WalkingSpeedOwner,
 } from './actorMotion.ts';
 import type { PlayerSense } from './actorSense.ts';
 import { type Actor, type AgentMode, copy } from './actorState.ts';
@@ -43,6 +44,8 @@ import { type Body, CONTACT_SKIN, type PhysicsParams, stepBody } from './physics
 import type { SolidAt } from './raycast.ts';
 
 export class AgentController {
+  private readonly walking: WalkingSpeedOwner;
+
   private readonly options: Pick<
     ActorSystemOptions,
     | 'isSoundBlocking'
@@ -78,6 +81,7 @@ export class AgentController {
     holdSpitGround: AgentController['holdSpitGround'];
   }) {
     this.options = options;
+    this.walking = new WalkingSpeedOwner(options);
     this.tickScratch = tickScratch;
     this.store = store;
     this.agentHorde = agentHorde;
@@ -462,10 +466,11 @@ export class AgentController {
       ]);
       actor.agent!.leanTarget = undefined;
     }
+    const travelSpeed = this.walking.walkingSpeed(actor, 'wander');
     const endpoint: Vec3 = [
-      body.pos[0] + (heading[0] * type.speed.wanderMetresPerSimSecond * duration) / this.options.blockSize,
+      body.pos[0] + (heading[0] * travelSpeed * duration) / this.options.blockSize,
       body.pos[1],
-      body.pos[2] + (heading[2] * type.speed.wanderMetresPerSimSecond * duration) / this.options.blockSize,
+      body.pos[2] + (heading[2] * travelSpeed * duration) / this.options.blockSize,
     ];
     const leash = this.agentHorde.wanderHome(actor)
       ? type.agent!.hordeWanderLeashMetres
@@ -513,10 +518,11 @@ export class AgentController {
     }
     const duration = Math.min(inRange(rng, type.agent!.hearingModel.searchStrollSimSeconds), actor.agent!.searchTimer);
     let heading = headingAt(rng.range(-Math.PI, Math.PI));
+    const travelSpeed = this.walking.walkingSpeed(actor, 'wander');
     const endpoint: Vec3 = [
-      body.pos[0] + (heading[0] * type.speed.wanderMetresPerSimSecond * duration) / this.options.blockSize,
+      body.pos[0] + (heading[0] * travelSpeed * duration) / this.options.blockSize,
       body.pos[1],
-      body.pos[2] + (heading[2] * type.speed.wanderMetresPerSimSecond * duration) / this.options.blockSize,
+      body.pos[2] + (heading[2] * travelSpeed * duration) / this.options.blockSize,
     ];
     if (
       horizontalDistance(endpoint, searchAnchor) * this.options.blockSize >
@@ -652,7 +658,8 @@ export class AgentController {
     actor.agent!.modeTimer -= dt;
     scratch.direction = obstacleDirection ?? actor.agent!.strollHeading;
     scratch.aimDirection = scratch.direction;
-    scratch.desiredSpeed = obstacleDirection || actor.agent!.modeTimer > 0 ? type.speed.wanderMetresPerSimSecond : 0;
+    scratch.desiredSpeed =
+      obstacleDirection || actor.agent!.modeTimer > 0 ? this.walking.walkingSpeed(actor, 'wander') : 0;
     scratch.direction = steer(actor, scratch.direction, (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180);
     turnActorHeadLook(actor, type, dt, 0);
   }
@@ -675,7 +682,7 @@ export class AgentController {
         scratch.direction,
         (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180,
       );
-      scratch.desiredSpeed = type.speed.wanderMetresPerSimSecond;
+      scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
     } else if (actor.agent!.searchStrolling) {
       actor.agent!.modeTimer -= dt;
       if (actor.agent!.modeTimer <= 0) {
@@ -685,7 +692,7 @@ export class AgentController {
       } else {
         scratch.direction = obstacleDirection ?? actor.agent!.searchHeading;
         scratch.aimDirection = scratch.direction;
-        scratch.desiredSpeed = type.speed.wanderMetresPerSimSecond;
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
         scratch.direction = steer(
           actor,
           scratch.direction,
@@ -724,9 +731,9 @@ export class AgentController {
       if (scratch.seeking) {
         const motion = stepChaseMotion(actor, dt, actor.agent!.behaviorRng);
         scratch.direction = headingAt(angleOf(scratch.direction) + motion.sway);
-        scratch.desiredSpeed = type.speed.chaseMetresPerSimSecond * motion.speedFactor;
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'chase') * motion.speedFactor;
       } else if (!scratch.returnArrived) {
-        scratch.desiredSpeed = type.speed.wanderMetresPerSimSecond;
+        scratch.desiredSpeed = this.walking.walkingSpeed(actor, 'wander');
       }
       const turnRadians = (type.motion.bodyTurnDegreesPerSimSecond * Math.PI * dt) / 180;
       scratch.direction = steer(actor, scratch.direction, turnRadians, toward);
@@ -961,7 +968,7 @@ export class AgentController {
       speed =
         distance > 0.5
           ? Math.min(
-              actor.type.speed.chaseMetresPerSimSecond,
+              this.walking.walkingSpeed(actor, 'chase'),
               actor.type.agent!.speed.backgroundStepMetres / dt,
               distance / dt,
             )

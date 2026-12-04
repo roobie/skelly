@@ -44,6 +44,8 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
       { blueprint: 'classic_4x4', placementKey: 'driveSpike.classic4x4', position: [6, 21, 14], facing: 'n' },
       // The hatchback's mass-placement twin, beside it on the pad and clear of the lanes.
       { blueprint: 'hatchback_ballast_aft', placementKey: 'driveSpike.hatchbackBallastAft', position: [-8, 21, 10], facing: 'n' },
+      // The 4x4's twin on independent supports, with the same mass and wheels, clear of the lanes beside the pad's far edge.
+      { blueprint: 'classic_4x4_independent', placementKey: 'driveSpike.classic4x4Independent', position: [6, 21, 6.5], facing: 'n' },
       // A heavy build on three axles, on the pad's far side from the player so it hides none of the cars.
       { blueprint: 'military_cargo_truck', placementKey: 'driveSpike.militaryCargoTruck', position: [6, 21, 17.5], facing: 'n' },
       // A build that steers by its two tracks, on the far side like the truck, so the ground is tried under tracks too.

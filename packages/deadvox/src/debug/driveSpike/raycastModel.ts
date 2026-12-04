@@ -3,6 +3,7 @@ import type { WheelFitting } from './carModel.ts';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
+import { sinCosOf } from './exactTrig.ts';
 import { FORWARD, GRAVITY, LEFT, restingLoadShares, standingAtRest, UP } from './vehicleFrame.ts';
 import { driveEffort, idleFor } from './wheelDrive.ts';
 
@@ -38,7 +39,7 @@ export const RAYCAST_TUNING = {
 } as const;
 
 /** Rapier's cylinders stand along y; the wheel's axle is the vehicle's x axis. */
-const QUARTER_TURN_ABOUT_Z = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2);
+const QUARTER_TURN_ABOUT_Z = new Quaternion(0, 0, Math.SQRT1_2, Math.SQRT1_2);
 /** A wheel's own right-hand axis is -x, since the vehicle frame has its left on +x. */
 const RIGHT = LEFT.clone().negate();
 /** Ground whose normal leans further from the suspension axis than this is a wall, not support. */
@@ -115,7 +116,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const omega = 2 * Math.PI * RAYCAST_TUNING.suspensionHz;
   // A spring's length is its rest length less this sag under its share of the weight; the cast reaches no further than
   // the rest length, so a wheel can extend by the sag and no more before it leaves the ground.
-  const sag = GRAVITY / omega ** 2;
+  const sag = GRAVITY / (omega * omega);
   const rest = sag + RAYCAST_TUNING.parkedLengthMetres;
   const reach = RAYCAST_TUNING.castHeadroomMetres;
   const steerAngles = car.wheels.map(() => 0);
@@ -148,7 +149,9 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const arm = new Vector3().copy(point).sub(frame.centre).cross(direction);
     const local = arm.clone().applyQuaternion(frame.q.clone().invert());
     const rotational =
-      local.x ** 2 * inverseInertia[0]! + local.y ** 2 * inverseInertia[1]! + local.z ** 2 * inverseInertia[2]!;
+      local.x * local.x * inverseInertia[0]! +
+      local.y * local.y * inverseInertia[1]! +
+      local.z * local.z * inverseInertia[2]!;
     return 1 / (body.invMass() + rotational);
   };
 
@@ -161,9 +164,15 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const speedAt = (point: Vector3, direction: Vector3): number =>
     new Vector3().copy(body.velocityAtPoint(point)).dot(direction);
 
+  /** A turn of `angle` about the vehicle's up axis, from exactly rounded half-angle values. */
+  const turnAboutUp = (angle: number): Quaternion => {
+    const { sin, cos } = sinCosOf(angle / 2);
+    return new Quaternion(0, sin, 0, cos);
+  };
+
   /** The body's orientation turned by the wheel's steer, in which the wheel's axle is its own right-hand axis. */
   const steeredFrame = (frame: BodyFrame, index: number): Quaternion =>
-    frame.q.clone().multiply(new Quaternion().setFromAxisAngle(UP, steerAngles[index]!));
+    frame.q.clone().multiply(turnAboutUp(steerAngles[index]!));
 
   /** The tyre's mid-plane touching point for a hub at `hub`, wherever along its touching line the witness is. */
   const midPlane = (frame: BodyFrame, index: number, hub: Vector3, witness: Vector3): Vector3 => {
@@ -246,7 +255,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const closing = flat ? speedAt(contact.point, contact.normal) * slant : 0;
     const damping = 2 * RAYCAST_TUNING.dampingRatio * omega * share;
     // Spring and damper are per unit of the car's mass, as the controller defines them.
-    const perMass = omega ** 2 * share * (rest - contact.length) * slant - damping * closing;
+    const perMass = omega * omega * share * (rest - contact.length) * slant - damping * closing;
     const force = clamp(perMass * car.massKg, 0, share * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor);
     body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
     return force;
@@ -303,7 +312,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     // Grip is a circle: the push along (weighed at half) and across the tyre together cannot exceed what the spring presses it on with.
     const grab = RAYCAST_TUNING.frictionSlip * pressing * world.timestep;
     // Not `Math.hypot`, which engines round differently; a square root of a sum is exact arithmetic in every engine.
-    const demand = Math.sqrt((rolling * FORWARD_GRIP_WEIGHT) ** 2 + side ** 2);
+    const demand = Math.sqrt(rolling * FORWARD_GRIP_WEIGHT * (rolling * FORWARD_GRIP_WEIGHT) + side * side);
     const scale = demand > grab ? grab / demand : 1;
     body.applyImpulseAtPoint(forward.clone().multiplyScalar(rolling * scale), point, false);
     body.applyImpulseAtPoint(axle.multiplyScalar(side * scale), leveredAt(frame, point), false);

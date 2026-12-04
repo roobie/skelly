@@ -11,7 +11,14 @@ import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
 import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
-import { axlesOf, FORWARD, GRAVITY, LEFT, staticLoadShares } from '../src/debug/driveSpike/vehicleFrame.ts';
+import {
+  axlesOf,
+  FORWARD,
+  GRAVITY,
+  LEFT,
+  staticLoadShares,
+  wheelbaseOf,
+} from '../src/debug/driveSpike/vehicleFrame.ts';
 import {
   api,
   cruise,
@@ -410,7 +417,15 @@ describe('the arcade model weighs a car against its axles, not its tyres', () =>
     expect(cars.length, 'a build on more than two axles').toBeGreaterThan(0);
     for (const car of cars) {
       const axles = axlesOf(car.model);
-      const ends = [axles[0]!, axles.at(-1)!].flat().map((index) => car.model.wheels[index]!);
+      const rear = axles.at(-1)!.map((index) => car.model.wheels[index]!);
+      const front = axles[0]!.map((index) => car.model.wheels[index]!);
+      // The rear end axle stands where the whole rear group's middle did, so both cars keep one wheelbase.
+      const rearZ = front[0]!.axle[2] - wheelbaseOf(car.model);
+      const ends = [
+        ...front,
+        ...rear.map((wheel) => ({ ...wheel, axle: [wheel.axle[0]!, wheel.axle[1]!, rearZ] as const })),
+      ];
+      expect(wheelbaseOf({ wheels: ends }), car.blueprint).toBeCloseTo(wheelbaseOf(car.model), 6);
       const [all, endsOnly] = [balancedOn(car, car.model.wheels), balancedOn(car, ends)].map(turnOf);
       expect(Math.abs(all! / endsOnly! - 1), car.blueprint).toBeLessThan(sameTurn);
     }
@@ -428,6 +443,26 @@ describe('the arcade model weighs a car against its axles, not its tyres', () =>
       const single = { ...car, model: { ...car.model, wheels: outermost.map((index) => wheels[index]!) } };
       expect(Math.abs(turnOf(car) / turnOf(single) - 1), car.blueprint).toBeLessThan(sameTurn);
     }
+  });
+});
+
+describe('the arcade model turns a car by its wheelbase', () => {
+  it('turns a car with a longer wheelbase less at the same steer and speed', () => {
+    const car = extremes()[0]!;
+    const stretched = (factor: number): ParkedCar => {
+      const [x, y, z] = car.model.centreOfMass;
+      const wheels = car.model.wheels.map(({ axle: [wx, wy, wz], ...wheel }) => ({
+        ...wheel,
+        axle: [wx, wy, wz * factor] as const,
+      }));
+      return { ...car, model: { ...car.model, wheels, centreOfMass: [x, y, z * factor] } };
+    };
+    const turnOf = (factor: number): number =>
+      Math.abs(
+        run({ car: stretched(factor), contact: 'arcade', input: { throttle: 0.5, steer: 0.3 }, seconds: 1.5 }).turn,
+      );
+    // The bicycle form halves the turn; the margin keeps simulation noise from passing a model that ignores the wheelbase.
+    expect(turnOf(2)).toBeLessThan(0.75 * turnOf(1));
   });
 });
 

@@ -1,0 +1,174 @@
+{
+  "items": [
+    {
+      "category": "clothing",
+      "container": {
+        "pockets": [
+          {
+            "grid": [1, 2],
+            "handlingSimSeconds": 0.5,
+            "name": "pouch 1"
+          },
+          {
+            "grid": [1, 2],
+            "handlingSimSeconds": 0.5,
+            "name": "pouch 2"
+          },
+          {
+            "grid": [1, 2],
+            "handlingSimSeconds": 0.5,
+            "name": "pouch 3"
+          },
+          {
+            "grid": [1, 2],
+            "handlingSimSeconds": 0.5,
+            "name": "pouch 4"
+          }
+        ],
+        "takeSound": "pouch_take"
+      },
+      "figureModels": [
+        {
+          "at": [0, 0, 0],
+          "frame": "torso",
+          "model": "utility_vest_worn",
+          "overTorso": {
+            "jacket": "utility_vest_worn_jacket"
+          },
+          "pivot": [0, 0, 0],
+          "turn": [0, 0, 0]
+        }
+      ],
+      "id": "movement_timing_vest",
+      "model": "utility_vest",
+      "modifiers": [
+        {
+          "effect": "movement.speed",
+          "multiply": 1.3999999999999999,
+          "while": "worn"
+        },
+        {
+          "effect": "movement.jumpSpeed",
+          "multiply": 1.3,
+          "while": "worn"
+        }
+      ],
+      "name": "Movement vest",
+      "size": [3, 3],
+      "wearable": {
+        "encumbrance": 6,
+        "slot": "vest",
+        "warmth": 5,
+        "wearPerDamage": 0.002
+      },
+      "workInProgress": false
+    }
+  ],
+  "starts": [
+    {
+      "allSkills": 10,
+      "debugOnly": true,
+      "defaultForSite": true,
+      "density": null,
+      "id": "movementlook",
+      "kit": [
+        {
+          "condition": 0.69999999999999996,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "jeans",
+          "item": "jeans"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "sneakers",
+          "item": "sneakers"
+        },
+        {
+          "condition": 0.80000000000000004,
+          "count": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "hoodie",
+          "item": "hoodie"
+        },
+        {
+          "destination": {
+            "kind": "pocket",
+            "parent": "hoodie",
+            "pocket": 0
+          },
+          "id": "matches",
+          "item": "matches"
+        },
+        {
+          "count": 2,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 2
+          },
+          "id": "bandages",
+          "item": "bandage"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "movement_vest",
+          "item": "movement_timing_vest"
+        }
+      ],
+      "recipes": [
+        "torch",
+        "candle",
+        "repair_kit",
+        "repair_crowbar",
+        "repair_brick",
+        "repair_planks",
+        "sawn_plank",
+        "door_bar",
+        "make_rope",
+        "assemble_fastener_pack",
+        "rag_to_cloth_strip",
+        "build_plank_wall",
+        "build_plank_floor",
+        "build_timber_beam",
+        "build_wood_door",
+        "build_wood_shelf",
+        "board_up_door",
+        "board_up_window",
+        "panel_window",
+        "hang_window_curtain",
+        "repair_plank_wall",
+        "repair_plank_floor",
+        "repair_improvised_wood_door",
+        "repair_wood_shelf",
+        "cut_sheet_metal_torch",
+        "cut_sheet_metal_saw",
+        "cut_small_sheet_torch",
+        "cut_small_sheet_saw",
+        "grind_kitchen_knife",
+        "hone_kitchen_knife",
+        "grind_kabar",
+        "hone_kabar",
+        "grind_machete",
+        "hone_machete"
+      ],
+      "seed": 1,
+      "site": "testHouseMovementLook",
+      "skills": {},
+      "startTimeGameTimeOfDay": "12:00",
+      "storeys": 1,
+      "wounds": []
+    }
+  ]
+}

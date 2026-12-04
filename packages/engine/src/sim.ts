@@ -43,6 +43,7 @@ export {
 export {
   type ClockSettings,
   calendarAt,
+  dayOf,
   formatClock,
   hourOfDay,
   nextTimeOfDay,
