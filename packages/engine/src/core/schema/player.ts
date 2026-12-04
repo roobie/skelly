@@ -1,5 +1,15 @@
-import { check, ltValue, maxValue, pipe, strictObject } from 'valibot';
-import { Fraction, Id, NonNegative, Positive, PositiveSimSeconds, SimRate } from './primitives.ts';
+import { check, ltValue, maxValue, optional, pipe, strictObject } from 'valibot';
+import { effectFeeds } from './effectFeeds.ts';
+import {
+  Fraction,
+  Id,
+  NonNegative,
+  NonNegativeSimRate,
+  Positive,
+  PositiveSimSeconds,
+  SimRate,
+  SimSeconds,
+} from './primitives.ts';
 
 export const LoweredStanceSchema = strictObject({
   hearingRangeScale: Fraction,
@@ -36,7 +46,14 @@ export const PlayerSchema = strictObject({
     stepDurabilityFraction: pipe(Positive, ltValue(1)),
   }),
   stepHeight: Positive,
-  movement: strictObject({ sidewaysSpeedScale: Fraction, backwardSpeedScale: Fraction }),
+  movement: strictObject({
+    sidewaysSpeedScale: Fraction,
+    backwardSpeedScale: Fraction,
+    ...effectFeeds('movement.speed'),
+  }),
+  jumpEffects: optional(
+    strictObject({ ...effectFeeds('movement.jumpSpeed'), maximumMetresPerSimSecond: optional(NonNegativeSimRate) }),
+  ),
   lean: strictObject({
     offsetMetres: NonNegative,
     rollDegrees: pipe(NonNegative, maxValue(45)),
@@ -44,6 +61,12 @@ export const PlayerSchema = strictObject({
     returnSimSeconds: PositiveSimSeconds,
     movementSpeedScale: Fraction,
     wallMarginMetres: Positive,
+  }),
+  stanceChange: strictObject({
+    standing: strictObject({ crouching: SimSeconds, prone: SimSeconds }),
+    crouching: strictObject({ standing: SimSeconds, prone: SimSeconds }),
+    prone: strictObject({ crouching: SimSeconds }),
+    ...effectFeeds('movement.stanceChangeSimSeconds'),
   }),
   crouch: PlayerStanceTuningSchema,
   prone: PlayerStanceTuningSchema,

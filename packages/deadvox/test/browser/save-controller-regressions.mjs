@@ -596,9 +596,16 @@ try {
       );
       await tapAction(page, 'player.crouch-toggle');
       assert.equal(
-        await page.evaluate(() => {
-          skellyPlayTest.session.frame(1 / 60);
-          const stage = tutorialExitFixture.observe();
+        await page.evaluate(async () => {
+          const { PHYSICS_RATE } = await import('/@stage/@skelly/engine/session');
+          const { session } = skellyPlayTest;
+          session.frame(1 / PHYSICS_RATE);
+          let stage = tutorialExitFixture.observe();
+          const budget = Math.ceil((session.stanceTransition?.durationSimSeconds ?? 0) * PHYSICS_RATE) + 1;
+          for (let tick = 0; tick < budget && session.stanceTransition; tick++) {
+            session.frame(1 / PHYSICS_RATE);
+            stage = tutorialExitFixture.observe();
+          }
           skellyPlayTest.interceptFrames((now, frame) => frame(now));
           return stage === tutorialExitFixture.pauseStage;
         }),

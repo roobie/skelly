@@ -268,8 +268,10 @@ const partSightedLookPose = ({
   stance,
   lean,
   stancePose,
+  stanceValue,
   ads,
 }: {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   figure: FigureDef;
   models: Models;
   pitch: number;
@@ -279,7 +281,7 @@ const partSightedLookPose = ({
   ads: PlayerAdsPose;
 }): PlayerLookPose => {
   const aim = ads.aim ?? 1;
-  const shared = { figure, models, pitch, stance, lean };
+  const shared = { figure, models, pitch, stance, lean, stanceValue };
   const hip = lookPoseAt({
     ...shared,
     stancePose: stancePose ?? figureStancePose(figure, stance, false),
@@ -323,6 +325,7 @@ const settledLookPose = (
 };
 
 interface LookPoseInput {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   figure: FigureDef;
   models: Models;
   pitch: number;
@@ -333,12 +336,30 @@ interface LookPoseInput {
 }
 
 /** The body posed for a look pitch measured from the ground it is on. */
-const lookPoseAt = ({ figure, models, pitch, stance, ads, lean, stancePose }: LookPoseInput): PlayerLookPose => {
+const lookPoseAt = ({
+  figure,
+  models,
+  pitch,
+  stance,
+  ads,
+  lean,
+  stancePose,
+  stanceValue,
+}: LookPoseInput): PlayerLookPose => {
   if (ads && ads.aim !== undefined && !(Number.isFinite(ads.aim) && ads.aim >= 0 && ads.aim <= 1)) {
     throw new Error('Invalid aim-down-sights pose aim');
   }
   if (ads && (ads.aim ?? 1) < 1) {
-    return partSightedLookPose({ figure, models, pitch, stance, lean, ...(stancePose ? { stancePose } : {}), ads });
+    return partSightedLookPose({
+      figure,
+      models,
+      pitch,
+      stance,
+      lean,
+      stanceValue,
+      ...(stancePose ? { stancePose } : {}),
+      ads,
+    });
   }
   const settledStancePose = stancePose ?? figureStancePose(figure, stance, ads !== undefined);
   const anchors = models.get(figure.body.model)?.anchors;
@@ -360,7 +381,8 @@ const lookPoseAt = ({ figure, models, pitch, stance, ads, lean, stancePose }: Lo
     const at = anchor(name);
     return [origin[0] - at[0], origin[1] + at[1], origin[2] - at[2]];
   };
-  const hipAimTurn = -playerLookLean(figure, pitch, stance, ads !== undefined);
+  const readStance = stanceValue ?? ((read: (stance: PlayerStance) => number) => read(stance));
+  const hipAimTurn = -readStance((at) => playerLookLean(figure, pitch, at, ads !== undefined));
   const hipTurn = -settledStancePose.torsoForwardDegrees * RADIANS + hipAimTurn;
   const { torsoShare, neckShare, torsoLimitDegrees, neckLimitDegrees, headLimitDegrees, stockShoulderOffset } =
     figure.aimPose;
@@ -392,7 +414,7 @@ const lookPoseAt = ({ figure, models, pitch, stance, ads, lean, stancePose }: Lo
     hipDrop: settledStancePose.hipDropMetres,
     spineRotation: multiplyRotation(
       turnX(spineTurn),
-      turnZ(ads ? adsRollDegrees(figure, ads.model, stance).torso * RADIANS * adsSign(ads) : 0),
+      turnZ(ads ? readStance((at) => adsRollDegrees(figure, ads.model, at).torso) * RADIANS * adsSign(ads) : 0),
     ),
     neckRotation: turnX(neckTurn),
     headRotation: turnX(headTurn),
@@ -473,14 +495,18 @@ export const playerEyePosition = ({
   models,
   ads,
   lean,
+  stancePose,
+  stanceValue,
   lie,
 }: {
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
   /** Where the figure stands: the body's feet raised by any worn soles. */
   feet: Readonly<Vec3>;
   blockSize: number;
   yaw: number;
   pitch: number;
   stance: PlayerStance;
+  stancePose?: FigureStancePose;
   figure: FigureDef;
   models: Models;
   ads?: PlayerAdsPose | undefined;
@@ -488,7 +514,17 @@ export const playerEyePosition = ({
   /** The ground a lying body rests along; omitted, the body is upright. */
   lie?: GroundLie | undefined;
 }): Vec3 => {
-  const { eye } = playerLookPose({ figure, models, pitch, stance, ads, lean, lying: { lie, yaw } });
+  const { eye } = playerLookPose({
+    figure,
+    models,
+    pitch,
+    stance,
+    ads,
+    lean,
+    stanceValue,
+    ...(stancePose ? { stancePose } : {}),
+    lying: { lie, yaw },
+  });
   const upright: Vec3 = [
     (eye[0] * Math.cos(yaw) + eye[2] * Math.sin(yaw)) / blockSize,
     eye[1] / blockSize,
