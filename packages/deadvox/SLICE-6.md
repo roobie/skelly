@@ -346,8 +346,6 @@ and reason-doc update rather than leaving saves to an integration finale.
 - **Arcade airborne handling:** the Slice 6 implementation under #322. The arcade model
   refuses drops, so it stops at a ledge; it needs airborne handling before it can drive
   off one, within the constrained-controller boundaries above.
-- **Terrain that looks the way ramps act:** #2147. Drawing the shared ramp surface;
-  see `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
 - **Production terrain colliders and a parked collision proxy:** the Slice 6
   implementation under #322, when driving leaves the spike for the game's own
   colliders.
