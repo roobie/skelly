@@ -3,6 +3,7 @@ read_if:
   - you're changing an area with a lesson below
   - you're troubleshooting an input, browser, save, rendering or resource-lifetime problem
   - you're changing new-world startup, gesture-gated pointer capture or browser launch probes
+  - you're changing browser-stage world readiness or loading verdicts
   - you're changing scenario plan admission or its boundary with world construction
   - you're changing save-worker timeout policy or interpreting its request diagnostics
   - you're sizing browser-stage budgets after adding pixel captures
@@ -22,7 +23,7 @@ Apply mode-specific suppression when input is captured, using the mode at that e
 
 ## Browser readiness
 
-Before gameplay or debug commands, browser stages must wait for the loading owner's verdict after each start or reload, including failure. A mounted debug UI, pointer lock, dismissed title menu or unpaused simulation does not certify readiness; before the first frame, the simulation's initial pause value can precede loading admission. Commands under the loading mask are deliberately discarded, and optional external resources do not certify loading either. Keep input, overlay and fixture-specific assertions separate from world readiness. The enclosing stage bounds a missing verdict, but readiness needs no deadline of its own: the owner scales its deadline to the work, while software GL spends tens of seconds compiling shaders, so a flat readiness timeout fails on runner speed and a larger one only moves the failure. See `packages/presentation/src/presentation/worldLoading.ts`, `WorldLoading`, `packages/presentation/src/ui/worldLoading.ts`, `mountWorldLoading`, and `test/browser/world-loading.mjs`, `waitForWorldLoaded`.
+Before gameplay or debug commands, browser stages must wait for the loading owner's `ready` or `failed` verdict after each start or reload. The non-terminal `slow` notice is not a verdict; the enclosing stage is the only bound on a missing verdict. A separate readiness timeout would reject healthy work on a slow renderer. A mounted debug UI, pointer lock, dismissed title menu or unpaused simulation does not certify readiness; the initial pause value can precede loading admission. Commands under the loading mask are deliberately discarded, and optional external resources do not certify loading either. Keep input, overlay and fixture-specific assertions separate from world readiness. See `packages/presentation/src/presentation/worldLoading.ts`, `WorldLoading`, `packages/presentation/src/ui/worldLoading.ts`, `mountWorldLoading`, and `test/browser/world-loading.mjs`, `waitForWorldLoaded`.
 
 Request pointer capture before constructing a new world: synchronous setup can outlast the browser's transient user activation even within the click handler. Let the gesture handler return before setup so native capture can settle without competing with construction. Repeated acceptance while that work is pending must not create another survivor. A ready world with refused capture remains paused, so a debug route's missing output does not imply loading is still pending. See `src/main.ts`, `saveController.setNewWorldLauncher`, `packages/presentation/src/presentation/input.ts`, `requestInputLock`, `packages/presentation/src/ui/saveController.ts`, `confirmNewWorld`, and `test/browser/stairs.mjs`.
 
