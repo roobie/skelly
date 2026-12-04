@@ -146,11 +146,16 @@ const acrossOf = (
   { fittingId, carried }: Pick<CouplingPart<VehicleSuspension['kind']>, 'fittingId' | 'carried'>,
   wheels: readonly SuspendedWheel[],
   what: string,
-): readonly [number, number] | string =>
-  carried.length === 2
-    ? // Far side first: +x is the vehicle's left.
-      ([...carried].sort(byAxis(wheels, 0)).reverse() as [number, number])
-    : `${fittingId} is ${what} carrying ${carried.length} wheels, not one on each side`;
+): readonly [number, number] | string => {
+  if (carried.length !== 2) {
+    return `${fittingId} is ${what} carrying ${carried.length} wheels, not one on each side`;
+  }
+  // Far side first: +x is the vehicle's left, and its centreline is x = 0.
+  const [far, near] = [...carried].sort(byAxis(wheels, 0)).reverse() as [number, number];
+  return wheels[far]!.axle[0] > 0 && wheels[near]!.axle[0] < 0
+    ? [far, near]
+    : `${fittingId} is ${what} carrying both its wheels on one side`;
+};
 
 const solidBeams = (part: CouplingPart<'solid'>, wheels: readonly SuspendedWheel[]): (SuspensionBeam | string)[] => {
   const { fittingId, suspension } = part;

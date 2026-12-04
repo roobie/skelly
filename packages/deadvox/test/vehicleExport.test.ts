@@ -58,6 +58,33 @@ const modPart = (
 const fitting = (id: string, part: string, supportedBy: string[] = []) => ({ id, part, at: [0, 0, 0], supportedBy });
 const blueprint = (...fittings: object[]) => ({ vehicleBlueprints: [{ id: 'fixture_cart', name: 'Cart', fittings }] });
 
+/** A part model whose collision reaches below its origin, so it may spin as a wheel about it. */
+const hubModel = (id: string) => ({
+  ...battery,
+  id,
+  parts: { body: { ...battery.parts.body, collision: [{ min: [-0.1, -0.1, -0.1], max: [0.1, 0.1, 0.1] }] } },
+});
+
+/** A structure axle with an anti-roll bar, carrying a wheel at each of `wheelsX` across the vehicle. */
+const barredAxle = (...wheelsX: number[]) => {
+  const axle = modPart('fixture_cell', ['structure'], undefined, {
+    antiRoll: { stiffnessNewtonsPerMetre: 1, dampingNewtonSimSecondsPerMetre: 1 },
+  });
+  const wheel = modPart('fixture_wheel', ['structure', 'wheel'], hubModel('fixture_wheel'));
+  return {
+    models: [...axle.models, ...wheel.models],
+    items: [...axle.items, ...wheel.items.map((item) => ({ ...item, name: 'Fixture wheel' }))],
+    ...blueprint(
+      fitting('axle', 'fixture_cell'),
+      ...wheelsX.map((x, index) => ({
+        ...fitting(`wheel_${index}`, 'fixture_wheel', ['axle']),
+        at: [x, 0, 0],
+        spin: true,
+      })),
+    ),
+  };
+};
+
 const fittingOf = (registry: Registry, host: string, id: string): PlacedFitting =>
   loadVehicleBlueprint(registry, host).fittings.find((placed) => placed.id === id)!;
 
@@ -239,15 +266,18 @@ describe('vehicle export contract', () => {
       },
       'vehicleBlueprints[0].fittings',
     ],
+    ['an anti-roll bar with both its wheels on one side', barredAxle(0.5, 1), 'vehicleBlueprints[0].fittings'],
   ];
+  it('takes an anti-roll bar with a wheel on each side', () => {
+    expect(withMod(barredAxle(0.5, -0.5)).issues).toEqual([]);
+  });
+
   it('refuses a spinning fitting whose collision does not reach below its axle, naming vehicle and fitting', () => {
     const wheel = (model: object) => ({
       ...modPart('fixture_cell', ['structure'], model),
       ...blueprint({ ...fitting('wheel', 'fixture_cell'), spin: true }),
     });
-    const box = { min: [-0.1, -0.1, -0.1], max: [0.1, 0.1, 0.1] };
-    const hub = { ...battery, id: 'fixture_cell', parts: { body: { ...battery.parts.body, collision: [box] } } };
-    expect(withMod(wheel(hub)).issues).toEqual([]);
+    expect(withMod(wheel(hubModel('fixture_cell'))).issues).toEqual([]);
     const { issues } = withMod(wheel({ ...battery, id: 'fixture_cell' }));
     expect(issues.find(({ path }) => path.endsWith('.fittings[0].spin'))?.message).toMatch(NAMES_CART_WHEEL);
   });
