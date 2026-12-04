@@ -78,7 +78,16 @@ local cargoTruckSupports = {
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/military_cargo_truck_tilt.model.json',
   ],
   items: [
-    part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power']),
+    part('engine_v8_diesel', 'V8 diesel engine', pileSize, ['power']) + {
+      vehicle+: {
+        engine: {
+          idleRevs: 700,
+          redlineRevs: 3000,
+          torqueCurve: [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]],
+          brakingNm: 180,
+        },
+      },
+    },
     part('exhaust_side_high', 'High side exhaust', [8, 3], []),
     part('military_truck_chassis', 'Military truck chassis', pileSize, ['structure']),
     part('military_truck_cab', 'Military truck cab', pileSize, ['structure', 'protection']),
@@ -88,10 +97,11 @@ local cargoTruckSupports = {
     part('military_truck_grille', 'Military truck grille', pileSize, ['structure', 'protection']),
     part('military_truck_front_bumper', 'Military truck front bumper', pileSize, ['protection']),
     part('military_truck_rear_bumper', 'Military truck rear bumper', pileSize, ['structure', 'protection']),
-    // A beam axle carries its wheels' steering and drive together, so both roles are the axle's.
-    part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'driven', 'structure']),
-    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['driven', 'structure']),
-    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']),
+    // A beam axle carries its wheels' steering and drive together, so both roles are the axle's. The rear axle is the
+    // through-drive kind: it keeps half the drive for its own wheels and passes the rest on to the axle behind.
+    part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } },
+    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 } } },
+    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 } } },
     part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
     part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']),
@@ -105,6 +115,15 @@ local cargoTruckSupports = {
     part('military_cargo_truck_tilt', 'Military cargo truck tilt', pileSize, ['protection']),
   ],
   vehicleBlueprints: [
-    { id: 'military_cargo_truck', name: 'Military cargo truck', fittings: vehicles.releasedFittings(cargoTruckSites, cargoTruckSupports, 'paint-olive', ['front_wheel', 'middle_wheel', 'rear_wheel']) },
+    { id: 'military_cargo_truck', name: 'Military cargo truck', fittings: vehicles.releasedFittings(cargoTruckSites, cargoTruckSupports, 'paint-olive', ['front_wheel', 'middle_wheel', 'rear_wheel'], drives={
+      gearbox: { from: 'engine' },
+      transfer_case: { from: 'gearbox' },
+      front_shaft: { from: 'transfer_case', output: 'front' },
+      prop_shaft: { from: 'transfer_case', output: 'rear' },
+      inter_axle_shaft: { from: 'rear_axle_0', output: 'through' },
+      front_axle: { from: 'front_shaft' },
+      rear_axle_0: { from: 'prop_shaft' },
+      rear_axle_1: { from: 'inter_axle_shaft' },
+    }) },
   ],
 }))

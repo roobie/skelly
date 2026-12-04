@@ -17,7 +17,7 @@ const axisOf = ({ rotation: { x, y, z, w } }: CarPose, axis: Vector3): Vector3 =
 
 export const forwardOf = (pose: CarPose): Vector3 => axisOf(pose, new Vector3(0, 0, 1));
 export const upOf = (pose: CarPose): Vector3 => axisOf(pose, new Vector3(0, 1, 0));
-const rightOf = (pose: CarPose): Vector3 => axisOf(pose, new Vector3(-1, 0, 0));
+export const rightOf = (pose: CarPose): Vector3 => axisOf(pose, new Vector3(-1, 0, 0));
 
 /** The steer that turns the car's nose towards the ground point `[x, z]`, the way a player holds a line by eye. */
 export const steerTowards = (pose: CarPose, [x, z]: readonly [number, number], gain: number): number => {

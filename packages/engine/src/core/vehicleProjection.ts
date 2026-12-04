@@ -105,6 +105,7 @@ export const placedFittings = (registry: Registry, vehicle: VehicleInstance): re
       at: fitting.at,
       ...(fitting.mirror ? { mirror: true } : {}),
       supportedBy: fitting.supportedBy,
+      ...(fitting.drive ? { drive: fitting.drive } : {}),
       part: fitting.item.type,
       ...(fitting.item.cargo ? { cargo: fitting.item.cargo } : {}),
     }),

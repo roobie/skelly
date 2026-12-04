@@ -11,8 +11,20 @@ import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSp
 import type { Registry } from './content.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
-import type { ContentSection, ItemDef, VehicleCapability, VehicleFittingDef, VehicleSuspension } from './schema.ts';
+import type {
+  ContentSection,
+  ItemDef,
+  VehicleAntiRoll,
+  VehicleCapability,
+  VehicleDriveLink,
+  VehicleEngine,
+  VehicleFittingDef,
+  VehicleGearbox,
+  VehicleSplit,
+  VehicleSuspension,
+} from './schema.ts';
 import { slotRefusal } from './stowage.ts';
+import { driveLinkIssues } from './vehicleDriveline.ts';
 import type { VehicleInstance, VehicleWorkPlacement } from './vehicleInstances.ts';
 import { carriedIssues } from './vehiclePose.ts';
 import { suspensionOf } from './vehicleSuspension.ts';
@@ -64,17 +76,36 @@ const ratingIssue = ({
   return !lifts && ratedLoadKg !== undefined ? 'only a lifting part has a rated load' : undefined;
 };
 
-/** A suspension couples the wheels resting on the part, so only a part others rest on has one. */
-const suspensionIssue = ({
-  capabilities,
-  suspension,
-}: {
-  capabilities: readonly VehicleCapability[];
-  suspension?: VehicleSuspension | undefined;
-}) =>
-  suspension && !capabilities.includes('structure')
-    ? 'only a structure part, which others rest on, has a suspension'
+/** A suspension or an anti-roll bar couples the wheels resting on the part, so only a part others rest on has one. */
+const couplingIssue = (
+  capabilities: readonly VehicleCapability[],
+  coupling: VehicleSuspension | VehicleAntiRoll | undefined,
+  what: string,
+) =>
+  coupling && !capabilities.includes('structure')
+    ? `only a structure part, which others rest on, has ${what}`
     : undefined;
+
+/** An engine is the part that makes the drive, and a gearbox or a split belongs to a part that passes it on. */
+const driveDataIssues = ({
+  capabilities,
+  engine,
+  gearbox,
+  finalDrive,
+  split,
+}: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
+  const issues: PathIssue[] = [];
+  if (capabilities.includes('power') !== (engine !== undefined)) {
+    issues.push(['.vehicle.engine', 'a power part, and only one, has an engine']);
+  }
+  if (gearbox && !capabilities.includes('transmission')) {
+    issues.push(['.vehicle.gearbox', 'only a transmission part has gears']);
+  }
+  if (split && !(capabilities.includes('transmission') || finalDrive !== undefined)) {
+    issues.push(['.vehicle.split', 'only a transmission part or one with a final drive divides the drive']);
+  }
+  return issues;
+};
 
 type PathIssue = readonly [path: string, message: string];
 
@@ -90,10 +121,15 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] 
   if (rating) {
     issues.push(['.vehicle', rating]);
   }
-  const suspension = suspensionIssue(part);
+  const suspension = couplingIssue(part.capabilities, part.suspension, 'a suspension');
   if (suspension) {
     issues.push(['.vehicle.suspension', suspension]);
   }
+  const antiRoll = couplingIssue(part.capabilities, part.antiRoll, 'an anti-roll bar');
+  if (antiRoll) {
+    issues.push(['.vehicle.antiRoll', antiRoll]);
+  }
+  issues.push(...driveDataIssues(part));
   return issues;
 };
 
@@ -265,9 +301,16 @@ const spinIssues = (registry: Registry, vehicle: string, fittings: readonly Vehi
         ];
   });
 
-/** Suspension parts that leave a factory build's wheels uncoupled: each must carry the wheels its kind pairs. */
+/**
+ * Suspension parts and anti-roll bars that leave a factory build's wheels uncoupled: each must carry the wheels its
+ * kind pairs.
+ */
 const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
-  if (!fittings.some(({ part }) => registry.items.get(part)?.vehicle?.suspension)) {
+  const couples = ({ part }: VehicleFittingDef) => {
+    const vehicle = registry.items.get(part)?.vehicle;
+    return vehicle?.suspension !== undefined || vehicle?.antiRoll !== undefined;
+  };
+  if (!fittings.some(couples)) {
     return [];
   }
   const placed = fittings.map((fitting) => placeFitting(registry, fitting));
@@ -276,6 +319,14 @@ const couplingIssues = (registry: Registry, fittings: readonly VehicleFittingDef
   );
   return suspensionOf(placed, wheels).issues.map((issue): PathIssue => ['.fittings', issue]);
 };
+
+/** Drive links a factory build's parts cannot carry. */
+const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] =>
+  fittings.some(({ drive }) => drive)
+    ? driveLinkIssues(fittings.map((fitting) => placeFitting(registry, fitting))).map(
+        ([id, message]): PathIssue => ['.fittings', `fitting "${id}" ${message}`],
+      )
+    : [];
 
 /** A blueprint's own issues; it is placed only once its references and parts are sound. */
 const blueprintIssues = (
@@ -296,6 +347,7 @@ const blueprintIssues = (
     ),
     ...(addons ? placementIssues(registry, fittings, cellMetres) : []),
     ...couplingIssues(registry, fittings),
+    ...driveIssues(registry, fittings),
   ];
 };
 
@@ -362,6 +414,15 @@ export interface PlacedFitting {
   readonly addon?: NonNullable<NonNullable<ItemDef['vehicle']>['addon']>;
   /** How it couples the wheels resting on it, a bogie's pivot placed in the vehicle frame. */
   readonly suspension?: VehicleSuspension;
+  /** How it resists the two wheels resting on it rolling against each other. */
+  readonly antiRoll?: VehicleAntiRoll;
+  /** What it gives the drive: an engine's torque, a gearbox's gears, a final drive, or how it splits the drive. */
+  readonly engine?: VehicleEngine;
+  readonly gearbox?: VehicleGearbox;
+  readonly finalDrive?: number;
+  readonly split?: VehicleSplit;
+  /** Where it takes its drive from. */
+  readonly drive?: VehicleDriveLink;
   /** A cargo space's size and pocket. */
   readonly cargo?: {
     readonly cells: CargoCells;
@@ -446,6 +507,18 @@ const placeMotion = (fitting: VehicleFittingDef, motion: Motion): Motion =>
 const placeSuspension = (fitting: VehicleFittingDef, suspension: VehicleSuspension): VehicleSuspension =>
   suspension.kind === 'bogie' ? { ...suspension, pivot: [...place(fitting, suspension.pivot)] } : suspension;
 
+/** The drive data a part brings and the link its fitting gives it, left off where there is none. */
+const placeDrive = (
+  { engine, gearbox, finalDrive, split }: NonNullable<ItemDef['vehicle']>,
+  { drive }: VehicleFittingDef,
+): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'drive'> => ({
+  ...(engine ? { engine } : {}),
+  ...(gearbox ? { gearbox } : {}),
+  ...(finalDrive === undefined ? {} : { finalDrive }),
+  ...(split ? { split } : {}),
+  ...(drive ? { drive } : {}),
+});
+
 /** Places a fitting of validated content; mass and centre come only from the part's export. */
 export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): PlacedFitting => {
   const item = registry.items.get(fitting.part);
@@ -462,6 +535,8 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     capabilities: item.vehicle.capabilities,
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
     ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
+    ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
+    ...placeDrive(item.vehicle, fitting),
     supportedBy: fitting.supportedBy,
     massKg: modelMassKg({ parts: model.parts }),
     ...(cells ? cargoBody(registry, fitting, cells) : partBody(fitting, Object.values(model.parts))),

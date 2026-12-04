@@ -1987,12 +1987,6 @@
       "usage": []
     },
     {
-      "id": "front_strut_undriven",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
       "id": "fuel_tank_car",
       "notLoot": false,
       "tiers": [],
@@ -2000,6 +1994,12 @@
     },
     {
       "id": "gearbox_inline",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_inline_4wd",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2306,6 +2306,12 @@
     },
     {
       "id": "gearbox_truck",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_truck_4wd",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2894,6 +2900,12 @@
     },
     {
       "id": "gearbox_heavy",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_heavy_4wd",
       "notLoot": false,
       "tiers": [],
       "usage": []

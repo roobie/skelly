@@ -77,12 +77,11 @@ const ITEM_CATEGORIES = [
 const VEHICLE_CAPABILITIES = [
   /** A part that turns the wheel it carries, or one resting on it. */
   'steered',
-  /** A part that powers the wheel it carries, or one resting on it. */
-  'driven',
   /** What the driver steers by; the driver's seat is the one nearest it. */
   'steering_control',
-  /** Gears the engine's power on to the wheels; it drives none itself. */
+  /** Gears or divides the engine's drive on its way to the wheels; it drives none itself. */
   'transmission',
+  /** Makes the drive: an engine. */
   'power',
   'fuel',
   'electricity',
@@ -840,12 +839,83 @@ const VehicleSuspensionSchema = variant('kind', [
 
 export type VehicleSuspension = InferOutput<typeof VehicleSuspensionSchema>;
 
+/**
+ * An anti-roll bar across the two wheels resting on the part, one on each side. For each metre one wheel's spring is
+ * compressed past the other's it presses that wheel down and the other up by `stiffnessNewtonsPerMetre`, and for each
+ * metre per second that difference grows by `dampingNewtonSimSecondsPerMetre`, so it resists roll and leaves a level bump
+ * alone.
+ */
+const VehicleAntiRollSchema = strictObject({
+  stiffnessNewtonsPerMetre: Positive,
+  dampingNewtonSimSecondsPerMetre: Positive,
+});
+
+export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;
+
 /** Which part-provided site a placement is: the providing part's item, its site key, and the position it takes. */
 export const VehicleSiteRefSchema = strictObject({
   provider: Id,
   key: Id,
   position: optional(Id),
 });
+
+/**
+ * What an engine gives: its torque at each engine speed with the throttle fully open, and the drag of a closed
+ * throttle. The curve spans idle to redline, so every speed the engine runs at has a torque.
+ */
+const VehicleEngineSchema = pipe(
+  strictObject({
+    idleRevs: Positive,
+    redlineRevs: Positive,
+    /** Pairs of engine speed in revolutions a minute and torque in newton metres, by rising speed. */
+    torqueCurve: pipe(
+      array(tuple([Positive, NonNegative])),
+      minLength(2, 'needs at least two points'),
+      check((curve) => curve.every(([revs], index) => index === 0 || revs > curve[index - 1]![0]), 'speeds must rise'),
+    ),
+    /** The drag torque of a closed throttle at the redline in newton metres; it falls to nothing at idle. */
+    brakingNm: NonNegative,
+  }),
+  check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
+  check(
+    ({ idleRevs, redlineRevs, torqueCurve }) => torqueCurve[0]![0] <= idleRevs && torqueCurve.at(-1)![0] >= redlineRevs,
+    'the torque curve must span idle to the redline',
+  ),
+);
+
+export type VehicleEngine = InferOutput<typeof VehicleEngineSchema>;
+
+/** A gearbox's gears, from the lowest, and when its automatic shifting moves between them. */
+const VehicleGearboxSchema = strictObject({
+  /** Forward ratios of engine turns to output turns, each lower than the one before. */
+  ratios: pipe(
+    array(Positive),
+    nonEmpty('needs at least one gear'),
+    check((ratios) => ratios.every((ratio, index) => index === 0 || ratio < ratios[index - 1]!), 'ratios must fall'),
+  ),
+  reverseRatio: Positive,
+  /** The share by which another gear's pull at the wheels must beat the current gear's before the box shifts to it. */
+  shiftMargin: NonNegative,
+});
+
+export type VehicleGearbox = InferOutput<typeof VehicleGearboxSchema>;
+
+/** The share of the drive each output of a part that divides it takes; the shares sum to one. */
+const VehicleSplitSchema = pipe(
+  record(Id, Fraction),
+  check((split) => Object.keys(split).length >= 2, 'needs at least two outputs'),
+  check(
+    (split) => Math.abs(Object.values(split).reduce((sum, share) => sum + share, 0) - 1) < 1e-9,
+    'shares must sum to 1',
+  ),
+);
+
+export type VehicleSplit = InferOutput<typeof VehicleSplitSchema>;
+
+/** Where a fitting takes its drive from: the fitting that feeds it, and which output of that fitting when it splits. */
+const VehicleDriveLinkSchema = strictObject({ from: Id, output: optional(Id) });
+
+export type VehicleDriveLink = InferOutput<typeof VehicleDriveLinkSchema>;
 
 /**
  * A change an item makes to an attribute or an effect while it is worn or wielded, so taking it off or out of the
@@ -1055,6 +1125,16 @@ export const ItemSchema = strictObject({
        * with no such part on its support chain hangs on its own spring.
        */
       suspension: optional(VehicleSuspensionSchema),
+      /** How the part resists the two wheels resting on it rolling against each other (`src/core/vehicleSuspension.ts`, `suspensionOf`). */
+      antiRoll: optional(VehicleAntiRollSchema),
+      /** An engine's torque and speed range; only a `power` part has one (`src/core/vehicleDriveline.ts`, `drivePlanOf`). */
+      engine: optional(VehicleEngineSchema),
+      /** A gearbox's gears; only a `transmission` part has them. */
+      gearbox: optional(VehicleGearboxSchema),
+      /** The ratio a part gears the drive down by on its way to the wheels it carries; an axle, a strut or a sprocket has one. */
+      finalDrive: optional(Positive),
+      /** How a part that divides the drive shares it among its outputs, which the fittings fed from it name. */
+      split: optional(VehicleSplitSchema),
       /**
        * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
        * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.
@@ -1083,6 +1163,11 @@ const VehicleFittingSchema = strictObject({
   spin: optional(literal(true)),
   /** Every fitting it rests on; an authored structural choice, not inferred from contact. */
   supportedBy: array(Id),
+  /**
+   * The fitting that feeds it drive: a wheel is driven when links from the engine through a gearbox reach a part with a
+   * final drive that carries it. A strip of the chain, as a missing fitting, ends the drive there.
+   */
+  drive: optional(VehicleDriveLinkSchema),
   /** A factory cargo space's size in inventory cells along x, y and z; its pocket is z by x. */
   cargo: optional(tuple([Cells, Cells, Cells])),
   /** The `finishes` entry this copy of the part is painted when the vehicle spawns; the part owns it after. */

@@ -1,5 +1,14 @@
 export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
+  type DriveDemand,
+  type DriveLeg,
+  type DrivePlan,
+  type DriveReading,
+  drivePlanOf,
+  Powertrain,
+  REVERSE_GEAR,
+} from './core/vehicleDriveline.ts';
+export {
   copyVehicleWorkPlacement,
   type VehicleInstance,
   VehicleInstances,
@@ -22,7 +31,9 @@ export {
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
 export {
+  type AntiRollBar,
   type BeamPose,
+  barDamping,
   beamPose,
   type HungWheel,
   hangWheels,
@@ -30,5 +41,6 @@ export {
   type SuspensionBeam,
   type SuspensionReading,
   suspensionOf,
+  type WheelCoupling,
 } from './core/vehicleSuspension.ts';
 export { vehicleWorkHooks } from './core/vehicleWork.ts';
