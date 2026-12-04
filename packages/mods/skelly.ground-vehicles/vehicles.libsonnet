@@ -68,22 +68,22 @@ local siteName(id) =
   voices:: {
     engines: {
       petrolFour: {
-        cylinders: 4, idleRpm: 850, redlineRpm: 6500,
+        cylinders: 4, idleSimRpm: 850, redlineSimRpm: 6500,
         harmonics: [0.3, 0.6, 1, 0.85, 0.6, 0.45, 0.3, 0.2], breath: 0.2,
         cutoffHz: { idle: 700, full: 4200 }, gain: { idle: 0.25, full: 0.6 },
       },
       petrolV8: {
-        cylinders: 8, idleRpm: 700, redlineRpm: 6000,
+        cylinders: 8, idleSimRpm: 700, redlineSimRpm: 6000,
         harmonics: [0.5, 0.9, 1, 0.7, 0.5, 0.3, 0.2, 0.1], breath: 0.18,
         cutoffHz: { idle: 500, full: 3200 }, gain: { idle: 0.3, full: 0.7 },
       },
       dieselSix: {
-        cylinders: 6, idleRpm: 700, redlineRpm: 3800,
+        cylinders: 6, idleSimRpm: 700, redlineSimRpm: 3800,
         harmonics: [0.6, 1, 0.9, 0.9, 0.6, 0.5, 0.35, 0.25], breath: 0.3,
         cutoffHz: { idle: 600, full: 2600 }, gain: { idle: 0.3, full: 0.65 },
       },
       dieselV8: {
-        cylinders: 8, idleRpm: 600, redlineRpm: 3200,
+        cylinders: 8, idleSimRpm: 600, redlineSimRpm: 3200,
         harmonics: [0.7, 1, 0.9, 0.8, 0.6, 0.4, 0.3, 0.2], breath: 0.35,
         cutoffHz: { idle: 450, full: 2200 }, gain: { idle: 0.35, full: 0.75 },
       },
@@ -93,7 +93,7 @@ local siteName(id) =
     local ground(gain, bandHz, q, riseHz, squeal) = { gain: gain, bandHz: bandHz, q: q, riseHz: riseHz, squeal: squeal },
     tyres: {
       road: {
-        fullSpeedMetresPerSecond: 25,
+        fullSpeedMetresPerSimSecond: 25,
         ground: ground(0.3, 1800, 0.8, 1200, 1),
         grounds: {
           footstep_grass: ground(0.3, 450, 0.6, 300, 0.15),
@@ -106,7 +106,7 @@ local siteName(id) =
       },
       // A heavy, knobbly tyre runs lower and reaches its full hum at a lower speed.
       heavy: {
-        fullSpeedMetresPerSecond: 18,
+        fullSpeedMetresPerSimSecond: 18,
         ground: ground(0.4, 900, 0.7, 500, 0.7),
         grounds: {
           footstep_grass: ground(0.35, 350, 0.6, 200, 0.1),

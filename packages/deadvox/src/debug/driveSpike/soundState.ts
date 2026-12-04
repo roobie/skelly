@@ -57,8 +57,8 @@ const standInEngine = (
   { throttle }: Pick<DriveInput, 'throttle'>,
 ): EngineSoundState => {
   const share = Math.max(standInSpeedShare(speed), throttle * STAND_IN_NEUTRAL_REV);
-  const idle = voice?.idleRpm ?? 0;
-  return { rpm: idle + share * ((voice?.redlineRpm ?? 0) - idle), load: throttle };
+  const idle = voice?.idleSimRpm ?? 0;
+  return { simRpm: idle + share * ((voice?.redlineSimRpm ?? 0) - idle), load: throttle };
 };
 
 /**

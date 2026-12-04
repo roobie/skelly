@@ -11,8 +11,8 @@ import {
 
 const engine: EngineVoiceDef = {
   cylinders: 4,
-  idleRpm: 800,
-  redlineRpm: 6000,
+  idleSimRpm: 800,
+  redlineSimRpm: 6000,
   harmonics: [0.5, 1, 0.5],
   breath: 0.25,
   cutoffHz: { idle: 600, full: 3000 },
@@ -23,7 +23,7 @@ const engine: EngineVoiceDef = {
 const LOOSE = 'footstep_loose';
 
 const tyre: TyreVoiceDef = {
-  fullSpeedMetresPerSecond: 20,
+  fullSpeedMetresPerSimSecond: 20,
   ground: { gain: 0.4, bandHz: 1500, q: 1, riseHz: 500, squeal: 1 },
   grounds: { [LOOSE]: { gain: 0.5, bandHz: 250, q: 1, riseHz: 100, squeal: 0 } },
   squeal: { hz: 1000, q: 10, gain: 0.5, onsetSlip: 0.2, fullSlip: 0.8 },
@@ -32,27 +32,27 @@ const tyre: TyreVoiceDef = {
 const rolling: WheelSoundState = { contact: true, rollSpeed: 15, slip: 0, ground: undefined };
 const airborne: WheelSoundState = { ...rolling, contact: false };
 
-const stateOf = (wheels: readonly WheelSoundState[], rpm = 3000, load = 0.5): VehicleSoundState => ({
-  engine: { rpm, load },
+const stateOf = (wheels: readonly WheelSoundState[], simRpm = 3000, load = 0.5): VehicleSoundState => ({
+  engine: { simRpm, load },
   wheels,
 });
 
 describe('engine voice', () => {
   it('rises in pitch with engine speed', () => {
-    const slow = engineParams(engine, { rpm: 1000, load: 0.5 });
-    const fast = engineParams(engine, { rpm: 5000, load: 0.5 });
+    const slow = engineParams(engine, { simRpm: 1000, load: 0.5 });
+    const fast = engineParams(engine, { simRpm: 5000, load: 0.5 });
     expect(fast.firingHz).toBeGreaterThan(slow.firingHz);
   });
 
   it('brightens and loudens with load', () => {
-    const coasting = engineParams(engine, { rpm: 3000, load: 0 });
-    const pulling = engineParams(engine, { rpm: 3000, load: 1 });
+    const coasting = engineParams(engine, { simRpm: 3000, load: 0 });
+    const pulling = engineParams(engine, { simRpm: 3000, load: 1 });
     expect(pulling.cutoffHz).toBeGreaterThan(coasting.cutoffHz);
     expect(pulling.toneGain).toBeGreaterThan(coasting.toneGain);
   });
 
   it('stays audible at idle', () => {
-    const idling = engineParams(engine, { rpm: engine.idleRpm, load: 0 });
+    const idling = engineParams(engine, { simRpm: engine.idleSimRpm, load: 0 });
     expect(idling.toneGain + idling.breathGain).toBeGreaterThan(0);
   });
 });

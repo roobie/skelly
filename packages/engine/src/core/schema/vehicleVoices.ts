@@ -25,8 +25,8 @@ export const MAX_ENGINE_HARMONICS = 8;
 export const EngineVoiceSchema = pipe(
   strictObject({
     cylinders: pipe(number(), integer(), minValue(1), maxValue(16)),
-    idleRpm: Positive,
-    redlineRpm: Positive,
+    idleSimRpm: Positive,
+    redlineSimRpm: Positive,
     /** The gain of each harmonic of the firing frequency, the fundamental first; a hollow voice has few, a rasping one many. */
     harmonics: pipe(array(Fraction), minLength(1), maxLength(MAX_ENGINE_HARMONICS)),
     /** The share of the voice that is intake and exhaust noise rather than tone. */
@@ -36,7 +36,7 @@ export const EngineVoiceSchema = pipe(
     /** The loudness, over the same span. */
     gain: strictObject({ idle: Fraction, full: Fraction }),
   }),
-  check(({ idleRpm, redlineRpm }) => redlineRpm > idleRpm, 'the redline must lie above the idle'),
+  check(({ idleSimRpm, redlineSimRpm }) => redlineSimRpm > idleSimRpm, 'the redline must lie above the idle'),
 );
 
 export type EngineVoiceDef = InferOutput<typeof EngineVoiceSchema>;
@@ -61,7 +61,7 @@ export type GroundVoiceDef = InferOutput<typeof GroundVoiceSchema>;
 export const TyreVoiceSchema = pipe(
   strictObject({
     /** The rolling speed at which the roll noise is at its full level. */
-    fullSpeedMetresPerSecond: Positive,
+    fullSpeedMetresPerSimSecond: Positive,
     /** The ground that no row of `grounds` names. */
     ground: GroundVoiceSchema,
     /** The ground by the footstep event of the block under the wheel, so each ground sounds as it steps. */
