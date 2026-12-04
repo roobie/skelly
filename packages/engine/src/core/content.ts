@@ -82,7 +82,6 @@ import {
   LEG_SEGMENTS,
   type LootEntry,
   type ModelDef,
-  mountedArmSegments,
   type RecipeCategoryDef,
   type RecipeDef,
   type RecoveryWork,
@@ -3064,15 +3063,40 @@ export const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
 
 const isArm = (limb: FigureLimb): boolean => FIGURE_LIMB_JOINTS[limb].endsWith('Shoulder');
 
+interface ArmRigCoverage {
+  id: string;
+  path: string;
+  segmentOf: Map<string, ArmSegment>;
+}
+
+/** The part map a segment's own model shares with every other segment drawn from it, added on first use. */
+const segmentModelParts = (covered: ArmRigCoverage[], model: string, segment: ArmSegment): Map<string, ArmSegment> => {
+  const known = covered.find(({ id }) => id === model);
+  if (known !== undefined) {
+    return known.segmentOf;
+  }
+  const segmentOf = new Map<string, ArmSegment>();
+  covered.push({ id: model, path: `.armRig.${segment}.mount.model`, segmentOf });
+  return segmentOf;
+};
+
 /**
  * Every part of an arm model, or of a model an arm segment mounts, turns with exactly one arm segment: the
  * first-person view draws only the parts the rig hangs, so a part left out would vanish from view, and a part listed
  * twice would be hung twice.
  */
 const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureDef): void => {
-  const segmentOf = new Map<string, ArmSegment>();
+  // A segment without a model of its own hangs parts of each arm's model, so both arms share one part map.
+  const armParts = new Map<string, ArmSegment>();
+  const covered: ArmRigCoverage[] = FIGURE_LIMBS.filter(isArm).map((limb) => ({
+    id: figure.limbs[limb].model,
+    path: `.limbs.${limb}.model`,
+    segmentOf: armParts,
+  }));
   for (const segment of ARM_SEGMENTS) {
-    figure.armRig[segment].parts.forEach((part, index) => {
+    const { mount, parts } = figure.armRig[segment];
+    const segmentOf = mount === undefined ? armParts : segmentModelParts(covered, mount.model, segment);
+    parts.forEach((part, index) => {
       const owner = segmentOf.get(part);
       if (owner === undefined) {
         segmentOf.set(part, segment);
@@ -3086,14 +3110,7 @@ const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureD
       }
     });
   }
-  const models: [string, string][] = [
-    ...FIGURE_LIMBS.filter(isArm).map((limb): [string, string] => [`.limbs.${limb}.model`, figure.limbs[limb].model]),
-    ...mountedArmSegments(figure.armRig).map(([segment, id]): [string, string] => [
-      `.armRig.${segment}.mount.model`,
-      id,
-    ]),
-  ];
-  for (const [path, id] of models) {
+  for (const { id, path, segmentOf } of covered) {
     for (const part of Object.keys(registry.models.get(id)?.parts ?? {})) {
       if (!segmentOf.has(part)) {
         report('figures', figure.id, path, `model "${id}" part "${part}" is in no arm rig segment`);

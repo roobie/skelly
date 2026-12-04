@@ -3659,7 +3659,7 @@ describe('content', () => {
 
   it('reports an arm-model part that turns with no arm rig segment, or with more than one', () => {
     const figuresFile = base.find(({ source }) => source === 'figures-player.json')!;
-    type Rig = Record<string, { parts: string[]; pivot: string }>;
+    type Rig = Record<string, { parts: string[]; mount?: { model: string } }>;
     interface Model {
       id: string;
       parts: Record<string, unknown>;
@@ -3671,23 +3671,26 @@ describe('content', () => {
     };
     const baseModels = base.flatMap(({ data }) => (data as { models?: Model[] }).models ?? []);
     const modelOf = (id: string) => baseModels.find((model) => model.id === id)!;
-    // The fixture arms keep the player arm's anchors, which the rest of the row names, and own every part name, so no
-    // segment mounts a model of its own.
+    // The fixture arms keep the player arm's anchors, which the rest of the row names, and own every part name.
     const playerArm = modelOf(limbs.rightArm!.model);
     const [partShape] = Object.values(playerArm.parts);
-    const segmentParts = Object.fromEntries(ARM_SEGMENTS.map((segment) => [segment, `fixture_${segment}`]));
+    const playerRig = player.armRig as Rig;
+    // A segment drawn from its own model keeps that model's parts; the rule checks each model's parts on their own.
+    const armSegments = ARM_SEGMENTS.filter((segment) => playerRig[segment]!.mount === undefined);
+    const segmentModels = ARM_SEGMENTS.flatMap((segment) => playerRig[segment]!.mount?.model ?? []);
+    const segmentParts = Object.fromEntries(armSegments.map((segment) => [segment, `fixture_${segment}`]));
     const fixtureArm = (id: string, parts: string[]) => ({
       ...playerArm,
       id,
       parts: Object.fromEntries(parts.map((part) => [part, partShape])),
     });
-    const playerRig = player.armRig as Rig;
     const rig = {
       ...playerRig,
       ...Object.fromEntries(
-        ARM_SEGMENTS.map((segment) => [segment, { pivot: playerRig[segment]!.pivot, parts: [segmentParts[segment]] }]),
+        armSegments.map((segment) => [segment, { ...playerRig[segment], parts: [segmentParts[segment]] }]),
       ),
     };
+    const [firstSegment, lastSegment] = [armSegments[0]!, armSegments.at(-1)!];
     const armed = (model: string) => ({
       ...limbs,
       leftArm: { ...limbs.leftArm, model },
@@ -3698,10 +3701,19 @@ describe('content', () => {
       { limbs: armed('fixture_arm_strapped'), armRig: rig },
       {
         limbs: armed('fixture_arm'),
-        armRig: { ...rig, thumb: { ...rig.thumb, parts: ['fixture_thumb', 'fixture_hand'] } },
+        armRig: {
+          ...rig,
+          [lastSegment]: { ...rig[lastSegment], parts: [segmentParts[lastSegment], segmentParts[firstSegment]] },
+        },
       },
     ].map((change, index) => ({ ...player, ...change, id: `fixture_figure_${index}`, capability: undefined }));
-    const otherModelIds = new Set([body.model, body.clavicle.model, limbs.leftLeg!.model, limbs.rightLeg!.model]);
+    const otherModelIds = new Set([
+      body.model,
+      body.clavicle.model,
+      limbs.leftLeg!.model,
+      limbs.rightLeg!.model,
+      ...segmentModels,
+    ]);
     const models = [
       ...[...otherModelIds].map(modelOf),
       fixtureArm('fixture_arm', Object.values(segmentParts)),
@@ -3715,7 +3727,7 @@ describe('content', () => {
     expect(paths).toEqual([
       'figures[1].limbs.leftArm.model',
       'figures[1].limbs.rightArm.model',
-      'figures[2].armRig.thumb.parts[1]',
+      `figures[2].armRig.${lastSegment}.parts[1]`,
     ]);
   });
 
