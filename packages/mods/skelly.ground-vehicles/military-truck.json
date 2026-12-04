@@ -369,6 +369,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.80000000000000004,
+            "peakSlip": 0.16
+          },
+          "longitudinal": {
+            "friction": 0.90000000000000002,
+            "peakSlip": 0.12
+          }
         }
       },
       "workInProgress": false

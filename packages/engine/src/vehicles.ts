@@ -1,3 +1,4 @@
+export type { VehicleTyre } from './core/schema.ts';
 export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
   type DriveDemand,
@@ -43,4 +44,5 @@ export {
   suspensionOf,
   type WheelCoupling,
 } from './core/vehicleSuspension.ts';
+export { type TyreForce, type TyreMotion, tyreForce } from './core/vehicleTyres.ts';
 export { vehicleWorkHooks } from './core/vehicleWork.ts';

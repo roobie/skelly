@@ -3785,6 +3785,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.94999999999999996,
+            "peakSlip": 0.14000000000000001
+          },
+          "longitudinal": {
+            "friction": 1.05,
+            "peakSlip": 0.12
+          }
         }
       },
       "workInProgress": false
@@ -4404,6 +4414,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.80000000000000004,
+            "peakSlip": 0.16
+          },
+          "longitudinal": {
+            "friction": 0.90000000000000002,
+            "peakSlip": 0.12
+          }
         }
       },
       "workInProgress": false
@@ -6368,6 +6388,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.84999999999999998,
+            "peakSlip": 0.17999999999999999
+          },
+          "longitudinal": {
+            "friction": 1,
+            "peakSlip": 0.14000000000000001
+          }
         }
       },
       "workInProgress": false
@@ -6663,6 +6693,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.84999999999999998,
+            "peakSlip": 0.17999999999999999
+          },
+          "longitudinal": {
+            "friction": 1,
+            "peakSlip": 0.14000000000000001
+          }
         }
       },
       "workInProgress": false
@@ -7693,6 +7733,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.5,
+            "peakSlip": 0.29999999999999999
+          },
+          "longitudinal": {
+            "friction": 1,
+            "peakSlip": 0.10000000000000001
+          }
         }
       },
       "workInProgress": false
@@ -7757,6 +7807,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.5,
+            "peakSlip": 0.29999999999999999
+          },
+          "longitudinal": {
+            "friction": 1,
+            "peakSlip": 0.10000000000000001
+          }
         }
       },
       "workInProgress": false
@@ -8210,6 +8270,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.84999999999999998,
+            "peakSlip": 0.17999999999999999
+          },
+          "longitudinal": {
+            "friction": 1,
+            "peakSlip": 0.14000000000000001
+          }
         }
       },
       "workInProgress": false
@@ -9134,6 +9204,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.80000000000000004,
+            "peakSlip": 0.16
+          },
+          "longitudinal": {
+            "friction": 0.90000000000000002,
+            "peakSlip": 0.12
+          }
         }
       },
       "workInProgress": false
@@ -9351,6 +9431,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.80000000000000004,
+            "peakSlip": 0.16
+          },
+          "longitudinal": {
+            "friction": 0.90000000000000002,
+            "peakSlip": 0.12
+          }
         }
       },
       "workInProgress": false
