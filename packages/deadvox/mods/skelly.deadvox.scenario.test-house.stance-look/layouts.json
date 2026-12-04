@@ -296,7 +296,7 @@
       "stanceChange": {
         "crouching": {
           "prone": 0.34999999999999998,
-          "standing": 0.12
+          "standing": 0.23999999999999999
         },
         "prone": {
           "crouching": 2
