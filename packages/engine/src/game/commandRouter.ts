@@ -29,7 +29,7 @@ import { type CastResult, castRefusalText } from './castCommit.ts';
 import { continueActionResumesJob } from './continueAction.ts';
 import { dispatchReplayStanceAction, type StanceReplayAction } from './crouchProneInput.ts';
 import { DOOR_ACTION } from './doorAction.ts';
-import { type FirearmShotInput, firearmHandlingFor } from './firearmHandling.ts';
+import { type FirearmShotInput, firearmHandlingFor, hasExportedFireAction } from './firearmHandling.ts';
 import { FirearmTrigger } from './firearmTrigger.ts';
 import { freeLookAllowsCommand, freeLookAllowsUse } from './freeLook.ts';
 import { furnitureActionsFor } from './furnitureActions.ts';
@@ -378,7 +378,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       throwingStance ||
       action.kind !== 'firearm' ||
       action.item.firearm?.cylinder ||
-      !firearmHandlingFor(action.item, registry).action.fire
+      !hasExportedFireAction(action.item, registry)
     ) {
       return undefined;
     }
@@ -1669,7 +1669,7 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
             ports.buildMode() ||
             (action.kind === 'firearm' &&
               !action.item.firearm?.cylinder &&
-              firearmHandlingFor(action.item, registry).action.fire !== undefined)
+              hasExportedFireAction(action.item, registry))
           )
         ) {
           handUse.perform(dominantSide(ports.inventory().character));

@@ -162,6 +162,14 @@ const exportedActionReason = (item: Item, registry: Registry, mode: 'fire' | 'ha
     : undefined;
 };
 
+/**
+ * Whether the gun's export carries a fire action for the trigger to drive. Asking never throws, so a gun the export
+ * gives no action at all reaches its fire reason's refusal instead of `firearmHandlingFor`'s error.
+ */
+export const hasExportedFireAction = (item: Item, registry: Registry): boolean =>
+  exportedActionReason(item, registry, 'hand') === undefined &&
+  firearmModelFor(item, registry)?.gun?.action?.fire !== undefined;
+
 export const firearmHandlingFor = (item: Item, registry: Registry): FirearmHandlingData => {
   const reason = exportedActionReason(item, registry, 'hand');
   if (reason) {
