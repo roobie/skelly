@@ -325,6 +325,18 @@
       "usage": ["Military"]
     },
     {
+      "id": "ar15_rail_front_sight",
+      "notLoot": false,
+      "tiers": ["Tier2", "Tier3"],
+      "usage": ["Military"]
+    },
+    {
+      "id": "ar15_rear_sight",
+      "notLoot": false,
+      "tiers": ["Tier2", "Tier3"],
+      "usage": ["Military"]
+    },
+    {
       "id": "optic_hunting_3_9x",
       "notLoot": false,
       "tiers": ["Tier2"],
@@ -554,18 +566,6 @@
     },
     {
       "id": "ar15_port_cover",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "ar15_rail_front_sight",
-      "notLoot": false,
-      "tiers": [],
-      "usage": []
-    },
-    {
-      "id": "ar15_rear_sight",
       "notLoot": false,
       "tiers": [],
       "usage": []

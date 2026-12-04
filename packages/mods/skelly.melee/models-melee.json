@@ -29,7 +29,8 @@
           "node": "baseball_bat:bat"
         }
       },
-      "roll": 0
+      "roll": 0,
+      "wield": "twohand"
     },
     {
       "anchors": {
@@ -60,7 +61,8 @@
           "node": "kabar:knife"
         }
       },
-      "roll": 0
+      "roll": 0,
+      "wield": "onehand"
     },
     {
       "anchors": {
@@ -92,7 +94,8 @@
           "node": "machete:knife"
         }
       },
-      "roll": 0
+      "roll": 0,
+      "wield": "onehand"
     },
     {
       "anchors": {
@@ -123,7 +126,8 @@
           "node": "steel_pipe:steelPipe"
         }
       },
-      "roll": 0
+      "roll": 0,
+      "wield": "twohand"
     }
   ]
 }

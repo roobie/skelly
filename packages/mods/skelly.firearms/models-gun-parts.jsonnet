@@ -69,8 +69,6 @@
     import 'packages/skelly-assets/built/skelly.firearms/gungen/ar15_gas_block_low.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/ar15_handguard_free_float.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/ar15_port_cover.model.json',
-    import 'packages/skelly-assets/built/skelly.firearms/gungen/ar15_rail_front_sight.model.json',
-    import 'packages/skelly-assets/built/skelly.firearms/gungen/ar15_rear_sight.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/ar15_tube_carbine.model.json',
     import 'packages/skelly-assets/built/skelly.firearms/gungen/tube_magazine.model.json',
   ],

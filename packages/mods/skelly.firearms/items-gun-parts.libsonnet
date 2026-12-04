@@ -23,8 +23,6 @@ local looks = {
   ar15_gas_block_low: { name: 'AR low-profile gas block', size: [1, 1] },
   ar15_handguard_free_float: { name: 'AR free-floating railed handguard', size: [1, 4] },
   ar15_port_cover: { name: 'AR ejection port cover', size: [1, 1] },
-  ar15_rail_front_sight: { name: 'AR rail front sight', size: [1, 1] },
-  ar15_rear_sight: { name: 'AR rail rear sight', size: [1, 1] },
   ar15_tube_carbine: { name: 'AR carbine buffer tube', size: [1, 3] },
   receiver_ak: { name: 'AK receiver', size: [1, 3] },
   bolt_carrier_ak: { name: 'AK bolt carrier', size: [1, 2] },

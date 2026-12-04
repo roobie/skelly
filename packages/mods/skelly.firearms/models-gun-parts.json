@@ -1658,54 +1658,6 @@
     },
     {
       "drawnBounds": {
-        "max": [0.015750000253319744, 0.033541567623615265, 0.012699999846518043],
-        "min": [-0.015750000253319744, 0, -0.012699999846518043]
-      },
-      "file": "assets/models/ar15_rail_front_sight.glb",
-      "gun": {},
-      "id": "ar15_rail_front_sight",
-      "itemPresentation": {
-        "materials": ["metal"],
-        "supply": {
-          "kind": "none"
-        },
-        "wear": "core"
-      },
-      "parts": {
-        "ar15_rail_front_sight": {
-          "centreOfMass": [0, 0.0085512451072314033, 0],
-          "item": "ar15_rail_front_sight",
-          "massKg": 0.031199999999999999,
-          "node": "ar15_rail_front_sight:rail-front-sight"
-        }
-      }
-    },
-    {
-      "drawnBounds": {
-        "max": [0.011500000022351744, 0.039291564375162125, 0.011500000022351744],
-        "min": [-0.011500000022351744, 0, -0.011500000022351744]
-      },
-      "file": "assets/models/ar15_rear_sight.glb",
-      "gun": {},
-      "id": "ar15_rear_sight",
-      "itemPresentation": {
-        "materials": ["metal"],
-        "supply": {
-          "kind": "none"
-        },
-        "wear": "core"
-      },
-      "parts": {
-        "ar15_rear_sight": {
-          "centreOfMass": [0, 0.0082666428926271626, 0],
-          "item": "ar15_rear_sight",
-          "massKg": 0.048000000000000001,
-          "node": "ar15_rear_sight:rear-sight"
-        }
-      }
-    },
-    {
-      "drawnBounds": {
         "max": [0.019999999552965164, 0.019999999552965164, 4.4408919992389527e-18],
         "min": [-0.019999999552965206, -0.019999999552965164, -0.18000000715255737]
       },
