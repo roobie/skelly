@@ -3439,7 +3439,7 @@ export const createSession = (options: SessionOptions) => {
     }: {
       handedness: HandSide;
       spawn: Vec3;
-      start: NonNullable<SessionOptions['startState']>['def'];
+      start: Parameters<typeof applyPersonalStartState>[1];
     }): void => {
       if (!sim.dead) {
         throw new Error('Only a dead character can be replaced');

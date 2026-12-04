@@ -5,7 +5,7 @@ import { setInitialFill } from './fill.ts';
 import type { Inventory, Target } from './inventory.ts';
 import { type Item, setInitialCylinder } from './items.ts';
 import { toggleLight } from './lights.ts';
-import type { StartDef, StartKitEntry } from './schema/starts.ts';
+import type { PersonalStartDef, StartDef, StartKitEntry } from './schema/starts.ts';
 
 export const DEBUG_START_KIT_ID = 'debug_start_kit';
 
@@ -147,7 +147,7 @@ const placeEntry = (
   }
 };
 
-const startFailure = (inventory: Inventory, start: StartDef, path: string, reason: unknown): never => {
+const startFailure = (inventory: Inventory, start: PersonalStartDef, path: string, reason: unknown): never => {
   const origin = inventory.registry.contentOrigins.get(`starts:${start.id}`);
   throw new Error(`Start "${start.id}" (${origin?.source ?? 'unattributed start'}) ${path}: ${String(reason)}`);
 };
@@ -170,7 +170,7 @@ const applyStartFires = (
 
 export const applyStartKit = (
   inventory: Inventory,
-  start: StartDef,
+  start: PersonalStartDef,
   calendar = 0,
   externalParents: ReadonlyMap<string, Item> = new Map(),
 ): void => {
@@ -215,7 +215,7 @@ export const startSkills = (
   };
 };
 
-export const debugStartKitFor = (registry: Pick<Inventory['registry'], 'items'>, start: StartDef) => {
+export const debugStartKitFor = (registry: Pick<Inventory['registry'], 'items'>, start: Pick<PersonalStartDef, 'kit'>) => {
   const kit = [...registry.items.values()].find((item) => item.debugStartKit);
   if (!kit?.wearable) {
     return;
@@ -228,7 +228,7 @@ export const debugStartKitFor = (registry: Pick<Inventory['registry'], 'items'>,
     : kit;
 };
 
-const applyDebugStartKit = (inventory: Inventory, start: StartDef, calendar: number | undefined): Item | undefined => {
+const applyDebugStartKit = (inventory: Inventory, start: PersonalStartDef, calendar: number | undefined): Item | undefined => {
   const kit = debugStartKitFor(inventory.registry, start);
   if (kit?.wearable && !inventory.worn[kit.wearable.slot]) {
     applyStartKit(
@@ -243,7 +243,7 @@ const applyDebugStartKit = (inventory: Inventory, start: StartDef, calendar: num
 
 const debugStartParents = (
   inventory: Inventory,
-  start: StartDef,
+  start: PersonalStartDef,
   enabled: boolean | undefined,
   calendar: number | undefined,
 ): ReadonlyMap<string, Item> => {
@@ -311,7 +311,7 @@ const startKitByOwner = (kit: readonly StartKitEntry[]) => {
 
 export const applyPersonalStartState = (
   inventory: Inventory,
-  start: StartDef,
+  start: PersonalStartDef,
   context: Pick<Parameters<typeof applyStartState>[2], 'calendar' | 'debugStartKit' | 'character' | 'body'>,
 ): void => {
   applyStartKit(

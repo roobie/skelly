@@ -10,6 +10,7 @@ local common = {
   storeys: 1,
   density: null,
   startTimeGameTimeOfDay: day.defaultStartGameTimeOfDay,
+  reentry: import 'reentry.libsonnet',
   kit: [
     { id: 'jeans', item: 'jeans', count: 1, condition: 0.7, destination: { kind: 'worn' } },
     { id: 'sneakers', item: 'sneakers', count: 1, condition: 0.8, destination: { kind: 'worn' } },
@@ -33,7 +34,7 @@ local common = {
   defaultForSite: true,
 };
 // Debug-only with every skill at the top level; see `docs/PROCESS.md`, "Reviews by eye and by play".
-local look = { debugOnly: true, allSkills: 10 };
+local look = { debugOnly: true, allSkills: 10, reentry: (import 'reentry.libsonnet') + { id: 'debug_reentry', allSkills: 10 } };
 {
   day: day,
   common: common,

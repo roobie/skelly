@@ -5,11 +5,13 @@ import { expect, it } from 'vitest';
 import { baseRegistryWith } from './baseRegistry.ts';
 import { FIXTURE_ABILITY, FIXTURE_POOL, fixtureMagicGrants, fixtureMagicSource } from './fixtures/magic.ts';
 import { advance, capture, createRuntime, encodeFixture, formatVersion } from './snapshotTestSupport.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const registry = baseRegistryWith([fixtureMagicSource()]);
 
 const start: StartDef = {
   id: 'fixture_magic_start',
+  reentry: fixtureReentry(),
   site: 'forest',
   kit: [],
   wounds: [],

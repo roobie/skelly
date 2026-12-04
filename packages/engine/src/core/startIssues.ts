@@ -10,7 +10,7 @@ import { knownItemSlot, magazineContentsReason } from './magazine.ts';
 import { assertPaperMapItem } from './paperMap.ts';
 import { startFixedLootIssues } from './scenarioComposition.ts';
 import { scenarioStartIssues } from './scenarioStart.ts';
-import type { StartDef, StartKitEntry, StartRowList } from './schema/starts.ts';
+import { type PersonalStartDef, startRowKey, type StartDef, type StartKitEntry, type StartRowList } from './schema/starts.ts';
 import type { ScenarioDef } from './schema.ts';
 import { assembleStartKit, DEBUG_START_KIT_ID, debugStartKitFor, startKitOrder } from './startState.ts';
 import { wornOccupancyIssue, wornSlotOf } from './wornState.ts';
@@ -144,7 +144,7 @@ const assembledKitIssues = (
   }
 };
 
-const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
+const kitIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): void => {
   const failRow = (entry: StartKitEntry) => rowFail(fail, 'kit', entry.id);
   const externalParents = new Map<string, StartKitEntry>();
   const debugKit = debugStartKitFor(registry, start);
@@ -192,7 +192,7 @@ const kitIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
 };
 
 /** Granted abilities and pools must exist, and a level must be one the ability reaches. */
-const magicIssues = (registry: Registry, start: StartDef, fail: Fail): void => {
+const magicIssues = (registry: Registry, start: PersonalStartDef, fail: Fail): void => {
   for (const { ability, level } of start.abilities) {
     const def = registry.abilities.get(ability);
     const failRow = rowFail(fail, 'abilities', ability);
@@ -242,7 +242,7 @@ const placementIssues = (
 /** Reports each skill or attribute a start sets that the content does not define. */
 const unknownIds = (
   registry: Registry,
-  start: StartDef,
+  start: PersonalStartDef,
   section: 'skills' | 'attributes',
   fail: (path: string, message: string) => void,
 ): void => {
@@ -272,24 +272,36 @@ export const startIssues = (registry: Registry): StartIssue[] => {
     ) {
       fail('.defaultForSite', `site "${start.site}" has more than one default start`);
     }
-    kitIssues(registry, start, fail);
-    magicIssues(registry, start, fail);
-    unknownIds(registry, start, 'skills', fail);
-    unknownIds(registry, start, 'attributes', fail);
-    start.recipes.forEach((id, index) => {
-      if (!registry.recipes.has(id)) {
-        fail(`.recipes[${index}]`, `no recipe "${id}"`);
-      }
-    });
     const body = scenario ? registry.body.get(scenario.body) : claimed(registry.body, 'player');
-    if (body && start.pools.some(({ pool }) => pool === body.resources.exertion)) {
-      rowFail(fail, 'pools', body.resources.exertion)('.pool', 'body resource is already granted by the body');
-    }
-    start.wounds.forEach((wound, index) => {
-      if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
-        fail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
+    const reentryFail: Fail = (path, message) => {
+      if (typeof path === 'string') {
+        fail(`.reentry${path}`, message);
+      } else {
+        const list = path.list as StartRowList;
+        const index = start.reentry[list].findIndex((row) => startRowKey(list, row) === path.element);
+        fail(`.reentry.${list}[${index}]${path.path}`, message);
       }
+    };
+    start.reentry.kit.forEach((entry, index) => {
+      if (entry.destination.kind === 'pile') reentryFail(`.kit[${index}].destination`, 'reentry cannot grant world piles');
     });
+    for (const [personal, personalFail] of [[start, fail], [start.reentry, reentryFail]] as const) {
+      kitIssues(registry, personal, personalFail);
+      magicIssues(registry, personal, personalFail);
+      unknownIds(registry, personal, 'skills', personalFail);
+      unknownIds(registry, personal, 'attributes', personalFail);
+      personal.recipes.forEach((id, index) => {
+        if (!registry.recipes.has(id)) personalFail(`.recipes[${index}]`, `no recipe "${id}"`);
+      });
+      if (body && personal.pools.some(({ pool }) => pool === body.resources.exertion)) {
+        rowFail(personalFail, 'pools', body.resources.exertion)('.pool', 'body resource is already granted by the body');
+      }
+      personal.wounds.forEach((wound, index) => {
+        if (!body?.bleeding.tiers.some(({ id }) => id === wound.bleeding)) {
+          personalFail(`.wounds[${index}].bleeding`, `no bleeding tier "${wound.bleeding}" for this start's body`);
+        }
+      });
+    }
   }
   return issues;
 };

@@ -11,9 +11,11 @@ import {
 import { expect, it } from 'vitest';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { content } from './fixtures/startupContent.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const makeStart = (overrides: Partial<StartDef> = {}): StartDef => ({
   id: 'fixture_start_entry',
+  reentry: fixtureReentry(),
   site: 'city',
   defaultForSite: true,
   seed: 27,
