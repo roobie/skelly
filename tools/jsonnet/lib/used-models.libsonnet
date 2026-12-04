@@ -9,5 +9,6 @@ local references(value) =
   ])
   else [];
 function(index, consumers)
-  local used = std.set(references(consumers));
-  [model for model in index if std.setMember(model.id, used)]
+  // Membership by object key: go-jsonnet's set membership test scans.
+  local used = { [id]: true for id in std.set(references(consumers)) };
+  [model for model in index if std.objectHas(used, model.id)]
