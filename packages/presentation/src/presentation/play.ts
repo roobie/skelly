@@ -1493,11 +1493,11 @@ const startPlayWith = (
     lampReach: session.lampReach,
     physicalSolid: session.physicalSolid,
     slopes: session.slopes,
-    pileGround: { floor: session.pileFloor, version: session.restingGroundVersion },
+    pileGround: { floor: session.pileFloor, version: session.pileGroundVersion },
     restingGround: {
       isSolid: session.physicalSolid,
       slopes: session.restingSlopes,
-      version: session.restingGroundVersion,
+      version: session.pileGroundVersion,
     },
     phases: worldLoading.phases,
   });
