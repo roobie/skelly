@@ -8,6 +8,7 @@ import { advanceLiveFrame } from '@skelly/engine/internal/game/frameDriver.ts';
 import { QuickbarActions } from '@skelly/engine/internal/game/quickbarActions.ts';
 import { HandlingQueue, Inventory } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
+import { PHYSICS_RATE } from '@skelly/engine/session';
 import {
   Character,
   firearmsCombatTuning,
@@ -242,21 +243,34 @@ describe('snapshot state components', () => {
     const uninterrupted = createRuntime(undefined, true);
     expect(startRest(uninterrupted, 'rest')).toBeUndefined();
     uninterrupted.toggleStance('prone');
-    uninterrupted.session.frame(1 / 60);
+    for (
+      let frame = 0;
+      frame < Math.ceil(registry.player.get('player')!.stanceChange.standing.prone * PHYSICS_RATE) + 2;
+      frame++
+    ) {
+      uninterrupted.session.frame(1 / PHYSICS_RATE);
+    }
     expect(uninterrupted.session.stance).toBe('prone');
 
     const restored = createRuntime(capture(uninterrupted), true);
+    restored.sim.paused = false;
     expect(restored.session.stance).toBe('prone');
     expect(restored.session.body.height).toBe(uninterrupted.session.body.height);
     for (let frame = 0; frame < 30; frame++) {
-      uninterrupted.session.frame(1 / 60);
-      restored.session.frame(1 / 60);
+      uninterrupted.session.frame(1 / PHYSICS_RATE);
+      restored.session.frame(1 / PHYSICS_RATE);
       expect(restored.session.stance).toBe(uninterrupted.session.stance);
     }
     uninterrupted.toggleStance('prone');
     restored.toggleStance('prone');
-    uninterrupted.session.frame(1 / 60);
-    restored.session.frame(1 / 60);
+    for (
+      let frame = 0;
+      frame < Math.ceil(registry.player.get('player')!.stanceChange.prone.crouching * PHYSICS_RATE) + 2;
+      frame++
+    ) {
+      uninterrupted.session.frame(1 / PHYSICS_RATE);
+      restored.session.frame(1 / PHYSICS_RATE);
+    }
     expect(uninterrupted.session.stance).toBe('crouching');
     expect(restored.session.stance).toBe('crouching');
     expect(capture(restored).character.player.stance).toBe('crouching');
