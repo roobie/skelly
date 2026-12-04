@@ -531,7 +531,12 @@ ${source}`
           segment,
           { definition: this.modelDefs.get(id)!, scene: this.models.part(id)! },
         ] as const);
-        mainMountArmSegments({ definition: this.modelDefs.get(part.model)!, scene }, this.figure.armRig, new Map(segments));
+        mainMountArmSegments(
+          { definition: this.modelDefs.get(part.model)!, scene },
+          this.figure.armRig,
+          new Map(segments),
+          part.name === 'leftArm' ? 'left' : 'right',
+        );
       }
 `,
     );

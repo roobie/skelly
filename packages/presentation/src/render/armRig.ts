@@ -82,17 +82,35 @@ export interface ArmRigSegmentModel {
   readonly scene: Object3D;
 }
 
+type ArmMountDef = NonNullable<ArmRigDef[ArmSegment]['mount']>;
+
+/** Mirrors across the arm model's x, from one side of the palm to the other. */
+const MIRROR_X = new Matrix4().makeScale(-1, 1, 1);
+
+/**
+ * Where a mounted model sits in the arm model. One arm model, alike on both sides of its palm, draws either arm; a
+ * mounted model is set on the right arm's palm side, so on the left it mirrors across the palm, as a left thumb does.
+ */
+const mountOnArm = (arm: ArmModelDef, mount: ArmMountDef, side: HandSide): Matrix4 => {
+  const placed = new Matrix4().compose(
+    anchorOf(arm, mount.anchor),
+    new Quaternion().fromArray(mount.turn),
+    new Vector3(1, 1, 1),
+  );
+  return side === 'left' ? placed.premultiply(MIRROR_X) : placed;
+};
+
 /** Adds separately modelled arm segments at their authored mounts. */
 export const mountArmSegments = (
   { definition: arm, scene }: ArmRigSegmentModel,
   rig: ArmRigDef,
   segments: ReadonlyMap<ArmSegment, ArmRigSegmentModel>,
+  side: HandSide,
 ): void => {
   for (const [segment, attached] of segments) {
     const { mount } = rig[segment];
     if (mount) {
-      attached.scene.position.copy(anchorOf(arm, mount.anchor));
-      attached.scene.quaternion.fromArray(mount.turn);
+      mountOnArm(arm, mount, side).decompose(attached.scene.position, attached.scene.quaternion, attached.scene.scale);
       scene.add(attached.scene);
     }
   }
@@ -112,7 +130,7 @@ export const buildArmRig = (
   side: HandSide,
   pose: HandPoseDef,
 ) => {
-  mountArmSegments({ definition: model, scene }, rig, segments);
+  mountArmSegments({ definition: model, scene }, rig, segments, side);
   scene.updateMatrixWorld(true);
   const nodes = Object.fromEntries(
     ARM_SEGMENTS.map((segment) => [
@@ -130,12 +148,7 @@ export const buildArmRig = (
       if (!(mount && mounted)) {
         return [segment, anchorOf(model, pivot)];
       }
-      return [
-        segment,
-        anchorOf(mounted.definition, pivot)
-          .applyQuaternion(new Quaternion().fromArray(mount.turn))
-          .add(anchorOf(model, mount.anchor)),
-      ];
+      return [segment, anchorOf(mounted.definition, pivot).applyMatrix4(mountOnArm(model, mount, side))];
     }),
   ) as Record<ArmSegment, Vector3>;
   const palmBounds = new Box3();

@@ -349,7 +349,7 @@ const mountFigureArmSegments = (
       { definition: modelDefs.get(id)!, scene: models.part(id)! },
     ]),
   );
-  mountArmSegments({ definition: modelDefs.get(part.model)!, scene }, figure.armRig, segments);
+  mountArmSegments({ definition: modelDefs.get(part.model)!, scene }, figure.armRig, segments, ARM_SIDE[part.name]!);
 };
 
 /** Hangs both clavicles from the spine pivot at their joints, so they turn with the trunk. */
