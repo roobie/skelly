@@ -388,19 +388,39 @@ export const hangWheels = (
   return hung;
 };
 
+/** One wheel's state as an anti-roll bar's damping finds it. */
+export interface BarDampedWheel {
+  /** How fast its spring is compressing; `undefined` for a wheel off its ground. */
+  readonly compressing: number | undefined;
+  /** The force it already presses its ground with. */
+  readonly force: number;
+  /** The most force it may press its ground with. */
+  readonly peak: number;
+}
+
 /**
- * What each wheel's press gains from the anti-roll bars' damping, given how fast each spring is compressing (`undefined`
- * for a wheel off its ground). A bar whose wheels are not both on their ground damps nothing, as a tyre cannot pull.
+ * What force each wheel gains from the anti-roll bars' damping. A bar only moves force from one of its wheels to the
+ * other, so the pair's gains always sum to zero: it moves no more than the giving wheel has nor than the taking wheel
+ * has room for, since a tyre cannot pull and a clamped push would leave the bar adding energy. A bar whose wheels are not
+ * both on their ground damps nothing.
  */
-export const barDamping = (bars: readonly AntiRollBar[], compressing: readonly (number | undefined)[]): number[] => {
-  const added = compressing.map(() => 0);
+export const barDamping = (bars: readonly AntiRollBar[], wheels: readonly BarDampedWheel[]): number[] => {
+  const forces = wheels.map(({ force }) => force);
+  const added = wheels.map(() => 0);
   for (const { ends, damping } of bars) {
     const [first, second] = ends;
-    const [rate1, rate2] = [compressing[first], compressing[second]];
+    const [rate1, rate2] = [wheels[first]!.compressing, wheels[second]!.compressing];
     if (rate1 !== undefined && rate2 !== undefined) {
-      const push = damping * (rate1 - rate2);
-      added[first]! += push;
-      added[second]! -= push;
+      const wanted = damping * (rate1 - rate2);
+      const [giver, taker] = wanted < 0 ? [first, second] : [second, first];
+      const moved = Math.min(Math.abs(wanted), forces[giver]!, wheels[taker]!.peak - forces[taker]!);
+      for (const [end, gain] of [
+        [giver, -moved],
+        [taker, moved],
+      ] as const) {
+        forces[end]! += gain;
+        added[end]! += gain;
+      }
     }
   }
   return added;

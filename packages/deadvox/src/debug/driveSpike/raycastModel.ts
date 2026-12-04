@@ -142,11 +142,12 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       droop[end] = articulationMetres;
     }
   }
-  // A bar's push is per unit of the car's mass, as the springs' is.
+  // A bar's stiffness hangs the wheels per unit of the car's mass, as the springs do; its damping acts in newtons.
   const coupling: WheelCoupling = {
     beams: car.beams,
-    bars: car.bars.map((bar) => ({ ...bar, stiffness: bar.stiffness / car.massKg, damping: bar.damping / car.massKg })),
+    bars: car.bars.map((bar) => ({ ...bar, stiffness: bar.stiffness / car.massKg })),
   };
+  const peakOf = (index: number): number => capShares[index]! * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor;
   const steerAngles = car.wheels.map(() => 0);
   const lengths = car.wheels.map(() => rest);
   const spins = car.wheels.map(() => 0);
@@ -274,28 +275,39 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     return hit ? (groundOf(frame, index, start, hit) ?? castUnderHub(frame, index, start)) : undefined;
   };
 
-  /** How much more of the wheel's spring than of the contact normal's push a push along the suspension axis takes. */
-  const slantOf = (frame: BodyFrame, { normal }: WheelContact): number =>
-    1 / Math.max(MIN_NORMAL_ALIGNMENT, normal.dot(frame.up));
+  /**
+   * How much more of the wheel's spring than of the contact normal's push a push along the suspension axis takes, and
+   * whether the contact is ground at all rather than a wall's face.
+   */
+  const slantOf = (frame: BodyFrame, { normal }: WheelContact) => {
+    const alignment = normal.dot(frame.up);
+    const flat = alignment >= MIN_NORMAL_ALIGNMENT;
+    return { flat, slant: flat ? 1 / alignment : 1 / MIN_NORMAL_ALIGNMENT };
+  };
 
-  /** How fast the wheel's spring is compressing, from the body's motion at the contact; none on a wall's face. */
-  const compressingAt = (frame: BodyFrame, contact: WheelContact): number =>
-    contact.normal.dot(frame.up) >= MIN_NORMAL_ALIGNMENT
-      ? -speedAt(contact.point, contact.normal) * slantOf(frame, contact)
-      : 0;
+  /** How fast the wheel's spring is extending, from the body's motion at the contact now; none on a wall's face. */
+  const extendingAt = (frame: BodyFrame, contact: WheelContact): number => {
+    const { flat, slant } = slantOf(frame, contact);
+    return flat ? speedAt(contact.point, contact.normal) * slant : 0;
+  };
 
   /**
-   * Pushes the car up off the ground by the wheel's spring and its anti-roll bar, as `press` per unit of the car's
-   * mass, and its damper, and returns the force, which bounds its grip.
+   * Pushes the car up off the ground by the wheel's spring and its anti-roll bar's stiffness, as `press` per unit of the
+   * car's mass, and by its damper, and returns the force, which bounds its grip. The damper reads the body's motion after
+   * the wheels suspended before it, as the controller's does.
    */
-  const suspend = (frame: BodyFrame, contact: WheelContact, press: number, compressing: number): number => {
+  const suspend = (frame: BodyFrame, contact: WheelContact, press: number): number => {
     const share = shares[contact.index]!;
     const damping = 2 * RAYCAST_TUNING.dampingRatio * omega * share;
-    const perMass = press * slantOf(frame, contact) + damping * compressing;
-    const peak = capShares[contact.index]! * car.massKg * GRAVITY * RAYCAST_TUNING.peakForceFactor;
-    const force = clamp(perMass * car.massKg, 0, peak);
-    body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
+    const perMass = press * slantOf(frame, contact).slant - damping * extendingAt(frame, contact);
+    const force = clamp(perMass * car.massKg, 0, peakOf(contact.index));
+    pushOff(contact, force);
     return force;
+  };
+
+  /** Pushes the car off one wheel's ground along its normal by `force`, which pulls when negative. */
+  const pushOff = (contact: WheelContact, force: number): void => {
+    body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
   };
 
   /** One wheel's engine thrust and brake, each as the most impulse it may apply in one step. */
@@ -394,14 +406,26 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       });
       touching.fill(false);
       loads.fill(0);
-      const compressing: (number | undefined)[] = car.wheels.map(() => undefined);
+      // The bars damp the wheels' motion of the start of the step, before any wheel's spring has pushed.
+      const compressing = car.wheels.map((): number | undefined => undefined);
       for (const contact of contacts) {
-        compressing[contact.index] = compressingAt(frame, contact);
+        compressing[contact.index] = -extendingAt(frame, contact);
       }
-      const barPresses = barDamping(coupling.bars, compressing);
-      const pressings = contacts.map((contact) => {
-        const { index } = contact;
-        return suspend(frame, contact, hung[index]!.press + barPresses[index]!, compressing[index]!);
+      const pressings = contacts.map((contact) => suspend(frame, contact, hung[contact.index]!.press));
+      const forces = car.wheels.map(() => 0);
+      contacts.forEach(({ index }, at) => {
+        forces[index] = pressings[at]!;
+      });
+      const damped = barDamping(
+        coupling.bars,
+        car.wheels.map((_, index) => ({ compressing: compressing[index], force: forces[index]!, peak: peakOf(index) })),
+      );
+      contacts.forEach((contact, at) => {
+        const gain = damped[contact.index]!;
+        if (gain !== 0) {
+          pushOff(contact, gain);
+          pressings[at]! += gain;
+        }
       });
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const sides = contacts.map((contact) => sideImpulse(frame, contact));

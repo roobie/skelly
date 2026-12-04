@@ -63,6 +63,19 @@ const loadsOn = (
   bars: readonly AntiRollBar[] = [],
 ) => hangWheels({ beams, bars }, grounds, STIFFNESS).map(({ press }) => press);
 
+const PEAK = 1000;
+
+/** What the test bar's damping adds to each of two wheels compressing at `rates`, each pressing with `forces`. */
+const dampedOn = (
+  rates: readonly (number | undefined)[],
+  forces: readonly number[] = [PEAK / 2, PEAK / 2],
+  peak = PEAK,
+) =>
+  barDamping(
+    [barOf(ANTI_ROLL)],
+    rates.map((compressing, index) => ({ compressing, force: forces[index]!, peak })),
+  );
+
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 describe('reading suspension from the support chain', () => {
@@ -240,7 +253,7 @@ describe('an anti-roll bar', () => {
     expect(loadsOn([beamOf(solid(TRACK / 2))], level, [barOf(ANTI_ROLL)])).toEqual(
       loadsOn([beamOf(solid(TRACK / 2))], level),
     );
-    expect(barDamping([barOf(ANTI_ROLL)], [0.3, 0.3])).toEqual([0, 0]);
+    expect(dampedOn([0.3, 0.3])).toEqual([0, 0]);
   });
 
   it('resists roll on springs of their own: the compressed side presses harder, the other lighter, the total kept', () => {
@@ -271,9 +284,24 @@ describe('an anti-roll bar', () => {
   });
 
   it('damps the two wheels moving apart, pressing the side compressing faster and easing the other', () => {
-    const [faster, slower] = barDamping([barOf(ANTI_ROLL)], [0.4, -0.1]);
+    const [faster, slower] = dampedOn([0.4, -0.1]);
     expect(faster).toBeGreaterThan(0);
     expect(faster! + slower!).toBe(0);
-    expect(barDamping([barOf(ANTI_ROLL)], [0.4, undefined])).toEqual([0, 0]);
+    expect(dampedOn([0.4, undefined])).toEqual([0, 0]);
+  });
+
+  it('moves no more force than the giving wheel has nor than the taking wheel has room for, so it adds no energy', () => {
+    const fast = [0.4, -0.4];
+    for (const [forces, peak] of [
+      [[PEAK / 2, 1], PEAK],
+      [[PEAK - 1, PEAK / 2], PEAK],
+    ] as const) {
+      const added = dampedOn(fast, forces, peak);
+      expect(added[0]! + added[1]!).toBe(0);
+      for (const [end, gain] of added.entries()) {
+        expect(forces[end]! + gain).toBeGreaterThanOrEqual(0);
+        expect(forces[end]! + gain).toBeLessThanOrEqual(peak);
+      }
+    }
   });
 });
