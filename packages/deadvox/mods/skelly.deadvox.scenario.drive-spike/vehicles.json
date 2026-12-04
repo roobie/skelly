@@ -48,6 +48,28 @@
     },
     {
       "category": "misc",
+      "id": "twin_front_strut",
+      "model": "front_strut",
+      "name": "Front strut, beam gearing",
+      "size": [4, 6],
+      "vehicle": {
+        "capabilities": ["steered", "structure"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "finalDrive": 3.5,
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "rear_strut",
       "model": "front_strut",
       "name": "Rear strut",
@@ -58,7 +80,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "finalDrive": 4.0999999999999996,
+        "finalDrive": 3.5,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -1035,7 +1057,7 @@
           },
           "finish": "paint-sand",
           "id": "front_strut_near",
-          "part": "front_strut",
+          "part": "twin_front_strut",
           "supportedBy": ["front_axle"]
         },
         {
@@ -1046,7 +1068,7 @@
           "finish": "paint-sand",
           "id": "front_strut_far",
           "mirror": true,
-          "part": "front_strut",
+          "part": "twin_front_strut",
           "supportedBy": ["front_axle"]
         },
         {
@@ -2949,7 +2971,7 @@
           },
           "finish": "paint-sand",
           "id": "front_strut_near",
-          "part": "front_strut",
+          "part": "twin_front_strut",
           "supportedBy": ["front_axle"]
         },
         {
@@ -2960,7 +2982,7 @@
           "finish": "paint-sand",
           "id": "front_strut_far",
           "mirror": true,
-          "part": "front_strut",
+          "part": "twin_front_strut",
           "supportedBy": ["front_axle"]
         },
         {

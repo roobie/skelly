@@ -59,16 +59,23 @@ local loaded(blueprint, load) = blueprint + {
 };
 
 // A 4x4 on independent supports. The front struts carry both steering and drive as they did on the beam; the rear
-// wheels gain the struts the front has, without its steering. Each strut takes its drive from the shaft its beam took.
-local crossmember = itemOf('beam_axle_light') + {
+// wheels gain the struts the front has, without its steering. Each strut takes its drive from the shaft its beam took,
+// geared as the beam was, so the twin's drive reaches the road as the 4x4's does.
+local beam = itemOf('beam_axle_light');
+local crossmember = beam + {
   id: 'crossmember_light',
   name: 'Crossmember',
   vehicle+: { capabilities: ['structure'], suspension:: null, finalDrive:: null },
 };
-local rearStrut = itemOf('front_strut') + {
+local twinFrontStrut = itemOf('front_strut') + {
+  id: 'twin_front_strut',
+  name: 'Front strut, beam gearing',
+  vehicle+: { finalDrive: beam.vehicle.finalDrive },
+};
+local rearStrut = twinFrontStrut + {
   id: 'rear_strut',
   name: 'Rear strut',
-  vehicle+: { capabilities: [capability for capability in itemOf('front_strut').vehicle.capabilities if capability != 'steered'] },
+  vehicle+: { capabilities: [capability for capability in twinFrontStrut.vehicle.capabilities if capability != 'steered'] },
 };
 local fittingOf(id) = [fitting for fitting in classic4x4.fittings if fitting.id == id][0];
 local rearStrutFor(side) = fittingOf('front_strut_' + side) + {
@@ -83,7 +90,7 @@ local independent = classic4x4 + {
   name: '4×4, independent suspension',
   fittings: [
     if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then std.objectRemoveKey(fitting, 'drive') + { part: 'crossmember_light' }
-    else if std.startsWith(fitting.id, 'front_strut_') then fitting + { drive: { from: 'front_prop_shaft' } }
+    else if std.startsWith(fitting.id, 'front_strut_') then fitting + { part: twinFrontStrut.id, drive: { from: 'front_prop_shaft' } }
     else if std.startsWith(fitting.id, 'rear_wheel_') then fitting + { supportedBy: ['rear_strut_' + std.split(fitting.id, '_')[2]] }
     else fitting
     for fitting in classic4x4.fittings
@@ -129,7 +136,7 @@ local portalLoad = { at: [0, 0.95, -1.99], columns: 3, rows: 1, on: 'bed_floor' 
 local bedLoad = { at: [0, 1.5, -0.2], columns: 4, rows: 4, on: 'bed_floor' };
 local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
-  items: [ballast, crossmember, rearStrut, bogie],
+  items: [ballast, crossmember, twinFrontStrut, rearStrut, bogie],
   vehicleBlueprints: [
     ballastFront,
     ballastAft,
