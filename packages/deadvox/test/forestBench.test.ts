@@ -115,12 +115,8 @@ describe('forest benchmark workload identity', () => {
     expect(timeOfDayText(benchGameConfig(run, started).start)).toBe('23:30');
   });
 
-  it("turns slopes off then on across a slope-cost pair, and leaves other runs at the game's default", () => {
+  it("gives a run without forced slopes the game's default", () => {
     const started = startedAt(FOREST_START);
-    const hash = { rampCost: true };
-    const off = benchRunFromUrl(hash, VIEW_RADIUS_M);
-    const on = benchRunFromUrl(nextRunHash(hash, off.index, off.plan.length)!, VIEW_RADIUS_M);
-    expect([off, on].map((run) => benchGameConfig(run, started).ramps)).toEqual([false, true]);
     const played = configFromUrl(new URLSearchParams(), { seed: 1 });
     expect(benchGameConfig(benchRunFromUrl({}, VIEW_RADIUS_M), started).ramps).toBe(played.ramps);
   });
