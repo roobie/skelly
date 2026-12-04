@@ -14,14 +14,18 @@ export function mountWorldLoading(loading: WorldLoading, text: ScreenText['world
     mask.hidden = loading.ready;
     startupProgress.hidden = loading.state === 'failed';
     mask.dataset.state = loading.state;
-    if (loading.state !== 'loading') {
+    if (loading.state === 'ready' || loading.state === 'failed') {
       errors.abort();
+    }
+    let message = loading.state === 'slow' ? text.slow : text.loading;
+    if (loading.state === 'failed') {
+      message = fillText(text.failed, { error: loading.error });
     }
     render(
       html`
       ${startupProgress}
-      <span id="world-loading-message">${loading.state === 'failed' ? fillText(text.failed, { error: loading.error }) : text.loading}</span>
-      <button id="world-loading-reload" type="button" ?hidden=${loading.state !== 'failed'} @click=${reloadPage}>${text.reload}</button>
+      <span id="world-loading-message">${message}</span>
+      <button id="world-loading-reload" type="button" ?hidden=${loading.state !== 'failed' && loading.state !== 'slow'} @click=${reloadPage}>${text.reload}</button>
     `,
       mask,
     );

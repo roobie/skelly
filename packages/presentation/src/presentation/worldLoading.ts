@@ -33,12 +33,14 @@ export interface LoadingCheck {
   readonly prepareDraw?: () => boolean;
   /** Starts GPU program warm-up. Called on the first check, so compiling overlaps streaming rather than following it. */
   readonly warmUp?: () => void;
+  /** Monotonic count of finished program checks, compilations and buffer uploads. */
+  readonly drawProgress?: () => number;
 }
 
-type LoadingEngine = Pick<Engine, 'streamer' | 'skylight' | 'config' | 'meshes'>;
+type LoadingEngine = Pick<Engine, 'streamer' | 'skylight' | 'config' | 'meshes' | 'renderer'>;
 
 export class WorldLoading {
-  state: 'loading' | 'ready' | 'failed' = 'loading';
+  state: 'loading' | 'slow' | 'ready' | 'failed' = 'loading';
   error = '';
   /**
    * Whether the frame that last checked drew the whole view radius meshed, with no mesh or reveal change since the
@@ -46,7 +48,9 @@ export class WorldLoading {
    */
   viewSettled = false;
   readonly phases = new LoadPhases();
-  private deadlineRealMs: number | undefined;
+  private noticeAtRealMs: number | undefined;
+  private idleRealMs: number | undefined;
+  private progress: readonly number[] = [];
   private settleVersion: number | undefined;
   private warmUpStarted = false;
 
@@ -76,17 +80,17 @@ export class WorldLoading {
   }
 
   /** Checks once per play frame; after loading it keeps `viewSettled` current. */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Loading readiness combines failure, lighting and deadline states.
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Loading readiness combines owner failures, lighting, GPU preparation and idle notice states.
   check(
     position: Vec3,
     nowRealMs: RealTimestamp,
-    { lightingPosition = position, prepareDraw = () => true, warmUp }: LoadingCheck = {},
+    { lightingPosition = position, prepareDraw = () => true, warmUp, drawProgress }: LoadingCheck = {},
   ): void {
     this.phases.frame();
     if (this.state === 'ready') {
       this.settle(position);
     }
-    if (this.state !== 'loading') {
+    if (this.state === 'ready' || this.state === 'failed') {
       return;
     }
     const { streamer, skylight, config } = this.engine;
@@ -112,6 +116,10 @@ export class WorldLoading {
     this.phases.markWhen('lighting ready', () => lighting?.ready ?? true);
     if (unmeshed === 0 && (lighting?.ready ?? true) && prepareDraw()) {
       this.state = 'ready';
+      if (this.engine.renderer) {
+        // Loading rejects shader errors; play keeps three's default log-and-continue policy.
+        this.engine.renderer.debug.onShaderError = null;
+      }
       this.phases.mark('world ready');
       (streamer as { reportLoadReady?: (condition: string) => void }).reportLoadReady?.(
         this.recordedColumns
@@ -123,13 +131,21 @@ export class WorldLoading {
     const meshWork = this.recordedColumns
       ? this.recordedColumns.length * (1 + config.scale.maxCy - config.scale.minCy + 1)
       : streamer.loadingWorkUnits;
-    // One deadline covers meshes, lighting and GPU preparation, scaled to the initial workload.
-    this.deadlineRealMs ??=
-      nowRealMs + Math.max(1, meshWork + (lighting?.workUnits ?? 0)) * this.realSecondsPerWorkUnit * 1000;
-    if (nowRealMs >= this.deadlineRealMs) {
-      this.fail(
-        `World loading stalled (${unmeshed} unmeshed columns; lighting ${(lighting?.ready ?? true) ? 'ready' : 'pending'}). Reload to try again.`,
-      );
+    this.idleRealMs ??= Math.max(1, meshWork + (lighting?.workUnits ?? 0)) * this.realSecondsPerWorkUnit * 1000;
+    const progress = [
+      unmeshed,
+      this.engine.meshes.version,
+      streamer.ungeneratedColumns(position[0], position[2], config.readyRadiusChunks),
+      lighting?.completedFields ?? 0,
+      Number(lighting?.ready ?? true),
+      drawProgress?.() ?? 0,
+    ];
+    if (progress.some((value, index) => value !== this.progress[index])) {
+      this.progress = progress;
+      this.noticeAtRealMs = nowRealMs + this.idleRealMs;
+      this.state = 'loading';
+    } else if (nowRealMs >= (this.noticeAtRealMs ?? Number.POSITIVE_INFINITY)) {
+      this.state = 'slow';
     }
   }
 
