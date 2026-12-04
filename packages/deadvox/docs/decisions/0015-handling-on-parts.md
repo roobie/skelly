@@ -1,0 +1,72 @@
+---
+read_if:
+  - you build or change vehicle handling (suspension geometry, sway and roll, tyres and brakes, or the driveline)
+  - you add handling data to a vehicle part, or decide which part carries it
+  - you decide where handling code lives, or what of it the drive spike or a contact model owns
+  - you ask why a swapped engine or a stripped axle changes how a car drives
+tags: [deadvox, adr, vehicles, driving, handling, content]
+---
+
+# 15. Handling from the parts, in runtime modules
+
+**Status:** accepted; the handling modules are built ahead of Slice 6's integration.
+
+## Context
+
+A car runs and handles by the parts fitted; see `DESIGN.md`, "Vehicles". The drive
+spike's car models are stand-ins: one engine and one body shape drive every build (see
+`src/debug/driveSpike/driveline.ts`, `drivelineOf`), and one set of suspension and tyre
+constants holds every car up (see `src/debug/driveSpike/raycastModel.ts`,
+`RAYCAST_TUNING`). The parts already say which wheels steer and which are driven, and a
+wheel takes that role from its support chain; see `src/debug/driveSpike/carModel.ts`,
+`resting`.
+
+## Decision
+
+Handling (suspension geometry, sway and roll, tyres and brakes, and the driveline) is
+production code from its first line, and its data is content on the parts.
+
+- **Data on the part that has the property.** The engine carries its torque curve and its
+  engine braking, the gearbox its ratios, an axle its final drive, suspension kind,
+  anti-roll and damping, and a part that divides the drive between axles its split. The
+  fields belong to the part's `vehicle` block in the shared item schema
+  (`packages/engine/src/core/schema/items.ts`, `ItemSchema`), each paired with the
+  capability that gives the part its role and checked as a lifting part's rated load is
+  (`packages/engine/src/core/vehicleBlueprint.ts`, `ratingIssue`). No handling data sits on a
+  build, a blueprint or a class of vehicle, and none is inferred from where a part sits.
+- **Read through the supports.** A wheel reads what its axle says along its support chain,
+  as it reads its steered and driven roles; what the whole car has, its engine and
+  gearbox, comes from the parts fitted. A part that the chains of several wheels pass
+  through couples them, as a beam axle or a bogie does, so the suspension kind is the
+  axle's data, not the wheel's.
+- **Runtime modules, free of Rapier.** The modules sit in the runtime package's core beside
+  the vehicle model (`packages/engine/src/core/vehicleBlueprint.ts`, `assembledVehicle`)
+  and are reached through `packages/engine/src/vehicles.ts`. They turn what a contact model
+  measured at each wheel into forces; the contact model casts the wheels and applies those
+  forces.
+- **The spike is a bench.** It drives and measures the modules; no handling logic lives
+  under `src/debug/`.
+
+The boundary with Slice 6 is in `SLICE-6.md`, "Driving and unattended motion".
+
+## Reasons and limits
+
+Data on a build would make an engine swap or a stripped part leave handling as it was,
+which `DESIGN.md`, "Vehicles", rules out; on the part, a swap changes the car with no code
+path, and a mod tunes a car by authoring parts. The split sits on the part that divides the
+drive, not on a shaft, because a shaft only carries drive and one shaft part serves builds
+that divide nothing.
+
+Handling written inside the spike would have to be lifted out and proven again before
+Slice 6 could use it, so it starts where it will stay. Vehicle simulation is a mechanism
+the runtime owns, not the product; see `docs/decisions/0009-content-defined-products.md`,
+"Package boundaries". The simulation core is where
+[ADR 0008](0008-deterministic-world.md)'s rule on numbers holds, so the modules use only
+exactly rounded arithmetic, and transcendental math waits on the deterministic math seam;
+see `docs/vehicle-feasibility.md`, "Missing production seams". Kept free of Rapier, the
+modules need no physics binary to load or test, both contact models can call them, and
+Rapier stays behind its one supply seam, `src/core/rapier.ts`, `awaitRapier`.
+
+The arcade model stays the feel reference of
+[ADR 0012](0012-driving-contact-models.md), so handling is measured against it rather
+than built into it.
