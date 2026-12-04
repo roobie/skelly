@@ -2990,8 +2990,8 @@ export interface FigurePartNames {
 }
 
 /**
- * Each model a figure draws, with what the row names on it, so a check can find each anchor and part on the model
- * that holds it: neither the view nor a stance may bend a part that isn't there.
+ * @internal Each model a figure draws, with what the row names on it, so a check can find each anchor and part on the
+ * model that holds it: neither the view nor a stance may bend a part that isn't there.
  */
 export const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
   const segmentParts = (segment: ArmSegment): [string, string][] =>
