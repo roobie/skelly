@@ -1054,7 +1054,8 @@
         "worldLoading": {
           "failed": "Unable to load the world: {error}",
           "loading": "Loading world…",
-          "reload": "Reload game"
+          "reload": "Reload game",
+          "slow": "Still preparing graphics"
         },
         "worldService": {
           "boardUp": "Board up",
