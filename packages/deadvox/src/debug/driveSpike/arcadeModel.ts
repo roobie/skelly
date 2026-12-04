@@ -2,6 +2,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
+import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
 import { axlesOf, FORWARD, LEFT, restingLoadShares, standingAtRest, UP, wheelbaseOf } from './vehicleFrame.ts';
 import { driveAhead, idleFor, steersByTracks, tracksAsBody } from './wheelDrive.ts';
@@ -55,11 +56,10 @@ export const ARCADE_TUNING = {
   maxLookaheadMetres: 6,
 } as const;
 
-/**
- * Not `Math.tan`, which engines round differently: the [3/2] Pade approximant of tan, built from products and one
- * division only, is exactly rounded in every engine and within a thousandth of the tangent over the steering lock.
- */
-const tanOf = (x: number): number => (x * (15 - x * x)) / (15 - 6 * x * x);
+const tanOf = (angle: number): number => {
+  const { sin, cos } = sinCosOf(angle);
+  return sin / cos;
+};
 
 const sign = (value: number): number => (value < 0 ? -1 : 1);
 
