@@ -67,8 +67,15 @@ const validationLayout = (id: string): SiteLayoutDef => ({
 });
 it('admits layout-selected vehicles and rejects missing blueprints or duplicate placement keys', () => {
   const data = validationLayout('fixture_parking');
+  // The tyre voices name the footstep sounds of the ground they roll on, so the subset holds those sounds too.
   const vehicleSources = base.filter(({ source }) =>
-    ['vehicles.json', 'ground-vehicles-sounds.json', 'inventory.json', 'sounds-impact.json'].includes(source),
+    [
+      'vehicles.json',
+      'ground-vehicles-sounds.json',
+      'inventory.json',
+      'sounds-impact.json',
+      'natural-sounds.json',
+    ].includes(source),
   );
   // A blueprint these sources hold: the base's others may need packs this subset leaves out.
   const blueprint = buildRegistry(vehicleSources).registry.vehicleBlueprints.keys().next().value!;
