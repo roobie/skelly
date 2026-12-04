@@ -67,12 +67,18 @@ const drivePlanFor = (axles: number): DrivePlan => ({
   })),
 });
 
+const TYRE: WheelFitting['tyre'] = {
+  longitudinal: { friction: 1.05, peakSlip: 0.12 },
+  lateral: { friction: 0.95, peakSlip: 0.14 },
+};
+
 const wheel = (fittingId: string, x: number, z: number, axle: number): WheelFitting => ({
   fittingId,
   axle: [x, 0.32, z],
   rollingRadiusMetres: 0.32,
   widthMetres: 0.2,
   massKg: 20,
+  tyre: TYRE,
   spins: true,
   steered: axle === 0,
   leg: axle === 0 ? undefined : axle - 1,

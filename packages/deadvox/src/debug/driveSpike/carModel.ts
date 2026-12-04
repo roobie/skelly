@@ -10,6 +10,7 @@ import {
   type SuspensionBeam,
   suspensionOf,
   type VehicleInstance,
+  type VehicleTyre,
   yawForFacing,
 } from '@skelly/engine/vehicles';
 
@@ -30,6 +31,8 @@ export interface WheelFitting {
   /** How wide the wheel stands across the vehicle. */
   readonly widthMetres: number;
   readonly massKg: number;
+  /** How it grips: its own tyre's, or for a wheel in a track, the track's. */
+  readonly tyre: VehicleTyre;
   /** The blueprint turns this fitting about its axle (the model frame's x axis) as the vehicle travels. */
   readonly spins: boolean;
   /** A wheel takes the role from its support chain (wheel, hub, axle), as a fitting resting on a steered one is steered. */
@@ -172,6 +175,7 @@ export const laidTrack = (wrapped: readonly WheelFitting[], bandMassKg: number):
           rollingRadiusMetres: from.rollingRadiusMetres + (to.rollingRadiusMetres - from.rollingRadiusMetres) * share,
           widthMetres: from.widthMetres + (to.widthMetres - from.widthMetres) * share,
           massKg: bandMassKg / stationCount,
+          tyre: from.tyre,
           spins: false,
           steered: false,
           leg: from.leg,
@@ -197,8 +201,16 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
   const tracks = placed.filter(({ capabilities }) => capabilities.includes('track'));
   // A track wraps what it rests on: its sprocket, its idler and its road wheels.
   const trackOf = new Map(tracks.flatMap((track) => track.supportedBy.map((id) => [id, track] as const)));
-  const wheelOf = (fitting: PlacedFitting, index: number): WheelFitting => ({
+  /** A wheel grips by its own tyre, and a wheel in a track by the track's, which is what meets the ground. */
+  const tyreOf = ({ id, tyre }: PlacedFitting): VehicleTyre => {
+    if (!tyre) {
+      throw new Error(`Fitting ${id} is a wheel or a track with no tyre, which validation requires`);
+    }
+    return tyre;
+  };
+  const wheelOf = (fitting: PlacedFitting, index: number, grip: PlacedFitting = fitting): WheelFitting => ({
     fittingId: fitting.id,
+    tyre: tyreOf(grip),
     axle: [...vehicle.fittings[index]!.at],
     rollingRadiusMetres: rollingRadius(vehicle.fittings[index]!.at, fitting.collision),
     widthMetres:
@@ -212,7 +224,7 @@ export const carModelOf = (registry: Registry, vehicle: VehicleInstance): CarMod
   const wheelsOn = (track: PlacedFitting | undefined): WheelFitting[] =>
     placed.flatMap((fitting, index) =>
       trackOf.get(fitting.id) === track && (track !== undefined || fitting.capabilities.includes('wheel'))
-        ? [wheelOf(fitting, index)]
+        ? [wheelOf(fitting, index, track)]
         : [],
     );
   const runs = tracks.flatMap((track) => {
