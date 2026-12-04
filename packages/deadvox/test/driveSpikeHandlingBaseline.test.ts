@@ -12,6 +12,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
+import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
@@ -231,7 +232,7 @@ const onTheRoof = ({ empty, loaded }: LoadedPair): boolean => {
   const own = new Set(empty.vehicle.fittings.map(({ id }) => id));
   const load = loaded.vehicle.fittings.filter(({ id }) => !own.has(id));
   const hullTop = Math.max(...empty.model.hullBoxes.map(({ max }) => max[1]));
-  return Math.min(...load.map(({ at }) => at[1])) >= hullTop;
+  return load.length > 0 && Math.min(...load.map(({ at }) => at[1])) >= hullTop;
 };
 
 /** How far a rigid build leans before its centre of mass passes over the wheels it leans onto. */
@@ -265,29 +266,57 @@ const stanceOf = ({ model }: ParkedCar): Stance => {
 const LATERAL_WINDOW_STEPS = Math.ceil(0.1 / STEP_SECONDS);
 
 /**
- * The steadiest turn the tyres pull a body through and which way it first tips. Lateral acceleration is read across
- * the body, level, over windows in which at least half its wheels stood on the ground throughout, and only until it
- * first leans past its tip angle: a body in the air or falling is pushed sideways by what its hull strikes, which is no
- * tyre's grip.
+ * How a build first tipped past its tip angle. A body that left the ground before it tipped was thrown by the ground,
+ * not pulled over by its tyres: a launch if it tipped in the air, a landing if it came down first. Only a roll on its
+ * wheels is the tyres' doing.
+ */
+type Tip = 'roll' | 'pitch' | 'launch' | 'landing';
+
+/** Whether most of a build's wheels are off the ground. */
+const mostlyOff = (wheels: readonly WheelPose[]): boolean =>
+  2 * wheels.filter(({ inContact }) => !inContact).length > wheels.length;
+
+/**
+ * The steadiest turn the tyres pull a body through, how long it flew and how it first tipped. Lateral acceleration is read
+ * across the body, level, over windows in which at least half its wheels stood on the ground throughout, and only until
+ * it first leans past its tip angle: a body in the air or falling is pushed sideways by what its hull strikes, which is
+ * no tyre's grip.
  */
 class TipWatch {
   peakLateralG = 0;
-  tipped: 'side' | 'end' | undefined;
+  tipped: Tip | undefined;
   private readonly velocities: Vector3[] = [];
   private readonly carried: boolean[] = [];
   private readonly stance: Stance;
+  private steps = 0;
+  private airborneSteps = 0;
+  private flown = false;
 
   constructor(stance: Stance) {
     this.stance = stance;
+  }
+
+  /** The share of the steps watched before the tip in which no wheel touched the ground. */
+  get airborneShare(): number {
+    return this.steps === 0 ? 0 : this.airborneSteps / this.steps;
   }
 
   step(pose: CarPose, wheels: readonly WheelPose[]): void {
     if (this.tipped) {
       return;
     }
+    this.steps += 1;
+    this.airborneSteps += wheels.every(({ inContact }) => !inContact) ? 1 : 0;
+    const off = mostlyOff(wheels);
+    this.readTurn(pose, off);
+    this.tipped = this.tipOf(pose, off);
+    this.flown ||= off;
+  }
+
+  private readTurn(pose: CarPose, off: boolean): void {
     const velocity = new Vector3(pose.velocity.x, pose.velocity.y, pose.velocity.z);
     this.velocities.push(velocity);
-    this.carried.push(2 * wheels.filter(({ inContact }) => inContact).length >= wheels.length);
+    this.carried.push(!off);
     const across = rightOf(pose).setY(0);
     const then = this.velocities.length > LATERAL_WINDOW_STEPS ? this.velocities.shift() : undefined;
     if (this.carried.length > LATERAL_WINDOW_STEPS + 1) {
@@ -297,12 +326,21 @@ class TipWatch {
       const turn = velocity.clone().sub(then).dot(across.normalize()) / (LATERAL_WINDOW_STEPS * STEP_SECONDS);
       this.peakLateralG = Math.max(this.peakLateralG, Math.abs(turn) / GRAVITY);
     }
+  }
+
+  private tipOf(pose: CarPose, off: boolean): Tip | undefined {
     const lean = (axis: Vector3) => Math.abs(Math.asin(Math.min(1, Math.max(-1, axis.y))));
-    if (lean(rightOf(pose)) > this.stance.rollTip) {
-      this.tipped = 'side';
-    } else if (lean(forwardOf(pose)) > this.stance.pitchTip) {
-      this.tipped = 'end';
+    const side = lean(rightOf(pose)) > this.stance.rollTip;
+    if (!side && lean(forwardOf(pose)) <= this.stance.pitchTip) {
+      return undefined;
     }
+    if (off) {
+      return 'launch';
+    }
+    if (this.flown) {
+      return 'landing';
+    }
+    return side ? 'roll' : 'pitch';
   }
 }
 
@@ -349,6 +387,7 @@ const manoeuvre = (car: ParkedCar, stance: Stance, { ground }: Manoeuvre, offset
   const overturned = lowestUp < 0;
   const outcome = overturned ? 'overturned' : 'upright';
   const end = arrival === undefined ? 'never arrived' : outcome;
+  const leverG = leverGOf(watch.peakLateralG);
   return {
     pose,
     overturned,
@@ -356,23 +395,40 @@ const manoeuvre = (car: ParkedCar, stance: Stance, { ground }: Manoeuvre, offset
     peakLateralG: watch.peakLateralG,
     row:
       `${end} | ${decimalText((arrival ?? 0) * 3.6)} | ${decimalText(tiltDegrees(lowestUp))}° | ` +
-      `${decimalText(ride.steepestRollDegrees)}° | ${hundredthsText(watch.peakLateralG)} | ${percentText(ride.wheelsOffShare)}`,
+      `${decimalText(ride.steepestRollDegrees)}° | ${hundredthsText(watch.peakLateralG)} | ${hundredthsText(leverG)} | ` +
+      `${percentText(watch.airborneShare)} | ${percentText(ride.wheelsOffShare)}`,
   };
 };
 
 /**
- * What tipped an overturned build. Past the static roll threshold the turn alone lifts a rigid build's inner wheels, so
- * a roll there is physical and kept; a build that went over its end was launched, which no roll threshold governs.
+ * The turn that rolls the body, in g: the model applies side grip at `rollInfluence` of its contact's height below the
+ * centre of mass, so a turn rolls it by that share of what the same grip at the ground would. Forward pushes act at the
+ * contact itself, and a steered wheel's push has a sideways part; the probe cannot tell that part from the turn, so
+ * this reads the side grip's share alone.
  */
-const overturnText = (
-  stance: Stance,
-  { tipped, peakLateralG }: Pick<ReturnType<typeof manoeuvre>, 'tipped' | 'peakLateralG'>,
-) => {
-  const turn = `${hundredthsText(peakLateralG)} g`;
-  if (tipped === 'end') {
-    return `over its end at ${turn}`;
+const leverGOf = (peakLateralG: number): number => RAYCAST_TUNING.rollInfluence * peakLateralG;
+
+/** The kinds of overturn the report counts apart, a roll split by whether the levered turn passed the threshold. */
+const OVERTURN_KINDS = [
+  'roll past the threshold',
+  'roll within the threshold',
+  'pitch',
+  'launch',
+  'landing',
+  'no tip read',
+] as const;
+type OverturnKind = (typeof OVERTURN_KINDS)[number];
+
+/**
+ * What tipped an overturned build. A roll whose levered turn passes the static roll threshold lifts a rigid build's
+ * inner wheels, so it is physical and kept; one within it was rolled by more than the steady turn. A launch or landing
+ * was thrown by the ground, which no roll threshold governs.
+ */
+const overturnKind = (stance: Stance, { tipped, peakLateralG }: ReturnType<typeof manoeuvre>): OverturnKind => {
+  if (tipped !== 'roll') {
+    return tipped ?? 'no tip read';
   }
-  return `over its side at ${turn}, ${peakLateralG > stance.rollThresholdG ? 'past' : 'within'} the threshold`;
+  return leverGOf(peakLateralG) > stance.rollThresholdG ? 'roll past the threshold' : 'roll within the threshold';
 };
 
 /** Every manoeuvre at every offset for one build, and what tipped each overturn. */
@@ -380,6 +436,7 @@ const allManoeuvres = (car: ParkedCar, carriedKg: number) => {
   const stance = stanceOf(car);
   const rows: string[] = [];
   const overturns: string[] = [];
+  const kinds: OverturnKind[] = [];
   const blownUp: string[] = [];
   for (const move of MANOEUVRES) {
     for (const offset of move.offsets) {
@@ -387,7 +444,9 @@ const allManoeuvres = (car: ParkedCar, carriedKg: number) => {
       const { pose, row, overturned } = run;
       rows.push(`| ${car.blueprint} | ${countText(Math.round(carriedKg))} | ${move.name} | ${offset.label} | ${row} |`);
       if (overturned) {
-        overturns.push(`${move.name} ${offset.label}: ${overturnText(stance, run)}`);
+        const kind = overturnKind(stance, run);
+        kinds.push(kind);
+        overturns.push(`${move.name} ${offset.label}: ${kind}`);
       }
       if (!finite(pose)) {
         blownUp.push(`${car.blueprint} ${move.name} ${offset.label}`);
@@ -397,28 +456,34 @@ const allManoeuvres = (car: ParkedCar, carriedKg: number) => {
   const summary =
     `- ${car.blueprint}, roll threshold ${hundredthsText(stance.rollThresholdG)} g: ${overturns.length} of ${rows.length}` +
     (overturns.length > 0 ? `; ${overturns.join('; ')}` : '');
-  return { rows, summary, blownUp };
+  return { rows, summary, kinds, blownUp };
 };
 
-/** The rows and overturns of a group of pairs, under its heading. */
+/** The rows and overturns of a group of pairs, under its heading, with its overturns counted by kind. */
 const groupReport = (heading: string, pairs: readonly LoadedPair[]) => {
   const report = [
     '',
     heading,
-    '| Build | Load kg | Manoeuvre | Offset | End | km/h in | Tilt | Roll | Peak lateral g | Wheels off |',
-    '|---|---|---|---|---|---|---|---|---|---|',
+    '| Build | Load kg | Manoeuvre | Offset | End | km/h in | Tilt | Roll | Peak lateral g | Levered g | Airborne | Wheels off |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|',
   ];
   const summaries: string[] = [];
+  const kinds: OverturnKind[] = [];
   const blownUp: string[] = [];
   for (const { empty, loaded } of pairs) {
     for (const car of [empty, loaded]) {
       const run = allManoeuvres(car, car.model.massKg - empty.model.massKg);
       report.push(...run.rows);
       summaries.push(run.summary);
+      kinds.push(...run.kinds);
       blownUp.push(...run.blownUp);
     }
   }
-  return { lines: [...report, '', 'Overturns by build:', ...summaries], blownUp };
+  const tally = OVERTURN_KINDS.map((kind) => `${kind} ${countText(kinds.filter((each) => each === kind).length)}`);
+  return {
+    lines: [...report, '', `Overturns: ${countText(kinds.length)}; ${tally.join(', ')}`, 'By build:', ...summaries],
+    blownUp,
+  };
 };
 
 sweepGroup('overturn at speed probe', () => {
@@ -435,7 +500,10 @@ sweepGroup('overturn at speed probe', () => {
     const report = [
       `Target ${FAST_SPEED} m/s on ${SURFACE}; tilt is the most the body's up axis leant from upright, roll the steepest ` +
         `side lean. Peak lateral g is the hardest turn over ${LATERAL_WINDOW_STEPS} steps on at least half the wheels ` +
-        'before the body first leant past its tip angle; an overturn names the way it first tipped.',
+        'before the body first leant past its tip angle, and levered g the share of it that rolls the body. Airborne is ' +
+        'the share of steps before the tip with no wheel down, wheels off the share of wheel-steps off the ground. An ' +
+        'overturn names how it first tipped: on its wheels by a roll or a pitch, or in the air (a launch) or after it ' +
+        'came down (a landing).',
       ...groups.flatMap(({ lines }) => lines),
     ];
     expect(
