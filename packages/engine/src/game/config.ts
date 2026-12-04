@@ -53,8 +53,8 @@ export interface GameConfig {
   site: SiteName;
   authoredDecals: boolean;
   /**
-   * The ground has its eased slopes, drawn and walked, as the start asks; hash `ramps` overrides it either way, so the
-   * debug overlay's triangle count read with and without slopes shows what they cost. It sets the simulation world's
+   * The ground has its eased slopes, drawn and walked, in every start; hash `ramps` can turn them off, so the debug
+   * overlay's triangle count read with and without slopes shows what they cost. It sets the simulation world's
    * `ramps` switch, which the debug action flips; see `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`.
    */
   ramps: boolean;
@@ -151,7 +151,7 @@ const configForStart = ({
     debug: false,
     site: selectedStart.site,
     authoredDecals: true,
-    ramps: selectedStart.ramps ?? false,
+    ramps: true,
     storeys: selectedStart.storeys ?? 1,
     density: selectedStart.density ?? null,
     weatheringProfileId: profileId,

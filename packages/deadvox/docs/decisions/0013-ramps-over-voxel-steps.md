@@ -132,11 +132,11 @@ blow costs the frame after it is then mostly one chunk's slopes, not a neighbour
 
 Slopes are drawn at every distance, since a ring where ground turns back into steps
 would show. They cost more triangles than flat faces; see
-`packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until
-that cost is measured on the reference laptop class in #2147; the measurement and
-where its result goes are in `docs/deferred-assertions.md`. One switch turns them on
-and off for the drawing and every game ground query at once, all but the drive
-spike's, because a slope drawn but not
-walked, or walked but not drawn, is worse than none; see
-`packages/engine/src/core/rampSwitch.ts`, `RampSwitch`. A start may turn them on for a
-look; see `packages/engine/src/game/config.ts`, `ramps`.
+`packages/engine/src/core/rampMesh.ts`, `rampMesh`. That cost passed its reading on
+the reference laptop class, so slopes are on in every start; how to measure it again
+is in `docs/deferred-assertions.md`. One switch turns them on and off for the drawing
+and every game ground query at once, all but the drive spike's, because a slope drawn
+but not walked, or walked but not drawn, is worse than none; see
+`packages/engine/src/core/rampSwitch.ts`, `RampSwitch`. The debug hash and the debug
+action can turn them off, so a look or a measurement can compare both; see
+`packages/engine/src/game/config.ts`, `ramps`.
