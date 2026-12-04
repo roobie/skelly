@@ -83,6 +83,7 @@ import {
   FUSED_MASS_FIGURE_SEED,
   type FusedMassGrid,
   fusedMassTypeOf,
+  groundLie,
   indexBonesByParent,
   lieRotation,
   type Mat3,
@@ -455,8 +456,9 @@ interface Corpse extends SlotHolder {
   /** The death fall its type's content selected, frozen on the corpse: physics admission, pose and
    * lifecycle all read this one field, never the figure's clips alone. */
   readonly deathFall: 'ragdoll' | 'baked' | 'frozen';
-  /** The pose frozen at the instant of death. */
+  /** Restores use a canonical pose so the tumble never becomes placement authority. */
   readonly basePose: Pose;
+  readonly canonical?: true;
   /** The simulation's death point stays separate from render-only limb motion and sinking. */
   readonly worldPos: Vec3;
   readonly yaw: number;
@@ -2543,6 +2545,32 @@ export class MobActorMeshes implements ActorRenderer {
     return { ...placement, x: placement.x + offset[0]!, y: placement.y + offset[1]!, z: placement.z + offset[2]! };
   }
 
+  private canonicalCorpseLie(corpse: Corpse, variant: Variant, severed: ReadonlySet<number>): DrawnLie | undefined {
+    const { ground } = this.poseScene;
+    if (!ground) {
+      return undefined;
+    }
+    let [ahead, behind, halfWidth] = [0, 0, 0];
+    for (const [index, bone] of variant.bones.entries()) {
+      if (severed.has(index)) {
+        continue;
+      }
+      for (const point of [bone.head, bone.tail]) {
+        const [x, , z] = applyPoint(variant.scratch[index]!, point);
+        ahead = Math.max(ahead, z / this.blockSize);
+        behind = Math.max(behind, -z / this.blockSize);
+        halfWidth = Math.max(halfWidth, Math.abs(x) / this.blockSize);
+      }
+    }
+    const lie = groundLie(
+      ground,
+      corpse.worldPos.map((value) => value / this.blockSize) as Vec3,
+      [Math.sin(corpse.yaw), Math.cos(corpse.yaw)],
+      { ahead, behind, halfWidth },
+    );
+    return { turn: quatToMat3(lieRotation(lie)), lift: lie.lift * this.blockSize };
+  }
+
   private packCorpse(corpse: Corpse): void {
     const variant = this.variants[corpse.variantIndex]!;
     const severedIndices = new Set(this.indicesFor(variant, severedBoneIds(variant, corpse.severed)));
@@ -2587,16 +2615,17 @@ export class MobActorMeshes implements ActorRenderer {
       return;
     }
     const pose = this.corpsePose(corpse, variant);
-    const [x, y, z] = liftedBy(corpse.worldPos, corpse.lie);
+    boneTransformsInto(variant.bones, pose, variant.parentIndex, variant.scratch);
+    scaleTransformsInPlace(variant.scratch, variant.scale);
+    const lie = corpse.canonical ? this.canonicalCorpseLie(corpse, variant, severedIndices) : corpse.lie;
+    const [x, y, z] = liftedBy(corpse.worldPos, lie);
     const crowdPlacement: CrowdPlacement = {
       x,
       y: y - sinkT * this.options.look.corpseSinkDepthMetres,
       z,
       yawRad: corpse.yaw,
-      lie: corpse.lie?.turn,
+      lie: lie?.turn,
     };
-    boneTransformsInto(variant.bones, pose, variant.parentIndex, variant.scratch);
-    scaleTransformsInPlace(variant.scratch, variant.scale);
     this.packSkeleton(corpse.globalRow, variant, variant.scratch, {
       placement: this.confinedCorpsePlacement(corpse, variant, crowdPlacement, severedIndices),
       severedIndices,
@@ -2925,6 +2954,7 @@ export class MobActorMeshes implements ActorRenderer {
       deathFall: 'frozen',
       lie: undefined,
       basePose: canonicalPronePose(variant.body),
+      canonical: true,
       worldPos: record.body.pos.map((value) => value * this.blockSize) as [number, number, number],
       yaw: Math.atan2(record.facing[0], record.facing[2]),
       direction: -1,

@@ -1,5 +1,6 @@
 ---
 read_if:
+  - you change saved-body placement or ground-derived reload alignment
   - you change explosive fuse ownership, burial or detonation locations
   - you change shared item-source refusal or carried-item guidance
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
@@ -661,8 +662,11 @@ impossible, rather than snapping an escaped body into a fallback pose. See
 
 The save retains place and facing, not the presentation's tumble. Reload uses a
 canonical prone pose so persistence cannot make ragdoll simulation a second placement
-authority. See `packages/engine/src/core/deadBody.ts`, `snapshotDeadBody`, and
-`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.syncSavedBodies`.
+authority. Like an authored body, it reads its lie from the ground so a reload or ground
+edit cannot leave it level across a slope. Drawing and torso containment must agree on
+that lie or the visible torso could escape its search envelope. See
+`packages/engine/src/core/deadBody.ts`, `snapshotDeadBody`, and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.canonicalCorpseLie`.
 
 A picture budget must never leave invisible searchable kit. Saved-body lifetime
 therefore belongs to the content-sized owner budget: eviction purges body and all
