@@ -1294,7 +1294,9 @@ interaction from winning remotely; an already dead survivor cannot activate it.
 Completion stops the attempt, while presentation distinguishes victory from
 acknowledged storage. A failed write leaves the earlier checkpoint intact and
 keeps ordinary save recovery visible, rather than claiming the win is durable.
-A restored completion remains terminal and cannot count another success. See
+A restored completion remains terminal and cannot count another success. The win
+card offers a new world or leaving, never a fresh attempt at the same world,
+because one player cannot reset a shared world's goals and history. See
 `packages/engine/src/game/session.ts`, `activateGoal`; `packages/engine/src/core/scenarioRun.ts`, `ScenarioRun`;
 `packages/engine/src/core/saveFormat.ts`, `validateWire`; and `packages/presentation/src/ui/saveController.ts`, `finishWin`.
 
@@ -2231,6 +2233,25 @@ an event's effects cannot be undone for everyone else. See
 `packages/engine/src/core/sim.ts`, `Simulation.replaceCharacter`;
 `packages/engine/src/core/startState.ts`, `applyPersonalStartState`; and
 `packages/engine/src/core/scenarioRun.ts`, `ScenarioRun.replaceCharacter`.
+
+A new character starts the way a first-time player does, so a death costs the
+character, not the player's footing. Its personal grants are their own content
+entry on each start, not a reuse of the first start's, so reentry can diverge
+later without touching first entry; a debug start sets its own, so a tester keeps
+full skills across deaths. See `packages/engine/src/core/schema/starts.ts`,
+`ReentrySchema`, and `tools/jsonnet/lib/reentry.libsonnet`.
+
+Each new character is asked for its dominant hand the way a first character is,
+because it is a different person. The world does not pause for that choice: other
+players' worlds cannot wait for one player's death card. See
+`packages/presentation/src/ui/characterCreation.ts`, `characterCreation`.
+
+A new character enters at the start's authored spawn, the place the start was
+written around. A blocked spawn must never stop a
+rejoin, so the character goes to a random spot near it instead, and near that
+spot again while each pick stays blocked. The pick is seeded so a replay admits
+the character where play did. The radius is content because it is a feel
+choice. See `packages/engine/src/game/reentrySpawn.ts`, `ReentrySpawnSearch`.
 
 The death card identifies the world actually played so a continued save is not
 mistaken for a different world. Returning and retaking an item must not inflate
