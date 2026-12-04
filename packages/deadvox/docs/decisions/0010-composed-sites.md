@@ -1,6 +1,7 @@
 ---
 read_if:
   - you add a composed-site ask, anchor, landscape cover or population mechanism
+  - you change how a fill ask claims cells, draws buildings, skips a crowded cell or stands occupants
   - you add or change a link that joins two asks with a road
   - you decide whether a world feature belongs in the city planner or authored layout
   - you change supply guarantees or the boundary between wave content and runtime events
@@ -89,6 +90,35 @@ shared damaged rural plot invites improvement without making the player keep it.
 The architecture and condition remain reusable content rather than a scenario-specific
 ruin mechanism; see `packages/deadvox/docs/holdout.md`, "Shelter plot". Placement belongs
 to `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
+
+## Fill asks
+
+A fill ask gives each free cell of a grid one building, because a map needs many destinations and a
+list of single asks cannot coordinate them: each would draw alone, so how many valuable sites a run
+holds would be chance; a cell another ask had taken would refuse the whole site; and value could not
+lean toward the far cells. See `packages/engine/src/core/schema/scenarios.ts`, `FillAskSchema`, and
+`packages/engine/src/core/composeLayout.ts`, `placeFill`.
+
+Its mix rows claim their counts of cells in order and the rest row takes what is left, each row
+drawing from a pool content names. The engine therefore never learns what value or tier means: a
+value tag on buildings would move that meaning into code. A row's pool rows keep their `atLeast` and
+`atMost`, so a row of a few rare sites does not repeat one of them; see
+`packages/engine/src/core/composeFill.ts`, `drawBuildings`.
+
+A fill ask follows every place ask, so the start, the unique landmarks and every guaranteed supply
+keep first claim on the ground. A cell that already holds a placed building is that ask's
+destination and gets no second one.
+
+A cell whose building finds no room stays empty and the site still composes. Source count is the
+hard supply rule and belongs to `guarantee`; a fill is redundancy, and refusing a site over one
+crowded cell would bring back the per-seed correctness the decision above avoids. Validation refuses
+a pool row that could never stand inside a cell with its apron, so an empty cell is crowding and
+never a content mistake, and the compiler reports how many cells each row filled.
+
+A row may stand occupants around its buildings, as explicit layout actors on open ground near each
+one. Most buildings carry no spawn markers, and a destination's danger should follow the row that
+placed it, not wait for every building to be authored with markers; markers stay the way to put
+occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
 
 ## Growth constraints
 
