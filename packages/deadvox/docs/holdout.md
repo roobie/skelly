@@ -4,6 +4,7 @@ read_if:
   - you're changing Holdout's power plant, wave attention or high-ground threats
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
+  - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
   - you're authoring part condition gates, seeded failures or plant service jobs
@@ -22,19 +23,38 @@ the composition architecture belongs to `docs/decisions/0010-composed-sites.md`,
 
 ## A landscape of destinations
 
-The map is a 1 × 1 km square. Destinations are asks placed by distance preference from
-the shelter; see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. One self-contained point of
-interest wholly inside each 100 m × 100 m cell is a later ambition: cell containment would
-give every part of the map a distinct destination without letting a large compound consume
-neighbouring destinations. [Site placement and the start](#site-placement-and-the-start) owns what containment
-means.
+The map is a 1 × 1 km square with one self-contained point of interest wholly inside
+most 100 m × 100 m cells. Cell containment gives every part of the map a distinct
+destination without letting a large compound consume its neighbours; an empty map leaves
+exploring nothing to find and waves nothing to interrupt. A fill ask places them after
+the shelter, the plant and the guaranteed supplies; see
+`packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks", and
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`.
+[Site placement and the start](#site-placement-and-the-start) owns what containment means. To review the
+filled land by eye, use
+`mods/skelly.deadvox.scenario.holdout.destinations-look/README.md`, "Holdout destinations look".
+
+Destinations come in classes of rising worth, and most are small: of a hundred, about
+five are worth a long trip, about ten are good, about twenty-five are ordinary and the
+rest are small finds or open ground. A few great prizes among many small ones gives a
+trip a reason and a choice; an even spread would make every direction the same. The
+valuable classes lean away from the shelter so the first days' trips are short and the
+best finds are far. Size, danger and loot usually rise together but are separate content
+values, so a quiet rich site or a crowded poor one stays possible.
+
+The classes draw only from buildings that pass the admission checks in
+`docs/building-pathway.md`, so the valuable classes repeat a few workshops and shops
+until the non-residential kinds are authored: military, medical, construction, industry
+and laboratory.
+
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
 
 Use a broadly even mix of quiet, moderate and intense sites. Contrast gives exploration
 both relief and danger rather than making every supply run the same encounter.
-PoIs admit their own occupants according to that mix. Local encounters do not replace
+Each class stands its own occupants around its buildings, so a destination's danger
+follows the class that placed it. Local encounters do not replace
 waves: the player can choose which PoIs to approach, but waves arrive regardless.
 
 Keep the same landmark kinds across runs while varying their placement, contents and

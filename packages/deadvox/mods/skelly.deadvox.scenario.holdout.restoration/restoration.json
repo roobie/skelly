@@ -44,7 +44,7 @@
         "attempts": 1000
       },
       "population": {
-        "authoredMarkers": false
+        "authoredMarkers": true
       },
       "settlementKind": "rural",
       "start": {
