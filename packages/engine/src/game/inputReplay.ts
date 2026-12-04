@@ -44,6 +44,7 @@ const REPLAY_PAYLOAD_ACTIONS = new Set<string>(REPLAY_PAYLOAD_KINDS);
 const REPLAY_SEMANTIC_ACTIONS = [
   ...REPLAY_PAYLOAD_KINDS,
   'firearm.press-check',
+  'firearm.shut-cover',
   'throw.stance.toggle',
   'item.drop',
   'hand.use-forward',

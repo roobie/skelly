@@ -15,8 +15,10 @@ import {
   poseActionParts,
   posePartShares,
   pressCheckAt,
+  pressCheckWithCover,
   sampleActionPose,
   sampleActionStroke,
+  shutCoverClock,
 } from '@skelly/presentation/internal/render/firearmModel.ts';
 import { prepareModel } from '@skelly/presentation/internal/render/models.ts';
 import { Box3, Group, type Matrix4, type Object3D, Raycaster, Vector3 } from 'three';
@@ -216,6 +218,21 @@ describe('exported firearm presentation', () => {
       moved.filter((part) => !atRest(part)).map(({ id }) => id),
       'shut when the check ends',
     ).toEqual([]);
+  });
+
+  it('keeps a sprung port cover open into a press check until its hand shuts it, and eases it shut in the shut job', () => {
+    const gun = [...baseRegistry().models.values()].find((model) => model.gun?.portCover && model.gun.pressCheck)!;
+    const { node } = gun.gun!.portCover!;
+    const clip = gun.gun!.pressCheck!;
+    const duration = pressCheckSeconds(clip);
+    const shareAt = (elapsed: number, open: boolean) =>
+      pressCheckWithCover(clip, { elapsed, duration }, { node, open }).parts[node] ?? 0;
+    // The clip itself starts with the cover shut, as a check of a gun whose cover is closed does.
+    expect(shareAt(0, false)).toBe(0);
+    expect(shareAt(0, true)).toBe(1);
+    expect(shareAt(duration, true)).toBe(0);
+    expect(shutCoverClock({ elapsed: 0, duration: 1 })).toBe(1);
+    expect(shutCoverClock({ elapsed: 1, duration: 1 })).toBe(0);
   });
 
   it('caps fire at the rpm period while retaining draw, hold and return proportions', () => {

@@ -1,6 +1,8 @@
 local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 local magazine = (import 'packages/skelly-assets/built/skelly.firearms/gungen/magazine_stanag_30.model.json').gun;
-// The press check by eye: the AR in hand with a full magazine fitted, so one rack puts brass in the chamber to show.
+// The press check and the port cover by eye: the AR in hand with a full magazine fitted, so one rack puts brass in
+// the chamber to show. A rack or a shot springs the cover open; it stays open through a save and a load, until the
+// press check or the gun ring's shut-cover emote shuts it.
 {
   starts: [kit.fixture + kit.notSiteDefault + {
     id: 'presschecklook',

@@ -17,12 +17,14 @@ local placedOnly = [
   'work_in_progress', 'spent_case_5_d_56x45',
   'pistol_service', 'magazine_pistol_9', 'cartridge_9x19', 'spent_case_9x19',
   'dad_cabin_key', 'evacuation_note', 'hunter_logbook', 'pharmacy_key', 'medical_research_log',
-  'debug_shotgun_pump', 'sample_note', 'police_armoury_key',
+  'debug_shotgun_pump', 'sample_note', 'police_armoury_key', 'rifle_anti_materiel', 'rail_peep_rear_sight',
 ]
 // A severed part comes only from a cut, so none is loot.
 + (import 'tools/jsonnet/lib/severed-parts.libsonnet').ids;
 local notSpawnable = [
   'pistol_service', 'magazine_pistol_9', 'cartridge_9x19', 'spent_case_9x19',
+  // A gun the hands cannot yet work spawns nowhere; where it spawns, and how rarely, waits on its action.
+  'rifle_anti_materiel',
   'work_in_progress', 'debug_shotgun_pump', 'rubble_stone', 'spent_case_308_h_winchester', 'spent_case_357_h_magnum',
   'spent_case_5_d_56x45', 'spent_case_7_d_62x39', 'spent_case_12_h_gauge_h_00_h_buck',
   'beans', 'soup', 'soda', 'opened_beans', 'opened_soup', 'opened_soda', 'empty_can', 'empty_soda_can',
