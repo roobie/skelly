@@ -241,8 +241,9 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     }
     const end = spike.carPose()!.position;
     spike.dispose();
-    // Its open differential gives the torque of a lifted wheel to that wheel, so the car need not climb the whole step;
-    // what is held is that its front wheels ride up the lip rather than the hull striking the face and stopping it.
+    // The lip throws the rear driven wheels off the ground, they spin up, and the gearbox reads their speed and shifts
+    // up, so the car need not climb the whole step; what is held is that its front wheels ride up the lip rather than
+    // the hull striking the face and stopping it. A limited-slip differential is what would carry it over.
     expect(end.z).toBeGreaterThan(
       stepBlock * block - car!.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
     );
