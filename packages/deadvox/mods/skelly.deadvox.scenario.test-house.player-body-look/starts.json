@@ -109,6 +109,50 @@
           },
           "id": "backpack",
           "item": "hiking_backpack"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "helmet",
+          "item": "riot_helmet"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "goggles",
+          "item": "night_vision_goggles"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "worn"
+          },
+          "id": "vest",
+          "item": "stab_vest"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pocket",
+            "parent": "backpack",
+            "pocket": 0
+          },
+          "id": "cap",
+          "item": "baseball_cap"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "pocket",
+            "parent": "backpack",
+            "pocket": 0
+          },
+          "id": "headlamp",
+          "item": "headlamp"
         }
       ],
       "recipes": [

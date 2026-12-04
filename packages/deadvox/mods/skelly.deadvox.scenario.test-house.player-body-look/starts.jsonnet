@@ -12,6 +12,13 @@ local magazine = (import 'packages/skelly-assets/built/skelly.firearms/gungen/ma
         destination: { kind: 'slot', parent: 'rifle', slot: 'magazine' },
       },
       { id: 'backpack', item: 'hiking_backpack', condition: 1, destination: { kind: 'worn' } },
+      // The fitted gear: helmet, goggles and torso armour worn; the cap and the headlamp share the helmet's head slot,
+      // so they ride in the backpack to swap in.
+      { id: 'helmet', item: 'riot_helmet', condition: 1, destination: { kind: 'worn' } },
+      { id: 'goggles', item: 'night_vision_goggles', condition: 1, destination: { kind: 'worn' } },
+      { id: 'vest', item: 'stab_vest', condition: 1, destination: { kind: 'worn' } },
+      { id: 'cap', item: 'baseball_cap', condition: 1, destination: { kind: 'pocket', parent: 'backpack', pocket: 0 } },
+      { id: 'headlamp', item: 'headlamp', condition: 1, destination: { kind: 'pocket', parent: 'backpack', pocket: 0 } },
     ],
   }],
 }
