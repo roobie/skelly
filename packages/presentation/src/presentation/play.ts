@@ -1434,7 +1434,7 @@ const startPlayWith = (
   };
   /**
    * The world as its controlled character died. Every later capture returns it, so the save keeps the death record
-   * and never writes a new character, since saving one in the same world needs save identity per character (#2197).
+   * and never writes a new character, since a save does not tell one character from the next.
    */
   let deathSnapshot: ReturnType<typeof session.snapshot> | undefined;
   const captureSnapshot = () => deathSnapshot ?? session.snapshot(snapshotIds);
@@ -1701,7 +1701,8 @@ const startPlayWith = (
           JSON.stringify(
             {
               build: getBuildRevision(),
-              saveIdentity: options.saveController?.namespace || null,
+              saveWorldAddress: options.saveController?.worldKey || null,
+              saveIdentity: options.saveController?.compatibilityDigest ?? null,
               site: config.site,
               seed: sim.seed,
               worldId: snapshot.world.id,

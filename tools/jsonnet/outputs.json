@@ -769,6 +769,22 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-template/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-name/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-name/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-name/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-name/starts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.look-world-saves/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.new-character-look/layouts.json"
     },
