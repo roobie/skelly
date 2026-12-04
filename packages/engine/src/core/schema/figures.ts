@@ -56,12 +56,8 @@ export const FIGURE_LIMB_JOINTS: Readonly<Record<FigureLimb, FigureJoint>> = {
   rightLeg: 'rightHip',
 };
 
-/**
- * An authored limb: its model and the model anchor that sits at, and turns about, its body joint. `turn`, in the body
- * model's frame, is how the limb rests turned about that joint off the way its model hangs, as an arm swung clear of
- * the trunk.
- */
-const FigureLimbSchema = strictObject({ model: Id, joint: Id, turn: optional(UnitQuatSchema) });
+/** An authored limb: its model and the model anchor that sits at, and turns about, its body joint. */
+const FigureLimbSchema = strictObject({ model: Id, joint: Id });
 
 /** The arm model's segments, each a part the first-person view turns about its own joint; `packages/deadvox/DESIGN.md`, "Models". */
 export const ARM_SEGMENTS = ['upper', 'fore', 'hand', 'fingers', 'thumb'] as const;

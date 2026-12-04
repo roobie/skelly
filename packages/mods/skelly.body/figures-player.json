@@ -358,8 +358,7 @@
       "limbs": {
         "leftArm": {
           "joint": "shoulder",
-          "model": "player_arm",
-          "turn": [0, 0, 0.11483721778710633, 0.99338432311513591]
+          "model": "player_arm"
         },
         "leftLeg": {
           "joint": "hip",
@@ -367,8 +366,7 @@
         },
         "rightArm": {
           "joint": "shoulder",
-          "model": "player_arm",
-          "turn": [0, 0, -0.11483721778710633, 0.99338432311513591]
+          "model": "player_arm"
         },
         "rightLeg": {
           "joint": "hip",
