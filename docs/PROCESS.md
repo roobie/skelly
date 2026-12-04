@@ -121,9 +121,11 @@ Whoever merges ticks by hand what the workflow cannot. Slice 3's checklist is #2
   row with `look`, and its dependencies with `dependencies`. Reason: the kit owns what every look
   would otherwise re-derive (the base gear and the packs that own it, the top skills, staying off
   another start's site default), so a look states only its site, time and the gear its check
-  needs, and a kit change reaches every fixture. Fixture kits and test starts drop inherited canned beans; a start whose
-  check needs them authors its own. Reason: one rule applies to every test start, while inherited cans fill a
-  pocket that a start's own gear needs.
+  needs, and a kit change reaches every fixture. `tools/jsonnet/lib/start-kit.libsonnet`,
+  `withoutInheritedBeans`, keeps inherited canned beans out of fixture kits and test starts;
+  `testStartsFromLayouts` applies it to scenario starts. A start whose check needs beans authors them
+  itself. Reason: a test start carries only what its check uses, and inherited cans fill a pocket that
+  a start's own gear needs.
 - **deadvox debug, review and test starts give every skill its top level.** Each builds on
   the start kit's fixture row, which sets every content skill there; see
   `tools/jsonnet/lib/start-kit.libsonnet`, `fixture`, and `packages/engine/src/core/startState.ts`,

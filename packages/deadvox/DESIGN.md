@@ -2208,8 +2208,9 @@ so weak training cannot buy stronger levels, and achieved levels do not fade.
 Carried work has no amount maximum: later, lower gain may still use it. Storage
 bounds the bucket count instead of retaining an activity log, and overflowing
 additions are refused rather than silently clipping usable work. The by-eye check
-of waiting practice happens on Athletics (#2115), where sleep raises a real skill and shows what it changes;
-the mechanism alone only shows a level with no player-facing cue.
+of waiting practice happens on Athletics (#2115), where sleep raises a real skill
+and shows what it changes; the mechanism alone only shows a level with no
+player-facing cue.
 See `packages/engine/src/core/character.ts`, `Character.awardPractice` and
 `Character.convertSleepingRecovery`; and `packages/engine/src/core/sim.ts`, `needsTiming`.
 Body temperature is not simulated; #366 is the trigger for deciding how the heat
