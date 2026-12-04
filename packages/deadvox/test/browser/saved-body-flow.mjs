@@ -10,7 +10,6 @@ import lookBodies from '../../mods/skelly.deadvox.scenario.test-house.saved-body
 import lookStarts from '../../mods/skelly.deadvox.scenario.test-house.saved-body-look/starts.json' with {
   type: 'json',
 };
-import { ragdollConfig } from '../../src/product/ragdoll.ts';
 import { gameUrl, minimumViewRadiusM, stageLookBaseline } from './gameUrl.mjs';
 import { lookTo } from './lookInput.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage } from './primaryActionPage.mjs';
@@ -86,9 +85,15 @@ const outerCheck = async (page, id, path) => {
     JSON.stringify({ id, voxel, target: await page.evaluate(() => globalThis.skellyPlayTest.interactionTargetAt()) }),
   );
 };
-/** @param {Browser} browser @param {number} port @param {string} root */
-export const savedBodyFlow = async (browser, port, root) => {
-  const { page, pageErrors } = await openStagePage(browser, { width: 960, height: 720 });
+/**
+ * @param {Browser} browser
+ * @param {number} port
+ * @param {string} root
+ * @param {typeof openStagePage} createPage
+ */
+export const savedBodyFlow = async (browser, port, root, createPage) => {
+  // World picking and drawn-voxel witnesses need no review-sized software-rendered canvas.
+  const { page, pageErrors } = await createPage(browser, { width: 320, height: 240 });
   const artifacts = resolve(root, 'test-results/saved-bodies');
   await mkdir(artifacts, { recursive: true });
   page.on('dialog', (dialog) => dialog.accept());
@@ -153,22 +158,25 @@ export const savedBodyFlow = async (browser, port, root) => {
       .sort((a, b) => a.position[0] - b.position[0]);
     assert.ok(raised.length > 0, 'the fixture has raised subjects');
     const ids = await page.evaluate((actors) => actors.map(({ id }) => globalThis.savedBodies.kill(id)), raised);
-    const fall = ragdollConfig.stepBudget * ragdollConfig.timestepRealSeconds;
-    const start = await page.evaluate(() => globalThis.skellyPlayTest.session.sim.time);
+    // Picking needs supported, drawn outer torso voxels, not the full presentation tumble budget.
     await waitForSimulation(
       page,
-      ({ from, duration, bodies }) => {
+      (bodies) => {
         const { session } = globalThis.skellyPlayTest;
+        const supported = bodies.every((id) => session.inventory.deadBodies.get(id)?.body.onGround);
         return {
           time: session.sim.time,
           paused: session.sim.paused,
           reached:
-            session.sim.time >= from + duration &&
-            bodies.every((id) => session.inventory.deadBodies.get(id)?.body.onGround),
+            supported &&
+            bodies.every((id) => {
+              const voxel = globalThis.savedBodies.outer(id);
+              return voxel.drawn && voxel.offset > voxel.uprightHalf;
+            }),
         };
       },
-      { from: start, duration: fall, bodies: ids },
-      { seconds: fall + 3, label: 'engine-supported drawn bodies', record },
+      ids,
+      { seconds: 10, label: 'engine-supported drawn bodies', record },
     );
     const front = Math.min(...raised.map((subject) => subject.position[2])) - 2;
     for (const [index, id] of ids.entries()) {
