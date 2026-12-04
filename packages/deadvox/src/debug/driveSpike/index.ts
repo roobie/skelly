@@ -14,6 +14,7 @@ import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './co
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
 import { type DriveInput, PARKED_INPUT } from './driveInput.ts';
+import { atan2Of } from './exactTrig.ts';
 import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, storeLap } from './lap.ts';
 import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
@@ -46,7 +47,7 @@ const uprightAt = (source: TerrainSource, { position, rotation }: Placement): Pa
   const forward = forwardOf(rotation);
   return {
     position: [position.x, groundUnder(source, position) ?? position.y, position.z],
-    yaw: Math.atan2(forward.x, forward.z),
+    yaw: atan2Of(forward.x, forward.z),
   };
 };
 

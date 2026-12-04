@@ -11,7 +11,7 @@ import { claimed, type Inventory, type Item } from '@skelly/engine/inventory';
 import { defaultShadows, graphicsTuningOf, lookDefaultsOf, lookOf, moodOf } from '@skelly/engine/look';
 import {
   adsCameraEye,
-  figureStancePose,
+  type FigureStancePose,
   type GroundLie,
   type LeanFrame,
   laidAlongGround,
@@ -143,6 +143,9 @@ export interface PlayCameraFrame {
   /** How far the view has carried the aim from hip to sights; the camera slides with it. */
   readonly adsAim?: number;
   readonly stance: PlayerStance;
+  readonly stancePose?: FigureStancePose;
+  readonly stanceValue?: (read: (stance: PlayerStance) => number) => number;
+  readonly soleLiftMetres?: number;
   readonly lean?: LeanFrame | undefined;
   /** The ground the lying avatar rests along; see `PlayerFigurePose`, `lie`. */
   readonly lie?: GroundLie | undefined;
@@ -649,6 +652,8 @@ export const createPlayView = (
       pitch,
       stance,
       ads: sightedAds,
+      ...(frame.stancePose ? { stancePose: frame.stancePose } : {}),
+      stanceValue: frame.stanceValue,
       lean: frame.lean,
       lying: { lie: frame.lie, yaw },
     });
@@ -849,7 +854,9 @@ export const createPlayView = (
         gaitPhase,
         moving,
         stance,
-        stancePose: figureStancePose(playerFigure, stance, frame.ads !== undefined),
+        ...(frame.stancePose ? { stancePose: frame.stancePose } : {}),
+        stanceValue: frame.stanceValue,
+        ...(frame.soleLiftMetres === undefined ? {} : { soleLiftMetres: frame.soleLiftMetres }),
         ads: frame.ads,
         lean: frame.lean,
         lie: frame.lie,
