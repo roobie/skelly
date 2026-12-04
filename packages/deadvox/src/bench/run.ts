@@ -82,7 +82,7 @@ const parseBenchShamblers = (values: readonly number[]): number[] | undefined =>
 
 /**
  * The hash's plan, else the default. A slope-cost run (hash `rampCost`) without a plan measures the game's own block
- * size at `viewRadiusM` alone, since whether slopes are on by default is decided at the view radius players get.
+ * size at `viewRadiusM` alone, since the slope cost players pay is the one at the view radius they get.
  */
 const planFromUrl = (hash: HashState, viewRadiusM: number): BenchConfig[] => {
   const written = parsePlan(hash.plan ?? []);
@@ -111,7 +111,7 @@ export const benchRunFromUrl = (hash: HashState, viewRadiusM: number): BenchRun 
 
 /**
  * A bench config at the run's start, as a played run picks it (the `start-mod` row, else a `mods` scenario's default,
- * else the product default): its site, slopes, storeys, density and time of day. The bench sets the seed and view.
+ * else the product default): its site, storeys, density and time of day. The bench sets the seed and view.
  */
 export const benchStartConfig = (
   content: StartupContent,
@@ -123,7 +123,6 @@ export const benchStartConfig = (
   const config = makeConfig(seed, radiusM, content, blockSize);
   config.startId = start.id;
   config.site = start.site;
-  config.ramps = start.ramps ?? false;
   config.storeys = start.storeys ?? 1;
   config.density = start.density ?? null;
   config.start = start.startTimeGameTimeOfDay ?? requireDayCycle(content.registry).defaultStartGameTimeOfDay;

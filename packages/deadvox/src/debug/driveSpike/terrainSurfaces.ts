@@ -229,8 +229,8 @@ const topBlocks = (source: TerrainSource, { min, max }: BlockWindow, { xStart, z
 };
 
 /**
- * The spike marks no player work, so every cell eases as natural ground does; player marks join the source with the
- * rest of the ground's wiring in #2147.
+ * The spike reads no player work, so every cell eases as natural ground does; see
+ * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
  */
 const NO_HARD_CELLS = (): boolean => false;
 
