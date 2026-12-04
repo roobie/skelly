@@ -2697,8 +2697,8 @@ export const createSession = (options: SessionOptions) => {
     );
   };
   /**
-   * The world lets go of a dead character: a trap stops holding its body, and a piece it carried stays in the world,
-   * which owns it, so neither passes to the next character.
+   * The world lets go of a dead character as the next one is admitted: a trap stops holding its body, and a piece it
+   * carried, which the world owns, is set down in the world wherever the tries below find room.
    */
   const releaseDeadCharacterHolds = (dead: NonNullable<Simulation['dead']>): void => {
     traps.releasePlayer();
@@ -2707,7 +2707,7 @@ export const createSession = (options: SessionOptions) => {
       return;
     }
     // A dragged piece stands where the drag left it, and a lifted one with no room beside goes back where it came
-    // from; one with room at neither goes to a free spot near the body.
+    // from; for one with room at neither, a bounded search looks for a free spot near the body.
     if (!entities.covered(carried.pos, carried.size)) {
       entities.place(carried, carried.pos);
       return;
