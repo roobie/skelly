@@ -9,7 +9,7 @@ import type { FrameStats, SampleStats } from './stats.ts';
 export interface BenchConfig {
   blockSize: number;
   radiusM: number;
-  /** The run's ground slopes, forced off or on; absent leaves them as the run's start asks. */
+  /** The run's ground slopes, forced off or on; absent leaves the game's default. */
   ramps?: boolean;
 }
 
