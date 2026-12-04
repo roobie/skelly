@@ -42,7 +42,7 @@ local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
 local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'driven', 'structure']);
 // A car axle's bar, as stiff at the wheels as a road car's, which roughly doubles the roll stiffness its springs give.
-local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSecondsPerMetre: 1000 };
+local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
 local hatchback = [
   fitting('shell', 'hatchback_shell', origin),
   fitting('windscreen', 'hatchback_windscreen', origin, ['shell']),

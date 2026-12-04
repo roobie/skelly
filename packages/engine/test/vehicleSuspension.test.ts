@@ -11,7 +11,7 @@ import {
 
 const TRACK = 1.6;
 const STIFFNESS = [1000, 1000] as const;
-const ANTI_ROLL: VehicleAntiRoll = { stiffnessNewtonsPerMetre: 600, dampingNewtonSecondsPerMetre: 40 };
+const ANTI_ROLL: VehicleAntiRoll = { stiffnessNewtonsPerMetre: 600, dampingNewtonSimSecondsPerMetre: 40 };
 
 const solid = (springTrackMetres: number, articulationMetres = 0.3): VehicleSuspension => ({
   kind: 'solid',
@@ -219,7 +219,7 @@ describe('an anti-roll bar', () => {
   it('takes its stiffness and damping from the part that carries both wheels, the far wheel first', () => {
     const bar = barOf(ANTI_ROLL);
     expect(bar.stiffness).toBe(ANTI_ROLL.stiffnessNewtonsPerMetre);
-    expect(bar.damping).toBe(ANTI_ROLL.dampingNewtonSecondsPerMetre);
+    expect(bar.damping).toBe(ANTI_ROLL.dampingNewtonSimSecondsPerMetre);
     const { wheels } = beamAxle();
     expect(wheels[bar.ends[0]]!.axle[0]).toBeGreaterThan(wheels[bar.ends[1]]!.axle[0]);
   });

@@ -137,7 +137,7 @@ describe('vehicle export contract', () => {
 
   const bare = { ...battery, id: 'fixture_cell', parts: { body: { massKg: 1, centreOfMass: [0, 0, 0] } } };
   const solidAxle = { kind: 'solid', articulationMetres: 0.3, springTrackMetres: 1 };
-  const antiRoll = { stiffnessNewtonsPerMetre: 1, dampingNewtonSecondsPerMetre: 1 };
+  const antiRoll = { stiffnessNewtonsPerMetre: 1, dampingNewtonSimSecondsPerMetre: 1 };
   // Each row names the path its issue must point at, so a refusal can't pass for another reason.
   const refusals: [string, object, string][] = [
     ['an unsupported capability', modPart('fixture_cell', ['teleport']), '.vehicle.capabilities[0]'],

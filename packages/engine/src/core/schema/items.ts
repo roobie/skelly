@@ -843,12 +843,12 @@ export type VehicleSuspension = InferOutput<typeof VehicleSuspensionSchema>;
 /**
  * An anti-roll bar across the two wheels resting on the part, one on each side. For each metre one wheel's spring is
  * compressed past the other's it presses that wheel down and the other up by `stiffnessNewtonsPerMetre`, and for each
- * metre per second that difference grows by `dampingNewtonSecondsPerMetre`, so it resists roll and leaves a level bump
+ * metre per second that difference grows by `dampingNewtonSimSecondsPerMetre`, so it resists roll and leaves a level bump
  * alone.
  */
 const VehicleAntiRollSchema = strictObject({
   stiffnessNewtonsPerMetre: Positive,
-  dampingNewtonSecondsPerMetre: Positive,
+  dampingNewtonSimSecondsPerMetre: Positive,
 });
 
 export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;

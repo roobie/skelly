@@ -193,13 +193,18 @@ const bogieBeams = (part: CouplingPart<'bogie'>, wheels: readonly SuspendedWheel
 
 const barOf = (
   part: Pick<CouplingPart<VehicleSuspension['kind']>, 'fittingId' | 'carried'>,
-  { stiffnessNewtonsPerMetre, dampingNewtonSecondsPerMetre }: VehicleAntiRoll,
+  { stiffnessNewtonsPerMetre, dampingNewtonSimSecondsPerMetre }: VehicleAntiRoll,
   wheels: readonly SuspendedWheel[],
 ): AntiRollBar | string => {
   const ends = acrossOf(part, wheels, 'an anti-roll bar');
   return typeof ends === 'string'
     ? ends
-    : { fittingId: part.fittingId, ends, stiffness: stiffnessNewtonsPerMetre, damping: dampingNewtonSecondsPerMetre };
+    : {
+        fittingId: part.fittingId,
+        ends,
+        stiffness: stiffnessNewtonsPerMetre,
+        damping: dampingNewtonSimSecondsPerMetre,
+      };
 };
 
 /**

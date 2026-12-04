@@ -4162,7 +4162,7 @@
       "size": [12, 4],
       "vehicle": {
         "antiRoll": {
-          "dampingNewtonSecondsPerMetre": 1000,
+          "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
         "capabilities": ["structure"],
@@ -5362,7 +5362,7 @@
       "size": [12, 3],
       "vehicle": {
         "antiRoll": {
-          "dampingNewtonSecondsPerMetre": 1000,
+          "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
         "capabilities": ["driven", "structure"],
@@ -6277,7 +6277,7 @@
       "size": [12, 3],
       "vehicle": {
         "antiRoll": {
-          "dampingNewtonSecondsPerMetre": 1000,
+          "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
         "capabilities": ["structure"],

@@ -77,7 +77,9 @@ const carOn = (
 };
 
 const SOLID_AXLE = { suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } } as const;
-const ANTI_ROLL_AXLE = { antiRoll: { stiffnessNewtonsPerMetre: 20_000, dampingNewtonSecondsPerMetre: 1500 } } as const;
+const ANTI_ROLL_AXLE = {
+  antiRoll: { stiffnessNewtonsPerMetre: 20_000, dampingNewtonSimSecondsPerMetre: 1500 },
+} as const;
 
 /**
  * A car from `carOn` with its two wheels on each axle resting on one axle part, which couples them as the part says, so
