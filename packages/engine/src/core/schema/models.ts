@@ -665,6 +665,15 @@ export const ModelSchema = pipe(
      * A region never shares a name with a part: the renderer files both under one `<part>/<name>` key.
      */
     pieces: optional(array(pipe(string(), nonEmpty()))),
+    drawnBounds: optional(
+      pipe(
+        strictObject({ min: Point, max: Point }),
+        check(
+          ({ min, max }) => min.every((value, axis) => value <= max[axis]!),
+          'drawn bounds must enclose their minimum',
+        ),
+      ),
+    ),
     itemPresentation: optional(
       strictObject({
         materials: array(Id),

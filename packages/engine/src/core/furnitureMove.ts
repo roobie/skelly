@@ -761,12 +761,7 @@ export const planRuin = (
   const standIns = new Set<Placed>();
   const loose = [
     ...destroyed.map((piece) => ({
-      contents: [
-        ...(piece.pockets?.flat() ?? []),
-        ...Object.values(piece.worn ?? {}).flatMap((item) => (item ? [{ item, x: 0, y: 0, rotated: false }] : [])),
-        ...housedParts(inventory, piece, standIns),
-        ...jobInputs(piece),
-      ],
+      contents: [...(piece.pockets?.flat() ?? []), ...housedParts(inventory, piece, standIns), ...jobInputs(piece)],
       yields: inventory.entities.defOf(piece).ruin?.debris ?? [],
       cells: footprint(piece.pos, piece.size),
     })),

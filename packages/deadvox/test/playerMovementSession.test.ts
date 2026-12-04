@@ -1687,11 +1687,23 @@ describe('clearing a downed shambler', () => {
           blockSize: makeScale(0.5).blockSize,
           clock: session.sim.clock,
         };
-        expect(bodyDistance(player, actor.body)).toBeGreaterThan(reachTuning(session.inventory.registry).reachMetres);
+        expect(bodyDistance(player, session.inventory.downedBodyProxy(actor))).toBeGreaterThan(
+          reachTuning(session.inventory.registry).reachMetres,
+        );
       },
     ],
   ])('leaves the body lying there when finishing it off is %s', (_, interrupt, premise) => {
-    const runtime = makeRuntime();
+    // A model-only envelope isolates reach rechecking from authored drift margins.
+    const content = {
+      ...registry,
+      inventory: new Map(
+        [...registry.inventory].map(([tuningId, tuning]) => [
+          tuningId,
+          { ...tuning, deadBodies: { ...tuning.deadBodies, driftMetres: 0 } },
+        ]),
+      ),
+    };
+    const runtime = makeRuntime({ content });
     const { session } = runtime;
     const { id, actor } = downShambler(session, [0, 1, -2]);
     expect(session.clearDownedBody(id, 'finish-off')).toBeUndefined();

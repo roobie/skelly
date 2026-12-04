@@ -329,11 +329,14 @@ describe('certified firearm fitting', () => {
       corpse: { figure: body.corpse!.figure, worn: [garmentId] },
     };
     fixture.registry.furniture.set(corpse.id, corpse);
-    const entity = fixture.inventory.furnish({ type: corpse.id, pos: [0, 0, 1], size: corpse.size, facing: 'n' }, [
+    fixture.inventory.furnish({ type: corpse.id, pos: [0, 0, 1], size: corpse.size, facing: 'n' }, [
       { type: fixture.foregrip.type, count: 1, condition: 1 },
-    ])!;
-    fixture.inventory.entities.markSearched(entity);
-    const garment = Object.values(entity.worn!)[0]!;
+    ]);
+    const deadBody = [...fixture.inventory.deadBodies.values()].find(
+      (record) => 'type' in record.look && record.look.type === corpse.id,
+    )!;
+    fixture.inventory.markDeadBodySearched(deadBody.id);
+    const garment = Object.values(deadBody.worn)[0]!;
     const attachment = garment.pockets![0]![0]!.item;
 
     const candidates = fixture.handling.candidates(fixture.firearm.uid, fixture.slot);

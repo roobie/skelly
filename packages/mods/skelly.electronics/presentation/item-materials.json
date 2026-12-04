@@ -1,6 +1,16 @@
 {
-  "assets/models/aa_battery.glb": { "materials": ["steel-grey", "steel-stainless", "paint-charcoal"] },
+  "assets/models/aa_battery.glb": {
+    "bounds": {
+      "min": [-0.00800000037997961, 0, -0.00800000037997961],
+      "max": [0.00800000037997961, 0.05000000074505806, 0.00800000037997961]
+    },
+    "materials": ["steel-grey", "steel-stainless", "paint-charcoal"]
+  },
   "assets/models/amplifier.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.029999999329447746],
+      "max": [0.03999999910593033, 0.026000000536441803, 0.029999999329447746]
+    },
     "materials": [
       "plastic-green",
       "alu-bare",
@@ -12,6 +22,10 @@
     ]
   },
   "assets/models/amplifier_head.glb": {
+    "bounds": {
+      "min": [-0.2800000011920929, 0, -0.11999999731779099],
+      "max": [0.2800000011920929, 0.27000001072883606, 0.12999999523162842]
+    },
     "materials": [
       "polymer-black",
       "cloth-canvas",
@@ -23,11 +37,22 @@
       "rubber-black"
     ]
   },
-  "assets/models/antenna.glb": { "materials": ["brass", "copper"] },
+  "assets/models/antenna.glb": {
+    "bounds": {
+      "min": [-0.20000000298023224, 0, -0.006000000052154064],
+      "max": [0.20000000298023224, 0.012000000104308128, 0.006000000052154064]
+    },
+    "materials": ["brass", "copper"]
+  },
   "assets/models/backup_drive.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.03999999910593033],
+      "max": [0.1080000028014183, 0.019999999552965164, 0.03999999910593033]
+    },
     "materials": ["plastic-charcoal", "paper-white", "paint-police-blue", "alu-bare", "lcd-green", "plastic-black"]
   },
   "assets/models/battery_charging_box.glb": {
+    "bounds": { "min": [-0.25, 0, -0.3199999928474426], "max": [0.25, 0.6399999856948853, 0.20999999344348907] },
     "materials": [
       "wood-pine",
       "steel-grey",
@@ -38,8 +63,18 @@
       "copper"
     ]
   },
-  "assets/models/broken_clock.glb": { "materials": [null, null, null, null] },
+  "assets/models/broken_clock.glb": {
+    "bounds": {
+      "min": [-0.04500000178813934, 0.0010000006705522535, -0.017500000074505806],
+      "max": [0.04500000178813934, 0.06935700816494901, 0.017500000074505806]
+    },
+    "materials": [null, null, null, null]
+  },
   "assets/models/broken_force_field_generator.glb": {
+    "bounds": {
+      "min": [-0.07999999821186066, -0.004000000189989805, -0.03799999877810478],
+      "max": [0.09000000357627869, 0.029999999329447746, 0.041999999433755875]
+    },
     "materials": [
       "foil-alu",
       "plastic-charcoal",
@@ -50,11 +85,25 @@
       "bark"
     ]
   },
-  "assets/models/broken_toaster.glb": { "materials": [null, null, null] },
+  "assets/models/broken_toaster.glb": {
+    "bounds": {
+      "min": [-0.06499999761581421, 0.0024999985098838814, -0.04500000178813934],
+      "max": [0.0750000001899898, 0.0810000000949949, 0.046000000052154065]
+    },
+    "materials": [null, null, null]
+  },
   "assets/models/camera.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.017999999225139618],
+      "max": [0.05000000074505806, 0.06400000303983688, 0.035999998450279236]
+    },
     "materials": ["alu-bare", "plastic-charcoal", "glass-grey", "plastic-frosted", "steel-stainless", "screen-black"]
   },
   "assets/models/cash_register.glb": {
+    "bounds": {
+      "min": [-0.18000000715255737, 0, -0.18000000715255737],
+      "max": [0.18000000715255737, 0.30000001192092896, 0.18799999356269836]
+    },
     "materials": [
       "plastic-charcoal",
       "plastic-black",
@@ -67,10 +116,24 @@
     ]
   },
   "assets/models/cell_phone.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.06199999898672104],
+      "max": [0.024000000208616257, 0.017999999225139618, 0.0560000017285347]
+    },
     "materials": ["plastic-charcoal", "alu-bare", "lcd-green", "plastic-grey", "steel-stainless"]
   },
-  "assets/models/circuit_board.glb": { "materials": [null, null, null, null] },
+  "assets/models/circuit_board.glb": {
+    "bounds": {
+      "min": [-0.054999999701976776, -1.899898051382909e-10, -0.03750000149011612],
+      "max": [0.054999999701976776, 0.020000000052154063, 0.03750000149011612]
+    },
+    "materials": [null, null, null, null]
+  },
   "assets/models/coffeemaker.glb": {
+    "bounds": {
+      "min": [-0.09200000017881393, 0, -0.1120000034570694],
+      "max": [0.09200000017881393, 0.25200000405311584, 0.11599999666213989]
+    },
     "materials": [
       "plastic-black",
       "plastic-clear",
@@ -81,13 +144,39 @@
       "plastic-red"
     ]
   },
-  "assets/models/copper_wire.glb": { "materials": ["plastic-black", "copper"] },
-  "assets/models/cracked_phone.glb": { "materials": [null, null, null] },
-  "assets/models/crude_heating_element.glb": { "materials": ["steel-grey"] },
+  "assets/models/copper_wire.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.04800000041723251],
+      "max": [0.04800000041723251, 0.05999999865889549, 0.04800000041723251]
+    },
+    "materials": ["plastic-black", "copper"]
+  },
+  "assets/models/cracked_phone.glb": {
+    "bounds": {
+      "min": [-0.026000000536441803, 0.002999999947845935, -0.05249999836087227],
+      "max": [0.026000000536441803, 0.020414062867411067, 0.05249999836087227]
+    },
+    "materials": [null, null, null]
+  },
+  "assets/models/crude_heating_element.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.017999999225139618],
+      "max": [0.15199999511241913, 0.035999998450279236, 0.017999999225139618]
+    },
+    "materials": ["steel-grey"]
+  },
   "assets/models/crystal_channeling_cluster.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.03999999910593033],
+      "max": [0.07599999755620956, 0.1379999965429306, 0.03999999910593033]
+    },
     "materials": ["steel-grey", "crystal-glow-violet", "steel-bright", "bronze", "metal-silver"]
   },
   "assets/models/crystal_eye_test_scanner.glb": {
+    "bounds": {
+      "min": [-0.19200000166893005, 0, -0.15199999511241913],
+      "max": [0.17599999904632568, 0.328000009059906, 0.20000000298023224]
+    },
     "materials": [
       "steel-grey",
       "enamel-white",
@@ -103,19 +192,53 @@
       "hook-loop-grey"
     ]
   },
-  "assets/models/crystal_focusing_ring.glb": { "materials": ["steel-grey", "crystal-glow-blue", "brass-dull"] },
+  "assets/models/crystal_focusing_ring.glb": {
+    "bounds": {
+      "min": [-0.09200000017881393, 0, -0.07199999690055847],
+      "max": [0.09200000017881393, 0.25200000405311584, 0.07199999690055847]
+    },
+    "materials": ["steel-grey", "crystal-glow-blue", "brass-dull"]
+  },
   "assets/models/crystal_wrist_computer.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.10000000149011612],
+      "max": [0.026000000536441803, 0.012000000104308128, 0.10999999940395355]
+    },
     "materials": ["jade-green", "crystal-glow-blue", "metal-gold", "plastic-charcoal"]
   },
   "assets/models/curling_iron.glb": {
+    "bounds": {
+      "min": [-0.016000000759959224, 0, -0.052000001072883606],
+      "max": [0.01600000075995929, 0.03999999910593033, 0.3160000145435333]
+    },
     "materials": ["plastic-black", "ceramic-white", "steel-stainless", "plastic-red"]
   },
-  "assets/models/dehydrator.glb": { "materials": ["plastic-white", "plastic-charcoal", "plastic-amber"] },
+  "assets/models/dehydrator.glb": {
+    "bounds": {
+      "min": [-0.14000000059604645, 0, -0.14000000059604645],
+      "max": [0.14000000059604645, 0.25999999046325684, 0.15000000596046448]
+    },
+    "materials": ["plastic-white", "plastic-charcoal", "plastic-amber"]
+  },
   "assets/models/desk_fan.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.14000000059604645],
+      "max": [0.15199999511241913, 0.41999998688697815, 0.1120000034570694]
+    },
     "materials": ["plastic-white", "plastic-grey", "plastic-blue", "plastic-clear-blue", "steel-stainless"]
   },
-  "assets/models/directional_antenna.glb": { "materials": ["wood-pine", "copper", "plastic-black"] },
+  "assets/models/directional_antenna.glb": {
+    "bounds": {
+      "min": [-0.1700000017881394, -0.0020000000949949026, -0.30000001192092896],
+      "max": [0.1700000017881394, 0.02800000086426735, 0.30000001192092896]
+    },
+    "materials": ["wood-pine", "copper", "plastic-black"]
+  },
   "assets/models/display_freezer.glb": {
+    "bounds": {
+      "min": [-0.9300000071525574, 0, -0.33000001311302185],
+      "max": [0.9300000071525574, 0.8700000047683716, 0.3400000035762787]
+    },
     "materials": [
       "plastic-grey",
       "paint-white",
@@ -127,6 +250,10 @@
     ]
   },
   "assets/models/display_fridge.glb": {
+    "bounds": {
+      "min": [-0.46000000834465027, 0, -0.3799999952316284],
+      "max": [0.46000000834465027, 1.25, 0.3799999952316284]
+    },
     "materials": [
       "steel-galvanised",
       "plastic-black",
@@ -139,6 +266,10 @@
     ]
   },
   "assets/models/double_glass_fridge.glb": {
+    "bounds": {
+      "min": [-0.550000011920929, 0, -0.3499999940395355],
+      "max": [0.550000011920929, 2, 0.3799999952316284]
+    },
     "materials": [
       "paint-charcoal",
       "plastic-black",
@@ -150,21 +281,53 @@
       "fuel-amber"
     ]
   },
-  "assets/models/eink_tablet_pc.glb": { "materials": ["alu-bare", "plastic-charcoal", "paper-white", "plastic-grey"] },
+  "assets/models/eink_tablet_pc.glb": {
+    "bounds": {
+      "min": [-0.07999999821186066, 0, -0.057999998331069946],
+      "max": [0.07999999821186066, 0.009999999776482582, 0.057999998331069946]
+    },
+    "materials": ["alu-bare", "plastic-charcoal", "paper-white", "plastic-grey"]
+  },
   "assets/models/electric_carving_knife.glb": {
+    "bounds": {
+      "min": [-0.03599999845027922, 0, -0.1080000028014183],
+      "max": [0.03200000151991848, 0.05999999865889549, 0.3799999952316284]
+    },
     "materials": ["plastic-white", "plastic-charcoal", "steel-stainless", "steel-grey", "brass"]
   },
   "assets/models/electric_hair_trimmer.glb": {
+    "bounds": {
+      "min": [-0.021999999880790697, 0, -0.07599999755620956],
+      "max": [0.021999999880790728, 0.03200000151991844, 0.07599999755620956]
+    },
     "materials": ["plastic-black", "rubber-black", "alu-bare", "steel-stainless", "plastic-charcoal", "plastic-green"]
   },
   "assets/models/electric_shears.glb": {
+    "bounds": {
+      "min": [-0.04199999943375594, 0.0020000000949949026, -0.29600000381469727],
+      "max": [0.037999998778104824, 0.07000000029802322, 0.18000000715255737]
+    },
     "materials": ["plastic-blue", "rubber-black", "plastic-white", "steel-grey", "steel-bright", "plastic-black"]
   },
-  "assets/models/electrical_repair_kit.glb": { "materials": [null, null, null, null] },
+  "assets/models/electrical_repair_kit.glb": {
+    "bounds": {
+      "min": [-0.054999999701976776, 0.000499999105930328, -0.03750000149011612],
+      "max": [0.054999999701976776, 0.0669999996125698, 0.03750000149011612]
+    },
+    "materials": [null, null, null, null]
+  },
   "assets/models/electrolysis_kit.glb": {
+    "bounds": {
+      "min": [-0.17000000178813934, 0, -0.052000001072883606],
+      "max": [0.11800000071525574, 0.019999999552965164, 0.04800000041723251]
+    },
     "materials": ["plastic-black", "copper", "steel-stainless", "brass", "plastic-red"]
   },
   "assets/models/electronic_lock_probe.glb": {
+    "bounds": {
+      "min": [-0.03799999877810478, 0, -0.10599999874830246],
+      "max": [0.041999999433755875, 0.04399999976158142, 0.06199999898672104]
+    },
     "materials": [
       "polymer-od-green",
       "rubber-black",
@@ -178,6 +341,10 @@
     ]
   },
   "assets/models/electronic_scrap.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.012000000104308128],
+      "max": [0.019999999552965164, 0.012000000104308128, 0.014000000432133675]
+    },
     "materials": [
       "paperboard-tan",
       "paint-oxblood",
@@ -189,6 +356,10 @@
     ]
   },
   "assets/models/electrophoresis_tray.glb": {
+    "bounds": {
+      "min": [-0.12800000607967377, 0, -0.05999999865889549],
+      "max": [0.12800000607967377, 0.11999999731779099, 0.05999999865889549]
+    },
     "materials": [
       "plastic-clear",
       "plastic-frosted",
@@ -199,6 +370,10 @@
     ]
   },
   "assets/models/emf_detector.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, -0.006000000052154064, -0.0820000022649765],
+      "max": [0.03400000184774399, 0.04399999976158142, 0.0820000022649765]
+    },
     "materials": [
       "plastic-yellow",
       "rubber-black",
@@ -210,8 +385,18 @@
       "plastic-orange"
     ]
   },
-  "assets/models/extension_cable.glb": { "materials": ["plastic-orange", "brass", "plastic-black"] },
+  "assets/models/extension_cable.glb": {
+    "bounds": {
+      "min": [-0.17599999904632568, 0, -0.17599999904632568],
+      "max": [0.18400000035762787, 0.0560000017285347, 0.17599999904632568]
+    },
+    "materials": ["plastic-orange", "brass", "plastic-black"]
+  },
   "assets/models/field_power_pack.glb": {
+    "bounds": {
+      "min": [-0.1120000034570694, 0, -0.07599999755620956],
+      "max": [0.1120000034570694, 0.13600000739097595, 0.07599999755620956]
+    },
     "materials": [
       "polymer-od-green",
       "rubber-black",
@@ -223,6 +408,10 @@
     ]
   },
   "assets/models/field_recorder.glb": {
+    "bounds": {
+      "min": [-0.09200000017881393, 0, -0.05999999865889549],
+      "max": [0.09200000017881393, 0.15199999511241913, 0.06800000369548798]
+    },
     "materials": [
       "plastic-white",
       "plastic-charcoal",
@@ -235,6 +424,10 @@
     ]
   },
   "assets/models/field_telephone.glb": {
+    "bounds": {
+      "min": [-0.164000004529953, 0, -0.07199999690055847],
+      "max": [0.1459999978542328, 0.2199999988079071, 0.06599999964237213]
+    },
     "materials": [
       "polymer-od-green",
       "polymer-black",
@@ -248,9 +441,17 @@
     ]
   },
   "assets/models/food_processor.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.10000000149011612],
+      "max": [0.14000000059604645, 0.4000000059604645, 0.12999999523162842]
+    },
     "materials": ["plastic-white", "plastic-charcoal", "plastic-clear", "steel-stainless"]
   },
   "assets/models/force_field_generator.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.03799999877810478],
+      "max": [0.09200000017881393, 0.029999999329447746, 0.03799999877810478]
+    },
     "materials": [
       "foil-alu",
       "plastic-charcoal",
@@ -260,11 +461,25 @@
       "steel-bright"
     ]
   },
-  "assets/models/fuse.glb": { "materials": ["glass-grey", "steel-grey"] },
+  "assets/models/fuse.glb": {
+    "bounds": {
+      "min": [-0.035999998450279236, 0, -0.012000000104308128],
+      "max": [0.035999998450279236, 0.02199999988079071, 0.012000000104308128]
+    },
+    "materials": ["glass-grey", "steel-grey"]
+  },
   "assets/models/gas_charger.glb": {
+    "bounds": {
+      "min": [-0.09200000017881393, 0, -0.05999999865889549],
+      "max": [0.11599999666213989, 0.11599999666213989, 0.06400000303983688]
+    },
     "materials": ["plastic-black", "plastic-charcoal", "alu-bare", "brass", "plastic-red", "plastic-green"]
   },
   "assets/models/geiger_counter.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0, -0.03200000151991844],
+      "max": [0.057999998331069946, 0.07000000029802322, 0.024000000208616257]
+    },
     "materials": [
       "plastic-yellow",
       "plastic-black",
@@ -275,8 +490,18 @@
       "mesh-black"
     ]
   },
-  "assets/models/glass_bulb.glb": { "materials": [null, null, null] },
+  "assets/models/glass_bulb.glb": {
+    "bounds": {
+      "min": [-0.027297981083393097, 0.001000000059604645, -0.025961922481656075],
+      "max": [0.027297981083393097, 0.06800000086426736, 0.025961922481656075]
+    },
+    "materials": [null, null, null]
+  },
   "assets/models/glass_freezer.glb": {
+    "bounds": {
+      "min": [-0.3100000023841858, 0, -0.33000001311302185],
+      "max": [0.3100000023841858, 1.8600000143051147, 0.36000001430511475]
+    },
     "materials": [
       "paint-white",
       "plastic-black",
@@ -289,6 +514,10 @@
     ]
   },
   "assets/models/glass_fridge.glb": {
+    "bounds": {
+      "min": [-0.3100000023841858, 0, -0.3100000023841858],
+      "max": [0.3100000023841858, 1.9800000190734863, 0.3400000035762787]
+    },
     "materials": [
       "paint-charcoal",
       "plastic-black",
@@ -300,11 +529,25 @@
       "fuel-amber"
     ]
   },
-  "assets/models/glass_lens.glb": { "materials": [null, null] },
+  "assets/models/glass_lens.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0.0005000001937150956, -0.03400000184774399],
+      "max": [0.03400000184774399, 0.015000000026077032, 0.03400000184774399]
+    },
+    "materials": [null, null]
+  },
   "assets/models/hair_dryer.glb": {
+    "bounds": {
+      "min": [-0.04399999976158144, 0, -0.08399999886751176],
+      "max": [0.04399999976158145, 0.23199999332427979, 0.1720000058412552]
+    },
     "materials": ["plastic-gloss-white", "plastic-charcoal", "plastic-pink", "plastic-black"]
   },
   "assets/models/hand_crank_charger.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.03200000151991844],
+      "max": [0.09600000083446503, 0.07999999821186066, 0.03200000151991844]
+    },
     "materials": [
       "plastic-orange",
       "rubber-black",
@@ -317,12 +560,32 @@
       "paint-charcoal"
     ]
   },
-  "assets/models/headphones.glb": { "materials": ["plastic-charcoal", "leather-black", "steel-stainless"] },
-  "assets/models/heating_element.glb": { "materials": ["steel-stainless", "steel", "brass", "ceramic-white"] },
+  "assets/models/headphones.glb": {
+    "bounds": {
+      "min": [-0.13199999928474426, 0, -0.04399999976158142],
+      "max": [0.13199999928474426, 0.20800000429153442, 0.04399999976158142]
+    },
+    "materials": ["plastic-charcoal", "leather-black", "steel-stainless"]
+  },
+  "assets/models/heating_element.glb": {
+    "bounds": {
+      "min": [-0.026000000536441803, 0, -0.04600000008940697],
+      "max": [0.15600000321865082, 0.05000000074505806, 0.04600000008940697]
+    },
+    "materials": ["steel-stainless", "steel", "brass", "ceramic-white"]
+  },
   "assets/models/heavy_duty_fridge.glb": {
+    "bounds": {
+      "min": [-0.3700000047683716, 0, -0.4099999964237213],
+      "max": [0.3799999952316284, 2.1500000953674316, 0.4399999976158142]
+    },
     "materials": ["steel-grey", "rubber-black", "steel-stainless", "plastic-black", "plastic-clear-red"]
   },
   "assets/models/hotplate.glb": {
+    "bounds": {
+      "min": [-0.14000000059604645, 0, -0.19599999487400055],
+      "max": [0.14000000059604645, 0.07999999821186066, 0.12800000607967377]
+    },
     "materials": [
       "rubber-black",
       "alu-bare",
@@ -336,34 +599,77 @@
     ]
   },
   "assets/models/household_dishwasher.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.30000001192092896],
+      "max": [0.30000001192092896, 0.8399999737739563, 0.3199999928474426]
+    },
     "materials": ["steel-grey", "plastic-black", "steel-stainless", "lcd-green", "plastic-charcoal"]
   },
   "assets/models/household_fridge.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.3400000035762787],
+      "max": [0.30000001192092896, 1.5, 0.36000001430511475]
+    },
     "materials": ["rubber-black", "steel-grey", "plastic-black", "steel-stainless"]
   },
   "assets/models/household_washing_machine.glb": {
+    "bounds": {
+      "min": [-0.3499999940395355, 0, -0.3499999940395355],
+      "max": [0.3499999940395355, 1.100000023841858, 0.36000001430511475]
+    },
     "materials": ["enamel-white", "rubber-black", "plastic-charcoal", "plastic-grey", "steel-stainless", "lcd-green"]
   },
   "assets/models/household_water_heater.glb": {
+    "bounds": { "min": [-0.25, 0, -0.25], "max": [0.3199999928474426, 1.2999999523162842, 0.33000001311302185] },
     "materials": ["enamel-white", "plastic-grey", "copper", "brass", "plastic-red", "paper-white"]
   },
   "assets/models/induction_hotplate.glb": {
+    "bounds": {
+      "min": [-0.14399999380111694, 0, -0.2639999985694885],
+      "max": [0.14399999380111694, 0.0560000017285347, 0.17599999904632568]
+    },
     "materials": ["plastic-grey", "rubber-black", "screen-black", "plastic-white", "plastic-black", "lcd-green"]
   },
-  "assets/models/jumper_cable.glb": { "materials": ["plastic-black", "plastic-red", "copper"] },
+  "assets/models/jumper_cable.glb": {
+    "bounds": {
+      "min": [-0.11800000071525574, 0, -0.09000000357627869],
+      "max": [0.11800000071525574, 0.024000000208616257, 0.08799999952316284]
+    },
+    "materials": ["plastic-black", "plastic-red", "copper"]
+  },
   "assets/models/laptop.glb": {
+    "bounds": {
+      "min": [-0.1599999964237213, 0, -0.15600000321865082],
+      "max": [0.1599999964237213, 0.20800000429153442, 0.1080000028014183]
+    },
     "materials": ["alu-bare", "plastic-charcoal", "plastic-black", "plastic-grey", "screen-black"]
   },
   "assets/models/large_lcd_screen.glb": {
+    "bounds": {
+      "min": [-0.47999998927116394, 0, -0.2879999876022339],
+      "max": [0.47999998927116394, 0.024000000208616257, 0.30000001192092896]
+    },
     "materials": ["steel-grey", "plastic-black", "plastic-charcoal", "circuit-green"]
   },
   "assets/models/large_space_heater.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.09200000017881393],
+      "max": [0.15199999511241913, 0.3440000116825104, 0.09200000017881393]
+    },
     "materials": ["paint-cream", "coal-black", "plastic-charcoal", "plastic-black", "plastic-orange", "steel-bright"]
   },
   "assets/models/large_water_heater.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.30000001192092896],
+      "max": [0.3700000047683716, 1.5700000524520874, 0.3799999952316284]
+    },
     "materials": ["enamel-white", "plastic-grey", "copper", "brass", "plastic-red", "paper-white"]
   },
   "assets/models/magnetron.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.052000001072883606],
+      "max": [0.05999999865889549, 0.1120000034570694, 0.052000001072883606]
+    },
     "materials": [
       "steel-galvanised",
       "brass",
@@ -375,6 +681,10 @@
     ]
   },
   "assets/models/makeshift_sealer.glb": {
+    "bounds": {
+      "min": [-0.17599999904632568, 0, -0.15600000321865082],
+      "max": [0.17599999904632568, 0.07599999755620956, 0.07599999755620956]
+    },
     "materials": [
       "wood-pine",
       "alu-bare",
@@ -390,9 +700,17 @@
     ]
   },
   "assets/models/megaphone.glb": {
+    "bounds": {
+      "min": [-0.11800000071525577, 0, -0.1940000057220459],
+      "max": [0.11800000071525578, 0.27399998903274536, 0.1759999990463257]
+    },
     "materials": ["plastic-charcoal", "plastic-gloss-white", "plastic-red", "mesh-black", "plastic-black"]
   },
   "assets/models/melting_point_apparatus.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.10000000149011612],
+      "max": [0.10000000149011612, 0.19200000166893005, 0.10400000214576721]
+    },
     "materials": [
       "plastic-grey",
       "steel-stainless",
@@ -403,8 +721,18 @@
       "glass-clear"
     ]
   },
-  "assets/models/memory_card.glb": { "materials": ["plastic-black", "plastic-blue", "plastic-white", "foil-gold"] },
+  "assets/models/memory_card.glb": {
+    "bounds": {
+      "min": [-0.014000000432133675, 0, -0.01600000075995922],
+      "max": [0.012000000104308128, 0.004000000189989805, 0.01600000075995922]
+    },
+    "materials": ["plastic-black", "plastic-blue", "plastic-white", "foil-gold"]
+  },
   "assets/models/methanol_fuel_cell.glb": {
+    "bounds": {
+      "min": [-0.2240000069141388, 0, -0.1120000034570694],
+      "max": [0.2240000069141388, 0.25600001215934753, 0.13600000739097595]
+    },
     "materials": [
       "alu-bare",
       "plastic-charcoal",
@@ -417,12 +745,24 @@
     ]
   },
   "assets/models/micro_motor.glb": {
+    "bounds": {
+      "min": [-0.029999999329447746, 0, -0.012000000104308128],
+      "max": [0.024000000208616257, 0.026000000536441803, 0.012000000104308128]
+    },
     "materials": ["steel-bright", "plastic-white", "steel-stainless", "brass-polished", "steel-grey"]
   },
   "assets/models/microcentrifuge.glb": {
+    "bounds": {
+      "min": [-0.09799999743700027, 0, -0.1379999965429306],
+      "max": [0.09799999743700027, 0.12399999797344208, 0.10000000149011612]
+    },
     "materials": ["plastic-white", "lcd-green", "plastic-grey", "plastic-red", "plastic-charcoal", "plastic-clear"]
   },
   "assets/models/microwave.glb": {
+    "bounds": {
+      "min": [-0.1979999989271164, 0, -0.1979999989271164],
+      "max": [0.1979999989271164, 0.23399999737739563, 0.1679999977350235]
+    },
     "materials": [
       "rubber-black",
       "paint-white",
@@ -434,9 +774,25 @@
       "plastic-white"
     ]
   },
-  "assets/models/mild_steel_wire.glb": { "materials": ["steel-grey"] },
-  "assets/models/milky_crystal_focus.glb": { "materials": ["steel-grey", "pearl", "gem-clear"] },
+  "assets/models/mild_steel_wire.glb": {
+    "bounds": {
+      "min": [-0.057999998331069946, 0, -0.052000001072883606],
+      "max": [0.057999998331069946, 0.012000000104308128, 0.057999998331069946]
+    },
+    "materials": ["steel-grey"]
+  },
+  "assets/models/milky_crystal_focus.glb": {
+    "bounds": {
+      "min": [-0.07199999690055847, 0, -0.07199999690055847],
+      "max": [0.07199999690055847, 0.23999999463558197, 0.07599999755620956]
+    },
+    "materials": ["steel-grey", "pearl", "gem-clear"]
+  },
   "assets/models/mine_detector.glb": {
+    "bounds": {
+      "min": [-0.1500000059604644, 0, -0.6100000143051147],
+      "max": [0.15000000596046462, 0.28600001335144043, 0.6000000238418579]
+    },
     "materials": [
       "rubber-black",
       "polymer-od-green",
@@ -450,9 +806,17 @@
     ]
   },
   "assets/models/minifridge.glb": {
+    "bounds": {
+      "min": [-0.23999999463558197, 0, -0.27000001072883606],
+      "max": [0.23999999463558197, 0.8399999737739563, 0.27000001072883606]
+    },
     "materials": ["rubber-black", "paint-charcoal", "plastic-black", "plastic-grey", "steel-stainless", "steel-grey"]
   },
   "assets/models/mixer.glb": {
+    "bounds": {
+      "min": [-0.2199999988079071, 0, -0.18400000035762787],
+      "max": [0.2199999988079071, 0.10000000149011612, 0.18000000715255737]
+    },
     "materials": [
       "steel-parkerized",
       "plastic-charcoal",
@@ -464,6 +828,10 @@
     ]
   },
   "assets/models/modified_radio.glb": {
+    "bounds": {
+      "min": [-0.09600000083446503, -0.0020000000949949026, -0.03999999910593033],
+      "max": [0.10000000149011612, 0.14000000059604645, 0.035999998450279236]
+    },
     "materials": [
       "plastic-charcoal",
       "alu-bare",
@@ -478,12 +846,24 @@
     ]
   },
   "assets/models/mp3_player.glb": {
+    "bounds": {
+      "min": [-0.02199999988079071, 0, -0.04600000008940697],
+      "max": [0.02199999988079071, 0.009999999776482582, 0.04600000008940697]
+    },
     "materials": ["alu-bare", "plastic-white", "plastic-black", "screen-black", "plastic-grey", "plastic-charcoal"]
   },
   "assets/models/multi_cooker.glb": {
+    "bounds": {
+      "min": [-0.11999999731779099, 0, -0.11599999666213989],
+      "max": [0.11999999731779099, 0.25600001215934753, 0.12399999797344208]
+    },
     "materials": ["plastic-black", "steel-stainless", "plastic-grey", "steel-grey", "screen-black"]
   },
   "assets/models/multimeter.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.10199999809265137],
+      "max": [0.08799999952316284, 0.05000000074505806, 0.07599999755620956]
+    },
     "materials": [
       "plastic-yellow",
       "plastic-charcoal",
@@ -494,8 +874,18 @@
       "steel-stainless"
     ]
   },
-  "assets/models/night_vision_goggles.glb": { "materials": ["rubber-black", "polymer-od-green", "glass-lens-green"] },
+  "assets/models/night_vision_goggles.glb": {
+    "bounds": {
+      "min": [-0.09600000083446503, -0.024000000208616257, -0.11999999731779099],
+      "max": [0.09600000083446503, 0.05400000140070915, 0.18199999630451202]
+    },
+    "materials": ["rubber-black", "polymer-od-green", "glass-lens-green"]
+  },
   "assets/models/noise_emitter.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.04399999976158142],
+      "max": [0.07999999821186066, 0.1120000034570694, 0.0560000017285347]
+    },
     "materials": [
       "plastic-grey",
       "plastic-black",
@@ -511,6 +901,10 @@
     ]
   },
   "assets/models/oven.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.30000001192092896],
+      "max": [0.30000001192092896, 0.6899999976158142, 0.36000001430511475]
+    },
     "materials": [
       "rubber-black",
       "paint-white",
@@ -522,9 +916,17 @@
     ]
   },
   "assets/models/oven_cabinet.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.30000001192092896],
+      "max": [0.30000001192092896, 0.6899999976158142, 0.30000001192092896]
+    },
     "materials": ["rubber-black", "paint-white", "paint-charcoal", "steel-galvanised", "plastic-red", "plastic-blue"]
   },
   "assets/models/oven_controls.glb": {
+    "bounds": {
+      "min": [-0.3240000009536743, 0, -0.035999998450279236],
+      "max": [0.3240000009536743, 0.11999999731779099, 0.04399999976158142]
+    },
     "materials": [
       "steel-grey",
       "glass-grey",
@@ -536,14 +938,32 @@
       "plastic-yellow"
     ]
   },
-  "assets/models/oven_door.glb": { "materials": ["paint-charcoal", "glass-grey", "steel-stainless", "steel-grey"] },
+  "assets/models/oven_door.glb": {
+    "bounds": {
+      "min": [-0.33000001311302185, 0, -0.3179999887943268],
+      "max": [0.33000001311302185, 0.10199999809265137, 0.23999999463558197]
+    },
+    "materials": ["paint-charcoal", "glass-grey", "steel-stainless", "steel-grey"]
+  },
   "assets/models/oven_stovetop.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.3199999928474426],
+      "max": [0.30000001192092896, 0.05999999865889549, 0.25999999046325684]
+    },
     "materials": ["enamel-white", "steel-stainless", "paint-charcoal", "ceramic-white", "plastic-red", "plastic-blue"]
   },
   "assets/models/panoramic_night_vision_goggles.glb": {
+    "bounds": {
+      "min": [-0.09000000357627869, 0, -0.05999999865889549],
+      "max": [0.09000000357627869, 0.09200000017881393, 0.07400000095367432]
+    },
     "materials": ["plastic-matte-black", "plastic-charcoal", "glass-lens-green", "rubber-black", "alu-anodized-black"]
   },
   "assets/models/ph_meter.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.09600000083446503],
+      "max": [0.07999999821186066, 0.2199999988079071, 0.09200000017881393]
+    },
     "materials": [
       "plastic-white",
       "lcd-green",
@@ -558,17 +978,39 @@
       "plastic-blue"
     ]
   },
-  "assets/models/piezo_igniter.glb": { "materials": ["plastic-red", "plastic-black", "alu-bare", "steel-bright"] },
+  "assets/models/piezo_igniter.glb": {
+    "bounds": {
+      "min": [-0.029999999329447746, 0, -0.00800000037997961],
+      "max": [0.03999999910593033, 0.014000000432133675, 0.00800000037997961]
+    },
+    "materials": ["plastic-red", "plastic-black", "alu-bare", "steel-bright"]
+  },
   "assets/models/portable_hard_drive.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.03999999910593033],
+      "max": [0.05999999865889549, 0.01600000075995922, 0.03999999910593033]
+    },
     "materials": ["rubber-black", "alu-bare", "plastic-clear-blue", "plastic-charcoal"]
   },
   "assets/models/portable_radio.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.029999999329447746],
+      "max": [0.03999999910593033, 0.1899999976158142, 0.019999999552965164]
+    },
     "materials": ["polymer-od-green", "steel-grey", "paint-charcoal", "glass-grey", "plastic-red"]
   },
   "assets/models/power_supply.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.052000001072883606],
+      "max": [0.11999999731779099, 0.05999999865889549, 0.0560000017285347]
+    },
     "materials": ["alu-bare", "plastic-black", "steel-bright", "plastic-red", "paper-white", "plastic-yellow"]
   },
   "assets/models/powered_night_vision_monocular.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.10000000149011612],
+      "max": [0.03999999910593033, 0.08399999886751175, 0.07599999755620956]
+    },
     "materials": [
       "plastic-charcoal",
       "plastic-matte-black",
@@ -579,6 +1021,10 @@
     ]
   },
   "assets/models/powered_thermal_night_vision_goggles.glb": {
+    "bounds": {
+      "min": [-0.06800000369548798, 0.00800000037997961, -0.07599999755620956],
+      "max": [0.06800000369548798, 0.12399999797344208, 0.07199999690055847]
+    },
     "materials": [
       "plastic-charcoal",
       "screen-black",
@@ -589,13 +1035,31 @@
     ]
   },
   "assets/models/processor.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, 0, -0.0560000017285347],
+      "max": [0.07599999755620956, 0.012000000104308128, 0.0560000017285347]
+    },
     "materials": ["circuit-green", "plastic-gloss-white", "steel-stainless", "foil-gold", "plastic-black", "alu-bare"]
   },
   "assets/models/professional_camera.glb": {
+    "bounds": {
+      "min": [-0.07199999690055847, 0, -0.04399999976158142],
+      "max": [0.07199999690055847, 0.10400000214576721, 0.15199999511241913]
+    },
     "materials": ["polymer-black", "rubber-black", "steel-stainless", "plastic-charcoal", "glass-grey", "screen-black"]
   },
-  "assets/models/prototype_data_card.glb": { "materials": ["plastic-clear", "plastic-black", "foil-gold"] },
+  "assets/models/prototype_data_card.glb": {
+    "bounds": {
+      "min": [-0.041999999433755875, 0, -0.02800000086426735],
+      "max": [0.041999999433755875, 0.0020000000949949026, 0.02800000086426735]
+    },
+    "materials": ["plastic-clear", "plastic-black", "foil-gold"]
+  },
   "assets/models/psionic_transporter_beacon.glb": {
+    "bounds": {
+      "min": [-0.19599999487400055, 0, -0.15600000321865082],
+      "max": [0.19200000166893005, 0.36399999260902405, 0.15600000321865082]
+    },
     "materials": [
       "steel-grey",
       "plastic-charcoal",
@@ -607,6 +1071,10 @@
     ]
   },
   "assets/models/psionic_transporter_remote.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.02800000086426735],
+      "max": [0.09799999743700027, 0.03400000184774399, 0.02800000086426735]
+    },
     "materials": [
       "steel-grey",
       "plastic-charcoal",
@@ -619,6 +1087,10 @@
     ]
   },
   "assets/models/pyrometer.glb": {
+    "bounds": {
+      "min": [-0.03799999877810478, 0, -0.12600000202655792],
+      "max": [0.0820000022649765, 0.035999998450279236, 0.16599999368190765]
+    },
     "materials": [
       "rubber-yellow",
       "plastic-charcoal",
@@ -630,9 +1102,17 @@
     ]
   },
   "assets/models/radio.glb": {
+    "bounds": {
+      "min": [-0.09600000083446503, 0, -0.026000000536441803],
+      "max": [0.09600000083446503, 0.14000000059604645, 0.035999998450279236]
+    },
     "materials": ["plastic-charcoal", "alu-bare", "plastic-black", "paper-white", "plastic-red", "steel-stainless"]
   },
   "assets/models/radio_repeater_module.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.07599999755620956],
+      "max": [0.10000000149011612, 0.2680000066757202, 0.07999999821186066]
+    },
     "materials": [
       "alu-bare",
       "alu-anodized-black",
@@ -645,6 +1125,10 @@
     ]
   },
   "assets/models/radio_trigger_module.glb": {
+    "bounds": {
+      "min": [-0.12600000202655792, 0, -0.02800000086426735],
+      "max": [0.12600000202655792, 0.029999999329447746, 0.03200000151991844]
+    },
     "materials": [
       "steel-grey",
       "steel-bright",
@@ -655,8 +1139,18 @@
       "plastic-black"
     ]
   },
-  "assets/models/ram_stick.glb": { "materials": ["circuit-green", "foil-gold", "paper-white", "plastic-black"] },
+  "assets/models/ram_stick.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0, -0.01600000075995922],
+      "max": [0.06599999964237213, 0.004000000189989805, 0.01600000075995922]
+    },
+    "materials": ["circuit-green", "foil-gold", "paper-white", "plastic-black"]
+  },
   "assets/models/receiver.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.03799999877810478],
+      "max": [0.052000001072883606, 0.035999998450279236, 0.10199999809265137]
+    },
     "materials": [
       "alu-bare",
       "steel-stainless",
@@ -668,6 +1162,10 @@
     ]
   },
   "assets/models/resonance_meter.glb": {
+    "bounds": {
+      "min": [-0.07199999690055847, 0, -0.03999999910593033],
+      "max": [0.09200000017881393, 0.1120000034570694, 0.03999999910593033]
+    },
     "materials": [
       "plastic-white",
       "paint-cream",
@@ -680,6 +1178,10 @@
     ]
   },
   "assets/models/rotary_evaporator.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.18000000715255737],
+      "max": [0.35199999809265137, 0.6800000071525574, 0.18400000035762787]
+    },
     "materials": [
       "plastic-grey",
       "plastic-charcoal",
@@ -693,12 +1195,24 @@
     ]
   },
   "assets/models/rugged_usb_drive.glb": {
+    "bounds": {
+      "min": [-0.04600000008940697, 0, -0.00800000037997961],
+      "max": [0.03200000151991844, 0.017999999225139618, 0.00800000037997961]
+    },
     "materials": ["steel-stainless", "steel-grey", "rubber-black", "steel-bright"]
   },
   "assets/models/shaved_ice_maker.glb": {
+    "bounds": {
+      "min": [-0.11999999731779099, 0, -0.10400000214576721],
+      "max": [0.11999999731779099, 0.30000001192092896, 0.09600000083446503]
+    },
     "materials": ["plastic-red", "plastic-white", "paint-charcoal", "plastic-clear", "chalk-white"]
   },
   "assets/models/small_lcd_screen.glb": {
+    "bounds": {
+      "min": [-0.0820000022649765, 0, -0.05000000074505806],
+      "max": [0.1459999978542328, 0.00800000037997961, 0.05000000074505806]
+    },
     "materials": [
       "alu-bare",
       "plastic-black",
@@ -710,10 +1224,24 @@
     ]
   },
   "assets/models/small_space_heater.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.05999999865889549],
+      "max": [0.10000000149011612, 0.2639999985694885, 0.05999999865889549]
+    },
     "materials": ["enamel-white", "paint-charcoal", "plastic-black", "steel-stainless", "plastic-red", "steel-grey"]
   },
-  "assets/models/speaker_cable.glb": { "materials": ["plastic-red", "plastic-black", "plastic-white", "brass"] },
+  "assets/models/speaker_cable.glb": {
+    "bounds": {
+      "min": [-0.09600000083446503, -0.0020000000949949026, -0.09600000083446503],
+      "max": [0.10000000149011612, 0.019999999552965164, 0.09600000083446503]
+    },
+    "materials": ["plastic-red", "plastic-black", "plastic-white", "brass"]
+  },
   "assets/models/spectrophotometer.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.13199999928474426],
+      "max": [0.15199999511241913, 0.13600000739097595, 0.10000000149011612]
+    },
     "materials": [
       "plastic-white",
       "plastic-grey",
@@ -725,9 +1253,17 @@
     ]
   },
   "assets/models/stationary_water_purifier.glb": {
+    "bounds": {
+      "min": [-0.2199999988079071, 0, -0.11999999731779099],
+      "max": [0.23999999463558197, 0.5, 0.1899999976158142]
+    },
     "materials": ["paint-white", "steel-stainless", "plastic-blue", "glass-lens-green", "glass-lens-amber"]
   },
   "assets/models/super_noise_emitter.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.07599999755620956],
+      "max": [0.15199999511241913, 0.23199999332427979, 0.07599999755620956]
+    },
     "materials": [
       "steel-grey",
       "plastic-black",
@@ -741,18 +1277,46 @@
       "steel-stainless"
     ]
   },
-  "assets/models/supercomputer_platter.glb": { "materials": ["foil-gold", "steel-stainless", "copper"] },
-  "assets/models/table_fan.glb": { "materials": [null, null, null] },
+  "assets/models/supercomputer_platter.glb": {
+    "bounds": {
+      "min": [-0.20000000298023224, 0, -0.20000000298023224],
+      "max": [0.20000000298023224, 0.01600000075995922, 0.20000000298023224]
+    },
+    "materials": ["foil-gold", "steel-stainless", "copper"]
+  },
+  "assets/models/table_fan.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, -5.2154064053566707e-11, -0.0560000017285347],
+      "max": [0.05000000074505806, 0.16600000172853469, 0.0560000017285347]
+    },
+    "materials": [null, null, null]
+  },
   "assets/models/teleport_pad.glb": {
+    "bounds": {
+      "min": [-0.15199999511241913, 0, -0.15199999511241913],
+      "max": [0.15199999511241913, 0.03200000151991844, 0.15199999511241913]
+    },
     "materials": ["alu-bare", "plastic-charcoal", "copper", "crystal-glow-blue", "screen-black"]
   },
   "assets/models/teleporter.glb": {
+    "bounds": {
+      "min": [-0.034000001847743995, 0, -0.119999997317791],
+      "max": [0.034000001847743995, 0.1340000033378601, 0.11599999666213989]
+    },
     "materials": ["plastic-matte-black", "alu-bare", "crystal-glow-blue", "plastic-red", "copper"]
   },
   "assets/models/television.glb": {
+    "bounds": {
+      "min": [-0.47999998927116394, 0, -0.1120000034570694],
+      "max": [0.47999998927116394, 0.6399999856948853, 0.1120000034570694]
+    },
     "materials": ["plastic-black", "plastic-charcoal", "screen-black", "metal-silver", "plastic-red"]
   },
   "assets/models/thermostat.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.019999999552965164],
+      "max": [0.05000000074505806, 0.041999999433755875, 0.019999999552965164]
+    },
     "materials": [
       "steel-grey",
       "ceramic-white",
@@ -763,8 +1327,18 @@
       "coal-black"
     ]
   },
-  "assets/models/toaster.glb": { "materials": ["plastic-black", "steel-stainless", "paint-charcoal", "plastic-red"] },
+  "assets/models/toaster.glb": {
+    "bounds": {
+      "min": [-0.13600000739097595, 0, -0.07999999821186066],
+      "max": [0.13600000739097595, 0.19200000166893005, 0.10000000149011612]
+    },
+    "materials": ["plastic-black", "steel-stainless", "paint-charcoal", "plastic-red"]
+  },
   "assets/models/transponder.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.03999999910593033],
+      "max": [0.05999999865889549, 0.024000000208616257, 0.04800000041723251]
+    },
     "materials": [
       "metal-silver",
       "circuit-green",
@@ -776,6 +1350,10 @@
     ]
   },
   "assets/models/two_way_radio.glb": {
+    "bounds": {
+      "min": [-0.03400000184774399, 0, -0.024000000208616257],
+      "max": [0.029999999329447746, 0.21400000154972076, 0.019999999552965164]
+    },
     "materials": [
       "plastic-black",
       "alu-bare",
@@ -786,12 +1364,32 @@
       "plastic-red"
     ]
   },
-  "assets/models/upright_freezer.glb": { "materials": ["rubber-black", "paint-white", "plastic-grey"] },
-  "assets/models/usb_drive.glb": { "materials": ["plastic-blue", "plastic-black", "steel-stainless"] },
+  "assets/models/upright_freezer.glb": {
+    "bounds": {
+      "min": [-0.30000001192092896, 0, -0.3199999928474426],
+      "max": [0.30000001192092896, 0.9300000071525574, 0.3499999940395355]
+    },
+    "materials": ["rubber-black", "paint-white", "plastic-grey"]
+  },
+  "assets/models/usb_drive.glb": {
+    "bounds": {
+      "min": [-0.026000000536441803, 0, -0.009999999776482582],
+      "max": [0.026000000536441803, 0.009999999776482582, 0.009999999776482582]
+    },
+    "materials": ["plastic-blue", "plastic-black", "steel-stainless"]
+  },
   "assets/models/vacuum_sealer.glb": {
+    "bounds": {
+      "min": [-0.17599999904632568, 0, -0.07599999755620956],
+      "max": [0.17599999904632568, 0.08799999952316284, 0.07599999755620956]
+    },
     "materials": ["steel-stainless", "plastic-black", "screen-black", "plastic-white", "plastic-red", "plastic-grey"]
   },
   "assets/models/vehicle_remote_control.glb": {
+    "bounds": {
+      "min": [-0.10400000214576721, -0.0020000000949949026, -0.1420000046491623],
+      "max": [0.10400000214576721, 0.08399999886751175, 0.07000000029802322]
+    },
     "materials": [
       "plastic-grey",
       "plastic-charcoal",
@@ -805,9 +1403,17 @@
     ]
   },
   "assets/models/voltmeter.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0, -0.09000000357627869],
+      "max": [0.06599999964237213, 0.10999999940395355, 0.15000000596046448]
+    },
     "materials": ["plastic-grey", "plastic-black", "paint-white", "plastic-red", "steel-stainless"]
   },
   "assets/models/vortex_mixer.glb": {
+    "bounds": {
+      "min": [-0.06400000303983688, 0, -0.07999999821186066],
+      "max": [0.06400000303983688, 0.14800000190734863, 0.08799999952316284]
+    },
     "materials": [
       "enamel-white",
       "rubber-black",
@@ -819,6 +1425,10 @@
     ]
   },
   "assets/models/water_purifier.glb": {
+    "bounds": {
+      "min": [-0.07599999755620956, -0.004000000189989805, -0.15600000321865082],
+      "max": [0.1080000028014183, 0.23199999332427979, 0.052000001072883606]
+    },
     "materials": [
       "plastic-grey",
       "plastic-charcoal",
@@ -830,6 +1440,10 @@
     ]
   },
   "assets/models/weather_station.glb": {
+    "bounds": {
+      "min": [-0.20000000298023224, 0, -0.19200000166893005],
+      "max": [0.20000000298023224, 0.3400000035762787, 0.1720000058412552]
+    },
     "materials": [
       "alu-bare",
       "plastic-black",
@@ -844,10 +1458,24 @@
     ]
   },
   "assets/models/wind_up_alarm_clock.glb": {
+    "bounds": {
+      "min": [-0.06199999898672104, 0, -0.03799999877810478],
+      "max": [0.06199999898672104, 0.15000000596046448, 0.02800000086426735]
+    },
     "materials": ["paint-red", "steel-stainless", "paint-cream", "glass-clear", "plastic-black"]
   },
   "assets/models/xlr_cable.glb": {
+    "bounds": {
+      "min": [-0.0820000022649765, -0.0020000000949949026, -0.05999999865889549],
+      "max": [0.0820000022649765, 0.03200000151991844, 0.06400000303983688]
+    },
     "materials": ["rubber-black", "hook-loop-grey", "plastic-black", "steel-stainless", "plastic-charcoal"]
   },
-  "assets/models/xlr_microphone.glb": { "materials": ["alu-anodized-black", "steel-stainless", "steel-grey", "brass"] }
+  "assets/models/xlr_microphone.glb": {
+    "bounds": {
+      "min": [-0.026000000536441772, 0, -0.0020000000949949043],
+      "max": [0.026000000536441845, 0.052000001072883606, 0.18000000715255737]
+    },
+    "materials": ["alu-anodized-black", "steel-stainless", "steel-grey", "brass"]
+  }
 }

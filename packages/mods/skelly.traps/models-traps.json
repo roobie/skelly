@@ -1,6 +1,10 @@
 {
   "models": [
     {
+      "drawnBounds": {
+        "max": [0.33000001311302185, 0.029999999329447746, 0.15999999642372131],
+        "min": [-0.47999998927116394, 0, -0.15999999642372131]
+      },
       "file": "assets/models/bear_trap.glb",
       "id": "bear_trap",
       "itemPresentation": {

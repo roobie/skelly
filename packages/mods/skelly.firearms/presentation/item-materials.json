@@ -1,127 +1,787 @@
 {
-  "assets/models/ak_slant_compensator.glb": { "materials": ["steel-parkerized"] },
-  "assets/models/ammo_can.glb": { "materials": ["polymer-od-green", "paperboard-tan"] },
-  "assets/models/ar15_barrel_16_mid.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_bolt_carrier.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_charging_handle.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_flash_hider.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_gas_block_low.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_grip.glb": { "materials": ["polymer-black"] },
-  "assets/models/ar15_handguard_free_float.glb": { "materials": ["polymer-black"] },
-  "assets/models/ar15_lower.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_port_cover.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_rail_front_sight.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_rear_sight.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_stock_collapsible.glb": { "materials": ["polymer-black"] },
-  "assets/models/ar15_tube_carbine.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/ar15_upper_flattop.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/baldric.glb": { "materials": ["leather-black", "steel-grey", "plastic-matte-black", "leather-brown"] },
-  "assets/models/barrel_ak_medium.glb": { "materials": ["steel-blued"] },
-  "assets/models/barrel_ar_large_long.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/barrel_ar_large_medium.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/barrel_pipe.glb": { "materials": ["scrap-rusted"] },
-  "assets/models/barrel_pistol.glb": { "materials": ["steel-blued"] },
-  "assets/models/barrel_pump_medium.glb": { "materials": ["steel-blued"] },
-  "assets/models/barrel_sporter_long.glb": { "materials": ["steel-blued"] },
-  "assets/models/bolt_carrier_ak.glb": { "materials": ["steel-blued"] },
-  "assets/models/bolt_carrier_ar_large.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/bolt_carrier_bolt.glb": { "materials": ["steel-blued"] },
-  "assets/models/bolt_carrier_pipe.glb": { "materials": ["scrap-rusted"] },
-  "assets/models/bolt_carrier_pump.glb": { "materials": ["steel-blued"] },
-  "assets/models/bolt_handle_pipe.glb": { "materials": ["scrap-rusted"] },
-  "assets/models/bolt_handle_sporter.glb": { "materials": ["steel-blued"] },
-  "assets/models/bolt_knob_pipe.glb": { "materials": ["scrap-rusted"] },
-  "assets/models/bolt_knob_sporter.glb": { "materials": ["steel-blued"] },
-  "assets/models/cartridge_box_308_h_winchester.glb": { "materials": ["paperboard-brown", "paperboard-tan"] },
-  "assets/models/cartridge_box_357_h_magnum.glb": { "materials": ["paperboard-tan", "plastic-blue"] },
-  "assets/models/cartridge_box_5_d_56x45.glb": { "materials": ["paperboard-tan", "cord-olive"] },
-  "assets/models/cartridge_box_7_d_62x39.glb": { "materials": ["paperboard-brown", "cord-olive"] },
-  "assets/models/case_120x570.glb": { "materials": ["brass"] },
-  "assets/models/case_12_h_gauge_h_00_h_buck.glb": { "materials": ["brass", "plastic-red"] },
-  "assets/models/case_308_h_winchester.glb": { "materials": ["brass"] },
-  "assets/models/case_338_h_lapua_h_magnum.glb": { "materials": ["brass"] },
-  "assets/models/case_357_h_magnum.glb": { "materials": ["brass"] },
-  "assets/models/case_40x365r.glb": { "materials": ["brass"] },
-  "assets/models/case_50_h_bmg.glb": { "materials": ["brass"] },
-  "assets/models/case_5_d_56x45.glb": { "materials": ["brass"] },
-  "assets/models/case_7_d_62x39.glb": { "materials": ["steel-polymer-coated", "brass"] },
-  "assets/models/case_7_d_62x54r.glb": { "materials": ["steel-polymer-coated", "brass"] },
-  "assets/models/case_9x19.glb": { "materials": ["brass"] },
-  "assets/models/charging_handle_ar_large.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/foregrip.glb": { "materials": ["polymer-black"] },
-  "assets/models/forend_pump.glb": { "materials": ["wood-walnut"] },
-  "assets/models/front_bead.glb": { "materials": ["steel-blued"] },
-  "assets/models/front_sight_ak.glb": { "materials": ["steel-blued"] },
-  "assets/models/front_sight_sporter.glb": { "materials": ["steel-blued"] },
-  "assets/models/gas_block_ak.glb": { "materials": ["steel-blued"] },
-  "assets/models/gas_cylinder_ak.glb": { "materials": ["steel-blued"] },
+  "assets/models/ak_slant_compensator.glb": {
+    "bounds": {
+      "min": [-0.009999999776482582, -0.009999999776482582, -2.2204459996194763e-18],
+      "max": [0.009999999776482587, 0.009999999776482582, 0.019999999552965168]
+    },
+    "materials": ["steel-parkerized"]
+  },
+  "assets/models/ammo_can.glb": {
+    "bounds": {
+      "min": [-0.14000000059604645, 0, -0.07000000029802322],
+      "max": [0.14000000059604645, 0.2199999988079071, 0.07000000029802322]
+    },
+    "materials": ["polymer-od-green", "paperboard-tan"]
+  },
+  "assets/models/ar15_barrel_16_mid.glb": {
+    "bounds": {
+      "min": [-0.00800000037997961, -0.00800000037997961, -1.776356923772673e-18],
+      "max": [0.008000000379979695, 0.00800000037997961, 0.3840000033378601]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_bolt_carrier.glb": {
+    "bounds": {
+      "min": [-0.009999999776482619, -0.009999999776482582, -0.16599999368190765],
+      "max": [0.009999999776482582, 0.009999999776482582, 2.2204459996194763e-18]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_charging_handle.glb": {
+    "bounds": {
+      "min": [-0.014000000432133676, 0.02199999988079071, -0.008000000379979614],
+      "max": [0.014000000432133697, 0.03200000151991844, 0.10000000149011612]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_flash_hider.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, -0.012000000104308128, -2.664535282261433e-18],
+      "max": [0.012000000104308139, 0.012000000104308128, 0.04399999976158142]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_gas_block_low.glb": {
+    "bounds": {
+      "min": [-0.014000000432133678, -0.024000000208616257, -0.012000000104308132],
+      "max": [0.014000000432133678, 0.004000000189989805, 0.012000000104308132]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_grip.glb": {
+    "bounds": {
+      "min": [-0.01600000075995924, -0.08399999886751175, -0.08799999952316284],
+      "max": [0.01600000075995922, 0, 3.552713847545346e-18]
+    },
+    "materials": ["polymer-black"]
+  },
+  "assets/models/ar15_handguard_free_float.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, -0.02800000086426735, -4.440891999238953e-18],
+      "max": [0.019999999552965247, 0.03200000151991844, 0.38199999928474426]
+    },
+    "materials": ["polymer-black"]
+  },
+  "assets/models/ar15_lower.glb": {
+    "bounds": {
+      "min": [-0.017999999225139663, -0.07800000160932541, -0.20000000298023224],
+      "max": [0.017999999225139614, 0.017999999225139618, -0.014000000432133671]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_port_cover.glb": {
+    "bounds": {
+      "min": [0, 0, -8.881784618863365e-19],
+      "max": [0.004000000189989823, 0.024000000208616257, 0.07999999821186066]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_rail_front_sight.glb": {
+    "bounds": {
+      "min": [-0.015750000253319744, 0, -0.012699999846518043],
+      "max": [0.015750000253319744, 0.033541567623615265, 0.012699999846518043]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_rear_sight.glb": {
+    "bounds": {
+      "min": [-0.011500000022351744, 0, -0.011500000022351744],
+      "max": [0.011500000022351744, 0.039291564375162125, 0.011500000022351744]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_stock_collapsible.glb": {
+    "bounds": {
+      "min": [-0.01999999955296519, -0.11400000005960464, -0.1080000028014183],
+      "max": [0.01999999955296518, 0.02199999988079071, 0.07800000160932541]
+    },
+    "materials": ["polymer-black"]
+  },
+  "assets/models/ar15_tube_carbine.glb": {
+    "bounds": {
+      "min": [-0.019999999552965206, -0.019999999552965164, -0.18000000715255737],
+      "max": [0.019999999552965164, 0.019999999552965164, 4.440891999238953e-18]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/ar15_upper_flattop.glb": {
+    "bounds": {
+      "min": [-0.021999999880790752, -0.02199999988079071, -0.18799999356269836],
+      "max": [0.014000000432133675, 0.03200000151991844, 4.884981281880909e-18]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/baldric.glb": {
+    "bounds": {
+      "min": [-0.5040000081062317, 0, -0.25200000405311584],
+      "max": [0.5, 0.024000000208616257, 0.03200000151991844]
+    },
+    "materials": ["leather-black", "steel-grey", "plastic-matte-black", "leather-brown"]
+  },
+  "assets/models/barrel_ak_medium.glb": {
+    "bounds": {
+      "min": [-0.00800000037997961, -0.00800000037997961, -1.776356923772673e-18],
+      "max": [0.008000000379979692, 0.00800000037997961, 0.36800000071525574]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/barrel_ar_large_long.glb": {
+    "bounds": {
+      "min": [-0.016000000759959228, -0.01600000075995922, -0.028000000864267353],
+      "max": [0.01600000075995934, 0.01600000075995922, 0.527999997138977]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/barrel_ar_large_medium.glb": {
+    "bounds": {
+      "min": [-0.016000000759959228, -0.01600000075995922, -0.028000000864267353],
+      "max": [0.016000000759959315, 0.01600000075995922, 0.41600000858306885]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/barrel_pipe.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, -0.012000000104308128, -2.664535282261433e-18],
+      "max": [0.012000000104308226, 0.012000000104308128, 0.4359999895095825]
+    },
+    "materials": ["scrap-rusted"]
+  },
+  "assets/models/barrel_pistol.glb": {
+    "bounds": {
+      "min": [-0.00800000037997961, -0.00800000037997961, -1.776356923772673e-18],
+      "max": [0.008000000379979636, 0.00800000037997961, 0.11599999666213989]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/barrel_pump_medium.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, -0.01600000075995922, -3.552713847545346e-18],
+      "max": [0.016000000759959315, 0.01600000075995922, 0.41600000858306885]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/barrel_sporter_long.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, -0.012000000104308128, -2.664535282261433e-18],
+      "max": [0.012000000104308252, 0.012000000104308128, 0.5519999861717224]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/bolt_carrier_ak.glb": {
+    "bounds": {
+      "min": [-0.016000000759959235, -0.01600000075995922, -0.05600000172853471],
+      "max": [0.04800000041723252, 0.01600000075995922, 0.016000000759959224]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/bolt_carrier_ar_large.glb": {
+    "bounds": {
+      "min": [-0.01600000075995924, -0.012000000104308128, -0.09600000083446503],
+      "max": [0.016000000759959245, 0.01600000075995922, 0.1080000028014183]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/bolt_carrier_bolt.glb": {
+    "bounds": {
+      "min": [-0.008000000379979617, -0.012000000104308128, -0.028000000864267353],
+      "max": [0.016000000759959245, 0.00800000037997961, 0.10400000214576721]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/bolt_carrier_pipe.glb": {
+    "bounds": {
+      "min": [-0.008000000379979617, -0.012000000104308128, -0.028000000864267353],
+      "max": [0.016000000759959245, 0.00800000037997961, 0.10400000214576721]
+    },
+    "materials": ["scrap-rusted"]
+  },
+  "assets/models/bolt_carrier_pump.glb": {
+    "bounds": {
+      "min": [-0.00800000037997965, -0.019999999552965164, -0.18000000715255737],
+      "max": [0.008000000379979619, 0.00800000037997961, 0.035999998450279236]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/bolt_handle_pipe.glb": {
+    "bounds": {
+      "min": [-0.004000000189989806, -0.004000000189989805, -0.004000000189989806],
+      "max": [0.004000000189989815, 0.004000000189989805, 0.04399999976158142]
+    },
+    "materials": ["scrap-rusted"]
+  },
+  "assets/models/bolt_handle_sporter.glb": {
+    "bounds": {
+      "min": [-0.004000000189989806, -0.004000000189989805, -0.004000000189989806],
+      "max": [0.004000000189989815, 0.004000000189989805, 0.04399999976158142]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/bolt_knob_pipe.glb": {
+    "bounds": {
+      "min": [-0.008000000379979612, -0.00800000037997961, -0.004000000189989807],
+      "max": [0.008000000379979612, 0.00800000037997961, 0.004000000189989807]
+    },
+    "materials": ["scrap-rusted"]
+  },
+  "assets/models/bolt_knob_sporter.glb": {
+    "bounds": {
+      "min": [-0.008000000379979612, -0.00800000037997961, -0.004000000189989807],
+      "max": [0.008000000379979612, 0.00800000037997961, 0.004000000189989807]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/cartridge_box_308_h_winchester.glb": {
+    "bounds": {
+      "min": [-0.07999999821186066, 0, -0.019999999552965164],
+      "max": [0.07999999821186066, 0.07999999821186066, 0.019999999552965164]
+    },
+    "materials": ["paperboard-brown", "paperboard-tan"]
+  },
+  "assets/models/cartridge_box_357_h_magnum.glb": {
+    "bounds": {
+      "min": [-0.07000000029802322, 0, -0.05000000074505806],
+      "max": [0.07000000029802322, 0.05999999865889549, 0.05000000074505806]
+    },
+    "materials": ["paperboard-tan", "plastic-blue"]
+  },
+  "assets/models/cartridge_box_5_d_56x45.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.019999999552965164],
+      "max": [0.05000000074505806, 0.07000000029802322, 0.019999999552965164]
+    },
+    "materials": ["paperboard-tan", "cord-olive"]
+  },
+  "assets/models/cartridge_box_7_d_62x39.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.019999999552965164],
+      "max": [0.05999999865889549, 0.07000000029802322, 0.019999999552965164]
+    },
+    "materials": ["paperboard-brown", "cord-olive"]
+  },
+  "assets/models/case_120x570.glb": {
+    "bounds": {
+      "min": [-0.08449999988079071, -0.08449999988079071, -1.8762769089695366e-17],
+      "max": [0.08449999988079084, 0.08449999988079071, 0.5699999928474426]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/case_12_h_gauge_h_00_h_buck.glb": {
+    "bounds": {
+      "min": [-0.011250000447034836, -0.011250000447034836, -2.4980019046682757e-18],
+      "max": [0.011250000447034836, 0.011250000447034836, 0.07010000199079514]
+    },
+    "materials": ["brass", "plastic-red"]
+  },
+  "assets/models/case_308_h_winchester.glb": {
+    "bounds": {
+      "min": [-0.006005000323057175, -0.006005000323057175, -1.3333779243079157e-18],
+      "max": [0.006005000323057186, 0.006005000323057175, 0.051180001348257065]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/case_338_h_lapua_h_magnum.glb": {
+    "bounds": {
+      "min": [-0.0074650002643466, -0.0074650002643466, -1.657563034462095e-18],
+      "max": [0.007465000264346615, 0.0074650002643466, 0.06919999420642853]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/case_357_h_magnum.glb": {
+    "bounds": {
+      "min": [-0.005590000189840794, -0.005590000189840794, -1.241229383684049e-18],
+      "max": [0.0055900001898408005, 0.005590000189840794, 0.03277000039815903]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/case_40x365r.glb": {
+    "bounds": {
+      "min": [-0.032499998807907104, -0.032499998807907104, -7.216449395365721e-18],
+      "max": [0.03249999880790719, 0.032499998807907104, 0.36500000953674316]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/case_50_h_bmg.glb": {
+    "bounds": {
+      "min": [-0.010209999978542328, -0.010209999978542328, -2.2670754115200093e-18],
+      "max": [0.01020999997854235, 0.010209999978542328, 0.0993099957704544]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/case_5_d_56x45.glb": {
+    "bounds": {
+      "min": [-0.004800000227987766, -0.004800000227987766, -1.0658141542636038e-18],
+      "max": [0.004800000227987776, 0.004800000227987766, 0.04470000043511391]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/case_7_d_62x39.glb": {
+    "bounds": {
+      "min": [-0.005675000138580799, -0.005675000138580799, -1.2601031637206715e-18],
+      "max": [0.005675000138580808, 0.005675000138580799, 0.03869999945163727]
+    },
+    "materials": ["steel-polymer-coated", "brass"]
+  },
+  "assets/models/case_7_d_62x54r.glb": {
+    "bounds": {
+      "min": [-0.00723999971523881, -0.00723999971523881, -1.6076028764275406e-18],
+      "max": [0.007239999715238822, 0.00723999971523881, 0.05372000113129616]
+    },
+    "materials": ["steel-polymer-coated", "brass"]
+  },
+  "assets/models/case_9x19.glb": {
+    "bounds": {
+      "min": [-0.0050050001591444016, -0.0050050001591444016, -1.1113332829869375e-18],
+      "max": [0.005005000159144406, 0.0050050001591444016, 0.01915000006556511]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/charging_handle_ar_large.glb": {
+    "bounds": {
+      "min": [-0.02600000053644186, 0.019999999552965164, -0.2460000067949295],
+      "max": [0.028000000864267342, 0.024000000208616257, -0.03400000184774398]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/foregrip.glb": {
+    "bounds": {
+      "min": [-0.019999999552965168, -0.10000000149011612, -0.019999999552965168],
+      "max": [0.019999999552965168, 0.009999999776482582, 0.019999999552965168]
+    },
+    "materials": ["polymer-black"]
+  },
+  "assets/models/forend_pump.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, -0.02800000086426735, -6.217249129806779e-18],
+      "max": [0.028000000864267387, 0.024000000208616257, 0.17599999904632568]
+    },
+    "materials": ["wood-walnut"]
+  },
+  "assets/models/front_bead.glb": {
+    "bounds": {
+      "min": [-0.005750000011175872, 0, -0.005750000011175872],
+      "max": [0.005750000011175872, 0.014375000260770321, 0.005750000011175872]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/front_sight_ak.glb": {
+    "bounds": {
+      "min": [-0.011500000022351744, -0.011500000022351742, -0.011500000022351744],
+      "max": [0.011500000022351744, 0.051750000566244125, 0.011500000022351744]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/front_sight_sporter.glb": {
+    "bounds": {
+      "min": [-0.014375000260770323, -0.014375000260770321, -0.011500000022351745],
+      "max": [0.014375000260770323, 0.023000000044703484, 0.011500000022351745]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/gas_block_ak.glb": {
+    "bounds": {
+      "min": [-0.012000000104308137, -0.012000000104308128, -0.03999999910593033],
+      "max": [0.012000000104308132, 0.035999998450279236, 0.016000000759959224]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/gas_cylinder_ak.glb": {
+    "bounds": {
+      "min": [-0.00800000037997961, -0.00800000037997961, -1.776356923772673e-18],
+      "max": [0.008000000379979649, 0.00800000037997961, 0.1720000058412552]
+    },
+    "materials": ["steel-blued"]
+  },
   "assets/models/grenade_container.glb": {
+    "bounds": {
+      "min": [-0.035999998450279236, 0, -0.035999998450279236],
+      "max": [0.035999998450279236, 0.13600000739097595, 0.035999998450279236]
+    },
     "materials": ["steel-grey", "paint-charcoal", "cloth-olive-drab", "plastic-yellow"]
   },
-  "assets/models/grenade_launcher_stock.glb": { "materials": ["polymer-black", "steel-parkerized", "rubber-black"] },
-  "assets/models/grip_ak.glb": { "materials": ["wood-walnut"] },
-  "assets/models/grip_ar_long.glb": { "materials": ["polymer-black"] },
-  "assets/models/handguard_ak.glb": { "materials": ["wood-walnut", "steel-blued"] },
-  "assets/models/handguard_ar_large_clamped.glb": { "materials": ["polymer-black"] },
-  "assets/models/handguard_ar_large_free_float.glb": { "materials": ["polymer-black"] },
-  "assets/models/handguard_pipe.glb": { "materials": ["wood-pine", "steel-galvanised"] },
-  "assets/models/handguard_sporter.glb": { "materials": ["wood-walnut", "rubber-black"] },
-  "assets/models/improvised_suppressor.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/integral_magazine.glb": { "materials": ["steel-blued"] },
-  "assets/models/lower_ak.glb": { "materials": ["steel-blued"] },
-  "assets/models/lower_ar_large.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/lower_pipe.glb": { "materials": ["scrap-rusted"] },
-  "assets/models/lower_pump.glb": { "materials": ["steel-blued"] },
-  "assets/models/lower_sporter.glb": { "materials": ["steel-blued"] },
-  "assets/models/magazine_akm_30.glb": { "materials": ["steel-blued"] },
-  "assets/models/magazine_bmg_10.glb": { "materials": ["steel-parkerized", "rubber-black"] },
-  "assets/models/magazine_pistol_9.glb": { "materials": ["steel-blued"] },
-  "assets/models/magazine_stanag_20.glb": { "materials": ["alu-anodized-black", "steel-blued"] },
-  "assets/models/magazine_stanag_30.glb": { "materials": ["alu-anodized-black"] },
+  "assets/models/grenade_launcher_stock.glb": {
+    "bounds": {
+      "min": [0, 0, -0.024000000208616257],
+      "max": [0.2639999985694885, 0.1120000034570694, 0.024000000208616257]
+    },
+    "materials": ["polymer-black", "steel-parkerized", "rubber-black"]
+  },
+  "assets/models/grip_ak.glb": {
+    "bounds": {
+      "min": [-0.016000000759959224, -0.09600000083446503, -0.016000000759959224],
+      "max": [0.016000000759959224, 0.004000000189989805, 0.016000000759959224]
+    },
+    "materials": ["wood-walnut"]
+  },
+  "assets/models/grip_ar_long.glb": {
+    "bounds": {
+      "min": [-0.016000000759959228, -0.11599999666213989, -0.03599999845027924],
+      "max": [0.016000000759959224, 0, 0.016000000759959224]
+    },
+    "materials": ["polymer-black"]
+  },
+  "assets/models/handguard_ak.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, -0.024000000208616257, -3.552713847545346e-18],
+      "max": [0.016000000759959256, 0.03999999910593033, 0.1599999964237213]
+    },
+    "materials": ["wood-walnut", "steel-blued"]
+  },
+  "assets/models/handguard_ar_large_clamped.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, -0.024000000208616257, -5.329070564522866e-18],
+      "max": [0.024000000208616323, 0.024000000208616257, 0.29600000381469727]
+    },
+    "materials": ["polymer-black"]
+  },
+  "assets/models/handguard_ar_large_free_float.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, -0.024000000208616257, -5.329070564522866e-18],
+      "max": [0.024000000208616343, 0.03200000151991844, 0.3919999897480011]
+    },
+    "materials": ["polymer-black"]
+  },
+  "assets/models/handguard_pipe.glb": {
+    "bounds": {
+      "min": [-0.024000000208616253, -0.052000001072883606, -0.18400000035762787],
+      "max": [0.0199999995529652, 0.01600000075995922, 0.18799999356269836]
+    },
+    "materials": ["wood-pine", "steel-galvanised"]
+  },
+  "assets/models/handguard_sporter.glb": {
+    "bounds": {
+      "min": [-0.019999999552965206, -0.052000001072883606, -0.18400000035762787],
+      "max": [0.01999999955296521, -0.004000000189989805, 0.23600000143051147]
+    },
+    "materials": ["wood-walnut", "rubber-black"]
+  },
+  "assets/models/improvised_suppressor.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, -0.024000000208616257, 0.004000000189989801],
+      "max": [0.019999999552965202, 0.024000000208616257, 0.1720000058412552]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/integral_magazine.glb": {
+    "bounds": {
+      "min": [-0.012000000104308137, -0.024000000208616257, -0.03999999910593033],
+      "max": [0.012000000104308137, 0.00800000037997961, 0.03999999910593033]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/lower_ak.glb": {
+    "bounds": {
+      "min": [-0.024000000208616316, -0.0560000017285347, -0.2639999985694885],
+      "max": [0.024000000208616257, 0, 5.329070564522866e-18]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/lower_ar_large.glb": {
+    "bounds": {
+      "min": [-0.02400000020861631, -0.07199999690055847, -0.23199999332427979],
+      "max": [0.024000000208616253, 0, -0.012000000104308123]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/lower_pipe.glb": {
+    "bounds": {
+      "min": [-0.016000000759959263, -0.02800000086426735, -0.18400000035762787],
+      "max": [0.01600000075995922, 0.012000000104308128, 3.552713847545346e-18]
+    },
+    "materials": ["scrap-rusted"]
+  },
+  "assets/models/lower_pump.glb": {
+    "bounds": {
+      "min": [-0.016000000759959263, -0.02800000086426735, -0.18400000035762787],
+      "max": [0.0160000007599592, 0, -0.09200000017881393]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/lower_sporter.glb": {
+    "bounds": {
+      "min": [-0.016000000759959263, -0.02800000086426735, -0.18400000035762787],
+      "max": [0.01600000075995922, 0.012000000104308128, 3.552713847545346e-18]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/magazine_akm_30.glb": {
+    "bounds": {
+      "min": [-0.016000000759959228, -0.18000000715255737, -0.03200000151991845],
+      "max": [0.016000000759959245, 0, 0.1120000034570694]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/magazine_bmg_10.glb": {
+    "bounds": {
+      "min": [-0.024000000208616274, -0.13600000739097595, -0.07599999755620956],
+      "max": [0.024000000208616274, 0.00800000037997961, 0.07599999755620956]
+    },
+    "materials": ["steel-parkerized", "rubber-black"]
+  },
+  "assets/models/magazine_pistol_9.glb": {
+    "bounds": {
+      "min": [-0.012000000104308134, -0.004000000189989805, -0.019999999552965168],
+      "max": [0.012000000104308134, 0.06800000369548798, 0.019999999552965168]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/magazine_stanag_20.glb": {
+    "bounds": {
+      "min": [-0.012000000104308135, -0.11599999666213989, -0.03200000151991844],
+      "max": [0.012000000104308135, 0.00800000037997961, 0.03200000151991844]
+    },
+    "materials": ["alu-anodized-black", "steel-blued"]
+  },
+  "assets/models/magazine_stanag_30.glb": {
+    "bounds": {
+      "min": [-0.012000000104308135, -0.18799999356269836, -0.03200000151991844],
+      "max": [0.012000000104308139, 0.00800000037997961, 0.04800000041723251]
+    },
+    "materials": ["alu-anodized-black"]
+  },
   "assets/models/mortar_round_container.glb": {
+    "bounds": {
+      "min": [-0.20000000298023224, 0, -0.03999999910593033],
+      "max": [0.20000000298023224, 0.07599999755620956, 0.03999999910593033]
+    },
     "materials": ["steel-grey", "paint-charcoal", "cloth-olive-drab", "plastic-yellow"]
   },
-  "assets/models/mortar_tube.glb": { "materials": ["paint-olive", "steel-parkerized", "paint-olive", "polymer-black"] },
-  "assets/models/optic_digital_thermal.glb": { "materials": ["alu-anodized-black", "glass-lens-amber"] },
-  "assets/models/optic_fixed_prism_4x.glb": { "materials": ["alu-anodized-black", "glass-lens-green"] },
-  "assets/models/optic_high_mag_5_25x.glb": { "materials": ["alu-anodized-black", "glass-lens-amber"] },
+  "assets/models/mortar_tube.glb": {
+    "bounds": {
+      "min": [-0.27200001478195185, 0, -0.21600000560283666],
+      "max": [0.272000014781952, 0.9639999866485596, 0.5839999914169313]
+    },
+    "materials": ["paint-olive", "steel-parkerized", "paint-olive", "polymer-black"]
+  },
+  "assets/models/optic_digital_thermal.glb": {
+    "bounds": {
+      "min": [-0.03999999910593037, 0, -0.1720000058412552],
+      "max": [0.03799999877810482, 0.0860000029206276, 0.17000000178813934]
+    },
+    "materials": ["alu-anodized-black", "glass-lens-amber"]
+  },
+  "assets/models/optic_fixed_prism_4x.glb": {
+    "bounds": {
+      "min": [-0.01999999955296518, 0, -0.07599999755620958],
+      "max": [0.032000001519918456, 0.05999999865889549, 0.07599999755620956]
+    },
+    "materials": ["alu-anodized-black", "glass-lens-green"]
+  },
+  "assets/models/optic_high_mag_5_25x.glb": {
+    "bounds": {
+      "min": [-0.037999998778104824, 0, -0.18199999630451202],
+      "max": [0.03200000151991848, 0.07199999690055847, 0.18199999630451202]
+    },
+    "materials": ["alu-anodized-black", "glass-lens-amber"]
+  },
   "assets/models/optic_holographic.glb": {
+    "bounds": {
+      "min": [-0.026000000536441813, 0, -0.04399999976158143],
+      "max": [0.026000000536441813, 0.057999998331069946, 0.046000000089406974]
+    },
     "materials": ["glass-lens-amber", "alu-anodized-black"],
     "pieces": ["optic-ads-housing", "optic-near-frame"]
   },
-  "assets/models/optic_hunting_3_9x.glb": { "materials": ["alu-anodized-black", "glass-lens-green"] },
-  "assets/models/optic_lpvo_1_6x.glb": { "materials": ["alu-anodized-black", "glass-lens-green"] },
-  "assets/models/optic_mini_reflex.glb": { "materials": ["glass-lens-amber", "alu-anodized-black"] },
-  "assets/models/optic_tube_dot.glb": { "materials": ["alu-anodized-black", "glass-lens-amber"] },
-  "assets/models/pistol_frame.glb": { "materials": ["steel-blued"] },
-  "assets/models/pistol_service.glb": { "materials": ["steel-blued", "steel-blued", "steel-blued", "steel-blued"] },
-  "assets/models/pistol_slide.glb": { "materials": ["steel-blued"] },
-  "assets/models/rail_front_sight.glb": { "materials": ["steel-parkerized"] },
-  "assets/models/rail_peep_rear_sight.glb": { "materials": ["steel-parkerized"] },
-  "assets/models/rail_rear_sight.glb": { "materials": ["steel-parkerized"] },
-  "assets/models/real_suppressor.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/rear_sight_ak.glb": { "materials": ["steel-blued"] },
-  "assets/models/rear_sight_sporter.glb": { "materials": ["steel-blued"] },
-  "assets/models/receiver_ak.glb": { "materials": ["steel-blued"] },
-  "assets/models/receiver_ar_large.glb": { "materials": ["alu-anodized-black"] },
-  "assets/models/receiver_pipe.glb": { "materials": ["scrap-rusted"] },
-  "assets/models/receiver_pump.glb": { "materials": ["steel-blued"] },
-  "assets/models/receiver_sporter.glb": { "materials": ["steel-blued"] },
+  "assets/models/optic_hunting_3_9x.glb": {
+    "bounds": {
+      "min": [-0.028000000864267384, 0, -0.15000000596046448],
+      "max": [0.026000000536441838, 0.05400000140070915, 0.15199999511241913]
+    },
+    "materials": ["alu-anodized-black", "glass-lens-green"]
+  },
+  "assets/models/optic_lpvo_1_6x.glb": {
+    "bounds": {
+      "min": [-0.03200000151991847, 0, -0.11599999666213989],
+      "max": [0.019999999552965195, 0.05400000140070915, 0.14000000059604645]
+    },
+    "materials": ["alu-anodized-black", "glass-lens-green"]
+  },
+  "assets/models/optic_mini_reflex.glb": {
+    "bounds": {
+      "min": [-0.01400000043213368, 0, -0.026000000536441806],
+      "max": [0.017999999225139625, 0.03200000151991844, 0.026000000536441806]
+    },
+    "materials": ["glass-lens-amber", "alu-anodized-black"]
+  },
+  "assets/models/optic_tube_dot.glb": {
+    "bounds": {
+      "min": [-0.017999999225139625, 0, -0.034000001847743995],
+      "max": [0.017999999225139625, 0.03999999910593033, 0.034000001847743995]
+    },
+    "materials": ["alu-anodized-black", "glass-lens-amber"]
+  },
+  "assets/models/pistol_frame.glb": {
+    "bounds": {
+      "min": [-0.01600000075995925, -0.10000000149011612, -0.12399999797344208],
+      "max": [0.016000000759959245, 0.01600000075995922, 0.10400000214576721]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/pistol_service.glb": {
+    "bounds": {
+      "min": [-0.01600000075995925, -0.10198456599522925, -0.12399999797344208],
+      "max": [0.016000000759959245, 0.02399999791383743, 0.11599999666213989]
+    },
+    "materials": ["steel-blued", "steel-blued", "steel-blued", "steel-blued"]
+  },
+  "assets/models/pistol_slide.glb": {
+    "bounds": {
+      "min": [-0.012000000104308147, 0.004000000189989805, -0.08399999886751175],
+      "max": [0.012000000104308151, 0.04399999976158142, 0.10400000214576721]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/rail_front_sight.glb": {
+    "bounds": {
+      "min": [-0.011500000022351744, -0.004000000189989805, -0.011500000022351744],
+      "max": [0.011500000022351744, 0.020124999806284904, 0.011500000022351744]
+    },
+    "materials": ["steel-parkerized"]
+  },
+  "assets/models/rail_peep_rear_sight.glb": {
+    "bounds": {
+      "min": [-0.011500000022351744, -0.004000000189989805, -0.011500000022351744],
+      "max": [0.011500000022351744, 0.03737499937415123, 0.011500000022351744]
+    },
+    "materials": ["steel-parkerized"]
+  },
+  "assets/models/rail_rear_sight.glb": {
+    "bounds": {
+      "min": [-0.011500000022351744, -0.004000000189989805, -0.011500000022351744],
+      "max": [0.011500000022351744, 0.03449999913573265, 0.011500000022351744]
+    },
+    "materials": ["steel-parkerized"]
+  },
+  "assets/models/real_suppressor.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, -0.01600000075995922, 0.004000000189989802],
+      "max": [0.016000000759959252, 0.01600000075995922, 0.14000000059604645]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/rear_sight_ak.glb": {
+    "bounds": {
+      "min": [-0.012937500141561031, 0, -0.0007187500013969867],
+      "max": [0.012937500141561031, 0.005750000011175871, 0.0007187500013969867]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/rear_sight_sporter.glb": {
+    "bounds": {
+      "min": [-0.0071875001303851604, 0, -0.0007187500013969855],
+      "max": [0.0071875001303851604, 0.011500000022351742, 0.0007187500013969855]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/receiver_ak.glb": {
+    "bounds": {
+      "min": [-0.024000000208616316, -0.012000000104308128, -0.2639999985694885],
+      "max": [0.024000000208616267, 0.04399999976158142, 0.039999999105930335]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/receiver_ar_large.glb": {
+    "bounds": {
+      "min": [-0.02400000020861631, -0.024000000208616257, -0.23199999332427979],
+      "max": [0.024000000208616257, 0.03200000151991844, 5.329070564522866e-18]
+    },
+    "materials": ["alu-anodized-black"]
+  },
+  "assets/models/receiver_pipe.glb": {
+    "bounds": {
+      "min": [-0.01600000075995927, -0.052000001072883606, -0.2199999988079071],
+      "max": [0.01600000075995922, 0.01600000075995922, 3.552713847545346e-18]
+    },
+    "materials": ["scrap-rusted"]
+  },
+  "assets/models/receiver_pump.glb": {
+    "bounds": {
+      "min": [-0.016000000759959263, -0.03999999910593033, -0.18400000035762787],
+      "max": [0.01600000075995923, 0.01600000075995922, 0.039999999105930335]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/receiver_sporter.glb": {
+    "bounds": {
+      "min": [-0.01600000075995927, -0.052000001072883606, -0.2199999988079071],
+      "max": [0.01600000075995922, 0.01600000075995922, 3.552713847545346e-18]
+    },
+    "materials": ["steel-blued"]
+  },
   "assets/models/recoilless_round_container.glb": {
+    "bounds": {
+      "min": [-0.47999998927116394, 0, -0.12999999523162842],
+      "max": [0.47999998927116394, 0.17000000178813934, 0.12999999523162842]
+    },
     "materials": ["paint-charcoal", "paint-olive", "plastic-yellow", "steel", "plastic-black"]
   },
   "assets/models/revolver.glb": {
+    "bounds": {
+      "min": [-0.02000000141561032, -0.1399999955892563, -0.16400000363588332],
+      "max": [0.01999999955296517, 0.024000000208616257, 0.11999999731779099]
+    },
     "materials": ["steel-stainless", "steel-stainless", "steel-stainless", "wood-walnut"]
   },
-  "assets/models/revolver_barrel.glb": { "materials": ["steel-stainless"] },
-  "assets/models/revolver_crane.glb": { "materials": ["steel-stainless"] },
-  "assets/models/revolver_cylinder.glb": { "materials": ["steel-stainless"] },
-  "assets/models/revolver_ejector.glb": { "materials": ["steel-stainless"] },
-  "assets/models/revolver_frame.glb": { "materials": ["steel-stainless"] },
-  "assets/models/revolver_grip.glb": { "materials": ["wood-walnut"] },
-  "assets/models/revolver_hammer.glb": { "materials": ["steel-stainless"] },
-  "assets/models/revolver_trigger.glb": { "materials": ["steel-stainless"] },
+  "assets/models/revolver_barrel.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, -0.024000000208616257, -2.664535282261433e-18],
+      "max": [0.012000000104308154, 0.024000000208616257, 0.11999999731779099]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/revolver_crane.glb": {
+    "bounds": {
+      "min": [-0.0040000001899898, -0.02800000086426735, 0.024000000208616257],
+      "max": [0.004000000189989814, -0.004000000189989805, 0.03999999910593033]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/revolver_cylinder.glb": {
+    "bounds": {
+      "min": [-0.01999999955296517, -0.019999999552965164, -0.028000000864267353],
+      "max": [0.01999999955296517, 0.019999999552965164, 0.028000000864267353]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/revolver_ejector.glb": {
+    "bounds": {
+      "min": [-0.012000000104308135, -0.012000000104308128, -0.03200000151991844],
+      "max": [0.01200000010430815, 0.012000000104308128, 0.09600000083446503]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/revolver_frame.glb": {
+    "bounds": {
+      "min": [-0.01999999955296519, -0.08799999952316284, -0.11599999666213989],
+      "max": [0.019999999552965168, 0.019999999552965164, 0.016000000759959224]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/revolver_grip.glb": {
+    "bounds": {
+      "min": [-0.019999999552965178, -0.07999999821186066, -0.06400000303983688],
+      "max": [0.019999999552965168, 0.03999999910593033, 0.016000000759959224]
+    },
+    "materials": ["wood-walnut"]
+  },
+  "assets/models/revolver_hammer.glb": {
+    "bounds": {
+      "min": [-0.004000000189989828, -0.01600000075995922, -0.10000000149011612],
+      "max": [0.00400000018998979, 0.004000000189989805, -0.07199999690055847]
+    },
+    "materials": ["steel-stainless"]
+  },
+  "assets/models/revolver_trigger.glb": {
+    "bounds": {
+      "min": [-0.0020000000949949135, -0.07999999821186066, -0.04800000041723251],
+      "max": [0.0020000000949948957, -0.052000001072883606, -0.03200000151991844]
+    },
+    "materials": ["steel-stainless"]
+  },
   "assets/models/rifle_ak.glb": {
+    "bounds": {
+      "min": [-0.04800000041723253, -0.20800000190734863, -0.48400000524520875],
+      "max": [0.024000000208616267, 0.051750000566244125, 0.39200000020861625]
+    },
     "materials": [
       "steel-blued",
       "steel-blued",
@@ -140,6 +800,10 @@
     ]
   },
   "assets/models/rifle_anti_materiel.glb": {
+    "bounds": {
+      "min": [-0.059999998658895506, -0.1800000033378601, -0.6160000276565551],
+      "max": [0.10800000075995925, 0.06612499937415123, 0.640000002861023]
+    },
     "materials": [
       "steel-parkerized",
       "steel-parkerized",
@@ -160,6 +824,10 @@
     ]
   },
   "assets/models/rifle_assault.glb": {
+    "bounds": {
+      "min": [-0.021999999880790752, -0.21599999351411778, -0.4899999974340106],
+      "max": [0.01999999955296521, 0.071789996977043, 0.4280000009525718]
+    },
     "materials": [
       "alu-anodized-black",
       "alu-anodized-black",
@@ -176,6 +844,10 @@
     ]
   },
   "assets/models/rifle_hunting.glb": {
+    "bounds": {
+      "min": [-0.051999999958049846, -0.148, -0.5039999928474426],
+      "max": [0.019999999552965206, 0.023000000044703484, 0.5519999861717224]
+    },
     "materials": [
       "steel-blued",
       "steel-blued",
@@ -191,6 +863,10 @@
     ]
   },
   "assets/models/rifle_pipe.glb": {
+    "bounds": {
+      "min": [-0.051999999958049846, -0.11600000220537185, -0.5000000145435333],
+      "max": [0.01999999955296516, 0.023000000044703484, 0.4359999895095825]
+    },
     "materials": [
       "scrap-rusted",
       "scrap-rusted",
@@ -204,19 +880,95 @@
       "tape-grey"
     ]
   },
-  "assets/models/round_120x570.glb": { "materials": ["brass", "paint-olive", "copper"] },
-  "assets/models/round_12_h_gauge_h_00_h_buck.glb": { "materials": ["brass", "plastic-red", "paperboard-brown"] },
-  "assets/models/round_308_h_winchester.glb": { "materials": ["brass", "copper"] },
-  "assets/models/round_338_h_lapua_h_magnum.glb": { "materials": ["brass", "copper"] },
-  "assets/models/round_357_h_magnum.glb": { "materials": ["brass", "copper"] },
-  "assets/models/round_40x365r.glb": { "materials": ["brass", "paint-olive", "copper"] },
-  "assets/models/round_50_h_bmg.glb": { "materials": ["brass", "copper"] },
-  "assets/models/round_5_d_56x45.glb": { "materials": ["brass", "copper"] },
-  "assets/models/round_7_d_62x39.glb": { "materials": ["steel-polymer-coated", "brass", "copper"] },
-  "assets/models/round_7_d_62x54r.glb": { "materials": ["steel-polymer-coated", "brass", "copper"] },
-  "assets/models/round_9x19.glb": { "materials": ["brass", "copper"] },
-  "assets/models/scrap_foregrip.glb": { "materials": ["scrap-rusted", "wood-birch", "rubber-black"] },
+  "assets/models/round_120x570.glb": {
+    "bounds": {
+      "min": [-0.08449999988079071, -0.08449999988079071, -1.8762769089695366e-17],
+      "max": [0.08449999988079084, 0.08449999988079071, 0.984000027179718]
+    },
+    "materials": ["brass", "paint-olive", "copper"]
+  },
+  "assets/models/round_12_h_gauge_h_00_h_buck.glb": {
+    "bounds": {
+      "min": [-0.011250000447034836, -0.011250000447034836, -2.4980019046682757e-18],
+      "max": [0.011250000447034836, 0.011250000447034836, 0.06222999840974808]
+    },
+    "materials": ["brass", "plastic-red", "paperboard-brown"]
+  },
+  "assets/models/round_308_h_winchester.glb": {
+    "bounds": {
+      "min": [-0.006005000323057175, -0.006005000323057175, -1.3333779243079157e-18],
+      "max": [0.006005000323057186, 0.006005000323057175, 0.0711200013756752]
+    },
+    "materials": ["brass", "copper"]
+  },
+  "assets/models/round_338_h_lapua_h_magnum.glb": {
+    "bounds": {
+      "min": [-0.0074650002643466, -0.0074650002643466, -1.657563034462095e-18],
+      "max": [0.007465000264346615, 0.0074650002643466, 0.09350000321865082]
+    },
+    "materials": ["brass", "copper"]
+  },
+  "assets/models/round_357_h_magnum.glb": {
+    "bounds": {
+      "min": [-0.005590000189840794, -0.005590000189840794, -1.241229383684049e-18],
+      "max": [0.0055900001898408005, 0.005590000189840794, 0.040389999747276306]
+    },
+    "materials": ["brass", "copper"]
+  },
+  "assets/models/round_40x365r.glb": {
+    "bounds": {
+      "min": [-0.032499998807907104, -0.032499998807907104, -7.216449395365721e-18],
+      "max": [0.03249999880790719, 0.032499998807907104, 0.5339999794960022]
+    },
+    "materials": ["brass", "paint-olive", "copper"]
+  },
+  "assets/models/round_50_h_bmg.glb": {
+    "bounds": {
+      "min": [-0.010209999978542328, -0.010209999978542328, -2.2670754115200093e-18],
+      "max": [0.01020999997854235, 0.010209999978542328, 0.13842999935150146]
+    },
+    "materials": ["brass", "copper"]
+  },
+  "assets/models/round_5_d_56x45.glb": {
+    "bounds": {
+      "min": [-0.004800000227987766, -0.004800000227987766, -1.0658141542636038e-18],
+      "max": [0.004800000227987776, 0.004800000227987766, 0.05740000307559967]
+    },
+    "materials": ["brass", "copper"]
+  },
+  "assets/models/round_7_d_62x39.glb": {
+    "bounds": {
+      "min": [-0.005675000138580799, -0.005675000138580799, -1.2601031637206715e-18],
+      "max": [0.005675000138580808, 0.005675000138580799, 0.0560000017285347]
+    },
+    "materials": ["steel-polymer-coated", "brass", "copper"]
+  },
+  "assets/models/round_7_d_62x54r.glb": {
+    "bounds": {
+      "min": [-0.00723999971523881, -0.00723999971523881, -1.6076028764275406e-18],
+      "max": [0.007239999715238822, 0.00723999971523881, 0.07716000080108643]
+    },
+    "materials": ["steel-polymer-coated", "brass", "copper"]
+  },
+  "assets/models/round_9x19.glb": {
+    "bounds": {
+      "min": [-0.0050050001591444016, -0.0050050001591444016, -1.1113332829869375e-18],
+      "max": [0.005005000159144406, 0.0050050001591444016, 0.029690001159906387]
+    },
+    "materials": ["brass", "copper"]
+  },
+  "assets/models/scrap_foregrip.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.024000000208616257],
+      "max": [0.024000000208616257, 0.08799999952316284, 0.024000000208616257]
+    },
+    "materials": ["scrap-rusted", "wood-birch", "rubber-black"]
+  },
   "assets/models/shotgun_pump.glb": {
+    "bounds": {
+      "min": [-0.0280000008642674, -0.1560000022649765, -0.56800000333786],
+      "max": [0.028000000864267335, 0.02875000026077032, 0.4559999969005585]
+    },
     "materials": [
       "steel-blued",
       "steel-blued",
@@ -229,19 +981,95 @@
       "steel-blued"
     ]
   },
-  "assets/models/shotshell_box.glb": { "materials": ["paperboard-brown", "plastic-red"] },
-  "assets/models/stock_ak_long.glb": { "materials": ["steel-blued", "wood-walnut"] },
-  "assets/models/stock_m4_long.glb": { "materials": ["polymer-black"] },
-  "assets/models/stock_pipe.glb": { "materials": ["wood-pine", "tape-grey"] },
-  "assets/models/stock_sporting_medium.glb": { "materials": ["rubber-black", "wood-walnut"] },
-  "assets/models/stock_tapered_medium.glb": { "materials": ["rubber-black", "wood-walnut"] },
-  "assets/models/tactical_flashlight_mount.glb": { "materials": ["alu-anodized-black"] },
+  "assets/models/shotshell_box.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.05000000074505806],
+      "max": [0.05999999865889549, 0.07999999821186066, 0.05000000074505806]
+    },
+    "materials": ["paperboard-brown", "plastic-red"]
+  },
+  "assets/models/stock_ak_long.glb": {
+    "bounds": {
+      "min": [-0.01600000075995927, -0.10000000149011612, -0.2199999988079071],
+      "max": [0.01600000075995922, 0.004000000189989805, 3.552713847545346e-18]
+    },
+    "materials": ["steel-blued", "wood-walnut"]
+  },
+  "assets/models/stock_m4_long.glb": {
+    "bounds": {
+      "min": [-0.024000000208616316, -0.07199999690055847, -0.2639999985694885],
+      "max": [0.024000000208616257, 0.019999999552965164, 5.329070564522866e-18]
+    },
+    "materials": ["polymer-black"]
+  },
+  "assets/models/stock_pipe.glb": {
+    "bounds": {
+      "min": [-0.016000000759959256, -0.09200000017881393, -0.3160000145435333],
+      "max": [0.016000000759959193, 0.01600000075995922, 2.664535282261433e-18]
+    },
+    "materials": ["wood-pine", "tape-grey"]
+  },
+  "assets/models/stock_sporting_medium.glb": {
+    "bounds": {
+      "min": [-0.01600000075995929, -0.12800000607967377, -0.3199999928474426],
+      "max": [0.01600000075995922, 0.012000000104308128, 3.552713847545346e-18]
+    },
+    "materials": ["rubber-black", "wood-walnut"]
+  },
+  "assets/models/stock_tapered_medium.glb": {
+    "bounds": {
+      "min": [-0.016000000759959308, -0.14399999380111694, -0.3840000033378601],
+      "max": [0.01600000075995922, 0.012000000104308128, 3.552713847545346e-18]
+    },
+    "materials": ["rubber-black", "wood-walnut"]
+  },
+  "assets/models/tactical_flashlight_mount.glb": {
+    "bounds": {
+      "min": [-0.02400000020861626, -0.00800000037997961, -0.012000000104308128],
+      "max": [2.664535282261433e-18, 0.00800000037997961, 0.012000000104308134]
+    },
+    "materials": ["alu-anodized-black"]
+  },
   "assets/models/taped_flashlight_mount.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.024000000208616257],
+      "max": [0.07199999690055847, 0.03999999910593033, 0.024000000208616257]
+    },
     "materials": ["steel-grey", "polymer-black", "plastic-white", "tape-grey"]
   },
-  "assets/models/three_clip_ammunition_carton.glb": { "materials": ["paperboard-brown", "paint-charcoal"] },
-  "assets/models/tube_magazine.glb": { "materials": ["steel-blued"] },
-  "assets/models/weapon_sling.glb": { "materials": ["cord-olive", "steel-grey"] },
-  "assets/models/weapon_sling_worn.glb": { "materials": ["cord-olive", "steel-grey"] },
-  "assets/models/weapon_sling_worn_jacket.glb": { "materials": ["cord-olive", "steel-grey"] }
+  "assets/models/three_clip_ammunition_carton.glb": {
+    "bounds": {
+      "min": [-0.04600000008940697, 0, -0.029999999329447746],
+      "max": [0.04600000008940697, 0.041999999433755875, 0.03200000151991844]
+    },
+    "materials": ["paperboard-brown", "paint-charcoal"]
+  },
+  "assets/models/tube_magazine.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, -0.01600000075995922, -3.552713847545346e-18],
+      "max": [0.01600000075995929, 0.01600000075995922, 0.31200000643730164]
+    },
+    "materials": ["steel-blued"]
+  },
+  "assets/models/weapon_sling.glb": {
+    "bounds": {
+      "min": [-0.18000000715255737, -0.009999999776482582, -0.05000000074505806],
+      "max": [0.18000000715255737, 0.019999999552965164, 0.05000000074505806]
+    },
+    "materials": ["cord-olive", "steel-grey"]
+  },
+  "assets/models/weapon_sling_worn.glb": {
+    "bounds": {
+      "min": [-0.20399999618530273, 0.41999998688697815, -0.19200000166893005],
+      "max": [-0.18000000715255737, 0.6679999828338623, 0.012000000104308128]
+    },
+    "materials": ["cord-olive", "steel-grey"]
+  },
+  "assets/models/weapon_sling_worn_jacket.glb": {
+    "bounds": {
+      "min": [-0.18799999356269836, 0.41999998688697815, -0.19599999487400055],
+      "max": [-0.164000004529953, 0.699999988079071, 0.18799999356269836]
+    },
+    "materials": ["cord-olive", "steel-grey"]
+  }
 }

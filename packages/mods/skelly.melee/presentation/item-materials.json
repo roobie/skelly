@@ -1,6 +1,16 @@
 {
-  "assets/models/arming_sword.glb": { "materials": ["steel-bright", "steel-grey", "leather-brown"] },
+  "assets/models/arming_sword.glb": {
+    "bounds": {
+      "min": [-0.01600000075995926, -0.0820000022649765, -0.1720000058412552],
+      "max": [0.01600000075995922, 0.0820000022649765, 0.7979999780654907]
+    },
+    "materials": ["steel-bright", "steel-grey", "leather-brown"]
+  },
   "assets/models/ballistic_shield.glb": {
+    "bounds": {
+      "min": [-0.25600001215934753, 0, -0.4560000002384186],
+      "max": [0.25600001215934753, 0.07999999821186066, 0.4560000002384186]
+    },
     "materials": [
       "plastic-matte-black",
       "glass-clear",
@@ -12,9 +22,25 @@
       "webbing-black"
     ]
   },
-  "assets/models/baseball_bat.glb": { "materials": ["wood-birch"] },
-  "assets/models/bayonet.glb": { "materials": ["steel-parkerized", "steel-bright", "polymer-black", "steel-grey"] },
+  "assets/models/baseball_bat.glb": {
+    "bounds": {
+      "min": [-0.03599999845027931, -0.035999998450279236, -0.35199999809265137],
+      "max": [0.03599999845027933, 0.035999998450279236, 0.42800000309944153]
+    },
+    "materials": ["wood-birch"]
+  },
+  "assets/models/bayonet.glb": {
+    "bounds": {
+      "min": [-0.016000000759959252, -0.029999999329447746, -0.14000000059604645],
+      "max": [0.014000000432133676, 0.04800000041723251, 0.1720000058412552]
+    },
+    "materials": ["steel-parkerized", "steel-bright", "polymer-black", "steel-grey"]
+  },
   "assets/models/blade_trap.glb": {
+    "bounds": {
+      "min": [-0.1599999964237213, 0, -0.15199999511241913],
+      "max": [0.5600000023841858, 0.31200000643730164, 0.15199999511241913]
+    },
     "materials": [
       "wood-pine",
       "plastic-red",
@@ -27,15 +53,45 @@
     ]
   },
   "assets/models/booby_trap.glb": {
+    "bounds": {
+      "min": [-0.03799999877810478, 0, -0.03799999877810478],
+      "max": [0.06599999964237213, 0.15800000727176666, 0.10599999874830246]
+    },
     "materials": ["steel-galvanised", "plastic-black", "steel-grey", "steel-bright", "cord-cotton"]
   },
-  "assets/models/braided_steel_belt.glb": { "materials": ["steel-grey", "steel-parkerized", "steel-bright"] },
-  "assets/models/bundle_javelin.glb": { "materials": ["wood-pine", "wood-walnut", "cord-olive"] },
-  "assets/models/caltrops.glb": { "materials": ["iron-dull"] },
+  "assets/models/braided_steel_belt.glb": {
+    "bounds": {
+      "min": [-0.33000001311302185, -0.004000000189989805, -0.05000000074505806],
+      "max": [0.2980000078678131, 0.02199999988079071, 0.0560000017285347]
+    },
+    "materials": ["steel-grey", "steel-parkerized", "steel-bright"]
+  },
+  "assets/models/bundle_javelin.glb": {
+    "bounds": {
+      "min": [-0.7200000286102295, -0.019999999552965164, -0.03999999910593033],
+      "max": [0.7200000286102295, 0.06400000303983688, 0.03999999910593033]
+    },
+    "materials": ["wood-pine", "wood-walnut", "cord-olive"]
+  },
+  "assets/models/caltrops.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.05400000140070915],
+      "max": [0.052000001072883606, 0.02800000086426735, 0.04800000041723251]
+    },
+    "materials": ["iron-dull"]
+  },
   "assets/models/cavalry_sabre.glb": {
+    "bounds": {
+      "min": [-0.03599999845027927, -0.07000000029802322, -0.1459999978542328],
+      "max": [0.014000000432133675, 0.09799999743700027, 0.878000020980835]
+    },
     "materials": ["steel-bright", "steel-mirror", "brass-polished", "leather-black", "brass-dull"]
   },
   "assets/models/conducted_energy_weapon.glb": {
+    "bounds": {
+      "min": [-0.019999999552965178, 0, -0.06599999964237213],
+      "max": [0.019999999552965175, 0.08799999952316284, 0.10000000149011612]
+    },
     "materials": [
       "plastic-yellow",
       "rubber-black",
@@ -48,19 +104,53 @@
       "steel-gunmetal"
     ]
   },
-  "assets/models/copper_knife.glb": { "materials": ["copper", "bronze"] },
+  "assets/models/copper_knife.glb": {
+    "bounds": {
+      "min": [-0.017999999225139618, -0.014000000432133675, -0.10000000149011612],
+      "max": [0.016000000759959256, 0.014000000432133675, 0.15000000596046448]
+    },
+    "materials": ["copper", "bronze"]
+  },
   "assets/models/crossbow_trap.glb": {
+    "bounds": {
+      "min": [-0.25200000405311584, 0, -0.3440000116825104],
+      "max": [0.25200000405311584, 0.07199999690055847, 0.2800000011920929]
+    },
     "materials": ["wood-pine", "wood-walnut", "plastic-black", "cord-olive", "alu-bare", "steel-grey", "cord-cotton"]
   },
   "assets/models/expandable_baton.glb": {
+    "bounds": {
+      "min": [-0.01400000043213373, 0, -0.26600000262260437],
+      "max": [0.014000000432133652, 0.02800000086426735, 0.2680000066757202]
+    },
     "materials": ["plastic-matte-black", "rubber-black", "steel-gunmetal", "steel-blued"]
   },
   "assets/models/flame_marked_fist_guards.glb": {
+    "bounds": {
+      "min": [-0.14399999380111694, 0, -0.06800000369548798],
+      "max": [0.14399999380111694, 0.04399999976158142, 0.1120000034570694]
+    },
     "materials": ["leather-tan", "leather-oxblood", "steel-grey", "steel-bright", "crystal-glow-violet"]
   },
-  "assets/models/glass_caltrops.glb": { "materials": ["resin-honey", "glass-clear"] },
-  "assets/models/kabar.glb": { "materials": ["rubber-black", "steel-blued"] },
+  "assets/models/glass_caltrops.glb": {
+    "bounds": {
+      "min": [-0.06599999964237213, 0.0020000000949949026, -0.06800000369548798],
+      "max": [0.07400000095367432, 0.029999999329447746, 0.057999998331069946]
+    },
+    "materials": ["resin-honey", "glass-clear"]
+  },
+  "assets/models/kabar.glb": {
+    "bounds": {
+      "min": [-0.01600000075995925, -0.035999998450279236, -0.13199999928474426],
+      "max": [0.016000000759959224, 0.035999998450279236, 0.2199999988079071]
+    },
+    "materials": ["rubber-black", "steel-blued"]
+  },
   "assets/models/katana.glb": {
+    "bounds": {
+      "min": [-0.035999998450279236, -0.03799999877810478, -0.2720000147819519],
+      "max": [0.035999998450279236, 0.07999999821186066, 0.6959999799728394]
+    },
     "materials": [
       "steel-mirror",
       "steel-hardened",
@@ -73,20 +163,74 @@
       "satin-black"
     ]
   },
-  "assets/models/kite_shield.glb": { "materials": ["leather-oxblood", "skin-rawhide", "iron-dull", "leather-brown"] },
-  "assets/models/landmine.glb": { "materials": ["paint-olive", "cloth-yellow", "steel-grey", "steel-bright"] },
-  "assets/models/long_pole.glb": { "materials": ["wood-birch", "wood-oak"] },
-  "assets/models/machete.glb": { "materials": ["wood-walnut", "steel-grey"] },
-  "assets/models/nailboard.glb": { "materials": ["wood-oak", "wood-pine", "steel-bright"] },
-  "assets/models/pike_pole.glb": { "materials": ["plastic-yellow", "rubber-black", "steel-grey"] },
-  "assets/models/primitive_knife.glb": { "materials": ["wood-walnut", "stone-grey", "stone-whet", "skin-rawhide"] },
+  "assets/models/kite_shield.glb": {
+    "bounds": {
+      "min": [-0.23999999463558197, 0, -0.49799999594688416],
+      "max": [0.23999999463558197, 0.1080000028014183, 0.49799999594688416]
+    },
+    "materials": ["leather-oxblood", "skin-rawhide", "iron-dull", "leather-brown"]
+  },
+  "assets/models/landmine.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.052000001072883606],
+      "max": [0.052000001072883606, 0.17599999904632568, 0.052000001072883606]
+    },
+    "materials": ["paint-olive", "cloth-yellow", "steel-grey", "steel-bright"]
+  },
+  "assets/models/long_pole.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -4.440891999238953e-18],
+      "max": [0.01999999955296584, 0.03999999910593033, 3.049999952316284]
+    },
+    "materials": ["wood-birch", "wood-oak"]
+  },
+  "assets/models/machete.glb": {
+    "bounds": {
+      "min": [-0.016000000759959283, -0.052000001072883606, -0.2759999930858612],
+      "max": [0.016000000759959186, 0.024000000208616257, 0.24400000274181366]
+    },
+    "materials": ["wood-walnut", "steel-grey"]
+  },
+  "assets/models/nailboard.glb": {
+    "bounds": {
+      "min": [-0.3240000009536743, 0, -0.12399999797344208],
+      "max": [0.3240000009536743, 0.07999999821186066, 0.12399999797344208]
+    },
+    "materials": ["wood-oak", "wood-pine", "steel-bright"]
+  },
+  "assets/models/pike_pole.glb": {
+    "bounds": {
+      "min": [-0.07000000029802289, -0.019999999552965164, -4.440891999238953e-18],
+      "max": [0.019999999552965515, 0.019999999552965164, 1.5800000429153442]
+    },
+    "materials": ["plastic-yellow", "rubber-black", "steel-grey"]
+  },
+  "assets/models/primitive_knife.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, -0.017999999225139618, -0.12999999523162842],
+      "max": [0.017999999225139646, 0.017999999225139618, 0.11999999731779099]
+    },
+    "materials": ["wood-walnut", "stone-grey", "stone-whet", "skin-rawhide"]
+  },
   "assets/models/riot_shield.glb": {
+    "bounds": {
+      "min": [-0.30399999022483826, 0, -0.4560000002384186],
+      "max": [0.30399999022483826, 0.07199999690055847, 0.4560000002384186]
+    },
     "materials": ["plastic-clear", "rubber-black", "rubber-black", "plastic-black", "neoprene-black", "webbing-black"]
   },
   "assets/models/rune_carved_steel_gauntlet.glb": {
+    "bounds": {
+      "min": [-0.07199999690055847, 0, -0.12800000607967377],
+      "max": [0.10000000149011612, 0.04399999976158142, 0.1720000058412552]
+    },
     "materials": ["leather-black", "steel-bright", "steel-grey", "crystal-glow-blue"]
   },
   "assets/models/shotgun_trap.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.37599998712539673],
+      "max": [0.13600000739097595, 0.05999999865889549, 0.25200000405311584]
+    },
     "materials": [
       "wood-pine",
       "steel-grey",
@@ -97,12 +241,46 @@
       "cord-cotton"
     ]
   },
-  "assets/models/steel_pipe.glb": { "materials": ["steel-grey"] },
+  "assets/models/steel_pipe.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, -0.01600000075995922, -2.2204460823375376e-17],
+      "max": [0.10000000149011633, 0.01600000075995922, 0.9279999732971191]
+    },
+    "materials": ["steel-grey"]
+  },
   "assets/models/tear_gas_spray.glb": {
+    "bounds": {
+      "min": [-0.017999999225139618, 0, -0.035999998450279236],
+      "max": [0.017999999225139618, 0.09200000017881393, 0.017999999225139618]
+    },
     "materials": ["plastic-black", "paint-police-blue", "plastic-red", "steel-stainless"]
   },
-  "assets/models/tooth_caltrops.glb": { "materials": ["resin-honey", "bone"] },
-  "assets/models/tower_shield.glb": { "materials": ["wood-oak", "iron-dull", "wood-walnut"] },
-  "assets/models/tripwire.glb": { "materials": ["cord-cotton", "brass-polished"] },
-  "assets/models/zweihander.glb": { "materials": ["steel-bright", "leather-brown", "steel-grey", "leather-black"] }
+  "assets/models/tooth_caltrops.glb": {
+    "bounds": {
+      "min": [-0.06800000369548798, 0, -0.06800000369548798],
+      "max": [0.07000000029802322, 0.02800000086426735, 0.057999998331069946]
+    },
+    "materials": ["resin-honey", "bone"]
+  },
+  "assets/models/tower_shield.glb": {
+    "bounds": {
+      "min": [-0.31200000643730164, 0, -0.6299999952316284],
+      "max": [0.31200000643730164, 0.11999999731779099, 0.6299999952316284]
+    },
+    "materials": ["wood-oak", "iron-dull", "wood-walnut"]
+  },
+  "assets/models/tripwire.glb": {
+    "bounds": {
+      "min": [-0.035999998450279236, 0, -0.04399999976158142],
+      "max": [0.10599999874830246, 0.00800000037997961, 0.03999999910593033]
+    },
+    "materials": ["cord-cotton", "brass-polished"]
+  },
+  "assets/models/zweihander.glb": {
+    "bounds": {
+      "min": [-0.04399999976158154, -0.2240000069141388, -0.5360000133514404],
+      "max": [0.04399999976158142, 0.2240000069141388, 1.2699999809265137]
+    },
+    "materials": ["steel-bright", "leather-brown", "steel-grey", "leather-black"]
+  }
 }

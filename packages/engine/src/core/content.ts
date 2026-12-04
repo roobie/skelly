@@ -3150,6 +3150,11 @@ const attachmentPivots = (figure: FigureDef, part: FigureDef['attachmentFrames']
 
 const checkFigures = (registry: Registry, report: Report): void => {
   for (const figure of registry.figures.values()) {
+    const model = registry.models.get(figure.body.model);
+    const bounds = model?.drawnBounds;
+    if (model && !bounds?.max.every((value, axis) => value > bounds.min[axis]!)) {
+      report('figures', figure.id, '.body.model', 'body model needs nonempty drawn bounds for prone search');
+    }
     for (const part of figurePartNames(figure)) {
       checkFigurePart(registry, report, figure, part);
     }

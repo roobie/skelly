@@ -15,6 +15,10 @@
         "shoulder_right": [-0.19189999999999999, 0.60080000000000011, -0.0654],
         "spine": [0, 0.21050000000000002, -0.015599999999999999]
       },
+      "drawnBounds": {
+        "max": [0.1679999977350235, 0.98999999756813051, 0.1379999965429306],
+        "min": [-0.1679999977350235, 0, -0.1379999965429306]
+      },
       "file": "assets/models/player_bust.glb",
       "id": "player_bust",
       "itemPresentation": {
@@ -53,6 +57,10 @@
       "anchors": {
         "clavicle": [0, 0, 0]
       },
+      "drawnBounds": {
+        "max": [-0.041999999433755875, 0.041999999433755875, 0.065999999642372131],
+        "min": [-0.23999999463558197, -0.071999996900558472, -0.20399999618530273]
+      },
       "file": "assets/models/player_clavicle.glb",
       "id": "player_clavicle",
       "itemPresentation": {
@@ -79,6 +87,10 @@
         "shoulder": [0, 0, 0],
         "thumb_root": [0.022800000000000112, -0.57430000000000003, 0.033599999999999998],
         "wrist": [-3.3383871744756857e-17, -0.54700000000000004, 0]
+      },
+      "drawnBounds": {
+        "max": [0.059999998658895493, 0, 0.059999998658895493],
+        "min": [-0.059999998658895493, -0.77999999980926515, -0.065999999642372131]
       },
       "file": "assets/models/player_arm.glb",
       "id": "player_arm",
@@ -172,6 +184,10 @@
       "anchors": {
         "thumb_root": [0, 0, 0]
       },
+      "drawnBounds": {
+        "max": [0.012000000494142923, 0, 0.017999999225139618],
+        "min": [-0.01200000036976441, -0.13199999971858772, -0.017999999225139618]
+      },
       "file": "assets/models/player_thumb.glb",
       "id": "player_thumb",
       "itemPresentation": {
@@ -206,6 +222,10 @@
         "ball": [-7.4103377816406347e-17, -0.91690000000000005, 0.1118],
         "hip": [0, 0, 0],
         "knee": [0, -0.40029999999999999, -0.0028]
+      },
+      "drawnBounds": {
+        "max": [0.078000001609325409, 0, 0.19200000159740449],
+        "min": [-0.078000001609325409, -0.92999999916702514, -0.096000000834465027]
       },
       "file": "assets/models/player_leg.glb",
       "id": "player_leg",
@@ -242,6 +262,10 @@
       "pieces": ["ankle", "sole"]
     },
     {
+      "drawnBounds": {
+        "max": [0.016000000759959221, 0.024000000208616257, 0.019999999552965164],
+        "min": [-0.019999999552965164, 0, -0.019999999552965164]
+      },
       "file": "assets/models/flesh_chunk_small.glb",
       "grip": {
         "at": [0, 0.01, 0.0020000000000000018],
@@ -267,6 +291,10 @@
       "roll": 0
     },
     {
+      "drawnBounds": {
+        "max": [0.028000000864267349, 0.032000001519918442, 0.032000001519918442],
+        "min": [-0.032000001519918442, 0, -0.032000001519918442]
+      },
       "file": "assets/models/flesh_chunk_medium.glb",
       "grip": {
         "at": [0, 0.014, 0.0019999999999999983],
@@ -292,6 +320,10 @@
       "roll": 0
     },
     {
+      "drawnBounds": {
+        "max": [0.039999999105930328, 0.043999999761581421, 0.052000001072883606],
+        "min": [-0.048000000417232513, 0, -0.048000000417232513]
+      },
       "file": "assets/models/flesh_chunk_large.glb",
       "grip": {
         "at": [0, 0.018000000000000002, 0.0020000000000000018],
@@ -317,6 +349,10 @@
       "roll": 0
     },
     {
+      "drawnBounds": {
+        "max": [0.019999999552965164, 0.028000000864267349, 0.056000001728534698],
+        "min": [-0.056000001728534698, 0, -0.052000001072883606]
+      },
       "file": "assets/models/flesh_chunk_strip.glb",
       "grip": {
         "at": [0, 0.01, 0.0020000000000000018],
@@ -342,6 +378,10 @@
       "roll": 0
     },
     {
+      "drawnBounds": {
+        "max": [0.11585097759962082, 0.32594794034957886, 0.38921958208084106],
+        "min": [-0.13414902985095978, -0.25738537311553955, -0.27744710445404053]
+      },
       "file": "assets/models/acid_zombie_arm_l.glb",
       "id": "acid_zombie_arm_l",
       "itemPresentation": {
@@ -359,6 +399,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1180555671453476, 0.23484843969345093, 0.23579546809196472],
+        "min": [-0.1319444477558136, -0.30681818723678589, -0.18087121844291687]
+      },
       "file": "assets/models/acid_zombie_arm_l_without_hand_l.glb",
       "id": "acid_zombie_arm_l_without_hand_l",
       "itemPresentation": {
@@ -376,6 +420,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12500001490116119, 0.14476491510868073, 0.082264967262744904],
+        "min": [-0.125, -0.14690171182155609, -0.12606838345527649]
+      },
       "file": "assets/models/acid_zombie_arm_l_without_fore_l.glb",
       "id": "acid_zombie_arm_l_without_fore_l",
       "itemPresentation": {
@@ -393,6 +441,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11029411852359772, 0.29877448081970215, 0.39828431606292725],
+        "min": [-0.13970588147640228, -0.28455883264541626, -0.26838237047195435]
+      },
       "file": "assets/models/acid_zombie_arm_r.glb",
       "id": "acid_zombie_arm_r",
       "itemPresentation": {
@@ -410,6 +462,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10965762287378311, 0.22432166337966919, 0.22238372266292572],
+        "min": [-0.098675720393657684, -0.27567827701568604, -0.19428294897079468]
+      },
       "file": "assets/models/acid_zombie_arm_r_without_hand_r.glb",
       "id": "acid_zombie_arm_r_without_hand_r",
       "itemPresentation": {
@@ -427,6 +483,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1063888892531395, 0.1269444078207016, 0.11416667699813843],
+        "min": [-0.1019444540143013, -0.16472221910953522, -0.13583333790302277]
+      },
       "file": "assets/models/acid_zombie_arm_r_without_fore_r.glb",
       "id": "acid_zombie_arm_r_without_fore_r",
       "itemPresentation": {
@@ -444,6 +504,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12588652968406677, 0.070035457611083984, 0.16267730295658112],
+        "min": [-0.12411347776651382, -0.054964538663625717, -0.12898935377597809]
+      },
       "file": "assets/models/acid_zombie_foot_l.glb",
       "id": "acid_zombie_foot_l",
       "itemPresentation": {
@@ -461,6 +525,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12525101006031036, 0.12073292583227158, 0.17193774878978729],
+        "min": [-0.12474900484085083, -0.087600402534008026, -0.11972891539335251]
+      },
       "file": "assets/models/acid_zombie_foot_r.glb",
       "id": "acid_zombie_foot_r",
       "itemPresentation": {
@@ -478,6 +546,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10942193120718002, 0.2032657265663147, 0.28284537792205811],
+        "min": [-0.14057807624340057, -0.13006758689880371, -0.25882130861282349]
+      },
       "file": "assets/models/acid_zombie_fore_l.glb",
       "id": "acid_zombie_fore_l",
       "itemPresentation": {
@@ -495,6 +567,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10802470147609711, 0.11496909707784653, 0.1566358208656311],
+        "min": [-0.10030864179134369, -0.17669753730297089, -0.13503086566925049]
+      },
       "file": "assets/models/acid_zombie_fore_l_without_hand_l.glb",
       "id": "acid_zombie_fore_l_without_hand_l",
       "itemPresentation": {
@@ -512,6 +588,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11337719112634659, 0.1844298392534256, 0.29364034533500671],
+        "min": [-0.13662280142307281, -0.14890353381633759, -0.24802631139755249]
+      },
       "file": "assets/models/acid_zombie_fore_r.glb",
       "id": "acid_zombie_fore_r",
       "itemPresentation": {
@@ -529,6 +609,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11419752985239029, 0.10956791788339615, 0.14120370149612427],
+        "min": [-0.094135813415050507, -0.14043207466602325, -0.15046295523643494]
+      },
       "file": "assets/models/acid_zombie_fore_r_without_hand_r.glb",
       "id": "acid_zombie_fore_r_without_hand_r",
       "itemPresentation": {
@@ -546,6 +630,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1107456237077713, 0.078581854701042175, 0.16557019948959351],
+        "min": [-0.13925439119338989, -0.046418149024248123, -0.16776317358016968]
+      },
       "file": "assets/models/acid_zombie_hand_l.glb",
       "id": "acid_zombie_hand_l",
       "itemPresentation": {
@@ -563,6 +651,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11229674518108368, 0.074695102870464325, 0.16514228284358978],
+        "min": [-0.13770325481891632, -0.050304897129535675, -0.12652440369129181]
+      },
       "file": "assets/models/acid_zombie_hand_r.glb",
       "id": "acid_zombie_hand_r",
       "itemPresentation": {
@@ -580,6 +672,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1800595223903656, 0.35386908054351807, 0.10297621041536331],
+        "min": [-0.153273805975914, -0.39613097906112671, -0.18869048357009888]
+      },
       "file": "assets/models/acid_zombie_maw.glb",
       "id": "acid_zombie_maw",
       "itemPresentation": {
@@ -597,6 +693,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12323798984289169, 0.27104061841964722, 0.20408374071121216],
+        "min": [-0.1267620176076889, -0.14562603831291199, -0.17091625928878784]
+      },
       "file": "assets/models/acid_zombie_shin_l.glb",
       "id": "acid_zombie_shin_l",
       "itemPresentation": {
@@ -614,6 +714,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.079244554042816162, 0.19139407575130463, 0.11545950174331665],
+        "min": [-0.087422117590904236, -0.18360592424869537, -0.13454049825668335]
+      },
       "file": "assets/models/acid_zombie_shin_l_without_foot_l.glb",
       "id": "acid_zombie_shin_l_without_foot_l",
       "itemPresentation": {
@@ -631,6 +735,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12726448476314545, 0.2606431245803833, 0.18410326540470123],
+        "min": [-0.12273551523685455, -0.1976902186870575, -0.14923007786273956]
+      },
       "file": "assets/models/acid_zombie_shin_r.glb",
       "id": "acid_zombie_shin_r",
       "itemPresentation": {
@@ -648,6 +756,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.087252475321292877, 0.1701732724905014, 0.15243400633335114],
+        "min": [-0.079414196312427521, -0.16316007077693939, -0.13923268020153046]
+      },
       "file": "assets/models/acid_zombie_shin_r_without_foot_r.glb",
       "id": "acid_zombie_shin_r_without_foot_r",
       "itemPresentation": {
@@ -665,6 +777,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18314854800701141, 0.27661541104316711, 0.16991537809371948],
+        "min": [-0.19185145199298859, -0.76505130529403687, -0.20508463680744171]
+      },
       "file": "assets/models/acid_zombie_skull.glb",
       "id": "acid_zombie_skull",
       "itemPresentation": {
@@ -682,6 +798,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1839221715927124, 0.1842203289270401, 0.18668010830879211],
+        "min": [-0.1910778284072876, -0.23244629800319672, -0.18831990659236908]
+      },
       "file": "assets/models/acid_zombie_skull_without_maw.glb",
       "id": "acid_zombie_skull_without_maw",
       "itemPresentation": {
@@ -699,6 +819,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11799491196870804, 0.44041118025779724, 0.23835517466068268],
+        "min": [-0.13200509548187256, -0.39292213320732117, -0.21997815370559692]
+      },
       "file": "assets/models/acid_zombie_thigh_l.glb",
       "id": "acid_zombie_thigh_l",
       "itemPresentation": {
@@ -716,6 +840,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11595696955919266, 0.35313642024993896, 0.17456501722335815],
+        "min": [-0.13404303789138794, -0.43853020668029785, -0.20043498277664185]
+      },
       "file": "assets/models/acid_zombie_thigh_l_without_foot_l.glb",
       "id": "acid_zombie_thigh_l_without_foot_l",
       "itemPresentation": {
@@ -733,6 +861,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.11389430612325668, 0.24700063467025757, 0.18182556331157684],
+        "min": [-0.13610570132732391, -0.25299933552742004, -0.19317443668842316]
+      },
       "file": "assets/models/acid_zombie_thigh_l_without_shin_l.glb",
       "id": "acid_zombie_thigh_l_without_shin_l",
       "itemPresentation": {
@@ -750,6 +882,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1736111044883728, 0.39759257435798645, 0.21277777850627899],
+        "min": [-0.1180555671453476, -0.43574073910713196, -0.24555554986000061]
+      },
       "file": "assets/models/acid_zombie_thigh_r.glb",
       "id": "acid_zombie_thigh_r",
       "itemPresentation": {
@@ -767,6 +903,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1751248836517334, 0.31885784864425659, 0.22201408445835114],
+        "min": [-0.116541787981987, -0.38947546482086182, -0.23631924390792847]
+      },
       "file": "assets/models/acid_zombie_thigh_r_without_foot_r.glb",
       "id": "acid_zombie_thigh_r_without_foot_r",
       "itemPresentation": {
@@ -784,6 +924,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.17684836685657501, 0.23292604088783264, 0.23261278867721558],
+        "min": [-0.11481830477714539, -0.22540727257728577, -0.22572053968906403]
+      },
       "file": "assets/models/acid_zombie_thigh_r_without_shin_r.glb",
       "id": "acid_zombie_thigh_r_without_shin_r",
       "itemPresentation": {
@@ -801,6 +945,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16195650398731232, 0.21956527233123779, 0.075000002980232239],
+        "min": [-0.13804347813129425, -0.38043475151062012, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_forearm_l.glb",
       "id": "brute_shambler_forearm_l",
       "itemPresentation": {
@@ -819,6 +967,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10357142239809036, 0.11964290589094162, 0.075000002980232239],
+        "min": [-0.096428565680980682, -0.18035717308521271, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_forearm_l_without_hand_l.glb",
       "id": "brute_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -837,6 +989,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.13804347813129425, 0.21956527233123779, 0.075000002980232239],
+        "min": [-0.16195650398731232, -0.38043475151062012, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_forearm_r.glb",
       "id": "brute_shambler_forearm_r",
       "itemPresentation": {
@@ -855,6 +1011,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.096428565680980682, 0.11964290589094162, 0.075000002980232239],
+        "min": [-0.10357142239809036, -0.18035717308521271, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_forearm_r_without_hand_r.glb",
       "id": "brute_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -873,6 +1033,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.097222208976745605, 0.17499999701976776, 0.075000002980232239],
+        "min": [-0.052777767181396484, -0.22499997913837433, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_hand_l.glb",
       "id": "brute_shambler_hand_l",
       "itemPresentation": {
@@ -891,6 +1055,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.052777767181396484, 0.17499999701976776, 0.075000002980232239],
+        "min": [-0.097222208976745605, -0.22499997913837433, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_hand_r.glb",
       "id": "brute_shambler_hand_r",
       "itemPresentation": {
@@ -909,6 +1077,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.16622811555862427, 0.16403508186340332],
+        "min": [-0.125, -0.18377190828323364, -0.13596491515636444]
+      },
       "file": "assets/models/brute_shambler_head.glb",
       "id": "brute_shambler_head",
       "itemPresentation": {
@@ -927,6 +1099,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.22753730416297913, 0.68768662214279175, 0.31514924764633179],
+        "min": [-0.1224626898765564, -0.51231342554092407, -0.18485075235366821]
+      },
       "file": "assets/models/brute_shambler_thigh_l.glb",
       "id": "brute_shambler_thigh_l",
       "itemPresentation": {
@@ -945,6 +1121,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.13383333384990692, 0.63616669178009033, 0.32333332300186157],
+        "min": [-0.2161666601896286, -0.56383335590362549, -0.17666666209697723]
+      },
       "file": "assets/models/brute_shambler_thigh_r.glb",
       "id": "brute_shambler_thigh_r",
       "itemPresentation": {
@@ -963,6 +1143,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.23417429625988007, 0.37224772572517395, 0.075000002980232239],
+        "min": [-0.3158257007598877, -0.62775224447250366, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_upper_arm_l.glb",
       "id": "brute_shambler_upper_arm_l",
       "itemPresentation": {
@@ -981,6 +1165,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16126373410224915, 0.29258245229721069, 0.075000002980232239],
+        "min": [-0.2887362539768219, -0.40741759538650513, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_upper_arm_l_without_hand_l.glb",
       "id": "brute_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -999,6 +1187,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.086904764175415039, 0.19166669249534607, 0.075000002980232239],
+        "min": [-0.26309522986412048, -0.20833328366279602, -0.075000002980232239]
+      },
       "file": "assets/models/brute_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "brute_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -1017,6 +1209,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.36353209614753723, 0.37224772572517395, 0.074541285634040833],
+        "min": [-0.2364678829908371, -0.62775224447250366, -0.075458720326423645]
+      },
       "file": "assets/models/brute_shambler_upper_arm_r.glb",
       "id": "brute_shambler_upper_arm_r",
       "itemPresentation": {
@@ -1035,6 +1231,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.33598899841308594, 0.29258245229721069, 0.074450552463531494],
+        "min": [-0.16401098668575287, -0.40741759538650513, -0.075549453496932983]
+      },
       "file": "assets/models/brute_shambler_upper_arm_r_without_hand_r.glb",
       "id": "brute_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -1053,6 +1253,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.30912697315216064, 0.19166669249534607, 0.074206352233886719],
+        "min": [-0.090873017907142639, -0.20833328366279602, -0.075793653726577759]
+      },
       "file": "assets/models/brute_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "brute_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -1071,6 +1275,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10235506296157837, 0.20923915505409241, 0.0625],
+        "min": [-0.10597826540470123, -0.24909420311450958, -0.0625]
+      },
       "file": "assets/models/crawler_forearm_l.glb",
       "id": "crawler_forearm_l",
       "itemPresentation": {
@@ -1089,6 +1297,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.098214283585548401, 0.12202382832765579, 0.0625],
+        "min": [-0.068452388048171997, -0.1696428507566452, -0.0625]
+      },
       "file": "assets/models/crawler_forearm_l_without_hand_l.glb",
       "id": "crawler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -1107,6 +1319,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10597826540470123, 0.20923915505409241, 0.0625],
+        "min": [-0.10235506296157837, -0.24909420311450958, -0.0625]
+      },
       "file": "assets/models/crawler_forearm_r.glb",
       "id": "crawler_forearm_r",
       "itemPresentation": {
@@ -1125,6 +1341,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.068452388048171997, 0.12202382832765579, 0.0625],
+        "min": [-0.098214283585548401, -0.1696428507566452, -0.0625]
+      },
       "file": "assets/models/crawler_forearm_r_without_hand_r.glb",
       "id": "crawler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -1143,6 +1363,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.043981470167636871, 0.094907395541667938, 0.02083333395421505],
+        "min": [-0.039351843297481537, -0.11342592537403107, -0.02083333395421505]
+      },
       "file": "assets/models/crawler_hand_l.glb",
       "id": "crawler_hand_l",
       "itemPresentation": {
@@ -1161,6 +1385,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.039351843297481537, 0.094907395541667938, 0.02083333395421505],
+        "min": [-0.043981470167636871, -0.11342592537403107, -0.02083333395421505]
+      },
       "file": "assets/models/crawler_hand_r.glb",
       "id": "crawler_hand_r",
       "itemPresentation": {
@@ -1179,6 +1407,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.089880913496017456, 0.13690474629402161],
+        "min": [-0.1041666641831398, -0.11845239996910095, -0.1130952388048172]
+      },
       "file": "assets/models/crawler_head.glb",
       "id": "crawler_head",
       "itemPresentation": {
@@ -1197,6 +1429,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.069978632032871246, 0.11271367222070694, 0.08066239207983017],
+        "min": [-0.096688032150268555, -0.13728632032871246, -0.086004272103309631]
+      },
       "file": "assets/models/crawler_thigh_l.glb",
       "id": "crawler_thigh_l",
       "itemPresentation": {
@@ -1215,6 +1451,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1354166716337204, 0.11041666567325592, 0.081249997019767761],
+        "min": [-0.072916664183139801, -0.13958333432674408, -0.08541666716337204]
+      },
       "file": "assets/models/crawler_thigh_r.glb",
       "id": "crawler_thigh_r",
       "itemPresentation": {
@@ -1233,6 +1473,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16560733318328857, 0.27012708783149719, 0.061087571084499359],
+        "min": [-0.16772599518299103, -0.47987288236618042, -0.063912428915500641]
+      },
       "file": "assets/models/crawler_upper_arm_l.glb",
       "id": "crawler_upper_arm_l",
       "itemPresentation": {
@@ -1251,6 +1495,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1458333283662796, 0.20416665077209473, 0.060833334922790527],
+        "min": [-0.1458333283662796, -0.37916666269302368, -0.064166665077209473]
+      },
       "file": "assets/models/crawler_upper_arm_l_without_hand_l.glb",
       "id": "crawler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -1269,6 +1517,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.081018522381782532, 0.12268516421318054, 0.060185186564922333],
+        "min": [-0.12731482088565826, -0.16898146271705627, -0.064814813435077667]
+      },
       "file": "assets/models/crawler_upper_arm_l_without_forearm_l.glb",
       "id": "crawler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -1286,6 +1538,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16882184147834778, 0.2715516984462738, 0.061063218861818314],
+        "min": [-0.16451148688793182, -0.47844827175140381, -0.063936784863471985]
+      },
       "file": "assets/models/crawler_upper_arm_r.glb",
       "id": "crawler_upper_arm_r",
       "itemPresentation": {
@@ -1304,6 +1560,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.14668367803096771, 0.20450678467750549, 0.060799319297075272],
+        "min": [-0.14498299360275269, -0.37882652878761292, -0.06420067697763443]
+      },
       "file": "assets/models/crawler_upper_arm_r_without_hand_r.glb",
       "id": "crawler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -1322,6 +1582,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.127976194024086, 0.12083331495523453, 0.06011904776096344],
+        "min": [-0.080357149243354797, -0.17083331942558289, -0.06488095223903656]
+      },
       "file": "assets/models/crawler_upper_arm_r_without_forearm_r.glb",
       "id": "crawler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -1339,6 +1603,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/farmer_shambler_forearm_l.glb",
       "id": "farmer_shambler_forearm_l",
       "itemPresentation": {
@@ -1357,6 +1625,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.084722228348255157, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/farmer_shambler_forearm_l_without_hand_l.glb",
       "id": "farmer_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -1375,6 +1647,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/farmer_shambler_forearm_r.glb",
       "id": "farmer_shambler_forearm_r",
       "itemPresentation": {
@@ -1393,6 +1669,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.084722228348255157, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/farmer_shambler_forearm_r_without_hand_r.glb",
       "id": "farmer_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -1411,6 +1691,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062500007450580597, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/farmer_shambler_hand_l.glb",
       "id": "farmer_shambler_hand_l",
       "itemPresentation": {
@@ -1429,6 +1713,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062500007450580597, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/farmer_shambler_hand_r.glb",
       "id": "farmer_shambler_hand_r",
       "itemPresentation": {
@@ -1447,6 +1735,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.16296727955341339],
+        "min": [-0.1041666641831398, -0.14077103137969971, -0.12869937717914581]
+      },
       "file": "assets/models/farmer_shambler_head.glb",
       "id": "farmer_shambler_head",
       "itemPresentation": {
@@ -1465,6 +1757,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.21484376490116119],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/farmer_shambler_thigh_l.glb",
       "id": "farmer_shambler_thigh_l",
       "itemPresentation": {
@@ -1483,6 +1779,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.53501772880554199, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/farmer_shambler_thigh_r.glb",
       "id": "farmer_shambler_thigh_r",
       "itemPresentation": {
@@ -1501,6 +1801,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_l.glb",
       "id": "farmer_shambler_upper_arm_l",
       "itemPresentation": {
@@ -1519,6 +1823,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_l_without_hand_l.glb",
       "id": "farmer_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -1537,6 +1845,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.057418704032897949, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "farmer_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -1555,6 +1867,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_r.glb",
       "id": "farmer_shambler_upper_arm_r",
       "itemPresentation": {
@@ -1573,6 +1889,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_r_without_hand_r.glb",
       "id": "farmer_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -1591,6 +1911,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.057418704032897949, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/farmer_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "farmer_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -1609,6 +1933,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/medic_shambler_forearm_l.glb",
       "id": "medic_shambler_forearm_l",
       "itemPresentation": {
@@ -1627,6 +1955,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.084722228348255157, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/medic_shambler_forearm_l_without_hand_l.glb",
       "id": "medic_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -1645,6 +1977,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/medic_shambler_forearm_r.glb",
       "id": "medic_shambler_forearm_r",
       "itemPresentation": {
@@ -1663,6 +1999,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.084722228348255157, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/medic_shambler_forearm_r_without_hand_r.glb",
       "id": "medic_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -1681,6 +2021,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062500007450580597, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/medic_shambler_hand_l.glb",
       "id": "medic_shambler_hand_l",
       "itemPresentation": {
@@ -1699,6 +2043,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062500007450580597, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/medic_shambler_hand_r.glb",
       "id": "medic_shambler_hand_r",
       "itemPresentation": {
@@ -1717,6 +2065,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.16296727955341339],
+        "min": [-0.1041666641831398, -0.14077103137969971, -0.12869937717914581]
+      },
       "file": "assets/models/medic_shambler_head.glb",
       "id": "medic_shambler_head",
       "itemPresentation": {
@@ -1735,6 +2087,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.21484376490116119],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/medic_shambler_thigh_l.glb",
       "id": "medic_shambler_thigh_l",
       "itemPresentation": {
@@ -1753,6 +2109,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.53501772880554199, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/medic_shambler_thigh_r.glb",
       "id": "medic_shambler_thigh_r",
       "itemPresentation": {
@@ -1771,6 +2131,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/medic_shambler_upper_arm_l.glb",
       "id": "medic_shambler_upper_arm_l",
       "itemPresentation": {
@@ -1789,6 +2153,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/medic_shambler_upper_arm_l_without_hand_l.glb",
       "id": "medic_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -1807,6 +2175,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.057418704032897949, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/medic_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "medic_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -1825,6 +2197,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/medic_shambler_upper_arm_r.glb",
       "id": "medic_shambler_upper_arm_r",
       "itemPresentation": {
@@ -1843,6 +2219,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/medic_shambler_upper_arm_r_without_hand_r.glb",
       "id": "medic_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -1861,6 +2241,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.057418704032897949, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/medic_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "medic_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -1879,6 +2263,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/military_shambler_forearm_l.glb",
       "id": "military_shambler_forearm_l",
       "itemPresentation": {
@@ -1897,6 +2285,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.084722228348255157, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/military_shambler_forearm_l_without_hand_l.glb",
       "id": "military_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -1915,6 +2307,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/military_shambler_forearm_r.glb",
       "id": "military_shambler_forearm_r",
       "itemPresentation": {
@@ -1933,6 +2329,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.084722228348255157, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/military_shambler_forearm_r_without_hand_r.glb",
       "id": "military_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -1951,6 +2351,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062500007450580597, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/military_shambler_hand_l.glb",
       "id": "military_shambler_hand_l",
       "itemPresentation": {
@@ -1969,6 +2373,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062500007450580597, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/military_shambler_hand_r.glb",
       "id": "military_shambler_hand_r",
       "itemPresentation": {
@@ -1987,6 +2395,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.16296727955341339],
+        "min": [-0.1041666641831398, -0.14077103137969971, -0.12869937717914581]
+      },
       "file": "assets/models/military_shambler_head.glb",
       "id": "military_shambler_head",
       "itemPresentation": {
@@ -2005,6 +2417,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.21484376490116119],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/military_shambler_thigh_l.glb",
       "id": "military_shambler_thigh_l",
       "itemPresentation": {
@@ -2023,6 +2439,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.53501772880554199, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/military_shambler_thigh_r.glb",
       "id": "military_shambler_thigh_r",
       "itemPresentation": {
@@ -2041,6 +2461,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/military_shambler_upper_arm_l.glb",
       "id": "military_shambler_upper_arm_l",
       "itemPresentation": {
@@ -2059,6 +2483,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/military_shambler_upper_arm_l_without_hand_l.glb",
       "id": "military_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -2077,6 +2505,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.057418704032897949, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/military_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "military_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -2095,6 +2527,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/military_shambler_upper_arm_r.glb",
       "id": "military_shambler_upper_arm_r",
       "itemPresentation": {
@@ -2113,6 +2549,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/military_shambler_upper_arm_r_without_hand_r.glb",
       "id": "military_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -2131,6 +2571,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.057418704032897949, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/military_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "military_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -2149,6 +2593,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10416667908430099, 0.22198271751403809, 0.0625],
+        "min": [-0.1041666641831398, -0.27801722288131714, -0.0625]
+      },
       "file": "assets/models/runner_forearm_l.glb",
       "id": "runner_forearm_l",
       "itemPresentation": {
@@ -2167,6 +2615,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10661763697862625, 0.113970547914505, 0.0625],
+        "min": [-0.060049019753932953, -0.17769607901573181, -0.0625]
+      },
       "file": "assets/models/runner_forearm_l_without_hand_l.glb",
       "id": "runner_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -2185,6 +2637,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.22198271751403809, 0.0625],
+        "min": [-0.10416667908430099, -0.27801722288131714, -0.0625]
+      },
       "file": "assets/models/runner_forearm_r.glb",
       "id": "runner_forearm_r",
       "itemPresentation": {
@@ -2203,6 +2659,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.060049019753932953, 0.113970547914505, 0.0625],
+        "min": [-0.10661763697862625, -0.17769607901573181, -0.0625]
+      },
       "file": "assets/models/runner_forearm_r_without_hand_r.glb",
       "id": "runner_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -2221,6 +2681,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.041666675359010696, 0.12499996274709702, 0.02083333395421505],
+        "min": [-0.041666667908430099, -0.12499997764825821, -0.02083333395421505]
+      },
       "file": "assets/models/runner_hand_l.glb",
       "id": "runner_hand_l",
       "itemPresentation": {
@@ -2239,6 +2703,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.041666667908430099, 0.12499996274709702, 0.02083333395421505],
+        "min": [-0.041666675359010696, -0.12499997764825821, -0.02083333395421505]
+      },
       "file": "assets/models/runner_hand_r.glb",
       "id": "runner_hand_r",
       "itemPresentation": {
@@ -2257,6 +2725,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.13815008103847504, 0.15706266462802887],
+        "min": [-0.1041666641831398, -0.15351654589176178, -0.13460402190685272]
+      },
       "file": "assets/models/runner_head.glb",
       "id": "runner_head",
       "itemPresentation": {
@@ -2275,6 +2747,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15005761384963989, 0.64410519599914551, 0.26084870100021362],
+        "min": [-0.099942393600940704, -0.39756143093109131, -0.15581797063350677]
+      },
       "file": "assets/models/runner_thigh_l.glb",
       "id": "runner_thigh_l",
       "itemPresentation": {
@@ -2293,6 +2769,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.095796942710876465, 0.66293662786483765, 0.25081878900527954],
+        "min": [-0.15420305728912354, -0.37872999906539917, -0.16584788262844086]
+      },
       "file": "assets/models/runner_thigh_r.glb",
       "id": "runner_thigh_r",
       "itemPresentation": {
@@ -2311,6 +2791,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.16757246851921082, 0.29136475920677185, 0.0625],
+        "min": [-0.20742753148078918, -0.50030189752578735, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_l.glb",
       "id": "runner_upper_arm_l",
       "itemPresentation": {
@@ -2329,6 +2813,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15241226553916931, 0.21235384047031403, 0.0625],
+        "min": [-0.1809210479259491, -0.37097951769828796, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_l_without_hand_l.glb",
       "id": "runner_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -2347,6 +2835,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.088541679084300995, 0.13020837306976318, 0.0625],
+        "min": [-0.1614583283662796, -0.16145837306976318, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_l_without_forearm_l.glb",
       "id": "runner_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -2364,6 +2856,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.24583333730697632, 0.28928574919700623, 0.0625],
+        "min": [-0.17083334922790527, -0.50238090753555298, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_r.glb",
       "id": "runner_upper_arm_r",
       "itemPresentation": {
@@ -2382,6 +2878,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.2191091924905777, 0.21120694279670715, 0.0625],
+        "min": [-0.15589079260826111, -0.37212643027305603, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_r_without_hand_r.glb",
       "id": "runner_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -2400,6 +2900,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19867886602878571, 0.13058947026729584, 0.0625],
+        "min": [-0.092987813055515289, -0.16107727587223053, -0.0625]
+      },
       "file": "assets/models/runner_upper_arm_r_without_forearm_r.glb",
       "id": "runner_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -2417,6 +2921,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/shambler_forearm_l.glb",
       "id": "shambler_forearm_l",
       "itemPresentation": {
@@ -2435,6 +2943,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.084722228348255157, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/shambler_forearm_l_without_hand_l.glb",
       "id": "shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -2453,6 +2965,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/shambler_forearm_r.glb",
       "id": "shambler_forearm_r",
       "itemPresentation": {
@@ -2471,6 +2987,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.084722228348255157, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/shambler_forearm_r_without_hand_r.glb",
       "id": "shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -2489,6 +3009,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062500007450580597, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/shambler_hand_l.glb",
       "id": "shambler_hand_l",
       "itemPresentation": {
@@ -2507,6 +3031,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062500007450580597, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/shambler_hand_r.glb",
       "id": "shambler_hand_r",
       "itemPresentation": {
@@ -2525,6 +3053,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.16296727955341339],
+        "min": [-0.1041666641831398, -0.14077103137969971, -0.12869937717914581]
+      },
       "file": "assets/models/shambler_head.glb",
       "id": "shambler_head",
       "itemPresentation": {
@@ -2543,6 +3075,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.21484376490116119],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/shambler_thigh_l.glb",
       "id": "shambler_thigh_l",
       "itemPresentation": {
@@ -2561,6 +3097,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.53501772880554199, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/shambler_thigh_r.glb",
       "id": "shambler_thigh_r",
       "itemPresentation": {
@@ -2579,6 +3119,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/shambler_upper_arm_l.glb",
       "id": "shambler_upper_arm_l",
       "itemPresentation": {
@@ -2597,6 +3141,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/shambler_upper_arm_l_without_hand_l.glb",
       "id": "shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -2615,6 +3163,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.057418704032897949, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/shambler_upper_arm_l_without_forearm_l.glb",
       "id": "shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -2633,6 +3185,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/shambler_upper_arm_r.glb",
       "id": "shambler_upper_arm_r",
       "itemPresentation": {
@@ -2651,6 +3207,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/shambler_upper_arm_r_without_hand_r.glb",
       "id": "shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -2669,6 +3229,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.057418704032897949, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/shambler_upper_arm_r_without_forearm_r.glb",
       "id": "shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {
@@ -2687,6 +3251,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12179487943649292, 0.21474362909793854, 0.0625],
+        "min": [-0.12820513546466827, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/worker_shambler_forearm_l.glb",
       "id": "worker_shambler_forearm_l",
       "itemPresentation": {
@@ -2705,6 +3273,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.08194444328546524, 0.11250004172325134, 0.0625],
+        "min": [-0.084722228348255157, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/worker_shambler_forearm_l_without_hand_l.glb",
       "id": "worker_shambler_forearm_l_without_hand_l",
       "itemPresentation": {
@@ -2723,6 +3295,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.12820513546466827, 0.21474362909793854, 0.0625],
+        "min": [-0.12179487943649292, -0.28525641560554504, -0.0625]
+      },
       "file": "assets/models/worker_shambler_forearm_r.glb",
       "id": "worker_shambler_forearm_r",
       "itemPresentation": {
@@ -2741,6 +3317,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.084722228348255157, 0.11250004172325134, 0.0625],
+        "min": [-0.08194444328546524, -0.13750001788139343, -0.0625]
+      },
       "file": "assets/models/worker_shambler_forearm_r_without_hand_r.glb",
       "id": "worker_shambler_forearm_r_without_hand_r",
       "itemPresentation": {
@@ -2759,6 +3339,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062500007450580597, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062499988824129105, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/worker_shambler_hand_l.glb",
       "id": "worker_shambler_hand_l",
       "itemPresentation": {
@@ -2777,6 +3361,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.062499988824129105, 0.1458333283662796, 0.02083333395421505],
+        "min": [-0.062500007450580597, -0.14583335816860199, -0.02083333395421505]
+      },
       "file": "assets/models/worker_shambler_hand_r.glb",
       "id": "worker_shambler_hand_r",
       "itemPresentation": {
@@ -2795,6 +3383,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1041666641831398, 0.10922896862030029, 0.16296727955341339],
+        "min": [-0.1041666641831398, -0.14077103137969971, -0.12869937717914581]
+      },
       "file": "assets/models/worker_shambler_head.glb",
       "id": "worker_shambler_head",
       "itemPresentation": {
@@ -2813,6 +3405,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1581101268529892, 0.5922619104385376, 0.21484376490116119],
+        "min": [-0.0918898805975914, -0.3660714328289032, -0.16015625]
+      },
       "file": "assets/models/worker_shambler_thigh_l.glb",
       "id": "worker_shambler_thigh_l",
       "itemPresentation": {
@@ -2831,6 +3427,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.10549645125865936, 0.53501772880554199, 0.22007979452610016],
+        "min": [-0.14450354874134064, -0.4233156144618988, -0.15492020547389984]
+      },
       "file": "assets/models/worker_shambler_thigh_r.glb",
       "id": "worker_shambler_thigh_r",
       "itemPresentation": {
@@ -2849,6 +3449,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.18439055979251862, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.19060945510864258, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/worker_shambler_upper_arm_l.glb",
       "id": "worker_shambler_upper_arm_l",
       "itemPresentation": {
@@ -2867,6 +3471,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.125, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.1666666716337204, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/worker_shambler_upper_arm_l_without_hand_l.glb",
       "id": "worker_shambler_upper_arm_l_without_hand_l",
       "itemPresentation": {
@@ -2885,6 +3493,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.057418704032897949, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.15091463923454285, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/worker_shambler_upper_arm_l_without_forearm_l.glb",
       "id": "worker_shambler_upper_arm_l_without_forearm_l",
       "itemPresentation": {
@@ -2903,6 +3515,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.19060945510864258, 0.29322138428688049, 0.061256218701601028],
+        "min": [-0.18439055979251862, -0.4984453022480011, -0.063743777573108673]
+      },
       "file": "assets/models/worker_shambler_upper_arm_r.glb",
       "id": "worker_shambler_upper_arm_r",
       "itemPresentation": {
@@ -2921,6 +3537,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.1666666716337204, 0.2239583283662796, 0.061011902987957001],
+        "min": [-0.125, -0.3177083432674408, -0.063988097012042999]
+      },
       "file": "assets/models/worker_shambler_upper_arm_r_without_hand_r.glb",
       "id": "worker_shambler_upper_arm_r_without_hand_r",
       "itemPresentation": {
@@ -2939,6 +3559,10 @@
       }
     },
     {
+      "drawnBounds": {
+        "max": [0.15091463923454285, 0.15802845358848572, 0.060467477887868881],
+        "min": [-0.057418704032897949, -0.17530491948127747, -0.06453251838684082]
+      },
       "file": "assets/models/worker_shambler_upper_arm_r_without_forearm_r.glb",
       "id": "worker_shambler_upper_arm_r_without_forearm_r",
       "itemPresentation": {

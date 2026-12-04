@@ -1,6 +1,16 @@
 {
-  "assets/models/bear_trap.glb": { "materials": ["steel-parkerized", "steel-grey"] },
+  "assets/models/bear_trap.glb": {
+    "bounds": {
+      "min": [-0.47999998927116394, 0, -0.1599999964237213],
+      "max": [0.33000001311302185, 0.029999999329447746, 0.1599999964237213]
+    },
+    "materials": ["steel-parkerized", "steel-grey"]
+  },
   "assets/models/spike_strip.glb": {
+    "bounds": {
+      "min": [-1.4700000286102295, 0, -0.035999998450279236],
+      "max": [1.2100000381469727, 0.07199999690055847, 0.035999998450279236]
+    },
     "materials": [
       "rubber-black",
       "plastic-yellow",

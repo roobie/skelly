@@ -1,18 +1,72 @@
 {
-  "assets/models/acetylene_lamp.glb": { "materials": ["brass", "brass-dull", "brass-polished", "mirror-silver"] },
-  "assets/models/bow_drill.glb": { "materials": ["wood-pine", "coal-black", "wood-birch", "cord-cotton", "bark"] },
+  "assets/models/acetylene_lamp.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.04399999976158142],
+      "max": [0.04800000041723251, 0.15000000596046448, 0.07400000095367432]
+    },
+    "materials": ["brass", "brass-dull", "brass-polished", "mirror-silver"]
+  },
+  "assets/models/bow_drill.glb": {
+    "bounds": {
+      "min": [-0.092000000178814, 0, -0.3019999861717224],
+      "max": [0.028000000864267377, 0.24199999868869781, 0.15199999511241916]
+    },
+    "materials": ["wood-pine", "coal-black", "wood-birch", "cord-cotton", "bark"]
+  },
   "assets/models/butane_torch_lighter.glb": {
+    "bounds": {
+      "min": [-0.02199999988079071, 0, -0.026000000536441803],
+      "max": [0.02199999988079071, 0.14000000059604645, 0.06800000369548798]
+    },
     "materials": ["plastic-black", "paint-red", "alu-bare", "steel-stainless", "plastic-red", "plastic-grey"]
   },
-  "assets/models/candle.glb": { "materials": ["wax-ivory", "cloth-charred"] },
-  "assets/models/candlestick.glb": { "materials": ["brass"] },
-  "assets/models/clay_oil_lamp.glb": { "materials": ["clay-terracotta", "brick-buff", "coal-black", "cloth-charred"] },
-  "assets/models/crude_firestarter.glb": { "materials": ["wood-pine", "steel-bright", "steel-heat-tint", "tape-grey"] },
-  "assets/models/crude_lens.glb": { "materials": ["glass-grey"] },
+  "assets/models/candle.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, -0.024000000208616257, -5.329070564522866e-18],
+      "max": [0.024000000208616278, 0.024000000208616257, 0.1120000034570694]
+    },
+    "materials": ["wax-ivory", "cloth-charred"]
+  },
+  "assets/models/candlestick.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.0560000017285347],
+      "max": [0.0560000017285347, 0.2800000011920929, 0.0560000017285347]
+    },
+    "materials": ["brass"]
+  },
+  "assets/models/clay_oil_lamp.glb": {
+    "bounds": {
+      "min": [-0.04600000008940697, 0, -0.057999998331069946],
+      "max": [0.04600000008940697, 0.04800000041723251, 0.08799999952316284]
+    },
+    "materials": ["clay-terracotta", "brick-buff", "coal-black", "cloth-charred"]
+  },
+  "assets/models/crude_firestarter.glb": {
+    "bounds": {
+      "min": [-0.00800000037997961, 0, -0.019999999552965164],
+      "max": [0.008000000379979624, 0.014000000432133675, 0.11599999666213989]
+    },
+    "materials": ["wood-pine", "steel-bright", "steel-heat-tint", "tape-grey"]
+  },
+  "assets/models/crude_lens.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.02800000086426735],
+      "max": [0.02800000086426735, 0.012000000104308128, 0.02800000086426735]
+    },
+    "materials": ["glass-grey"]
+  },
   "assets/models/crystal_cell_flashlight.glb": {
+    "bounds": {
+      "min": [-0.07000000029802322, 0, -0.019999999552965164],
+      "max": [0.07000000029802322, 0.03999999910593033, 0.019999999552965164]
+    },
     "materials": ["plastic-charcoal", "alu-bare", "crystal-glow-blue", "glass-clear", "rubber-black"]
   },
   "assets/models/crystal_floor_lamp.glb": {
+    "bounds": {
+      "min": [-0.20000000298023224, 0, -0.20000000298023224],
+      "max": [0.38999998569488525, 1.7100000381469727, 0.20000000298023224]
+    },
     "materials": [
       "steel-grey",
       "rubber-black",
@@ -23,78 +77,287 @@
     ]
   },
   "assets/models/crystal_lantern.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.05999999865889549],
+      "max": [0.05999999865889549, 0.1720000058412552, 0.05999999865889549]
+    },
     "materials": ["plastic-charcoal", "rubber-black", "alu-bare", "crystal-glow-blue", "steel-grey"]
   },
-  "assets/models/dead_desk_lamp.glb": { "materials": ["steel-grey", "paint-charcoal", "paint-terracotta"] },
-  "assets/models/electric_lantern.glb": { "materials": ["plastic-green", "plastic-frosted", "plastic-black"] },
+  "assets/models/dead_desk_lamp.glb": {
+    "bounds": {
+      "min": [-0.05000000074505806, 0, -0.050000000745058074],
+      "max": [0.1169999997317791, 0.1200000028014183, 0.05000000074505806]
+    },
+    "materials": ["steel-grey", "paint-charcoal", "paint-terracotta"]
+  },
+  "assets/models/electric_lantern.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.0560000017285347],
+      "max": [0.0560000017285347, 0.20800000429153442, 0.0560000017285347]
+    },
+    "materials": ["plastic-green", "plastic-frosted", "plastic-black"]
+  },
   "assets/models/electric_lighter.glb": {
+    "bounds": {
+      "min": [-0.017999999225139618, 0, -0.017999999225139618],
+      "max": [0.017999999225139618, 0.07199999690055847, 0.00800000037997961]
+    },
     "materials": ["steel-grey", "plastic-black", "ceramic-white", "steel-stainless", "crystal-glow-blue"]
   },
-  "assets/models/ember_carrier.glb": { "materials": ["steel-galvanised", "steel-grey", "steel-bright", "coal-black"] },
+  "assets/models/ember_carrier.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03799999877810478],
+      "max": [0.03999999910593033, 0.09000000357627869, 0.03799999877810478]
+    },
+    "materials": ["steel-galvanised", "steel-grey", "steel-bright", "coal-black"]
+  },
   "assets/models/everburning_torch.glb": {
+    "bounds": {
+      "min": [-0.03999999910593037, -0.03999999910593033, -0.20000000298023224],
+      "max": [0.039999999105930384, 0.03999999910593033, 0.3100000023841858]
+    },
     "materials": ["wood-oak", "brass-dull", "glow-flame", "cloth-yellow", "wood-walnut"]
   },
   "assets/models/everburning_torch_candelabra.glb": {
+    "bounds": {
+      "min": [-0.4000000059604645, -0.019999999552965164, -0.4000000059604645],
+      "max": [0.4000000059604645, 1.4900000095367432, 0.4000000059604645]
+    },
     "materials": ["wood-oak", "iron-dull", "wood-walnut", "brass-dull", "cloth-charred", "glow-flame"]
   },
   "assets/models/everburning_wall_sconce.glb": {
+    "bounds": {
+      "min": [-0.06400000303983688, 0.10000000149011612, -0.024000000208616257],
+      "max": [0.06400000303983688, 0.6759999990463257, 0.14800000190734863]
+    },
     "materials": ["wood-oak", "iron-dull", "wood-walnut", "brass-dull", "cloth-charred", "glow-flame"]
   },
-  "assets/models/fire_piston.glb": { "materials": ["wood-walnut", "cord-cotton", "wood-birch", "bone"] },
-  "assets/models/flare_pistol.glb": { "materials": ["plastic-orange", "void-black", "steel-grey", "plastic-black"] },
-  "assets/models/flashlight.glb": { "materials": ["polymer-black", "plastic-white"] },
-  "assets/models/flint_and_steel.glb": { "materials": ["steel-heat-tint", "obsidian", "chalk-white"] },
+  "assets/models/fire_piston.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, -0.0020000000949949026, -3.996802716596996e-18],
+      "max": [0.017999999225139663, 0.03400000184774399, 0.20000000298023224]
+    },
+    "materials": ["wood-walnut", "cord-cotton", "wood-birch", "bone"]
+  },
+  "assets/models/flare_pistol.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, -0.00800000037997961, 0.00600000005215406],
+      "max": [0.019999999552965216, 0.15800000727176666, 0.23000000417232513]
+    },
+    "materials": ["plastic-orange", "void-black", "steel-grey", "plastic-black"]
+  },
+  "assets/models/flashlight.glb": {
+    "bounds": {
+      "min": [-0.03200000151991844, -0.03200000151991844, -7.105427695090692e-18],
+      "max": [0.03200000151991848, 0.03200000151991844, 0.20000000298023224]
+    },
+    "materials": ["polymer-black", "plastic-white"]
+  },
+  "assets/models/flint_and_steel.glb": {
+    "bounds": {
+      "min": [-0.05799999833106995, 0, -0.039999999105930335],
+      "max": [0.01600000075995923, 0.026000000536441803, 0.03999999910593033]
+    },
+    "materials": ["steel-heat-tint", "obsidian", "chalk-white"]
+  },
   "assets/models/flip_top_lighter.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.006000000052154064],
+      "max": [0.03400000184774399, 0.07400000095367432, 0.006000000052154064]
+    },
     "materials": ["alu-bare", "steel-stainless", "plastic-black", "cloth-cream", "steel-grey"]
   },
-  "assets/models/gasoline_lantern.glb": { "materials": ["paint-red", "steel-grey", "brass", "glass-clear"] },
-  "assets/models/glow_light.glb": { "materials": ["brass-polished", "glass-clear", "gem-aquamarine"] },
-  "assets/models/glow_light_covered.glb": { "materials": ["brass-polished", "glass-clear", "gem-aquamarine"] },
-  "assets/models/glowstick.glb": { "materials": ["chemical-light tube", "end caps"] },
+  "assets/models/gasoline_lantern.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.052000001072883606],
+      "max": [0.052000001072883606, 0.2240000069141388, 0.06800000369548798]
+    },
+    "materials": ["paint-red", "steel-grey", "brass", "glass-clear"]
+  },
+  "assets/models/glow_light.glb": {
+    "bounds": {
+      "min": [-0.041999999433755875, 0, -0.10400000214576721],
+      "max": [0.041999999433755875, 0.11800000071525574, 0.041999999433755875]
+    },
+    "materials": ["brass-polished", "glass-clear", "gem-aquamarine"]
+  },
+  "assets/models/glow_light_covered.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.04800000041723251],
+      "max": [0.04800000041723251, 0.11800000071525574, 0.04800000041723251]
+    },
+    "materials": ["brass-polished", "glass-clear", "gem-aquamarine"]
+  },
+  "assets/models/glowstick.glb": {
+    "bounds": { "min": [-0.097, -0.012, -0.012], "max": [0.097, 0.012, 0.012] },
+    "materials": ["chemical-light tube", "end caps"]
+  },
   "assets/models/headlamp.glb": {
+    "bounds": {
+      "min": [-0.09600000083446503, 0, -0.12399999797344208],
+      "max": [0.09600000083446503, 0.041999999433755875, 0.15600000321865082]
+    },
     "materials": ["cord-olive", "plastic-red", "steel-grey", "glass-grey", "paint-charcoal"]
   },
   "assets/models/heavy_flashlight.glb": {
+    "bounds": {
+      "min": [-0.035999998450279236, 0, -0.03200000151991844],
+      "max": [0.035999998450279236, 0.1599999964237213, 0.035999998450279236]
+    },
     "materials": ["plastic-orange", "rubber-black", "plastic-black", "crystal-glow-white", "steel-grey"]
   },
-  "assets/models/led_strip.glb": { "materials": ["plastic-black", "plastic-gloss-white", "plastic-yellow"] },
-  "assets/models/light_bulb.glb": { "materials": ["plastic-black", "alu-bare", "glass-clear"] },
-  "assets/models/lighter.glb": { "materials": ["fuel-amber", "plastic-clear-red", "steel-grey"] },
-  "assets/models/matches.glb": { "materials": ["paperboard-tan", "paint-terracotta", "paperboard-brown"] },
-  "assets/models/menorah.glb": { "materials": ["metal-silver"] },
+  "assets/models/led_strip.glb": {
+    "bounds": {
+      "min": [-0.04600000008940697, 0, -0.006000000052154064],
+      "max": [0.08799999952316284, 0.09000000357627869, 0.006000000052154064]
+    },
+    "materials": ["plastic-black", "plastic-gloss-white", "plastic-yellow"]
+  },
+  "assets/models/light_bulb.glb": {
+    "bounds": {
+      "min": [-0.029999999329447746, 0, -0.029999999329447746],
+      "max": [0.029999999329447746, 0.1080000028014183, 0.029999999329447746]
+    },
+    "materials": ["plastic-black", "alu-bare", "glass-clear"]
+  },
+  "assets/models/lighter.glb": {
+    "bounds": {
+      "min": [-0.012000000104308128, 0, -0.006000000052154064],
+      "max": [0.012000000104308128, 0.06599999964237213, 0.006000000052154064]
+    },
+    "materials": ["fuel-amber", "plastic-clear-red", "steel-grey"]
+  },
+  "assets/models/matches.glb": {
+    "bounds": {
+      "min": [-0.02800000086426735, 0, -0.017999999225139618],
+      "max": [0.02800000086426735, 0.019999999552965164, 0.019999999552965164]
+    },
+    "materials": ["paperboard-tan", "paint-terracotta", "paperboard-brown"]
+  },
+  "assets/models/menorah.glb": {
+    "bounds": {
+      "min": [-0.09000000357627869, 0, -0.04600000008940697],
+      "max": [0.09000000357627869, 0.18199999630451202, 0.04600000008940697]
+    },
+    "materials": ["metal-silver"]
+  },
   "assets/models/mini_diving_flashlight.glb": {
+    "bounds": {
+      "min": [-0.014000000432133654, -0.014000000432133675, -2.664535282261433e-18],
+      "max": [0.014000000432133697, 0.014000000432133675, 0.10199999809265137]
+    },
     "materials": ["plastic-black", "alu-anodized-black", "alu-bare", "plastic-orange", "glass-clear"]
   },
-  "assets/models/oil_lamp.glb": { "materials": ["steel-grey", "brass", "glass-clear", "fuel-amber"] },
+  "assets/models/oil_lamp.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.052000001072883606],
+      "max": [0.052000001072883606, 0.1840000014901161, 0.052000001072883606]
+    },
+    "materials": ["steel-grey", "brass", "glass-clear", "fuel-amber"]
+  },
   "assets/models/propane_lantern.glb": {
+    "bounds": {
+      "min": [-0.04399999976158142, 0, -0.04399999976158142],
+      "max": [0.04399999976158142, 0.18000000715255737, 0.052000001072883606]
+    },
     "materials": ["brass", "paint-green", "plastic-black", "glass-clear", "steel-grey"]
   },
   "assets/models/pump_drill.glb": {
+    "bounds": {
+      "min": [-0.20000000298023224, 0, -0.07199999690055847],
+      "max": [0.20000000298023224, 0.5040000081062317, 0.07199999690055847]
+    },
     "materials": ["wood-pine", "coal-black", "wood-birch", "stone-grey", "wood-oak", "cord-cotton"]
   },
-  "assets/models/reading_light.glb": { "materials": ["plastic-black", "rubber-black", "alu-bare", "plastic-frosted"] },
-  "assets/models/road_flare.glb": { "materials": ["plastic-black", "paint-red", "paper-white", "paperboard-brown"] },
-  "assets/models/small_candle.glb": { "materials": ["wax-ivory", "cloth-charred"] },
-  "assets/models/small_lighter.glb": { "materials": ["plastic-clear-pink", "steel-grey"] },
+  "assets/models/reading_light.glb": {
+    "bounds": {
+      "min": [-0.06199999898672104, 0, -0.014000000432133675],
+      "max": [0.07800000160932541, 0.07000000029802322, 0.014000000432133675]
+    },
+    "materials": ["plastic-black", "rubber-black", "alu-bare", "plastic-frosted"]
+  },
+  "assets/models/road_flare.glb": {
+    "bounds": {
+      "min": [-0.016000000759959162, -0.01600000075995922, -3.1086245649033894e-18],
+      "max": [0.016000000759959287, 0.01600000075995922, 0.3019999861717224]
+    },
+    "materials": ["plastic-black", "paint-red", "paper-white", "paperboard-brown"]
+  },
+  "assets/models/small_candle.glb": {
+    "bounds": {
+      "min": [-0.006000000052154064, 0, -0.006000000052154064],
+      "max": [0.006000000052154064, 0.15199999511241913, 0.006000000052154064]
+    },
+    "materials": ["wax-ivory", "cloth-charred"]
+  },
+  "assets/models/small_lighter.glb": {
+    "bounds": {
+      "min": [-0.009999999776482582, 0, -0.006000000052154064],
+      "max": [0.009999999776482582, 0.05000000074505806, 0.006000000052154064]
+    },
+    "materials": ["plastic-clear-pink", "steel-grey"]
+  },
   "assets/models/smart_lamp.glb": {
+    "bounds": {
+      "min": [-0.06800000369548798, 0, -0.06800000369548798],
+      "max": [0.06800000369548798, 0.23199999332427979, 0.06800000369548798]
+    },
     "materials": ["plastic-gloss-white", "plastic-clear-blue", "alu-bare", "plastic-frosted"]
   },
   "assets/models/smouldering_ember_carrier.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03799999877810478],
+      "max": [0.03999999910593033, 0.09000000357627869, 0.03799999877810478]
+    },
     "materials": ["steel-galvanised", "steel-grey", "steel-bright", "glow-flame"]
   },
   "assets/models/standing_floodlight.glb": {
+    "bounds": {
+      "min": [-0.4699999988079071, 0, -0.4699999988079071],
+      "max": [0.4699999988079071, 1.7000000476837158, 0.4699999988079071]
+    },
     "materials": ["steel-grey", "rubber-black", "plastic-black", "plastic-yellow", "glass-clear"]
   },
   "assets/models/standing_lamp.glb": {
+    "bounds": {
+      "min": [-0.2199999988079071, 0, -0.2199999988079071],
+      "max": [0.2199999988079071, 1.7000000476837158, 0.2199999988079071]
+    },
     "materials": ["paint-charcoal", "steel-stainless", "plastic-black", "glass-clear", "cloth-cotton"]
   },
-  "assets/models/survival_match.glb": { "materials": ["wood-pine", "brick-buff", "paint-red"] },
-  "assets/models/torch.glb": { "materials": ["wood-birch", "cloth-charred"] },
+  "assets/models/survival_match.glb": {
+    "bounds": {
+      "min": [-0.004000000189989797, -0.0020000000949949026, -4.440892309431682e-19],
+      "max": [0.004000000189989821, 0.006000000052154064, 0.07199999690055847]
+    },
+    "materials": ["wood-pine", "brick-buff", "paint-red"]
+  },
+  "assets/models/torch.glb": {
+    "bounds": {
+      "min": [-0.029999999329447677, -0.029999999329447746, -2.2204459996194763e-18],
+      "max": [0.02999999932944784, 0.029999999329447746, 0.41999998688697815]
+    },
+    "materials": ["wood-birch", "cloth-charred"]
+  },
   "assets/models/twin_spout_rune_lamp.glb": {
+    "bounds": {
+      "min": [-0.05000000074505809, 0, -0.10999999940395357],
+      "max": [0.07999999821186068, 0.06800000369548798, 0.10999999940395357]
+    },
     "materials": ["iron-cast", "brass-dull", "cord-cotton", "crystal-glow-blue"]
   },
   "assets/models/variable_diving_flashlight.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, -0.026000000536441803, -5.329070564522866e-18],
+      "max": [0.024000000208616284, 0.024000000208616257, 0.13199999928474426]
+    },
     "materials": ["plastic-black", "plastic-yellow", "rubber-black", "plastic-charcoal", "glass-clear"]
   },
-  "assets/models/wall_light.glb": { "materials": ["steel-grey", "plastic-white", "rubber-black"] }
+  "assets/models/wall_light.glb": {
+    "bounds": {
+      "min": [-0.10000000149011612, 0, -0.04399999976158142],
+      "max": [0.10000000149011612, 0.20000000298023224, 0.04800000041723251]
+    },
+    "materials": ["steel-grey", "plastic-white", "rubber-black"]
+  }
 }

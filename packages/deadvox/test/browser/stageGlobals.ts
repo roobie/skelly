@@ -378,6 +378,7 @@ declare global {
   };
 
   var primaryActionTest: PrimaryActionTest;
+  var savedBodies: Awaited<ReturnType<typeof import('./saved-body-proof.ts').savedBodyProof>>;
   var freeLookAltEdges: { type: string; prevented: boolean; trusted: boolean }[];
   var acceptedCreation: { trusted: boolean; actorExists: boolean }[];
   var renderFreeWitness: { webglRequests: string[] };

@@ -1,12 +1,11 @@
 import { type ContentSource, FIGURE_LIMBS, type FurnitureDef, validateContent } from '@skelly/engine/content';
+import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
 import { RampGround } from '@skelly/engine/internal/core/rampGround.ts';
 import { World } from '@skelly/engine/internal/core/world.ts';
 import { Inventory } from '@skelly/engine/inventory';
-import { reachTuning } from '@skelly/engine/sim';
-import { CarriedPiece } from '@skelly/presentation/internal/render/carriedPiece.ts';
 import { CorpseFigures, type RestingGround } from '@skelly/presentation/internal/render/corpseFigures.ts';
 import type { ModelLibrary } from '@skelly/presentation/render';
-import { Box3, type BufferGeometry, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
+import { Box3, type BufferGeometry, Mesh, type Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import { baseRegistry } from './baseRegistry.ts';
@@ -20,10 +19,16 @@ const def: FurnitureDef = {
   id: 'fixture_corpse',
   corpse: { figure: source.corpse!.figure, worn: ['jacket', 'jeans'] },
 };
-const registry = { ...base, furniture: new Map(base.furniture).set(def.id, def) };
-const wornModels = ['jacket', 'jeans'].flatMap((id) =>
-  registry.items.get(id)!.figureModels!.map((entry) => entry.model),
-);
+const tuning = claimed(base.inventory, 'player')!;
+const registry = {
+  ...base,
+  furniture: new Map(base.furniture).set(def.id, def),
+  inventory: new Map(base.inventory).set(tuning.id, {
+    ...tuning,
+    deadBodies: { ...tuning.deadBodies, removeWhenEmpty: true },
+  }),
+};
+const wornModels = def.corpse!.worn.flatMap((id) => registry.items.get(id)!.figureModels!.map((entry) => entry.model));
 const models = {
   version: 1,
   ...(await loadFigureModels(registry, def.corpse!.figure, wornModels)),
@@ -31,8 +36,8 @@ const models = {
 const BLOCK_SIZE = 0.5;
 const furnish = () => {
   const inventory = new Inventory(registry);
-  const entity = inventory.furnish({ type: def.id, pos: [10, 3, 20], size: def.size, facing: 'n' })!;
-  return { inventory, entity };
+  inventory.furnish({ type: def.id, pos: [10, 3, 20], size: def.size, facing: 'n' });
+  return { inventory, record: [...inventory.deadBodies.values()][0]! };
 };
 const shownMeshes = (root: Object3D): Mesh[] => {
   root.updateMatrixWorld(true);
@@ -93,7 +98,7 @@ const bank = () => {
 };
 
 describe('dead human content', () => {
-  it('refuses unknown garment references instead of silently omitting their silhouette', () => {
+  it('refuses unknown garment references rather than omitting their silhouette', () => {
     const figure = registry.figures.get(def.corpse!.figure)!;
     const ids = new Set([figure.body.model, ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model)]);
     const sourceFile = (name: string) => baseSources.find(({ source: path }) => path.endsWith(name))!;
@@ -108,11 +113,7 @@ describe('dead human content', () => {
         source: 'fixture-bodies',
         data: {
           furniture: [
-            {
-              ...def,
-              material: FIXTURE_MATERIAL,
-              corpse: { figure: figure.id, worn: ['fixture_missing_garment'] },
-            },
+            { ...def, material: FIXTURE_MATERIAL, corpse: { figure: figure.id, worn: ['fixture_missing_garment'] } },
           ],
         },
       },
@@ -122,7 +123,6 @@ describe('dead human content', () => {
       'furniture[0].corpse.worn',
     ]);
   });
-
   it('refuses a corpse that is also drawn as a furniture shape', () => {
     expect(
       validateContent({
@@ -133,55 +133,29 @@ describe('dead human content', () => {
   });
 });
 
-describe('dead human bodies', () => {
-  it('draws owned garments in posed and carried figures, restoring covered base regions after looting', () => {
-    const { inventory, entity } = furnish();
+describe('saved human drawing', () => {
+  it('rebuilds looted garments and frees the old baked geometry', () => {
+    const { inventory, record } = furnish();
     const corpses = new CorpseFigures(BLOCK_SIZE, registry, models);
-    const dressed = corpses.figure(entity, def);
-    const jacket = Object.values(entity.worn!).find((item) => item?.type === 'jacket')!;
-    const { slot } = registry.items.get(jacket.type)!.wearable!;
-    expect(dressed.getObjectByName(`worn-${slot}`)).toBeDefined();
-    const covered = registry.items.get(jacket.type)!.figureModels!.flatMap((entry) => entry.covers ?? []);
-    expect(covered.length).toBeGreaterThan(0);
-    const torso = dressed.getObjectByName('figure-body')!;
-    const baseRegions = (root: Object3D) => {
-      const regions: Object3D[] = [];
-      root.traverse((node) => {
-        if (covered.includes(node.userData.part)) {
-          regions.push(node);
-        }
-      });
-      return regions;
-    };
-    expect(baseRegions(torso).length).toBeGreaterThan(0);
-    expect(baseRegions(torso).every((node) => !node.visible)).toBe(true);
-    corpses.sync(inventory.entities);
-    const oldGeometry = shownMeshes(corpses.group).map((mesh) => mesh.geometry);
-    expect(oldGeometry.length).toBeGreaterThan(0);
+    corpses.sync(inventory);
+    const old = corpses.group.children[0]!;
+    const owned = shownMeshes(old).map((mesh) => mesh.geometry);
+    expect(owned.length).toBeGreaterThan(0);
     const freed = new Set<BufferGeometry>();
-    for (const geometry of oldGeometry) {
+    for (const geometry of owned) {
       geometry.addEventListener('dispose', () => freed.add(geometry));
     }
-    inventory.entities.markSearched(entity);
+    inventory.markDeadBodySearched(record.id);
+    const jacket = Object.values(record.worn).find((item) => item?.type === 'jacket')!;
     expect(inventory.move(jacket, { kind: 'hand', side: 'right' }).ok).toBe(true);
-    corpses.sync(inventory.entities);
-    expect(oldGeometry.every((geometry) => freed.has(geometry))).toBe(true);
-    const undressed = corpses.figure(entity, def);
-    expect(undressed.getObjectByName(`worn-${slot}`)).toBeUndefined();
-    const restoredRegions = baseRegions(undressed.getObjectByName('figure-body')!);
-    expect(restoredRegions.length).toBeGreaterThan(0);
-    expect(restoredRegions.every((node) => node.visible)).toBe(true);
-    // A turned body uses the same owned garment groups rather than a second presentation path.
-    inventory.move(jacket, { kind: 'pile', pos: [0, 0, 0] });
-    inventory.entities.lift(entity);
-    inventory.entities.orient(entity, { facing: 'e', tip: 'back' });
-    const carried = corpses.figure(entity, def);
-    const jeans = Object.values(entity.worn!).find((item) => item?.type === 'jeans')!;
-    expect(carried.getObjectByName(`worn-${registry.items.get(jeans.type)!.wearable!.slot}`)).toBeDefined();
+    corpses.sync(inventory);
+    expect(corpses.group.children[0]).not.toBe(old);
+    expect(owned.every((geometry) => freed.has(geometry))).toBe(true);
+    expect(shownMeshes(corpses.group).length).toBeGreaterThan(0);
     corpses.dispose();
   });
 
-  it('rebuilds a lying body when its own clothes load, and not when any other model does', () => {
+  it('invalidates for its own late clothing models, not unrelated model loads', () => {
     let clothed = false;
     const loading = {
       version: 0,
@@ -191,45 +165,16 @@ describe('dead human bodies', () => {
     } as unknown as ModelLibrary & { version: number };
     const { inventory } = furnish();
     const corpses = new CorpseFigures(BLOCK_SIZE, registry, loading);
-    const body = () => {
-      corpses.sync(inventory.entities);
-      return corpses.group.children[0];
-    };
-    const undressed = body();
+    corpses.sync(inventory);
+    const [before] = corpses.group.children;
     loading.version += 1;
-
-    expect(body(), 'another model loaded').toBe(undressed);
-
+    corpses.sync(inventory);
+    expect(corpses.group.children[0]).toBe(before);
     clothed = true;
     loading.version += 1;
-
-    expect(body(), 'its clothes loaded').not.toBe(undressed);
+    corpses.sync(inventory);
+    expect(corpses.group.children[0]).not.toBe(before);
     corpses.dispose();
-  });
-
-  it('shows a carried dressed body once late models arrive', () => {
-    let loaded = false;
-    const loading = {
-      has: (id: string) => loaded && models.has(id),
-      part: (id: string) => (loaded ? models.part(id) : undefined),
-      partLook: (...args: Parameters<ModelLibrary['partLook']>) => (loaded ? models.partLook(...args) : undefined),
-    } as unknown as ModelLibrary;
-    const { inventory, entity } = furnish();
-    inventory.entities.lift(entity);
-    const corpses = new CorpseFigures(BLOCK_SIZE, registry, loading);
-    const tuning = reachTuning(registry).furnitureMove.carriedView;
-    const carried = new CarriedPiece(inventory.entities, (e, d) => corpses.figure(e, d), tuning, {
-      of: (e, d) => corpses.modelsOf(e, d),
-      has: (id) => loading.has(id),
-    });
-    const size = () => {
-      carried.update(0, new Quaternion(), BLOCK_SIZE);
-      return vertexBounds(shownMeshes(carried.group)).getSize(new Vector3());
-    };
-    expect(size().length()).toBe(0);
-    loaded = true;
-    expect(size().length()).toBeGreaterThan(0);
-    expect(Math.max(...size().toArray())).toBeLessThanOrEqual(tuning.sizeMetres);
   });
 
   it('lies along the slope under it, and as on level ground once slopes are off', () => {
@@ -237,13 +182,13 @@ describe('dead human bodies', () => {
     // The body runs along x, the bank's fall line, centred on the middle of its slope.
     const [length] = def.size;
     const inventory = new Inventory(registry);
-    expect(
-      inventory.furnish({ type: def.id, pos: [run / 2 - length / 2, 1, 0], size: def.size, facing: 'n' }),
-    ).toBeDefined();
+    const pos = [run / 2 - length / 2, 1, 0] as [number, number, number];
+    inventory.furnish({ type: def.id, pos, size: def.size, facing: 'e' });
+    expect(inventory.authoredBodyAt(pos)).toBeDefined();
     const middle = (run / 2) * BLOCK_SIZE;
     /** How much higher the body's underside is at its uphill end (-x) than at its downhill end, in metres. */
     const fall = (corpses: CorpseFigures) => {
-      corpses.sync(inventory.entities);
+      corpses.sync(inventory);
       const quarter = (length / 4) * BLOCK_SIZE;
       const uphill = lowestVertex(shownMeshes(corpses.group), (x) => x < middle - quarter);
       const downhill = lowestVertex(shownMeshes(corpses.group), (x) => x > middle + quarter);
@@ -259,38 +204,27 @@ describe('dead human bodies', () => {
     laid.dispose();
   });
 
-  it('bakes the same dressed vertices as the posed figure and frees geometry when removed', () => {
-    const { inventory, entity } = furnish();
+  it('reload draws prone at engine feet, and an emptied owner removes its drawing', () => {
+    const { inventory, record } = furnish();
+    const restored = Inventory.restoreState(registry, inventory.snapshotState());
+    const owned = restored.deadBodies.get(record.id)!;
     const corpses = new CorpseFigures(BLOCK_SIZE, registry, models);
-    for (const pos of [
-      [10, 3, 20],
-      [14, 5, 17],
-    ] as const) {
-      inventory.entities.slide(entity, pos);
-      corpses.sync(inventory.entities);
-      const want = vertexBounds(shownMeshes(corpses.figure(entity, def)));
-      const got = vertexBounds(shownMeshes(corpses.group));
-      expect(got.isEmpty()).toBe(false);
-      for (const corner of ['min', 'max'] as const) {
-        for (const axis of ['x', 'y', 'z'] as const) {
-          expect(got[corner][axis]).toBeCloseTo(want[corner][axis], 5);
-        }
+    corpses.sync(restored);
+    const bounds = vertexBounds(shownMeshes(corpses.group));
+    expect(bounds.isEmpty()).toBe(false);
+    expect(bounds.min.y).toBeCloseTo(owned.body.pos[1] * BLOCK_SIZE, 6);
+    const size = bounds.getSize(new Vector3());
+    expect(size.y).toBeLessThan(Math.max(size.x, size.z) / 2);
+    restored.markDeadBodySearched(owned.id);
+    for (const item of Object.values(owned.worn)) {
+      if (item) {
+        expect(restored.move(item, { kind: 'pile', pos: [...owned.body.pos] }).ok).toBe(true);
       }
-      expect(got.min.y).toBeCloseTo(pos[1] * BLOCK_SIZE, 6);
-      const size = got.getSize(new Vector3());
-      expect(size.y).toBeLessThan(Math.max(size.x, size.z) / 2);
-      expect(got.min.x).toBeGreaterThanOrEqual(pos[0] * BLOCK_SIZE);
-      expect(got.max.x).toBeLessThanOrEqual((pos[0] + entity.size[0]) * BLOCK_SIZE);
-      expect(got.min.z).toBeGreaterThanOrEqual(pos[2] * BLOCK_SIZE);
-      expect(got.max.z).toBeLessThanOrEqual((pos[2] + entity.size[2]) * BLOCK_SIZE);
     }
-    const owned = shownMeshes(corpses.group).map((mesh) => mesh.geometry);
-    const freed = new Set<BufferGeometry>();
-    for (const geometry of owned) {
-      geometry.addEventListener('dispose', () => freed.add(geometry));
-    }
-    inventory.entities.destroy(entity);
-    corpses.sync(inventory.entities);
-    expect(owned.every((geometry) => freed.has(geometry))).toBe(true);
+    restored.purgeEmptyDeadBodies();
+    expect(restored.deadBodies.has(owned.id)).toBe(false);
+    corpses.sync(restored);
+    expect(corpses.group.children).toEqual([]);
+    corpses.dispose();
   });
 });
