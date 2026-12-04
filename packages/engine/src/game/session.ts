@@ -111,6 +111,7 @@ import {
   turnCarried,
 } from '../core/furnitureMove.ts';
 import { type FurniturePart, pickFurniture, pickFurnitureHit } from '../core/furniturePick.ts';
+import { type GroundLie, groundLie, LEVEL_LIE } from '../core/groundLie.ts';
 import { HandlingQueue, type Job, type MoveStart, type TickResult } from '../core/handling.ts';
 import { type IlluminationScene, illuminationAt, readingLightRefusal } from '../core/illumination.ts';
 import { dropSpots, type HandSide, Inventory, type Location } from '../core/inventory.ts';
@@ -140,7 +141,7 @@ import {
 } from '../core/physics.ts';
 import { playerAdsPose } from '../core/playerAdsPose.ts';
 import { PlayerCombat } from '../core/playerCombat.ts';
-import { playerEyePosition, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
+import { playerEyePosition, playerHeading, playerHeldSeatFrame, playerLookPose } from '../core/playerLookPose.ts';
 import type { PlayerStance } from '../core/playerStance.ts';
 import { pryPlan } from '../core/prying.ts';
 import { RampGround, slopeRays } from '../core/rampGround.ts';
@@ -981,9 +982,11 @@ export const createSession = (options: SessionOptions) => {
     text,
   };
   setStanceHeight(stanceBody, playerStance);
+  /** Settles the stance the player asks for; a knocked-out body drops prone and stays down until the player rises. */
   const updateStance = (): void => {
     const toggle = controls.consumeStanceToggle?.();
-    const wanted = debug?.()?.noclip ? playerStance : nextStance(playerStance, toggle);
+    const chosen = debug?.()?.noclip ? playerStance : nextStance(playerStance, toggle);
+    const wanted = sim.body.unconscious ? 'prone' : chosen;
     playerStance = settleStance(stanceBody, playerStance, wanted, options.refusal ?? options.notice);
   };
   const loweredStance = () => loweredStanceTuning(Player, playerStance);
@@ -1525,6 +1528,24 @@ export const createSession = (options: SessionOptions) => {
           isSolid: physicalSolid,
           slopes: ground.slopeAt,
         });
+  /**
+   * The ground a prone player turned to `yaw` lies along, or nothing while the body is upright, in the air or on ground
+   * with no slopes. The body lies from its hips, legs behind and the rest ahead, as wide as it stands. The lie is read
+   * from where the box rests, not from the figure's soles, so worn soles raise a lying figure as they do a standing one.
+   */
+  const playerLie = (yaw: number): GroundLie | undefined => {
+    if (playerStance !== 'prone' || !world.ramps.on || !body.onGround) {
+      return undefined;
+    }
+    const { hipHeightMetres } = claimed(registry.figures, 'player')!;
+    const lie = groundLie({ isSolid: physicalSolid, slopes: ground.slopeAt }, body.pos, playerHeading(yaw), {
+      ahead: (Player.height - hipHeightMetres) / s,
+      behind: hipHeightMetres / s,
+      halfWidth: Player.halfWidth / s,
+    });
+    // Level ground is no lie at all, so a body on it is posed exactly as it is with slopes off.
+    return lie === LEVEL_LIE ? undefined : lie;
+  };
   /** The eye the simulation aims and picks from; the drawn view's ADS blend never moves it. */
   const playerEye = (look: PlayerLook = playerLook()): Vec3 =>
     clearPlayerPoint(
@@ -1538,6 +1559,7 @@ export const createSession = (options: SessionOptions) => {
         figure: claimed(registry.figures, 'player')!,
         models: registry.models,
         ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
+        lie: playerLie(look.yaw),
       }),
       'eye',
     );
@@ -1745,12 +1767,13 @@ export const createSession = (options: SessionOptions) => {
       stance: playerStance,
       lean: currentLean(),
       ads: playerAdsPose(inventory, aimingDownSights(), aim.frame),
+      lying: { lie: playerLie(yaw), yaw },
     });
     return {
       feet: feet(),
       eye: playerEye(),
       stockSeat: look.stockSeats[inventory.hands.right?.uid === uid ? 'right' : 'left'],
-      seatFrame: playerHeldSeatFrame(look, pitch),
+      seatFrame: playerHeldSeatFrame(look),
       leanRollRadians: currentLean().rollRadians,
       adsEyes: look.eyes,
       yaw,
@@ -3443,7 +3466,11 @@ export const createSession = (options: SessionOptions) => {
     physicalSolid,
     slopes: ground.slopeAt,
     pileFloor: ground.pileFloor,
-    pileGroundVersion: () => ground.pileVersion,
+    /** The slopes, for a drawing that rests on them and is drawn again when `restingGroundVersion` moves. */
+    restingSlopes: ground.restingSlopeAt,
+    restingGroundVersion: () => ground.restingVersion,
+    /** Builds the slopes a column of arrived terrain still lacks, for a streamer's `warmColumn`. */
+    warmGround: (cx: number, cz: number): number => ground.warmColumn(cx, cz, [scale.minCy, scale.maxCy]),
     /** Stops the session's ground following its world, for a session done with while its world lives on. */
     dispose: () => ground.dispose(),
     rayCells,
@@ -3592,6 +3619,8 @@ export const createSession = (options: SessionOptions) => {
     get lean() {
       return currentLean();
     },
+    /** The ground the prone player lies along when turned to `yaw`; see `playerLie`. */
+    playerLie,
     get leanAmount() {
       return leanAmount;
     },

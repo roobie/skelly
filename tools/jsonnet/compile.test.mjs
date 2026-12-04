@@ -11,15 +11,18 @@ import fs, {
   writeFileSync,
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { compileJsonnetSources, compileOutputs, formatJson, selectWithin } from './compile.mjs';
+import stripJsonComments from 'strip-json-comments';
+import { checkedBatchPaths, compileJsonnetSources, compileOutputs, formatJson, selectWithin } from './compile.mjs';
 import { compileJsonnetFile, REPOSITORY_ROOT } from './index.mjs';
 
 const NO_SOURCES = /No Jsonnet sources/;
 const CANNOT_CHECK = /cannot be checked/;
+const BATCH_DIAGNOSTICS = /Biome emitted diagnostics/;
+const IGNORED_BATCH_PATH = /Biome did not process packages\/deadvox\/dist\/ignored.json/;
 
 test('a partial compile selects only sources inside its directories and refuses an empty selection', () => {
   const files = [
@@ -44,6 +47,98 @@ test('formatter preserves a generated document larger than the subprocess defaul
   const source = JSON.stringify(document);
   const formatted = formatJson(source, 'packages/deadvox/mods/fixture.pack/fixture.json');
   assert.deepEqual(JSON.parse(formatted), document);
+});
+
+function biomeMaxSize() {
+  const config = JSON.parse(stripJsonComments(readFileSync(join(REPOSITORY_ROOT, 'biome.jsonc'), 'utf8')));
+  return config.files?.maxSize;
+}
+
+test('a lone exact-limit output uses the stdin formatter', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'jsonnet-exact-limit-format-test-'));
+  try {
+    const file = { source: 'content/exact.jsonnet', output: 'content/exact.json' };
+    const maxSize = biomeMaxSize();
+    assert.equal(typeof maxSize, 'number');
+    mkdirSync(join(root, 'content'), { recursive: true });
+    writeFileSync(join(root, file.source), "{ large: '' }\n");
+    const overhead = Buffer.byteLength(compileJsonnetFile(join(root, file.source), root));
+    writeFileSync(join(root, file.source), `{ large: std.repeat('x', ${maxSize - overhead}) }\n`);
+
+    assert.equal(Buffer.byteLength(compileJsonnetFile(join(root, file.source), root)), maxSize);
+    await compileOutputs([file], { repositoryRoot: root, cacheDirectory: join(root, 'cache') });
+    assert.ok(
+      readFileSync(join(root, file.output), 'utf8') ===
+        formatJson(compileJsonnetFile(join(root, file.source), root), file.output),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an exact-limit output in a mixed formatter batch uses the stdin formatter', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'jsonnet-oversized-format-test-'));
+  try {
+    const files = Array.from({ length: availableParallelism() + 1 }, (_, index) => ({
+      source: `content/${index}.jsonnet`,
+      output: `content/${index}.json`,
+    }));
+    const [large, ...small] = files;
+    assert.ok(large);
+    const maxSize = biomeMaxSize();
+    assert.equal(typeof maxSize, 'number');
+    mkdirSync(join(root, 'content'), { recursive: true });
+    writeFileSync(join(root, large.source), "{ large: '' }\n");
+    const overhead = Buffer.byteLength(compileJsonnetFile(join(root, large.source), root));
+    writeFileSync(join(root, large.source), `{ large: std.repeat('x', ${maxSize - overhead}) }\n`);
+    for (const file of small) {
+      writeFileSync(join(root, file.source), '{ small: true }\n');
+    }
+
+    assert.equal(Buffer.byteLength(compileJsonnetFile(join(root, large.source), root)), maxSize);
+    await compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') });
+
+    assert.ok(
+      readFileSync(join(root, large.output), 'utf8') ===
+        formatJson(compileJsonnetFile(join(root, large.source), root), large.output),
+    );
+    assert.ok(
+      (await compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') })).every(
+        ({ reused }) => reused,
+      ),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an unrecognised formatter diagnostic rejects a batch', () => {
+  assert.throws(
+    () => checkedBatchPaths(['content/example.json'], 'Files processed:\n  - content/example.json\nFound 1 warning.'),
+    BATCH_DIAGNOSTICS,
+  );
+});
+
+test('an output ignored by Biome fails a mixed formatter batch', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'jsonnet-ignored-format-test-'));
+  try {
+    const files = Array.from({ length: availableParallelism() + 1 }, (_, index) => ({
+      source: `content/${index}.jsonnet`,
+      output: index === 0 ? 'packages/deadvox/dist/ignored.json' : `content/${index}.json`,
+    }));
+    mkdirSync(join(root, 'content'), { recursive: true });
+    mkdirSync(join(root, 'packages/deadvox/dist'), { recursive: true });
+    for (const file of files) {
+      writeFileSync(join(root, file.source), '{ ignored: true }\n');
+    }
+
+    await assert.rejects(
+      compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') }),
+      IGNORED_BATCH_PATH,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 const OTHER = { source: 'content/other.jsonnet', output: 'content/other.json' };
@@ -130,6 +225,17 @@ test('editing a transitively imported libsonnet recompiles only the outputs that
     writeFileSync(join(root, 'content/lib/deep.libsonnet'), '{ value: 2 }\n');
     assert.deepEqual(reusedFlags(await compile()), [false, true]);
     assert.deepEqual(read('content/main.json'), { value: 2 });
+  }));
+
+test('a new file that an import now resolves to recompiles the outputs that import it', () =>
+  withFixture(async ({ root, compile, read }) => {
+    // Resolved under the search path, so a file beside the importer at the same relative path takes precedence.
+    writeFileSync(join(root, 'content/main.jsonnet'), "{ value: (import 'content/lib/deep.libsonnet').value }\n");
+    await compile();
+    mkdirSync(join(root, 'content/content/lib'), { recursive: true });
+    writeFileSync(join(root, 'content/content/lib/deep.libsonnet'), '{ value: 3 }\n');
+    assert.deepEqual(reusedFlags(await compile()), [false, true]);
+    assert.deepEqual(read('content/main.json'), { value: 3 });
   }));
 
 const COPIED_FILES = [

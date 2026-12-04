@@ -34,6 +34,7 @@ it('main startup keeps terrain construction on one revision while retaining unre
     'engine:core/forest.ts',
     'engine:core/canonicalTerrain.ts',
     'engine:game/weatheringTestSite.ts',
+    'engine:core/rampGround.ts',
   ]);
   for (const key of [
     'engine:game/worldSetup.ts',
@@ -57,6 +58,7 @@ it('main startup keeps terrain construction on one revision while retaining unre
 it('main overlays keep play, view and their presentation constructor contracts on the same revision', () => {
   assert.ok(mainSourceOverlays.includes('deadvox:debug/build.ts'));
   assert.ok(mainSourceOverlays.includes('presentation:presentation/play.ts'));
+  assert.ok(mainSourceOverlays.includes('engine:game/session.ts'));
   assert.ok(mainSourceOverlays.includes('presentation:render/playView.ts'));
   assert.ok(mainSourceOverlays.includes('presentation:render/lightPool.ts'));
   assert.ok(mainSourceOverlays.includes('presentation:render/fixtureReach.ts'));

@@ -45,6 +45,7 @@ const wheel = (fittingId: string, x: number, z: number, front: boolean): WheelFi
   spins: true,
   steered: front,
   driven: !front,
+  sprung: true,
 });
 
 const wheels = [

@@ -99,7 +99,7 @@ export function createEngine(
     graphicsSource === 'player' ? readGraphicsSettings(graphicsTuning) : {},
   );
   const rendererStart = mark('renderer start');
-  const renderer = render ? new WebGLRenderer({ antialias: msaaSamples > 0 }) : undefined;
+  const renderer = render ? new WebGLRenderer() : undefined;
   measure('renderer', rendererStart);
   renderer?.setPixelRatio(Math.min(globalThis.devicePixelRatio, 2));
   if (renderer) {

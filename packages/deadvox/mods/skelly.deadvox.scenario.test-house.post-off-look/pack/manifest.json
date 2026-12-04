@@ -1,0 +1,34 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.deadvox.scenario.test-house.light-look",
+    "skelly.graphics",
+    "skelly.hand-tools",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "starts.json"
+    },
+    {
+      "kind": "content",
+      "path": "look.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.test-house.post-off-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "look:core",
+      "pack": "skelly.graphics"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

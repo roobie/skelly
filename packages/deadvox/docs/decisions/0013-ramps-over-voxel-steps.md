@@ -5,6 +5,7 @@ read_if:
   - you add a way to break or place terrain and must say whether it is the player's own work
   - you change how terrain is drawn, collided with, ray cast or picked where it slopes
   - you ask why a car climbs a one-block rise or stops at a plinth
+  - you change how a lying body, or a crawler's hit regions, follow a slope
 tags: [deadvox, adr, vehicles, driving, terrain, voxels]
 ---
 
@@ -40,10 +41,13 @@ rock and built edges stand square; which blocks ease is content, see
 - **The cap on N is the mesher's border,** so an edit dirties no more chunks than a
   cube edit does. See `packages/engine/src/core/world.ts`, `MESH_REACH`.
 - **One surface.** Everything that touches the ground meets the slope: feet, zombies,
-  items, shots, sight, picking and cars. They read one surface, built by
+  items, shots, sight, picking, falling corpses and cars. They read one surface, built by
   `packages/engine/src/core/rampSurface.ts`, `rampField`: the game's queries through
   `packages/engine/src/core/rampGround.ts`, `RampGround`, and the drive spike's
   colliders directly. So none can stand, land, see or hit where another does not. The
+  rigid-body worlds, a falling corpse's and the spike's, build each slope from one
+  solid, `packages/engine/src/core/rampSurface.ts`, `rampPrisms`, so no world's slope
+  can differ from the surface the others query. The
   drive spike is the gap: it compares ground surfaces, so it builds slopes when its own
   surface choice asks for them, whatever the slope switch says, and it reads no player
   work, so its car meets dug and placed cells eased; see
@@ -81,14 +85,56 @@ eases again. The marks are saved because they change where feet stand.
 A body walking down a slope follows it rather than falling a little each step, so it
 stays grounded and can still jump and step.
 
+Every body lying on a slope lies along it: the prone or knocked-out player, a crawling
+actor and a placed dead body. A level body on drawn sloped ground sinks in at one end
+and floats at the other, and one rule for all of them keeps any one from looking sunk
+beside another. Each rests on the highest ground under
+its length, as a stiff body would, so over a crest it bridges rather than sinks. A
+step between blocks is no slope, and the ground decides which is which by how
+steeply it rises, not the size of the body on it, so the steepest slope is still
+lain along. The body's lie is fitted only to the ground that runs on from under
+its middle without a step: the part of it past a hard edge overhangs that edge,
+and a body held up by an edge over a slope lies level, not along the slope below.
+The reasons for where the player's lie is owned are in `packages/deadvox/DESIGN.md`,
+"Crouching and lying prone".
+
+A crawling actor's hit regions lie along the slope with its drawn body, while the prone
+player's box stays upright. An actor is hit on the boxes of its drawn bones, so a shot
+meets what the player sees; regions left level would let a shot pass through the
+raised end of a body drawn on a slope and strike air at the lowered end. The player is
+hit on the box that movement and clearance use, and turning that box would change
+where a prone body fits; the actor's own movement box stays upright for the same reason.
+
+A corpse falls onto the slope and rests on it, because one that fell to the blocks
+would lie sunk in drawn ground. When the switch flips, a corpse at rest falls again
+onto the ground that is then there, since left where it lay it would hang over
+steps or lie under a slope for as long as it lasts, and a downed body lasts until
+it dies. See `packages/presentation/src/render/ragdoll.ts`, `groundChanged`.
+
 A pile rests on the slope in its cell, each item on the highest of the slope under it,
 so an item never sinks into the slope and a pick from above meets the item first. The
 pile itself stays keyed by its cell, so saves and grid rules see it where they did.
 
+A chunk's slopes are worked out once and kept, and working them out costs far more than
+asking of them. Left to the first query, that cost lands inside an actor's step or a
+sight ray, in whichever frame a body first nears new ground. So the slopes are built as
+the terrain streams in, and they share the per-frame column budget of the terrain's
+publication to the simulation: a frame that builds slopes publishes that much less, so
+slopes add no second allowance of their own to a frame. The share is counted in whole
+columns, so one column's slopes may run past it. A column waits until the columns around
+it have arrived, because its slopes read them: built sooner they would be thrown away,
+or would make this thread work out terrain a worker is bringing. Slopes turned on in
+mid-game are built the same way for the terrain already there, so the switch costs a
+few frames of the budget rather than a hitch at every first step. See
+`packages/engine/src/game/streamer.ts`, `warmGround`. An edit is the case left to the
+next query, so it drops only the slopes that read the changed cell: what a player's
+blow costs the frame after it is then mostly one chunk's slopes, not a neighbourhood's.
+
 Slopes are drawn at every distance, since a ring where ground turns back into steps
 would show. They cost more triangles than flat faces; see
 `packages/engine/src/core/rampMesh.ts`, `rampMesh`. Slopes stay off by default until
-that cost is measured on the reference laptop class in #2147. One switch turns them on
+that cost is measured on the reference laptop class in #2147; the measurement and
+where its result goes are in `docs/deferred-assertions.md`. One switch turns them on
 and off for the drawing and every game ground query at once, all but the drive
 spike's, because a slope drawn but not
 walked, or walked but not drawn, is worse than none; see

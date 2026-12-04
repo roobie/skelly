@@ -1,6 +1,7 @@
 import type { LampReach, LampReachCache, LampReachTuning, PoweredLight } from '@skelly/engine/world';
-import { Data3DTexture, NearestFilter, RedFormat, ShaderChunk, UnsignedByteType } from 'three';
+import { Data3DTexture, NearestFilter, RedFormat, UnsignedByteType } from 'three';
 import { type MaterialPatches, materialPatch, replaceHook } from './materialPatches.ts';
+import { hasPointLights, POINT_SLOT, withPointSlotTerm } from './pointLightLoop.ts';
 import { SKY_RECEIVER_STEP } from './skyAnchor.ts';
 
 /** A play view's reach, patched into the materials; none where the session has no reach cache. */
@@ -21,9 +22,6 @@ export function installFixtureReach(
   patches.add(reach.patch);
   return reach;
 }
-
-const LIGHTS_FRAGMENT_BEGIN = '#include <lights_fragment_begin>';
-const POINT_LIGHT_INFO_CALL = /getPointLightInfo\([^;]+\);/;
 
 /**
  * Drops each point light where the rules' wall check says a wall stops it
@@ -140,20 +138,13 @@ export class FixtureReach {
   }
 
   private compile(shader: { uniforms: Record<string, unknown>; fragmentShader: string }): void {
-    if (!(shader.fragmentShader.includes(LIGHTS_FRAGMENT_BEGIN) || POINT_LIGHT_INFO_CALL.test(shader.fragmentShader))) {
+    if (!hasPointLights(shader.fragmentShader)) {
       return;
     }
     shader.uniforms.uReachGrid = this.grid;
     shader.uniforms.uReachBox = this.boxes;
     shader.uniforms.uReachSize = this.sizes;
     const offset = `float(${this.blockSize * SKY_RECEIVER_STEP})`;
-    const dropped = (chunk: string) =>
-      replaceHook(
-        chunk,
-        POINT_LIGHT_INFO_CALL,
-        `$&
-        directLight.color *= fixtureReach(UNROLLED_LOOP_INDEX, transpose(mat3(viewMatrix)) * (geometryPosition + geometryNormal * ${offset}) + cameraPosition);`,
-      );
     shader.fragmentShader = replaceHook(
       shader.fragmentShader,
       '#include <common>',
@@ -170,8 +161,9 @@ float fixtureReach(int slot, vec3 point) {
   return texelFetch(uReachGrid, ivec3(int(cell.x), int(cell.z), int(box.w) * ${this.edge} + int(cell.y)), 0).r;
 }`,
     );
-    shader.fragmentShader = shader.fragmentShader.includes(LIGHTS_FRAGMENT_BEGIN)
-      ? replaceHook(shader.fragmentShader, LIGHTS_FRAGMENT_BEGIN, dropped(ShaderChunk.lights_fragment_begin))
-      : dropped(shader.fragmentShader);
+    shader.fragmentShader = withPointSlotTerm(
+      shader.fragmentShader,
+      `directLight.color *= fixtureReach(${POINT_SLOT}, transpose(mat3(viewMatrix)) * (geometryPosition + geometryNormal * ${offset}) + cameraPosition);`,
+    );
   }
 }

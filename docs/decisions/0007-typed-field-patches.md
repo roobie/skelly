@@ -57,7 +57,8 @@ and keeps engine internals from becoming a contract.
 **Derive.** An entry may extend another entry of the same kind. The new entry holds only its
 changes, made with the same operations, and is resolved at load after all patches to its base,
 so it is never a frozen copy. A core row added by any mod then reaches every derived table. A
-derived entry serves a per-place variant. Patching the base entry stays available for a change
+derived entry serves a per-place variant of a table's rows; a uniform cut across a place's rolls is
+the place's abundance instead (`packages/deadvox/docs/loot-plan.md`, "Place abundance"). Patching the base entry stays available for a change
 that is meant to be shared by everything built on it. The cost is that a derived entry can
 change when an unrelated mod patches its base, so the origin trail must show every step.
 
