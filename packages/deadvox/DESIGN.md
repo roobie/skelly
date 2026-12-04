@@ -17,6 +17,7 @@ read_if:
   - you author recipes or item take-apart yields
   - you change liquid recovery destinations or spill consent
   - you change recipe knowledge ownership, skill entitlement or explicit acquisition
+  - you change exertion training, waiting practice, nourishment or sleep conversion
   - you're changing fixed-reservoir lamp fuel, burn accounting or service admission
   - you decide how realism should trade off against tedium
   - you change food exposure ownership or ambient catch-up
@@ -2194,12 +2195,27 @@ tools. See `packages/presentation/src/render/avatarMannequin.ts`, `createAvatarM
 `avatarPoses`; `packages/presentation/src/render/heldPresentation.ts`, `heldItemPoses`; and
 `src/debug/groups.ts`, `DEBUG_GROUPS`.
 
-Exertion must consume nourishment and recovery, rather than letting activity cost
-nothing beyond a short pause for breath. Resting metabolism remains independent
-of exertion, so idle and sleeping time do not pay for activity that never happened.
-See `packages/engine/src/core/body.ts`, `bindExertionNeeds`;
-`packages/engine/src/core/needs.ts`, `applyExertion` and `stepNeeds`; and
-`packages/mods/skelly.body/body.jsonnet`, `costPerStamina` and `drainPerGameHour`.
+Using a trained skill costs nothing extra; the cost belongs in progressing, so
+food and recovery matter rather than only a short pause for breath. Exertion
+training earns only for food the body actually paid for: eating later must not
+make unfuelled activity pay in full. Resting metabolism remains independent of
+exertion so inactivity never pays an activity's cost. See
+`packages/engine/src/core/body.ts`, `connectResources`; and
+`packages/engine/src/core/needs.ts`, `applyExertion`.
+
+Waiting practice carries without expiry, but only sleep that clears debt can
+convert it. This makes interrupted naps compose without rewarding wake events,
+rest, onset or sleep after full recovery. Each skill's conversion cap is also its
+good-condition rate; nourishment can only lower it. Source tiers survive waiting
+so weak training cannot buy stronger levels, and achieved levels do not fade.
+Carried work has no amount maximum: later, lower gain may still use it. Storage
+bounds the bucket count instead of retaining an activity log, and overflowing
+additions are refused rather than silently clipping usable work. The by-eye check
+of waiting practice happens on Athletics (#2115), where sleep raises a real skill
+and shows what it changes; the mechanism alone only shows a level with no
+player-facing cue.
+See `packages/engine/src/core/character.ts`, `Character.awardPractice` and
+`Character.convertSleepingRecovery`; and `packages/engine/src/core/sim.ts`, `needsTiming`.
 Body temperature is not simulated; #366 is the trigger for deciding how the heat
 property serves it.
 

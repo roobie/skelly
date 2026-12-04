@@ -107,13 +107,13 @@ describe('character pools', () => {
     }
     const span = 600;
     const steps = 7;
-    once.recoverPools(gameSeconds(span), simSeconds(0));
+    once.resources.recover(gameSeconds(span), simSeconds(0));
     for (let step = 0; step < steps; step++) {
-      stepped.recoverPools(gameSeconds(span / steps), simSeconds(0));
+      stepped.resources.recover(gameSeconds(span / steps), simSeconds(0));
     }
     expect(once.poolAmount(POOL)).toBeGreaterThan(half(once));
     expect(stepped.poolAmount(POOL)).toBeCloseTo(once.poolAmount(POOL)!, 9);
-    once.recoverPools(gameSeconds(Number.MAX_SAFE_INTEGER), simSeconds(0));
+    once.resources.recover(gameSeconds(Number.MAX_SAFE_INTEGER), simSeconds(0));
     expect(once.poolAmount(POOL)).toBe(once.poolMaximum(POOL));
   });
 
@@ -123,10 +123,10 @@ describe('character pools', () => {
     const raised = character.poolAmount(POOL)!;
     modifiers.length = 0;
     expect(raised).toBeGreaterThan(character.poolMaximum(POOL)!);
-    character.recoverPools(gameSeconds(60), simSeconds(0));
+    character.resources.recover(gameSeconds(60), simSeconds(0));
     expect(character.poolAmount(POOL)).toBeLessThan(raised);
     expect(character.poolAmount(POOL)).toBeGreaterThan(character.poolMaximum(POOL)!);
-    character.recoverPools(gameSeconds(Number.MAX_SAFE_INTEGER), simSeconds(0));
+    character.resources.recover(gameSeconds(Number.MAX_SAFE_INTEGER), simSeconds(0));
     expect(character.poolAmount(POOL)).toBe(character.poolMaximum(POOL));
   });
 });

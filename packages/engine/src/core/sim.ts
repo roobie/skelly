@@ -14,9 +14,17 @@ import {
   type ExposureContact,
 } from './damageExposure.ts';
 import { EventQueue, type EventReader } from './events.ts';
-import { alwaysRunsAt1x, LongActions, strikeJobRefusal } from './longAction.ts';
+import { alwaysRunsAt1x, LongActions, type RestAction, strikeJobRefusal } from './longAction.ts';
 import type { EffectActor } from './modifiers.ts';
-import { awakeRates, causeOf, type Needs, needsAllowRecovery, type RecoveryState, stepNeeds } from './needs.ts';
+import {
+  awakeRates,
+  causeOf,
+  type Need,
+  type Needs,
+  needsAllowRecovery,
+  type RecoveryState,
+  stepNeeds,
+} from './needs.ts';
 import type { AnalgesicLookup } from './pain.ts';
 import { Rng } from './random.ts';
 import type { ResourcePools } from './resourcePools.ts';
@@ -59,6 +67,7 @@ export interface SimOptions {
   registry: Pick<Registry, 'ui'>;
   bodyTuning: BodyTuningDef;
   resources?: ResourcePools;
+  onSleepingRecovery?: ((before: Readonly<Needs>, after: Readonly<Needs>) => void) | undefined;
   /** Whose attributes and modifiers the body's numbers resolve against; without it they read as average. */
   effects?: EffectActor;
   /** The painkillers content defines, by item type; without it nothing can be taken. */
@@ -88,6 +97,7 @@ export class Simulation {
   body: Body;
   exposures: DamageExposures;
   private onImpact: SimOptions['onImpact'];
+  private onSleepingRecovery: SimOptions['onSleepingRecovery'];
   private impervious: NonNullable<SimOptions['impervious']>;
   private protectionShare: NonNullable<SimOptions['protectionShare']>;
   /** Esc pauses everything; the inventory screen doesn't. */
@@ -109,6 +119,7 @@ export class Simulation {
       this.body.connectResources(options.resources);
     }
     this.onImpact = options.onImpact;
+    this.onSleepingRecovery = options.onSleepingRecovery;
     this.impervious = options.impervious ?? (() => false);
     this.protectionShare = options.protectionShare ?? (() => 0);
     this.exposures = new DamageExposures(options.bodyTuning, (id) => this.rng(`exposure:${id}`).next());
@@ -131,23 +142,20 @@ export class Simulation {
       rate: NEEDS_RATE,
       maxStep: NEEDS_MAX_STEP,
       tick: (dt, time) => {
-        const { restRate } = this.actions;
+        const { boundaries, rest, start, onsetEnd, wake } = this.needsTiming(time, dt);
         const awake = awakeRates(this.body);
-        const gameHours = gameSecondsOver(this.clock, dt, time) / SECONDS_PER_HOUR;
-        for (const reason of stepNeeds(this.needs, this.body, gameHours, {
-          damageImmune: this.godMode,
-          rates: restRate === undefined ? awake : { ...awake, fatigue: restRate },
-          recoveryFactor: this.recoveryFactor,
-          state: this.recoveryState,
-        })) {
-          this.emit({ kind: 'interrupt', reason });
+        for (let index = 1; index < boundaries.length && this.body.health > 0; index += 1) {
+          const a = boundaries[index - 1]!;
+          const b = boundaries[index]!;
+          this.advanceNeedsSegment({ rest, a, start, onsetEnd, wake, b, awake });
         }
         if (this.body.health <= 0) {
           this.die(coreMessage(this.registry, causeOf(this.needs) ?? 'causeInjuries'));
         }
       },
     });
-    // A due treatment resolves before this tick advances an early infection to antibiotic-only.
+    // Long actions tick after needs, which preserves the preceding sleep boundary, and before the body, so a due
+    // treatment resolves before this tick advances an early infection to antibiotic-only.
     this.actions = new LongActions(this);
     this.scheduler.register({
       id: 'long-action',
@@ -185,6 +193,7 @@ export class Simulation {
     this.exposures.seek(this.time);
     this.actions = new LongActions(this);
     this.onImpact = fresh.onImpact;
+    this.onSleepingRecovery = fresh.onSleepingRecovery;
     this.impervious = fresh.impervious;
     this.protectionShare = fresh.protectionShare;
     this.pendingInterrupt = undefined;
@@ -193,6 +202,70 @@ export class Simulation {
     this.compression.snap();
     this.godMode = false;
     this.dead = undefined;
+  }
+
+  private advanceNeedsSegment({
+    rest,
+    a,
+    start,
+    onsetEnd,
+    wake,
+    b,
+    awake,
+  }: {
+    rest: RestAction | undefined;
+    a: number;
+    start: number;
+    onsetEnd: number;
+    wake: number;
+    b: number;
+    awake: Readonly<Record<Need, number>>;
+  }): void {
+    const recovering =
+      rest !== undefined &&
+      this.actions.rest === rest &&
+      this.compression.active &&
+      a >= start &&
+      a >= onsetEnd &&
+      a < wake;
+    const asleep = recovering && rest.kind === 'sleep';
+    for (const reason of stepNeeds(this.needs, this.body, gameSecondsOver(this.clock, b - a, b) / SECONDS_PER_HOUR, {
+      damageImmune: this.godMode,
+      rates: recovering ? { ...awake, fatigue: rest.rate } : awake,
+      recoveryFactor: asleep ? this.body.sleepRecoveryFactor : 1,
+      state: asleep ? 'asleep' : 'awake',
+      onSleepingRecovery: this.onSleepingRecovery,
+      interruptRest:
+        rest === undefined
+          ? undefined
+          : (interruptionReason) => {
+              this.compression.interrupt(interruptionReason);
+              this.actions.syncInterruption();
+            },
+    })) {
+      this.emit({ kind: 'interrupt', reason });
+    }
+  }
+
+  private needsTiming(time: number, dt: number) {
+    const { job } = this.actions;
+    const rest =
+      job && !job.stopped && this.compression.active && (job.jobType === 'rest' || job.jobType === 'sleep')
+        ? job.rest
+        : undefined;
+    const from = time - dt;
+    const start = rest ? Math.max(from, job!.last) : time;
+    const onsetEnd = rest?.sleepOnset
+      ? job!.last + (rest.sleepOnset.durationGameSeconds - rest.sleepOnset.elapsedGameSeconds) / this.clock.ratio
+      : start;
+    const wake =
+      rest?.wakeAtGameTimestamp === undefined
+        ? Number.POSITIVE_INFINITY
+        : simTimeAtElapsed(this.clock, rest.wakeAtGameTimestamp - this.clock.start);
+    const boundaries = [...new Set([from, time, start, onsetEnd, wake].filter((t) => t >= from && t <= time))].sort(
+      (a, b) => a - b,
+    );
+    return { boundaries, rest, start, onsetEnd, wake };
   }
 
   /** Sleep multiplies health, regional and blood recovery. */

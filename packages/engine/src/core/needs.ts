@@ -123,6 +123,7 @@ const levelsFor = ({ needsFloor, fatigueCeiling }: Recovery): readonly Level[] =
   ['hydration', 0],
   ['hydration', needsFloor.hydration],
   ['fatigue', fatigueCeiling],
+  ['fatigue', 0],
 ];
 
 /** Hours until a need reaches the next level. */
@@ -180,6 +181,8 @@ export interface StepNeedsOptions {
   recoveryFactor?: number;
   /** Picks the body's fatigue ceiling for recovery. Defaults to awake. */
   state?: RecoveryState;
+  onSleepingRecovery?: ((before: Readonly<Needs>, after: Readonly<Needs>) => void) | undefined;
+  interruptRest?: ((reason: string) => void) | undefined;
 }
 
 /** The rates while awake: fatigue accrues at the body's rate. */
@@ -201,12 +204,23 @@ export const stepNeeds = (
   needs: Needs,
   body: HealthPool,
   hours: number,
-  { damageImmune = false, rates = awakeRates(body), recoveryFactor = 1, state = 'awake' }: StepNeedsOptions = {},
+  {
+    damageImmune = false,
+    rates = awakeRates(body),
+    recoveryFactor = 1,
+    state = 'awake',
+    onSleepingRecovery,
+    interruptRest,
+  }: StepNeedsOptions = {},
 ): string[] => {
   const before = { ...needs };
   const beforeHealth = body.health;
-  const recovery = recoveryOf(body, state, recoveryFactor);
-  const levels = levelsFor(recovery);
+  let recovery = recoveryOf(body, state, recoveryFactor);
+  let levels = [
+    ...levelsFor(recovery),
+    ...body.criticalNeeds.flatMap((rule) => [[rule.need, rule.below ?? rule.above!] as const]),
+  ];
+  const interrupted = new Set<string>();
   let left = hours;
   let elapsedGameHours = 0;
   while (left > 0 && body.health > 0) {
@@ -217,10 +231,52 @@ export const stepNeeds = (
       nextLevel(needs, rates, levels),
       hoursTo(body.health, healthRatePerHour, 0),
       hoursTo(body.health, healthRatePerHour, 100),
+      hoursTo(body.health, healthRatePerHour, body.badlyHurt.below),
     );
+    const segmentBefore = { ...needs };
+    const segmentHealthBefore = body.health;
     for (const need of NEEDS) {
       needs[need] = bound(need, needs[need] + rates[need] * h);
     }
+    applySegmentHealth(healthRatePerHour, h, segment);
+    snap(needs, levels);
+    reportSleepingRecovery(segmentBefore);
+    elapsedGameHours += h;
+    left -= h;
+    if (interruptRest) {
+      const crossed = crossedCriticalNeed(segmentBefore, segmentHealthBefore);
+      if (crossed) {
+        interrupted.add(crossed);
+        interruptRest(crossed);
+        rates = awakeRates(body);
+        state = 'awake';
+        recovery = recoveryOf(body, state);
+        levels = [...levelsFor(recovery)];
+        interruptRest = undefined;
+      }
+    }
+  }
+  const messages = body.criticalNeeds
+    .filter((rule) => !isCritical(before, rule) && isCritical(needs, rule))
+    .map((rule) => rule.message);
+  messages.push(...[...interrupted].filter((notice) => !messages.includes(notice)));
+  const { below, message } = body.badlyHurt;
+  if (beforeHealth >= below && body.health < below) {
+    messages.push(message);
+  }
+  return messages;
+
+  function reportSleepingRecovery(segmentBefore: Needs): void {
+    if (state === 'asleep' && segmentBefore.fatigue > needs.fatigue) {
+      onSleepingRecovery?.(segmentBefore, { ...needs });
+    }
+  }
+
+  function applySegmentHealth(
+    healthRatePerHour: number,
+    h: number,
+    segment: { health: number; regionRecovery: number },
+  ) {
     const healthChange = healthRatePerHour * h;
     if (segment.regionRecovery > 0) {
       body.recoverRegionDamage(segment.regionRecovery, h, elapsedGameHours);
@@ -230,18 +286,22 @@ export const stepNeeds = (
     } else {
       body.restoreHealth(healthChange);
     }
-    snap(needs, levels);
-    elapsedGameHours += h;
-    left -= h;
   }
-  const messages = body.criticalNeeds
-    .filter((rule) => !isCritical(before, rule) && isCritical(needs, rule))
-    .map((rule) => rule.message);
-  const { below, message } = body.badlyHurt;
-  if (beforeHealth >= below && body.health < below) {
-    messages.push(message);
+
+  function crossedCriticalNeed(segmentBefore: Needs, healthBefore: number): string | undefined {
+    const ahead = { ...needs };
+    for (const need of NEEDS) {
+      ahead[need] = bound(need, needs[need] + rates[need] * 1e-6);
+    }
+    const crossed = body.criticalNeeds.find((rule) => !isCritical(segmentBefore, rule) && isCritical(ahead, rule));
+    if (crossed) {
+      return crossed.message;
+    }
+    if (healthBefore > body.badlyHurt.below && body.health <= body.badlyHurt.below) {
+      return body.badlyHurt.message;
+    }
+    return undefined;
   }
-  return messages;
 };
 
 /** Stamina recovers slower while any need is critical. */
@@ -249,10 +309,13 @@ export const anyCriticalNeed = (needs: Needs, critical: readonly CriticalRule[])
   critical.some((rule) => isCritical(needs, rule));
 
 /** Charges exertion only for the actual debit, regardless of which action requested it. */
-export const applyExertion = (needs: Needs, paid: number, costs: Readonly<Record<Need, number>>): void => {
-  needs.calories = bound('calories', needs.calories - paid * costs.calories);
+export const applyExertion = (needs: Needs, paid: number, costs: Readonly<Record<Need, number>>): number => {
+  const foodCost = paid * costs.calories;
+  const foodShare = foodCost > 0 ? Math.min(1, needs.calories / foodCost) : 1;
+  needs.calories = bound('calories', needs.calories - foodCost);
   needs.hydration = bound('hydration', needs.hydration - paid * costs.hydration);
   needs.fatigue = bound('fatigue', needs.fatigue + paid * costs.fatigue);
+  return foodShare;
 };
 
 /** What eating or drinking something gives, in percent. */

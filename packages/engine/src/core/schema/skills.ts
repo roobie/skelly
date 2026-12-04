@@ -1,12 +1,20 @@
 import { check, optional, pipe, record, strictObject } from 'valibot';
 import { attributeFeeds } from './attributes.ts';
 import { capabilityField } from './capability.ts';
+import { ConditionFeedsSchema } from './conditions.ts';
 import { Count, Id, Name, NonNegative, NonNegativeSimRate, Positive, SkillLevel } from './primitives.ts';
 
 export const SkillProgressionSchema = strictObject({
   id: Id,
   capability: capabilityField('skillProgression'),
   practicePerLevel: Positive,
+  recoveryConditions: pipe(
+    ConditionFeedsSchema,
+    check(
+      (feeds) => feeds?.every((feed) => feed.input !== 'anyCriticalNeed') ?? true,
+      'recovery practice conditions use need amounts, not the resource recovery predicate',
+    ),
+  ),
   /** Attributes that scale every practice award. */
   attributes: optional(strictObject({ practice: attributeFeeds('practice.gain') })),
 });
@@ -17,6 +25,7 @@ export const SkillSchema = pipe(
     capability: capabilityField('skills'),
     name: Name,
     detail: optional(Name),
+    waitingRecovery: optional(strictObject({ levelsPerFullRecovery: Positive })),
     training: optional(
       strictObject({
         craftingTierOffset: optional(Count),

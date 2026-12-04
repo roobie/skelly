@@ -1,4 +1,1 @@
-local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
-{
-  starts: kit.fromLayouts((import 'layouts-test-house.jsonnet').layouts),
-}
+{ starts: (import 'tools/jsonnet/lib/start-kit.libsonnet').testStartsFromLayouts((import 'layouts-test-house.jsonnet').layouts) }
