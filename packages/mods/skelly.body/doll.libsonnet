@@ -48,5 +48,10 @@ local swingClearing(corner, margin) =
   standingTop: standingRoot + std.maxArray([bone.bind.box.max[1] for bone in rig.bones]),
   // The least swing out from the trunk, in radians, that hangs each arm `margin` metres clear of the bare trunk from
   // the elbow down.
-  armSwingClearingTrunk(margin): std.max(0, std.maxArray([swingClearing(corner, margin) for corner in clearedCorners])),
+  armSwingClearingTrunk(margin):
+    // The corners are swung in the bust's x–y plane, which holds only while the doll swings its arms about the z axis.
+    local armTurns = [site.turn for site in rig.doll if site.model == arm.id];
+    assert std.all([turn[0] == 0 && turn[1] == 0 for turn in armTurns])
+           : "the doll's arms must swing about the bust's z axis, not %s" % [armTurns];
+    std.max(0, std.maxArray([swingClearing(corner, margin) for corner in clearedCorners])),
 }
