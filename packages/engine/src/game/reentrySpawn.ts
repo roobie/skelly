@@ -1,7 +1,7 @@
 import type { Vec3 } from '../core/coords.ts';
 import type { Rng } from '../core/random.ts';
-import type { Scale } from '../core/scale.ts';
-import { standingPosition, type WorldSetup } from './worldSetup.ts';
+import { type Scale, standingPosition } from '../core/scale.ts';
+import type { WorldSetup } from './worldSetup.ts';
 
 /** What a probe found at a candidate: its columns are not loaded yet, a body cannot stand there, or it can. */
 export type ReentrySpawnProbe = 'unready' | 'blocked' | 'clear';

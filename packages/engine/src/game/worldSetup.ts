@@ -16,7 +16,7 @@ import { Forest } from '../core/forest.ts';
 import { graphicsTuningOf } from '../core/graphicsTuning.ts';
 import { blockLiquids, blockPatterns, blockRamps, blockWeatherability } from '../core/meshInput.ts';
 import { playerWorkIn } from '../core/rampSurface.ts';
-import type { Scale } from '../core/scale.ts';
+import { type Scale, standingPosition } from '../core/scale.ts';
 import { ScenarioCitySite } from '../core/scenarioCity.ts';
 import type { ScenarioKind } from '../core/scenarioKinds.ts';
 import type { AttemptPolicyDef } from '../core/schema/attemptPolicy.ts';
@@ -262,13 +262,6 @@ export function createWorldSetup(
     hordesIn: (cx, cz) => built?.hordesIn?.(cx, cz) ?? [],
   };
 }
-
-/** A spot in metres as the block-space position a body stands at, just clear of the ground it stands on. */
-export const standingPosition = ([x, y, z]: Readonly<Vec3>, { blockSize }: Scale): Vec3 => [
-  x / blockSize,
-  y / blockSize + 0.01,
-  z / blockSize,
-];
 
 /**
  * Resolve the initial pose in block space; restored state bypasses debug starts and focus. A focus the site
