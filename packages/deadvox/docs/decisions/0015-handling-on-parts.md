@@ -35,10 +35,17 @@ production code from its first line, and its data is content on the parts.
   (`packages/engine/src/core/vehicleBlueprint.ts`, `ratingIssue`). No handling data sits on a
   build, a blueprint or a class of vehicle, and none is inferred from where a part sits.
 - **Read through the supports.** A wheel reads what its axle says along its support chain,
-  as it reads its steered and driven roles; what the whole car has, its engine and
-  gearbox, comes from the parts fitted. A part that the chains of several wheels pass
-  through couples them, as a beam axle or a bogie does, so the suspension kind is the
-  axle's data, not the wheel's.
+  as it reads its steered role; what the whole car has, its engine and gearbox, comes from
+  the parts fitted. A part that the chains of several wheels pass through couples them, as
+  a beam axle or a bogie does, so the suspension kind is the axle's data, not the wheel's:
+  only axle parts carry it, the axle on a wheel's chain decides it, and a wheel with no
+  such axle on its chain is independent. A strut says nothing of the kind, because one
+  strut part serves both a beam axle and an independent corner.
+- **Drive follows drive links.** A wheel is driven when a chain of drive links reaches it
+  from the engine through the gearbox, the shafts and its axle, not by a flag on the axle,
+  so a car stripped of an engine or a shaft loses the drive past it. The supports cannot
+  carry this: a part rests on whatever holds it up, which is not where its drive comes
+  from.
 - **Runtime modules, free of Rapier.** The modules sit in the runtime package's core beside
   the vehicle model (`packages/engine/src/core/vehicleBlueprint.ts`, `assembledVehicle`)
   and are reached through `packages/engine/src/vehicles.ts`. They turn what a contact model
