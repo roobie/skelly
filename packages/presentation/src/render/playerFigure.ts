@@ -304,6 +304,24 @@ const hangFromPivots = (
   });
 };
 
+/** A limb's model turned about its joint into the rest its figure row gives it, or the model as it hangs. */
+const restOnJoint = (
+  scene: Object3D,
+  limb: FigureDef['limbs'][FigureLimb] | undefined,
+  anchors: Readonly<Record<string, Vec3>>,
+): Object3D => {
+  if (!limb?.turn) {
+    return scene;
+  }
+  const rest = new Group();
+  rest.name = 'figure-limb-rest';
+  rest.position.set(...anchors[limb.joint]!);
+  rest.quaternion.fromArray(limb.turn);
+  scene.position.sub(rest.position);
+  rest.add(scene);
+  return rest;
+};
+
 const hiddenWornGroupNames = new WeakMap<Registry, ReadonlySet<string>>();
 const hiddenWornGroupNamesOf = (registry: Registry): ReadonlySet<string> => {
   let names = hiddenWornGroupNames.get(registry);
@@ -721,7 +739,7 @@ export class PlayerMeshes {
       }
       this.addNeckSkin(part);
       registerBaseParts(this.baseParts, part.name, scene);
-      model.add(scene);
+      model.add(restOnJoint(scene, part.name === 'body' ? undefined : this.figure.limbs[part.name], anchors));
       model.traverse((object) => object.layers.set(this.layer));
       this.drawn.set(part, model);
       this.group.add(castsAndReceives(model));
