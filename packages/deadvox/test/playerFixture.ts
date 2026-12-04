@@ -11,7 +11,7 @@ export const PLAYER: PlayerDef = {
   id: 'player',
   capability: 'player',
   halfWidth: 0.3,
-  height: 1.8,
+  height: playerContent.player[0]!.height,
   bodyMassKg: playerContent.player[0]!.bodyMassKg,
   eye: playerContent.player[0]!.eye,
   walk: simRate(1.8),
