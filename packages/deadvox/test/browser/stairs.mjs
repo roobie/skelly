@@ -1481,7 +1481,7 @@ try {
   const doorAim = (uid) =>
     page.evaluate(async (doorUid) => {
       const { doorPanel } = await import('/@stage/@skelly/engine/internal/core/blockEntities.ts');
-      const { body, entities } = globalThis.skellyPlayTest.session;
+      const { body, entities, playerEyeHeightMetres } = globalThis.skellyPlayTest.session;
       const door = entities.byUid(doorUid);
       if (!door) {
         throw new Error('The aimed door left the world');
@@ -1491,7 +1491,7 @@ try {
       const s = Math.sin(panel.rotationY);
       const dx = panel.pivot[0] + c * panel.center[0] + s * panel.center[2] - body.pos[0] * 0.5;
       const dz = panel.pivot[2] - s * panel.center[0] + c * panel.center[2] - body.pos[2] * 0.5;
-      const dy = panel.pivot[1] + panel.center[1] - (body.pos[1] * 0.5 + 1.62);
+      const dy = panel.pivot[1] + panel.center[1] - (body.pos[1] * 0.5 + playerEyeHeightMetres);
       return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
     }, uid);
   /** @param {number} residentId */
