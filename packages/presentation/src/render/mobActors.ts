@@ -1655,6 +1655,10 @@ export class MobActorMeshes implements ActorRenderer {
     this.debris.delete(key);
   }
 
+  private createDeadCorpse(initial: Omit<Corpse, 'incapacitated' | 'elapsed' | 'insertOrder'>): Corpse {
+    return { ...initial, incapacitated: false, elapsed: 0, insertOrder: this.takeDeadOrder() };
+  }
+
   /** A torso-destroyed actor remains in the store, so its fallen row stays while it lies there: no sink/despawn
    * and no corpse-budget eviction until it dies (see finishDownedCorpse). A death corpse is render-only with the
    * finite lifecycle below. */
@@ -1742,28 +1746,28 @@ export class MobActorMeshes implements ActorRenderer {
     const posed = this.posedFrame(state, actor, this.currentRenderPlacement(actor), { dt: 0 });
     const basePose = posed.pose;
     this.burst(this.variants[state.variantIndex]!, posed.transforms, posed.placement, actor);
-    this.corpses.set(id, {
-      ...(saved ? { savedId: saved.id } : {}),
-      incapacitated: false,
-      shadowCapsules: actor.type.shadowCapsules,
-      deathFall: actor.type.deathFall,
-      variantIndex: state.variantIndex,
-      localSlot: state.localSlot,
-      globalRow: state.globalRow,
-      instanceIndex: state.instanceIndex,
-      basePose,
-      worldPos,
-      yaw: Math.atan2(actor.facing[0], actor.facing[2]),
-      lie: posed.lie,
-      direction: fallDirectionAwayFromPlayer(actor.facing, actor.body.pos, playerPos),
-      launch: this.hitDirections.get(id),
-      poseSeed: id ^ actor.figureSeed,
-      severed: [...actor.severed],
-      bloodiness: woundSeverity(actor),
-      charge: actorCharge(actor, this.poseScene.actorFigureFiles),
-      elapsed: 0,
-      insertOrder: this.takeDeadOrder(),
-    });
+    this.corpses.set(
+      id,
+      this.createDeadCorpse({
+        ...(saved ? { savedId: saved.id } : {}),
+        shadowCapsules: actor.type.shadowCapsules,
+        deathFall: actor.type.deathFall,
+        variantIndex: state.variantIndex,
+        localSlot: state.localSlot,
+        globalRow: state.globalRow,
+        instanceIndex: state.instanceIndex,
+        basePose,
+        worldPos,
+        yaw: Math.atan2(actor.facing[0], actor.facing[2]),
+        lie: posed.lie,
+        direction: fallDirectionAwayFromPlayer(actor.facing, actor.body.pos, playerPos),
+        launch: this.hitDirections.get(id),
+        poseSeed: id ^ actor.figureSeed,
+        severed: [...actor.severed],
+        bloodiness: woundSeverity(actor),
+        charge: actorCharge(actor, this.poseScene.actorFigureFiles),
+      }),
+    );
     this.startRagdoll(this.corpses.get(id)!);
     this.states.delete(id);
   }
@@ -2911,9 +2915,8 @@ export class MobActorMeshes implements ActorRenderer {
     variant.crowdSlotAttr.needsUpdate = true;
     variant.mesh.count = variant.liveIds.length;
     const type = this.options.actors.get(record.look.actor)!;
-    const corpse: Corpse = {
+    const corpse = this.createDeadCorpse({
       savedId: record.id,
-      incapacitated: false,
       variantIndex,
       localSlot,
       globalRow,
@@ -2934,9 +2937,7 @@ export class MobActorMeshes implements ActorRenderer {
         carved: record.carved,
       }),
       charge: type.acidBody?.charge.idle ?? 1,
-      elapsed: 0,
-      insertOrder: this.takeDeadOrder(),
-    };
+    });
     this.corpses.set(id, corpse);
     this.packCells(corpse, record.carved);
     return corpse;
