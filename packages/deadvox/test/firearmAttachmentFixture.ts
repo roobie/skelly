@@ -41,7 +41,7 @@ const certifiedWith = (attachment: string, defaults: boolean | undefined): strin
 
 /**
  * A firearm certifying some attachment of `kind` (an optic, a suppressor, a flashlight mount); `defaults` asks for one
- * that ships with default attachments, or with none that could occupy the slot.
+ * that ships with default attachments (`true`), or with no default attachments at all (`false`).
  */
 export const firearmCertifying = (
   registry: Registry,
