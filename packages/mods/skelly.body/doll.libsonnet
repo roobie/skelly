@@ -19,19 +19,24 @@ local innerCorner(part, joint, end) =
     bound.box.max[0] - bound.about[0] + arm.anchors[joint][0] - arm.anchors.shoulder[0],
     bound.box[end][1] - bound.about[1] + arm.anchors[joint][1] - arm.anchors.shoulder[1],
   ];
-// The arm from the elbow down: the upper arm's lower end and the whole forearm. Above that the upper arm hangs from a
-// shoulder set inside the trunk's box, so it meets the trunk however far it swings.
+// The arm from the elbow down: the upper arm's lower end and the whole forearm. Above that the upper arm's inner face
+// reaches further in from the shoulder than the shoulder stands out of the trunk's side, so its top meets the trunk at
+// any swing an arm could rest at.
 local clearedCorners = [innerCorner('upper', 'shoulder', 'min'), innerCorner('fore', 'elbow', 'min'), innerCorner('fore', 'elbow', 'max')];
 // How far out of the trunk's side face the right shoulder stands.
 local shoulderOutset = -bust.anchors.shoulder_right[0] - trunkHalfWidth;
 // The swing about the shoulder, out from the trunk, that brings an inner corner `margin` clear of the trunk's side:
-// swung by θ, a corner `dx` in and `dy` below the shoulder stands dx·cosθ − |dy|·sinθ in from it.
+// swung by θ, a corner `dx` in and `dy` below the shoulder stands dx·cosθ − |dy|·sinθ in from it, which is
+// r·cos(θ + φ) for the corner's distance r and its angle φ below the inward line.
 local swingClearing(corner, margin) =
   local inward = corner[0];
   local below = -corner[1];
   local reach = std.sqrt(inward * inward + below * below);
   local clear = shoulderOutset - margin;
-  if inward <= clear then 0 else std.acos(clear / reach) - std.atan(below / inward);
+  if inward <= clear then 0
+  else
+    assert clear >= -reach : 'no swing brings a corner %g m from the shoulder %g m out of the trunk' % [reach, -clear];
+    std.acos(clear / reach) - std.atan2(below, inward);
 {
   bust: bust,
   leg: modelOf('player_leg'),
