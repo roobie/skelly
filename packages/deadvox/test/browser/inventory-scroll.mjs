@@ -298,7 +298,8 @@ const populateFloorWrapPiles = () => {
 let needsText = 'health 100% · stamina 100%';
 const dispatches = [];
 let capToken;
-const screen = new InventoryScreen(document.querySelector('#inventory'), inventory, new HandlingQueue(inventory), {
+const queue = new HandlingQueue(inventory);
+const screen = new InventoryScreen(document.querySelector('#inventory'), inventory, () => queue, {
   bindings: inputBindings,
   reach: bindReach({ inventory, position: [0, 0, 0], blockSize: 0.5, clock: { ratio: requireDayCycle(BUNDLED_CONTENT.registry).clockRatio, start: 0 } }),
   feet: () => [0, 0, 0], nearby: () => [...inventory.piles.values()], distance: () => 0,

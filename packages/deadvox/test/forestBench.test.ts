@@ -32,11 +32,13 @@ import {
 } from '../src/bench/run.ts';
 import { readPageUrl } from '../src/pageUrl.ts';
 import { productModIntake } from '../src/product/mods.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 import { quietMesherSource } from './fixtures/quietMesherSource.ts';
 import { configFromUrl, content } from './fixtures/startupContent.ts';
 
 const FOREST_START: StartDef = {
   id: 'fixture_bench_forest_start',
+  reentry: fixtureReentry(),
   site: 'forest',
   seed: 31,
   storeys: 2,

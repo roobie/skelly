@@ -19,6 +19,7 @@ import { fixtureActorFigures } from './actorFigures.ts';
 import { bodySoundIds } from './bodySounds.ts';
 import { fixtureIds } from './capabilityIds.ts';
 import { fixtureDamageContent } from './damageKinds.ts';
+import { fixtureReentry } from './debugStarts.ts';
 import { playerInventorySource } from './playerInventory.ts';
 
 export const fixtureScenario = (): CityScenarioDef => ({
@@ -80,6 +81,7 @@ export const fixtureStartRow = (
 ): StartDef => ({
   id,
   site,
+  reentry: fixtureReentry(),
   defaultForSite: true,
   ...(placement ? { placement } : {}),
   kit: [],

@@ -1235,15 +1235,23 @@ export class BlockEntities {
   }
 
   /**
-   * Takes a ruined piece out of the world for good, and its pockets with it; the caller lays what they held on
-   * piles (`src/core/furnitureMove.ts`, `ruinFurniture`): a blow can't be refused, so the removal refusals don't apply
-   * (`packages/deadvox/DESIGN.md`, "Edits persist").
+   * Takes a piece out of the world for good, standing or carried, and its pockets with it. Neither loss can be
+   * refused, so the removal refusals don't apply: a ruined piece's caller lays what it held on piles
+   * (`src/core/furnitureMove.ts`, `ruinFurniture`; `packages/deadvox/DESIGN.md`, "Edits persist"), and a dead
+   * character's carried piece with no room goes with its contents (`packages/deadvox/DESIGN.md`, "Character").
    */
   destroy(entity: BlockEntity): void {
-    if (this.byOrigin.get(key(...entity.origin)) !== entity || entity.carried) {
-      throw new Error('Only a live standing block entity can be destroyed');
+    if (this.byOrigin.get(key(...entity.origin)) !== entity) {
+      throw new Error('Only a live block entity can be destroyed');
     }
-    this.changeParts(entity, () => this.unlink(entity));
+    this.changeParts(entity, () => {
+      if (entity.carried) {
+        entity.carried = false;
+        entity.floorLocked = undefined;
+        this.held = undefined;
+      }
+      this.unlink(entity);
+    });
   }
 
   private unlink(entity: BlockEntity): void {

@@ -10,6 +10,7 @@ import { makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles, withFixtureFigures } from './baseContentFiles.ts';
 import { startupContent } from './baseRegistry.ts';
+import { fixtureReentry } from './fixtures/debugStarts.ts';
 
 const base = startupContent().registry;
 const trapDef: ItemDef = {
@@ -131,6 +132,20 @@ describe('bear trap', () => {
     h.walk(true);
     h.run(trapDef.trap!.holdSimSeconds / 2);
     expect(h.session.body.pos).toEqual(pos);
+  });
+
+  it('lets go of a dead player, so the next character walks free', () => {
+    const h = runtime();
+    const trap = h.lay([0, 1, 0]);
+    h.run(0.1);
+    expect(trap.trap).toMatchObject({ state: 'holding' });
+    h.session.sim.hurt(h.session.sim.body.health, 'fixture');
+    h.session.replaceControlledCharacter({ handedness: 'right', spawn: [4.5, 1, 0.5], start: fixtureReentry() });
+    h.run(0.2);
+    const [x, , z] = h.session.body.pos;
+    h.walk(true);
+    h.run(0.5);
+    expect([h.session.body.pos[0], h.session.body.pos[2]]).not.toEqual([x, z]);
   });
 
   it('discards an interrupted disarm, so the next attempt takes the full duration', () => {

@@ -3,6 +3,7 @@ import { attributeFeeds } from './attributes.ts';
 import { Cells } from './items.ts';
 import {
   Color,
+  Count,
   Fraction,
   Id,
   Name,
@@ -94,6 +95,11 @@ export const InventoryTuningSchema = pipe(
       }),
       /** A direct blow shoves a free piece when its impulse over the piece's mass reaches this speed. */
       shove: strictObject({ minimumSpeedMetresPerSimSecond: Positive }),
+      /**
+       * Where a dead character's piece goes when it fits neither beside the body nor back where it came from: up to
+       * `attempts` spots, each within `radiusMetres` of the last blocked one.
+       */
+      deathRelease: strictObject({ radiusMetres: Positive, attempts: pipe(Count, minValue(1)) }),
       /** How the carried piece shows in first person, in view metres (x right, y up, z back from the eye). */
       carriedView: strictObject({
         offsetMetres: tuple([number(), number(), number()]),
