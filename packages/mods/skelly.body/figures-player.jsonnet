@@ -37,7 +37,13 @@ local restTurn(model, mirrored) = [
   for site in doll.sites
   if site.model == model && std.get(site, 'mirror', false) == mirrored
 ][0];
-local limb(model, joint) = { model: model, joint: joint };
+// How far clear of the bare trunk the hanging arms rest, room for the sleeve and the shirt between them.
+local armTrunkClearanceMetres = 0.01;
+local armRest(mirrored) = quaternion.aboutAxisOf(
+  restTurn('player_arm', mirrored), doll.armSwingClearingTrunk(armTrunkClearanceMetres)
+);
+local limb(model, joint, turn=null) = { model: model, joint: joint }
+  + if turn == null then {} else { turn: turn };
 local frame(part, pivot=null) = {
   part: part, at: [0, 0, 0], turn: [0, 0, 0], insideView: false,
 } + if pivot == null then {} else { pivot: pivot };
@@ -76,11 +82,12 @@ local handPose(fingers, thumbAcross, thumbIn) = {
           joints: { left: { anchor: 'clavicle_left', mirror: true }, right: { anchor: 'clavicle_right' } },
         },
       },
-      // Each limb is mirror-symmetric, so one model hangs on either side. The arms hang relaxed as their model does,
-      // hands by the thighs, not swung out as the doll holds them.
+      // Each limb is mirror-symmetric, so one model hangs on either side. Hanging straight, the arms sink into the
+      // trunk; the doll swings them well clear, which reads stiff. They rest swung out the way the doll swings them,
+      // only as far as clears the trunk.
       limbs: {
-        leftArm: limb('player_arm', 'shoulder'),
-        rightArm: limb('player_arm', 'shoulder'),
+        leftArm: limb('player_arm', 'shoulder', armRest(true)),
+        rightArm: limb('player_arm', 'shoulder', armRest(false)),
         leftLeg: limb('player_leg', 'hip'),
         rightLeg: limb('player_leg', 'hip'),
       },

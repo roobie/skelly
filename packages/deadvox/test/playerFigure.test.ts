@@ -628,6 +628,37 @@ describe('player figure', () => {
     });
     expect(shod.eye.distanceTo(new Vector3(...gameplayEye).multiplyScalar(scale.blockSize))).toBeLessThan(1e-9);
   });
+  it('hangs each empty-handed arm clear of the trunk from the elbow down, standing still', () => {
+    const meshes = playerMeshes();
+    meshes.sync({
+      ...STANDING,
+      body: createPlayerBody(scale, 4, 1, 4),
+      yaw: 0,
+      pitch: 0,
+      stepOffset: 0,
+      gaitPhase: 0,
+      moving: false,
+      inventory: new Inventory(registry),
+    });
+    meshes.group.updateMatrixWorld(true);
+    /** The world box of the drawn parts of `name` that `parts` names. */
+    const boxOf = (name: 'body' | FigureLimb, parts: readonly string[]): Box3 => {
+      const box = new Box3();
+      drawnPart(meshes, name).traverse((node) => {
+        if (parts.includes(node.userData.part)) {
+          box.union(new Box3().setFromObject(node, true));
+        }
+      });
+      expect(box.isEmpty(), `${name} draws ${parts.join(', ')}`).toBe(false);
+      return box;
+    };
+    const trunk = boxOf('body', ['torso', 'pelvis']);
+    for (const arm of ['leftArm', 'rightArm'] as const) {
+      const fore = boxOf(arm, ['fore']);
+      const gap = Math.max(fore.min.x - trunk.max.x, trunk.min.x - fore.max.x);
+      expect(gap, `${arm} forearm stands clear of the trunk's side`).toBeGreaterThan(0);
+    }
+  });
   it('turns the neck under free look without moving the torso or firearm stock seats', () => {
     const meshes = playerMeshes();
     const pose = {
