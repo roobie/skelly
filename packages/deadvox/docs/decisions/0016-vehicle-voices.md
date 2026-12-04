@@ -47,7 +47,7 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
 - **Presentation only.** The voices read the simulation and write nothing back, and no state they hold is saved, so
   recorded laps replay. The voice modules stay outside the simulation graph
   (`packages/deadvox/tools/simulationFingerprint.ts`, `SIMULATION_EXCLUSIONS`), while the voice fields on parts are
-  content, so adding or retuning one changes content identity and the simulation fingerprint like any content change.
+  content, so retuning one changes content identity like any content change; only their schema is simulation source.
 
 ## Limits
 
