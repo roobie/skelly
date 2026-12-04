@@ -89,8 +89,28 @@ export const keyedRows = <T>(row: GenericSchema<unknown, T>, keyOf: (row: T) => 
     ),
   );
 
+const PersonalStartFields = {
+  kit: keyedRows(StartKitEntrySchema, START_ROW_KEYS.kit),
+  wounds: array(strictObject({ region: picklist(BODY_REGIONS), bleeding: Id })),
+  allSkills: optional(nullable(pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_MAX)))),
+  skills: record(Id, pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_LEGENDARY))),
+  recipes: array(Id),
+  attributes: AttributeValues,
+  abilities: optional(keyedRows(StartAbilitySchema, START_ROW_KEYS.abilities), () => []),
+  pools: optional(keyedRows(StartPoolSchema, START_ROW_KEYS.pools), () => []),
+};
+
+const ReentrySchema = strictObject({
+  id: Id,
+  ...PersonalStartFields,
+  blockedSpawnRadiusMetres: Positive,
+  spawnAttemptsPerFrame: pipe(Count, minValue(1)),
+});
+
 export const StartSchema = strictObject({
   id: Id,
+  ...PersonalStartFields,
+  reentry: ReentrySchema,
   site: Name,
   defaultForSite: optional(literal(true)),
   debugOnly: optional(literal(true)),
@@ -100,11 +120,6 @@ export const StartSchema = strictObject({
   startTimeGameTimeOfDay: optional(GameTimeOfDay),
   /** The run's view radius in place of the graphics default; a debug hash radius still wins. */
   viewRadiusM: optional(ViewRadiusM),
-  /**
-   * The run's ground has eased slopes, drawn and walked, which stay off by default until their triangle cost is measured
-   * (#2147); a debug hash `ramps` still wins.
-   */
-  ramps: optional(literal(true)),
   placement: optional(
     strictObject({
       template: Id,
@@ -134,8 +149,6 @@ export const StartSchema = strictObject({
       ),
     }),
   ),
-  kit: keyedRows(StartKitEntrySchema, START_ROW_KEYS.kit),
-  wounds: array(strictObject({ region: picklist(BODY_REGIONS), bleeding: Id })),
   /** Terrain cells the start ships already damaged, in world blocks; the damage amount is content, not code. */
   supportLoss: optional(array(CellPosition)),
   blockDamage: optional(
@@ -148,18 +161,11 @@ export const StartSchema = strictObject({
   ),
   /** Terrain cells the start ignites through the world's fire owner. */
   fires: optional(array(strictObject({ cell: CellPosition, strength: Positive }))),
-  /** Every content skill's starting level, under the start's own `skills`; null marks a debug start that tests
-   * skills and so keeps the ordinary levels (`docs/PROCESS.md`, "Reviews by eye and by play"). */
-  allSkills: optional(nullable(pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_MAX)))),
-  skills: record(Id, pipe(number(), integer(), minValue(SKILL_LEVEL_MIN), maxValue(SKILL_LEVEL_LEGENDARY))),
-  recipes: array(Id),
-  /** Innate attribute values the character starts with; an attribute left out is average. */
-  attributes: AttributeValues,
-  abilities: optional(keyedRows(StartAbilitySchema, START_ROW_KEYS.abilities), () => []),
-  pools: optional(keyedRows(StartPoolSchema, START_ROW_KEYS.pools), () => []),
 });
 
 export type StartDef = InferOutput<typeof StartSchema>;
+export type PersonalStartDef = Pick<StartDef, 'id' | keyof typeof PersonalStartFields>;
+export type ReentryDef = InferOutput<typeof ReentrySchema>;
 export type StartKitEntry = InferOutput<typeof StartKitEntrySchema>;
 export type StartRowList = keyof typeof START_ROW_KEYS;
 export type StartRow<L extends StartRowList> = StartDef[L][number];

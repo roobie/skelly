@@ -17,7 +17,9 @@ import {
   type FigureBox,
   type FigureStancePose,
   figureStancePose,
+  type GroundLie,
   type LeanFrame,
+  lieRotation,
   type MeleePoseFrame,
   type PlayerAdsPose,
   type PlayerLookPose,
@@ -203,8 +205,15 @@ export interface PlayerFigurePose {
   headYaw?: number;
   headPitch?: number;
   stancePose?: FigureStancePose;
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
+  soleLiftMetres?: number;
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
+  /**
+   * The ground a lying body rests along; omitted, the body is upright. What is held stays in the look's own frame, so
+   * the sights and the horizon do not cant with the ground.
+   */
+  lie?: GroundLie | undefined;
   /** Where the body lets a held item's lead point sit, in blocks; without it a held item is drawn where its pose puts it. */
   clearHeldPoint?: ((point: Vec3) => Vec3) | undefined;
 }
@@ -343,6 +352,10 @@ export class PlayerMeshes {
   private readonly shownPose: StancePose = { ...STANDING_POSE };
   /** Set by `holdPose`: the drawn pose stays put whatever stance a sync names. */
   private fixedPose = false;
+  /** The ground the synced body lies along, with the turn that lays it there and the point it turns about. */
+  private lie: GroundLie | undefined;
+  private readonly lieTurn = new Quaternion();
+  private readonly lieBase = new Vector3();
 
   constructor(
     blockSize: number,
@@ -407,7 +420,7 @@ export class PlayerMeshes {
   }
 
   sync(pose: PlayerFigurePose): void {
-    const { headYaw = 0, headPitch = 0 } = pose;
+    const { headYaw = 0, headPitch = 0, pitch = 0 } = pose;
     if (!this.fixedPose) {
       if (pose.stancePose) {
         Object.assign(this.shownPose, pose.stancePose);
@@ -415,18 +428,24 @@ export class PlayerMeshes {
         this.blendStance(pose.stance, pose.dt, pose.ads !== undefined);
       }
     }
+    this.lie = pose.lie;
+    if (pose.lie) {
+      this.lieTurn.fromArray(lieRotation(pose.lie));
+    }
     this.lookPose = playerLookPose({
       figure: this.figure,
       models: this.modelDefs,
-      pitch: pose.pitch ?? 0,
+      pitch,
       stance: pose.stance,
       stancePose: this.shownPose,
+      stanceValue: pose.stanceValue,
       ads: pose.ads,
       lean: pose.lean,
+      lying: { lie: pose.lie, yaw: pose.yaw },
     });
     const worn = pose.wornItems ?? pose.inventory;
     this.placement.bodyPosition = pose.body.pos;
-    this.placement.soleLiftMetres = worn ? wornSoleLiftMetres(worn.registry, worn.worn, pose.stance) : 0;
+    this.placement.soleLiftMetres = pose.soleLiftMetres ?? this.soleLiftFor(worn, pose.stance);
     this.placement.yaw = pose.yaw;
     this.syncModels();
     this.worn.sync(worn);
@@ -544,7 +563,7 @@ export class PlayerMeshes {
     this.presentation!.stockSeats = this.lookPose!.stockSeats;
     this.presentation!.leanRollRadians = this.lookPose!.lateralLean?.frame.rollRadians ?? 0;
     this.presentation!.proneAds = this.lookPose!.proneAds;
-    this.presentation!.seatFrame = playerHeldSeatFrame(this.lookPose!, pose.pitch ?? 0);
+    this.presentation!.seatFrame = playerHeldSeatFrame(this.lookPose!);
     this.presentation!.adsEyes = this.lookPose!.eyes;
     this.animator!.setSource(source);
     this.animator!.setShoulders(shoulderOf);
@@ -617,6 +636,7 @@ export class PlayerMeshes {
       this.heldFrame.position.set(...(pose.eye.map((value) => value * this.placement.blockSize) as Vec3));
     } else {
       setPlayerFigurePosition(this.heldFrame.position, this.placement, this.lookPose!.eye);
+      this.layOnGround(this.heldFrame.position);
     }
     this.heldFrame.position.y += pose.stepOffset;
     this.heldFrame.rotation.set(pose.pitch ?? 0, pose.yaw, 0, 'YXZ');
@@ -669,6 +689,10 @@ export class PlayerMeshes {
         this.attachmentFrames.set(name, frame);
       }
     }
+  }
+
+  private soleLiftFor(worn: WornPresentation | undefined, stance: PlayerStance): number {
+    return worn ? wornSoleLiftMetres(worn.registry, worn.worn, stance) : 0;
   }
 
   private blendStance(stance: PlayerStance, dt: number, ads: boolean): void {
@@ -806,9 +830,33 @@ export class PlayerMeshes {
   }
 
   /**
-   * Puts `dummy` at figure-frame point `at`, posed as part `name`: a limb swings about its joint, then all lean.
+   * Puts `dummy` at figure-frame point `at`, posed as part `name`: a limb swings about its joint, then all lean, and a
+   * lying body is laid on its ground.
    */
   private posePoint(at: Vec3, name: FigurePartName, pose: PlayerFigurePose, bodyRoot = false): void {
+    this.poseUpright(at, name, pose, bodyRoot);
+    if (this.lie) {
+      this.layOnGround(this.dummy.position);
+      this.dummy.quaternion.premultiply(this.lieTurn);
+    }
+  }
+
+  /** Moves a world point of the upright figure to where it lies once the body rests on its ground. */
+  private layOnGround(point: Vector3): void {
+    if (!this.lie) {
+      return;
+    }
+    const { bodyPosition, soleLiftMetres, blockSize } = this.placement;
+    this.lieBase.set(
+      bodyPosition[0] * blockSize,
+      bodyPosition[1] * blockSize + soleLiftMetres,
+      bodyPosition[2] * blockSize,
+    );
+    point.sub(this.lieBase).applyQuaternion(this.lieTurn).add(this.lieBase);
+    point.y += this.lie.lift * blockSize;
+  }
+
+  private poseUpright(at: Vec3, name: FigurePartName, pose: PlayerFigurePose, bodyRoot: boolean): void {
     const { yaw, stepOffset, gaitPhase, moving } = pose;
     const hip = this.layout.hipHeight;
     const { hipDropMetres, torsoForwardDegrees, legsForwardDegrees, armsForwardDegrees } = this.shownPose;

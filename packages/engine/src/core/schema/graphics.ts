@@ -81,6 +81,7 @@ export const GraphicsTuningSchema = strictObject({
    * compilation, and geometry buffer uploads (`packages/presentation/src/render/frameBudget.ts`, `frameAllowance`).
    */
   gpuLoadingRealSecondsPerFrame: PositiveRealSeconds,
+  /** Scales the idle notice gap to the workload without rejecting healthy slow loading. */
   loadingRealSecondsPerWorkUnit: PositiveRealSeconds,
   /**
    * The side, in chunks, of the square area one instanced batch of standing furniture covers. A larger area draws

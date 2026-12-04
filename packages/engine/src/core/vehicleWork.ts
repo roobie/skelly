@@ -60,10 +60,14 @@ const reachableSource = (inventory: Inventory, location: Location): boolean => {
     case 'pile':
       return inventory.canReach(location.pile.pos);
     case 'furniture':
-    case 'corpseWorn':
       return inventory.canReachEntity(location.entity);
     case 'vehicle':
       return inventory.canReachVehicle(location.vehicleId);
+    case 'bodyWorn':
+    case 'bodyCarry': {
+      const body = inventory.deadBodies.get(location.bodyId);
+      return body?.searched === true && inventory.canReachDeadBody(body);
+    }
     case 'actorWorn':
     case 'actorCarry':
     case 'buried':

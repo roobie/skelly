@@ -6,7 +6,7 @@ read_if:
   - you author or change how a creature type's body falls when it dies
   - you change the test-house layout or its authored structures
   - you change content schemas, validation, registry merging, browser-mod identity or content-loading test fixtures
-  - you integrate mod selection into the ordinary start flow
+  - you integrate mod selection into the ordinary start flow or change save addressing
   - you add or change a bundled mod such as beginner mode, or how `?mods=` selects one
   - you add a required content capability or change how a mechanism selects its provider
   - you change runtime escrow roles, severed-part item policy or world liveness tuning
@@ -77,7 +77,7 @@ content, as `docs/decisions/0008-deterministic-world.md`, "Decision" rules.
 Preserved-save notices name pack differences with the mod's own id, without its
 internal browser namespace. Raw decoder diagnostics do not belong in that notice:
 an ordinary game update is not a mod problem. See `packages/presentation/src/ui/saveController.ts`,
-`SaveController.inspectOtherNamespaces`, and `../INTERFACE.md`, "Text".
+`SaveController.inspectWorld`, and `../INTERFACE.md`, "Text".
 Mod selection must be integrated into the ordinary start flow alongside new-game and
 Continue, using the same admission and save-identity checks rather than a separate
 startup path. This is the implementation direction, not a claim that the integration
@@ -109,10 +109,10 @@ spotting counts as detection, so a beginner carrying a torch or flashlight at ni
 enemies from full range. The mode exists so a new player can learn the game against slower,
 weaker enemies that notice less. See `src/config/bundled/skelly.deadvox.beginner.jsonnet`, `factors`.
 
-A save records each active bundled mod as a content pack in its version identity, so a
-beginner-mode world is stored apart from a normal one. The URL alone decides the mode, because
-no menu switch exists for it: a world loads only when started with the same `?mods=`. See
-`packages/engine/src/core/saveFormat.ts`, `currentSaveVersionIdentity`.
+Beginner mode is a rule choice for a new run, not an in-play switch; Continue must not
+silently change a world's rules. Storage ownership remains per world rather than per mode.
+See `packages/engine/src/core/saveFormat.ts`, `currentSaveVersionIdentity`, and
+`docs/decisions/0002-saves.md`, "Compatibility".
 
 ## Pack integrity
 
@@ -660,7 +660,12 @@ Open:
 
 - **What may stand in a piece's open blocks.** Placing takes the whole box, so nothing can be set under a table or on a frame's open floor; decided with movable furniture (#758).
 
-A corpse that is a loot container is non-solid, because a body the player must path around only gets in the way. Walkers, zombies included, cross its cells, and sight passes through it as through any non-solid furniture. It stays pickable and searchable where its drawn blocks are. Its `shape` stays low, because a full one-block box would hide dropped items, thrown items, spent cases and acid puddles settling on the floor inside it. See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`; `packages/engine/src/core/furniturePick.ts`, `firstPickCell`; and `test/furniture.test.ts`, "picks a non-solid container only where its low shape is drawn".
+Authored corpse definitions create saved body owners, not furniture instances, because
+a dead person must share placement, search and lifetime with killed people. Bodies do
+not block passage or sight; their engine-owned prone envelope keeps search consistent
+with the visible torso without enlarging movement collision. See
+`packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
+`DESIGN.md`, "Dead humans".
 
 ## Authored decals
 

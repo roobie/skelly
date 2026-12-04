@@ -42,7 +42,7 @@ export const mountChargerFlow = async (base: Registry, root: HTMLElement) => {
   const mount = () => {
     const { session } = runtime;
     const { inventory } = session;
-    screen = new InventoryScreen(root, inventory, session.queue, {
+    screen = new InventoryScreen(root, inventory, () => session.queue, {
       bindings: new BindingRegistry(INPUT_BINDINGS),
       reach: session.reach,
       feet: () => session.reach().feet,

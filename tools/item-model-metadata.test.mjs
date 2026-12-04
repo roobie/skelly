@@ -13,11 +13,11 @@ const BOTH_ROOTS = /both roots/;
  * @param {string} mod
  * @param {string} file
  * @param {string} material
- * @param {string[]} [pieces]
+ * @param {{pieces?: string[], geometry?: object}} [options]
  */
-const writeModel = (mod, file, material, pieces = []) => {
+const writeModel = (mod, file, material, { pieces = [], geometry = {} } = {}) => {
   const meshes = pieces.length > 0 ? [{ primitives: pieces.map((piece) => ({ material: 0, extras: { piece } })) }] : [];
-  const json = Buffer.from(JSON.stringify({ materials: [{ name: material }], meshes }));
+  const json = Buffer.from(JSON.stringify({ materials: [{ name: material }], meshes, ...geometry }));
   const header = Buffer.alloc(20);
   header.writeUInt32LE(json.length, 12);
   mkdirSync(join(mod, 'assets/models'), { recursive: true });
@@ -59,13 +59,35 @@ test('a model lists the distinct regions its primitives are drawn in, and a mode
   const repositoryRoot = mkdtempSync(join(tmpdir(), 'item-model-metadata-'));
   try {
     const mod = join(repositoryRoot, 'packages/mods/fixture.regions');
-    writeModel(mod, 'bust.glb', 'cloth', ['trunk', 'shoulders', 'trunk']);
+    writeModel(mod, 'bust.glb', 'cloth', { pieces: ['trunk', 'shoulders', 'trunk'] });
     writeModel(mod, 'plain.glb', 'cloth');
     syncItemModelMetadata({ repositoryRoot });
     assert.deepEqual(JSON.parse(readFileSync(metadataOf(mod), 'utf8')), {
       'assets/models/bust.glb': { materials: ['cloth'], pieces: ['shoulders', 'trunk'] },
       'assets/models/plain.glb': { materials: ['cloth'] },
     });
+  } finally {
+    rmSync(repositoryRoot, { recursive: true, force: true });
+  }
+});
+
+test('geometry bounds include parent matrices and child scale and translation', () => {
+  const repositoryRoot = mkdtempSync(join(tmpdir(), 'item-model-bounds-'));
+  try {
+    const mod = join(repositoryRoot, 'packages/mods/fixture.bounds');
+    writeModel(mod, 'body.glb', 'cloth', {
+      geometry: {
+        meshes: [{ primitives: [{ material: 0, attributes: { POSITION: 0 } }] }],
+        accessors: [{ min: [-1, -2, -3], max: [1, 2, 3] }],
+        nodes: [
+          { matrix: [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 5, 0, 0, 1], children: [1] },
+          { mesh: 0, translation: [0, 3, 0], scale: [2, 1, 1] },
+        ],
+      },
+    });
+    syncItemModelMetadata({ repositoryRoot });
+    const metadata = JSON.parse(readFileSync(metadataOf(mod), 'utf8'));
+    assert.deepEqual(metadata['assets/models/body.glb'].bounds, { min: [2, 1, -2], max: [8, 5, 2] });
   } finally {
     rmSync(repositoryRoot, { recursive: true, force: true });
   }

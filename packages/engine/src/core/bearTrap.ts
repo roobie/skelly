@@ -69,6 +69,15 @@ export class BearTraps {
     return false;
   }
 
+  /** Lets go of the player's body, so a trap that caught a dead character does not hold the next one. */
+  releasePlayer(): void {
+    for (const { item } of this.lying()) {
+      if (item.trap?.state === 'holding' && item.trap.actor === undefined) {
+        item.trap = undefined;
+      }
+    }
+  }
+
   /**
    * Lets go of victims whose hold is over, then springs armed traps on whoever stands in their cell. Only traps
    * in the block around the player spring, and nothing here asks whether a column is loaded, so residency never

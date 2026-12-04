@@ -18,6 +18,7 @@ type Attribute = BufferAttribute | InterleavedBufferAttribute;
 
 /** Paces atomic buffer uploads without drawing, so shadow work cannot back-pressure the next upload. */
 export class GpuUploads {
+  completed = 0;
   private readonly uploaded = new WeakMap<object, number>();
   private readonly geometry = new BufferGeometry();
   private readonly material = new MeshBasicMaterial();
@@ -96,6 +97,7 @@ export class GpuUploads {
         this.geometry.deleteAttribute('upload');
         this.geometry.setIndex(null);
         this.uploaded.set(buffer, version);
+        this.completed += 1;
       }
       return true;
     } finally {

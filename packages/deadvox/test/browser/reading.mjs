@@ -17,7 +17,7 @@ import { browserStageUrl } from './stage-mode.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
 
 /**
- * @import { Locator, Page, ViewportSize } from 'playwright'
+ * @import { Locator, ViewportSize } from 'playwright'
  * @import { Item } from '@skelly/engine/inventory'
  * @import { PlayTestHandle } from './playTestHandle.ts'
  */
@@ -118,13 +118,6 @@ const observeReading = () => {
     },
   });
 };
-/**
- * Runs `navigate` and waits for the document it loads. The game reloads itself on a hash change, so a navigation
- * that changes only the hash leaves the old document live until that reload, and readiness read before it is stale.
- * @param {Page} page
- * @param {() => Promise<unknown>} navigate
- */
-const nextDocument = (page, navigate) => Promise.all([page.waitForEvent('domcontentloaded'), navigate()]);
 let browser;
 try {
   await vite.listen();
@@ -1820,8 +1813,9 @@ try {
       const overlay = document.querySelector('#overlay');
       return overlay instanceof HTMLElement && overlay.hidden;
     });
+    const newCharacter = page.locator('#death button');
     assert.equal(await page.locator('#death').isVisible(), true);
-    assert.equal(await page.getByRole('button', { name: 'New world', exact: true }).isVisible(), true);
+    assert.equal(await newCharacter.isVisible(), true);
     const feedbackLink = page.locator('#death a');
     assert.equal(await feedbackLink.isVisible(), true);
     const [deathFeedbackHref, menuFeedbackHref] = await Promise.all([
@@ -1838,17 +1832,17 @@ try {
     await feedbackPopup.close();
     await page.context().unroute('https://github.com/**');
     assert.equal(await page.locator('#death').isVisible(), true);
-    assert.equal(await page.getByRole('button', { name: 'New world', exact: true }).isVisible(), true);
+    assert.equal(await newCharacter.isVisible(), true);
     assert.equal(await page.evaluate(() => globalThis.deathMenuPointerLockRequests), 0);
 
-    const playtestUrl = page.url();
-    await nextDocument(page, () => page.getByRole('button', { name: 'New world', exact: true }).click());
-    await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-    assert.equal(await page.locator('#reading').isVisible(), false, 'a replaced world has no old-map reading surface');
-    assert.equal(await page.locator('#continue').isVisible(), false);
-    await nextDocument(page, () => page.goto(playtestUrl, { waitUntil: 'domcontentloaded' }));
-    await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
-    assert.equal(await page.locator('#continue').isVisible(), false);
+    await newCharacter.click();
+    await page.waitForFunction(() => globalThis.skellyPlayTest.session.sim.dead === undefined);
+    await page.evaluate(() => globalThis.resolveWorldReplacedMap());
+    assert.equal(
+      await page.locator('#reading').isVisible(),
+      false,
+      'a map read pending at death does not open for the next character',
+    );
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
     assert.equal(await page.locator('#continue').isVisible(), false);

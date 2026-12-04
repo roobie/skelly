@@ -3096,6 +3096,11 @@ const attachmentPivots = (figure: FigureDef, part: FigureDef['attachmentFrames']
 
 const checkFigures = (registry: Registry, report: Report): void => {
   for (const figure of registry.figures.values()) {
+    const model = registry.models.get(figure.body.model);
+    const bounds = model?.drawnBounds;
+    if (model && !bounds?.max.every((value, axis) => value > bounds.min[axis]!)) {
+      report('figures', figure.id, '.body.model', 'body model needs nonempty drawn bounds for prone search');
+    }
     for (const part of figurePartNames(figure)) {
       checkFigurePart(registry, report, figure, part);
     }
@@ -3354,6 +3359,11 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
     named('damageKinds', kind.id, '.attributes.damage', kind.attributes?.damage);
     named('damageKinds', kind.id, '.attributes.impulse', kind.attributes?.impulse);
   }
+  for (const tuning of registry.player.values()) {
+    named('player', tuning.id, '.stanceChange.attributes', tuning.stanceChange.attributes);
+    named('player', tuning.id, '.movement.attributes', tuning.movement.attributes);
+    named('player', tuning.id, '.jumpEffects.attributes', tuning.jumpEffects?.attributes);
+  }
   for (const progression of registry.skillProgression.values()) {
     named('skillProgression', progression.id, '.attributes.practice', progression.attributes?.practice);
   }
@@ -3363,6 +3373,7 @@ const checkAttributeNames = (registry: Registry, report: Report): void => {
   }
   for (const actor of registry.actors.values()) {
     named('actors', actor.id, '.attributes', actor.attributes);
+    named('actors', actor.id, '.speed.attributes', actor.speed.attributes);
   }
   for (const item of registry.items.values()) {
     item.modifiers?.forEach(({ attribute }, index) => {

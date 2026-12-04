@@ -20,6 +20,7 @@
         skills: { inventoryManagement: { expert: 0.1, halfLifeLevels: 1.1 } },
       },
       groundPileStateCap: 65536,
+      deadBodies: { capacity: 64, removeWhenEmpty: false, driftMetres: 2, rotSimSeconds: 7 * 24 * 60 * 60 },
       autoPlacementTallMinFreeAreaGainCells: 4,
       reachMetres: 2,
       chestHeightMetres: 1,
@@ -37,6 +38,7 @@
         },
         slide: { stepSimSeconds: 2 },
         shove: { minimumSpeedMetresPerSimSecond: 0.5 },
+        deathRelease: { radiusMetres: 8, attempts: 64 },
         carriedView: {
           offsetMetres: [0, -0.5, -0.9],
           sizeMetres: 0.45,

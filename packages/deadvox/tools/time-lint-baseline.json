@@ -266,7 +266,7 @@
       "setTimeOfDay": 1,
       "snapshotLastMs": 1,
       "snapshotP95Ms": 1,
-      "time": 2
+      "time": 1
     },
     "presentation/playtestObserver.ts": {
       "handlingSeconds": 3,

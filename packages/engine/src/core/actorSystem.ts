@@ -70,6 +70,7 @@ import type { BashOutcome } from './blockEntities.ts';
 import type { Blow } from './blow.ts';
 import type { BodyRegion, DamageKind } from './body.ts';
 import { severedBoneSet } from './boneTree.ts';
+import { claimed } from './capabilities.ts';
 import type { ProjectileVolleyRequest } from './castRules.ts';
 import {
   advanceCastProjectile,
@@ -90,6 +91,7 @@ import type { ActorDef, DamageKindDef, MeleeClassDef } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import type { ExposureContact } from './damageExposure.ts';
 import type { DayPhaseState } from './dayPhase.ts';
+import type { DeadBody } from './deadBody.ts';
 import { type EntityId, type EntityStore, MapEntityStore } from './entities.ts';
 import { advanceActorFootsteps, initialActorFootstepClock } from './footsteps.ts';
 import { carveAround, centralCell, fleshHit, type MissingFlesh, missingFlesh } from './fusedMassCarving.ts';
@@ -114,6 +116,7 @@ import {
   stepBody,
   stepBodyHorizontal,
 } from './physics.ts';
+import { proneSearchBody } from './proneBody.ts';
 import { slopeRiseAt } from './rampSurface.ts';
 import { Rng } from './random.ts';
 import { type RayAt, raycast, type SolidAt } from './raycast.ts';
@@ -122,6 +125,7 @@ import type { MeleeCharge, SenseDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import { type SolidBricks, testedBricks } from './solidBricks.ts';
 import type { SoundId } from './soundEvents.ts';
+import { humanBodyDimensions } from './spawnClearance.ts';
 import { updateStepOffset } from './stepOffset.ts';
 
 export const BACKGROUND_ACTOR_RATE = 2;
@@ -133,6 +137,7 @@ import { AgentController } from './agent.ts';
 import { AgentHorde, type HordeState, snapshotHorde, validHordeSnapshotState } from './agentHorde.ts';
 import { savedAttributesMatch } from './attributes.ts';
 import { blastShare, bodyCentre, type ExplosiveSpec, inSight } from './explosive.ts';
+import type { Inventory } from './inventory.ts';
 import type { PelletShot } from './pellets.ts';
 
 const hasEquipment = (actor: Pick<Actor, 'worn' | 'carry'>): boolean =>
@@ -699,6 +704,8 @@ export class ActorSystem {
 
   readonly store: EntityStore<Actor>;
   private readonly options: ActorSystemOptions;
+  /** What every actor poses against, its hit regions and its spit included: the ground a crawling body lies along. */
+  private readonly poseScene: ActorPoseScene;
   private globs: { state: AcidGlobState; type: ActorDef }[] = [];
   private puddles: { state: AcidPuddleState; type: ActorDef }[] = [];
   private nextPuddleId = 0;
@@ -734,6 +741,7 @@ export class ActorSystem {
   private readonly solidBricks: SolidBricks;
   /** Per body: its fused mass's shape and the last facing it turned to without meeting terrain; null otherwise. */
   private readonly shapes = new WeakMap<Body, FusedMassCollider | null>();
+  private readonly deadShapes = new WeakMap<Body, FusedMassShape>();
   private readonly missing = new WeakMap<
     Actor,
     { carved: readonly number[]; severed: number; missing: MissingFlesh }
@@ -741,6 +749,12 @@ export class ActorSystem {
 
   constructor(options: ActorSystemOptions) {
     this.options = options;
+    const { blockSize, actorFigureFiles, isSolid, physics } = options;
+    this.poseScene = {
+      blockSize,
+      actorFigureFiles,
+      ...(physics.slopes ? { ground: { isSolid, slopes: physics.slopes } } : {}),
+    };
     this.store = options.store ?? new MapEntityStore<Actor>();
     this.solidBricks = options.solidBricks ?? testedBricks(options.isSolid);
 
@@ -757,7 +771,8 @@ export class ActorSystem {
     });
   }
 
-  readonly shapeOf: ShapeOf = (body) => this.colliderOf(body)?.shape ?? this.options.physics.shapeOf?.(body);
+  readonly shapeOf: ShapeOf = (body) =>
+    this.deadShapes.get(body) ?? this.colliderOf(body)?.shape ?? this.options.physics.shapeOf?.(body);
 
   /** How many way-past probes every held-up actor has run, so a debug readout or test can count their rate (#1957). */
   wayAroundProbeCount(): number {
@@ -1931,7 +1946,7 @@ export class ActorSystem {
         return;
       }
       const chest = spitChest(player, this.options.tuning, blockSize);
-      const origin = spitOrigin(actor, scratch.id, this.options);
+      const origin = spitOrigin(actor, scratch.id, this.poseScene);
       if (!spitLineClear(origin, chest, this.options.rayCells ?? isSolid)) {
         return;
       }
@@ -1983,7 +1998,7 @@ export class ActorSystem {
     if (actor.agent) {
       this.agent.finishMovementDecision();
     }
-    const poseInput = actorPoseInputFor(actor, id, this.options);
+    const poseInput = actorPoseInputFor(actor, id, this.poseScene);
     const stanceTarget = targetStanceWeight(poseInput);
     actor.stanceWeight = advanceStanceWeight(actor.stanceWeight ?? stanceTarget, stanceTarget, dt);
   }
@@ -2413,8 +2428,71 @@ export class ActorSystem {
     return contacts.filter((contact) => contact.distance <= distance).sort((a, b) => a.distance - b.distance)[0];
   }
 
+  searchBody(actor: Actor): Body {
+    return proneSearchBody(
+      this.figureFor(actor.type, actor.figureSeed).body,
+      actor.body.pos,
+      this.options.blockSize,
+      this.options.inventory ? claimed(this.options.inventory.registry.inventory, 'player')!.deadBodies.driftMetres : 0,
+    );
+  }
+
+  deadBodySearch(record: DeadBody): Body {
+    const inventory = this.options.inventory!;
+    const drift = claimed(inventory.registry.inventory, 'player')!.deadBodies.driftMetres;
+    if (!('actor' in record.look)) {
+      throw new Error('Actor body search needs actor appearance');
+    }
+    return proneSearchBody(
+      this.figureFor(inventory.registry.actors.get(record.look.actor)!, record.look.figureSeed).body,
+      record.body.pos,
+      this.options.blockSize,
+      drift,
+    );
+  }
+
   tickActive(dt: number, time = 0, hands?: { right: number | null; left: number | null }): void {
+    const { inventory } = this.options;
+    if (inventory) {
+      for (const record of inventory.deadBodies.values()) {
+        // Missing terrain reads solid, which would lift a body resting between cell boundaries.
+        if (!(this.options.isLoaded?.(record.body.pos[0], record.body.pos[2]) ?? true)) {
+          continue;
+        }
+        this.prepareDeadBody(record, inventory);
+        const [, before] = record.body.pos;
+        record.body.vel[0] = 0;
+        record.body.vel[2] = 0;
+        stepBody(record.body, dt, this.options.isSolid, {
+          ...this.options.physics,
+          obstacles: [],
+          shapeOf: this.shapeOf,
+        });
+        if (record.body.pos[1] !== before) {
+          inventory.version += 1;
+        }
+      }
+      inventory.purgeEmptyDeadBodies();
+    }
     this.tick(dt, time, hands, 'active');
+  }
+
+  private prepareDeadBody(record: DeadBody, inventory: Inventory) {
+    const type = 'actor' in record.look ? inventory.registry.actors.get(record.look.actor)! : undefined;
+    Object.assign(
+      record.body,
+      type ? actorBodyDimensions(type, this.options.blockSize) : humanBodyDimensions(this.options.blockSize),
+    );
+    if (type?.model === 'fused-mass' && 'actor' in record.look) {
+      const figure = this.fusedMassOf(type, record.look.figureSeed);
+      let shape = this.deadShapes.get(record.body);
+      if (!shape) {
+        shape = new FusedMassShape(figure, this.options.blockSize, this.solidBricks);
+        this.deadShapes.set(record.body, shape);
+      }
+      shape.keep(record.carved, record.severed.length, () => missingFlesh(figure, record));
+      shape.face(record.facing);
+    }
   }
 
   private firstRegionHit({
@@ -2459,7 +2537,7 @@ export class ActorSystem {
     nearest: RegionHit | undefined,
   ): RegionHit | undefined {
     const { blockSize } = this.options;
-    const posed = posedRegionsForActor({ id, actor, scene: this.options, poseCache });
+    const posed = posedRegionsForActor({ id, actor, scene: this.poseScene, poseCache });
     const figure = actor.type.model === 'fused-mass' ? this.fusedMassOf(actor.type, actor.figureSeed) : undefined;
     let found = nearest;
     for (const regionId of Object.keys(actor.regions)) {
@@ -2888,6 +2966,7 @@ export class ActorSystem {
       this.options.onIncapacitated?.(id, actor);
     }
     if (killed) {
+      this.options.inventory?.retireActor(id, actor);
       this.store.remove(id);
       this.options.onDeath?.(id, actor);
     }
@@ -2916,14 +2995,15 @@ export class ActorSystem {
       }
     }
     actor.regions.head = 0;
+    this.options.inventory?.retireActor(id, actor);
     this.store.remove(id);
     this.options.onDeath?.(id, actor);
     return undefined;
   }
 
   private assertDeathAllowed(actor: Actor): void {
-    if (hasEquipment(actor)) {
-      throw new Error('Equipped actor death awaits a conserved destination');
+    if (hasEquipment(actor) && !this.options.inventory) {
+      throw new Error('Equipped actor death requires an inventory owner');
     }
   }
 

@@ -1079,7 +1079,8 @@ export class InventoryScreen {
     | 'version'
     | 'worn'
   >;
-  private readonly queue: Pick<HandlingQueue, 'jobs' | 'busy' | 'remaining'>;
+  /** The controlled character's queue, read when drawn: a new character after death brings its own. */
+  private readonly queue: () => Pick<HandlingQueue, 'jobs' | 'busy' | 'remaining'>;
   private readonly hooks: ScreenHooks;
   private readonly bindings: BindingRegistry;
   private readonly tabs = new InventoryTabState();
@@ -1150,7 +1151,7 @@ export class InventoryScreen {
       | 'version'
       | 'worn'
     >,
-    queue: Pick<HandlingQueue, 'jobs' | 'busy' | 'remaining'>,
+    queue: () => Pick<HandlingQueue, 'jobs' | 'busy' | 'remaining'>,
     hooks: ScreenHooks,
   ) {
     const { bindings } = hooks;
@@ -2030,6 +2031,28 @@ export class InventoryScreen {
           .map(({ item }) => this.bagViewModel(item, fillText(text.bagOnFloor, { bag: this.inv.name(item) }))),
       }),
     );
+    for (const body of this.hooks.reach().deadBodies) {
+      const items = [...Object.values(body.worn).filter((item): item is Item => item !== undefined), ...body.carry];
+      const name =
+        'actor' in body.look
+          ? this.inv.registry.actors.get(body.look.actor)!.name
+          : this.inv.registry.furniture.get(body.look.type)!.name;
+      piles.push({
+        label: name,
+        grids: body.searched
+          ? [
+              this.storageViewModel(
+                undefined,
+                items.map((item) => ({ item })),
+                '',
+              ),
+            ]
+          : [],
+        bags: body.searched
+          ? items.filter((item) => item.pockets).map((item) => this.bagViewModel(item, this.inv.name(item)))
+          : [],
+      });
+    }
     const vehicleContainers = this.hooks.reach().vehicleContainers.map(({ vehicleId, item }) =>
       this.bagViewModel(
         item,
@@ -2077,22 +2100,7 @@ export class InventoryScreen {
           !def.container || entity.searched || this.hooks.searching(entity)
             ? undefined
             : secs(text, this.inv.scaleHandlingTime(searchTime(def, reachTuning(this.inv.registry)))),
-        grids: [
-          ...searchedGrids,
-          ...(entity.searched
-            ? Object.entries(entity.worn ?? {}).flatMap(([slot, item]) =>
-                item
-                  ? [
-                      {
-                        label: this.inv.registry.wearSlots.get(slot)!.label,
-                        grid: this.storageViewModel(undefined, [{ item }], ''),
-                      },
-                      ...this.pocketsViewModel(item),
-                    ]
-                  : [],
-              )
-            : []),
-        ],
+        grids: searchedGrids,
       };
     });
     const vehicle = this.vehicleViewModel();
@@ -2511,7 +2519,7 @@ export class InventoryScreen {
   private renderQueue(): void {
     const queueRoot = this.root.querySelector<HTMLElement>('.inv-queue');
     if (queueRoot) {
-      render(queueTemplate(this.queue, this.text(), this.bindings), queueRoot);
+      render(queueTemplate(this.queue(), this.text(), this.bindings), queueRoot);
     }
   }
 

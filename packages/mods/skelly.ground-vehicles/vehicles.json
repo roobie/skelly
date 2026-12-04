@@ -5367,6 +5367,11 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "suspension": {
+          "articulationMetres": 0.40000000000000002,
+          "kind": "solid",
+          "springTrackMetres": 1
         }
       },
       "workInProgress": false
@@ -7619,7 +7624,7 @@
       "name": "Fighting vehicle track",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["wheel"],
+        "capabilities": ["track"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -9275,6 +9280,10 @@
   "models": [
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000044, 0.84375, 2.25],
+        "min": [-0.90625000000000056, 0.53125, -2.53125]
+      },
       "file": "assets/models/light_tactical_vehicle_frame.glb",
       "id": "light_tactical_vehicle_frame",
       "itemPresentation": {
@@ -9418,6 +9427,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.0937500000000002, 1.96875, 2.21875],
+        "min": [-1.0937500000000007, 0.5, -2.5312500000000004]
+      },
       "file": "assets/models/light_tactical_vehicle_hull.glb",
       "id": "light_tactical_vehicle_hull",
       "itemPresentation": {
@@ -9745,6 +9758,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.0937500000000004, 1.28125, 2.2500000000000004],
+        "min": [-1.0937499999999998, 0.625, 0.74999999999999978]
+      },
       "file": "assets/models/light_tactical_vehicle_bonnet.glb",
       "id": "light_tactical_vehicle_bonnet",
       "itemPresentation": {
@@ -9940,6 +9957,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.53125000000000044, 1.03125, 2.25],
+        "min": [-0.53124999999999956, 0.6875, 2.1875]
+      },
       "file": "assets/models/light_tactical_vehicle_grille.glb",
       "id": "light_tactical_vehicle_grille",
       "itemPresentation": {
@@ -10003,6 +10024,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.0312500000000004, 1.09375, 2.40625],
+        "min": [-1.0312499999999996, 0.59375, 2.2499999999999996]
+      },
       "file": "assets/models/light_tactical_vehicle_brush_guard.glb",
       "id": "light_tactical_vehicle_brush_guard",
       "itemPresentation": {
@@ -10082,6 +10107,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.71874999999999967, 0.90625, -1.3437499999999998],
+        "min": [-0.71875000000000056, 0.84375, -2.46875]
+      },
       "file": "assets/models/light_tactical_vehicle_bed_floor.glb",
       "id": "light_tactical_vehicle_bed_floor",
       "itemPresentation": {
@@ -10108,6 +10137,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.71874999999999944, 1.125, -2.46875],
+        "min": [-0.71875000000000056, 0.71875, -2.53125]
+      },
       "file": "assets/models/light_tactical_vehicle_tailgate.glb",
       "id": "light_tactical_vehicle_tailgate",
       "itemPresentation": {
@@ -10151,6 +10184,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87500000000000022, 1.875, 0.78125000000000022],
+        "min": [-0.87500000000000033, 1.25, -1.3750000000000002]
+      },
       "file": "assets/models/light_tactical_vehicle_windscreen.glb",
       "id": "light_tactical_vehicle_windscreen",
       "itemPresentation": {
@@ -10189,6 +10226,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000022, 1.34375, 0.75000000000000022],
+        "min": [-0.90624999999999989, 1.03125, 0.56249999999999989]
+      },
       "file": "assets/models/light_tactical_vehicle_dashboard.glb",
       "id": "light_tactical_vehicle_dashboard",
       "itemPresentation": {
@@ -10223,6 +10264,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.46875, 2.09375, 1.0408340855860843e-16],
+        "min": [-0.46875000000000022, 1.96875, -0.90625000000000011]
+      },
       "file": "assets/models/light_tactical_vehicle_roof_hatch.glb",
       "id": "light_tactical_vehicle_roof_hatch",
       "itemPresentation": {
@@ -10258,6 +10303,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.43750000000000028, 0.75, 1.5625],
+        "min": [0.31250000000000022, 0.625, 1.09375]
+      },
       "file": "assets/models/light_tactical_vehicle_steering_box.glb",
       "id": "light_tactical_vehicle_steering_box",
       "itemPresentation": {
@@ -10288,6 +10337,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.75, 0.75, 0.12500000000000017],
+        "min": [-0.75, 0.34375, -0.12500000000000017]
+      },
       "file": "assets/models/light_tactical_vehicle_portal_axle.glb",
       "id": "light_tactical_vehicle_portal_axle",
       "itemPresentation": {
@@ -10342,6 +10395,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.031250000000000243, 0.03125, 1.09375],
+        "min": [-0.031250000000000243, -0.03125, -1.09375]
+      },
       "file": "assets/models/light_tactical_vehicle_rear_prop_shaft.glb",
       "id": "light_tactical_vehicle_rear_prop_shaft",
       "itemPresentation": {
@@ -10369,6 +10426,10 @@
     {
       "anchors": {
         "hub": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [0.15625000000000011, 0.46875, 0.46875000000000006],
+        "min": [-0.15625000000000011, -0.46875, -0.46875000000000006]
       },
       "file": "assets/models/light_tactical_vehicle_wheel.glb",
       "id": "light_tactical_vehicle_wheel",
@@ -10484,6 +10545,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87499999999999978, 1.90625, 0.81250000000000022],
+        "min": [-1.0625, 0.65625, -0.093749999999999806]
+      },
       "file": "assets/models/light_tactical_vehicle_front_door.glb",
       "id": "light_tactical_vehicle_front_door",
       "itemPresentation": {
@@ -10582,6 +10647,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.875, 1.90625, -0.12499999999999976],
+        "min": [-1.0625000000000002, 0.65625, -1.2812499999999998]
+      },
       "file": "assets/models/light_tactical_vehicle_rear_door.glb",
       "id": "light_tactical_vehicle_rear_door",
       "itemPresentation": {
@@ -10680,6 +10749,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.125, 0.125, 0.062500000000000028],
+        "min": [-0.125, -0.125, -2.7755575615628914e-17]
+      },
       "file": "assets/models/light_tactical_vehicle_headlamp.glb",
       "id": "light_tactical_vehicle_headlamp",
       "itemPresentation": {
@@ -10710,6 +10783,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.28125000000000011, 0.75, 0.43750000000000011],
+        "min": [-0.37500000000000011, 0, -0.43750000000000006]
+      },
       "file": "assets/models/engine_i6_diesel.glb",
       "id": "engine_i6_diesel",
       "itemPresentation": {
@@ -10752,6 +10829,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.21875000000000008, 0.40625, 0.37500000000000006],
+        "min": [-0.21875000000000008, 0, -0.37500000000000006]
+      },
       "file": "assets/models/gearbox_truck.glb",
       "id": "gearbox_truck",
       "itemPresentation": {
@@ -10778,6 +10859,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.40625, 0.5625, 0.03125000000000009],
+        "min": [-0.40625000000000011, 0, -0.37500000000000011]
+      },
       "file": "assets/models/radiator_van.glb",
       "id": "radiator_van",
       "itemPresentation": {
@@ -10852,6 +10937,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093750000000000305, 0.15625, 1.40625],
+        "min": [-0.093750000000000083, 0, -0.40625]
+      },
       "file": "assets/models/exhaust_military.glb",
       "id": "exhaust_military",
       "itemPresentation": {
@@ -10890,6 +10979,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.0625, 0.0625, 0.031250000000000014],
+        "min": [-0.0625, 0, -0.031250000000000014]
+      },
       "file": "assets/models/marker_lamp.glb",
       "id": "marker_lamp",
       "itemPresentation": {
@@ -10916,6 +11009,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.09375, 0.15625, 0.031250000000000021],
+        "min": [-0.09375, 0, -0.031250000000000021]
+      },
       "file": "assets/models/tail_lamp_small.glb",
       "id": "tail_lamp_small",
       "itemPresentation": {
@@ -10943,6 +11040,10 @@
     {
       "anchors": {
         "seat": [0, 0.03125, 0]
+      },
+      "drawnBounds": {
+        "max": [0.21875000000000006, 0.09375, 0.31250000000000006],
+        "min": [-0.21875000000000006, 0, -0.31250000000000006]
       },
       "file": "assets/models/truck_battery_tray.glb",
       "id": "truck_battery_tray",
@@ -10981,6 +11082,10 @@
         "base": [0, 0, 0],
         "terminal_positive": [0.056249999999999994, 0.1875, 0.075000000000000011]
       },
+      "drawnBounds": {
+        "max": [0.093750000000000028, 0.1875, 0.12500000000000003],
+        "min": [-0.093750000000000028, 0, -0.12500000000000003]
+      },
       "file": "assets/models/car_battery.glb",
       "id": "car_battery",
       "itemPresentation": {
@@ -11018,6 +11123,10 @@
         "beam": [0, 0.078125, 0.03125],
         "mount": [0.087499999999999994, 0.078125, -0.03125]
       },
+      "drawnBounds": {
+        "max": [0.125, 0.15625, 0.031250000000000028],
+        "min": [-0.125, 0, -0.031250000000000028]
+      },
       "file": "assets/models/car_headlamp.glb",
       "id": "car_headlamp",
       "itemPresentation": {
@@ -11045,6 +11154,10 @@
     {
       "anchors": {
         "seat": [0, 0.03125, 0]
+      },
+      "drawnBounds": {
+        "max": [0.093750000000000028, 0.03125, 0.15625000000000003],
+        "min": [-0.093750000000000028, 0, -0.15625000000000003]
       },
       "file": "assets/models/battery_tray.glb",
       "id": "battery_tray",
@@ -11074,6 +11187,10 @@
       "anchors": {
         "seat": [0, 0.03125, 0]
       },
+      "drawnBounds": {
+        "max": [0.12500000000000003, 0.03125, 0.15625000000000003],
+        "min": [-0.12500000000000003, 0, -0.15625000000000003]
+      },
       "file": "assets/models/pickup_battery_tray.glb",
       "id": "pickup_battery_tray",
       "itemPresentation": {
@@ -11101,6 +11218,10 @@
     {
       "anchors": {
         "hub": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [0.093750000000000069, 0.3125, 0.3125],
+        "min": [-0.093750000000000069, -0.3125, -0.3125]
       },
       "file": "assets/models/wheel_205_55r16.glb",
       "id": "wheel_205_55r16",
@@ -11162,6 +11283,10 @@
       "anchors": {
         "hips": [0, 0.25, -0.049999999999999989]
       },
+      "drawnBounds": {
+        "max": [0.25000000000000006, 1.03125, 0.25000000000000006],
+        "min": [-0.25000000000000011, 0, -0.43750000000000006]
+      },
       "file": "assets/models/front_seat.glb",
       "id": "front_seat",
       "itemPresentation": {
@@ -11210,6 +11335,10 @@
       "anchors": {
         "mount": [0, 0.046875, 0]
       },
+      "drawnBounds": {
+        "max": [6.9388939039072284e-18, 0.125, 0.031250000000000042],
+        "min": [-0.1875, 0, -0.062499999999999986]
+      },
       "file": "assets/models/door_mirror.glb",
       "id": "door_mirror",
       "itemPresentation": {
@@ -11246,6 +11375,10 @@
       "anchors": {
         "column": [0, 0, 0.0625]
       },
+      "drawnBounds": {
+        "max": [0.1875, 0.1875, 0.062500000000000014],
+        "min": [-0.1875, -0.1875, -4.163336342344337e-17]
+      },
       "file": "assets/models/steering_wheel.glb",
       "id": "steering_wheel",
       "itemPresentation": {
@@ -11280,6 +11413,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062500000000000014, 0.25, 0.062500000000000014],
+        "min": [-0.062500000000000014, -0.03125, -0.062500000000000014]
+      },
       "file": "assets/models/gear_lever.glb",
       "id": "gear_lever",
       "itemPresentation": {
@@ -11314,6 +11451,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87500000000000044, 1.4375, 2],
+        "min": [-0.87500000000000044, 0.15625, -2.0625]
+      },
       "file": "assets/models/hatchback_shell.glb",
       "id": "hatchback_shell",
       "itemPresentation": {
@@ -11469,6 +11610,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.78124999999999989, 1.375, 0.71875000000000022],
+        "min": [-0.90625, 0.3125, -0.24999999999999983]
+      },
       "file": "assets/models/hatchback_front_door.glb",
       "id": "hatchback_front_door",
       "itemPresentation": {
@@ -11539,6 +11684,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.78125000000000011, 1.375, -0.34374999999999978],
+        "min": [-0.90625000000000022, 0.3125, -1.1562499999999998]
+      },
       "file": "assets/models/hatchback_rear_door.glb",
       "id": "hatchback_rear_door",
       "itemPresentation": {
@@ -11613,6 +11762,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.62499999999999967, 1.4375, -1.5937499999999998],
+        "min": [-0.62500000000000044, 0.625, -2.03125]
+      },
       "file": "assets/models/hatchback_tailgate.glb",
       "id": "hatchback_tailgate",
       "itemPresentation": {
@@ -11679,6 +11832,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.71875000000000022, 1.40625, 0.75000000000000011],
+        "min": [-0.71875, 0.96875, 0.03124999999999984]
+      },
       "file": "assets/models/hatchback_windscreen.glb",
       "id": "hatchback_windscreen",
       "itemPresentation": {
@@ -11705,6 +11862,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.75000000000000044, 0.9375, 2],
+        "min": [-0.74999999999999978, 0.78125, 0.78124999999999978]
+      },
       "file": "assets/models/hatchback_bonnet.glb",
       "id": "hatchback_bonnet",
       "itemPresentation": {
@@ -11763,6 +11924,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.81249999999999956, 0.9375, 2],
+        "min": [-0.87499999999999978, 0.3125, 0.81250000000000022]
+      },
       "file": "assets/models/hatchback_front_wing.glb",
       "id": "hatchback_front_wing",
       "itemPresentation": {
@@ -11798,6 +11963,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.84375000000000044, 0.78125, 2.09375],
+        "min": [-0.84374999999999956, 0.25, 1.9374999999999998]
+      },
       "file": "assets/models/hatchback_front_bumper.glb",
       "id": "hatchback_front_bumper",
       "itemPresentation": {
@@ -11833,6 +12002,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.84374999999999956, 0.5625, -1.9374999999999998],
+        "min": [-0.84375000000000044, 0.25, -2.0625]
+      },
       "file": "assets/models/hatchback_rear_bumper.glb",
       "id": "hatchback_rear_bumper",
       "itemPresentation": {
@@ -11860,6 +12033,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.62500000000000044, 0.875, -1.9687499999999998],
+        "min": [-0.84375000000000044, 0.625, -2.03125]
+      },
       "file": "assets/models/hatchback_tail_lamp.glb",
       "id": "hatchback_tail_lamp",
       "itemPresentation": {
@@ -11887,6 +12064,10 @@
     {
       "anchors": {
         "hub": [-0.65625, 0.3125, 1.234375]
+      },
+      "drawnBounds": {
+        "max": [-0.34374999999999967, 0.84375, 1.4062500000000002],
+        "min": [-0.65624999999999978, 0.1875, 1.09375]
       },
       "file": "assets/models/hatchback_front_strut.glb",
       "id": "hatchback_front_strut",
@@ -11922,6 +12103,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.65624999999999978, 0.375, -0.96874999999999989],
+        "min": [-0.65625000000000033, 0.25, -1.3125000000000002]
+      },
       "file": "assets/models/hatchback_rear_axle.glb",
       "id": "hatchback_rear_axle",
       "itemPresentation": {
@@ -11972,6 +12157,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.31250000000000033, 0.84375, 1.625],
+        "min": [-0.24999999999999972, 0.3125, 1.25]
+      },
       "file": "assets/models/hatchback_engine.glb",
       "id": "hatchback_engine",
       "itemPresentation": {
@@ -12014,6 +12203,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.53125000000000033, 0.625, 1.5],
+        "min": [0.31250000000000028, 0.34375, 1.2187499999999998]
+      },
       "file": "assets/models/hatchback_gearbox.glb",
       "id": "hatchback_gearbox",
       "itemPresentation": {
@@ -12040,6 +12233,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.50000000000000044, 0.78125, 1.90625],
+        "min": [-0.49999999999999956, 0.375, 1.875]
+      },
       "file": "assets/models/hatchback_radiator.glb",
       "id": "hatchback_radiator",
       "itemPresentation": {
@@ -12066,6 +12263,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.65624999999999989, 0.1875, -0.5],
+        "min": [0.15624999999999981, 0.125, -0.90625000000000011]
+      },
       "file": "assets/models/hatchback_fuel_tank.glb",
       "id": "hatchback_fuel_tank",
       "itemPresentation": {
@@ -12092,6 +12293,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.31250000000000028, 0.3125, 1.3125],
+        "min": [-0.31250000000000044, 0.125, -2.09375]
+      },
       "file": "assets/models/hatchback_exhaust.glb",
       "id": "hatchback_exhaust",
       "itemPresentation": {
@@ -12126,6 +12331,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.75000000000000011, 0.90625, 0.68750000000000022],
+        "min": [-0.75, 0.3125, 0.093749999999999833]
+      },
       "file": "assets/models/hatchback_dashboard.glb",
       "id": "hatchback_dashboard",
       "itemPresentation": {
@@ -12164,6 +12373,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.68749999999999989, 1.1875, -0.53124999999999989],
+        "min": [-0.68750000000000022, 0.3125, -1.2187500000000002]
+      },
       "file": "assets/models/hatchback_rear_seat.glb",
       "id": "hatchback_rear_seat",
       "itemPresentation": {
@@ -12198,6 +12411,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.43749999999999933, 0.53125, 2.875],
+        "min": [-0.56250000000000067, 0.40625, -2.875]
+      },
       "file": "assets/models/hoist_frame_rail.glb",
       "id": "hoist_frame_rail",
       "itemPresentation": {
@@ -12224,6 +12441,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [2.7755575615628914e-17, 0.09375, 0.12500000000000019],
+        "min": [-0.875, 0, 0]
+      },
       "file": "assets/models/hoist_crossmember.glb",
       "id": "hoist_crossmember",
       "itemPresentation": {
@@ -12251,6 +12472,10 @@
     {
       "anchors": {
         "hub": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [0.12500000000000008, 0.375, 0.375],
+        "min": [-0.12500000000000008, -0.375, -0.375]
       },
       "file": "assets/models/hoist_wheel.glb",
       "id": "hoist_wheel",
@@ -12282,6 +12507,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.59375000000000044, 0.53125, 2.0625],
+        "min": [-0.59374999999999956, 0.1875, 1.7499999999999998]
+      },
       "file": "assets/models/hoist_front_axle.glb",
       "id": "hoist_front_axle",
       "itemPresentation": {
@@ -12320,6 +12549,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.59374999999999967, 0.53125, -1.3437499999999998],
+        "min": [-0.59375000000000033, 0.1875, -1.6562500000000002]
+      },
       "file": "assets/models/hoist_rear_axle.glb",
       "id": "hoist_rear_axle",
       "itemPresentation": {
@@ -12358,6 +12591,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.43750000000000039, 0.90625, 2.3125],
+        "min": [-0.43749999999999967, 0.4375, 1.375]
+      },
       "file": "assets/models/hoist_engine.glb",
       "id": "hoist_engine",
       "itemPresentation": {
@@ -12420,6 +12657,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000031, 0.78125, 1.375],
+        "min": [-0.15624999999999983, 0.375, 0.6875]
+      },
       "file": "assets/models/hoist_gearbox.glb",
       "id": "hoist_gearbox",
       "itemPresentation": {
@@ -12450,6 +12691,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.031250000000000153, 0.65625, 0.6875],
+        "min": [-0.062500000000000305, 0.3125, -1.34375]
+      },
       "file": "assets/models/hoist_prop_shaft.glb",
       "id": "hoist_prop_shaft",
       "itemPresentation": {
@@ -12476,6 +12721,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.875, 0.53125, 0.12499999999999988],
+        "min": [0.56249999999999978, 0.25, -0.81250000000000022]
+      },
       "file": "assets/models/hoist_fuel_tank.glb",
       "id": "hoist_fuel_tank",
       "itemPresentation": {
@@ -12502,6 +12751,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.56249999999999978, 0.5, 1.0000000000000002],
+        "min": [-0.81250000000000022, 0.3125, -0.81249999999999989]
+      },
       "file": "assets/models/hoist_exhaust.glb",
       "id": "hoist_exhaust",
       "itemPresentation": {
@@ -12536,6 +12789,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.37500000000000061, 0.90625, 2.8125],
+        "min": [-0.37499999999999939, 0.5, 2.6875]
+      },
       "file": "assets/models/hoist_radiator.glb",
       "id": "hoist_radiator",
       "itemPresentation": {
@@ -12562,6 +12819,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000067, 1.03125, 2.875],
+        "min": [-0.90624999999999978, 0.53125, 1.1249999999999998]
+      },
       "file": "assets/models/hoist_cab_floor.glb",
       "id": "hoist_cab_floor",
       "itemPresentation": {
@@ -12608,6 +12869,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.78124999999999933, 0.9375, 2.875],
+        "min": [-0.93749999999999967, 0.375, 1.1250000000000002]
+      },
       "file": "assets/models/hoist_cab_skirt.glb",
       "id": "hoist_cab_skirt",
       "itemPresentation": {
@@ -12743,6 +13008,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000033, 2.09375, 1.3125000000000002],
+        "min": [-0.90624999999999978, 1, 1.1249999999999998]
+      },
       "file": "assets/models/hoist_cab_back.glb",
       "id": "hoist_cab_back",
       "itemPresentation": {
@@ -12794,6 +13063,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000067, 1.4375, 2.90625],
+        "min": [-0.90624999999999944, 1, 2.71875]
+      },
       "file": "assets/models/hoist_front_panel.glb",
       "id": "hoist_front_panel",
       "itemPresentation": {
@@ -12837,6 +13110,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.78124999999999933, 2.09375, 2.875],
+        "min": [-0.90624999999999944, 1.4375, 2.71875]
+      },
       "file": "assets/models/hoist_a_post.glb",
       "id": "hoist_a_post",
       "itemPresentation": {
@@ -12864,6 +13141,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.78125000000000067, 2.09375, 2.84375],
+        "min": [-0.78124999999999933, 1.4375, 2.8125]
+      },
       "file": "assets/models/hoist_windscreen.glb",
       "id": "hoist_windscreen",
       "itemPresentation": {
@@ -12890,6 +13171,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000067, 2.1875, 2.875],
+        "min": [-0.90624999999999978, 2.0625, 1.1249999999999998]
+      },
       "file": "assets/models/hoist_roof.glb",
       "id": "hoist_roof",
       "itemPresentation": {
@@ -12921,6 +13206,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.74999999999999944, 2.09375, 2.75],
+        "min": [-0.93749999999999967, 1, 1.3125000000000002]
+      },
       "file": "assets/models/hoist_door.glb",
       "id": "hoist_door",
       "itemPresentation": {
@@ -13007,6 +13296,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000067, 0.8125, 3],
+        "min": [-0.90624999999999933, 0.40625, 2.875]
+      },
       "file": "assets/models/hoist_front_bumper.glb",
       "id": "hoist_front_bumper",
       "itemPresentation": {
@@ -13045,6 +13338,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.75000000000000067, 1.65625, 2.78125],
+        "min": [-0.74999999999999944, 1, 2.53125]
+      },
       "file": "assets/models/hoist_dashboard.glb",
       "id": "hoist_dashboard",
       "itemPresentation": {
@@ -13079,6 +13376,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.25000000000000056, 1.25, 2.5],
+        "min": [-0.24999999999999961, 1.03125, 1.6875]
+      },
       "file": "assets/models/hoist_engine_cover.glb",
       "id": "hoist_engine_cover",
       "itemPresentation": {
@@ -13106,6 +13407,10 @@
     {
       "anchors": {
         "hips": [0, 1.375, 1.4624999999999999]
+      },
+      "drawnBounds": {
+        "max": [0.71875000000000033, 1.9375, 1.6875000000000002],
+        "min": [-0.71874999999999978, 1.03125, 1.2187499999999998]
       },
       "file": "assets/models/hoist_bench.glb",
       "id": "hoist_bench",
@@ -13137,6 +13442,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000011, 0.9375, 0.43750000000000022],
+        "min": [-0.90625000000000067, 0.53125, -2.875]
+      },
       "file": "assets/models/hoist_deck_floor.glb",
       "id": "hoist_deck_floor",
       "itemPresentation": {
@@ -13171,6 +13480,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000011, 1.25, 0.43750000000000022],
+        "min": [-0.90624999999999989, 0.9375, 0.37499999999999978]
+      },
       "file": "assets/models/hoist_headboard.glb",
       "id": "hoist_headboard",
       "itemPresentation": {
@@ -13198,6 +13511,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.59375000000000022, 0.90625, -0.99999999999999978],
+        "min": [-0.84375000000000044, 0.5, -1.9999999999999998]
+      },
       "file": "assets/models/hoist_mudguard.glb",
       "id": "hoist_mudguard",
       "itemPresentation": {
@@ -13252,6 +13569,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.81249999999999933, 0.5625, -2.875],
+        "min": [-0.81250000000000067, 0.25, -3]
+      },
       "file": "assets/models/hoist_rear_underrun.glb",
       "id": "hoist_rear_underrun",
       "itemPresentation": {
@@ -13298,6 +13619,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.56250000000000067, 0.71875, -2.9375],
+        "min": [-0.81250000000000067, 0.5625, -3]
+      },
       "file": "assets/models/hoist_tail_lamp.glb",
       "id": "hoist_tail_lamp",
       "itemPresentation": {
@@ -13328,6 +13653,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.56250000000000022, 0.9375, 1.0625000000000002],
+        "min": [-0.56249999999999989, 0.53125, 0.49999999999999989]
+      },
       "file": "assets/models/hoist_crane_base.glb",
       "id": "hoist_crane_base",
       "itemPresentation": {
@@ -13362,6 +13691,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.56249999999999978, 0.8125, 0.93750000000000022],
+        "min": [-0.90624999999999989, 0.3125, 0.62500000000000011]
+      },
       "file": "assets/models/hoist_stabiliser.glb",
       "id": "hoist_stabiliser",
       "itemPresentation": {
@@ -13396,6 +13729,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.25000000000000017, 2, 1],
+        "min": [-0.24999999999999983, 0.9375, 0.5625]
+      },
       "file": "assets/models/hoist_crane_column.glb",
       "id": "hoist_crane_column",
       "itemPresentation": {
@@ -13442,6 +13779,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.12500000000000017, 1.96875, 0.8125],
+        "min": [-0.12500000000000019, 1.53125, -0.875]
+      },
       "file": "assets/models/hoist_boom.glb",
       "id": "hoist_boom",
       "itemPresentation": {
@@ -13468,6 +13809,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093749999999999861, 1.71875, -0.65625],
+        "min": [-0.093750000000000569, 1.3125, -2.5625]
+      },
       "file": "assets/models/hoist_boom_extension.glb",
       "id": "hoist_boom_extension",
       "itemPresentation": {
@@ -13494,6 +13839,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062500000000000139, 1.625, 0.65625],
+        "min": [-0.062500000000000028, 1.21875, -0.15625]
+      },
       "file": "assets/models/hoist_luff_ram.glb",
       "id": "hoist_luff_ram",
       "itemPresentation": {
@@ -13520,6 +13869,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.18750000000000025, 1.53125, 1.15625],
+        "min": [-0.18749999999999981, 1.21875, 0.84375]
+      },
       "file": "assets/models/hoist_winch.glb",
       "id": "hoist_winch",
       "itemPresentation": {
@@ -13554,6 +13907,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062499999999999459, 1.3125, -2.4375],
+        "min": [-0.062500000000000583, 1.0625, -2.625]
+      },
       "file": "assets/models/hoist_hook_block.glb",
       "id": "hoist_hook_block",
       "itemPresentation": {
@@ -13584,6 +13941,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093749999999999514, 1.3125, -2.1875],
+        "min": [-0.093750000000000513, 0.9375, -2.3125]
+      },
       "file": "assets/models/hoist_boom_rest.glb",
       "id": "hoist_boom_rest",
       "itemPresentation": {
@@ -13610,6 +13971,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062500000000000014, 0.09375, 0.062500000000000014],
+        "min": [-0.062500000000000014, 0, -0.062500000000000014]
+      },
       "file": "assets/models/cargo_space.glb",
       "id": "cargo_space",
       "itemPresentation": {
@@ -13636,6 +14001,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.25000000000000006, 0.03125, 0.25000000000000006],
+        "min": [-0.25000000000000006, 0, -0.25000000000000006]
+      },
       "file": "assets/models/mounting_plate.glb",
       "id": "mounting_plate",
       "itemPresentation": {
@@ -13662,6 +14031,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.8125, 0.84375, -0.09374999999999982],
+        "min": [-0.81250000000000044, 0.5625, -2.1875]
+      },
       "file": "assets/models/pickup_bed_floor.glb",
       "id": "pickup_bed_floor",
       "itemPresentation": {
@@ -13692,6 +14065,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.59375, 1.21875, -0.093749999999999806],
+        "min": [-0.87500000000000044, 0.5625, -2.1875]
+      },
       "file": "assets/models/pickup_bed_side.glb",
       "id": "pickup_bed_side",
       "itemPresentation": {
@@ -13723,6 +14100,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.875, 1.21875, -0.031249999999999806],
+        "min": [-0.875, 0.8125, -0.093750000000000194]
+      },
       "file": "assets/models/pickup_bed_front.glb",
       "id": "pickup_bed_front",
       "itemPresentation": {
@@ -13750,6 +14131,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.0000000000000002, 1, 1.1875000000000002],
+        "min": [-1.0000000000000007, 0.71875, -3]
+      },
       "file": "assets/models/box_van_floor.glb",
       "id": "box_van_floor",
       "itemPresentation": {
@@ -13780,6 +14165,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.99999999999999978, 3, 1.1875000000000002],
+        "min": [-1.0625000000000007, 0.90625, -3]
+      },
       "file": "assets/models/box_van_side.glb",
       "id": "box_van_side",
       "itemPresentation": {
@@ -13807,6 +14196,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.0625000000000002, 3, 1.2500000000000002],
+        "min": [-1.0624999999999998, 1, 1.1874999999999998]
+      },
       "file": "assets/models/box_van_front.glb",
       "id": "box_van_front",
       "itemPresentation": {
@@ -13834,6 +14227,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.0625000000000002, 3.0625, 1.2500000000000002],
+        "min": [-1.0625000000000007, 3, -3.0000000000000004]
+      },
       "file": "assets/models/box_van_roof.glb",
       "id": "box_van_roof",
       "itemPresentation": {
@@ -13861,6 +14258,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093750000000000028, 0.1875, 0.093750000000000028],
+        "min": [-0.093750000000000028, 0, -0.093750000000000028]
+      },
       "file": "assets/models/beacon_blue.glb",
       "id": "beacon_blue",
       "itemPresentation": {
@@ -13891,6 +14292,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.75, 0.53125, 0.15625000000000017],
+        "min": [-0.75, 0.21875, -0.15625000000000017]
+      },
       "file": "assets/models/beam_axle_light.glb",
       "id": "beam_axle_light",
       "itemPresentation": {
@@ -13937,6 +14342,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.5, 0.875, 0.25000000000000011],
+        "min": [-0.50000000000000011, 0, -0.40625000000000011]
+      },
       "file": "assets/models/bench_seat_2.glb",
       "id": "bench_seat_2",
       "itemPresentation": {
@@ -13971,6 +14380,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.6875, 0.875, 0.25000000000000017],
+        "min": [-0.68750000000000011, 0, -0.40625000000000017]
+      },
       "file": "assets/models/bench_seat_3.glb",
       "id": "bench_seat_3",
       "itemPresentation": {
@@ -14005,6 +14418,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.28125000000000006, 0.5625, 0.28125000000000011],
+        "min": [-0.53125, 0, -0.3125]
+      },
       "file": "assets/models/engine_i4_petrol.glb",
       "id": "engine_i4_petrol",
       "itemPresentation": {
@@ -14171,6 +14588,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.43750000000000006, 0.6875, 0.34375000000000011],
+        "min": [-0.43750000000000006, 0, -0.40625]
+      },
       "file": "assets/models/engine_v8_petrol.glb",
       "id": "engine_v8_petrol",
       "itemPresentation": {
@@ -14349,6 +14770,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000006, 0.15625, 2.1875],
+        "min": [-0.15625000000000006, 0, -0.46875]
+      },
       "file": "assets/models/exhaust_car.glb",
       "id": "exhaust_car",
       "itemPresentation": {
@@ -14395,6 +14820,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000006, 0.15625, 1.8125],
+        "min": [-0.15625000000000006, 0, -0.46875]
+      },
       "file": "assets/models/exhaust_small.glb",
       "id": "exhaust_small",
       "itemPresentation": {
@@ -14443,6 +14872,10 @@
       "anchors": {
         "hub": [0, 0, 0]
       },
+      "drawnBounds": {
+        "max": [0.28125000000000006, 0.46875, 0.15625],
+        "min": [-3.4694469519536142e-17, -0.09375, -0.15625000000000006]
+      },
       "file": "assets/models/front_strut.glb",
       "id": "front_strut",
       "itemPresentation": {
@@ -14477,6 +14910,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.34375000000000006, 0.15625, 0.21875000000000006],
+        "min": [-0.5, -0.03125, -0.21875000000000006]
+      },
       "file": "assets/models/fuel_tank_car.glb",
       "id": "fuel_tank_car",
       "itemPresentation": {
@@ -14539,6 +14976,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000006, 0.3125, 0.31250000000000006],
+        "min": [-0.15625000000000006, 0, -0.31250000000000006]
+      },
       "file": "assets/models/gearbox_inline.glb",
       "id": "gearbox_inline",
       "itemPresentation": {
@@ -14565,6 +15006,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.18750000000000003, 0.3125, 0.15625000000000006],
+        "min": [-0.18750000000000003, 0, -0.15625000000000006]
+      },
       "file": "assets/models/gearbox_transaxle.glb",
       "id": "gearbox_transaxle",
       "itemPresentation": {
@@ -14591,6 +15036,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87500000000000056, 1.03125, 2.3125],
+        "min": [-0.87499999999999989, 0.84375, 0.62499999999999978]
+      },
       "file": "assets/models/muscle_car_bonnet.glb",
       "id": "muscle_car_bonnet",
       "itemPresentation": {
@@ -14665,6 +15114,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.81250000000000011, 0.875, 0.56250000000000022],
+        "min": [-0.8125, 0.53125, -0.06250000000000018]
+      },
       "file": "assets/models/muscle_car_dashboard.glb",
       "id": "muscle_car_dashboard",
       "itemPresentation": {
@@ -14703,6 +15156,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000056, 0.875, 2.40625],
+        "min": [-0.90624999999999944, 0.375, 2.28125]
+      },
       "file": "assets/models/muscle_car_front_bumper.glb",
       "id": "muscle_car_front_bumper",
       "itemPresentation": {
@@ -14733,6 +15190,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.59374999999999989, 1.28125, 0.59375000000000022],
+        "min": [-0.96875000000000011, 0.25, -0.56249999999999978]
+      },
       "file": "assets/models/muscle_car_front_door.glb",
       "id": "muscle_car_front_door",
       "itemPresentation": {
@@ -14827,6 +15288,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87499999999999944, 0.96875, 2.3125],
+        "min": [-0.93749999999999989, 0.1875, 0.65625000000000022]
+      },
       "file": "assets/models/muscle_car_front_wing.glb",
       "id": "muscle_car_front_wing",
       "itemPresentation": {
@@ -14870,6 +15335,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90624999999999956, 0.5, -2.21875],
+        "min": [-0.90625000000000056, 0.375, -2.34375]
+      },
       "file": "assets/models/muscle_car_rear_bumper.glb",
       "id": "muscle_car_rear_bumper",
       "itemPresentation": {
@@ -14896,6 +15365,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.93750000000000056, 1.34375, 2.3125],
+        "min": [-0.93750000000000056, 0.1875, -2.3125]
+      },
       "file": "assets/models/muscle_car_shell.glb",
       "id": "muscle_car_shell",
       "itemPresentation": {
@@ -15499,6 +15972,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.50000000000000044, 0.90625, -2.25],
+        "min": [-0.90625000000000056, 0.625, -2.3125]
+      },
       "file": "assets/models/muscle_car_tail_lamp.glb",
       "id": "muscle_car_tail_lamp",
       "itemPresentation": {
@@ -15525,6 +16002,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.75000000000000011, 1.3125, 0.62500000000000022],
+        "min": [-0.75, 0.90625, -0.062500000000000167]
+      },
       "file": "assets/models/muscle_car_windscreen.glb",
       "id": "muscle_car_windscreen",
       "itemPresentation": {
@@ -15575,6 +16056,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87500000000000056, 0.78125, 2.375],
+        "min": [-0.87499999999999956, 0.3125, 2.21875]
+      },
       "file": "assets/models/police_car_front_bumper.glb",
       "id": "police_car_front_bumper",
       "itemPresentation": {
@@ -15609,6 +16094,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.62499999999999989, 1.53125, -0.28124999999999989],
+        "min": [-0.62500000000000011, 1.4375, -0.53125000000000011]
+      },
       "file": "assets/models/police_car_light_bar.glb",
       "id": "police_car_light_bar",
       "itemPresentation": {
@@ -15643,6 +16132,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.50000000000000056, 0.75, 2.4375],
+        "min": [-0.4999999999999995, 0.25, 2.3125]
+      },
       "file": "assets/models/police_car_push_bar.glb",
       "id": "police_car_push_bar",
       "itemPresentation": {
@@ -15689,6 +16182,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87499999999999956, 0.5625, -2.21875],
+        "min": [-0.87500000000000056, 0.3125, -2.34375]
+      },
       "file": "assets/models/police_car_rear_bumper.glb",
       "id": "police_car_rear_bumper",
       "itemPresentation": {
@@ -15715,6 +16212,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000056, 1.4375, 2.28125],
+        "min": [-0.90625000000000056, 0.15625, -2.3125]
+      },
       "file": "assets/models/police_car_shell.glb",
       "id": "police_car_shell",
       "itemPresentation": {
@@ -16186,6 +16687,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.031250000000000132, 0.03125, 0.59375],
+        "min": [-0.031250000000000132, -0.03125, -0.59375]
+      },
       "file": "assets/models/prop_shaft_short.glb",
       "id": "prop_shaft_short",
       "itemPresentation": {
@@ -16212,6 +16717,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.375, 0.40625, 0.031250000000000083],
+        "min": [-0.37500000000000006, 0, -0.34375000000000011]
+      },
       "file": "assets/models/radiator_car.glb",
       "id": "radiator_car",
       "itemPresentation": {
@@ -16282,6 +16791,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.84375000000000056, 0.96875, 2.28125],
+        "min": [-0.84374999999999978, 0.75, 0.87499999999999978]
+      },
       "file": "assets/models/saloon_bonnet.glb",
       "id": "saloon_bonnet",
       "itemPresentation": {
@@ -16340,6 +16853,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.78125000000000022, 0.90625, 0.81250000000000022],
+        "min": [-0.78125, 0.4375, 0.21874999999999983]
+      },
       "file": "assets/models/saloon_dashboard.glb",
       "id": "saloon_dashboard",
       "itemPresentation": {
@@ -16378,6 +16895,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.62499999999999978, 1.375, 0.84375000000000022],
+        "min": [-0.9375, 0.3125, -0.21874999999999981]
+      },
       "file": "assets/models/saloon_front_door.glb",
       "id": "saloon_front_door",
       "itemPresentation": {
@@ -16464,6 +16985,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.84374999999999944, 0.9375, 2.28125],
+        "min": [-0.90624999999999978, 0.15625, 0.90625000000000022]
+      },
       "file": "assets/models/saloon_front_wing.glb",
       "id": "saloon_front_wing",
       "itemPresentation": {
@@ -16507,6 +17032,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.62500000000000011, 1.375, -0.28124999999999978],
+        "min": [-0.93750000000000022, 0.3125, -1.1874999999999998]
+      },
       "file": "assets/models/saloon_rear_door.glb",
       "id": "saloon_rear_door",
       "itemPresentation": {
@@ -16601,6 +17130,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000056, 1.4375, 2.28125],
+        "min": [-0.90625000000000056, 0.15625, -2.3125]
+      },
       "file": "assets/models/saloon_shell.glb",
       "id": "saloon_shell",
       "itemPresentation": {
@@ -17072,6 +17605,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.65625000000000044, 0.90625, -2.25],
+        "min": [-0.87500000000000056, 0.625, -2.3125]
+      },
       "file": "assets/models/saloon_tail_lamp.glb",
       "id": "saloon_tail_lamp",
       "itemPresentation": {
@@ -17098,6 +17635,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.71875000000000022, 1.40625, 0.90625000000000011],
+        "min": [-0.71875, 0.9375, 0.093749999999999833]
+      },
       "file": "assets/models/saloon_windscreen.glb",
       "id": "saloon_windscreen",
       "itemPresentation": {
@@ -17140,6 +17681,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87500000000000056, 0.78125, 2.375],
+        "min": [-0.87499999999999956, 0.3125, 2.21875]
+      },
       "file": "assets/models/taxi_front_bumper.glb",
       "id": "taxi_front_bumper",
       "itemPresentation": {
@@ -17174,6 +17719,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87499999999999989, 0.8125, 0.68750000000000022],
+        "min": [-0.9375, 0.5625, -0.18749999999999981]
+      },
       "file": "assets/models/taxi_front_door_band.glb",
       "id": "taxi_front_door_band",
       "itemPresentation": {
@@ -17224,6 +17773,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87499999999999956, 0.5625, -2.21875],
+        "min": [-0.87500000000000056, 0.3125, -2.34375]
+      },
       "file": "assets/models/taxi_rear_bumper.glb",
       "id": "taxi_rear_bumper",
       "itemPresentation": {
@@ -17250,6 +17803,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87500000000000011, 0.8125, -0.43749999999999978],
+        "min": [-0.93750000000000022, 0.5625, -0.93749999999999978]
+      },
       "file": "assets/models/taxi_rear_door_band.glb",
       "id": "taxi_rear_door_band",
       "itemPresentation": {
@@ -17288,6 +17845,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.31249999999999994, 1.625, -0.15624999999999994],
+        "min": [-0.31250000000000011, 1.4375, -0.56250000000000011]
+      },
       "file": "assets/models/taxi_roof_sign.glb",
       "id": "taxi_roof_sign",
       "itemPresentation": {
@@ -17318,6 +17879,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.71875000000000011, 0.375, 0.31250000000000017],
+        "min": [-0.71875, 0.25, -0.03125000000000016]
+      },
       "file": "assets/models/twist_beam.glb",
       "id": "twist_beam",
       "itemPresentation": {
@@ -17362,6 +17927,10 @@
       "anchors": {
         "hub": [0, 0, 0]
       },
+      "drawnBounds": {
+        "max": [0.12500000000000008, 0.375, 0.375],
+        "min": [-0.12500000000000008, -0.375, -0.375]
+      },
       "file": "assets/models/wheel_235_75r15.glb",
       "id": "wheel_235_75r15",
       "itemPresentation": {
@@ -17392,6 +17961,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.84375000000000056, 1.25, 2.5625],
+        "min": [-0.84375000000000067, 0.4375, -3.125]
+      },
       "file": "assets/models/cv9040_hull_belly.glb",
       "id": "cv9040_hull_belly",
       "itemPresentation": {
@@ -17431,6 +18004,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.5000000000000007, 1.65625, 3.2812500000000004],
+        "min": [-1.4999999999999996, 0.4375, 1.7187499999999996]
+      },
       "file": "assets/models/cv9040_hull_nose.glb",
       "id": "cv9040_hull_nose",
       "itemPresentation": {
@@ -17486,6 +18063,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.5000000000000004, 1.65625, 1.8125000000000004],
+        "min": [-1.5000000000000007, 1.59375, -3.1250000000000004]
+      },
       "file": "assets/models/cv9040_hull_roof.glb",
       "id": "cv9040_hull_roof",
       "itemPresentation": {
@@ -17677,6 +18258,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.84374999999999944, 1.59375, 2.5625000000000004],
+        "min": [-1.5000000000000007, 1.25, -3.125]
+      },
       "file": "assets/models/cv9040_hull_side.glb",
       "id": "cv9040_hull_side",
       "itemPresentation": {
@@ -17708,6 +18293,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.4999999999999993, 1.65625, -3.1249999999999996],
+        "min": [-1.5000000000000007, 0.4375, -3.1875000000000004]
+      },
       "file": "assets/models/cv9040_hull_rear.glb",
       "id": "cv9040_hull_rear",
       "itemPresentation": {
@@ -17755,6 +18344,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.093749999999999598, 1.6875, 1.8125000000000002],
+        "min": [-1.0937499999999998, 1.65625, 0.84375]
+      },
       "file": "assets/models/cv9040_engine_deck.glb",
       "id": "cv9040_engine_deck",
       "itemPresentation": {
@@ -17810,6 +18403,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.49999999999999933, 1.5, -3.125],
+        "min": [-0.53125000000000078, 0.65625, -3.28125]
+      },
       "file": "assets/models/cv9040_rear_door.glb",
       "id": "cv9040_rear_door",
       "itemPresentation": {
@@ -17880,6 +18477,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-1.4999999999999996, 1.3125, 2.1875000000000004],
+        "min": [-1.5625000000000007, 0.8125, -2.9374999999999996]
+      },
       "file": "assets/models/cv9040_side_skirt.glb",
       "id": "cv9040_side_skirt",
       "itemPresentation": {
@@ -17911,6 +18512,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.0625000000000002, 0.0625, 1.0625000000000002],
+        "min": [-1.0625000000000002, 0, -1.0625000000000002]
+      },
       "file": "assets/models/cv9040_turret_ring.glb",
       "id": "cv9040_turret_ring",
       "itemPresentation": {
@@ -17937,6 +18542,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.1875, 0.75, 1.59375],
+        "min": [-1.1875, 0, -1.5937500000000002]
+      },
       "file": "assets/models/cv9040_turret_core.glb",
       "id": "cv9040_turret_core",
       "itemPresentation": {
@@ -18296,6 +18905,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.21199999749660492, 0.23999999463558197, 2.7999999523162842],
+        "min": [-0.21199999749660517, -0.21199999749660492, -1.1599999666213989]
+      },
       "file": "assets/models/bofors_40mm_l70_autocannon.glb",
       "id": "bofors_40mm_l70_autocannon",
       "itemPresentation": {
@@ -18338,6 +18951,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.039999999105930328, 0.092000000178813934, 0.6119999885559082],
+        "min": [-0.039999999105930405, -0.092000000178813934, -0.35600000619888306]
+      },
       "file": "assets/models/ksp_m39_machine_gun.glb",
       "id": "ksp_m39_machine_gun",
       "itemPresentation": {
@@ -18376,6 +18993,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000003, 0.28125, 0.15625000000000003],
+        "min": [-0.15625000000000003, 0, -0.15625000000000003]
+      },
       "file": "assets/models/ifv_gunner_sight.glb",
       "id": "ifv_gunner_sight",
       "itemPresentation": {
@@ -18411,6 +19032,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000003, 0.40625, 0.15625000000000003],
+        "min": [-0.15625000000000003, 0, -0.15625000000000003]
+      },
       "file": "assets/models/ifv_commander_sight.glb",
       "id": "ifv_commander_sight",
       "itemPresentation": {
@@ -18446,6 +19071,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.12500000000000003, 0.125, 0.12500000000000003],
+        "min": [-0.12500000000000003, 0, -0.093750000000000028]
+      },
       "file": "assets/models/ifv_turret_periscope.glb",
       "id": "ifv_turret_periscope",
       "itemPresentation": {
@@ -18476,6 +19105,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.31250000000000006, 0.125, 0.31250000000000006],
+        "min": [-0.31250000000000006, 0, -0.375]
+      },
       "file": "assets/models/ifv_turret_hatch.glb",
       "id": "ifv_turret_hatch",
       "itemPresentation": {
@@ -18542,6 +19175,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.031250000000000035, 0.21875, 0.15625],
+        "min": [-0.031250000000000014, 0, -0.0625]
+      },
       "file": "assets/models/galix_launcher_76mm.glb",
       "id": "galix_launcher_76mm",
       "itemPresentation": {
@@ -18573,6 +19210,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.56250000000000011, 1, 0.59375],
+        "min": [-0.62500000000000011, 0, -0.56250000000000011]
+      },
       "file": "assets/models/engine_v8_diesel_heavy_core.glb",
       "id": "engine_v8_diesel_heavy_core",
       "itemPresentation": {
@@ -18631,6 +19272,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093750000000000028, 0.09375, 0.15625],
+        "min": [-0.093750000000000028, -0.09375, -0.12500000000000003]
+      },
       "file": "assets/models/alternator_heavy.glb",
       "id": "alternator_heavy",
       "itemPresentation": {
@@ -18661,6 +19306,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062500000000000028, 0.0625, 0.15625],
+        "min": [-0.062500000000000028, -0.125, -0.21875]
+      },
       "file": "assets/models/starter_motor_heavy.glb",
       "id": "starter_motor_heavy",
       "itemPresentation": {
@@ -18695,6 +19344,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000006, 0.3125, 0.25],
+        "min": [-0.093750000000000056, 0, -0.25000000000000006]
+      },
       "file": "assets/models/air_box_heavy.glb",
       "id": "air_box_heavy",
       "itemPresentation": {
@@ -18729,6 +19382,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.0625, 0.09375, 1.3877787807814457e-17],
+        "min": [-0.062500000000000028, -0.0625, -0.15625]
+      },
       "file": "assets/models/fuel_pump_heavy.glb",
       "id": "fuel_pump_heavy",
       "itemPresentation": {
@@ -18763,6 +19420,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625, 0.4375, 0.031250000000000153],
+        "min": [-0.6875, -0.15625, -3.4694469519536142e-17]
+      },
       "file": "assets/models/drive_belt_heavy.glb",
       "id": "drive_belt_heavy",
       "itemPresentation": {
@@ -18849,6 +19510,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.46875, 0.9375, 0.031250000000000097],
+        "min": [-0.46875000000000006, 0, -0.18750000000000011]
+      },
       "file": "assets/models/radiator_truck.glb",
       "id": "radiator_truck",
       "itemPresentation": {
@@ -18931,6 +19596,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.78125, 0.3125, 0.093750000000000167],
+        "min": [-0.78125, -0.28125, -0.46875000000000006]
+      },
       "file": "assets/models/cv9040_transmission.glb",
       "id": "cv9040_transmission",
       "itemPresentation": {
@@ -18961,6 +19630,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87500000000000044, 1.59375, -1.9062499999999998],
+        "min": [-1.4062500000000007, 1.3125, -2.90625]
+      },
       "file": "assets/models/cv9040_fuel_tank.glb",
       "id": "cv9040_fuel_tank",
       "itemPresentation": {
@@ -18992,6 +19665,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.75, 1.40625, 0.18749999999999994],
+        "min": [0.15624999999999994, 0.5625, -0.31250000000000017]
+      },
       "file": "assets/models/cv9040_ammo_rack.glb",
       "id": "cv9040_ammo_rack",
       "itemPresentation": {
@@ -19023,6 +19700,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.34375000000000006, 0.125, 0.31250000000000006],
+        "min": [-0.31250000000000006, 0, -0.31250000000000006]
+      },
       "file": "assets/models/cv9040_driver_hatch.glb",
       "id": "cv9040_driver_hatch",
       "itemPresentation": {
@@ -19093,6 +19774,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.81250000000000011, 0.125, 0.53125000000000022],
+        "min": [-0.81250000000000011, 0, -0.59375000000000022]
+      },
       "file": "assets/models/cv9040_troop_hatch.glb",
       "id": "cv9040_troop_hatch",
       "itemPresentation": {
@@ -19159,6 +19844,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000003, 0.09375, 0.12500000000000003],
+        "min": [-0.15625000000000003, 0, -0.12500000000000003]
+      },
       "file": "assets/models/apc_periscope.glb",
       "id": "apc_periscope",
       "itemPresentation": {
@@ -19189,6 +19878,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.40625000000000006, 0.96875, 0.21875],
+        "min": [-4.8572257327350599e-17, 0, -0.21875000000000008]
+      },
       "file": "assets/models/cv9040_troop_seat.glb",
       "id": "cv9040_troop_seat",
       "itemPresentation": {
@@ -19223,6 +19916,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.12500000000000003, 0.25, 0.093750000000000028],
+        "min": [-0.125, 0, -0.062500000000000028]
+      },
       "file": "assets/models/headlamp_military.glb",
       "id": "headlamp_military",
       "itemPresentation": {
@@ -19269,6 +19966,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.84375, 0.21875, 0.031250000000000201],
+        "min": [-0.90625000000000011, -0.0625, -0.43749999999999983]
+      },
       "file": "assets/models/cv9040_road_arm.glb",
       "id": "cv9040_road_arm",
       "itemPresentation": {
@@ -19299,6 +20000,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.3125, 0.3125, 0.31250000000000006],
+        "min": [-0.21875000000000003, -0.3125, -0.31250000000000006]
+      },
       "file": "assets/models/road_wheel_armoured.glb",
       "id": "road_wheel_armoured",
       "itemPresentation": {
@@ -19341,6 +20046,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.31250000000000006, 0.3125, 0.31250000000000006],
+        "min": [-0.18750000000000006, -0.3125, -0.31250000000000006]
+      },
       "file": "assets/models/track_sprocket_armoured.glb",
       "id": "track_sprocket_armoured",
       "itemPresentation": {
@@ -19375,6 +20084,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.3125, 0.28125, 0.28125000000000006],
+        "min": [-0.18750000000000006, -0.28125, -0.28125000000000006]
+      },
       "file": "assets/models/track_idler_armoured.glb",
       "id": "track_idler_armoured",
       "itemPresentation": {
@@ -19417,6 +20130,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.28125000000000067, 1.21875, 3],
+        "min": [-0.28125000000000067, 0, -3.15625]
+      },
       "file": "assets/models/cv9040_track_band.glb",
       "id": "cv9040_track_band",
       "itemPresentation": {
@@ -20519,6 +21236,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.90625000000000044, 1.875, 2.03125],
+        "min": [-0.90625000000000044, 0.40625, -2.09375]
+      },
       "file": "assets/models/classic_4x4_shell.glb",
       "id": "classic_4x4_shell",
       "itemPresentation": {
@@ -20942,6 +21663,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.71875000000000011, 1.8125, 0.68750000000000011],
+        "min": [-0.71874999999999989, 1.25, 0.40624999999999983]
+      },
       "file": "assets/models/classic_4x4_windscreen.glb",
       "id": "classic_4x4_windscreen",
       "itemPresentation": {
@@ -20972,6 +21697,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.65624999999999956, 1.90625, -1.9374999999999998],
+        "min": [-0.65625000000000044, 0.84375, -2.09375]
+      },
       "file": "assets/models/classic_4x4_tailgate.glb",
       "id": "classic_4x4_tailgate",
       "itemPresentation": {
@@ -21042,6 +21771,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.84375000000000044, 1.25, 2.03125],
+        "min": [-0.84374999999999989, 1.15625, 0.65624999999999978]
+      },
       "file": "assets/models/classic_4x4_bonnet.glb",
       "id": "classic_4x4_bonnet",
       "itemPresentation": {
@@ -21100,6 +21833,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87500000000000044, 1.1875, 2.125],
+        "min": [-0.87499999999999956, 0.53125, 1.9687499999999998]
+      },
       "file": "assets/models/classic_4x4_front_bumper.glb",
       "id": "classic_4x4_front_bumper",
       "itemPresentation": {
@@ -21171,6 +21908,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87499999999999956, 0.78125, -1.9999999999999998],
+        "min": [-0.87500000000000044, 0.53125, -2.125]
+      },
       "file": "assets/models/classic_4x4_rear_bumper.glb",
       "id": "classic_4x4_rear_bumper",
       "itemPresentation": {
@@ -21197,6 +21938,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.78125000000000011, 1.1875, 0.59375000000000022],
+        "min": [-0.78125, 0.65625, -1.7347234759768071e-16]
+      },
       "file": "assets/models/classic_4x4_dashboard.glb",
       "id": "classic_4x4_dashboard",
       "itemPresentation": {
@@ -21235,6 +21980,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.84374999999999956, 1.21875, 2.03125],
+        "min": [-0.90624999999999989, 0.40625, 0.68750000000000022]
+      },
       "file": "assets/models/classic_4x4_front_wing.glb",
       "id": "classic_4x4_front_wing",
       "itemPresentation": {
@@ -21278,6 +22027,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.71874999999999989, 1.78125, 0.62500000000000022],
+        "min": [-0.93750000000000011, 0.53125, -0.53124999999999978]
+      },
       "file": "assets/models/classic_4x4_front_door.glb",
       "id": "classic_4x4_front_door",
       "itemPresentation": {
@@ -21352,6 +22105,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.65625000000000044, 1.15625, -1.9999999999999998],
+        "min": [-0.87500000000000044, 0.84375, -2.09375]
+      },
       "file": "assets/models/classic_4x4_tail_lamp.glb",
       "id": "classic_4x4_tail_lamp",
       "itemPresentation": {
@@ -21378,6 +22135,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.43750000000000006, 0.6875, 0.34375],
+        "min": [-0.43750000000000006, 0, -0.31250000000000011]
+      },
       "file": "assets/models/engine_v8_petrol_core.glb",
       "id": "engine_v8_petrol_core",
       "itemPresentation": {
@@ -21448,6 +22209,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062500000000000014, 0.0625, 0.09375],
+        "min": [-0.062500000000000014, -0.0625, -0.062500000000000014]
+      },
       "file": "assets/models/alternator_light.glb",
       "id": "alternator_light",
       "itemPresentation": {
@@ -21478,6 +22243,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.031250000000000021, 0.03125, 0.09375],
+        "min": [-0.031250000000000035, -0.09375, -0.15625]
+      },
       "file": "assets/models/starter_motor_light.glb",
       "id": "starter_motor_light",
       "itemPresentation": {
@@ -21512,6 +22281,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000003, 0.125, 0.12500000000000003],
+        "min": [-0.093750000000000028, 0, -0.12500000000000003]
+      },
       "file": "assets/models/air_box_light.glb",
       "id": "air_box_light",
       "itemPresentation": {
@@ -21546,6 +22319,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.03125, 0.0625, 6.9388939039072284e-18],
+        "min": [-0.031250000000000028, -0.03125, -0.125]
+      },
       "file": "assets/models/fuel_pump_light.glb",
       "id": "fuel_pump_light",
       "itemPresentation": {
@@ -21580,6 +22357,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.09375, 0.28125, 0.031250000000000083],
+        "min": [-0.375, -0.09375, -2.0816681711721685e-17]
+      },
       "file": "assets/models/drive_belt_light.glb",
       "id": "drive_belt_light",
       "itemPresentation": {
@@ -21666,6 +22447,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.40625000000000006, 0.25, 0.25000000000000011],
+        "min": [-0.5625, -0.03125, -0.25000000000000011]
+      },
       "file": "assets/models/fuel_tank_van.glb",
       "id": "fuel_tank_van",
       "itemPresentation": {
@@ -21728,6 +22513,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.375, 0.375, 4.163336342344337e-17],
+        "min": [-0.37500000000000006, -0.375, -0.28125000000000011]
+      },
       "file": "assets/models/spare_wheel_carrier.glb",
       "id": "spare_wheel_carrier",
       "itemPresentation": {
@@ -21766,6 +22555,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.4375, 0.125, 0.062500000000000097],
+        "min": [-0.43750000000000006, 0, -0.21875000000000011]
+      },
       "file": "assets/models/tow_hitch.glb",
       "id": "tow_hitch",
       "itemPresentation": {
@@ -21802,6 +22595,10 @@
       "anchors": {
         "hub": [0, 0, 0]
       },
+      "drawnBounds": {
+        "max": [0.12500000000000008, 0.40625, 0.40625],
+        "min": [-0.12500000000000008, -0.40625, -0.40625]
+      },
       "file": "assets/models/wheel_265_75r16.glb",
       "id": "wheel_265_75r16",
       "itemPresentation": {
@@ -21832,6 +22629,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.125, 0.28125, 0.093750000000000028],
+        "min": [-0.12500000000000003, 0, -0.093750000000000028]
+      },
       "file": "assets/models/headlamp_round.glb",
       "id": "headlamp_round",
       "itemPresentation": {
@@ -21870,6 +22671,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.71874999999999967, 1.03125, -1.4687499999999998],
+        "min": [-0.71875000000000056, 0.625, -2.34375]
+      },
       "file": "assets/models/saloon_boot_lid.glb",
       "id": "saloon_boot_lid",
       "itemPresentation": {
@@ -21932,6 +22737,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87500000000000056, 0.78125, 2.375],
+        "min": [-0.87499999999999956, 0.3125, 2.21875]
+      },
       "file": "assets/models/saloon_front_bumper.glb",
       "id": "saloon_front_bumper",
       "itemPresentation": {
@@ -21967,6 +22776,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.87499999999999956, 0.5625, -2.21875],
+        "min": [-0.87500000000000056, 0.3125, -2.34375]
+      },
       "file": "assets/models/saloon_rear_bumper.glb",
       "id": "saloon_rear_bumper",
       "itemPresentation": {
@@ -21994,6 +22807,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.28125000000000006, 0.5625, 0.25],
+        "min": [-0.31250000000000006, 0, -0.21875000000000006]
+      },
       "file": "assets/models/engine_i4_petrol_core.glb",
       "id": "engine_i4_petrol_core",
       "itemPresentation": {
@@ -22052,6 +22869,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.375, 0.40625, 0.031250000000000083],
+        "min": [-0.375, 0, -0.031250000000000083]
+      },
       "file": "assets/models/radiator_car_core.glb",
       "id": "radiator_car_core",
       "itemPresentation": {
@@ -22086,6 +22907,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.1875, 0.1875, 4.163336342344337e-17],
+        "min": [-0.1875, -0.1875, -0.062500000000000042]
+      },
       "file": "assets/models/cooling_fan_light.glb",
       "id": "cooling_fan_light",
       "itemPresentation": {
@@ -22136,6 +22961,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.03125, 0.03125, 6.9388939039072284e-18],
+        "min": [-0.031250000000000069, -0.03125, -0.3125]
+      },
       "file": "assets/models/radiator_hose_light.glb",
       "id": "radiator_hose_light",
       "itemPresentation": {
@@ -22162,6 +22991,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.31250000000000006, 0.15625, 0.21875000000000006],
+        "min": [-0.31250000000000006, 0, -0.21875000000000006]
+      },
       "file": "assets/models/fuel_tank_car_body.glb",
       "id": "fuel_tank_car_body",
       "itemPresentation": {
@@ -22188,6 +23021,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [6.9388939039072284e-18, 0.09375, 0.031250000000000042],
+        "min": [-0.1875, -0.03125, -0.03125]
+      },
       "file": "assets/models/fuel_filler_neck_light.glb",
       "id": "fuel_filler_neck_light",
       "itemPresentation": {
@@ -22222,6 +23059,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.34375, 0.15625, 0.031250000000000076],
+        "min": [-0.34375, -0.03125, -0.031250000000000076]
+      },
       "file": "assets/models/fuel_tank_car_strap.glb",
       "id": "fuel_tank_car_strap",
       "itemPresentation": {
@@ -22256,6 +23097,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.03125, 0.03125, 1.5959455978986625e-16],
+        "min": [-0.71875000000000011, -0.40625, -0.5]
+      },
       "file": "assets/models/exhaust_saloon_front_pipe.glb",
       "id": "exhaust_saloon_front_pipe",
       "itemPresentation": {
@@ -22294,6 +23139,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.03125, 0.03125, 6.9388939039072284e-18],
+        "min": [-0.031250000000000451, -0.03125, -2.03125]
+      },
       "file": "assets/models/exhaust_saloon_mid_pipe.glb",
       "id": "exhaust_saloon_mid_pipe",
       "itemPresentation": {
@@ -22320,6 +23169,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.03125, 0.03125, 6.9388939039072284e-18],
+        "min": [-0.031250000000000056, -0.03125, -0.25]
+      },
       "file": "assets/models/exhaust_saloon_tailpipe.glb",
       "id": "exhaust_saloon_tailpipe",
       "itemPresentation": {
@@ -22350,6 +23203,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062500000000000042, 0.0625, 0.1875],
+        "min": [-0.062500000000000042, -0.0625, -0.1875]
+      },
       "file": "assets/models/catalytic_converter_light.glb",
       "id": "catalytic_converter_light",
       "itemPresentation": {
@@ -22376,6 +23233,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.15625000000000006, 0.0625, 0.21875000000000003],
+        "min": [-0.15625000000000006, -0.0625, -0.21875000000000003]
+      },
       "file": "assets/models/muffler_light.glb",
       "id": "muffler_light",
       "itemPresentation": {
@@ -22402,6 +23263,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062500000000000028, 0.15625, 0.15625],
+        "min": [-3.4694469519536142e-17, -0.15625, -0.15625]
+      },
       "file": "assets/models/brake_disc_light.glb",
       "id": "brake_disc_light",
       "itemPresentation": {
@@ -22432,6 +23297,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.062499999999999979, 0.09375, -0.09375],
+        "min": [-0.031250000000000035, -0.09375, -0.15625]
+      },
       "file": "assets/models/brake_caliper_light.glb",
       "id": "brake_caliper_light",
       "itemPresentation": {
@@ -22502,6 +23371,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.93750000000000067, 1.1875, 2.8125],
+        "min": [-0.93750000000000067, 0.625, -3.25]
+      },
       "file": "assets/models/apc_hull_belly.glb",
       "id": "apc_hull_belly",
       "itemPresentation": {
@@ -22541,6 +23414,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.2500000000000009, 2.40625, 3.59375],
+        "min": [-1.2499999999999996, 0.625, 2.4999999999999996]
+      },
       "file": "assets/models/apc_hull_nose.glb",
       "id": "apc_hull_nose",
       "itemPresentation": {
@@ -22600,6 +23477,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.2500000000000007, 2.40625, 2.5625000000000004],
+        "min": [-1.2500000000000007, 2.3125, -3.2500000000000004]
+      },
       "file": "assets/models/apc_hull_roof.glb",
       "id": "apc_hull_roof",
       "itemPresentation": {
@@ -22999,6 +23880,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.2499999999999993, 2.40625, -3.2499999999999996],
+        "min": [-1.2500000000000007, 0.625, -3.4687500000000004]
+      },
       "file": "assets/models/apc_hull_rear.glb",
       "id": "apc_hull_rear",
       "itemPresentation": {
@@ -23054,6 +23939,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.87499999999999933, 2.40625, 3.1875000000000004],
+        "min": [-1.3125000000000007, 1.1875, -3.25]
+      },
       "file": "assets/models/apc_hull_side.glb",
       "id": "apc_hull_side",
       "itemPresentation": {
@@ -23089,6 +23978,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.62499999999999922, 2.1875, -3.375],
+        "min": [-0.62500000000000078, 0.78125, -3.5]
+      },
       "file": "assets/models/apc_ramp.glb",
       "id": "apc_ramp",
       "itemPresentation": {
@@ -23163,6 +24056,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.84375000000000022, 0.09375, 0.84375000000000022],
+        "min": [-0.84375000000000022, 0, -0.84375000000000022]
+      },
       "file": "assets/models/apc_turret_ring.glb",
       "id": "apc_turret_ring",
       "itemPresentation": {
@@ -23189,6 +24086,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.62500000000000011, 0.46875, 1.1875],
+        "min": [-0.62500000000000011, 0, -0.87500000000000011]
+      },
       "file": "assets/models/apc_turret_core.glb",
       "id": "apc_turret_core",
       "itemPresentation": {
@@ -23700,6 +24601,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.079999998211860657, 0.11999999731779099, 1.3480000495910645],
+        "min": [-0.079999998211860809, -0.092000000178813934, -0.69199997186660767]
+      },
       "file": "assets/models/kpvt_heavy_machine_gun.glb",
       "id": "kpvt_heavy_machine_gun",
       "itemPresentation": {
@@ -23742,6 +24647,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.039999999105930328, 0.079999998211860657, 0.72399997711181641],
+        "min": [-0.039999999105930412, -0.079999998211860657, -0.37599998712539673]
+      },
       "file": "assets/models/pkt_machine_gun.glb",
       "id": "pkt_machine_gun",
       "itemPresentation": {
@@ -23780,6 +24689,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093750000000000028, 0.15625, 0.093750000000000028],
+        "min": [-0.093750000000000028, 0, -0.093750000000000028]
+      },
       "file": "assets/models/turret_day_sight.glb",
       "id": "turret_day_sight",
       "itemPresentation": {
@@ -23815,6 +24728,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.21875000000000006, 0.09375, 0.21875000000000006],
+        "min": [-0.21875000000000006, 0, -0.28125]
+      },
       "file": "assets/models/turret_hatch.glb",
       "id": "turret_hatch",
       "itemPresentation": {
@@ -23881,6 +24798,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.0625, 0.25, 0.15625],
+        "min": [-0.0625, 0, -0.0625]
+      },
       "file": "assets/models/smoke_launcher_81mm.glb",
       "id": "smoke_launcher_81mm",
       "itemPresentation": {
@@ -23912,6 +24833,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.37500000000000011, 0.15625, 0.37500000000000011],
+        "min": [-0.37500000000000011, 0, -0.37500000000000011]
+      },
       "file": "assets/models/apc_cupola.glb",
       "id": "apc_cupola",
       "itemPresentation": {
@@ -23939,6 +24864,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.31250000000000006, 0.125, 0.31250000000000006],
+        "min": [-0.31250000000000006, 0, -0.375]
+      },
       "file": "assets/models/apc_hatch.glb",
       "id": "apc_hatch",
       "itemPresentation": {
@@ -24005,6 +24934,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.062499999999999452, 2.65625, 2.4687500000000004],
+        "min": [-1.1562499999999998, 2.40625, 0.875]
+      },
       "file": "assets/models/apc_engine_deck.glb",
       "id": "apc_engine_deck",
       "itemPresentation": {
@@ -24068,6 +25001,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.43750000000000011, 0.9375, 0.59375000000000011],
+        "min": [-0.43750000000000011, 0, -0.59375000000000011]
+      },
       "file": "assets/models/engine_v8_turbo_diesel.glb",
       "id": "engine_v8_turbo_diesel",
       "itemPresentation": {
@@ -24110,6 +25047,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.25000000000000011, 0.5625, 0.46875000000000006],
+        "min": [-0.25000000000000011, 0, -0.46875000000000006]
+      },
       "file": "assets/models/gearbox_heavy.glb",
       "id": "gearbox_heavy",
       "itemPresentation": {
@@ -24136,6 +25077,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.0000000000000004, 1.5625, 2.3125],
+        "min": [0.18750000000000047, 0.8125, 2.0625]
+      },
       "file": "assets/models/apc_driver_panel.glb",
       "id": "apc_driver_panel",
       "itemPresentation": {
@@ -24166,6 +25111,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.03125, 0.28125, 0.18750000000000019],
+        "min": [-1.03125, -0.15625, -0.18750000000000019]
+      },
       "file": "assets/models/apc_axle_steered.glb",
       "id": "apc_axle_steered",
       "itemPresentation": {
@@ -24212,6 +25161,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1.03125, 0.28125, 0.18750000000000019],
+        "min": [-1.03125, -0.15625, -0.18750000000000019]
+      },
       "file": "assets/models/apc_axle_driven.glb",
       "id": "apc_axle_driven",
       "itemPresentation": {
@@ -24259,6 +25212,10 @@
     {
       "anchors": {
         "hub": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [0.15625000000000011, 0.53125, 0.53125],
+        "min": [-0.15625000000000011, -0.53125, -0.53125]
       },
       "file": "assets/models/wheel_military_22_5.glb",
       "id": "wheel_military_22_5",
@@ -24398,6 +25355,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093750000000000111, 0.71875, 0.53125],
+        "min": [-0.062500000000000111, 0, -0.53125]
+      },
       "file": "assets/models/apc_applique.glb",
       "id": "apc_applique",
       "itemPresentation": {
@@ -24433,6 +25394,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [-0.53125, 1.84375, -0.24999999999999981],
+        "min": [-0.87500000000000056, 0.8125, -2.65625]
+      },
       "file": "assets/models/apc_bench.glb",
       "id": "apc_bench",
       "itemPresentation": {
@@ -24471,6 +25436,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.28125, 0.84375, 5.5511151231257827e-17],
+        "min": [-0.28125000000000006, 0, -0.25000000000000006]
+      },
       "file": "assets/models/apc_fuel_tank.glb",
       "id": "apc_fuel_tank",
       "itemPresentation": {
@@ -24510,6 +25479,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [1, 0.65625, 0.093750000000000222],
+        "min": [-1, 0.28125, -0.093750000000000222]
+      },
       "file": "assets/models/steered_axle_heavy_bare.glb",
       "id": "steered_axle_heavy_bare",
       "itemPresentation": {
@@ -24568,6 +25541,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.9375, 0.65625, 0.15625000000000022],
+        "min": [-0.9375, 0.375, -0.15625000000000022]
+      },
       "file": "assets/models/beam_axle_truck_bare.glb",
       "id": "beam_axle_truck_bare",
       "itemPresentation": {
@@ -24606,6 +25583,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.37500000000000011, 0.9375, 0.56250000000000011],
+        "min": [-0.50000000000000011, 0, -0.56250000000000011]
+      },
       "file": "assets/models/engine_i6_heavy_diesel.glb",
       "id": "engine_i6_heavy_diesel",
       "itemPresentation": {
@@ -24648,6 +25629,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.28125000000000006, 0.625, 0.43750000000000006],
+        "min": [-0.28125000000000006, -0.03125, -0.43750000000000006]
+      },
       "file": "assets/models/fuel_tank_truck.glb",
       "id": "fuel_tank_truck",
       "itemPresentation": {
@@ -24690,6 +25675,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.1875000000000008, 0.15625, 3.59375],
+        "min": [-0.18750000000000011, 0, -0.59375]
+      },
       "file": "assets/models/exhaust_long.glb",
       "id": "exhaust_long",
       "itemPresentation": {
@@ -24728,6 +25717,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.031250000000000291, 0.03125, 1.3125],
+        "min": [-0.031250000000000291, -0.03125, -1.3125]
+      },
       "file": "assets/models/prop_shaft_long.glb",
       "id": "prop_shaft_long",
       "itemPresentation": {
@@ -24755,6 +25748,10 @@
     {
       "anchors": {
         "hub": [0, 0, 0]
+      },
+      "drawnBounds": {
+        "max": [0.15625000000000011, 0.53125, 0.53125],
+        "min": [-0.15625000000000011, -0.53125, -0.53125]
       },
       "file": "assets/models/wheel_295_80r22_5.glb",
       "id": "wheel_295_80r22_5",
@@ -24826,6 +25823,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093750000000000056, 0.21875, 0.21875],
+        "min": [-2.7755575615628914e-17, -0.21875, -0.21875000000000003]
+      },
       "file": "assets/models/brake_disc_heavy.glb",
       "id": "brake_disc_heavy",
       "itemPresentation": {
@@ -24856,6 +25857,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.093749999999999972, 0.1875, -0.093749999999999986],
+        "min": [-0.062500000000000056, -0.1875, -0.25]
+      },
       "file": "assets/models/brake_caliper_heavy.glb",
       "id": "brake_caliper_heavy",
       "itemPresentation": {
@@ -24950,6 +25955,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.21875000000000006, 0.1875, 0.25000000000000006],
+        "min": [-0.21875000000000006, 0, -0.25000000000000006]
+      },
       "file": "assets/models/seat_riser.glb",
       "id": "seat_riser",
       "itemPresentation": {
@@ -24984,6 +25993,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [0.21875000000000003, 0.15625, 0.12500000000000006],
+        "min": [-0.21875000000000003, 0, -0.15625000000000006]
+      },
       "file": "assets/models/instrument_binnacle.glb",
       "id": "instrument_binnacle",
       "itemPresentation": {
@@ -25022,6 +26035,10 @@
     },
     {
       "anchors": {},
+      "drawnBounds": {
+        "max": [6.9388939039072284e-18, 0.4375, 0.031250000000000076],
+        "min": [-0.34375, 0, -0.062499999999999965]
+      },
       "file": "assets/models/door_mirror_large.glb",
       "id": "door_mirror_large",
       "itemPresentation": {
@@ -27221,7 +28238,17 @@
           "finish": "paint-olive",
           "id": "track_near",
           "part": "cv9040_track_band",
-          "supportedBy": ["sprocket_near", "idler_near"]
+          "supportedBy": [
+            "sprocket_near",
+            "idler_near",
+            "road_wheel_0_near",
+            "road_wheel_1_near",
+            "road_wheel_2_near",
+            "road_wheel_3_near",
+            "road_wheel_4_near",
+            "road_wheel_5_near",
+            "road_wheel_6_near"
+          ]
         },
         {
           "at": [1.24, 0, 0],
@@ -27229,7 +28256,17 @@
           "id": "track_far",
           "mirror": true,
           "part": "cv9040_track_band",
-          "supportedBy": ["sprocket_far", "idler_far"]
+          "supportedBy": [
+            "sprocket_far",
+            "idler_far",
+            "road_wheel_0_far",
+            "road_wheel_1_far",
+            "road_wheel_2_far",
+            "road_wheel_3_far",
+            "road_wheel_4_far",
+            "road_wheel_5_far",
+            "road_wheel_6_far"
+          ]
         },
         {
           "at": [-1.24, 0.83999999999999997, 2.6200000000000001],

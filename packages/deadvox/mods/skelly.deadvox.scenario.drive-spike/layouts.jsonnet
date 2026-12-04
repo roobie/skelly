@@ -44,11 +44,19 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
       { blueprint: 'classic_4x4', placementKey: 'driveSpike.classic4x4', position: [6, 21, 14], facing: 'n' },
       // The hatchback's mass-placement twin, beside it on the pad and clear of the lanes.
       { blueprint: 'hatchback_ballast_aft', placementKey: 'driveSpike.hatchbackBallastAft', position: [-8, 21, 10], facing: 'n' },
+      // The 4x4's twin on independent supports, with the same mass and wheels, clear of the lanes beside the pad's far edge.
+      { blueprint: 'classic_4x4_independent', placementKey: 'driveSpike.classic4x4Independent', position: [6, 21, 6.5], facing: 'n' },
       // A heavy build on three axles, on the pad's far side from the player so it hides none of the cars.
       { blueprint: 'military_cargo_truck', placementKey: 'driveSpike.militaryCargoTruck', position: [6, 21, 17.5], facing: 'n' },
+      // The truck's twin on a tandem bogie, beside it.
+      { blueprint: 'military_cargo_truck_bogie', placementKey: 'driveSpike.militaryCargoTruckBogie', position: [6, 21, 21.5], facing: 'n' },
+      // A build that steers by its two tracks, on the far side like the truck, so the ground is tried under tracks too.
+      { blueprint: 'cv9040', placementKey: 'driveSpike.cv9040', position: [-8, 21, 17.4], facing: 'n' },
+      // A wheeled build on portal axles, which leave more room under them than a road car's.
+      { blueprint: 'light_tactical_vehicle', placementKey: 'driveSpike.lightTacticalVehicle', position: [6, 21, 10.5], facing: 'n' },
     ],
     actors: [],
-    // Nearest the 4x4, so taking the nearest car takes it.
-    player: { position: [5, 21, 7], bearing: 180 },
+    // Beside the tracked build and facing the pad, so taking the nearest car takes the one whose drive is the newest to try.
+    player: { position: [-8, 21, 21.5], bearing: 0 },
   }],
 }

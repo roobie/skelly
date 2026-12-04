@@ -57,8 +57,14 @@ export const hearingTier = ({
   isSolid,
   tuning,
 }: Omit<HearingInput, 'rng'>): HearingTier | undefined => {
-  const range =
-    hearingRange(actor, player.movement) * (loweredStanceTuning(tuning, player.stance)?.hearingRangeScale ?? 1);
+  const factors = player.hearingRangeFactors;
+  const range = factors
+    ? actor.agent!.hearing *
+      (actor.agent!.hearingRange.walk * factors.walk +
+        actor.agent!.hearingRange.jog * factors.jog +
+        actor.agent!.hearingRange.sprint * factors.sprint)
+    : hearingRange(actor, player.movement) *
+      (loweredStanceTuning(tuning, player.stance) ?? tuning.standing).hearingRangeScale;
   if (range <= 0) {
     return undefined;
   }
@@ -236,7 +242,8 @@ export const seesPlayer = ({
   if (player.lit && clear && playerLightScale > 0) {
     sightRange = Math.max(sightRange, player.lightSeenFrom * playerLightScale * lightSpotScale);
   } else {
-    sightRange *= loweredStanceTuning(tuning, player.stance)?.sightRangeScale ?? 1;
+    sightRange *= (player.stanceScales ?? loweredStanceTuning(tuning, player.stance) ?? tuning.standing)
+      .sightRangeScale;
   }
   return clear && metres <= sightRange;
 };

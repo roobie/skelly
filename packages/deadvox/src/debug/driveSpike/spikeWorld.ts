@@ -2,6 +2,7 @@ import { PHYSICS_RATE } from '@skelly/engine/session';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
+import { atan2Of, sinCosOf } from './exactTrig.ts';
 import { type RebuildCause, TerrainColliders, type TerrainUpdate } from './terrainColliders.ts';
 import type { PatchReach, SurfaceKind, TerrainPatch, TerrainSource, WindowCentre } from './terrainSurfaces.ts';
 import { GRAVITY } from './vehicleFrame.ts';
@@ -233,9 +234,9 @@ export class SpikeWorld {
     return {
       position: { x, y, z },
       rotation: this.body.rotation(),
-      heading: Math.atan2(vx, vz),
-      speed: Math.hypot(vx, vy, vz),
-      angularSpeed: Math.hypot(wx, wy, wz),
+      heading: atan2Of(vx, vz),
+      speed: Math.sqrt(vx * vx + vy * vy + vz * vz),
+      angularSpeed: Math.sqrt(wx * wx + wy * wy + wz * wz),
     };
   }
 
@@ -264,12 +265,13 @@ export class SpikeWorld {
   ): SpikeBody {
     const { RigidBodyDesc, ColliderDesc } = this.options.api;
     const [x, y, z] = placement.position;
+    const turn = sinCosOf(placement.yaw / 2);
     const [mx, my, mz] = model.centreOfMass;
     const [ix, iy, iz] = model.inertiaDiagonal;
     const body = this.world.createRigidBody(
       RigidBodyDesc.dynamic()
         .setTranslation(x, y + liftMetres, z)
-        .setRotation({ x: 0, y: Math.sin(placement.yaw / 2), z: 0, w: Math.cos(placement.yaw / 2) })
+        .setRotation({ x: 0, y: turn.sin, z: 0, w: turn.cos })
         .setCcdEnabled(ccd)
         .setAdditionalMassProperties(
           model.massKg,

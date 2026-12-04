@@ -1,5 +1,7 @@
 ---
 read_if:
+  - you change saved-body placement, ground-derived reload alignment or simulation-time rot
+  - you change death, new-character admission, shared scenario history or reentry grants
   - you change explosive fuse ownership, burial or detonation locations
   - you change shared item-source refusal or carried-item guidance
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
@@ -16,6 +18,7 @@ read_if:
   - you author recipes or item take-apart yields
   - you change liquid recovery destinations or spill consent
   - you change recipe knowledge ownership, skill entitlement or explicit acquisition
+  - you change exertion training, waiting practice, nourishment or sleep conversion
   - you're changing fixed-reservoir lamp fuel, burn accounting or service admission
   - you decide how realism should trade off against tedium
   - you change food exposure ownership or ambient catch-up
@@ -29,7 +32,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
-  - you change actor outfits, explicit outfit sources, saved item roots, death-generated kit or the fixture-only equipped death guard
+  - you change actor outfits, explicit outfit sources, saved item roots or conserved death ownership
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -40,7 +43,7 @@ read_if:
   - you trade near-player shadow detail against distance
   - you change sun shadow redraw coalescing, movement thresholds or CPU cost attribution
   - you're choosing world scale, view distance, performance targets or the default render scale
-  - you change player movement, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
+  - you change player or walking-actor movement effects, launch limits, timed stance commitment, lateral lean, load or aim tuning, saved aim admission, or what crouching or lying prone lets the player fit through
   - you're changing world block shapes, wire fences or their supports, sight opacity, reach through obstacles, sound blocking or slab geometry
   - you change standing water, basins, the flooded-lot check, water evaluation ownership or how liquids are meshed
   - you're changing ladders, roof hatches or where the player can climb above a fight
@@ -224,16 +227,36 @@ advancement even when the saved numbers are finite. See `packages/engine/src/cor
 
 ### Crouching and lying prone
 
-Lower stances trade mobility for low routes: collision and eye height must agree,
-and lying flat leaves nothing to jump from. Rising must not put the player inside
-an overhead solid or skip straight from lying flat to standing. Keep stance
-transitions in `packages/engine/src/game/player.ts`, `nextStance`, and clearance in
-`packages/engine/src/game/session.ts`, `settleStance`, rather than duplicating either rule in input
-or rendering.
+Lower stances trade mobility for low routes. Body, eye and shot must agree throughout
+a switch, so simulation time owns the moving pose. Rising sweeps the collider;
+lowering removes volume and must allow escape from an existing overlap.
+Dropping a press feels unresponsive, especially when rising from prone needs two
+presses: finish first, retain only the latest pending press, and resolve it from
+the stance reached. A key never reverses the body; an obstruction does, with one
+no-room notice and the old pending press discarded. A fresh press during the
+safe return is remembered in that same latest-only slot: recovery must not add
+another reason to lose input. Impossible saved returns are refused as
+malformed rather than inventing a recovery pose; see
+`packages/engine/src/core/saveFormat.ts`, `assertStanceTransition`.
+Commitment is tuning, not a prone special case, so duration is content per
+transition, sampled on departure through the actor's effects. See
+`packages/engine/src/core/playerStance.ts`, `nextStance`, and
+`packages/engine/src/game/stance.ts`, `StanceController`.
 
-Hearing and sight treat a prone player as they treat a crouched one, through
-prone's own content fields, because how lying down should affect noticing is
-still open (#550). The camera and the spit's chest target follow the eye height,
+Sprint and jump are refused until the switch settles: a switch is a committed
+body movement, and both actions need a settled stance. Blending fades values;
+it does not grant these permissions. See `packages/engine/src/game/session.ts`,
+`createSession`.
+
+Stance-derived numbers fade with the body through one interpolation owner,
+because being noticed, moving and steadying describe the same changing body,
+not separate arrival events. Authored endpoints include standing; a missing
+endpoint is a content error, not a neutral runtime substitute. Hearing's movement
+class contributes to the same fading range, rather than snapping on arrival;
+perception applies the resolved contributions once. Pose caps and sighted torso
+roll use the same body-progress reader so surviving aim cannot snap at arrival. See `packages/engine/src/game/stance.ts`,
+`StanceController.value`, and `packages/engine/src/core/schema/senses.ts`,
+`SenseSchema`. The camera and the spit's chest target follow the eye height,
 so each stance moves them without stance-specific code.
 
 Lying prone, the drawn body rests on the ground: a floating body reads wrong,
@@ -246,10 +269,28 @@ along the ground does, and the twist and the lean are bounded together by the
 camera offset budget. See
 `packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`.
 
-The drawn pose must fit its collision height, so a head never pokes through a
-ceiling the body fits under. Visual blending hides the change of shape, but must
-not delay the eye used by sight and collision. See
-`packages/mods/skelly.body/figures-player.jsonnet`, `stancePoses`, and
+On a slope the lying body lies along the ground under its whole length, because a
+level body sinks its chest into the bank and floats its legs off it. The
+simulation owns that lie, not the renderer: the eye, the held gun and the
+first-person arms are the drawn body's own, so a tilt only the renderer knew
+would leave the camera and the muzzle where the body is not. The lie is read from
+where the body is and keeps no state, so it cannot disagree with the ground after
+a load. Over a crest of eased ground it turns gradually, because the body's length
+crosses it a little at a time; at a hard edge, and on landing, it changes at once,
+because the ground itself does. The look stays the player's: the head and arms take up the
+difference and what is held is not canted, so the horizon and the sights stay
+level. The box the body collides with and is hit by stays the low upright one and
+does not turn with the drawn body, because movement and clearance are ruled by
+the box and a turned box would change where a prone body fits. A body lies only on
+ground it rests on: in the air it is level, since a body that took up a slope's
+lie before landing would swing its head through a drop it has not made. See
+`packages/engine/src/core/groundLie.ts`, `groundLie`.
+
+The drawn pose must follow the simulation's blend, not a second render-time
+clock: a delayed drawing would disagree with collision and shots. Aim, readiness,
+firing and handling survive a switch. A grab refuses a new switch but lets an
+existing one finish. See
+`packages/engine/src/game/session.ts`, `createSession`, and
 `packages/presentation/src/render/playerFigure.ts`, `PlayerMeshes`.
 
 The crouch must read as a crouch to anyone watching the avatar, not as sitting:
@@ -269,12 +310,10 @@ the only near-ground exception.
 Zombies use the passage only if their ordinary collision body fits; they do not
 crouch or gain a type-specific exception.
 
-A restored stance must take its height from admitted content rather than saved
-body dimensions. See `packages/engine/src/core/saveFormat.ts`, `decodeSave`;
-`packages/engine/src/game/session.ts`, `setStanceHeight`; `packages/engine/src/core/schema/player.ts`, `PlayerSchema`
-and `SenseSchema`; `packages/engine/src/core/agentPerception.ts`, `loweredStanceTuning`;
-`mods/skelly.deadvox.camp/camp.libsonnet`, `camp_wall_run_crouch_hole`; and
-`packages/engine/src/core/spawnClearance.ts`, `actorBodyDimensions`.
+A restored switch must reconstruct its collider from admitted content and saved
+progress rather than trusting saved body dimensions, because the controller owns
+the pose throughout continuation. See `packages/engine/src/game/stance.ts`,
+`StanceController`, and `packages/engine/src/core/saveFormat.ts`, `decodeSave`.
 
 ### Block shapes
 
@@ -616,28 +655,55 @@ prop, not a person. One body plan lets figure improvements serve every human.
 Visible equipment must be loot, not a decorative uniform: a silhouette promises an
 item the player can take. The shared base is exposed body and non-lootable underwear;
 removing equipment reveals it again, rather than leaving a painted uniform behind.
-Corpses therefore own the same worn item trees as the player, including pocket contents,
-and use the same garment presentation in the world and while carried. See
-`packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
+Authored and killed bodies therefore share one saved owner for looks, wounds, worn trees
+and carried stock, including pocket contents. Furniture must not remain a second owner.
+See `packages/engine/src/core/deadBody.ts`, `DeadBody`,
 `packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
 `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
 
 Worn eligibility has one boundary for content admission and saved owners so an
 item cannot be admitted as a garment by one path and refused by another. Owner
-policy stays separate: furniture without a corpse cannot acquire worn trees. See
+policy stays separate: ordinary furniture cannot acquire worn trees. See
 `packages/engine/src/core/wornState.ts`, `validateWornState`, and
-`packages/engine/src/core/inventory.ts`, `validateCorpseWornState`.
+`packages/engine/src/core/deadBody.ts`, `restoreDeadBody`.
 
 Clothing should make a body's role readable. Existing garments serve that purpose
 without a decorative tint; dedicated lab-coat or uniform art can replace the choices
 without changing item ownership.
 
-The body stays furniture so its gameplay identity does not depend on its drawing.
-See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
-`packages/engine/src/core/schema/figures.ts`, `FigureSchema`.
+Downed and dead bodies obey one placement rule: the engine owns place and facing,
+with shared gravity and no horizontal motion. Finishing does not move the body.
+Drawing is only roped to that place. Its complete visible torso stays within the
+engine's model-derived prone search envelope; collision dimensions do not expand
+with that envelope. The torso's rigid ancestry and containing envelope make escape
+impossible, rather than snapping an escaped body into a fallback pose. See
+`packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickIncapacitated`,
+`packages/engine/src/core/proneBody.ts`, `proneSearchBody`, and
+`packages/presentation/src/render/ragdoll.ts`, `RagdollWorld.constrain`.
 
-A dead human shows no material damage steps because its look belongs to the figure;
-the hint still names the damage band so the player can judge its condition.
+The save retains place and facing, not the presentation's tumble. Reload uses a
+canonical prone pose so persistence cannot make ragdoll simulation a second placement
+authority. Like an authored body, it reads its lie from the ground so a reload or ground
+edit cannot leave it level across a slope. Drawing and torso containment must agree on
+that lie or the visible torso could escape its search envelope. See
+`packages/engine/src/core/deadBody.ts`, `snapshotDeadBody`, and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.canonicalCorpseLie`.
+
+Body rot takes days, not minutes. Bodies leave on their own so they never pile up
+forever. Rot uses simulation time so every player in a shared world sees the same
+body leave, and saving must not renew its lifetime. Authored bodies belong to world
+creation, not first arrival, so streaming
+cannot make them younger. A rotted body leaves on time even in a cramped spot; kit
+without room goes with it, just as other actor drops do. See
+`packages/engine/src/core/inventory.ts`, `Inventory.rotDeadBodies`, and
+`packages/engine/src/game/session.ts`, `placeActorDrop`.
+
+A picture budget must never leave invisible searchable kit. Saved-body lifetime
+therefore belongs to the content-sized owner budget: eviction purges body and all
+its kit together; drawing only reads surviving records. Content also decides whether
+an empty body remains. Authored origin claims survive eviction so revisiting a site
+cannot regenerate its body or kit. See `packages/engine/src/core/inventory.ts`,
+`Inventory.enforceBodyBudget` and `Inventory.purgeEmptyDeadBodies`.
 
 ### Ladders and hatches
 
@@ -1276,7 +1342,9 @@ interaction from winning remotely; an already dead survivor cannot activate it.
 Completion stops the attempt, while presentation distinguishes victory from
 acknowledged storage. A failed write leaves the earlier checkpoint intact and
 keeps ordinary save recovery visible, rather than claiming the win is durable.
-A restored completion remains terminal and cannot count another success. See
+A restored completion remains terminal and cannot count another success. The win
+card offers a new world, never a fresh attempt at the same world,
+because one player cannot reset a shared world's goals and history. See
 `packages/engine/src/game/session.ts`, `activateGoal`; `packages/engine/src/core/scenarioRun.ts`, `ScenarioRun`;
 `packages/engine/src/core/saveFormat.ts`, `validateWire`; and `packages/presentation/src/ui/saveController.ts`, `finishWin`.
 
@@ -2174,12 +2242,27 @@ tools. See `packages/presentation/src/render/avatarMannequin.ts`, `createAvatarM
 `avatarPoses`; `packages/presentation/src/render/heldPresentation.ts`, `heldItemPoses`; and
 `src/debug/groups.ts`, `DEBUG_GROUPS`.
 
-Exertion must consume nourishment and recovery, rather than letting activity cost
-nothing beyond a short pause for breath. Resting metabolism remains independent
-of exertion, so idle and sleeping time do not pay for activity that never happened.
-See `packages/engine/src/core/body.ts`, `bindExertionNeeds`;
-`packages/engine/src/core/needs.ts`, `applyExertion` and `stepNeeds`; and
-`packages/mods/skelly.body/body.jsonnet`, `costPerStamina` and `drainPerGameHour`.
+Using a trained skill costs nothing extra; the cost belongs in progressing, so
+food and recovery matter rather than only a short pause for breath. Exertion
+training earns only for food the body actually paid for: eating later must not
+make unfuelled activity pay in full. Resting metabolism remains independent of
+exertion so inactivity never pays an activity's cost. See
+`packages/engine/src/core/body.ts`, `connectResources`; and
+`packages/engine/src/core/needs.ts`, `applyExertion`.
+
+Waiting practice carries without expiry, but only sleep that clears debt can
+convert it. This makes interrupted naps compose without rewarding wake events,
+rest, onset or sleep after full recovery. Each skill's conversion cap is also its
+good-condition rate; nourishment can only lower it. Source tiers survive waiting
+so weak training cannot buy stronger levels, and achieved levels do not fade.
+Carried work has no amount maximum: later, lower gain may still use it. Storage
+bounds the bucket count instead of retaining an activity log, and overflowing
+additions are refused rather than silently clipping usable work. The by-eye check
+of waiting practice happens on Athletics (#2115), where sleep raises a real skill
+and shows what it changes; the mechanism alone only shows a level with no
+player-facing cue.
+See `packages/engine/src/core/character.ts`, `Character.awardPractice` and
+`Character.convertSleepingRecovery`; and `packages/engine/src/core/sim.ts`, `needsTiming`.
 Body temperature is not simulated; #366 is the trigger for deciding how the heat
 property serves it.
 
@@ -2198,17 +2281,79 @@ unresolved direction; its expression format is not chosen.
 Treatment uses a wielded item. The default action treats the worst bleeding
 first, then the most damaged region, because blood loss is what kills soonest.
 Infection risk is deterministic and time-based, with an antiseptic window.
-Knockout is timed: the player is prone, the screen is black, and audio is muted;
-death while unconscious transitions to the death screen. See `Body.advance` in
-`packages/engine/src/core/body.ts` and `playerEyeHeightMetres` in `packages/engine/src/game/session.ts`.
+Knockout is timed: the player drops prone, the screen is black, and audio is muted;
+death while unconscious transitions to the death screen. The body wakes lying where it fell
+and rises only when the player asks, since once the player can act again the stance is
+theirs to choose. See `Body.advance` in `packages/engine/src/core/body.ts`
+and `updateStance` in `packages/engine/src/game/session.ts`.
 
-Death is permanent. A new run starts a new world or a new character in the same
-world; the prior character's item piles remain. The death card identifies the
-world the player actually played, including a continued save. Its loot tally
-counts distinct item units taken from containers, not inventory actions, so
-returning and retaking an item is not another find. See `die` in
-`packages/presentation/src/presentation/play.ts`, `showDeath` in `packages/presentation/src/ui/death.ts`, and `Inventory.countLooted`
-in `packages/engine/src/core/inventory.ts`.
+Death ends a character, not the world: one player's death cannot reset a world
+other players inhabit. Reentry creates a different character rather than healing
+the dead one. World effects belong to the world, so personal admission must not
+repeat them. Shared goals and event history survive a change of character because
+an event's effects cannot be undone for everyone else. See
+`packages/engine/src/game/session.ts`, `replaceControlledCharacter`;
+`packages/engine/src/core/sim.ts`, `Simulation.replaceCharacter`;
+`packages/engine/src/core/startState.ts`, `applyPersonalStartState`; and
+`packages/engine/src/core/scenarioRun.ts`, `ScenarioRun.replaceCharacter`.
+
+A new character starts the way a first-time player does, so a death costs the
+character, not the player's footing. Its personal grants are their own content
+entry on each start, not a reuse of the first start's, so reentry can diverge
+later without touching first entry; a debug start sets its own, so a tester keeps
+full skills across deaths. See `packages/engine/src/core/schema/starts.ts`,
+`ReentrySchema`, and `tools/jsonnet/lib/reentry.libsonnet`.
+
+Each new character is asked for its dominant hand the way a first character is,
+because it is a different person. The world does not pause for that choice: other
+players' worlds cannot wait for one player's death card. See
+`packages/presentation/src/ui/characterCreation.ts`, `characterCreation`.
+
+A new character enters at the start's authored spawn, the place the start was
+written around. A blocked spawn must never stop a
+rejoin, so the character goes to a random spot near it instead, and near that
+spot again while each pick stays blocked. The pick draws from the world's seeded
+random streams so the world's own randomness stays reproducible. The radius is
+content because it is a feel choice. See `packages/engine/src/game/outwardSearch.ts`, `OutwardSearch`.
+
+A piece a character carried belongs to the world, not to whoever carries it, so
+replacing a dead character never passes the piece to the next one. It goes down
+beside the body, else back where it came from, else wherever a search outward
+from the body finds room, so it stays in the world when it can. A piece with room
+nowhere the search tries is deleted with what it holds: one sure outcome is
+simpler than letting the world hold overlapping pieces, and such a cramped spot is
+rare. See `packages/engine/src/game/session.ts`, `releaseDeadCharacterHolds`.
+
+The death card identifies the world actually played so a continued save is not
+mistaken for a different world. Returning and retaking an item must not inflate
+the loot tally. See `packages/presentation/src/ui/death.ts`, `showDeath`, and
+`packages/engine/src/core/inventory.ts`, `Inventory.countLooted`.
+
+### Movement effects
+
+One speed effect serves every player gait, keeping proportional gains in proportion
+instead of privileging one control mode. Resolve the chosen base before downstream
+movement penalties so an additive effect changes speed, not a dimensionless factor.
+Every walking actor reads the same effect with its own attributes and authored skills:
+an effect carried by an actor must not be inert or borrow the player's character.
+Crawling and pounce travel remain separate authored locomotion, not running gains.
+See `packages/engine/src/game/player.ts`, `steer`, and
+`packages/engine/src/core/actorMotion.ts`, `WalkingSpeedOwner`.
+
+Jump limits belong to the final resolved launch speed because jump height decides
+reach: a skill-only bound would let attributes or gear bypass it. Resolve only on
+takeoff so an in-flight progression or equipment change cannot accelerate a body
+with nothing to push against. See `packages/engine/src/core/schema/player.ts`,
+`PlayerSchema`, and `packages/engine/src/game/player.ts`, `steer`.
+
+Walking is a hot actor path, so ordinary effect reads avoid allocating debug
+explanations and feed-entry arrays. Locomotion eligibility is cached separately
+from effect values so injury classification does not allocate on every speed read,
+while changing attributes, skills or modifiers still affects the next decision.
+Traced reads share the same arithmetic rather than a second resolver that could
+disagree with the debug view. See
+`packages/engine/src/core/modifiers.ts`, `modified`, `resolve` and `applyFeeds`, and
+`packages/engine/src/core/actorMotion.ts`, `WalkingSpeedOwner`.
 
 ### Moving in the air
 
@@ -2845,7 +2990,7 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   body in reach. Finishing it off needs no tool. Dismembering needs a carried
   tool with the type's quality, takes longer and leaves the arms and head as
   items; it is where butchering will start. Either way it ends as a kill does,
-  and its corpse sinks. The action re-checks reach and the tool when it ends, so
+  and the saved body retains its place and kit. The action re-checks reach and the tool when it ends, so
   walking away or cancelling leaves the body lying. Like all handling, an action
   in progress is not saved. The times and the quality are content on the zombie
   type. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema` (`downed`); `packages/engine/src/game/downedBody.ts`,
@@ -3347,9 +3492,10 @@ mechanism lands, because a content value no system reads is a silent no-op.
 
 Each zombie type with a mob in the asset release is named as the release titles that mob, because the release titles each part cut from a mob after it, so a severed arm names the zombie the player met. Zombie types are content definitions used by shared systems; choose behavior through content properties rather than type-id cases. `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, defines those properties, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.emitFootsteps`, uses the declared footstep family. The military shambler appears only at military-camp markers, explicit camp spawns, the crisis HQ's markers and the lab's research level, because the HQ is a military site whose threat should be mostly military shamblers and the research level is where the lab's threat changes kind (`DESIGN.md`, "Gauntlet"); no other place that merely looks military takes them; `packages/engine/src/core/settlementSpawns.ts`, `ordinarySpawnWeights`, excludes authored-only kinds from ordinary selection.
 
-Production kit remains death-generated until #487 supplies conserved ownership through
-death and its search contract. The resulting pile saves, so this path needs no separate
-live kit state. Content owns selection so a kit change needs no branch on a kind id.
+Ordinary unoutfitted spawns retain their content-selected death loot until #487
+settles population provenance. Explicit outfits transfer their existing trees instead:
+rerolling would duplicate or replace kit. Content owns selection so a kit change needs
+no branch on a kind id.
 See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
 bypass the loot economy: military-only loot stays restricted to site containers
 (`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
@@ -3383,13 +3529,21 @@ outfits must not become a military-economy loophole. See
 `packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
 `packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
 
-Equipment is fixture-only until #487 chooses a conserved death destination. Incapacitation
-retains ownership; lethal damage and finishing refuse retirement rather than discard
-items. Rendering, protection and movement do not read fixture equipment. Live enemy stock
-is neither searchable nor player tool supply. The equipped-owner projection avoids scanning
-naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.assertDeathAllowed` and `ActorSystem.itemOwners`, and
-`packages/engine/src/core/inventory.ts`, `Inventory.placeOf` and `Inventory.carriedTools`.
+Incapacitation retains live ownership. Lethal damage and finishing move every worn
+and carried tree onto the saved body, preserving item identity, condition and contents
+while emptying the source. Search is explicit and persists through reload; taking a
+piece removes that same tree from its body owner. A body budget evicts kit with the
+record, never leaving an invisible search target. See
+`packages/engine/src/core/deadBody.ts`, `deadActor`,
+`packages/engine/src/core/inventory.ts`, `Inventory.retireActor`, and
+`packages/engine/src/game/session.ts`, `searchDeadBody`.
+
+Live garment drawing, protection and movement do not yet read explicit equipment;
+production worn items still wait for matching crowd presentation. Live enemy stock
+is neither searchable nor player tool supply. The equipped-owner projection avoids
+scanning naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
+`ActorSystem.itemOwners`, and `packages/engine/src/core/inventory.ts`,
+`Inventory.placeOf` and `Inventory.carriedTools`.
 
 ### Obstacle hops
 
@@ -3887,8 +4041,10 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
    surviving parts as world items. Broken attached mass still matters; detached mass
    does not. A part type is an item, `packages/engine/src/core/schema/items.ts`, `ItemSchema`;
    a build owns its fittings, `packages/engine/src/core/vehicleInstances.ts`, `VehicleBuild`.
-4. **Networks at the fidelity play needs.** Steering is a per-part property. Drive is a
-   per-axle driven flag, so front, rear or all-wheel drive is a build choice. Power and
+4. **Networks at the fidelity play needs.** Steering is a per-part property. Drive
+   follows the drive links from the engine, so front, rear or all-wheel drive is a build
+   choice and a missing shaft cuts the drive past it; see
+   `docs/decisions/0015-handling-on-parts.md`, "Decision". Power and
    fuel are vehicle-wide pools: is there a charged battery, is there a tank with gas. The
    fuel tank is a liquid container, and the battery is part of the electricity system,
    which is a graph with batteries as nodes at base scale (see
@@ -3939,8 +4095,9 @@ See `packages/engine/src/core/vehicleInstances.ts`, `VehicleInstances.end`.
     channels to sight, hearing, combat, light, projectiles and blasts. Shared furniture
     reasons are in `docs/content.md`, "Furniture solidity".
 
-**Driving and access.** Road-going arcade handling is sufficient for v1 beta;
-greater realism is the post-beta direction under #322. Driving and parked collision
+**Driving and access.** Handling aims for as much realism as play and the
+deterministic performance contract allow, with its data on the parts; see
+`docs/decisions/0015-handling-on-parts.md`, "Decision". Driving and parked collision
 use the project-owned Rapier f64 build shared with ragdolls, under
 `docs/decisions/0009-rapier-f64-build.md`, "Decision". Engine selection does not
 establish handling or integration acceptance. Determinism and streaming

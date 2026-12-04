@@ -1,9 +1,11 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
-import { type DriveInput, isIdle, type WheelPose } from './driveInput.ts';
+import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
+import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
-import { axlesOf, FORWARD, LEFT, staticLoadShares, UP } from './vehicleFrame.ts';
+import { axlesOf, FORWARD, LEFT, restingLoadShares, standingAtRest, UP, wheelbaseOf } from './vehicleFrame.ts';
+import { driveAhead, idleFor, steersByTracks, tracksAsBody } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
 
@@ -32,11 +34,13 @@ export const ARCADE_TUNING = {
   gripFast: 4,
   gripHandbrake: 1.2,
   gripFastSpeed: 12,
+  /** The most a wheeled car turns, whatever its steer, speed, wheelbase and weight placement. */
   yawMax: 1.5,
-  yawKneeSpeed: 3,
   yawFalloffSpeed: 14,
   /** The share of the yaw rate lost by `yawFalloffSpeed`. */
   yawFalloff: 0.6,
+  /** How fast a build that steers by its tracks turns with them run full against each other, at any speed and at rest. */
+  trackYawMax: 0.7,
   /** How strongly a front-heavy car turns less; a rear-heavy one turns more. */
   loadTransfer: 0.6,
   alignRate: 8,
@@ -51,6 +55,11 @@ export const ARCADE_TUNING = {
   edgeBrakeFactor: 1.5,
   maxLookaheadMetres: 6,
 } as const;
+
+const tanOf = (angle: number): number => {
+  const { sin, cos } = sinCosOf(angle);
+  return sin / cos;
+};
 
 const sign = (value: number): number => (value < 0 ? -1 : 1);
 
@@ -102,6 +111,8 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const { Ray } = api;
   const { massKg } = car;
   const driveline = drivelineOf(car);
+  const byTracks = steersByTracks(car);
+  const idle = idleFor(car);
   const wheels = car.wheels.map(({ axle, rollingRadiusMetres, steered }) => ({
     axle: new Vector3(...axle),
     radius: rollingRadiusMetres,
@@ -112,11 +123,10 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const offsets = wheels.map(() => -ARCADE_TUNING.travelMetres);
   const grounded = wheels.map(() => false);
   const pressings = wheels.map(() => 0);
-  const loads = staticLoadShares(
-    car.wheels.map(({ axle }) => axle),
-    car.centreOfMass,
-  ).map((share) => share * massKg);
-  const stiffness = loads.map((load) => load * (2 * Math.PI * ARCADE_TUNING.suspensionHz) ** 2);
+  const loads = restingLoadShares(car.wheels, car.centreOfMass).map((share) => share * massKg);
+  const stiffness = loads.map(
+    (load) => load * (2 * Math.PI * ARCADE_TUNING.suspensionHz) * (2 * Math.PI * ARCADE_TUNING.suspensionHz),
+  );
   const damping = loads.map((load, index) => 2 * ARCADE_TUNING.suspensionDamping * Math.sqrt(stiffness[index]! * load));
   const frontZ = Math.max(...wheels.map(({ axle }) => axle.z));
   const rearZ = Math.min(...wheels.map(({ axle }) => axle.z));
@@ -126,7 +136,9 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const axleStations = axlesOf(car).map((axle) => wheels[axle[0]!]!.axle.z);
   const axlesMidZ = axleStations.reduce((sum, z) => sum + z, 0) / axleStations.length;
   const frontHeaviness = frontZ === rearZ ? 0 : clamp((car.centreOfMass[2] - axlesMidZ) / (frontZ - rearZ), -0.5, 0.5);
-  const groundedWheels = Math.max(2, Math.ceil(wheels.length / 2));
+  // Half of the wheels that stand at rest: a track's rise to its sprocket and idler never reaches level ground.
+  const groundedWheels = Math.max(2, Math.ceil(standingAtRest(car.wheels).filter(Boolean).length / 2));
+  const wheelbase = wheelbaseOf(car);
   const yawGain = 1 - ARCADE_TUNING.loadTransfer * frontHeaviness;
   const tallestWheel = Math.max(...wheels.map(({ radius }) => radius));
 
@@ -194,17 +206,19 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
 
   /** Whether a drop lies within the distance this car needs to stop in, along `heading`, from `reach` ahead of the origin. */
   const dropWithin = (frame: Frame, heading: Vector3, reach: number, speedAlong: number): boolean => {
-    const stopping = (Math.max(speedAlong, 0) ** 2 / (2 * ARCADE_TUNING.brakeDecel)) * ARCADE_TUNING.edgeStopMargin;
+    const approach = Math.max(speedAlong, 0);
+    const stopping = ((approach * approach) / (2 * ARCADE_TUNING.brakeDecel)) * ARCADE_TUNING.edgeStopMargin;
     const distance = Math.min(ARCADE_TUNING.maxLookaheadMetres, reach + ARCADE_TUNING.edgeMarginMetres + stopping);
     return edgeAhead(frame, heading, distance);
   };
 
   /** The change in speed along the nose from the engine, as far as a drop ahead allows. */
   const driving = (input: DriveInput, along: number, edge: Edges): number => {
+    const demand = byTracks ? tracksAsBody(input).ahead : driveAhead(input);
     const direction = input.reverse ? -1 : 1;
     const blocked = direction > 0 ? edge.forward : edge.behind;
     const pull = driveline.driveAccel(along * direction, input.reverse);
-    return (blocked ? 0 : input.throttle * direction) * pull * STEP_SECONDS;
+    return (blocked ? 0 : demand) * pull * STEP_SECONDS;
   };
 
   const slowing = (along: number, rate: number): number =>
@@ -226,11 +240,12 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   /** How fast the car turns about the ground's normal, and the slow lean that lays its roll and pitch onto the ground. */
   const turning = (input: DriveInput, frame: Frame, normal: Vector3, along: number): Vector3 => {
     const speed = Math.abs(along);
-    const yawCurve =
-      ARCADE_TUNING.yawMax *
-      (speed / (speed + ARCADE_TUNING.yawKneeSpeed)) *
-      (1 - ARCADE_TUNING.yawFalloff * clamp(speed / ARCADE_TUNING.yawFalloffSpeed, 0, 1));
-    const yaw = -input.steer * sign(along) * yawCurve * yawGain;
+    const falloff = 1 - ARCADE_TUNING.yawFalloff * clamp(speed / ARCADE_TUNING.yawFalloffSpeed, 0, 1);
+    // A car left on one axle has no wheelbase to turn about.
+    const bicycleYaw = wheelbase > 0 ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
+    const yawCurve = clamp(bicycleYaw * falloff * yawGain, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
+    // Tracks run against each other turn the build whichever way it rolls, and where it stands.
+    const yaw = byTracks ? -tracksAsBody(input).turn * ARCADE_TUNING.trackYawMax : yawCurve;
     const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
     aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
     return normal.clone().multiplyScalar(yaw).add(aligned);
@@ -247,19 +262,19 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     const along = velocity.dot(frame.forward);
     const across = velocity.dot(frame.left);
     // Not `Math.hypot` or `Math.exp`, which engines round differently; square roots and divisions are exactly rounded in every engine.
-    if (input.throttle === 0 && Math.sqrt(along ** 2 + across ** 2) < ARCADE_TUNING.holdSpeed) {
+    if (input.throttle === 0 && Math.sqrt(along * along + across * across) < ARCADE_TUNING.holdSpeed) {
       return velocity.clone().addScaledVector(frame.forward, -along).addScaledVector(frame.left, -across);
     }
     // The share of the slip lost in one step is 1 - exp(-x), here its [2/2] Pade approximant x / (1 + x/2 + x^2/12).
     const decay = gripRateOf(input, along) * STEP_SECONDS;
-    const deltaAcross = -across * (decay / (1 + decay / 2 + decay ** 2 / 12));
+    const deltaAcross = -across * (decay / (1 + decay / 2 + (decay * decay) / 12));
     const deltaAlong = driving(input, along, edge) + braking(input, along) + edgeStop(along, edge);
     return velocity.clone().addScaledVector(frame.forward, deltaAlong).addScaledVector(frame.left, deltaAcross);
   };
 
   return {
     step(input: DriveInput) {
-      if (!isIdle(input)) {
+      if (!idle(input)) {
         body.wakeUp();
       }
       ({ steer } = input);
@@ -287,8 +302,11 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
         body.setLinvel(slid(velocity, input, frame, edge), false);
         body.setAngvel(turning(input, frame, normal, along), false);
       }
+      // A wheel rolls at the speed its own side of the body has, so the two sides of a build turning where it stands
+      // roll against each other.
+      const yawRate = vectorOf(body.angvel()).dot(frame.up);
       wheels.forEach((wheel, index) => {
-        spins[index] = spins[index]! + (along / wheel.radius) * STEP_SECONDS;
+        spins[index] = spins[index]! + ((along - yawRate * wheel.axle.x) / wheel.radius) * STEP_SECONDS;
       });
     },
     wheelPoses(): readonly WheelPose[] {

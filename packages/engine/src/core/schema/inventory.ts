@@ -1,8 +1,21 @@
-import { array, check, integer, minValue, nonEmpty, number, pipe, rawCheck, strictObject, tuple } from 'valibot';
+import {
+  array,
+  boolean,
+  check,
+  integer,
+  minValue,
+  nonEmpty,
+  number,
+  pipe,
+  rawCheck,
+  strictObject,
+  tuple,
+} from 'valibot';
 import { attributeFeeds } from './attributes.ts';
 import { Cells } from './items.ts';
 import {
   Color,
+  Count,
   Fraction,
   Id,
   Name,
@@ -58,6 +71,12 @@ export const InventoryTuningSchema = pipe(
     }),
     /** Most pile states validation explores for one ground supply before calling it unproven (`packages/deadvox/DESIGN.md`, "Loot"). */
     groundPileStateCap: Cells,
+    deadBodies: strictObject({
+      capacity: pipe(number(), integer(), minValue(0)),
+      removeWhenEmpty: boolean(),
+      driftMetres: NonNegative,
+      rotSimSeconds: PositiveSimSeconds,
+    }),
     /** Tall placement's free-rectangle gain over its empty-grid baseline must exceed this many cells. */
     autoPlacementTallMinFreeAreaGainCells: pipe(number(), integer(), minValue(0)),
     /** Metres from the chest to the nearest point of a pile, furniture box or body for inventory actions. */
@@ -94,6 +113,11 @@ export const InventoryTuningSchema = pipe(
       }),
       /** A direct blow shoves a free piece when its impulse over the piece's mass reaches this speed. */
       shove: strictObject({ minimumSpeedMetresPerSimSecond: Positive }),
+      /**
+       * Where a dead character's piece goes when it fits neither beside the body nor back where it came from: up to
+       * `attempts` spots, each within `radiusMetres` of the last blocked one.
+       */
+      deathRelease: strictObject({ radiusMetres: Positive, attempts: pipe(Count, minValue(1)) }),
       /** How the carried piece shows in first person, in view metres (x right, y up, z back from the eye). */
       carriedView: strictObject({
         offsetMetres: tuple([number(), number(), number()]),

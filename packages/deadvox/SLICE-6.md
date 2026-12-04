@@ -8,6 +8,7 @@ read_if:
   - you're integrating the selected Rapier f64 build across driving, parked collision and presentation physics
   - you're retiring the TypeScript vehicle spike or building a vehicle without a blueprint
   - you're building the driving contact models, the driving surface or driven-car terrain colliders
+  - you're drawing the line between the vehicle handling modules and Slice 6's integration
   - you're removing the drive spike's debug comparison bench
 ---
 
@@ -192,15 +193,24 @@ movement, navigation, picking, sight, sound and light together.
 ### Driving and unattended motion
 
 Slice 6 builds two contact models, raycast and arcade, and each mod selects which
-applies; see `docs/decisions/0012-driving-contact-models.md`, "Decision". Road-going
-handling is sufficient for v1 beta, with meaningful mass placement, steering and
-driven-axle choices rather than identical handling behind different meshes, and with
-heft: suspension sway and roll at speed, and momentum under throttle and brake. A
-constrained road controller needs explicit, tested boundaries for unsafe drops and
-rollover situations; it must not accidentally promise full airborne motion and
-recovery. The arcade model has no airborne handling, so it refuses drops and stops at a ledge. Greater realism
-remains the long-term direction, not a reason to delay the playable loop. Fuel and
-electricity retain pools rather than cable and pipe graphs.
+applies; see `docs/decisions/0012-driving-contact-models.md`, "Decision". Handling
+makes mass placement, steering and driven-axle choices matter rather than putting
+identical handling behind different meshes, and it has heft: suspension sway and roll
+at speed, and momentum under throttle and brake. It aims for as much realism as is
+feasible, judged by play and the deterministic performance contract rather than detail
+for its own sake. A constrained road controller needs explicit, tested boundaries for
+unsafe drops and rollover situations; it must not accidentally promise full airborne
+motion and recovery. The arcade model has no airborne handling, so it refuses drops and
+stops at a ledge. Fuel and electricity retain pools rather than cable and pipe graphs.
+
+Handling (suspension geometry, sway and roll, tyres and brakes, and the driveline) is
+built ahead of this slice's integration, as production modules that read their data from
+the parts, with the drive spike only driving them as a bench; see
+`docs/decisions/0015-handling-on-parts.md`, "Decision". The handling Slice 6 integrates
+has then been driven and measured rather than guessed from stand-in cars, and none of it
+has to be lifted out of `src/debug/`. The modules own how a car's parts make it move.
+Slice 6 owns what makes a moving car part of the world: the contact models in the game,
+saves and identity, residency and regional departure, and exit from a moving car.
 
 The driving surface is eased ramps over voxel steps, with the run set per block type;
 see `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision". A driven car's
@@ -274,10 +284,10 @@ and reason-doc update rather than leaving saves to an integration finale.
    lost reach and absent output space preserve single ownership. Show a shared part
    moving between hosts and an add-on at a legal player-chosen placement.
 4. **Cabin, cargo and driving.** Add seated access, animated doors, channel-specific
-   glazing, fitted storage and resource handling. Build both contact models and the
-   ramp surface, with the controls and engine noise, and remove the drive spike code
-   they replace. Prove blocked entry/exit and swing refusal, moving-to-
-   parked handoff, braking, lost propulsion and save/load in motion. Include safe
+   glazing, fitted storage and resource handling. Build both contact models on the
+   handling modules, and the ramp surface, with the controls and engine noise, and
+   remove the drive spike code they replace. Prove blocked entry/exit and swing
+   refusal, moving-to-parked handoff, braking, lost propulsion and save/load in motion. Include safe
    placement when exiting a moving vehicle without arresting the vehicle. BR checks
    interior visibility. Compare mass-placement variants while holding
    total mass, power and silhouette fixed; do not pin tuned trajectories.
@@ -311,9 +321,6 @@ and reason-doc update rather than leaving saves to an integration finale.
 - **Walk-in interiors:** the #322 trucks, RVs or free-form-building follow-up. Walking
   inside a plausible interior is an important long-term requirement; seated access
   is a scope limit for the first loop, not a permanent restriction.
-- **Greater driving realism:** the #322 post-v1-beta driving follow-up, after the
-  first loop is accepted. Aim for as much realism as feasible, judged by play and
-  the deterministic performance contract rather than detail for its own sake.
 - **Handed parts:** the #322 content expansion that first needs physical left/right
   incompatibility. Unhanded recovered parts leave that expansion open rather than ruling
   every future part permanently interchangeable across sides.
@@ -340,14 +347,9 @@ and reason-doc update rather than leaving saves to an integration finale.
 - **Drive spike removal:** the Slice 6 implementation under #322. The spike merges as a
   debug comparison bench; remove whatever of it the real models and colliders leave
   unneeded, rather than keeping a second implementation to maintain.
-- **Raycast heft:** the Slice 6 implementation under #322. Tune body sway and roll on
-  soft suspension and weight transfer under throttle and brake, with arcade as the feel
-  reference; play judges it.
 - **Arcade airborne handling:** the Slice 6 implementation under #322. The arcade model
   refuses drops, so it stops at a ledge; it needs airborne handling before it can drive
   off one, within the constrained-controller boundaries above.
-- **Terrain that looks the way ramps act:** #2147. Drawing the shared ramp surface;
-  see `docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
 - **Production terrain colliders and a parked collision proxy:** the Slice 6
   implementation under #322, when driving leaves the spike for the game's own
   colliders.

@@ -39,7 +39,7 @@ import {
 } from './snapshotTestSupport.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
 
-it('round-trips a carried corpse with its garment identity and pocket contents through the save envelope', async () => {
+it('round-trips an authored saved body and its nested kit through the save envelope', async () => {
   const baseBody = [...registry.furniture.values()].find((def) => def.corpse)!;
   const body = {
     ...baseBody,
@@ -49,13 +49,13 @@ it('round-trips a carried corpse with its garment identity and pocket contents t
   const content = { ...registry, furniture: new Map(registry.furniture).set(body.id, body) };
   const source = createRuntime(undefined, false, undefined, { registry: content });
   const { inventory } = source;
-  const corpse = inventory.furnish(
+  inventory.furnish(
     { type: body.id, pos: [100, 3, 100], size: body.size, facing: 'n' },
     [{ type: 'bandage', count: 1, condition: 1 }],
     [],
     1,
   )!;
-  inventory.entities.lift(corpse);
+  const corpse = inventory.authoredBodyAt([100, 3, 100])!;
   const garment = Object.values(corpse.worn!)[0]!;
   expect(garment.pockets!.flat()).toHaveLength(1);
   const saved = capture(source);
@@ -64,7 +64,7 @@ it('round-trips a carried corpse with its garment identity and pocket contents t
     contentLookup: (...query) => registryContentLookup(content, ...query),
   });
   const restored = Inventory.restoreState(content, decoded.snapshot.character.inventory);
-  expect(restored.entities.carrying()!.worn).toEqual(corpse.worn);
+  expect(restored.deadBodies.get(corpse.id)!.worn).toEqual(corpse.worn);
   expect(restored.itemByUid(garment.uid)).toEqual(garment);
   expect(restored.snapshotState()).toEqual(saved.character.inventory);
 });
@@ -673,6 +673,9 @@ describe('canonical save format', () => {
       nextItemUid: 2,
       hands: { right: carried },
       worn: {},
+      get deadBodies() {
+        throw new Error('Saved carried lookup enumerated world bodies');
+      },
       get piles() {
         throw new Error('Saved carried lookup enumerated world piles');
       },
@@ -1117,7 +1120,7 @@ describe('canonical save format', () => {
     badMagic.magic = 'NOT_A_SAVE';
     malformed.push({ name: 'magic', bytes: sealEnvelope(badMagic), message: 'Invalid value' });
     const badSchema = parseEnvelope(valid);
-    badSchema.schemaVersion = 1;
+    badSchema.schemaVersion = formatVersion.schemaVersion - 1;
     malformed.push({ name: 'schema version', bytes: sealEnvelope(badSchema), message: 'schema mismatch' });
 
     const badRle = parseEnvelope(valid);

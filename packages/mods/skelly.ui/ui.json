@@ -669,7 +669,7 @@
           "feedback": "Send feedback",
           "heading": "You died",
           "lootCount": "{count} × {item}",
-          "newWorld": "New world",
+          "newCharacter": "New character",
           "noLoot": "none",
           "seed": "World seed: {seed}",
           "spanLong": "{hrs} h {mins} min",
@@ -969,9 +969,12 @@
           "refusedHint": "{hint} — see choices on the right.",
           "reloadSession": "Reload saved world",
           "replaceSaved": "New character — replace saved world",
+          "replaceWorld": "Replace {world}?",
+          "retirementConflict": "Old world changed in another session; kept.",
           "saveFailed": "Save failed",
           "saveFailedFor": "Save failed ({reason}): {error}",
           "saved": "Saved generation {generation} · {reason}",
+          "savedWorld": "Saved world",
           "scanning": "Scanning saved-world versions…",
           "snapshotExportFailed": "Could not export current snapshot: {error}",
           "snapshotExported": "Current world snapshot exported.",
@@ -989,7 +992,9 @@
           "unreadable": "Saved world unreadable and left untouched: {error}",
           "unreadableVersion": "unreadable version metadata",
           "validCorruptSlots": "A valid generation is available; corrupt inactive slot(s) {slots} are retained.",
-          "version": "{build} · {digest}"
+          "version": "{build} · {digest}",
+          "worldFacts": "Day {day}, saved {savedRealTimeOfDay}",
+          "worldName": "World name (optional)"
         },
         "startup": {
           "debugPack": "Pack needs debug: {name}",
@@ -1039,7 +1044,6 @@
         },
         "win": {
           "export": "Export attempt",
-          "freshAttempt": "Fresh attempt on this seed",
           "heading": "You won",
           "newWorld": "New world",
           "played": "Elapsed game hours: {hrs}",
@@ -1054,7 +1058,8 @@
         "worldLoading": {
           "failed": "Unable to load the world: {error}",
           "loading": "Loading world…",
-          "reload": "Reload game"
+          "reload": "Reload game",
+          "slow": "Still preparing graphics"
         },
         "worldService": {
           "boardUp": "Board up",
@@ -1066,7 +1071,8 @@
           "takeApart": "Work on"
         }
       },
-      "spacing": 1
+      "spacing": 1,
+      "worldNameMaxLength": 80
     }
   ]
 }

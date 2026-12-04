@@ -1,1 +1,1 @@
-{ starts: (import 'tools/jsonnet/lib/start-kit.libsonnet').fromLayouts((import 'layouts-voice-size.jsonnet').layouts) }
+{ starts: (import 'tools/jsonnet/lib/start-kit.libsonnet').testStartsFromLayouts((import 'layouts-voice-size.jsonnet').layouts) }

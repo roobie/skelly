@@ -1,3 +1,5 @@
+import type { InferOutput } from 'valibot';
+import type { ConditionFeedsSchema } from './schema/conditions.ts';
 import { SKILL_LEVEL_MAX } from './skillLevels.ts';
 
 /** The range a resolved value cannot leave, whatever skills and modifiers do to it. */
@@ -43,6 +45,9 @@ const MODIFIED_EFFECTS = {
   'treatment.infectionChance': { bound: 'fraction' },
   /** Time to move an item between inventory places. */
   'inventory.handlingSimSeconds': { bound: 'nonNegative', better: 'lower' },
+  'movement.stanceChangeSimSeconds': { bound: 'nonNegative', better: 'lower' },
+  'movement.speed': { bound: 'nonNegative', better: 'higher' },
+  'movement.jumpSpeed': { bound: 'nonNegative', better: 'higher' },
   /** Time to force a locked door by one method. */
   'door.forcingSimSeconds': { bound: 'positive', better: 'lower' },
   /** Chance that a melee block absorbs the whole hit. */
@@ -144,11 +149,12 @@ export interface EffectFeeds {
   readonly skills?: SkillFeeds | undefined;
   /** What a contest attribute is against, on the attribute's scale. */
   readonly difficulty?: number | undefined;
+  readonly maximum?: number | undefined;
   readonly conditions?: readonly ConditionFeed[] | undefined;
   readonly conditionInputs?: ConditionInputs | undefined;
 }
 
-export type ConditionInput = 'calories' | 'hydration' | 'fatigue' | 'anyCriticalNeed';
+export type ConditionInput = NonNullable<InferOutput<typeof ConditionFeedsSchema>>[number]['input'];
 export type ConditionInputs = Readonly<Record<ConditionInput, number>>;
 export interface ConditionFeed {
   readonly input: ConditionInput;
@@ -198,6 +204,7 @@ export interface Resolution {
 export type EffectTrace = Map<ModifiedEffect, Resolution>;
 
 export interface EffectActor {
+  readonly type?: { readonly skills?: Readonly<Record<string, number>> | undefined } | undefined;
   readonly skillLevel?: ((role: string) => number) | undefined;
   /** Innate attribute values by content id; an attribute left out is average. */
   readonly attributes?: Readonly<Record<string, number>> | undefined;
@@ -237,13 +244,13 @@ export const contestFactor = (curve: ContestCurve, ratio: number): number => {
 const applyModifiers = (
   value: number,
   modifiers: readonly Modifier[],
-  targets: (modifier: Modifier) => boolean,
+  target: string,
   steps: EffectStep[] | undefined,
 ): number => {
   let product = 1;
   let sum = 0;
   for (const modifier of modifiers) {
-    if (targets(modifier)) {
+    if ((modifier.effect ?? modifier.attribute) === target) {
       const multiply = modifier.multiply ?? 1;
       const add = modifier.add ?? 0;
       product *= multiply;
@@ -259,8 +266,8 @@ const attributeValueInto = (actor: EffectActor, attribute: string, steps: Effect
     ATTRIBUTE_FLOOR,
     applyModifiers(
       actor.attributes?.[attribute] ?? ATTRIBUTE_AVERAGE,
-      actor.modifiers ?? [],
-      (modifier) => modifier.attribute === attribute,
+      actor.modifiers ?? EMPTY_MODIFIERS,
+      attribute,
       steps,
     ),
   );
@@ -305,47 +312,91 @@ const conditionFactor = (feed: ConditionFeed, input: number): number => {
  * The one point where attributes, skills and modifiers change a number a mechanism reads from content, so a source
  * added later reaches every mechanism that reads through it (`packages/deadvox/docs/magic-mod.md`, "Skills and the
  * resolver"). The base is scaled by each feeding attribute's shape, then by each feeding skill's curve, then by the
- * product of the effect's modifiers' multipliers, then their adds join, and the effect's bound holds the result. A
+ * product of the effect's modifiers' multipliers, then their adds join, then condition factors scale it before the
+ * effect's bound holds the result. A
  * contest reads the feeds' difficulty as what it is against.
  */
 export const resolve = (
   effect: ModifiedEffect,
   base: number,
   actor: EffectActor,
-  feeds: EffectFeeds = {},
+  feeds: EffectFeeds = EMPTY_FEEDS,
 ): Resolution => {
   const steps: EffectStep[] = [];
-  let scaled = base;
-  for (const [attribute, feed] of Object.entries(feeds.attributes ?? {})) {
-    if (feed !== undefined) {
-      const factor = attributeFactor(feed, attributeValueInto(actor, attribute, undefined), feeds.difficulty);
-      scaled *= factor;
-      steps.push({ stage: 'attribute', source: attribute, multiply: factor, add: 0 });
-    }
+  const scaled = applyFeeds(base, actor, feeds, steps);
+  const modified = applyModifiers(scaled, actor.modifiers ?? EMPTY_MODIFIERS, effect, steps);
+  const conditioned = applyConditions(modified, feeds, steps);
+  const resolution = { base, value: boundedValue(effect, conditioned, feeds.maximum), steps };
+  actor.trace?.set(effect, resolution);
+  return resolution;
+};
+
+const EMPTY_MODIFIERS: readonly Modifier[] = [];
+const EMPTY_FEEDS: EffectFeeds = {};
+
+/** The untraced hot path avoids allocating a resolution, source steps or feed-entry arrays per walking actor. */
+export const modified = (
+  effect: ModifiedEffect,
+  base: number,
+  actor: EffectActor,
+  feeds: EffectFeeds = EMPTY_FEEDS,
+): number => {
+  if (actor.trace) {
+    return resolve(effect, base, actor, feeds).value;
   }
-  for (const [role, curve] of Object.entries(feeds.skills ?? {})) {
-    if (curve !== undefined) {
-      const factor = skillFactor(curve, actor.skillLevel?.(role) ?? 0);
-      scaled *= factor;
-      steps.push({ stage: 'skill', source: role, multiply: factor, add: 0 });
-    }
+  const scaled = applyFeeds(base, actor, feeds, undefined);
+  const value = applyModifiers(scaled, actor.modifiers ?? EMPTY_MODIFIERS, effect, undefined);
+  return boundedValue(effect, applyConditions(value, feeds, undefined), feeds.maximum);
+};
+
+const applyConditions = (value: number, feeds: EffectFeeds, steps: EffectStep[] | undefined): number => {
+  if (!feeds.conditions) {
+    return value;
   }
-  let modified = applyModifiers(scaled, actor.modifiers ?? [], (modifier) => modifier.effect === effect, steps);
-  for (const feed of feeds.conditions ?? []) {
+  let conditioned = value;
+  for (const feed of feeds.conditions) {
     const input = feeds.conditionInputs?.[feed.input];
     if (input === undefined) {
       throw new Error(`Missing condition input ${feed.input}`);
     }
     const factor = conditionFactor(feed, input);
-    modified *= factor;
-    steps.push({ stage: 'condition', source: feed.input, multiply: factor, add: 0 });
+    conditioned *= factor;
+    steps?.push({ stage: 'condition', source: feed.input, multiply: factor, add: 0 });
   }
-  const [min, max] = effectBounds(effect);
-  const resolution = { base, value: Math.min(max, Math.max(min, modified)), steps };
-  actor.trace?.set(effect, resolution);
-  return resolution;
+  return conditioned;
 };
 
-/** The resolved value alone; see `resolve`. */
-export const modified = (effect: ModifiedEffect, base: number, actor: EffectActor, feeds?: EffectFeeds): number =>
-  resolve(effect, base, actor, feeds).value;
+const boundedValue = (effect: ModifiedEffect, value: number, maximum: number | undefined): number => {
+  const [min, max] = effectBounds(effect);
+  return Math.max(min, Math.min(max, maximum ?? max, value));
+};
+
+const effectSkillLevel = (actor: EffectActor, role: string): number =>
+  actor.skillLevel?.(role) ?? actor.type?.skills?.[role] ?? 0;
+
+const applyFeeds = (base: number, actor: EffectActor, feeds: EffectFeeds, steps: EffectStep[] | undefined): number => {
+  let scaled = base;
+  // biome-ignore lint/suspicious/noForIn: Own-key iteration avoids an entry-array allocation per actor read.
+  for (const attribute in feeds.attributes) {
+    if (Object.hasOwn(feeds.attributes, attribute)) {
+      const feed = feeds.attributes[attribute];
+      if (feed !== undefined) {
+        const factor = attributeFactor(feed, attributeValueInto(actor, attribute, undefined), feeds.difficulty);
+        scaled *= factor;
+        steps?.push({ stage: 'attribute', source: attribute, multiply: factor, add: 0 });
+      }
+    }
+  }
+  // biome-ignore lint/suspicious/noForIn: Own-key iteration avoids an entry-array allocation per actor read.
+  for (const role in feeds.skills) {
+    if (Object.hasOwn(feeds.skills, role)) {
+      const curve = feeds.skills[role];
+      if (curve !== undefined) {
+        const factor = skillFactor(curve, effectSkillLevel(actor, role));
+        scaled *= factor;
+        steps?.push({ stage: 'skill', source: role, multiply: factor, add: 0 });
+      }
+    }
+  }
+  return scaled;
+};

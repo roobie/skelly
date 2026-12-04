@@ -1441,6 +1441,13 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
       turn: () => session.turnFurniture(),
       tip: () => session.tipFurniture(),
       cutCell: (cell) => session.cutCell(cell),
+      searchDeadBody: (id) => {
+        const reason = session.searchDeadBody(id);
+        if (!reason && inventory.deadBodies.get(id)?.searched) {
+          presentation.openInventory('items');
+        }
+        return reason;
+      },
       clearDownedBody: (id, way) => session.clearDownedBody(id, way),
       craftStart: (recipeId, preference, sources) => session.crafting.start(recipeId, preference, sources),
       craftPlace: (recipeId, destination, preference, sources) =>

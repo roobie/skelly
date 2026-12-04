@@ -34,13 +34,7 @@
 // a recent near stimulus while investigating. Hearing gaze has deterministic render-only jitter; stale gaze
 // eases back to the simulation pose at the same bounded rate, and never feeds hit-region FK.
 // Fixed-step state, not render dt or randomness, drives the simulation-owned pose. A
-// death is different — packages/engine/src/core/actorSystem.ts's onDeath removes the actor from its store and calls actorDied
-// here in the very same step, so this renderer owns the corpse from then on: it keeps the existing
-// slot/variant/instance, falls as its type's content selects (`deathFall`: corpse physics, the figure's
-// built death clip when it bakes one, or the pose frozen at death), holds once lying, sinks, then frees
-// the slot. Corpses are render-only; incapacitated actors remain
-// simulation entities, fall once and lie in their existing row, excluded from corpse eviction, until finishing
-// one off makes it an ordinary corpse.
+// saved-body slot must not be independently evicted: that would leave invisible searchable kit.
 //
 // Dismemberment: packages/engine/src/core/actorState.ts's Actor.severed (part names, e.g.
 // "upperArm.L") is the *only* source of truth — this renderer never keeps its own copy for a live actor,
@@ -65,6 +59,7 @@ import {
   actorFigureKey,
   type LookAtProfile,
 } from '@skelly/engine/content';
+import type { DeadBody } from '@skelly/engine/inventory';
 import type { LookDefaults } from '@skelly/engine/look';
 import type { Quaternion } from '@skelly/engine/math';
 import type { ColumnReveal } from '@skelly/engine/mesh';
@@ -72,6 +67,7 @@ import {
   type ActorPoseScene,
   acidSpitWindupProgress,
   actorCrawls,
+  actorLiesAlongGround,
   actorLocomotionTrace,
   actorPoseInputFor,
   allocateBoneTransforms,
@@ -83,10 +79,13 @@ import {
   boneTransforms,
   boneTransformsInto,
   boneVoxelCentres,
+  canonicalPronePose,
   FUSED_MASS_FIGURE_SEED,
   type FusedMassGrid,
   fusedMassTypeOf,
+  groundLie,
   indexBonesByParent,
+  lieRotation,
   type Mat3,
   type MutableTransform,
   mat3ToQuat,
@@ -96,6 +95,8 @@ import {
   type Pose,
   posedActor,
   pounceCharge,
+  proneSearchBody,
+  proneTorsoIndices,
   quatToMat3,
   rotY,
   severableParts,
@@ -165,6 +166,7 @@ import {
   packCharge,
   packCrowdBoneMatrix,
   packSeveredMask,
+  placementTurn,
 } from './crowd.ts';
 import { fusedMassCoreInteriorAnchor, fusedMassTentaclePose } from './fusedMassTentaclePose.ts';
 import { woundSeverity } from './gore.ts';
@@ -172,7 +174,7 @@ import { patchHeightFog } from './heightFog.ts';
 import { holeWallGeometry } from './holeWalls.ts';
 import { LOOK_AT_REST, type LookAtState, lookAtPose } from './lookAt.ts';
 import { PoseTextureUpdates } from './poseTextureUpdates.ts';
-import { type Ragdoll, type RagdollConfig, RagdollWorld } from './ragdoll.ts';
+import { type Ragdoll, type RagdollConfig, RagdollWorld, torsoContainmentOffset } from './ragdoll.ts';
 import { angularVelocity, applyImpulseAtClampedPoint, type RigidBody, type RigidWorld } from './rigidImpulse.ts';
 import { setShadowCasterClass } from './shadowCasterClasses.ts';
 import { castsAndReceives, SHADOW_CROWD_LAYER } from './shadowFlags.ts';
@@ -215,7 +217,9 @@ export interface ActorRenderer {
   actorIncapacitated?: (id: EntityId, actor: Actor) => void;
   /** Called once for every part severed (packages/engine/src/core/actorSystem.ts's onSever, forwarded by play.ts) — a flying
    * limb of debris, not the whole actor; see MobActorMeshes' own doc comment. */
-  setWorld?: (isSolid: RigidWorld['isSolid'], blockSize: number) => void;
+  setWorld?: (isSolid: RigidWorld['isSolid'], blockSize: number, slopeAt?: RigidWorld['slopeAt']) => void;
+  /** Called when the world's slopes went or came, so bodies at rest on the old ground settle on the new. */
+  groundChanged?: () => void;
   actorSevered?: (id: EntityId, part: string, hit?: HitImpulse, actor?: Actor) => Vec3 | undefined;
   /** Called when a hit knocks flesh out of a fused-mass body (packages/engine/src/core/actorSystem.ts's onCarve, forwarded by play.ts). */
   actorCarved?: (id: EntityId, actor: Actor) => void;
@@ -229,6 +233,7 @@ export interface ActorRenderer {
   shadowInputs: (casts: (box: Box3) => boolean, excludeLiveMobs?: boolean) => readonly unknown[];
 }
 
+const torsoCornerCache = new WeakMap<ActorBody, ReadonlyMap<number, readonly Vec3[]>>();
 const DEFAULT_CAPACITY = 64; // matches ActorMeshes' own default
 
 const PELVIS_HEIGHT_M = 0.9;
@@ -367,6 +372,8 @@ interface ActorRenderState extends SlotHolder {
   /** `lastPose`'s bone transforms at the body's scale, in bone order: what the row is drawn from. */
   readonly bodyTransforms: MutableTransform[];
   lastPlacement: CrowdPlacement | undefined;
+  /** The ground `lastPose` lies along; undefined, it is upright. */
+  lie: DrawnLie | undefined;
   /** Every input `lastPose` read; equal inputs and a resting gaze pose the same body again. */
   poseStamp: readonly (number | string)[] | undefined;
   /** Bone indices `actor.severed` hides, kept until the list grows. */
@@ -442,17 +449,21 @@ export const hearingGazeTarget = (
 
 /** A dead actor keeps its live slot after the simulation has forgotten it. */
 interface Corpse extends SlotHolder {
+  savedId?: number;
   readonly shadowCapsules: readonly { readonly bone: string; readonly radius: number }[];
   /** Permanent incapacitation uses the fall pose but remains a saved simulation entity and is never evicted. */
   readonly incapacitated: boolean;
   /** The death fall its type's content selected, frozen on the corpse: physics admission, pose and
    * lifecycle all read this one field, never the figure's clips alone. */
   readonly deathFall: 'ragdoll' | 'baked' | 'frozen';
-  /** The pose frozen at the instant of death. */
+  /** Restores use a canonical pose so the tumble never becomes placement authority. */
   readonly basePose: Pose;
+  readonly canonical?: true;
   /** The simulation's death point stays separate from render-only limb motion and sinking. */
   readonly worldPos: Vec3;
   readonly yaw: number;
+  /** The ground a crawling body lay along as it died, which a corpse drawn in its pose keeps. */
+  readonly lie: DrawnLie | undefined;
   readonly direction: 1 | -1;
   readonly poseSeed: number;
   launch?: Vec3 | undefined;
@@ -527,6 +538,7 @@ interface Debris extends SlotHolder {
 }
 
 export interface MobActorMeshesOptions {
+  readonly savedBodies?: ReadonlyMap<number, DeadBody>;
   readonly ragdollSeed?: number | undefined;
   readonly look: LookDefaults['mobActors'];
   readonly maxCorpses: number;
@@ -581,6 +593,7 @@ const sameRow = (a: RowInputs, b: RowInputs): boolean =>
   a.placement.y === b.placement.y &&
   a.placement.z === b.placement.z &&
   a.placement.yawRad === b.placement.yawRad &&
+  a.placement.lie === b.placement.lie &&
   a.severedIndices === b.severedIndices &&
   a.bloodiness === b.bloodiness &&
   a.charge === b.charge;
@@ -599,6 +612,14 @@ const actorCharge = (actor: Actor, figures: ActorFigureFiles): number => {
     : pounceCharge(actorFigure(figures, actor.type, actor.figureSeed), actor.pounceSimSeconds);
 };
 
+/** How a lying body is drawn along its ground: the turn that lays it there and how far that moves its root, in metres. */
+interface DrawnLie {
+  readonly turn: Mat3;
+  readonly lift: number;
+}
+
+const liftedBy = ([x, y, z]: Vec3, lie: DrawnLie | undefined): Vec3 => [x, y + (lie?.lift ?? 0), z];
+
 const anchorWorld = (
   transforms: ReadonlyMap<string, Transform>,
   anchor: BodyAnchor,
@@ -606,7 +627,7 @@ const anchorWorld = (
   scale = 1,
 ): Vec3 => {
   const local = applyPoint(transforms.get(anchor.bone)!, anchor.position);
-  const world = mulMV(rotY((placement.yawRad * 180) / Math.PI), [local[0] * scale, local[1] * scale, local[2] * scale]);
+  const world = mulMV(placementTurn(placement), [local[0] * scale, local[1] * scale, local[2] * scale]);
   return [placement.x + world[0], placement.y + world[1], placement.z + world[2]];
 };
 
@@ -617,6 +638,8 @@ interface DrawnActorType {
   readonly figureSeeds?: readonly number[] | undefined;
   readonly shadowCapsules?: readonly { readonly bone: string; readonly radius: number }[];
   readonly carving?: { readonly interiorColor: string } | undefined;
+  readonly regions?: Actor['type']['regions'];
+  readonly acidBody?: Actor['type']['acidBody'];
 }
 
 /** The figure seeds drawn for `type` in authored order, the first `poolSize` of them; the fused-mass seed is fixed. */
@@ -792,7 +815,7 @@ export class MobActorMeshes implements ActorRenderer {
   hiddenByFall: ((actor: Actor) => boolean) | undefined;
   readonly group = new Group();
   private readonly blockSize: number;
-  private readonly poseScene: ActorPoseScene;
+  private poseScene: ActorPoseScene;
   private readonly reveal: ColumnReveal | undefined;
   private readonly capacity: number;
   private readonly variants: readonly Variant[];
@@ -1133,11 +1156,21 @@ export class MobActorMeshes implements ActorRenderer {
     }
   }
 
-  setWorld(isSolid: RigidWorld['isSolid'], blockSize: number): void {
+  setWorld(isSolid: RigidWorld['isSolid'], blockSize: number, slopeAt?: RigidWorld['slopeAt']): void {
     if (!(blockSize > 0 && Number.isFinite(blockSize))) {
       throw new RangeError('blockSize must be positive and finite');
     }
-    this.world = { isSolid, blockSize };
+    this.world = { isSolid, blockSize, ...(slopeAt ? { slopeAt } : {}) };
+    // The same ground the simulation poses against, so a crawling body is drawn lying where it is hit.
+    this.poseScene = { ...this.poseScene, ground: slopeAt ? { isSolid, slopes: slopeAt } : undefined };
+  }
+
+  groundChanged(): void {
+    this.ragdolls?.groundChanged();
+    // A lie is read from the ground, which a still body's pose stamp does not see change.
+    for (const state of this.states.values()) {
+      state.poseStamp = undefined;
+    }
   }
 
   /** The next insertOrder value for a new corpse or debris (see nextDeadOrder's own doc comment). */
@@ -1286,7 +1319,12 @@ export class MobActorMeshes implements ActorRenderer {
     let oldestCorpseId: EntityId | undefined;
     let oldestDebrisKey: string | undefined;
     for (const [id, corpse] of this.corpses) {
-      if (!corpse.incapacitated && corpse.variantIndex === variantIndex && corpse.insertOrder < oldestOrder) {
+      if (
+        !corpse.incapacitated &&
+        corpse.savedId === undefined &&
+        corpse.variantIndex === variantIndex &&
+        corpse.insertOrder < oldestOrder
+      ) {
         oldestOrder = corpse.insertOrder;
         oldestCorpseId = id;
         oldestDebrisKey = undefined;
@@ -1312,7 +1350,7 @@ export class MobActorMeshes implements ActorRenderer {
     let oldestCorpseId: EntityId | undefined;
     let oldestDebrisKey: string | undefined;
     for (const [id, corpse] of this.corpses) {
-      if (!corpse.incapacitated && corpse.insertOrder < oldestOrder) {
+      if (!corpse.incapacitated && corpse.savedId === undefined && corpse.insertOrder < oldestOrder) {
         oldestOrder = corpse.insertOrder;
         oldestCorpseId = id;
         oldestDebrisKey = undefined;
@@ -1367,6 +1405,7 @@ export class MobActorMeshes implements ActorRenderer {
       lastPose: undefined,
       bodyTransforms: allocateBoneTransforms(variant.bones.length),
       lastPlacement: undefined,
+      lie: undefined,
       poseStamp: undefined,
       severed: undefined,
       row: undefined,
@@ -1590,7 +1629,10 @@ export class MobActorMeshes implements ActorRenderer {
   }
 
   private evictableDeadThingCount(): number {
-    return [...this.corpses.values()].filter((corpse) => !corpse.incapacitated).length + this.debris.size;
+    return (
+      [...this.corpses.values()].filter((corpse) => !corpse.incapacitated && corpse.savedId === undefined).length +
+      this.debris.size
+    );
   }
 
   private freeCorpse(id: EntityId): void {
@@ -1615,6 +1657,10 @@ export class MobActorMeshes implements ActorRenderer {
     this.debris.delete(key);
   }
 
+  private createDeadCorpse(initial: Omit<Corpse, 'incapacitated' | 'elapsed' | 'insertOrder'>): Corpse {
+    return { ...initial, incapacitated: false, elapsed: 0, insertOrder: this.takeDeadOrder() };
+  }
+
   /** A torso-destroyed actor remains in the store, so its fallen row stays while it lies there: no sink/despawn
    * and no corpse-budget eviction until it dies (see finishDownedCorpse). A death corpse is render-only with the
    * finite lifecycle below. */
@@ -1630,7 +1676,7 @@ export class MobActorMeshes implements ActorRenderer {
       actor.body.pos[2] * this.blockSize,
     ];
     this.releaseCrawlFall(state);
-    const basePose = this.posedFrame(state, actor, this.currentRenderPlacement(actor), { dt: 0 }).pose;
+    const { pose: basePose, lie } = this.posedFrame(state, actor, this.currentRenderPlacement(actor), { dt: 0 });
     this.corpses.set(id, {
       incapacitated: true,
       shadowCapsules: actor.type.shadowCapsules,
@@ -1642,6 +1688,7 @@ export class MobActorMeshes implements ActorRenderer {
       basePose,
       worldPos,
       yaw: Math.atan2(actor.facing[0], actor.facing[2]),
+      lie,
       direction: fallDirectionAwayFromPlayer(actor.facing, actor.body.pos, undefined),
       launch: this.hitDirections.get(id),
       poseSeed: id ^ actor.figureSeed,
@@ -1668,7 +1715,8 @@ export class MobActorMeshes implements ActorRenderer {
   actorDied(id: EntityId, actor: Actor, playerPos?: Vec3): void {
     this.removePerceptionLabel(id);
     this.removeTentacle(id);
-    if (this.options.maxCorpses === 0) {
+    const saved = [...(this.options.savedBodies?.values() ?? [])].find((record) => record.sourceActorId === id);
+    if (!saved && (this.options.savedBodies !== undefined || this.options.maxCorpses === 0)) {
       this.freeCorpse(id);
       const state = this.states.get(id);
       if (state) {
@@ -1688,7 +1736,7 @@ export class MobActorMeshes implements ActorRenderer {
     // compact the *dying* actor's own instance into the vacated slot (if it happens to be the one
     // currently last in its variant's liveIds) — freeSlot's lookup must still find it as a SlotHolder,
     // which this.states (not yet deleted) still provides, exactly as it did before this death.
-    if (this.evictableDeadThingCount() >= this.options.maxCorpses) {
+    if (!saved && this.evictableDeadThingCount() >= this.options.maxCorpses) {
       this.evictOldestDeadThingGlobally();
     }
     const worldPos: Vec3 = [
@@ -1700,26 +1748,28 @@ export class MobActorMeshes implements ActorRenderer {
     const posed = this.posedFrame(state, actor, this.currentRenderPlacement(actor), { dt: 0 });
     const basePose = posed.pose;
     this.burst(this.variants[state.variantIndex]!, posed.transforms, posed.placement, actor);
-    this.corpses.set(id, {
-      incapacitated: false,
-      shadowCapsules: actor.type.shadowCapsules,
-      deathFall: actor.type.deathFall,
-      variantIndex: state.variantIndex,
-      localSlot: state.localSlot,
-      globalRow: state.globalRow,
-      instanceIndex: state.instanceIndex,
-      basePose,
-      worldPos,
-      yaw: Math.atan2(actor.facing[0], actor.facing[2]),
-      direction: fallDirectionAwayFromPlayer(actor.facing, actor.body.pos, playerPos),
-      launch: this.hitDirections.get(id),
-      poseSeed: id ^ actor.figureSeed,
-      severed: [...actor.severed],
-      bloodiness: woundSeverity(actor),
-      charge: actorCharge(actor, this.poseScene.actorFigureFiles),
-      elapsed: 0,
-      insertOrder: this.takeDeadOrder(),
-    });
+    this.corpses.set(
+      id,
+      this.createDeadCorpse({
+        ...(saved ? { savedId: saved.id } : {}),
+        shadowCapsules: actor.type.shadowCapsules,
+        deathFall: actor.type.deathFall,
+        variantIndex: state.variantIndex,
+        localSlot: state.localSlot,
+        globalRow: state.globalRow,
+        instanceIndex: state.instanceIndex,
+        basePose,
+        worldPos,
+        yaw: Math.atan2(actor.facing[0], actor.facing[2]),
+        lie: posed.lie,
+        direction: fallDirectionAwayFromPlayer(actor.facing, actor.body.pos, playerPos),
+        launch: this.hitDirections.get(id),
+        poseSeed: id ^ actor.figureSeed,
+        severed: [...actor.severed],
+        bloodiness: woundSeverity(actor),
+        charge: actorCharge(actor, this.poseScene.actorFigureFiles),
+      }),
+    );
     this.startRagdoll(this.corpses.get(id)!);
     this.states.delete(id);
   }
@@ -1752,17 +1802,17 @@ export class MobActorMeshes implements ActorRenderer {
       body: variant.body,
       model: variant.body.model,
       pose: corpse.basePose,
-      position: corpse.worldPos,
+      position: liftedBy(corpse.worldPos, corpse.lie),
       yaw: corpse.yaw,
+      lie: corpse.lie?.turn,
       direction: corpse.direction,
       seed: this.options.ragdollSeed ?? corpse.poseSeed,
       scale: variant.scale,
       ground: this.rigidWorld(),
       excluded: new Set(this.indicesFor(variant, severedBoneIds(variant, corpse.severed))),
       ...(corpse.launch ? { launch: corpse.launch } : {}),
-      ...(corpse.incapacitated
-        ? { reach: Math.min(this.options.handlingReachMetres, this.options.ragdoll.downedDriftMetres) }
-        : {}),
+      reach: Math.min(this.options.handlingReachMetres, this.options.ragdoll.downedDriftMetres),
+      search: { ...this.corpseSearchBox(corpse), indices: proneTorsoIndices(variant.body) },
     });
   }
 
@@ -1780,25 +1830,23 @@ export class MobActorMeshes implements ActorRenderer {
   }
 
   /** A downed body that dies (finished off or dismembered) becomes an ordinary corpse where it lies: it keeps its
-   * fallen pose and slot, shows the parts cut since it fell, then lies and sinks like any other corpse. */
+   * fallen pose and slot because finishing changes ownership, not placement. */
   private finishDownedCorpse(id: EntityId, actor: Actor): void {
-    if (this.evictableDeadThingCount() >= this.options.maxCorpses) {
+    const saved = [...(this.options.savedBodies?.values() ?? [])].find((record) => record.sourceActorId === id);
+    if (!saved && this.evictableDeadThingCount() >= this.options.maxCorpses) {
       this.evictOldestDeadThingGlobally();
     }
     // Read after the eviction, which may have moved this corpse's instance.
     const downed = this.corpses.get(id)!;
     const variant = this.variants[downed.variantIndex]!;
-    const placement = {
-      x: downed.worldPos[0],
-      y: downed.worldPos[1],
-      z: downed.worldPos[2],
-      yawRad: downed.yaw,
-    };
+    const [x, y, z] = liftedBy(downed.worldPos, downed.lie);
+    const placement: CrowdPlacement = { x, y, z, yawRad: downed.yaw, lie: downed.lie?.turn };
     if (!downed.ragdoll) {
       this.burst(variant, boneTransforms(variant.bones, this.corpsePose(downed, variant)), placement, actor);
     }
     const corpse: Corpse = {
       ...this.corpses.get(id)!,
+      ...(saved ? { savedId: saved.id } : {}),
       incapacitated: false,
       severed: [...actor.severed],
       bloodiness: woundSeverity(actor),
@@ -1972,15 +2020,15 @@ export class MobActorMeshes implements ActorRenderer {
       );
     }
     boneTransformsInto(variant.bones, state.lastPose!, variant.parentIndex, variant.scratch);
-    const yawMatrix = rotY((state.lastPlacement!.yawRad * 180) / Math.PI);
+    const turn = placementTurn(state.lastPlacement!);
     const { x, y, z } = state.lastPlacement!;
     const transforms = new Map<number, MutableTransform>();
     const { scale } = variant;
     for (const index of indices) {
       const source = variant.scratch[index]!;
-      const rotated = mulMV(yawMatrix, source.t.map((value) => value * scale) as Vec3);
+      const rotated = mulMV(turn, source.t.map((value) => value * scale) as Vec3);
       transforms.set(index, {
-        r: mulMM(yawMatrix, source.r).map((value) => value * scale) as MutableTransform['r'],
+        r: mulMM(turn, source.r).map((value) => value * scale) as MutableTransform['r'],
         t: [rotated[0] + x, rotated[1] + y, rotated[2] + z],
       });
     }
@@ -2220,9 +2268,9 @@ export class MobActorMeshes implements ActorRenderer {
     actor: Actor,
     placement: { position: Vec3; worldPos: Vec3; yaw: number; headYaw: number },
     gazeFrame: { readonly dt?: number; readonly presentationSimSeconds?: number } = {},
-  ): { pose: Pose; transforms: ReadonlyMap<string, Transform>; placement: CrowdPlacement } {
+  ): { pose: Pose; transforms: ReadonlyMap<string, Transform>; placement: CrowdPlacement; lie: DrawnLie | undefined } {
     const { dt: gazeFrameDelta = 0, presentationSimSeconds = 0 } = gazeFrame;
-    const { position, worldPos, yaw, headYaw } = placement;
+    const { position, yaw, headYaw } = placement;
     const variant = this.variants[state.variantIndex]!;
     const posed = posedActor(
       actorPoseInputFor(actor, state.id, this.poseScene, {
@@ -2231,10 +2279,12 @@ export class MobActorMeshes implements ActorRenderer {
         headYaw,
       }),
     );
+    const lie = posed.lie && { turn: quatToMat3(lieRotation(posed.lie)), lift: posed.lie.lift * this.blockSize };
+    const worldPos = liftedBy(placement.worldPos, lie);
     let { pose, transforms }: { pose: Pose; transforms: ReadonlyMap<string, Transform> } = posed;
     const { gaze } = variant;
     if (gaze && actor.regions.head! > 0 && !actor.severed.includes(gaze.headPart)) {
-      const rootRotation = transpose(rotY((yaw * 180) / Math.PI));
+      const rootRotation = transpose(posed.orientation);
       const eye = this.playerEyePosition ?? [this.cameraPosition.x, this.cameraPosition.y, this.cameraPosition.z];
       let target: readonly [number, number, number] | undefined;
       if (actor.agent?.mode === 'chase' && (this.playerEyePosition !== undefined || this.camera)) {
@@ -2268,7 +2318,8 @@ export class MobActorMeshes implements ActorRenderer {
     return {
       pose,
       transforms,
-      placement: { x: worldPos[0], y: worldPos[1], z: worldPos[2], yawRad: yaw },
+      placement: { x: worldPos[0], y: worldPos[1], z: worldPos[2], yawRad: yaw, lie: lie?.turn },
+      lie,
     };
   }
 
@@ -2279,6 +2330,7 @@ export class MobActorMeshes implements ActorRenderer {
     }
     state.lastPose = posed.pose;
     state.lastPlacement = posed.placement;
+    state.lie = posed.lie;
     state.poseStamp = undefined;
     state.row = undefined;
   }
@@ -2302,13 +2354,9 @@ export class MobActorMeshes implements ActorRenderer {
     placement: { worldPos: Vec3; yaw: number },
   ): void {
     state.drawnFall = undefined;
+    const [x, y, z] = liftedBy(placement.worldPos, state.lie);
     const row: RowInputs = {
-      placement: {
-        x: placement.worldPos[0],
-        y: placement.worldPos[1],
-        z: placement.worldPos[2],
-        yawRad: placement.yaw,
-      },
+      placement: { x, y, z, yawRad: placement.yaw, lie: state.lie?.turn },
       severedIndices: this.severedIndicesOf(state, variant, actor),
       bloodiness: this.bloodiness(actor),
       charge: actorCharge(actor, this.poseScene.actorFigureFiles),
@@ -2343,6 +2391,7 @@ export class MobActorMeshes implements ActorRenderer {
           pose: state.lastPose,
           position: [placement.x, placement.y, placement.z],
           yaw: placement.yawRad,
+          lie: placement.lie,
           direction: -1,
           seed: this.options.ragdollSeed ?? state.id ^ actor.figureSeed,
           ground: this.rigidWorld(),
@@ -2381,7 +2430,7 @@ export class MobActorMeshes implements ActorRenderer {
         this.options.ragdoll.crawlFall.blendRealSeconds,
     );
     const blend = progress * progress * (3 - 2 * progress);
-    const yaw = rotY((posed.placement.yawRad * 180) / Math.PI);
+    const turn = placementTurn(posed.placement);
     const hidden = new Set(severedIndices);
     const drawn = new Map<number, Transform>();
     state.drawnFall = drawn;
@@ -2392,10 +2441,10 @@ export class MobActorMeshes implements ActorRenderer {
       // and the packed rotation must land at the body's scale like every packing path does
       // (Variant.casterReach bounds a drawn vertex by it): scaling it here also draws a scaled
       // figure's fall at its authored size instead of its bind size.
-      const offset = mulMV(yaw, target.t.map((value) => value * variant.scale) as Vec3);
+      const offset = mulMV(turn, target.t.map((value) => value * variant.scale) as Vec3);
       const translation = [posed.placement.x, posed.placement.y, posed.placement.z];
       const transform: MutableTransform = {
-        r: [...quatToMat3(slerpQuat(mat3ToQuat(source.r), mat3ToQuat(mulMM(yaw, target.r)), blend))].map(
+        r: [...quatToMat3(slerpQuat(mat3ToQuat(source.r), mat3ToQuat(mulMM(turn, target.r)), blend))].map(
           (value) => value * variant.scale,
         ) as MutableTransform['r'],
         t: source.t.map((value, axis) => value + (offset[axis]! + translation[axis]! - value) * blend) as Vec3,
@@ -2463,6 +2512,65 @@ export class MobActorMeshes implements ActorRenderer {
     return pose;
   }
 
+  private confinedCorpsePlacement(
+    corpse: Corpse,
+    variant: Variant,
+    placement: CrowdPlacement,
+    severed: ReadonlySet<number>,
+  ): CrowdPlacement {
+    if (!corpse.incapacitated && corpse.savedId === undefined) {
+      return placement;
+    }
+    let corners = torsoCornerCache.get(variant.body);
+    if (!corners) {
+      corners = new Map(
+        proneTorsoIndices(variant.body).map((index) => [
+          index,
+          voxelBounds(boneVoxelCentres(variant.body, [index]), variant.body.voxelSize).corners,
+        ]),
+      );
+      torsoCornerCache.set(variant.body, corners);
+    }
+    const yaw = rotY((placement.yawRad * 180) / Math.PI);
+    const rotation = placement.lie ? mulMM(placement.lie, yaw) : yaw;
+    const points = [...corners].flatMap(([index, box]) =>
+      severed.has(index)
+        ? []
+        : box.map((corner) => {
+            const p = mulMV(rotation, applyPoint(variant.scratch[index]!, corner));
+            return [p[0] + placement.x, p[1] + placement.y, p[2] + placement.z] as Vec3;
+          }),
+    );
+    const offset = torsoContainmentOffset(points, this.corpseSearchBox(corpse));
+    return { ...placement, x: placement.x + offset[0]!, y: placement.y + offset[1]!, z: placement.z + offset[2]! };
+  }
+
+  private canonicalCorpseLie(corpse: Corpse, variant: Variant, severed: ReadonlySet<number>): DrawnLie | undefined {
+    const { ground } = this.poseScene;
+    if (!ground) {
+      return undefined;
+    }
+    let [ahead, behind, halfWidth] = [0, 0, 0];
+    for (const [index, bone] of variant.bones.entries()) {
+      if (severed.has(index)) {
+        continue;
+      }
+      for (const point of [bone.head, bone.tail]) {
+        const [x, , z] = applyPoint(variant.scratch[index]!, point);
+        ahead = Math.max(ahead, z / this.blockSize);
+        behind = Math.max(behind, -z / this.blockSize);
+        halfWidth = Math.max(halfWidth, Math.abs(x) / this.blockSize);
+      }
+    }
+    const lie = groundLie(
+      ground,
+      corpse.worldPos.map((value) => value / this.blockSize) as Vec3,
+      [Math.sin(corpse.yaw), Math.cos(corpse.yaw)],
+      { ahead, behind, halfWidth },
+    );
+    return { turn: quatToMat3(lieRotation(lie)), lift: lie.lift * this.blockSize };
+  }
+
   private packCorpse(corpse: Corpse): void {
     const variant = this.variants[corpse.variantIndex]!;
     const severedIndices = new Set(this.indicesFor(variant, severedBoneIds(variant, corpse.severed)));
@@ -2475,10 +2583,11 @@ export class MobActorMeshes implements ActorRenderer {
       corpse.elapsed -
       ((corpse.ragdoll ? (corpse.groundedAt ?? corpse.elapsed) : this.corpseFallDuration(corpse)) +
         this.options.look.corpseLieSimSeconds);
-    if (corpse.ragdoll) {
-      const sinkT = corpse.incapacitated
+    const sinkT =
+      corpse.incapacitated || corpse.savedId !== undefined
         ? 0
         : Math.max(0, Math.min(1, sinkElapsed / this.options.look.corpseSinkSimSeconds));
+    if (corpse.ragdoll) {
       for (const [bone, transform] of corpse.ragdoll.transforms) {
         if (severedIndices.has(bone)) {
           this.packZeroBone(corpse.globalRow, bone);
@@ -2506,19 +2615,19 @@ export class MobActorMeshes implements ActorRenderer {
       return;
     }
     const pose = this.corpsePose(corpse, variant);
-    const sinkT = corpse.incapacitated
-      ? 0
-      : Math.max(0, Math.min(1, sinkElapsed / this.options.look.corpseSinkSimSeconds));
-    const crowdPlacement: CrowdPlacement = {
-      x: corpse.worldPos[0],
-      y: corpse.worldPos[1] - sinkT * this.options.look.corpseSinkDepthMetres,
-      z: corpse.worldPos[2],
-      yawRad: corpse.yaw,
-    };
     boneTransformsInto(variant.bones, pose, variant.parentIndex, variant.scratch);
     scaleTransformsInPlace(variant.scratch, variant.scale);
+    const lie = corpse.canonical ? this.canonicalCorpseLie(corpse, variant, severedIndices) : corpse.lie;
+    const [x, y, z] = liftedBy(corpse.worldPos, lie);
+    const crowdPlacement: CrowdPlacement = {
+      x,
+      y: y - sinkT * this.options.look.corpseSinkDepthMetres,
+      z,
+      yawRad: corpse.yaw,
+      lie: lie?.turn,
+    };
     this.packSkeleton(corpse.globalRow, variant, variant.scratch, {
-      placement: crowdPlacement,
+      placement: this.confinedCorpsePlacement(corpse, variant, crowdPlacement, severedIndices),
       severedIndices,
       bloodiness: corpse.bloodiness,
       charge: corpse.charge,
@@ -2625,13 +2734,14 @@ export class MobActorMeshes implements ActorRenderer {
 
   /**
    * The numbers posing the body reads, or undefined when the pose also depends on something else (a fall in
-   * progress, a gaze that is turning or following the player). Placement is not among them: the pose is root-local.
+   * progress, a gaze that is turning or following the player). The pose is root-local, so where the body is and how
+   * it faces are among them only for a body that may lie along the ground, since its lie is read from both.
    */
   private poseStampOf(
     state: ActorRenderState,
     variant: Variant,
     actor: Actor,
-    placement: { headYaw: number },
+    placement: { position: Vec3; headYaw: number },
   ): (number | string)[] | undefined {
     if (state.crawlFall || state.drawnFall || actor.spitWindup > 0) {
       return undefined;
@@ -2659,6 +2769,9 @@ export class MobActorMeshes implements ActorRenderer {
       actor.regions.leftLeg!,
       actor.regions.rightLeg!,
       actor.severed.join(','),
+      ...(this.poseScene.ground && actorLiesAlongGround(actor, variant)
+        ? [...placement.position, ...actor.facing, actor.body.onGround ? 1 : 0]
+        : []),
     ];
   }
 
@@ -2673,22 +2786,20 @@ export class MobActorMeshes implements ActorRenderer {
     if (actor.incapacitated) {
       this.removeTentacle(id);
       if (!this.corpses.has(id)) {
-        let state = this.states.get(id);
-        if (!state) {
-          state = this.addActor(id, actor);
-        }
+        const state = this.states.get(id) ?? this.addActor(id, actor);
         if (state) {
           this.actorIncapacitated(id, actor);
         }
       }
+      const corpse = this.corpses.get(id);
+      if (corpse) {
+        this.followCorpse(corpse, actor.body.pos);
+      }
       return;
     }
-    let state = this.states.get(id);
+    const state = this.states.get(id) ?? this.addActor(id, actor);
     if (!state) {
-      state = this.addActor(id, actor);
-      if (!state) {
-        return; // this variant is full — not drawn (see this module's header comment)
-      }
+      return;
     }
     state.lastSeenFrame = this.frameCounter;
     this.observePerceptionTime(state, actor);
@@ -2715,6 +2826,7 @@ export class MobActorMeshes implements ActorRenderer {
     simulationTime?: number,
   ): void {
     this.frameCounter += 1;
+    this.syncSavedBodies();
     if (this.camera) {
       this.camera.getWorldPosition(this.cameraPosition);
       this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
@@ -2753,6 +2865,112 @@ export class MobActorMeshes implements ActorRenderer {
 
   uploadPoses(renderer: WebGLRenderer): void {
     this.textureUpdates.upload(renderer);
+  }
+
+  private corpseSearchBox(corpse: Corpse): { low: Vec3; high: Vec3 } {
+    const variant = this.variants[corpse.variantIndex]!;
+    const search = proneSearchBody(
+      variant.body,
+      corpse.worldPos.map((value) => value / this.blockSize) as [number, number, number],
+      this.blockSize,
+      this.options.ragdoll.downedDriftMetres,
+    );
+    const [x, y, z] = search.pos.map((value) => value * this.blockSize);
+    const half = search.halfWidth * this.blockSize;
+    return { low: [x! - half, y!, z! - half], high: [x! + half, y! + search.height * this.blockSize, z! + half] };
+  }
+
+  private followCorpse(corpse: Corpse, position: Vec3): void {
+    for (let axis = 0; axis < 3; axis++) {
+      corpse.worldPos[axis] = position[axis]! * this.blockSize;
+    }
+    if (corpse.ragdoll) {
+      const box = this.corpseSearchBox(corpse);
+      this.ragdolls?.setSearch(corpse.ragdoll, box.low, box.high, corpse.worldPos);
+    }
+  }
+
+  private syncSavedBodies(): void {
+    const records = this.options.savedBodies;
+    if (!records) {
+      return;
+    }
+    for (const [id, corpse] of this.corpses) {
+      if (corpse.savedId !== undefined && !records.has(corpse.savedId)) {
+        this.freeCorpse(id);
+      }
+    }
+    for (const record of records.values()) {
+      if (!('actor' in record.look)) {
+        continue;
+      }
+      const id = record.sourceActorId ?? -record.id;
+      let corpse = this.corpses.get(id);
+      if (!corpse) {
+        corpse = this.restoreSavedBody(record, id);
+      }
+      if (corpse) {
+        corpse.savedId = record.id;
+        this.followCorpse(corpse, record.body.pos);
+      }
+    }
+  }
+
+  private restoreSavedBody(record: DeadBody, id: number): Corpse | undefined {
+    if (!('actor' in record.look)) {
+      throw new Error('Saved actor body needs actor appearance');
+    }
+    const variantIndex = this.variantIndexByFigure.get(actorFigureKey(record.look.actor, record.look.figureSeed));
+    if (variantIndex === undefined) {
+      return undefined;
+    }
+    const variant = this.variants[variantIndex]!;
+    if (variant.freeLocalSlots.length === 0) {
+      this.evictOldestDeadThingInVariant(variantIndex);
+      const living = [...this.states].find(([, state]) => state.variantIndex === variantIndex);
+      if (variant.freeLocalSlots.length === 0 && living) {
+        this.removeActor(living[0], living[1]);
+      }
+    }
+    const localSlot = variant.freeLocalSlots.pop();
+    if (localSlot === undefined) {
+      throw new Error('Saved body capacity was not reserved');
+    }
+    const globalRow = variantIndex * this.capacity + localSlot;
+    const instanceIndex = variant.liveIds.length;
+    variant.liveIds.push(id);
+    variant.idToInstanceIndex.set(id, instanceIndex);
+    variant.crowdSlotAttr.setX(instanceIndex, globalRow);
+    variant.crowdSlotAttr.needsUpdate = true;
+    variant.mesh.count = variant.liveIds.length;
+    const type = this.options.actors.get(record.look.actor)!;
+    const corpse = this.createDeadCorpse({
+      savedId: record.id,
+      variantIndex,
+      localSlot,
+      globalRow,
+      instanceIndex,
+      shadowCapsules: type.shadowCapsules ?? [],
+      deathFall: 'frozen',
+      lie: undefined,
+      basePose: canonicalPronePose(variant.body),
+      canonical: true,
+      worldPos: record.body.pos.map((value) => value * this.blockSize) as [number, number, number],
+      yaw: Math.atan2(record.facing[0], record.facing[2]),
+      direction: -1,
+      poseSeed: record.look.figureSeed,
+      severed: record.severed,
+      bloodiness: woundSeverity({
+        type: { regions: type.regions! },
+        regions: record.wounds,
+        severed: record.severed,
+        carved: record.carved,
+      }),
+      charge: type.acidBody?.charge.idle ?? 1,
+    });
+    this.corpses.set(id, corpse);
+    this.packCells(corpse, record.carved);
+    return corpse;
   }
 
   private advanceCrawlFalls(realDt: number): void {
@@ -2843,9 +3061,9 @@ export class MobActorMeshes implements ActorRenderer {
       const duration = this.corpseFallDuration(corpse);
       const wasFalling = corpse.incapacitated && corpse.elapsed < duration;
       corpse.elapsed += realDt;
-      if (corpse.incapacitated) {
+      if (corpse.incapacitated || corpse.savedId !== undefined) {
         corpse.elapsed = Math.min(corpse.elapsed, duration);
-        if (wasFalling || corpse.elapsed < duration) {
+        if (wasFalling || corpse.elapsed < duration || corpse.savedId !== undefined) {
           this.packCorpse(corpse);
         }
         continue;
@@ -2859,13 +3077,14 @@ export class MobActorMeshes implements ActorRenderer {
   }
 
   private advanceRagdoll(id: EntityId, corpse: Corpse, realDt: number): void {
-    if (this.ragdolls?.failed) {
+    if (this.ragdolls?.failed && corpse.savedId === undefined) {
       this.freeCorpse(id);
       return;
     }
     corpse.elapsed += realDt;
     if (
       !corpse.incapacitated &&
+      corpse.savedId === undefined &&
       corpse.groundedAt !== undefined &&
       corpse.elapsed > corpse.groundedAt + this.options.look.corpseLieSimSeconds
     ) {
@@ -2876,6 +3095,7 @@ export class MobActorMeshes implements ActorRenderer {
     }
     if (
       !corpse.incapacitated &&
+      corpse.savedId === undefined &&
       corpse.groundedAt !== undefined &&
       corpse.elapsed >=
         corpse.groundedAt + this.options.look.corpseLieSimSeconds + this.options.look.corpseSinkSimSeconds

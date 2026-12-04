@@ -168,7 +168,8 @@ describe('test house showroom', () => {
     expect(furniture.some(({ surfaceLoot }) => (surfaceLoot?.length ?? 0) > 0)).toBe(true);
     for (const spawn of furniture) {
       expect(
-        inventory.furnish(spawn.spec, spawn.loot, spawn.surfaceLoot, spawn.fixedCount),
+        inventory.furnish(spawn.spec, spawn.loot, spawn.surfaceLoot, spawn.fixedCount) ??
+          inventory.authoredBodyAt(spawn.spec.pos),
         `${spawn.spec.type} is furnished`,
       ).toBeDefined();
     }

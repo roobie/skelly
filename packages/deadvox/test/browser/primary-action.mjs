@@ -839,6 +839,20 @@ const verifyForwardButtonReplay = async (browserInstance, port, renderOverride) 
         record: (line) => process.stdout.write(`${line}\n`),
       },
     );
+    const releaseCrouch = await holdAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.stanceTransition?.to === 'prone');
+    await releaseCrouch();
+    await page.waitForFunction(() => {
+      const { session } = globalThis.primaryActionTest;
+      return session.stance === 'prone' && session.stanceTransition === null;
+    });
+    await tapAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => globalThis.primaryActionTest.session.stanceTransition?.from === 'prone');
+    await tapAction(page, 'player.crouch-toggle');
+    await page.waitForFunction(() => {
+      const { session } = globalThis.primaryActionTest;
+      return session.stance === 'standing' && session.stanceTransition === null;
+    });
     await dispatchPlayerCommand(page, 'debug.panel-toggle');
     const liveEndSnapshot = await page.evaluate(
       async ({ id, moduleUrl }) => {
@@ -3502,6 +3516,11 @@ try {
       body.advance(body.tuning.knockoutSimSeconds);
     });
     await page.waitForFunction(() => !globalThis.primaryActionTest.session.sim.body.unconscious);
+    // The knockout left the player prone; the throws below are aimed from standing.
+    for (const stance of ['crouching', 'standing']) {
+      await tapAction(page, 'player.crouch-toggle');
+      await page.waitForFunction((wanted) => globalThis.primaryActionTest.session.stance === wanted, stance);
+    }
     const cancelThrow = await mouseCharge(page);
     await page.mouse.down({ button: 'right' });
     await cancelThrow();

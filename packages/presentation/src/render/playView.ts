@@ -11,8 +11,10 @@ import { claimed, type Inventory, type Item } from '@skelly/engine/inventory';
 import { defaultShadows, graphicsTuningOf, lookDefaultsOf, lookOf, moodOf } from '@skelly/engine/look';
 import {
   adsCameraEye,
-  figureStancePose,
+  type FigureStancePose,
+  type GroundLie,
   type LeanFrame,
+  laidAlongGround,
   type MeleePoseFrame,
   type PlayerAdsPose,
   type PlayerStance,
@@ -63,7 +65,7 @@ import { CapsuleShadows } from './capsuleShadows.ts';
 import { CarriedPiece } from './carriedPiece.ts';
 import { CaseEffects } from './caseEffects.ts';
 import { CastShots } from './castShots.ts';
-import { CorpseFigures } from './corpseFigures.ts';
+import { CorpseFigures, type RestingGround } from './corpseFigures.ts';
 import { AuthoredDecals } from './decals.ts';
 import { DrawCounters } from './drawCounters.ts';
 import { FallDrops } from './fallDrops.ts';
@@ -141,7 +143,12 @@ export interface PlayCameraFrame {
   /** How far the view has carried the aim from hip to sights; the camera slides with it. */
   readonly adsAim?: number;
   readonly stance: PlayerStance;
+  readonly stancePose?: FigureStancePose;
+  readonly stanceValue?: (read: (stance: PlayerStance) => number) => number;
+  readonly soleLiftMetres?: number;
   readonly lean?: LeanFrame | undefined;
+  /** The ground the lying avatar rests along; see `PlayerFigurePose`, `lie`. */
+  readonly lie?: GroundLie | undefined;
   readonly eye: Vec3;
   /** Where the body lets a held item's lead point sit, in blocks; see `PlayerFigurePose`, `clearHeldPoint`. */
   readonly clearHeldPoint?: (point: Vec3) => Vec3;
@@ -289,6 +296,7 @@ export const createPlayView = (
     physicalSolid,
     slopes,
     pileGround = FLAT_GROUND,
+    restingGround,
     probes = {},
     phases = new LoadPhases(),
   }: {
@@ -311,6 +319,8 @@ export const createPlayView = (
     slopes?: SlopeAt;
     /** The ground the session rests piles on. */
     pileGround?: PileGround;
+    /** The ground placed dead bodies lie along; without it they lie level. */
+    restingGround?: RestingGround;
     /** The developer's view probes, as the product read them from its page. */
     probes?: ViewProbes;
   },
@@ -324,17 +334,24 @@ export const createPlayView = (
   let programsStarted = false;
   let programsFinished = false;
   let programFailure: unknown;
+  let compiled = 0;
   /** Compiles every program the prepared scene, its shadows and its passes need; resolves once they are built. */
   const compilePrograms = (): Promise<unknown> =>
-    Promise.all([
-      view.warmUp(),
-      gpuUploads?.warmUp(),
-      renderer
-        ? shadows?.warmUpCasters((root, shadowCamera, point) =>
-            shadowPrograms.warmUp(renderer, root, shadowCamera, { point, lighting: scene }),
-          )
-        : Promise.resolve(),
-    ]);
+    Promise.all(
+      [
+        view.warmUp(),
+        gpuUploads?.warmUp(),
+        renderer
+          ? shadows?.warmUpCasters((root, shadowCamera, point) =>
+              shadowPrograms.warmUp(renderer, root, shadowCamera, { point, lighting: scene }),
+            )
+          : Promise.resolve(),
+      ].map((work) =>
+        Promise.resolve(work).then(() => {
+          compiled += 1;
+        }),
+      ),
+    );
   const drawCounters = config.debug && renderer ? new DrawCounters(renderer) : undefined;
   const dayCycle = requireDayCycle(registry);
   const look = lookDefaultsOf(registry);
@@ -488,22 +505,19 @@ export const createPlayView = (
   const pieceFalls = engine.entities.falls.reader();
   const terrainFalls = engine.simulationWorld.falls.reader();
   const instruments = new PlantInstruments(s, claimed(registry.inventory, 'player')!.conditionBands, meshes);
-  const corpses = new CorpseFigures(s, registry, models, meshes);
+  const corpses = new CorpseFigures(s, registry, models, { reveal: meshes, ground: restingGround });
   const carriedPiece = new CarriedPiece(
     inventory.entities,
-    (entity, def) => (def.corpse ? corpses.figure(entity, def) : furniture.pieceMesh(entity, def)),
+    (entity, def) => furniture.pieceMesh(entity, def),
     reachTuning(registry).furnitureMove.carriedView,
     {
-      of: (entity, def) => (def.corpse ? corpses.modelsOf(entity, def) : furniture.modelsOf(def)),
+      of: (_entity, def) => furniture.modelsOf(def),
       has: (id) => models.has(id),
     },
   );
   held.attach(carriedPiece.group);
   scene.add(carriedPiece.floorGroup);
-  const placementGhost = new PlacementGhost(
-    (entity, def) => (def.corpse ? corpses.figure(entity, def) : furniture.pieceMesh(entity, def)),
-    graphics.placementGhost,
-  );
+  const placementGhost = new PlacementGhost((entity, def) => furniture.pieceMesh(entity, def), graphics.placementGhost);
   scene.add(placementGhost.group);
   const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models);
   const updateHeldViews = createHeldViews(inventory, held, playerMeshes);
@@ -560,8 +574,10 @@ export const createPlayView = (
   // death/sever callbacks so an actor is removed before a subsequent sync/prune.
   const actorMeshes: ActorRenderer =
     config.actors === 'detailed'
-      ? new MobActorMeshes(s, undefined, {
+      ? new MobActorMeshes(s, 64 + reachTuning(registry).deadBodies.capacity, {
           ...corpseBudget(ragdoll, config.ragdollSweep, graphics.mobActors.maxCorpses, look.mobActors),
+          savedBodies: inventory.deadBodies,
+          ragdoll: { ...ragdoll, downedDriftMetres: reachTuning(registry).deadBodies.driftMetres },
           handlingReachMetres: reachTuning(registry).reachMetres,
           gravityMetresPerSimSecondSquared,
           canvas: engine.renderer?.domElement,
@@ -573,7 +589,9 @@ export const createPlayView = (
         })
       : new ActorMeshes(s, undefined, meshes);
   actorMeshes.hiddenByFall = (actor) => fallDrops.hidesBuriedCells(actor.body.buried);
-  actorMeshes.setWorld?.(physicalSolid, s);
+  actorMeshes.setWorld?.(physicalSolid, s, slopes);
+  // Never taken off: the bodies outlive `dispose`, which a page hidden for a checkpoint runs while play goes on.
+  engine.simulationWorld.ramps.watch(() => actorMeshes.groundChanged?.());
   scene.add(actorMeshes.group);
   // The shadow passes pick the renderer's figures per light (a no-op for the box fallback).
   engine.shadows?.attachCrowd(actorMeshes);
@@ -633,16 +651,20 @@ export const createPlayView = (
       pitch,
       stance,
       ads: sightedAds,
+      ...(frame.stancePose ? { stancePose: frame.stancePose } : {}),
+      stanceValue: frame.stanceValue,
       lean: frame.lean,
+      lying: { lie: frame.lie, yaw },
     });
-    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds, pitch });
+    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds });
     const aim = frame.adsAim ?? 1;
     const delta = placed.eye.map((value, axis) => (value - pose.eye[axis]!) * aim) as Vec3;
-    return [
+    const upright: Vec3 = [
       (delta[0] * Math.cos(yaw) + delta[2] * Math.sin(yaw)) / s,
       delta[1] / s,
       (-delta[0] * Math.sin(yaw) + delta[2] * Math.cos(yaw)) / s,
     ];
+    return frame.lie ? laidAlongGround(frame.lie, upright) : upright;
   };
   /** The player's own camera, in blocks: the eye moved by step smoothing and the ADS offset, then kept from walls. */
   const ownCameraPosition = (frame: PlayCameraFrame, stepOffset: number): Vec3 => {
@@ -766,7 +788,7 @@ export const createPlayView = (
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       furniture.sync(entities, poweredLights(), fallDrops.hiddenPieceUids);
       instruments.sync(entities, instrumentRead, time);
-      corpses.sync(entities);
+      corpses.sync(inventory);
       decals?.sync(entities);
       cracks.sync(engine.simulationWorld, engine.isOpaque, meshes);
       terrainFire.sync(engine.simulationWorld.fire.cells(), engine.isOpaque, s, lightTuning.terrainFire);
@@ -831,9 +853,12 @@ export const createPlayView = (
         gaitPhase,
         moving,
         stance,
-        stancePose: figureStancePose(playerFigure, stance, frame.ads !== undefined),
+        ...(frame.stancePose ? { stancePose: frame.stancePose } : {}),
+        stanceValue: frame.stanceValue,
+        ...(frame.soleLiftMetres === undefined ? {} : { soleLiftMetres: frame.soleLiftMetres }),
         ads: frame.ads,
         lean: frame.lean,
+        lie: frame.lie,
         dt,
         inventory,
         eye,
@@ -958,7 +983,11 @@ export const createPlayView = (
           programFailure = error;
         });
     },
+    loadingProgress: (): number => compiled + gpuPrograms.completed + (gpuUploads?.completed ?? 0),
     prepareFirstFrame: (): boolean => {
+      if (renderer?.getContext().isContextLost()) {
+        throw new Error('Graphics context lost during world loading');
+      }
       if (programFailure !== undefined) {
         throw programFailure;
       }
@@ -976,7 +1005,8 @@ export const createPlayView = (
             programFailure = error;
           });
       }
-      if (!programsReady || (renderer && !gpuPrograms.step(renderer))) {
+      const linked = !renderer || gpuPrograms.step(renderer);
+      if (!(programsReady && linked)) {
         return false;
       }
       if (!programsFinished) {

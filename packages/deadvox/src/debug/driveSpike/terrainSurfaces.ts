@@ -1,4 +1,11 @@
-import { MESH_REACH, type RampRead, rampField, solidAt } from '@skelly/engine/world';
+import {
+  MESH_REACH,
+  type RampRead,
+  rampField,
+  rampPrisms,
+  solidAt,
+  rampTriangles as surfaceTriangles,
+} from '@skelly/engine/world';
 
 import type { RapierApi } from '../../core/rapier.ts';
 
@@ -74,7 +81,7 @@ export interface RampPatch extends PatchBase {
   /**
    * `RAMP_CELL_FLOATS` numbers per ramp cell: the block coordinates of the cell it sits on, which diagonal splits it
    * (0 joins the corners (0, 0) and (1, 1), 1 joins (0, 1) and (1, 0)), and how far each corner node stands above the
-   * cell's top in metres, for the corners (0, 0), (0, 1), (1, 0), (1, 1) as (x, z) offsets.
+   * cell's top in blocks, for the corners (0, 0), (0, 1), (1, 0), (1, 1) as (x, z) offsets: a field's cell as it is.
    */
   readonly ramps: Float64Array;
   /** The box's levels the field checked for ground that bears a slope, a read or two per column each. */
@@ -222,8 +229,8 @@ const topBlocks = (source: TerrainSource, { min, max }: BlockWindow, { xStart, z
 };
 
 /**
- * The spike marks no player work, so every cell eases as natural ground does; player marks join the source with the
- * rest of the ground's wiring in #2147.
+ * The spike reads no player work, so every cell eases as natural ground does; see
+ * `packages/deadvox/docs/decisions/0013-ramps-over-voxel-steps.md`, "Decision".
  */
 const NO_HARD_CELLS = (): boolean => false;
 
@@ -244,7 +251,7 @@ const rampPatch = (source: TerrainSource, box: BlockWindow): RampPatch => {
     topped && rampField(read, { min: [box.min[0], topped[0], box.min[2]], max: [box.max[0], topped[1], box.max[2]] });
   const ramps: number[] = [];
   for (const { x, y, z, diagonal, rises } of field?.cells ?? []) {
-    ramps.push(x, y, z, diagonal, ...rises.map((rise) => rise * cellMetres));
+    ramps.push(x, y, z, diagonal, ...rises);
   }
   return {
     kind: 'ramps',
@@ -311,45 +318,30 @@ export const patchOf = (kind: SurfaceKind, source: TerrainSource, box: BlockWind
   PATCH_BUILDERS[kind](source, box);
 
 /**
- * The corners of a ramp cell's two triangles, `at` its first index in `patch.ramps`, each as three (x, y, z) points on
- * the cell's surface. The triangles split the cell along its stored diagonal, so each is planar where the four corners
- * are not.
+ * The ramp cell whose first index in `patch.ramps` is `at`: the slope's shape as the game's surface gives it, and the
+ * low corner of its ground block's top in metres, which that shape is measured from.
  */
-export const rampTriangles = (patch: RampPatch, at: number): [Float64Array, Float64Array] => {
-  const size = patch.cellMetres;
-  const [x, y, z, diagonal, h00, h01, h10, h11] = Array.from(
-    { length: RAMP_CELL_FLOATS },
-    (_, k) => patch.ramps[at + k]!,
-  ) as [number, number, number, number, number, number, number, number];
-  const top = (y + 1) * size;
-  const corner = (cx: number, cz: number, rise: number) => [(x + cx) * size, top + rise, (z + cz) * size];
-  const [a, b, c, d] = [corner(0, 0, h00), corner(0, 1, h01), corner(1, 0, h10), corner(1, 1, h11)] as [
-    number[],
-    number[],
-    number[],
-    number[],
+const rampCellOf = (patch: RampPatch, at: number) => {
+  const [x, y, z, diagonal, ...rises] = Array.from({ length: RAMP_CELL_FLOATS }, (_, k) => patch.ramps[at + k]!) as [
+    number,
+    number,
+    number,
+    0 | 1,
+    number,
+    number,
+    number,
+    number,
   ];
-  return (
-    diagonal === 0
-      ? [
-          [a, b, d],
-          [a, d, c],
-        ]
-      : [
-          [a, b, c],
-          [b, d, c],
-        ]
-  ).map((triangle) => Float64Array.from(triangle.flat())) as [Float64Array, Float64Array];
+  const size = patch.cellMetres;
+  return { rises, diagonal, origin: [x * size, (y + 1) * size, z * size] as const };
 };
 
-/** The points of a triangular prism under a ramp triangle: its three surface points and a point under each at `bottom`, the bottom face of the ramp cell's own block, which the voxels already fill, so the far edge is not a knife blade. */
-const prismPoints = (triangle: Float64Array, bottom: number): Float64Array => {
-  const points: number[] = [];
-  for (let corner = 0; corner < 3; corner++) {
-    const [px, py, pz] = [triangle[corner * 3]!, triangle[corner * 3 + 1]!, triangle[corner * 3 + 2]!];
-    points.push(px, py, pz, px, bottom, pz);
-  }
-  return Float64Array.from(points);
+/** The corners of a ramp cell's two surface triangles, `at` its first index in `patch.ramps`, each as three (x, y, z) points in metres. */
+export const rampTriangles = (patch: RampPatch, at: number): [Float64Array, Float64Array] => {
+  const cell = rampCellOf(patch, at);
+  return surfaceTriangles(cell, patch.cellMetres).map((triangle) =>
+    Float64Array.from(triangle.flatMap((corner) => corner.map((value, axis) => value + cell.origin[axis]!))),
+  ) as [Float64Array, Float64Array];
 };
 
 /**
@@ -384,8 +376,9 @@ export const pieceColliders = (
   }
   const prisms: InstanceType<RapierApi['ColliderDesc']>[] = [];
   for (let at = 0; at < patch.ramps.length; at += RAMP_CELL_FLOATS) {
-    for (const triangle of rampTriangles(patch, at)) {
-      prisms.push(api.ColliderDesc.convexHull(prismPoints(triangle, patch.ramps[at + 1]! * patch.cellMetres))!);
+    const cell = rampCellOf(patch, at);
+    for (const points of rampPrisms(cell, patch.cellMetres)) {
+      prisms.push(api.ColliderDesc.convexHull(points)!.setTranslation(...cell.origin));
     }
   }
   return prisms;

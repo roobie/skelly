@@ -411,7 +411,7 @@ try {
             const details = firearms.describe(gun);
             const inventoryRoot = document.createElement('div');
             document.body.append(inventoryRoot);
-            const screen = new InventoryScreen(inventoryRoot, inventory, queue, {
+            const screen = new InventoryScreen(inventoryRoot, inventory, () => queue, {
               bindings: inputBindings,
               feet: () => [0, 1, 0],
               reach: bindReach({
@@ -596,9 +596,16 @@ try {
       );
       await tapAction(page, 'player.crouch-toggle');
       assert.equal(
-        await page.evaluate(() => {
-          skellyPlayTest.session.frame(1 / 60);
-          const stage = tutorialExitFixture.observe();
+        await page.evaluate(async () => {
+          const { PHYSICS_RATE } = await import('/@stage/@skelly/engine/session');
+          const { session } = skellyPlayTest;
+          session.frame(1 / PHYSICS_RATE);
+          let stage = tutorialExitFixture.observe();
+          const budget = Math.ceil((session.stanceTransition?.durationSimSeconds ?? 0) * PHYSICS_RATE) + 1;
+          for (let tick = 0; tick < budget && session.stanceTransition; tick++) {
+            session.frame(1 / PHYSICS_RATE);
+            stage = tutorialExitFixture.observe();
+          }
           skellyPlayTest.interceptFrames((now, frame) => frame(now));
           return stage === tutorialExitFixture.pauseStage;
         }),
@@ -627,7 +634,7 @@ try {
       }, saved.namespace);
       assert.deepEqual(after, saved, 'no checkpoint or death marker replaces the normal generation');
       assert.equal(
-        await page.evaluate((namespace) => sessionStorage.getItem(`skelly.dead-world:${namespace}`), saved.namespace),
+        await page.evaluate((namespace) => localStorage.getItem(`skelly.dead-world:${namespace}`), saved.namespace),
         null,
       );
       // Native pointer activation of the death button is quarantined in #705; its root cause is unresolved.
@@ -1428,7 +1435,14 @@ try {
         if (busy()) {
           throw new Error('The checkpoint did not settle');
         }
-        return { namespaces: await storage.listNamespaces(), canSave: controller.canSaveCurrentGame };
+        const canSave = controller.canSaveCurrentGame;
+        const generation = saveState().savedGeneration;
+        controller.halt();
+        return {
+          namespaces: await storage.listNamespaces(),
+          canSave,
+          ...(canSave ? { generation } : {}),
+        };
       });
     };
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
@@ -1483,9 +1497,12 @@ try {
       await savingPage.close();
 
       const refusedPage = await context.newPage();
-      await refusedPage.addInitScript((namespace) => {
-        sessionStorage.setItem(`skelly.restore-refusal:${namespace}`, 'Refused save fixture');
-      }, saved.namespaces[0]);
+      await refusedPage.addInitScript(
+        ({ namespace, generation }) => {
+          sessionStorage.setItem(`skelly.restore-refusal:${namespace}:${generation}`, 'Refused save fixture');
+        },
+        { namespace: saved.namespaces[0], generation: saved.generation },
+      );
       await refusedPage.goto(withHash({ debug: true, save: true }));
       await refusedPage.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready, undefined, {
         timeout: 30_000,
