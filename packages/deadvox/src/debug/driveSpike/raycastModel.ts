@@ -5,6 +5,10 @@ import {
   Powertrain,
   tyreForce,
   type WheelCoupling,
+  type WheelGround,
+  type WheelStepped,
+  type WheelTorques,
+  wheelStep,
 } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import type { WheelFitting } from './carModel.ts';
@@ -12,7 +16,7 @@ import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './con
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
 import { sinCosOf } from './exactTrig.ts';
-import { FORWARD, GRAVITY, LEFT, restingLoadShares, UP } from './vehicleFrame.ts';
+import { GRAVITY, LEFT, restingLoadShares, UP } from './vehicleFrame.ts';
 import { driveRequest, idleFor } from './wheelDrive.ts';
 
 const { clamp } = MathUtils;
@@ -317,13 +321,36 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
   };
 
-  /** A wheel off the ground has no tyre to turn it, so it turns with the nose, as it would when it lands rolling. */
-  const turnFreeWheels = (frame: BodyFrame, contacts: readonly WheelContact[]): void => {
-    const nose = new Vector3().copy(body.linvel()).dot(FORWARD.clone().applyQuaternion(frame.q));
-    car.wheels.forEach((_, index) => {
-      if (!contacts.some((contact) => contact.index === index)) {
-        spinRates[index] = nose / radii[index]!;
+  /** Turns one wheel and draws it turned. */
+  const spinWheel = (index: number, ground: WheelGround | undefined, applied: WheelTorques): WheelStepped => {
+    const wheel = { rate: spinRates[index]!, inertia: wheelInertias[index]!, radiusMetres: radii[index]! };
+    const stepped = wheelStep(wheel, applied, world.timestep, ground);
+    spinRates[index] = stepped.rate;
+    spins[index] = spins[index]! + stepped.rate * world.timestep;
+    return stepped;
+  };
+
+  /**
+   * A wheel off the ground has no tyre, so it spins up under its share of the drive, as an open differential lets it. A
+   * wheel in a track is held to the belt, which the track's wheels on the ground run at one speed.
+   */
+  const spinFreeWheels = (input: DriveInput, contacts: readonly WheelContact[], pedal: number): void => {
+    const grounded = (index: number) => contacts.some((contact) => contact.index === index);
+    car.wheels.forEach((wheel, index) => {
+      if (grounded(index)) {
+        return;
       }
+      const belt = car.wheels.flatMap(({ trackSide }, other) =>
+        wheel.trackSide !== undefined && trackSide === wheel.trackSide && grounded(other)
+          ? [spinRates[other]! * radii[other]!]
+          : [],
+      );
+      if (belt.length === 0) {
+        spinWheel(index, undefined, wheelTorques(input, wheel, index, pedal));
+        return;
+      }
+      spinRates[index] = belt.reduce((sum, speed) => sum + speed, 0) / belt.length / radii[index]!;
+      spins[index] = spins[index]! + spinRates[index]! * world.timestep;
     });
   };
 
@@ -359,35 +386,30 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
 
   /**
    * Turns one wheel by the drive and pushes the car along and across its contact by how the tyre slips there. The
-   * tyre's push stays within the slip it would take out in the step, shared among the `grounded` wheels, so a wheel and
-   * the ground reach the same speed and stay there rather than overshoot; past what the tyre's grip allows it slips
-   * instead, a wheel that spins under the drive or locks under the brakes. The brakes and rolling resistance then hold the wheel back, and
-   * cannot turn it the other way.
+   * along push and the wheel's spin are stepped by `wheelStep`, which keeps the push within the slip it would take out
+   * in the step, shared among the `grounded` wheels; the push across is held to the sideways slip alone.
    */
   const grip = (frame: BodyFrame, input: DriveInput, contact: WheelContact, load: TyreGrab) => {
     const { index, point } = contact;
     const wheel = car.wheels[index]!;
     const { axle, forward } = tyreAxes(frame, contact);
     const { across, sideCap, pressing, grounded, pedal } = load;
-    const [radius, inertia] = [radii[index]!, wheelInertias[index]!];
-    const { drive, held } = wheelTorques(input, wheel, index, pedal);
-    const driven = spinRates[index]! + (drive * world.timestep) / inertia;
     const along = speedAt(point, forward);
-    const push = tyreForce(wheel.tyre, pressing, { along, across, surface: driven * radius });
-    // What takes the slip out in one step moves the wheel's rim as much as it moves the car, whose share it is. The
-    // brakes hold the rim as well, so they widen what a wheel that they hold may push by what they can absorb.
-    const carMass = effectiveMass(frame, point, forward) / grounded;
-    const wheelMass = 1 / (1 / carMass + (radius * radius) / inertia);
-    const slipSpeed = Math.abs(driven * radius - along);
-    const rollCap = Math.min(slipSpeed * carMass, slipSpeed * wheelMass + (held * world.timestep) / radius);
-    const rolling = clamp(push.along * world.timestep, -rollCap, rollCap);
-    const sliding = clamp(push.across * world.timestep, -sideCap, sideCap);
-    body.applyImpulseAtPoint(forward.clone().multiplyScalar(rolling), point, false);
+    const ground: WheelGround = {
+      along,
+      carMassKg: effectiveMass(frame, point, forward) / grounded,
+      push: (rimSpeed) => tyreForce(wheel.tyre, pressing, { along, across, surface: rimSpeed }).along,
+    };
+    const applied = wheelTorques(input, wheel, index, pedal);
+    const surface = (spinRates[index]! + (applied.drive * world.timestep) / wheelInertias[index]!) * radii[index]!;
+    const sliding = clamp(
+      tyreForce(wheel.tyre, pressing, { along, across, surface }).across * world.timestep,
+      -sideCap,
+      sideCap,
+    );
+    const { impulse } = spinWheel(index, ground, applied);
+    body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
     body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
-    const turning = driven - (rolling * radius) / inertia;
-    const holding = (held * world.timestep) / inertia;
-    spinRates[index] = turning - Math.sign(turning) * Math.min(Math.abs(turning), holding);
-    spins[index] = spins[index]! + spinRates[index]! * world.timestep;
   };
 
   /** The air's drag, at the centre of mass; it holds the car back in the air too. */
@@ -451,9 +473,9 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const slides = contacts.map((contact) => slideOf(frame, contact));
       const { demand, weights } = driveRequest(car, input);
-      turnFreeWheels(frame, contacts);
       reading = powertrain?.step(demand, spinRates, weights);
       torques = reading?.torques ?? [];
+      spinFreeWheels(input, contacts, demand.throttle);
       contacts.forEach((contact, at) => {
         touching[contact.index] = true;
         loads[contact.index] = pressings[at]!;

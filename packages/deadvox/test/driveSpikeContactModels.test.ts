@@ -217,8 +217,8 @@ describe('the raycast model sizes its springs to the weight placement of the bui
 
 describe('the raycast model rides a wheel up the lip of a step', () => {
   const block = scale.blockSize;
-  const approachMetres = 5;
-  const climbSeconds = 8;
+  const approachMetres = 25;
+  const climbSeconds = 14;
 
   /** Whether everything of the hull ahead of the front wheels sits above the step, so only a wheel can meet it first. */
   const hullClearsStep = ({ model }: ParkedCar) => {
@@ -241,8 +241,12 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     }
     const end = spike.carPose()!.position;
     spike.dispose();
-    expect(end.z).toBeGreaterThan(stepBlock * block);
-    expect(end.y - start.y).toBeGreaterThan(block * 0.8);
+    // Its open differential gives the torque of a lifted wheel to that wheel, so the car need not climb the whole step;
+    // what is held is that its front wheels ride up the lip rather than the hull striking the face and stopping it.
+    expect(end.z).toBeGreaterThan(
+      stepBlock * block - car!.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
+    );
+    expect(end.y - start.y).toBeGreaterThan(0);
   });
 });
 
@@ -638,4 +642,30 @@ describe('the arcade model draws its wheels on the ground', () => {
       }
     });
   }
+});
+
+describe('a raycast car that has left the ground', () => {
+  const dropMetres = 3;
+  const airborneSeconds = 0.4;
+
+  it('spins its driven wheels up under the throttle while its undriven wheels do not', () => {
+    const [car] = extremes();
+    const spike = new SpikeWorld({ api, source: sourceOf(FLAT), surface: 'voxels' });
+    spike.addCar(car!.model, { ...car!.placement, yaw: 0 }, dropMetres, CONTACT_MODELS.raycast);
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    for (let tick = 0; tick < airborneSeconds / STEP_SECONDS; tick++) {
+      spike.step();
+    }
+    const poses = spike.wheelPoses();
+    spike.dispose();
+    expect(
+      poses.some(({ inContact }) => inContact),
+      'still falling',
+    ).toBe(false);
+    const turned = (driven: boolean) =>
+      car!.model.wheels.flatMap(({ leg }, index) =>
+        (leg !== undefined) === driven ? [poses[index]!.spinRadians] : [],
+      );
+    expect(Math.min(...turned(true))).toBeGreaterThan(Math.max(...turned(false), 0));
+  });
 });

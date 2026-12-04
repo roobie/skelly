@@ -173,37 +173,42 @@ const TURN_SPEED = 15;
 /** Seconds of the run-up to the turn and of the turn itself, the last tenth of which the sideways acceleration is read over. */
 const TURN_RUN_UP_STEPS = Math.ceil(25 / STEP_SECONDS);
 const TURN_STEPS = Math.ceil(4 / STEP_SECONDS);
-const TURN_WINDOW_STEPS = Math.ceil(0.1 / STEP_SECONDS);
+const TURN_WINDOW_STEPS = Math.ceil(1 / STEP_SECONDS);
 
 /** A body leant further than this from upright is tipping, and its turn is no longer the tyres' steady grip. */
 const TURN_LEVEL_UP = 0.95;
 
-/** One build's turn: the sideways g it held over the last window before it began to tip, and whether it ended upright. */
+/**
+ * One build's turn: the mean sideways g over the last window of the turn before the body leans past `TURN_LEVEL_UP`, and
+ * whether it ended upright. A build that tips reports the turn before the tip, not the spike of the tip itself.
+ */
 const steadyTurn = (car: ParkedCar) => {
   const spike = spikeFor(car, FLAT, 0, FAST_RUN_UP_METRES);
-  const velocities: Vector3[] = [];
+  const accelerations: number[] = [];
+  let velocity: Vector3 | undefined;
   let lowestUp = 1;
-  let lateralG = 0;
+  let locked = false;
   for (let tick = 0; tick < TURN_RUN_UP_STEPS + TURN_STEPS; tick++) {
     const before = spike.carPose()!;
-    const turning = tick >= TURN_RUN_UP_STEPS || before.speed >= TURN_SPEED;
-    spike.driveInput = { ...IDLE_INPUT, ...cruise(before.speed, TURN_SPEED), steer: turning ? 1 : 0 };
+    // Full lock is held once the run-up reaches the speed, not re-decided each step, or the lock flickers with the speed.
+    locked ||= tick >= TURN_RUN_UP_STEPS || before.speed >= TURN_SPEED;
+    spike.driveInput = { ...IDLE_INPUT, ...cruise(before.speed, TURN_SPEED), steer: locked ? 1 : 0 };
     spike.step();
     const pose = spike.carPose()!;
-    if (!turning) {
-      continue;
-    }
-    velocities.push(new Vector3(pose.velocity.x, pose.velocity.y, pose.velocity.z));
-    lowestUp = Math.min(lowestUp, upOf(pose).y);
-    const then = velocities.at(-1 - TURN_WINDOW_STEPS);
-    if (then && lowestUp >= TURN_LEVEL_UP) {
+    const now = new Vector3(pose.velocity.x, pose.velocity.y, pose.velocity.z);
+    if (locked && velocity && lowestUp >= TURN_LEVEL_UP) {
       const across = rightOf(pose).setY(0).normalize();
-      lateralG =
-        Math.abs(velocities.at(-1)!.clone().sub(then).dot(across)) / (TURN_WINDOW_STEPS * STEP_SECONDS * GRAVITY);
+      accelerations.push(now.clone().sub(velocity).dot(across) / (STEP_SECONDS * GRAVITY));
+    }
+    velocity = now;
+    if (locked) {
+      lowestUp = Math.min(lowestUp, upOf(pose).y);
     }
   }
   const pose = spike.carPose()!;
   spike.dispose();
+  const settled = accelerations.slice(-TURN_WINDOW_STEPS);
+  const lateralG = Math.abs(settled.reduce((sum, value) => sum + value, 0) / Math.max(settled.length, 1));
   return { pose, lateralG, upright: lowestUp > 0 };
 };
 
@@ -214,13 +219,15 @@ sweepGroup('steady turn probe', () => {
     );
     expect(cars.length, 'driven builds').toBeGreaterThan(0);
     const report = [
-      `Held at full lock after reaching ${TURN_SPEED} m/s on flat ground; the sideways g is read over the last ${TURN_WINDOW_STEPS} steps of ${TURN_STEPS}`,
+      `Held at full lock after reaching ${TURN_SPEED} m/s on flat ground; the sideways g is the mean over the last ${TURN_WINDOW_STEPS} steps of ${TURN_STEPS} before the body leans past its tip angle; a build that overturns reports the turn before the tip`,
       '| Build | Sideways g | End |',
       '|---|---|---|',
     ];
     for (const car of cars) {
       const { pose, lateralG, upright } = steadyTurn(car);
-      report.push(`| ${car.blueprint} | ${hundredthsText(lateralG)} | ${upright ? 'upright' : 'overturned'} |`);
+      report.push(
+        `| ${car.blueprint} | ${hundredthsText(lateralG)} | ${upright ? 'upright' : 'overturned, g before the tip'} |`,
+      );
       expect(finite(pose), car.blueprint).toBe(true);
     }
     process.stdout.write(`${report.join('\n')}\n`);
