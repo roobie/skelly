@@ -66,10 +66,10 @@ export function compileJsonnetFile(sourcePath, repositoryRoot = REPOSITORY_ROOT)
  * Runs `executable` without blocking, so a caller can keep several compiler processes busy at once.
  * @param {string} executable
  * @param {string[]} args
- * @param {{ cwd?: string, input?: string }} [options]
+ * @param {{ cwd?: string, input?: string, includeStderr?: boolean }} [options]
  * @returns {Promise<string>}
  */
-export function runProcess(executable, args, { cwd = process.cwd(), input = '' } = {}) {
+export function runProcess(executable, args, { cwd = process.cwd(), input = '', includeStderr = false } = {}) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(executable, args, { cwd, stdio: 'pipe' });
     /** @type {Buffer[]} */
@@ -81,13 +81,14 @@ export function runProcess(executable, args, { cwd = process.cwd(), input = '' }
     child.on('error', reject);
     child.on('close', (code) => {
       const output = Buffer.concat(stdout).toString('utf8');
+      const errorOutput = Buffer.concat(stderr).toString('utf8');
       if (code === 0) {
-        resolvePromise(output);
+        resolvePromise(includeStderr ? `${output}${errorOutput}` : output);
         return;
       }
       reject(
         Object.assign(new Error(`${executable} exited with ${code}`), {
-          stderr: Buffer.concat(stderr).toString('utf8'),
+          stderr: errorOutput,
         }),
       );
     });

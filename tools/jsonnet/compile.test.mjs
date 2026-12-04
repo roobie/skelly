@@ -46,7 +46,14 @@ test('formatter preserves a generated document larger than the subprocess defaul
   assert.deepEqual(JSON.parse(formatted), document);
 });
 
-test('an oversized output in a mixed formatter batch uses the stdin formatter', async () => {
+function biomeMaxSize() {
+  const config = readFileSync(join(REPOSITORY_ROOT, 'biome.jsonc'), 'utf8');
+  const maxSize = /"maxSize"\s*:\s*(\d+)/.exec(config)?.[1];
+  assert.ok(maxSize);
+  return Number(maxSize);
+}
+
+test('an exact-limit output in a mixed formatter batch uses the stdin formatter', async () => {
   const root = mkdtempSync(join(tmpdir(), 'jsonnet-oversized-format-test-'));
   try {
     const files = Array.from({ length: availableParallelism() + 1 }, (_, index) => ({
@@ -54,11 +61,14 @@ test('an oversized output in a mixed formatter batch uses the stdin formatter', 
       output: `content/${index}.json`,
     }));
     mkdirSync(join(root, 'content'), { recursive: true });
-    writeFileSync(join(root, files[0].source), "{ large: std.repeat('x', 9 * 1024 * 1024) }\n");
+    writeFileSync(join(root, files[0].source), "{ large: '' }\n");
+    const overhead = Buffer.byteLength(compileJsonnetFile(join(root, files[0].source), root));
+    writeFileSync(join(root, files[0].source), `{ large: std.repeat('x', ${biomeMaxSize() - overhead}) }\n`);
     for (const file of files.slice(1)) {
       writeFileSync(join(root, file.source), '{ small: true }\n');
     }
 
+    assert.equal(Buffer.byteLength(compileJsonnetFile(join(root, files[0].source), root)), biomeMaxSize());
     await compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') });
 
     const large = files[0];
@@ -70,6 +80,28 @@ test('an oversized output in a mixed formatter batch uses the stdin formatter', 
       (await compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') })).every(
         ({ reused }) => reused,
       ),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an output ignored by Biome fails a mixed formatter batch', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'jsonnet-ignored-format-test-'));
+  try {
+    const files = Array.from({ length: availableParallelism() + 1 }, (_, index) => ({
+      source: `content/${index}.jsonnet`,
+      output: index === 0 ? 'packages/deadvox/dist/ignored.json' : `content/${index}.json`,
+    }));
+    mkdirSync(join(root, 'content'), { recursive: true });
+    mkdirSync(join(root, 'packages/deadvox/dist'), { recursive: true });
+    for (const file of files) {
+      writeFileSync(join(root, file.source), '{ ignored: true }\n');
+    }
+
+    await assert.rejects(
+      compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') }),
+      /Biome skipped packages\/deadvox\/dist\/ignored.json/,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

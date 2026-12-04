@@ -28,14 +28,6 @@ const BIOME_EXECUTABLE = resolve(REPOSITORY_ROOT, 'node_modules/@biomejs/biome/b
 const OUTPUT_MANIFEST = resolve(REPOSITORY_ROOT, 'tools/jsonnet/outputs.json');
 const CACHE_DIRECTORY = resolve(REPOSITORY_ROOT, 'node_modules/.cache/skelly-jsonnet');
 const BIOME_CONFIG = resolve(REPOSITORY_ROOT, 'biome.jsonc');
-
-function formatterMaxFileSize() {
-  const match = /"maxSize"\s*:\s*(\d+)/.exec(readFileSync(BIOME_CONFIG, 'utf8'));
-  if (match?.[1] === undefined) {
-    throw new Error('Biome formatter configuration has no files.maxSize');
-  }
-  return Number(match[1]);
-}
 // Files outside a source's import closure that still shape its output: this compile pipeline, the pinned compiler,
 // and the formatter's version and its only configuration (see `formatArguments`).
 const PIPELINE_FILES = [
@@ -175,6 +167,57 @@ export function formatJson(source, target) {
   });
 }
 
+/** @param {string} output */
+function formattedPath(output) {
+  return formatPath(output);
+}
+
+/** @param {string} report */
+function processedPaths(report) {
+  const section = /Files processed:\s*([\s\S]*?)(?:VERBOSE|$)/.exec(report)?.[1] ?? '';
+  return new Set(
+    section.split('\n').flatMap((line) => {
+      const match = /^\s*- (.+)$/.exec(line);
+      return match ? [match[1]] : [];
+    }),
+  );
+}
+
+/**
+ * @param {string} path
+ * @param {string} report
+ */
+function skippedForSize(path, report) {
+  const start = report.indexOf(`${path} format`);
+  if (start === -1) {
+    return false;
+  }
+  const headers = /\n[^\n]+ format ━/g;
+  headers.lastIndex = start + `${path} format`.length;
+  const end = headers.exec(report)?.index ?? report.length;
+  return report.slice(start, end).includes('exceeds the configured maximum');
+}
+
+/**
+ * Biome reports successfully processed files only with `--verbose`. A skipped path is checked alone so its own
+ * diagnostic decides whether stdin can safely format an oversize document; no other skip has a formatter result.
+ * @param {string} path
+ * @param {string} directory
+ */
+async function skippedPathReason(path, directory) {
+  try {
+    await runProcess(process.execPath, formatArguments(['--write', '--verbose', '--colors=off', '--', path]), {
+      cwd: directory,
+    });
+  } catch (error) {
+    if (error instanceof Error && 'stderr' in error) {
+      return String(error.stderr);
+    }
+    return String(error);
+  }
+  throw new Error(`Biome did not report processing ${path}`);
+}
+
 /**
  * Formats every document with one formatter process per core rather than one per document, whose start costs more
  * than its formatting. Each batch formats copies at their repository-relative paths inside the empty working directory.
@@ -198,20 +241,26 @@ async function formatDocuments(documents) {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, text);
       }
-      const maxSize = formatterMaxFileSize();
-      const oversized = new Set(
-        batch.filter(({ text }) => Buffer.byteLength(text) > maxSize).map(({ output }) => output),
+      const paths = batch.map(({ output }) => formattedPath(output));
+      const report = await runProcess(
+        process.execPath,
+        formatArguments(['--write', '--verbose', '--colors=off', '--', ...paths]),
+        { cwd: directory, includeStderr: true },
       );
-      const paths = batch.filter(({ output }) => !oversized.has(output)).map(({ output }) => formatPath(output));
-      if (paths.length > 0) {
-        await runProcess(process.execPath, formatArguments(['--write', '--', ...paths]), { cwd: directory });
-      }
-      return batch.map((document) => ({
-        ...document,
-        formatted: oversized.has(document.output)
-          ? formatJson(document.text, resolve(REPOSITORY_ROOT, document.output))
-          : readFileSync(join(directory, formatPath(document.output)), 'utf8'),
-      }));
+      const processed = processedPaths(report);
+      return Promise.all(
+        batch.map(async (document) => {
+          const path = formattedPath(document.output);
+          if (skippedForSize(path, report)) {
+            return { ...document, formatted: formatJson(document.text, resolve(REPOSITORY_ROOT, document.output)) };
+          }
+          if (processed.has(path)) {
+            return { ...document, formatted: readFileSync(join(directory, path), 'utf8') };
+          }
+          const reason = await skippedPathReason(path, directory);
+          throw new Error(`Biome skipped ${path}: ${reason}`);
+        }),
+      );
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
