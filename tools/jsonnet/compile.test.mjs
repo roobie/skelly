@@ -15,7 +15,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { compileJsonnetSources, compileOutputs, formatJson, selectWithin } from './compile.mjs';
+import { checkedBatchPaths, compileJsonnetSources, compileOutputs, formatJson, selectWithin } from './compile.mjs';
 import { compileJsonnetFile, REPOSITORY_ROOT } from './index.mjs';
 
 const NO_SOURCES = /No Jsonnet sources/;
@@ -53,6 +53,26 @@ function biomeMaxSize() {
   return Number(maxSize);
 }
 
+test('a lone exact-limit output uses the stdin formatter', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'jsonnet-exact-limit-format-test-'));
+  try {
+    const file = { source: 'content/exact.jsonnet', output: 'content/exact.json' };
+    mkdirSync(join(root, 'content'), { recursive: true });
+    writeFileSync(join(root, file.source), "{ large: '' }\n");
+    const overhead = Buffer.byteLength(compileJsonnetFile(join(root, file.source), root));
+    writeFileSync(join(root, file.source), `{ large: std.repeat('x', ${biomeMaxSize() - overhead}) }\n`);
+
+    assert.equal(Buffer.byteLength(compileJsonnetFile(join(root, file.source), root)), biomeMaxSize());
+    await compileOutputs([file], { repositoryRoot: root, cacheDirectory: join(root, 'cache') });
+    assert.ok(
+      readFileSync(join(root, file.output), 'utf8') ===
+        formatJson(compileJsonnetFile(join(root, file.source), root), file.output),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('an exact-limit output in a mixed formatter batch uses the stdin formatter', async () => {
   const root = mkdtempSync(join(tmpdir(), 'jsonnet-oversized-format-test-'));
   try {
@@ -86,6 +106,13 @@ test('an exact-limit output in a mixed formatter batch uses the stdin formatter'
   }
 });
 
+test('an unrecognised formatter diagnostic rejects a batch', () => {
+  assert.throws(
+    () => checkedBatchPaths(['content/example.json'], 'Files processed:\n  - content/example.json\nFound 1 warning.'),
+    /Biome emitted diagnostics/,
+  );
+});
+
 test('an output ignored by Biome fails a mixed formatter batch', async () => {
   const root = mkdtempSync(join(tmpdir(), 'jsonnet-ignored-format-test-'));
   try {
@@ -101,7 +128,7 @@ test('an output ignored by Biome fails a mixed formatter batch', async () => {
 
     await assert.rejects(
       compileOutputs(files, { repositoryRoot: root, cacheDirectory: join(root, 'cache') }),
-      /Biome skipped packages\/deadvox\/dist\/ignored.json/,
+      /Biome did not process packages\/deadvox\/dist\/ignored.json/,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

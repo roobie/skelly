@@ -15,6 +15,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import stripJsonComments from 'strip-json-comments';
 import {
   evaluateJsonnetFile,
   importCandidates,
@@ -167,9 +168,14 @@ export function formatJson(source, target) {
   });
 }
 
-/** @param {string} output */
-function formattedPath(output) {
-  return formatPath(output);
+function formatterMaxFileSize() {
+  const config = /** @type {{ files?: { maxSize?: unknown } }} */ (
+    JSON.parse(stripJsonComments(readFileSync(BIOME_CONFIG, 'utf8')))
+  );
+  if (typeof config.files?.maxSize !== 'number') {
+    throw new Error('Biome formatter configuration has no numeric files.maxSize');
+  }
+  return config.files.maxSize;
 }
 
 /** @param {string} report */
@@ -184,38 +190,19 @@ function processedPaths(report) {
 }
 
 /**
- * @param {string} path
+ * @param {string[]} paths
  * @param {string} report
  */
-function skippedForSize(path, report) {
-  const start = report.indexOf(`${path} format`);
-  if (start === -1) {
-    return false;
+export function checkedBatchPaths(paths, report) {
+  if (/Found [1-9]\d* (?:warning|error)|diagnostics exceeds the limit/i.test(report)) {
+    throw new Error('Biome emitted diagnostics while formatting a Jsonnet output batch');
   }
-  const headers = /\n[^\n]+ format ━/g;
-  headers.lastIndex = start + `${path} format`.length;
-  const end = headers.exec(report)?.index ?? report.length;
-  return report.slice(start, end).includes('exceeds the configured maximum');
-}
-
-/**
- * Biome reports successfully processed files only with `--verbose`. A skipped path is checked alone so its own
- * diagnostic decides whether stdin can safely format an oversize document; no other skip has a formatter result.
- * @param {string} path
- * @param {string} directory
- */
-async function skippedPathReason(path, directory) {
-  try {
-    await runProcess(process.execPath, formatArguments(['--write', '--verbose', '--colors=off', '--', path]), {
-      cwd: directory,
-    });
-  } catch (error) {
-    if (error instanceof Error && 'stderr' in error) {
-      return String(error.stderr);
-    }
-    return String(error);
+  const processed = processedPaths(report);
+  const missing = paths.filter((path) => !processed.has(path));
+  if (missing.length > 0) {
+    throw new Error(`Biome did not process ${missing.join(', ')}`);
   }
-  throw new Error(`Biome did not report processing ${path}`);
+  return processed;
 }
 
 /**
@@ -229,10 +216,16 @@ async function formatDocuments(documents) {
   if (documents.length === 0) {
     return [];
   }
-  const size = Math.ceil(documents.length / availableParallelism());
-  const batches = Array.from({ length: Math.ceil(documents.length / size) }, (_, index) =>
-    documents.slice(index * size, (index + 1) * size),
-  );
+  const maxSize = formatterMaxFileSize();
+  const oversized = documents.filter(({ text }) => Buffer.byteLength(text) >= maxSize);
+  const batched = documents.filter(({ text }) => Buffer.byteLength(text) < maxSize);
+  const size = Math.ceil(batched.length / availableParallelism());
+  const batches =
+    batched.length === 0
+      ? []
+      : Array.from({ length: Math.ceil(batched.length / size) }, (_, index) =>
+          batched.slice(index * size, (index + 1) * size),
+        );
   const formatted = await forEachInParallel(batches, async (batch) => {
     const directory = mkdtempSync(join(formatWorkingDirectory(), 'batch-'));
     try {
@@ -241,31 +234,35 @@ async function formatDocuments(documents) {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, text);
       }
-      const paths = batch.map(({ output }) => formattedPath(output));
+      const paths = batch.map(({ output }) => formatPath(output));
       const report = await runProcess(
         process.execPath,
-        formatArguments(['--write', '--verbose', '--colors=off', '--', ...paths]),
+        formatArguments(['--write', '--verbose', '--colors=off', '--max-diagnostics=none', '--', ...paths]),
         { cwd: directory, includeStderr: true },
       );
-      const processed = processedPaths(report);
-      return Promise.all(
-        batch.map(async (document) => {
-          const path = formattedPath(document.output);
-          if (skippedForSize(path, report)) {
-            return { ...document, formatted: formatJson(document.text, resolve(REPOSITORY_ROOT, document.output)) };
-          }
-          if (processed.has(path)) {
-            return { ...document, formatted: readFileSync(join(directory, path), 'utf8') };
-          }
-          const reason = await skippedPathReason(path, directory);
-          throw new Error(`Biome skipped ${path}: ${reason}`);
-        }),
-      );
+      checkedBatchPaths(paths, report);
+      return batch.map((document) => ({
+        ...document,
+        formatted: readFileSync(join(directory, formatPath(document.output)), 'utf8'),
+      }));
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
   });
-  return formatted.flat();
+  const result = new Map(formatted.flat().map((document) => [document.output, document]));
+  for (const document of oversized) {
+    result.set(document.output, {
+      ...document,
+      formatted: formatJson(document.text, resolve(REPOSITORY_ROOT, document.output)),
+    });
+  }
+  return documents.map((document) => {
+    const formattedDocument = result.get(document.output);
+    if (formattedDocument === undefined) {
+      throw new Error(`Formatter produced no result for ${document.output}`);
+    }
+    return formattedDocument;
+  });
 }
 
 /** @param {string | Buffer} bytes */
