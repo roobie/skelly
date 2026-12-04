@@ -122,7 +122,7 @@ export const engineParams = (voice: EngineVoiceDef, { revolutionRate, load }: En
     turbulence: voice.turbulence.depth * opened,
     intakeGain: lerp(intake.gain.off, intake.gain.full, loaded) * (1 - cut),
     mechanicalGain: lerp(mechanical.gain.off, mechanical.gain.full, loaded),
-    knockGain: (knock?.gain ?? 0) * opened * (1 - cut),
+    knockGain: (knock ? lerp(knock.gain.off, knock.gain.full, opened) : 0) * (1 - cut),
     airflowGain: overrun.airflow * cut,
     overrunToneGain: overrun.tone * cut,
     popChance: (overrun.pops?.chance ?? 0) * cut,

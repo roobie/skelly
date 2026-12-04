@@ -37,7 +37,7 @@ const engine: EngineVoiceDef = {
 const turboed: EngineVoiceDef = {
   ...engine,
   whines: [{ kind: 'turbo', gain: { off: 0, full: 0.1 }, hz: 2000, lagRealSeconds: 1 }],
-  knock: { gain: 0.4, hz: 1500, q: 1, decayDegrees: 10 },
+  knock: { gain: { off: 0.1, full: 0.4 }, hz: 1500, q: 1, decayDegrees: 10 },
   overrun: { ...engine.overrun, pops: { chance: 0.2, thinning: 0.5, gain: 0.5 } },
 };
 

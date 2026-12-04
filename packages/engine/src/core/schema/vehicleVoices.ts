@@ -85,7 +85,7 @@ export const EngineVoiceSchema = pipe(
     /** The valvetrain and the combustion's rattle, a band of noise that changes little with the revs. */
     mechanical: strictObject({ gain: PerLoad, hz: Positive, q: Positive }),
     /** A diesel's knock: a burst of noise on each firing, sharp in crank degrees. */
-    knock: optional(strictObject({ gain: NonNegative, hz: Positive, q: Positive, decayDegrees: Positive })),
+    knock: optional(strictObject({ gain: PerLoad, hz: Positive, q: Positive, decayDegrees: Positive })),
     /** With the throttle closed at speed the fuel is cut: airflow noise and a tone at an order of the crank replace the firing. */
     overrun: strictObject({
       airflow: NonNegative,
