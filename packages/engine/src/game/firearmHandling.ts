@@ -54,6 +54,7 @@ const LOAD_ACTION = 'firearm.load';
 const MAGAZINE_ACTION = 'firearm.magazine';
 const STRIP_ACTION = 'firearm.strip';
 const PRESS_CHECK_ACTION = 'firearm.press-check';
+const SHUT_COVER_ACTION = 'firearm.shut-cover';
 const TRAINING_ACTIONS: ReadonlySet<string> = new Set([
   COCK_ACTION,
   LOAD_ACTION,
@@ -255,7 +256,7 @@ interface ShotCommit {
 }
 export interface FirearmCycleFrame {
   readonly uid: number;
-  readonly mode: 'fire' | 'hand' | 'load' | 'magazine' | 'press-check' | 'revolver';
+  readonly mode: 'fire' | 'hand' | 'load' | 'magazine' | 'press-check' | 'shut-cover' | 'revolver';
   readonly revolver?: RevolverFrame;
   readonly elapsed: number;
   readonly duration?: number;
@@ -440,10 +441,20 @@ export class FirearmMechanics {
       return undefined;
     });
     queue.registerAction(MAGAZINE_ACTION, (params) => this.completeMagazineChange(params.uid, params.magazineUid));
-    // A press check shows the chamber and lets the carrier return, so it changes nothing.
-    queue.registerAction(PRESS_CHECK_ACTION, (params) =>
-      typeof params.uid === 'number' && this.held(params.uid) ? undefined : this.text.common.notHeld,
-    );
+    // A press check shows the chamber and lets the carrier return, changing nothing of the round; its hand shuts the
+    // port cover the carrier sprang, as the shut-cover job does on its own.
+    const shutCoverOnCompletion = (params: Record<string, unknown>): string | undefined => {
+      const gun = typeof params.uid === 'number' ? inventory.itemByUid(params.uid) : undefined;
+      if (!(gun && this.held(gun.uid))) {
+        return this.text.common.notHeld;
+      }
+      if (gun.firearm) {
+        gun.firearm.portCoverOpen = undefined;
+      }
+      return undefined;
+    };
+    queue.registerAction(PRESS_CHECK_ACTION, shutCoverOnCompletion);
+    queue.registerAction(SHUT_COVER_ACTION, shutCoverOnCompletion);
     queue.registerAction(STRIP_ACTION, (params): string | undefined => {
       const gun = typeof params.uid === 'number' ? inventory.itemByUid(params.uid) : undefined;
       const type = gun?.firearm?.retainedRoundType ?? gun?.firearm?.tube?.[0];
@@ -935,6 +946,7 @@ export class FirearmMechanics {
       // Firing keeps the ADS acquisition: only release, lost readiness or letting go cancels it.
       ...(item.firearm?.adsAcquiring === undefined ? {} : { adsAcquiring: item.firearm.adsAcquiring }),
       ...(item.firearm?.landings === undefined ? {} : { landings: item.firearm.landings }),
+      ...this.springPortCover(item),
       lastShotAtSimSeconds: input.simTime,
       pendingCase: { ...emission, seed },
       cycle: {
@@ -1426,11 +1438,48 @@ export class FirearmMechanics {
     return undefined;
   }
 
+  private portCover(gun: Item) {
+    return firearmModelFor(gun, this.inventory.registry)?.gun?.portCover;
+  }
+
+  /** The carrier's first movement, in a shot or a rack, springs a gun's port cover open; it stays open until shut. */
+  private springPortCover(gun: Item): Pick<FirearmState, 'portCoverOpen'> {
+    return this.portCover(gun) ? { portCoverOpen: true } : {};
+  }
+
+  /** The held gun whose port cover stands open for the shut-cover job. */
+  shutCoverUid(): number | undefined {
+    return heldFirearms(this.inventory).find((item) => item.firearm?.portCoverOpen && this.portCover(item))?.uid;
+  }
+
+  /** Shuts the held gun's open port cover as a handling job, chosen from the gun ring (`packages/deadvox/CONTROLS.md`, "Emotes"). */
+  shutCover(uid: number): string | undefined {
+    const item = this.inventory.itemByUid(uid);
+    if (!(item && this.held(uid))) {
+      return this.text.common.notHeld;
+    }
+    const cover = this.shutCoverUid() === uid ? this.portCover(item) : undefined;
+    if (!cover) {
+      return this.text.firearm.coverShut;
+    }
+    if (this.queue.busy || item.firearm?.cycle) {
+      return this.text.common.busy;
+    }
+    this.queue.enqueueAction(
+      SHUT_COVER_ACTION,
+      fillText(this.text.firearm.shutCover, { gun: defOf(this.inventory.registry, item.type).name }),
+      cover.shutSimSeconds * this.handlingFactor('rackFactor'),
+      { uid },
+    );
+    return undefined;
+  }
+
   private startHandCycle(item: Item, time: number, phase?: 'open' | 'close', preserveRound = false): void {
     const { uid } = item;
     const data = firearmHandlingFor(item, this.inventory.registry);
     const pump = this.isPump(item);
     const state: FirearmState = item.firearm ?? { chamber: 'empty' };
+    Object.assign(state, this.springPortCover(item));
     state.hammerDown = undefined;
     const baseDuration = actionPhaseSeconds(data.action, 'hand', phase);
     const duration = baseDuration * this.handlingFactor('rackFactor');
@@ -1612,6 +1661,9 @@ export class FirearmMechanics {
     }
     if (job.jobType === PRESS_CHECK_ACTION) {
       return [{ ...clock, mode: 'press-check' }];
+    }
+    if (job.jobType === SHUT_COVER_ACTION) {
+      return [{ ...clock, mode: 'shut-cover' }];
     }
     if (job.jobType === MAGAZINE_ACTION) {
       return [{ ...clock, mode: 'magazine', magazine: this.magazineMotion(gun, job.params.magazineUid) }];

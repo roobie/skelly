@@ -135,7 +135,7 @@
     cut: 'Cut',
   },
   actionMenu: { treat: 'Treat', back: 'Back' },
-  emote: { gun: 'Gun', 'press-check': 'Press-check' },
+  emote: { gun: 'Gun', 'press-check': 'Press-check', 'shut-cover': 'Shut cover' },
   crafting: {
     heading: 'Crafting',
     all: 'All',

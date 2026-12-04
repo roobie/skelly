@@ -41,7 +41,7 @@ local core = import 'ui-core-text.libsonnet';
         cell: { cut: 45, repair: 90, take_apart: 270 },
         held: { own: 0, sharpen: 45, 'open-can': 90, 'magazine:strip': 135, 'consumable:unload': 180, 'continue-work': 225, treat: 270 },
         emote: { gun: 0 },
-        gun: { 'press-check': 0 },
+        gun: { 'press-check': 0, 'shut-cover': 90 },
         treat: { head: 0, rightArm: 60, rightLeg: 135, torso: 180, leftLeg: 225, leftArm: 300 },
       },
     },

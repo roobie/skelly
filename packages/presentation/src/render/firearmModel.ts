@@ -373,14 +373,44 @@ export const poseActionParts = (parts: readonly HeldActionPart[], pose: ActionPo
 export const posePartShares = (parts: readonly HeldActionPart[], shares: Readonly<Record<string, number>>): void =>
   poseParts(parts, (part) => shares[part.id] ?? 0);
 
+const jobProgress = (frame: Pick<FirearmCycleFrame, 'elapsed' | 'duration'>): number =>
+  frame.duration ? Math.min(1, Math.max(0, frame.elapsed / frame.duration)) : 0;
+
 /** The press check where its job has reached: the job runs the clip scaled by the skill's handling factor. */
 export const pressCheckAt = (
   clip: NonNullable<GunModelDef['pressCheck']>,
   frame: Pick<FirearmCycleFrame, 'elapsed' | 'duration'>,
+): PressCheckSample => samplePressCheck(clip, jobProgress(frame) * pressCheckSeconds(clip));
+
+/**
+ * A press check's sample with the port cover as the gun state finds it: a cover already sprung open stays open until
+ * the clip's hand starts shutting it, rather than snapping shut for the clip's first frames.
+ */
+export const pressCheckWithCover = (
+  clip: NonNullable<GunModelDef['pressCheck']>,
+  frame: Pick<FirearmCycleFrame, 'elapsed' | 'duration'>,
+  cover: { readonly node: string; readonly open: boolean } | undefined,
 ): PressCheckSample => {
-  const progress = frame.duration ? Math.min(1, Math.max(0, frame.elapsed / frame.duration)) : 0;
-  return samplePressCheck(clip, progress * pressCheckSeconds(clip));
+  const seconds = jobProgress(frame) * pressCheckSeconds(clip);
+  const sample = samplePressCheck(clip, seconds);
+  if (!cover?.open) {
+    return sample;
+  }
+  let at = 0;
+  let openUntil = 0;
+  for (const key of clip.keys) {
+    at += key.intoSimSeconds ?? 0;
+    if ((key.parts?.[cover.node] ?? 0) > 0) {
+      openUntil = at + (key.holdSimSeconds ?? 0);
+    }
+    at += key.holdSimSeconds ?? 0;
+  }
+  return seconds < openUntil ? { ...sample, parts: { ...sample.parts, [cover.node]: 1 } } : sample;
 };
+
+/** The port cover's clock through the shut-cover job: open at its start, eased shut by its end. */
+export const shutCoverClock = (frame: Pick<FirearmCycleFrame, 'elapsed' | 'duration'>): number =>
+  1 - smooth(jobProgress(frame));
 
 const rotationAbout = (pivot: readonly number[], axis: readonly number[], angle: number): Matrix4 =>
   new Matrix4()

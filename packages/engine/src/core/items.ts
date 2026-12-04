@@ -769,6 +769,9 @@ const assertAmmunition = (registry: Registry, type: string, state: FirearmState)
     throw new Error('Action-open state needs a bolt firearm');
   }
   const revolverModel = def.model ? registry.models.get(def.model) : undefined;
+  if (state.portCoverOpen && !revolverModel?.gun?.portCover) {
+    throw new Error('An open port cover needs a gun model with one');
+  }
   if (revolverModel?.gun?.revolver) {
     assertCylinderAmmunition(registry, revolverModel, state);
     return;

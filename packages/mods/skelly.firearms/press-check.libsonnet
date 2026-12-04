@@ -74,12 +74,32 @@ local partShares(gun, moved) = {
   if std.objectHas(moved, nodeName(part.node))
 };
 
+// The port cover is the one moving part apart from the action that the pose frames move: the carrier springs it, and
+// the off hand shuts it in the frames that hold the port, so a shut on its own takes those frames' time.
+local portCover(gun, names) =
+  local moved = std.set(std.flattenArrays([
+    std.objectFields(check.frames[name].moved)
+    for name in names
+    if std.objectHas(check.frames[name], 'moved')
+  ]));
+  local covers = [part.node for part in std.get(gun, 'moving', []) if std.member(moved, nodeName(part.node))];
+  assert std.length(covers) == 1 : 'the press check moves one cover, not %s' % [covers];
+  {
+    node: covers[0],
+    shutSimSeconds: std.sum([
+      std.get(check.frames[name], 'into', 0) + std.get(check.frames[name], 'hold', 0)
+      for name in names
+      if firstPerson[name].offHand == 'port'
+    ]),
+  };
+
 function(model)
   local names = numbered(std.objectFields(check.frames));
   assert check.rifle == model.id : 'the pose-tool press check is for %s, not %s' % [check.rifle, model.id];
   assert std.sort(names) == std.sort(std.objectFields(firstPerson)) : 'every pose frame needs its first-person view';
   model {
     gun+: {
+      portCover: portCover(model.gun, names),
       pressCheck: {
         easing: check.easing,
         keys: [

@@ -9652,6 +9652,10 @@
           }
         ],
         "muzzleDirection": [-2.4492935982947064e-16, 2.9995195653237152e-32, 1],
+        "portCover": {
+          "node": "port-cover:ar15-port-cover",
+          "shutSimSeconds": 0.59999999999999998
+        },
         "pressCheck": {
           "easing": "minimum-jerk",
           "keys": [
