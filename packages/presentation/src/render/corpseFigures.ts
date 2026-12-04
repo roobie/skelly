@@ -4,8 +4,9 @@
 
 import type { FurnitureDef, Registry } from '@skelly/engine/content';
 import type { ColumnReveal } from '@skelly/engine/mesh';
+import { type GroundLie, groundLie, LEVEL_LIE, type LieGround, lieRotation } from '@skelly/engine/pose';
 import { type BlockEntities, type BlockEntity, type Body, rotationOf } from '@skelly/engine/world';
-import { Group, Matrix4, Vector3 } from 'three';
+import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { bakeMeshes, disposeBaked } from './bakedMeshes.ts';
 import { type ModelLibrary, visibleBounds } from './models.ts';
 import { FIGURE_PIVOT, figureModelIds, PlayerMeshes, type WornPresentation } from './playerFigure.ts';
@@ -82,16 +83,55 @@ const dispose = (corpse: Corpse): void => {
   corpse.meshes.dispose();
 };
 
-/** Stands the corpse's frame where `entity` stands: its footprint's bottom centre, turned as it is turned. */
-const place = (corpse: Corpse, entity: BlockEntity, def: FurnitureDef, blockSize: number): void => {
+/** The ground dead bodies lie along, and a version that moves whenever the slopes under one may have changed. */
+export interface RestingGround extends LieGround {
+  readonly version: () => number;
+}
+
+/**
+ * How a piece lying from its middle along its +x, as long and wide as its footprint, rests on the ground under its
+ * base, in blocks; undefined on level ground.
+ */
+const lieUnder = (
+  ground: LieGround,
+  base: Vector3,
+  right: Vector3,
+  size: FurnitureDef['size'],
+): GroundLie | undefined => {
+  const length = Math.hypot(right.x, right.z);
+  const lie = groundLie(ground, [base.x, base.y, base.z], [right.x / length, right.z / length], {
+    ahead: size[0] / 2,
+    behind: size[0] / 2,
+    halfWidth: size[2] / 2,
+  });
+  return lie === LEVEL_LIE ? undefined : lie;
+};
+
+/** Where the figures are drawn: the block size, and the ground placed bodies lie along. */
+interface CorpseScene {
+  readonly blockSize: number;
+  readonly ground: LieGround | undefined;
+}
+
+/**
+ * Stands the corpse's frame where `entity` stands: its footprint's bottom centre, turned as it is turned, and, standing
+ * upright, laid along the ground it rests on as a lying body is; see `packages/engine/src/core/groundLie.ts`,
+ * `groundLie`.
+ */
+const place = (corpse: Corpse, entity: BlockEntity, def: FurnitureDef, { blockSize, ground }: CorpseScene): void => {
   const [x, y, z] = entity.pos;
   const [width, height, depth] = entity.size;
   const [right, up, back] = rotationOf(entity).map((axis) => new Vector3(...axis));
-  corpse.group.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right!, up!, back!));
-  corpse.group.position
-    .set(x + width / 2, y + height / 2, z + depth / 2)
-    .addScaledVector(up!, -def.size[1] / 2)
-    .multiplyScalar(blockSize);
+  const { quaternion, position } = corpse.group;
+  quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right!, up!, back!));
+  position.set(x + width / 2, y + height / 2, z + depth / 2).addScaledVector(up!, -def.size[1] / 2);
+  const upright = up!.y === 1;
+  const lie = ground && upright ? lieUnder(ground, position, right!, def.size) : undefined;
+  if (lie) {
+    quaternion.premultiply(new Quaternion(...lieRotation(lie)));
+    position.y += lie.lift;
+  }
+  position.multiplyScalar(blockSize);
 };
 
 export class CorpseFigures {
@@ -100,20 +140,35 @@ export class CorpseFigures {
   private readonly registry: Registry;
   private readonly models: ModelLibrary;
   private readonly reveal: ColumnReveal | undefined;
+  private readonly ground: RestingGround | undefined;
   private corpses = new Map<BlockEntity, Corpse>();
   private drawn = '';
   private carried: Corpse | undefined;
 
-  constructor(blockSize: number, registry: Registry, models: ModelLibrary, reveal?: ColumnReveal) {
+  constructor(
+    blockSize: number,
+    registry: Registry,
+    models: ModelLibrary,
+    { reveal, ground }: { reveal?: ColumnReveal; ground?: RestingGround | undefined } = {},
+  ) {
     this.blockSize = blockSize;
     this.registry = registry;
     this.models = models;
     this.reveal = reveal;
+    this.ground = ground;
   }
 
-  /** Follows the pieces as they are added, moved or taken away, and finishes figures whose models have loaded. */
+  /**
+   * Follows the pieces as they are added, moved or taken away, and the ground under them, and finishes figures whose
+   * models have loaded.
+   */
   sync(entities: BlockEntities): void {
-    const key = `${entities.standing}:${this.models.version}:${this.reveal?.revealVersion ?? 0}`;
+    const key = [
+      entities.standing,
+      this.models.version,
+      this.reveal?.revealVersion ?? 0,
+      this.ground?.version(),
+    ].join();
     if (key === this.drawn) {
       return;
     }
@@ -129,7 +184,7 @@ export class CorpseFigures {
       const corpse = previous?.key === corpseKey ? previous : this.corpse(entity, def.corpse, corpseKey);
       settle(corpse);
       bake(corpse);
-      place(corpse, entity, def, this.blockSize);
+      place(corpse, entity, def, { blockSize: this.blockSize, ground: this.ground });
       corpse.group.visible = corpse.settled && (this.reveal?.isRevealed(entity.pos[0], entity.pos[2]) ?? true);
       // Each sync re-places before freezing, so a moved body recomposes once and then stands still until
       // the next sync. A body still loading stays unfrozen: `settle` moves its parts in place, and the
@@ -177,7 +232,7 @@ export class CorpseFigures {
     const corpse = this.corpse(entity, def.corpse!, '');
     this.carried = corpse;
     settle(corpse);
-    place(corpse, entity, def, this.blockSize);
+    place(corpse, entity, def, { blockSize: this.blockSize, ground: undefined });
     corpse.group.visible = corpse.settled;
     return corpse.group;
   }

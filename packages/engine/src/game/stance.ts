@@ -46,6 +46,12 @@ export class StanceController {
     return this.value((stance) => this.environment.heights[stance], { ...t, progress });
   }
 
+  collapse(): void {
+    this.transition = null;
+    this.settled = 'prone';
+    this.environment.apply(this.height);
+  }
+
   request(press: StanceToggle, refused: boolean): void {
     if (refused) {
       return;

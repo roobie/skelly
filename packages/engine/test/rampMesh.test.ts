@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../src/core/coords.ts';
 import type { MeshData } from '../src/core/mesher.ts';
 import { RAMP_BOX, rampReadFrom } from '../src/core/meshInput.ts';
+import { RampGround } from '../src/core/rampGround.ts';
 import { playerWorkIn, type RampRead, rampField } from '../src/core/rampSurface.ts';
 import { MESH_REACH, World } from '../src/core/world.ts';
 import type { MesherInit } from '../src/game/mesherProtocol.ts';
@@ -166,7 +167,7 @@ describe('ramp mesh', () => {
     }
     const [neighbourhood] = new SentChunks().send(world, [0, 0, 0], -10);
     const received = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood });
-    const cells = rampField(rampReadFrom(received.neighbourhood, rampBlocks), RAMP_BOX).cells.size;
+    const cells = rampField(rampReadFrom(received.neighbourhood, rampBlocks), RAMP_BOX).cells.length;
     expect(slopeTriangles(meshOf(world))).toBeLessThan(2 * cells);
   });
 
@@ -206,5 +207,39 @@ describe('ramp mesh', () => {
     };
     expect(pit((world, x, z) => world.setBlock(x, TOP, z, 0))).toBeGreaterThan(0);
     expect(pit((world, x, z) => world.dig(x, TOP, z))).toBe(0);
+  });
+
+  it('skips no slope whose ground or open air lies in a neighbouring chunk, in the mesh or the simulation', () => {
+    // Each world holds its slopes where the chunk's own blocks alone show no ground that bears one.
+    const fill = (world: World, [x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, id: number) => {
+      for (let y = y0; y < y1; y++) {
+        for (let z = z0; z < z1; z++) {
+          for (let x = x0; x < x1; x++) {
+            world.setBlock(x, y, z, id);
+          }
+        }
+      }
+    };
+    // Ground and its bank wholly in the chunk beside, sloping onto the column of it the box takes in.
+    const beside = new World();
+    fill(beside, [-12, 0, LO], [0, 1, HI], GROUND);
+    fill(beside, [-6, 1, LO], [-5, 2, HI], RAISED);
+    // The chunk solid ground to its top, open only to the chunk above, where the bank stands.
+    const solid = new World();
+    fill(solid, [...RAMP_BOX.min], [...RAMP_BOX.max], GROUND);
+    solid.setBlock(16, RAMP_BOX.max[1], 16, RAISED);
+    for (const world of [beside, solid]) {
+      const [neighbourhood] = new SentChunks().send(world, [0, 0, 0], -10);
+      const received = new HeldChunks().receive({ type: 'mesh', key: '0,0,0', version: 0, neighbourhood });
+      const read = rampReadFrom(received.neighbourhood, rampBlocks);
+      const cellByCell: RampRead = { blocks: read.blocks, blockAt: read.blockAt, hard: read.hard };
+      const field = rampField(read, RAMP_BOX);
+      expect(field.cells.length).toBeGreaterThan(0);
+      expect(field).toEqual(rampField(cellByCell, RAMP_BOX));
+      // The simulation builds a field per chunk from the world's own chunks, so each slope is its chunk's to keep.
+      const ground = new RampGround(world, rampBlocks);
+      expect(field.cells.map(({ x, y, z }) => ground.slopeAt(x, y + 1, z))).toEqual(field.cells);
+      ground.dispose();
+    }
   });
 });

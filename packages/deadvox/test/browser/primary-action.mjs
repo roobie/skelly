@@ -3516,6 +3516,11 @@ try {
       body.advance(body.tuning.knockoutSimSeconds);
     });
     await page.waitForFunction(() => !globalThis.primaryActionTest.session.sim.body.unconscious);
+    // The knockout left the player prone; the throws below are aimed from standing.
+    for (const stance of ['crouching', 'standing']) {
+      await tapAction(page, 'player.crouch-toggle');
+      await page.waitForFunction((wanted) => globalThis.primaryActionTest.session.stance === wanted, stance);
+    }
     const cancelThrow = await mouseCharge(page);
     await page.mouse.down({ button: 'right' });
     await cancelThrow();

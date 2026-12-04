@@ -12,7 +12,7 @@ import {
   physicsFor,
   playerTuning,
 } from '@skelly/engine/sim';
-import { siteGenerationOf } from '@skelly/engine/world';
+import { CHUNK, RampGround, raycast, siteGenerationOf, slopeRays } from '@skelly/engine/world';
 import { readStackActorFigureFiles, readStackContentSources } from '../../tools/readBundledPacks.ts';
 import { ACTIVE_SHAMBLER_TARGET, parseShamblerSeed } from './plan.ts';
 import { findShamblerBenchPlayer } from './shamblerPlacement.ts';
@@ -39,17 +39,32 @@ if (!tuning) {
  * @param {number} p
  */
 const percentile = (samples, p) => [...samples].sort((a, b) => a - b)[Math.ceil(samples.length * p) - 1] ?? Number.NaN;
+/** @param {readonly number[]} samples */
+const summarize = (samples) => {
+  const mean = samples.reduce((sum, ms) => sum + ms, 0) / samples.length;
+  return `mean=${mean.toFixed(3)} p50=${percentile(samples, 0.5).toFixed(3)} p95=${percentile(samples, 0.95).toFixed(3)} max=${Math.max(...samples).toFixed(3)}`;
+};
+/** Rounds of sight rays timed, the first half as warm-up. */
+const SIGHT_ROUNDS = 400;
 const args = process.argv.slice(2).values();
 /** @type {number[]} */
 const requestedCounts = [];
 /** @type {number | undefined} */
 let seed = 1;
 let sawSeed = false;
+// Slopes are off as in a default start, so a run with and one without `--ramps` show what they cost.
+let ramps = false;
+// The forest floor is flat and so has no slope; hills give the slopes rises to ease.
+let hills = false;
 for (const arg of args) {
-  if (arg === '--seed') {
+  if (arg === '--ramps') {
+    ramps = true;
+  } else if (arg === '--hills') {
+    hills = true;
+  } else if (arg === '--seed') {
     const value = args.next();
     if (sawSeed || value.done) {
-      console.error('Usage: npm run bench:shamblers -- [N ...] [--seed signed-32-bit-integer]');
+      console.error('Usage: npm run bench:shamblers -- [N ...] [--seed signed-32-bit-integer] [--hills] [--ramps]');
       process.exit(2);
     }
     seed = parseShamblerSeed(value.value);
@@ -75,7 +90,14 @@ if (counts.some((n) => !Number.isSafeInteger(n) || n <= 0 || n > 500) || new Set
   process.exit(2);
 }
 
-const engine = createHeadlessShamblerWorld(seed, registry);
+const engine = createHeadlessShamblerWorld(seed, registry, { hills });
+engine.world.ramps.set(ramps);
+const ground = new RampGround(engine.world, registry.blocks);
+// Streaming builds a column's slopes before a body gets there, so the ticks timed below meet built ground as a game's do.
+for (const { cx, cy, cz } of engine.world.chunks.values()) {
+  ground.warmColumn(cx, cz, [cy, cy]);
+}
+const sightCells = slopeRays(engine.isOpaque, ground);
 const playerBody = findShamblerBenchPlayer(engine);
 /** @type {import('@skelly/engine/sim').PlayerSense} */
 const player = {
@@ -103,8 +125,9 @@ for (const count of counts) {
     actorFigureFiles,
     isSolid: engine.isSolid,
     isOpaque: engine.isOpaque,
+    sightCells,
     blockSize: engine.config.scale.blockSize,
-    physics: physicsFor(engine.config.scale, PLAYER),
+    physics: { ...physicsFor(engine.config.scale, PLAYER), slopes: ground.slopeAt },
     tuning,
     player: () => player,
     dayPhase: () => dayPhaseAt(requireDayCycle(registry), startTime),
@@ -167,12 +190,41 @@ for (const count of counts) {
   };
   runSteps(60, false);
   const { activeSamples, backgroundSamples, frameSamples } = runSteps(300, true);
-  /** @param {readonly number[]} samples */
-  const summarize = (samples) => {
-    const mean = samples.reduce((sum, ms) => sum + ms, 0) / samples.length;
-    return `mean=${mean.toFixed(3)} p50=${percentile(samples, 0.5).toFixed(3)} p95=${percentile(samples, 0.95).toFixed(3)} max=${Math.max(...samples).toFixed(3)}`;
-  };
+  // Each actor's line of sight to the player, alone: the rays a tick casts among its other work.
+  const { blockSize } = engine.config.scale;
+  const eye = PLAYER.eye / blockSize;
+  const [targetX, feetY, targetZ] = playerBody.pos;
+  const sightSamples = [];
+  for (let round = 0; round < SIGHT_ROUNDS; round++) {
+    const start = process.hrtime.bigint();
+    for (const [, actor] of system.store.entries()) {
+      const [x, y, z] = actor.body.pos;
+      const toward = [targetX - x, feetY - y, targetZ - z];
+      const distance = Math.hypot(...toward);
+      raycast(
+        [x, y + eye, z],
+        /** @type {[number, number, number]} */ (toward.map((value) => value / distance)),
+        distance,
+        sightCells,
+      );
+    }
+    sightSamples.push(Number(process.hrtime.bigint() - start) / 1e6);
+  }
   console.log(
-    `N=${count} (${activeCount} active, ${backgroundCount} background): active tick ms ${summarize(activeSamples)}; background slice ms ${summarize(backgroundSamples)}; simulation frame ms ${summarize(frameSamples)} at 60 fps (${frameSamples.length} frames; seed=${seed}, hour=23.5, ${engine.loadedChunks} chunks/${engine.loadedColumns} columns loaded)`,
+    `N=${count} (${activeCount} active, ${backgroundCount} background, ${hills ? 'hills' : 'flat'}, slopes ${ramps ? 'on' : 'off'}): active tick ms ${summarize(activeSamples)}; background slice ms ${summarize(backgroundSamples)}; simulation frame ms ${summarize(frameSamples)} at 60 fps (${frameSamples.length} frames; seed=${seed}, hour=23.5, ${engine.loadedChunks} chunks/${engine.loadedColumns} columns loaded); sight rays ms per round of ${count} ${summarize(sightSamples.slice(SIGHT_ROUNDS / 2))}`,
   );
+}
+
+if (ramps) {
+  // A fresh ground has no field, so the first query of each chunk pays for building its field.
+  const cold = new RampGround(engine.world, registry.blocks);
+  const buildSamples = [];
+  for (const chunk of engine.world.chunks.values()) {
+    if (chunk.uniformId === undefined) {
+      const start = process.hrtime.bigint();
+      cold.slopeAt(chunk.cx * CHUNK, chunk.cy * CHUNK + 1, chunk.cz * CHUNK);
+      buildSamples.push(Number(process.hrtime.bigint() - start) / 1e6);
+    }
+  }
+  console.log(`cold ramp field build ms over ${buildSamples.length} mixed chunks: ${summarize(buildSamples)}`);
 }

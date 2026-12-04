@@ -1,7 +1,6 @@
 import type { GraphicsOptions } from '@skelly/engine/look';
-import { NoToneMapping, PerspectiveCamera, Scene, UnsignedByteType, Vector2, Vector4, type WebGLRenderer } from 'three';
+import { NoToneMapping, PerspectiveCamera, Scene, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ScreenScale } from '../src/render/screenScale.ts';
 import { Mood } from '../src/render.ts';
 
 const query = vi.hoisted(() => ({ begin: vi.fn(), end: vi.fn() }));
@@ -36,98 +35,53 @@ const tuning: GraphicsOptions = {
 };
 const opticLens = { rimSoftness: 0.04, reticleAntiAliasWidth: 0.5 };
 
-it('non-post rendering scales the scene and hands, presents at display resolution, and probes the complete draw', () => {
+it('post-off scene and hands share the scaled linear target before display output, inside the GPU probe', () => {
   vi.stubGlobal('document', { visibilityState: 'visible' });
-  const display = new Vector2(420, 240);
+  const size = new Vector2(280, 160);
   const ratio = 1.5;
-  const viewport = new Vector4(0, 0, display.x / ratio, display.y / ratio);
-  const original = viewport.clone();
   const scene = new Scene();
-  const drawing: { kind: string; target: null | { width: number; height: number } }[] = [];
-  let bound: null | { width: number; height: number } = null;
+  const drawing: { kind: string; target: WebGLRenderTarget | null }[] = [];
+  let bound: WebGLRenderTarget | null = null;
   query.begin.mockImplementation(() => query.end);
   const renderer = {
     domElement: new EventTarget(),
     toneMapping: NoToneMapping,
-    getContext: () => ({ SAMPLES: 4, getParameter: (name: number) => (name === 4 ? 4 : 0) }),
-    getDrawingBufferSize: (target: Vector2) => target.copy(display),
+    toneMappingExposure: 1,
+    outputColorSpace: 'srgb',
+    getContext: () => ({}),
+    getSize: (target: Vector2) => target.copy(size),
     getPixelRatio: () => ratio,
-    getViewport: (target: Vector4) => target.copy(viewport),
-    setViewport: (x: number | Vector4, y?: number, width?: number, height?: number) => {
-      if (x instanceof Vector4) {
-        viewport.copy(x);
-      } else {
-        viewport.set(x, y!, width!, height!);
-      }
+    getRenderTarget: () => bound,
+    setRenderTarget: (target: WebGLRenderTarget | null) => {
+      bound = target;
     },
-    getRenderTarget: () => null,
-    setRenderTarget: (target: unknown) => {
-      bound =
-        target === null
-          ? null
-          : { width: (target as { width: number }).width, height: (target as { height: number }).height };
-    },
-    render: vi.fn((root: unknown) => {
-      drawing.push({ kind: root === scene ? 'scene' : 'present', target: bound && { ...bound } });
+    clear: vi.fn(),
+    render: (root: unknown) => {
+      drawing.push({ kind: root === scene ? 'scene' : 'present', target: bound });
       expect(query.end).not.toHaveBeenCalled();
-    }),
+    },
   };
   const mood = new Mood(renderer as unknown as WebGLRenderer, scene, new PerspectiveCamera(), { ...tuning, opticLens });
+  mood.setSize(size.x, size.y);
+  const draw = () => {
+    drawing.length = 0;
+    query.end.mockClear();
+    mood.render(() => drawing.push({ kind: 'hands', target: bound }));
+    expect(drawing.map(({ kind }) => kind)).toEqual(['scene', 'hands', 'present']);
+    const target = drawing[0]!.target!;
+    expect(target).not.toBeNull();
+    expect(drawing[1]!.target).toBe(target);
+    expect(drawing[2]!.target).toBeNull();
+    expect(target.width).toBeCloseTo(size.x * ratio * mood.renderScale);
+    expect(target.height).toBeCloseTo(size.y * ratio * mood.renderScale);
+    expect(target.texture.colorSpace).not.toBe('srgb');
+    expect(query.begin).toHaveBeenCalled();
+    expect(query.end).toHaveBeenCalledOnce();
+  };
   expect(mood.post).toBe(false);
-  mood.render(() => drawing.push({ kind: 'hands', target: bound && { ...bound } }));
-  const scaled = {
-    width: Math.floor(display.x * mood.renderScale),
-    height: Math.floor(display.y * mood.renderScale),
-  };
-  expect(drawing).toEqual([
-    { kind: 'scene', target: scaled },
-    { kind: 'hands', target: scaled },
-    { kind: 'present', target: null },
-  ]);
-  expect(query.begin).toHaveBeenCalled();
-  expect(query.end).toHaveBeenCalled();
-  expect(viewport).toEqual(original);
-  expect(display).toEqual(new Vector2(420, 240));
-});
-
-it('draws the scaled scene into a canvas-shaped target the presenting quad samples', () => {
-  const display = new Vector2(420, 240);
-  let bound: unknown;
-  const presents: unknown[] = [];
-  const renderer = {
-    getDrawingBufferSize: (target: Vector2) => target.copy(display),
-    getRenderTarget: () => null,
-    setRenderTarget: (next: unknown) => {
-      bound = next;
-    },
-    getContext: () => ({ SAMPLES: 4, getParameter: () => 4 }),
-    render: (root: unknown) => presents.push({ root, target: bound }),
-  } as unknown as WebGLRenderer;
-  const scale = new ScreenScale();
-  let sceneTarget: unknown;
-  scale.render(renderer, 0.7, () => {
-    sceneTarget = bound;
-  });
-  const { quad } = scale as unknown as {
-    quad: { material: { uniforms: { tDiffuse: { value: unknown } } }; _mesh: unknown };
-  };
-  expect(presents, 'the quad presents to the canvas').toEqual([{ root: quad._mesh, target: null }]);
-  const drawn = sceneTarget as unknown as {
-    width: number;
-    height: number;
-    samples: number;
-    isXRRenderTarget?: boolean;
-    texture: { colorSpace: string; type: number };
-  };
-  // Canvas-shaped: byte-sized, the canvas's own sample count, and on the canvas's colour-space and
-  // tone-mapping output path, so the scene encodes the way the canvas draw encoded it.
-  expect(drawn).toMatchObject({
-    width: Math.floor(420 * 0.7),
-    height: Math.floor(240 * 0.7),
-    samples: 4,
-    isXRRenderTarget: true,
-  });
-  expect(drawn.texture.colorSpace).toBe('srgb');
-  expect(drawn.texture.type).toBe(UnsignedByteType);
-  expect(quad.material.uniforms.tDiffuse.value).toBe(drawn.texture);
+  draw();
+  mood.setRenderScale(1);
+  mood.gpuProbeEnabled = true;
+  draw();
+  expect(size).toEqual(new Vector2(280, 160));
 });

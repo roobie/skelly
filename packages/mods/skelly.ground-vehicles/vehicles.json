@@ -7619,7 +7619,7 @@
       "name": "Fighting vehicle track",
       "size": [12, 6],
       "vehicle": {
-        "capabilities": ["wheel"],
+        "capabilities": ["track"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -27221,7 +27221,17 @@
           "finish": "paint-olive",
           "id": "track_near",
           "part": "cv9040_track_band",
-          "supportedBy": ["sprocket_near", "idler_near"]
+          "supportedBy": [
+            "sprocket_near",
+            "idler_near",
+            "road_wheel_0_near",
+            "road_wheel_1_near",
+            "road_wheel_2_near",
+            "road_wheel_3_near",
+            "road_wheel_4_near",
+            "road_wheel_5_near",
+            "road_wheel_6_near"
+          ]
         },
         {
           "at": [1.24, 0, 0],
@@ -27229,7 +27239,17 @@
           "id": "track_far",
           "mirror": true,
           "part": "cv9040_track_band",
-          "supportedBy": ["sprocket_far", "idler_far"]
+          "supportedBy": [
+            "sprocket_far",
+            "idler_far",
+            "road_wheel_0_far",
+            "road_wheel_1_far",
+            "road_wheel_2_far",
+            "road_wheel_3_far",
+            "road_wheel_4_far",
+            "road_wheel_5_far",
+            "road_wheel_6_far"
+          ]
         },
         {
           "at": [-1.24, 0.83999999999999997, 2.6200000000000001],

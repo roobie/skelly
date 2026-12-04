@@ -105,7 +105,7 @@ interface Walk {
  */
 export const rampMesh = (input: RampMeshInput): RampMesh => {
   const byCell = new Map<string, RampCell>();
-  for (const cell of input.field.cells.values()) {
+  for (const cell of input.field.cells) {
     byCell.set(`${cell.x},${cell.y},${cell.z}`, cell);
   }
   const walk: Walk = {
