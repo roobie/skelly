@@ -1748,6 +1748,7 @@ try {
         (def) =>
           def.firearm &&
           def.twoHanded &&
+          grip !== undefined &&
           Object.values(gunOf(def.model)?.compatibility ?? {}).some((certified) => certified.includes(grip)),
       )?.id;
     });
