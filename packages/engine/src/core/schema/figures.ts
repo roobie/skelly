@@ -15,6 +15,7 @@ import {
   tuple,
   boolean as vBoolean,
 } from 'valibot';
+import { UnitQuatSchema } from './actors.ts';
 import { Degrees } from './layouts.ts';
 import { Point, UnitVector } from './models.ts';
 import { Fraction, Id, NonNegative, Positive, PositiveRealSeconds } from './primitives.ts';
@@ -55,8 +56,12 @@ export const FIGURE_LIMB_JOINTS: Readonly<Record<FigureLimb, FigureJoint>> = {
   rightLeg: 'rightHip',
 };
 
-/** An authored limb: its model and the model anchor that sits at, and turns about, its body joint. */
-const FigureLimbSchema = strictObject({ model: Id, joint: Id });
+/**
+ * An authored limb: its model and the model anchor that sits at, and turns about, its body joint. `turn`, in the body
+ * model's frame, is how the limb rests turned about that joint off the way its model hangs, as an arm swung clear of
+ * the trunk.
+ */
+const FigureLimbSchema = strictObject({ model: Id, joint: Id, turn: optional(UnitQuatSchema) });
 
 /** The arm model's segments, each a part the first-person view turns about its own joint; `packages/deadvox/DESIGN.md`, "Models". */
 export const ARM_SEGMENTS = ['upper', 'fore', 'hand', 'fingers', 'thumb'] as const;
@@ -66,12 +71,15 @@ export type ArmSegment = (typeof ARM_SEGMENTS)[number];
 /** One segment: the model's part, and the model anchor it turns about. */
 const SegmentSchema = strictObject({ part: Id, pivot: Id });
 
-/** One arm segment: its parts turn together about its model anchor. A segment can mount a separate model on the arm. */
+/**
+ * One arm segment: its parts turn together about its pivot anchor. A segment drawn by a model of its own (`mount`)
+ * hangs that model's pivot anchor at the arm model's `anchor`, turned by `turn` in the arm model's frame; its parts and
+ * pivot are then that model's.
+ */
 const ArmSegmentSchema = strictObject({
   parts: pipe(array(Id), minLength(1)),
   pivot: Id,
-  model: optional(Id),
-  mount: optional(strictObject({ anchor: Id, turn: tuple([number(), number(), number(), number()]) })),
+  mount: optional(strictObject({ model: Id, anchor: Id, turn: UnitQuatSchema })),
 });
 
 /** How a hand closes: the fingers curl at the knuckles; the thumb folds across the palm and in toward it. */
@@ -114,6 +122,13 @@ const ArmRigSchema = strictObject({
 });
 
 export type ArmRigDef = InferOutput<typeof ArmRigSchema>;
+
+/** The arm segments drawn by a model of their own, each with that model's id. */
+export const mountedArmSegments = (rig: ArmRigDef): [ArmSegment, string][] =>
+  ARM_SEGMENTS.flatMap((segment): [ArmSegment, string][] => {
+    const { mount } = rig[segment];
+    return mount ? [[segment, mount.model]] : [];
+  });
 
 /** The leg model's segments below the thigh, each turned about its own joint as a stance bends the leg. */
 export const LEG_SEGMENTS = ['shin', 'foot'] as const;

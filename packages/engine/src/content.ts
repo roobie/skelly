@@ -93,6 +93,7 @@ export {
   type LegSegment,
   type LookDefaultsDef,
   ModelSchema,
+  mountedArmSegments,
   type NightVision,
   PILE_DISPLAY_KIND,
   type PlayerDef,

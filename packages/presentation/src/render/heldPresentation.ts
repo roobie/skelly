@@ -1,9 +1,9 @@
 import {
-  ARM_SEGMENTS,
   type ArmRigDef,
   type ArmSegment,
   type FigureDef,
   type ModelDef,
+  mountedArmSegments,
   type Registry,
 } from '@skelly/engine/content';
 import { defOf, type HandSide, type Item } from '@skelly/engine/inventory';
@@ -47,11 +47,7 @@ const armSegmentModels = (
   models: ModelLibrary | undefined,
 ): Map<ArmSegment, ArmRigSegmentModel> | undefined => {
   const segments = new Map<ArmSegment, ArmRigSegmentModel>();
-  for (const segment of ARM_SEGMENTS) {
-    const id = figure.armRig[segment].model;
-    if (id === undefined) {
-      continue;
-    }
+  for (const [segment, id] of mountedArmSegments(figure.armRig)) {
     const definition = registry.models.get(id);
     const scene = definition && models?.has(definition.id) ? models.part(definition.id) : undefined;
     if (!(definition && scene)) {

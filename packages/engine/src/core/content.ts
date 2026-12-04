@@ -81,6 +81,7 @@ import {
   LEG_SEGMENTS,
   type LootEntry,
   type ModelDef,
+  mountedArmSegments,
   type RecipeCategoryDef,
   type RecipeDef,
   type RecoveryWork,
@@ -2988,35 +2989,29 @@ interface FigurePartNames {
 }
 
 const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
+  const segmentParts = (segment: ArmSegment): [string, string][] =>
+    figure.armRig[segment].parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]);
+  const armSegments = ARM_SEGMENTS.filter((segment) => figure.armRig[segment].mount === undefined);
   const rigAnchors: [string, string][] = [
-    ...ARM_SEGMENTS.flatMap((segment): [string, string][] => {
-      const entry = figure.armRig[segment];
-      if (entry.model === undefined) {
-        return [[`.armRig.${segment}.pivot`, entry.pivot]];
-      }
-      return entry.mount === undefined ? [] : [[`.armRig.${segment}.mount.anchor`, entry.mount.anchor]];
+    ...ARM_SEGMENTS.map((segment): [string, string] => {
+      const { mount, pivot } = figure.armRig[segment];
+      return mount ? [`.armRig.${segment}.mount.anchor`, mount.anchor] : [`.armRig.${segment}.pivot`, pivot];
     }),
     ['.armRig.grip', figure.armRig.grip],
   ];
-  const rigParts = ARM_SEGMENTS.flatMap((segment): [string, string][] => {
-    const entry = figure.armRig[segment];
-    return entry.model === undefined
-      ? entry.parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part])
-      : [];
-  });
+  const rigParts = armSegments.flatMap(segmentParts);
   const mountedSegments = ARM_SEGMENTS.flatMap((segment): FigurePartNames[] => {
-    const entry = figure.armRig[segment];
-    if (entry.model === undefined) {
-      return [];
-    }
-    return [
-      {
-        path: `.armRig.${segment}`,
-        model: entry.model,
-        anchors: [[`.armRig.${segment}.pivot`, entry.pivot]],
-        parts: entry.parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]),
-      },
-    ];
+    const { mount, pivot } = figure.armRig[segment];
+    return mount
+      ? [
+          {
+            path: `.armRig.${segment}.mount`,
+            model: mount.model,
+            anchors: [[`.armRig.${segment}.pivot`, pivot]],
+            parts: segmentParts(segment),
+          },
+        ]
+      : [];
   });
   const legAnchors = LEG_SEGMENTS.map((segment): [string, string] => [
     `.legRig.${segment}.pivot`,
@@ -3059,17 +3054,14 @@ const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
 const isArm = (limb: FigureLimb): boolean => FIGURE_LIMB_JOINTS[limb].endsWith('Shoulder');
 
 /**
- * Every arm-model part turns with exactly one arm segment: the first-person view draws only the parts the rig hangs,
- * so a part left out would vanish from view, and a part listed twice would be hung twice.
+ * Every part of an arm model, or of a model an arm segment mounts, turns with exactly one arm segment: the
+ * first-person view draws only the parts the rig hangs, so a part left out would vanish from view, and a part listed
+ * twice would be hung twice.
  */
 const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureDef): void => {
-  const segmentsByModel = new Map<string, Map<string, ArmSegment>>();
+  const segmentOf = new Map<string, ArmSegment>();
   for (const segment of ARM_SEGMENTS) {
-    const entry = figure.armRig[segment];
-    const id = entry.model ?? figure.limbs.leftArm.model;
-    const segmentOf = segmentsByModel.get(id) ?? new Map<string, ArmSegment>();
-    segmentsByModel.set(id, segmentOf);
-    entry.parts.forEach((part, index) => {
+    figure.armRig[segment].parts.forEach((part, index) => {
       const owner = segmentOf.get(part);
       if (owner === undefined) {
         segmentOf.set(part, segment);
@@ -3082,14 +3074,18 @@ const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureD
         );
       }
     });
-    if (entry.model !== undefined && entry.mount === undefined) {
-      report('figures', figure.id, `.armRig.${segment}.mount`, `model "${entry.model}" needs an arm mount`);
-    }
   }
-  for (const [id, segmentOf] of segmentsByModel) {
+  const models: [string, string][] = [
+    ...FIGURE_LIMBS.filter(isArm).map((limb): [string, string] => [`.limbs.${limb}.model`, figure.limbs[limb].model]),
+    ...mountedArmSegments(figure.armRig).map(([segment, id]): [string, string] => [
+      `.armRig.${segment}.mount.model`,
+      id,
+    ]),
+  ];
+  for (const [path, id] of models) {
     for (const part of Object.keys(registry.models.get(id)?.parts ?? {})) {
       if (!segmentOf.has(part)) {
-        report('figures', figure.id, '.armRig', `model "${id}" part "${part}" is in no arm rig segment`);
+        report('figures', figure.id, path, `model "${id}" part "${part}" is in no arm rig segment`);
       }
     }
   }

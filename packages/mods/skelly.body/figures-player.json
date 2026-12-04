@@ -113,10 +113,10 @@
         },
         "shoulderFromEye": [0.29999999999999999, -0.55000000000000004, 0.050000000000000003],
         "thumb": {
-          "model": "player_thumb",
           "mount": {
             "anchor": "thumb_root",
-            "turn": [-0.23685887074687195, 0.73917645802560028, -0.077774274531133253, 0.62567339840399183]
+            "model": "player_thumb",
+            "turn": [-0.32017685688408459, 0.70708609169363801, -0.0054091527447624049, 0.63046552666726219]
           },
           "parts": ["thumb_01", "thumb_02", "thumb_03"],
           "pivot": "thumb_root"
@@ -135,7 +135,7 @@
           "turn": [0, 0, 0]
         },
         "head": {
-          "at": [0, 0.080399999999999999, 0],
+          "at": [0, 0.10580000000000001, 0],
           "insideView": true,
           "part": "body",
           "pivot": "head",
@@ -313,7 +313,8 @@
       "limbs": {
         "leftArm": {
           "joint": "shoulder",
-          "model": "player_arm"
+          "model": "player_arm",
+          "turn": [0, 0, 0.11483721778710633, 0.99338432311513591]
         },
         "leftLeg": {
           "joint": "hip",
@@ -321,7 +322,8 @@
         },
         "rightArm": {
           "joint": "shoulder",
-          "model": "player_arm"
+          "model": "player_arm",
+          "turn": [0, 0, -0.11483721778710633, 0.99338432311513591]
         },
         "rightLeg": {
           "joint": "hip",

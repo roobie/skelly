@@ -3,10 +3,20 @@
 local digit(name) = [name + '_01', name + '_02', name + '_03'];
 local fingerParts = std.flattenArrays([digit(finger) for finger in ['index', 'middle', 'ring', 'pinky']]);
 local thumbParts = digit('thumb');
+local quaternion = import 'tools/jsonnet/lib/quaternion.libsonnet';
 local segment(part, pivot) = { part: part, pivot: pivot };
-local armSegment(parts, pivot, model=null, mount=null) = { parts: parts, pivot: pivot }
-  + if model == null then {} else { model: model, mount: mount };
-local limb(model, joint) = { model: model, joint: joint };
+local armSegment(parts, pivot, mount=null) = { parts: parts, pivot: pivot }
+  + if mount == null then {} else { mount: mount };
+// The doll the assets pose: where each model sits on the bust, turned as it rests. Each limb model is drawn on both
+// sides, so a mirrored site's turn is the turn that model takes on the left.
+local dollSites = (import 'packages/skelly-assets/built/skelly.body/motions/doll.rig.json').doll;
+local restTurn(model, mirrored) = [
+  site.turn
+  for site in dollSites
+  if site.model == model && std.get(site, 'mirror', false) == mirrored
+][0];
+local limb(model, joint, turn=null) = { model: model, joint: joint }
+  + if turn == null then {} else { turn: turn };
 local frame(part, pivot=null) = {
   part: part, at: [0, 0, 0], turn: [0, 0, 0], insideView: false,
 } + if pivot == null then {} else { pivot: pivot };
@@ -37,10 +47,11 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         head: segment('head', 'head'),
         eyes: ['eye_left', 'eye_right'],
       },
-      // Each limb is mirror-symmetric, so one model hangs on either side.
+      // Each limb is mirror-symmetric, so one model hangs on either side. The arms rest swung out from the trunk as
+      // the doll holds them, so the hands hang clear of the hips.
       limbs: {
-        leftArm: limb('player_arm', 'shoulder'),
-        rightArm: limb('player_arm', 'shoulder'),
+        leftArm: limb('player_arm', 'shoulder', restTurn('player_arm', true)),
+        rightArm: limb('player_arm', 'shoulder', restTurn('player_arm', false)),
         leftLeg: limb('player_leg', 'hip'),
         rightLeg: limb('player_leg', 'hip'),
       },
@@ -53,9 +64,14 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         fore: armSegment(['fore'], 'elbow'),
         hand: armSegment(['palm'], 'wrist'),
         fingers: armSegment(fingerParts, 'knuckles'),
-        // The doll mounts this separate limb on the arm's thumb root in its own authored frame.
-        thumb: armSegment(thumbParts, 'thumb_root', 'player_thumb', {
-          anchor: 'thumb_root', turn: [-0.23685887074687195, 0.7391764580256003, -0.07777427453113325, 0.6256733984039918],
+        // The thumb is a model of its own; the doll sets it on the bust, so its turn on the arm is the doll's
+        // thumb turn taken back out of the arm's rest swing.
+        thumb: armSegment(thumbParts, 'thumb_root', {
+          model: 'player_thumb',
+          anchor: 'thumb_root',
+          turn: quaternion.multiply(
+            quaternion.inverse(restTurn('player_arm', false)), restTurn('player_thumb', false),
+          ),
         }),
         grip: 'grip',
         elbowPole: {
@@ -80,9 +96,11 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         // Where the view hangs the right arm, from the eye; the left mirrors it.
         shoulderFromEye: [0.3, -0.55, 0.05],
       },
-      // Gear shares the body's anchors and camera mask so it cannot reveal a hidden body's interior.
+      // Gear shares the body's anchors and camera mask so it cannot reveal a hidden body's interior. The head frame sits
+      // just under the eyes, where the assets seat goggles and lamps (`headFrameRise` in
+      // `packages/skelly-assets/models/measures/bust.libsonnet`); the built bust doesn't export it.
       attachmentFrames: {
-        head: { part: 'body', pivot: 'head', at: [0, 0.0804, 0], turn: [0, 180, 0], insideView: true },
+        head: { part: 'body', pivot: 'head', at: [0, 0.1058, 0], turn: [0, 180, 0], insideView: true },
         torso: torsoFrame,
         clothing_body: torsoFrame,
         left_sleeve: frame('leftArm'),

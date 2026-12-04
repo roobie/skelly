@@ -733,7 +733,7 @@ export type ActorBody = InferOutput<typeof ActorBodySchema>;
 
 export const QuatSchema = tuple([Finite, Finite, Finite, Finite]);
 
-const UnitQuatSchema = pipe(
+export const UnitQuatSchema = pipe(
   QuatSchema,
   check((q) => nearUnit(vecLength(q)), 'quaternion must be unit length'),
 );

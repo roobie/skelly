@@ -84,15 +84,13 @@ export const mountArmSegments = (
   rig: ArmRigDef,
   segments: ReadonlyMap<ArmSegment, ArmRigSegmentModel>,
 ): void => {
-  for (const segment of ARM_SEGMENTS) {
-    const entry = rig[segment];
-    const attached = segments.get(segment);
-    if (!attached || entry.mount === undefined) {
-      continue;
+  for (const [segment, attached] of segments) {
+    const { mount } = rig[segment];
+    if (mount) {
+      attached.scene.position.copy(anchorOf(arm, mount.anchor));
+      attached.scene.quaternion.fromArray(mount.turn);
+      scene.add(attached.scene);
     }
-    attached.scene.position.copy(anchorOf(arm, entry.mount.anchor));
-    attached.scene.quaternion.fromArray(entry.mount.turn);
-    scene.add(attached.scene);
   }
 };
 
@@ -113,7 +111,6 @@ export const buildArmRig = (
 ) => {
   mountArmSegments({ definition: model, scene }, rig, segments);
   scene.updateMatrixWorld(true);
-  const segmentModel = (segment: ArmSegment): ArmModelDef => segments.get(segment)?.definition ?? model;
   const nodes = Object.fromEntries(
     ARM_SEGMENTS.map((segment) => [
       segment,
@@ -125,15 +122,16 @@ export const buildArmRig = (
   ) as Record<ArmSegment, { node: Object3D; placed: Matrix4 }[]>;
   const pivots = Object.fromEntries(
     ARM_SEGMENTS.map((segment) => {
-      const entry = rig[segment];
+      const { mount, pivot } = rig[segment];
       const mounted = segments.get(segment);
-      const pivot = anchorOf(segmentModel(segment), entry.pivot);
-      if (!mounted || entry.mount === undefined) {
-        return [segment, pivot];
+      if (!(mount && mounted)) {
+        return [segment, anchorOf(model, pivot)];
       }
       return [
         segment,
-        pivot.applyQuaternion(new Quaternion().fromArray(entry.mount.turn)).add(anchorOf(model, entry.mount.anchor)),
+        anchorOf(mounted.definition, pivot)
+          .applyQuaternion(new Quaternion().fromArray(mount.turn))
+          .add(anchorOf(model, mount.anchor)),
       ];
     }),
   ) as Record<ArmSegment, Vector3>;

@@ -1,7 +1,6 @@
 // The player's world body: the figure row's authored models posed about their joints.
 
 import {
-  ARM_SEGMENTS,
   type ArmSegment,
   FIGURE_LIMB_JOINTS,
   FIGURE_LIMBS,
@@ -11,6 +10,7 @@ import {
   LEG_SEGMENTS,
   type LegSegment,
   type ModelDef,
+  mountedArmSegments,
   type Registry,
 } from '@skelly/engine/content';
 import { defOf, type HandSide, type Inventory, type Item, type WornItems } from '@skelly/engine/inventory';
@@ -157,9 +157,7 @@ const playerFigureLayout = (
 export const figureModelIds = (figure: FigureDef): string[] => [
   figure.body.model,
   ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),
-  ...ARM_SEGMENTS.flatMap((segment) =>
-    figure.armRig[segment].model === undefined ? [] : [figure.armRig[segment].model],
-  ),
+  ...mountedArmSegments(figure.armRig).map(([, model]) => model),
 ];
 
 /** Where the first-person view hangs an arm, in the eye's frame (`src/render/hands.ts`, `HeldItems`). */
@@ -304,6 +302,24 @@ const hangFromPivots = (
   });
 };
 
+/** A limb's model turned about its joint into the rest its figure row gives it, or the model as it hangs. */
+const restOnJoint = (
+  scene: Object3D,
+  limb: FigureDef['limbs'][FigureLimb] | undefined,
+  anchors: Readonly<Record<string, Vec3>>,
+): Object3D => {
+  if (!limb?.turn) {
+    return scene;
+  }
+  const rest = new Group();
+  rest.name = 'figure-limb-rest';
+  rest.position.set(...anchors[limb.joint]!);
+  rest.quaternion.fromArray(limb.turn);
+  scene.position.sub(rest.position);
+  rest.add(scene);
+  return rest;
+};
+
 const hiddenWornGroupNames = new WeakMap<Registry, ReadonlySet<string>>();
 const hiddenWornGroupNamesOf = (registry: Registry): ReadonlySet<string> => {
   let names = hiddenWornGroupNames.get(registry);
@@ -322,11 +338,7 @@ const armSegmentModels = (
   models: ModelLibrary,
 ): Map<ArmSegment, ArmRigSegmentModel> | undefined => {
   const segments = new Map<ArmSegment, ArmRigSegmentModel>();
-  for (const segment of ARM_SEGMENTS) {
-    const id = figure.armRig[segment].model;
-    if (id === undefined) {
-      continue;
-    }
+  for (const [segment, id] of mountedArmSegments(figure.armRig)) {
     if (!models.has(id)) {
       return undefined;
     }
@@ -718,27 +730,33 @@ export class PlayerMeshes {
         continue;
       }
       const chain = this.pivotedParts[pivotedKind(part.name)];
-      this.pivots.set(part, hangFromPivots(scene, this.modelDefs.get(part.model)?.anchors ?? {}, chain));
+      const anchors = this.modelDefs.get(part.model)?.anchors ?? {};
+      this.pivots.set(part, hangFromPivots(scene, anchors, chain));
       this.addNeckSkin(part);
       registerBaseParts(this.baseParts, part.name, scene);
-      model.add(scene);
+      model.add(restOnJoint(scene, part.name === 'body' ? undefined : this.figure.limbs[part.name], anchors));
       model.traverse((object) => object.layers.set(this.layer));
       this.drawn.set(part, model);
       this.group.add(castsAndReceives(model));
-      for (const [name, entry] of Object.entries(this.figure.attachmentFrames)) {
-        if (entry.part !== part.name) {
-          continue;
-        }
-        const index = chain.findIndex((pivot) => pivot.pivot === entry.pivot);
-        const parent = entry.pivot === undefined ? scene : this.pivots.get(part)![index]!;
-        const frame = new Group();
-        frame.name = `wear-frame-${name}`;
-        frame.layers.set(this.layer);
-        frame.position.set(...entry.at);
-        frame.rotation.set(...(entry.turn.map((degrees) => degrees * RADIANS) as Vec3));
-        parent.add(frame);
-        this.attachmentFrames.set(name, frame);
+      this.addAttachmentFrames(part, scene, chain);
+    }
+  }
+
+  /** Hangs each attachment frame on `part` from its pivot, or from the part's model when it names none. */
+  private addAttachmentFrames(part: FigurePart, scene: Object3D, chain: readonly PivotedParts[]): void {
+    for (const [name, entry] of Object.entries(this.figure.attachmentFrames)) {
+      if (entry.part !== part.name) {
+        continue;
       }
+      const index = chain.findIndex((pivot) => pivot.pivot === entry.pivot);
+      const parent = entry.pivot === undefined ? scene : this.pivots.get(part)![index]!;
+      const frame = new Group();
+      frame.name = `wear-frame-${name}`;
+      frame.layers.set(this.layer);
+      frame.position.set(...entry.at);
+      frame.rotation.set(...(entry.turn.map((degrees) => degrees * RADIANS) as Vec3));
+      parent.add(frame);
+      this.attachmentFrames.set(name, frame);
     }
   }
 

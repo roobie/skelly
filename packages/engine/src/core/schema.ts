@@ -12,7 +12,13 @@ export type {
   HeldPosesDef,
   LegSegment,
 } from './schema/figures.ts';
-export { ARM_SEGMENTS, FIGURE_LIMB_JOINTS, FIGURE_LIMBS, LEG_SEGMENTS } from './schema/figures.ts';
+export {
+  ARM_SEGMENTS,
+  FIGURE_LIMB_JOINTS,
+  FIGURE_LIMBS,
+  LEG_SEGMENTS,
+  mountedArmSegments,
+} from './schema/figures.ts';
 export type {
   ActorDef,
   ActorFigureDef,

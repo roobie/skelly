@@ -51,8 +51,7 @@ describe('mountArmSegments', () => {
       thumb: {
         parts: ['thumb'],
         pivot: 'thumbRoot',
-        model: 'thumb',
-        mount: { anchor: 'thumbRoot', turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] },
+        mount: { model: 'thumb', anchor: 'thumbRoot', turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] },
       },
     } as ArmRigDef;
     mountArmSegments(

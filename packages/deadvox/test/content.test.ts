@@ -3605,7 +3605,10 @@ describe('content', () => {
       capability: undefined,
     }));
     // Only the models the figure row names: the full base pack would cost a whole admission the check does not read.
-    const figureModelIds = new Set([body.model, ...Object.values(limbs).map(({ model }) => model)]);
+    const mountedModels = Object.values(player.armRig as Record<string, { mount?: { model: string } }>).flatMap(
+      (segment) => segment.mount?.model ?? [],
+    );
+    const figureModelIds = new Set([body.model, ...Object.values(limbs).map(({ model }) => model), ...mountedModels]);
     const models = base.flatMap(
       ({ data }) => (data as { models?: { id: string }[] }).models?.filter(({ id }) => figureModelIds.has(id)) ?? [],
     );
@@ -3650,7 +3653,7 @@ describe('content', () => {
 
   it('reports an arm-model part that turns with no arm rig segment, or with more than one', () => {
     const figuresFile = base.find(({ source }) => source === 'figures-player.json')!;
-    type Rig = Record<string, { parts: string[] }>;
+    type Rig = Record<string, { parts: string[]; pivot: string }>;
     interface Model {
       id: string;
       parts: Record<string, unknown>;
@@ -3659,7 +3662,8 @@ describe('content', () => {
     const { body, limbs } = player as { body: { model: string }; limbs: Record<string, { model: string }> };
     const baseModels = base.flatMap(({ data }) => (data as { models?: Model[] }).models ?? []);
     const modelOf = (id: string) => baseModels.find((model) => model.id === id)!;
-    // The fixture arms keep the player arm's anchors, which the rest of the row names, and own every part name.
+    // The fixture arms keep the player arm's anchors, which the rest of the row names, and own every part name, so no
+    // segment mounts a model of its own.
     const playerArm = modelOf(limbs.rightArm!.model);
     const [partShape] = Object.values(playerArm.parts);
     const segmentParts = Object.fromEntries(ARM_SEGMENTS.map((segment) => [segment, `fixture_${segment}`]));
@@ -3672,7 +3676,7 @@ describe('content', () => {
     const rig = {
       ...playerRig,
       ...Object.fromEntries(
-        ARM_SEGMENTS.map((segment) => [segment, { ...playerRig[segment], parts: [segmentParts[segment]] }]),
+        ARM_SEGMENTS.map((segment) => [segment, { pivot: playerRig[segment]!.pivot, parts: [segmentParts[segment]] }]),
       ),
     };
     const armed = (model: string) => ({
