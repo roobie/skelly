@@ -150,7 +150,14 @@ export const driveLinkIssues = (fittings: readonly DriveLinkFitting[]): (readonl
       ? [[id, `feeds fittings and its own wheels, so its split needs a "${OWN_WHEELS}" output`]]
       : [],
   );
-  return [...linkIssues, ...unsplit];
+  // Only wheel ends sharing an axle are divided by an open differential; any other division is the part's to declare.
+  const undivided = fittings.flatMap(({ id, split }): (readonly [string, string])[] => {
+    const fed = fittings.filter(({ drive }) => drive?.from === id);
+    return !split && fed.length > 1 && fed.some(({ finalDrive }) => finalDrive === undefined)
+      ? [[id, 'divides the drive between fittings and needs a split to say how']]
+      : [];
+  });
+  return [...linkIssues, ...unsplit, ...undivided];
 };
 
 /** The gear a gearbox is in: from the lowest, or in reverse. */
@@ -268,10 +275,11 @@ export class Powertrain {
     this.gear = this.nextGear(demand, Math.abs(output));
     const ratio = this.ratioOf(this.gear);
     const raw = Math.abs(output) * ratio * REVS_PER_RADIAN;
-    const floor = demand.throttle > 0 ? this.launchRevs : engine.idleRevs;
-    const revs = Math.min(Math.max(raw, floor), engine.redlineRevs);
+    const coupled = Math.min(Math.max(raw, engine.idleRevs), engine.redlineRevs);
+    const revs = demand.throttle > 0 ? Math.min(Math.max(coupled, this.launchRevs), engine.redlineRevs) : coupled;
     const drive = demand.throttle * this.pullAt(raw) * ratio * (this.gear === REVERSE_GEAR ? -1 : 1);
-    const rev = (revs - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
+    // A slipping clutch passes no braking, so it follows the speed the wheels turn the engine at, not the raised one.
+    const rev = (coupled - engine.idleRevs) / (engine.redlineRevs - engine.idleRevs);
     const braking = -Math.sign(output) * (1 - demand.throttle) * engine.brakingNm * rev * ratio;
     return {
       gear: this.gear,

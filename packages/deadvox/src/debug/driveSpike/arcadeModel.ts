@@ -235,7 +235,8 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     reading = powertrain?.step(demand, speedsAt(along), weights);
     const pull =
       (reading?.torques ?? []).reduce((sum, torque, index) => sum + torque / wheels[index]!.radius, 0) / massKg;
-    const blocked = pull > 0 ? edge.forward : edge.behind;
+    // A pull against the way the car moves, the engine's braking, takes it away from any edge it is heading for.
+    const blocked = pull * along >= 0 && (pull > 0 ? edge.forward : edge.behind);
     return (blocked ? 0 : clamp(pull, -ARCADE_TUNING.tractionAccel, ARCADE_TUNING.tractionAccel)) * STEP_SECONDS;
   };
 

@@ -45,6 +45,17 @@ local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'struc
 // `VehicleGearboxSchema`).
 local engine(id, name, size, data) = part(id, name, size, ['power']) + { vehicle+: { engine: data } };
 local gearbox(id, name, size, data) = part(id, name, size, ['transmission']) + { vehicle+: { gearbox: data } };
+// A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
+// model, as the release has no transfer case for it.
+local withTransferCase(box) = box + {
+  id: box.id + '_4wd',
+  name: box.name + ' with transfer case',
+  model: box.id,
+  vehicle+: { split: { front: 0.5, rear: 0.5 } },
+};
+local gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6, shiftMargin: 0.05 });
+local gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4, shiftMargin: 0.05 });
+local gearboxHeavy = gearbox('gearbox_heavy', 'Heavy gearbox', [6, 4], { ratios: [6.5, 3.8, 2.4, 1.55, 1.0, 0.75], reverseRatio: 6.0, shiftMargin: 0.05 });
 local linked = vehicles.linked;
 // A car's drive: the engine feeds the gearbox, which feeds either the front struts or, by a prop shaft, the rear axle.
 local frontDriven = { gearbox: 'engine', front_strut_near: 'gearbox', front_strut_far: 'gearbox' };
@@ -319,11 +330,11 @@ local tacticalSupports = {
 };
 local lightTacticalVehicle = releasedFittings(tacticalSites, tacticalSupports, 'paint-fde', ['front_wheel', 'rear_wheel'], drives={
   gearbox: { from: 'engine' },
-  rear_prop_shaft: { from: 'gearbox' },
-  front_prop_shaft: { from: 'gearbox' },
+  rear_prop_shaft: { from: 'gearbox', output: 'rear' },
+  front_prop_shaft: { from: 'gearbox', output: 'front' },
   rear_axle: { from: 'rear_prop_shaft' },
   front_axle: { from: 'front_prop_shaft' },
-});
+}, parts={ gearbox: 'gearbox_truck_4wd' });
 // The tracked fighting vehicle's hull is welded plate, so its panels rest on the belly; the running gear hangs from
 // the hull on each side, and each track rests on the sprocket, idler and road wheels it wraps. What a track rests on is
 // what it runs round, and resting on the driven sprocket is what makes it driven, so the supports say how the vehicle
@@ -421,11 +432,11 @@ local classic4x4Supports = {
 };
 local classic4x4 = releasedFittings(classic4x4Sites, classic4x4Supports, 'paint-sand', ['front_wheel', 'rear_wheel'], drives={
   gearbox: { from: 'engine' },
-  prop_shaft: { from: 'gearbox' },
-  front_prop_shaft: { from: 'gearbox' },
+  prop_shaft: { from: 'gearbox', output: 'rear' },
+  front_prop_shaft: { from: 'gearbox', output: 'front' },
   rear_axle: { from: 'prop_shaft' },
   front_axle: { from: 'front_prop_shaft' },
-});
+}, parts={ gearbox: 'gearbox_inline_4wd' });
 // The fuel tank hangs in its straps; the exhaust runs pipe to pipe from the engine, each section on the one before.
 local saloonSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/saloon.placements.json').sites;
 local saloonSupports = {
@@ -873,7 +884,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
     frontStrut,
     part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']),
-    gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6, shiftMargin: 0.05 }),
+    gearboxInline,
+    withTransferCase(gearboxInline),
     gearbox('gearbox_transaxle', 'Transaxle gearbox', [4, 3], { ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 3.3, shiftMargin: 0.05 }),
     part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], opening=opens.lid),
     part('muscle_car_dashboard', 'Muscle car dashboard', pileSize, ['structure']),
@@ -929,7 +941,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]],
       brakingNm: 90,
     }),
-    gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4, shiftMargin: 0.05 }),
+    gearboxTruck,
+    withTransferCase(gearboxTruck),
     part('radiator_van', 'Van radiator', [8, 4], []),
     part('exhaust_military', 'Military exhaust', [10, 2], []),
     part('marker_lamp', 'Marker lamp', [2, 1], ['light']),
@@ -974,7 +987,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('headlamp_military', 'Military headlamp', [2, 2], ['light', 'glazing']),
     part('cv9040_road_arm', 'Fighting vehicle road arm', [5, 3], ['structure']),
     part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']),
-    part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], []) + { vehicle+: { finalDrive: 4.5 } },
+    part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], []) + { vehicle+: { finalDrive: 5.6 } },
     part('track_idler_armoured', 'Track idler', [6, 6], []),
     part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']),
     part('classic_4x4_shell', '4×4 body shell', pileSize, ['structure', 'protection', 'storage']),
@@ -1048,7 +1061,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       torqueCurve: [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]],
       brakingNm: 160,
     }),
-    gearbox('gearbox_heavy', 'Heavy gearbox', [6, 4], { ratios: [6.5, 3.8, 2.4, 1.55, 1.0, 0.75], reverseRatio: 6.0, shiftMargin: 0.05 }),
+    gearboxHeavy,
+    withTransferCase(gearboxHeavy),
     part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
     part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']),
     part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } },

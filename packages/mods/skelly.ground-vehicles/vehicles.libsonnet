@@ -118,7 +118,8 @@ local siteName(id) =
   // spinning site turns about its axle, the model's x axis through its place, as the vehicle travels. `stowed` is the
   // load-out by site stem, slot id to item. `drives` is where a site stem takes its drive from, `{ from: stem, output }`
   // (or the id of one site of a numbered row), resolved like a support so a wheel's axle is its own side's and row's.
-  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={})::
+  // `parts` fits another part than the release names at a site id, as a build whose gearbox also divides the drive.
+  releasedFittings(sites, supports, finish, spins=[], stowed={}, drives={}, parts={})::
     local ids = std.set([site.id for site in sites]);
     [
       local name = siteName(site.id);
@@ -134,6 +135,7 @@ local siteName(id) =
       // load-out of its own kit, which this game need not have, so the game authors its own; `behind` stays, since the
       // closure it names keeps the stowage out of reach while shut.
       std.foldl(std.objectRemoveKey, ['swing', 'rides', 'stowed'], site) + { supportedBy: std.flattenArrays([own(support) for support in supports[name.stem]]), finish: finish }
+      + (if std.objectHas(parts, site.id) then { part: parts[site.id] } else {})
       + (if std.member(spins, name.stem) then { spin: true } else {})
       + (if std.objectHas(stowed, name.stem) then { stowed: stowed[name.stem] } else {})
       + (if std.objectHas(drives, driveKey) then { drive: drives[driveKey] { from: own(drives[driveKey].from)[0] } } else {})

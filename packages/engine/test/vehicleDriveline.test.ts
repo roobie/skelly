@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VehicleEngine, VehicleGearbox } from '../src/core/schema.ts';
-import { drivePlanOf, Powertrain, REVERSE_GEAR } from '../src/core/vehicleDriveline.ts';
+import { driveLinkIssues, drivePlanOf, Powertrain, REVERSE_GEAR } from '../src/core/vehicleDriveline.ts';
 
 const ENGINE: VehicleEngine = {
   idleRevs: 800,
@@ -17,6 +17,8 @@ const WHEEL_RADIUS = 0.3;
 const FINAL_DRIVE = 4;
 const THROTTLE = { throttle: 1, reverse: false };
 const LIFTED = { throttle: 0, reverse: false };
+/** Slow enough that the wheels turn the engine below idle. */
+const CRAWL = 0.05;
 
 /** A rear-drive car: engine, gearbox, prop shaft and an axle carrying two wheels. */
 const rearDrive = (without: readonly string[] = []) =>
@@ -103,6 +105,29 @@ describe('the drive links', () => {
   });
 });
 
+describe('the drive link issues', () => {
+  const dividedBy = (split?: Record<string, number>) => [
+    { id: 'engine', supportedBy: [], engine: ENGINE },
+    { id: 'gearbox', supportedBy: [], gearbox: GEARBOX, drive: { from: 'engine' }, ...(split ? { split } : {}) },
+    { id: 'front', supportedBy: [], drive: { from: 'gearbox', ...(split ? { output: 'front' } : {}) } },
+    { id: 'rear', supportedBy: [], drive: { from: 'gearbox', ...(split ? { output: 'rear' } : {}) } },
+  ];
+
+  it('refuse a part that divides the drive between shafts without saying how', () => {
+    expect(driveLinkIssues(dividedBy()).map(([id]) => id)).toEqual(['gearbox']);
+    expect(driveLinkIssues(dividedBy({ front: 0.5, rear: 0.5 }))).toEqual([]);
+  });
+
+  it('leave the two wheel ends of an axle to its open differential', () => {
+    const ends = [
+      { id: 'gearbox', gearbox: GEARBOX },
+      { id: 'near', finalDrive: 4, drive: { from: 'gearbox' } },
+      { id: 'far', finalDrive: 4, drive: { from: 'gearbox' } },
+    ];
+    expect(driveLinkIssues(ends)).toEqual([]);
+  });
+});
+
 describe('the powertrain', () => {
   it('keeps the engine between idle and its redline, at a standstill and far past the speed it can drive at', () => {
     const powertrain = powertrainOf(2);
@@ -142,15 +167,22 @@ describe('the powertrain', () => {
     }
   });
 
-  it('drags no harder than the engine does when the car is standing, so it does not creep backwards and forwards', () => {
-    const { torques } = powertrainOf(2).step(LIFTED, rolling(0), ahead());
-    expect(torques).toEqual([0, 0]);
+  it('fades its drag away as the car crawls, so it does not creep backwards and forwards', () => {
+    const { torques } = powertrainOf(2).step(LIFTED, rolling(CRAWL), ahead());
+    for (const torque of torques) {
+      expect(torque).toBeCloseTo(0, 6);
+    }
   });
 
-  it('drives astern in reverse gear', () => {
-    const { gear, torques } = powertrainOf(2).step({ throttle: 1, reverse: true }, rolling(0), [-1, -1]);
-    expect(gear).toBe(REVERSE_GEAR);
+  it('pulls the car on at a crawl under a light throttle, as a slipping clutch passes no engine braking', () => {
+    const { torques } = powertrainOf(2).step({ throttle: 0.05, reverse: false }, rolling(CRAWL), ahead());
     expect(torques.every((torque) => torque > 0)).toBe(true);
+  });
+
+  it('drives astern in reverse gear, as the game asks it with a positive weight', () => {
+    const { gear, torques } = powertrainOf(2).step({ throttle: 1, reverse: true }, rolling(0), ahead());
+    expect(gear).toBe(REVERSE_GEAR);
+    expect(torques.every((torque) => torque < 0)).toBe(true);
   });
 
   it('drives the two sides of a build against each other when their shares run opposite ways', () => {

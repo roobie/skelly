@@ -14,7 +14,7 @@ import { sweepGroup } from './sweeps.ts';
 
 const LIFT_METRES = 0.2;
 const SETTLE_STEPS = Math.ceil(1 / STEP_SECONDS);
-/** Long enough for a heavy build to reach its top speed, which the probe reads as the speed the run ended at. */
+/** Long enough for a heavy build to reach its top speed, which the probe reads as the highest speed the run reached. */
 const RUN_STEPS = Math.ceil(120 / STEP_SECONDS);
 const MOTORWAY_SPEED = 100 / 3.6;
 

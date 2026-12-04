@@ -884,7 +884,7 @@
           },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
@@ -904,7 +904,8 @@
         {
           "at": [0, 0.33000000000000002, -0.5],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "rear"
           },
           "finish": "paint-sand",
           "id": "prop_shaft",
@@ -914,7 +915,8 @@
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "front"
           },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
@@ -2414,7 +2416,7 @@
           },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
@@ -2440,7 +2442,8 @@
         {
           "at": [0, 0.33000000000000002, -0.5],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "rear"
           },
           "finish": "paint-sand",
           "id": "prop_shaft",
@@ -2450,7 +2453,8 @@
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "front"
           },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
@@ -2794,7 +2798,7 @@
           },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
@@ -2814,7 +2818,8 @@
         {
           "at": [0, 0.33000000000000002, -0.5],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "rear"
           },
           "finish": "paint-sand",
           "id": "prop_shaft",
@@ -2824,7 +2829,8 @@
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "front"
           },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
@@ -3208,13 +3214,14 @@
           },
           "finish": "paint-fde",
           "id": "gearbox",
-          "part": "gearbox_truck",
+          "part": "gearbox_truck_4wd",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.54000000000000004, -0.87],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "rear"
           },
           "finish": "paint-fde",
           "id": "rear_prop_shaft",
@@ -3224,7 +3231,8 @@
         {
           "at": [-0.20000000000000001, 0.55000000000000004, 1.02],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "front"
           },
           "finish": "paint-fde",
           "id": "front_prop_shaft",

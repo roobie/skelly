@@ -5610,6 +5610,36 @@
     },
     {
       "category": "misc",
+      "id": "gearbox_inline_4wd",
+      "model": "gearbox_inline",
+      "name": "Inline gearbox with transfer case",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 2.6000000000000001,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "gearbox_transaxle",
       "model": "gearbox_transaxle",
       "name": "Transaxle gearbox",
@@ -6761,6 +6791,36 @@
     },
     {
       "category": "misc",
+      "id": "gearbox_truck_4wd",
+      "model": "gearbox_truck",
+      "name": "Truck gearbox with transfer case",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [4.7999999999999998, 2.7000000000000002, 1.6000000000000001, 1, 0.75],
+          "reverseRatio": 4.4000000000000004,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "radiator_van",
       "model": "radiator_van",
       "name": "Van radiator",
@@ -7637,7 +7697,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "finalDrive": 4.5,
+        "finalDrive": 5.5999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8947,6 +9007,36 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_heavy_4wd",
+      "model": "gearbox_heavy",
+      "name": "Heavy gearbox with transfer case",
+      "size": [6, 4],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [6.5, 3.7999999999999998, 2.3999999999999999, 1.55, 1, 0.75],
+          "reverseRatio": 6,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
         }
       },
       "workInProgress": false
@@ -26893,13 +26983,14 @@
           },
           "finish": "paint-fde",
           "id": "gearbox",
-          "part": "gearbox_truck",
+          "part": "gearbox_truck_4wd",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.54000000000000004, -0.87],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "rear"
           },
           "finish": "paint-fde",
           "id": "rear_prop_shaft",
@@ -26909,7 +27000,8 @@
         {
           "at": [-0.20000000000000001, 0.55000000000000004, 1.02],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "front"
           },
           "finish": "paint-fde",
           "id": "front_prop_shaft",
@@ -27939,7 +28031,7 @@
           },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
@@ -27965,7 +28057,8 @@
         {
           "at": [0, 0.33000000000000002, -0.5],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "rear"
           },
           "finish": "paint-sand",
           "id": "prop_shaft",
@@ -27975,7 +28068,8 @@
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "front"
           },
           "finish": "paint-sand",
           "id": "front_prop_shaft",

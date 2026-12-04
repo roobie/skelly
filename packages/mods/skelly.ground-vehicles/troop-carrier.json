@@ -448,7 +448,7 @@
           },
           "finish": "paint-olive",
           "id": "gearbox",
-          "part": "gearbox_heavy",
+          "part": "gearbox_heavy_4wd",
           "supportedBy": ["engine"]
         },
         {
@@ -524,7 +524,8 @@
         {
           "at": [0, 0.52200000000000002, -0.9375],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "front"
           },
           "finish": "paint-olive",
           "id": "axle_2",
@@ -534,7 +535,8 @@
         {
           "at": [0, 0.52200000000000002, -2.125],
           "drive": {
-            "from": "gearbox"
+            "from": "gearbox",
+            "output": "rear"
           },
           "finish": "paint-olive",
           "id": "axle_3",

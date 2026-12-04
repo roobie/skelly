@@ -92,8 +92,8 @@ local apcSupports = {
   vehicleBlueprints: [
     { id: 'apc', name: 'Troop carrier', fittings: vehicles.releasedFittings(apcSites, apcSupports, 'paint-olive', ['wheel'], drives={
       gearbox: { from: 'engine' },
-      axle_2: { from: 'gearbox' },
-      axle_3: { from: 'gearbox' },
-    }) },
+      axle_2: { from: 'gearbox', output: 'front' },
+      axle_3: { from: 'gearbox', output: 'rear' },
+    }, parts={ gearbox: 'gearbox_heavy_4wd' }) },
   ],
 }))
