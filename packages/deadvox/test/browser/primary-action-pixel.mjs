@@ -15,6 +15,7 @@ import { inventorySelectionChanged } from './inventory-selection.ts';
 import { lookTo } from './lookInput.mjs';
 import { observationPlugin, timePhase } from './primary-action-observation.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage, playTestUrl } from './primaryActionPage.mjs';
+import { savedBodyFlow } from './saved-body-flow.mjs';
 import { installScopedGun } from './scoped-gun.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
 import { createStageServer, listeningPort } from './stageServer.mjs';
@@ -1775,7 +1776,10 @@ try {
   );
   /** @type {Record<PixelGroup, PixelCheck>} */
   const checks = {
-    held: heldItemChecks,
+    held: async (chromium, stagePort) => {
+      await heldItemChecks(chromium, stagePort);
+      await timePhase('saved-bodies', () => savedBodyFlow(chromium, stagePort, projectRoot));
+    },
     'optic-zoom': opticZoomCheck,
     'optic-sights': opticZoomCheck,
     lake: lakeChecks,

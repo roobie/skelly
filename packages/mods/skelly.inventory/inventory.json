@@ -33,6 +33,11 @@
         }
       ],
       "containerMaxWidthCells": 10,
+      "deadBodies": {
+        "capacity": 64,
+        "driftMetres": 2,
+        "removeWhenEmpty": false
+      },
       "furnitureMove": {
         "carriedView": {
           "bobMetres": 0.014999999999999999,

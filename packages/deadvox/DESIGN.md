@@ -29,7 +29,7 @@ read_if:
   - you change the player figure's look, authored parts, clothes, own-camera mask, anatomical eye, bounded ADS camera, iron eye ranges, stock limits or common placement
   - you change free look, its gun direction or its action refusals
   - you add a dead human, choose its wardrobe, change corpse equipment ownership or the corpse pose
-  - you change actor outfits, explicit outfit sources, saved item roots, death-generated kit or the fixture-only equipped death guard
+  - you change actor outfits, explicit outfit sources, saved item roots or conserved death ownership
   - you change shared held-item presentation, firearm off-hand readiness, arm attachment or the mannequin's item-hold catalogue
   - you change equipped gear fit, torso under-layer selection, shared human attachment frames or inside-headgear presentation
   - you add a wear slot or change what night-vision goggles do to the view
@@ -616,28 +616,43 @@ prop, not a person. One body plan lets figure improvements serve every human.
 Visible equipment must be loot, not a decorative uniform: a silhouette promises an
 item the player can take. The shared base is exposed body and non-lootable underwear;
 removing equipment reveals it again, rather than leaving a painted uniform behind.
-Corpses therefore own the same worn item trees as the player, including pocket contents,
-and use the same garment presentation in the world and while carried. See
-`packages/engine/src/core/blockEntities.ts`, `BlockEntity`,
+Authored and killed bodies therefore share one saved owner for looks, wounds, worn trees
+and carried stock, including pocket contents. Furniture must not remain a second owner.
+See `packages/engine/src/core/deadBody.ts`, `DeadBody`,
 `packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
 `packages/presentation/src/render/corpseFigures.ts`, `CorpseFigures`.
 
 Worn eligibility has one boundary for content admission and saved owners so an
 item cannot be admitted as a garment by one path and refused by another. Owner
-policy stays separate: furniture without a corpse cannot acquire worn trees. See
+policy stays separate: ordinary furniture cannot acquire worn trees. See
 `packages/engine/src/core/wornState.ts`, `validateWornState`, and
-`packages/engine/src/core/inventory.ts`, `validateCorpseWornState`.
+`packages/engine/src/core/deadBody.ts`, `restoreDeadBody`.
 
 Clothing should make a body's role readable. Existing garments serve that purpose
 without a decorative tint; dedicated lab-coat or uniform art can replace the choices
 without changing item ownership.
 
-The body stays furniture so its gameplay identity does not depend on its drawing.
-See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema` and
-`packages/engine/src/core/schema/figures.ts`, `FigureSchema`.
+Downed and dead bodies obey one placement rule: the engine owns place and facing,
+with shared gravity and no horizontal motion. Finishing does not move the body.
+Drawing is only roped to that place. Its complete visible torso stays within the
+engine's model-derived prone search envelope; collision dimensions do not expand
+with that envelope. The torso's rigid ancestry and containing envelope make escape
+impossible, rather than snapping an escaped body into a fallback pose. See
+`packages/engine/src/core/actorSystem.ts`, `ActorSystem.tickIncapacitated`,
+`packages/engine/src/core/proneBody.ts`, `proneSearchBody`, and
+`packages/presentation/src/render/ragdoll.ts`, `RagdollWorld.constrain`.
 
-A dead human shows no material damage steps because its look belongs to the figure;
-the hint still names the damage band so the player can judge its condition.
+The save retains place and facing, not the presentation's tumble. Reload uses a
+canonical prone pose so persistence cannot make ragdoll simulation a second placement
+authority. See `packages/engine/src/core/deadBody.ts`, `snapshotDeadBody`, and
+`packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.syncSavedBodies`.
+
+A picture budget must never leave invisible searchable kit. Saved-body lifetime
+therefore belongs to the content-sized owner budget: eviction purges body and all
+its kit together; drawing only reads surviving records. Content also decides whether
+an empty body remains. Authored origin claims survive eviction so revisiting a site
+cannot regenerate its body or kit. See `packages/engine/src/core/inventory.ts`,
+`Inventory.enforceBodyBudget` and `Inventory.purgeEmptyDeadBodies`.
 
 ### Ladders and hatches
 
@@ -2845,7 +2860,7 @@ application rather than weapon-class special cases. See `packages/engine/src/cor
   body in reach. Finishing it off needs no tool. Dismembering needs a carried
   tool with the type's quality, takes longer and leaves the arms and head as
   items; it is where butchering will start. Either way it ends as a kill does,
-  and its corpse sinks. The action re-checks reach and the tool when it ends, so
+  and the saved body retains its place and kit. The action re-checks reach and the tool when it ends, so
   walking away or cancelling leaves the body lying. Like all handling, an action
   in progress is not saved. The times and the quality are content on the zombie
   type. See `packages/engine/src/core/schema/actors.ts`, `ActorSchema` (`downed`); `packages/engine/src/game/downedBody.ts`,
@@ -3347,9 +3362,10 @@ mechanism lands, because a content value no system reads is a silent no-op.
 
 Each zombie type with a mob in the asset release is named as the release titles that mob, because the release titles each part cut from a mob after it, so a severed arm names the zombie the player met. Zombie types are content definitions used by shared systems; choose behavior through content properties rather than type-id cases. `packages/engine/src/core/schema/actors.ts`, `ActorSchema`, defines those properties, and `packages/engine/src/core/actorSystem.ts`, `ActorSystem.emitFootsteps`, uses the declared footstep family. The military shambler appears only at military-camp markers, explicit camp spawns, the crisis HQ's markers and the lab's research level, because the HQ is a military site whose threat should be mostly military shamblers and the research level is where the lab's threat changes kind (`DESIGN.md`, "Gauntlet"); no other place that merely looks military takes them; `packages/engine/src/core/settlementSpawns.ts`, `ordinarySpawnWeights`, excludes authored-only kinds from ordinary selection.
 
-Production kit remains death-generated until #487 supplies conserved ownership through
-death and its search contract. The resulting pile saves, so this path needs no separate
-live kit state. Content owns selection so a kit change needs no branch on a kind id.
+Ordinary unoutfitted spawns retain their content-selected death loot until #487
+settles population provenance. Explicit outfits transfer their existing trees instead:
+rerolling would duplicate or replace kit. Content owns selection so a kit change needs
+no branch on a kind id.
 See `packages/engine/src/game/session.ts`, `onDeath`. Ordinary kit does not
 bypass the loot economy: military-only loot stays restricted to site containers
 (`DESIGN.md`, "Loot"). A base kit item inadmissible in its corpse loot context is dead content;
@@ -3379,13 +3395,21 @@ outfits must not become a military-economy loophole. See
 `packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
 `packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
 
-Equipment is fixture-only until #487 chooses a conserved death destination. Incapacitation
-retains ownership; lethal damage and finishing refuse retirement rather than discard
-items. Rendering, protection and movement do not read fixture equipment. Live enemy stock
-is neither searchable nor player tool supply. The equipped-owner projection avoids scanning
-naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
-`ActorSystem.assertDeathAllowed` and `ActorSystem.itemOwners`, and
-`packages/engine/src/core/inventory.ts`, `Inventory.placeOf` and `Inventory.carriedTools`.
+Incapacitation retains live ownership. Lethal damage and finishing move every worn
+and carried tree onto the saved body, preserving item identity, condition and contents
+while emptying the source. Search is explicit and persists through reload; taking a
+piece removes that same tree from its body owner. A body budget evicts kit with the
+record, never leaving an invisible search target. See
+`packages/engine/src/core/deadBody.ts`, `deadActor`,
+`packages/engine/src/core/inventory.ts`, `Inventory.retireActor`, and
+`packages/engine/src/game/session.ts`, `searchDeadBody`.
+
+Live garment drawing, protection and movement do not yet read explicit equipment;
+production worn items still wait for matching crowd presentation. Live enemy stock
+is neither searchable nor player tool supply. The equipped-owner projection avoids
+scanning naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
+`ActorSystem.itemOwners`, and `packages/engine/src/core/inventory.ts`,
+`Inventory.placeOf` and `Inventory.carriedTools`.
 
 ### Obstacle hops
 

@@ -660,7 +660,12 @@ Open:
 
 - **What may stand in a piece's open blocks.** Placing takes the whole box, so nothing can be set under a table or on a frame's open floor; decided with movable furniture (#758).
 
-A corpse that is a loot container is non-solid, because a body the player must path around only gets in the way. Walkers, zombies included, cross its cells, and sight passes through it as through any non-solid furniture. It stays pickable and searchable where its drawn blocks are. Its `shape` stays low, because a full one-block box would hide dropped items, thrown items, spent cases and acid puddles settling on the floor inside it. See `packages/engine/src/core/schema/furniture.ts`, `FurnitureSchema`; `packages/engine/src/core/furniturePick.ts`, `firstPickCell`; and `test/furniture.test.ts`, "picks a non-solid container only where its low shape is drawn".
+Authored corpse definitions create saved body owners, not furniture instances, because
+a dead person must share placement, search and lifetime with killed people. Bodies do
+not block passage or sight; their engine-owned prone envelope keeps search consistent
+with the visible torso without enlarging movement collision. See
+`packages/engine/src/core/inventory.ts`, `Inventory.furnish`, and
+`DESIGN.md`, "Dead humans".
 
 ## Authored decals
 

@@ -14,6 +14,7 @@ export const markInteractionTarget = (
     readonly piles: PileMeshes;
     readonly definition: (entity: BlockEntity) => FurnitureDef;
     readonly body: (id: number) => Pick<Body, 'pos' | 'halfWidth' | 'height'> | undefined;
+    readonly deadBody?: (id: number) => Pick<Body, 'pos' | 'halfWidth' | 'height'> | undefined;
     /** A fitted part's pick boxes in world metres, the same boxes the pick used. */
     readonly vehiclePart?: (vehicleId: number, fittingId: string) => readonly ModelBox[] | undefined;
     readonly blockSize: number;
@@ -43,18 +44,13 @@ export const markInteractionTarget = (
       return;
     }
   }
-  if (target?.kind === 'body') {
-    const body = services.body(target.id);
-    if (body) {
-      const [x, y, z] = body.pos;
-      const width = body.halfWidth * 2 * s;
-      furniture.markBounds(
-        `body:${target.id}`,
-        [x * s, (y + body.height / 2) * s, z * s],
-        [width, body.height * s, width],
-      );
-      return;
-    }
+  const markedBody = bodyTarget(target, services);
+  if (markedBody) {
+    const { body, id } = markedBody;
+    const [x, y, z] = body.pos;
+    const width = body.halfWidth * 2 * s;
+    furniture.markBounds(`body:${id}`, [x * s, (y + body.height / 2) * s, z * s], [width, body.height * s, width]);
+    return;
   }
   const boxes = target?.kind === 'vehicle' ? services.vehiclePart?.(target.vehicleId, target.fittingId) : undefined;
   if (target?.kind === 'vehicle' && boxes?.length) {
@@ -62,6 +58,21 @@ export const markInteractionTarget = (
     return;
   }
   furniture.mark(undefined);
+};
+
+const bodyTarget = (
+  target: InteractionTarget | undefined,
+  services: Pick<Parameters<typeof markInteractionTarget>[2], 'body' | 'deadBody'>,
+): { id: number; body: Pick<Body, 'pos' | 'halfWidth' | 'height'> } | undefined => {
+  if (target?.kind === 'body') {
+    const body = services.body(target.id);
+    return body && { id: target.id, body };
+  }
+  if (target?.kind === 'deadBody') {
+    const body = services.deadBody?.(target.id);
+    return body && { id: target.id, body };
+  }
+  return undefined;
 };
 
 /** Outlines the bounds of a part picked by its own boxes, which stand in units of `scale` metres. */

@@ -2030,6 +2030,28 @@ export class InventoryScreen {
           .map(({ item }) => this.bagViewModel(item, fillText(text.bagOnFloor, { bag: this.inv.name(item) }))),
       }),
     );
+    for (const body of this.hooks.reach().deadBodies) {
+      const items = [...Object.values(body.worn).filter((item): item is Item => item !== undefined), ...body.carry];
+      const name =
+        'actor' in body.look
+          ? this.inv.registry.actors.get(body.look.actor)!.name
+          : this.inv.registry.furniture.get(body.look.type)!.name;
+      piles.push({
+        label: name,
+        grids: body.searched
+          ? [
+              this.storageViewModel(
+                undefined,
+                items.map((item) => ({ item })),
+                '',
+              ),
+            ]
+          : [],
+        bags: body.searched
+          ? items.filter((item) => item.pockets).map((item) => this.bagViewModel(item, this.inv.name(item)))
+          : [],
+      });
+    }
     const vehicleContainers = this.hooks.reach().vehicleContainers.map(({ vehicleId, item }) =>
       this.bagViewModel(
         item,
@@ -2077,22 +2099,7 @@ export class InventoryScreen {
           !def.container || entity.searched || this.hooks.searching(entity)
             ? undefined
             : secs(text, this.inv.scaleHandlingTime(searchTime(def, reachTuning(this.inv.registry)))),
-        grids: [
-          ...searchedGrids,
-          ...(entity.searched
-            ? Object.entries(entity.worn ?? {}).flatMap(([slot, item]) =>
-                item
-                  ? [
-                      {
-                        label: this.inv.registry.wearSlots.get(slot)!.label,
-                        grid: this.storageViewModel(undefined, [{ item }], ''),
-                      },
-                      ...this.pocketsViewModel(item),
-                    ]
-                  : [],
-              )
-            : []),
-        ],
+        grids: searchedGrids,
       };
     });
     const vehicle = this.vehicleViewModel();

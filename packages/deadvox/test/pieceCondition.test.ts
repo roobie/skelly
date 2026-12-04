@@ -7,7 +7,7 @@ import { baseRegistry } from './baseRegistry.ts';
 const registry = baseRegistry();
 
 it('gives every placeable a condition from its durability, whole when placed intact and lower once worn', () => {
-  const defs = [...registry.furniture.values()];
+  const defs = [...registry.furniture.values()].filter((def) => !def.corpse);
   expect(defs.length).toBeGreaterThan(0);
   const entities = new BlockEntities(registry);
   for (const [index, def] of defs.entries()) {

@@ -1,4 +1,16 @@
-import { array, check, integer, minValue, nonEmpty, number, pipe, rawCheck, strictObject, tuple } from 'valibot';
+import {
+  array,
+  boolean,
+  check,
+  integer,
+  minValue,
+  nonEmpty,
+  number,
+  pipe,
+  rawCheck,
+  strictObject,
+  tuple,
+} from 'valibot';
 import { attributeFeeds } from './attributes.ts';
 import { Cells } from './items.ts';
 import {
@@ -58,6 +70,11 @@ export const InventoryTuningSchema = pipe(
     }),
     /** Most pile states validation explores for one ground supply before calling it unproven (`packages/deadvox/DESIGN.md`, "Loot"). */
     groundPileStateCap: Cells,
+    deadBodies: strictObject({
+      capacity: pipe(number(), integer(), minValue(0)),
+      removeWhenEmpty: boolean(),
+      driftMetres: NonNegative,
+    }),
     /** Tall placement's free-rectangle gain over its empty-grid baseline must exceed this many cells. */
     autoPlacementTallMinFreeAreaGainCells: pipe(number(), integer(), minValue(0)),
     /** Metres from the chest to the nearest point of a pile, furniture box or body for inventory actions. */

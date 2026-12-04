@@ -16,7 +16,6 @@ interface PileShape<Node> {
 export type WornItems<Node> = Partial<Record<WearSlot, Node>>;
 
 interface EntityShape<Node> {
-  readonly worn?: WornItems<Node>;
   readonly pockets?: PlacedItem<Node>[][];
   /** The world job on this piece, running or paused (`packages/deadvox/DESIGN.md`, "World repair selection"). */
   readonly work?: Node | undefined;
@@ -46,7 +45,8 @@ export type TreeLocation<Node, Pile, Entity> =
   | { kind: 'hand'; side: HandSide }
   | { kind: 'vehicle'; vehicleId: number; fittingId: string; origin: Vec3 }
   | { kind: 'worn'; slot: WearSlot }
-  | { kind: 'corpseWorn'; entity: Entity; slot: WearSlot }
+  | { kind: 'bodyWorn'; bodyId: number; slot: WearSlot }
+  | { kind: 'bodyCarry'; bodyId: number; index: number }
   | { kind: 'actorWorn'; actorId: number; slot: WearSlot }
   | { kind: 'actorCarry'; actorId: number; index: number }
   | { kind: 'work'; owner: Node }
@@ -75,6 +75,7 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
     readonly piles: Iterable<Pile>;
     readonly entities: Iterable<Entity>;
     readonly actors?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
+    readonly bodies?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
     readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
     readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
   },
@@ -111,9 +112,43 @@ export function* itemRoots<Node, Pile extends PileShape<Node>, Entity extends En
       };
     }
   }
+  yield* deadBodyRoots<Node, Pile, Entity>(forest, prefix);
   yield* actorRoots<Node, Pile, Entity>(forest.actors ?? []);
   yield* vehicleRoots<Node, Pile, Entity>(forest.vehicles ?? []);
   yield* entityRoots<Node, Pile, Entity>(forest.entities, prefix);
+}
+
+function* deadBodyRoots<Node, Pile extends PileShape<Node>, Entity extends EntityShape<Node>>(
+  forest: {
+    readonly hands: Partial<Record<HandSide, Node>>;
+    readonly worn: WornItems<Node>;
+    readonly piles: Iterable<Pile>;
+    readonly entities: Iterable<Entity>;
+    readonly actors?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
+    readonly bodies?: Iterable<readonly [number, { readonly worn: WornItems<Node>; readonly carry: readonly Node[] }]>;
+    readonly vehicles?: Iterable<readonly [number, VehicleShape<Node>]>;
+    readonly buried?: Iterable<{ readonly cell: Vec3; readonly buried?: PlacedItem<Node>[] | undefined }>;
+  },
+  prefix: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [bodyId, body] of forest.bodies ?? []) {
+    for (const [index, item] of body.carry.entries()) {
+      yield {
+        item,
+        location: { kind: 'bodyCarry', bodyId, index },
+        path: `${prefix}.deadBodies.${bodyId}.carry.${index}`,
+      };
+    }
+    for (const [slot, item] of Object.entries(body.worn) as [WearSlot, Node][]) {
+      if (item) {
+        yield {
+          item,
+          location: { kind: 'bodyWorn', bodyId, slot },
+          path: `${prefix}.deadBodies.${bodyId}.worn.${slot}`,
+        };
+      }
+    }
+  }
 }
 
 function* actorRoots<Node, Pile, Entity>(
@@ -137,7 +172,6 @@ function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
 ): Generator<TreeEntry<Node, Pile, Entity>> {
   let entityIndex = 0;
   for (const entity of entities) {
-    yield* entityWornRoots<Node, Entity>(entity, prefix, entityIndex);
     if (entity.work) {
       yield {
         item: entity.work,
@@ -194,18 +228,6 @@ const pocketChildren = <Node extends NodeShape<Node>, Pile, Entity>(
     })),
   );
 
-function* entityWornRoots<Node, Entity extends EntityShape<Node>>(entity: Entity, prefix: string, entityIndex: number) {
-  for (const [slot, item] of Object.entries(entity.worn ?? {}) as [WearSlot, Node][]) {
-    if (item) {
-      yield {
-        item,
-        location: { kind: 'corpseWorn' as const, entity, slot },
-        path: `${prefix}.entities[${entityIndex}].worn.${slot}`,
-      };
-    }
-  }
-}
-
 /** Preorder, so validation sees a duplicate/cycle before following its children. */
 export function* walkItemTree<Node extends NodeShape<Node>, Pile, Entity>(
   roots: Iterable<TreeEntry<Node, Pile, Entity>>,
@@ -251,6 +273,11 @@ export const savedItemTree = (
       {
         hands: state.hands,
         worn: state.worn,
+        bodies: (function* () {
+          for (const body of state.deadBodies) {
+            yield [body.id, body] as const;
+          }
+        })(),
         actors: actors?.map(({ id, actor }) => [id, actor] as const) ?? [],
         vehicles: vehicles?.instances.map(({ id, vehicle }) => [id, vehicle] as const) ?? [],
         buried: rubble?.entries ?? [],

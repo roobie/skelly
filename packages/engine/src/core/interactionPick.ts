@@ -23,6 +23,7 @@ export type InteractionTarget =
     }
   | { readonly kind: 'item'; readonly item: Item; readonly distanceBlocks: number }
   | { readonly kind: 'body'; readonly id: EntityId; readonly distanceBlocks: number }
+  | { readonly kind: 'deadBody'; readonly id: number; readonly distanceBlocks: number }
   | {
       readonly kind: 'vehicle';
       readonly vehicleId: number;
@@ -56,6 +57,7 @@ interface InteractionPickOptions extends FurniturePickOptions {
   /** The floor piles rest on, as they are drawn. */
   readonly floor?: PileFloor;
   /** Downed bodies, which F clears. */
+  readonly deadBodies?: Iterable<{ readonly id: number; readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'> }>;
   readonly downedBodies?: Iterable<{
     readonly id: EntityId;
     readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'>;
@@ -283,9 +285,15 @@ export const pickInteractionTarget = (options: InteractionPickOptions): Interact
   const direction = options.direction.map((component) => component / magnitude) as Vec3;
   const item = nearestGroundItem(options, direction);
   const body = nearestDownedBody(options, direction);
+  const deadBody = nearestDownedBody({ ...options, downedBodies: options.deadBodies ?? [] }, direction);
   const vehicle = nearestVehiclePart(options, direction);
   // A stable sort: an item wins a tie with a body, and both win a tie with a vehicle part they rest against.
-  const [loose] = [item && ({ kind: 'item', ...item } as const), body && ({ kind: 'body', ...body } as const), vehicle]
+  const [loose] = [
+    item && ({ kind: 'item', ...item } as const),
+    body && ({ kind: 'body', ...body } as const),
+    deadBody && ({ kind: 'deadBody', ...deadBody } as const),
+    vehicle,
+  ]
     .filter((target) => target !== undefined)
     .filter((target) => obstructionDistanceBlocks === undefined || target.distanceBlocks <= obstructionDistanceBlocks)
     .sort((a, b) => a.distanceBlocks - b.distanceBlocks);

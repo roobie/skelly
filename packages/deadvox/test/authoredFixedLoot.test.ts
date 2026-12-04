@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { buildRegistry } from '@skelly/engine/content';
 import { authoredLayoutIssues } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
-import { itemRoots, walkItemTree } from '@skelly/engine/internal/core/itemTree.ts';
+import { itemRoots, subtreeItems, walkItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { lootPointStream, rollLoot } from '@skelly/engine/internal/core/loot.ts';
 import { magazineContentsReason, magazineSpec } from '@skelly/engine/internal/core/magazine.ts';
 import { type Pose, rotatedPoint, rotatedSize, rotationOf } from '@skelly/engine/internal/core/orientation.ts';
@@ -27,7 +27,7 @@ import {
   contentVehicleFrame,
   contentVehiclePiecePoint,
 } from '@skelly/engine/internal/core/vehicleShapeSolid.ts';
-import { doorOptions, Inventory, type Item, type Pile } from '@skelly/engine/inventory';
+import { type DeadBody, doorOptions, Inventory, type Item, type Pile } from '@skelly/engine/inventory';
 import { Rng } from '@skelly/engine/math';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import type { buildingBounds } from '@skelly/engine/terrain';
@@ -289,7 +289,17 @@ const furnitureTree = (entity: BlockEntity | undefined) => [
   ),
 ];
 
+const bodyStock = (body: DeadBody) =>
+  [...Object.values(body.worn), ...body.carry].flatMap((item) => (item ? [...subtreeItems(item)] : []));
 const contents = (inventory: Inventory) => ({
+  bodies: [...inventory.deadBodies.values()]
+    .map((body) => [
+      body.body.pos.join(','),
+      bodyStock(body)
+        .map((item) => [item.type, item.count, item.condition])
+        .sort((a, b) => compareCodeUnits(JSON.stringify(a), JSON.stringify(b))),
+    ])
+    .sort(([a], [b]) => compareCodeUnits(String(a), String(b))),
   furniture: [...inventory.entities.all]
     .map((entity) => [
       entity.pos.join(','),
@@ -320,7 +330,8 @@ const fixedItemCounts = (
   const localIndex = placement.template.pieces.findIndex((piece) => piece.pos.join(',') === override.at.join(','));
   const placed = placedPieces(placement)[localIndex];
   const entity = placed && inventory.entities.at(...placed.pos);
-  const found = furnitureTree(entity).map(({ item }) => item);
+  const record = placed && inventory.authoredBodyAt(placed.pos);
+  const found = record ? bodyStock(record) : furnitureTree(entity).map(({ item }) => item);
   return override.items.map((fixed) => {
     const items =
       fixed.placement === 'surface'

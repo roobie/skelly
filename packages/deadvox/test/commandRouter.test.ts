@@ -446,6 +446,7 @@ describe('command router', () => {
     const item = inventory.create(modelled.id);
     expect(inventory.add(item, { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
     const session = {
+      inventory,
       entities: inventory.entities,
       vehicleParts: { all: () => [] },
       ladderHold: { on: false },

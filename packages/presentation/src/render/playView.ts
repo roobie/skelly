@@ -491,19 +491,16 @@ export const createPlayView = (
   const corpses = new CorpseFigures(s, registry, models, meshes);
   const carriedPiece = new CarriedPiece(
     inventory.entities,
-    (entity, def) => (def.corpse ? corpses.figure(entity, def) : furniture.pieceMesh(entity, def)),
+    (entity, def) => furniture.pieceMesh(entity, def),
     reachTuning(registry).furnitureMove.carriedView,
     {
-      of: (entity, def) => (def.corpse ? corpses.modelsOf(entity, def) : furniture.modelsOf(def)),
+      of: (_entity, def) => furniture.modelsOf(def),
       has: (id) => models.has(id),
     },
   );
   held.attach(carriedPiece.group);
   scene.add(carriedPiece.floorGroup);
-  const placementGhost = new PlacementGhost(
-    (entity, def) => (def.corpse ? corpses.figure(entity, def) : furniture.pieceMesh(entity, def)),
-    graphics.placementGhost,
-  );
+  const placementGhost = new PlacementGhost((entity, def) => furniture.pieceMesh(entity, def), graphics.placementGhost);
   scene.add(placementGhost.group);
   const playerMeshes = new PlayerMeshes(s, playerFigure, registry.models, models);
   const updateHeldViews = createHeldViews(inventory, held, playerMeshes);
@@ -560,8 +557,10 @@ export const createPlayView = (
   // death/sever callbacks so an actor is removed before a subsequent sync/prune.
   const actorMeshes: ActorRenderer =
     config.actors === 'detailed'
-      ? new MobActorMeshes(s, undefined, {
+      ? new MobActorMeshes(s, 64 + reachTuning(registry).deadBodies.capacity, {
           ...corpseBudget(ragdoll, config.ragdollSweep, graphics.mobActors.maxCorpses, look.mobActors),
+          savedBodies: inventory.deadBodies,
+          ragdoll: { ...ragdoll, downedDriftMetres: reachTuning(registry).deadBodies.driftMetres },
           handlingReachMetres: reachTuning(registry).reachMetres,
           gravityMetresPerSimSecondSquared,
           canvas: engine.renderer?.domElement,
@@ -766,7 +765,7 @@ export const createPlayView = (
       piles.sync(inventory, new Set([...itemThrows.hiddenItemUids, ...fallDrops.hiddenItemUids]), pileGround);
       furniture.sync(entities, poweredLights(), fallDrops.hiddenPieceUids);
       instruments.sync(entities, instrumentRead, time);
-      corpses.sync(entities);
+      corpses.sync(inventory);
       decals?.sync(entities);
       cracks.sync(engine.simulationWorld, engine.isOpaque, meshes);
       terrainFire.sync(engine.simulationWorld.fire.cells(), engine.isOpaque, s, lightTuning.terrainFire);

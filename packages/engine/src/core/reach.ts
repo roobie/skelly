@@ -8,6 +8,7 @@ import { dominantSide } from './character.ts';
 import type { ClockSettings } from './clock.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import type { DeadBody } from './deadBody.ts';
 import type { Inventory, Location, Pile } from './inventory.ts';
 import type { Item } from './items.ts';
 import { itemRoots, walkItemTree } from './itemTree.ts';
@@ -60,6 +61,7 @@ export interface ReachSnapshot {
   readonly piles: readonly Pile[];
   /** Includes unsearched furniture so callers can offer Search, never its contents. */
   readonly furniture: readonly BlockEntity[];
+  readonly deadBodies: readonly DeadBody[];
   /**
    * Fitted parts with a container on vehicles in reach, other than those closed away: their contents are entries, as
    * a bag's in a pile are, but the parts are not, since a fitted part never leaves by hand.
@@ -235,6 +237,8 @@ export const bindReach = (
 ): (() => ReachSnapshot) => {
   player.inventory.canReach = (position) => pileInReach(player, position);
   player.inventory.canReachEntity = (entity) => furnitureInReach(player, entity);
+  player.inventory.canReachDeadBody = (body) =>
+    bodyInReach(player, player.inventory.deadBodySearchBody(body, player.blockSize));
   player.inventory.canReachCell = (cell) => cellInReach(player, cell);
   player.inventory.cellDistance = (cell) => cellDistance(player, cell);
   if (vehicleParts) {
@@ -295,11 +299,13 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
         furnitureInReach(player, entity),
     )
     .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
+  const deadBodies = [...inventory.deadBodies.values()].filter((body) => inventory.canReachDeadBody(body));
   const vehicleContainers = reachableVehicleContainers(inventory);
   const entries: ReachEntry[] = [];
   const roots = itemRoots<Item, Pile, BlockEntity>({
     hands: inventory.hands,
     worn: inventory.worn,
+    bodies: deadBodies.filter((body) => body.searched).map((body) => [body.id, body] as const),
     piles,
     entities: furniture.filter((entity) => entity.searched),
     vehicles: vehicleContainers.map(({ vehicleId, fittingId, item }) => [
@@ -335,6 +341,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
         furnitureDistance(player, a.entity) - furnitureDistance(player, b.entity) || a.entity.uid - b.entity.uid,
     );
   const snapshot: ReachSnapshot = {
+    deadBodies,
     player,
     origin: [position[0], position[1], position[2]],
     feet: [Math.floor(position[0]), Math.floor(position[1] + 0.01), Math.floor(position[2])],

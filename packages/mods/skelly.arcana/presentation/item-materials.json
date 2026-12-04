@@ -1,32 +1,114 @@
 {
-  "assets/models/angular_whistle.glb": { "materials": ["steel-blued", "void-black"] },
-  "assets/models/carved_beetle_ball.glb": { "materials": ["wood-oak", "wood-walnut", "chitin-brown"] },
+  "assets/models/angular_whistle.glb": {
+    "bounds": {
+      "min": [-0.029999999329447746, -0.0020000000949949026, -0.012000000104308128],
+      "max": [0.03999999910593033, 0.02800000086426735, 0.012000000104308128]
+    },
+    "materials": ["steel-blued", "void-black"]
+  },
+  "assets/models/carved_beetle_ball.glb": {
+    "bounds": {
+      "min": [-0.06199999898672104, 0, -0.06599999964237213],
+      "max": [0.06199999898672104, 0.12399999797344208, 0.06599999964237213]
+    },
+    "materials": ["wood-oak", "wood-walnut", "chitin-brown"]
+  },
   "assets/models/clockwork_rune_case.glb": {
+    "bounds": {
+      "min": [-0.052000001072883606, 0, -0.026000000536441803],
+      "max": [0.052000001072883606, 0.13600000739097595, 0.026000000536441803]
+    },
     "materials": ["brass-polished", "glass-clear", "brass-dull", "steel-bright", "crystal-glow-violet"]
   },
   "assets/models/crystal_butt_wand.glb": {
+    "bounds": {
+      "min": [-0.00999999977648262, 0.0020000000949949026, -0.1899999976158142],
+      "max": [0.009999999776482593, 0.02199999988079071, 0.1860000044107437]
+    },
     "materials": ["wood-walnut", "leather-brown", "brass-dull", "crystal-glow-blue"]
   },
   "assets/models/crystal_socket_wand.glb": {
+    "bounds": {
+      "min": [-0.012000000104308165, -0.012000000104308128, -0.18799999356269836],
+      "max": [0.012000000104308123, 0.012000000104308128, 0.1899999976158142]
+    },
     "materials": ["crystal-glow-blue", "brass-dull", "wood-walnut", "wood-oak"]
   },
   "assets/models/glowing_rune_scroll.glb": {
+    "bounds": {
+      "min": [-0.0719999969005585, -0.0020000000949949026, -0.1860000044107437],
+      "max": [0.02800000086426736, 0.05400000140070915, 0.1860000044107437]
+    },
     "materials": ["paper-butcher", "wood-walnut", "crystal-glow-violet", "cloth-crimson", "lacquer-red"]
   },
-  "assets/models/golem_heart.glb": { "materials": ["bronze-polished", "steel-blued", "crystal-glow-violet"] },
-  "assets/models/grimoire.glb": { "materials": ["leather-oxblood", "paper-pages-cream", "brass-dull"] },
+  "assets/models/golem_heart.glb": {
+    "bounds": {
+      "min": [-0.0560000017285347, 0, -0.04399999976158142],
+      "max": [0.0560000017285347, 0.13600000739097595, 0.04800000041723251]
+    },
+    "materials": ["bronze-polished", "steel-blued", "crystal-glow-violet"]
+  },
+  "assets/models/grimoire.glb": {
+    "bounds": {
+      "min": [-0.10999999940395355, 0, -0.1420000046491623],
+      "max": [0.10400000214576721, 0.07599999755620956, 0.1420000046491623]
+    },
+    "materials": ["leather-oxblood", "paper-pages-cream", "brass-dull"]
+  },
   "assets/models/grown_wildwood_weaver.glb": {
+    "bounds": {
+      "min": [-0.05999999865889549, 0, -0.05999999865889549],
+      "max": [0.05999999865889549, 0.05999999865889549, 0.05999999865889549]
+    },
     "materials": ["wood-oak", "gem-onyx", "leaf-green", "bark-birch", "bark", "bone"]
   },
-  "assets/models/holy_symbol.glb": { "materials": ["metal-gold", "brass-polished"] },
-  "assets/models/holy_symbol_wood.glb": { "materials": ["cord-cotton", "wood-pine", "bark"] },
+  "assets/models/holy_symbol.glb": {
+    "bounds": {
+      "min": [-0.07199999690055847, 0, -0.07199999690055847],
+      "max": [0.07199999690055847, 0.006000000052154064, 0.10400000214576721]
+    },
+    "materials": ["metal-gold", "brass-polished"]
+  },
+  "assets/models/holy_symbol_wood.glb": {
+    "bounds": {
+      "min": [-0.0820000022649765, 0, -0.08399999886751175],
+      "max": [0.0820000022649765, 0.00800000037997961, 0.12999999523162842]
+    },
+    "materials": ["cord-cotton", "wood-pine", "bark"]
+  },
   "assets/models/leaf_wrapped_resin_rune.glb": {
+    "bounds": {
+      "min": [-0.035999998450279236, 0, -0.024000000208616257],
+      "max": [0.05000000074505806, 0.017999999225139618, 0.024000000208616257]
+    },
     "materials": ["leaf-green", "plant-dried", "resin-honey", "wood-walnut"]
   },
-  "assets/models/petrified_eye.glb": { "materials": ["stone-grey", "jade-green", "obsidian"] },
-  "assets/models/rune_candle.glb": { "materials": ["wax-ivory", "cloth-charred", "crystal-glow-blue"] },
-  "assets/models/rune_clay_tablet.glb": { "materials": ["clay-terracotta", "gem-aquamarine"] },
+  "assets/models/petrified_eye.glb": {
+    "bounds": {
+      "min": [-0.03999999910593033, 0, -0.03999999910593033],
+      "max": [0.03999999910593033, 0.07800000160932541, 0.041999999433755875]
+    },
+    "materials": ["stone-grey", "jade-green", "obsidian"]
+  },
+  "assets/models/rune_candle.glb": {
+    "bounds": {
+      "min": [-0.029999999329447746, 0, -0.029999999329447746],
+      "max": [0.03200000151991844, 0.10000000149011612, 0.03200000151991844]
+    },
+    "materials": ["wax-ivory", "cloth-charred", "crystal-glow-blue"]
+  },
+  "assets/models/rune_clay_tablet.glb": {
+    "bounds": {
+      "min": [-0.07999999821186066, 0, -0.0560000017285347],
+      "max": [0.07999999821186066, 0.029999999329447746, 0.0560000017285347]
+    },
+    "materials": ["clay-terracotta", "gem-aquamarine"]
+  },
   "assets/models/rune_engine_case.glb": {
+    "bounds": {
+      "min": [-0.13600000739097598, -0.00800000037997961, -0.20000000298023227],
+      "max": [0.10400000214576727, 0.335999995470047, 0.23199999332427979]
+    },
     "materials": [
       "steel-grey",
       "steel-blued",
@@ -38,22 +120,60 @@
       "rubber-black"
     ]
   },
-  "assets/models/silver_weapon_token.glb": { "materials": ["metal-silver", "steel-grey"] },
-  "assets/models/small_relic.glb": { "materials": ["metal-silver", "velvet-red", "bone"] },
-  "assets/models/storage_ring.glb": { "materials": ["metal-platinum", "crystal-glow-violet"] },
+  "assets/models/silver_weapon_token.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, 0, -0.019999999552965164],
+      "max": [0.019999999552965164, 0.004000000189989805, 0.019999999552965164]
+    },
+    "materials": ["metal-silver", "steel-grey"]
+  },
+  "assets/models/small_relic.glb": {
+    "bounds": {
+      "min": [-0.01600000075995922, -0.0020000000949949026, -0.04600000008940697],
+      "max": [0.01600000075995922, 0.012000000104308128, 0.03400000184774399]
+    },
+    "materials": ["metal-silver", "velvet-red", "bone"]
+  },
+  "assets/models/storage_ring.glb": {
+    "bounds": {
+      "min": [-0.009999999776482582, 0, -0.004000000189989805],
+      "max": [0.009999999776482582, 0.02800000086426735, 0.004000000189989805]
+    },
+    "materials": ["metal-platinum", "crystal-glow-violet"]
+  },
   "assets/models/strung_rune_frame.glb": {
+    "bounds": {
+      "min": [-0.07800000160932541, -0.004000000189989805, -0.01600000075995922],
+      "max": [0.07800000160932541, 0.17399999499320984, 0.01600000075995922]
+    },
     "materials": ["wood-birch", "cord-cotton", "stone-grey", "crystal-glow-violet"]
   },
   "assets/models/temple_altar.glb": {
+    "bounds": {
+      "min": [-1.4500000476837158, 0, -1.2000000476837158],
+      "max": [1.4500000476837158, 2.049999952316284, 1.2000000476837158]
+    },
     "materials": ["stone-whet", "stone-grey", "bronze", "cloth-crimson", "cloth-saffron", "wax-ivory", "glow-flame"]
   },
   "assets/models/violet_glow_pearl.glb": {
+    "bounds": {
+      "min": [-0.024000000208616257, 0, -0.024000000208616257],
+      "max": [0.024000000208616257, 0.04800000041723251, 0.026000000536441803]
+    },
     "materials": ["gem-purple", "gem-aquamarine", "crystal-glow-blue", "crystal-glow-white"]
   },
   "assets/models/wayside_altar.glb": {
+    "bounds": {
+      "min": [-0.3479999899864197, 0, -0.257999986410141],
+      "max": [0.3479999899864197, 1.409999966621399, 0.25200000405311584]
+    },
     "materials": ["stone-whet", "stone-grey", "bronze", "wax-ivory", "glow-flame", "petal-dried"]
   },
   "assets/models/young_wildwood_weaver.glb": {
+    "bounds": {
+      "min": [-0.04800000041723251, 0, -0.04800000041723251],
+      "max": [0.04800000041723251, 0.04800000041723251, 0.03400000184774399]
+    },
     "materials": ["wood-oak", "gem-citrine", "leaf-green", "bark-birch", "bark"]
   }
 }

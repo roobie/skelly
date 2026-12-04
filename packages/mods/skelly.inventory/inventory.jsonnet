@@ -20,6 +20,7 @@
         skills: { inventoryManagement: { expert: 0.1, halfLifeLevels: 1.1 } },
       },
       groundPileStateCap: 65536,
+      deadBodies: { capacity: 64, removeWhenEmpty: false, driftMetres: 2 },
       autoPlacementTallMinFreeAreaGainCells: 4,
       reachMetres: 2,
       chestHeightMetres: 1,

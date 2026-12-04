@@ -1,0 +1,46 @@
+{
+  "dependencies": [
+    "skelly.basic-recipes",
+    "skelly.deadvox",
+    "skelly.deadvox.actors",
+    "skelly.deadvox.rural-sites",
+    "skelly.deadvox.scenario.test-house",
+    "skelly.firearms",
+    "skelly.hand-tools",
+    "skelly.inventory",
+    "skelly.light-sources",
+    "skelly.medicine",
+    "skelly.melee",
+    "skelly.packaged-foods",
+    "skelly.wearables"
+  ],
+  "files": [
+    {
+      "kind": "content",
+      "path": "bodies.json"
+    },
+    {
+      "kind": "content",
+      "path": "layouts.json"
+    },
+    {
+      "kind": "content",
+      "path": "starts.json"
+    }
+  ],
+  "id": "skelly.deadvox.scenario.test-house.saved-body-look",
+  "optIn": true,
+  "overrides": [
+    {
+      "entry": "inventory:player",
+      "pack": "skelly.inventory"
+    },
+    {
+      "entry": "actors:shambler",
+      "pack": "skelly.deadvox.actors"
+    }
+  ],
+  "product": false,
+  "tier": "scenario",
+  "version": "1"
+}

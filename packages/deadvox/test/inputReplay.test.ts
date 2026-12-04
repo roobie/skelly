@@ -746,6 +746,7 @@ describe('input replay', () => {
   it('records and decodes every screen command dispatched from the inventory, world work included', async () => {
     // Keyed by every payload kind, so a new kind without a row fails typecheck here.
     const commands: { [K in ReplayActionPayload['kind']]: Extract<ReplayActionPayload, { kind: K }> } = {
+      'body.search': { kind: 'body.search', bodyId: 1 },
       'liquid.pour': { kind: 'liquid.pour', sourceUid: 1, receiverUid: 2 },
       'inventory.move': { kind: 'inventory.move', itemUid: 1, target: { kind: 'hand', side: 'right' }, count: 1 },
       'inventory.to-hands': { kind: 'inventory.to-hands', itemUid: 1, feet: [0, 0, 0] },

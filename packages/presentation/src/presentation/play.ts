@@ -2705,6 +2705,8 @@ const startPlayWith = (
         }
         return undefined;
       }
+      case 'deadBody':
+        return { kind: 'body.search', bodyId: target.id };
       case 'body':
         return { kind: 'actor.downed', actorId: target.id, way: mode === 'pocket' ? 'finish-off' : 'dismember' };
       default:
@@ -3219,6 +3221,20 @@ const startPlayWith = (
       conditionedName(screenText.interaction, conditionBand(registry, block.condition), block.name.toLowerCase(), true)
     );
   };
+  const deadBodyHint = (id: number, key: ReturnType<typeof keyCap>): HintText | undefined => {
+    const record = inventory.deadBodies.get(id);
+    if (!record) {
+      return undefined;
+    }
+    const name =
+      'actor' in record.look
+        ? registry.actors.get(record.look.actor)!.name
+        : registry.furniture.get(record.look.type)!.name;
+    return fillHint(lines.hints.activate, {
+      key,
+      name: record.searched ? name : fillText(lines.play.search, { furniture: name }),
+    });
+  };
   const interactionHintFor = (
     target: InteractionTarget | undefined,
     carry: ReturnType<typeof carryPreview>,
@@ -3247,6 +3263,8 @@ const startPlayWith = (
         return fillHint(lines.hints.groundItem, { key, item: inventory.name(target.item) });
       case 'furniture':
         return powerControlHint(target) ?? furnitureInteractionHint(target.entity, target.part);
+      case 'deadBody':
+        return deadBodyHint(target.id, key);
       case 'body':
         return downedBodyHint(target.id);
       case 'vehicle':
@@ -3795,7 +3813,14 @@ const startPlayWith = (
     furniture: view.furniture,
     piles: view.piles,
     definition: (entity: BlockEntity) => entities.defOf(entity),
-    body: (id: EntityId) => actorStore.get(id)?.body,
+    body: (id: EntityId) => {
+      const actor = actorStore.get(id);
+      return actor && session.actors.searchBody(actor);
+    },
+    deadBody: (id: number) => {
+      const record = inventory.deadBodies.get(id);
+      return record && inventory.deadBodySearchBody(record, s);
+    },
     vehiclePart: (vehicleId: number, fittingId: string) =>
       currentVehicleParts().find((part) => part.vehicleId === vehicleId && part.fittingId === fittingId)?.boxes,
     blockSize: s,
