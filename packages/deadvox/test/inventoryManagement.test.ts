@@ -11,6 +11,7 @@ import { Character, firearmsCombatTuning, practiceForNextLevel, reachTuning } fr
 import { searchTime, type Vec3 } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { firearmWithDefaults } from './firearmAttachmentFixture.ts';
 import { levelSite } from './fixtures/levelSite.ts';
 import { advance, createRuntime, fixtureZombieColumn, scale } from './snapshotTestSupport.ts';
 
@@ -301,12 +302,7 @@ describe('Firearms Combat attachment work', () => {
     if (!(backpack && inventory.move(backpack, { kind: 'worn' }).ok)) {
       throw new Error('Could not free the hand for the attachment fixture');
     }
-    const defaulted = [...registry.items.values()].find(
-      (item) => item.model !== undefined && registry.models.get(item.model)?.gun?.attachments?.length,
-    );
-    if (!defaulted) {
-      throw new Error('Base content needs a firearm with a default attachment');
-    }
+    const defaulted = firearmWithDefaults(registry);
     const firearm = inventory.create(defaulted.id);
     if (!inventory.add(firearm, { kind: 'hand', side: 'right' })) {
       throw new Error('Could not hold the attachment fixture firearm');

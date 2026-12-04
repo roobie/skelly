@@ -9,7 +9,7 @@ import { FirearmMechanics } from '@skelly/engine/internal/game/firearmHandling.t
 import { defOf, HandlingQueue, Inventory, weightOf } from '@skelly/engine/inventory';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry as loadBaseRegistry } from './baseRegistry.ts';
-import { withDefaultAttachment } from './firearmAttachmentFixture.ts';
+import { firearmCertifyingItem, firearmWithDefaults, withDefaultAttachment } from './firearmAttachmentFixture.ts';
 
 const baseRegistry = loadBaseRegistry();
 const freshRegistry = () => ({
@@ -18,8 +18,7 @@ const freshRegistry = () => ({
   models: new Map(baseRegistry.models),
 });
 
-const DEFAULTED_RIFLE = 'rifle_ak';
-const UNFITTED_RIFLE = 'rifle_assault';
+const DEFAULTED_RIFLE = firearmWithDefaults(baseRegistry).id;
 
 const exportedDefault = (registry: Registry) => {
   const firearmModel = registry.models.get(defOf(registry, DEFAULTED_RIFLE).model!)!;
@@ -46,7 +45,11 @@ const fixture = (massKg = 0.4) => {
   return { registry, inventory, rifle: inventory.create(DEFAULTED_RIFLE), ...exported, item };
 };
 
-const attachmentFixture = (itemType: string, firearmType = UNFITTED_RIFLE) => {
+/** The attachment fitted as a default, by default on a gun that certifies it and ships with none of its own. */
+const attachmentFixture = (
+  itemType: string,
+  firearmType = firearmCertifyingItem(baseRegistry, itemType, { defaults: false }),
+) => {
   const fitted = withDefaultAttachment(baseRegistry, firearmType, itemType);
   const inventory = new Inventory(fitted.registry);
   const rifle = inventory.create(firearmType);
@@ -150,7 +153,7 @@ describe('muzzle load', () => {
   });
 
   it('maps the foregrip to improved aim and stance response', () => {
-    const fitted = attachmentFixture('foregrip', 'rifle_ak');
+    const fitted = attachmentFixture('foregrip', firearmCertifyingItem(baseRegistry, 'foregrip'));
 
     const response = firearmAttachmentResponse(fitted.registry, fitted.rifle);
 

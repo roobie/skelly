@@ -18,11 +18,11 @@ type Choice = Pair[number];
 
 const baseRegistry = loadBaseRegistry();
 
-/** The AK carries the foregrip rails and a default muzzle device that the fitting rules are exercised against. */
+/** The fitting rules are exercised against foregrip rails beside a default attachment, so the gun carries both. */
 const makeFixture = (
   character?: HandedCharacter,
   prepareRegistry?: (registry: Registry) => void,
-  firearmType = 'rifle_ak',
+  firearmType = firearmCertifying(baseRegistry, 'foregrip', { defaults: true }),
 ) => {
   const registry: Registry = {
     ...baseRegistry,
@@ -390,7 +390,7 @@ describe('certified firearm fitting', () => {
     const fixture = makeFixture(
       character,
       undefined,
-      firearmCertifying(baseRegistry, 'suppressor', { unfitted: true }),
+      firearmCertifying(baseRegistry, 'suppressor', { defaults: false }),
     );
     const suppressorType = [...fixture.registry.items.values()].find((item) => {
       const model = item.model === undefined ? undefined : fixture.registry.models.get(item.model);

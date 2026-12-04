@@ -40,7 +40,12 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
-import { firearmCertifying, firearmCertifyingItem, withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import {
+  firearmCertifying,
+  firearmCertifyingItem,
+  firearmWithDefaults,
+  withDefaultMountedLight,
+} from './firearmAttachmentFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
@@ -1321,9 +1326,10 @@ describe('inventory screen Lit rendering', () => {
     expect(row?.querySelector('.inv-skill-progress')?.getAttribute('aria-valuenow')).toBe(decimalText(practice));
   });
   it('shows the nested battery slot of a mounted light in firearm details', () => {
-    const mounted = withDefaultMountedLight(registry, firearmCertifying(registry, 'flashlight-mount'), 'flashlight');
+    const firearmType = firearmCertifying(registry, 'flashlight-mount');
+    const mounted = withDefaultMountedLight(registry, firearmType, 'flashlight');
     const { screen, inv, root } = setup(mounted.registry);
-    const firearm = inv.create(firearmCertifying(registry, 'flashlight-mount'));
+    const firearm = inv.create(firearmType);
     if (!inv.add(firearm, { kind: 'pile', pos: [0, 0, 0] })) {
       throw new Error('Fixture firearm could not be placed on the ground');
     }
@@ -1656,12 +1662,7 @@ describe('inventory screen Lit rendering', () => {
   it('shows exported slots and dispatches fitting and removal for held and ground firearms', () => {
     const { screen, inv, root, lastPayload, beans } = setup();
     // The test needs both an open slot to fit and an occupied one to remove, so the rifle ships with a default.
-    const defaulted = [...registry.items.values()].find(
-      (def) => def.model !== undefined && registry.models.get(def.model)?.gun?.attachments?.length,
-    );
-    if (!defaulted) {
-      throw new Error('Base content needs a firearm with a default attachment');
-    }
+    const defaulted = firearmWithDefaults(registry);
     const groundFirearm = inv.create(defaulted.id);
     inv.consume(beans);
     const heldFirearm = inv.create(defaulted.id);

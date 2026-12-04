@@ -23,6 +23,7 @@ import { contentLookup as lookupSaveContent } from '@skelly/presentation/ui';
 import { expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry } from './baseRegistry.ts';
+import { firearmWithDefaults } from './firearmAttachmentFixture.ts';
 import { presentationFlight } from './itemFlightFixture.ts';
 import { PLAYER } from './playerFixture.ts';
 import { chargedRifle, rifleAmmunition, rifleInHand, settle } from './rifleFixture.ts';
@@ -114,12 +115,7 @@ it('runtime firearm skill sliders tune the held gun and reset when its save is l
 });
 
 it('saves and restores fitted attachment identity and a nested light battery', async () => {
-  const firearm = [...registry.items.values()].find(
-    (item) => item.model !== undefined && registry.models.get(item.model)?.gun?.attachments?.length,
-  );
-  if (!firearm) {
-    throw new Error('Base content needs a firearm with a default attachment');
-  }
+  const firearm = firearmWithDefaults(registry);
   const firearmModel = registry.models.get(firearm.model!)!;
   const [defaultAttachment] = firearmModel.gun?.attachments ?? [];
   const defaultItem =

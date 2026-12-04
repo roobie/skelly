@@ -4,14 +4,14 @@ export type FixtureAttachment = NonNullable<NonNullable<ModelDef['gun']>['attach
 export type FixtureFittedAttachment = NonNullable<NonNullable<ModelDef['gun']>['attachments']>[number];
 
 /**
- * The first firearm item whose model certifies an attachment item matching `wanted` on at least one slot (and, with
- * `unfitted`, ships without fitted attachments that could occupy the slot), so a test exercising that attachment
- * does not pin which gun the roster happens to dress with it.
+ * The first firearm item whose model certifies an attachment item matching `wanted` on at least one slot (and, given
+ * `defaults`, ships with or without default attachments), so a test exercising that attachment does not pin which gun
+ * the roster happens to dress with it.
  */
 const findFirearmCertifying = (
   registry: Registry,
   wanted: (item: ItemDef) => boolean,
-  unfitted: boolean,
+  defaults: boolean | undefined,
 ): string | undefined => {
   const certified = new Set(
     [...registry.items.values()].flatMap((item) => {
@@ -22,7 +22,7 @@ const findFirearmCertifying = (
   const firearm = [...registry.items.values()].find((item) => {
     const gun = item.model === undefined ? undefined : registry.models.get(item.model)?.gun;
     return (
-      !(unfitted && gun?.attachments?.length) &&
+      (defaults === undefined || defaults === Boolean(gun?.attachments?.length)) &&
       Object.values(gun?.compatibility ?? {}).some((ids) => ids.some((id) => certified.has(id)))
     );
   });
@@ -36,27 +36,52 @@ const required = (firearm: string | undefined, description: string): string => {
   return firearm;
 };
 
-/** A firearm certifying some attachment of `kind` (an optic, a suppressor, a flashlight mount). */
-export const firearmCertifying = (registry: Registry, kind: string, { unfitted = false } = {}): string =>
+const certifiedWith = (attachment: string, defaults: boolean | undefined): string =>
+  defaults === undefined ? attachment : `${attachment} and ships ${defaults ? 'with' : 'without'} default attachments`;
+
+/**
+ * A firearm certifying some attachment of `kind` (an optic, a suppressor, a flashlight mount); `defaults` asks for one
+ * that ships with default attachments, or with none that could occupy the slot.
+ */
+export const firearmCertifying = (
+  registry: Registry,
+  kind: string,
+  { defaults }: { defaults?: boolean } = {},
+): string =>
   required(
     findFirearmCertifying(
       registry,
       (item) => registry.models.get(item.model ?? '')?.gun?.attachment?.kind === kind,
-      unfitted,
+      defaults,
     ),
-    `a ${kind}`,
+    certifiedWith(`a ${kind}`, defaults),
   );
 
-/** A firearm certifying the attachment item `itemType` itself. */
-export const firearmCertifyingItem = (registry: Registry, itemType: string): string =>
+/** A firearm certifying the attachment item `itemType` itself; `defaults` as for `firearmCertifying`. */
+export const firearmCertifyingItem = (
+  registry: Registry,
+  itemType: string,
+  { defaults }: { defaults?: boolean } = {},
+): string =>
   required(
-    findFirearmCertifying(registry, (item) => item.id === itemType, false),
-    itemType,
+    findFirearmCertifying(registry, (item) => item.id === itemType, defaults),
+    certifiedWith(itemType, defaults),
   );
+
+/** The first firearm whose model ships fitted with default attachments, so a test can remove or replace one. */
+export const firearmWithDefaults = (registry: Registry): ItemDef => {
+  const firearm = [...registry.items.values()].find(
+    (item) => item.model !== undefined && registry.models.get(item.model)?.gun?.attachments?.length,
+  );
+  if (!firearm) {
+    throw new Error('Base content needs a firearm with a default attachment');
+  }
+  return firearm;
+};
 
 /** Whether any firearm certifies the attachment item `itemType`; an attachment no gun takes cannot be fitted in a test. */
 export const isCertifiedAnywhere = (registry: Registry, itemType: string): boolean =>
-  findFirearmCertifying(registry, (item) => item.id === itemType, false) !== undefined;
+  findFirearmCertifying(registry, (item) => item.id === itemType, undefined) !== undefined;
 
 export const withDefaultAttachment = (
   base: Registry,

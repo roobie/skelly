@@ -27,6 +27,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { firearmWithDefaults } from './firearmAttachmentFixture.ts';
 import { heldBackSeconds } from './fixtures/heldBack.ts';
 import { modFileBytes } from './modFile.ts';
 import { AIM, createPlayerBody } from './playerFixture.ts';
@@ -226,12 +227,7 @@ it('draws the magazine a rifle really has, in hand and on the ground: its own mo
 });
 
 it('replaces a baked default attachment with its owned model and leaves the baked node hidden when removed', async () => {
-  const defaulted = [...content.items.values()].find(
-    (item) => item.model !== undefined && content.models.get(item.model)?.gun?.attachments?.length,
-  );
-  if (!defaulted) {
-    throw new Error('generated content has no firearm with a default attachment');
-  }
+  const defaulted = firearmWithDefaults(content);
   const [defaultAttachment] = content.models.get(modelOf(defaulted.id))!.gun!.attachments!;
   const opticDef =
     defaultAttachment &&

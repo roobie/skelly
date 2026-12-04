@@ -1,9 +1,10 @@
 import { defOf, Inventory, typeWeightGrams, weightOf } from '@skelly/engine/inventory';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { firearmWithDefaults } from './firearmAttachmentFixture.ts';
 
 const registry = baseRegistry();
-const DEFAULTED_RIFLE = 'rifle_ak';
+const DEFAULTED_RIFLE = firearmWithDefaults(registry).id;
 const UNCERTIFIED_ATTACHMENT = /Uncertified attachment in slot/;
 describe('fitted firearm items', () => {
   it('creates removable default attachments as owned child items and renders them through the slot frame', () => {
