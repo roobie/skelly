@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you review saved corpse placement, outer-torso picking, reload or budget eviction
+  - you review saved corpse placement, outer-torso picking, reload, budget eviction or rot
 ---
 
 # Saved bodies look
@@ -8,6 +8,13 @@ read_if:
 Open the game with `?start-mod=skelly.deadvox.scenario.test-house.saved-body-look#{debug:true,save:true}`.
 The link admits this debug fixture and enables saving for the reload check. The start
 removes setup: skills are granted, subjects are calm and the revolver is ready.
+
+For rot, start a fresh run and leave the nearby authored officer's equipment alone.
+Its body must disappear and equipment with room must land on the ground; equipment
+without room goes with the body. The
+fixture's short content-owned lifetime makes this a check within a minute, not a
+wait for production decay. Restart between the rot, placement/reload and eviction
+checks so the short lifetime does not cut another check short.
 
 The raised subjects are on stairs, a voxel slope and a table edge. Shoot their heads
 for death, or their torsos for a downed body to finish. Walk alongside each fallen

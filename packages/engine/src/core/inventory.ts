@@ -326,6 +326,7 @@ export class Inventory {
   readonly deadBodies = new Map<number, DeadBody>();
   private readonly deadBodyOrigins = new Map<string, { pos: Vec3; id: number }>();
   private nextDeadBodyId = 1;
+  simTimestamp: () => number = () => 0;
   canReachDeadBody: (body: DeadBody) => boolean = () => true;
   deadBodyProxy: (body: DeadBody) => import('./physics.ts').Body = () => {
     throw new Error('Actor body search geometry is not bound');
@@ -343,7 +344,12 @@ export class Inventory {
   downedBodyProxy: (actor: Actor) => import('./physics.ts').Body = (actor) => actor.body;
 
   retireActor(actorId: number, actor: Actor): DeadBody {
-    const record = deadActor(this.nextDeadBodyId, actorId, actor);
+    const record = deadActor(
+      this.nextDeadBodyId,
+      actorId,
+      actor,
+      this.simTimestamp() + claimed(this.registry.inventory, 'player')!.deadBodies.rotSimSeconds,
+    );
     this.nextDeadBodyId += 1;
     this.deadBodies.set(record.id, record);
     this.enforceBodyBudget();
@@ -364,6 +370,25 @@ export class Inventory {
     if (!record.searched) {
       record.searched = true;
       this.version += 1;
+    }
+  }
+
+  rotDeadBodies(atSimTimestamp: number, drop: (item: Item, pos: Vec3) => void): void {
+    for (const [id, record] of this.deadBodies) {
+      if (atSimTimestamp < record.rotAtSimTimestamp) {
+        continue;
+      }
+      const items = [...Object.values(record.worn).filter((item): item is Item => item !== undefined), ...record.carry];
+      this.deadBodies.delete(id);
+      for (const slot of Object.keys(record.worn)) {
+        delete record.worn[slot];
+      }
+      record.carry.splice(0);
+      this.version += 1;
+      const pos = record.body.pos.map(Math.floor) as Vec3;
+      for (const item of items) {
+        drop(item, pos);
+      }
     }
   }
 
@@ -973,6 +998,7 @@ export class Inventory {
     const facing = { n: [0, 0, -1], e: [1, 0, 0], s: [0, 0, 1], w: [-1, 0, 0] }[spec.facing] as Vec3;
     const record: DeadBody = {
       id: this.nextDeadBodyId,
+      rotAtSimTimestamp: claimed(this.registry.inventory, 'player')!.deadBodies.rotSimSeconds,
       look: { figure: authored.figure, type: spec.type },
       body: {
         pos: [spec.pos[0] + spec.size[0] / 2, spec.pos[1], spec.pos[2] + spec.size[2] / 2],

@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import process from 'node:process';
+import lookBodies from '../../mods/skelly.deadvox.scenario.test-house.saved-body-look/bodies.json' with {
+  type: 'json',
+};
 import { ragdollConfig } from '../../src/product/ragdoll.ts';
 import { gameUrl, minimumViewRadiusM, stageLookBaseline } from './gameUrl.mjs';
 import { lookTo } from './lookInput.mjs';
@@ -95,7 +98,20 @@ export const savedBodyFlow = async (browser, port, root) => {
     const url = browserStageUrl(
       'primary-action-pixel',
       gameUrl(`http://127.0.0.1:${port}`, {
-        startMod: 'skelly.deadvox.scenario.test-house.saved-body-look',
+        // Persistence traversal must outlive the short rot look without changing the BR fixture.
+        startMod: JSON.stringify({
+          id: 'saved-body-persistence-proof',
+          version: '1',
+          tier: 'scenario',
+          product: false,
+          requiresDebug: true,
+          dependencies: ['skelly.deadvox.scenario.test-house.saved-body-look'],
+          overrides: [{ pack: 'skelly.deadvox.scenario.test-house.saved-body-look', entry: 'inventory:player' }],
+          inventory: lookBodies.inventory.map((tuning) => ({
+            ...tuning,
+            deadBodies: { ...tuning.deadBodies, rotSimSeconds: 3600 },
+          })),
+        }),
         harness: { 'play-test': 1, 'save-test': 1, 'save-backend': 'indexeddb' },
         hash: {
           radius: minimumViewRadiusM,

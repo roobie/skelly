@@ -1112,6 +1112,7 @@ export const createSession = (options: SessionOptions) => {
   inventory.landing = (pos) => settleCell(pos, s, scale.minCy * CHUNK, physicalSolid);
   inventory.dropFeet = feet;
   inventory.foodClock = () => foodMillisecondsAt(sim.calendar);
+  inventory.simTimestamp = () => sim.time;
   inventory.cellRepair = worldCellRepair(world, registry);
   if (options.terrainDestruction) {
     inventory.worldPlacement = createWorldPlacement({
@@ -2482,6 +2483,7 @@ export const createSession = (options: SessionOptions) => {
             actors: actorSystem,
           });
         }
+        inventory.rotDeadBodies(time, placeActorDrop);
         actorSystem.tickActive(dt, time, heldItemUids());
       } finally {
         actorTickPlayerSense = undefined;

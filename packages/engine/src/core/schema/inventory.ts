@@ -74,6 +74,7 @@ export const InventoryTuningSchema = pipe(
       capacity: pipe(number(), integer(), minValue(0)),
       removeWhenEmpty: boolean(),
       driftMetres: NonNegative,
+      rotSimSeconds: PositiveSimSeconds,
     }),
     /** Tall placement's free-rectangle gain over its empty-grid baseline must exceed this many cells. */
     autoPlacementTallMinFreeAreaGainCells: pipe(number(), integer(), minValue(0)),

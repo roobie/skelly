@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you change saved-body placement or ground-derived reload alignment
+  - you change saved-body placement, ground-derived reload alignment or simulation-time rot
   - you change explosive fuse ownership, burial or detonation locations
   - you change shared item-source refusal or carried-item guidance
   - you change inventory pocket layouts, capacity or shared transfer, tuning ownership and save rules
@@ -667,6 +667,14 @@ edit cannot leave it level across a slope. Drawing and torso containment must ag
 that lie or the visible torso could escape its search envelope. See
 `packages/engine/src/core/deadBody.ts`, `snapshotDeadBody`, and
 `packages/presentation/src/render/mobActors.ts`, `MobActorMeshes.canonicalCorpseLie`.
+
+Bodies rot away so they never pile up forever. Rot uses simulation time so every
+player in a shared world sees the same body leave, and saving must not renew its
+lifetime. Authored bodies belong to world creation, not first arrival, so streaming
+cannot make them younger. A rotted body leaves on time even in a cramped spot; kit
+without room goes with it, just as other actor drops do. See
+`packages/engine/src/core/inventory.ts`, `Inventory.rotDeadBodies`, and
+`packages/engine/src/game/session.ts`, `placeActorDrop`.
 
 A picture budget must never leave invisible searchable kit. Saved-body lifetime
 therefore belongs to the content-sized owner budget: eviction purges body and all

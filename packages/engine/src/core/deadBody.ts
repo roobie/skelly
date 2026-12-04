@@ -11,6 +11,7 @@ import { validateWornState } from './wornState.ts';
 export type DeadBodyLook = { actor: string; figureSeed: number } | { figure: string; type: string };
 export interface DeadBody {
   readonly id: number;
+  readonly rotAtSimTimestamp: number;
   readonly look: DeadBodyLook;
   readonly body: Body;
   readonly facing: Vec3;
@@ -25,6 +26,7 @@ export interface DeadBody {
 }
 export interface DeadBodyState {
   id: number;
+  rotAtSimTimestamp: number;
   look: DeadBodyLook;
   pos: Vec3;
   facing: Vec3;
@@ -37,6 +39,7 @@ export interface DeadBodyState {
 }
 export const snapshotDeadBody = (record: DeadBody, foodAt?: number): DeadBodyState => ({
   id: record.id,
+  rotAtSimTimestamp: record.rotAtSimTimestamp,
   look: { ...record.look },
   pos: [...record.body.pos],
   facing: [...record.facing],
@@ -51,6 +54,8 @@ export const restoreDeadBody = (registry: Registry, state: DeadBodyState): DeadB
   if (
     !Number.isSafeInteger(state.id) ||
     state.id < 1 ||
+    !Number.isFinite(state.rotAtSimTimestamp) ||
+    state.rotAtSimTimestamp < 0 ||
     !state.pos.every(Number.isFinite) ||
     !state.facing.every(Number.isFinite)
   ) {
@@ -89,9 +94,10 @@ export const restoreDeadBody = (registry: Registry, state: DeadBodyState): DeadB
   };
 };
 
-export const deadActor = (id: number, actorId: number, actor: Actor): DeadBody => {
+export const deadActor = (id: number, actorId: number, actor: Actor, rotAtSimTimestamp: number): DeadBody => {
   const record: DeadBody = {
     id,
+    rotAtSimTimestamp,
     sourceActorId: actorId,
     look: { actor: actor.type.id, figureSeed: actor.figureSeed },
     body: { ...actor.body, pos: [...actor.body.pos], vel: [0, actor.body.vel[1], 0] },

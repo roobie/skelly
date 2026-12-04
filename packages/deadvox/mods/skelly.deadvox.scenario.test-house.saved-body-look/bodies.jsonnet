@@ -15,5 +15,5 @@ local inventory = (import 'packages/mods/skelly.inventory/inventory.jsonnet').in
     carried: { kind: 'fixed', items: [{ item: 'bandage', condition: 0.6 }] },
   }],
   outfitMixes: [{ id: 'saved_body_clothed', entries: [{ outfit: 'saved_body_clothed', weight: 1 }] }],
-  inventory: [inventory + { deadBodies: inventory.deadBodies + { capacity: 4 } }],
+  inventory: [inventory + { deadBodies: inventory.deadBodies + { capacity: 4, rotSimSeconds: 30 } }],
 }

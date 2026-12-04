@@ -600,8 +600,8 @@ describe('saved body variants', () => {
     const [drawn, omitted] = SHAMBLER.figureSeeds!;
     expect(drawn).toBeDefined();
     expect(omitted).toBeDefined();
-    const skipped = deadActor(1, 1, makeActor([0, 0, 0], [0, 0, -1], [], { figureSeed: omitted! }));
-    const shown = deadActor(2, 2, makeActor([2, 0, 0], [0, 0, -1], [], { figureSeed: drawn! }));
+    const skipped = deadActor(1, 1, makeActor([0, 0, 0], [0, 0, -1], [], { figureSeed: omitted! }), 1);
+    const shown = deadActor(2, 2, makeActor([2, 0, 0], [0, 0, -1], [], { figureSeed: drawn! }), 1);
     const savedBodies = new Map([
       [skipped.id, skipped],
       [shown.id, shown],

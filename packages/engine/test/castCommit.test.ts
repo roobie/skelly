@@ -71,7 +71,7 @@ const registry: Registry = (() => {
             keyHoldRealSeconds: 1,
             handling: { perCellSimSeconds: 0, groundSimSeconds: 0, wearSimSeconds: 0, attributes: {}, skills: {} },
             groundPileStateCap: 8,
-            deadBodies: { capacity: 1, removeWhenEmpty: false, driftMetres: 0 },
+            deadBodies: { capacity: 1, removeWhenEmpty: false, driftMetres: 0, rotSimSeconds: 1 },
             autoPlacementTallMinFreeAreaGainCells: 0,
             reachMetres: 1,
             chestHeightMetres: 1,
