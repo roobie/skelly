@@ -1,6 +1,12 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: shared arm-chain assertions are called only by tests.
 
-import { FIGURE_LIMB_JOINTS, FIGURE_LIMBS, type FigureLimb, mountedArmSegments } from '@skelly/engine/content';
+import {
+  FIGURE_LIMB_JOINTS,
+  FIGURE_LIMBS,
+  type FigureLimb,
+  type ItemDef,
+  mountedArmSegments,
+} from '@skelly/engine/content';
 import { clearBodyPoint } from '@skelly/engine/internal/core/bodyPointClearance.ts';
 import type { GroundLie } from '@skelly/engine/internal/core/groundLie.ts';
 import { leanFrame } from '@skelly/engine/internal/core/lean.ts';
@@ -1204,9 +1210,21 @@ describe('player figure', () => {
     const upperPart = playerFigure.armRig.upper.parts[0]!;
     const forePart = playerFigure.armRig.fore.parts[0]!;
     const twoHanded = [...registry.items.values()].filter((item) => item.twoHanded && !item.workInProgress);
-    const holds = [twoHanded.find((item) => item.weapon && !item.firearm), twoHanded.find((item) => item.firearm)].map(
-      (item) => item!.id,
-    );
+    const chosen = (kind: string, wanted: (item: ItemDef) => boolean): string => {
+      const item = twoHanded.find(wanted);
+      if (!item) {
+        throw new Error(`Base content needs a two-handed ${kind}`);
+      }
+      return item.id;
+    };
+    // A long gun's support hand reaches out to cup the forend, which a two-handed pistol hold doesn't cover.
+    const holds = [
+      chosen('melee weapon', (item) => Boolean(item.weapon && !item.firearm)),
+      chosen(
+        'firearm held by its forend',
+        (item) => item.firearm !== undefined && registry.models.get(item.model ?? '')?.hands?.support.pose === 'forend',
+      ),
+    ];
     for (const type of holds) {
       mountedLoaded = false;
       const inventory = new Inventory(registry);
