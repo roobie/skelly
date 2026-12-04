@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: shared arm-chain assertions are called only by tests.
 
-import { FIGURE_LIMB_JOINTS, FIGURE_LIMBS, type FigureLimb } from '@skelly/engine/content';
+import { FIGURE_LIMB_JOINTS, FIGURE_LIMBS, type FigureLimb, mountedArmSegments } from '@skelly/engine/content';
 import { clearBodyPoint } from '@skelly/engine/internal/core/bodyPointClearance.ts';
 import type { GroundLie } from '@skelly/engine/internal/core/groundLie.ts';
 import { leanFrame } from '@skelly/engine/internal/core/lean.ts';
@@ -86,6 +86,7 @@ interface ArmInternals {
   arms: Map<'left' | 'right', Group>;
   armRigs: Map<'left' | 'right', ArmRig>;
 }
+const shownInScene = (object: Object3D): boolean => object.visible && (!object.parent || shownInScene(object.parent));
 const worldOf = (arm: Group, node: string): Vector3 => arm.getObjectByName(node)!.getWorldPosition(new Vector3());
 /** Shoulder, elbow, wrist and grip of a rigged view arm in world metres, after `updateMatrixWorld`. */
 const armJoints = (arm: Group) => ({
@@ -1188,6 +1189,64 @@ describe('player figure', () => {
       });
       for (const side of ['left', 'right'] as const) {
         expect(bodyArmShown(side), `${held}: ${side} body arm in third person`).toBe(true);
+      }
+    }
+  });
+
+  it('rigs and draws both arms on their grips for two-hand holds once the models mounted on the arm load', () => {
+    const mounted = new Set(mountedArmSegments(playerFigure.armRig).map(([, id]) => id));
+    expect(mounted.size).toBeGreaterThan(0);
+    let mountedLoaded = false;
+    const models = {
+      ...figureModels,
+      has: (id: string) => (mountedLoaded || !mounted.has(id)) && figureModels.has(id),
+    } as ModelLibrary;
+    const upperPart = playerFigure.armRig.upper.parts[0]!;
+    const forePart = playerFigure.armRig.fore.parts[0]!;
+    for (const type of ['baseball_bat', 'rifle_assault']) {
+      expect(registry.items.get(type)!.twoHanded, type).toBe(true);
+      mountedLoaded = false;
+      const inventory = new Inventory(registry);
+      expect(inventory.add(inventory.create(type), { kind: 'hand', side: 'right' })).toBe(true);
+      const meshes = new PlayerMeshes(scale.blockSize, playerFigure, registry.models, models);
+      const pose = {
+        body: createPlayerBody(scale, 4, 1, 4),
+        yaw: 0,
+        stepOffset: 0,
+        gaitPhase: 0,
+        moving: false,
+        ...STANDING,
+        inventory,
+        thirdPerson: true,
+      };
+      meshes.sync(pose);
+      mountedLoaded = true;
+      meshes.sync(pose);
+      meshes.group.updateMatrixWorld(true);
+      for (const side of ['left', 'right'] as const) {
+        const label = `${type} ${side}`;
+        const arm = meshes.group.getObjectByName(`first-person-arm-${side}`) as Group;
+        expect(shownInScene(arm), `${label} shown`).toBe(true);
+        expect(arm.getObjectByName(ARM_NODE.shoulder), `${label} rigged`).toBeDefined();
+        for (const node of [ARM_NODE.shoulder, ARM_NODE.elbow]) {
+          const scales = arm.getObjectByName(node)!.scale.toArray();
+          expect(
+            scales.every((value) => Number.isFinite(value) && value > 0),
+            `${label} ${node} scale ${scales}`,
+          ).toBe(true);
+        }
+        const drawnParts = new Set<unknown>();
+        arm.traverseVisible((object) => {
+          if (object instanceof Mesh) {
+            drawnParts.add(object.userData.part);
+          }
+        });
+        expect(drawnParts.has(upperPart), `${label} upper arm drawn`).toBe(true);
+        expect(drawnParts.has(forePart), `${label} forearm drawn`).toBe(true);
+        expect(
+          worldOf(arm, ARM_NODE.hand).distanceTo(worldOf(arm, 'grip-anchor')),
+          `${label} hand on grip`,
+        ).toBeLessThan(1e-6);
       }
     }
   });
