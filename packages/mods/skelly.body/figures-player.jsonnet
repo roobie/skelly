@@ -37,8 +37,7 @@ local restTurn(model, mirrored) = [
   for site in doll.sites
   if site.model == model && std.get(site, 'mirror', false) == mirrored
 ][0];
-local limb(model, joint, turn=null) = { model: model, joint: joint }
-  + if turn == null then {} else { turn: turn };
+local limb(model, joint) = { model: model, joint: joint };
 local frame(part, pivot=null) = {
   part: part, at: [0, 0, 0], turn: [0, 0, 0], insideView: false,
 } + if pivot == null then {} else { pivot: pivot };
@@ -77,11 +76,11 @@ local handPose(fingers, thumbAcross, thumbIn) = {
           joints: { left: { anchor: 'clavicle_left', mirror: true }, right: { anchor: 'clavicle_right' } },
         },
       },
-      // Each limb is mirror-symmetric, so one model hangs on either side. The arms rest swung out from the trunk as
-      // the doll holds them, so the hands hang clear of the hips.
+      // Each limb is mirror-symmetric, so one model hangs on either side. The arms hang relaxed as their model does,
+      // hands by the thighs, not swung out as the doll holds them.
       limbs: {
-        leftArm: limb('player_arm', 'shoulder', restTurn('player_arm', true)),
-        rightArm: limb('player_arm', 'shoulder', restTurn('player_arm', false)),
+        leftArm: limb('player_arm', 'shoulder'),
+        rightArm: limb('player_arm', 'shoulder'),
         leftLeg: limb('player_leg', 'hip'),
         rightLeg: limb('player_leg', 'hip'),
       },
