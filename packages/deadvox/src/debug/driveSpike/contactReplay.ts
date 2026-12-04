@@ -164,7 +164,7 @@ const brakeHandbrakeReverse: Drive = (tick) => {
   return keys({ throttle: 1, reverse: true, steer });
 };
 
-const GEAR_HELD_UNTIL_TICK = 240;
+const GEAR_HELD_UNTIL_TICK = 600;
 
 /** Full throttle through the gears and then off it, so the box shifts up under power and the engine holds the car back. */
 const throttleThenLift: Drive = (tick) => keys({ throttle: tick < GEAR_HELD_UNTIL_TICK ? 1 : 0, steer: weave(tick) });
@@ -176,7 +176,7 @@ const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
 const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly drive: Drive; readonly steps: number }>> = {
   'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
   'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
-  'four-wheel gear change': { car: hatchback, drive: throttleThenLift, steps: 420 },
+  'four-wheel gear change': { car: hatchback, drive: throttleThenLift, steps: 780 },
   'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
   'four-wheel solid axles throttle': { car: onSolidAxles(hatchback), drive: throttleAndWeave, steps: 360 },
 };

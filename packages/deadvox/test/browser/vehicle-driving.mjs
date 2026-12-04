@@ -57,6 +57,8 @@ const behaviours = {
 };
 /** Every replayed car must get at least this far, so a car that never moves cannot agree vacuously. */
 const REPLAY_MOVED_METRES = 2;
+/** A car held by a voxel step never gets up to speed, so only one that ran this far is held to changing gear. */
+const SHIFT_RUN_METRES = 50;
 /**
  * @param {DrivingSuite} baseline
  * @param {typeof Driving.driving} driving
@@ -108,7 +110,7 @@ export async function runDrivingProbes(vite, engines, selected) {
   for (const [cell, { movedMetres, gears }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
     // The jointed model's wheels are motors that chase a speed, so it has no gears to change.
-    if (cell.startsWith('four-wheel gear change') && !cell.includes(' jointed ')) {
+    if (cell.startsWith('four-wheel gear change') && !cell.includes(' jointed ') && movedMetres > SHIFT_RUN_METRES) {
       assert(gears.length > 1, `${cell}: the replayed car changes gear (${gears})`);
     }
   }
