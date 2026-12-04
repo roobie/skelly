@@ -72,7 +72,6 @@
           "item": "frag_grenade"
         }
       ],
-      "ramps": true,
       "recipes": [
         "torch",
         "candle",
