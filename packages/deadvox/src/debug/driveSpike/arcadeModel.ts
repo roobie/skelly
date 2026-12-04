@@ -2,6 +2,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
 import { drivelineOf } from './driveline.ts';
+import { sinCosOf } from './exactTrig.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
 import { axlesOf, FORWARD, LEFT, restingLoadShares, standingAtRest, UP, wheelbaseOf } from './vehicleFrame.ts';
 import { driveAhead, idleFor, steersByTracks, tracksAsBody } from './wheelDrive.ts';
@@ -55,11 +56,10 @@ export const ARCADE_TUNING = {
   maxLookaheadMetres: 6,
 } as const;
 
-/**
- * Not `Math.tan`, which engines round differently: the [3/2] Pade approximant of tan, built from products and one
- * division only, is exactly rounded in every engine and within a thousandth of the tangent over the steering lock.
- */
-const tanOf = (x: number): number => (x * (15 - x * x)) / (15 - 6 * x * x);
+const tanOf = (angle: number): number => {
+  const { sin, cos } = sinCosOf(angle);
+  return sin / cos;
+};
 
 const sign = (value: number): number => (value < 0 ? -1 : 1);
 
@@ -124,7 +124,9 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
   const grounded = wheels.map(() => false);
   const pressings = wheels.map(() => 0);
   const loads = restingLoadShares(car.wheels, car.centreOfMass).map((share) => share * massKg);
-  const stiffness = loads.map((load) => load * (2 * Math.PI * ARCADE_TUNING.suspensionHz) ** 2);
+  const stiffness = loads.map(
+    (load) => load * (2 * Math.PI * ARCADE_TUNING.suspensionHz) * (2 * Math.PI * ARCADE_TUNING.suspensionHz),
+  );
   const damping = loads.map((load, index) => 2 * ARCADE_TUNING.suspensionDamping * Math.sqrt(stiffness[index]! * load));
   const frontZ = Math.max(...wheels.map(({ axle }) => axle.z));
   const rearZ = Math.min(...wheels.map(({ axle }) => axle.z));
@@ -204,7 +206,8 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
 
   /** Whether a drop lies within the distance this car needs to stop in, along `heading`, from `reach` ahead of the origin. */
   const dropWithin = (frame: Frame, heading: Vector3, reach: number, speedAlong: number): boolean => {
-    const stopping = (Math.max(speedAlong, 0) ** 2 / (2 * ARCADE_TUNING.brakeDecel)) * ARCADE_TUNING.edgeStopMargin;
+    const approach = Math.max(speedAlong, 0);
+    const stopping = ((approach * approach) / (2 * ARCADE_TUNING.brakeDecel)) * ARCADE_TUNING.edgeStopMargin;
     const distance = Math.min(ARCADE_TUNING.maxLookaheadMetres, reach + ARCADE_TUNING.edgeMarginMetres + stopping);
     return edgeAhead(frame, heading, distance);
   };
@@ -259,12 +262,12 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     const along = velocity.dot(frame.forward);
     const across = velocity.dot(frame.left);
     // Not `Math.hypot` or `Math.exp`, which engines round differently; square roots and divisions are exactly rounded in every engine.
-    if (input.throttle === 0 && Math.sqrt(along ** 2 + across ** 2) < ARCADE_TUNING.holdSpeed) {
+    if (input.throttle === 0 && Math.sqrt(along * along + across * across) < ARCADE_TUNING.holdSpeed) {
       return velocity.clone().addScaledVector(frame.forward, -along).addScaledVector(frame.left, -across);
     }
     // The share of the slip lost in one step is 1 - exp(-x), here its [2/2] Pade approximant x / (1 + x/2 + x^2/12).
     const decay = gripRateOf(input, along) * STEP_SECONDS;
-    const deltaAcross = -across * (decay / (1 + decay / 2 + decay ** 2 / 12));
+    const deltaAcross = -across * (decay / (1 + decay / 2 + (decay * decay) / 12));
     const deltaAlong = driving(input, along, edge) + braking(input, along) + edgeStop(along, edge);
     return velocity.clone().addScaledVector(frame.forward, deltaAlong).addScaledVector(frame.left, deltaAcross);
   };
