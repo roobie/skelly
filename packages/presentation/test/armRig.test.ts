@@ -42,29 +42,46 @@ const expectIntactArm = (rig: ArmRig, at: ArmTarget): void => {
 };
 
 describe('mountArmSegments', () => {
-  it('mounts a segment from a second model at the arm anchor in its authored frame', () => {
+  const rig = {
+    upper: { parts: ['upper'], pivot: 'shoulder' },
+    fore: { parts: ['fore'], pivot: 'elbow' },
+    hand: { parts: ['palm'], pivot: 'wrist' },
+    fingers: { parts: ['finger'], pivot: 'knuckles' },
+    thumb: {
+      parts: ['thumb'],
+      pivot: 'thumbRoot',
+      mount: { model: 'thumb', anchor: 'thumbRoot', turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] },
+    },
+  } as ArmRigDef;
+  /** The thumb's tip, one unit down its own model, once mounted on a `side` arm. */
+  const mountedThumbTip = (side: 'right' | 'left'): Vector3 => {
     const arm = new Object3D();
     const thumb = new Object3D();
-    const rig = {
-      upper: { parts: ['upper'], pivot: 'shoulder' },
-      fore: { parts: ['fore'], pivot: 'elbow' },
-      hand: { parts: ['palm'], pivot: 'wrist' },
-      fingers: { parts: ['finger'], pivot: 'knuckles' },
-      thumb: {
-        parts: ['thumb'],
-        pivot: 'thumbRoot',
-        mount: { model: 'thumb', anchor: 'thumbRoot', turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] },
-      },
-    } as ArmRigDef;
     mountArmSegments(
       { definition: { anchors: { thumbRoot: [1, 2, 3] } }, scene: arm },
       rig,
       new Map([['thumb', { definition: { anchors: { thumbRoot: [0, 0, 0] } }, scene: thumb }]]),
+      side,
     );
     expect(thumb.parent).toBe(arm);
-    expect(thumb.position.toArray()).toEqual([1, 2, 3]);
-    expect(thumb.quaternion.z).toBeCloseTo(Math.SQRT1_2);
-    expect(thumb.quaternion.w).toBeCloseTo(Math.SQRT1_2);
+    arm.updateMatrixWorld(true);
+    return thumb.localToWorld(new Vector3(0, -1, 0));
+  };
+
+  it('mounts a segment from a second model at the arm anchor in its authored frame', () => {
+    expect(
+      mountedThumbTip('right')
+        .toArray()
+        .map((value) => Number(value.toFixed(6))),
+    ).toEqual([2, 2, 3]);
+  });
+
+  it('mirrors a mounted segment across the palm on the left arm, so a left thumb sits on the left palm', () => {
+    expect(
+      mountedThumbTip('left')
+        .toArray()
+        .map((value) => Number(value.toFixed(6))),
+    ).toEqual([-2, 2, 3]);
   });
 });
 

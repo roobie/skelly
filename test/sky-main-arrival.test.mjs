@@ -127,10 +127,16 @@ it('main figure loads every model a part draws with and mounts the arm segments 
   assert.ok(adapted.includes('flatMap((part) => mainFigurePartModels(figure, part))'));
   assert.ok(!adapted.includes('!this.models.has(part.model)'));
   assert.ok(adapted.includes('mainFigurePartModels(this.figure, part.name).every((id) => this.models.has(id))'));
+  const mount = adapted.indexOf(
+    'mainMountArmSegments(\n          { definition: this.modelDefs.get(part.model)!, scene }',
+  );
   assert.ok(
-    adapted.indexOf('mainMountArmSegments({ definition: this.modelDefs.get(part.model)!, scene }') <
-      adapted.indexOf('const chain = this.pivotedParts'),
+    mount !== -1 && mount < adapted.indexOf('const chain = this.pivotedParts'),
     'the mounted thumb is in the arm before its pivots look for its parts',
+  );
+  assert.ok(
+    adapted.includes("part.name === 'leftArm' ? 'left' : 'right',"),
+    'the left arm mirrors its mounted thumb onto its own palm',
   );
 });
 
