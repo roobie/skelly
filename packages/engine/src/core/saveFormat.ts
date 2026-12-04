@@ -25,7 +25,7 @@ import { alwaysRunsAt1x, isStrikeJob, validateLongJob } from './longAction.ts';
 import { MELEE_MOTIONS } from './meleeMotion.ts';
 import { MELEE_PROFILES } from './meleePose.ts';
 import type { PlayerCombatState } from './playerCombat.ts';
-import { PLAYER_STANCES } from './playerStance.ts';
+import { nextStance, PLAYER_STANCES } from './playerStance.ts';
 import { memberKeysMatch } from './savedParticipation.ts';
 import type { SaveSnapshot } from './saveState.ts';
 import { assertScenarioRun } from './scenarioRun.ts';
@@ -186,7 +186,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 84;
+export const SAVE_SCHEMA_VERSION = 85;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -884,6 +884,16 @@ const playerState = obj({
   pitch: finite,
   walk: bool,
   stance: enumeration(PLAYER_STANCES),
+  stanceTransition: nullable(
+    obj({
+      from: enumeration(PLAYER_STANCES),
+      to: enumeration(PLAYER_STANCES),
+      progress: num({ min: 0, max: 1 }),
+      durationSimSeconds: nonNegative,
+      pending: nullable(enumeration(['crouch', 'prone'])),
+      phase: enumeration(['outbound', 'returning']),
+    }),
+  ),
   sprinting: bool,
   firearmReadyWalking: bool,
   snipingAdsUid: opt(positiveInt),
@@ -1830,6 +1840,7 @@ function validateWire(wire: WirePayload, lookup?: SaveContentLookup): SaveSnapsh
     spawnKeys.add(key);
   }
   const snapshot = restoreWirePayload(wire);
+  assertStanceTransition(snapshot);
   const spawner = new ActorSpawner();
   spawner.restoreState(snapshot.world.spawned);
   spawner.restoreEligibility(snapshot.world.actorSpawnEligibility, (id) => !lookup || lookup('actor', id));
@@ -2247,6 +2258,19 @@ function assertCastState(snapshot: SaveSnapshot): void {
   }
 }
 
+function assertStanceTransition(snapshot: SaveSnapshot): void {
+  const { player } = snapshot.character;
+  const t = player.stanceTransition;
+  if (
+    t &&
+    (t.from !== player.stance ||
+      (nextStance(t.from, 'crouch') !== t.to && nextStance(t.from, 'prone') !== t.to) ||
+      (t.phase === 'returning' && PLAYER_STANCES.indexOf(t.to) >= PLAYER_STANCES.indexOf(t.from)))
+  ) {
+    throw new Error('Invalid stance transition');
+  }
+}
+
 function assertSnapshot(snapshot: SaveSnapshot): void {
   canonicalStringify(snapshot, 'snapshot');
   validateSchema(
@@ -2300,6 +2324,7 @@ function assertSnapshot(snapshot: SaveSnapshot): void {
     snapshot,
     'snapshot',
   );
+  assertStanceTransition(snapshot);
   validateSavedColumns(snapshot.world.columns);
   assertAimState(snapshot.character.aim);
   assertAimWobbleNoiseState(snapshot.character.aim.wobbleNoise);

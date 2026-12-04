@@ -82,6 +82,10 @@
         "hearingRangeScale": 0.5,
         "sightRangeScale": 0.5
       },
+      "standing": {
+        "hearingRangeScale": 1,
+        "sightRangeScale": 1
+      },
       "vocalNoiseLifetimeSimSeconds": 0.5,
       "wall": {
         "clearCutoffHz": 18000,

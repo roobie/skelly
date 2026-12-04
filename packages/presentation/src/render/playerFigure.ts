@@ -208,6 +208,8 @@ export interface PlayerFigurePose {
   headYaw?: number;
   headPitch?: number;
   stancePose?: FigureStancePose;
+  stanceValue?: ((read: (stance: PlayerStance) => number) => number) | undefined;
+  soleLiftMetres?: number;
   ads?: PlayerAdsPose | undefined;
   lean?: LeanFrame | undefined;
   /**
@@ -496,13 +498,14 @@ export class PlayerMeshes {
       pitch,
       stance: pose.stance,
       stancePose: this.shownPose,
+      stanceValue: pose.stanceValue,
       ads: pose.ads,
       lean: pose.lean,
       lying: { lie: pose.lie, yaw: pose.yaw },
     });
     const worn = pose.wornItems ?? pose.inventory;
     this.placement.bodyPosition = pose.body.pos;
-    this.placement.soleLiftMetres = worn ? wornSoleLiftMetres(worn.registry, worn.worn, pose.stance) : 0;
+    this.placement.soleLiftMetres = pose.soleLiftMetres ?? this.soleLiftFor(worn, pose.stance);
     this.placement.yaw = pose.yaw;
     this.syncModels();
     this.worn.sync(worn);
@@ -761,6 +764,10 @@ export class PlayerMeshes {
       parent.add(frame);
       this.attachmentFrames.set(name, frame);
     }
+  }
+
+  private soleLiftFor(worn: WornPresentation | undefined, stance: PlayerStance): number {
+    return worn ? wornSoleLiftMetres(worn.registry, worn.worn, stance) : 0;
   }
 
   private blendStance(stance: PlayerStance, dt: number, ads: boolean): void {

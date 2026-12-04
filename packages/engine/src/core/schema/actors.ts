@@ -29,7 +29,8 @@ import { HUMANOID_REGION_NAMES } from '../humanoidRegionNames.ts';
 import { MELEE_MOTIONS } from '../meleeMotion.ts';
 import { simRate } from '../time.ts';
 import { AttributeValues } from './attributes.ts';
-import { capabilityClaimsField } from './capability.ts';
+import { capabilityClaimsField, capabilitySelection } from './capability.ts';
+import { effectFeeds } from './effectFeeds.ts';
 import {
   Color,
   Count,
@@ -44,6 +45,7 @@ import {
   SimAcceleration,
   SimDurationRange,
   SimRate,
+  SkillLevel,
 } from './primitives.ts';
 
 // ---- actors ----
@@ -291,6 +293,7 @@ export const ActorSchema = strictObject({
   cause: Name,
   /** Innate attribute values every individual of this type spawns with; an attribute left out is average. */
   attributes: AttributeValues,
+  skills: optional(record(capabilitySelection('skills'), SkillLevel)),
   model: BODY_PLAN,
   /** Bone-space capsule radii; endpoints follow the rig's head and tail through its drawn pose. */
   shadowCapsules: optional(array(strictObject({ bone: pipe(string(), nonEmpty()), radius: Positive })), []),
@@ -336,6 +339,7 @@ export const ActorSchema = strictObject({
     wanderMetresPerSimSecond: SimRate,
     chaseMetresPerSimSecond: SimRate,
     crawlMetresPerSimSecond: SimRate,
+    ...effectFeeds('movement.speed'),
   }),
   /** Metres advanced by one half-cycle of the leg gait. */
   stepLength: Positive,

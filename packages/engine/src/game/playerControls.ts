@@ -1,7 +1,8 @@
 // The player's control state as the simulation and replay read and write it; pointer and key listeners feed it.
 
+import type { StanceToggle } from '../core/playerStance.ts';
 import { FreeLook, type FreeLookTuning } from './freeLook.ts';
-import type { MoveIntent, StanceToggle } from './player.ts';
+import type { MoveIntent } from './player.ts';
 import { ReloadInput } from './reloadInput.ts';
 
 /** What the input front end reports about pointer capture and held bindings. */

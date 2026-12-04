@@ -3,6 +3,7 @@ read_if:
   - you build or change how a zombie holds the player, or a move's `grapple` content
   - you add a hit response, a fall, a ladder or a knockback that should end a hold or throw the player
   - you tune how a held player moves, turns or breaks free
+  - you change stance rule ownership or admission while held
   - you add a type that grabs, a target other than the player, or move shared attack-body queries
 ---
 
@@ -52,7 +53,7 @@ Being held is a slow, so the player keeps acting. The rules below are the whole 
 
 **Lifted furniture drops at the start, even where placement refuses.** A piece the player lifted drops where they stand (`packages/engine/src/core/furnitureMove.ts`, `liftFurniture`). If placement refuses the spot, the piece drops anyway. The bypass is a known hole: placement guards reach, floor, room and landing, so a forced drop can leave a piece stuck or clipped, and every later placement fix must remember that this path skips it. A pending push job is cancelled at the start as well, because a push that finished would move the piece where the held player can no longer follow (`packages/engine/src/game/session.ts`, `furniture.slide`). A held player who lifts a piece again may set it down; setting down is not refused.
 
-**Sights, breath hold and stance changes are refused.** A held player fires from the hip: aiming down sights and holding breath are refused (`packages/engine/src/game/session.ts`, `breathHoldWanted`), and so is every stance change, crouching, going prone or standing (`packages/engine/src/game/player.ts`, `nextStance`). These are the only non-slow effects in the first slice. The refusal cue is player-only, like other bodily refusals (`INTERFACE.md`, "Bodily cues").
+**Sights, breath hold and new stance switches are refused.** A held player fires from the hip, because maintaining sights or holding breath needs bodily control the hold denies. A stance switch already under way finishes rather than being snapped to a different pose. See `packages/engine/src/game/session.ts`, `breathHoldWanted`, and `packages/engine/src/core/playerStance.ts`, `nextStance`. The refusal cue is player-only, like other bodily refusals (`INTERFACE.md`, "Bodily cues").
 
 ## Which types grapple
 
