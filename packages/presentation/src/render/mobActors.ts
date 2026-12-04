@@ -87,6 +87,7 @@ import {
   type FusedMassGrid,
   fusedMassTypeOf,
   indexBonesByParent,
+  lieRotation,
   type Mat3,
   type MutableTransform,
   mat3ToQuat,
@@ -165,6 +166,7 @@ import {
   packCharge,
   packCrowdBoneMatrix,
   packSeveredMask,
+  placementTurn,
 } from './crowd.ts';
 import { fusedMassCoreInteriorAnchor, fusedMassTentaclePose } from './fusedMassTentaclePose.ts';
 import { woundSeverity } from './gore.ts';
@@ -369,6 +371,8 @@ interface ActorRenderState extends SlotHolder {
   /** `lastPose`'s bone transforms at the body's scale, in bone order: what the row is drawn from. */
   readonly bodyTransforms: MutableTransform[];
   lastPlacement: CrowdPlacement | undefined;
+  /** The ground `lastPose` lies along; undefined, it is upright. */
+  lie: DrawnLie | undefined;
   /** Every input `lastPose` read; equal inputs and a resting gaze pose the same body again. */
   poseStamp: readonly (number | string)[] | undefined;
   /** Bone indices `actor.severed` hides, kept until the list grows. */
@@ -455,6 +459,8 @@ interface Corpse extends SlotHolder {
   /** The simulation's death point stays separate from render-only limb motion and sinking. */
   readonly worldPos: Vec3;
   readonly yaw: number;
+  /** The ground a crawling body lay along as it died, which a corpse drawn in its pose keeps. */
+  readonly lie: DrawnLie | undefined;
   readonly direction: 1 | -1;
   readonly poseSeed: number;
   launch?: Vec3 | undefined;
@@ -583,6 +589,7 @@ const sameRow = (a: RowInputs, b: RowInputs): boolean =>
   a.placement.y === b.placement.y &&
   a.placement.z === b.placement.z &&
   a.placement.yawRad === b.placement.yawRad &&
+  a.placement.lie === b.placement.lie &&
   a.severedIndices === b.severedIndices &&
   a.bloodiness === b.bloodiness &&
   a.charge === b.charge;
@@ -601,6 +608,14 @@ const actorCharge = (actor: Actor, figures: ActorFigureFiles): number => {
     : pounceCharge(actorFigure(figures, actor.type, actor.figureSeed), actor.pounceSimSeconds);
 };
 
+/** How a lying body is drawn along its ground: the turn that lays it there and how far that moves its root, in metres. */
+interface DrawnLie {
+  readonly turn: Mat3;
+  readonly lift: number;
+}
+
+const liftedBy = ([x, y, z]: Vec3, lie: DrawnLie | undefined): Vec3 => [x, y + (lie?.lift ?? 0), z];
+
 const anchorWorld = (
   transforms: ReadonlyMap<string, Transform>,
   anchor: BodyAnchor,
@@ -608,7 +623,7 @@ const anchorWorld = (
   scale = 1,
 ): Vec3 => {
   const local = applyPoint(transforms.get(anchor.bone)!, anchor.position);
-  const world = mulMV(rotY((placement.yawRad * 180) / Math.PI), [local[0] * scale, local[1] * scale, local[2] * scale]);
+  const world = mulMV(placementTurn(placement), [local[0] * scale, local[1] * scale, local[2] * scale]);
   return [placement.x + world[0], placement.y + world[1], placement.z + world[2]];
 };
 
@@ -794,7 +809,7 @@ export class MobActorMeshes implements ActorRenderer {
   hiddenByFall: ((actor: Actor) => boolean) | undefined;
   readonly group = new Group();
   private readonly blockSize: number;
-  private readonly poseScene: ActorPoseScene;
+  private poseScene: ActorPoseScene;
   private readonly reveal: ColumnReveal | undefined;
   private readonly capacity: number;
   private readonly variants: readonly Variant[];
@@ -1140,10 +1155,16 @@ export class MobActorMeshes implements ActorRenderer {
       throw new RangeError('blockSize must be positive and finite');
     }
     this.world = { isSolid, blockSize, ...(slopeAt ? { slopeAt } : {}) };
+    // The same ground the simulation poses against, so a crawling body is drawn lying where it is hit.
+    this.poseScene = { ...this.poseScene, ground: slopeAt ? { isSolid, slopes: slopeAt } : undefined };
   }
 
   groundChanged(): void {
     this.ragdolls?.groundChanged();
+    // A lie is read from the ground, which a still body's pose stamp does not see change.
+    for (const state of this.states.values()) {
+      state.poseStamp = undefined;
+    }
   }
 
   /** The next insertOrder value for a new corpse or debris (see nextDeadOrder's own doc comment). */
@@ -1373,6 +1394,7 @@ export class MobActorMeshes implements ActorRenderer {
       lastPose: undefined,
       bodyTransforms: allocateBoneTransforms(variant.bones.length),
       lastPlacement: undefined,
+      lie: undefined,
       poseStamp: undefined,
       severed: undefined,
       row: undefined,
@@ -1636,7 +1658,7 @@ export class MobActorMeshes implements ActorRenderer {
       actor.body.pos[2] * this.blockSize,
     ];
     this.releaseCrawlFall(state);
-    const basePose = this.posedFrame(state, actor, this.currentRenderPlacement(actor), { dt: 0 }).pose;
+    const { pose: basePose, lie } = this.posedFrame(state, actor, this.currentRenderPlacement(actor), { dt: 0 });
     this.corpses.set(id, {
       incapacitated: true,
       shadowCapsules: actor.type.shadowCapsules,
@@ -1648,6 +1670,7 @@ export class MobActorMeshes implements ActorRenderer {
       basePose,
       worldPos,
       yaw: Math.atan2(actor.facing[0], actor.facing[2]),
+      lie,
       direction: fallDirectionAwayFromPlayer(actor.facing, actor.body.pos, undefined),
       launch: this.hitDirections.get(id),
       poseSeed: id ^ actor.figureSeed,
@@ -1717,6 +1740,7 @@ export class MobActorMeshes implements ActorRenderer {
       basePose,
       worldPos,
       yaw: Math.atan2(actor.facing[0], actor.facing[2]),
+      lie: posed.lie,
       direction: fallDirectionAwayFromPlayer(actor.facing, actor.body.pos, playerPos),
       launch: this.hitDirections.get(id),
       poseSeed: id ^ actor.figureSeed,
@@ -1794,12 +1818,8 @@ export class MobActorMeshes implements ActorRenderer {
     // Read after the eviction, which may have moved this corpse's instance.
     const downed = this.corpses.get(id)!;
     const variant = this.variants[downed.variantIndex]!;
-    const placement = {
-      x: downed.worldPos[0],
-      y: downed.worldPos[1],
-      z: downed.worldPos[2],
-      yawRad: downed.yaw,
-    };
+    const [x, y, z] = liftedBy(downed.worldPos, downed.lie);
+    const placement: CrowdPlacement = { x, y, z, yawRad: downed.yaw, lie: downed.lie?.turn };
     if (!downed.ragdoll) {
       this.burst(variant, boneTransforms(variant.bones, this.corpsePose(downed, variant)), placement, actor);
     }
@@ -1978,15 +1998,15 @@ export class MobActorMeshes implements ActorRenderer {
       );
     }
     boneTransformsInto(variant.bones, state.lastPose!, variant.parentIndex, variant.scratch);
-    const yawMatrix = rotY((state.lastPlacement!.yawRad * 180) / Math.PI);
+    const turn = placementTurn(state.lastPlacement!);
     const { x, y, z } = state.lastPlacement!;
     const transforms = new Map<number, MutableTransform>();
     const { scale } = variant;
     for (const index of indices) {
       const source = variant.scratch[index]!;
-      const rotated = mulMV(yawMatrix, source.t.map((value) => value * scale) as Vec3);
+      const rotated = mulMV(turn, source.t.map((value) => value * scale) as Vec3);
       transforms.set(index, {
-        r: mulMM(yawMatrix, source.r).map((value) => value * scale) as MutableTransform['r'],
+        r: mulMM(turn, source.r).map((value) => value * scale) as MutableTransform['r'],
         t: [rotated[0] + x, rotated[1] + y, rotated[2] + z],
       });
     }
@@ -2226,9 +2246,9 @@ export class MobActorMeshes implements ActorRenderer {
     actor: Actor,
     placement: { position: Vec3; worldPos: Vec3; yaw: number; headYaw: number },
     gazeFrame: { readonly dt?: number; readonly presentationSimSeconds?: number } = {},
-  ): { pose: Pose; transforms: ReadonlyMap<string, Transform>; placement: CrowdPlacement } {
+  ): { pose: Pose; transforms: ReadonlyMap<string, Transform>; placement: CrowdPlacement; lie: DrawnLie | undefined } {
     const { dt: gazeFrameDelta = 0, presentationSimSeconds = 0 } = gazeFrame;
-    const { position, worldPos, yaw, headYaw } = placement;
+    const { position, yaw, headYaw } = placement;
     const variant = this.variants[state.variantIndex]!;
     const posed = posedActor(
       actorPoseInputFor(actor, state.id, this.poseScene, {
@@ -2237,10 +2257,12 @@ export class MobActorMeshes implements ActorRenderer {
         headYaw,
       }),
     );
+    const lie = posed.lie && { turn: quatToMat3(lieRotation(posed.lie)), lift: posed.lie.lift * this.blockSize };
+    const worldPos = liftedBy(placement.worldPos, lie);
     let { pose, transforms }: { pose: Pose; transforms: ReadonlyMap<string, Transform> } = posed;
     const { gaze } = variant;
     if (gaze && actor.regions.head! > 0 && !actor.severed.includes(gaze.headPart)) {
-      const rootRotation = transpose(rotY((yaw * 180) / Math.PI));
+      const rootRotation = transpose(posed.orientation);
       const eye = this.playerEyePosition ?? [this.cameraPosition.x, this.cameraPosition.y, this.cameraPosition.z];
       let target: readonly [number, number, number] | undefined;
       if (actor.agent?.mode === 'chase' && (this.playerEyePosition !== undefined || this.camera)) {
@@ -2274,7 +2296,8 @@ export class MobActorMeshes implements ActorRenderer {
     return {
       pose,
       transforms,
-      placement: { x: worldPos[0], y: worldPos[1], z: worldPos[2], yawRad: yaw },
+      placement: { x: worldPos[0], y: worldPos[1], z: worldPos[2], yawRad: yaw, lie: lie?.turn },
+      lie,
     };
   }
 
@@ -2285,6 +2308,7 @@ export class MobActorMeshes implements ActorRenderer {
     }
     state.lastPose = posed.pose;
     state.lastPlacement = posed.placement;
+    state.lie = posed.lie;
     state.poseStamp = undefined;
     state.row = undefined;
   }
@@ -2308,13 +2332,9 @@ export class MobActorMeshes implements ActorRenderer {
     placement: { worldPos: Vec3; yaw: number },
   ): void {
     state.drawnFall = undefined;
+    const [x, y, z] = liftedBy(placement.worldPos, state.lie);
     const row: RowInputs = {
-      placement: {
-        x: placement.worldPos[0],
-        y: placement.worldPos[1],
-        z: placement.worldPos[2],
-        yawRad: placement.yaw,
-      },
+      placement: { x, y, z, yawRad: placement.yaw, lie: state.lie?.turn },
       severedIndices: this.severedIndicesOf(state, variant, actor),
       bloodiness: this.bloodiness(actor),
       charge: actorCharge(actor, this.poseScene.actorFigureFiles),
@@ -2387,7 +2407,7 @@ export class MobActorMeshes implements ActorRenderer {
         this.options.ragdoll.crawlFall.blendRealSeconds,
     );
     const blend = progress * progress * (3 - 2 * progress);
-    const yaw = rotY((posed.placement.yawRad * 180) / Math.PI);
+    const turn = placementTurn(posed.placement);
     const hidden = new Set(severedIndices);
     const drawn = new Map<number, Transform>();
     state.drawnFall = drawn;
@@ -2398,10 +2418,10 @@ export class MobActorMeshes implements ActorRenderer {
       // and the packed rotation must land at the body's scale like every packing path does
       // (Variant.casterReach bounds a drawn vertex by it): scaling it here also draws a scaled
       // figure's fall at its authored size instead of its bind size.
-      const offset = mulMV(yaw, target.t.map((value) => value * variant.scale) as Vec3);
+      const offset = mulMV(turn, target.t.map((value) => value * variant.scale) as Vec3);
       const translation = [posed.placement.x, posed.placement.y, posed.placement.z];
       const transform: MutableTransform = {
-        r: [...quatToMat3(slerpQuat(mat3ToQuat(source.r), mat3ToQuat(mulMM(yaw, target.r)), blend))].map(
+        r: [...quatToMat3(slerpQuat(mat3ToQuat(source.r), mat3ToQuat(mulMM(turn, target.r)), blend))].map(
           (value) => value * variant.scale,
         ) as MutableTransform['r'],
         t: source.t.map((value, axis) => value + (offset[axis]! + translation[axis]! - value) * blend) as Vec3,
@@ -2515,11 +2535,13 @@ export class MobActorMeshes implements ActorRenderer {
     const sinkT = corpse.incapacitated
       ? 0
       : Math.max(0, Math.min(1, sinkElapsed / this.options.look.corpseSinkSimSeconds));
+    const [x, y, z] = liftedBy(corpse.worldPos, corpse.lie);
     const crowdPlacement: CrowdPlacement = {
-      x: corpse.worldPos[0],
-      y: corpse.worldPos[1] - sinkT * this.options.look.corpseSinkDepthMetres,
-      z: corpse.worldPos[2],
+      x,
+      y: y - sinkT * this.options.look.corpseSinkDepthMetres,
+      z,
       yawRad: corpse.yaw,
+      lie: corpse.lie?.turn,
     };
     boneTransformsInto(variant.bones, pose, variant.parentIndex, variant.scratch);
     scaleTransformsInPlace(variant.scratch, variant.scale);
@@ -2631,13 +2653,14 @@ export class MobActorMeshes implements ActorRenderer {
 
   /**
    * The numbers posing the body reads, or undefined when the pose also depends on something else (a fall in
-   * progress, a gaze that is turning or following the player). Placement is not among them: the pose is root-local.
+   * progress, a gaze that is turning or following the player). The pose is root-local, so placement is among them
+   * only where there is ground a body may lie along, since the lie is read from where the body is.
    */
   private poseStampOf(
     state: ActorRenderState,
     variant: Variant,
     actor: Actor,
-    placement: { headYaw: number },
+    placement: { position: Vec3; headYaw: number },
   ): (number | string)[] | undefined {
     if (state.crawlFall || state.drawnFall || actor.spitWindup > 0) {
       return undefined;
@@ -2665,6 +2688,7 @@ export class MobActorMeshes implements ActorRenderer {
       actor.regions.leftLeg!,
       actor.regions.rightLeg!,
       actor.severed.join(','),
+      ...(this.poseScene.ground ? [...placement.position, actor.body.onGround ? 1 : 0] : []),
     ];
   }
 
