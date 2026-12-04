@@ -12,7 +12,9 @@ import { defaultShadows, graphicsTuningOf, lookDefaultsOf, lookOf, moodOf } from
 import {
   adsCameraEye,
   figureStancePose,
+  type GroundLie,
   type LeanFrame,
+  laidAlongGround,
   type MeleePoseFrame,
   type PlayerAdsPose,
   type PlayerStance,
@@ -142,6 +144,8 @@ export interface PlayCameraFrame {
   readonly adsAim?: number;
   readonly stance: PlayerStance;
   readonly lean?: LeanFrame | undefined;
+  /** The ground the lying avatar rests along; see `PlayerFigurePose`, `lie`. */
+  readonly lie?: GroundLie | undefined;
   readonly eye: Vec3;
   /** Where the body lets a held item's lead point sit, in blocks; see `PlayerFigurePose`, `clearHeldPoint`. */
   readonly clearHeldPoint?: (point: Vec3) => Vec3;
@@ -636,15 +640,17 @@ export const createPlayView = (
       stance,
       ads: sightedAds,
       lean: frame.lean,
+      lying: { lie: frame.lie, yaw },
     });
-    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds, pitch });
+    const placed = adsCameraEye({ figure: playerFigure, pose, ads: sightedAds });
     const aim = frame.adsAim ?? 1;
     const delta = placed.eye.map((value, axis) => (value - pose.eye[axis]!) * aim) as Vec3;
-    return [
+    const upright: Vec3 = [
       (delta[0] * Math.cos(yaw) + delta[2] * Math.sin(yaw)) / s,
       delta[1] / s,
       (-delta[0] * Math.sin(yaw) + delta[2] * Math.cos(yaw)) / s,
     ];
+    return frame.lie ? laidAlongGround(frame.lie, upright) : upright;
   };
   /** The player's own camera, in blocks: the eye moved by step smoothing and the ADS offset, then kept from walls. */
   const ownCameraPosition = (frame: PlayCameraFrame, stepOffset: number): Vec3 => {
@@ -836,6 +842,7 @@ export const createPlayView = (
         stancePose: figureStancePose(playerFigure, stance, frame.ads !== undefined),
         ads: frame.ads,
         lean: frame.lean,
+        lie: frame.lie,
         dt,
         inventory,
         eye,

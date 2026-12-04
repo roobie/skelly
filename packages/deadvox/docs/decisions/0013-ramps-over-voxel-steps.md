@@ -84,6 +84,17 @@ eases again. The marks are saved because they change where feet stand.
 A body walking down a slope follows it rather than falling a little each step, so it
 stays grounded and can still jump and step.
 
+A body lying prone on a slope lies along it, since a level body on drawn sloped ground
+sinks in at one end and floats at the other. It rests on the highest ground under
+its length, as a stiff body would, so over a crest it bridges rather than sinks. A
+step between blocks is no slope, and the ground decides which is which by how
+steeply it rises, not the size of the body on it, so the steepest slope is still
+lain along. The body's lie is fitted only to the ground that runs on from under
+its middle without a step: the part of it past a hard edge overhangs that edge,
+and a body held up by an edge over a slope lies level, not along the slope below.
+The reasons for where that lie is owned are in `packages/deadvox/DESIGN.md`,
+"Crouching and lying prone".
+
 A corpse falls onto the slope and rests on it, because one that fell to the blocks
 would lie sunk in drawn ground. When the switch flips, a corpse at rest falls again
 onto the ground that is then there, since left where it lay it would hang over
