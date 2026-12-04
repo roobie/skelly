@@ -7,7 +7,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
     id: 'downspoutlook',
     site: 'downspoutLook',
     startTimeGameTimeOfDay: kit.day.noonGameTimeOfDay,
-    kit: kit.common.kit + [
+    kit+: [
       { id: 'pack', item: 'school_backpack', count: 1, destination: { kind: 'worn' } },
       { id: 'can', item: 'jerry_can', destination: { kind: 'pocket', parent: 'pack', pocket: 0 } },
     ],

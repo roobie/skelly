@@ -725,6 +725,14 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.hunting-cabins/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/content.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/content.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.loading-slow-look/pack/manifest.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.lock-test/item-economy.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.lock-test/item-economy.json"
     },

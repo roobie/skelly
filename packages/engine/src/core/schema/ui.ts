@@ -131,7 +131,7 @@ const UiScreenTextSchema = strictObject({
     reset: [],
     restored: [],
   }),
-  worldLoading: slottedTable({ loading: [], failed: ['error'], reload: [] }),
+  worldLoading: slottedTable({ loading: [], slow: [], failed: ['error'], reload: [] }),
   /** A page link the game refuses to start from, naming the setting it refused. */
   startup: slottedTable({
     linkRefused: ['name'],
