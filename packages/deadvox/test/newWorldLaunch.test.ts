@@ -574,7 +574,6 @@ it('acknowledges only the won checkpoint and keeps a failed completion visible f
     checkpointMessages: screenText.winCheckpointMessages,
     text: screenText.win,
     newWorld: () => undefined,
-    freshAttempt: () => undefined,
     exportRun: () => undefined,
   });
   expect(winRoot.querySelectorAll('button').length).toBeGreaterThan(0);

@@ -4100,7 +4100,6 @@ const startPlayWith = (
       checkpointMessages: screenText.winCheckpointMessages,
       text: screenText.win,
       newWorld: () => options.page.newWorld(config.seed + 1),
-      freshAttempt: () => options.page.newWorld(config.seed),
       exportRun: exportMetrics,
     });
   };

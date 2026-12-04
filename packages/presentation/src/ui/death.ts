@@ -59,10 +59,11 @@ export const deathViewModel = (registry: Registry, summary: DeathSummary): Death
   };
 };
 
-/** The death screen's one way on: a new world, or what the caller names, such as restarting practice. */
+/** Practice supplies its own action; ordinary play admits a new character. */
 export interface DeathAgain {
   readonly act: () => void;
   readonly label?: string;
+  readonly creation?: HTMLElement;
 }
 
 const deathTemplate = (
@@ -77,7 +78,8 @@ const deathTemplate = (
     <p>${fillText(text.seed, { seed: countText(vm.worldSeed) })}</p>
     <p>${vm.summary}</p>
     <p><a href=${feedbackHref} target="_blank" rel="noopener">${text.feedback}</a></p>
-    <button type="button" @click=${again.act}>${again.label ?? text.newWorld}</button>
+    ${again.creation}
+    <button type="button" @click=${again.act}>${again.label ?? text.newCharacter}</button>
   </div>
 `;
 
