@@ -158,6 +158,12 @@ it('main held arms rig the arm model with the models mounted on it, once they lo
   assert.throws(() => adaptMainHeldThumbMount('const rig = buildArmRig(model, rig, side, pose);'), HELD_RIG_UNMATCHED);
 });
 
+it('a base whose held arms already rig the mounted models passes through unchanged', () => {
+  const base = `  for (const [segment, id] of mountedArmSegments(figure.armRig)) {
+      const rig = buildArmRig({ definition, scene, segments }, this.figure.armRig, side, pose);`;
+  assert.equal(adaptMainHeldThumbMount(base), base);
+});
+
 it('main HUD and heartbeat read the body resource percentage rather than the removed need', () => {
   const base = `const status = { needs: sim.needs, pain };
 audio.updateHeartbeat(sim.needs.stamina);`;

@@ -548,9 +548,13 @@ const MAIN_HELD_ARM_RIG = `    if (definition && scene) {
 // Base held presentation rigs the arm model alone; doll rig 15 draws the thumb as a model of its own that the figure
 // content mounts on the arm, and the rig needs it to find the thumb's parts. Where one model mounts on another is a
 // content contract beyond export shims, so the base rig is handed the mounted models through the branch's helper,
-// and waits for them to load as the branch's does. Drop once the base carries it.
+// and waits for them to load as the branch's does. Drop once the base carries it; until then a base that already
+// mounts them, such as a branch stacked on this one, passes through, and any other unknown rig fails loudly.
 /** @param {string} source */
 export const adaptMainHeldThumbMount = (source) => {
+  if (source.includes('mountedArmSegments(')) {
+    return source;
+  }
   if (!source.includes(MAIN_HELD_ARM_RIG)) {
     throw new Error("Main's held arm rig no longer reads as the thumb-mount adapter expects");
   }
