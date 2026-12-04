@@ -313,21 +313,21 @@ describe('the ramp surface beyond feet', () => {
     expect(pick()?.kind).toBe('cell');
     expect(pick(ground.pileFloor)?.kind).toBe('item');
     const piles = new PileMeshes(SCALE.blockSize);
-    piles.sync(inventory, new Set(), { floor: ground.pileFloor, version: () => ground.pileVersion });
+    piles.sync(inventory, new Set(), { floor: ground.pileFloor, version: () => ground.restingVersion });
     const drawnBase = new Box3().setFromObject(piles.group).min.y / SCALE.blockSize;
     const slope = ground.slopeAt(cell[0], cell[1], cell[2])!;
     expect(drawnBase).toBeGreaterThanOrEqual(1 + slopeRiseAt(slope, cell[0] + 0.5, cell[2] + 0.5) - 1e-9);
     piles.dispose();
   });
 
-  it('moves the pile ground version only for a change within ramp reach of a pile while slopes are on', () => {
+  it('moves the resting ground version only for a change within ramp reach of a pile while slopes are on', () => {
     const { world, ground } = bankedWorld();
     const cell: Vec3 = [MESH_REACH / 2, 1, 0];
     ground.pileFloor(cell, [0, 0], [1, 1]);
     const moves = (change: () => void) => {
-      const before = ground.pileVersion;
+      const before = ground.restingVersion;
       change();
-      return ground.pileVersion !== before;
+      return ground.restingVersion !== before;
     };
     const far = 8 * CHUNK;
     expect(moves(() => world.setBlock(far, 0, 0, SOFT))).toBe(false);
@@ -344,10 +344,10 @@ describe('the ramp surface beyond feet', () => {
     const cell: Vec3 = [MESH_REACH / 2, 1, 0];
     ground.pileFloor(cell, [0, 0], [1, 1]);
     ground.dispose();
-    const before = ground.pileVersion;
+    const before = ground.restingVersion;
     world.setBlock(cell[0], 1, cell[2] + 2, SOFT);
     world.ramps.set(false);
-    expect(ground.pileVersion).toBe(before);
+    expect(ground.restingVersion).toBe(before);
   });
 
   it('answers a query of a warmed column without reading the terrain for it', () => {

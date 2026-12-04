@@ -51,7 +51,7 @@ export class RampGround {
   private readonly shapes = new WeakMap<RampCell, RayShape>();
   private readonly world: RampWorld;
   private readonly blocks: RampRead['blocks'];
-  /** Chunks of ground a pile's floor was read from since their field was last dropped. */
+  /** Chunks of ground something resting was read from since their field was last dropped. */
   private readonly floorChunks = new Set<number>();
   private floorChanges = 0;
   /** The field last asked of, which the next query most likely falls in. */
@@ -148,16 +148,24 @@ export class RampGround {
     if (!this.world.ramps.on) {
       return y;
     }
-    this.floorChunks.add(chunkNumber(toChunk(x), toChunk(y - 1), toChunk(z)));
-    const cell = this.slopeAt(x, y, z);
+    const cell = this.restingSlopeAt(x, y, z);
     return y + (cell ? highestRiseOver(cell, ...low, ...high) : 0);
   };
 
+  /** `slopeAt` for a drawing that rests on the slope it asks of, which `restingVersion` then follows. */
+  readonly restingSlopeAt: SlopeAt = (x, y, z) => {
+    if (!this.world.ramps.on) {
+      return;
+    }
+    this.floorChunks.add(chunkNumber(toChunk(x), toChunk(y - 1), toChunk(z)));
+    return this.slopeAt(x, y, z);
+  };
+
   /**
-   * Moves whenever a slope under a floor `pileFloor` gave may have changed, or the switch flips, so piles are drawn again
-   * then and only then.
+   * Moves whenever a slope `restingSlopeAt` or `pileFloor` gave may have changed, or the switch flips, so what rests on
+   * the ground is drawn again then and only then.
    */
-  get pileVersion(): number {
+  get restingVersion(): number {
     return this.floorChanges;
   }
 

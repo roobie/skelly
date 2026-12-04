@@ -3466,7 +3466,9 @@ export const createSession = (options: SessionOptions) => {
     physicalSolid,
     slopes: ground.slopeAt,
     pileFloor: ground.pileFloor,
-    pileGroundVersion: () => ground.pileVersion,
+    /** The slopes, for a drawing that rests on them and is drawn again when `restingGroundVersion` moves. */
+    restingSlopes: ground.restingSlopeAt,
+    restingGroundVersion: () => ground.restingVersion,
     /** Builds the slopes a column of arrived terrain still lacks, for a streamer's `warmColumn`. */
     warmGround: (cx: number, cz: number): number => ground.warmColumn(cx, cz, [scale.minCy, scale.maxCy]),
     /** Stops the session's ground following its world, for a session done with while its world lives on. */
