@@ -48,6 +48,8 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
       { blueprint: 'classic_4x4_independent', placementKey: 'driveSpike.classic4x4Independent', position: [6, 21, 6.5], facing: 'n' },
       // A heavy build on three axles, on the pad's far side from the player so it hides none of the cars.
       { blueprint: 'military_cargo_truck', placementKey: 'driveSpike.militaryCargoTruck', position: [6, 21, 17.5], facing: 'n' },
+      // The truck's twin on a tandem bogie, behind it on the far side.
+      { blueprint: 'military_cargo_truck_bogie', placementKey: 'driveSpike.militaryCargoTruckBogie', position: [6, 21, 21.5], facing: 'n' },
       // A build that steers by its two tracks, on the far side like the truck, so the ground is tried under tracks too.
       { blueprint: 'cv9040', placementKey: 'driveSpike.cv9040', position: [-8, 21, 17.4], facing: 'n' },
       // A wheeled build on portal axles, which leave more room under them than a road car's.
