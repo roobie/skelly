@@ -12,7 +12,6 @@ import { beforeAll, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODELS } from '../src/debug/driveSpike/contactModels.ts';
 import { IDLE_INPUT, PARKED_INPUT, type WheelPose } from '../src/debug/driveSpike/driveInput.ts';
-import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import { axlesOf, GRAVITY } from '../src/debug/driveSpike/vehicleFrame.ts';
@@ -162,6 +161,74 @@ sweepGroup('crossed ground probe', () => {
         report.push(`| ${blueprint} | ${row} |`);
         expect(finite(pose), `${blueprint} at ${offset}`).toBe(true);
       }
+    }
+    process.stdout.write(`${report.join('\n')}\n`);
+  });
+});
+
+// Steady turn: each driven build held at full lock at a steady speed on flat ground, and the sideways acceleration its
+// tyres settle at. A road tyre holds about one g across; a model that holds a car through several is giving its tyres
+// grip they do not have.
+const TURN_SPEED = 15;
+/** Seconds of the run-up to the turn and of the turn itself, the last tenth of which the sideways acceleration is read over. */
+const TURN_RUN_UP_STEPS = Math.ceil(25 / STEP_SECONDS);
+const TURN_STEPS = Math.ceil(4 / STEP_SECONDS);
+const TURN_WINDOW_STEPS = Math.ceil(1 / STEP_SECONDS);
+
+/** A body leant further than this from upright is tipping, and its turn is no longer the tyres' steady grip. */
+const TURN_LEVEL_UP = 0.95;
+
+/**
+ * One build's turn: the mean sideways g over the last window of the turn before the body leans past `TURN_LEVEL_UP`, and
+ * whether it ended upright. A build that tips reports the turn before the tip, not the spike of the tip itself.
+ */
+const steadyTurn = (car: ParkedCar) => {
+  const spike = spikeFor(car, FLAT, 0, FAST_RUN_UP_METRES);
+  const accelerations: number[] = [];
+  let velocity: Vector3 | undefined;
+  let lowestUp = 1;
+  let locked = false;
+  for (let tick = 0; tick < TURN_RUN_UP_STEPS + TURN_STEPS; tick++) {
+    const before = spike.carPose()!;
+    // Full lock is held once the run-up reaches the speed, not re-decided each step, or the lock flickers with the speed.
+    locked ||= tick >= TURN_RUN_UP_STEPS || before.speed >= TURN_SPEED;
+    spike.driveInput = { ...IDLE_INPUT, ...cruise(before.speed, TURN_SPEED), steer: locked ? 1 : 0 };
+    spike.step();
+    const pose = spike.carPose()!;
+    const now = new Vector3(pose.velocity.x, pose.velocity.y, pose.velocity.z);
+    if (locked && velocity && lowestUp >= TURN_LEVEL_UP) {
+      const across = rightOf(pose).setY(0).normalize();
+      accelerations.push(now.clone().sub(velocity).dot(across) / (STEP_SECONDS * GRAVITY));
+    }
+    velocity = now;
+    if (locked) {
+      lowestUp = Math.min(lowestUp, upOf(pose).y);
+    }
+  }
+  const pose = spike.carPose()!;
+  spike.dispose();
+  const settled = accelerations.slice(-TURN_WINDOW_STEPS);
+  const lateralG = Math.abs(settled.reduce((sum, value) => sum + value, 0) / Math.max(settled.length, 1));
+  return { pose, lateralG, upright: lowestUp > 0 };
+};
+
+sweepGroup('steady turn probe', () => {
+  it('reports the sideways g each driven build settles at in a full-lock turn', () => {
+    const cars = [...carsByBlueprint().values()].filter(
+      ({ blueprint, model }) => model.drive !== undefined && !blueprint.endsWith('_loaded'),
+    );
+    expect(cars.length, 'driven builds').toBeGreaterThan(0);
+    const report = [
+      `Held at full lock after reaching ${TURN_SPEED} m/s on flat ground; the sideways g is the mean over the last ${TURN_WINDOW_STEPS} steps of ${TURN_STEPS} before the body leans past its tip angle; a build that overturns reports the turn before the tip`,
+      '| Build | Sideways g | End |',
+      '|---|---|---|',
+    ];
+    for (const car of cars) {
+      const { pose, lateralG, upright } = steadyTurn(car);
+      report.push(
+        `| ${car.blueprint} | ${hundredthsText(lateralG)} | ${upright ? 'upright' : 'overturned, g before the tip'} |`,
+      );
+      expect(finite(pose), car.blueprint).toBe(true);
     }
     process.stdout.write(`${report.join('\n')}\n`);
   });
@@ -387,7 +454,6 @@ const manoeuvre = (car: ParkedCar, stance: Stance, { ground }: Manoeuvre, offset
   const overturned = lowestUp < 0;
   const outcome = overturned ? 'overturned' : 'upright';
   const end = arrival === undefined ? 'never arrived' : outcome;
-  const leverG = leverGOf(watch.peakLateralG);
   return {
     pose,
     overturned,
@@ -395,20 +461,12 @@ const manoeuvre = (car: ParkedCar, stance: Stance, { ground }: Manoeuvre, offset
     peakLateralG: watch.peakLateralG,
     row:
       `${end} | ${decimalText((arrival ?? 0) * 3.6)} | ${decimalText(tiltDegrees(lowestUp))}° | ` +
-      `${decimalText(ride.steepestRollDegrees)}° | ${hundredthsText(watch.peakLateralG)} | ${hundredthsText(leverG)} | ` +
+      `${decimalText(ride.steepestRollDegrees)}° | ${hundredthsText(watch.peakLateralG)} | ` +
       `${percentText(watch.airborneShare)} | ${percentText(ride.wheelsOffShare)}`,
   };
 };
 
-/**
- * The turn that rolls the body, in g: the model applies side grip at `rollInfluence` of its contact's height below the
- * centre of mass, so a turn rolls it by that share of what the same grip at the ground would. Forward pushes act at the
- * contact itself, and a steered wheel's push has a sideways part; the probe cannot tell that part from the turn, so
- * this reads the side grip's share alone.
- */
-const leverGOf = (peakLateralG: number): number => RAYCAST_TUNING.rollInfluence * peakLateralG;
-
-/** The kinds of overturn the report counts apart, a roll split by whether the levered turn passed the threshold. */
+/** The kinds of overturn the report counts apart, a roll split by whether the turn passed the threshold. */
 const OVERTURN_KINDS = [
   'roll past the threshold',
   'roll within the threshold',
@@ -420,15 +478,16 @@ const OVERTURN_KINDS = [
 type OverturnKind = (typeof OVERTURN_KINDS)[number];
 
 /**
- * What tipped an overturned build. A roll whose levered turn passes the static roll threshold lifts a rigid build's
- * inner wheels, so it is physical and kept; one within it was rolled by more than the steady turn. A launch or landing
- * was thrown by the ground, which no roll threshold governs.
+ * What tipped an overturned build. Every tyre force acts at its contact, so the turn read across the body is all that
+ * rolls it. A roll whose turn passes the static roll threshold lifts a rigid build's inner wheels, so it is physical
+ * and kept; one within it was rolled by more than the steady turn. A launch or landing was thrown by the ground, which
+ * no roll threshold governs.
  */
 const overturnKind = (stance: Stance, { tipped, peakLateralG }: ReturnType<typeof manoeuvre>): OverturnKind => {
   if (tipped !== 'roll') {
     return tipped ?? 'no tip read';
   }
-  return leverGOf(peakLateralG) > stance.rollThresholdG ? 'roll past the threshold' : 'roll within the threshold';
+  return peakLateralG > stance.rollThresholdG ? 'roll past the threshold' : 'roll within the threshold';
 };
 
 /** Every manoeuvre at every offset for one build, and what tipped each overturn. */
@@ -464,8 +523,8 @@ const groupReport = (heading: string, pairs: readonly LoadedPair[]) => {
   const report = [
     '',
     heading,
-    '| Build | Load kg | Manoeuvre | Offset | End | km/h in | Tilt | Roll | Peak lateral g | Levered g | Airborne | Wheels off |',
-    '|---|---|---|---|---|---|---|---|---|---|---|---|',
+    '| Build | Load kg | Manoeuvre | Offset | End | km/h in | Tilt | Roll | Peak lateral g | Airborne | Wheels off |',
+    '|---|---|---|---|---|---|---|---|---|---|---|',
   ];
   const summaries: string[] = [];
   const kinds: OverturnKind[] = [];
@@ -500,7 +559,7 @@ sweepGroup('overturn at speed probe', () => {
     const report = [
       `Target ${FAST_SPEED} m/s on ${SURFACE}; tilt is the most the body's up axis leant from upright, roll the steepest ` +
         `side lean. Peak lateral g is the hardest turn over ${LATERAL_WINDOW_STEPS} steps on at least half the wheels ` +
-        'before the body first leant past its tip angle, and levered g the share of it that rolls the body. Airborne is ' +
+        'before the body first leant past its tip angle. Airborne is ' +
         'the share of steps before the tip with no wheel down, wheels off the share of wheel-steps off the ground. An ' +
         'overturn names how it first tipped: on its wheels by a roll or a pitch, or in the air (a launch) or after it ' +
         'came down (a landing).',

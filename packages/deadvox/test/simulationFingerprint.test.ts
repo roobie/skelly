@@ -79,6 +79,8 @@ const NON_RUNTIME_SOURCE_RULES: Record<string, string> = {
   'engine/core/massProperties.ts':
     'Voxel mass and bounds of built bodies for ragdolls and severed parts; no simulation module imports it.',
   'engine/core/actorClips.ts': 'Baked clip composer that no runtime module imports; its tests read it over a fixture.',
+  'engine/core/vehicleWheel.ts': 'Wheel spin step read only by the drive spike; no simulation module imports it.',
+  'engine/core/vehicleTyres.ts': 'Tyre force law read only by the drive spike; no simulation module imports it.',
   'engine/core/buildRevision.ts': 'Test/build-only diagnostic helper; no game runtime imports it.',
   'engine/core/reachability.ts': 'CLI/test-only static content acceptance; no game runtime imports it.',
   'engine/core/scenarioCertificate.ts': 'Test-only route proof; no game runtime imports it.',

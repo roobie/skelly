@@ -122,9 +122,10 @@ describe('a track carries its build over a trench between its road wheels', () =
     return { ground, clearZ: (from + trenchBlocks) * block + reach(-1) };
   };
 
+  // A gentle throttle: at full throttle a tyre that grips as a tyre does carries the bare wheels across at speed.
   const crossing = (car: ParkedCar, contact: ContactModelName) => {
     const { ground, clearZ } = trenchAhead(car);
-    const { end, lowest } = drive({ car, contact, input: { throttle: 1 }, seconds: crossSeconds, ground });
+    const { end, lowest } = drive({ car, contact, input: { throttle: 0.3 }, seconds: crossSeconds, ground });
     return { over: end.position.z > clearZ, lowest };
   };
 

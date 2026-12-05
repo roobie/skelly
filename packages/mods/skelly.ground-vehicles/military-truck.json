@@ -491,6 +491,16 @@
           "sight": true,
           "sound": true
         },
+        "tyre": {
+          "lateral": {
+            "friction": 0.69999999999999996,
+            "peakSlip": 0.16
+          },
+          "longitudinal": {
+            "friction": 0.75,
+            "peakSlip": 0.12
+          }
+        },
         "tyreVoice": {
           "fullSpeedMetresPerSimSecond": 18,
           "ground": {

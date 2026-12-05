@@ -6,6 +6,8 @@ local vehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.libsonnet
 local part = vehicles.part;
 local opens = vehicles.opens;
 local voices = vehicles.voices;
+local tyres = vehicles.tyres;
+local tyred = vehicles.tyred;
 local releasedFittings = vehicles.releasedFittings;
 local fitting(id, part, at, supportedBy=[], service=null, site=null) =
   { id: id, part: part, at: at, supportedBy: supportedBy } +
@@ -759,7 +761,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('car_headlamp', 'Headlamp unit', [2, 2], ['light', 'glazing'], 'A sealed lamp and its lens.'),
     part('battery_tray', 'Battery tray', [3, 2], ['structure'], 'A pressed steel shelf for a battery.'),
     part('pickup_battery_tray', 'Pickup battery tray', [4, 3], ['structure'], 'A heavy steel shelf for a battery.'),
-    part('wheel_205_55r16', 'Wheel 205/55 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + { vehicle+: { mount: 'hatchback_wheel' } },
+    part('wheel_205_55r16', 'Wheel 205/55 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.road) + { vehicle+: { mount: 'hatchback_wheel' } },
     part('front_seat', 'Front seat', [5, 10], ['seat']),
     part('door_mirror', 'Door mirror', [2, 2], []),
     part('steering_wheel', 'Steering wheel', [4, 4], ['steering_control']),
@@ -803,7 +805,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('hatchback_rear_seat', 'Hatchback rear seat', pileSize, ['seat']),
     part('hoist_frame_rail', 'Truck frame rail', pileSize, ['structure']),
     part('hoist_crossmember', 'Truck crossmember', [4, 2], ['structure']),
-    part('hoist_wheel', 'Truck wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy),
+    part('hoist_wheel', 'Truck wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
     part('hoist_front_axle', 'Truck front axle', [12, 4], ['steered', 'structure']),
     part('hoist_rear_axle', 'Truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.1 } },
     engine('hoist_engine', 'Truck diesel engine', [8, 6], voices.engines.dieselSix, {
@@ -931,7 +933,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('taxi_rear_door_band', 'Taxi rear door band', pileSize, []),
     // The beam joining the two trailing arms twists as they part, so it is the axle's anti-roll bar.
     part('twist_beam', 'Twist beam axle', [12, 3], ['structure']) + { vehicle+: { antiRoll: carAntiRoll } },
-    part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road),
+    part('wheel_235_75r15', 'Wheel 235/75 R15', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('light_tactical_vehicle_frame', 'Tactical vehicle frame', pileSize, ['structure']),
     part('light_tactical_vehicle_hull', 'Tactical vehicle hull', pileSize, ['structure', 'protection', 'storage']),
     part('light_tactical_vehicle_bonnet', 'Tactical vehicle bonnet', pileSize, ['protection']),
@@ -945,7 +947,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('light_tactical_vehicle_steering_box', 'Tactical vehicle steering box', [4, 3], ['steered']),
     part('light_tactical_vehicle_portal_axle', 'Portal axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 4.6 } },
     part('light_tactical_vehicle_rear_prop_shaft', 'Tactical vehicle rear prop shaft', [12, 1], []),
-    part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road),
+    part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('light_tactical_vehicle_front_door', 'Tactical vehicle front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('light_tactical_vehicle_rear_door', 'Tactical vehicle rear door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('light_tactical_vehicle_headlamp', 'Tactical vehicle headlamp', [2, 2], ['light', 'glazing']),
@@ -1000,10 +1002,10 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('cv9040_troop_seat', 'Troop seat', [4, 10], ['seat']),
     part('headlamp_military', 'Military headlamp', [2, 2], ['light', 'glazing']),
     part('cv9040_road_arm', 'Fighting vehicle road arm', [5, 3], ['structure']),
-    part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']),
+    part('road_wheel_armoured', 'Armoured road wheel', [6, 6], ['wheel']) + tyred(tyres.track),
     part('track_sprocket_armoured', 'Track drive sprocket', [6, 6], []) + { vehicle+: { finalDrive: 5.6 } },
     part('track_idler_armoured', 'Track idler', [6, 6], []),
-    part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']),
+    part('cv9040_track_band', 'Fighting vehicle track', pileSize, ['track']) + tyred(tyres.track),
     part('classic_4x4_shell', '4×4 body shell', pileSize, ['structure', 'protection', 'storage']),
     part('classic_4x4_windscreen', '4×4 windscreen', pileSize, ['glazing']),
     part('classic_4x4_tailgate', '4×4 tailgate', pileSize, ['entry', 'glazing'], opening=opens.lid),
@@ -1028,7 +1030,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('fuel_tank_van', 'Van fuel tank', [8, 4], ['fuel']),
     part('spare_wheel_carrier', 'Spare wheel carrier', [6, 6], []),
     part('tow_hitch', 'Tow hitch', [3, 2], []),
-    part('wheel_265_75r16', 'Wheel 265/75 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road),
+    part('wheel_265_75r16', 'Wheel 265/75 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('headlamp_round', 'Round headlamp', [2, 2], ['light', 'glazing']),
     part('saloon_boot_lid', 'Saloon boot lid', pileSize, ['protection'], opening=opens.lid),
     part('saloon_front_bumper', 'Saloon front bumper', pileSize, ['protection']),
@@ -1080,7 +1082,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
     part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']),
     part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } },
-    part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy),
+    part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
     part('apc_applique', 'Appliqué armour plate', pileSize, ['protection']),
     part('apc_bench', 'Troop bench', pileSize, ['seat']),
     part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']),
@@ -1095,7 +1097,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']),
     part('exhaust_long', 'Long exhaust', [12, 2], []),
     part('prop_shaft_long', 'Long prop shaft', [12, 1], []),
-    part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy),
+    part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
     part('brake_disc_heavy', 'Heavy brake disc', [4, 4], []),
     part('brake_caliper_heavy', 'Heavy brake caliper', [2, 4], []),
     part('seat_riser', 'Seat riser', [4, 5], ['structure']),

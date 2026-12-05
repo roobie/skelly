@@ -22,6 +22,7 @@ import type {
   VehicleGearbox,
   VehicleSplit,
   VehicleSuspension,
+  VehicleTyre,
 } from './schema.ts';
 import { slotRefusal } from './stowage.ts';
 import { driveLinkIssues } from './vehicleDriveline.ts';
@@ -150,6 +151,9 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pic
     issues.push(['.vehicle.antiRoll', antiRoll]);
   }
   issues.push(...driveDataIssues(part), ...voiceIssues(part, registry));
+  if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
+    issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
+  }
   return issues;
 };
 
@@ -436,6 +440,8 @@ export interface PlacedFitting {
   readonly suspension?: VehicleSuspension;
   /** How it resists the two wheels resting on it rolling against each other. */
   readonly antiRoll?: VehicleAntiRoll;
+  /** How a wheel or a track grips the ground. */
+  readonly tyre?: VehicleTyre;
   /** What it gives the drive: an engine's torque, a gearbox's gears, a final drive, or how it splits the drive. */
   readonly engine?: VehicleEngine;
   readonly gearbox?: VehicleGearbox;
@@ -556,6 +562,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
     ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
     ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
+    ...(item.vehicle.tyre ? { tyre: item.vehicle.tyre } : {}),
     ...placeDrive(item.vehicle, fitting),
     supportedBy: fitting.supportedBy,
     massKg: modelMassKg({ parts: model.parts }),
