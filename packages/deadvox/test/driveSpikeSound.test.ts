@@ -16,7 +16,7 @@ describe('the drive spike sound state', () => {
     const state = spikeSoundState({
       car: { wheels: [] },
       pose,
-      drive: { gear: 1, revs: 3000, torques: [] },
+      drive: { gear: 1, revs: 3000, stalled: false, torques: [] },
       wheelPoses: [],
       input: IDLE_INPUT,
       source: { blockAt: () => 0, blockSize: 1 },

@@ -50,17 +50,28 @@ local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPe
 // `VehicleGearboxSchema`).
 local engine(id, name, size, voice, data) = part(id, name, size, ['power'], engineVoice=voice) + { vehicle+: { engine: data } };
 local gearbox(id, name, size, data) = part(id, name, size, ['transmission']) + { vehicle+: { gearbox: data } };
+// Who shifts a box. A box shifted by hand leaves the drive open for a moment at each shift, and its clutch slips only so
+// long under the throttle before the engine stalls; a heavy box is slower through its gate.
+local byHand = { shift: 'manual', shiftSimSeconds: 0.25, slipSimSeconds: 1.5 };
+local byHandHeavy = byHand { shiftSimSeconds: 0.4 };
+local byItself = { shift: 'automatic', shiftMargin: 0.05 };
+// The same box with an automatic shift, in the box's own model, as the release has none for it.
+local automatic(box) = box + {
+  id: box.id + '_automatic',
+  name: 'Automatic ' + std.asciiLower(box.name),
+  vehicle+: { gearbox: { ratios: box.vehicle.gearbox.ratios, reverseRatio: box.vehicle.gearbox.reverseRatio } + byItself },
+};
 // A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
 // model, as the release has no transfer case for it.
 local withTransferCase(box) = box + {
   id: box.id + '_4wd',
   name: box.name + ' with transfer case',
-  model: box.id,
   vehicle+: { split: { front: 0.5, rear: 0.5 } },
 };
-local gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6, shiftMargin: 0.05 });
-local gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4, shiftMargin: 0.05 });
-local gearboxHeavy = gearbox('gearbox_heavy', 'Heavy gearbox', [6, 4], { ratios: [6.5, 3.8, 2.4, 1.55, 1.0, 0.75], reverseRatio: 6.0, shiftMargin: 0.05 });
+local gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6 } + byHand);
+local gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4 } + byHandHeavy);
+local gearboxTransaxle = gearbox('gearbox_transaxle', 'Transaxle gearbox', [4, 3], { ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 3.3 } + byHand);
+local gearboxHeavy = gearbox('gearbox_heavy', 'Heavy gearbox', [6, 4], { ratios: [6.5, 3.8, 2.4, 1.55, 1.0, 0.75], reverseRatio: 6.0 } + byHandHeavy);
 local linked = vehicles.linked;
 // A car's drive: the engine feeds the gearbox, which feeds either the front struts or, by a prop shaft, the rear axle.
 local frontDriven = { gearbox: 'engine', front_strut_near: 'gearbox', front_strut_far: 'gearbox' };
@@ -172,7 +183,7 @@ local policeCar = [
   fitting('rear_bumper', 'police_car_rear_bumper', origin, ['shell']),
   fitting('dashboard', 'saloon_dashboard', origin, ['shell']),
   fitting('engine', 'engine_i4_petrol', [0, 0.28, 1.38], ['shell']),
-  fitting('gearbox', 'gearbox_transaxle', [0.36, 0.3, 1.38], ['engine']),
+  fitting('gearbox', 'gearbox_transaxle_automatic', [0.36, 0.3, 1.38], ['engine']),
   fitting('radiator', 'radiator_car', [0, 0.32, 2.05], ['shell']),
   fitting('fuel_tank', 'fuel_tank_car', [0, 0.17, -0.7], ['shell']),
   fitting('exhaust', 'exhaust_car', [-0.42, 0.2, -1.89], ['shell']),
@@ -217,7 +228,7 @@ local taxi = [
   fitting('rear_bumper', 'taxi_rear_bumper', origin, ['shell']),
   fitting('dashboard', 'saloon_dashboard', origin, ['shell']),
   fitting('engine', 'engine_i4_petrol', [0, 0.28, 1.38], ['shell']),
-  fitting('gearbox', 'gearbox_transaxle', [0.36, 0.3, 1.38], ['engine']),
+  fitting('gearbox', 'gearbox_transaxle_automatic', [0.36, 0.3, 1.38], ['engine']),
   fitting('radiator', 'radiator_car', [0, 0.32, 2.05], ['shell']),
   fitting('fuel_tank', 'fuel_tank_car', [0, 0.17, -0.7], ['shell']),
   fitting('exhaust', 'exhaust_car', [-0.42, 0.2, -1.89], ['shell']),
@@ -796,8 +807,9 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 6000,
       torqueCurve: [[850, 80], [2000, 100], [3500, 118], [5000, 110], [6000, 90]],
       brakingNm: 30,
+      startSimSeconds: 0.8,
     }),
-    gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], { ratios: [3.6, 2.05, 1.36, 1.0, 0.8], reverseRatio: 3.3, shiftMargin: 0.05 }),
+    gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], { ratios: [3.6, 2.05, 1.36, 1.0, 0.8], reverseRatio: 3.3 } + byHand),
     part('hatchback_radiator', 'Hatchback radiator', [10, 4], []),
     part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']),
     part('hatchback_exhaust', 'Hatchback exhaust', [12, 2], []),
@@ -813,8 +825,9 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 2900,
       torqueCurve: [[700, 380], [1200, 560], [1800, 640], [2400, 580], [2900, 430]],
       brakingNm: 110,
+      startSimSeconds: 1.2,
     }),
-    gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], { ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78], reverseRatio: 5.6, shiftMargin: 0.05 }),
+    gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], { ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78], reverseRatio: 5.6 } + byItself),
     part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], []),
     part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']),
     part('hoist_exhaust', 'Truck exhaust', [8, 2], []),
@@ -888,12 +901,14 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 6500,
       torqueCurve: [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]],
       brakingNm: 40,
+      startSimSeconds: 0.8,
     }),
     engine('engine_v8_petrol', 'V8 petrol engine', [8, 6], voices.engines.petrolV8, {
       idleRevs: 750,
       redlineRevs: 6200,
       torqueCurve: [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]],
       brakingNm: 75,
+      startSimSeconds: 0.8,
     }),
     part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
@@ -901,7 +916,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']),
     gearboxInline,
     withTransferCase(gearboxInline),
-    gearbox('gearbox_transaxle', 'Transaxle gearbox', [4, 3], { ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 3.3, shiftMargin: 0.05 }),
+    gearboxTransaxle,
+    automatic(gearboxTransaxle),
     part('muscle_car_bonnet', 'Muscle car bonnet', pileSize, ['protection'], opening=opens.lid),
     part('muscle_car_dashboard', 'Muscle car dashboard', pileSize, ['structure']),
     part('muscle_car_front_bumper', 'Muscle car front bumper', pileSize, ['protection']),
@@ -956,6 +972,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 3600,
       torqueCurve: [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]],
       brakingNm: 90,
+      startSimSeconds: 1.2,
     }),
     gearboxTruck,
     withTransferCase(gearboxTruck),
@@ -986,6 +1003,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 2600,
       torqueCurve: [[700, 1400], [1200, 2100], [1800, 2400], [2200, 2200], [2600, 1700]],
       brakingNm: 300,
+      startSimSeconds: 1.2,
     }),
     part('alternator_heavy', 'Heavy alternator', [2, 3], []),
     part('starter_motor_heavy', 'Heavy starter motor', [4, 2], []),
@@ -993,7 +1011,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('fuel_pump_heavy', 'Heavy fuel pump', [2, 2], []),
     part('drive_belt_heavy', 'Heavy drive belt', [8, 6], []),
     part('radiator_truck', 'Heavy radiator', [9, 6], []),
-    gearbox('cv9040_transmission', 'Fighting vehicle transmission', pileSize, { ratios: [4.2, 2.5, 1.6, 1.0], reverseRatio: 4.0, shiftMargin: 0.05 }),
+    gearbox('cv9040_transmission', 'Fighting vehicle transmission', pileSize, { ratios: [4.2, 2.5, 1.6, 1.0], reverseRatio: 4.0 } + byItself),
     part('cv9040_fuel_tank', 'Fighting vehicle fuel tank', [10, 3], ['fuel']),
     part('cv9040_ammo_rack', 'Fighting vehicle ammo rack', [6, 6], ['storage']),
     part('cv9040_driver_hatch', 'Driver hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
@@ -1021,6 +1039,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 5200,
       torqueCurve: [[700, 280], [1800, 360], [3000, 400], [4200, 370], [5200, 290]],
       brakingNm: 70,
+      startSimSeconds: 0.8,
     }),
     part('alternator_light', 'Alternator', [2, 3], []),
     part('starter_motor_light', 'Starter motor', [3, 2], []),
@@ -1040,6 +1059,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 6500,
       torqueCurve: [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]],
       brakingNm: 40,
+      startSimSeconds: 0.8,
     }),
     part('radiator_car_core', 'Radiator core', [8, 3], []),
     part('cooling_fan_light', 'Cooling fan', [4, 4], []),
@@ -1076,9 +1096,11 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 3200,
       torqueCurve: [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]],
       brakingNm: 160,
+      startSimSeconds: 1.2,
     }),
     gearboxHeavy,
-    withTransferCase(gearboxHeavy),
+    automatic(gearboxHeavy),
+    withTransferCase(automatic(gearboxHeavy)),
     part('apc_driver_panel', 'Troop carrier driver panel', pileSize, ['structure']),
     part('apc_axle_steered', 'Steered axle', [12, 4], ['steered', 'structure']),
     part('apc_axle_driven', 'Driven axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8 } },
@@ -1093,6 +1115,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       redlineRevs: 2800,
       torqueCurve: [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]],
       brakingNm: 220,
+      startSimSeconds: 1.2,
     }),
     part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']),
     part('exhaust_long', 'Long exhaust', [12, 2], []),

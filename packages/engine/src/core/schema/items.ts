@@ -898,6 +898,8 @@ const VehicleEngineSchema = pipe(
     ),
     /** The drag torque of a closed throttle at the redline in newton metres; it falls to nothing at idle. */
     brakingNm: NonNegative,
+    /** How long the starter must be held to start a stalled engine, in simulation seconds. */
+    startSimSeconds: PositiveSimSeconds,
   }),
   check(({ idleRevs, redlineRevs }) => idleRevs < redlineRevs, 'idle must be below the redline'),
   check(
@@ -908,18 +910,39 @@ const VehicleEngineSchema = pipe(
 
 export type VehicleEngine = InferOutput<typeof VehicleEngineSchema>;
 
-/** A gearbox's gears, from the lowest, and when its automatic shifting moves between them. */
-const VehicleGearboxSchema = strictObject({
-  /** Forward ratios of engine turns to output turns, each lower than the one before. */
-  ratios: pipe(
-    array(Positive),
-    nonEmpty('needs at least one gear'),
-    check((ratios) => ratios.every((ratio, index) => index === 0 || ratio < ratios[index - 1]!), 'ratios must fall'),
-  ),
-  reverseRatio: Positive,
-  /** The share by which another gear's pull at the wheels must beat the current gear's before the box shifts to it. */
-  shiftMargin: NonNegative,
-});
+/** Forward ratios of engine turns to output turns, from the lowest gear, each lower than the one before. */
+const GearRatiosSchema = pipe(
+  array(Positive),
+  nonEmpty('needs at least one gear'),
+  check((ratios) => ratios.every((ratio, index) => index === 0 || ratio < ratios[index - 1]!), 'ratios must fall'),
+);
+
+/**
+ * A gearbox's gears and who shifts them. An `automatic` box picks its own gear and never stalls its engine. A `manual`
+ * box holds the gear the driver asks for behind a clutch that works itself (`src/core/vehicleDriveline.ts`,
+ * `Powertrain`).
+ */
+const VehicleGearboxSchema = variant('shift', [
+  strictObject({
+    shift: literal('automatic'),
+    ratios: GearRatiosSchema,
+    reverseRatio: Positive,
+    /** The share by which another gear's pull at the wheels must beat the current gear's before the box shifts to it. */
+    shiftMargin: NonNegative,
+  }),
+  strictObject({
+    shift: literal('manual'),
+    ratios: GearRatiosSchema,
+    reverseRatio: Positive,
+    /** How long a shift leaves the drive open before the gear takes it up, in simulation seconds. */
+    shiftSimSeconds: SimSeconds,
+    /**
+     * How long the clutch may slip under the throttle while the wheels would turn the engine below its idle, in
+     * simulation seconds, before the engine stalls.
+     */
+    slipSimSeconds: PositiveSimSeconds,
+  }),
+]);
 
 export type VehicleGearbox = InferOutput<typeof VehicleGearboxSchema>;
 

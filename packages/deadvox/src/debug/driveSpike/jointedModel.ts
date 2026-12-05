@@ -1,3 +1,4 @@
+import { REVERSE_GEAR } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import type { RevoluteImpulseJoint } from '../../core/rapier.ts';
 import type { WheelFitting } from './carModel.ts';
@@ -44,6 +45,8 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
   const defaultPgsIterations = solver.numInternalPgsIterations;
   solver.numInternalPgsIterations = TUNING.internalPgsIterations;
 
+  // The model drives no powertrain, so of the box it keeps only which way the driver last put it.
+  let astern = false;
   const rigs = car.wheels.map((wheel) => {
     const { x, y, z } = new Vector3(...wheel.axle).applyQuaternion(q).add(position);
     const wheelBody = world.createRigidBody(
@@ -86,18 +89,21 @@ export const createJointedModel = ({ api, world, body, car }: ContactContext): C
     if (input.brake > 0 || input.handbrake) {
       return [0, TUNING.brakeFactor];
     }
-    const effort = driveEffort(wheel, input);
+    const effort = driveEffort(wheel, input, astern);
     // A lifted throttle coasts, as it does under the other models, rather than braking.
     if (effort === 0) {
       return [0, 0];
     }
     // The gear is the driver's, not the wheel's: a track run backwards to turn the build runs as fast as the other.
-    const top = input.reverse ? TUNING.reverseTopSpeed : TUNING.topSpeed;
+    const top = astern ? TUNING.reverseTopSpeed : TUNING.topSpeed;
     return [(effort * top) / wheel.rollingRadiusMetres, TUNING.motorFactor];
   };
 
   return {
     step(input: DriveInput) {
+      if (input.shift !== undefined) {
+        astern = input.shift === REVERSE_GEAR;
+      }
       for (const { wheel, joint } of rigs) {
         joint.configureMotorVelocity(...motorFor(wheel, input));
       }

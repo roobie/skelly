@@ -58,7 +58,28 @@ export interface SpikeWorldOptions {
   readonly reach?: PatchReach;
   /** Whether the driven car's collision is swept between steps; on when absent, and off only to measure what it saves. */
   readonly carCcd?: boolean;
+  /**
+   * Whether a build with a manual gearbox is shifted by its driver. When absent the bench shifts it as an automatic
+   * box would, so a probe that only holds the pedal measures the car and not a driver's shifting.
+   */
+  readonly handShifted?: boolean;
 }
+
+/** How much harder another gear must pull before the bench shifts a manual box for a probe; see `SpikeWorldOptions`. */
+const BENCH_SHIFT_MARGIN = 0.05;
+
+/** `model` with a manual gearbox turned into an automatic one of the same gears. */
+const shiftedByBench = (model: CarModel): CarModel => {
+  const gearbox = model.drive?.gearbox;
+  if (!(model.drive && gearbox?.shift === 'manual')) {
+    return model;
+  }
+  const { ratios, reverseRatio } = gearbox;
+  return {
+    ...model,
+    drive: { ...model.drive, gearbox: { shift: 'automatic', ratios, reverseRatio, shiftMargin: BENCH_SHIFT_MARGIN } },
+  };
+};
 
 /**
  * A Rapier world beside the game's own simulation: one car body over the terrain colliders that follow it. It steps
@@ -163,7 +184,7 @@ export class SpikeWorld {
       api: this.options.api,
       world: this.world,
       body,
-      car: model,
+      car: this.options.handShifted ? model : shiftedByBench(model),
       groundKnownAt: (point) => this.terrain.covers(point),
     });
   }
