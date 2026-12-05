@@ -1165,6 +1165,11 @@ export const ItemSchema = strictObject({
       /** How a part that divides the drive shares it among its outputs, which the fittings fed from it name. */
       split: optional(VehicleSplitSchema),
       /**
+       * Whether a part that divides the drive turns its outputs together, as a transfer case with no differential does,
+       * instead of letting each turn at its own speed (`src/core/vehicleDriveline.ts`, `DriveCoupling`).
+       */
+      coupled: optional(vBoolean()),
+      /**
        * A cargo space: a block whose footprint is its one pocket (`packages/deadvox/DESIGN.md`, "Vehicles", **Cargo space.**).
        * Its block is a fitting's `cargo` cells, whatever voxels its model is drawn in.
        */

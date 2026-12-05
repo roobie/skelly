@@ -1,6 +1,7 @@
 export type { VehicleTyre } from './core/schema.ts';
 export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
 export {
+  couplingsOf,
   type DriveDemand,
   type DriveLeg,
   type DrivePlan,
