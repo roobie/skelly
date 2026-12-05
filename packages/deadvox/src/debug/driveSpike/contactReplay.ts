@@ -55,17 +55,24 @@ const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> & { readonly finalDrive:
   finalDrive: 9,
 };
 
-/** The drive of a car whose axles after the first each take an equal share, an axle's wheels turning as it does. */
-const drivePlanFor = (axles: number): DrivePlan => ({
-  engine: POWERTRAIN.engine,
-  gearbox: POWERTRAIN.gearbox,
-  legs: Array.from({ length: axles - 1 }, (_, leg) => ({
+/**
+ * The drive of a car whose axles after the first each take an equal share, an axle's wheels turning as it does. More
+ * than one driven axle turn together, so the replay runs what a coupling passes between them.
+ */
+const drivePlanFor = (axles: number): DrivePlan => {
+  const legs = Array.from({ length: axles - 1 }, (_, leg) => ({
     fittingId: `axle-${leg + 1}`,
     share: 1 / (axles - 1),
     finalDrive: POWERTRAIN.finalDrive,
     carries: new Set<string>(),
-  })),
-});
+  }));
+  return {
+    engine: POWERTRAIN.engine,
+    gearbox: POWERTRAIN.gearbox,
+    legs,
+    couplings: legs.length > 1 ? [{ outputs: legs.map((_, leg) => [leg]) }] : [],
+  };
+};
 
 const TYRE: WheelFitting['tyre'] = {
   longitudinal: { friction: 1.05, peakSlip: 0.12 },

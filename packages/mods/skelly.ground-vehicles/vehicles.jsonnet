@@ -51,12 +51,13 @@ local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPe
 local engine(id, name, size, voice, data) = part(id, name, size, ['power'], engineVoice=voice) + { vehicle+: { engine: data } };
 local gearbox(id, name, size, data) = part(id, name, size, ['transmission']) + { vehicle+: { gearbox: data } };
 // A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
-// model, as the release has no transfer case for it.
+// model, as the release has no transfer case for it. The case has no differential, so the two shafts turn together and
+// an axle that loses its grip cannot take the drive from the one that holds.
 local withTransferCase(box) = box + {
   id: box.id + '_4wd',
   name: box.name + ' with transfer case',
   model: box.id,
-  vehicle+: { split: { front: 0.5, rear: 0.5 } },
+  vehicle+: { split: { front: 0.5, rear: 0.5 }, coupled: true },
 };
 local gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6, shiftMargin: 0.05 });
 local gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4, shiftMargin: 0.05 });

@@ -94,6 +94,7 @@ const driveDataIssues = ({
   gearbox,
   finalDrive,
   split,
+  coupled,
 }: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (capabilities.includes('power') !== (engine !== undefined)) {
@@ -104,6 +105,9 @@ const driveDataIssues = ({
   }
   if (split && !(capabilities.includes('transmission') || finalDrive !== undefined)) {
     issues.push(['.vehicle.split', 'only a transmission part or one with a final drive divides the drive']);
+  }
+  if (coupled !== undefined && !split) {
+    issues.push(['.vehicle.coupled', 'only a part that divides the drive couples its outputs']);
   }
   return issues;
 };
@@ -447,6 +451,7 @@ export interface PlacedFitting {
   readonly gearbox?: VehicleGearbox;
   readonly finalDrive?: number;
   readonly split?: VehicleSplit;
+  readonly coupled?: boolean;
   /** Where it takes its drive from. */
   readonly drive?: VehicleDriveLink;
   /** A cargo space's size and pocket. */
@@ -535,13 +540,14 @@ const placeSuspension = (fitting: VehicleFittingDef, suspension: VehicleSuspensi
 
 /** The drive data a part brings and the link its fitting gives it, left off where there is none. */
 const placeDrive = (
-  { engine, gearbox, finalDrive, split }: NonNullable<ItemDef['vehicle']>,
+  { engine, gearbox, finalDrive, split, coupled }: NonNullable<ItemDef['vehicle']>,
   { drive }: VehicleFittingDef,
-): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'drive'> => ({
+): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'drive'> => ({
   ...(engine ? { engine } : {}),
   ...(gearbox ? { gearbox } : {}),
   ...(finalDrive === undefined ? {} : { finalDrive }),
   ...(split ? { split } : {}),
+  ...(coupled ? { coupled } : {}),
   ...(drive ? { drive } : {}),
 });
 

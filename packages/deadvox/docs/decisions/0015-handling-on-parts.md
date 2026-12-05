@@ -27,7 +27,8 @@ production code from its first line, and its data is content on the parts.
 
 - **Data on the part that has the property.** The engine carries its torque curve and its
   engine braking, the gearbox its ratios, an axle its final drive, suspension kind,
-  anti-roll and damping, and a part that divides the drive between axles its split. The
+  anti-roll and damping, and a part that divides the drive between axles its split and
+  whether its outputs turn together. The
   fields belong to the part's `vehicle` block in the shared item schema
   (`packages/engine/src/core/schema/items.ts`, `ItemSchema`), each paired with the
   capability that gives the part its role and checked as a lifting part's rated load is
@@ -62,6 +63,20 @@ which `DESIGN.md`, "Vehicles", rules out; on the part, a swap changes the car wi
 path, and a mod tunes a car by authoring parts. The split sits on the part that divides the
 drive, not on a shaft, because a shaft only carries drive and one shaft part serves builds
 that divide nothing.
+
+A part that divides the drive says whether it couples its outputs
+(`packages/engine/src/core/schema/items.ts`, `coupled`), because a division by fixed torque
+shares alone leaves every shaft free to turn at its own speed: a wheel that lifts or slips
+races, the engine's revs follow it to the redline, and the cut takes the drive from the
+wheels that grip. A transfer case with no differential has no such freedom, so it is the
+case that says so, and a lockable differential is the same datum on another part. The
+coupling passes torque between the outputs and adds none
+(`packages/engine/src/core/vehicleDriveline.ts`, `couplingsOf`), so the engine's torque at
+the wheels and a lifted wheel's bound stay what the open driveline gives. It asks the
+contact model how each wheel answers to torque instead of assuming a free wheel, because
+only the model knows which wheels the ground holds; a model that turns no wheel of its own
+has nothing to couple. Taking the engine's speed from the grounded wheels alone is not the
+remedy, because it leaves a lifted wheel's spin without a bound.
 
 Handling written inside the spike would have to be lifted out and proven again before
 Slice 6 could use it, so it starts where it will stay. Vehicle simulation is a mechanism
