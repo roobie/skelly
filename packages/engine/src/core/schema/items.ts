@@ -852,6 +852,28 @@ const VehicleAntiRollSchema = strictObject({
 
 export type VehicleAntiRoll = InferOutput<typeof VehicleAntiRollSchema>;
 
+/** How one direction of a tyre grips: the friction it peaks at, and the slip at which it does. */
+const TyreAxisSchema = strictObject({
+  /** The largest force in this direction, as a multiple of the load pressing the tyre down. */
+  friction: Positive,
+  /**
+   * The slip at which the force peaks: for the way the tyre rolls, the share by which its surface runs faster or slower
+   * than the ground; across it, the tangent of the angle between where it points and where it travels.
+   */
+  peakSlip: Positive,
+});
+
+/**
+ * How a tyre grips the ground. Its force in each direction grows with its slip up to that direction's friction, and the
+ * two together stay within the ellipse those frictions make (`src/core/vehicleTyres.ts`, `tyreForce`).
+ */
+const VehicleTyreSchema = strictObject({
+  longitudinal: TyreAxisSchema,
+  lateral: TyreAxisSchema,
+});
+
+export type VehicleTyre = InferOutput<typeof VehicleTyreSchema>;
+
 /** Which part-provided site a placement is: the providing part's item, its site key, and the position it takes. */
 export const VehicleSiteRefSchema = strictObject({
   provider: Id,
@@ -1127,6 +1149,8 @@ export const ItemSchema = strictObject({
       suspension: optional(VehicleSuspensionSchema),
       /** How the part resists the two wheels resting on it rolling against each other (`src/core/vehicleSuspension.ts`, `suspensionOf`). */
       antiRoll: optional(VehicleAntiRollSchema),
+      /** How a wheel or a track grips the ground; a `wheel` or `track` part has one, and no other part. */
+      tyre: optional(VehicleTyreSchema),
       /** An engine's torque and speed range; only a `power` part has one (`src/core/vehicleDriveline.ts`, `drivePlanOf`). */
       engine: optional(VehicleEngineSchema),
       /** A gearbox's gears; only a `transmission` part has them. */

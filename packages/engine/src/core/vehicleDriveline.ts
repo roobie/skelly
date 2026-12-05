@@ -218,23 +218,28 @@ export class Powertrain {
     return gear === REVERSE_GEAR ? this.plan.gearbox.reverseRatio : this.plan.gearbox.ratios[gear]!;
   }
 
-  /** The speed of the gearbox's output, along the nose, from how fast the wheels it drives are turning. */
-  private outputSpeed(speeds: readonly number[]): number {
+  /**
+   * The speed of the gearbox's output, along the nose, from how fast the wheels it drives are turning. Only the wheels
+   * `counted` lists turn it, so a gear can be chosen from the wheels on the ground.
+   */
+  private outputSpeed(speeds: readonly number[], counted: (wheel: number) => boolean = () => true): number | undefined {
     const { legs } = this.plan;
     const sums = legs.map(() => 0);
+    const wheels = legs.map(() => 0);
     this.legOf.forEach((leg, wheel) => {
-      if (leg !== undefined) {
+      if (leg !== undefined && counted(wheel)) {
         sums[leg]! += speeds[wheel]!;
+        wheels[leg]! += 1;
       }
     });
     let [weighted, shares] = [0, 0];
     legs.forEach(({ share, finalDrive }, leg) => {
-      if (this.wheelsOnLeg[leg]! > 0) {
-        weighted += (share * finalDrive * sums[leg]!) / this.wheelsOnLeg[leg]!;
+      if (wheels[leg]! > 0) {
+        weighted += (share * finalDrive * sums[leg]!) / wheels[leg]!;
         shares += share;
       }
     });
-    return shares > 0 ? weighted / shares : 0;
+    return shares > 0 ? weighted / shares : undefined;
   }
 
   /** The engine's torque at `revs` with the throttle open, and none past the redline, where it cuts out. */
@@ -267,12 +272,21 @@ export class Powertrain {
   /**
    * One step: the gear it shifts to and the torque at each wheel, given each wheel's speed in radians a second along
    * the nose and its `weight`, how much of the asked drive it takes from -1 to 1 (a track run against the other turns
-   * the build). The engine's own braking is not weighted: it holds back whatever way the wheels turn.
+   * the build). The engine's own braking is not weighted: it holds back whatever way the wheels turn. The engine's
+   * revs and its pull follow every wheel, so a wheel spinning in the air races the engine until the redline cuts it out,
+   * but the gear is chosen from the wheels `grounded` names, as a transmission that detects wheelspin does, and is
+   * held while none is.
    */
-  step(demand: DriveDemand, speeds: readonly number[], weights: readonly number[]): DriveReading {
+  step(
+    demand: DriveDemand,
+    speeds: readonly number[],
+    weights: readonly number[],
+    grounded: (wheel: number) => boolean = () => true,
+  ): DriveReading {
     const { engine, legs } = this.plan;
-    const output = this.outputSpeed(speeds);
-    this.gear = this.nextGear(demand, Math.abs(output));
+    const output = this.outputSpeed(speeds) ?? 0;
+    const onGround = this.outputSpeed(speeds, grounded);
+    this.gear = onGround === undefined ? this.gear : this.nextGear(demand, Math.abs(onGround));
     const ratio = this.ratioOf(this.gear);
     const raw = Math.abs(output) * ratio * REVS_PER_RADIAN;
     const coupled = Math.min(Math.max(raw, engine.idleRevs), engine.redlineRevs);

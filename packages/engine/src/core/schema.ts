@@ -82,6 +82,7 @@ export type {
   VehicleGearbox,
   VehicleSplit,
   VehicleSuspension,
+  VehicleTyre,
   WearSlot,
 } from './schema/items.ts';
 export { BeamSpillSchema, HELD_DISPLAY_KIND, PILE_DISPLAY_KIND, VEHICLE_ADDON_FACES } from './schema/items.ts';
