@@ -69,14 +69,17 @@ local siteName(id) =
     // The four-stroke family a part belongs to: how a cylinder's pulse is shaped and what rattles beside it.
     local petrol = {
       unevenness: { timing: 0.04, gain: 0.05 },
-      wobble: { timing: 0.03, gain: 0.06 },
+      wobble: { timing: 0.03, gain: 0.06, hz: 20 },
       pulse: { attackDegrees: { idle: 3, redline: 14 }, decayDegrees: { idle: 16, redline: 70 }, gain: { off: 0.35, full: 1 }, lowCutHz: 55 },
-      turbulence: { depth: 0.4, surge: 3 },
-      intake: { gain: { off: 0.04, full: 0.18 }, hz: 900 },
+      turbulence: { depth: 0.4, surge: 3, hz: 2000, max: 1.5 },
+      intake: { gain: { off: 0.04, full: 0.18 }, hz: 900, valveDepth: 0.6 },
       mechanical: { gain: { off: 0.05, full: 0.02 }, hz: 2500, q: 1.2 },
-      overrun: { airflow: 0.06, airflowHz: 700, tone: 0.04, toneOrder: 1.5, pops: { chance: 0.15, thinning: 0.6, gain: 0.6 } },
+      overrun: { closedThrottle: 0.1, airflow: 0.06, airflowHz: 700, tone: 0.04, toneOrder: 1.5, pops: { chance: 0.15, thinning: 0.6, gain: 0.6, decayRealSeconds: 0.004 } },
       pipe: { feedback: 0.5, dampingHz: 700, bankLengthMetres: 0.4, mix: 0.7 },
-      virtualBass: { hz: 120, gain: 0.6 },
+      virtualBass: { hz: 120, gain: 0.6, drive: 4, reach: 4 },
+      subCutHz: 28,
+      noiseMakeup: 3,
+      loadExponent: 0.7,
       cabin: { lowpassHz: 1800, gain: 0.9 },
       whines: [],
       inertiaRealSeconds: 0.1,
@@ -84,13 +87,13 @@ local siteName(id) =
     // A diesel's pulse is sharper and rattles more, with a knock on each firing, and its flywheel is heavier.
     local diesel = petrol + {
       unevenness: { timing: 0.07, gain: 0.1 },
-      wobble: { timing: 0.05, gain: 0.1 },
+      wobble: { timing: 0.05, gain: 0.1, hz: 20 },
       pulse: { attackDegrees: { idle: 2, redline: 8 }, decayDegrees: { idle: 12, redline: 50 }, gain: { off: 0.3, full: 1 }, lowCutHz: 50 },
       mechanical: { gain: { off: 0.025, full: 0.03 }, hz: 1800, q: 0.9 },
       knock: { gain: { off: 0.25, full: 0.3 }, hz: 600, q: 0.8, decayDegrees: 10 },
-      overrun: { airflow: 0.08, airflowHz: 500, tone: 0.05, toneOrder: 1.5 },
+      overrun: { closedThrottle: 0.1, airflow: 0.08, airflowHz: 500, tone: 0.05, toneOrder: 1.5 },
       pipe: { feedback: 0.55, dampingHz: 450, bankLengthMetres: 0.6, mix: 0.7 },
-      virtualBass: { hz: 90, gain: 0.5 },
+      virtualBass: { hz: 90, gain: 0.5, drive: 4, reach: 4 },
       cabin: { lowpassHz: 1200, gain: 0.55 },
       inertiaRealSeconds: 0.3,
     },
@@ -98,12 +101,10 @@ local siteName(id) =
     local crossPlane = { firingBanks: [0, 0, 1, 0, 1, 1, 0, 1] },
     // An engine is authored by its displacement in litres and its family. A bigger engine is louder, and its pipes and
     // body ring lower and wider, so a mod sets one number to size a voice.
-    local engine(litres, cylinders, idleSimRpm, redlineSimRpm, family, extra={}) = family + {
+    local engine(litres, cylinders, family, extra={}) = family + {
       local pipeMetres = 1.2 + 0.12 * litres,
       local bodyHz = 90 + 120 / litres,
       cylinders: cylinders,
-      idleSimRpm: idleSimRpm,
-      redlineSimRpm: redlineSimRpm,
       level: std.min(0.5, 0.18 + 0.03 * litres),
       pipe: family.pipe + { lengthsMetres: [pipeMetres, pipeMetres * 0.68] },
       body: [
@@ -112,18 +113,18 @@ local siteName(id) =
       ],
     } + extra,
     engines: {
-      petrolSmall: engine(1.2, 4, 750, 6500, petrol),
-      petrolFour: engine(2, 4, 750, 6500, petrol),
-      petrolV8: engine(5.7, 8, 700, 6000, petrol, crossPlane + { inertiaRealSeconds: 0.18 }),
-      dieselSix: engine(7, 6, 650, 2800, diesel, {
+      petrolSmall: engine(1.2, 4, petrol),
+      petrolFour: engine(2, 4, petrol),
+      petrolV8: engine(5.7, 8, petrol, crossPlane + { inertiaRealSeconds: 0.18 }),
+      dieselSix: engine(7, 6, diesel, {
         whines: [{ kind: 'gear', gain: { off: 0.01, full: 0.03 }, order: 14 }],
       }),
       // The truck's engine: a big cross-plane diesel with a gearbox's whine and a turbo's whistle on top.
-      dieselV8: engine(12, 8, 600, 2500, diesel, crossPlane + {
+      dieselV8: engine(12, 8, diesel, crossPlane + {
         inertiaRealSeconds: 0.45,
         whines: [
           { kind: 'gear', gain: { off: 0.005, full: 0.02 }, order: 18 },
-          { kind: 'turbo', gain: { off: 0, full: 0.02 }, hz: 2200, lagRealSeconds: 1.2 },
+          { kind: 'turbo', gain: { off: 0, full: 0.02 }, hz: 2200, lagRealSeconds: 1.2, spoolFloor: 0.15 },
         ],
       }),
     },

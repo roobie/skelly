@@ -30,10 +30,17 @@ export const blockSteady = (hz: number, rate: number): Step => {
   };
 };
 
+/**
+ * The highest corner and the most damping a state-variable filter keeps stable at; modded data may ask for more, and
+ * the filter then runs at these instead of blowing up.
+ */
+const BANDPASS_RATE_SHARE = 1 / 8;
+const BANDPASS_MAX_DAMPING = 1.5;
+
 /** A band of noise or signal around `hz`, peak gain 1 at its centre: a state-variable filter. */
 export const bandpass = (hz: number, q: number, rate: number): Step => {
-  const coefficient = 2 * Math.sin((Math.PI * hz) / rate);
-  const damping = 1 / q;
+  const coefficient = 2 * Math.sin(Math.PI * Math.min(hz / rate, BANDPASS_RATE_SHARE));
+  const damping = Math.min(1 / q, BANDPASS_MAX_DAMPING);
   let low = 0;
   let band = 0;
   return (input) => {

@@ -4277,16 +4277,17 @@
             "lowpassHz": 1800
           },
           "cylinders": 4,
-          "idleSimRpm": 750,
           "inertiaRealSeconds": 0.10000000000000001,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "level": 0.216,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.02,
@@ -4295,11 +4296,14 @@
             "hz": 2500,
             "q": 1.2
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
             "pops": {
               "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
               "gain": 0.59999999999999998,
               "thinning": 0.59999999999999998
             },
@@ -4328,9 +4332,11 @@
             },
             "lowCutHz": 55
           },
-          "redlineSimRpm": 6500,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -4338,12 +4344,15 @@
             "timing": 0.040000000000000001
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.59999999999999998,
-            "hz": 120
+            "hz": 120,
+            "reach": 4
           },
           "whines": [],
           "wobble": {
             "gain": 0.059999999999999998,
+            "hz": 20,
             "timing": 0.029999999999999999
           }
         },
@@ -4683,14 +4692,14 @@
             "lowpassHz": 1200
           },
           "cylinders": 6,
-          "idleSimRpm": 650,
           "inertiaRealSeconds": 0.29999999999999999,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "knock": {
             "decayDegrees": 10,
@@ -4702,6 +4711,7 @@
             "q": 0.80000000000000004
           },
           "level": 0.39000000000000001,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.029999999999999999,
@@ -4710,9 +4720,11 @@
             "hz": 1800,
             "q": 0.90000000000000002
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
             "tone": 0.050000000000000003,
             "toneOrder": 1.5
           },
@@ -4738,9 +4750,11 @@
             },
             "lowCutHz": 50
           },
-          "redlineSimRpm": 2800,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -4748,8 +4762,10 @@
             "timing": 0.070000000000000007
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.5,
-            "hz": 90
+            "hz": 90,
+            "reach": 4
           },
           "whines": [
             {
@@ -4763,6 +4779,7 @@
           ],
           "wobble": {
             "gain": 0.10000000000000001,
+            "hz": 20,
             "timing": 0.050000000000000003
           }
         },
@@ -5784,16 +5801,17 @@
             "lowpassHz": 1800
           },
           "cylinders": 4,
-          "idleSimRpm": 750,
           "inertiaRealSeconds": 0.10000000000000001,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "level": 0.23999999999999999,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.02,
@@ -5802,11 +5820,14 @@
             "hz": 2500,
             "q": 1.2
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
             "pops": {
               "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
               "gain": 0.59999999999999998,
               "thinning": 0.59999999999999998
             },
@@ -5835,9 +5856,11 @@
             },
             "lowCutHz": 55
           },
-          "redlineSimRpm": 6500,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -5845,12 +5868,15 @@
             "timing": 0.040000000000000001
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.59999999999999998,
-            "hz": 120
+            "hz": 120,
+            "reach": 4
           },
           "whines": [],
           "wobble": {
             "gain": 0.059999999999999998,
+            "hz": 20,
             "timing": 0.029999999999999999
           }
         },
@@ -5900,16 +5926,17 @@
           },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
-          "idleSimRpm": 700,
           "inertiaRealSeconds": 0.17999999999999999,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "level": 0.35099999999999998,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.02,
@@ -5918,11 +5945,14 @@
             "hz": 2500,
             "q": 1.2
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
             "pops": {
               "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
               "gain": 0.59999999999999998,
               "thinning": 0.59999999999999998
             },
@@ -5951,9 +5981,11 @@
             },
             "lowCutHz": 55
           },
-          "redlineSimRpm": 6000,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -5961,12 +5993,15 @@
             "timing": 0.040000000000000001
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.59999999999999998,
-            "hz": 120
+            "hz": 120,
+            "reach": 4
           },
           "whines": [],
           "wobble": {
             "gain": 0.059999999999999998,
+            "hz": 20,
             "timing": 0.029999999999999999
           }
         },
@@ -7366,14 +7401,14 @@
             "lowpassHz": 1200
           },
           "cylinders": 6,
-          "idleSimRpm": 650,
           "inertiaRealSeconds": 0.29999999999999999,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "knock": {
             "decayDegrees": 10,
@@ -7385,6 +7420,7 @@
             "q": 0.80000000000000004
           },
           "level": 0.39000000000000001,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.029999999999999999,
@@ -7393,9 +7429,11 @@
             "hz": 1800,
             "q": 0.90000000000000002
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
             "tone": 0.050000000000000003,
             "toneOrder": 1.5
           },
@@ -7421,9 +7459,11 @@
             },
             "lowCutHz": 50
           },
-          "redlineSimRpm": 2800,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -7431,8 +7471,10 @@
             "timing": 0.070000000000000007
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.5,
-            "hz": 90
+            "hz": 90,
+            "reach": 4
           },
           "whines": [
             {
@@ -7446,6 +7488,7 @@
           ],
           "wobble": {
             "gain": 0.10000000000000001,
+            "hz": 20,
             "timing": 0.050000000000000003
           }
         },
@@ -8031,14 +8074,14 @@
           },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
-          "idleSimRpm": 600,
           "inertiaRealSeconds": 0.45000000000000001,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "knock": {
             "decayDegrees": 10,
@@ -8050,6 +8093,7 @@
             "q": 0.80000000000000004
           },
           "level": 0.5,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.029999999999999999,
@@ -8058,9 +8102,11 @@
             "hz": 1800,
             "q": 0.90000000000000002
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
             "tone": 0.050000000000000003,
             "toneOrder": 1.5
           },
@@ -8086,9 +8132,11 @@
             },
             "lowCutHz": 50
           },
-          "redlineSimRpm": 2500,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -8096,8 +8144,10 @@
             "timing": 0.070000000000000007
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.5,
-            "hz": 90
+            "hz": 90,
+            "reach": 4
           },
           "whines": [
             {
@@ -8115,11 +8165,13 @@
               },
               "hz": 2200,
               "kind": "turbo",
-              "lagRealSeconds": 1.2
+              "lagRealSeconds": 1.2,
+              "spoolFloor": 0.14999999999999999
             }
           ],
           "wobble": {
             "gain": 0.10000000000000001,
+            "hz": 20,
             "timing": 0.050000000000000003
           }
         },
@@ -8829,16 +8881,17 @@
           },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
-          "idleSimRpm": 700,
           "inertiaRealSeconds": 0.17999999999999999,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "level": 0.35099999999999998,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.02,
@@ -8847,11 +8900,14 @@
             "hz": 2500,
             "q": 1.2
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
             "pops": {
               "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
               "gain": 0.59999999999999998,
               "thinning": 0.59999999999999998
             },
@@ -8880,9 +8936,11 @@
             },
             "lowCutHz": 55
           },
-          "redlineSimRpm": 6000,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -8890,12 +8948,15 @@
             "timing": 0.040000000000000001
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.59999999999999998,
-            "hz": 120
+            "hz": 120,
+            "reach": 4
           },
           "whines": [],
           "wobble": {
             "gain": 0.059999999999999998,
+            "hz": 20,
             "timing": 0.029999999999999999
           }
         },
@@ -9280,16 +9341,17 @@
             "lowpassHz": 1800
           },
           "cylinders": 4,
-          "idleSimRpm": 750,
           "inertiaRealSeconds": 0.10000000000000001,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "level": 0.23999999999999999,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.02,
@@ -9298,11 +9360,14 @@
             "hz": 2500,
             "q": 1.2
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.059999999999999998,
             "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
             "pops": {
               "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
               "gain": 0.59999999999999998,
               "thinning": 0.59999999999999998
             },
@@ -9331,9 +9396,11 @@
             },
             "lowCutHz": 55
           },
-          "redlineSimRpm": 6500,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -9341,12 +9408,15 @@
             "timing": 0.040000000000000001
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.59999999999999998,
-            "hz": 120
+            "hz": 120,
+            "reach": 4
           },
           "whines": [],
           "wobble": {
             "gain": 0.059999999999999998,
+            "hz": 20,
             "timing": 0.029999999999999999
           }
         },
@@ -10032,14 +10102,14 @@
           },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
-          "idleSimRpm": 600,
           "inertiaRealSeconds": 0.45000000000000001,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "knock": {
             "decayDegrees": 10,
@@ -10051,6 +10121,7 @@
             "q": 0.80000000000000004
           },
           "level": 0.5,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.029999999999999999,
@@ -10059,9 +10130,11 @@
             "hz": 1800,
             "q": 0.90000000000000002
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
             "tone": 0.050000000000000003,
             "toneOrder": 1.5
           },
@@ -10087,9 +10160,11 @@
             },
             "lowCutHz": 50
           },
-          "redlineSimRpm": 2500,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -10097,8 +10172,10 @@
             "timing": 0.070000000000000007
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.5,
-            "hz": 90
+            "hz": 90,
+            "reach": 4
           },
           "whines": [
             {
@@ -10116,11 +10193,13 @@
               },
               "hz": 2200,
               "kind": "turbo",
-              "lagRealSeconds": 1.2
+              "lagRealSeconds": 1.2,
+              "spoolFloor": 0.14999999999999999
             }
           ],
           "wobble": {
             "gain": 0.10000000000000001,
+            "hz": 20,
             "timing": 0.050000000000000003
           }
         },
@@ -10470,14 +10549,14 @@
             "lowpassHz": 1200
           },
           "cylinders": 6,
-          "idleSimRpm": 650,
           "inertiaRealSeconds": 0.29999999999999999,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "knock": {
             "decayDegrees": 10,
@@ -10489,6 +10568,7 @@
             "q": 0.80000000000000004
           },
           "level": 0.39000000000000001,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.029999999999999999,
@@ -10497,9 +10577,11 @@
             "hz": 1800,
             "q": 0.90000000000000002
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
             "tone": 0.050000000000000003,
             "toneOrder": 1.5
           },
@@ -10525,9 +10607,11 @@
             },
             "lowCutHz": 50
           },
-          "redlineSimRpm": 2800,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -10535,8 +10619,10 @@
             "timing": 0.070000000000000007
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.5,
-            "hz": 90
+            "hz": 90,
+            "reach": 4
           },
           "whines": [
             {
@@ -10550,6 +10636,7 @@
           ],
           "wobble": {
             "gain": 0.10000000000000001,
+            "hz": 20,
             "timing": 0.050000000000000003
           }
         },

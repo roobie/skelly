@@ -101,9 +101,13 @@ export const TEMPORAL_FIELDS = [
   { path: 'items.vehicle.service.durationSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.opening.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.engineVoice.whines[].lagRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
+  {
+    path: 'items.vehicle.engineVoice.overrun.pops.decayRealSeconds',
+    clock: 'Real',
+    unit: 'Seconds',
+    dimension: 'duration',
+  },
   { path: 'items.vehicle.engineVoice.inertiaRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
-  { path: 'items.vehicle.engineVoice.idleSimRpm', clock: 'Sim', unit: 'PerMinute', dimension: 'rate' },
-  { path: 'items.vehicle.engineVoice.redlineSimRpm', clock: 'Sim', unit: 'PerMinute', dimension: 'rate' },
   { path: 'items.vehicle.tyreVoice.fullSpeedMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
   {
     path: 'items.vehicle.antiRoll.dampingNewtonSimSecondsPerMetre',

@@ -1,6 +1,6 @@
 import type { Registry } from './content.ts';
 import type { EngineVoiceDef, TyreVoiceDef } from './schema/vehicleVoices.ts';
-import type { SimRate } from './time.ts';
+import { type SimRate, simPerMinute } from './time.ts';
 
 /** How hard and how fast the engine runs, as the sound reads it. */
 export interface EngineSoundState {
@@ -30,9 +30,17 @@ export interface VehicleSoundState {
   readonly wheels: readonly WheelSoundState[];
 }
 
+/** An engine part's voice with the range of engine speeds the part itself runs in, which the voice's shares are read against. */
+interface EngineSource {
+  readonly voice: EngineVoiceDef;
+  /** Crankshaft revolutions per sim second at idle and at the redline. */
+  readonly idle: SimRate;
+  readonly redline: SimRate;
+}
+
 /** The voices of the parts a vehicle is built from; a part without voice data adds none, so a build without any is silent. */
 export interface VehicleVoices {
-  readonly engine?: EngineVoiceDef;
+  readonly engine?: EngineSource;
   /** Indexed like `VehicleSoundState.wheels`; a wheel whose part has no voice is undefined. */
   readonly wheels: readonly (TyreVoiceDef | undefined)[];
 }
@@ -45,6 +53,9 @@ export interface EngineParams {
   readonly voice: EngineVoiceDef;
   /** Crankshaft revolutions per sim second; every source of the engine locks to its phase. */
   readonly revolutionRate: SimRate;
+  /** The part's own idle and redline, which the engine's surge is measured against. */
+  readonly idleRate: SimRate;
+  readonly redlineRate: SimRate;
   readonly attackDegrees: number;
   readonly decayDegrees: number;
   readonly pulseGain: number;
@@ -89,33 +100,42 @@ export const voicesOfParts = (
   fittedParts: readonly string[],
   wheelParts: readonly (string | undefined)[],
 ): VehicleVoices => {
-  const engine = fittedParts.map((part) => items.get(part)?.vehicle?.engineVoice).find((voice) => voice !== undefined);
+  const engine = fittedParts
+    .map((part) => items.get(part)?.vehicle)
+    .find((vehicle) => vehicle?.engineVoice && vehicle.engine);
   return {
-    ...(engine ? { engine } : {}),
+    ...(engine?.engineVoice && engine.engine
+      ? {
+          engine: {
+            voice: engine.engineVoice,
+            idle: simPerMinute(engine.engine.idleRevs),
+            redline: simPerMinute(engine.engine.redlineRevs),
+          },
+        }
+      : {}),
     wheels: wheelParts.map((part) => (part === undefined ? undefined : items.get(part)?.vehicle?.tyreVoice)),
   };
 };
-
-/** The throttle share under which the engine counts as off the throttle, and so cuts its fuel at speed. */
-const CLOSED_THROTTLE = 0.1;
-
-/** How fast combustion and knock noise open up with load: slowly at first, as a throttle's airflow does. */
-const LOAD_CURVE_EXPONENT = 0.7;
 
 /**
  * The engine at `state`: the load and the speed set each source's level and the pulse's sharpness, while the
  * resonances are the voice's own and never follow the revs. Off the throttle at speed the fuel is cut, and the firing
  * gives way to airflow and the overrun tone.
  */
-export const engineParams = (voice: EngineVoiceDef, { revolutionRate, load }: EngineSoundState): EngineParams => {
-  const speedShare = clamp01((revolutionRate - voice.idleSimRpm) / (voice.redlineSimRpm - voice.idleSimRpm));
+export const engineParams = (
+  { voice, idle, redline }: EngineSource,
+  { revolutionRate, load }: EngineSoundState,
+): EngineParams => {
+  const speedShare = clamp01((revolutionRate - idle) / (redline - idle));
   const loaded = clamp01(load);
-  const opened = loaded ** LOAD_CURVE_EXPONENT;
-  const cut = (1 - clamp01(loaded / CLOSED_THROTTLE)) * speedShare;
+  const opened = loaded ** voice.loadExponent;
   const { pulse, intake, mechanical, knock, overrun } = voice;
+  const cut = (1 - clamp01(loaded / overrun.closedThrottle)) * speedShare;
   return {
     voice,
     revolutionRate,
+    idleRate: idle,
+    redlineRate: redline,
     attackDegrees: lerp(pulse.attackDegrees.idle, pulse.attackDegrees.redline, speedShare),
     decayDegrees: lerp(pulse.decayDegrees.idle, pulse.decayDegrees.redline, speedShare),
     pulseGain: lerp(pulse.gain.off, pulse.gain.full, loaded) * (1 - cut),

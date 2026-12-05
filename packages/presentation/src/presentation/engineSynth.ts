@@ -3,13 +3,8 @@ import { ENGINE_PROCESSOR, type EngineMessage } from './engineMessages.ts';
 import { loadEngineProcessor, warnSilent } from './engineWorklet.ts';
 import { approach } from './synthSupport.ts';
 
-/** Below this nothing of an engine is heard, but its energy would eat the headroom of the mix. */
-const SUB_CUT_HZ = 28;
 const SUB_CUT_STAGES = 2;
 
-/** The virtual bass band is clipped hard to give the low band its harmonics, and its harmonics reach to this many times its corner. */
-const BASS_DRIVE = 4;
-const BASS_REACH = 4;
 const SOFT_CLIP_STEEPNESS = 2;
 const SOFT_CLIP_SAMPLES = 1024;
 
@@ -41,12 +36,15 @@ export class EngineSynth {
   private readonly input: GainNode;
   private readonly level: GainNode;
   private readonly body: BiquadFilterNode[];
+  private readonly cuts: BiquadFilterNode[];
   private readonly bassLow: BiquadFilterNode;
+  private readonly bassDrive: GainNode;
   private readonly bassBand: BiquadFilterNode;
   private readonly bassGain: GainNode;
   private node: AudioWorkletNode | undefined;
   private latest: EngineParams | undefined;
   private voice: EngineParams['voice'] | undefined;
+  private shaped: EngineParams['voice'] | undefined;
   private sent = false;
   private stopped = false;
 
@@ -62,25 +60,23 @@ export class EngineSynth {
       return resonance;
     });
     const hub = context.createGain();
-    const cuts = Array.from({ length: SUB_CUT_STAGES }, () => {
+    this.cuts = Array.from({ length: SUB_CUT_STAGES }, () => {
       const cut = context.createBiquadFilter();
       cut.type = 'highpass';
-      cut.frequency.value = SUB_CUT_HZ;
       return cut;
     });
     link(this.input, ...this.body, hub);
-    link(hub, ...cuts, this.level, output);
+    link(hub, ...this.cuts, this.level, output);
     this.bassLow = context.createBiquadFilter();
     this.bassLow.type = 'lowpass';
     this.bassBand = context.createBiquadFilter();
     this.bassBand.type = 'bandpass';
     this.bassGain = context.createGain();
-    const drive = context.createGain();
-    drive.gain.value = BASS_DRIVE;
+    this.bassDrive = context.createGain();
     const shaper = context.createWaveShaper();
     shaper.curve = softClipCurve();
     shaper.oversample = '2x';
-    link(hub, this.bassLow, drive, shaper, this.bassBand, this.bassGain, cuts[0]!);
+    link(hub, this.bassLow, this.bassDrive, shaper, this.bassBand, this.bassGain, this.cuts[0]!);
     this.clock.start();
     this.ready = loadEngineProcessor(context).then((available) => {
       if (available) {
@@ -126,17 +122,22 @@ export class EngineSynth {
 
   private shape(voice: EngineParams['voice']): void {
     const { context } = this;
-    const first = this.voice === undefined;
+    const first = this.shaped === undefined;
+    this.shaped = voice;
+    for (const cut of this.cuts) {
+      approach(cut.frequency, voice.subCutHz, context, first);
+    }
     this.body.forEach((resonance, index) => {
       const own = voice.body[index];
       approach(resonance.frequency, own?.hz ?? 100, context, first);
       approach(resonance.Q, own?.q ?? 1, context, first);
       approach(resonance.gain, own?.gainDb ?? 0, context, first);
     });
-    const { hz, gain } = voice.virtualBass;
+    const { hz, gain, drive, reach } = voice.virtualBass;
     approach(this.bassLow.frequency, hz, context, first);
-    approach(this.bassBand.frequency, hz * Math.sqrt(BASS_REACH), context, first);
-    approach(this.bassBand.Q, Math.sqrt(BASS_REACH) / (BASS_REACH - 1), context, first);
+    approach(this.bassDrive.gain, drive, context, first);
+    approach(this.bassBand.frequency, hz * Math.sqrt(reach), context, first);
+    approach(this.bassBand.Q, Math.sqrt(reach) / (reach - 1), context, first);
     approach(this.bassGain.gain, gain, context, first);
   }
 
@@ -145,7 +146,7 @@ export class EngineSynth {
     this.latest = params;
     approach(this.level.gain, params ? 1 : 0, this.context, false);
     if (params) {
-      if (params.voice !== this.voice) {
+      if (params.voice !== this.shaped) {
         this.shape(params.voice);
       }
       this.push();

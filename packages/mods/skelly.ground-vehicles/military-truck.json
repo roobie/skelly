@@ -37,14 +37,14 @@
           },
           "cylinders": 8,
           "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
-          "idleSimRpm": 600,
           "inertiaRealSeconds": 0.45000000000000001,
           "intake": {
             "gain": {
               "full": 0.17999999999999999,
               "off": 0.040000000000000001
             },
-            "hz": 900
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
           },
           "knock": {
             "decayDegrees": 10,
@@ -56,6 +56,7 @@
             "q": 0.80000000000000004
           },
           "level": 0.5,
+          "loadExponent": 0.69999999999999996,
           "mechanical": {
             "gain": {
               "full": 0.029999999999999999,
@@ -64,9 +65,11 @@
             "hz": 1800,
             "q": 0.90000000000000002
           },
+          "noiseMakeup": 3,
           "overrun": {
             "airflow": 0.080000000000000002,
             "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
             "tone": 0.050000000000000003,
             "toneOrder": 1.5
           },
@@ -92,9 +95,11 @@
             },
             "lowCutHz": 50
           },
-          "redlineSimRpm": 2500,
+          "subCutHz": 28,
           "turbulence": {
             "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
             "surge": 3
           },
           "unevenness": {
@@ -102,8 +107,10 @@
             "timing": 0.070000000000000007
           },
           "virtualBass": {
+            "drive": 4,
             "gain": 0.5,
-            "hz": 90
+            "hz": 90,
+            "reach": 4
           },
           "whines": [
             {
@@ -121,11 +128,13 @@
               },
               "hz": 2200,
               "kind": "turbo",
-              "lagRealSeconds": 1.2
+              "lagRealSeconds": 1.2,
+              "spoolFloor": 0.14999999999999999
             }
           ],
           "wobble": {
             "gain": 0.10000000000000001,
+            "hz": 20,
             "timing": 0.050000000000000003
           }
         },

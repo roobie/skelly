@@ -1060,6 +1060,8 @@ const startPlayWith = (
   };
   let audio: GameAudio;
   let vehicleVoiceFeeds: readonly VehicleVoiceFeed[] = [];
+  /** Nothing of a vehicle sounds while the game is paused, so an engine does not idle under the menu. */
+  const heardVehicleVoices = (): readonly VehicleVoiceFeed[] => (sim.paused ? [] : vehicleVoiceFeeds);
   const playSessionSound = (sound: Readonly<SoundEmission>): void =>
     audio.play(sound, sound.position.map((v) => v * s) as Vec3);
 
@@ -4022,7 +4024,7 @@ const startPlayWith = (
     audio.updateHeartbeat(sim.body.exertion.share * 100);
     audio.updateListener([camera.position.x, camera.position.y, camera.position.z], listenerForward());
     audio.updateLoops(worldLoops());
-    audio.updateVehicleVoices(vehicleVoiceFeeds);
+    audio.updateVehicleVoices(heardVehicleVoices());
     menuPointer.update();
 
     const affordance = affordanceForFrame(visible);

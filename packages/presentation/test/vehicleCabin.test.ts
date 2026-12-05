@@ -1,5 +1,5 @@
 import type { VehicleVoiceParams } from '@skelly/engine/sound';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VehicleSynth } from '../src/presentation/vehicleSynth.ts';
 
 type Spy = ReturnType<typeof vi.fn>;
@@ -42,6 +42,10 @@ const voiceWithCabin = (lowpassHz: number): VehicleVoiceParams =>
   }) as unknown as VehicleVoiceParams;
 
 describe('a vehicle voice heard from inside', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("muffles through its engine voice's cabin lowpass, which a voice heard from outside has none of", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const inside = contextRecordingFilters();

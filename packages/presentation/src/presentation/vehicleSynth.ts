@@ -62,6 +62,7 @@ export class VehicleSynth {
     const filter = this.context.createBiquadFilter();
     const gain = this.context.createGain();
     filter.type = 'lowpass';
+    filter.Q.value = Math.SQRT1_2;
     // Open until the engine's voice names its cabin, so a vehicle without an engine keeps its tyres' highs.
     filter.frequency.value = this.context.sampleRate / 2;
     filter.connect(gain);

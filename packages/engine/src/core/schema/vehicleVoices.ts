@@ -1,6 +1,7 @@
 import {
   array,
   check,
+  gtValue,
   type InferOutput,
   integer,
   maxLength,
@@ -14,7 +15,7 @@ import {
   record,
   strictObject,
 } from 'valibot';
-import { Fraction, Id, NonNegative, Positive, SimPerMinute } from './primitives.ts';
+import { Fraction, Id, NonNegative, Positive } from './primitives.ts';
 
 /** How many fixed resonances of the body an engine voice may carry; the synth has this many filters. */
 export const MAX_ENGINE_BODY_RESONANCES = 2;
@@ -42,11 +43,14 @@ const WhineSchema = pipe(
     hz: optional(Positive),
     /** Turbo: how slowly the spool follows the throttle, since it follows its own speed and not the crank's. */
     lagRealSeconds: optional(Positive),
+    /** Turbo: the share of its full pitch the whistle starts from at rest. */
+    spoolFloor: optional(Fraction),
   }),
   check(({ kind, order }) => kind !== 'gear' || order !== undefined, 'a gear whine needs an order'),
   check(
-    ({ kind, hz, lagRealSeconds }) => kind !== 'turbo' || (hz !== undefined && lagRealSeconds !== undefined),
-    'a turbo whine needs a pitch and a lag',
+    ({ kind, hz, lagRealSeconds, spoolFloor }) =>
+      kind !== 'turbo' || (hz !== undefined && lagRealSeconds !== undefined && spoolFloor !== undefined),
+    'a turbo whine needs a pitch, a lag and a floor',
   ),
 );
 
@@ -61,15 +65,12 @@ export const EngineVoiceSchema = pipe(
     cylinders: pipe(number(), integer(), minValue(1), maxValue(MAX_ENGINE_CYLINDERS)),
     /** The bank each cylinder sits on, in firing order; a V engine fires its banks in the order that gives its burble. */
     firingBanks: optional(array(pipe(number(), integer(), minValue(0), maxValue(1)))),
-    /** Authored in revolutions per sim minute; read as a rate per sim second, like a gun's `roundsPerSimMinute`. */
-    idleSimRpm: SimPerMinute,
-    redlineSimRpm: SimPerMinute,
     /** The loudness of the whole engine, so a big one is louder than a small one. */
     level: Fraction,
     /** How far each cylinder's firing time and force stay off an even spread, as a share of the firing interval and of the force. */
     unevenness: strictObject({ timing: Fraction, gain: Fraction }),
-    /** How far each cylinder's time and force wander cycle to cycle, slowly. */
-    wobble: strictObject({ timing: Fraction, gain: Fraction }),
+    /** How far each cylinder's time and force wander cycle to cycle, slowly: the noise they follow is lowpassed at `hz`. */
+    wobble: strictObject({ timing: Fraction, gain: Fraction, hz: Positive }),
     /** One cylinder's pressure pulse: how fast it rises and how fast it dies, in crank degrees, narrow at idle. */
     pulse: strictObject({
       attackDegrees: PerRevs,
@@ -78,23 +79,30 @@ export const EngineVoiceSchema = pipe(
       /** The pulses are all of one sign, and below this nothing of them is heard; their steady part and lowest tones go. */
       lowCutHz: Positive,
     }),
-    /** Noise on the pulses that load opens up, and how much a surge in the revs adds to it. */
-    turbulence: strictObject({ depth: Fraction, surge: NonNegative }),
-    /** Air drawn in on each firing: loud on the throttle, quiet off it. */
-    intake: strictObject({ gain: PerLoad, hz: Positive }),
+    /**
+     * Noise on the pulses that load opens up, lowpassed at `hz`, and how much a surge in the revs adds to it, up to `max`
+     * times the pulses.
+     */
+    turbulence: strictObject({ depth: Fraction, surge: NonNegative, hz: Positive, max: Positive }),
+    /** Air drawn in on each firing: loud on the throttle, quiet off it, and `valveDepth` of it follows the valves' opening. */
+    intake: strictObject({ gain: PerLoad, hz: Positive, valveDepth: Fraction }),
     /** The valvetrain and the combustion's rattle, a band of noise that changes little with the revs. */
     mechanical: strictObject({ gain: PerLoad, hz: Positive, q: Positive }),
     /** A diesel's knock: a burst of noise on each firing, sharp in crank degrees. */
     knock: optional(strictObject({ gain: PerLoad, hz: Positive, q: Positive, decayDegrees: Positive })),
     /** With the throttle closed at speed the fuel is cut: airflow noise and a tone at an order of the crank replace the firing. */
     overrun: strictObject({
+      /** The throttle share under which the engine counts as off the throttle, and so cuts its fuel at speed. */
+      closedThrottle: Positive,
       airflow: NonNegative,
       airflowHz: Positive,
       tone: NonNegative,
       /** The tone's pitch as a multiple of the crankshaft's rate. */
       toneOrder: Positive,
       /** Backfires that thin out as the revs fall: the chance of a pop each cycle, how much of it each pop leaves, its force. */
-      pops: optional(strictObject({ chance: Fraction, thinning: Fraction, gain: NonNegative })),
+      pops: optional(
+        strictObject({ chance: Fraction, thinning: Fraction, gain: NonNegative, decayRealSeconds: Positive }),
+      ),
     }),
     /** The exhaust as pipes that ring: each length is a resonance that stays where it is as the revs change. */
     pipe: strictObject({
@@ -113,14 +121,25 @@ export const EngineVoiceSchema = pipe(
       maxLength(MAX_ENGINE_BODY_RESONANCES),
     ),
     /** The low band below `hz` made audible on a small speaker by the harmonics a clipped copy of it adds. */
-    virtualBass: strictObject({ hz: Positive, gain: NonNegative }),
+    virtualBass: strictObject({
+      hz: Positive,
+      gain: NonNegative,
+      /** How hard the band is clipped, and how many times its corner the clipped band's harmonics reach. */
+      drive: Positive,
+      reach: pipe(number(), gtValue(1)),
+    }),
+    /** Below this nothing of an engine is heard, but its energy would eat the headroom of the mix. */
+    subCutHz: Positive,
+    /** Noise through a narrow band is quiet, so each noise source is made up by this much against the pulses. */
+    noiseMakeup: Positive,
+    /** How fast combustion and knock noise open up with load: slowly at first, as a throttle's airflow does. */
+    loadExponent: Positive,
     /** What reaches a driver sitting in the car: the firewall and bonnet take the highs away and some of the level. */
     cabin: strictObject({ lowpassHz: Positive, gain: Fraction }),
     whines: pipe(array(WhineSchema), maxLength(MAX_ENGINE_WHINES)),
     /** How slowly the revs follow the throttle, the flywheel's mass. */
     inertiaRealSeconds: Positive,
   }),
-  check(({ idleSimRpm, redlineSimRpm }) => redlineSimRpm > idleSimRpm, 'the redline must lie above the idle'),
   check(
     ({ cylinders, firingBanks }) => firingBanks === undefined || firingBanks.length === cylinders,
     'a bank is named for every cylinder',

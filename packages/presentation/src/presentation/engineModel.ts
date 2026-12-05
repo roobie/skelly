@@ -19,14 +19,6 @@ type EngineVoice = EngineParams['voice'];
 /** An engine cycle is two turns of the crankshaft. */
 const DEGREES_PER_CYCLE = 720;
 const SPEED_OF_SOUND_METRES_PER_SECOND = 343;
-/** The wander of a cylinder's time and force is noise lowpassed here, so it drifts over cycles and not samples. */
-const WANDER_HZ = 20;
-/** The turbulence on the pulses is noise lowpassed here. */
-const TURBULENCE_HZ = 2000;
-/** Noise through a narrow band is quiet, so each noise source is made up by this much against the pulses. */
-const NOISE_MAKEUP = 3;
-/** How long a backfire's pulse lasts before the pipe takes it over. */
-const POP_SECONDS = 0.004;
 /** How fast a source follows its target, apart from the revs and the turbo, which have their own. */
 const FOLLOW_SECONDS = 0.05;
 /** How long a surge in the revs is remembered, and the pulse envelope's tail that is still worth computing, in decays. */
@@ -35,8 +27,6 @@ const TAIL_DECAYS = 8;
 /** Golden-ratio steps give each cylinder its own fixed deviation without repeating one. */
 const TIMING_STEP = 0.754_877_666_2;
 const FORCE_STEP = 0.618_033_988_7;
-/** The spool lifts the turbo's pitch from a share of its full pitch at rest. */
-const SPOOL_FLOOR = 0.15;
 
 const deviationOf = (index: number, step: number): number => cycleShare(index * step + 0.5) * 2 - 1;
 
@@ -54,8 +44,8 @@ const cylindersOf = (voice: EngineVoice, rate: number): Cylinder[] =>
     bank: voice.firingBanks?.[index] ?? 0,
     fires: (index + voice.unevenness.timing * deviationOf(index, TIMING_STEP)) / voice.cylinders,
     force: 1 + voice.unevenness.gain * deviationOf(index, FORCE_STEP),
-    drift: wander(WANDER_HZ, rate),
-    sway: wander(WANDER_HZ, rate),
+    drift: wander(voice.wobble.hz, rate),
+    sway: wander(voice.wobble.hz, rate),
   }));
 
 /** The pulse's envelope in crank degrees: a rise and a fall, scaled to peak at 1. */
@@ -70,6 +60,7 @@ interface Whine {
   readonly order: number;
   readonly hz: number;
   readonly lagRealSeconds: number;
+  readonly spoolFloor: number;
   turned: number;
 }
 
@@ -79,6 +70,7 @@ const whinesOf = (voice: EngineVoice): Whine[] =>
     order: whine.order ?? 0,
     hz: whine.hz ?? 0,
     lagRealSeconds: whine.lagRealSeconds ?? 1,
+    spoolFloor: whine.spoolFloor ?? 0,
     turned: 0,
   }));
 
@@ -100,13 +92,13 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
   );
   const mainPipes = voice.pipe.lengthsMetres.map((metres) => pipeOf(pipeLength(metres), feedback, dampingHz, rate));
   const steady = blockSteady(voice.pulse.lowCutHz, rate);
-  const turbulenceNoise = lowpass(TURBULENCE_HZ, rate);
+  const turbulenceNoise = lowpass(voice.turbulence.hz, rate);
   const intakeNoise = lowpass(voice.intake.hz, rate);
   const rattle = bandpass(voice.mechanical.hz, voice.mechanical.q, rate);
   const knockBand: Step | undefined = voice.knock && bandpass(voice.knock.hz, voice.knock.q, rate);
   const airflowNoise = lowpass(voice.overrun.airflowHz, rate);
   const whines = whinesOf(voice);
-  const popFall = Math.exp(-1 / (POP_SECONDS * rate));
+  const popFall = Math.exp(-1 / ((voice.overrun.pops?.decayRealSeconds ?? 0) * rate));
   const blockSeconds = (n: number): number => n / rate;
 
   let aimed: EngineTargets | undefined;
@@ -130,7 +122,7 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
     const next = (name: keyof EngineTargets): number => follow(current![name] as number, aimed![name] as number, share);
     const lastRevs = revs;
     revs = follow(revs, aimed.revolutionRate, approachShare(seconds, inertia));
-    const rise = Math.max(0, revs - lastRevs) / seconds / (voice.redlineSimRpm - voice.idleSimRpm);
+    const rise = Math.max(0, revs - lastRevs) / seconds / (aimed.redlineRate - aimed.idleRate);
     surge = follow(surge, rise, approachShare(seconds, SURGE_SECONDS));
     current = {
       ...aimed,
@@ -176,7 +168,7 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
     for (const [bank, pipe] of bankPipes.entries()) {
       pulses += pipe.step(bankSums[bank] ?? 0) / banks;
     }
-    const turbulence = Math.min(1.5, state.turbulence * (1 + surge * voice.turbulence.surge));
+    const turbulence = Math.min(voice.turbulence.max, state.turbulence * (1 + surge * voice.turbulence.surge));
     const struck = pulses * state.pulseGain * Math.max(0, 1 + turbulence * gust) + pop;
     let rung = 0;
     for (const pipe of mainPipes) {
@@ -203,7 +195,7 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
     whines.forEach((whine, index) => {
       const gain = state.whineGains[index] ?? 0;
       const gear = whine.kind === 'gear';
-      const hz = gear ? whine.order * revs : whine.hz * (SPOOL_FLOOR + (1 - SPOOL_FLOOR) * spool);
+      const hz = gear ? whine.order * revs : whine.hz * (whine.spoolFloor + (1 - whine.spoolFloor) * spool);
       whine.turned = cycleShare(whine.turned + hz * seconds);
       heard += Math.sin(2 * Math.PI * whine.turned) * gain * (gear ? 1 : spool * spool);
     });
@@ -236,17 +228,20 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
         }
         pop *= popFall;
         const knockEnvelope = fire(state);
-        const gust = turbulenceNoise(whiteNoise()) * NOISE_MAKEUP;
+        const gust = turbulenceNoise(whiteNoise()) * voice.noiseMakeup;
         const valves = 0.5 - 0.5 * Math.cos(2 * Math.PI * cycleShare(phase * voice.cylinders));
         const burst = Math.abs(Math.sin(Math.PI * voice.cylinders * phase)) ** 2;
         tone = cycleShare(tone + revs * voice.overrun.toneOrder * step);
         out[n] =
           state.level *
           (exhaust(state, gust) +
-            NOISE_MAKEUP * state.intakeGain * (0.4 + 0.6 * valves) * intakeNoise(whiteNoise()) +
-            NOISE_MAKEUP * state.mechanicalGain * burst * rattle(whiteNoise()) +
-            NOISE_MAKEUP * state.knockGain * knockEnvelope * (knockBand?.(whiteNoise()) ?? 0) +
-            NOISE_MAKEUP * state.airflowGain * airflowNoise(whiteNoise()) +
+            voice.noiseMakeup *
+              state.intakeGain *
+              (1 - voice.intake.valveDepth + voice.intake.valveDepth * valves) *
+              intakeNoise(whiteNoise()) +
+            voice.noiseMakeup * state.mechanicalGain * burst * rattle(whiteNoise()) +
+            voice.noiseMakeup * state.knockGain * knockEnvelope * (knockBand?.(whiteNoise()) ?? 0) +
+            voice.noiseMakeup * state.airflowGain * airflowNoise(whiteNoise()) +
             state.overrunToneGain * Math.sin(2 * Math.PI * tone) +
             whinesAt(state, step));
       }

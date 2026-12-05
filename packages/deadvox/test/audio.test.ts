@@ -47,7 +47,10 @@ const senseTuning = {
   },
 } as const;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('GameAudio Web Audio compatibility', () => {
   it('updates Firefox-style listeners through their legacy transform methods', () => {

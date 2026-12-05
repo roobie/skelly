@@ -115,6 +115,9 @@ const voiceIssues = (part: NonNullable<ItemDef['vehicle']>, { sounds }: Pick<Reg
   if (part.engineVoice && !part.capabilities.includes('power')) {
     issues.push(['.vehicle.engineVoice', 'only a power part has an engine voice']);
   }
+  if (part.engineVoice && !part.engine) {
+    issues.push(['.vehicle.engine', 'an engine voice needs engine data, whose idle and redline it is read against']);
+  }
   if (part.tyreVoice && !part.capabilities.includes('wheel')) {
     issues.push(['.vehicle.tyreVoice', 'only a wheel part has a tyre voice']);
   }
