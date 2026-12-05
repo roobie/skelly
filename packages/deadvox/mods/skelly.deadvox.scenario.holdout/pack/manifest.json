@@ -16,7 +16,8 @@
     "skelly.electronics",
     "skelly.materials",
     "skelly.deadvox.loot",
-    "skelly.readables"
+    "skelly.readables",
+    "skelly.deadvox.work-sites"
   ],
   "files": [
     {

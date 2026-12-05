@@ -1,6 +1,7 @@
 ---
 read_if:
   - you design or curate a building type, or write a building brief
+  - you add or change a work site, its ground plan or the kit that raises it
   - you add or change a world setting, or the settlement kinds a setting has
   - you change the brief schema, an assembly's `brief`, or the registry versus validate boundary for briefs
   - you iterate on one building and validate after each try
@@ -708,6 +709,54 @@ fixtures are the only places it appears: `skelly.deadvox.scenario.buildings.vill
 and `skelly.deadvox.scenario.buildings.misc-support-look`. The dedicated fixture compares it
 with the hand-drawn baseline; see
 `mods/skelly.deadvox.scenario.buildings.village-shop-look/layouts.jsonnet`.
+
+## Worked example: work sites
+
+One-storey flat-roofed buildings of the trades a district lived by: construction, the army,
+medicine, laboratories and industry. They are the destinations a scenario scatters over open
+land; see `mods/skelly.deadvox.work-sites/work-sites.jsonnet`.
+
+**Drawn as one ground plan.** A work site is a box or two with a yard, and what tells a
+clinic from a barrack block is what stands in its rooms, not its shell. So a site is one
+ground plan, and the kit raises the walls, the slab, the roof, the doorways and the window
+bays from it; see `mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. A piece per
+room is right for a house whose rooms are recombined; here it would cost a file of pieces per
+building and the pack would stay as thin as the one it replaces.
+
+**A plan is shared, the fittings are the trade's.** Several trades build to one plan, so a
+plan is drawn once and each site gives its marks their own furniture, stock and occupants; see
+`mods/skelly.deadvox.work-sites/plans.libsonnet`. A site whose shape is its own, a sawmill or
+a breaker's yard, draws its own plan.
+
+**A brief describes a building, not a trade.** A lock-up store and a depot are built the same
+whoever stocks them, so several sites answer one brief and the brief's program names rooms any
+of them has; see `mods/skelly.deadvox.work-sites/shared-briefs.libsonnet`. A brief belongs to
+one trade only when its rooms do: an armoury's strongroom, a clinic's dispensary.
+
+**The yard belongs to the building.** A depot's fence, a checkpoint's sandbags and a building
+site's unfinished walls are what make it read from a distance, so they are drawn on the same
+plan and placed with it, under no roof. The roof is a piece of its own above the walls, so the
+roof check judges the covering and not the yard.
+
+**Width is what the slab spans.** The plans keep every room within the span of a concrete
+slab between walls, so no joists are drawn. The one hall too wide for that, the freight
+warehouse, stands on a grid of columns, and its column spacing is the slab's span, not a
+round number ([Fit check](#fit-check), support).
+
+**Loot usage is the nearest the engine has.** The engine has no construction or laboratory
+usage (`packages/engine/src/core/loot.ts`, `UsageTagSchema`), so construction sites are
+looted as Industrial and laboratories as Medical. What makes each worth the trip is its own
+stock tables; see `mods/skelly.deadvox.work-sites/site-loot.jsonnet`.
+
+**Size, danger and stock are separate.** A site's tier sets its loot context, its plan sets
+its size, and who stands around it is the scenario's to say, so a scenario can make a small
+site dangerous or a large one quiet; see
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `pools`.
+
+**Seen on one walk.** No settlement pool names a work site, so a look fixture stands every one
+on a street per trade; see `mods/skelly.deadvox.scenario.buildings.work-sites-look/README.md`.
+How they sit on open land is Holdout's destinations look to show; see
+`mods/skelly.deadvox.scenario.holdout.destinations-look/README.md`.
 
 ## Support comparison fixtures
 
