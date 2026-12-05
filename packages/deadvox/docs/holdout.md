@@ -42,10 +42,13 @@ valuable classes lean away from the shelter so the first days' trips are short a
 best finds are far. Size, danger and loot usually rise together but are separate content
 values, so a quiet rich site or a crowded poor one stays possible.
 
-The classes draw only from buildings that pass the admission checks in
-`docs/building-pathway.md`, so the valuable classes repeat a few workshops and shops
-until the non-residential kinds are authored: military, medical, construction, industry
-and laboratory.
+The valuable classes are the trades' work sites: military, medical, laboratory,
+construction and industry buildings from the shared work-sites pack, each stocked with what
+its trade used, so where to go depends on what the player lacks; see
+`docs/building-pathway.md`, "Worked example: work sites". The land has one armoury and one
+closed laboratory in every run: they are its two great prizes, and a run without either would
+have no far goal. Every other site is drawn by weight with a cap, so no run is all of one
+trade. The ordinary class mixes the trades' small posts with homes for the same reason.
 
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious

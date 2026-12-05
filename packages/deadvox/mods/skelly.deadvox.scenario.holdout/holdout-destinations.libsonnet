@@ -3,6 +3,7 @@
 // "A landscape of destinations".
 local ref(kind, id, style=null) = { kind: kind, id: id } + (if style == null then {} else { style: style });
 local outbuilding(id) = ref('assembly', id, 'rural_outbuilding');
+local site(id) = ref('assembly', id);
 local pool(id, rows) = { id: id, choices: rows };
 // Who stands around a destination. The classes rise from a straggler or none to a crowd with its specialists.
 local crowd(count, actors) = { count: count, withinMetres: 8, actors: actors };
@@ -10,19 +11,18 @@ local occupants = {
   quiet: crowd([0, 2], [{ actor: 'shambler', weight: 4 }, { actor: 'crawler', weight: 1 }]),
   moderate: crowd([1, 4], [
     { actor: 'shambler', weight: 4 },
-    { actor: 'farmer_shambler', weight: 2 },
+    { actor: 'farmer_shambler', weight: 1 },
     { actor: 'crawler', weight: 1 },
     { actor: 'runner', weight: 1 },
   ]),
   busy: crowd([3, 7], [
     { actor: 'shambler', weight: 3 },
-    { actor: 'worker_shambler', weight: 3 },
     { actor: 'runner', weight: 2 },
+    { actor: 'crawler', weight: 1 },
     { actor: 'acid_zombie', weight: 1 },
   ]),
   intense: crowd([6, 12], [
-    { actor: 'worker_shambler', weight: 3 },
-    { actor: 'shambler', weight: 2 },
+    { actor: 'shambler', weight: 4 },
     { actor: 'runner', weight: 2 },
     { actor: 'acid_zombie', weight: 1 },
     { actor: 'brute_shambler', weight: 1 },
@@ -32,12 +32,38 @@ local occupants = {
 local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800, 1]] };
 {
   pools: [
-    pool('holdout_very_high_value', [{ ref: ref('template', 'workshop_hall'), weight: 1 }]),
+    // The one armoury and the one closed laboratory are the land's two great prizes, so every run has each once.
+    pool('holdout_very_high_value', [
+      { ref: site('military_armoury'), weight: 1, atLeast: 1, atMost: 1 },
+      { ref: site('laboratory_research_block'), weight: 1, atLeast: 1, atMost: 1 },
+      { ref: site('military_supply_depot'), weight: 2, atMost: 1 },
+      { ref: site('medical_health_centre'), weight: 2, atMost: 1 },
+      { ref: site('industry_freight_warehouse'), weight: 2, atMost: 1 },
+      { ref: site('industry_metalworks'), weight: 2, atMost: 1 },
+      { ref: site('industry_fuel_depot'), weight: 2, atMost: 1 },
+      { ref: site('construction_contractors_depot'), weight: 2, atMost: 1 },
+      { ref: ref('template', 'workshop_hall'), weight: 1, atMost: 1 },
+    ]),
     pool('holdout_high_value', [
-      { ref: ref('assembly', 'village_shop'), weight: 3 },
-      { ref: ref('template', 'workshop_parts_store'), weight: 2 },
-      { ref: ref('template', 'workshop_yard'), weight: 2 },
-      { ref: ref('template', 'workshop_office'), weight: 1 },
+      { ref: site('military_barrack_block'), weight: 2, atMost: 2 },
+      { ref: site('medical_clinic'), weight: 2, atMost: 2 },
+      { ref: site('laboratory_field_station'), weight: 1, atMost: 1 },
+      { ref: site('industry_machine_shop'), weight: 2, atMost: 2 },
+      { ref: site('industry_scrap_yard'), weight: 2, atMost: 2 },
+      { ref: site('industry_sawmill'), weight: 2, atMost: 2 },
+      { ref: site('industry_fuel_store'), weight: 2, atMost: 2 },
+      { ref: site('construction_materials_store'), weight: 2, atMost: 2 },
+      { ref: site('construction_building_site'), weight: 2, atMost: 2 },
+      { ref: ref('assembly', 'village_shop'), weight: 2, atMost: 2 },
+      { ref: ref('template', 'workshop_parts_store'), weight: 1, atMost: 1 },
+      { ref: ref('template', 'workshop_yard'), weight: 1, atMost: 1 },
+      { ref: ref('template', 'workshop_office'), weight: 1, atMost: 1 },
+    ]),
+    pool('holdout_small_works', [
+      { ref: site('construction_site_office'), weight: 2 },
+      { ref: site('military_checkpoint'), weight: 2 },
+      { ref: site('medical_aid_post'), weight: 2 },
+      { ref: site('industry_goods_shed'), weight: 2 },
     ]),
     pool('holdout_small_finds', [
       { ref: outbuilding('rural_woodshed'), weight: 2 },
@@ -52,7 +78,8 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
     mix: [
       { pool: 'holdout_very_high_value', count: 5, distance: beyond(250, 350), occupants: occupants.intense },
       { pool: 'holdout_high_value', count: 10, distance: beyond(150, 250), occupants: occupants.busy },
-      { pool: 'rural_plots', count: 25, occupants: occupants.moderate },
+      { pool: 'holdout_small_works', count: 9, occupants: occupants.moderate },
+      { pool: 'rural_plots', count: 16, occupants: occupants.moderate },
     ],
     rest: { pool: 'holdout_small_finds', emptyShare: 0.3, occupants: occupants.quiet },
   },

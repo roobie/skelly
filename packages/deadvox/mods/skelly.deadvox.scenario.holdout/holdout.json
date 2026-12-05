@@ -281,6 +281,73 @@
     {
       "choices": [
         {
+          "atLeast": 1,
+          "atMost": 1,
+          "ref": {
+            "id": "military_armoury",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "atLeast": 1,
+          "atMost": 1,
+          "ref": {
+            "id": "laboratory_research_block",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "military_supply_depot",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "medical_health_centre",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "industry_freight_warehouse",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "industry_metalworks",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "industry_fuel_depot",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "construction_contractors_depot",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
           "ref": {
             "id": "workshop_hall",
             "kind": "template"
@@ -293,27 +360,103 @@
     {
       "choices": [
         {
+          "atMost": 2,
+          "ref": {
+            "id": "military_barrack_block",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "medical_clinic",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 1,
+          "ref": {
+            "id": "laboratory_field_station",
+            "kind": "assembly"
+          },
+          "weight": 1
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "industry_machine_shop",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "industry_scrap_yard",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "industry_sawmill",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "industry_fuel_store",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "construction_materials_store",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
+          "ref": {
+            "id": "construction_building_site",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "atMost": 2,
           "ref": {
             "id": "village_shop",
             "kind": "assembly"
           },
-          "weight": 3
+          "weight": 2
         },
         {
+          "atMost": 1,
           "ref": {
             "id": "workshop_parts_store",
             "kind": "template"
           },
-          "weight": 2
+          "weight": 1
         },
         {
+          "atMost": 1,
           "ref": {
             "id": "workshop_yard",
             "kind": "template"
           },
-          "weight": 2
+          "weight": 1
         },
         {
+          "atMost": 1,
           "ref": {
             "id": "workshop_office",
             "kind": "template"
@@ -322,6 +465,39 @@
         }
       ],
       "id": "holdout_high_value"
+    },
+    {
+      "choices": [
+        {
+          "ref": {
+            "id": "construction_site_office",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "military_checkpoint",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "medical_aid_post",
+            "kind": "assembly"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "industry_goods_shed",
+            "kind": "assembly"
+          },
+          "weight": 2
+        }
+      ],
+      "id": "holdout_small_works"
     },
     {
       "choices": [
@@ -475,12 +651,8 @@
               "occupants": {
                 "actors": [
                   {
-                    "actor": "worker_shambler",
-                    "weight": 3
-                  },
-                  {
                     "actor": "shambler",
-                    "weight": 2
+                    "weight": 4
                   },
                   {
                     "actor": "runner",
@@ -513,12 +685,12 @@
                     "weight": 3
                   },
                   {
-                    "actor": "worker_shambler",
-                    "weight": 3
-                  },
-                  {
                     "actor": "runner",
                     "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
                   },
                   {
                     "actor": "acid_zombie",
@@ -531,7 +703,7 @@
               "pool": "holdout_high_value"
             },
             {
-              "count": 25,
+              "count": 9,
               "occupants": {
                 "actors": [
                   {
@@ -540,7 +712,33 @@
                   },
                   {
                     "actor": "farmer_shambler",
-                    "weight": 2
+                    "weight": 1
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "holdout_small_works"
+            },
+            {
+              "count": 16,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "farmer_shambler",
+                    "weight": 1
                   },
                   {
                     "actor": "crawler",
