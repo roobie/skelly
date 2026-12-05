@@ -100,6 +100,9 @@ export const TEMPORAL_FIELDS = [
   { path: 'items.vehicle.cargoSpace.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.service.durationSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.opening.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'items.vehicle.engine.startSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'items.vehicle.gearbox.shiftSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'items.vehicle.gearbox.slipSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.engineVoice.whines[].lagRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
   {
     path: 'items.vehicle.engineVoice.turbulence.surgeRealSeconds',

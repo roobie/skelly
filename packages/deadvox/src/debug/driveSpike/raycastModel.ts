@@ -121,6 +121,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     new Powertrain(
       car.drive,
       car.wheels.map(({ leg }) => leg),
+      world.timestep,
     );
   // The torque each wheel is driven with this step, which a wheel off the ground keeps: its differential gives it its
   // share whatever the others have to grip with.
@@ -426,6 +427,10 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
 
   return {
     step(input: DriveInput) {
+      // A shift is asked on one step only, so the box hears it even on a step a sleeping body skips.
+      if (input.shift !== undefined) {
+        powertrain?.shift(input.shift, spinRates);
+      }
       const frame = frameOf();
       // An impulse applied to a body that slept while parked does not wake it.
       if (!idle(input)) {
@@ -474,7 +479,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       });
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const slides = contacts.map((contact) => slideOf(frame, contact));
-      const { demand, weights } = driveRequest(car, input);
+      const { demand, weights } = driveRequest(car, input, powertrain?.astern ?? false);
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);

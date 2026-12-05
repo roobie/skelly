@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { REVERSE_GEAR } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -156,9 +157,9 @@ describe('contact models drive a steerable car', () => {
       it(`${contact} on ${surface}: throttle moves the car along its nose, forwards and in reverse`, () => {
         for (const car of cars) {
           expect(run({ car, contact, surface, input: { throttle: 1 }, seconds: 2 }).along).toBeGreaterThan(1);
-          expect(run({ car, contact, surface, input: { throttle: 1, reverse: true }, seconds: 2 }).along).toBeLessThan(
-            -0.5,
-          );
+          expect(
+            run({ car, contact, surface, input: { throttle: 1, shift: REVERSE_GEAR }, seconds: 2 }).along,
+          ).toBeLessThan(-0.5);
         }
       });
 

@@ -122,8 +122,10 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     new Powertrain(
       car.drive,
       car.wheels.map(({ leg }) => leg),
+      STEP_SECONDS,
     );
   let reading: DriveReading | undefined;
+  const astern = (): boolean => powertrain?.astern ?? false;
   const wheels = car.wheels.map(({ axle, rollingRadiusMetres, steered }) => ({
     axle: new Vector3(...axle),
     radius: rollingRadiusMetres,
@@ -231,7 +233,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
    * speed the wheels roll at, held to what the tyres could grip. The engine's own braking is among them.
    */
   const driving = (input: DriveInput, along: number, edge: Edges): number => {
-    const { demand, weights } = driveRequest(car, input);
+    const { demand, weights } = driveRequest(car, input, astern());
     reading = powertrain?.step(demand, speedsAt(along), weights);
     const pull =
       (reading?.torques ?? []).reduce((sum, torque, index) => sum + torque / wheels[index]!.radius, 0) / massKg;
@@ -263,7 +265,7 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
     const bicycleYaw = wheelbase > 0 ? (along * tanOf(-input.steer * MAX_STEER_RADIANS)) / wheelbase : 0;
     const yawCurve = clamp(bicycleYaw * falloff * yawGain, -ARCADE_TUNING.yawMax, ARCADE_TUNING.yawMax);
     // Tracks run against each other turn the build whichever way it rolls, and where it stands.
-    const yaw = byTracks ? -tracksAsBody(input).turn * ARCADE_TUNING.trackYawMax : yawCurve;
+    const yaw = byTracks ? -tracksAsBody(input, astern()).turn * ARCADE_TUNING.trackYawMax : yawCurve;
     const aligned = frame.up.clone().cross(normal).multiplyScalar(ARCADE_TUNING.alignRate);
     aligned.clampLength(0, ARCADE_TUNING.alignMaxRate);
     return normal.clone().multiplyScalar(yaw).add(aligned);
@@ -292,6 +294,10 @@ export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: Cont
 
   return {
     step(input: DriveInput) {
+      // A shift is asked on one step only, so the box hears it even on a step that a held or sleeping body skips.
+      if (input.shift !== undefined) {
+        powertrain?.shift(input.shift, speedsAt(vectorOf(body.linvel()).dot(frameOf(body).forward)));
+      }
       if (!idle(input)) {
         body.wakeUp();
       }

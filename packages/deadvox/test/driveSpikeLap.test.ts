@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { NEUTRAL_GEAR } from '@skelly/engine/vehicles';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
@@ -9,6 +10,8 @@ import { api, FLAT, type ParkedCar, sourceOf, wheeledCars } from './driveSpikeSu
 
 const STEPS = 240;
 const MOVED_METRES = 1;
+/** Late enough that the car has moved by then. */
+const SHIFT_STEP = 200;
 
 /** Input that changes every step, so a replay fed even one step out of line ends elsewhere. */
 const varied = (index: number): DriveInput => ({
@@ -16,7 +19,8 @@ const varied = (index: number): DriveInput => ({
   brake: index % 90 >= 80 ? 0.5 : 0,
   steer: 0.3 * Math.sin(index / 17),
   handbrake: false,
-  reverse: false,
+  ...(index === SHIFT_STEP ? { shift: NEUTRAL_GEAR } : {}),
+  starter: index % 90 === 70,
 });
 
 /** Drives `steps` from `start` in a fresh world, as recording and replaying a lap both do. */
@@ -52,6 +56,8 @@ describe('drive spike lap', () => {
       const loaded = parseLap(lapJson(lap));
       const replayed = drive(car!, contact, loaded.steps);
 
+      expect(loaded.steps).toEqual(steps);
+
       const [x, , z] = car!.placement.position;
       expect(Math.hypot(recorded.position.x - x, recorded.position.z - z)).toBeGreaterThan(MOVED_METRES);
       expect(finishOf(replayed)).toBe(loaded.recorded.finish);
@@ -66,8 +72,10 @@ describe('drive spike lap', () => {
       steps: [varied(0)],
       recorded: { model: 'arcade', surface: 'voxels', finish: '0' },
     };
-    const text = lapJson(lap).replace('[1,0,0,0,0]', '[1,0,0,"on",0]');
+    const kept = JSON.parse(lapJson(lap));
+    const handbrakeAsText = { ...kept, steps: kept.steps.map((row: unknown[]) => row.with(3, 'on')) };
 
-    expect(() => parseLap(text)).toThrow();
+    expect(parseLap(JSON.stringify(kept)).steps).toEqual(lap.steps);
+    expect(() => parseLap(JSON.stringify(handbrakeAsText))).toThrow();
   });
 });
