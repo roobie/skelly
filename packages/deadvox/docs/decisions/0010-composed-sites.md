@@ -120,6 +120,15 @@ one. Most buildings carry no spawn markers, and a destination's danger should fo
 placed it, not wait for every building to be authored with markers; markers stay the way to put
 occupants inside. See `packages/engine/src/core/composeFill.ts`, `occupantSpawns`.
 
+## Roaming groups
+
+A roaming group starts at an anchor and is a horde of an authored size, so the ground between
+destinations is not safe by default. It reuses the horde, which already strays by day, roams by
+night and follows sound, instead of a second wandering behaviour; and it reuses anchors, which
+already find clear ground at a distance from the start. An open anchor is a seeded point anywhere on
+the land, where an edge anchor is where a wave arrives. See
+`packages/engine/src/core/schema/scenarios.ts`, `ComposedSiteSchema`.
+
 ## Growth constraints
 
 > 1. Asks are a union keyed by `kind`, so a new ask kind is one entry.

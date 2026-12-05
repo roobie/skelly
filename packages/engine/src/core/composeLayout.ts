@@ -392,6 +392,19 @@ export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef
       }
     });
   });
+  const roaming = new Set<string>();
+  scenario.population.roaming.forEach((group, index) => {
+    if (roaming.has(group.id)) {
+      issues.push([`.population.roaming[${index}].id`, `duplicate roaming group "${group.id}"`]);
+    }
+    roaming.add(group.id);
+    if (!anchors.has(group.at)) {
+      issues.push([`.population.roaming[${index}].at`, `no anchor "${group.at}"`]);
+    }
+  });
+  if (roaming.size > 0 && !claimed(registry.actors, 'settlementHorde')) {
+    issues.push(['.population.roaming', 'missing required capability "settlementHorde"']);
+  }
   issues.push(...linkIssues({ registry, scenario, compile: linkCompiler(registry) }));
   return issues;
 };
@@ -494,6 +507,11 @@ const edgeCell = (rng: Rng, bounds: SiteLayoutDef['bounds']): [number, number] =
   return [Math.floor(point[0] * 2), Math.floor(point[1] * 2)];
 };
 
+const openCell = (rng: Rng, bounds: SiteLayoutDef['bounds']): [number, number] => [
+  Math.floor(rng.range(bounds.x0, bounds.x1) * 2),
+  Math.floor(rng.range(bounds.z0, bounds.z1) * 2),
+];
+
 function resolveAnchors({
   seed,
   registry,
@@ -534,19 +552,20 @@ function resolveAnchors({
   };
   const ground = createAuthoredGround(groundData);
   const cover = createBaselineCover({ ground: groundData, regions: layout.woodlands, vegetation: tuning.vegetation });
+  const candidate = (anchor: ComposedSiteDef['anchors'][number], rng: Rng): [number, number, number] => {
+    if (anchor.kind === 'cell') {
+      return [...anchor.at];
+    }
+    const [cx, cz] = anchor.kind === 'edge' ? edgeCell(rng, layout.bounds) : openCell(rng, layout.bounds);
+    return [cx, ground.height(cx, cz, scenario.ground * 2) + 1, cz];
+  };
   const anchors: Record<string, [number, number, number]> = Object.create(null);
   for (const anchor of scenario.anchors) {
     const rng = Rng.stream(seed, `site:${scenario.id}:anchor:${anchor.id}`);
     let accepted = false;
     const attempts = anchor.kind === 'cell' ? 1 : scenario.placement.attempts;
     for (let attempt = 0; attempt < attempts; attempt++) {
-      let cell: [number, number, number];
-      if (anchor.kind === 'cell') {
-        cell = [...anchor.at];
-      } else {
-        const [cx, cz] = edgeCell(rng, layout.bounds);
-        cell = [cx, ground.height(cx, cz, scenario.ground * 2) + 1, cz];
-      }
+      const cell = candidate(anchor, rng);
       if (!anchorCleared(anchor, cell, layout, { reservations, densityAt: cover.densityAt })) {
         continue;
       }
@@ -1353,5 +1372,15 @@ export const composeLayout = (
       }),
     };
   });
-  return { layout, reservations, anchors, eventRules, fills };
+  const hordes = scenario.population.roaming.map(({ id, at, members }) => {
+    const [x, y, z] = anchors[at]!;
+    return { id, position: [(x + 0.5) * 0.5, y * 0.5, (z + 0.5) * 0.5] as [number, number, number], members };
+  });
+  return {
+    layout: hordes.length > 0 ? { ...layout, hordes } : layout,
+    reservations,
+    anchors,
+    eventRules,
+    fills,
+  };
 };

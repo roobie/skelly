@@ -8,6 +8,8 @@ local shelterAt = [(bounds.x0 + bounds.x1) / 2, (bounds.z0 + bounds.z1) / 2];
 local house = import 'holdout-house.libsonnet';
 local plant = import 'holdout-plant.libsonnet';
 local destinations = import 'holdout-destinations.libsonnet';
+// A few small groups walk the land between destinations, so the open ground is not safe by default.
+local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
 local stockpile = function(id, items) {
   id: id,
   lootContext: context,
@@ -95,8 +97,14 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
       destinations.fill,
     ],
     guarantee: { building_materials: 3, plant_spares: 1 },
-    population: { authoredMarkers: true },
+    population: {
+      authoredMarkers: true,
+      roaming: [{ id: id, at: id, members: [3, 6] } for id in roamers],
+    },
     anchors: [
+      { id: id, kind: 'open', minDistance: 200, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 }
+      for id in roamers
+    ] + [
       { id: 'north_road', kind: 'edge', minDistance: 100, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 },
       { id: 'far_edge', kind: 'edge', minDistance: 250, clearOf: ['woodland', 'building'], spawnMarginMetres: 2, woodlandDensityFloor: 0.1 },
     ],

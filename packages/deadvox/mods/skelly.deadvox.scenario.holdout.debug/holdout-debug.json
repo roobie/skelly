@@ -4,6 +4,38 @@
       "anchors": [
         {
           "clearOf": ["woodland", "building"],
+          "id": "roamers_1",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_2",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_3",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_4",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
           "id": "north_road",
           "kind": "edge",
           "minDistance": 100,
@@ -970,7 +1002,29 @@
         "attempts": 1000
       },
       "population": {
-        "authoredMarkers": true
+        "authoredMarkers": true,
+        "roaming": [
+          {
+            "at": "roamers_1",
+            "id": "roamers_1",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_2",
+            "id": "roamers_2",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_3",
+            "id": "roamers_3",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_4",
+            "id": "roamers_4",
+            "members": [3, 6]
+          }
+        ]
       },
       "settlementKind": "rural",
       "start": {

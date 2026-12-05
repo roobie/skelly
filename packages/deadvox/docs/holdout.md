@@ -54,7 +54,8 @@ raids; not every destination needs to be a building complex.
 Use a broadly even mix of quiet, moderate and intense sites. Contrast gives exploration
 both relief and danger rather than making every supply run the same encounter.
 Each class stands its own occupants around its buildings, so a destination's danger
-follows the class that placed it. Local encounters do not replace
+follows the class that placed it. A few small groups roam the open ground between
+destinations, so a trip is never only a walk. Local encounters do not replace
 waves: the player can choose which PoIs to approach, but waves arrive regardless.
 
 Keep the same landmark kinds across runs while varying their placement, contents and

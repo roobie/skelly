@@ -315,6 +315,8 @@ const AnchorFields = {
 
 const AnchorSchema = variant('kind', [
   strictObject({ ...AnchorFields, kind: literal('edge') }),
+  /** A seeded point anywhere on the land. */
+  strictObject({ ...AnchorFields, kind: literal('open') }),
   strictObject({ ...AnchorFields, kind: literal('cell'), at: CellPosition }),
 ]);
 
@@ -383,7 +385,23 @@ export const ComposedSiteSchema = strictObject({
   links: optional(array(SiteLinkSchema), []),
   guarantee: record(Id, Count),
   anchors: optional(array(AnchorSchema), []),
-  population: strictObject({ authoredMarkers: vBoolean() }),
+  population: strictObject({
+    authoredMarkers: vBoolean(),
+    /** Groups that wander the land between its buildings, each starting at an anchor. */
+    roaming: optional(
+      array(
+        strictObject({
+          id: Id,
+          at: Id,
+          members: pipe(
+            tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))]),
+            check(([fewest, most]) => fewest <= most, 'needs its fewest members no more than its most'),
+          ),
+        }),
+      ),
+      [],
+    ),
+  }),
   eventRules: optional(array(AnchoredEventRuleSchema), []),
   /** Safety ceiling the scenario pack can afford for one released horde. */
   hordeCountBudget: optional(pipe(Count, minValue(1))),

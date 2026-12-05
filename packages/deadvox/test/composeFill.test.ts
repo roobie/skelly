@@ -239,3 +239,50 @@ it('refuses a pool row whose building cannot stand inside a cell with its apron'
     expect.objectContaining({ message: expect.stringContaining('does not fit a 7.5 m cell') }),
   );
 });
+
+const openAnchor = (id: string) => ({
+  id,
+  kind: 'open' as const,
+  minDistance: 60,
+  clearOf: ['building' as const],
+  spawnMarginMetres: 2,
+  woodlandDensityFloor: 1,
+});
+
+it('starts each roaming group at its own open anchor, off every building and away from the start', () => {
+  const groups = ['north', 'south'];
+  const scenario = scenarioWith([fill()], {
+    anchors: groups.map(openAnchor),
+    population: {
+      authoredMarkers: false,
+      roaming: groups.map((id) => ({ id, at: id, members: [2, 4] })),
+    },
+  });
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const { layout, reservations } = composeLayout(11, registry, scenario);
+  const hordes = layout.hordes!;
+  expect(hordes.map(({ id }) => id)).toEqual(groups);
+  const [startX, , startZ] = layout.player.position;
+  for (const { id, position, members } of hordes) {
+    const [x, , z] = position;
+    expect(members).toEqual([2, 4]);
+    expect(Math.hypot(x - startX, z - startZ), `${id} away from the start`).toBeGreaterThanOrEqual(60);
+    expect(
+      reservations.filter(
+        (other) => other.kind !== 'anchor' && x >= other.x0 && x < other.x1 && z >= other.z0 && z < other.z1,
+      ),
+      `${id} on open ground`,
+    ).toEqual([]);
+  }
+  expect(hordes[0]!.position).not.toEqual(hordes[1]!.position);
+});
+
+it('refuses a roaming group that names no anchor', () => {
+  const scenario = scenarioWith([fill()], {
+    population: { authoredMarkers: false, roaming: [{ id: 'lost', at: 'nowhere', members: [1, 2] }] },
+  });
+  expect(load(scenario).issues).toContainEqual(
+    expect.objectContaining({ message: expect.stringContaining('no anchor "nowhere"') }),
+  );
+});

@@ -794,7 +794,8 @@
         "attempts": 1000
       },
       "population": {
-        "authoredMarkers": true
+        "authoredMarkers": true,
+        "roaming": []
       },
       "settlementKind": "rural",
       "start": {
