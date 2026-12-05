@@ -24,7 +24,7 @@ const engine: EngineVoiceDef = {
     gain: { off: 0.3, full: 1 },
     lowCutHz: 40,
   },
-  turbulence: { depth: 0.4, surge: 2, hz: 2000, max: 1.5 },
+  turbulence: { depth: 0.4, surge: 2, surgeRealSeconds: 0.3, hz: 2000, max: 1.5 },
   intake: { gain: { off: 0.05, full: 0.2 }, hz: 900, valveDepth: 0.6 },
   mechanical: { gain: { off: 0.1, full: 0.03 }, hz: 2500, q: 1 },
   overrun: { closedThrottle: 0.1, airflow: 0.1, airflowHz: 700, tone: 0.05, toneOrder: 1.5 },
@@ -172,9 +172,16 @@ describe('a build without voice data', () => {
   });
 });
 
+/** A range of its own, which no default of the other tests shares. */
+const MOTOR_IDLE_RPM = 650;
+const MOTOR_REDLINE_RPM = 2800;
+
 describe('voices of fitted parts', () => {
   const items = new Map([
-    ['motor', { vehicle: { engineVoice: engine, engine: { idleRevs: IDLE_RPM, redlineRevs: REDLINE_RPM } } }],
+    [
+      'motor',
+      { vehicle: { engineVoice: engine, engine: { idleRevs: MOTOR_IDLE_RPM, redlineRevs: MOTOR_REDLINE_RPM } } },
+    ],
     ['rim', { vehicle: { tyreVoice: tyre } }],
     ['bare_rim', { vehicle: {} }],
   ]);
@@ -182,7 +189,11 @@ describe('voices of fitted parts', () => {
 
   it('reads the engine from the fitted parts and each wheel from its own part', () => {
     const voices = voicesOfParts(registry, ['motor', 'rim', 'bare_rim'], ['rim', 'bare_rim', undefined]);
-    expect(voices.engine).toEqual(sourceOfEngine);
+    expect(voices.engine).toEqual({
+      voice: engine,
+      idle: simPerMinute(MOTOR_IDLE_RPM),
+      redline: simPerMinute(MOTOR_REDLINE_RPM),
+    });
     expect(voices.wheels).toEqual([tyre, undefined, undefined]);
   });
 

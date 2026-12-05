@@ -71,7 +71,7 @@ local siteName(id) =
       unevenness: { timing: 0.04, gain: 0.05 },
       wobble: { timing: 0.03, gain: 0.06, hz: 20 },
       pulse: { attackDegrees: { idle: 3, redline: 14 }, decayDegrees: { idle: 16, redline: 70 }, gain: { off: 0.35, full: 1 }, lowCutHz: 55 },
-      turbulence: { depth: 0.4, surge: 3, hz: 2000, max: 1.5 },
+      turbulence: { depth: 0.4, surge: 3, surgeRealSeconds: 0.3, hz: 2000, max: 1.5 },
       intake: { gain: { off: 0.04, full: 0.18 }, hz: 900, valveDepth: 0.6 },
       mechanical: { gain: { off: 0.05, full: 0.02 }, hz: 2500, q: 1.2 },
       overrun: { closedThrottle: 0.1, airflow: 0.06, airflowHz: 700, tone: 0.04, toneOrder: 1.5, pops: { chance: 0.15, thinning: 0.6, gain: 0.6, decayRealSeconds: 0.004 } },

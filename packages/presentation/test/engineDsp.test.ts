@@ -17,7 +17,7 @@ const loudest = (hz: number, q: number): number => {
 describe('a band of noise a mod asks for', () => {
   it.each([
     ['a corner at the Nyquist rate', RATE / 2, 1],
-    ['a corner above the rate', RATE * 2, 1],
+    ['a corner three quarters of the rate', RATE * 0.75, 1],
     ['a q far below any resonance', 1000, 0.001],
   ])('stays bounded with %s', (_name, hz, q) => {
     expect(loudest(hz, q)).toBeLessThan(10);

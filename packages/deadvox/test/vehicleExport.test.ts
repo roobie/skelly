@@ -66,7 +66,7 @@ const engineVoice = {
     gain: { off: 0.3, full: 1 },
     lowCutHz: 40,
   },
-  turbulence: { depth: 0.4, surge: 2, hz: 2000, max: 1.5 },
+  turbulence: { depth: 0.4, surge: 2, surgeRealSeconds: 0.3, hz: 2000, max: 1.5 },
   intake: { gain: { off: 0.05, full: 0.2 }, hz: 900, valveDepth: 0.6 },
   mechanical: { gain: { off: 0.1, full: 0.03 }, hz: 2500, q: 1 },
   overrun: { closedThrottle: 0.1, airflow: 0.1, airflowHz: 700, tone: 0.05, toneOrder: 1.5 },

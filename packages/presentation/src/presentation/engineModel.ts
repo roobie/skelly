@@ -21,8 +21,7 @@ const DEGREES_PER_CYCLE = 720;
 const SPEED_OF_SOUND_METRES_PER_SECOND = 343;
 /** How fast a source follows its target, apart from the revs and the turbo, which have their own. */
 const FOLLOW_SECONDS = 0.05;
-/** How long a surge in the revs is remembered, and the pulse envelope's tail that is still worth computing, in decays. */
-const SURGE_SECONDS = 0.3;
+/** The pulse envelope's tail that is still worth computing, in decays. */
 const TAIL_DECAYS = 8;
 /** Golden-ratio steps give each cylinder its own fixed deviation without repeating one. */
 const TIMING_STEP = 0.754_877_666_2;
@@ -123,7 +122,7 @@ export const createEngineModel = (voice: EngineVoice, rate: number): EngineModel
     const lastRevs = revs;
     revs = follow(revs, aimed.revolutionRate, approachShare(seconds, inertia));
     const rise = Math.max(0, revs - lastRevs) / seconds / (aimed.redlineRate - aimed.idleRate);
-    surge = follow(surge, rise, approachShare(seconds, SURGE_SECONDS));
+    surge = follow(surge, rise, approachShare(seconds, voice.turbulence.surgeRealSeconds));
     current = {
       ...aimed,
       revolutionRate: revs,

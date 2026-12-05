@@ -83,7 +83,14 @@ export const EngineVoiceSchema = pipe(
      * Noise on the pulses that load opens up, lowpassed at `hz`, and how much a surge in the revs adds to it, up to `max`
      * times the pulses.
      */
-    turbulence: strictObject({ depth: Fraction, surge: NonNegative, hz: Positive, max: Positive }),
+    turbulence: strictObject({
+      depth: Fraction,
+      surge: NonNegative,
+      /** How long a surge in the revs lingers in the turbulence. */
+      surgeRealSeconds: Positive,
+      hz: Positive,
+      max: Positive,
+    }),
     /** Air drawn in on each firing: loud on the throttle, quiet off it, and `valveDepth` of it follows the valves' opening. */
     intake: strictObject({ gain: PerLoad, hz: Positive, valveDepth: Fraction }),
     /** The valvetrain and the combustion's rattle, a band of noise that changes little with the revs. */
@@ -93,7 +100,7 @@ export const EngineVoiceSchema = pipe(
     /** With the throttle closed at speed the fuel is cut: airflow noise and a tone at an order of the crank replace the firing. */
     overrun: strictObject({
       /** The throttle share under which the engine counts as off the throttle, and so cuts its fuel at speed. */
-      closedThrottle: Positive,
+      closedThrottle: pipe(number(), gtValue(0), maxValue(1)),
       airflow: NonNegative,
       airflowHz: Positive,
       tone: NonNegative,
