@@ -215,41 +215,44 @@ describe('the raycast model sizes its springs to the weight placement of the bui
   });
 });
 
-describe('the raycast model rides a wheel up the lip of a step', () => {
+describe('the raycast model climbs a bare one-block step', () => {
   const block = scale.blockSize;
-  const approachMetres = 25;
-  const climbSeconds = 14;
+  const approachMetres = 5;
+  const climbSeconds = 8;
 
-  /** Whether everything of the hull ahead of the front wheels sits above the step, so only a wheel can meet it first. */
-  const hullClearsStep = ({ model }: ParkedCar) => {
-    const frontEdge = Math.max(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[2] + rollingRadiusMetres));
-    return model.hullBoxes.filter((box) => box.max[2] > frontEdge).every((box) => box.min[1] > block * 1.1);
-  };
+  /** Builds whose front and rear axles turn together and whose wheels stand as tall as the step, by those properties. */
+  const climbers = parkedCars().filter(
+    ({ model }) =>
+      (model.drive?.couplings.length ?? 0) > 0 &&
+      model.wheels.every(({ rollingRadiusMetres }) => rollingRadiusMetres >= block),
+  );
 
-  it('rides the front wheels of a car whose hull clears a one-block step up the lip, on voxels', () => {
-    const [car] = parkedCars()
-      .filter((candidate) => candidate.model.wheels.length >= 4 && hullClearsStep(candidate))
-      .sort((a, b) => a.model.massKg - b.model.massKg);
-    expect(car, 'a car whose hull clears the step').toBeDefined();
-    const stepBlock = Math.ceil((car!.placement.position[2] + approachMetres) / block);
-    const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
-    const spike = park({ car: car!, contact: 'raycast', ground });
-    const start = spike.carPose()!.position;
-    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
-    let highest = start.y;
-    for (let tick = 0; tick < climbSeconds / STEP_SECONDS; tick++) {
-      spike.step();
-      highest = Math.max(highest, spike.carPose()!.position.y);
-    }
-    const end = spike.carPose()!.position;
-    spike.dispose();
-    // Only that the front wheels ride up the lip, not the hull striking the face and stopping the car: a tyre pushes
-    // along the ground, so a lip about as high as a wheel's radius is no climb for a car, whatever its run-up.
-    expect(end.z).toBeGreaterThan(
-      stepBlock * block - car!.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
-    );
-    expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
+  it('has such builds to drive', () => {
+    expect(climbers.length).toBeGreaterThan(0);
   });
+
+  // At the lip a wheel lifts or loses its load and races. With every divider open that ran the engine past its redline
+  // and took the drive from the wheels that gripped; a coupled case passes it to them instead.
+  it.each(climbers.map((car) => [car.blueprint, car] as const))(
+    '%s gets its whole length up the step, on voxels',
+    (_, car) => {
+      const nose = Math.max(...car.model.wheels.map(({ axle }) => axle[2]));
+      const tail = Math.min(...car.model.wheels.map(({ axle }) => axle[2]));
+      const stepBlock = Math.ceil((car.placement.position[2] + nose + approachMetres) / block);
+      const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
+      const spike = park({ car, contact: 'raycast', ground });
+      const start = spike.carPose()!.position;
+      spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+      const up = () => spike.carPose()!.position.z + tail > stepBlock * block + block;
+      for (let tick = 0; tick < climbSeconds / STEP_SECONDS && !up(); tick++) {
+        spike.step();
+      }
+      const end = spike.carPose()!.position;
+      spike.dispose();
+      expect(end.z + tail, 'the rearmost axle is past the step').toBeGreaterThan(stepBlock * block + block);
+      expect(end.y - start.y, 'the build stands on the step').toBeGreaterThan(block * 0.8);
+    },
+  );
 });
 
 describe('the raycast model beside a wall', () => {

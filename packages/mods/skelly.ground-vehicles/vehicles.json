@@ -6157,6 +6157,7 @@
       "size": [4, 3],
       "vehicle": {
         "capabilities": ["transmission"],
+        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -7580,6 +7581,7 @@
       "size": [4, 3],
       "vehicle": {
         "capabilities": ["transmission"],
+        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -10325,6 +10327,7 @@
       "size": [6, 4],
       "vehicle": {
         "capabilities": ["transmission"],
+        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
