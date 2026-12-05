@@ -53,6 +53,7 @@ import {
   SkillLevel,
 } from './primitives.ts';
 import { slotted } from './ui.ts';
+import { EngineVoiceSchema, TyreVoiceSchema } from './vehicleVoices.ts';
 
 // ---- items ----
 
@@ -1142,6 +1143,10 @@ export const ItemSchema = strictObject({
       ),
       /** The heaviest load a `lift` part raises; one rating, not a chart over reach. */
       ratedLoadKg: optional(Positive),
+      /** How a `power` part sounds while its vehicle is driven; without one the engine is silent. */
+      engineVoice: optional(EngineVoiceSchema),
+      /** How a `wheel` part's tyre sounds on the ground; without one the wheel is silent. */
+      tyreVoice: optional(TyreVoiceSchema),
       /**
        * How the part couples the wheels resting on it (`src/core/vehicleSuspension.ts`, `suspensionOf`). A wheel
        * with no such part on its support chain hangs on its own spring.

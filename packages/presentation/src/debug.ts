@@ -1,3 +1,4 @@
+export type { VehicleVoiceFeed } from './presentation/audio.ts';
 export type {
   DebugHooks,
   DebugModule,

@@ -238,7 +238,7 @@ import { contentLookup, type SaveController } from '../ui/saveController.ts';
 import { vehicleInspectionViewModel } from '../ui/vehicleInspection.ts';
 import { showWin } from '../ui/win.ts';
 import { mountWorldLoading } from '../ui/worldLoading.ts';
-import { GameAudio, type WorldLoop } from './audio.ts';
+import { GameAudio, type VehicleVoiceFeed, type WorldLoop } from './audio.ts';
 import { BackquoteOrbitGesture } from './backquoteOrbitGesture.ts';
 import { bundledAssetUrl, type PackAssetFiles, type PresentationAssets } from './bundledAssets.ts';
 import { DebugGunPose } from './debugGunPose.ts';
@@ -1059,6 +1059,9 @@ const startPlayWith = (
     return entity && furnitureMenuEntries(entity);
   };
   let audio: GameAudio;
+  let vehicleVoiceFeeds: readonly VehicleVoiceFeed[] = [];
+  /** Nothing of a vehicle sounds while the game is paused, so an engine does not idle under the menu. */
+  const heardVehicleVoices = (): readonly VehicleVoiceFeed[] => (sim.paused ? [] : vehicleVoiceFeeds);
   const playSessionSound = (sound: Readonly<SoundEmission>): void =>
     audio.play(sound, sound.position.map((v) => v * s) as Vec3);
 
@@ -1959,6 +1962,11 @@ const startPlayWith = (
     actors: () => actorSystem,
     actorRenderer: actorMeshes,
     vehicleMeshes: view.vehicles,
+    vehicleAudio: {
+      feed: (feeds) => {
+        vehicleVoiceFeeds = feeds;
+      },
+    },
     capsuleShadows: view.capsuleShadows,
     fixtureLightSlots: () =>
       view.lightPool.lights.slice(view.lightPool.itemSlots).map((light) => ({
@@ -2455,6 +2463,11 @@ const startPlayWith = (
 
   const lookDir = (): Vec3 =>
     aimDirection(replaySample?.yaw ?? input.controls.yaw, replaySample?.pitch ?? input.controls.pitch, NEUTRAL_AIM);
+  /** The way the listener faces: where a drawn detached view looks, else the way the player looks. */
+  const listenerForward = (): Vec3 => {
+    const detached = detachedViewOf();
+    return detached ? aimDirection(detached.yaw, detached.pitch, NEUTRAL_AIM) : lookDir();
+  };
   const clearHeldPoint = (point: Vec3): Vec3 => session.clearPlayerPoint(point, 'held');
   /** The ground the drawn avatar lies along, read as the session reads it so the view's eye is the simulation's. */
   const avatarLie = () => session.playerLie(spectator.avatarYaw(input.controls.yaw));
@@ -4009,8 +4022,9 @@ const startPlayWith = (
     audio.setOutputMuted(unconsciousPresentation);
     updateBuriedPresentation();
     audio.updateHeartbeat(sim.body.exertion.share * 100);
-    audio.updateListener([camera.position.x, camera.position.y, camera.position.z], lookDir());
+    audio.updateListener([camera.position.x, camera.position.y, camera.position.z], listenerForward());
     audio.updateLoops(worldLoops());
+    audio.updateVehicleVoices(heardVehicleVoices());
     menuPointer.update();
 
     const affordance = affordanceForFrame(visible);
