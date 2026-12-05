@@ -1,7 +1,9 @@
 import {
   barDamping,
+  beltHeld,
   beltRate,
   type DriveReading,
+  groundedTrackMates,
   hangWheels,
   Powertrain,
   tyreForce,
@@ -126,6 +128,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   let torques: readonly number[] = [];
   const idle = idleFor(car);
   const sideDamping = SIDE_SLIP_SHARE / car.wheels.length;
+  const trackSides = car.wheels.map(({ trackSide }) => trackSide);
   const radii = car.wheels.map(({ rollingRadiusMetres }) =>
     Math.max(rollingRadiusMetres, RAYCAST_TUNING.thinnestWheelMetres),
   );
@@ -340,15 +343,10 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       if (grounded(index)) {
         return;
       }
-      const belt =
-        wheel.trackSide === undefined
-          ? undefined
-          : beltRate(
-              radii[index]!,
-              car.wheels.flatMap(({ trackSide }, other) =>
-                trackSide === wheel.trackSide && grounded(other) ? [spinRates[other]! * radii[other]!] : [],
-              ),
-            );
+      const belt = beltRate(
+        radii[index]!,
+        groundedTrackMates(trackSides, index, grounded).map((mate) => spinRates[mate]! * radii[mate]!),
+      );
       if (belt === undefined) {
         spinWheel(index, undefined, wheelTorques(input, wheel, index, pedal));
         return;
@@ -479,12 +477,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       const { demand, weights } = driveRequest(car, input);
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
-      const onBelt = (index: number) =>
-        isGrounded(index) ||
-        car.wheels.some(
-          ({ trackSide }, other) =>
-            trackSide !== undefined && trackSide === car.wheels[index]!.trackSide && isGrounded(other),
-        );
+      const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
       reading = powertrain?.step(demand, spinRates, weights, onBelt);
       torques = reading?.torques ?? [];
       spinFreeWheels(input, isGrounded, demand.throttle);

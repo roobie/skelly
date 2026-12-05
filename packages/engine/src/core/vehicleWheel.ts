@@ -91,3 +91,20 @@ export const beltRate = (radiusMetres: number, groundedRimSpeeds: readonly numbe
   groundedRimSpeeds.length === 0
     ? undefined
     : groundedRimSpeeds.reduce((sum, speed) => sum + speed, 0) / groundedRimSpeeds.length / radiusMetres;
+
+/** The wheels of the same track as the wheel at `index` that are on the ground; none for a wheel of no track. */
+export const groundedTrackMates = (
+  trackSides: readonly (number | undefined)[],
+  index: number,
+  grounded: (index: number) => boolean,
+): number[] =>
+  trackSides[index] === undefined
+    ? []
+    : trackSides.flatMap((side, other) => (side === trackSides[index] && grounded(other) ? [other] : []));
+
+/** Whether the ground holds a wheel, directly or through the belt of its track: the belt is on the ground if any of its wheels is. */
+export const beltHeld = (
+  trackSides: readonly (number | undefined)[],
+  index: number,
+  grounded: (index: number) => boolean,
+): boolean => grounded(index) || groundedTrackMates(trackSides, index, grounded).length > 0;

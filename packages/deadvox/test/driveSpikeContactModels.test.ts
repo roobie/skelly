@@ -226,7 +226,7 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     return model.hullBoxes.filter((box) => box.max[2] > frontEdge).every((box) => box.min[1] > block * 1.1);
   };
 
-  it('drives a car whose hull clears a one-block step up onto it, on voxels', () => {
+  it('rides the front wheels of a car whose hull clears a one-block step up the lip, on voxels', () => {
     const [car] = parkedCars()
       .filter((candidate) => candidate.model.wheels.length >= 4 && hullClearsStep(candidate))
       .sort((a, b) => a.model.massKg - b.model.massKg);
@@ -248,7 +248,7 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     expect(end.z).toBeGreaterThan(
       stepBlock * block - car!.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
     );
-    expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(0);
+    expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
   });
 });
 

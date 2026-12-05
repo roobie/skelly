@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { beltRate, type WheelGround, type WheelSpin, wheelStep } from '../src/core/vehicleWheel.ts';
+import {
+  beltHeld,
+  beltRate,
+  groundedTrackMates,
+  type WheelGround,
+  type WheelSpin,
+  wheelStep,
+} from '../src/core/vehicleWheel.ts';
 
 const DT = 1 / 60;
 const CAR_KG = 300;
@@ -38,6 +45,16 @@ describe('wheelStep', () => {
   it('runs a lifted wheel of a track at the mean rim speed of its grounded wheels, and has none to follow with none grounded', () => {
     expect(beltRate(0.5, [2, 4])).toBeCloseTo(6);
     expect(beltRate(0.5, [])).toBeUndefined();
+  });
+
+  it('holds a lifted wheel on the belt of its track while a track-mate is grounded, and not once the whole track is lifted', () => {
+    const sides = [-1, -1, 1, 1, undefined];
+    const onlyFirst = (index: number) => index === 0;
+    expect(beltHeld(sides, 0, onlyFirst), 'a grounded wheel').toBe(true);
+    expect(beltHeld(sides, 1, onlyFirst), 'a lifted wheel with a grounded track-mate').toBe(true);
+    expect(beltHeld(sides, 2, onlyFirst), 'a lifted wheel of a wholly lifted track').toBe(false);
+    expect(beltHeld(sides, 4, onlyFirst), 'a lifted wheel of no track').toBe(false);
+    expect(groundedTrackMates(sides, 1, onlyFirst)).toEqual([0]);
   });
 
   it('never adds energy to the wheel and the car beyond what the drive puts in', () => {
