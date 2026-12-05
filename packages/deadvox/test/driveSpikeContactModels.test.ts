@@ -215,6 +215,43 @@ describe('the raycast model sizes its springs to the weight placement of the bui
   });
 });
 
+describe('the raycast model rides a wheel up the lip of a step', () => {
+  const block = scale.blockSize;
+  const approachMetres = 25;
+  const climbSeconds = 14;
+
+  /** Whether everything of the hull ahead of the front wheels sits above the step, so only a wheel can meet it first. */
+  const hullClearsStep = ({ model }: ParkedCar) => {
+    const frontEdge = Math.max(...model.wheels.map(({ axle, rollingRadiusMetres }) => axle[2] + rollingRadiusMetres));
+    return model.hullBoxes.filter((box) => box.max[2] > frontEdge).every((box) => box.min[1] > block * 1.1);
+  };
+
+  it('rides the front wheels of a car whose hull clears a one-block step up the lip, on voxels', () => {
+    const [car] = parkedCars()
+      .filter((candidate) => candidate.model.wheels.length >= 4 && hullClearsStep(candidate))
+      .sort((a, b) => a.model.massKg - b.model.massKg);
+    expect(car, 'a car whose hull clears the step').toBeDefined();
+    const stepBlock = Math.ceil((car!.placement.position[2] + approachMetres) / block);
+    const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
+    const spike = park({ car: car!, contact: 'raycast', ground });
+    const start = spike.carPose()!.position;
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    let highest = start.y;
+    for (let tick = 0; tick < climbSeconds / STEP_SECONDS; tick++) {
+      spike.step();
+      highest = Math.max(highest, spike.carPose()!.position.y);
+    }
+    const end = spike.carPose()!.position;
+    spike.dispose();
+    // Only that the front wheels ride up the lip, not the hull striking the face and stopping the car: a tyre pushes
+    // along the ground, so a lip about as high as a wheel's radius is no climb for a car, whatever its run-up.
+    expect(end.z).toBeGreaterThan(
+      stepBlock * block - car!.model.wheels.reduce((far, { axle }) => Math.max(far, axle[2]), 0) - block,
+    );
+    expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
+  });
+});
+
 describe('the raycast model climbs a bare one-block step', () => {
   const block = scale.blockSize;
   const approachMetres = 5;
