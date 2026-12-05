@@ -4,6 +4,38 @@
       "anchors": [
         {
           "clearOf": ["woodland", "building"],
+          "id": "roamers_1",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_2",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_3",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
+          "id": "roamers_4",
+          "kind": "open",
+          "minDistance": 200,
+          "spawnMarginMetres": 2,
+          "woodlandDensityFloor": 0.10000000000000001
+        },
+        {
+          "clearOf": ["woodland", "building"],
           "id": "north_road",
           "kind": "edge",
           "minDistance": 100,
@@ -76,13 +108,119 @@
           "template": "holdout_plant_stores"
         },
         {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "rural_plot",
-          "kind": "place",
-          "pool": "rural_plots"
+          "cellMetres": 100,
+          "id": "land",
+          "kind": "fill",
+          "mix": [
+            {
+              "count": 5,
+              "distance": {
+                "curve": [[250, 0], [350, 1], [800, 1]],
+                "from": "shelter"
+              },
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "worker_shambler",
+                    "weight": 3
+                  },
+                  {
+                    "actor": "shambler",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "acid_zombie",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "brute_shambler",
+                    "weight": 1
+                  }
+                ],
+                "count": [6, 12],
+                "withinMetres": 8
+              },
+              "pool": "holdout_very_high_value"
+            },
+            {
+              "count": 10,
+              "distance": {
+                "curve": [[150, 0], [250, 1], [800, 1]],
+                "from": "shelter"
+              },
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 3
+                  },
+                  {
+                    "actor": "worker_shambler",
+                    "weight": 3
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "acid_zombie",
+                    "weight": 1
+                  }
+                ],
+                "count": [3, 7],
+                "withinMetres": 8
+              },
+              "pool": "holdout_high_value"
+            },
+            {
+              "count": 25,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "farmer_shambler",
+                    "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "rural_plots"
+            }
+          ],
+          "rest": {
+            "emptyShare": 0.29999999999999999,
+            "occupants": {
+              "actors": [
+                {
+                  "actor": "shambler",
+                  "weight": 4
+                },
+                {
+                  "actor": "crawler",
+                  "weight": 1
+                }
+              ],
+              "count": [0, 2],
+              "withinMetres": 8
+            },
+            "pool": "holdout_small_finds"
+          }
         }
       ],
       "body": "player",
@@ -864,7 +1002,29 @@
         "attempts": 1000
       },
       "population": {
-        "authoredMarkers": false
+        "authoredMarkers": true,
+        "roaming": [
+          {
+            "at": "roamers_1",
+            "id": "roamers_1",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_2",
+            "id": "roamers_2",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_3",
+            "id": "roamers_3",
+            "members": [3, 6]
+          },
+          {
+            "at": "roamers_4",
+            "id": "roamers_4",
+            "members": [3, 6]
+          }
+        ]
       },
       "settlementKind": "rural",
       "start": {

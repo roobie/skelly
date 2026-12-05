@@ -4,11 +4,22 @@ import { lotOf } from './authoredTerrain.mjs';
 import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed } from './capabilities.ts';
+import {
+  claimCells,
+  curveWeight,
+  drawBuildings,
+  type FillCell,
+  type FillRow,
+  type FillSite,
+  fillCells,
+  fillShapeIssues,
+  occupantSpawns,
+} from './composeFill.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import { snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
-import type { ComposedSiteDef } from './schema/scenarios.ts';
+import type { ComposedSiteDef, FillAskDef, PlaceAskDef } from './schema/scenarios.ts';
 import type { KitPort, MapAssemblyDef, MapPoolDef, SiteLayoutDef } from './schema.ts';
 import { eligibilityExclusion, frontFacingTurn } from './settlementPools.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
@@ -37,7 +48,10 @@ export interface SiteReservation {
 
 type Issue = [path: string, message: string];
 type LayoutBuilding = SiteLayoutDef['buildings'][number];
-type Ask = ComposedSiteDef['asks'][number];
+type Ask = PlaceAskDef;
+
+/** The asks that each place one building; a fill ask's cells are placed as asks of this kind too. */
+const placeAsks = (scenario: ComposedSiteDef): Ask[] => scenario.asks.filter((ask): ask is Ask => ask.kind === 'place');
 type PoolRef = MapPoolDef['choices'][number]['ref'];
 type AskBuilding = Pick<LayoutBuilding, 'template' | 'style'>;
 interface AskSite {
@@ -48,7 +62,7 @@ interface AskSite {
 
 export const guaranteeIssues = (scenario: ComposedSiteDef): Issue[] =>
   Object.entries(scenario.guarantee).flatMap(([material, required]) => {
-    const count = scenario.asks.filter((ask) => ask.supplies.includes(material)).length;
+    const count = placeAsks(scenario).filter((ask) => ask.supplies.includes(material)).length;
     return count < required
       ? [[`.guarantee.${material}`, `needs ${required} sources of "${material}", found ${count}`] as Issue]
       : [];
@@ -160,7 +174,7 @@ const linkEndpointIssues = (
   path: string,
 ): { issues: Issue[]; gates: LinkGateContract[] } => {
   const endpoint = link[end];
-  const ask = scenario.asks.find((candidate) => candidate.id === endpoint.ask);
+  const ask = placeAsks(scenario).find((candidate) => candidate.id === endpoint.ask);
   if (!ask) {
     return { issues: [[`${path}.${end}.ask`, `link "${link.id}" names no ask "${endpoint.ask}"`]], gates: [] };
   }
@@ -271,7 +285,7 @@ const transitionIssues = (
 
 const linkIssues = ({ registry, scenario, compile }: LinkContext): Issue[] => {
   const issues: Issue[] = [];
-  const askIndex = new Map(scenario.asks.map((ask, index) => [ask.id, index]));
+  const askIndex = new Map(placeAsks(scenario).map((ask, index) => [ask.id, index]));
   const linkIds = new Set<string>();
   scenario.links.forEach((link, index) => {
     const path = `.links[${index}]`;
@@ -300,21 +314,66 @@ const linkIssues = ({ registry, scenario, compile }: LinkContext): Issue[] => {
   return issues;
 };
 
+/**
+ * A fill ask answers for its shape and for every building any of its rows can draw: each must be admitted at the site
+ * and stand whole inside a cell with its apron in either turn, so a cell left empty is crowding, not a content error.
+ */
+const fillIssues = (registry: Registry, site: FillSite, earlier: ReadonlySet<string>): Issue[] => {
+  const { scenario, ask, path } = site;
+  const issues = fillShapeIssues(registry, site, earlier);
+  const rows = [
+    ...ask.mix.map(({ pool }, index) => [pool, `${path}.mix[${index}]`] as const),
+    [ask.rest.pool, `${path}.rest`] as const,
+  ];
+  for (const [poolId, rowPath] of rows) {
+    const pool = registry.mapPools.get(poolId);
+    for (const { ref, weight, atLeast } of pool?.choices ?? []) {
+      if (weight <= 0 && atLeast === undefined) {
+        continue;
+      }
+      const row = `pool "${poolId}" row "${ref.id}"`;
+      const cell: Ask = { kind: 'place', id: ask.id, template: ref.id, style: ref.style, supplies: [] };
+      const building = askBuildingIssues(registry, { scenario, ask: cell, path: rowPath }, ref);
+      issues.push(...building.map(([, message]): Issue => [`${rowPath}.pool`, `${row}: ${message}`]));
+      const source = buildingSource(registry, { template: ref.id });
+      if (!source || building.length > 0) {
+        continue;
+      }
+      const [along, , depth] = source.definition.size;
+      const longest = Math.max(along, depth) * TEMPLATE_BLOCK_SIZE + 2 * scenario.placement.apronMetres;
+      if (longest > ask.cellMetres) {
+        issues.push([`${rowPath}.pool`, `${row}: ${longest} m with its apron does not fit a ${ask.cellMetres} m cell`]);
+      }
+    }
+  }
+  return issues;
+};
+
 export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef): Issue[] => {
   const issues = guaranteeIssues(scenario);
   const ids = new Set<string>();
+  const placed = new Set<string>();
   scenario.asks.forEach((ask, index) => {
     const path = `.asks[${index}]`;
     if (ids.has(ask.id)) {
       issues.push([`${path}.id`, `duplicate ask "${ask.id}"`]);
     }
-    if (ask.distance && !ids.has(ask.distance.from)) {
+    if (ask.kind === 'fill') {
+      issues.push(...fillIssues(registry, { scenario, ask, path }, placed));
+      if (scenario.asks.slice(index + 1).some((later) => later.kind === 'place')) {
+        issues.push([path, `fill ask "${ask.id}" must follow every place ask, which have first claim on the ground`]);
+      }
+      ids.add(ask.id);
+      return;
+    }
+    if (ask.distance && !placed.has(ask.distance.from)) {
       issues.push([`${path}.distance.from`, `ask "${ask.distance.from}" must precede "${ask.id}"`]);
     }
     ids.add(ask.id);
+    placed.add(ask.id);
     issues.push(...askIssues(registry, { scenario, ask, path }));
   });
-  if (!ids.has(scenario.start.ask)) {
+  if (!placed.has(scenario.start.ask)) {
     issues.push(['.start.ask', `no start ask "${scenario.start.ask}"`]);
   }
   const anchors = new Set<string>();
@@ -333,6 +392,19 @@ export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef
       }
     });
   });
+  const roaming = new Set<string>();
+  scenario.population.roaming.forEach((group, index) => {
+    if (roaming.has(group.id)) {
+      issues.push([`.population.roaming[${index}].id`, `duplicate roaming group "${group.id}"`]);
+    }
+    roaming.add(group.id);
+    if (!anchors.has(group.at)) {
+      issues.push([`.population.roaming[${index}].at`, `no anchor "${group.at}"`]);
+    }
+  });
+  if (roaming.size > 0 && !claimed(registry.actors, 'settlementHorde')) {
+    issues.push(['.population.roaming', 'missing required capability "settlementHorde"']);
+  }
   issues.push(...linkIssues({ registry, scenario, compile: linkCompiler(registry) }));
   return issues;
 };
@@ -435,6 +507,11 @@ const edgeCell = (rng: Rng, bounds: SiteLayoutDef['bounds']): [number, number] =
   return [Math.floor(point[0] * 2), Math.floor(point[1] * 2)];
 };
 
+const openCell = (rng: Rng, bounds: SiteLayoutDef['bounds']): [number, number] => [
+  Math.floor(rng.range(bounds.x0, bounds.x1) * 2),
+  Math.floor(rng.range(bounds.z0, bounds.z1) * 2),
+];
+
 function resolveAnchors({
   seed,
   registry,
@@ -475,19 +552,20 @@ function resolveAnchors({
   };
   const ground = createAuthoredGround(groundData);
   const cover = createBaselineCover({ ground: groundData, regions: layout.woodlands, vegetation: tuning.vegetation });
+  const candidate = (anchor: ComposedSiteDef['anchors'][number], rng: Rng): [number, number, number] => {
+    if (anchor.kind === 'cell') {
+      return [...anchor.at];
+    }
+    const [cx, cz] = anchor.kind === 'edge' ? edgeCell(rng, layout.bounds) : openCell(rng, layout.bounds);
+    return [cx, ground.height(cx, cz, scenario.ground * 2) + 1, cz];
+  };
   const anchors: Record<string, [number, number, number]> = Object.create(null);
   for (const anchor of scenario.anchors) {
     const rng = Rng.stream(seed, `site:${scenario.id}:anchor:${anchor.id}`);
     let accepted = false;
     const attempts = anchor.kind === 'cell' ? 1 : scenario.placement.attempts;
     for (let attempt = 0; attempt < attempts; attempt++) {
-      let cell: [number, number, number];
-      if (anchor.kind === 'cell') {
-        cell = [...anchor.at];
-      } else {
-        const [cx, cz] = edgeCell(rng, layout.bounds);
-        cell = [cx, ground.height(cx, cz, scenario.ground * 2) + 1, cz];
-      }
+      const cell = candidate(anchor, rng);
       if (!anchorCleared(anchor, cell, layout, { reservations, densityAt: cover.densityAt })) {
         continue;
       }
@@ -573,7 +651,7 @@ const containmentFailure = (ask: Ask, part: string, rect: Rect): string | undefi
   );
 };
 
-const askById = (scenario: ComposedSiteDef, id: string): Ask => scenario.asks.find((ask) => ask.id === id)!;
+const askById = (scenario: ComposedSiteDef, id: string): Ask => placeAsks(scenario).find((ask) => ask.id === id)!;
 
 /**
  * Whether a link's source gate can host its road at all: the transition that docks there must stand inside the
@@ -1109,12 +1187,14 @@ const tryAttempt = (
   return { reserved, roads };
 };
 
-/** Place one ask, refusing with the last attributable reason, a link's or the ask's rectangle's, when no attempt
- * could stand. */
-const placeAsk = (state: PlacementState, ask: Ask): void => {
-  const { seed, registry, scenario, buildings, reservations, placements, indices, tracks } = state;
+/** Try an ask's chosen building at seeded spots until one stands. Returns its reservation, or why the last try with a reason failed. */
+const placeChosen = (
+  state: PlacementState,
+  ask: Ask,
+  chosen: AskBuilding,
+): { reserved: SiteReservation } | { failure: string | undefined } => {
+  const { seed, scenario, buildings, reservations, placements, indices, tracks } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
-  const chosen = askBuilding(seed, registry, scenario, ask);
   const { attempts } = scenario.placement;
   let lastFailure: string | undefined;
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -1136,12 +1216,91 @@ const placeAsk = (state: PlacementState, ask: Ask): void => {
       reservations.push({ ask: road.link.id, kind: 'track', ...road.corridor });
       tracks.push(road.track);
     }
-    return;
+    return { reserved: accepted.reserved };
   }
-  throw new Error(
-    `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${attempts} attempts` +
-      (lastFailure ? `: ${lastFailure}` : ''),
+  return { failure: lastFailure };
+};
+
+/** Place one ask, refusing with the last attributable reason, a link's or the ask's rectangle's, when no attempt
+ * could stand. */
+const placeAsk = (state: PlacementState, ask: Ask): void => {
+  const { seed, registry, scenario } = state;
+  const placed = placeChosen(state, ask, askBuilding(seed, registry, scenario, ask));
+  if ('failure' in placed) {
+    throw new Error(
+      `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${scenario.placement.attempts} attempts` +
+        (placed.failure ? `: ${placed.failure}` : ''),
+    );
+  }
+};
+
+/** How many of a fill row's cells got a building, against how many it asked for. */
+export interface FillTally {
+  readonly row: string;
+  readonly asked: number;
+  readonly placed: number;
+}
+
+const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
+  Math.hypot((rect.x0 + rect.x1) / 2 - from.position[0], (rect.z0 + rect.z1) / 2 - from.position[2]);
+
+/**
+ * Fill the grid's free cells: each mix row claims its cells and places what it draws for them, then the rest row takes
+ * the cells left. A cell that already holds a placed ask's building is that ask's destination, and a cell whose
+ * building finds no room is left empty: only a `guarantee` is a hard count.
+ */
+const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef['actors']): FillTally[] => {
+  const { seed, registry, scenario, reservations, placements } = state;
+  const stream = (part: string) => Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:${part}`);
+  const built = reservations.filter(({ kind }) => kind === 'building' || kind === 'start');
+  let free = fillCells(scenario.bounds, ask.cellMetres).filter(
+    ({ rect }) => !built.some((other) => rectsOverlap(rect, other)),
   );
+  const tallies: FillTally[] = [];
+  const fillRow = (label: string, row: FillRow, cells: readonly FillCell[], asked: number): void => {
+    const refs = drawBuildings(stream(`${label}:pool`), registry.mapPools.get(row.pool)!, cells.length);
+    let count = 0;
+    refs.forEach((ref, index) => {
+      const cell = cells[index]!;
+      const id = `${ask.id}:${cell.column},${cell.row}`;
+      const placed = placeChosen(
+        state,
+        { kind: 'place', id, template: ref.id, style: ref.style, supplies: [], within: cell.rect },
+        { template: ref.id, ...(ref.style ? { style: ref.style } : {}) },
+      );
+      if ('failure' in placed) {
+        return;
+      }
+      count += 1;
+      if (row.occupants) {
+        actors.push(
+          ...occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
+            reserved: placed.reserved,
+            cell: cell.rect,
+            ground: scenario.ground,
+            taken: reservations,
+          }),
+        );
+      }
+    });
+    tallies.push({ row: label, asked, placed: count });
+  };
+  ask.mix.forEach((row, index) => {
+    const from = row.distance && placements.get(row.distance.from)!;
+    const cells = claimCells(stream(`mix:${index}:cells`), free, row.count, (cell) =>
+      from ? curveWeight(row.distance!.curve, centreDistance(cell, from)) : 1,
+    );
+    free = free.filter((cell) => !cells.includes(cell));
+    fillRow(`mix:${index}`, row, cells, row.count);
+  });
+  const kept = Math.round(free.length * (1 - ask.rest.emptyShare));
+  fillRow(
+    'rest',
+    ask.rest,
+    claimCells(stream('rest:cells'), free, kept, () => 1),
+    kept,
+  );
+  return tallies;
 };
 
 export const composeLayout = (
@@ -1153,6 +1312,8 @@ export const composeLayout = (
   reservations: SiteReservation[];
   anchors: Record<string, [number, number, number]>;
   eventRules: import('./schema/scenarios.ts').EventRuleDef[];
+  /** Each fill ask's rows, with how many cells each filled. */
+  fills: Record<string, FillTally[]>;
 } => {
   const issues = composedSiteIssues(registry, scenario);
   if (issues.length > 0) {
@@ -1177,8 +1338,14 @@ export const composeLayout = (
     pieceCache,
     tracks,
   };
+  const actors: SiteLayoutDef['actors'] = [];
+  const fills: Record<string, FillTally[]> = Object.create(null);
   for (const ask of scenario.asks) {
-    placeAsk(state, ask);
+    if (ask.kind === 'fill') {
+      fills[ask.id] = placeFill(state, ask, actors);
+    } else {
+      placeAsk(state, ask);
+    }
   }
   const layout: SiteLayoutDef = {
     id: scenario.id,
@@ -1190,7 +1357,7 @@ export const composeLayout = (
     buildings,
     player: startPlayer({ seed, registry, scenario, buildings, start: placements.get(scenario.start.ask)! }),
     terrain: [],
-    actors: [],
+    actors,
     woodlands: scenario.woodlands,
     tracks,
   };
@@ -1205,5 +1372,15 @@ export const composeLayout = (
       }),
     };
   });
-  return { layout, reservations, anchors, eventRules };
+  const hordes = scenario.population.roaming.map(({ id, at, members }) => {
+    const [x, y, z] = anchors[at]!;
+    return { id, position: [(x + 0.5) * 0.5, y * 0.5, (z + 0.5) * 0.5] as [number, number, number], members };
+  });
+  return {
+    layout: hordes.length > 0 ? { ...layout, hordes } : layout,
+    reservations,
+    anchors,
+    eventRules,
+    fills,
+  };
 };

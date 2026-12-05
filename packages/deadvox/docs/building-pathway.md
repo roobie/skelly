@@ -572,7 +572,7 @@ an outhouse in one draw and bare ground in the next. Each combination of outhous
 is its own plot assembly from one constructor, and the `rural_plots` pool owns how often each
 is drawn. A plot without an outhouse sets the WC house in place of the bare one, so one brief
 states the fit every plot must prove. Holdout asks for the pool, not a plot; see
-`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `rural_plot`.
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `rural_plots`.
 
 **The WC house is its own assembly.** The WC is a room its brief requires, and a slot keeps
 its claims and the anchors over them equal across its alternatives, so a variant could not

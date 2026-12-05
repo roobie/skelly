@@ -227,6 +227,16 @@ const OnPlacementGrid = pipe(
   check(onPlacementGrid, `must be a multiple of ${PLACEMENT_GRID_METRES} m, the placement grid`),
 );
 
+const DistanceCurveSchema = strictObject({
+  from: Id,
+  curve: pipe(
+    array(tuple([NonnegativeFinite, NonnegativeFinite])),
+    minLength(2),
+    check((rows) => rows.every((row, i) => i === 0 || row[0] > rows[i - 1]![0]), 'distances must increase'),
+    check((rows) => rows.some((row) => row[1] > 0), 'needs a positive weight'),
+  ),
+});
+
 const PlaceAskSchema = strictObject({
   kind: literal('place'),
   id: Id,
@@ -238,23 +248,61 @@ const PlaceAskSchema = strictObject({
   style: optional(Id),
   supplies: optional(array(Id), []),
   settlementKind: optional(Id),
-  distance: optional(
-    strictObject({
-      from: Id,
-      curve: pipe(
-        array(tuple([NonnegativeFinite, NonnegativeFinite])),
-        minLength(2),
-        check((rows) => rows.every((row, i) => i === 0 || row[0] > rows[i - 1]![0]), 'distances must increase'),
-        check((rows) => rows.some((row) => row[1] > 0), 'needs a positive weight'),
-      ),
-    }),
-  ),
+  distance: optional(DistanceCurveSchema),
   /** Fixed metres [x, z] for the building's footprint's minimum corner in the turn it takes, in place of a random
    * spot. Excludes `distance`. */
   at: optional(tuple([OnPlacementGrid, OnPlacementGrid])),
   /** Metres the ask owns: its footprint with the apron, and the road transitions docked at its gates, stand wholly
    * inside in the turn they take, so a large compound cannot spill into a neighbour's area. */
   within: optional(LayoutRect),
+});
+
+/** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
+const OccupantsSchema = strictObject({
+  actors: pipe(
+    array(strictObject({ actor: Id, weight: NonnegativeFinite })),
+    check((rows) => rows.some(({ weight }) => weight > 0), 'needs a positive weight'),
+  ),
+  /** Fewest and most occupants one building gets. */
+  count: pipe(
+    tuple([Count, Count]),
+    check(([fewest, most]) => fewest <= most, 'fewest must not exceed most'),
+  ),
+  /** Metres beyond the building's reserved rectangle within which they stand. */
+  withinMetres: pipe(NonnegativeFinite, minValue(1)),
+});
+
+const FillRowFields = {
+  /** The map pool each of the row's cells draws its building from, under the pool rows' `atLeast` and `atMost`. */
+  pool: Id,
+  occupants: optional(OccupantsSchema),
+};
+
+/**
+ * One building in each free cell of a grid over the bounds: the `mix` rows claim their counts of cells first, in
+ * order, and `rest` takes every cell left. See `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks".
+ */
+const FillAskSchema = strictObject({
+  kind: literal('fill'),
+  id: Id,
+  /** The grid's cell edge, aligned to the bounds' minimum corner. */
+  cellMetres: pipe(OnPlacementGrid, minValue(PLACEMENT_GRID_METRES)),
+  mix: optional(
+    array(
+      strictObject({
+        ...FillRowFields,
+        count: pipe(Count, minValue(1)),
+        /** Weights the row's choice of cells by each cell centre's distance from a placed ask; without it every free cell is as likely. */
+        distance: optional(DistanceCurveSchema),
+      }),
+    ),
+    [],
+  ),
+  rest: strictObject({
+    ...FillRowFields,
+    /** The share of the cells left that stay empty. */
+    emptyShare: optional(pipe(NonnegativeFinite, maxValue(1)), 0),
+  }),
 });
 
 const AnchorFields = {
@@ -267,6 +315,8 @@ const AnchorFields = {
 
 const AnchorSchema = variant('kind', [
   strictObject({ ...AnchorFields, kind: literal('edge') }),
+  /** A seeded point anywhere on the land. */
+  strictObject({ ...AnchorFields, kind: literal('open') }),
   strictObject({ ...AnchorFields, kind: literal('cell'), at: CellPosition }),
 ]);
 
@@ -316,20 +366,42 @@ export const ComposedSiteSchema = strictObject({
   asks: array(
     // A variant option must be a plain object schema, so the place ask's checks pipe the variant.
     pipe(
-      variant('kind', [PlaceAskSchema]),
+      variant('kind', [PlaceAskSchema, FillAskSchema]),
       check(
-        (ask) => (ask.template === undefined) !== (ask.pool === undefined),
+        (ask) => ask.kind !== 'place' || (ask.template === undefined) !== (ask.pool === undefined),
         'needs exactly one of template or pool',
       ),
-      check((ask) => ask.style === undefined || ask.template !== undefined, 'style needs a template'),
-      check((ask) => ask.at === undefined || ask.distance === undefined, 'needs at or distance, not both'),
+      check(
+        (ask) => ask.kind !== 'place' || ask.style === undefined || ask.template !== undefined,
+        'style needs a template',
+      ),
+      check(
+        (ask) => ask.kind !== 'place' || ask.at === undefined || ask.distance === undefined,
+        'needs at or distance, not both',
+      ),
     ),
   ),
   /** Authored connection graph: an edge counts only once its gates, transitions and track actually fit. */
   links: optional(array(SiteLinkSchema), []),
   guarantee: record(Id, Count),
   anchors: optional(array(AnchorSchema), []),
-  population: strictObject({ authoredMarkers: vBoolean() }),
+  population: strictObject({
+    authoredMarkers: vBoolean(),
+    /** Groups that wander the land between its buildings, each starting at an anchor. */
+    roaming: optional(
+      array(
+        strictObject({
+          id: Id,
+          at: Id,
+          members: pipe(
+            tuple([pipe(Count, minValue(1)), pipe(Count, minValue(1))]),
+            check(([fewest, most]) => fewest <= most, 'needs its fewest members no more than its most'),
+          ),
+        }),
+      ),
+      [],
+    ),
+  }),
   eventRules: optional(array(AnchoredEventRuleSchema), []),
   /** Safety ceiling the scenario pack can afford for one released horde. */
   hordeCountBudget: optional(pipe(Count, minValue(1))),
@@ -337,3 +409,5 @@ export const ComposedSiteSchema = strictObject({
 
 export const ScenarioSchema = variant('kind', [CityScenarioSchema, ComposedSiteSchema]);
 export type ComposedSiteDef = InferOutput<typeof ComposedSiteSchema>;
+export type PlaceAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'place' }>;
+export type FillAskDef = Extract<ComposedSiteDef['asks'][number], { kind: 'fill' }>;

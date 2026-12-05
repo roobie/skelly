@@ -273,8 +273,34 @@ const admissionEvidence = (): {
   return { declared, rural, failing, unexpectedDrops };
 };
 
+/** Every literal template a Holdout ask can place: its own, or a row of a pool it draws from. */
+const holdoutLiterals = (): string[] => {
+  const { registry } = withReusedBuilds(() => selectBundledMods(productModIntake, [])).content;
+  const holdout = registry.scenarios.get('holdout');
+  if (holdout?.kind !== 'composedSite') {
+    throw new Error('Holdout is a composed site');
+  }
+  const pools = (ids: readonly string[]) =>
+    ids.flatMap((id) => registry.mapPools.get(id)!.choices.map(({ ref }) => ref.id));
+  return holdout.asks
+    .flatMap((ask) => {
+      if (ask.kind === 'fill') {
+        return pools([...ask.mix.map(({ pool }) => pool), ask.rest.pool]);
+      }
+      return ask.template === undefined ? pools([ask.pool!]) : [ask.template];
+    })
+    .filter((id) => registry.templates.has(id));
+};
+
 it('reports support and rural eligibility for every Holdout admission candidate', () => {
   const admission = admissionEvidence();
+  const candidates: readonly string[] = ADMISSION_CANDIDATES;
+  const placed = holdoutLiterals();
+  expect(placed.length, 'Holdout places some literal template').toBeGreaterThan(0);
+  expect(
+    placed.filter((id) => !candidates.includes(id)),
+    'literal templates Holdout places without admission evidence',
+  ).toEqual([]);
   for (const id of ADMISSION_CANDIDATES) {
     expect(admission.declared.has(id), `admission candidate ${id} is declared`).toBe(true);
     expect(admission.rural.get(id), `${id} eligibility`).toBe(!cityOnlyCandidates.has(id));
