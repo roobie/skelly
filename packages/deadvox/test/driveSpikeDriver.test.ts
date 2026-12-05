@@ -183,6 +183,7 @@ describe('car drawing', () => {
       rollingRadiusMetres: 0.3,
       widthMetres: 0.2,
       massKg: 20,
+      tyre: { longitudinal: { friction: 1, peakSlip: 0.1 }, lateral: { friction: 1, peakSlip: 0.1 } },
       spins: true,
       steered: true,
       leg: undefined,

@@ -61,6 +61,18 @@ local siteName(id) =
       verbs: { open: 'Raise', close: 'Lower' },
     },
   },
+  // How a family of tyre grips (`packages/engine/src/core/schema/items.ts`, `VehicleTyreSchema`): the friction each
+  // direction peaks at as a multiple of the load, and the slip it peaks at. A wheel names its family rather than its own
+  // figures, so one change retunes them all; a part unlike its family authors its own.
+  tyres:: {
+    road: { longitudinal: { friction: 1.05, peakSlip: 0.12 }, lateral: { friction: 0.95, peakSlip: 0.14 } },
+    allTerrain: { longitudinal: { friction: 0.8, peakSlip: 0.14 }, lateral: { friction: 0.75, peakSlip: 0.18 } },
+    heavy: { longitudinal: { friction: 0.75, peakSlip: 0.12 }, lateral: { friction: 0.7, peakSlip: 0.16 } },
+    // A track grips along its run as well as a tyre, and scrubs across it far more freely, which is how a build turns on it.
+    track: { longitudinal: { friction: 1.0, peakSlip: 0.1 }, lateral: { friction: 0.5, peakSlip: 0.3 } },
+  },
+  // The part a tyre family gives to a wheel or track.
+  tyred(tyre):: { vehicle+: { tyre: tyre } },
   // A hand-authored build's drive links: fittings by id, each taking its drive from the fitting (and output) `links`
   // names. A fitting not named takes none.
   linked(fittings, links):: [
