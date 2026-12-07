@@ -7,7 +7,6 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import type { ContactContext } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { drivelineOf } from '../src/debug/driveSpike/driveline.ts';
 import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
@@ -127,7 +126,9 @@ beforeAll(async () => {
 });
 
 const steerable = ({ model }: ParkedCar) =>
-  model.wheels.length >= 4 && model.wheels.some(({ driven }) => driven) && model.wheels.some(({ steered }) => steered);
+  model.wheels.length >= 4 &&
+  model.wheels.some(({ leg }) => leg !== undefined) &&
+  model.wheels.some(({ steered }) => steered);
 
 /** The lightest and the heaviest car that has a driven and a steered wheel, so one model is tried at both extremes. */
 const extremes = (): ParkedCar[] => {
@@ -417,13 +418,14 @@ describe('the arcade model weighs a car against its axles, not its tyres', () =>
     expect(cars.length, 'a build on more than two axles').toBeGreaterThan(0);
     for (const car of cars) {
       const axles = axlesOf(car.model);
-      const rear = axles.at(-1)!.map((index) => car.model.wheels[index]!);
       const front = axles[0]!.map((index) => car.model.wheels[index]!);
-      // The rear end axle stands where the whole rear group's middle did, so both cars keep one wheelbase.
+      const behind = car.model.wheels.filter((wheel) => !front.includes(wheel));
+      // Every wheel behind the front axle gathers on one rear end axle where the whole rear group's middle was, so both
+      // cars keep one wheelbase and the same wheels, and so the same drive.
       const rearZ = front[0]!.axle[2] - wheelbaseOf(car.model);
       const ends = [
         ...front,
-        ...rear.map((wheel) => ({ ...wheel, axle: [wheel.axle[0]!, wheel.axle[1]!, rearZ] as const })),
+        ...behind.map((wheel) => ({ ...wheel, axle: [wheel.axle[0]!, wheel.axle[1]!, rearZ] as const })),
       ];
       expect(wheelbaseOf({ wheels: ends }), car.blueprint).toBeCloseTo(wheelbaseOf(car.model), 6);
       const [all, endsOnly] = [balancedOn(car, car.model.wheels), balancedOn(car, ends)].map(turnOf);
@@ -606,24 +608,12 @@ describe('full throttle on the flat', () => {
   const motorwaySpeed = 100 / 3.6;
   /** Long enough to pass 100 km/h, short of the slow approach to the top speed, which would cost the default run. */
   const seconds = 20;
-  const tolerance = 0.05;
   const fourByFour = parkedCars(driveSpikeRegistry()).find(({ blueprint }) => blueprint === 'classic_4x4')!;
 
-  /** The speed the driveline alone gives after `seconds` at full throttle from rest. */
-  const curveSpeed = ({ model }: ParkedCar): number => {
-    const { driveAccel, dragDecel, rollingDecel } = drivelineOf(model);
-    let reached = 0;
-    for (let tick = 0; tick < seconds / STEP_SECONDS; tick++) {
-      reached += (driveAccel(reached, false) - dragDecel(reached) - rollingDecel) * STEP_SECONDS;
-    }
-    return reached;
-  };
-
   for (const contact of ['arcade', 'raycast'] as const) {
-    it(`${contact}: takes the 4x4 past 100 km/h, at the speed its driveline's power, drag and rolling resistance give`, () => {
+    it(`${contact}: takes the 4x4 past 100 km/h through its gears`, () => {
       const { fastest } = run({ car: fourByFour, contact, surface: 'ramps', input: { throttle: 1 }, seconds });
       expect(fastest).toBeGreaterThan(motorwaySpeed);
-      expect(Math.abs(fastest / curveSpeed(fourByFour) - 1)).toBeLessThan(tolerance);
     });
   }
 });

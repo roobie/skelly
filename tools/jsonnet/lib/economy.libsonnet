@@ -5,6 +5,7 @@ local militaryItems = [
   'cartridge_5_d_56x45', 'cartridge_7_d_62x39',
   'cartridge_box_5_d_56x45', 'cartridge_box_7_d_62x39',
   'magazine_stanag_30', 'magazine_stanag_20', 'magazine_akm_30', 'ak_slant_compensator',
+  'ar15_rear_sight', 'ar15_rail_front_sight',
   'night_vision_goggles',
 ];
 local medicalItems = ['codeine', 'morphine'];

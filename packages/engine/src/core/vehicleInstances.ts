@@ -45,7 +45,7 @@ export const copyVehicleWorkPlacement = ({ at, mirror, supportedBy }: VehicleWor
   ...(mirror === undefined ? {} : { mirror }),
 });
 
-export type VehiclePlacement = Pick<VehicleFittingDef, 'id' | 'at' | 'mirror' | 'supportedBy' | 'behind'> & {
+export type VehiclePlacement = Pick<VehicleFittingDef, 'id' | 'at' | 'mirror' | 'supportedBy' | 'behind' | 'drive'> & {
   service?: VehicleService | undefined;
   site?: VehicleSiteRef | undefined;
 };
@@ -127,12 +127,14 @@ export const copyVehiclePlacement = ({
   service,
   site,
   behind,
+  drive,
 }: VehiclePlacement): VehiclePlacement => ({
   id,
   at: [...at],
   ...(mirror === undefined ? {} : { mirror }),
   ...(site === undefined ? {} : { site: { ...site } }),
   ...(behind === undefined ? {} : { behind }),
+  ...(drive === undefined ? {} : { drive: { ...drive } }),
   ...(service === undefined
     ? {}
     : {
@@ -182,6 +184,7 @@ const validPlacement = (value: VehiclePlacement, ids: Set<string>): boolean =>
   value.supportedBy.every(Boolean) &&
   new Set(value.supportedBy).size === value.supportedBy.length &&
   (value.behind === undefined || (Boolean(value.behind) && value.behind !== value.id)) &&
+  (value.drive === undefined || (Boolean(value.drive.from) && value.drive.output !== '')) &&
   validService(value.service);
 
 const assertPlacements = (values: readonly VehiclePlacement[]): void => {

@@ -1,13 +1,13 @@
-import { suspensionOf } from '@skelly/engine/vehicles';
+import { type DrivePlan, type PlacedFitting, suspensionOf } from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import type { SpikeApi } from './contactModel.ts';
-import { CONTACT_MODEL_NAMES, CONTACT_MODELS } from './contactModels.ts';
+import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import type { DriveInput } from './driveInput.ts';
 import { LAP_LIFT_METRES } from './lap.ts';
 import { SpikeWorld } from './spikeWorld.ts';
-import { SURFACE_KINDS, type TerrainSource } from './terrainSurfaces.ts';
+import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
 
 /**
  * The drive spike's contact models replayed from fixed input sequences over block-scale ground, traced every step, so
@@ -36,15 +36,46 @@ const ground: TerrainSource = {
   watch: () => () => undefined,
 };
 
-const wheel = (fittingId: string, x: number, z: number, front: boolean): WheelFitting => ({
+/** An engine and a five-speed box of their own, since the replay reads no content; the gears are what it exercises. */
+const POWERTRAIN: Pick<DrivePlan, 'engine' | 'gearbox'> & { readonly finalDrive: number } = {
+  engine: {
+    idleRevs: 800,
+    redlineRevs: 6500,
+    torqueCurve: [
+      [800, 110],
+      [2000, 150],
+      [4000, 180],
+      [5500, 165],
+      [6500, 130],
+    ],
+    brakingNm: 40,
+  },
+  gearbox: { ratios: [3.6, 2.1, 1.4, 1.0, 0.8], reverseRatio: 4.8, shiftMargin: 0.05 },
+  // Short, so the car reaches a gear's redline within a few seconds and the replay shifts without a long run.
+  finalDrive: 9,
+};
+
+/** The drive of a car whose axles after the first each take an equal share, an axle's wheels turning as it does. */
+const drivePlanFor = (axles: number): DrivePlan => ({
+  engine: POWERTRAIN.engine,
+  gearbox: POWERTRAIN.gearbox,
+  legs: Array.from({ length: axles - 1 }, (_, leg) => ({
+    fittingId: `axle-${leg + 1}`,
+    share: 1 / (axles - 1),
+    finalDrive: POWERTRAIN.finalDrive,
+    carries: new Set<string>(),
+  })),
+});
+
+const wheel = (fittingId: string, x: number, z: number, axle: number): WheelFitting => ({
   fittingId,
   axle: [x, 0.32, z],
   rollingRadiusMetres: 0.32,
   widthMetres: 0.2,
   massKg: 20,
   spins: true,
-  steered: front,
-  driven: !front,
+  steered: axle === 0,
+  leg: axle === 0 ? undefined : axle - 1,
   sprung: true,
 });
 
@@ -55,8 +86,8 @@ const carOn = (
   inertiaDiagonal: CarModel['inertiaDiagonal'],
 ): CarModel => {
   const wheels = axleZs.flatMap((z, index) => [
-    wheel(`axle-${index}-left`, 0.75, z, index === 0),
-    wheel(`axle-${index}-right`, -0.75, z, index === 0),
+    wheel(`axle-${index}-left`, 0.75, z, index),
+    wheel(`axle-${index}-right`, -0.75, z, index),
   ]);
   const hull = [{ min: [-0.85, 0.35, -halfLength], max: [0.85, 1.4, halfLength] }] as const;
   return {
@@ -71,23 +102,29 @@ const carOn = (
       ),
     ],
     wheels,
+    drive: drivePlanFor(axleZs.length),
     beams: [],
+    bars: [],
   };
 };
 
-const SOLID_AXLE = { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } as const;
+const SOLID_AXLE = { suspension: { kind: 'solid', articulationMetres: 0.4, springTrackMetres: 1 } } as const;
+const ANTI_ROLL_AXLE = {
+  antiRoll: { stiffnessNewtonsPerMetre: 20_000, dampingNewtonSimSecondsPerMetre: 1500 },
+} as const;
 
 /**
- * A car from `carOn` with each axle a solid beam, its springs inboard, so its two wheels share what the step and the
- * kerbs do to them. `carOn` lays an axle's two wheels side by side.
+ * A car from `carOn` with its two wheels on each axle resting on one axle part, which couples them as the part says, so
+ * the step and the kerbs reach both. `carOn` lays an axle's two wheels side by side.
  */
-const onSolidAxles = (car: CarModel): CarModel => {
+const onAxleParts = (car: CarModel, axle: Pick<PlacedFitting, 'suspension' | 'antiRoll'>): CarModel => {
   const axleOf = (wheelIndex: number) => `axle-${Math.floor(wheelIndex / 2)}`;
   const fittings = car.wheels.flatMap(({ fittingId }, index) => [
-    ...(index % 2 === 0 ? [{ id: axleOf(index), supportedBy: [], suspension: SOLID_AXLE }] : []),
+    ...(index % 2 === 0 ? [{ id: axleOf(index), supportedBy: [], ...axle }] : []),
     { id: fittingId!, supportedBy: [axleOf(index)] },
   ]);
-  return { ...car, beams: suspensionOf(fittings, car.wheels).beams };
+  const { beams, bars } = suspensionOf(fittings, car.wheels);
+  return { ...car, beams, bars };
 };
 
 const WEAVE_TICKS = 180;
@@ -133,6 +170,11 @@ const brakeHandbrakeReverse: Drive = (tick) => {
   return keys({ throttle: 1, reverse: true, steer });
 };
 
+const GEAR_HELD_UNTIL_TICK = 240;
+
+/** Full throttle through the gears and then off it, so the box shifts up under power and the engine holds the car back. */
+const throttleThenLift: Drive = (tick) => keys({ throttle: tick < GEAR_HELD_UNTIL_TICK ? 1 : 0, steer: weave(tick) });
+
 const hatchback = carOn([1.3, -1.3], 2.1, [1874, 2053, 399]);
 const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
 
@@ -140,42 +182,65 @@ const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
 const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly drive: Drive; readonly steps: number }>> = {
   'four-wheel throttle': { car: hatchback, drive: throttleAndWeave, steps: 360 },
   'four-wheel brake handbrake reverse': { car: hatchback, drive: brakeHandbrakeReverse, steps: 460 },
+  'four-wheel gear change': { car: hatchback, drive: throttleThenLift, steps: 420 },
   'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
-  'four-wheel solid axles throttle': { car: onSolidAxles(hatchback), drive: throttleAndWeave, steps: 360 },
+  'four-wheel solid axles throttle': { car: onAxleParts(hatchback, SOLID_AXLE), drive: throttleAndWeave, steps: 360 },
+  'four-wheel anti-roll bars throttle': {
+    car: onAxleParts(hatchback, ANTI_ROLL_AXLE),
+    drive: throttleAndWeave,
+    steps: 360,
+  },
 };
 
 /** One scenario on one model and surface: the per-step trace of the car's pose, and the farthest the car got from its start. */
 export interface ContactReplay {
   readonly trace: Trace[];
   readonly movedMetres: number;
+  /** The gears the car was in, in the order it first used them; empty for a model that reports none. */
+  readonly gears: readonly number[];
 }
+
+const replayOf = (
+  api: SpikeApi,
+  { car, drive, steps }: (typeof SCENARIOS)[string],
+  contact: ContactModelName,
+  surface: SurfaceKind,
+): ContactReplay => {
+  const spike = new SpikeWorld({ api, source: ground, surface });
+  const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw: Math.PI / 2 } as const;
+  spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
+  const trace: Trace[] = [];
+  const gears = new Set<number>();
+  let farthestSquared = 0;
+  for (let tick = 0; tick < steps; tick++) {
+    spike.driveInput = drive(tick);
+    spike.step();
+    const { position, rotation } = spike.carPose()!;
+    const reading = spike.driveReading();
+    if (reading) {
+      gears.add(reading.gear);
+    }
+    const [dx, dz] = [position.x - start.position[0], position.z - start.position[2]];
+    farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
+    trace.push(
+      fieldTrace(tick, [
+        ['position', { ...position }],
+        ['rotation', { ...rotation }],
+        ['drive', { gear: reading?.gear ?? 0, revs: reading?.revs ?? 0 }],
+      ]),
+    );
+  }
+  spike.dispose();
+  return { trace, movedMetres: Math.sqrt(farthestSquared), gears: [...gears] };
+};
 
 /** Every scenario on every contact model and surface, keyed `"<scenario> <model> <surface>"`. */
 export function runContactReplay(api: SpikeApi) {
   const replays: Record<string, ContactReplay> = {};
-  for (const [name, { car, drive, steps }] of Object.entries(SCENARIOS)) {
+  for (const [name, scenario] of Object.entries(SCENARIOS)) {
     for (const contact of CONTACT_MODEL_NAMES) {
       for (const surface of SURFACE_KINDS) {
-        const spike = new SpikeWorld({ api, source: ground, surface });
-        const start = { position: [1, (GROUND_BLOCK + 1) * BLOCK_METRES, 0], yaw: Math.PI / 2 } as const;
-        spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
-        const trace: Trace[] = [];
-        let farthestSquared = 0;
-        for (let tick = 0; tick < steps; tick++) {
-          spike.driveInput = drive(tick);
-          spike.step();
-          const { position, rotation } = spike.carPose()!;
-          const [dx, dz] = [position.x - start.position[0], position.z - start.position[2]];
-          farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
-          trace.push(
-            fieldTrace(tick, [
-              ['position', { ...position }],
-              ['rotation', { ...rotation }],
-            ]),
-          );
-        }
-        spike.dispose();
-        replays[`${name} ${contact} ${surface}`] = { trace, movedMetres: Math.sqrt(farthestSquared) };
+        replays[`${name} ${contact} ${surface}`] = replayOf(api, scenario, contact, surface);
       }
     }
   }

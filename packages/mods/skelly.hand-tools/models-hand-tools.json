@@ -281,7 +281,8 @@
             "standard": "hung-tool"
           }
         ]
-      }
+      },
+      "wield": "onehand"
     },
     {
       "anchors": {
@@ -314,7 +315,8 @@
           "node": "hammer:hammer"
         }
       },
-      "roll": 90
+      "roll": 90,
+      "wield": "onehand"
     },
     {
       "anchors": {
@@ -327,7 +329,7 @@
       },
       "file": "assets/models/sledgehammer.glb",
       "grip": {
-        "at": [0, 0, -0.45000000000020796],
+        "at": [0, 0, -0.73112610369028752],
         "turn": [0, 0, 0]
       },
       "hold": "upright",
@@ -358,7 +360,8 @@
             "standard": "hung-tool"
           }
         ]
-      }
+      },
+      "wield": "widegrip"
     },
     {
       "anchors": {
@@ -389,7 +392,8 @@
           "node": "wrench:wrench"
         }
       },
-      "roll": 90
+      "roll": 90,
+      "wield": "onehand"
     },
     {
       "anchors": {

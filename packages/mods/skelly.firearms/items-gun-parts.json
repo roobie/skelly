@@ -74,22 +74,6 @@
     },
     {
       "category": "misc",
-      "id": "ar15_rail_front_sight",
-      "model": "ar15_rail_front_sight",
-      "name": "AR rail front sight",
-      "size": [1, 1],
-      "workInProgress": false
-    },
-    {
-      "category": "misc",
-      "id": "ar15_rear_sight",
-      "model": "ar15_rear_sight",
-      "name": "AR rail rear sight",
-      "size": [1, 1],
-      "workInProgress": false
-    },
-    {
-      "category": "misc",
       "id": "ar15_stock_collapsible",
       "model": "ar15_stock_collapsible",
       "name": "AR collapsible stock",

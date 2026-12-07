@@ -12,6 +12,12 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 180,
+          "idleRevs": 700,
+          "redlineRevs": 3000,
+          "torqueCurve": [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]]
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -217,11 +223,12 @@
       "name": "Military truck front axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["steered", "driven", "structure"],
+        "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.7999999999999998,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -238,16 +245,21 @@
       "name": "Military truck rear axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.7999999999999998,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "split": {
+          "through": 0.5,
+          "wheels": 0.5
         }
       },
       "workInProgress": false
@@ -269,6 +281,10 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "split": {
+          "front": 0.40000000000000002,
+          "rear": 0.59999999999999998
         }
       },
       "workInProgress": false
@@ -2321,6 +2337,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, 2.2000000000000002],
+          "drive": {
+            "from": "front_shaft"
+          },
           "finish": "paint-olive",
           "id": "front_axle",
           "part": "military_truck_front_axle",
@@ -2328,6 +2347,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -1.3799999999999999],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-olive",
           "id": "rear_axle_0",
           "part": "military_truck_axle",
@@ -2335,6 +2357,9 @@
         },
         {
           "at": [0, 0.0020000000000000018, -2.5499999999999998],
+          "drive": {
+            "from": "inter_axle_shaft"
+          },
           "finish": "paint-olive",
           "id": "rear_axle_1",
           "part": "military_truck_axle",
@@ -2349,6 +2374,9 @@
         },
         {
           "at": [0, 0.94000000000000006, 1.5249999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-olive",
           "id": "gearbox",
           "part": "gearbox_heavy",
@@ -2356,6 +2384,9 @@
         },
         {
           "at": [0, 0.42000000000000004, 0.099999999999999978],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-olive",
           "id": "transfer_case",
           "part": "military_truck_transfer_case",
@@ -2363,6 +2394,10 @@
         },
         {
           "at": [0, 0.59999999999999998, 1.1899999999999999],
+          "drive": {
+            "from": "transfer_case",
+            "output": "front"
+          },
           "finish": "paint-olive",
           "id": "front_shaft",
           "part": "military_truck_front_shaft",
@@ -2377,6 +2412,10 @@
         },
         {
           "at": [0, 0.88, -0.16500000000000004],
+          "drive": {
+            "from": "transfer_case",
+            "output": "rear"
+          },
           "finish": "paint-olive",
           "id": "prop_shaft",
           "part": "prop_shaft_long",
@@ -2384,6 +2423,10 @@
         },
         {
           "at": [0, 0.66200000000000003, -1.9649999999999999],
+          "drive": {
+            "from": "rear_axle_0",
+            "output": "through"
+          },
           "finish": "paint-olive",
           "id": "inter_axle_shaft",
           "part": "prop_shaft_short",

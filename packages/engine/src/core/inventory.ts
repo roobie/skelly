@@ -643,8 +643,15 @@ export class Inventory {
     }
     const vehicle = this.vehicles.get(vehicleId)!;
     const item = this.itemByUid(itemUid)!;
+    // The work placement says where a part goes; what it is wired to is the site's own, so a refit keeps its drive link.
+    const drive = vehicle.sites.find(({ id }) => id === fittingId)?.drive;
     return kind === 'install'
-      ? this.installVehiclePart(vehicle, { id: fittingId, ...copyVehicleWorkPlacement(placement) }, item, vehicleId)
+      ? this.installVehiclePart(
+          vehicle,
+          { id: fittingId, ...copyVehicleWorkPlacement(placement), ...(drive ? { drive } : {}) },
+          item,
+          vehicleId,
+        )
       : this.removeVehiclePart(vehicle, item, request);
   }
 

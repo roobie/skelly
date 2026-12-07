@@ -26,6 +26,7 @@ const poseAt = (position: Vector3, rotation: Quaternion): CarPose => ({
   position: { x: position.x, y: position.y, z: position.z },
   rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
   heading: 0,
+  velocity: { x: 0, y: 0, z: 0 },
   speed: 0,
   angularSpeed: 0,
 });
@@ -184,7 +185,7 @@ describe('car drawing', () => {
       massKg: 20,
       spins: true,
       steered: true,
-      driven: false,
+      leg: undefined,
       sprung: true,
     },
   ];
