@@ -585,8 +585,9 @@ describe('authored layout acceptance', () => {
     }
   });
   it("gives a horde its authored size in place of the settlement horde's", () => {
-    // One below the settlement horde's fewest, so the settlement size can never produce it.
-    const size = HORDE_MEMBERS[0] - 1;
+    const size = 3;
+    // Outside the settlement horde's size, so only the authored size can produce it.
+    expect(size < HORDE_MEMBERS[0] || size > HORDE_MEMBERS[1]).toBe(true);
     const sized: SiteLayoutDef = {
       ...validationLayout('horde_size_fixture'),
       bounds: { x0: 0, z0: 0, x1: 40, z1: 40 },
