@@ -140,7 +140,7 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
       }),
       rooms: { laboratory: plans.store.room },
     }),
-    kit.site(site('laboratory_research_block', 'research_block', 'Tier4', 'work_site_block') + plans.bunker {
+    kit.site(site('laboratory_research_block', 'research_block', 'Tier3', 'work_site_block') + plans.bunker {
       legend: plans.legend(plans.bunker, {
         A: t.door(), B: t.door('steel_armoury_door'),
         f: t.desk('desk', 's'), L: locker, R: plans.floor, Q: plans.floor,

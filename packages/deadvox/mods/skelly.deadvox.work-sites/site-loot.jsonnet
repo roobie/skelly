@@ -50,14 +50,14 @@ local item = rows.item, table = rows.table, nothing = rows.nothing;
         item('antiseptic', 3), item('antibiotics', 2), item('morphine', 0.5), item('glass_lens', 2),
         item('circuit_board', 2), item('copper_wire', 2, count=[1, 3]), item('glowstick', 2, count=[1, 3]),
         item('electrical_repair_kit', 1), item('rechargeable_aa_battery', 1, count=[1, 4]),
-        item('night_vision_goggles', 0.2), table('medical_stock', 2), nothing(4),
+        table('medical_stock', 2), nothing(4),
       ],
     },
     {
       id: 'site_military_stores', rolls: [1, 3],
       entries: [
         table('hq_field_supplies', 4), table('armoury_ammunition', 2), item('field_manual', 0.5),
-        item('stab_vest', 0.5, condition=[0.5, 1]), item('riot_helmet', 0.5, condition=[0.5, 1]),
+        item('utility_vest', 1, condition=[0.5, 1]),
         item('portable_radio', 0.5), item('frag_grenade', 0.3), item('night_vision_goggles', 0.1), nothing(4),
       ],
     },

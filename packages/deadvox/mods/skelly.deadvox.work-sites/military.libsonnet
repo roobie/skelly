@@ -13,7 +13,7 @@ local soldier = t.spawn('military_shambler');
 local rack(facing) = t.stocked('rifle_rack', 3, 'armoury_arms', facing);
 local ammo = t.stocked('ammo_crate', 2, 'armoury_ammunition');
 local locker = t.stocked('footlocker', 1, 'equipment_locker');
-local fieldDesk(facing='n') = t.stocked('field_desk', 2, 'hq_field_supplies', facing);
+local fieldDesk(facing='n', loot='hq_field_supplies') = t.stocked('field_desk', 2, loot, facing);
 local cabinet = t.stocked('hq_weapon_cabinet', 5, 'armoury_cabinet');
 local cot = t.thing('camp_cot', 1);
 {
@@ -79,7 +79,8 @@ local cot = t.thing('camp_cot', 1);
       ],
       legend: {
         D: t.door(), W: t.window(), s: t.sandbags,
-        f: fieldDesk('s'), L: locker, R: rack('n'), a: t.stocked('ammo_can', 1, 'armoury_ammunition'), z: soldier,
+        // The field supplies hold nothing at Tier1, so the picket's desk draws the stores.
+        f: fieldDesk('s', 'site_military_stores'), L: locker, R: rack('n'), a: t.stocked('ammo_can', 1, 'armoury_ammunition'), z: soldier,
       },
       rooms: { watch_room: [6, 7] },
       entrance: [6, 5],
@@ -92,7 +93,7 @@ local cot = t.thing('camp_cot', 1);
       }),
       rooms: { dormitory: plans.block.left, day_room: plans.block.right },
     }),
-    kit.site(site('military_armoury', 'armoury', 'Tier4', 'work_site_block') + plans.bunker {
+    kit.site(site('military_armoury', 'armoury', 'Tier3', 'work_site_block') + plans.bunker {
       legend: plans.legend(plans.bunker, {
         A: t.door('steel_armoury_door'), B: t.door('steel_armoury_door'), s: t.sandbags,
         f: fieldDesk('s'), L: locker, R: rack('s'), Q: rack('s'), a: ammo, b: ammo, H: cabinet, G: cabinet,

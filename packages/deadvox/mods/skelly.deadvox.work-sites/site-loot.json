@@ -368,11 +368,6 @@
           "weight": 1
         },
         {
-          "id": "night_vision_goggles",
-          "item": "night_vision_goggles",
-          "weight": 0.20000000000000001
-        },
-        {
           "id": "medical_stock",
           "table": "medical_stock",
           "weight": 2
@@ -405,15 +400,9 @@
         },
         {
           "condition": [0.5, 1],
-          "id": "stab_vest",
-          "item": "stab_vest",
-          "weight": 0.5
-        },
-        {
-          "condition": [0.5, 1],
-          "id": "riot_helmet",
-          "item": "riot_helmet",
-          "weight": 0.5
+          "id": "utility_vest",
+          "item": "utility_vest",
+          "weight": 1
         },
         {
           "id": "portable_radio",

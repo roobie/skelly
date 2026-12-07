@@ -94,7 +94,8 @@ local claim(mark, spawns) =
     local h = std.get(spec, 'height', 5),
     local size = [width, h + 3, depth],
     local legend = builtin + std.get(spec, 'legend', {}),
-    local context = { usage: spec.usage, tier: spec.tier },
+    // `lowerTiers` makes the assembly hand its tier range to its pieces, so the site keeps its tier wherever it stands.
+    local context = { usage: spec.usage, tier: spec.tier, lowerTiers: true },
     local base = { style: spec.style, lootContext: context },
     local at(x, z) = if x < 0 || z < 0 || x >= width || z >= depth then ',' else plan[z][x],
     assert std.all([std.length(row) == width for row in plan]) : 'site "%s": every plan row needs the same width' % spec.id,

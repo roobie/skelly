@@ -748,7 +748,14 @@ usage (`packages/engine/src/core/loot.ts`, `UsageTagSchema`), so construction si
 looted as Industrial and laboratories as Medical. What makes each worth the trip is its own
 stock tables; see `mods/skelly.deadvox.work-sites/site-loot.jsonnet`.
 
-**Size, danger and stock are separate.** A site's tier sets its loot context, its plan sets
+**A site keeps its tier wherever it stands.** A placement's tier replaces the tier of the
+template it places, unless the assembly hands its own tier range down to its pieces. So every
+site declares `lowerTiers`: its stock rolls the site's tier and the tiers beneath it in any
+district, and an item listed only at lower tiers still turns up in a prize; see
+`packages/engine/src/core/templates.ts`, `compileAssembly`, and
+`packages/engine/src/core/site.ts`, `lootSourcesOf`.
+
+**Size, danger and stock are separate.** A site's tier sets its stock, its plan sets
 its size, and who stands around it is the scenario's to say, so a scenario can make a small
 site dangerous or a large one quiet; see
 `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `pools`.

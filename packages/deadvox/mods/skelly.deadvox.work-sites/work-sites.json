@@ -458,6 +458,7 @@
       "id": "construction_site_office",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -573,6 +574,7 @@
       "id": "construction_materials_store",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -692,6 +694,7 @@
       "id": "construction_building_site",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -786,6 +789,7 @@
       "id": "construction_contractors_depot",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -924,6 +928,7 @@
       "id": "military_checkpoint",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Military"]
       },
@@ -1043,6 +1048,7 @@
       "id": "military_barrack_block",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Military"]
       },
@@ -1191,7 +1197,8 @@
       "id": "military_armoury",
       "joins": [],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Military"]
       },
       "ports": [],
@@ -1308,6 +1315,7 @@
       "id": "military_supply_depot",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -1446,6 +1454,7 @@
       "id": "medical_aid_post",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Medical"]
       },
@@ -1565,6 +1574,7 @@
       "id": "medical_clinic",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -1717,6 +1727,7 @@
       "id": "medical_health_centre",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -1855,6 +1866,7 @@
       "id": "laboratory_field_station",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -1974,7 +1986,8 @@
       "id": "laboratory_research_block",
       "joins": [],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Medical"]
       },
       "ports": [],
@@ -2083,6 +2096,7 @@
       "id": "industry_goods_shed",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -2198,6 +2212,7 @@
       "id": "industry_fuel_store",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -2284,6 +2299,7 @@
       "id": "industry_machine_shop",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -2403,6 +2419,7 @@
       "id": "industry_scrap_yard",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -2493,6 +2510,7 @@
       "id": "industry_sawmill",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -2564,6 +2582,7 @@
       "id": "industry_metalworks",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -2710,6 +2729,7 @@
       "id": "industry_fuel_depot",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -2848,6 +2868,7 @@
       "id": "industry_freight_warehouse",
       "joins": [],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -3024,6 +3045,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -3192,6 +3214,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -3287,6 +3310,7 @@
       "id": "construction_site_office_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -3309,6 +3333,7 @@
       "id": "construction_site_office_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -3330,6 +3355,7 @@
       "id": "construction_site_office_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -3353,6 +3379,7 @@
       "id": "construction_site_office_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -3376,6 +3403,7 @@
       "id": "construction_site_office_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -3494,6 +3522,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -3712,6 +3741,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -3838,6 +3868,7 @@
       "id": "construction_materials_store_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -3860,6 +3891,7 @@
       "id": "construction_materials_store_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -3881,6 +3913,7 @@
       "id": "construction_materials_store_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -3904,6 +3937,7 @@
       "id": "construction_materials_store_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -3927,6 +3961,7 @@
       "id": "construction_materials_store_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -4068,6 +4103,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -4319,6 +4355,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -4455,6 +4492,7 @@
       "id": "construction_building_site_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -4477,6 +4515,7 @@
       "id": "construction_building_site_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -4660,6 +4699,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5022,6 +5062,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5222,6 +5263,7 @@
       "id": "construction_contractors_depot_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5244,6 +5286,7 @@
       "id": "construction_contractors_depot_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5265,6 +5308,7 @@
       "id": "construction_contractors_depot_door_1_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5287,6 +5331,7 @@
       "id": "construction_contractors_depot_door_1_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5308,6 +5353,7 @@
       "id": "construction_contractors_depot_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5331,6 +5377,7 @@
       "id": "construction_contractors_depot_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5354,6 +5401,7 @@
       "id": "construction_contractors_depot_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -5453,6 +5501,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Military"]
       },
@@ -5577,7 +5626,7 @@
         "f": {
           "facing": "s",
           "furniture": "field_desk",
-          "loot": "hq_field_supplies"
+          "loot": "site_military_stores"
         },
         "s": {
           "material": "sandbags",
@@ -5626,6 +5675,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Military"]
       },
@@ -5702,7 +5752,7 @@
         "f": {
           "facing": "s",
           "furniture": "field_desk",
-          "loot": "hq_field_supplies"
+          "loot": "site_military_stores"
         },
         "s": {
           "material": "sandbags",
@@ -5726,6 +5776,7 @@
       "id": "military_checkpoint_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Military"]
       },
@@ -5748,6 +5799,7 @@
       "id": "military_checkpoint_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Military"]
       },
@@ -5769,6 +5821,7 @@
       "id": "military_checkpoint_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Military"]
       },
@@ -5792,6 +5845,7 @@
       "id": "military_checkpoint_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Military"]
       },
@@ -5815,6 +5869,7 @@
       "id": "military_checkpoint_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Military"]
       },
@@ -5920,6 +5975,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Military"]
       },
@@ -6107,6 +6163,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Military"]
       },
@@ -6215,6 +6272,7 @@
       "id": "military_barrack_block_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Military"]
       },
@@ -6237,6 +6295,7 @@
       "id": "military_barrack_block_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Military"]
       },
@@ -6258,6 +6317,7 @@
       "id": "military_barrack_block_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Military"]
       },
@@ -6281,6 +6341,7 @@
       "id": "military_barrack_block_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Military"]
       },
@@ -6304,6 +6365,7 @@
       "id": "military_barrack_block_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Military"]
       },
@@ -6439,7 +6501,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Military"]
       },
       "ownership": {
@@ -6681,7 +6744,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Military"]
       },
       "ownership": {
@@ -6814,7 +6878,8 @@
       "id": "military_armoury_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Military"]
       },
       "ownership": {
@@ -6836,7 +6901,8 @@
       "id": "military_armoury_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Military"]
       },
       "ownership": {
@@ -6857,7 +6923,8 @@
       "id": "military_armoury_door_1_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Military"]
       },
       "ownership": {
@@ -6879,7 +6946,8 @@
       "id": "military_armoury_door_1_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Military"]
       },
       "ownership": {
@@ -7062,6 +7130,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7371,6 +7440,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7518,6 +7588,7 @@
       "id": "military_supply_depot_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7540,6 +7611,7 @@
       "id": "military_supply_depot_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7561,6 +7633,7 @@
       "id": "military_supply_depot_door_1_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7583,6 +7656,7 @@
       "id": "military_supply_depot_door_1_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7604,6 +7678,7 @@
       "id": "military_supply_depot_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7627,6 +7702,7 @@
       "id": "military_supply_depot_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7650,6 +7726,7 @@
       "id": "military_supply_depot_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Military"]
       },
@@ -7749,6 +7826,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Medical"]
       },
@@ -7921,6 +7999,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Medical"]
       },
@@ -8020,6 +8099,7 @@
       "id": "medical_aid_post_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Medical"]
       },
@@ -8042,6 +8122,7 @@
       "id": "medical_aid_post_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Medical"]
       },
@@ -8063,6 +8144,7 @@
       "id": "medical_aid_post_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Medical"]
       },
@@ -8086,6 +8168,7 @@
       "id": "medical_aid_post_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Medical"]
       },
@@ -8109,6 +8192,7 @@
       "id": "medical_aid_post_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Medical"]
       },
@@ -8214,6 +8298,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -8403,6 +8488,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -8513,6 +8599,7 @@
       "id": "medical_clinic_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -8535,6 +8622,7 @@
       "id": "medical_clinic_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -8556,6 +8644,7 @@
       "id": "medical_clinic_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -8579,6 +8668,7 @@
       "id": "medical_clinic_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -8602,6 +8692,7 @@
       "id": "medical_clinic_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -8767,6 +8858,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9049,6 +9141,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9192,6 +9285,7 @@
       "id": "medical_health_centre_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9214,6 +9308,7 @@
       "id": "medical_health_centre_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9235,6 +9330,7 @@
       "id": "medical_health_centre_door_1_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9257,6 +9353,7 @@
       "id": "medical_health_centre_door_1_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9278,6 +9375,7 @@
       "id": "medical_health_centre_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9301,6 +9399,7 @@
       "id": "medical_health_centre_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9324,6 +9423,7 @@
       "id": "medical_health_centre_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Medical"]
       },
@@ -9429,6 +9529,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -9610,6 +9711,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -9712,6 +9814,7 @@
       "id": "laboratory_field_station_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -9734,6 +9837,7 @@
       "id": "laboratory_field_station_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -9755,6 +9859,7 @@
       "id": "laboratory_field_station_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -9778,6 +9883,7 @@
       "id": "laboratory_field_station_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -9801,6 +9907,7 @@
       "id": "laboratory_field_station_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Medical"]
       },
@@ -9936,7 +10043,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Medical"]
       },
       "ownership": {
@@ -10173,7 +10281,8 @@
         ]
       ],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Medical"]
       },
       "ownership": {
@@ -10301,7 +10410,8 @@
       "id": "laboratory_research_block_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Medical"]
       },
       "ownership": {
@@ -10323,7 +10433,8 @@
       "id": "laboratory_research_block_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Medical"]
       },
       "ownership": {
@@ -10344,7 +10455,8 @@
       "id": "laboratory_research_block_door_1_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Medical"]
       },
       "ownership": {
@@ -10366,7 +10478,8 @@
       "id": "laboratory_research_block_door_1_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
-        "tier": "Tier4",
+        "lowerTiers": true,
+        "tier": "Tier3",
         "usage": ["Medical"]
       },
       "ownership": {
@@ -10466,6 +10579,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -10648,6 +10762,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -10751,6 +10866,7 @@
       "id": "industry_goods_shed_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -10773,6 +10889,7 @@
       "id": "industry_goods_shed_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -10794,6 +10911,7 @@
       "id": "industry_goods_shed_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -10817,6 +10935,7 @@
       "id": "industry_goods_shed_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -10840,6 +10959,7 @@
       "id": "industry_goods_shed_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier1",
         "usage": ["Industrial"]
       },
@@ -10945,6 +11065,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11127,6 +11248,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11230,6 +11352,7 @@
       "id": "industry_fuel_store_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11252,6 +11375,7 @@
       "id": "industry_fuel_store_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11365,6 +11489,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11573,6 +11698,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11689,6 +11815,7 @@
       "id": "industry_machine_shop_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11711,6 +11838,7 @@
       "id": "industry_machine_shop_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11732,6 +11860,7 @@
       "id": "industry_machine_shop_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11755,6 +11884,7 @@
       "id": "industry_machine_shop_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11778,6 +11908,7 @@
       "id": "industry_machine_shop_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -11961,6 +12092,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -12257,6 +12389,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -12396,6 +12529,7 @@
       "id": "industry_scrap_yard_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -12418,6 +12552,7 @@
       "id": "industry_scrap_yard_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -12538,6 +12673,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -12762,6 +12898,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier2",
         "usage": ["Industrial"]
       },
@@ -13049,6 +13186,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13378,6 +13516,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13545,6 +13684,7 @@
       "id": "industry_metalworks_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13567,6 +13707,7 @@
       "id": "industry_metalworks_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13588,6 +13729,7 @@
       "id": "industry_metalworks_door_1_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13610,6 +13752,7 @@
       "id": "industry_metalworks_door_1_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13631,6 +13774,7 @@
       "id": "industry_metalworks_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13654,6 +13798,7 @@
       "id": "industry_metalworks_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13677,6 +13822,7 @@
       "id": "industry_metalworks_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -13865,6 +14011,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14170,6 +14317,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14313,6 +14461,7 @@
       "id": "industry_fuel_depot_door_0_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14335,6 +14484,7 @@
       "id": "industry_fuel_depot_door_0_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14356,6 +14506,7 @@
       "id": "industry_fuel_depot_door_1_leaf",
       "layers": [["DD"], ["DD"], ["DD"], ["DD"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14378,6 +14529,7 @@
       "id": "industry_fuel_depot_door_1_missing",
       "layers": [[".."], [".."], [".."], [".."]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14399,6 +14551,7 @@
       "id": "industry_fuel_depot_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14422,6 +14575,7 @@
       "id": "industry_fuel_depot_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14445,6 +14599,7 @@
       "id": "industry_fuel_depot_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14661,6 +14816,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -14984,6 +15140,7 @@
         ]
       ],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -15117,6 +15274,7 @@
       "id": "industry_freight_warehouse_casement_n_clear",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -15140,6 +15298,7 @@
       "id": "industry_freight_warehouse_casement_n_broken",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
@@ -15163,6 +15322,7 @@
       "id": "industry_freight_warehouse_casement_n_boarded",
       "layers": [["WWW"], ["WWW"], ["WWW"]],
       "lootContext": {
+        "lowerTiers": true,
         "tier": "Tier3",
         "usage": ["Industrial"]
       },
