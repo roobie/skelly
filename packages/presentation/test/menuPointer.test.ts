@@ -91,6 +91,37 @@ it('skips the hit test and clears hover styling while the pointer is locked with
   }
 });
 
+it('reuses the menu hit until the cursor moves or the menu DOM changes', async () => {
+  render(html`<button id="fixture-first-hit" type="button">first</button>`, host);
+  const first = host.querySelector<HTMLElement>('#fixture-first-hit')!;
+  const hitTest = vi.fn(() => first);
+  const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')!;
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: hitTest });
+  try {
+    await Promise.resolve();
+    pointer.update();
+    hitTest.mockClear();
+
+    pointer.update();
+    pointer.update();
+    pointer.update();
+    expect(hitTest).not.toHaveBeenCalled();
+
+    input.cursorX += 1;
+    pointer.update();
+    expect(hitTest).toHaveBeenCalledOnce();
+    hitTest.mockClear();
+
+    render(html`<button id="fixture-second-hit" type="button">second</button>`, host);
+    await Promise.resolve();
+    pointer.update();
+    expect(hitTest).toHaveBeenCalledOnce();
+  } finally {
+    input.cursorX -= 1;
+    Object.defineProperty(document, 'elementFromPoint', original);
+  }
+});
+
 it('picks the first control that is enabled, shown and outside inert content', () => {
   render(
     html`<div style="display: none"><button>not shown</button></div><button disabled>disabled</button>

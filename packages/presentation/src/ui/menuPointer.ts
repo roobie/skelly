@@ -239,6 +239,28 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
   let forwardingClick = false;
   let hoveredElement: Element | null = null;
   let hoveredFact: Element | null = null;
+  let hitTestDirty = true;
+  let lastHitTestX: number | undefined;
+  let lastHitTestY: number | undefined;
+  let underCursor: Element | null = null;
+  const invalidateHitTest = () => {
+    hitTestDirty = true;
+  };
+  const hitTestObserver = new MutationObserver(invalidateHitTest);
+  const observeMenuChanges = () => {
+    hitTestObserver.observe(document.body, { attributes: true, childList: true, characterData: true, subtree: true });
+  };
+  const withoutInvalidatingHitTest = (write: () => void) => {
+    hitTestObserver.disconnect();
+    try {
+      write();
+    } finally {
+      observeMenuChanges();
+    }
+  };
+  observeMenuChanges();
+  document.addEventListener('scroll', invalidateHitTest, true);
+  window.addEventListener('resize', invalidateHitTest);
   for (const type of ['click', 'dblclick'] as const) {
     document.addEventListener(
       type,
@@ -285,30 +307,47 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
 
   return {
     update: () => {
-      cursor.hidden = !(input.locked && input.menuPointer);
-      cursor.style.transform = `translate(${input.cursorX}px, ${input.cursorY}px)`;
-      document.body.classList.toggle('menu-pointer-locked', input.locked && input.menuPointer);
-      if (input.locked && !input.menuPointer) {
-        hoveredFact?.classList.remove('game-cursor-hover');
-        hoveredElement?.classList.remove('game-cursor-hover');
-        hoveredFact = null;
-        hoveredElement = null;
-        cursor.classList.remove('hand');
-        return;
+      const menuPointerActive = input.locked && input.menuPointer;
+      if (!menuPointerActive) {
+        hitTestDirty = true;
       }
-      const underCursor = document.elementFromPoint(input.cursorX, input.cursorY);
-      hoveredFact?.classList.remove('game-cursor-hover');
-      hoveredFact = input.locked && input.menuPointer ? (underCursor?.closest('.fact-detail') ?? null) : null;
-      hoveredFact?.classList.add('game-cursor-hover');
-      if (hoveredFact) {
-        placeFactDetail(hoveredFact);
+      const cursorMoved = input.cursorX !== lastHitTestX || input.cursorY !== lastHitTestY;
+      const needsHitTest = menuPointerActive && (hitTestDirty || cursorMoved);
+      // Read before the cursor and hover writes below. In particular, a stationary cursor reuses this result rather
+      // than forcing layout after another menu owner redraws.
+      if (needsHitTest) {
+        underCursor = document.elementFromPoint(input.cursorX, input.cursorY);
+        lastHitTestX = input.cursorX;
+        lastHitTestY = input.cursorY;
+        hitTestDirty = false;
       }
-      const clickable =
-        underCursor?.closest('button, a, input, select, textarea, [role="button"], [role="option"]') ?? null;
-      cursor.classList.toggle('hand', clickable !== null);
-      hoveredElement?.classList.remove('game-cursor-hover');
-      hoveredElement = clickable;
-      hoveredElement?.classList.add('game-cursor-hover');
+      withoutInvalidatingHitTest(() => {
+        cursor.hidden = !menuPointerActive;
+        cursor.style.transform = `translate(${input.cursorX}px, ${input.cursorY}px)`;
+        document.body.classList.toggle('menu-pointer-locked', menuPointerActive);
+        if (!menuPointerActive) {
+          hoveredFact?.classList.remove('game-cursor-hover');
+          hoveredElement?.classList.remove('game-cursor-hover');
+          hoveredFact = null;
+          hoveredElement = null;
+          cursor.classList.remove('hand');
+          return;
+        }
+        if (needsHitTest) {
+          hoveredFact?.classList.remove('game-cursor-hover');
+          hoveredFact = underCursor?.closest('.fact-detail') ?? null;
+          hoveredFact?.classList.add('game-cursor-hover');
+          if (hoveredFact) {
+            placeFactDetail(hoveredFact);
+          }
+          const clickable =
+            underCursor?.closest('button, a, input, select, textarea, [role="button"], [role="option"]') ?? null;
+          cursor.classList.toggle('hand', clickable !== null);
+          hoveredElement?.classList.remove('game-cursor-hover');
+          hoveredElement = clickable;
+          hoveredElement?.classList.add('game-cursor-hover');
+        }
+      });
     },
     releaseCaptures: () => {
       capturedPointers.clear();
