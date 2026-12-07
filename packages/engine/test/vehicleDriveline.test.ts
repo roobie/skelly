@@ -359,3 +359,58 @@ describe('what a coupled case passes between its axles', () => {
     expect(total(passed)).toBeCloseTo(total(driven), 6);
   });
 });
+
+describe('the energy a coupling leaves in the wheels', () => {
+  const [inertia, stepSeconds, racing] = [1.5, 1 / 60, 40];
+  const energyOf = (rates: readonly number[]) => rates.reduce((sum, rate) => sum + (inertia * rate * rate) / 2, 0);
+  /**
+   * Wheels that race in the air beside wheels at rest on ground that stands. A tyre on the ground holds its wheel
+   * against a torque up to `gripNewtonMetres`, giving by `slack` of a free wheel's turn, and lets go past it.
+   */
+  const turnedOver =
+    (onGround: (wheel: number) => boolean, gripNewtonMetres: number, slack: number) =>
+    (wheel: number, torque: number): number => {
+      const free = (newtonMetres: number) => (newtonMetres * stepSeconds) / inertia;
+      if (!onGround(wheel)) {
+        return racing + free(torque);
+      }
+      const held = Math.sign(torque) * Math.min(Math.abs(torque), gripNewtonMetres);
+      return slack * free(held) + free(torque - held);
+    };
+  /** Two wheels an axle in the order of `axles`, whose first is the one on the ground. */
+  const builds = [
+    { name: 'a coupled case', placed: fourWheelDrive({ coupled: true }), axles: ['rear_axle', 'front_axle'] },
+    {
+      name: 'a coupled case and tandem',
+      placed: fourWheelDrive({ coupled: true, tandem: { coupled: true } }),
+      axles: ['rear_axle', 'front_axle', 'last_axle'],
+    },
+  ];
+
+  // The open drive's step already holds what the engine put in, so the coupling may only take energy out.
+  it('is no more than the open drive leaves, though a tyre lets go under what the coupling gives it', () => {
+    for (const { name, placed, axles } of builds) {
+      const plan = drivePlanOf(placed)!;
+      const legOf = axles.flatMap((axle) => {
+        const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
+        return [leg, leg];
+      });
+      const onGround = (wheel: number) => wheel < 2;
+      const speeds = legOf.map((_, wheel) => (onGround(wheel) ? 0 : racing));
+      const driven = new Powertrain(plan, legOf).step(THROTTLE, speeds, ahead(legOf.length)).torques;
+      const holding = Math.max(...driven.map(Math.abs));
+      // A tyre that holds whatever it is given, one that the coupling's torque breaks loose, and one already sliding.
+      for (const grip of [1000 * holding, 2 * holding, 0.5 * holding]) {
+        // Held fast, as by a brake, or giving a little, as a tyre that moves the car's mass.
+        for (const slack of [0, 1 / 400]) {
+          const turned = turnedOver(onGround, grip, slack);
+          const ratesUnder = (torques: readonly number[]) => torques.map((torque, wheel) => turned(wheel, torque));
+          const coupled = ratesUnder(couplingsOf(plan, legOf)!(driven, turned));
+          expect(energyOf(coupled), `${name}, grip ${grip / holding} of the drive, slack ${slack}`).toBeLessThanOrEqual(
+            energyOf(ratesUnder(driven)),
+          );
+        }
+      }
+    }
+  });
+});

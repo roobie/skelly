@@ -146,6 +146,15 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
       return [child, reach];
     });
   };
+  /** Gives a node its place among the couplings, and its leg there if its wheels take a share: where its children go. */
+  const placeOf = (node: DriveFitting, ownShare: number, children: readonly DriveFitting[], reach: DriveReach) => {
+    const outputs = node.coupled ? (reach.joins ?? newCoupling()) : undefined;
+    const within = node.coupled ? reach.within : outputIn(reach.joins, reach.within);
+    if (ownShare > 0 && node.finalDrive !== undefined) {
+      addLeg(node.id, ownShare, node.finalDrive, outputIn(outputs, within));
+    }
+    return reachesOf(children, outputs, within);
+  };
   const walk = (node: DriveFitting, share: number, past: boolean, reach: DriveReach): void => {
     if (visited.has(node.id)) {
       return;
@@ -157,19 +166,12 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     const afterGearbox = past || node.gearbox !== undefined;
     const children = fed.get(node.id) ?? [];
     const { own, each } = sharesOf(node, children, afterGearbox && node.finalDrive !== undefined);
-    const drivesWheels = own > 0 && node.finalDrive !== undefined;
-    const [only] = children;
-    if (only && children.length === 1 && !node.coupled && !drivesWheels) {
-      // It only carries the drive on, so the fitting it feeds stands where it does.
-      walk(only, share * (each.get(only) ?? 0), afterGearbox, reach);
-      return;
-    }
-    const outputs = node.coupled ? (reach.joins ?? newCoupling()) : undefined;
-    const within = node.coupled ? reach.within : outputIn(reach.joins, reach.within);
-    if (drivesWheels) {
-      addLeg(node.id, share * own, node.finalDrive, outputIn(outputs, within));
-    }
-    for (const [child, childReach] of reachesOf(children, outputs, within)) {
+    // A node that only carries the drive on has no place of its own: the fitting it feeds stands where it does.
+    const carriesOn = !node.coupled && own === 0 && children.length === 1;
+    const reaches = carriesOn
+      ? children.map((child) => [child, reach] as const)
+      : placeOf(node, share * own, children, reach);
+    for (const [child, childReach] of reaches) {
       walk(child, share * (each.get(child) ?? 0), afterGearbox, childReach);
     }
   };
@@ -403,8 +405,18 @@ export type Coupled = (
   turned: (wheel: number, driveNewtonMetres: number) => number,
 ) => readonly number[];
 
-/** How fast a shaft ends the step under the torques its wheels have, and how far a unit more torque on it turns it. */
-const measured = (wheels: readonly ShaftWheel[], torques: readonly number[], turned: Parameters<Coupled>[1]) => {
+/** A shaft under the torques its wheels have: how fast it ends the step, and how far a unit more torque turns it. */
+interface TurningShaft {
+  readonly wheels: readonly ShaftWheel[];
+  readonly speed: number;
+  readonly yielding: number;
+}
+
+const measured = (
+  wheels: readonly ShaftWheel[],
+  torques: readonly number[],
+  turned: Parameters<Coupled>[1],
+): TurningShaft => {
   let [speed, yielding] = [0, 0];
   for (const { wheel, gain } of wheels) {
     const rate = turned(wheel, torques[wheel]!);
@@ -414,9 +426,8 @@ const measured = (wheels: readonly ShaftWheel[], torques: readonly number[], tur
   return { wheels, speed, yielding };
 };
 
-/** Adds to `torques` what one coupling passes between its outputs. */
-const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], turned: Parameters<Coupled>[1]) => {
-  const turning = outputs.map((wheels) => measured(wheels, torques, turned));
+/** The torque each shaft takes of the others so that they end at one speed, if each yields as measured. */
+const passesBetween = (turning: readonly TurningShaft[]): readonly number[] => {
   // A shaft its brakes hold fast yields nothing, so the others come to its speed and it takes what they give up.
   const held = turning.filter(({ yielding }) => yielding <= 0);
   const free = turning.filter(({ yielding }) => yielding > 0);
@@ -425,20 +436,41 @@ const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], 
       ? held.reduce((sum, { speed }) => sum + speed, 0) / held.length
       : free.reduce((sum, { speed, yielding }) => sum + speed / yielding, 0) /
         free.reduce((sum, { yielding }) => sum + 1 / yielding, 0);
-  const add = (wheels: readonly ShaftWheel[], shaftTorque: number) => {
+  const given = free.reduce((sum, { speed, yielding }) => sum + (shared - speed) / yielding, 0);
+  return turning.map(({ speed, yielding }) => (yielding > 0 ? (shared - speed) / yielding : -given / held.length));
+};
+
+/**
+ * The shaft yielding as it did under `passed`, where that is more than it was measured to. A tyre or a brake that holds
+ * a shaft lets go under enough torque, and a shaft given what it was measured to hold would then run past the ones that
+ * gave it: the coupling would add energy.
+ */
+const yieldingUnder = (
+  shaft: TurningShaft,
+  passed: number,
+  torques: readonly number[],
+  turned: Parameters<Coupled>[1],
+): TurningShaft => {
+  if (passed === 0) {
+    return shaft;
+  }
+  const speed = shaft.wheels.reduce(
+    (sum, { wheel, gain }) => sum + gain * turned(wheel, torques[wheel]! + gain * passed),
+    0,
+  );
+  return { ...shaft, yielding: Math.max(shaft.yielding, (speed - shaft.speed) / passed) };
+};
+
+/** Adds to `torques` what one coupling passes between its outputs. */
+const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], turned: Parameters<Coupled>[1]) => {
+  const turning = outputs.map((wheels) => measured(wheels, torques, turned));
+  const tried = passesBetween(turning);
+  const passes = passesBetween(turning.map((shaft, at) => yieldingUnder(shaft, tried[at]!, torques, turned)));
+  turning.forEach(({ wheels }, at) => {
     for (const { wheel, gain } of wheels) {
-      torques[wheel]! += gain * shaftTorque;
+      torques[wheel]! += gain * passes[at]!;
     }
-  };
-  let given = 0;
-  for (const { wheels, speed, yielding } of free) {
-    const passed = (shared - speed) / yielding;
-    given += passed;
-    add(wheels, passed);
-  }
-  for (const { wheels } of held) {
-    add(wheels, -given / held.length);
-  }
+  });
 };
 
 /**
@@ -450,8 +482,8 @@ const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], 
  * step at under a drive torque, with its tyre and brakes at work. Asking it, instead of taking a wheel for its own
  * inertia, is what lets the ground hold a shaft: an axle that grips barely turns faster for more torque, so a coupling
  * gives it what an axle in the air cannot use, and a wheel that races no longer runs the engine away from the wheels
- * that grip. A wheel's answer is measured at the torque it has, so a tyre that lets go under what it is given is only
- * met a step later.
+ * that grip. A wheel's answer is measured at the torque it has and again at the torque that answer would pass it, so
+ * a tyre that lets go under what it is given is not driven past the wheels that gave it; see `yieldingUnder`.
  *
  * An output is one shaft: a torque on it reaches each wheel times a gain, by the wheel's leg's share of the output and
  * its final drive, and the same gains make the shaft's speed of the wheels' speeds, as an open differential averages
