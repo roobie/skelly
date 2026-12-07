@@ -441,34 +441,60 @@ const passesBetween = (turning: readonly TurningShaft[]): readonly number[] => {
 };
 
 /**
- * The shaft yielding as it did under `passed`, where that is more than it was measured to. A tyre or a brake that holds
- * a shaft lets go under enough torque, and a shaft given what it was measured to hold would then run past the ones that
- * gave it: the coupling would add energy.
+ * The most of the passes a coupling makes. The whole of them would end the shafts at exactly one speed, where rounding
+ * alone says which is ahead, so it stops short by less than any speed that matters.
  */
-const yieldingUnder = (
-  shaft: TurningShaft,
-  passed: number,
-  torques: readonly number[],
-  turned: Parameters<Coupled>[1],
-): TurningShaft => {
-  if (passed === 0) {
-    return shaft;
+const WHOLE_PASS = 1 - 1 / 4_294_967_296;
+
+/** How many times the share of the passes is halved in the search for one that keeps the shafts in order. */
+const PASS_HALVINGS = 8;
+
+/**
+ * The share of its passes a coupling makes: all of them where that keeps the shafts in order, and otherwise the most a
+ * fixed count of halvings finds that does, or none. The passes are worked out from how each shaft answers at the
+ * torque it has, and a tyre or a brake that holds a shaft lets go under enough more, so the shaft would run past the
+ * ones that gave to it. Every share it settles on has been tried on the wheels, so the order holds whatever they do.
+ */
+const shareKept = (keeps: (share: number) => boolean): number => {
+  if (keeps(WHOLE_PASS)) {
+    return WHOLE_PASS;
   }
-  const speed = shaft.wheels.reduce(
-    (sum, { wheel, gain }) => sum + gain * turned(wheel, torques[wheel]! + gain * passed),
-    0,
-  );
-  return { ...shaft, yielding: Math.max(shaft.yielding, (speed - shaft.speed) / passed) };
+  let [share, step] = [0, 1 / 2];
+  for (let halving = 0; halving < PASS_HALVINGS; halving++) {
+    if (keeps(share + step)) {
+      share += step;
+    }
+    step /= 2;
+  }
+  return share;
 };
 
 /** Adds to `torques` what one coupling passes between its outputs. */
 const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], turned: Parameters<Coupled>[1]) => {
   const turning = outputs.map((wheels) => measured(wheels, torques, turned));
-  const tried = passesBetween(turning);
-  const passes = passesBetween(turning.map((shaft, at) => yieldingUnder(shaft, tried[at]!, torques, turned)));
+  const passes = passesBetween(turning);
+  /**
+   * Whether, under `tried` of the passes, no shaft they speed up ends the step faster than one they slow down. Torque
+   * that goes from a faster shaft to a slower one takes energy out of the two, and only that way round, so passes
+   * that keep this order add none, however the wheels answer.
+   */
+  const keepsOrder = (tried: number): boolean => {
+    let [fastestSped, slowestSlowed] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+    turning.forEach(({ wheels }, at) => {
+      const passed = tried * passes[at]!;
+      const speed = wheels.reduce(
+        (sum, { wheel, gain }) => sum + gain * turned(wheel, torques[wheel]! + gain * passed),
+        0,
+      );
+      fastestSped = passed > 0 ? Math.max(fastestSped, speed) : fastestSped;
+      slowestSlowed = passed < 0 ? Math.min(slowestSlowed, speed) : slowestSlowed;
+    });
+    return fastestSped <= slowestSlowed;
+  };
+  const share = shareKept(keepsOrder);
   turning.forEach(({ wheels }, at) => {
     for (const { wheel, gain } of wheels) {
-      torques[wheel]! += gain * passes[at]!;
+      torques[wheel]! += gain * (share * passes[at]!);
     }
   });
 };
@@ -482,8 +508,10 @@ const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], 
  * step at under a drive torque, with its tyre and brakes at work. Asking it, instead of taking a wheel for its own
  * inertia, is what lets the ground hold a shaft: an axle that grips barely turns faster for more torque, so a coupling
  * gives it what an axle in the air cannot use, and a wheel that races no longer runs the engine away from the wheels
- * that grip. A wheel's answer is measured at the torque it has and again at the torque that answer would pass it, so
- * a tyre that lets go under what it is given is not driven past the wheels that gave it; see `yieldingUnder`.
+ * that grip. A wheel's answer is measured at the torque it has, so a tyre that lets go under what it is given would
+ * not end where it was reckoned to. The passes are therefore tried on the wheels and scaled back until no shaft they
+ * speed up ends the step faster than one they slow down, or made not at all; see `shareKept`. The shafts then end
+ * short of one speed for that step, and the coupling adds no energy.
  *
  * An output is one shaft: a torque on it reaches each wheel times a gain, by the wheel's leg's share of the output and
  * its final drive, and the same gains make the shaft's speed of the wheels' speeds, as an open differential averages

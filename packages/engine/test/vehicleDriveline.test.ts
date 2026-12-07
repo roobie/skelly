@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { VehicleEngine, VehicleGearbox } from '../src/core/schema.ts';
-import { couplingsOf, driveLinkIssues, drivePlanOf, Powertrain, REVERSE_GEAR } from '../src/core/vehicleDriveline.ts';
+import {
+  couplingsOf,
+  type DrivePlan,
+  driveLinkIssues,
+  drivePlanOf,
+  Powertrain,
+  REVERSE_GEAR,
+} from '../src/core/vehicleDriveline.ts';
 
 const ENGINE: VehicleEngine = {
   idleRevs: 800,
@@ -313,7 +320,7 @@ describe('what a coupled case passes between its axles', () => {
     const speeds = [40, 40, 0, 0];
     const [driven, turned] = [drivenAt(speeds), inAir(speeds)];
     const [front, rear] = axleSpeeds(coupled(driven, turned).map((torque, wheel) => turned(wheel, torque)));
-    expect(front).toBeCloseTo(rear!, 9);
+    expect(front).toBeCloseTo(rear!, 6);
     const [openFront, openRear] = axleSpeeds(driven.map((torque, wheel) => turned(wheel, torque)));
     expect(openFront! - openRear!).toBeGreaterThan(30);
   });
@@ -355,29 +362,44 @@ describe('what a coupled case passes between its axles', () => {
     const heldFront = (wheel: number, torque: number) => (wheel < 2 ? 0 : inAir(speeds)(wheel, torque));
     const driven = drivenAt(speeds);
     const passed = coupled(driven, heldFront);
-    expect(heldFront(2, passed[2]!)).toBeCloseTo(0, 9);
+    expect(heldFront(2, passed[2]!)).toBeCloseTo(0, 6);
     expect(total(passed)).toBeCloseTo(total(driven), 6);
   });
 });
 
 describe('the energy a coupling leaves in the wheels', () => {
-  const [inertia, stepSeconds, racing] = [1.5, 1 / 60, 40];
-  const energyOf = (rates: readonly number[]) => rates.reduce((sum, rate) => sum + (inertia * rate * rate) / 2, 0);
+  const [stepSeconds, racing, inertia] = [1 / 60, 40, 1.5];
   /**
-   * Wheels that race in the air beside wheels at rest on ground that stands. A tyre on the ground holds its wheel
-   * against a torque up to `gripNewtonMetres`, giving by `slack` of a free wheel's turn, and lets go past it.
+   * A wheel that races in the air, or one at rest on ground that stands: its tyre holds it against a torque up to
+   * `gripNewtonMetres`, giving by `slack` of a free wheel's turn, and lets go past it.
    */
-  const turnedOver =
-    (onGround: (wheel: number) => boolean, gripNewtonMetres: number, slack: number) =>
+  interface Wheel {
+    readonly leg: number;
+    readonly inertia: number;
+    readonly gripNewtonMetres: number | undefined;
+  }
+  interface Case {
+    readonly name: string;
+    readonly plan: DrivePlan;
+    readonly wheels: readonly Wheel[];
+    readonly driven: readonly number[];
+    readonly slack: number;
+  }
+  const turnedOf =
+    ({ wheels, slack }: Case) =>
     (wheel: number, torque: number): number => {
-      const free = (newtonMetres: number) => (newtonMetres * stepSeconds) / inertia;
-      if (!onGround(wheel)) {
+      const { inertia: own, gripNewtonMetres } = wheels[wheel]!;
+      const free = (newtonMetres: number) => (newtonMetres * stepSeconds) / own;
+      if (gripNewtonMetres === undefined) {
         return racing + free(torque);
       }
       const held = Math.sign(torque) * Math.min(Math.abs(torque), gripNewtonMetres);
       return slack * free(held) + free(torque - held);
     };
-  /** Two wheels an axle in the order of `axles`, whose first is the one on the ground. */
+  /** Held fast, as by a brake, or giving a little, as a tyre that moves the car's mass. */
+  const slacks = [0, 1 / 400];
+
+  /** Builds under the throttle with two equal wheels an axle, the first of `axles` on the ground. */
   const builds = [
     { name: 'a coupled case', placed: fourWheelDrive({ coupled: true }), axles: ['rear_axle', 'front_axle'] },
     {
@@ -385,32 +407,105 @@ describe('the energy a coupling leaves in the wheels', () => {
       placed: fourWheelDrive({ coupled: true, tandem: { coupled: true } }),
       axles: ['rear_axle', 'front_axle', 'last_axle'],
     },
-  ];
+  ].flatMap(({ name, placed, axles }): Case[] => {
+    const plan = drivePlanOf(placed)!;
+    const legs = axles.flatMap((axle) => {
+      const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
+      return [leg, leg];
+    });
+    const speeds = legs.map((_, wheel) => (wheel < 2 ? 0 : racing));
+    const driven = new Powertrain(plan, legs).step(THROTTLE, speeds, ahead(legs.length)).torques;
+    const holding = Math.max(...driven.map(Math.abs));
+    // A tyre that holds whatever it is given, one that the coupling's torque breaks loose, and one already sliding.
+    return [1000, 2, 0.5].flatMap((grip) =>
+      slacks.map((slack) => ({
+        name: `${name}, grip ${grip} of the drive, slack ${slack}`,
+        plan,
+        wheels: legs.map((leg, wheel) => ({
+          leg,
+          inertia,
+          gripNewtonMetres: wheel < 2 ? grip * holding : undefined,
+        })),
+        driven,
+        slack,
+      })),
+    );
+  });
+
+  /**
+   * Three shafts of one wheel each with no drive on them: the first races in the air and the other two stand on the
+   * ground, where one tyre lets go under little and the other holds a share of what the racing shaft gives up, but not
+   * all of it. The shafts on the ground answer faster to torque than the racing one where `ratio` or `lightness` is
+   * more than one.
+   */
+  const unequal = [
+    { name: 'equal shafts', ratio: 1, lightness: 1 },
+    { name: 'light wheels on the ground', ratio: 1, lightness: 15 },
+    { name: 'a higher ratio on the ground', ratio: 4, lightness: 1 },
+  ].flatMap(({ name, ratio, lightness }): Case[] => {
+    const plan: DrivePlan = {
+      engine: ENGINE,
+      gearbox: GEARBOX,
+      legs: [1, ratio, ratio].map((finalDrive, leg) => ({
+        fittingId: `axle_${leg}`,
+        share: 1 / 3,
+        finalDrive,
+        carries: new Set<string>(),
+      })),
+      couplings: [{ outputs: [[0], [1], [2]] }],
+    };
+    /** The torque that stops the racing wheel in one step. */
+    const stopping = (racing * inertia) / stepSeconds;
+    const grips = Array.from({ length: 24 }, (_, at) => (stopping * ratio * (at + 1)) / 12);
+    return grips.flatMap((grip) =>
+      slacks.map((slack) => ({
+        name: `${name}, holding ${grip} N m, slack ${slack}`,
+        plan,
+        wheels: [
+          { leg: 0, inertia, gripNewtonMetres: undefined },
+          { leg: 1, inertia: inertia / lightness, gripNewtonMetres: grip },
+          { leg: 2, inertia: inertia / lightness, gripNewtonMetres: stopping / 100 },
+        ],
+        driven: [0, 0, 0],
+        slack,
+      })),
+    );
+  });
+
+  /** Each wheel's rate at the end of the step without the coupling and with it, and the torque the coupling added. */
+  const stepped = (run: Case) => {
+    const turned = turnedOf(run);
+    const legs = run.wheels.map(({ leg }) => leg);
+    const coupled = couplingsOf(run.plan, legs)!(run.driven, turned);
+    return run.wheels.map((wheel, at) => ({
+      wheel,
+      open: turned(at, run.driven[at]!),
+      coupled: turned(at, coupled[at]!),
+      added: coupled[at]! - run.driven[at]!,
+    }));
+  };
 
   // The open drive's step already holds what the engine put in, so the coupling may only take energy out.
   it('is no more than the open drive leaves, though a tyre lets go under what the coupling gives it', () => {
-    for (const { name, placed, axles } of builds) {
-      const plan = drivePlanOf(placed)!;
-      const legOf = axles.flatMap((axle) => {
-        const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
-        return [leg, leg];
-      });
-      const onGround = (wheel: number) => wheel < 2;
-      const speeds = legOf.map((_, wheel) => (onGround(wheel) ? 0 : racing));
-      const driven = new Powertrain(plan, legOf).step(THROTTLE, speeds, ahead(legOf.length)).torques;
-      const holding = Math.max(...driven.map(Math.abs));
-      // A tyre that holds whatever it is given, one that the coupling's torque breaks loose, and one already sliding.
-      for (const grip of [1000 * holding, 2 * holding, 0.5 * holding]) {
-        // Held fast, as by a brake, or giving a little, as a tyre that moves the car's mass.
-        for (const slack of [0, 1 / 400]) {
-          const turned = turnedOver(onGround, grip, slack);
-          const ratesUnder = (torques: readonly number[]) => torques.map((torque, wheel) => turned(wheel, torque));
-          const coupled = ratesUnder(couplingsOf(plan, legOf)!(driven, turned));
-          expect(energyOf(coupled), `${name}, grip ${grip / holding} of the drive, slack ${slack}`).toBeLessThanOrEqual(
-            energyOf(ratesUnder(driven)),
-          );
-        }
-      }
+    const energyOf = (rates: readonly { wheel: Wheel; rate: number }[]) =>
+      rates.reduce((sum, { wheel, rate }) => sum + (wheel.inertia * rate * rate) / 2, 0);
+    for (const run of [...builds, ...unequal]) {
+      const wheels = stepped(run);
+      expect(energyOf(wheels.map(({ wheel, coupled }) => ({ wheel, rate: coupled }))), run.name).toBeLessThanOrEqual(
+        energyOf(wheels.map(({ wheel, open }) => ({ wheel, rate: open }))),
+      );
+    }
+  });
+
+  it('stays so because no shaft the coupling speeds up ends the step faster than one it slows', () => {
+    for (const run of [...builds, ...unequal]) {
+      const shafts = stepped(run).map(({ wheel, coupled, added }) => ({
+        speed: run.plan.legs[wheel.leg]!.finalDrive * coupled,
+        added,
+      }));
+      const sped = shafts.filter(({ added }) => added > 0).map(({ speed }) => speed);
+      const slowed = shafts.filter(({ added }) => added < 0).map(({ speed }) => speed);
+      expect(Math.max(...sped), run.name).toBeLessThanOrEqual(Math.min(...slowed));
     }
   });
 });
