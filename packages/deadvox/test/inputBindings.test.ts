@@ -19,10 +19,10 @@ import {
 } from '@skelly/presentation/internal/presentation/inputBindings.ts';
 import { describe, expect, it } from 'vitest';
 import { DriveControls } from '../src/debug/driveSpike/driveControls.ts';
-import { STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import { SETTING_MAX_PERCENT } from '../src/debug/driveSpike/throttlePedal.ts';
 import { KeyTrace } from '../src/debug/keyTrace.ts';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
+import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
 
 const fixture: readonly Binding[] = [
   {
@@ -1146,13 +1146,12 @@ describe('drive spike throttle keys', () => {
     keyboard.release(event(chord.code, chord));
   };
   const shiftDown = event('ShiftLeft', { shiftKey: true });
-  const noDriveKeys = { throttle: false, brake: false, left: false, right: false, handbrake: false, starter: false };
 
   it('steps the setting up on a lone Shift release, never on a gated Shift chord, and steers under Shift', () => {
     const { bindings, keyboard, controls, commands } = driving();
-    for (const chord of bindings.chords('debug.drive-throttle-down')) {
-      tap(keyboard, chord);
-    }
+    const [lower] = bindings.chords('debug.drive-throttle-down');
+    tap(keyboard, lower!);
+    tap(keyboard, lower!);
     const lowered = controls.throttleSettingPercent;
     keyboard.press(shiftDown);
     keyboard.release(event('ShiftLeft'));
@@ -1191,18 +1190,20 @@ describe('drive spike throttle keys', () => {
     expect(keyboard.held('debug.drive-steer-left')).toBe(true);
   });
 
+  // General repeat suppression is tested on fixture bindings; this catches the shipped throttle binding admitting
+  // repeats, which would read a held key as a double press.
   it('never opens the pedal fully from the throttle key held through its repeats', () => {
     const { bindings, keyboard, controls } = driving();
     tap(keyboard, bindings.chords('debug.drive-throttle-down')[0]!);
     const [throttle] = bindings.chords('debug.drive-throttle');
-    const step = () => controls.step({ ...noDriveKeys, throttle: keyboard.held('debug.drive-throttle') });
+    const step = () => controls.step({ ...NO_KEYS, throttle: keyboard.held('debug.drive-throttle') });
     keyboard.press(event(throttle!.code));
     step();
     for (let i = 0; i < 4; i++) {
       keyboard.press(event(throttle!.code, { repeat: true }));
       step();
     }
-    const settled = Array.from({ length: Math.ceil(10 / STEP_SECONDS) }, step);
+    const settled = Array.from({ length: LONG_HOLD_STEPS }, step);
 
     expect(settled.at(-1)?.throttle).toBe(controls.throttleSettingPercent / 100);
   });

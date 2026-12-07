@@ -376,6 +376,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       hooks.showNotice('Lap recording dropped');
     } else if (recorder.kind === 'replaying') {
       hooks.showNotice('Replay stopped');
+      // The driver takes over from the replayed input with the pedal closed and the wheel centred, as when a lap runs out.
+      controls.reset();
     }
     recorder = IDLE;
   };
@@ -608,12 +610,13 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       } else if (action === 'debug.drive-camera') {
         cycleCamera();
       } else {
-        return controls.press(action);
+        // A replayed lap drives the car, so the driving keys are taken and change nothing until it ends.
+        return recorder.kind === 'replaying' ? controls.owns(action) : controls.press(action);
       }
       return true;
     },
     handleRelease(action) {
-      return controls.release(action);
+      return recorder.kind === 'replaying' ? controls.owns(action) : controls.release(action);
     },
     toggleWireframe() {
       wireframe.shown = !wireframe.shown;

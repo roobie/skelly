@@ -138,7 +138,18 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('noclip.ascend', 'Ascend while flying', ['noclip'], 'held-state'),
   row('noclip.descend', 'Descend while flying', ['noclip'], 'held-state'),
   // Driving is debug-only by its context, so its keys need no gate.
-  row('debug.drive-throttle', 'Drive: accelerate', ['debug-driving'], 'held-state'),
+  row(
+    'debug.drive-throttle',
+    'Drive: hold to open the throttle to its setting; double-press and hold for full throttle',
+    ['debug-driving'],
+    'held-state',
+    {
+      commands: [
+        { id: 'debug.drive-throttle', kind: 'held-state' },
+        { id: 'debug.drive-throttle-full', kind: 'double-press' },
+      ],
+    },
+  ),
   row('debug.drive-throttle-up', 'Drive: raise the throttle setting', ['debug-driving'], 'held-state'),
   row('debug.drive-throttle-down', 'Drive: lower the throttle setting', ['debug-driving']),
   row('debug.drive-brake', 'Drive: brake', ['debug-driving'], 'held-state'),

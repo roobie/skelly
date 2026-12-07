@@ -15,19 +15,9 @@ import {
   SETTING_STEP_PERCENT,
   ThrottlePedal,
 } from '../src/debug/driveSpike/throttlePedal.ts';
+import { LONG_HOLD_STEPS, NO_KEYS } from './driveSpikeKeys.ts';
 
-const NO_KEYS: DriveKeys = {
-  throttle: false,
-  brake: false,
-  left: false,
-  right: false,
-  handbrake: false,
-  starter: false,
-};
 const CLOSE = 6;
-/** Enough steps to settle any ramp the controls make. */
-const LONG_HOLD_STEPS = Math.ceil(10 / STEP_SECONDS);
-
 const held = (keys: Partial<DriveKeys>, steps: number, controls: DriveControls): DriveInput[] =>
   Array.from({ length: steps }, () => controls.step({ ...NO_KEYS, ...keys }));
 

@@ -62,6 +62,16 @@ export class DriveControls {
     this.asked = to;
   }
 
+  /** Whether `action` is a driving key these controls take. */
+  owns(action: string): boolean {
+    return (
+      shiftOf(action) !== undefined ||
+      action === THROTTLE_UP_ACTION ||
+      action === THROTTLE_DOWN_ACTION ||
+      Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys])
+    );
+  }
+
   /** Takes a driving key's press; false for any other action. */
   press(action: string): boolean {
     const gear = shiftOf(action);
@@ -71,11 +81,9 @@ export class DriveControls {
       this.pedal.press();
     } else if (action === THROTTLE_DOWN_ACTION) {
       this.pedal.lower();
-    } else if (action !== THROTTLE_UP_ACTION) {
-      // The other held keys are read on each step, so their presses need nothing more.
-      return Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys]);
     }
-    return true;
+    // The raise key acts on its release, and the other held keys are read on each step.
+    return this.owns(action);
   }
 
   /**
