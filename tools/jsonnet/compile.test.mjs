@@ -7,6 +7,7 @@ import fs, {
   openSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -16,7 +17,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import stripJsonComments from 'strip-json-comments';
-import { checkedBatchPaths, compileJsonnetSources, compileOutputs, formatJson, selectWithin } from './compile.mjs';
+import {
+  checkedBatchPaths,
+  compileJsonnetSources,
+  compileOutputs,
+  formatJson,
+  removeOrphanedOutputs,
+  selectWithin,
+} from './compile.mjs';
 import { compileJsonnetFile, REPOSITORY_ROOT } from './index.mjs';
 
 const NO_SOURCES = /No Jsonnet sources/;
@@ -217,6 +225,52 @@ test('a second compile with unchanged inputs reuses every output', () =>
     assert.deepEqual(reusedFlags(await compile()), [false, false]);
     assert.deepEqual(reusedFlags(await compile()), [true, true]);
     assert.deepEqual(read('content/main.json'), { value: 1 });
+  }));
+
+test('a compile reports the transitive imports of every output as its inputs, fresh or reused', () =>
+  withFixture(async ({ compile }) => {
+    /** @param {OutputResult[]} results */
+    const mainInputs = (results) => results.find(({ target }) => target.endsWith('content/main.json'))?.inputs;
+    const fresh = await compile();
+    const reused = await compile();
+    for (const results of [fresh, reused]) {
+      assert.ok(
+        ['content/main.jsonnet', 'content/lib/shared.libsonnet', 'content/lib/deep.libsonnet'].every((path) =>
+          mainInputs(results)?.includes(path),
+        ),
+      );
+    }
+  }));
+
+test('a recompile that yields the same bytes leaves the output unwritten and says so', () =>
+  withFixture(async ({ root, compile }) => {
+    await compile();
+    const target = join(root, 'content/main.json');
+    const before = statSync(target).mtimeMs;
+    writeFileSync(
+      join(root, 'content/main.jsonnet'),
+      "// Reworded.\n{ value: (import 'lib/shared.libsonnet').deep.value }\n",
+    );
+    const main = (await compile()).find((result) => result.target === target);
+    assert.deepEqual({ reused: main?.reused, written: main?.written }, { reused: false, written: false });
+    assert.equal(statSync(target).mtimeMs, before);
+    writeFileSync(join(root, 'content/lib/deep.libsonnet'), '{ value: 2 }\n');
+    assert.equal((await compile()).find((result) => result.target === target)?.written, true);
+  }));
+
+test('orphan removal deletes only outputs it wrote whose sources are gone, never a checkout landing first', () =>
+  withFixture(async ({ root, compile }) => {
+    await compile();
+    const options = { repositoryRoot: root, cacheDirectory: join(root, 'cache') };
+    // A checkout writes a new pack's output before its source, and the compile ran in between.
+    const landing = { source: 'content/landing.jsonnet', output: 'content/landing.json' };
+    writeFileSync(join(root, landing.output), '{ "landing": true }\n');
+    const [main] = FILES;
+    // `other` dropped out of the source list, but its source is back by the time orphans are removed.
+    assert.deepEqual(removeOrphanedOutputs([...FILES, landing], [main], options), []);
+    rmSync(join(root, OTHER.source));
+    assert.deepEqual(removeOrphanedOutputs([...FILES, landing], [main], options), [join(root, OTHER.output)]);
+    assert.equal(readFileSync(join(root, landing.output), 'utf8'), '{ "landing": true }\n');
   }));
 
 test('editing a transitively imported libsonnet recompiles only the outputs that import it', () =>
