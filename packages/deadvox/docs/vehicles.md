@@ -166,8 +166,10 @@ A body panel is larger than a floor pile, so panels stay capped at the pile's si
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `pileSize`. The cap costs nothing until a carrying design
 gives oversized parts their own carry class.
 
-The only seated check is entry, because whether the player fits a seat waits on a seated pose; without one, any fit
-test would measure the standing figure. See `test/vehicleExport.test.ts`.
+The only seated check is entry. Whether the player fits a seat is not checked, because the figure's one seated pose
+(`packages/mods/skelly.body/figures-player.jsonnet`, `seatedPose`) is authored for a driver's seat, and a fit test of
+every seat against it would fail benches and crew seats for the pose, not for their room. See
+`test/vehicleExport.test.ts`.
 
 ## The crane truck from content
 

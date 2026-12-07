@@ -835,6 +835,15 @@ const mannequinActions = (mannequin: DebugHooks['mannequin']): Omit<Action, 'key
       ]
     : [];
 
+const takeNearestCar = (
+  driveSpike: Pick<DriveSpike, 'takeNearestCar'>,
+  showNotice: DebugHooks['showNotice'],
+  view?: string,
+): void =>
+  void driveSpike.takeNearestCar(view).catch((error: unknown) => {
+    showNotice(`Drive spike failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
+
 export const createDebugActions = ({
   hooks,
   build,
@@ -871,10 +880,7 @@ export const createDebugActions = ({
         description: 'Take control of the nearest vehicle for the driving spike.',
         group: 'drive',
         detail: () => driveSpike.car ?? 'none yet',
-        run: () =>
-          void driveSpike.takeNearestCar().catch((error: unknown) => {
-            hooks.showNotice(`Drive spike failed: ${error instanceof Error ? error.message : String(error)}`);
-          }),
+        run: () => takeNearestCar(driveSpike, hooks.showNotice),
       },
       {
         id: 'debug.drive-spike-surface',
@@ -1457,6 +1463,15 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     groundAt: (x, z) => hooks.engine.groundAt(x * s, z * s) / s,
   });
   const driveSpike = createDriveSpike(hooks, { offer: downloadJson, choose: chooseJson });
+  // A look that judges a driven car opens at its wheel: the hash names the view to start driving in.
+  let startingDriveView = pageUrl().hash.drive;
+  const afterSimulationStep = (): void => {
+    if (startingDriveView !== undefined) {
+      takeNearestCar(driveSpike, hooks.showNotice, startingDriveView);
+      startingDriveView = undefined;
+    }
+    driveSpike.advance();
+  };
   const keyboardInput = hooks.keyboard;
   const inputBindings = keyboardInput.registry;
   const labelForAction = (actionId: string): string => inputBindings.label(actionId);
@@ -2546,6 +2561,9 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
     get detachedView() {
       return driveSpike.view;
     },
+    get avatarSeat() {
+      return driveSpike.seat;
+    },
     lookDetached: driveSpike.look,
     get perceptionLabels() {
       return hooks.perceptionLabels.enabled();
@@ -2605,7 +2623,7 @@ export const attachDebugTools: DebugModule['attachDebugTools'] = (hooks: DebugHo
       }
     },
     advanceRagdollSweep,
-    afterSimulationStep: driveSpike.advance,
+    afterSimulationStep,
     click: (button, eye, dir) => build.click(button, eye, dir),
     wheel: (delta) => build.wheel(delta),
     stepNoclip: (step: DebugNoclipStep) => stepNoclip(step, playerTuning(hooks.engine.registry)),

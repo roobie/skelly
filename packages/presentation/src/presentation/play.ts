@@ -3406,6 +3406,7 @@ const startPlayWith = (
       soleLiftMetres: session.playerSoleLiftMetres,
       lean: session.lean,
       lie: avatarLie(),
+      seat: debugTools?.avatarSeat,
       ads: adsViewPose(),
       adsAim: adsAimShown,
       eye: eye(),

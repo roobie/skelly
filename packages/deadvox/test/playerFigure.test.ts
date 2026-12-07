@@ -1181,6 +1181,103 @@ describe('player figure', () => {
     }
   });
 
+  it('rests a seated figure’s hips on its seat and turns the whole figure as the seat is turned, wherever its body stands', () => {
+    const body = createPlayerBody(scale, 4, 1, 4);
+    const meshes = playerMeshes();
+    const hipsOf = () =>
+      (['leftLeg', 'rightLeg'] as const)
+        .map((leg) => anchorAt(meshes, leg, playerFigure.limbs[leg].model, playerFigure.limbs[leg].joint))
+        .reduce((sum, hip) => sum.addScaledVector(hip, 0.5), new Vector3());
+    const seatedOn = (hipsMetres: Vec3, turn: Quaternion) => {
+      meshes.sync({
+        body,
+        yaw: 0.7,
+        stepOffset: 0.05,
+        gaitPhase: Math.PI / 2,
+        moving: true,
+        stance: 'crouching',
+        dt: 1,
+        thirdPerson: true,
+        seat: { hipsMetres, rotation: turn.toArray() as [number, number, number, number] },
+      });
+      const hips = hipsOf();
+      const head = anchorAt(meshes, 'body', playerFigure.body.model, playerFigure.body.head.pivot);
+      return { hips, hipsToHead: head.sub(hips) };
+    };
+    const level = new Quaternion().setFromEuler(new Euler(0, -1.1, 0, 'YXZ'));
+    const tipped = new Quaternion().setFromEuler(new Euler(0.4, 2.3, -0.3, 'YXZ'));
+
+    const first = seatedOn([30, 7, -12], level);
+    const second = seatedOn([-3, 2.5, 9], tipped);
+
+    expect(first.hips.distanceTo(new Vector3(30, 7, -12))).toBeCloseTo(0, 6);
+    expect(second.hips.distanceTo(new Vector3(-3, 2.5, 9))).toBeCloseTo(0, 6);
+    const carried = first.hipsToHead.clone().applyQuaternion(tipped.clone().multiply(level.clone().invert()));
+    expect(second.hipsToHead.distanceTo(carried)).toBeCloseTo(0, 6);
+  });
+
+  it('draws a seated figure sitting: knees out ahead of its hips and its head above them, in the seat’s own frame', () => {
+    const meshes = playerMeshes();
+    const turn = new Quaternion().setFromEuler(new Euler(0.4, 2.3, -0.3, 'YXZ'));
+    meshes.sync({
+      body: createPlayerBody(scale, 4, 1, 4),
+      yaw: 0,
+      stepOffset: 0,
+      gaitPhase: 0,
+      moving: false,
+      ...STANDING,
+      thirdPerson: true,
+      seat: { hipsMetres: [-3, 2.5, 9], rotation: turn.toArray() as [number, number, number, number] },
+    });
+    // A figure faces −z before its seat turns it.
+    const ahead = new Vector3(0, 0, -1).applyQuaternion(turn);
+    const up = new Vector3(0, 1, 0).applyQuaternion(turn);
+    const head = anchorAt(meshes, 'body', playerFigure.body.model, playerFigure.body.head.pivot);
+    for (const leg of ['leftLeg', 'rightLeg'] as const) {
+      const { model, joint } = playerFigure.limbs[leg];
+      const hip = anchorAt(meshes, leg, model, joint);
+      const knee = drawnPart(meshes, leg).getObjectByName(FIGURE_PIVOT.shin)!.getWorldPosition(new Vector3());
+      const thigh = knee.clone().sub(hip);
+      expect(thigh.dot(ahead), `${leg} thigh reaches ahead`).toBeGreaterThan(Math.abs(thigh.dot(up)));
+      expect(head.clone().sub(hip).dot(up), `${leg} head above the hip`).toBeGreaterThan(thigh.length());
+    }
+  });
+
+  it('draws the figure standing on its body again at once when its seat is gone', () => {
+    const meshes = playerMeshes();
+    const standing = {
+      body: createPlayerBody(scale, 4, 1, 4),
+      yaw: 0.7,
+      stepOffset: 0,
+      gaitPhase: 0,
+      moving: false,
+      ...STANDING,
+      thirdPerson: true,
+    };
+    const drawn = () => {
+      meshes.group.updateMatrixWorld(true);
+      // Each part where it is drawn, and each joint inside it that a pose turns.
+      return (['body', ...FIGURE_LIMBS] as const).flatMap((part) =>
+        [undefined, ...Object.values(FIGURE_PIVOT)].flatMap((pivot) => {
+          const node = pivot ? drawnPart(meshes, part).getObjectByName(pivot) : drawnPart(meshes, part);
+          return node ? node.matrixWorld.elements : [];
+        }),
+      );
+    };
+    meshes.sync(standing);
+    const before = drawn();
+
+    meshes.sync({ ...standing, seat: { hipsMetres: [-3, 2.5, 9], rotation: [0, 0, 0, 1] } });
+    const seated = drawn();
+    meshes.sync(standing);
+    const after = drawn();
+
+    expect(Math.max(...seated.map((value, index) => Math.abs(value - before[index]!)))).toBeGreaterThan(1);
+    after.forEach((value, index) => {
+      expect(value).toBeCloseTo(before[index]!, 9);
+    });
+  });
+
   it('swings each leg against the other and each arm against its own leg while walking', () => {
     const body = createPlayerBody(scale, 4, 1, 4);
     const meshes = playerMeshes();

@@ -262,6 +262,17 @@ local handPose(fingers, thumbAcross, thumbIn) = {
         elbowBendDegrees: 12,
         headUpDegrees: 10,
       },
+      // A driver's seat: leaning back on the backrest with the head held level, thighs along the cushion, feet out to
+      // the pedals and hands up to the wheel.
+      seatedPose: {
+        torsoForwardDegrees: -15,
+        legsForwardDegrees: 80,
+        kneeBendDegrees: 50,
+        ankleDegrees: -10,
+        armsForwardDegrees: 60,
+        elbowBendDegrees: 30,
+        headUpDegrees: -15,
+      },
     },
   ],
 }
