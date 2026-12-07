@@ -6,13 +6,15 @@ import { firearmsCombatTuning } from '@skelly/engine/sim';
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
-import { withDefaultAttachment } from './firearmAttachmentFixture.ts';
+import { firearmCertifyingItem, withDefaultAttachment } from './firearmAttachmentFixture.ts';
 import { skilledAt } from './fixtures/skilled.ts';
 import { AIM } from './playerFixture.ts';
 
 it('allows skill-dependent unity optic parallax and adds walking misalignment', () => {
-  const { registry } = withDefaultAttachment(baseRegistry(), 'rifle_assault', 'optic_mini_reflex');
-  const model = sightedFirearmModel(registry, new Inventory(registry).create('rifle_assault'))!;
+  const content = baseRegistry();
+  const hostType = firearmCertifyingItem(content, 'optic_mini_reflex');
+  const { registry } = withDefaultAttachment(content, hostType, 'optic_mini_reflex');
+  const model = sightedFirearmModel(registry, new Inventory(registry).create(hostType))!;
   const figure = registry.figures.get('player')!;
   const base = firearmsCombatTuning(registry);
   const tuning = {

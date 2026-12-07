@@ -85,6 +85,7 @@ local cargoTruckSupports = {
           redlineRevs: 3000,
           torqueCurve: [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]],
           brakingNm: 180,
+          startSimSeconds: 1.2,
         },
       },
     },

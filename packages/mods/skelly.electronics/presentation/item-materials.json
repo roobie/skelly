@@ -423,6 +423,23 @@
       "glass-clear"
     ]
   },
+  "assets/models/field_telephone.glb": {
+    "bounds": {
+      "min": [-0.164000004529953, 0, -0.07199999690055847],
+      "max": [0.1459999978542328, 0.2199999988079071, 0.06599999964237213]
+    },
+    "materials": [
+      "polymer-od-green",
+      "polymer-black",
+      "steel-parkerized",
+      "paint-cream",
+      "plastic-black",
+      "rubber-black",
+      "plastic-red",
+      "brass",
+      "webbing-olive-dark"
+    ]
+  },
   "assets/models/food_processor.glb": {
     "bounds": {
       "min": [-0.10000000149011612, 0, -0.10000000149011612],
@@ -682,6 +699,13 @@
       "tape-grey"
     ]
   },
+  "assets/models/megaphone.glb": {
+    "bounds": {
+      "min": [-0.11800000071525577, 0, -0.1940000057220459],
+      "max": [0.11800000071525578, 0.27399998903274536, 0.1759999990463257]
+    },
+    "materials": ["plastic-charcoal", "plastic-gloss-white", "plastic-red", "mesh-black", "plastic-black"]
+  },
   "assets/models/melting_point_apparatus.glb": {
     "bounds": {
       "min": [-0.10000000149011612, 0, -0.10000000149011612],
@@ -764,6 +788,23 @@
     },
     "materials": ["steel-grey", "pearl", "gem-clear"]
   },
+  "assets/models/mine_detector.glb": {
+    "bounds": {
+      "min": [-0.1500000059604644, 0, -0.6100000143051147],
+      "max": [0.15000000596046462, 0.28600001335144043, 0.6000000238418579]
+    },
+    "materials": [
+      "rubber-black",
+      "polymer-od-green",
+      "polymer-black",
+      "steel-parkerized",
+      "alu-anodized-black",
+      "plastic-black",
+      "plastic-red",
+      "plastic-yellow",
+      "webbing-olive-dark"
+    ]
+  },
   "assets/models/minifridge.glb": {
     "bounds": {
       "min": [-0.23999999463558197, 0, -0.27000001072883606],
@@ -835,8 +876,8 @@
   },
   "assets/models/night_vision_goggles.glb": {
     "bounds": {
-      "min": [-0.09600000083446503, -0.024000000208616257, -0.11400000005960464],
-      "max": [0.09600000083446503, 0.035999998450279236, 0.18199999630451202]
+      "min": [-0.09600000083446503, -0.024000000208616257, -0.11999999731779099],
+      "max": [0.09600000083446503, 0.05400000140070915, 0.18199999630451202]
     },
     "materials": ["rubber-black", "polymer-od-green", "glass-lens-green"]
   },

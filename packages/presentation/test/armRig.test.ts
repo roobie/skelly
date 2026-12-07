@@ -1,7 +1,17 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: the shared arm-length assertion is called only by tests.
-import { Object3D, Quaternion, Vector3 } from 'three';
+
+import type { ArmRigDef, ArmSegment } from '@skelly/engine/content';
+import { BoxGeometry, Mesh, Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { type ArmRig, type ArmTarget, solveArmRig } from '../src/render/armRig.ts';
+import {
+  ARM_NODE,
+  type ArmRig,
+  type ArmRigSegmentModel,
+  type ArmTarget,
+  buildArmRig,
+  mountArmSegments,
+  solveArmRig,
+} from '../src/render/armRig.ts';
 
 const rigOf = (upperLength: number, foreLength: number): ArmRig => ({
   side: 'right',
@@ -10,6 +20,8 @@ const rigOf = (upperLength: number, foreLength: number): ArmRig => ({
   hand: new Object3D(),
   upperLength,
   foreLength,
+  upperSegment: new Vector3(0, -upperLength, 0),
+  foreSegment: new Vector3(0, -foreLength, 0),
   gripFromWrist: new Vector3(0.01, 0.03, 0.02),
 });
 
@@ -36,6 +48,108 @@ const expectIntactArm = (rig: ArmRig, at: ArmTarget): void => {
     expect(rotation.length()).toBeCloseTo(1, 6);
   }
 };
+
+describe('mountArmSegments', () => {
+  const rig = {
+    upper: { parts: ['upper'], pivot: 'shoulder' },
+    fore: { parts: ['fore'], pivot: 'elbow' },
+    hand: { parts: ['palm'], pivot: 'wrist' },
+    fingers: { parts: ['finger'], pivot: 'knuckles' },
+    thumb: {
+      parts: ['thumb'],
+      pivot: 'thumbRoot',
+      mount: { model: 'thumb', anchor: 'thumbRoot', turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] },
+    },
+  } as ArmRigDef;
+  /** The thumb's tip, one unit down its own model, once mounted on a `side` arm. */
+  const mountedThumbTip = (side: 'right' | 'left'): Vector3 => {
+    const arm = new Object3D();
+    const thumb = new Object3D();
+    mountArmSegments(
+      { definition: { anchors: { thumbRoot: [1, 2, 3] } }, scene: arm },
+      rig,
+      new Map([['thumb', { definition: { anchors: { thumbRoot: [0, 0, 0] } }, scene: thumb }]]),
+      side,
+    );
+    expect(thumb.parent).toBe(arm);
+    arm.updateMatrixWorld(true);
+    return thumb.localToWorld(new Vector3(0, -1, 0));
+  };
+
+  it('mounts a segment from a second model at the arm anchor in its authored frame', () => {
+    expect(
+      mountedThumbTip('right')
+        .toArray()
+        .map((value) => Number(value.toFixed(6))),
+    ).toEqual([2, 2, 3]);
+  });
+
+  it('mirrors a mounted segment across the palm on the left arm, so a left thumb sits on the left palm', () => {
+    expect(
+      mountedThumbTip('left')
+        .toArray()
+        .map((value) => Number(value.toFixed(6))),
+    ).toEqual([-2, 2, 3]);
+  });
+});
+
+describe('buildArmRig', () => {
+  /** An arm with one part per segment and a thumb model, its root half a unit up its own y, mounted turned a quarter. */
+  const armWithMountedThumb = (): ArmRigSegmentModel & {
+    segments: ReadonlyMap<ArmSegment, ArmRigSegmentModel>;
+  } => {
+    const partOf = (part: string): Mesh => {
+      const mesh = new Mesh(new BoxGeometry(0.1, 0.1, 0.1));
+      mesh.userData.part = part;
+      return mesh;
+    };
+    const arm = new Object3D();
+    arm.add(partOf('upper'), partOf('fore'), partOf('palm'), partOf('finger'));
+    const thumb = new Object3D();
+    thumb.add(partOf('thumb'));
+    return {
+      definition: {
+        anchors: {
+          shoulder: [0, 0, 0],
+          elbow: [0, -0.3, 0],
+          wrist: [0, -0.55, 0],
+          knuckles: [0, -0.65, 0],
+          grip: [0, -0.6, 0],
+          thumbRoot: [0.02, -0.57, 0.03],
+        },
+      },
+      scene: arm,
+      segments: new Map([['thumb', { definition: { anchors: { thumbRoot: [0, 0.5, 0] } }, scene: thumb }]]),
+    };
+  };
+  const rig = {
+    upper: { parts: ['upper'], pivot: 'shoulder' },
+    fore: { parts: ['fore'], pivot: 'elbow' },
+    hand: { parts: ['palm'], pivot: 'wrist' },
+    fingers: { parts: ['finger'], pivot: 'knuckles' },
+    thumb: {
+      parts: ['thumb'],
+      pivot: 'thumbRoot',
+      mount: { model: 'thumb', anchor: 'thumbRoot', turn: [0, 0, Math.SQRT1_2, Math.SQRT1_2] },
+    },
+    grip: 'grip',
+  } as unknown as ArmRigDef;
+  const open = { fingersDegrees: 0, thumbAcrossDegrees: 0, thumbInDegrees: 0 };
+  /** The thumb pivot, from the wrist in the arm model's frame, of a `side` arm. */
+  const thumbPivot = (side: 'right' | 'left'): Vector3 => {
+    const built = buildArmRig(armWithMountedThumb(), rig, side, open);
+    const thumb = built.hand.getObjectByName(ARM_NODE.thumb)!;
+    return thumb.position.clone();
+  };
+
+  it('turns a left thumb about its own root mirrored onto the left palm', () => {
+    const right = thumbPivot('right');
+    const left = thumbPivot('left');
+    // The mounted root stands at the arm's anchor plus the thumb root turned a quarter about z: half a unit in -x.
+    expect(right.toArray().map((value) => Number(value.toFixed(6)))).toEqual([-0.48, -0.02, 0.03]);
+    expect(left.toArray().map((value) => Number(value.toFixed(6)))).toEqual([0.48, -0.02, 0.03]);
+  });
+});
 
 describe('solveArmRig', () => {
   it('redistributes segment length without moving the shoulder for a grip inside folded reach', () => {
@@ -70,6 +184,22 @@ describe('solveArmRig', () => {
     const solved = solveArmRig(rig, at);
     expect(solved.upperScale).toBeGreaterThan(1);
     expect(solved.upperScale).toBeCloseTo(solved.foreScale, 6);
+  });
+
+  it('lays a segment whose joint stands off the line below its pivot onto the solved joints, stretched or not', () => {
+    const upperSegment = new Vector3(0.01, -0.3, -0.02);
+    const foreSegment = new Vector3(-0.005, -0.2, 0.015);
+    const laid: ArmRig = { ...rigOf(upperSegment.length(), foreSegment.length()), upperSegment, foreSegment };
+    for (const grip of [new Vector3(0.1, -0.5, -0.3), new Vector3(0.1, -0.5, -1.3)]) {
+      const at = target(grip, new Quaternion());
+      const solved = solveArmRig(laid, at);
+      const drawn = (segment: Vector3, scale: number, turn: Quaternion) =>
+        new Vector3(segment.x, segment.y * scale, segment.z).applyQuaternion(turn);
+      const elbow = solved.shoulder.clone().add(drawn(laid.upperSegment, solved.upperScale, solved.upper));
+      expect(elbow.distanceTo(solved.elbow)).toBeLessThan(1e-9);
+      const wrist = elbow.add(drawn(laid.foreSegment, solved.foreScale, solved.fore));
+      expect(wrist.distanceTo(wristOf(laid, at, solved.hand))).toBeLessThan(1e-9);
+    }
   });
 
   it('keeps both segment lengths with the shoulder in place for an ordinary reachable grip', () => {

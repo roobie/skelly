@@ -97,6 +97,22 @@
     },
     "materials": ["paint-drum-blue", "steel-grey", "steel-bright"]
   },
+  "assets/models/binoculars.glb": {
+    "bounds": {
+      "min": [-0.09600000083446503, 0, -0.09200000017881393],
+      "max": [0.09600000083446503, 0.06599999964237213, 0.09000000357627869]
+    },
+    "materials": [
+      "rubber-olive",
+      "glass-lens-amber",
+      "alu-anodized-black",
+      "plastic-matte-black",
+      "paint-white",
+      "rubber-black",
+      "lens-smoke",
+      "steel-parkerized"
+    ]
+  },
   "assets/models/birchbark_funnel.glb": {
     "bounds": {
       "min": [-0.05000000074505806, 0, -0.05000000074505806],
@@ -467,6 +483,13 @@
       "max": [0.006000000052154072, 0.012000000104308128, 0.03400000184774399]
     },
     "materials": ["steel-mirror", "steel-grey", "plastic-matte-black"]
+  },
+  "assets/models/door_ram.glb": {
+    "bounds": {
+      "min": [-0.07199999690055842, 0, -0.30399999022483826],
+      "max": [0.07199999690055854, 0.21199999749660492, 0.30399999022483826]
+    },
+    "materials": ["paint-charcoal", "steel-grey", "steel-bright", "rubber-black"]
   },
   "assets/models/draw_plate.glb": {
     "bounds": {

@@ -7,6 +7,7 @@ export {
   type DrivePlan,
   type DriveReading,
   drivePlanOf,
+  NEUTRAL_GEAR,
   Powertrain,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';

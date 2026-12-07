@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { type CarPose, STEP_SECONDS } from './spikeWorld.ts';
+import type { CarPose } from './spikeWorld.ts';
 
 /** A body's place and turn, in metres in the world. */
 export interface Placement {
@@ -16,21 +16,18 @@ export const placementOf = ({ position, rotation }: CarPose): Placement => ({
 export const forwardOf = (rotation: Quaternion): Vector3 => new Vector3(0, 0, 1).applyQuaternion(rotation);
 
 /**
- * The car's pose at the start of the last two physics steps, so a frame drawn between steps shows it part way
- * through the last one instead of jumping a whole step at a time, and the driver knows which way it rolls.
+ * The car's pose at the start of the last physics step, so a frame drawn between steps shows it part way
+ * through the last one instead of jumping a whole step at a time.
  */
 export class PoseTrail {
-  private before: Placement | undefined;
   private after: Placement | undefined;
 
   /** Records the pose a step starts from; call before each step, and `clear` when the car is put down afresh. */
   record(pose: CarPose): void {
-    this.before = this.after;
     this.after = placementOf(pose);
   }
 
   clear(): void {
-    this.before = undefined;
     this.after = undefined;
   }
 
@@ -45,14 +42,5 @@ export class PoseTrail {
       position: start.position.clone().lerp(end.position, share),
       rotation: start.rotation.clone().slerp(end.rotation, share),
     };
-  }
-
-  /** How fast the step that ended at the last recorded pose moved the car along its own forward axis, in m/s; negative backwards. */
-  forwardSpeed(): number {
-    const { before, after } = this;
-    if (!(before && after)) {
-      return 0;
-    }
-    return after.position.clone().sub(before.position).dot(forwardOf(after.rotation)) / STEP_SECONDS;
   }
 }

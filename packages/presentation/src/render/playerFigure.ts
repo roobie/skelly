@@ -1,14 +1,17 @@
 // The player's world body: the figure row's authored models posed about their joints.
 
 import {
+  type ArmSegment,
   FIGURE_LIMB_JOINTS,
   FIGURE_LIMBS,
   type FigureDef,
   type FigureJoint,
   type FigureLimb,
+  figurePartModels,
   LEG_SEGMENTS,
   type LegSegment,
   type ModelDef,
+  mountedArmSegments,
   type Registry,
 } from '@skelly/engine/content';
 import { defOf, type HandSide, type Inventory, type Item, type WornItems } from '@skelly/engine/inventory';
@@ -36,6 +39,7 @@ import { type BodyRegion, dominantSide } from '@skelly/engine/sim';
 import type { Body, Vec3 } from '@skelly/engine/world';
 import { Group, Mesh, Object3D, Quaternion, Vector3 } from 'three';
 import { ActorAnimator, type HeldHandlingFrame } from './actorAnimator.ts';
+import { type ArmRigSegmentModel, mountArmSegments } from './armRig.ts';
 import { HeldPresentation } from './heldPresentation.ts';
 import { LENS, type ModelLibrary } from './models.ts';
 import { OwnBodyClip } from './ownBodyClip.ts';
@@ -152,8 +156,7 @@ const playerFigureLayout = (
 
 /** The models a figure's body and limbs are drawn with. */
 export const figureModelIds = (figure: FigureDef): string[] => [
-  figure.body.model,
-  ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),
+  ...new Set((['body', ...FIGURE_LIMBS] as const).flatMap((part) => figurePartModels(figure, part))),
 ];
 
 /** Where the first-person view hangs an arm, in the eye's frame (`src/render/hands.ts`, `HeldItems`). */
@@ -243,6 +246,7 @@ export const FIGURE_PIVOT: Readonly<Record<'head' | LegSegment | 'elbow' | 'wris
   head: 'figure-head',
   shin: 'leg-knee',
   foot: 'leg-ankle',
+  toes: 'leg-ball',
   elbow: 'figure-elbow',
   wrist: 'figure-wrist',
 };
@@ -300,6 +304,24 @@ const hangFromPivots = (
   });
 };
 
+/** A limb's model turned about its joint into the rest its figure row gives it, or the model as it hangs. */
+const restOnJoint = (
+  scene: Object3D,
+  limb: FigureDef['limbs'][FigureLimb] | undefined,
+  anchors: Readonly<Record<string, Vec3>>,
+): Object3D => {
+  if (!limb?.turn) {
+    return scene;
+  }
+  const rest = new Group();
+  rest.name = 'figure-limb-rest';
+  rest.position.set(...anchors[limb.joint]!);
+  rest.quaternion.fromArray(limb.turn);
+  scene.position.sub(rest.position);
+  rest.add(scene);
+  return rest;
+};
+
 const hiddenWornGroupNames = new WeakMap<Registry, ReadonlySet<string>>();
 const hiddenWornGroupNamesOf = (registry: Registry): ReadonlySet<string> => {
   let names = hiddenWornGroupNames.get(registry);
@@ -312,7 +334,45 @@ const hiddenWornGroupNamesOf = (registry: Registry): ReadonlySet<string> => {
   return names;
 };
 
-/** The actor's common body and held presentation, independent of the observing camera. */
+interface FigureModelSources {
+  figure: FigureDef;
+  modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>;
+  models: ModelLibrary;
+}
+
+const mountFigureArmSegments = (
+  part: FigurePart,
+  scene: Object3D,
+  { figure, modelDefs, models }: FigureModelSources,
+): void => {
+  const segments = new Map<ArmSegment, ArmRigSegmentModel>(
+    mountedArmSegments(figure.armRig).map(([segment, id]) => [
+      segment,
+      { definition: modelDefs.get(id)!, scene: models.part(id)! },
+    ]),
+  );
+  mountArmSegments({ definition: modelDefs.get(part.model)!, scene }, figure.armRig, segments, ARM_SIDE[part.name]!);
+};
+
+/** Hangs both clavicles from the spine pivot at their joints, so they turn with the trunk. */
+const mountClavicles = (
+  spine: Object3D,
+  anchors: Readonly<Record<string, Vec3>>,
+  { figure, models }: FigureModelSources,
+): void => {
+  const { clavicle, spine: spineSegment } = figure.body;
+  const spineAt = new Vector3(...anchors[spineSegment.pivot]!);
+  for (const side of ['left', 'right'] as const) {
+    const scene = models.part(clavicle.model)!;
+    scene.name = `figure-clavicle-${side}`;
+    const { anchor, mirror } = clavicle.joints[side];
+    scene.position.set(...anchors[anchor]!).sub(spineAt);
+    scene.scale.x = mirror ? -1 : 1;
+    spine.add(scene);
+  }
+};
+
+/** The actor's common body and held presentation, independent of observing camera. */
 export class PlayerMeshes {
   readonly group = new Group();
   private readonly heldFrame = new Group();
@@ -329,7 +389,7 @@ export class PlayerMeshes {
   private readonly layout: PlayerFigureLayout;
   /** Each part's drawn model, once it has loaded. */
   private readonly drawn = new Map<FigurePart, Group>();
-  /** Each drawn part's pivots: the body's head, each leg's knee then ankle, each arm's elbow then wrist. */
+  /** Each drawn part's pivots: the body's head, each leg's knee, ankle then ball, each arm's elbow then wrist. */
   private readonly pivots = new Map<FigurePart, Object3D[]>();
   private readonly modelDefs: ReadonlyMap<string, Pick<ModelDef, 'anchors'>>;
   private readonly pivotedParts: Readonly<Record<PivotedKind, readonly PivotedParts[]>>;
@@ -660,34 +720,49 @@ export class PlayerMeshes {
   /** Adds each part whose model has loaded since the last sync. */
   private syncModels(): void {
     for (const part of this.layout.parts) {
-      if (this.drawn.has(part) || !this.models.has(part.model)) {
+      if (this.drawn.has(part) || !figurePartModels(this.figure, part.name).every((id) => this.models.has(id))) {
         continue;
       }
       const model = new Group();
       model.name = `figure-${part.name}`;
       const scene = this.models.part(part.model)!;
+      const sources = { figure: this.figure, modelDefs: this.modelDefs, models: this.models };
+      if (isArm(part.name)) {
+        mountFigureArmSegments(part, scene, sources);
+      }
       const chain = this.pivotedParts[pivotedKind(part.name)];
-      this.pivots.set(part, hangFromPivots(scene, this.modelDefs.get(part.model)?.anchors ?? {}, chain));
+      const anchors = this.modelDefs.get(part.model)?.anchors ?? {};
+      const pivots = hangFromPivots(scene, anchors, chain);
+      this.pivots.set(part, pivots);
+      if (part.name === 'body') {
+        mountClavicles(pivots[0]!, anchors, sources);
+      }
       this.addNeckSkin(part);
       registerBaseParts(this.baseParts, part.name, scene);
-      model.add(scene);
+      model.add(restOnJoint(scene, part.name === 'body' ? undefined : this.figure.limbs[part.name], anchors));
       model.traverse((object) => object.layers.set(this.layer));
       this.drawn.set(part, model);
       this.group.add(castsAndReceives(model));
-      for (const [name, entry] of Object.entries(this.figure.attachmentFrames)) {
-        if (entry.part !== part.name) {
-          continue;
-        }
-        const index = chain.findIndex((pivot) => pivot.pivot === entry.pivot);
-        const parent = entry.pivot === undefined ? scene : this.pivots.get(part)![index]!;
-        const frame = new Group();
-        frame.name = `wear-frame-${name}`;
-        frame.layers.set(this.layer);
-        frame.position.set(...entry.at);
-        frame.rotation.set(...(entry.turn.map((degrees) => degrees * RADIANS) as Vec3));
-        parent.add(frame);
-        this.attachmentFrames.set(name, frame);
+      this.addAttachmentFrames(part, scene, chain);
+    }
+  }
+
+  /** Hangs each attachment frame on `part` from its pivot, or from the part's model when it names none. */
+  private addAttachmentFrames(part: FigurePart, scene: Object3D, chain: readonly PivotedParts[]): void {
+    for (const [name, entry] of Object.entries(this.figure.attachmentFrames)) {
+      if (entry.part !== part.name) {
+        continue;
       }
+      const index = chain.findIndex((pivot) => pivot.pivot === entry.pivot);
+      const parent = entry.pivot === undefined ? scene : this.pivots.get(part)![index]!;
+      const frame = new Group();
+      frame.name = `wear-frame-${name}`;
+      frame.layers.set(this.layer);
+      frame.position.set(...entry.at);
+      frame.rotation.set(...(entry.turn.map((degrees) => degrees * RADIANS) as Vec3));
+      frame.scale.x = entry.mirror ? -1 : 1;
+      parent.add(frame);
+      this.attachmentFrames.set(name, frame);
     }
   }
 
