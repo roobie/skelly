@@ -238,7 +238,10 @@ const nearestGroundItem = (options: InteractionPickOptions, direction: Vec3): It
 /** How far a ray of unit `direction` passes from `point`, never counting the part behind its origin. */
 const rayMissBlocks = (origin: Vec3, direction: Vec3, point: Readonly<Vec3>): number => {
   const offset = point.map((value, axis) => value - origin[axis]!);
-  const along = Math.max(0, offset.reduce((sum, value, axis) => sum + value * direction[axis]!, 0));
+  const along = Math.max(
+    0,
+    offset.reduce((sum, value, axis) => sum + value * direction[axis]!, 0),
+  );
   return Math.hypot(...offset.map((value, axis) => value - along * direction[axis]!));
 };
 

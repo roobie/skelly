@@ -104,29 +104,30 @@ const kitRowIssues = (
       fail('.cartridges', reason);
     }
   }
-  if (entry.tube !== undefined) {
-    try {
-      setInitialTube(registry, new ItemFactory().create(registry, entry.item, entry.count), entry.tube);
-    } catch (error) {
-      fail('.tube', String(error));
-    }
-  }
-  if (entry.cylinder !== undefined) {
-    try {
-      const item = new ItemFactory().create(registry, entry.item, entry.count);
-      setInitialCylinder(registry, item, entry.cylinder);
-    } catch (error) {
-      fail('.cylinder', String(error));
-    }
-  }
-  if (entry.fill !== undefined && def) {
-    try {
-      setInitialFill(registry, new ItemFactory().create(registry, entry.item, entry.count), entry.fill);
-    } catch (error) {
-      fail('.fill', String(error));
-    }
+  if (def) {
+    initialStateIssues(registry, entry, fail);
   }
   destinationIssues(registry, entry, kit, fail);
+};
+
+/** Each authored starting state is applied to a fresh item through the owner that applies it at the start. */
+const initialStateIssues = (registry: Registry, entry: StartKitEntry, fail: RowFail): void => {
+  const { tube, cylinder, fill } = entry;
+  const appliers: [string, ((item: Item) => void) | undefined][] = [
+    ['.tube', tube && ((item) => setInitialTube(registry, item, tube))],
+    ['.cylinder', cylinder && ((item) => setInitialCylinder(registry, item, cylinder))],
+    ['.fill', fill === undefined ? undefined : (item) => setInitialFill(registry, item, fill)],
+  ];
+  for (const [path, apply] of appliers) {
+    if (!apply) {
+      continue;
+    }
+    try {
+      apply(new ItemFactory().create(registry, entry.item, entry.count));
+    } catch (error) {
+      fail(path, String(error));
+    }
+  }
 };
 
 /** Lighting and worn slots can only be judged on the assembled items, fittings included. */
