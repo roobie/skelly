@@ -98,10 +98,9 @@ it.each([11, 73])(
     const scenario = scenarioWith([fill()]);
     const { registry, issues } = load(scenario);
     expect(issues).toEqual([]);
-    const { reservations, fills } = composeLayout(seed, registry, scenario);
+    const { reservations } = composeLayout(seed, registry, scenario);
     const cells = filled(reservations);
     const [home] = reservations;
-    expect(fills.land).toEqual([{ row: 'rest', asked: cells.length, placed: cells.length }]);
     expect(cells.length).toBeGreaterThan(1);
     expect(new Set(cells.map(({ ask }) => ask)).size).toBe(cells.length);
     for (const reserved of cells) {
@@ -125,11 +124,7 @@ it('places the mix rows before the rest, under their pool rows atLeast and atMos
     ]),
   ]);
   expect(issues).toEqual([]);
-  const { layout, fills } = composeLayout(11, registry, scenario);
-  expect(fills.land).toEqual([
-    { row: 'mix:0', asked: 3, placed: 2 },
-    { row: 'rest', asked: 0, placed: 0 },
-  ]);
+  const { layout } = composeLayout(11, registry, scenario);
   expect(
     layout.buildings
       .slice(1)
@@ -159,11 +154,11 @@ it("claims a mix row's cells only where its distance curve has weight", () => {
     }),
   ]);
   const { registry } = load(scenario);
-  const { layout, reservations, fills } = composeLayout(11, registry, scenario);
+  const { layout, reservations } = composeLayout(11, registry, scenario);
   const [home] = layout.buildings;
   const cells = filled(reservations);
   expect(cells.length).toBeGreaterThan(0);
-  expect(fills.land![0]!.placed).toBeLessThan(16);
+  expect(cells.length).toBeLessThan(16);
   for (const reserved of cells) {
     const { x0, z0, x1, z1 } = cellOf(reserved);
     const distance = Math.hypot((x0 + x1) / 2 - home!.position[0], (z0 + z1) / 2 - home!.position[2]);
@@ -196,10 +191,10 @@ it('leaves a cell empty when its building finds no room, instead of refusing the
   const scenario = scenarioWith([fill({ cellMetres: 8 })], { placement: { apronMetres: 2, attempts: 1 } });
   const { registry, issues } = load(scenario);
   expect(issues).toEqual([]);
-  const { fills } = composeLayout(11, registry, scenario);
-  const { asked, placed } = fills.land![0]!;
+  const placed = filled(composeLayout(11, registry, scenario).reservations).length;
+  const grid = ((BOUNDS.x1 - BOUNDS.x0) / 8) * ((BOUNDS.z1 - BOUNDS.z0) / 8);
   expect(placed).toBeGreaterThan(0);
-  expect(placed).toBeLessThan(asked);
+  expect(placed).toBeLessThan(grid - 1);
 });
 
 it('adds its buildings after the placed asks without moving them, the same on every run', () => {

@@ -1234,13 +1234,6 @@ const placeAsk = (state: PlacementState, ask: Ask): void => {
   }
 };
 
-/** How many of a fill row's cells got a building, against how many it asked for. */
-export interface FillTally {
-  readonly row: string;
-  readonly asked: number;
-  readonly placed: number;
-}
-
 const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
   Math.hypot((rect.x0 + rect.x1) / 2 - from.position[0], (rect.z0 + rect.z1) / 2 - from.position[2]);
 
@@ -1249,17 +1242,15 @@ const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
  * the cells left. A cell that already holds a placed ask's building is that ask's destination, and a cell whose
  * building finds no room is left empty: only a `guarantee` is a hard count.
  */
-const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef['actors']): FillTally[] => {
+const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef['actors']): void => {
   const { seed, registry, scenario, reservations, placements } = state;
   const stream = (part: string) => Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:${part}`);
   const built = reservations.filter(({ kind }) => kind === 'building' || kind === 'start');
   let free = fillCells(scenario.bounds, ask.cellMetres).filter(
     ({ rect }) => !built.some((other) => rectsOverlap(rect, other)),
   );
-  const tallies: FillTally[] = [];
-  const fillRow = (label: string, row: FillRow, cells: readonly FillCell[], asked: number): void => {
+  const fillRow = (label: string, row: FillRow, cells: readonly FillCell[]): void => {
     const refs = drawBuildings(stream(`${label}:pool`), registry.mapPools.get(row.pool)!, cells.length);
-    let count = 0;
     refs.forEach((ref, index) => {
       const cell = cells[index]!;
       const id = `${ask.id}:${cell.column},${cell.row}`;
@@ -1268,22 +1259,18 @@ const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef
         { kind: 'place', id, template: ref.id, style: ref.style, supplies: [], within: cell.rect },
         { template: ref.id, ...(ref.style ? { style: ref.style } : {}) },
       );
-      if ('failure' in placed) {
+      if ('failure' in placed || !row.occupants) {
         return;
       }
-      count += 1;
-      if (row.occupants) {
-        actors.push(
-          ...occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
-            reserved: placed.reserved,
-            cell: cell.rect,
-            ground: scenario.ground,
-            taken: reservations,
-          }),
-        );
-      }
+      actors.push(
+        ...occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
+          reserved: placed.reserved,
+          cell: cell.rect,
+          ground: scenario.ground,
+          taken: reservations,
+        }),
+      );
     });
-    tallies.push({ row: label, asked, placed: count });
   };
   ask.mix.forEach((row, index) => {
     const from = row.distance && placements.get(row.distance.from)!;
@@ -1291,16 +1278,14 @@ const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef
       from ? curveWeight(row.distance!.curve, centreDistance(cell, from)) : 1,
     );
     free = free.filter((cell) => !cells.includes(cell));
-    fillRow(`mix:${index}`, row, cells, row.count);
+    fillRow(`mix:${index}`, row, cells);
   });
   const kept = Math.round(free.length * (1 - ask.rest.emptyShare));
   fillRow(
     'rest',
     ask.rest,
     claimCells(stream('rest:cells'), free, kept, () => 1),
-    kept,
   );
-  return tallies;
 };
 
 export const composeLayout = (
@@ -1312,8 +1297,6 @@ export const composeLayout = (
   reservations: SiteReservation[];
   anchors: Record<string, [number, number, number]>;
   eventRules: import('./schema/scenarios.ts').EventRuleDef[];
-  /** Each fill ask's rows, with how many cells each filled. */
-  fills: Record<string, FillTally[]>;
 } => {
   const issues = composedSiteIssues(registry, scenario);
   if (issues.length > 0) {
@@ -1339,10 +1322,9 @@ export const composeLayout = (
     tracks,
   };
   const actors: SiteLayoutDef['actors'] = [];
-  const fills: Record<string, FillTally[]> = Object.create(null);
   for (const ask of scenario.asks) {
     if (ask.kind === 'fill') {
-      fills[ask.id] = placeFill(state, ask, actors);
+      placeFill(state, ask, actors);
     } else {
       placeAsk(state, ask);
     }
@@ -1381,6 +1363,5 @@ export const composeLayout = (
     reservations,
     anchors,
     eventRules,
-    fills,
   };
 };
