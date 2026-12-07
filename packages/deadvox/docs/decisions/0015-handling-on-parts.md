@@ -75,8 +75,18 @@ coupling passes torque between the outputs and adds none
 the wheels and a lifted wheel's bound stay what the open driveline gives. It asks the
 contact model how each wheel answers to torque instead of assuming a free wheel, because
 only the model knows which wheels the ground holds; a model that turns no wheel of its own
-has nothing to couple. Taking the engine's speed from the grounded wheels alone is not the
+has nothing to couple. It asks again under the torque it would pass, because a tyre or a
+brake that holds a shaft lets go under enough torque: a shaft given all that it was first
+measured to hold would run past the shafts that gave it, and the coupling would add
+energy. Taking the engine's speed from the grounded wheels alone is not the
 remedy, because it leaves a lifted wheel's spin without a bound.
+
+A coupled part fed alone from an output of another coupled part, directly or through
+shafts that only carry the drive on, makes one coupling with it
+(`packages/engine/src/core/vehicleDriveline.ts`, `DriveCoupling`). Two couplings, one
+inside an output of the other, would not lock the shafts: the outer one shares its
+output's torque by fixed gains, and so hands a lifted axle back what the inner one took
+from it.
 
 Handling written inside the spike would have to be lifted out and proven again before
 Slice 6 could use it, so it starts where it will stay. Vehicle simulation is a mechanism
