@@ -130,10 +130,28 @@ describe('the drive links', () => {
  * A four-wheel-drive build whose case divides the drive front and rear, each axle fed through a shaft of its own as a
  * build's are, and a tandem rear when `tandem` is set.
  */
-const fourWheelDrive = ({ coupled = false, tandem }: { coupled?: boolean; tandem?: { coupled: boolean } } = {}) => [
+const fourWheelDrive = ({
+  coupled = false,
+  tandem,
+  gearbox = GEARBOX,
+  lowRange,
+}: {
+  coupled?: boolean;
+  tandem?: { coupled: boolean };
+  gearbox?: VehicleGearbox;
+  /** The ratio of the case's low range, on a build whose case has one. */
+  lowRange?: number;
+} = {}) => [
   { id: 'engine', supportedBy: [], engine: ENGINE },
-  { id: 'gearbox', supportedBy: [], gearbox: GEARBOX, drive: { from: 'engine' } },
-  { id: 'case', supportedBy: [], drive: { from: 'gearbox' }, split: { front: 0.4, rear: 0.6 }, coupled },
+  { id: 'gearbox', supportedBy: [], gearbox, drive: { from: 'engine' } },
+  {
+    id: 'case',
+    supportedBy: [],
+    drive: { from: 'gearbox' },
+    split: { front: 0.4, rear: 0.6 },
+    coupled,
+    ...(lowRange === undefined ? {} : { lowRange }),
+  },
   { id: 'front_shaft', supportedBy: [], drive: { from: 'case', output: 'front' } },
   { id: 'prop_shaft', supportedBy: [], drive: { from: 'case', output: 'rear' } },
   { id: 'front_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'front_shaft' } },
@@ -206,6 +224,18 @@ describe('the drive link issues', () => {
       { id: 'far', finalDrive: 4, drive: { from: 'gearbox' } },
     ];
     expect(driveLinkIssues(ends)).toEqual([]);
+  });
+
+  it('refuse a low range that the drive to an axle goes round, and take one every axle is fed through', () => {
+    expect(driveLinkIssues(fourWheelDrive({ lowRange: 2 }))).toEqual([]);
+    const reducedRear = [
+      { id: 'engine', engine: ENGINE },
+      { id: 'gearbox', gearbox: GEARBOX, drive: { from: 'engine' }, split: { front: 0.5, rear: 0.5 } },
+      { id: 'reduction', lowRange: 2, drive: { from: 'gearbox', output: 'rear' } },
+      { id: 'front_axle', finalDrive: FINAL_DRIVE, drive: { from: 'gearbox', output: 'front' } },
+      { id: 'rear_axle', finalDrive: FINAL_DRIVE, drive: { from: 'reduction' } },
+    ];
+    expect(driveLinkIssues(reducedRear).map(([id]) => id)).toEqual(['reduction']);
   });
 });
 
@@ -527,6 +557,76 @@ describe('the energy a coupling leaves in the wheels', () => {
       const slowed = shafts.filter(({ added }) => added < 0).map(({ speed }) => speed);
       expect(Math.max(...sped), run.name).toBeLessThanOrEqual(Math.min(...slowed));
     }
+  });
+});
+
+const LOW_RANGE = 2.5;
+/** Front wheels on the first leg and rear wheels on the second, as a case feeds them. */
+const FOUR_WHEEL_LEGS = [0, 0, 1, 1];
+/** Fast enough that first gear turns the engine above its idle in the high range, and below its redline in the low. */
+const ROLLING = 3;
+
+describe('a low range', () => {
+  /** A four-wheel-drive build shifted by hand, whose case has a low range or, `plain`, has none. */
+  const build = (range: { lowRange?: number }) =>
+    new Powertrain(drivePlanOf(fourWheelDrive({ coupled: true, gearbox: MANUAL, ...range }))!, FOUR_WHEEL_LEGS, STEP);
+  const ranged = () => build({ lowRange: LOW_RANGE });
+  const plain = () => build({});
+  /** `powertrain` in its low range, with the open drive of the change behind it. */
+  const inLow = (powertrain: Powertrain): Powertrain => {
+    powertrain.changeRange(rolling(0, 4));
+    for (let tick = 0; tick < (2 * MANUAL.shiftSimSeconds) / STEP; tick++) {
+      powertrain.step(LIFTED, rolling(0, 4), ahead(4));
+    }
+    return powertrain;
+  };
+
+  it('gears the whole drive down: every wheel is driven harder by its ratio, and the engine turns faster by it', () => {
+    const [high, low] = [ranged(), inLow(ranged())];
+    const pulling = (powertrain: Powertrain) => powertrain.step(THROTTLE, rolling(CRAWL, 4), ahead(4));
+    const [highPull, lowPull] = [pulling(high), pulling(low)];
+    expect(highPull.torques.every((torque) => torque > 0)).toBe(true);
+    lowPull.torques.forEach((torque, wheel) => {
+      expect(torque / highPull.torques[wheel]!, `wheel ${wheel}`).toBeCloseTo(LOW_RANGE, 9);
+    });
+    const turning = (powertrain: Powertrain) => powertrain.step(LIFTED, rolling(ROLLING, 4), ahead(4)).revs;
+    expect(turning(low) / turning(high)).toBeCloseTo(LOW_RANGE, 9);
+  });
+
+  it('is refused at speed and taken near a standstill, either way', () => {
+    const powertrain = ranged();
+    expect(powertrain.changeRange(rolling(ROLLING, 4)), 'into low at speed').toBe(false);
+    expect(powertrain.step(LIFTED, rolling(ROLLING, 4), ahead(4)).range).toBe('high');
+    expect(powertrain.changeRange(rolling(-ROLLING, 4)), 'into low rolling back').toBe(false);
+    expect(powertrain.changeRange(rolling(0, 4)), 'into low at a standstill').toBe(true);
+    expect(powertrain.step(LIFTED, rolling(0, 4), ahead(4)).range).toBe('low');
+    expect(powertrain.changeRange(rolling(ROLLING, 4)), 'out of low at speed').toBe(false);
+    expect(powertrain.step(LIFTED, rolling(ROLLING, 4), ahead(4)).range).toBe('low');
+    expect(powertrain.changeRange(rolling(0, 4)), 'out of low at a standstill').toBe(true);
+    expect(powertrain.step(LIFTED, rolling(0, 4), ahead(4)).range).toBe('high');
+  });
+
+  it('leaves the drive of a box shifted by hand open while the range changes', () => {
+    const powertrain = ranged();
+    powertrain.changeRange(rolling(0, 4));
+    expect(powertrain.step(THROTTLE, rolling(0, 4), ahead(4)).torques).toEqual([0, 0, 0, 0]);
+  });
+
+  it('drives a build in its high range exactly as one whose case has none', () => {
+    const [withLow, without] = [ranged(), plain()];
+    for (const metresPerSecond of [0, CRAWL, ROLLING, 20]) {
+      const [high, only] = [withLow, without].map((powertrain) =>
+        powertrain.step(THROTTLE, rolling(metresPerSecond, 4), ahead(4)),
+      );
+      expect(high!.torques).toEqual(only!.torques);
+      expect(high!.revs).toBe(only!.revs);
+    }
+  });
+
+  it('is not there to change to on a build with no part that offers one', () => {
+    const powertrain = plain();
+    expect(powertrain.changeRange(rolling(0, 4))).toBe(false);
+    expect(powertrain.step(LIFTED, rolling(0, 4), ahead(4)).range).toBeUndefined();
   });
 });
 
