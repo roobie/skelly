@@ -584,6 +584,18 @@ describe('authored layout acceptance', () => {
       }
     }
   });
+  it("gives a horde its authored size in place of the settlement horde's", () => {
+    // One below the settlement horde's fewest, so the settlement size can never produce it.
+    const size = HORDE_MEMBERS[0] - 1;
+    const sized: SiteLayoutDef = {
+      ...validationLayout('horde_size_fixture'),
+      bounds: { x0: 0, z0: 0, x1: 40, z1: 40 },
+      hordes: [{ id: 'small', position: [5, 0.5, 5], members: [size, size] }],
+    };
+    const site = new AuthoredSite(1, registry, scale, sized);
+    const [horde] = site.hordesIn(toChunk(5 / scale.blockSize), toChunk(5 / scale.blockSize));
+    expect(horde?.members).toBe(size);
+  });
   it('maps a clockwise east bearing to an east-facing authored spawn', () => {
     const east = new AuthoredSite(1, registry, scale, {
       ...layout,
