@@ -3785,6 +3785,70 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.94999999999999996,
+            "peakSlip": 0.14000000000000001
+          },
+          "longitudinal": {
+            "friction": 1.05,
+            "peakSlip": 0.12
+          }
+        },
+        "tyreVoice": {
+          "fullSpeedMetresPerSimSecond": 25,
+          "ground": {
+            "bandHz": 300,
+            "gain": 0.5,
+            "q": 0.69999999999999996,
+            "riseHz": 150,
+            "squeal": 1
+          },
+          "grounds": {
+            "footstep_grass": {
+              "bandHz": 200,
+              "gain": 0.5,
+              "q": 0.59999999999999998,
+              "riseHz": 120,
+              "squeal": 0.14999999999999999
+            },
+            "footstep_leaves": {
+              "bandHz": 250,
+              "gain": 0.45000000000000001,
+              "q": 0.59999999999999998,
+              "riseHz": 120,
+              "squeal": 0.10000000000000001
+            },
+            "footstep_mud": {
+              "bandHz": 130,
+              "gain": 0.59999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 80,
+              "squeal": 0.050000000000000003
+            },
+            "footstep_sand": {
+              "bandHz": 180,
+              "gain": 0.55000000000000004,
+              "q": 0.5,
+              "riseHz": 100,
+              "squeal": 0
+            },
+            "footstep_wood": {
+              "bandHz": 500,
+              "gain": 0.45000000000000001,
+              "q": 0.69999999999999996,
+              "riseHz": 250,
+              "squeal": 0.5
+            }
+          },
+          "squeal": {
+            "fullSlip": 0.69999999999999996,
+            "gain": 0.45000000000000001,
+            "hz": 1100,
+            "onsetSlip": 0.29999999999999999,
+            "q": 14
+          }
         }
       },
       "workInProgress": false
@@ -4133,11 +4197,12 @@
       "name": "Hatchback front strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["steered", "driven", "structure"],
+        "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 4.4000000000000004,
         "mount": "hatchback_front_strut",
         "obstruction": {
           "combat": true,
@@ -4161,6 +4226,10 @@
       "name": "Hatchback rear axle",
       "size": [12, 4],
       "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSimSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -4194,6 +4263,110 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 30,
+          "idleRevs": 850,
+          "redlineRevs": 6000,
+          "torqueCurve": [[850, 80], [2000, 100], [3500, 118], [5000, 110], [6000, 90]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 3.2999999999999998,
+              "hz": 190,
+              "q": 3.6000000000000001
+            },
+            {
+              "gainDb": 3,
+              "hz": 304,
+              "q": 4.4000000000000004
+            }
+          ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
+          "cylinders": 4,
+          "inertiaRealSeconds": 0.10000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "level": 0.216,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.3439999999999999, 0.91391999999999995],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.59999999999999998,
+            "hz": 120,
+            "reach": 4
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "hz": 20,
+            "timing": 0.029999999999999999
+          }
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4214,6 +4387,11 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [3.6000000000000001, 2.0499999999999998, 1.3600000000000001, 1, 0.80000000000000004],
+          "reverseRatio": 3.2999999999999998,
+          "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
           "combat": true,
@@ -4388,6 +4566,70 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.69999999999999996,
+            "peakSlip": 0.16
+          },
+          "longitudinal": {
+            "friction": 0.75,
+            "peakSlip": 0.12
+          }
+        },
+        "tyreVoice": {
+          "fullSpeedMetresPerSimSecond": 18,
+          "ground": {
+            "bandHz": 160,
+            "gain": 0.69999999999999996,
+            "q": 0.59999999999999998,
+            "riseHz": 90,
+            "squeal": 0.69999999999999996
+          },
+          "grounds": {
+            "footstep_grass": {
+              "bandHz": 130,
+              "gain": 0.65000000000000002,
+              "q": 0.59999999999999998,
+              "riseHz": 70,
+              "squeal": 0.10000000000000001
+            },
+            "footstep_leaves": {
+              "bandHz": 150,
+              "gain": 0.59999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 70,
+              "squeal": 0.080000000000000002
+            },
+            "footstep_mud": {
+              "bandHz": 90,
+              "gain": 0.80000000000000004,
+              "q": 0.59999999999999998,
+              "riseHz": 60,
+              "squeal": 0.029999999999999999
+            },
+            "footstep_sand": {
+              "bandHz": 110,
+              "gain": 0.69999999999999996,
+              "q": 0.5,
+              "riseHz": 70,
+              "squeal": 0
+            },
+            "footstep_wood": {
+              "bandHz": 300,
+              "gain": 0.59999999999999998,
+              "q": 0.69999999999999996,
+              "riseHz": 150,
+              "squeal": 0.40000000000000002
+            }
+          },
+          "squeal": {
+            "fullSlip": 0.75,
+            "gain": 0.40000000000000002,
+            "hz": 800,
+            "onsetSlip": 0.34999999999999998,
+            "q": 12
+          }
         }
       },
       "workInProgress": false
@@ -4420,11 +4662,12 @@
       "name": "Truck rear axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.0999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4446,6 +4689,122 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 110,
+          "idleRevs": 700,
+          "redlineRevs": 2900,
+          "torqueCurve": [[700, 380], [1200, 560], [1800, 640], [2400, 580], [2900, 430]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 4.75,
+              "hz": 107.14285714285714,
+              "q": 1.6666666666666665
+            },
+            {
+              "gainDb": 3,
+              "hz": 171.42857142857144,
+              "q": 1.5
+            }
+          ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
+          "cylinders": 6,
+          "inertiaRealSeconds": 0.29999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": {
+              "full": 0.29999999999999999,
+              "off": 0.25
+            },
+            "hz": 600,
+            "q": 0.80000000000000004
+          },
+          "level": 0.39000000000000001,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.029999999999999999,
+              "off": 0.025000000000000001
+            },
+            "hz": 1800,
+            "q": 0.90000000000000002
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.04, 1.3872000000000002],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.5,
+            "hz": 90,
+            "reach": 4
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.029999999999999999,
+                "off": 0.01
+              },
+              "kind": "gear",
+              "order": 14
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "hz": 20,
+            "timing": 0.050000000000000003
+          }
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -4466,6 +4825,11 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [6.2000000000000002, 3.5, 2.1000000000000001, 1.3500000000000001, 1, 0.78000000000000003],
+          "reverseRatio": 5.5999999999999996,
+          "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
           "combat": true,
@@ -5357,11 +5721,16 @@
       "name": "Live axle",
       "size": [12, 3],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "antiRoll": {
+          "dampingNewtonSimSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 3.5,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5430,6 +5799,110 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 40,
+          "idleRevs": 800,
+          "redlineRevs": 6500,
+          "torqueCurve": [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 3.5,
+              "hz": 150,
+              "q": 3.3333333333333335
+            },
+            {
+              "gainDb": 3,
+              "hz": 240,
+              "q": 4
+            }
+          ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
+          "cylinders": 4,
+          "inertiaRealSeconds": 0.10000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "level": 0.23999999999999999,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.4399999999999999, 0.97920000000000007],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.59999999999999998,
+            "hz": 120,
+            "reach": 4
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "hz": 20,
+            "timing": 0.029999999999999999
+          }
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5450,6 +5923,111 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "engine": {
+          "brakingNm": 75,
+          "idleRevs": 750,
+          "redlineRevs": 6200,
+          "torqueCurve": [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 4.4249999999999998,
+              "hz": 111.05263157894737,
+              "q": 2.0999999999999996
+            },
+            {
+              "gainDb": 3,
+              "hz": 177.68421052631581,
+              "q": 2.1499999999999999
+            }
+          ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
+          "cylinders": 8,
+          "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
+          "inertiaRealSeconds": 0.17999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "level": 0.35099999999999998,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.8839999999999999, 1.28112],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.59999999999999998,
+            "hz": 120,
+            "reach": 4
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "hz": 20,
+            "timing": 0.029999999999999999
+          }
         },
         "obstruction": {
           "combat": true,
@@ -5509,32 +6087,12 @@
       "name": "Front strut",
       "size": [4, 6],
       "vehicle": {
-        "capabilities": ["steered", "driven", "structure"],
+        "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "obstruction": {
-          "combat": true,
-          "light": 0.34999999999999998,
-          "sight": true,
-          "sound": true
-        }
-      },
-      "workInProgress": false
-    },
-    {
-      "category": "misc",
-      "id": "front_strut_undriven",
-      "model": "front_strut",
-      "name": "Undriven front strut",
-      "size": [4, 6],
-      "vehicle": {
-        "capabilities": ["steered", "driven", "structure"],
-        "drops": {
-          "brass_case": "brass_case_9mm_on_metal",
-          "default": "item_drop_wood"
-        },
+        "finalDrive": 4.0999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -5577,11 +6135,46 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "gearbox": {
+          "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 2.6000000000000001,
+          "shiftMargin": 0.050000000000000003
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_inline_4wd",
+      "model": "gearbox_inline",
+      "name": "Inline gearbox with transfer case",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 2.6000000000000001,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
         }
       },
       "workInProgress": false
@@ -5597,6 +6190,11 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [3.6000000000000001, 2.1000000000000001, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 3.2999999999999998,
+          "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
           "combat": true,
@@ -6268,6 +6866,10 @@
       "name": "Twist beam axle",
       "size": [12, 3],
       "vehicle": {
+        "antiRoll": {
+          "dampingNewtonSimSecondsPerMetre": 1000,
+          "stiffnessNewtonsPerMetre": 20000
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -6299,6 +6901,70 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.75,
+            "peakSlip": 0.17999999999999999
+          },
+          "longitudinal": {
+            "friction": 0.80000000000000004,
+            "peakSlip": 0.14000000000000001
+          }
+        },
+        "tyreVoice": {
+          "fullSpeedMetresPerSimSecond": 25,
+          "ground": {
+            "bandHz": 300,
+            "gain": 0.5,
+            "q": 0.69999999999999996,
+            "riseHz": 150,
+            "squeal": 1
+          },
+          "grounds": {
+            "footstep_grass": {
+              "bandHz": 200,
+              "gain": 0.5,
+              "q": 0.59999999999999998,
+              "riseHz": 120,
+              "squeal": 0.14999999999999999
+            },
+            "footstep_leaves": {
+              "bandHz": 250,
+              "gain": 0.45000000000000001,
+              "q": 0.59999999999999998,
+              "riseHz": 120,
+              "squeal": 0.10000000000000001
+            },
+            "footstep_mud": {
+              "bandHz": 130,
+              "gain": 0.59999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 80,
+              "squeal": 0.050000000000000003
+            },
+            "footstep_sand": {
+              "bandHz": 180,
+              "gain": 0.55000000000000004,
+              "q": 0.5,
+              "riseHz": 100,
+              "squeal": 0
+            },
+            "footstep_wood": {
+              "bandHz": 500,
+              "gain": 0.45000000000000001,
+              "q": 0.69999999999999996,
+              "riseHz": 250,
+              "squeal": 0.5
+            }
+          },
+          "squeal": {
+            "fullSlip": 0.69999999999999996,
+            "gain": 0.45000000000000001,
+            "hz": 1100,
+            "onsetSlip": 0.29999999999999999,
+            "q": 14
+          }
         }
       },
       "workInProgress": false
@@ -6541,11 +7207,12 @@
       "name": "Portal axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 4.5999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6593,6 +7260,70 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.75,
+            "peakSlip": 0.17999999999999999
+          },
+          "longitudinal": {
+            "friction": 0.80000000000000004,
+            "peakSlip": 0.14000000000000001
+          }
+        },
+        "tyreVoice": {
+          "fullSpeedMetresPerSimSecond": 25,
+          "ground": {
+            "bandHz": 300,
+            "gain": 0.5,
+            "q": 0.69999999999999996,
+            "riseHz": 150,
+            "squeal": 1
+          },
+          "grounds": {
+            "footstep_grass": {
+              "bandHz": 200,
+              "gain": 0.5,
+              "q": 0.59999999999999998,
+              "riseHz": 120,
+              "squeal": 0.14999999999999999
+            },
+            "footstep_leaves": {
+              "bandHz": 250,
+              "gain": 0.45000000000000001,
+              "q": 0.59999999999999998,
+              "riseHz": 120,
+              "squeal": 0.10000000000000001
+            },
+            "footstep_mud": {
+              "bandHz": 130,
+              "gain": 0.59999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 80,
+              "squeal": 0.050000000000000003
+            },
+            "footstep_sand": {
+              "bandHz": 180,
+              "gain": 0.55000000000000004,
+              "q": 0.5,
+              "riseHz": 100,
+              "squeal": 0
+            },
+            "footstep_wood": {
+              "bandHz": 500,
+              "gain": 0.45000000000000001,
+              "q": 0.69999999999999996,
+              "riseHz": 250,
+              "squeal": 0.5
+            }
+          },
+          "squeal": {
+            "fullSlip": 0.69999999999999996,
+            "gain": 0.45000000000000001,
+            "hz": 1100,
+            "onsetSlip": 0.29999999999999999,
+            "q": 14
+          }
         }
       },
       "workInProgress": false
@@ -6690,6 +7421,122 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 90,
+          "idleRevs": 750,
+          "redlineRevs": 3600,
+          "torqueCurve": [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 4.75,
+              "hz": 107.14285714285714,
+              "q": 1.6666666666666665
+            },
+            {
+              "gainDb": 3,
+              "hz": 171.42857142857144,
+              "q": 1.5
+            }
+          ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
+          "cylinders": 6,
+          "inertiaRealSeconds": 0.29999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": {
+              "full": 0.29999999999999999,
+              "off": 0.25
+            },
+            "hz": 600,
+            "q": 0.80000000000000004
+          },
+          "level": 0.39000000000000001,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.029999999999999999,
+              "off": 0.025000000000000001
+            },
+            "hz": 1800,
+            "q": 0.90000000000000002
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.04, 1.3872000000000002],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.5,
+            "hz": 90,
+            "reach": 4
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.029999999999999999,
+                "off": 0.01
+              },
+              "kind": "gear",
+              "order": 14
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "hz": 20,
+            "timing": 0.050000000000000003
+          }
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -6711,11 +7558,46 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "gearbox": {
+          "ratios": [4.7999999999999998, 2.7000000000000002, 1.6000000000000001, 1, 0.75],
+          "reverseRatio": 4.4000000000000004,
+          "shiftMargin": 0.050000000000000003
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_truck_4wd",
+      "model": "gearbox_truck",
+      "name": "Truck gearbox with transfer case",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [4.7999999999999998, 2.7000000000000002, 1.6000000000000001, 1, 0.75],
+          "reverseRatio": 4.4000000000000004,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
         }
       },
       "workInProgress": false
@@ -7212,6 +8094,133 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 300,
+          "idleRevs": 700,
+          "redlineRevs": 2600,
+          "torqueCurve": [[700, 1400], [1200, 2100], [1800, 2400], [2200, 2200], [2600, 1700]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 6,
+              "hz": 100,
+              "q": 0.80000000000000004
+            },
+            {
+              "gainDb": 3,
+              "hz": 160,
+              "q": 1
+            }
+          ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
+          "cylinders": 8,
+          "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
+          "inertiaRealSeconds": 0.45000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": {
+              "full": 0.29999999999999999,
+              "off": 0.25
+            },
+            "hz": 600,
+            "q": 0.80000000000000004
+          },
+          "level": 0.5,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.029999999999999999,
+              "off": 0.025000000000000001
+            },
+            "hz": 1800,
+            "q": 0.90000000000000002
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.6399999999999997, 1.7951999999999999],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.5,
+            "hz": 90,
+            "reach": 4
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.02,
+                "off": 0.0050000000000000001
+              },
+              "kind": "gear",
+              "order": 18
+            },
+            {
+              "gain": {
+                "full": 0.02,
+                "off": 0
+              },
+              "hz": 2200,
+              "kind": "turbo",
+              "lagRealSeconds": 1.2,
+              "spoolFloor": 0.14999999999999999
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "hz": 20,
+            "timing": 0.050000000000000003
+          }
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7358,6 +8367,11 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [4.2000000000000002, 2.5, 1.6000000000000001, 1],
+          "reverseRatio": 4,
+          "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
           "combat": true,
@@ -7571,6 +8585,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.5,
+            "peakSlip": 0.29999999999999999
+          },
+          "longitudinal": {
+            "friction": 1,
+            "peakSlip": 0.10000000000000001
+          }
         }
       },
       "workInProgress": false
@@ -7582,11 +8606,12 @@
       "name": "Track drive sprocket",
       "size": [6, 6],
       "vehicle": {
-        "capabilities": ["driven"],
+        "capabilities": [],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.5999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -7634,6 +8659,16 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.5,
+            "peakSlip": 0.29999999999999999
+          },
+          "longitudinal": {
+            "friction": 1,
+            "peakSlip": 0.10000000000000001
+          }
         }
       },
       "workInProgress": false
@@ -7887,6 +8922,111 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 70,
+          "idleRevs": 700,
+          "redlineRevs": 5200,
+          "torqueCurve": [[700, 280], [1800, 360], [3000, 400], [4200, 370], [5200, 290]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 4.4249999999999998,
+              "hz": 111.05263157894737,
+              "q": 2.0999999999999996
+            },
+            {
+              "gainDb": 3,
+              "hz": 177.68421052631581,
+              "q": 2.1499999999999999
+            }
+          ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
+          "cylinders": 8,
+          "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
+          "inertiaRealSeconds": 0.17999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "level": 0.35099999999999998,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.8839999999999999, 1.28112],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.59999999999999998,
+            "hz": 120,
+            "reach": 4
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "hz": 20,
+            "timing": 0.029999999999999999
+          }
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8081,6 +9221,70 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.75,
+            "peakSlip": 0.17999999999999999
+          },
+          "longitudinal": {
+            "friction": 0.80000000000000004,
+            "peakSlip": 0.14000000000000001
+          }
+        },
+        "tyreVoice": {
+          "fullSpeedMetresPerSimSecond": 25,
+          "ground": {
+            "bandHz": 300,
+            "gain": 0.5,
+            "q": 0.69999999999999996,
+            "riseHz": 150,
+            "squeal": 1
+          },
+          "grounds": {
+            "footstep_grass": {
+              "bandHz": 200,
+              "gain": 0.5,
+              "q": 0.59999999999999998,
+              "riseHz": 120,
+              "squeal": 0.14999999999999999
+            },
+            "footstep_leaves": {
+              "bandHz": 250,
+              "gain": 0.45000000000000001,
+              "q": 0.59999999999999998,
+              "riseHz": 120,
+              "squeal": 0.10000000000000001
+            },
+            "footstep_mud": {
+              "bandHz": 130,
+              "gain": 0.59999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 80,
+              "squeal": 0.050000000000000003
+            },
+            "footstep_sand": {
+              "bandHz": 180,
+              "gain": 0.55000000000000004,
+              "q": 0.5,
+              "riseHz": 100,
+              "squeal": 0
+            },
+            "footstep_wood": {
+              "bandHz": 500,
+              "gain": 0.45000000000000001,
+              "q": 0.69999999999999996,
+              "riseHz": 250,
+              "squeal": 0.5
+            }
+          },
+          "squeal": {
+            "fullSlip": 0.69999999999999996,
+            "gain": 0.45000000000000001,
+            "hz": 1100,
+            "onsetSlip": 0.29999999999999999,
+            "q": 14
+          }
         }
       },
       "workInProgress": false
@@ -8189,6 +9393,110 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "engine": {
+          "brakingNm": 40,
+          "idleRevs": 800,
+          "redlineRevs": 6500,
+          "torqueCurve": [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 3.5,
+              "hz": 150,
+              "q": 3.3333333333333335
+            },
+            {
+              "gainDb": 3,
+              "hz": 240,
+              "q": 4
+            }
+          ],
+          "cabin": {
+            "gain": 0.90000000000000002,
+            "lowpassHz": 1800
+          },
+          "cylinders": 4,
+          "inertiaRealSeconds": 0.10000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "level": 0.23999999999999999,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.02,
+              "off": 0.050000000000000003
+            },
+            "hz": 2500,
+            "q": 1.2
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.059999999999999998,
+            "airflowHz": 700,
+            "closedThrottle": 0.10000000000000001,
+            "pops": {
+              "chance": 0.14999999999999999,
+              "decayRealSeconds": 0.0040000000000000001,
+              "gain": 0.59999999999999998,
+              "thinning": 0.59999999999999998
+            },
+            "tone": 0.040000000000000001,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.40000000000000002,
+            "dampingHz": 700,
+            "feedback": 0.5,
+            "lengthsMetres": [1.4399999999999999, 0.97920000000000007],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 3,
+              "redline": 14
+            },
+            "decayDegrees": {
+              "idle": 16,
+              "redline": 70
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.34999999999999998
+            },
+            "lowCutHz": 55
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.050000000000000003,
+            "timing": 0.040000000000000001
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.59999999999999998,
+            "hz": 120,
+            "reach": 4
+          },
+          "whines": [],
+          "wobble": {
+            "gain": 0.059999999999999998,
+            "hz": 20,
+            "timing": 0.029999999999999999
+          }
         },
         "obstruction": {
           "combat": true,
@@ -8847,6 +10155,133 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "engine": {
+          "brakingNm": 160,
+          "idleRevs": 700,
+          "redlineRevs": 3200,
+          "torqueCurve": [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 6,
+              "hz": 100,
+              "q": 0.80000000000000004
+            },
+            {
+              "gainDb": 3,
+              "hz": 160,
+              "q": 1
+            }
+          ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
+          "cylinders": 8,
+          "firingBanks": [0, 0, 1, 0, 1, 1, 0, 1],
+          "inertiaRealSeconds": 0.45000000000000001,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": {
+              "full": 0.29999999999999999,
+              "off": 0.25
+            },
+            "hz": 600,
+            "q": 0.80000000000000004
+          },
+          "level": 0.5,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.029999999999999999,
+              "off": 0.025000000000000001
+            },
+            "hz": 1800,
+            "q": 0.90000000000000002
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.6399999999999997, 1.7951999999999999],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.5,
+            "hz": 90,
+            "reach": 4
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.02,
+                "off": 0.0050000000000000001
+              },
+              "kind": "gear",
+              "order": 18
+            },
+            {
+              "gain": {
+                "full": 0.02,
+                "off": 0
+              },
+              "hz": 2200,
+              "kind": "turbo",
+              "lagRealSeconds": 1.2,
+              "spoolFloor": 0.14999999999999999
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "hz": 20,
+            "timing": 0.050000000000000003
+          }
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8868,11 +10303,46 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "gearbox": {
+          "ratios": [6.5, 3.7999999999999998, 2.3999999999999999, 1.55, 1, 0.75],
+          "reverseRatio": 6,
+          "shiftMargin": 0.050000000000000003
+        },
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_heavy_4wd",
+      "model": "gearbox_heavy",
+      "name": "Heavy gearbox with transfer case",
+      "size": [6, 4],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [6.5, 3.7999999999999998, 2.3999999999999999, 1.55, 1, 0.75],
+          "reverseRatio": 6,
+          "shiftMargin": 0.050000000000000003
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        },
+        "split": {
+          "front": 0.5,
+          "rear": 0.5
         }
       },
       "workInProgress": false
@@ -8926,11 +10396,12 @@
       "name": "Driven axle",
       "size": [12, 4],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.7999999999999998,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -8957,6 +10428,70 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.69999999999999996,
+            "peakSlip": 0.16
+          },
+          "longitudinal": {
+            "friction": 0.75,
+            "peakSlip": 0.12
+          }
+        },
+        "tyreVoice": {
+          "fullSpeedMetresPerSimSecond": 18,
+          "ground": {
+            "bandHz": 160,
+            "gain": 0.69999999999999996,
+            "q": 0.59999999999999998,
+            "riseHz": 90,
+            "squeal": 0.69999999999999996
+          },
+          "grounds": {
+            "footstep_grass": {
+              "bandHz": 130,
+              "gain": 0.65000000000000002,
+              "q": 0.59999999999999998,
+              "riseHz": 70,
+              "squeal": 0.10000000000000001
+            },
+            "footstep_leaves": {
+              "bandHz": 150,
+              "gain": 0.59999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 70,
+              "squeal": 0.080000000000000002
+            },
+            "footstep_mud": {
+              "bandHz": 90,
+              "gain": 0.80000000000000004,
+              "q": 0.59999999999999998,
+              "riseHz": 60,
+              "squeal": 0.029999999999999999
+            },
+            "footstep_sand": {
+              "bandHz": 110,
+              "gain": 0.69999999999999996,
+              "q": 0.5,
+              "riseHz": 70,
+              "squeal": 0
+            },
+            "footstep_wood": {
+              "bandHz": 300,
+              "gain": 0.59999999999999998,
+              "q": 0.69999999999999996,
+              "riseHz": 150,
+              "squeal": 0.40000000000000002
+            }
+          },
+          "squeal": {
+            "fullSlip": 0.75,
+            "gain": 0.40000000000000002,
+            "hz": 800,
+            "onsetSlip": 0.34999999999999998,
+            "q": 12
+          }
         }
       },
       "workInProgress": false
@@ -9052,11 +10587,12 @@
       "name": "Heavy drive axle",
       "size": [12, 3],
       "vehicle": {
-        "capabilities": ["driven", "structure"],
+        "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
+        "finalDrive": 5.5999999999999996,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -9077,6 +10613,122 @@
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
+        },
+        "engine": {
+          "brakingNm": 220,
+          "idleRevs": 650,
+          "redlineRevs": 2800,
+          "torqueCurve": [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]]
+        },
+        "engineVoice": {
+          "body": [
+            {
+              "gainDb": 4.75,
+              "hz": 107.14285714285714,
+              "q": 1.6666666666666665
+            },
+            {
+              "gainDb": 3,
+              "hz": 171.42857142857144,
+              "q": 1.5
+            }
+          ],
+          "cabin": {
+            "gain": 0.55000000000000004,
+            "lowpassHz": 1200
+          },
+          "cylinders": 6,
+          "inertiaRealSeconds": 0.29999999999999999,
+          "intake": {
+            "gain": {
+              "full": 0.17999999999999999,
+              "off": 0.040000000000000001
+            },
+            "hz": 900,
+            "valveDepth": 0.59999999999999998
+          },
+          "knock": {
+            "decayDegrees": 10,
+            "gain": {
+              "full": 0.29999999999999999,
+              "off": 0.25
+            },
+            "hz": 600,
+            "q": 0.80000000000000004
+          },
+          "level": 0.39000000000000001,
+          "loadExponent": 0.69999999999999996,
+          "mechanical": {
+            "gain": {
+              "full": 0.029999999999999999,
+              "off": 0.025000000000000001
+            },
+            "hz": 1800,
+            "q": 0.90000000000000002
+          },
+          "noiseMakeup": 3,
+          "overrun": {
+            "airflow": 0.080000000000000002,
+            "airflowHz": 500,
+            "closedThrottle": 0.10000000000000001,
+            "tone": 0.050000000000000003,
+            "toneOrder": 1.5
+          },
+          "pipe": {
+            "bankLengthMetres": 0.59999999999999998,
+            "dampingHz": 450,
+            "feedback": 0.55000000000000004,
+            "lengthsMetres": [2.04, 1.3872000000000002],
+            "mix": 0.69999999999999996
+          },
+          "pulse": {
+            "attackDegrees": {
+              "idle": 2,
+              "redline": 8
+            },
+            "decayDegrees": {
+              "idle": 12,
+              "redline": 50
+            },
+            "gain": {
+              "full": 1,
+              "off": 0.29999999999999999
+            },
+            "lowCutHz": 50
+          },
+          "subCutHz": 28,
+          "turbulence": {
+            "depth": 0.40000000000000002,
+            "hz": 2000,
+            "max": 1.5,
+            "surge": 3,
+            "surgeRealSeconds": 0.29999999999999999
+          },
+          "unevenness": {
+            "gain": 0.10000000000000001,
+            "timing": 0.070000000000000007
+          },
+          "virtualBass": {
+            "drive": 4,
+            "gain": 0.5,
+            "hz": 90,
+            "reach": 4
+          },
+          "whines": [
+            {
+              "gain": {
+                "full": 0.029999999999999999,
+                "off": 0.01
+              },
+              "kind": "gear",
+              "order": 14
+            }
+          ],
+          "wobble": {
+            "gain": 0.10000000000000001,
+            "hz": 20,
+            "timing": 0.050000000000000003
+          }
         },
         "obstruction": {
           "combat": true,
@@ -9167,6 +10819,70 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        },
+        "tyre": {
+          "lateral": {
+            "friction": 0.69999999999999996,
+            "peakSlip": 0.16
+          },
+          "longitudinal": {
+            "friction": 0.75,
+            "peakSlip": 0.12
+          }
+        },
+        "tyreVoice": {
+          "fullSpeedMetresPerSimSecond": 18,
+          "ground": {
+            "bandHz": 160,
+            "gain": 0.69999999999999996,
+            "q": 0.59999999999999998,
+            "riseHz": 90,
+            "squeal": 0.69999999999999996
+          },
+          "grounds": {
+            "footstep_grass": {
+              "bandHz": 130,
+              "gain": 0.65000000000000002,
+              "q": 0.59999999999999998,
+              "riseHz": 70,
+              "squeal": 0.10000000000000001
+            },
+            "footstep_leaves": {
+              "bandHz": 150,
+              "gain": 0.59999999999999998,
+              "q": 0.59999999999999998,
+              "riseHz": 70,
+              "squeal": 0.080000000000000002
+            },
+            "footstep_mud": {
+              "bandHz": 90,
+              "gain": 0.80000000000000004,
+              "q": 0.59999999999999998,
+              "riseHz": 60,
+              "squeal": 0.029999999999999999
+            },
+            "footstep_sand": {
+              "bandHz": 110,
+              "gain": 0.69999999999999996,
+              "q": 0.5,
+              "riseHz": 70,
+              "squeal": 0
+            },
+            "footstep_wood": {
+              "bandHz": 300,
+              "gain": 0.59999999999999998,
+              "q": 0.69999999999999996,
+              "riseHz": 150,
+              "squeal": 0.40000000000000002
+            }
+          },
+          "squeal": {
+            "fullSlip": 0.75,
+            "gain": 0.40000000000000002,
+            "hz": 800,
+            "onsetSlip": 0.34999999999999998,
+            "q": 12
+          }
         }
       },
       "workInProgress": false
@@ -26136,6 +27852,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "hatchback_gearbox",
           "supportedBy": ["engine"]
@@ -26236,6 +27955,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "hatchback_front_strut",
           "service": {
@@ -26254,6 +27976,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "hatchback_front_strut",
@@ -26558,6 +28283,9 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "id": "rear_axle",
           "part": "hoist_rear_axle",
           "supportedBy": ["frame_rail_near", "frame_rail_far"]
@@ -26570,12 +28298,18 @@
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "hoist_gearbox",
           "supportedBy": ["engine", "crossmember_gearbox"]
         },
         {
           "at": [0, 0, 0],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "prop_shaft",
           "part": "hoist_prop_shaft",
           "supportedBy": ["gearbox", "rear_axle"]
@@ -26914,6 +28648,9 @@
         },
         {
           "at": [0.35999999999999999, 0.29999999999999999, 1.3799999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "gearbox_transaxle",
           "supportedBy": ["engine"]
@@ -27045,12 +28782,18 @@
         },
         {
           "at": [-0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
@@ -27189,6 +28932,9 @@
         },
         {
           "at": [0.35999999999999999, 0.29999999999999999, 1.3799999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "gearbox_transaxle",
           "supportedBy": ["engine"]
@@ -27327,12 +29073,18 @@
         },
         {
           "at": [-0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_near",
           "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "front_strut_far",
           "mirror": true,
           "part": "front_strut",
@@ -27469,18 +29221,27 @@
         },
         {
           "at": [0, 0.20000000000000001, 0.55000000000000004],
+          "drive": {
+            "from": "engine"
+          },
           "id": "gearbox",
           "part": "gearbox_inline",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, -0.0030000000000000001, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "id": "rear_axle",
           "part": "beam_axle_light",
           "supportedBy": ["shell"]
         },
         {
           "at": [0, 0.23999999999999999, -0.38],
+          "drive": {
+            "from": "gearbox"
+          },
           "id": "prop_shaft",
           "part": "prop_shaft_short",
           "supportedBy": ["gearbox", "rear_axle"]
@@ -27570,14 +29331,14 @@
         {
           "at": [-0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_near",
-          "part": "front_strut_undriven",
+          "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
           "at": [0.76000000000000001, 0.33100000000000002, 1.55],
           "id": "front_strut_far",
           "mirror": true,
-          "part": "front_strut_undriven",
+          "part": "front_strut",
           "supportedBy": ["shell"]
         },
         {
@@ -27746,6 +29507,9 @@
         },
         {
           "at": [0, 0, 1.6499999999999999],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-fde",
           "id": "front_axle",
           "part": "light_tactical_vehicle_portal_axle",
@@ -27753,6 +29517,9 @@
         },
         {
           "at": [0, 0, -1.95],
+          "drive": {
+            "from": "rear_prop_shaft"
+          },
           "finish": "paint-fde",
           "id": "rear_axle",
           "part": "light_tactical_vehicle_portal_axle",
@@ -27767,13 +29534,20 @@
         },
         {
           "at": [0, 0.57999999999999996, 0.58999999999999997],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-fde",
           "id": "gearbox",
-          "part": "gearbox_truck",
+          "part": "gearbox_truck_4wd",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.54000000000000004, -0.87],
+          "drive": {
+            "from": "gearbox",
+            "output": "rear"
+          },
           "finish": "paint-fde",
           "id": "rear_prop_shaft",
           "part": "light_tactical_vehicle_rear_prop_shaft",
@@ -27781,6 +29555,10 @@
         },
         {
           "at": [-0.20000000000000001, 0.55000000000000004, 1.02],
+          "drive": {
+            "from": "gearbox",
+            "output": "front"
+          },
           "finish": "paint-fde",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
@@ -28186,6 +29964,9 @@
         },
         {
           "at": [0, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-olive",
           "id": "transmission",
           "part": "cv9040_transmission",
@@ -28270,6 +30051,9 @@
         },
         {
           "at": [-1.24, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "transmission"
+          },
           "finish": "paint-olive",
           "id": "sprocket_near",
           "part": "track_sprocket_armoured",
@@ -28278,6 +30062,9 @@
         },
         {
           "at": [1.24, 0.83999999999999997, 2.6200000000000001],
+          "drive": {
+            "from": "transmission"
+          },
           "finish": "paint-olive",
           "id": "sprocket_far",
           "mirror": true,
@@ -28795,13 +30582,19 @@
         },
         {
           "at": [0, 0.45000000000000001, 0.63],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-sand",
           "id": "gearbox",
-          "part": "gearbox_inline",
+          "part": "gearbox_inline_4wd",
           "supportedBy": ["engine"]
         },
         {
           "at": [0, 0.032000000000000028, 1.3400000000000001],
+          "drive": {
+            "from": "front_prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "front_axle",
           "part": "beam_axle_light",
@@ -28809,6 +30602,9 @@
         },
         {
           "at": [0, 0.032000000000000028, -1.2],
+          "drive": {
+            "from": "prop_shaft"
+          },
           "finish": "paint-sand",
           "id": "rear_axle",
           "part": "beam_axle_light",
@@ -28816,6 +30612,10 @@
         },
         {
           "at": [0, 0.33000000000000002, -0.5],
+          "drive": {
+            "from": "gearbox",
+            "output": "rear"
+          },
           "finish": "paint-sand",
           "id": "prop_shaft",
           "part": "prop_shaft_short",
@@ -28823,6 +30623,10 @@
         },
         {
           "at": [0, 0.33000000000000002, 0.73999999999999999],
+          "drive": {
+            "from": "gearbox",
+            "output": "front"
+          },
           "finish": "paint-sand",
           "id": "front_prop_shaft",
           "part": "prop_shaft_short",
@@ -29136,6 +30940,9 @@
         },
         {
           "at": [0.35999999999999999, 0.29999999999999999, 1.3799999999999999],
+          "drive": {
+            "from": "engine"
+          },
           "finish": "paint-silver",
           "id": "gearbox",
           "part": "gearbox_transaxle",
@@ -29322,6 +31129,9 @@
         },
         {
           "at": [-0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-silver",
           "id": "front_strut_near",
           "part": "front_strut",
@@ -29329,6 +31139,9 @@
         },
         {
           "at": [0.745, 0.28000000000000003, 1.3999999999999999],
+          "drive": {
+            "from": "gearbox"
+          },
           "finish": "paint-silver",
           "id": "front_strut_far",
           "mirror": true,

@@ -1,5 +1,6 @@
 import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
+import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
 import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
@@ -19,6 +20,7 @@ import { finishOf, LAP_LIFT_METRES, type Lap, lapJson, parseLap, storedLap, stor
 import { LookAheadCircles } from './lookAhead.ts';
 import { PerfRecorder, perfReportJson, rampLengthsOf } from './perfRecorder.ts';
 import { forwardOf, type Placement, PoseTrail, placementOf } from './poseTrail.ts';
+import { spikeSoundState, voicesOfCar } from './soundState.ts';
 import { type CarPose, SpikeWorld } from './spikeWorld.ts';
 import { drawnAhead, generatedAhead, sourceOf } from './terrainSource.ts';
 import { SURFACE_KINDS, type SurfaceKind, type TerrainSource } from './terrainSurfaces.ts';
@@ -59,6 +61,8 @@ interface TakenCar {
   readonly name: string;
   readonly parked: ParkedPlacement;
   readonly model: CarModel;
+  /** What its parts sound like; empty for a build whose parts carry no voice data. */
+  readonly voices: VehicleVoices;
   readonly eye: readonly [number, number, number] | undefined;
 }
 
@@ -190,12 +194,14 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     if (taken && taken.id !== id) {
       hooks.vehicleMeshes.carry(taken.id, undefined);
     }
+    const model = carModelOf(registry, vehicle);
     taken = {
       id,
       key: vehicle.placementKey,
       name: vehicleName(registry, vehicle),
       parked: parkedPlacementOf(vehicle, blockSize),
-      model: carModelOf(registry, vehicle),
+      model,
+      voices: voicesOfCar(registry, vehicle, model),
       eye: driverEyeOf(registry, vehicle),
     };
     return taken;
@@ -397,6 +403,28 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     };
   };
 
+  /** Sounds the car while the player drives it, and nothing otherwise: a car left standing is switched off. */
+  const sound = (spike: SpikeWorld, car: TakenCar, terrain: TerrainSource): void => {
+    const pose = spike.carPose();
+    if (!(driving && pose)) {
+      hooks.vehicleAudio.feed([]);
+      return;
+    }
+    const state = spikeSoundState({
+      car: car.model,
+      pose,
+      drive: spike.driveReading(),
+      wheelPoses: spike.wheelPoses(),
+      input: spike.driveInput,
+      source: terrain,
+      blocks: registry.blocks,
+    });
+    const { x, y, z } = pose.position;
+    hooks.vehicleAudio.feed([
+      { key: car.key, positionMetres: [x, y, z], occupied: true, params: vehicleVoiceParams(car.voices, state) },
+    ]);
+  };
+
   return {
     async takeNearestCar() {
       const build = nearestBuild();
@@ -533,8 +561,9 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       const startedRealMs = performance.now();
       perf?.begin(startedRealMs);
       world.advance(hooks.sim.time);
-      if (taken) {
+      if (taken && source) {
         draw(world, taken, simSeconds);
+        sound(world, taken, source);
       }
       const pose = world.carPose();
       wireframe.update(taken?.model, pose, world);

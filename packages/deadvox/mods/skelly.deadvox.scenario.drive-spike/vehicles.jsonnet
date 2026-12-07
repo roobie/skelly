@@ -1,16 +1,18 @@
 // A mass-placement pair: the hatchback carrying one ballast weight low in the engine bay, and the same car carrying it
 // in the boot. Same parts, so the same total mass, and the weight moves by about a third of the car's length with
-// nothing tuned to the difference. The weight is a spare truck gearbox: compact and heavy enough to shift the centre of
-// mass noticeably between two places that fit its box. It is a part the ground-vehicles pack already declares and the
-// hatchback does not use, so this pack declares no model of its own.
+// nothing tuned to the difference. The weight is a spare truck gearbox's model: compact and heavy enough to shift the
+// centre of mass noticeably between two places that fit its box. Its part has no capability, so it cannot join the
+// drive however a build links its parts, and it reuses the ground-vehicles model, so this pack declares no model of its
+// own.
 //
 // Every build the pad stands on also has a loaded twin that carries a block of the same weights in a place it leaves
 // empty, so no load cuts into another fitting. The handling probes then weigh each build empty and laden by blueprint,
 // and no probe invents a mass.
 //
 // The independent twin of the classic 4x4 has the same wheels in the same places, but no wheel rests on a beam: each
-// rests on a strut of its own. The beams stay as crossmembers that carry no wheel, so the twin's mass and silhouette are
-// the 4x4's, plus the two rear struts' own weight.
+// rests on a strut of its own. The beams stay as crossmembers that carry the struts and keep the axle's anti-roll bar,
+// so the twin's mass, silhouette and bars are the 4x4's, plus the two rear struts' own weight, and the pair differs only
+// in what couples an axle's wheels.
 //
 // The bogie twin of the cargo truck hangs its two rear axles from a tandem bogie, whose walking beams share the load
 // between them about a trunnion midway between the axles, where the truck's own axles each hang on their own springs.
@@ -21,11 +23,17 @@ local blueprintOf(id) = [blueprint for blueprint in groundVehicles.vehicleBluepr
 local itemOf(id) = [item for item in groundVehicles.items if item.id == id][0];
 local hatchback = blueprintOf('hatchback');
 local classic4x4 = blueprintOf('classic_4x4');
+local gearbox = itemOf('gearbox_truck');
+local ballast = std.objectRemoveKey(gearbox, 'vehicle') + {
+  id: 'ballast_weight',
+  name: 'Ballast weight',
+  vehicle: std.objectRemoveKey(gearbox.vehicle, 'gearbox') + { capabilities: [] },
+};
 // The model's origin is the centre of its base, so a fitting's place is where the box's base should stand.
 local carrying(id, name, at) = hatchback + {
   id: id,
   name: name,
-  fittings: hatchback.fittings + [{ id: 'ballast', part: 'gearbox_truck', at: at, supportedBy: ['shell'] }],
+  fittings: hatchback.fittings + [{ id: 'ballast', part: ballast.id, at: at, supportedBy: ['shell'] }],
 };
 
 // A weight is 110 kg and stands 0.44 m across and 0.75 m along the vehicle; a load is a grid of them.
@@ -37,7 +45,7 @@ local loaded(blueprint, load) = blueprint + {
   fittings: blueprint.fittings + [
     {
       id: 'load_%d_%d' % [column, row],
-      part: 'gearbox_truck',
+      part: ballast.id,
       at: [
         load.at[0] + (column - (load.columns - 1) / 2) * weightAcross,
         load.at[1],
@@ -50,31 +58,39 @@ local loaded(blueprint, load) = blueprint + {
   ],
 };
 
-// A 4x4 on independent supports. The front struts rest on the hull and carry both steering and drive as they did on
-// the beam; the rear wheels gain the struts the front has, without its steering.
-local crossmember = itemOf('beam_axle_light') + {
+// A 4x4 on independent supports. The front struts carry both steering and drive as they did on the beam; the rear
+// wheels gain the struts the front has, without its steering. Each strut takes its drive from the shaft its beam took,
+// geared as the beam was, so the twin's drive reaches the road as the 4x4's does.
+local beam = itemOf('beam_axle_light');
+local crossmember = beam + {
   id: 'crossmember_light',
   name: 'Crossmember',
-  vehicle+: { capabilities: ['structure'], suspension:: null },
+  vehicle+: { capabilities: ['structure'], suspension:: null, finalDrive:: null },
 };
-local rearStrut = itemOf('front_strut') + {
+local twinFrontStrut = itemOf('front_strut') + {
+  id: 'twin_front_strut',
+  name: 'Front strut, beam gearing',
+  vehicle+: { finalDrive: beam.vehicle.finalDrive },
+};
+local rearStrut = twinFrontStrut + {
   id: 'rear_strut',
   name: 'Rear strut',
-  vehicle+: { capabilities: [capability for capability in itemOf('front_strut').vehicle.capabilities if capability != 'steered'] },
+  vehicle+: { capabilities: [capability for capability in twinFrontStrut.vehicle.capabilities if capability != 'steered'] },
 };
 local fittingOf(id) = [fitting for fitting in classic4x4.fittings if fitting.id == id][0];
 local rearStrutFor(side) = fittingOf('front_strut_' + side) + {
   id: 'rear_strut_' + side,
   part: 'rear_strut',
   at: [fittingOf('front_strut_' + side).at[0], fittingOf('front_strut_' + side).at[1], fittingOf('rear_wheel_' + side).at[2]],
-  supportedBy: ['shell'],
+  supportedBy: ['rear_axle'],
+  drive: { from: 'prop_shaft' },
 };
 local independent = classic4x4 + {
   id: 'classic_4x4_independent',
   name: '4×4, independent suspension',
   fittings: [
-    if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then fitting + { part: 'crossmember_light' }
-    else if std.startsWith(fitting.id, 'front_strut_') then fitting + { supportedBy: ['shell'] }
+    if fitting.id == 'front_axle' || fitting.id == 'rear_axle' then std.objectRemoveKey(fitting, 'drive') + { part: 'crossmember_light' }
+    else if std.startsWith(fitting.id, 'front_strut_') then fitting + { part: twinFrontStrut.id, drive: { from: 'front_prop_shaft' } }
     else if std.startsWith(fitting.id, 'rear_wheel_') then fitting + { supportedBy: ['rear_strut_' + std.split(fitting.id, '_')[2]] }
     else fitting
     for fitting in classic4x4.fittings
@@ -120,7 +136,7 @@ local portalLoad = { at: [0, 0.95, -1.99], columns: 3, rows: 1, on: 'bed_floor' 
 local bedLoad = { at: [0, 1.5, -0.2], columns: 4, rows: 4, on: 'bed_floor' };
 local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
-  items: [crossmember, rearStrut, bogie],
+  items: [ballast, crossmember, twinFrontStrut, rearStrut, bogie],
   vehicleBlueprints: [
     ballastFront,
     ballastAft,

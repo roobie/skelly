@@ -9,7 +9,8 @@ type TemporalUnit =
   | 'PerMinute'
   | 'PerHour'
   | 'PerSecondSquared';
-type TemporalDimension = 'duration' | 'instant' | 'timeOfDay' | 'rate' | 'acceleration';
+/** `damping` is a force per speed, so its seconds multiply rather than divide. */
+type TemporalDimension = 'duration' | 'instant' | 'timeOfDay' | 'rate' | 'acceleration' | 'damping';
 
 export interface TemporalField {
   readonly path: string;
@@ -99,6 +100,27 @@ export const TEMPORAL_FIELDS = [
   { path: 'items.vehicle.cargoSpace.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.service.durationSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
   { path: 'items.vehicle.opening.handlingSimSeconds', clock: 'Sim', unit: 'Seconds', dimension: 'duration' },
+  { path: 'items.vehicle.engineVoice.whines[].lagRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
+  {
+    path: 'items.vehicle.engineVoice.turbulence.surgeRealSeconds',
+    clock: 'Real',
+    unit: 'Seconds',
+    dimension: 'duration',
+  },
+  {
+    path: 'items.vehicle.engineVoice.overrun.pops.decayRealSeconds',
+    clock: 'Real',
+    unit: 'Seconds',
+    dimension: 'duration',
+  },
+  { path: 'items.vehicle.engineVoice.inertiaRealSeconds', clock: 'Real', unit: 'Seconds', dimension: 'duration' },
+  { path: 'items.vehicle.tyreVoice.fullSpeedMetresPerSimSecond', clock: 'Sim', unit: 'PerSecond', dimension: 'rate' },
+  {
+    path: 'items.vehicle.antiRoll.dampingNewtonSimSecondsPerMetre',
+    clock: 'Sim',
+    unit: 'Seconds',
+    dimension: 'damping',
+  },
   {
     path: 'vehicleBlueprints[].fittings[].service.durationSimSeconds',
     clock: 'Sim',

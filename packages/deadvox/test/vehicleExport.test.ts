@@ -55,8 +55,68 @@ const modPart = (
   ],
 });
 
+const engineVoice = {
+  cylinders: 4,
+  level: 0.5,
+  unevenness: { timing: 0.05, gain: 0.05 },
+  wobble: { timing: 0.03, gain: 0.05, hz: 20 },
+  pulse: {
+    attackDegrees: { idle: 5, redline: 15 },
+    decayDegrees: { idle: 30, redline: 70 },
+    gain: { off: 0.3, full: 1 },
+    lowCutHz: 40,
+  },
+  turbulence: { depth: 0.4, surge: 2, surgeRealSeconds: 0.3, hz: 2000, max: 1.5 },
+  intake: { gain: { off: 0.05, full: 0.2 }, hz: 900, valveDepth: 0.6 },
+  mechanical: { gain: { off: 0.1, full: 0.03 }, hz: 2500, q: 1 },
+  overrun: { closedThrottle: 0.1, airflow: 0.1, airflowHz: 700, tone: 0.05, toneOrder: 1.5 },
+  pipe: { lengthsMetres: [2], feedback: 0.5, dampingHz: 600, bankLengthMetres: 0.4, mix: 0.7 },
+  body: [{ hz: 150, q: 2, gainDb: 6 }],
+  virtualBass: { hz: 120, gain: 0.5, drive: 4, reach: 4 },
+  subCutHz: 28,
+  noiseMakeup: 3,
+  loadExponent: 0.7,
+  cabin: { lowpassHz: 1500, gain: 0.5 },
+  whines: [],
+  inertiaRealSeconds: 0.1,
+};
+const groundVoice = { gain: 0.3, bandHz: 500, q: 1, riseHz: 100, squeal: 0 };
+const tyreVoice = (ground?: string) => ({
+  fullSpeedMetresPerSimSecond: 20,
+  ground: groundVoice,
+  ...(ground ? { grounds: { [ground]: groundVoice } } : {}),
+  squeal: { hz: 1000, q: 10, gain: 0.5, onsetSlip: 0.2, fullSlip: 0.8 },
+});
+
 const fitting = (id: string, part: string, supportedBy: string[] = []) => ({ id, part, at: [0, 0, 0], supportedBy });
 const blueprint = (...fittings: object[]) => ({ vehicleBlueprints: [{ id: 'fixture_cart', name: 'Cart', fittings }] });
+
+/** A part model whose collision reaches below its origin, so it may spin as a wheel about it. */
+const hubModel = (id: string) => ({
+  ...battery,
+  id,
+  parts: { body: { ...battery.parts.body, collision: [{ min: [-0.1, -0.1, -0.1], max: [0.1, 0.1, 0.1] }] } },
+});
+
+/** A structure axle with an anti-roll bar, carrying a wheel at each of `wheelsX` across the vehicle. */
+const barredAxle = (...wheelsX: number[]) => {
+  const axle = modPart('fixture_cell', ['structure'], undefined, {
+    antiRoll: { stiffnessNewtonsPerMetre: 1, dampingNewtonSimSecondsPerMetre: 1 },
+  });
+  const wheel = modPart('fixture_wheel', ['structure', 'wheel'], hubModel('fixture_wheel'));
+  return {
+    models: [...axle.models, ...wheel.models],
+    items: [...axle.items, ...wheel.items.map((item) => ({ ...item, name: 'Fixture wheel' }))],
+    ...blueprint(
+      fitting('axle', 'fixture_cell'),
+      ...wheelsX.map((x, index) => ({
+        ...fitting(`wheel_${index}`, 'fixture_wheel', ['axle']),
+        at: [x, 0, 0],
+        spin: true,
+      })),
+    ),
+  };
+};
 
 const fittingOf = (registry: Registry, host: string, id: string): PlacedFitting =>
   loadVehicleBlueprint(registry, host).fittings.find((placed) => placed.id === id)!;
@@ -137,6 +197,7 @@ describe('vehicle export contract', () => {
 
   const bare = { ...battery, id: 'fixture_cell', parts: { body: { massKg: 1, centreOfMass: [0, 0, 0] } } };
   const solidAxle = { kind: 'solid', articulationMetres: 0.3, springTrackMetres: 1 };
+  const antiRoll = { stiffnessNewtonsPerMetre: 1, dampingNewtonSimSecondsPerMetre: 1 };
   // Each row names the path its issue must point at, so a refusal can't pass for another reason.
   const refusals: [string, object, string][] = [
     ['an unsupported capability', modPart('fixture_cell', ['teleport']), '.vehicle.capabilities[0]'],
@@ -200,6 +261,26 @@ describe('vehicle export contract', () => {
     ],
     ['a lifting part without a rated load', modPart('fixture_cell', ['lift']), 'items[0].vehicle'],
     [
+      'an engine voice on a part that is no power part',
+      modPart('fixture_cell', ['structure'], undefined, { engineVoice }),
+      'items[0].vehicle.engineVoice',
+    ],
+    [
+      'an engine voice on a power part with no engine data to read its range from',
+      modPart('fixture_cell', ['power'], undefined, { engineVoice }),
+      'items[0].vehicle.engine',
+    ],
+    [
+      'a tyre voice on a part that is no wheel',
+      modPart('fixture_cell', ['structure'], undefined, { tyreVoice: tyreVoice() }),
+      'items[0].vehicle.tyreVoice',
+    ],
+    [
+      'a tyre voice ground that names no sound event',
+      modPart('fixture_cell', ['wheel'], undefined, { tyreVoice: tyreVoice('footstep_no_such_ground') }),
+      'items[0].vehicle.tyreVoice.grounds.footstep_no_such_ground',
+    ],
+    [
       'a rated load on a part that does not lift',
       modPart('fixture_cell', ['structure'], undefined, { ratedLoadKg: 500 }),
       'items[0].vehicle',
@@ -225,15 +306,31 @@ describe('vehicle export contract', () => {
       },
       'vehicleBlueprints[0].fittings',
     ],
+    [
+      'an anti-roll bar on a part that is no structure',
+      modPart('fixture_cell', [], undefined, { antiRoll }),
+      'items[0].vehicle.antiRoll',
+    ],
+    [
+      'an anti-roll bar carrying no wheels',
+      {
+        ...modPart('fixture_cell', ['structure'], undefined, { antiRoll }),
+        ...blueprint(fitting('axle', 'fixture_cell')),
+      },
+      'vehicleBlueprints[0].fittings',
+    ],
+    ['an anti-roll bar with both its wheels on one side', barredAxle(0.5, 1), 'vehicleBlueprints[0].fittings'],
   ];
+  it('takes an anti-roll bar with a wheel on each side', () => {
+    expect(withMod(barredAxle(0.5, -0.5)).issues).toEqual([]);
+  });
+
   it('refuses a spinning fitting whose collision does not reach below its axle, naming vehicle and fitting', () => {
     const wheel = (model: object) => ({
       ...modPart('fixture_cell', ['structure'], model),
       ...blueprint({ ...fitting('wheel', 'fixture_cell'), spin: true }),
     });
-    const box = { min: [-0.1, -0.1, -0.1], max: [0.1, 0.1, 0.1] };
-    const hub = { ...battery, id: 'fixture_cell', parts: { body: { ...battery.parts.body, collision: [box] } } };
-    expect(withMod(wheel(hub)).issues).toEqual([]);
+    expect(withMod(wheel(hubModel('fixture_cell'))).issues).toEqual([]);
     const { issues } = withMod(wheel({ ...battery, id: 'fixture_cell' }));
     expect(issues.find(({ path }) => path.endsWith('.fittings[0].spin'))?.message).toMatch(NAMES_CART_WHEEL);
   });

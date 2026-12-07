@@ -1,3 +1,4 @@
+import type { DriveDemand } from '@skelly/engine/vehicles';
 import { MathUtils } from 'three';
 import type { CarModel, WheelFitting } from './carModel.ts';
 import { type DriveInput, isIdle } from './driveInput.ts';
@@ -7,7 +8,7 @@ const { clamp } = MathUtils;
 type Wheels = Pick<CarModel, 'wheels'>;
 
 /** What the driver asks of the drive along the nose: 1 is full ahead, -1 full astern. */
-export const driveAhead = ({ throttle, reverse }: DriveInput): number => (reverse ? -throttle : throttle);
+const driveAhead = ({ throttle, reverse }: DriveInput): number => (reverse ? -throttle : throttle);
 
 /** What the driver asks of the track on `side` (1 left, -1 right, 0 a lone middle track): the steer drives the sides apart. */
 const sideEffort = (input: DriveInput, side: number): number => clamp(driveAhead(input) + side * input.steer, -1, 1);
@@ -18,15 +19,33 @@ const sideEffort = (input: DriveInput, side: number): number => clamp(driveAhead
  * no throttle the steer runs the tracks against each other and the build turns where it stands.
  */
 export const driveEffort = (wheel: WheelFitting, input: DriveInput): number => {
-  if (!wheel.driven) {
+  if (wheel.leg === undefined) {
     return 0;
   }
   return wheel.trackSide === undefined ? driveAhead(input) : sideEffort(input, wheel.trackSide);
 };
 
+/**
+ * What the driver asks of the build's powertrain: the pedal, as far down as the hardest-driven wheel asks, and each
+ * wheel's share of it. A share is signed along the gear's own direction, since the powertrain drives astern in reverse
+ * and the share only says which way a wheel runs against it, as the sides of a track do to turn the build.
+ */
+export const driveRequest = (
+  { wheels }: Wheels,
+  input: DriveInput,
+): { readonly demand: DriveDemand; readonly weights: readonly number[] } => {
+  const efforts = wheels.map((wheel) => driveEffort(wheel, input));
+  const pedal = Math.max(...efforts.map(Math.abs));
+  const direction = input.reverse ? -1 : 1;
+  return {
+    demand: { throttle: pedal, reverse: input.reverse },
+    weights: efforts.map((effort) => (pedal > 0 ? (effort / pedal) * direction : 0)),
+  };
+};
+
 /** Whether the build steers by driving a track on each side at its own speed. */
 export const steersByTracks = ({ wheels }: Wheels): boolean =>
-  [1, -1].every((side) => wheels.some(({ driven, trackSide }) => driven && trackSide === side));
+  [1, -1].every((side) => wheels.some(({ leg, trackSide }) => leg !== undefined && trackSide === side));
 
 /**
  * A tracked build's two sides taken as one body, for a model that moves the body rather than its wheels: how hard it is
