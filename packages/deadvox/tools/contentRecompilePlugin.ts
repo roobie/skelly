@@ -1,7 +1,7 @@
 // biome-ignore-all lint/correctness/noNodejsModules: Vite dev-server plugin, never browser code.
 import { existsSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import type { Plugin, ViteDevServer } from 'vite';
+import type { InferCustomEventPayload, Plugin, ViteDevServer } from 'vite';
 import {
   compileContent,
   LIBRARY_ROOT,
@@ -9,7 +9,7 @@ import {
   recordedContentInputs,
   SOURCE_ROOTS,
 } from '../../../tools/jsonnet/index.mjs';
-import { CONTENT_COMPILE_EVENT, type ContentCompileEvent } from '../src/contentCompileEvent.ts';
+import { CONTENT_COMPILE_EVENT } from '../src/contentCompileEvent.ts';
 
 export type ContentCompileReport = Awaited<ReturnType<typeof compileContent>>;
 
@@ -104,7 +104,8 @@ export const settleCompile = (
   { server, readAtLoad }: CompileTarget,
   outcome: CompileOutcome<ContentCompileReport>,
 ): void | Promise<void> => {
-  const send = (data: ContentCompileEvent) => server.hot.send({ type: 'custom', event: CONTENT_COMPILE_EVENT, data });
+  const send = (data: InferCustomEventPayload<typeof CONTENT_COMPILE_EVENT>) =>
+    server.hot.send({ type: 'custom', event: CONTENT_COMPILE_EVENT, data });
   const { logger } = server.config;
   if (outcome.phase === 'started') {
     const [first, ...rest] = outcome.triggers;
