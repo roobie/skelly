@@ -1691,6 +1691,60 @@ describe('inventory screen Lit rendering', () => {
     }
   });
 
+  it('does not rebuild the view model for a needs-only change', () => {
+    const test = setup();
+    const firearm = test.inv.create(firearmWithDefaults(registry).id);
+    if (!(test.inv.consume(test.beans) && test.inv.add(firearm, { kind: 'pile', pos: [0, 0, 0] }))) {
+      throw new Error('Fixture could not place the firearm');
+    }
+    const candidates = vi.fn(() => []);
+    test.hooks.attachmentCandidates = candidates;
+    test.screen.selected = firearm;
+    test.screen.update();
+    expect(candidates).toHaveBeenCalled();
+
+    candidates.mockClear();
+    for (const health of [90, 80, 70]) {
+      test.setNeeds(`health ${health}% · stamina 100% · food 100% · water 100% · fatigue 0`);
+      test.screen.update();
+    }
+
+    expect(candidates).not.toHaveBeenCalled();
+  });
+
+  it('removes fit offers after the selected firearm loses reach to their pile', () => {
+    const test = setup();
+    const firearm = test.inv.create(FOREGRIP_RIFLE);
+    const foregrip = test.inv.create('foregrip');
+    const model = registry.models.get(registry.items.get(FOREGRIP_RIFLE)!.model!)!;
+    const slot = model.gun!.attachmentSlots!.find(
+      (candidate) =>
+        candidate.mount === 'rail-bottom' && model.gun!.compatibility?.[candidate.id]?.includes('foregrip'),
+    );
+    if (
+      !(
+        slot &&
+        test.inv.consume(test.beans) &&
+        test.inv.add(firearm, { kind: 'hand', side: 'right' }) &&
+        test.inv.add(foregrip, { kind: 'pile', pos: [0, 0, 0] })
+      )
+    ) {
+      throw new Error('Fixture could not place the held rifle and pile foregrip');
+    }
+    const handling = new FirearmAttachmentHandling(test.inv, test.queue, () => [0, 0, 0]);
+    test.hooks.attachmentCandidates = (firearmUid, slotId) => handling.offers(firearmUid, slotId);
+    test.screen.selected = firearm;
+    test.screen.update();
+    const fitButton = () => test.root.querySelector(`[data-attachment-slot="${slot.id}"] button.inv-option`);
+    expect(fitButton()).not.toBeNull();
+
+    test.inv.canReach = () => false;
+    test.hooks.nearby = () => [];
+    test.screen.update();
+
+    expect(fitButton()).toBeNull();
+  });
+
   it('names every firearm slot from its mount kind in content, never by its raw id', () => {
     const { screen, inv, root, beans } = setup();
     inv.consume(beans);
