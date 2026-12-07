@@ -91,7 +91,15 @@ local liquidRecoveryStock = [
       focusDistance: 1,
     },
     bays: bays,
-    vehicles: [{ blueprint: 'hatchback', placementKey: 'testHouse.parked-hatchback' } + bays[0]],
+    vehicles: [
+      { blueprint: 'hatchback', placementKey: 'testHouse.parked-hatchback' } + bays[0],
+      // The drivable six-wheeler, in the open south-west of the garage, nose east, clear of the looks' own vehicles
+      // further east. Its tank stays empty: no diesel exists for its engine yet, and engines burn no fuel.
+      {
+        blueprint: 'military_cargo_truck_bogie', placementKey: 'testHouse.bogie-truck', position: [-20, 21, 10],
+        facing: 'n',
+      },
+    ],
     actors: [],
     woodlands: [{ polygon: [[-85, -65], [-32, -65], [-28, -18], [-26, 45], [-80, 65]], profile: 'woodland' }],
     tracks: [

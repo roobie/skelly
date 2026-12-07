@@ -521,6 +521,8 @@ describe('production vehicle ownership', () => {
     const { fittings } = registry.vehicleBlueprints.get(placement.blueprint)!;
     const absent = fittings.find((fitting) => !fittings.some((other) => other.supportedBy.includes(fitting.id)))!.id;
     const id = runtime.inventory.registerVehicle(placement, [absent]);
+    // The site's other parked vehicles, so a later registration has nothing new to add.
+    registerLayoutVehicles(runtime.inventory, parked, 0.5);
     const initial = capture(runtime);
     const decoded = await decodeSave(await encodeFixture(initial), { version: formatVersion, contentLookup });
     const restored = createRuntime(decoded.snapshot);
@@ -531,6 +533,7 @@ describe('production vehicle ownership', () => {
     expect(capture(restored)).toEqual(before);
     const equivalent = createRuntime();
     equivalent.inventory.registerVehicle(placement, [absent]);
+    registerLayoutVehicles(equivalent.inventory, parked, 0.5);
     expect(equivalent.inventory.vehicles.snapshotState()).toEqual(initial.world.vehicles);
   });
 });
