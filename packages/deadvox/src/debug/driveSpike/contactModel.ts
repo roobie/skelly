@@ -1,4 +1,4 @@
-import type { DriveReading } from '@skelly/engine/vehicles';
+import type { DriveReading, Powertrain } from '@skelly/engine/vehicles';
 import type { RapierApi } from '../../core/rapier.ts';
 import type { CarModel } from './carModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
@@ -14,6 +14,11 @@ export interface ContactContext {
   readonly world: SpikeWorldHandle;
   readonly body: SpikeBody;
   readonly car: CarModel;
+  /**
+   * The car's gearbox and engine, for a build that has them. They are the car's and not the model's, so the gear and a
+   * stalled engine outlast the model when the car is set down again.
+   */
+  readonly powertrain: Powertrain | undefined;
   /** Whether the terrain built around the car reaches `point`; beyond it a ray that finds no ground proves nothing. */
   readonly groundKnownAt: (point: { readonly x: number; readonly y: number; readonly z: number }) => boolean;
 }

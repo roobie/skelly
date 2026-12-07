@@ -2,7 +2,13 @@ import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
-import { type CarriedVehicle, type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
+import {
+  type CarriedVehicle,
+  NEUTRAL_GEAR,
+  REVERSE_GEAR,
+  type VehicleInstance,
+  vehicleName,
+} from '@skelly/engine/vehicles';
 import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
 import type { Vector3 } from 'three';
@@ -136,7 +142,29 @@ const DRIVE_KEYS = {
   left: 'debug.drive-steer-left',
   right: 'debug.drive-steer-right',
   handbrake: 'debug.drive-handbrake',
+  starter: 'debug.drive-starter',
 } as const satisfies Record<keyof DriveKeys, string>;
+
+const GEAR_ACTION_PREFIX = 'debug.drive-gear.';
+
+/** The gear a driving key asks the box for, or undefined for any other action. */
+const shiftOf = (action: string): number | undefined => {
+  if (action === 'debug.drive-gear-reverse') {
+    return REVERSE_GEAR;
+  }
+  if (action === 'debug.drive-gear-neutral') {
+    return NEUTRAL_GEAR;
+  }
+  return action.startsWith(GEAR_ACTION_PREFIX) ? Number(action.slice(GEAR_ACTION_PREFIX.length)) : undefined;
+};
+
+/** The gear as the readout names it. */
+const gearText = (gear: number): string => {
+  if (gear === REVERSE_GEAR) {
+    return 'R';
+  }
+  return gear === NEUTRAL_GEAR ? 'N' : countText(gear);
+};
 
 /**
  * The drive spike's one entry: a Rapier world beside the game's, fed from the simulation's terrain and parked
@@ -236,15 +264,30 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     left: hooks.keyboard.held(DRIVE_KEYS.left),
     right: hooks.keyboard.held(DRIVE_KEYS.right),
     handbrake: hooks.keyboard.held(DRIVE_KEYS.handbrake),
+    starter: hooks.keyboard.held(DRIVE_KEYS.starter),
   });
 
-  const putDown = (spike: SpikeWorld, car: TakenCar, placement: ParkedPlacement, liftMetres: number): void => {
-    spike.addCar(car.model, placement, liftMetres, CONTACT_MODELS[contact]);
+  /** What follows the car starts over from wherever the car has been set down, the simulation's build with it. */
+  const followAfresh = (spike: SpikeWorld, car: TakenCar): void => {
     rest.clear();
     carry(spike, car, 0);
     trail.clear();
     controls.reset();
     camera.snap();
+  };
+
+  const putDown = (spike: SpikeWorld, car: TakenCar, placement: ParkedPlacement, liftMetres: number): void => {
+    spike.addCar(car.model, placement, liftMetres, CONTACT_MODELS[contact]);
+    followAfresh(spike, car);
+  };
+
+  /**
+   * Sets the driven car upright where `pose` is, under the chosen contact model. It stays the same car, so a stalled
+   * engine still needs its starter: no key but the starter's starts an engine.
+   */
+  const setUpright = (spike: SpikeWorld, car: TakenCar, ground: TerrainSource, pose: CarPose): void => {
+    spike.moveCar(uprightAt(ground, placementOf(pose)), RESET_LIFT_METRES, CONTACT_MODELS[contact]);
+    followAfresh(spike, car);
   };
 
   /** Ends a replay whose input has run out, and says whether it reproduced the recording. */
@@ -272,12 +315,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       finishReplay(spike, recorder.lap);
     }
-    return driving ? controls.step(heldKeys(), trail.forwardSpeed()) : PARKED_INPUT;
+    return driving ? controls.step(heldKeys()) : PARKED_INPUT;
   };
 
   const openWorld = (): SpikeWorld => {
     source ??= sourceOf(hooks.engine);
-    const spike = new SpikeWorld({ api: rapier, source, surface });
+    const spike = new SpikeWorld({ api: rapier, source, surface, handShifted: true });
     spike.onStepTiming = (timing) => perf?.step(timing);
     spike.onRebuild = (timing) => perf?.rebuild(timing);
     spike.beforeStep = () => {
@@ -381,7 +424,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     interrupt();
-    putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
+    setUpright(world, taken, source, pose);
   };
 
   const cycleCamera = (): void => {
@@ -479,7 +522,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       interrupt();
       contact = CONTACT_MODEL_NAMES[(CONTACT_MODEL_NAMES.indexOf(contact) + 1) % CONTACT_MODEL_NAMES.length]!;
-      putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
+      setUpright(world, taken, source, pose);
       hooks.showNotice(`Spike contact model: ${contact}`);
     },
     toggleRecording() {
@@ -553,9 +596,11 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         reset();
       } else if (action === 'debug.drive-camera') {
         cycleCamera();
-      } else {
+      } else if (shiftOf(action) === undefined) {
         // The held keys are read on each step, so their presses need nothing more.
         return Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys]);
+      } else {
+        controls.shift(shiftOf(action)!);
       }
       return true;
     },
@@ -617,8 +662,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       const wheels = world.wheelPoses();
       const solver = world.meanSolverRealMs;
+      const drive = world.driveReading();
       return [
         `${decimalText(pose.speed)} m/s`,
+        ...(drive ? [`gear ${gearText(drive.gear)}`, drive.stalled ? 'stalled' : `${countText(drive.revs)} rpm`] : []),
         `wheels ${countText(wheels.filter(({ inContact }) => inContact).length)}/${countText(wheels.length)}`,
         `solver ${solver === undefined ? '-' : hundredthsText(solver)} ms`,
         camera.mode,

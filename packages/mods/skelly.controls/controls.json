@@ -188,10 +188,34 @@
       ]
     },
     {
-      "id": "debug.drive-reset",
+      "id": "debug.drive-gear-reverse",
       "keys": [
         {
           "code": "KeyR"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-gear-neutral",
+      "keys": [
+        {
+          "code": "Digit0"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-starter",
+      "keys": [
+        {
+          "code": "KeyE"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-reset",
+      "keys": [
+        {
+          "code": "KeyT"
         }
       ]
     },
@@ -1366,6 +1390,54 @@
       "keys": [
         {
           "code": "Digit9"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-gear.1",
+      "keys": [
+        {
+          "code": "Digit1"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-gear.2",
+      "keys": [
+        {
+          "code": "Digit2"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-gear.3",
+      "keys": [
+        {
+          "code": "Digit3"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-gear.4",
+      "keys": [
+        {
+          "code": "Digit4"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-gear.5",
+      "keys": [
+        {
+          "code": "Digit5"
+        }
+      ]
+    },
+    {
+      "id": "debug.drive-gear.6",
+      "keys": [
+        {
+          "code": "Digit6"
         }
       ]
     }

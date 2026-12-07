@@ -88,6 +88,8 @@ export const debugSpawnActorRow = (typeId: string, name: string): Action =>
 /** Modal navigation of the review-map page, like the spawn menu's: no debug gate held, never reaches the game. */
 const mapRow = (id: string, description: string): Action =>
   row(id, description, ['review-map'], 'press', { repeat: true });
+/** How many forward gears the driving keys reach; a box with fewer leaves the rest unused. */
+export const DRIVE_GEAR_KEYS = 6;
 export const INVENTORY_TAB_BINDINGS = [
   { action: 'ui.inventory-tab-items', description: 'Open / select Items tab', tab: 'items' },
   { action: 'ui.inventory-tab-skills', description: 'Open / select Skills tab', tab: 'skills' },
@@ -137,10 +139,16 @@ export const INPUT_ACTIONS: readonly Action[] = [
   row('noclip.descend', 'Descend while flying', ['noclip'], 'held-state'),
   // Driving is debug-only by its context, so its keys need no gate.
   row('debug.drive-throttle', 'Drive: accelerate', ['debug-driving'], 'held-state'),
-  row('debug.drive-brake', 'Drive: brake; reverse once stopped', ['debug-driving'], 'held-state'),
+  row('debug.drive-brake', 'Drive: brake', ['debug-driving'], 'held-state'),
   row('debug.drive-steer-left', 'Drive: steer left', ['debug-driving'], 'held-state'),
   row('debug.drive-steer-right', 'Drive: steer right', ['debug-driving'], 'held-state'),
   row('debug.drive-handbrake', 'Drive: handbrake', ['debug-driving'], 'held-state'),
+  ...Array.from({ length: DRIVE_GEAR_KEYS }, (_, i) =>
+    row(`debug.drive-gear.${i + 1}`, `Drive: gear ${i + 1}`, ['debug-driving']),
+  ),
+  row('debug.drive-gear-reverse', 'Drive: reverse gear', ['debug-driving']),
+  row('debug.drive-gear-neutral', 'Drive: neutral', ['debug-driving']),
+  row('debug.drive-starter', 'Drive: hold to start a stalled engine', ['debug-driving'], 'held-state'),
   row('debug.drive-reset', 'Drive: set the car upright where it is', ['debug-driving']),
   row('debug.drive-camera', 'Drive: cycle the camera view', ['debug-driving']),
   row('debug.drive-leave', 'Drive: leave the car', ['debug-driving']),

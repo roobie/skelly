@@ -1,5 +1,5 @@
 import { PHYSICS_RATE } from '@skelly/engine/session';
-import type { DriveReading } from '@skelly/engine/vehicles';
+import { type DriveReading, Powertrain } from '@skelly/engine/vehicles';
 import type { CarModel, ParkedPlacement } from './carModel.ts';
 import type { ContactModel, ContactModelFactory, SpikeApi, SpikeBody, SpikeWorldHandle } from './contactModel.ts';
 import { type DriveInput, IDLE_INPUT, type WheelPose } from './driveInput.ts';
@@ -58,6 +58,34 @@ export interface SpikeWorldOptions {
   readonly reach?: PatchReach;
   /** Whether the driven car's collision is swept between steps; on when absent, and off only to measure what it saves. */
   readonly carCcd?: boolean;
+  /**
+   * Whether a build with a manual gearbox is shifted by its driver. When absent the bench shifts it as an automatic
+   * box would, so a probe that only holds the pedal measures the car and not a driver's shifting.
+   */
+  readonly handShifted?: boolean;
+}
+
+/** How much harder another gear must pull before the bench shifts a manual box for a probe; see `SpikeWorldOptions`. */
+const BENCH_SHIFT_MARGIN = 0.05;
+
+/** `model` with a manual gearbox turned into an automatic one of the same gears. */
+const shiftedByBench = (model: CarModel): CarModel => {
+  const gearbox = model.drive?.gearbox;
+  if (!(model.drive && gearbox?.shift === 'manual')) {
+    return model;
+  }
+  const { ratios, reverseRatio } = gearbox;
+  return {
+    ...model,
+    drive: { ...model.drive, gearbox: { shift: 'automatic', ratios, reverseRatio, shiftMargin: BENCH_SHIFT_MARGIN } },
+  };
+};
+
+/** The car being driven: the build, the build as its box is shifted here, and the powertrain that is its own. */
+interface SpikeCar {
+  readonly model: CarModel;
+  readonly driven: CarModel;
+  readonly powertrain: Powertrain | undefined;
 }
 
 /**
@@ -72,6 +100,7 @@ export class SpikeWorld {
   private readonly world: SpikeWorldHandle;
   private readonly terrain: TerrainColliders;
   private surfaceKind: SurfaceKind;
+  private car: SpikeCar | undefined;
   private body: SpikeBody | undefined;
   private readonly parked: SpikeBody[] = [];
   private contact: ContactModel | undefined;
@@ -150,7 +179,35 @@ export class SpikeWorld {
    * alone is the body's shape.
    */
   addCar(model: CarModel, placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
-    this.removeCar();
+    const driven = this.options.handShifted ? model : shiftedByBench(model);
+    const powertrain =
+      driven.drive &&
+      new Powertrain(
+        driven.drive,
+        driven.wheels.map(({ leg }) => leg),
+        STEP_SECONDS,
+      );
+    this.car = { model, driven, powertrain };
+    this.setDown(this.car, placement, liftMetres, contact);
+  }
+
+  /**
+   * Sets the car down again at rest, `liftMetres` above `placement`, under `contact`. It is the same car, so its
+   * powertrain carries on as it was: the gear its driver chose stays, and a stalled engine still needs its starter.
+   */
+  moveCar(placement: ParkedPlacement, liftMetres: number, contact?: ContactModelFactory): void {
+    if (this.car) {
+      this.setDown(this.car, placement, liftMetres, contact);
+    }
+  }
+
+  private setDown(
+    { model, driven, powertrain }: SpikeCar,
+    placement: ParkedPlacement,
+    liftMetres: number,
+    contact: ContactModelFactory | undefined,
+  ): void {
+    this.removeBody();
     const body = this.createBody(model, {
       boxes: contact ? model.hullBoxes : model.boxes,
       placement,
@@ -163,7 +220,8 @@ export class SpikeWorld {
       api: this.options.api,
       world: this.world,
       body,
-      car: model,
+      car: driven,
+      powertrain,
       groundKnownAt: (point) => this.terrain.covers(point),
     });
   }
@@ -253,7 +311,8 @@ export class SpikeWorld {
     this.world.free();
   }
 
-  private removeCar(): void {
+  /** Takes the car's body and contact model out of the world; the car itself, and so its powertrain, stays. */
+  private removeBody(): void {
     this.contact?.dispose?.();
     this.contact = undefined;
     if (this.body) {

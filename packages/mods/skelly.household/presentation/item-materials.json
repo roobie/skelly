@@ -581,18 +581,19 @@
   },
   "assets/models/mannequin.glb": {
     "bounds": {
-      "min": [-0.28000000211596476, 0, -0.2199999988079071],
-      "max": [0.2800000011920929, 1.7299999866247178, 0.2199999988079071]
+      "min": [-0.38080197331688703, 0, -0.2199999988079071],
+      "max": [0.4353270118110864, 1.8399999935150146, 0.2199999988079071]
     },
     "materials": ["plastic-gloss-white", "steel-grey"],
     "pieces": ["ankle", "shoulders", "sole", "trunk"]
   },
   "assets/models/mannequin_decoy.glb": {
     "bounds": {
-      "min": [-0.28000000211596476, 0, -0.2199999988079071],
-      "max": [0.2800000011920929, 1.7299999866247178, 0.40652887100018636]
+      "min": [-0.32332708146200256, 0, -0.2199999988079071],
+      "max": [0.3233270814620026, 1.8399999935150146, 0.4022895490534131]
     },
     "materials": [
+      "plastic-gloss-white",
       "leather-patent",
       "latex-pale",
       "cloth-red",
@@ -602,7 +603,6 @@
       "leather-chestnut",
       "gem-blue",
       "paint-red",
-      "plastic-gloss-white",
       "steel-grey"
     ],
     "pieces": ["ankle", "shoulders", "sole", "trunk"]

@@ -464,7 +464,7 @@
           },
           "finish": "paint-olive",
           "id": "gearbox",
-          "part": "gearbox_heavy_4wd",
+          "part": "gearbox_heavy_automatic_4wd",
           "supportedBy": ["engine"]
         },
         {

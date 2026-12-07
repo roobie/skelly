@@ -57,7 +57,8 @@
           "node": "kitchen_knife:knife"
         }
       },
-      "roll": 0
+      "roll": 0,
+      "wield": "onehand"
     }
   ]
 }

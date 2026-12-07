@@ -80,18 +80,29 @@ export const actionPartPaths = (
   scene: Object3D,
   action: FirearmAction | undefined,
   parser: GLTFParser,
-  revolver?: GunModelDef['revolver'],
+  { revolver, moving }: Pick<GunModelDef, 'revolver' | 'moving'> = {},
 ): ActionPartPath[] => {
   scene.updateMatrixWorld(true);
   const names = parser.json.nodes as readonly { name?: string }[];
-  const definitions = revolver
-    ? (['crane', 'cylinder', 'ejector', 'hammer', 'trigger'] as const).map((key) => ({
-        id: key,
-        node: revolver[key].node,
-        modes: [] as FirearmMode[],
-        revolverPart: key,
-      }))
-    : Object.entries(action?.parts ?? {}).map(([id, part]) => ({ id, ...part, revolverPart: undefined }));
+  const definitions = [
+    ...(revolver
+      ? (['crane', 'cylinder', 'ejector', 'hammer', 'trigger'] as const).map((key) => ({
+          id: key,
+          node: revolver[key].node,
+          modes: [] as FirearmMode[],
+          revolverPart: key,
+        }))
+      : Object.entries(action?.parts ?? {}).map(([id, part]) => ({ id, ...part, revolverPart: undefined }))),
+    // A part that moves apart from the action follows no cycle; only a press check, keyed by its node, moves it.
+    ...(moving ?? []).map(({ node, motion }) => ({
+      id: node,
+      node,
+      motion,
+      handGrip: undefined,
+      modes: [] as FirearmMode[],
+      revolverPart: undefined,
+    })),
+  ];
   return definitions.map((part) => {
     const matches = names.flatMap((definition, index) => (definition.name === part.node ? [index] : []));
     if (matches.length !== 1) {
