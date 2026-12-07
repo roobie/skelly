@@ -43,6 +43,9 @@ local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 // its origin; shared parts are placed by their own frames.
 local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
+// A portal axle gears down twice, at its differential and again in the drop box at each hub, so its final drive is
+// lower than a road axle's.
+local portalAxle(id, name, capabilities=['structure']) = part(id, name, [12, 4], capabilities) + { vehicle+: { finalDrive: 4.6 } };
 local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } };
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
@@ -61,13 +64,15 @@ local automatic(box) = box + {
   name: 'Automatic ' + std.asciiLower(box.name),
   vehicle+: { gearbox: { ratios: box.vehicle.gearbox.ratios, reverseRatio: box.vehicle.gearbox.reverseRatio } + byItself },
 };
+// A transfer case divides the drive evenly between the front and rear shafts. It has no differential, so the two
+// shafts turn together and an axle that loses its grip cannot take the drive from the one that holds.
+local coupledHalves = { split: { front: 0.5, rear: 0.5 }, coupled: true };
 // A four-wheel-drive build's gearbox also divides the drive between its front and rear shafts, in the gearbox's own
-// model, as the release has no transfer case for it. The case has no differential, so the two shafts turn together and
-// an axle that loses its grip cannot take the drive from the one that holds.
+// model, as the release has no transfer case for it.
 local withTransferCase(box) = box + {
   id: box.id + '_4wd',
   name: box.name + ' with transfer case',
-  vehicle+: { split: { front: 0.5, rear: 0.5 }, coupled: true },
+  vehicle+: coupledHalves,
 };
 local gearboxInline = gearbox('gearbox_inline', 'Inline gearbox', [4, 3], { ratios: [2.9, 1.9, 1.4, 1.0, 0.8], reverseRatio: 2.6 } + byHand);
 local gearboxTruck = gearbox('gearbox_truck', 'Truck gearbox', [4, 3], { ratios: [4.8, 2.7, 1.6, 1.0, 0.75], reverseRatio: 4.4 } + byHandHeavy);
@@ -510,6 +515,78 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
   gearbox: { from: 'engine' },
   front_strut: { from: 'gearbox' },
 });
+// The cab-over 4×4 is body-on-frame on two portal axles, with a transfer case of its own behind the gearbox. Its forward
+// air box sits between the rails under the cab floor; the jerry can hangs outboard of the rear door on the body, and the
+// spare wheel rides the door alone, as a part carried by a moving part rests on nothing else.
+local cabOverSites = (import 'packages/skelly-assets/built/skelly.ground-vehicles/vehicles/cab_over_field_car.placements.json').sites;
+// The release's spec (its x axis is this frame's z) gives the axles' springs and the arches the wheels rise into.
+local cabOver = import 'packages/skelly-assets/models/vehicles/cab_over_field_car.spec.libsonnet';
+local cabOverSupports = {
+  frame: [],
+  hull: ['frame'],
+  front_bumper: ['frame'],
+  rear_bumper: ['frame'],
+  front_axle: ['frame'],
+  rear_axle: ['frame'],
+  engine: ['frame'],
+  transfer_case: ['frame'],
+  radiator: ['frame'],
+  fuel_tank: ['frame'],
+  forward_air_box: ['frame'],
+  grille: ['hull'],
+  windscreen: ['hull'],
+  dashboard: ['hull'],
+  engine_cover: ['hull'],
+  rear_door: ['hull'],
+  cab_door: ['hull'],
+  side_door: ['hull'],
+  front_seat: ['hull'],
+  crew_seat: ['hull'],
+  headlamp: ['hull'],
+  indicator: ['hull'],
+  wiper: ['hull'],
+  door_mirror: ['hull'],
+  blackout_lamp: ['hull'],
+  jerry_can: ['hull'],
+  battery_tray: ['hull'],
+  alternator: ['engine'],
+  starter_motor: ['engine'],
+  fuel_pump: ['engine'],
+  drive_belt: ['engine'],
+  gearbox: ['engine'],
+  downpipe: ['engine'],
+  exhaust: ['downpipe', 'frame'],
+  front_prop_shaft: ['transfer_case', 'front_axle'],
+  rear_prop_shaft: ['transfer_case', 'rear_axle'],
+  front_wheel: ['front_axle'],
+  rear_wheel: ['rear_axle'],
+  spare_wheel: ['rear_door'],
+  tail_lamp: ['rear_bumper'],
+  steering_wheel: ['dashboard'],
+  gear_lever: ['engine_cover'],
+  transfer_lever: ['engine_cover'],
+  battery: ['battery_tray'],
+};
+// The release draws both axles with one model; the front one is fitted as its own part because steering belongs to the
+// part type, and it has no steering box.
+local cabOverFieldCar = releasedFittings(cabOverSites, cabOverSupports, 'paint-olive', ['front_wheel', 'rear_wheel'], drives={
+  gearbox: { from: 'engine' },
+  transfer_case: { from: 'gearbox' },
+  front_prop_shaft: { from: 'transfer_case', output: 'front' },
+  rear_prop_shaft: { from: 'transfer_case', output: 'rear' },
+  front_axle: { from: 'front_prop_shaft' },
+  rear_axle: { from: 'rear_prop_shaft' },
+}, parts={ front_axle: 'cab_over_field_car_front_axle' });
+// Each axle is a solid beam on leaf springs, whose seats the spec places either side of the middle. One wheel may rise
+// as far as its arch leaves room over the tyre and the other drop as far, so the beam articulates by twice that gap;
+// the model has no anti-roll bar, so the axle has none.
+local cabOverBeam(arch) = {
+  suspension: {
+    kind: 'solid',
+    articulationMetres: 2 * (arch.aftHead[1] - (cabOver.hub + cabOver.tyreOuter)),
+    springTrackMetres: 2 * cabOver.springZ,
+  },
+};
 (import 'tools/jsonnet/lib/item-presentation.libsonnet')(
   import 'presentation/item-materials.json',
 ).pack((import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
@@ -767,6 +844,33 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/seat_riser.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/instrument_binnacle.model.json',
     import 'packages/skelly-assets/built/skelly.ground-vehicles/things/door_mirror_large.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_frame.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_hull.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_front_bumper.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_rear_bumper.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_grille.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_windscreen.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_dashboard.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_engine_cover.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_cab_door.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_side_door.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_rear_door.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_spare_wheel.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_jerry_can.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_blackout_lamp.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_headlamp.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_tail_lamp.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_wiper.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_door_mirror.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_crew_seat.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_axle.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_transfer_case.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_front_prop_shaft.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_rear_prop_shaft.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_downpipe.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_wheel.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/engine_i6_petrol_core.model.json',
+    import 'packages/skelly-assets/built/skelly.ground-vehicles/things/radiator_small.model.json',
   ],
   items: [
     part('car_battery', 'Car battery', [3, 2], ['electricity'], 'Twelve volts, if it still holds a charge.'),
@@ -962,7 +1066,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('light_tactical_vehicle_dashboard', 'Tactical vehicle dashboard', pileSize, ['structure']),
     part('light_tactical_vehicle_roof_hatch', 'Tactical vehicle roof hatch', pileSize, ['entry', 'protection']),
     part('light_tactical_vehicle_steering_box', 'Tactical vehicle steering box', [4, 3], ['steered']),
-    part('light_tactical_vehicle_portal_axle', 'Portal axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 4.6 } },
+    portalAxle('light_tactical_vehicle_portal_axle', 'Portal axle'),
     part('light_tactical_vehicle_rear_prop_shaft', 'Tactical vehicle rear prop shaft', [12, 1], []),
     part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('light_tactical_vehicle_front_door', 'Tactical vehicle front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
@@ -1127,6 +1231,46 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('seat_riser', 'Seat riser', [4, 5], ['structure']),
     part('instrument_binnacle', 'Instrument binnacle', [4, 3], []),
     part('door_mirror_large', 'Large door mirror', [3, 4], []),
+    part('cab_over_field_car_frame', 'Cab-over 4×4 frame', pileSize, ['structure']),
+    part('cab_over_field_car_hull', 'Cab-over 4×4 body', pileSize, ['structure', 'protection', 'storage']),
+    part('cab_over_field_car_front_bumper', 'Cab-over 4×4 front bumper', pileSize, ['protection']),
+    part('cab_over_field_car_rear_bumper', 'Cab-over 4×4 rear bumper', pileSize, ['structure', 'protection']),
+    part('cab_over_field_car_grille', 'Cab-over 4×4 grille', pileSize, ['protection']),
+    part('cab_over_field_car_windscreen', 'Cab-over 4×4 windscreen', pileSize, ['glazing']),
+    part('cab_over_field_car_dashboard', 'Cab-over 4×4 dashboard', pileSize, ['structure']),
+    part('cab_over_field_car_engine_cover', 'Cab-over 4×4 engine cover', pileSize, []),
+    part('cab_over_field_car_cab_door', 'Cab-over 4×4 cab door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
+    part('cab_over_field_car_side_door', 'Cab-over 4×4 side door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
+    part('cab_over_field_car_rear_door', 'Cab-over 4×4 rear door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
+    // A spare is carried, not rolled on, so it is no wheel.
+    part('cab_over_field_car_spare_wheel', 'Cab-over 4×4 spare wheel', [6, 6], []),
+    part('cab_over_field_car_jerry_can', 'Cab-over 4×4 jerry can', [4, 5], []),
+    part('cab_over_field_car_blackout_lamp', 'Blackout lamp', [2, 1], ['light']),
+    part('cab_over_field_car_headlamp', 'Cab-over 4×4 headlamp', [2, 2], ['light', 'glazing']),
+    part('cab_over_field_car_tail_lamp', 'Cab-over 4×4 tail lamp', [3, 2], ['light']),
+    part('cab_over_field_car_wiper', 'Wiper', [6, 1], []),
+    part('cab_over_field_car_door_mirror', 'Cab-over 4×4 door mirror', [2, 4], []),
+    part('cab_over_field_car_crew_seat', 'Crew seat', [4, 10], ['seat']),
+    portalAxle('cab_over_field_car_axle', 'Cab-over 4×4 rear axle') + { vehicle+: cabOverBeam(cabOver.rearArch) },
+    portalAxle('cab_over_field_car_front_axle', 'Cab-over 4×4 front axle', ['steered', 'structure']) + {
+      model: 'cab_over_field_car_axle',
+      vehicle+: cabOverBeam(cabOver.frontArch),
+    },
+    part('cab_over_field_car_transfer_case', 'Transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: coupledHalves },
+    part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], []),
+    part('cab_over_field_car_rear_prop_shaft', 'Cab-over 4×4 rear prop shaft', [3, 1], []),
+    part('cab_over_field_car_downpipe', 'Exhaust downpipe', [4, 2], []),
+    part('cab_over_field_car_wheel', 'Cab-over 4×4 wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
+    // The release's 3-litre pushrod six of about 85 kW (`packages/skelly-assets/models/vehicles/engines.libsonnet`,
+    // `i6_petrol`); its curve's power peaks near that.
+    engine('engine_i6_petrol_core', 'Six-cylinder petrol engine block', [8, 6], voices.engines.petrolSix, {
+      idleRevs: 750,
+      redlineRevs: 5000,
+      torqueCurve: [[750, 150], [1500, 195], [2500, 220], [3800, 205], [5000, 160]],
+      brakingNm: 50,
+      startSimSeconds: 0.8,
+    }),
+    part('radiator_small', 'Small radiator', [6, 4], []),
   ],
   // The release's whole finish library: a vehicle site or an item's label may name any entry. Each is the model
   // material its glTF names, because a surface such as a sheen is in the material and not in the glTF.
@@ -1148,5 +1292,6 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     { id: 'cv9040', name: 'Tracked fighting vehicle', fittings: fightingVehicle },
     { id: 'classic_4x4', name: '4×4', fittings: classic4x4 },
     { id: 'saloon', name: 'Saloon', fittings: saloon },
+    { id: 'cab_over_field_car', name: 'Cab-over 4×4', fittings: cabOverFieldCar },
   ],
 }))

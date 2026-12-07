@@ -205,6 +205,106 @@
     },
     {
       "kind": "json",
+      "path": "things/cab_over_field_car_axle.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_blackout_lamp.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_cab_door.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_crew_seat.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_dashboard.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_door_mirror.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_downpipe.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_engine_cover.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_frame.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_front_bumper.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_front_prop_shaft.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_grille.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_headlamp.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_hull.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_jerry_can.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_rear_bumper.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_rear_door.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_rear_prop_shaft.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_side_door.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_spare_wheel.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_tail_lamp.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_transfer_case.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_wheel.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_windscreen.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/cab_over_field_car_wiper.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/car_battery.model.json"
     },
     {
@@ -366,6 +466,10 @@
     {
       "kind": "json",
       "path": "things/engine_i6_heavy_diesel.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "things/engine_i6_petrol_core.model.json"
     },
     {
       "kind": "json",
@@ -1121,6 +1225,10 @@
     },
     {
       "kind": "json",
+      "path": "things/radiator_small.model.json"
+    },
+    {
+      "kind": "json",
       "path": "things/radiator_truck.model.json"
     },
     {
@@ -1465,6 +1573,106 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/cab_over_field_car_axle.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_blackout_lamp.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_cab_door.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_crew_seat.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_dashboard.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_door_mirror.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_downpipe.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_engine_cover.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_frame.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_front_bumper.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_front_prop_shaft.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_grille.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_headlamp.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_hull.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_jerry_can.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_rear_bumper.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_rear_door.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_rear_prop_shaft.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_side_door.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_spare_wheel.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_tail_lamp.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_transfer_case.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_wheel.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_windscreen.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/cab_over_field_car_wiper.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/car_battery.glb"
     },
     {
@@ -1626,6 +1834,10 @@
     {
       "kind": "asset",
       "path": "assets/models/engine_i6_heavy_diesel.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/engine_i6_petrol_core.glb"
     },
     {
       "kind": "asset",
@@ -2378,6 +2590,10 @@
     {
       "kind": "asset",
       "path": "assets/models/radiator_hose_light.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/radiator_small.glb"
     },
     {
       "kind": "asset",
