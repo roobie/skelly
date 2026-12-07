@@ -4,7 +4,7 @@ read_if:
   - you're changing the top-down review map, its baseline woodland tone or opening it in a debug session
   - you're deciding whether a layout property belongs in a test or in an authoring check
   - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
-  - you change the map's live redraw on content edits or its game link
+  - you change how the map follows content edits or its game link
 ---
 
 # Review map
@@ -19,7 +19,7 @@ Footprints and tracks are those of the layout the game builds for the shown seed
 start, a composed site's included: the map builds the site through the game's own path,
 so it cannot draw a layout the game would not build. Sites without a layout show sampled
 terrain without invented footprints. See `src/siteMapModel.ts`, `siteMapModel`, and
-`packages/engine/src/game/worldSetup.ts`, `siteForReviewMap`. The surface topographic tone
+`packages/engine/src/game/worldSetup.ts`, `buildRunSite`. The surface topographic tone
 area-samples the same baseline cover as the paper-terrain sampler, not satellite tree
 pixels, so scattered young trees do not become map symbols. This preview is development
 evidence, not carried-paper completion (#1483). See
@@ -30,16 +30,20 @@ evidence, not carried-paper completion (#1483). See
 
 A composed site differs by seed, so the standalone page steps, draws or takes a typed
 seed and picks any site the loaded content defines. Each change is a history entry, so
-Back returns to the last seed, and the view stays on the same ground, so seeds compare
-place by place. A start mod fixes its site, so the picker is shown but not offered while
-one is named. See `src/siteMapPage.ts`, `navigate`.
+Back returns to the last seed and its view. Another seed keeps the view on the same
+ground, so seeds compare place by place; another site is fitted whole. A held seed key
+steps once, since every step builds a world. A start mod fixes its site, so the picker
+is shown but not offered while one is named. See `src/siteMapPage.ts`, `navigate`.
 
-The map redraws in place when content is recompiled, keeping the view, the cut and the
-seed, so an author sees a Jsonnet edit without a reload. A compile failure, or content
-that cannot build the shown site, leaves the last good map on screen with the error.
-The game page reloads instead, because a world built from the old content cannot take
-the new content. The recompile itself is in `docs/jsonnet.md`, "Dev server recompile".
-See `src/siteMapPage.ts`, `show`.
+The overlay of a debug game names the run's start, so the map uses its storeys and
+density, as the game does, unless the map's own link overrides them. See
+`src/siteMapModel.ts`, `siteMapModel`.
+
+Recompiled content restarts the dev server, which reloads the map; the reload keeps the
+seed, site, view and viewport, so an author sees a Jsonnet edit on the same ground. A
+compile failure, or content that cannot build the shown site, leaves the last good map
+on screen with the error; each clears only when its own cause does. The recompile itself
+is in `docs/jsonnet.md`, "Dev server recompile". See `src/siteMapPage.ts`, `show`.
 
 A new seed or site aborts the renders of the one it replaces, and each render writes
 fresh buffers, so a late result never lands on the wrong map. The game's chunk columns

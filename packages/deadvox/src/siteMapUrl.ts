@@ -8,7 +8,7 @@ const INT32_MAX = 2 ** 31 - 1;
 const WHOLE_NUMBER = /^[-+]?\d+$/;
 
 /** Where the debug game's overlay map centres and marks the player; absent on the standalone page. */
-export interface SiteMapOverlay {
+interface SiteMapOverlay {
   center: { x: number; z: number };
   player: { x: number; z: number; yaw: number };
 }
@@ -18,11 +18,15 @@ export interface SiteMapState {
   seed: number;
   /** Absent: the site the run's start stands on. */
   site: string | undefined;
+  /** The run's start, which the overlay names; absent: the start the content selects. */
+  start: string | undefined;
   view: SiteMapView;
   mods: string[];
   startMod: StartModRequest | undefined;
-  storeys: number;
-  density: number | null;
+  /** Overrides the start's; absent keeps it. */
+  storeys: number | undefined;
+  /** Overrides the start's; absent keeps it. */
+  density: number | undefined;
   overlay: SiteMapOverlay | undefined;
 }
 
@@ -42,6 +46,7 @@ export const readSiteMapUrl = (params: URLSearchParams): SiteMapState => {
   return {
     seed: Number.isFinite(rawSeed) ? rawSeed | 0 : DEFAULT_SEED,
     site: params.get('site') ?? undefined,
+    start: params.get('start') ?? undefined,
     view: params.get('view') === 'satellite' ? 'satellite' : 'topographic',
     mods: bundledModIdsFromUrl(params),
     startMod: startModFromUrl(params),

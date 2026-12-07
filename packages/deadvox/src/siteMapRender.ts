@@ -21,7 +21,7 @@ import {
   siteMapWorldToRaster,
   topSolidAtOrBelow,
 } from '@skelly/presentation/siteMap';
-import type { SiteMapModel } from './siteMapModel.ts';
+import { type SiteMapModel, siteMapGrid } from './siteMapModel.ts';
 
 interface RasterMap {
   topographic: HTMLCanvasElement;
@@ -148,15 +148,9 @@ interface Buffers {
   groundCover: Float32Array;
 }
 
-const grid = (model: SiteMapModel) => ({
-  originX: model.bounds.minX,
-  originZ: model.bounds.minZ,
-  cellSize: BLOCK_SIZE,
-});
-
 const sampleGround = async ({ model, signal, report }: RenderOptions, buffers: Buffers) => {
   const { width, height, bounds, terrain } = model;
-  const mapGrid = grid(model);
+  const mapGrid = siteMapGrid(model);
   report('Sampling the same ground heights used by world generation…');
   const coverAt = createGroundCoverSampler(
     terrain,

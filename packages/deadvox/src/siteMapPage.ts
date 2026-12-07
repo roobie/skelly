@@ -1,4 +1,4 @@
-import type { ModIntake, StartupContent } from '@skelly/engine/packs';
+import type { StartupContent } from '@skelly/engine/packs';
 import { randomSeed } from '@skelly/engine/session';
 import { buildingBounds } from '@skelly/engine/terrain';
 import { BLOCK_SIZE, buildingSource, CHUNK, compassBearing, GENERATED_SITES } from '@skelly/engine/world';
@@ -8,7 +8,7 @@ import { CONTENT_COMPILE_EVENT } from './contentCompileEvent.ts';
 import { inputBindings, keyboardInput } from './product/input.ts';
 import { productModIntake } from './product/mods.ts';
 import { debugGameHref } from './siteMapGameLink.ts';
-import { type SiteMapBounds, type SiteMapModel, siteMapContent, siteMapModel } from './siteMapModel.ts';
+import { type SiteMapBounds, type SiteMapModel, siteMapContent, siteMapGrid, siteMapModel } from './siteMapModel.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
 import { parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
@@ -48,7 +48,6 @@ interface Generation {
   settling: boolean;
 }
 
-let intake: ModIntake = productModIntake;
 let state = readSiteMapUrl(new URLSearchParams(globalThis.location.search));
 const { overlay } = state;
 let contentCache: { key: string; content: StartupContent } | undefined;
@@ -64,26 +63,39 @@ let drag:
 let pixelRatio = 1;
 let frameHandle = 0;
 
-const showError = (error: unknown) => {
-  errorPanel.hidden = false;
-  errorPanel.textContent = error instanceof Error ? error.message : String(error);
+/**
+ * What stops the map, kept apart because they clear apart: a compile failure until the next compile succeeds, a map
+ * the state cannot build only when one builds, so a later compile never hides a map that still fails.
+ */
+const errors: { compile: string | undefined; build: string | undefined } = { compile: undefined, build: undefined };
+
+const showErrors = () => {
+  const lines = [errors.build, errors.compile && `Content compile failed: ${errors.compile}`].filter(
+    (line): line is string => line !== undefined,
+  );
+  errorPanel.hidden = lines.length === 0;
+  errorPanel.textContent = lines.join('\n');
 };
+
+const showBuildError = (error: unknown) => {
+  errors.build = error instanceof Error ? error.message : String(error);
+  showErrors();
+};
+
+/** On-map text: grid, building and player labels, sized for reading at a glance over the terrain. */
+const LABEL_PX = 20;
+const labelFont = `${LABEL_PX}px system-ui, sans-serif`;
 
 /** A new seed reuses the selected content; only a new selection, or new content, selects again. */
 const contentFor = (next: SiteMapState): StartupContent => {
   const key = JSON.stringify([next.mods, next.startMod]);
   if (contentCache?.key !== key) {
-    contentCache = { key, content: siteMapContent(intake, next) };
+    contentCache = { key, content: siteMapContent(productModIntake, next) };
   }
   return contentCache.content;
 };
 
 const boundsSize = (bounds: SiteMapBounds) => ({ width: bounds.maxX - bounds.minX, height: bounds.maxZ - bounds.minZ });
-const mapGrid = (model: SiteMapModel) => ({
-  originX: model.bounds.minX,
-  originZ: model.bounds.minZ,
-  cellSize: BLOCK_SIZE,
-});
 
 const sliceLabel = (slice: number | undefined): string =>
   slice === undefined ? 'SURFACE' : `SLICE · y ${((slice + 1) * BLOCK_SIZE).toFixed(1)} m`;
@@ -127,6 +139,7 @@ const updateWorldControls = (model: SiteMapModel) => {
   seedReadout.textContent = `${model.config.seed} · ${model.config.site}`;
   seedInput.value = String(model.config.seed);
   document.documentElement.dataset.seed = String(model.config.seed);
+  document.documentElement.dataset.site = model.config.site;
   sitePicker.replaceChildren(
     siteGroup('Scenarios', registry.scenarios.keys()),
     siteGroup('Layouts', registry.layouts.keys()),
@@ -182,7 +195,7 @@ const resize = () => {
 };
 
 const screenPoint = (model: SiteMapModel, x: number, z: number): [number, number] => {
-  const rasterPoint = siteMapWorldToRaster(x, z, mapGrid(model));
+  const rasterPoint = siteMapWorldToRaster(x, z, siteMapGrid(model));
   return [
     viewport!.x + rasterPoint.column * BLOCK_SIZE * viewport!.scale,
     viewport!.y + rasterPoint.row * BLOCK_SIZE * viewport!.scale,
@@ -201,10 +214,10 @@ const visibleBounds = (model: SiteMapModel, rect: DOMRect): SiteMapBounds => {
 };
 
 const gridLabel = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number) => {
-  ctx.font = '10px system-ui, sans-serif';
+  ctx.font = labelFont;
   const textWidth = ctx.measureText(text).width;
   ctx.fillStyle = '#f4f1e7dc';
-  ctx.fillRect(x - 3, y - 11, textWidth + 6, 15);
+  ctx.fillRect(x - 6, y - LABEL_PX * 1.1, textWidth + 12, LABEL_PX * 1.5);
   ctx.fillStyle = '#202822';
   ctx.fillText(text, x, y);
 };
@@ -224,7 +237,7 @@ const drawEastings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: 
     const major = x % 50 === 0;
     gridLine(ctx, major, [sx, screenPoint(model, 0, area.maxZ)[1]], [sx, screenPoint(model, 0, area.minZ)[1]]);
     if (major && sx >= 0 && sx <= rect.width) {
-      gridLabel(ctx, `E ${x} m`, sx + 5, Math.max(14, viewport!.y + 13));
+      gridLabel(ctx, `E ${x} m`, sx + 10, Math.max(LABEL_PX * 1.4, viewport!.y + LABEL_PX * 1.3));
     }
   }
 };
@@ -235,7 +248,7 @@ const drawNorthings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect:
     const major = z % 50 === 0;
     gridLine(ctx, major, [screenPoint(model, area.minX, z)[0], sy], [screenPoint(model, area.maxX, z)[0], sy]);
     if (major && sy >= 0 && sy <= rect.height) {
-      gridLabel(ctx, `N ${-z} m`, Math.max(6, viewport!.x + 5), sy + 13);
+      gridLabel(ctx, `N ${-z} m`, Math.max(12, viewport!.x + 10), sy + LABEL_PX * 1.3);
     }
   }
 };
@@ -292,13 +305,13 @@ const drawBuildings = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
     ctx.strokeStyle = '#252d2b';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(x, y, w, h);
-    if (mapScale >= 0.7 && w > 24 && h > 13) {
-      ctx.font = '10px system-ui, sans-serif';
+    if (mapScale >= 0.7 && w > LABEL_PX * 2.4 && h > LABEL_PX * 1.3) {
+      ctx.font = labelFont;
       const textWidth = ctx.measureText(building.template).width;
       ctx.fillStyle = '#18211de8';
-      ctx.fillRect(x + 2, y + 2, Math.min(w - 4, textWidth + 8), 14);
+      ctx.fillRect(x + 2, y + 2, Math.min(w - 4, textWidth + 16), LABEL_PX * 1.4);
       ctx.fillStyle = '#fbf8ed';
-      ctx.fillText(building.template, x + 6, y + 12, Math.max(0, w - 8));
+      ctx.fillText(building.template, x + 10, y + LABEL_PX * 1.15, Math.max(0, w - 16));
     }
   }
 };
@@ -349,8 +362,8 @@ const drawPlayer = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = '#fff8e7';
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillText(`Player · ${Math.round(compassBearing(yaw))}°`, x + 12, y - 12);
+  ctx.font = labelFont;
+  ctx.fillText(`Player · ${Math.round(compassBearing(yaw))}°`, x + 16, y - 16);
 };
 
 /** Draws the layout at once and the terrain when its render lands, so a new seed's footprints show before its ground. */
@@ -455,7 +468,7 @@ const settleSlice = async (current: Generation): Promise<void> => {
 
 const settleFailed = (current: Generation, error: unknown) => {
   if (!current.controller.signal.aborted) {
-    showError(error);
+    showBuildError(error);
     status.textContent = 'Map generation failed';
   }
 };
@@ -497,20 +510,62 @@ const renderSurface = async (current: Generation) => {
   }
 };
 
+/** Where the view is, kept in each history entry, so Back and a reload come back to the same ground. */
+interface SavedViewport {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+const savedViewport = (entry: unknown): SavedViewport | undefined => {
+  const saved = (entry as { viewport?: Partial<SavedViewport> } | null)?.viewport;
+  return saved && [saved.x, saved.y, saved.scale].every(Number.isFinite) ? (saved as SavedViewport) : undefined;
+};
+
+const historyEntry = () => (viewport ? { viewport: { x: viewport.x, y: viewport.y, scale: viewport.scale } } : null);
+
+let rememberHandle: ReturnType<typeof setTimeout> | undefined;
+/** Saves the view into the current history entry once panning or zooming pauses; browsers throttle history writes. */
+const rememberViewport = () => {
+  clearTimeout(rememberHandle);
+  rememberHandle = setTimeout(() => globalThis.history.replaceState(historyEntry(), ''), 300);
+};
+
+/**
+ * How the next map is placed: fitted, as for another site; kept on the same ground, as for another seed of the same
+ * site; or restored from a history entry.
+ */
+type Placement = 'fit' | 'rebase' | SavedViewport;
+
+const place = (placement: Placement, previous: SiteMapBounds | undefined, next: SiteMapBounds) => {
+  if (placement === 'rebase' && previous && viewport) {
+    rebaseViewport(previous, next);
+    draw();
+    return;
+  }
+  viewport = undefined;
+  resize();
+  if (typeof placement === 'object' && viewport) {
+    Object.assign(viewport, placement);
+    draw();
+  }
+};
+
 /**
  * Shows `next`, aborting the renders of what it replaces. A state the content cannot build is reported and leaves the
  * last good map in place, so a mistyped site or a broken content edit costs nothing already drawn. Returns whether
  * `next` is now shown.
  */
-const show = (next: SiteMapState): boolean => {
+const show = (next: SiteMapState, placement: Placement): boolean => {
   let model: SiteMapModel;
   try {
     model = siteMapModel(contentFor(next), next);
   } catch (error) {
-    showError(error);
+    showBuildError(error);
     return false;
   }
-  errorPanel.hidden = true;
+  errors.build = undefined;
+  showErrors();
   const previous = generation;
   previous?.controller.abort(new DOMException('Replaced by another map', 'AbortError'));
   state = next;
@@ -523,15 +578,10 @@ const show = (next: SiteMapState): boolean => {
     settling: false,
   };
   delete document.documentElement.dataset.ready;
-  if (previous) {
-    rebaseViewport(previous.model.bounds, model.bounds);
-  } else {
-    resize();
-  }
+  place(placement, previous?.model.bounds, model.bounds);
   clearSelection();
   updateWorldControls(model);
   updateLabel();
-  draw();
   void renderSurface(generation);
   return true;
 };
@@ -540,12 +590,25 @@ const show = (next: SiteMapState): boolean => {
 const navigate = (change: { seed?: number; site?: string }) => {
   const next = { ...state, ...change };
   const href = siteMapHref(globalThis.location.href, change);
-  if (show(next)) {
-    globalThis.history.pushState(null, '', href);
+  // The entry left behind keeps its view as it is now, even mid-pause, so Back returns to it.
+  clearTimeout(rememberHandle);
+  globalThis.history.replaceState(historyEntry(), '');
+  if (show(next, next.site === state.site ? 'rebase' : 'fit')) {
+    globalThis.history.pushState(historyEntry(), '', href);
   }
 };
 
 const stepSeed = (delta: number) => navigate({ seed: (state.seed + delta) | 0 });
+
+/** Shows `next` as the view, with its button pressed and the label naming it. */
+const showView = (next: SiteMapView) => {
+  view = next;
+  for (const button of viewButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  }
+  updateLabel();
+  draw();
+};
 
 const selectAt = (clientX: number, clientY: number) => {
   const shown = generation?.shown;
@@ -560,7 +623,7 @@ const selectAt = (clientX: number, clientY: number) => {
   if (worldX < bounds.minX || worldX >= bounds.maxX || worldZ < bounds.minZ || worldZ >= bounds.maxZ) {
     return;
   }
-  const grid = mapGrid(model);
+  const grid = siteMapGrid(model);
   const rasterPoint = siteMapWorldToRaster(worldX, worldZ, grid);
   const column = Math.min(width - 1, Math.floor(rasterPoint.column));
   const row = Math.min(height - 1, Math.floor(rasterPoint.row));
@@ -671,14 +734,21 @@ if (overlay) {
     event.preventDefault();
     const seed = parseSeed(seedInput.value);
     if (seed === undefined) {
-      showError(`A seed is a whole number from ${-(2 ** 31)} to ${2 ** 31 - 1}`);
+      showBuildError(`A seed is a whole number from ${-(2 ** 31)} to ${2 ** 31 - 1}`);
       return;
     }
     navigate({ seed });
   });
   sitePicker.addEventListener('change', () => navigate({ site: sitePicker.value }));
-  globalThis.addEventListener('popstate', () => {
-    show(readSiteMapUrl(new URLSearchParams(globalThis.location.search)));
+  globalThis.addEventListener('popstate', (event) => {
+    const next = readSiteMapUrl(new URLSearchParams(globalThis.location.search));
+    const shownHref = siteMapHref(globalThis.location.href, { seed: state.seed, site: state.site, view });
+    if (show(next, savedViewport(event.state) ?? (next.site === state.site ? 'rebase' : 'fit'))) {
+      showView(next.view);
+    } else {
+      // The entry cannot be built, so the address goes back to the map still shown.
+      globalThis.history.replaceState(historyEntry(), '', shownHref);
+    }
   });
 }
 
@@ -714,7 +784,9 @@ canvas.addEventListener('pointerup', (event) => {
   if (!drag || drag.pointerId !== event.pointerId) {
     return;
   }
-  if (!drag.moved) {
+  if (drag.moved) {
+    rememberViewport();
+  } else {
     selectAt(event.clientX, event.clientY);
   }
   drag = undefined;
@@ -738,7 +810,7 @@ canvas.addEventListener(
     const anchor = siteMapRasterToWorld(
       (sx - viewport.x) / (viewport.scale * BLOCK_SIZE),
       (sy - viewport.y) / (viewport.scale * BLOCK_SIZE),
-      mapGrid(generation.model),
+      siteMapGrid(generation.model),
     );
     const nextScale = Math.max(
       viewport.fitScale * 0.25,
@@ -747,6 +819,7 @@ canvas.addEventListener(
     viewport.scale = nextScale;
     viewport.x = sx - (anchor.x - bounds.minX) * nextScale;
     viewport.y = sy - (anchor.z - bounds.minZ) * nextScale;
+    rememberViewport();
     draw();
   },
   { passive: false },
@@ -755,45 +828,37 @@ canvas.addEventListener(
 for (const button of viewButtons) {
   button.setAttribute('aria-pressed', String(button.dataset.view === view));
   button.addEventListener('click', () => {
-    view = button.dataset.view as SiteMapView;
-    for (const candidate of viewButtons) {
-      candidate.setAttribute('aria-pressed', String(candidate === button));
-    }
-    updateLabel();
-    globalThis.history.replaceState(null, '', siteMapHref(globalThis.location.href, { view }));
-    draw();
+    showView(button.dataset.view as SiteMapView);
+    globalThis.history.replaceState(historyEntry(), '', siteMapHref(globalThis.location.href, { view }));
   });
 }
-document.querySelector<HTMLButtonElement>('#fit')!.addEventListener('click', fitToBounds);
+document.querySelector<HTMLButtonElement>('#fit')!.addEventListener('click', () => {
+  fitToBounds();
+  rememberViewport();
+});
 document.querySelector<HTMLButtonElement>('#slice-down')!.addEventListener('click', () => stepSlice(-1));
 document.querySelector<HTMLButtonElement>('#slice-up')!.addEventListener('click', () => stepSlice(1));
 surfaceButton.addEventListener('click', () => showSlice(undefined));
 globalThis.addEventListener('resize', resize);
 
-if (!show(state)) {
+// A reload, such as the one a content recompile brings, keeps the view the entry saved.
+if (!show(state, savedViewport(globalThis.history.state) ?? 'fit')) {
   status.textContent = 'Map generation failed';
 }
 
 if (import.meta.hot) {
+  // Rewritten content restarts the dev server, which reloads this page; a reload keeps the seed, site and view.
   import.meta.hot.on(CONTENT_COMPILE_EVENT, (event) => {
     if (event.phase === 'started') {
       status.textContent = 'Recompiling content…';
     } else if (event.phase === 'failed') {
-      showError(event.message);
+      errors.compile = event.message;
+      showErrors();
       status.textContent = 'Content compile failed · showing the last good map';
     } else {
-      // A changed output the map reads arrives as a module update, which redraws the map and its status.
-      errorPanel.hidden = true;
+      errors.compile = undefined;
+      showErrors();
       status.textContent = `Content recompiled · ${event.changed} output(s) changed`;
     }
-  });
-  // Rebuilds the map from the recompiled content in place, keeping the view; the game page reloads instead.
-  import.meta.hot.accept('./product/mods.ts', (module) => {
-    if (!module) {
-      return;
-    }
-    intake = module.productModIntake as ModIntake;
-    contentCache = undefined;
-    show(state);
   });
 }

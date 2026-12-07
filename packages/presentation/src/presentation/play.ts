@@ -1876,9 +1876,9 @@ const startPlayWith = (
       debugTools?.closeMenus();
       const mapUrl = new URL(options.page.reviewMapHref);
       mapUrl.searchParams.set('overlay', '1');
-      mapUrl.searchParams.set('debug', '1');
       mapUrl.searchParams.set('seed', String(config.seed));
       mapUrl.searchParams.set('site', config.site);
+      mapUrl.searchParams.set('start', config.startId);
       mapUrl.searchParams.set('storeys', String(config.storeys));
       if (config.density !== null) {
         mapUrl.searchParams.set('density', String(config.density));

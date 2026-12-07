@@ -5,7 +5,7 @@ import type { MapSliceAction } from '@skelly/presentation/internal/presentation/
 import { describe, expect, it } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 
-const keyEvent = (code: string, extra: Partial<Record<'shiftKey' | 'ctrlKey', boolean>> = {}) => ({
+const keyEvent = (code: string, extra: Partial<Record<'shiftKey' | 'ctrlKey' | 'repeat', boolean>> = {}) => ({
   code,
   shiftKey: false,
   altKey: false,
@@ -33,6 +33,25 @@ describe('review map page keys', () => {
     expect(chord).toBeDefined();
     expect(keys.down(keyEvent(chord!.code))).toBe(false);
     expect(ran).toEqual([]);
+  });
+
+  it('steps the seed once for a held key, which builds a world per step, while a held slice key repeats', () => {
+    const registry = new BindingRegistry(INPUT_BINDINGS, undefined);
+    registry.setDebugRun();
+    const ran: string[] = [];
+    const keys = mapPageKeys(new KeyboardInput(registry), [...MAP_SLICE_ACTIONS, ...MAP_SEED_ACTIONS], (action) =>
+      ran.push(action),
+    );
+    const [seedChord] = registry.chords(MAP_SEED_ACTIONS[1]);
+    const [sliceChord] = registry.chords(MAP_SLICE_ACTIONS[0]);
+
+    for (const chord of [seedChord!, sliceChord!]) {
+      keys.down(keyEvent(chord.code));
+      keys.down(keyEvent(chord.code, { repeat: true }));
+      keys.up(keyEvent(chord.code));
+    }
+
+    expect(ran).toEqual([MAP_SEED_ACTIONS[1], MAP_SLICE_ACTIONS[0], MAP_SLICE_ACTIONS[0]]);
   });
 
   it('takes a slice action bound to a modifier key itself', () => {

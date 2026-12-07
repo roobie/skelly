@@ -12,8 +12,8 @@ import {
 import {
   AuthoredSite,
   BLOCK_SIZE,
+  buildRunSite,
   createTerrainEvaluator,
-  siteForReviewMap,
   sitePalette,
   type TerrainEvaluator,
   terrainShapeOf,
@@ -50,6 +50,13 @@ export interface SiteMapModel {
   height: number;
 }
 
+/** The model's raster grid: one cell per block, from the bounds' north-west corner. */
+export const siteMapGrid = (model: Pick<SiteMapModel, 'bounds'>) => ({
+  originX: model.bounds.minX,
+  originZ: model.bounds.minZ,
+  cellSize: BLOCK_SIZE,
+});
+
 /** The content the map's link selects, kept apart from the model so a new seed reuses it. */
 export const siteMapContent = (intake: ModIntake, state: Pick<SiteMapState, 'mods' | 'startMod'>): StartupContent => {
   const selection = selectBundledMods(intake, state.mods, [], { startMod: state.startMod, debug: true });
@@ -60,17 +67,23 @@ export const siteMapContent = (intake: ModIntake, state: Pick<SiteMapState, 'mod
 };
 
 /**
- * The start the map shows: the run's start when it stands on the shown site, else the site's own default. A start mod
- * fixes the site, so naming another is refused rather than drawing a world the linked run never builds.
+ * The start the map shows: the run's start when it stands on the shown site, else the site's own default. The run's
+ * start is the one the overlay names, else the start mod's, else the content's; a named start or a start mod fixes
+ * the site, so naming another is refused rather than drawing a world the linked run never builds.
  */
 const startOfSite = (content: StartupContent, state: SiteMapState): { site: string; start: StartDef | undefined } => {
-  const runStart = requireStart(content, runStartId(content), true);
+  const runStart = requireStart(content, state.start ?? runStartId(content), true);
   const site = state.site ?? runStart.site;
   if (!isReviewSite(site, content.registry, true)) {
     throw new Error(`The loaded content defines no site "${site}"`);
   }
-  if (content.startModStart !== undefined && runStart.site !== site) {
-    throw new Error(`The start mod starts on site "${runStart.site}", not "${site}"`);
+  if (runStart.site !== site) {
+    if (content.startModStart !== undefined) {
+      throw new Error(`The start mod starts on site "${runStart.site}", not "${site}"`);
+    }
+    if (state.start !== undefined) {
+      throw new Error(`The start "${runStart.id}" stands on site "${runStart.site}", not "${site}"`);
+    }
   }
   return { site, start: runStart.site === site ? runStart : siteDefaultStart(content, site, true) };
 };
@@ -100,12 +113,13 @@ export const siteMapModel = (content: StartupContent, state: SiteMapState): Site
   const config = makeConfig(state.seed, defaultViewRadiusM(content), content);
   Object.assign(config, {
     site,
-    storeys: state.storeys,
-    density: state.density,
+    // As the game reads them from the start, unless the map's link overrides them.
+    storeys: state.storeys ?? start?.storeys ?? 1,
+    density: state.density ?? start?.density ?? null,
     debug: true,
     ...(start ? { startId: start.id } : {}),
   });
-  const built = siteForReviewMap(config, registry);
+  const built = buildRunSite(config, registry);
   const layout = built instanceof AuthoredSite ? built.layout : undefined;
   const terrain = createTerrainEvaluator({
     seed: config.seed,

@@ -2872,10 +2872,21 @@ try {
   assert.equal(await page.evaluate(() => Boolean(document.pointerLockElement)), false);
   await page.evaluate(() => document.exitFullscreen());
 
-  // The standalone review map steps its seed and site through the URL; a small authored layout keeps each render short.
+  // The standalone review map steps its seed and site through the URL. Two small look fixtures keep each render short
+  // and name the site it steps to.
+  const mapSites = {
+    first: { site: 'downspoutLook', mod: 'skelly.deadvox.scenario.buildings.downspout-look' },
+    second: { site: 'townHouseLook', mod: 'skelly.deadvox.scenario.buildings.town-house-look' },
+  };
+  /** @type {string[]} */
+  const mapErrors = [];
   const mapPage = await page.context().newPage();
-  mapPage.on('pageerror', (error) => pageErrors.push(`map: ${error.message}`));
-  await mapPage.goto(`${stageOrigin}/map.html?site=testHouse&seed=5`, { waitUntil: 'domcontentloaded' });
+  mapPage.on('pageerror', (error) => mapErrors.push(error.message));
+  const mapUrl = new URL('/map.html', stageOrigin);
+  mapUrl.searchParams.set('mods', `${mapSites.first.mod},${mapSites.second.mod}`);
+  mapUrl.searchParams.set('site', mapSites.first.site);
+  mapUrl.searchParams.set('seed', '5');
+  await mapPage.goto(mapUrl.href, { waitUntil: 'domcontentloaded' });
   /**
    * @param {number} seed
    * @param {string} site
@@ -2886,11 +2897,12 @@ try {
       () =>
         mapPage.evaluate(
           (expected) =>
-            document.documentElement.dataset.seed === String(expected) &&
+            document.documentElement.dataset.seed === String(expected.seed) &&
+            document.documentElement.dataset.site === expected.site &&
             document.documentElement.dataset.ready === 'true',
-          seed,
+          { seed, site },
         ),
-      `review map ready at seed ${seed} after ${step}`,
+      `review map ready at seed ${seed} on ${site} after ${step}`,
     );
     const query = new URL(mapPage.url()).searchParams;
     assert.deepEqual(
@@ -2899,20 +2911,17 @@ try {
       `the review map URL follows ${step}`,
     );
   };
-  await mapShows(5, 'testHouse', 'loading');
+  await mapShows(5, mapSites.first.site, 'loading');
   await mapPage.click('#seed-next');
-  await mapShows(6, 'testHouse', 'the next-seed button');
+  await mapShows(6, mapSites.first.site, 'the next-seed button');
   await mapPage.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
   await mapPage.keyboard.press('Period');
-  await mapShows(7, 'testHouse', 'the next-seed key');
-  const otherSite = await mapPage.evaluate(() =>
-    [...document.querySelectorAll('#site optgroup[label="Layouts"] option')]
-      .map((option) => /** @type {HTMLOptionElement} */ (option).value)
-      .find((site) => site !== 'testHouse'),
-  );
-  assert.ok(otherSite, 'the review map offers another authored layout to pick');
-  await mapPage.selectOption('#site', otherSite);
-  await mapShows(7, otherSite, 'picking a site');
+  await mapShows(7, mapSites.first.site, 'the next-seed key');
+  await mapPage.selectOption('#site', mapSites.second.site);
+  await mapShows(7, mapSites.second.site, 'picking a site');
+  await mapPage.goBack();
+  await mapShows(7, mapSites.first.site, 'going back');
+  assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 
   process.stdout.write(
