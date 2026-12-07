@@ -397,6 +397,12 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
+      "id": "rail_peep_rear_sight",
+      "notLoot": true,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "real_suppressor",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
@@ -1463,6 +1469,12 @@
       "notLoot": false,
       "tiers": ["Tier2", "Tier3"],
       "usage": ["Military"]
+    },
+    {
+      "id": "rifle_anti_materiel",
+      "notLoot": true,
+      "tiers": [],
+      "usage": []
     },
     {
       "id": "sample_note",

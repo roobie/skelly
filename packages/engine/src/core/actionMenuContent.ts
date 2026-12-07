@@ -18,7 +18,7 @@ export type ActionMenuSource = keyof typeof ACTION_MENU_ACTIONS;
 export type EmoteMode = (typeof ACTION_MENU_ACTIONS.emote)[number];
 
 /** Each emote needs code that performs it; which mode's ring it sits on, if any, is content. */
-export const EMOTES = ['press-check'] as const;
+export const EMOTES = ['press-check', 'shut-cover'] as const;
 export type Emote = (typeof EMOTES)[number];
 
 /** Degrees clockwise from straight up. */

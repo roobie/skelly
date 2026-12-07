@@ -550,6 +550,20 @@ it('a gun that leaves the hand mid press check is no longer drawn, and its check
   expect(original.queue.busy).toBe(false);
 });
 
+it('a gun that leaves the hand mid cover shut ends the job, and its cover stays open', () => {
+  const original = session([], undefined, undefined, { active: true });
+  const { inventory } = original;
+  const rifle = sessionRifle(original, 4);
+  expect(rifle.firearm?.portCoverOpen, 'the charging rack sprang it').toBe(true);
+  expect(original.firearms.shutCover(rifle.uid)).toBeUndefined();
+  original.frame(1 / 60);
+  expect(original.queue.busy).toBe(true);
+  expect(inventory.move(rifle, { kind: 'pile', pos: inventory.dropFeet()! }).ok).toBe(true);
+  original.frame(1 / 60);
+  expect(original.queue.busy).toBe(false);
+  expect(rifle.firearm?.portCoverOpen, 'no hand shut it').toBe(true);
+});
+
 it('a codec save keeps the fitted magazine and the chambered round, so the next shot is the same', async () => {
   const original = session([]);
   const rifle = sessionRifle(original, 4);
@@ -571,6 +585,40 @@ it('a codec save keeps the fitted magazine and the chambered round, so the next 
   original.firearms.advanceTo(3);
   expect(restored.firearm?.roundType).toBe(rifle.firearm?.roundType);
   expect(restored.slots).toEqual(rifle.slots);
+});
+
+it('a rack or a shot springs the port cover open, a codec save keeps it open, and a hand shuts it', async () => {
+  const original = session([], undefined, undefined, { active: true });
+  const rifle = sessionRifle(original, 4);
+  expect(registry.models.get(registry.items.get(rifle.type)!.model!)?.gun?.portCover).toBeDefined();
+  expect(rifle.firearm?.portCoverOpen, 'the charging rack sprang it').toBe(true);
+  expect(original.firearms.shutCover(rifle.uid)).toBeUndefined();
+  settle(original.queue, () => original.frame(1 / 60));
+  expect(rifle.firearm?.portCoverOpen).toBeUndefined();
+  expect(original.firearms.shutCoverUid()).toBeUndefined();
+  expect(original.firearms.fire(rifleShot(rifle, original.sim.time))).toBe(true);
+  expect(rifle.firearm?.portCoverOpen, 'the shot sprang it').toBe(true);
+  settle(original.queue, () => original.frame(1 / 60));
+  original.frame(1);
+  const bytes = await encodeSave(original.snapshot({ worldId: 'world', characterId: 'character' }), {
+    generation: 1,
+    version,
+    worldOptions: { blockSize: 0.5, site: 'testHouse', storeys: 1, density: 0.75 },
+  });
+  const resumed = session([], (await decodeSave(bytes, { version, contentLookup })).snapshot, undefined, {
+    active: true,
+  });
+  const restored = resumed.inventory.itemByUid(rifle.uid)!;
+  expect(restored.firearm?.portCoverOpen).toBe(true);
+  expect(resumed.firearms.shutCoverUid()).toBe(restored.uid);
+  expect(resumed.firearms.pressCheck(restored.uid)).toBeUndefined();
+  // A loaded game waits paused for the player to resume; the check then raises the lowered gun to unsighted fire.
+  resumed.sim.paused = false;
+  resumed.frame(1 / 60);
+  resumed.frame(restored.firearm!.readying!.duration);
+  settle(resumed.queue, () => resumed.frame(1 / 60));
+  expect(restored.firearm?.portCoverOpen, 'the press check shut it').toBeUndefined();
+  expect(resumed.firearms.shutCover(restored.uid)).toBeDefined();
 });
 
 it('a codec save between two shots keeps the next shot an automatic follow-up', async () => {

@@ -95,10 +95,14 @@ export const assembleStartKit = (
       return undefined;
     }
   }
-  // Replaced defaults must not veto siblings that are certified together in the completed kit.
-  for (const { entry, destination } of fittings) {
+  // Replaced or removed defaults must not veto siblings that are certified together in the completed kit.
+  const emptied = [
+    ...ordered.flatMap((entry) => (entry.emptySlots ?? []).map((slot) => ({ entry, parent: entry.id, slot }))),
+    ...fittings.map(({ entry, destination }) => ({ entry, parent: destination.parent, slot: destination.slot })),
+  ];
+  for (const { entry, parent, slot } of emptied) {
     try {
-      inventory.fitSlot(items.get(destination.parent)!, destination.slot, undefined);
+      inventory.fitSlot(items.get(parent)!, slot, undefined);
     } catch (error) {
       fail(entry, error);
       return undefined;

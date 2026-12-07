@@ -17,7 +17,7 @@ import {
 } from '@skelly/engine/inventory';
 import { createCommandRouter, createSession, type Session } from '@skelly/engine/session';
 import { Character, dominantSide, offSide, PlayerTickActions, realSeconds, type Simulation } from '@skelly/engine/sim';
-import { boardableDoor, boardingFits, makeScale, type Vec3, World } from '@skelly/engine/world';
+import { BlockEntities, boardableDoor, boardingFits, makeScale, type Vec3, World } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
@@ -395,6 +395,68 @@ describe('command router', () => {
     router.controls.heldDominantUse!(1 + 1.5 * interval, false, true);
     expect(shots).toHaveLength(2);
     expect(shots[1]).toBeCloseTo(1 + interval, 9);
+  });
+
+  it('refuses a raised gun whose export carries no action by its fire reason, through every trigger path', () => {
+    const def = [...registry.items.values()].find((candidate) => {
+      const gun = candidate.firearm && candidate.model ? registry.models.get(candidate.model)?.gun : undefined;
+      return gun !== undefined && gun.action === undefined && gun.revolver === undefined;
+    });
+    if (!def) {
+      throw new Error('No base gun without an exported action');
+    }
+    const inventory = new Inventory(registry);
+    const gun = inventory.create(def.id);
+    expect(inventory.add(gun, { kind: 'hand', side: dominantSide(inventory.character) })).toBe(true);
+    const firearms = new FirearmMechanics(inventory, new HandlingQueue(inventory), {
+      blockSize: 1,
+      isSolid: () => false,
+      pose: () => undefined,
+      onEjection: () => undefined,
+      onCommittedShot: () => undefined,
+    });
+    const reason = firearms.fireReason(gun.uid);
+    expect(reason).toBeDefined();
+    const sim = { time: 0, paused: false, dead: false, body: { actionRefusal: undefined } };
+    const controls = new PlayerControls({ playing: () => true, viewerInputAllowed: () => true, held: () => false });
+    controls.rightMouseHeld = true;
+    const session = {
+      sim: { ...sim, compression: { locksInput: false, refusesKeys: false } },
+      queue: { busy: false },
+      survival: { selectedItemAction: () => undefined },
+      sharpening: { wheelMethod: () => undefined },
+      castCharge: { active: false },
+      // The gun points at open air, so no grinding wheel takes the press.
+      playerEye: () => [0.5, 0.5, 0.5],
+      playerLookDirection: () => [0, 0, 1],
+      inventory,
+      entities: new BlockEntities(registry),
+      vehicleParts: { all: () => [] },
+      ladderHold: { on: false },
+      actorStore: new Map(),
+      firearms: { busy: false, isReady: () => true, fireReason: (uid: number) => firearms.fireReason(uid) },
+    } as unknown as Session;
+    const refusals: unknown[] = [];
+    const router = createCommandRouter(
+      routerPorts({
+        controls,
+        session: () => session,
+        pointerLocked: () => true,
+        menuPointer: () => false,
+        inventory: () => inventory,
+        sim: () => sim as unknown as Simulation,
+        pick: { worldSeed: 0, isSolid: () => false, isOpaque: () => false },
+        presentation: { ...routerPorts({}).presentation, refusal: (refused) => refusals.push(refused) },
+        firearmShotInput: (_uid, atSimSeconds) => ({ simTime: atSimSeconds }) as FirearmShotInput,
+        // The session fires only what its fire reason admits.
+        fire: (shot) => firearms.fireReason(gun.uid) === undefined && shot !== undefined,
+        fireReason: (uid) => firearms.fireReason(uid),
+      }),
+    );
+    router.controls.heldDominantUse!(1, true, true);
+    expect(router.controls.automaticFireHeld!()).toBe(false);
+    router.controls.useDominant!();
+    expect(refusals).toEqual([reason]);
   });
 
   it('blocks a melee hit in a replay viewed without pointer lock, as the live run with the guard raised did', () => {
