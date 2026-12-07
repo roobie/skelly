@@ -312,9 +312,7 @@
       },
       "seed": 1,
       "site": "holdout",
-      "skills": {
-        "mechanics": 1
-      },
+      "skills": {},
       "startTimeGameTimeOfDay": "10:00",
       "storeys": 1,
       "wounds": []
