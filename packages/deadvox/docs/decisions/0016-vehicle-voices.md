@@ -38,12 +38,13 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
 - **A tyre is heard by the slip its force follows, or by none.** The drive spike fills the state from the
   driveline's engine speed and from the slip each contact model states for its wheels
   (`packages/deadvox/src/debug/driveSpike/driveInput.ts`, `WheelPose`), which is the tyre model's own measure
-  (`packages/engine/src/core/vehicleTyres.ts`, `tyreSlip`), so a tyre squeals where it runs out of grip and
-  nowhere else. A model with no tyre to slip, or one that leaves grip to the solver, states none and is heard
-  gripping: a slip guessed from the car's motion and the pedals was the alternative, and it squeals for a tyre the
-  model does not have and disagrees with the one beside it that does. The slip is read from the rim as a step
-  leaves it. The rim the tyre's push is worked out from carries the whole step's drive before the tyre has pushed
-  back, so it reads as a spin on every pull.
+  (`packages/engine/src/core/vehicleTyres.ts`, `tyreSlip`), so the voice and the force answer to one slip. A model
+  with no tyre to slip, or one that leaves grip to the solver, states none and is heard gripping: a slip guessed
+  from the car's motion and the pedals was the alternative, and it squeals for a tyre the model does not have and
+  disagrees with the one beside it that does. The slip is read from the rim and the ground as a step leaves them
+  (`packages/deadvox/src/debug/driveSpike/raycastModel.ts`, `slipLeft`). The rim the tyre's push is worked out
+  from carries the whole step's drive before the tyre has pushed back, so it reads as a spin on every pull, and
+  the ground from before the push reads a rim brought to the ground's speed as still slipping.
 - **Data on the part that has the property**, as `0015-handling-on-parts.md` rules for handling. An engine part
   carries `vehicle.engineVoice`, a wheel part `vehicle.tyreVoice`, each paired with the `power` or `wheel`
   capability by `packages/engine/src/core/vehicleBlueprint.ts`. Sound content (the `sounds` section) was the
@@ -84,3 +85,11 @@ own.
 
 A squeal grows with the wheel's rolling speed, which the drive spike reads as the car's, so a wheel spun where the
 car stands slips unheard until the car moves.
+
+A braked wheel is heard slipping well inside its grip, and so is a car coasting with every pedal released, until
+#2276 settles it. The raycast model holds a wheel back by the whole step's brake after its tyre has pushed
+(`packages/engine/src/core/vehicleWheel.ts`, `wheelStep`), so the rim a step leaves lags the ground by more than
+the tyre's force answers to; it brakes a rolling car that nobody drives the same way
+(`packages/deadvox/src/debug/driveSpike/raycastModel.ts`, `wheelTorques`); and the squeal rows on the tyre voices
+(`packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `squeal`) start a squeal below the slip the grip
+peaks at, which suited the slip they were first set against.

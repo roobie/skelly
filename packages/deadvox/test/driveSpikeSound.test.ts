@@ -59,9 +59,11 @@ describe('the drive spike sound state', () => {
 
 describe('the drive spike sound state of a raycast car', () => {
   const settleSeconds = 2;
-  const spinSeconds = 1;
+  const pullSeconds = 1;
   /** Too little grip along the tyre for the drive to move the car by, so a driven wheel spins where it stands. */
   const slickAlong = 0.02;
+  /** More grip along the tyre than the drive can use, so a driven wheel pulls the car away without spinning. */
+  const stickyAlong = 4;
 
   beforeAll(async () => {
     await awaitRapier(readFileSync(rapierWasmUrl()));
@@ -69,23 +71,28 @@ describe('the drive spike sound state of a raycast car', () => {
 
   type Wheel = CarModel['wheels'][number];
   const isDriven = ({ leg }: Wheel) => leg !== undefined;
-  const slick = (wheel: Wheel): Wheel => ({
-    ...wheel,
-    tyre: { ...wheel.tyre, longitudinal: { ...wheel.tyre.longitudinal, friction: slickAlong } },
-  });
-
   const partlyDriven = (fitted: readonly Wheel[]) => fitted.some(isDriven) && !fitted.every(isDriven);
 
-  it('hears the driven wheels spun on the spot slip, and the wheels that only roll grip', () => {
+  /**
+   * The slip each wheel is heard by at the end of a pull at full throttle from rest, on a build with driven and undriven
+   * wheels whose driven tyres grip along by `friction`.
+   */
+  const pullAway = (friction: number): { driven: number[]; rolling: number[] } => {
     const car = parkedCars().find((parked) => partlyDriven(parked.model.wheels));
-    expect(car, 'a build with driven and undriven wheels').toBeDefined();
+    if (!car) {
+      throw new Error('No parked build has both driven and undriven wheels');
+    }
+    const regripped = ({ tyre, ...wheel }: Wheel): Wheel => ({
+      ...wheel,
+      tyre: { ...tyre, longitudinal: { ...tyre.longitudinal, friction } },
+    });
     const model: CarModel = {
-      ...car!.model,
-      wheels: car!.model.wheels.map((wheel) => (isDriven(wheel) ? slick(wheel) : wheel)),
+      ...car.model,
+      wheels: car.model.wheels.map((wheel) => (isDriven(wheel) ? regripped(wheel) : wheel)),
     };
     const source = sourceOf(FLAT);
     const spike = new SpikeWorld({ api, source, surface: 'voxels' });
-    spike.addCar(model, { ...car!.placement, yaw: 0 }, 0, CONTACT_MODELS.raycast);
+    spike.addCar(model, { ...car.placement, yaw: 0 }, 0, CONTACT_MODELS.raycast);
     const drive = (input: DriveInput, seconds: number) => {
       spike.driveInput = input;
       for (let tick = 0; tick < seconds / STEP_SECONDS; tick++) {
@@ -93,7 +100,7 @@ describe('the drive spike sound state of a raycast car', () => {
       }
     };
     drive(IDLE_INPUT, settleSeconds);
-    drive({ ...IDLE_INPUT, throttle: 1 }, spinSeconds);
+    drive({ ...IDLE_INPUT, throttle: 1 }, pullSeconds);
     const { wheels } = spikeSoundState({
       car: model,
       pose: spike.carPose()!,
@@ -106,6 +113,17 @@ describe('the drive spike sound state of a raycast car', () => {
     spike.dispose();
     const slips = (driven: boolean) =>
       model.wheels.flatMap((wheel, index) => (isDriven(wheel) === driven ? [wheels[index]!.slip] : []));
-    expect(Math.min(...slips(true))).toBeGreaterThan(Math.max(...slips(false)));
+    return { driven: slips(true), rolling: slips(false) };
+  };
+
+  it('hears the driven wheels spun on the spot slip, and the wheels that only roll grip', () => {
+    const { driven, rolling } = pullAway(slickAlong);
+    expect(Math.min(...driven)).toBeGreaterThan(Math.max(...rolling));
+  });
+
+  it('hears driven wheels that pull the car away within their grip slip less than the same wheels spun', () => {
+    const gripping = pullAway(stickyAlong).driven;
+    const spun = pullAway(slickAlong).driven;
+    expect(Math.max(...gripping)).toBeLessThan(Math.min(...spun));
   });
 });

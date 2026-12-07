@@ -405,12 +405,21 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       -sideCap,
       sideCap,
     );
-    const { impulse, rate } = spinWheel(index, ground, applied);
-    // The rim as the step leaves it, not the one the tyre's push is worked out from: that one carries the whole step's
-    // drive before the tyre has pushed back, so it reads as a spin on every pull.
-    slips[index] = tyreSlip(wheel.tyre, { along, across, surface: rate * radii[index]! });
+    const { impulse } = spinWheel(index, ground, applied);
     body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
     body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
+  };
+
+  /**
+   * How far a tyre is left slipping once every tyre has pushed, against the slide `across` it answered. Its rim and the
+   * ground along it are read as the step leaves them. The rim its push is worked out from carries the whole step's
+   * drive before the tyre has pushed back, which reads as a spin on every pull; and the ground from before the push
+   * reads a rim the tyre brought to the ground's speed as slipping by the step's change of speed.
+   */
+  const slipLeft = (frame: BodyFrame, contact: WheelContact, across: number): number => {
+    const { index, point } = contact;
+    const along = speedAt(point, tyreAxes(frame, contact).forward);
+    return tyreSlip(car.wheels[index]!.tyre, { along, across, surface: spinRates[index]! * radii[index]! });
   };
 
   /** The air's drag, at the centre of mass; it holds the car back in the air too. */
@@ -494,6 +503,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
           grounded: contacts.length,
           pedal: demand.throttle,
         });
+      });
+      contacts.forEach((contact, at) => {
+        slips[contact.index] = slipLeft(frame, contact, slides[at]!.across);
       });
     },
     driveReading: () => reading,
