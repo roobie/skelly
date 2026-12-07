@@ -15,6 +15,7 @@ import type {
   ContentSection,
   ItemDef,
   VehicleAntiRoll,
+  VehicleBrake,
   VehicleCapability,
   VehicleDriveLink,
   VehicleEngine,
@@ -157,6 +158,10 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pic
   issues.push(...driveDataIssues(part), ...voiceIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
+  }
+  // A brake holds what rests on its part, so one on a wheel or a track itself would hold nothing and say nothing of it.
+  if (part.brake && (part.capabilities.includes('wheel') || part.capabilities.includes('track'))) {
+    issues.push(['.vehicle.brake', 'a brake belongs to the part a wheel rests on or a track runs round']);
   }
   return issues;
 };
@@ -444,6 +449,8 @@ export interface PlacedFitting {
   readonly suspension?: VehicleSuspension;
   /** How it resists the two wheels resting on it rolling against each other. */
   readonly antiRoll?: VehicleAntiRoll;
+  /** How it brakes the wheels resting on it, or the track that runs round it. */
+  readonly brake?: VehicleBrake;
   /** How a wheel or a track grips the ground. */
   readonly tyre?: VehicleTyre;
   /** What it gives the drive: an engine's torque, a gearbox's gears, a final drive, or how it splits the drive. */
@@ -568,6 +575,7 @@ export const placeFitting = (registry: Registry, fitting: VehicleFittingDef): Pl
     ...(item.vehicle.addon ? { addon: item.vehicle.addon } : {}),
     ...(item.vehicle.suspension ? { suspension: placeSuspension(fitting, item.vehicle.suspension) } : {}),
     ...(item.vehicle.antiRoll ? { antiRoll: item.vehicle.antiRoll } : {}),
+    ...(item.vehicle.brake ? { brake: item.vehicle.brake } : {}),
     ...(item.vehicle.tyre ? { tyre: item.vehicle.tyre } : {}),
     ...placeDrive(item.vehicle, fitting),
     supportedBy: fitting.supportedBy,

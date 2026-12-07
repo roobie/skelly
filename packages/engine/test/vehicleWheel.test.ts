@@ -97,6 +97,16 @@ describe('wheelStep', () => {
     expect(impulse).toBeCloseTo(100 * DT, 9);
   });
 
+  it('pushes against the slide from a locked wheel that a drive its brake holds turns the other way', () => {
+    // A coupling turns the locked wheel back, the way the car slides and faster than it, with less than the brake holds.
+    const slide = -0.5;
+    const { impulse, rate } = wheelStep(WHEEL, { drive: -150, held: 400 }, DT, onGround(slide));
+    expect(impulse, 'the tyre pushes the car against its slide').toBeGreaterThan(0);
+    expect(rate, 'and the wheel never turns faster than the ground runs under it').toBeGreaterThanOrEqual(
+      (slide + impulse / CAR_KG) / WHEEL.radiusMetres - 1e-9,
+    );
+  });
+
   it('brings a car creeping over a locked wheel to rest in one step', () => {
     const { impulse, rate } = wheelStep(WHEEL, { drive: 0, held: 1e6 }, DT, onGround(0.5));
     expect(0.5 + impulse / CAR_KG).toBeCloseTo(0, 9);

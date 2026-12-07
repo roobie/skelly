@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VehicleTyre } from '../src/core/schema.ts';
-import { tyreForce, tyreSlip } from '../src/core/vehicleTyres.ts';
+import { creepRecovery, NO_CREEP, tyreCreep, tyreForce, tyreSlip } from '../src/core/vehicleTyres.ts';
 
 const TYRE: VehicleTyre = {
   longitudinal: { friction: 1.2, peakSlip: 0.1 },
@@ -62,5 +62,65 @@ describe('tyreSlip', () => {
     const pushing = (surface: number) => tyreForce(TYRE, LOAD, { ...ROLLING, surface }).along / grip;
     expect(slipAt(21)).toBeCloseTo(pushing(21), 6);
     expect(slipAt(30)).toBeCloseTo(pushing(30), 6);
+  });
+});
+
+const STEP = 1 / 60;
+const MASS = LOAD / 9.81;
+
+describe('a standing tyre', () => {
+  /**
+   * How far a body on one locked tyre has moved at each second under a steady `pull` along the tyre, stepped as a
+   * contact model steps it: the tyre pushes by no more than stops the motion it answers, then the pull acts and the
+   * body moves.
+   */
+  const pulled = (pull: number, seconds: number): number[] => {
+    let [speed, moved, creep] = [0, 0, NO_CREEP];
+    const bySecond: number[] = [];
+    for (let step = 1; step <= seconds / STEP; step++) {
+      creep = tyreCreep(TYRE, creep, { along: speed, across: 0, surface: 0 }, STEP);
+      const answered = speed + creepRecovery(creep, STEP).along;
+      const force = tyreForce(TYRE, LOAD, { along: answered, across: 0, surface: 0 }).along;
+      const stopping = Math.abs(answered) * MASS;
+      speed += Math.max(-stopping, Math.min(stopping, force * STEP)) / MASS;
+      speed += (pull / MASS) * STEP;
+      moved += speed * STEP;
+      if (step % Math.round(1 / STEP) === 0) {
+        bySecond.push(moved);
+      }
+    }
+    return bySecond;
+  };
+
+  it('holds a pull within its grip where it stands, however long it stands there', () => {
+    const moved = pulled(0.3 * LOAD, 30);
+    expect(moved.at(-1)! - moved[4]!).toBeCloseTo(0, 6);
+    expect(moved.at(-1)).toBeLessThan(0.01);
+  });
+
+  it('slides under a pull past its grip', () => {
+    const moved = pulled(1.5 * TYRE.longitudinal.friction * LOAD, 3);
+    expect(moved.at(-1)! - moved.at(-2)!).toBeGreaterThan(1);
+  });
+
+  it('gathers no creep along itself while it rolls freely, and gathers it across', () => {
+    const crept = tyreCreep(TYRE, NO_CREEP, { along: 0.1, across: 0.1, surface: 0.1 }, STEP);
+    expect(crept.along).toBe(0);
+    expect(crept.across).toBeGreaterThan(0);
+  });
+
+  it('drops its creep when it moves off', () => {
+    const crept = tyreCreep(TYRE, NO_CREEP, { along: 0.1, across: 0.1, surface: 0 }, STEP);
+    expect(tyreCreep(TYRE, crept, { along: 5, across: 0, surface: 5 }, STEP)).toEqual(NO_CREEP);
+  });
+
+  it('strains no further than its grip peaks at, so a tyre pushed past its grip does not spring back from afar', () => {
+    let creep = NO_CREEP;
+    for (let step = 0; step < 600; step++) {
+      creep = tyreCreep(TYRE, creep, { along: 0.2, across: 0.2, surface: 0 }, STEP);
+    }
+    const { along, across } = creepRecovery(creep, STEP);
+    expect(tyreSlip(TYRE, { along, across, surface: 0 })).toBeCloseTo(1, 6);
+    expect(tyreSlip(TYRE, { along: along * 0.9, across: across * 0.9, surface: 0 })).toBeLessThan(1);
   });
 });

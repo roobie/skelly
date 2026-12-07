@@ -61,23 +61,32 @@ const matchingImpulse = (driven: number, wheel: WheelSpin, holding: number, grou
 };
 
 /**
+ * The rate a wheel turns at once the drive has turned it and its brakes have held it, before its tyre pushes back: the
+ * rim its tyre's push is worked out from. The brakes come first because a drive they hold moves nothing: a locked wheel
+ * that a coupling turns against its brake stays locked, and its tyre must still push against the slide, not with it.
+ */
+export const heldRate = (wheel: WheelSpin, { drive, held: hold }: WheelTorques, timestepSeconds: number): number =>
+  held(wheel.rate + (drive * timestepSeconds) / wheel.inertia, (hold * timestepSeconds) / wheel.inertia);
+
+/**
  * Steps one wheel. In the air it only turns under the drive, held back by its brakes. On the ground its tyre pushes the
  * car by the force its slip gives, but by no more than takes the rim and the car to one speed, so a wheel and the ground
  * settle together instead of overshooting; a brake that holds a locked wheel lets it push the car to rest.
  */
 export const wheelStep = (
   wheel: WheelSpin,
-  { drive, held: hold }: WheelTorques,
+  applied: WheelTorques,
   timestepSeconds: number,
   ground?: WheelGround,
 ): WheelStepped => {
-  const driven = wheel.rate + (drive * timestepSeconds) / wheel.inertia;
-  const holding = (hold * timestepSeconds) / wheel.inertia;
+  const driven = wheel.rate + (applied.drive * timestepSeconds) / wheel.inertia;
+  const holding = (applied.held * timestepSeconds) / wheel.inertia;
+  const free = heldRate(wheel, applied, timestepSeconds);
   if (!ground) {
-    return { impulse: 0, rate: held(driven, holding) };
+    return { impulse: 0, rate: free };
   }
   const reach = matchingImpulse(driven, wheel, holding, ground);
-  const wanted = ground.push(driven * wheel.radiusMetres) * timestepSeconds;
+  const wanted = ground.push(free * wheel.radiusMetres) * timestepSeconds;
   const impulse = reach >= 0 ? Math.min(Math.max(wanted, 0), reach) : Math.max(Math.min(wanted, 0), reach);
   return { impulse, rate: held(driven - (impulse * wheel.radiusMetres) / wheel.inertia, holding) };
 };

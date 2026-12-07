@@ -1,5 +1,6 @@
 export type { VehicleTyre } from './core/schema.ts';
 export { assembledVehicle, type PlacedFitting, rollingRadius } from './core/vehicleBlueprint.ts';
+export { brakesOf, brakeTorque, type WheelBrake } from './core/vehicleBrakes.ts';
 export {
   couplingsOf,
   type DriveDemand,
@@ -35,6 +36,7 @@ export {
   yawForFacing,
 } from './core/vehicleProjection.ts';
 export { completeVehicleRemoval } from './core/vehicleRemoval.ts';
+export { type SteeredWheel, steeringOf, type WheelHeading } from './core/vehicleSteering.ts';
 export {
   type AntiRollBar,
   type BeamPose,
@@ -48,11 +50,21 @@ export {
   suspensionOf,
   type WheelCoupling,
 } from './core/vehicleSuspension.ts';
-export { type TyreForce, type TyreMotion, tyreForce, tyreSlip } from './core/vehicleTyres.ts';
+export {
+  creepRecovery,
+  NO_CREEP,
+  type TyreCreep,
+  type TyreForce,
+  type TyreMotion,
+  tyreCreep,
+  tyreForce,
+  tyreSlip,
+} from './core/vehicleTyres.ts';
 export {
   beltHeld,
   beltRate,
   groundedTrackMates,
+  heldRate,
   type WheelGround,
   type WheelSpin,
   type WheelStepped,
