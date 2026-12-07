@@ -36,9 +36,14 @@ interface ItemHit {
   readonly distanceBlocks: number;
 }
 
-interface BodyHit {
+type BodyTarget = Extract<InteractionTarget, { kind: 'body' | 'deadBody' }>;
+
+interface BodyEntry {
   readonly id: EntityId;
-  readonly distanceBlocks: number;
+  /** Where the body lies, which aim is measured against. */
+  readonly anchor: Readonly<Vec3>;
+  /** The search box, which allows for the drawn body's drift. */
+  readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'>;
 }
 
 interface RayBox {
@@ -57,12 +62,9 @@ interface InteractionPickOptions extends FurniturePickOptions {
   /** The floor piles rest on, as they are drawn. */
   readonly floor?: PileFloor;
   /** Saved dead bodies, which F searches. */
-  readonly deadBodies?: Iterable<{ readonly id: number; readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'> }>;
+  readonly deadBodies?: Iterable<BodyEntry>;
   /** Downed bodies, which F clears. */
-  readonly downedBodies?: Iterable<{
-    readonly id: EntityId;
-    readonly body: Pick<Body, 'pos' | 'halfWidth' | 'height'>;
-  }>;
+  readonly downedBodies?: Iterable<BodyEntry>;
   /**
    * Occupied vehicle parts, picked by their own boxes. When given, `isSolid` and `isOpaque` must leave vehicle
    * cells out: the cells round each box outward, so they would hide the part behind its own rasterized cells.
@@ -233,22 +235,44 @@ const nearestGroundItem = (options: InteractionPickOptions, direction: Vec3): It
   return nearest;
 };
 
-const nearestDownedBody = (options: InteractionPickOptions, direction: Vec3): BodyHit | undefined => {
-  let nearest: BodyHit | undefined;
-  for (const { id, body } of options.downedBodies ?? []) {
-    const { pos, halfWidth, height } = body;
-    const distanceBlocks = rayBoxDistance({
-      origin: options.origin,
-      direction,
-      low: [pos[0] - halfWidth, pos[1], pos[2] - halfWidth],
-      high: [pos[0] + halfWidth, pos[1] + height, pos[2] + halfWidth],
-      maxDistance: options.maxDistance,
-    });
-    if (distanceBlocks !== undefined && (!nearest || distanceBlocks < nearest.distanceBlocks)) {
-      nearest = { id, distanceBlocks };
+/** How far a ray of unit `direction` passes from `point`, never counting the part behind its origin. */
+const rayMissBlocks = (origin: Vec3, direction: Vec3, point: Readonly<Vec3>): number => {
+  const offset = point.map((value, axis) => value - origin[axis]!);
+  const along = Math.max(0, offset.reduce((sum, value, axis) => sum + value * direction[axis]!, 0));
+  return Math.hypot(...offset.map((value, axis) => value - along * direction[axis]!));
+};
+
+/**
+ * The downed or dead body the ray meets that it passes nearest to where it lies. A search box allows for its drawn body's
+ * drift, so the boxes of bodies lying together overlap and usually hold the eye: ranked by where the ray enters,
+ * they would all tie and F would reach only the first, wherever the player aims.
+ */
+const aimedBody = (options: InteractionPickOptions, direction: Vec3): BodyTarget | undefined => {
+  const groups: [BodyTarget['kind'], Iterable<BodyEntry>][] = [
+    ['body', options.downedBodies ?? []],
+    ['deadBody', options.deadBodies ?? []],
+  ];
+  let aimed: { readonly target: BodyTarget; readonly missBlocks: number } | undefined;
+  for (const [kind, bodies] of groups) {
+    for (const { id, anchor, body } of bodies) {
+      const { pos, halfWidth, height } = body;
+      const distanceBlocks = rayBoxDistance({
+        origin: options.origin,
+        direction,
+        low: [pos[0] - halfWidth, pos[1], pos[2] - halfWidth],
+        high: [pos[0] + halfWidth, pos[1] + height, pos[2] + halfWidth],
+        maxDistance: options.maxDistance,
+      });
+      if (distanceBlocks === undefined) {
+        continue;
+      }
+      const missBlocks = rayMissBlocks(options.origin, direction, anchor);
+      if (!aimed || missBlocks < aimed.missBlocks) {
+        aimed = { target: { kind, id, distanceBlocks }, missBlocks };
+      }
     }
   }
-  return nearest;
+  return aimed?.target;
 };
 
 const nearestVehiclePart = (
@@ -285,16 +309,10 @@ export const pickInteractionTarget = (options: InteractionPickOptions): Interact
   }
   const direction = options.direction.map((component) => component / magnitude) as Vec3;
   const item = nearestGroundItem(options, direction);
-  const body = nearestDownedBody(options, direction);
-  const deadBody = nearestDownedBody({ ...options, downedBodies: options.deadBodies ?? [] }, direction);
+  const body = aimedBody(options, direction);
   const vehicle = nearestVehiclePart(options, direction);
   // A stable sort: an item wins a tie with a body, and both win a tie with a vehicle part they rest against.
-  const [loose] = [
-    item && ({ kind: 'item', ...item } as const),
-    body && ({ kind: 'body', ...body } as const),
-    deadBody && ({ kind: 'deadBody', ...deadBody } as const),
-    vehicle,
-  ]
+  const [loose] = [item && ({ kind: 'item', ...item } as const), body, vehicle]
     .filter((target) => target !== undefined)
     .filter((target) => obstructionDistanceBlocks === undefined || target.distanceBlocks <= obstructionDistanceBlocks)
     .sort((a, b) => a.distanceBlocks - b.distanceBlocks);

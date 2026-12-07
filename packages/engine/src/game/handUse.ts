@@ -112,9 +112,10 @@ export function createHandUse(deps: HandUseDeps): HandUse {
       floor: session.pileFloor,
       downedBodies: [...session.actorStore.entries()]
         .filter(([, actor]) => actor.incapacitated)
-        .map(([id, actor]) => ({ id, body: session.actors.searchBody(actor) })),
+        .map(([id, actor]) => ({ id, anchor: actor.body.pos, body: session.actors.searchBody(actor) })),
       deadBodies: [...session.inventory.deadBodies.values()].map((body) => ({
         id: body.id,
+        anchor: body.body.pos,
         body: session.inventory.deadBodySearchBody(body, s),
       })),
     });

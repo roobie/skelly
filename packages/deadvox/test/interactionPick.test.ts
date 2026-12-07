@@ -216,7 +216,9 @@ describe('F interaction target selection', () => {
     const inventory = new Inventory(registry);
     const cupboard = inventory.furnish({ type: 'kitchen_cupboard', pos: [0, 0, 2], size: [2, 2, 1], facing: 'n' }, []);
     expect(cupboard).toBeDefined();
-    const downedBodies = [{ id: 7, body: { pos: [0.5, 0, 0.5] as Vec3, halfWidth: 0.25, height: 3 } }];
+    const downedBodies = [
+      { id: 7, anchor: [0.5, 0, 0.5] as Vec3, body: { pos: [0.5, 0, 0.5] as Vec3, halfWidth: 0.25, height: 3 } },
+    ];
 
     const target = pickInteractionTarget({ ...options(inventory, [0.5, 0.05, -1], [0, 0, 1]), downedBodies });
     expect(target).toMatchObject({ kind: 'body', id: 7 });
@@ -242,6 +244,29 @@ describe('F interaction target selection', () => {
       ),
     ).toBe(true);
     piles.dispose();
+  });
+
+  it('targets the aimed body among downed and dead bodies whose drift-padded boxes all hold the eye', () => {
+    const inventory = new Inventory(registry);
+    const origin: Vec3 = [0, 3, 0];
+    const lying = (id: number, x: number) => ({
+      id,
+      anchor: [x, 1, 2] as Vec3,
+      body: { pos: [x, 0, 2] as Vec3, halfWidth: 3, height: 5 },
+    });
+    const downedBodies = [lying(7, -1)];
+    const deadBodies = [lying(1, 0), lying(2, 1)];
+    const aimedAt = ({ anchor }: { anchor: Vec3 }) =>
+      pickInteractionTarget({
+        ...options(inventory, origin, anchor.map((value, axis) => value - origin[axis]!) as Vec3),
+        downedBodies,
+        deadBodies,
+      });
+
+    expect(aimedAt(downedBodies[0]!)).toMatchObject({ kind: 'body', id: 7, distanceBlocks: 0 });
+    for (const body of deadBodies) {
+      expect(aimedAt(body)).toMatchObject({ kind: 'deadBody', id: body.id, distanceBlocks: 0 });
+    }
   });
 
   it('picks the vehicle part the ray meets first, unless a wall stands before it', () => {
