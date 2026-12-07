@@ -11,6 +11,7 @@ import { TEST_POOL } from '../../testPool.ts';
 import { pagesAnalyticsPlugin } from '../../tools/pages-analytics/index.ts';
 import { PRODUCT_ENTRY_PACK, selectAvailableProductPacks } from './src/product/packSelection.ts';
 import { bundleStampPlugin, UNSTAMPED_BUNDLE_DEFINES } from './tools/bundleStampPlugin.ts';
+import { contentRecompilePlugin } from './tools/contentRecompilePlugin.ts';
 import { declaredAssetGlobsPlugin } from './tools/declaredAssetGlobsPlugin.ts';
 import { packageStylesheetsPlugin } from './tools/packageStylesheetsPlugin.ts';
 import { bundledPackDefines, readAvailablePacks } from './tools/readBundledPacks.ts';
@@ -227,6 +228,9 @@ export default defineConfig({
     bundleStampPlugin(packageRoot),
     bundledModListPlugin(),
     declaredAssetGlobsPlugin(packageRoot, packs),
+    // A compile started under Vitest would rewrite tracked outputs beneath the running tests.
+    // biome-ignore lint/style/noProcessEnv: Vitest's documented runner marker.
+    ...(process.env.VITEST === 'true' ? [] : [contentRecompilePlugin()]),
     // biome-ignore lint/style/noProcessEnv: HTTPS is an opt-in local development server mode.
     ...(process.env.SKELLY_HTTPS === '1' ? [basicSsl()] : []),
   ],

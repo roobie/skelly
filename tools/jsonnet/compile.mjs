@@ -45,7 +45,8 @@ const PIPELINE_FILES = [
 // Asset submodule Jsonnet imports by the submodule's own root. Content reaches such imports only in branches it never
 // evaluates, so the compile does not need them, but the static closure listing fails on them unless it can open them.
 const DEPENDENCY_FALLBACK_PATHS = ['packages/skelly-assets'];
-const SOURCE_ROOTS = [
+/** Repository-relative directories whose Jsonnet sources the compile writes outputs for. */
+export const SOURCE_ROOTS = [
   'packages/deadvox/maps',
   'packages/deadvox/mods',
   'packages/mods',
@@ -56,6 +57,8 @@ const SOURCE_ROOTS = [
   'packages/deadvox/test/fixtures/packs',
   'site',
 ];
+/** Repository-relative home of the shared libraries content imports, which has no outputs of its own. */
+export const LIBRARY_ROOT = 'tools/jsonnet/lib';
 
 /** @typedef {{ source: string, output: string }} SourceFile */
 /** @typedef {{ target: string, reused: boolean }} OutputResult */
