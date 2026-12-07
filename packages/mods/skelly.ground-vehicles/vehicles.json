@@ -4503,7 +4503,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 10000000,
+        "capacityMicrolitres": 45000000,
         "initialContents": {
           "kind": "empty"
         }
@@ -4950,7 +4950,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 65000000,
+        "capacityMicrolitres": 300000000,
         "initialContents": {
           "kind": "empty"
         }
@@ -6200,7 +6200,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 36000000,
+        "capacityMicrolitres": 65000000,
         "initialContents": {
           "kind": "empty"
         }
@@ -8529,7 +8529,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 119000000,
+        "capacityMicrolitres": 260000000,
         "initialContents": {
           "kind": "empty"
         }
@@ -9296,7 +9296,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 77000000,
+        "capacityMicrolitres": 75000000,
         "initialContents": {
           "kind": "empty"
         }
@@ -9733,7 +9733,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 34000000,
+        "capacityMicrolitres": 60000000,
         "initialContents": {
           "kind": "empty"
         }
@@ -10740,7 +10740,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 80000000,
+        "capacityMicrolitres": 300000000,
         "initialContents": {
           "kind": "empty"
         }
@@ -10949,7 +10949,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 220000000,
+        "capacityMicrolitres": 300000000,
         "initialContents": {
           "kind": "empty"
         }

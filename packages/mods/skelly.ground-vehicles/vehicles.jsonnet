@@ -812,7 +812,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     }),
     gearbox('hatchback_gearbox', 'Hatchback gearbox', [3, 3], { ratios: [3.6, 2.05, 1.36, 1.0, 0.8], reverseRatio: 3.3 } + byHand),
     part('hatchback_radiator', 'Hatchback radiator', [10, 4], []),
-    part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']) + vehicles.fuelTank(import 'packages/skelly-assets/built/skelly.ground-vehicles/things/hatchback_fuel_tank.model.json'),
+    // A hatchback's tank, 40 to 50 L.
+    part('hatchback_fuel_tank', 'Hatchback fuel tank', [5, 4], ['fuel']) + vehicles.fuelTank(45),
     part('hatchback_exhaust', 'Hatchback exhaust', [12, 2], []),
     part('hatchback_dashboard', 'Hatchback dashboard', pileSize, ['structure']),
     part('hatchback_rear_seat', 'Hatchback rear seat', pileSize, ['seat']),
@@ -830,7 +831,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     }),
     gearbox('hoist_gearbox', 'Hoist truck gearbox', [4, 3], { ratios: [6.2, 3.5, 2.1, 1.35, 1.0, 0.78], reverseRatio: 5.6 } + byItself),
     part('hoist_prop_shaft', 'Truck prop shaft', [12, 1], []),
-    part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(import 'packages/skelly-assets/built/skelly.ground-vehicles/things/hoist_fuel_tank.model.json'),
+    // A truck-mounted crane's tank, 250 to 400 L.
+    part('hoist_fuel_tank', 'Truck fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300),
     part('hoist_exhaust', 'Truck exhaust', [8, 2], []),
     part('hoist_radiator', 'Truck radiator', [6, 6], []),
     part('hoist_cab_floor', 'Truck cab floor', pileSize, ['structure']),
@@ -914,7 +916,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
     frontStrut,
-    part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car.model.json'),
+    // A full-size car's tank, 55 to 70 L; the police car, taxi, muscle car and light tactical vehicle share it.
+    part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(65),
     gearboxInline,
     withTransferCase(gearboxInline),
     gearboxTransaxle,
@@ -1013,7 +1016,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('drive_belt_heavy', 'Heavy drive belt', [8, 6], []),
     part('radiator_truck', 'Heavy radiator', [9, 6], []),
     gearbox('cv9040_transmission', 'Fighting vehicle transmission', pileSize, { ratios: [4.2, 2.5, 1.6, 1.0], reverseRatio: 4.0 } + byItself),
-    part('cv9040_fuel_tank', 'Fighting vehicle fuel tank', [10, 3], ['fuel']) + vehicles.fuelTank(import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cv9040_fuel_tank.model.json'),
+    // One of a tracked fighting vehicle's pair of tanks, 450 to 600 L between them.
+    part('cv9040_fuel_tank', 'Fighting vehicle fuel tank', [10, 3], ['fuel']) + vehicles.fuelTank(260),
     part('cv9040_ammo_rack', 'Fighting vehicle ammo rack', [6, 6], ['storage']),
     part('cv9040_driver_hatch', 'Driver hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
     part('cv9040_troop_hatch', 'Troop hatch', [6, 6], ['entry', 'protection'], opening=opens.hatch),
@@ -1047,7 +1051,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('air_box_light', 'Air box', [4, 3], []),
     part('fuel_pump_light', 'Fuel pump', [2, 2], []),
     part('drive_belt_light', 'Drive belt', [6, 4], []),
-    part('fuel_tank_van', 'Van fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_van.model.json'),
+    // A 4x4's tank, 70 to 90 L.
+    part('fuel_tank_van', 'Van fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(75),
     part('spare_wheel_carrier', 'Spare wheel carrier', [6, 6], []),
     part('tow_hitch', 'Tow hitch', [3, 2], []),
     part('wheel_265_75r16', 'Wheel 265/75 R16', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
@@ -1065,7 +1070,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('radiator_car_core', 'Radiator core', [8, 3], []),
     part('cooling_fan_light', 'Cooling fan', [4, 4], []),
     part('radiator_hose_light', 'Radiator hose', [4, 1], []),
-    part('fuel_tank_car_body', 'Saloon fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_car_body.model.json'),
+    // A saloon's tank, 55 to 70 L.
+    part('fuel_tank_car_body', 'Saloon fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(60),
     part('fuel_filler_neck_light', 'Fuel filler neck', [3, 1], []),
     part('fuel_tank_car_strap', 'Fuel tank strap', [6, 1], ['structure']),
     part('exhaust_saloon_front_pipe', 'Exhaust front pipe', [4, 1], []),
@@ -1108,7 +1114,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('wheel_military_22_5', 'Military wheel 22.5 in', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),
     part('apc_applique', 'Appliqué armour plate', pileSize, ['protection']),
     part('apc_bench', 'Troop bench', pileSize, ['seat']),
-    part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(import 'packages/skelly-assets/built/skelly.ground-vehicles/things/apc_fuel_tank.model.json'),
+    // A wheeled troop carrier's tank, 250 to 400 L.
+    part('apc_fuel_tank', 'Troop carrier fuel tank', [8, 4], ['fuel']) + vehicles.fuelTank(300),
     part('steered_axle_heavy_bare', 'Heavy steered axle', [12, 4], ['steered', 'structure']),
     part('beam_axle_truck_bare', 'Heavy drive axle', [12, 3], ['structure']) + { vehicle+: { finalDrive: 5.6 } },
     engine('engine_i6_heavy_diesel', 'Heavy six-cylinder diesel engine', pileSize, voices.engines.dieselSix, {
@@ -1118,7 +1125,8 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
       brakingNm: 220,
       startSimSeconds: 1.2,
     }),
-    part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']) + vehicles.fuelTank(import 'packages/skelly-assets/built/skelly.ground-vehicles/things/fuel_tank_truck.model.json'),
+    // A heavy truck's tank, 250 to 400 L.
+    part('fuel_tank_truck', 'Heavy truck fuel tank', [9, 6], ['fuel']) + vehicles.fuelTank(300),
     part('exhaust_long', 'Long exhaust', [12, 2], []),
     part('prop_shaft_long', 'Long prop shaft', [12, 1], []),
     part('wheel_295_80r22_5', 'Wheel 295/80 R22.5', [6, 6], ['wheel'], tyreVoice=voices.tyres.heavy) + tyred(tyres.heavy),

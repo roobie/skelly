@@ -476,7 +476,7 @@
       },
       "vessel": {
         "accepts": ["gasoline"],
-        "capacityMicrolitres": 186000000,
+        "capacityMicrolitres": 250000000,
         "initialContents": {
           "kind": "empty"
         }
