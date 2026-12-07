@@ -1,5 +1,6 @@
 // A fill ask's contract: `docs/decisions/0010-composed-sites.md`, "Fill asks".
 import { buildRegistry } from '@skelly/engine/content';
+import { fillCells } from '@skelly/engine/internal/core/composeFill.ts';
 import { composeLayout, type SiteReservation } from '@skelly/engine/internal/core/composeLayout.ts';
 import {
   type ComposedSiteDef,
@@ -71,12 +72,13 @@ const hall = (id: string, [along, depth]: [number, number]) => ({
 const load = (
   scenario: ComposedSiteDef,
   pools: ReturnType<typeof pool>[] = [pool('huts', [{ id: HUT, weight: 1 }])],
+  templates: ReturnType<typeof hall>[] = [],
 ) => {
   const sources = fixtureScenarioSources();
   const data = sources[0]!.data as ContentFile;
   data.scenarios = [scenario];
   data.starts = [fixtureStartRow(null, { site: scenario.id })];
-  data.templates!.push(hall(HUT, [3, 4]), hall(BARN, [6, 8]));
+  data.templates!.push(hall(HUT, [3, 4]), hall(BARN, [6, 8]), ...templates);
   data.mapPools = [...(data.mapPools ?? []), ...pools];
   return buildRegistry(sources);
 };
@@ -186,15 +188,37 @@ it('stands occupants near their building, inside its cell and off every reservat
   }
 });
 
-it('leaves a cell empty when its building finds no room, instead of refusing the site', () => {
-  // One try in a cell barely larger than the building with its apron mostly overhangs, so most cells stay empty.
-  const scenario = scenarioWith([fill({ cellMetres: 8 })], { placement: { apronMetres: 2, attempts: 1 } });
-  const { registry, issues } = load(scenario);
+// A square building that fills its cell with its apron on every side: one grid spot fits, in either turn.
+const SQUARE = 'fixture_square';
+const TIGHT = 6;
+const tightLand = () => {
+  const scenario = scenarioWith([fill({ cellMetres: TIGHT, rest: { pool: 'squares', emptyShare: 0 } })], {
+    bounds: { x0: -66, z0: -66, x1: 66, z1: 66 },
+    placement: { apronMetres: 2, attempts: 1 },
+  });
+  const { registry, issues } = load(scenario, [pool('squares', [{ id: SQUARE, weight: 1 }])], [hall(SQUARE, [4, 4])]);
+  const { reservations } = composeLayout(11, registry, scenario);
+  const [home] = reservations;
+  const cells = fillCells(scenario.bounds, TIGHT).map(({ rect }) => rect);
+  const holds = (cell: (typeof cells)[number]) => filled(reservations).some((reserved) => inside(reserved, cell));
+  const touched = (cell: (typeof cells)[number]) => overlap(cell as SiteReservation, home!);
+  return { issues, cells, holds, touched };
+};
+
+it('places a building that fits its cell with no room to spare on its one try', () => {
+  const { issues, cells, holds, touched } = tightLand();
   expect(issues).toEqual([]);
-  const placed = filled(composeLayout(11, registry, scenario).reservations).length;
-  const grid = ((BOUNDS.x1 - BOUNDS.x0) / 8) * ((BOUNDS.z1 - BOUNDS.z0) / 8);
-  expect(placed).toBeGreaterThan(0);
-  expect(placed).toBeLessThan(grid - 1);
+  const open = cells.filter((cell) => !touched(cell));
+  expect(open.length).toBeGreaterThan(0);
+  expect(open.filter((cell) => !holds(cell))).toEqual([]);
+});
+
+it('leaves a cell empty when its building finds no room, instead of refusing the site', () => {
+  // The home's apron reaches into its neighbours, and a building that fills a cell with its apron cannot stand there.
+  const { cells, holds, touched } = tightLand();
+  const crowded = cells.filter(touched);
+  expect(crowded.length).toBeGreaterThan(1);
+  expect(crowded.filter(holds)).toEqual([]);
 });
 
 it('adds its buildings after the placed asks without moving them, the same on every run', () => {

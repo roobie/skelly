@@ -17,7 +17,7 @@ import {
 } from './composeFill.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { snapToPlacementGrid } from './placementGrid.ts';
+import { drawOnPlacementGrid, snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
 import type { ComposedSiteDef, FillAskDef, PlaceAskDef } from './schema/scenarios.ts';
 import type { KitPort, MapAssemblyDef, MapPoolDef, SiteLayoutDef } from './schema.ts';
@@ -718,33 +718,45 @@ const fromExitFits = (
   return blocked ? describe(gate.type, `no room beside ask "${link.from.ask}" for the road to leave`) : undefined;
 };
 
-/** One try at where an ask's building stands: its fixed spot, else around the ask it keeps its distance from, else
- * anywhere in the rectangle it owns or the bounds. */
+type Turn = LayoutBuilding['rotation'];
+const randomTurn = (rng: Rng): Turn => (rng.int(0, 3) * 90) as Turn;
+
+/** A seeded corner coordinate from `low` to `high`; when the turn leaves no room, `low`'s, so the attempt is refused
+ * with the overhang it names. */
+const cornerOnGrid = (rng: Rng, low: number, high: number): number =>
+  drawOnPlacementGrid(rng, low, high) ?? snapToPlacementGrid(low);
+
+/**
+ * One try at where an ask's building stands: its fixed spot, else around the ask it keeps its distance from, else
+ * anywhere in the rectangle it owns or the bounds. In a rectangle the turn comes first and the corner is drawn only
+ * where the turned footprint with its apron fits, so a building that fits with little slack is not left to chance.
+ */
 const askCandidate = (
   rng: Rng,
   ask: Ask,
   scenario: ComposedSiteDef,
-  placements: ReadonlyMap<string, LayoutBuilding>,
+  { placements, span }: { placements: ReadonlyMap<string, LayoutBuilding>; span: (turn: Turn) => Rect },
 ): Pick<LayoutBuilding, 'position' | 'rotation'> => {
-  let x: number;
-  let z: number;
+  const snapped = (east: number, south: number): Pick<LayoutBuilding, 'position' | 'rotation'> => ({
+    position: [snapToPlacementGrid(east), scenario.ground, snapToPlacementGrid(south)],
+    rotation: randomTurn(rng),
+  });
   if (ask.at) {
-    [x, z] = ask.at;
-  } else if (ask.distance) {
+    return snapped(...ask.at);
+  }
+  if (ask.distance) {
     const from = placements.get(ask.distance.from)!;
     const radius = weightedRadius(rng, ask.distance.curve);
     const angle = rng.next() * Math.PI * 2;
-    x = from.position[0] + Math.cos(angle) * radius;
-    z = from.position[2] + Math.sin(angle) * radius;
-  } else {
-    const area = ask.within ?? scenario.bounds;
-    x = rng.range(area.x0, area.x1);
-    z = rng.range(area.z0, area.z1);
+    return snapped(from.position[0] + Math.cos(angle) * radius, from.position[2] + Math.sin(angle) * radius);
   }
-  return {
-    position: [snapToPlacementGrid(x), scenario.ground, snapToPlacementGrid(z)],
-    rotation: (rng.int(0, 3) * 90) as 0 | 90 | 180 | 270,
-  };
+  const rotation = randomTurn(rng);
+  const area = ask.within ?? scenario.bounds;
+  const { x1: along, z1: across } = span(rotation);
+  const apron = scenario.placement.apronMetres;
+  const x = cornerOnGrid(rng, area.x0 + apron, area.x1 - apron - along);
+  const z = cornerOnGrid(rng, area.z0 + apron, area.z1 - apron - across);
+  return { position: [x, scenario.ground, z], rotation };
 };
 
 /** One Liang–Barsky clip step: the span of the segment left after this boundary, or none when it misses. */
@@ -1193,12 +1205,13 @@ const placeChosen = (
   ask: Ask,
   chosen: AskBuilding,
 ): { reserved: SiteReservation } | { failure: string | undefined } => {
-  const { seed, scenario, buildings, reservations, placements, indices, tracks } = state;
+  const { seed, registry, scenario, buildings, reservations, placements, indices, tracks } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
+  const span = (rotation: Turn): Rect => buildingFootprint(registry, { ...chosen, position: [0, 0, 0], rotation });
   const { attempts } = scenario.placement;
   let lastFailure: string | undefined;
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const building = { ...chosen, ...askCandidate(rng, ask, scenario, placements) };
+    const building = { ...chosen, ...askCandidate(rng, ask, scenario, { placements, span }) };
     const accepted = tryAttempt(state, ask, building);
     if ('failure' in accepted) {
       lastFailure = accepted.failure ?? lastFailure;
