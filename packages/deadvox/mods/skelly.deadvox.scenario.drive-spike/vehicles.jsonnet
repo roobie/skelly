@@ -19,6 +19,7 @@
 // The bogie is a prop shaft's model laid along the truck between the axles, so the twin weighs one shaft more.
 local groundVehicles = import 'packages/mods/skelly.ground-vehicles/vehicles.jsonnet';
 local militaryTruck = import 'packages/mods/skelly.ground-vehicles/military-truck.jsonnet';
+local cabOver = import 'packages/skelly-assets/models/vehicles/cab_over_field_car.spec.libsonnet';
 local blueprintOf(id) = [blueprint for blueprint in groundVehicles.vehicleBlueprints + militaryTruck.vehicleBlueprints if blueprint.id == id][0];
 local itemOf(id) = [item for item in groundVehicles.items if item.id == id][0];
 local hatchback = blueprintOf('hatchback');
@@ -129,12 +130,14 @@ local ballastAft = carrying('hatchback_ballast_aft', 'Hatchback, ballast aft', [
 // Where each build carries a load, by the first weight's front-most place. Each is a place the build leaves empty: the
 // cars carry theirs on the roof as a top-heavy stress case, because both twins of the ballast pair must carry the same
 // load in the same place and the aft twin's boot is taken; the light tactical vehicle and the truck carry theirs on the
-// bed floor and the tracked build in its hull.
+// bed floor, the tracked build in its hull, and the cab-over 4x4 on its rear compartment floor, in the aisle between the
+// crew seats from just inside the rear door to the engine cover.
 local roofLoad = { at: [0, 1.95, 0.1], columns: 2, rows: 2, on: 'shell' };
 local hatchbackRoofLoad = roofLoad + { at: [0, 1.45, 0.1] };
 local portalLoad = { at: [0, 0.95, -1.99], columns: 3, rows: 1, on: 'bed_floor' };
 local bedLoad = { at: [0, 1.5, -0.2], columns: 4, rows: 4, on: 'bed_floor' };
 local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
+local rearLoad = { at: [0, cabOver.rearFloor, cabOver.coverBack - weightAlong / 2], columns: 1, rows: 2, on: 'hull' };
 (import 'tools/jsonnet/lib/item-policy.libsonnet').itemPack({
   items: [ballast, crossmember, twinFrontStrut, rearStrut, bogie],
   vehicleBlueprints: [
@@ -150,5 +153,6 @@ local hullLoad = { at: [0, 1.05, -0.7], columns: 3, rows: 3, on: 'belly' };
     loaded(cargoTruck, bedLoad),
     loaded(bogieTruck, bedLoad),
     loaded(blueprintOf('cv9040'), hullLoad),
+    loaded(blueprintOf('cab_over_field_car'), rearLoad),
   ],
 })

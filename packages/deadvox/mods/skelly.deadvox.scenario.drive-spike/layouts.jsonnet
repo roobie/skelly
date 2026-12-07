@@ -54,6 +54,8 @@ local bounds = { x0: -40, z0: -80, x1: straightEnd + 40, z1: 80 };
       { blueprint: 'cv9040', placementKey: 'driveSpike.cv9040', position: [-8, 21, 17.4], facing: 'n' },
       // A wheeled build on portal axles, which leave more room under them than a road car's.
       { blueprint: 'light_tactical_vehicle', placementKey: 'driveSpike.lightTacticalVehicle', position: [6, 21, 10.5], facing: 'n' },
+      // Solid portal axles beside the tactical vehicle's independent ones.
+      { blueprint: 'cab_over_field_car', placementKey: 'driveSpike.cabOverFieldCar', position: [-8, 21, 6.5], facing: 'n' },
     ],
     actors: [],
     // Beside the tracked build and facing the pad, so taking the nearest car takes the one whose drive is the newest to try.
