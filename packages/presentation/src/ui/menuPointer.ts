@@ -33,7 +33,8 @@ export const mutationChangesHitTest = (records: readonly MutationRecord[]) =>
     if (record.type === 'attributes') {
       return record.target instanceof Element && record.oldValue !== record.target.getAttribute(record.attributeName!);
     }
-    return record.oldValue !== record.target.textContent;
+    // The fixed, pointer-transparent HUD's changing FPS text cannot move or cover a menu target.
+    return !record.target.parentElement?.closest('#hud') && record.oldValue !== record.target.textContent;
   });
 
 export interface MenuPointer {
@@ -150,6 +151,10 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
   const forwardLockedMenuPointer = (event: PointerEvent) => {
     event.stopPropagation();
     if (event.type === 'pointermove') {
+      // Chromium can send stationary moves after a redraw; they carry no new menu-cursor position.
+      if (event.movementX === 0 && event.movementY === 0 && event.buttons === 0) {
+        return;
+      }
       input.moveMenuCursor(event.movementX, event.movementY);
       updateCapturedRange(event);
     }

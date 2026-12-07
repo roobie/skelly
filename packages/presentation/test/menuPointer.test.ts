@@ -126,11 +126,37 @@ it('reuses the menu hit until the cursor moves or the menu DOM changes', async (
   }
 });
 
+it('ignores stationary pointer moves with no buttons held but still forwards cursor movement', () => {
+  const hitTest = vi.fn(() => null);
+  const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')!;
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: hitTest });
+  try {
+    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 0 }));
+    expect(hitTest).not.toHaveBeenCalled();
+    const move = new PointerEvent('pointermove', { bubbles: true, buttons: 0 });
+    Object.defineProperty(move, 'movementX', { value: 1 });
+    canvas.dispatchEvent(move);
+    expect(hitTest).toHaveBeenCalledOnce();
+  } finally {
+    Object.defineProperty(document, 'elementFromPoint', original);
+  }
+});
+
 it('ignores a same-value hidden write but keeps a changed hidden attribute', () => {
   const fixture = document.createElement('div');
   fixture.hidden = true;
-  const sameValue = { attributeName: 'hidden', oldValue: '', target: fixture, type: 'attributes' } as unknown as MutationRecord;
-  const changed = { attributeName: 'hidden', oldValue: null, target: fixture, type: 'attributes' } as unknown as MutationRecord;
+  const sameValue = {
+    attributeName: 'hidden',
+    oldValue: '',
+    target: fixture,
+    type: 'attributes',
+  } as unknown as MutationRecord;
+  const changed = {
+    attributeName: 'hidden',
+    oldValue: null,
+    target: fixture,
+    type: 'attributes',
+  } as unknown as MutationRecord;
 
   expect(mutationChangesHitTest([sameValue])).toBe(false);
   expect(mutationChangesHitTest([changed])).toBe(true);

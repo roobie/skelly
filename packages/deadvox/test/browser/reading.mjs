@@ -100,14 +100,28 @@ const observeReading = () => {
         return open(...args);
       };
       let failNextFrame = false;
+      let frames = 0;
+      let inFrame = false;
       handle.interceptFrames((now, frame) => {
+        frames += 1;
         if (failNextFrame) {
           failNextFrame = false;
           throw new Error('Browser-stage game-loop failure');
         }
-        return frame(now);
+        inFrame = true;
+        try {
+          return frame(now);
+        } finally {
+          inFrame = false;
+        }
       });
       globalThis.readingWitness = {
+        get frames() {
+          return frames;
+        },
+        get inFrame() {
+          return inFrame;
+        },
         get readCalls() {
           return readCalls;
         },
@@ -274,6 +288,60 @@ try {
       await release();
     }
   };
+  const stillMenuHitTests = async () => {
+    const count = await page.evaluate(async () => {
+      const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
+      // Let opening the surface and its first hover settle before counting idle frames.
+      await nextFrame();
+      await nextFrame();
+      const { input } = globalThis.skellyPlayTest;
+      const cursor = [input.cursorX, input.cursorY];
+      const { elementFromPoint } = document;
+      let calls = 0;
+      let eventCalls = 0;
+      document.elementFromPoint = function (x, y) {
+        if (globalThis.readingWitness.inFrame) {
+          calls += 1;
+        } else {
+          eventCalls += 1;
+        }
+        return elementFromPoint.call(this, x, y);
+      };
+      const start = globalThis.readingWitness.frames;
+      try {
+        for (let frame = 0; frame < 30; frame += 1) {
+          await nextFrame();
+        }
+        return {
+          calls,
+          eventCalls,
+          frames: globalThis.readingWitness.frames - start,
+          cursor,
+          endCursor: [input.cursorX, input.cursorY],
+          locked: input.locked,
+          menuPointer: input.menuPointer,
+        };
+      } finally {
+        document.elementFromPoint = elementFromPoint;
+      }
+    });
+    assert.ok(count.frames >= 30, 'the real play loop ran throughout the idle sample');
+    assert.deepEqual(count.endCursor, count.cursor, 'the menu pointer stayed still');
+    return count;
+  };
+  if (mode === 'lifecycle') {
+    await pressAction(page, 'ui.inventory-toggle');
+    await page.locator('#inventory').waitFor({ state: 'visible' });
+    const inventoryHits = await stillMenuHitTests();
+    process.stdout.write(`MENU_HIT_TESTS inventory ${JSON.stringify(inventoryHits)}\n`);
+    assert.equal(inventoryHits.locked && inventoryHits.menuPointer, true, 'inventory uses the drawn pointer');
+    assert.equal(
+      inventoryHits.calls + inventoryHits.eventCalls,
+      0,
+      'idle inventory does not hit-test every play frame',
+    );
+    await pressAction(page, 'ui.inventory-toggle');
+  }
   let proof;
   if (mode === 'consumer') {
     await pressAction(page, 'ui.main-menu-toggle');
@@ -1772,6 +1840,9 @@ try {
     assert.equal(await page.locator('#overlay').isVisible(), false);
     assert.equal(await page.locator('#reading').isVisible(), false);
     await page.waitForFunction(() => !globalThis.skellyPlayTest.input.locked);
+    const deathHits = await stillMenuHitTests();
+    process.stdout.write(`MENU_HIT_TESTS death ${JSON.stringify(deathHits)}\n`);
+    assert.equal(deathHits.calls + deathHits.eventCalls, 0, 'idle death card does not hit-test every play frame');
     await page.evaluate(() => {
       const { requestPointerLock } = Element.prototype;
       if (typeof requestPointerLock !== 'function') {
