@@ -1,13 +1,16 @@
 // The player weighs what the player's built body does, so the figure and the climb load agree.
 local body = import 'packages/skelly-assets/built/skelly.body/actors/player.1.body.json';
+local doll = import 'doll.libsonnet';
 {
   player: [{
     id: 'player',
     capability: 'player',
     halfWidth: 0.3,
-    height: 1.8,
+    // The body collides as tall as the drawn head stands, so the head never pokes through a ceiling the body clears.
+    height: doll.standingTop,
     bodyMassKg: body.bodyMassKg,
-    eye: 1.62,
+    // The simulation sees from where the drawn figure's eyes stand.
+    eye: doll.standingHeight('eye_left'),
     walk: 1.8,
     jog: 4.3,
     sprint: 6.5,

@@ -138,6 +138,7 @@ describe('production vehicle ownership', () => {
           nextId: snapshot.world.vehicles.nextId,
           instances: snapshot.world.vehicles.instances.filter((entry) => entry.id === vehicleId),
           ended: [],
+          unsettled: [],
         }),
       ]
         .filter(({ path }) => path.startsWith('world.vehicles'))

@@ -22,12 +22,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
-import { withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import { firearmCertifying, withDefaultMountedLight } from './firearmAttachmentFixture.ts';
 import { playerInventorySource } from './fixtures/playerInventory.ts';
 import { fixtureFood, foodFixtureRegistry } from './foodFixture.ts';
 import { BODY_TUNING_FIXTURE, fixtureTier, Simulation } from './simulationFixture.ts';
 
 const registry = baseRegistry();
+const LIGHT_GUN = firearmCertifying(registry, 'flashlight-mount');
 const TAKE_TIME = 2;
 
 const sealedCanRegistry = (): Registry => {
@@ -470,9 +471,9 @@ describe('using what you hold', () => {
   });
 
   it('keeps a mounted light on and drains its nested battery while its firearm is held', () => {
-    const mounted = withDefaultMountedLight(registry, 'rifle_assault', 'flashlight');
+    const mounted = withDefaultMountedLight(registry, LIGHT_GUN, 'flashlight');
     const t = setup(mounted.registry);
-    const firearm = t.hold('rifle_assault');
+    const firearm = t.hold(LIGHT_GUN);
     const light = firearm.slots?.[mounted.fitted.mountedAt];
     if (!light) {
       throw new Error('Factory-created mounted light default is missing');

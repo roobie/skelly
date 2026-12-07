@@ -4,7 +4,7 @@ import { CHUNK, toChunk, type Vec3 } from './coords.ts';
 import { coreMessage } from './coreText.ts';
 import { planVehicleRemovalPiles } from './furnitureMove.ts';
 import type { Inventory, VehicleTransfer } from './inventory.ts';
-import { projectVehicleParts, VehicleOccupancy } from './vehicleProjection.ts';
+import { projectBuild, VehicleOccupancy } from './vehicleProjection.ts';
 
 interface RemovalContext {
   readonly terrain: CanonicalTerrain;
@@ -30,7 +30,7 @@ const attemptRemoval = (context: RemovalContext, request: VehicleTransfer): stri
   if (!(vehicle && fitting)) {
     return coreMessage(inventory.registry, 'gone');
   }
-  const part = projectVehicleParts(inventory.registry, request.vehicleId, vehicle, blockSize).find(
+  const part = projectBuild(inventory.registry, inventory.vehicles, blockSize, request.vehicleId).find(
     (entry) => entry.fittingId === request.fittingId,
   )!;
   const boxes = part.boxes.map(({ min, max }) => {

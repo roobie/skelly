@@ -147,12 +147,10 @@ const adsFireMod = houseNoonKitMod('ads-fire', [
   },
 ]);
 const dullBlade = 0.2;
-/** The variable optic the flow's rifle takes, and the station of the default sight its span covers. */
+/** The variable optic the flow's rifle takes. */
 const scopeFit = {
   gun: 'rifle_assault',
   optic: 'optic_high_mag_5_25x',
-  opticStation: 'receiver.rail.7',
-  sightStation: 'receiver.rail.1',
 };
 /**
  * @param {string} id
@@ -3077,7 +3075,6 @@ try {
           inert: inert.id,
           gun: fit.gun,
           optic: fit.optic,
-          opticStation: fit.opticStation,
         };
       },
       {
@@ -3173,7 +3170,6 @@ try {
             inert: inert.type,
             gun: fit.gun,
             optic: fit.optic,
-            opticStation: fit.opticStation,
           };
           r.lightUid = lightUid;
           r.swings = [];
@@ -4106,8 +4102,8 @@ try {
         const { queue, firearms } = r.session;
         return !(queue.busy || firearms.busy) && r.inventory.itemByUid(uid)?.firearm?.chamber === 'round';
       }, scopedRifle);
-      // The fresh loaded rifle has the same optic setup as the former throw fixture. Its rear sight sits where the
-      // optic spans, so the player takes the sight off at the inventory screen before fitting the packed optic.
+      // Remove occupied attachments until the optic has an offered fit. After fitting it, prove every removal
+      // conflicts with the optic by checking the removed attachment is no longer offered at its former station.
       await holdInHands({ dominant: scopedRifle, off: null });
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => globalThis.primaryActionTest.screen.isOpen);
@@ -4118,31 +4114,78 @@ try {
       scopeFit.optic,
     );
     assert(opticName, 'the packed optic has a name to fit it by');
-    for (const { slot, fitted, option } of [
-      { slot: scopeFit.sightStation, fitted: null, option: undefined },
-      { slot: scopeFit.opticStation, fitted: kitItem(scopeFit.optic), option: opticName },
-    ]) {
-      await clickThroughMenuCursor(`[data-attachment-slot="${slot}"] button.inv-option`, option);
+    let opticSlot;
+    /** @type {{ uid: number, slot: string }[]} */
+    const removedAttachments = [];
+    while (opticSlot === undefined) {
+      opticSlot = await page.evaluate((name) => {
+        const option = [...document.querySelectorAll('[data-attachment-slot] button.inv-option')].find(
+          (candidate) => candidate.textContent?.trim() === `Fit ${name}`,
+        );
+        return option?.closest('[data-attachment-slot]')?.getAttribute('data-attachment-slot') ?? undefined;
+      }, opticName);
+      if (opticSlot !== undefined) {
+        break;
+      }
+      const removableAttachment = await page.evaluate((uid) => {
+        const slot = [...document.querySelectorAll('[data-attachment-slot][data-occupied="true"]')]
+          .find((row) => row.querySelector('button.inv-option')?.textContent?.trim() === 'Remove')
+          ?.getAttribute('data-attachment-slot');
+        if (slot === null || slot === undefined) {
+          return;
+        }
+        const attachment = globalThis.primaryActionTest.inventory.itemByUid(uid)?.slots?.[slot];
+        return attachment ? { uid: attachment.uid, slot } : undefined;
+      }, scopedRifle);
+      assert(removableAttachment, 'a removable rifle attachment blocks the packed optic');
+      await clickThroughMenuCursor(`[data-attachment-slot="${removableAttachment.slot}"] button.inv-option`);
       await waitForSimulation(
         page,
-        ({ uid, station, stationItem }) => {
+        ({ uid, station }) => {
           const r = globalThis.primaryActionTest;
           return {
             time: r.session.sim.time,
             paused: r.session.sim.paused,
-            reached:
-              !r.session.queue.busy && (r.inventory.itemByUid(uid)?.slots?.[station]?.uid ?? null) === stationItem,
+            reached: !r.session.queue.busy && r.inventory.itemByUid(uid)?.slots?.[station] === undefined,
             notice: r.getNotice(),
           };
         },
-        { uid: scopedRifle, station: slot, stationItem: fitted },
+        { uid: scopedRifle, station: removableAttachment.slot },
         {
           seconds: 10,
-          label: `the player ${fitted === null ? 'empties' : 'fits'} rifle station ${slot}`,
+          label: 'the player removes the rifle attachment that blocks the packed optic',
           record: (line) => process.stderr.write(`${line}\n`),
         },
       );
+      removedAttachments.push(removableAttachment);
     }
+    await clickThroughMenuCursor(`[data-attachment-slot="${opticSlot}"] button.inv-option`, opticName);
+    await waitForSimulation(
+      page,
+      ({ uid, station, opticUid }) => {
+        const r = globalThis.primaryActionTest;
+        return {
+          time: r.session.sim.time,
+          paused: r.session.sim.paused,
+          reached: !r.session.queue.busy && r.inventory.itemByUid(uid)?.slots?.[station]?.uid === opticUid,
+          notice: r.getNotice(),
+        };
+      },
+      { uid: scopedRifle, station: opticSlot, opticUid: kitItem(scopeFit.optic) },
+      {
+        seconds: 10,
+        label: 'the player fits the packed optic into its available rifle station',
+        record: (line) => process.stderr.write(`${line}\n`),
+      },
+    );
+    const offeredRemovedAttachments = await page.evaluate(
+      ({ uid, removed }) =>
+        removed.filter(({ uid: attachmentUid, slot }) =>
+          globalThis.primaryActionTest.session.firearmAttachments.offers(uid, slot).some(({ item }) => item.uid === attachmentUid),
+        ),
+      { uid: scopedRifle, removed: removedAttachments },
+    );
+    assert.deepEqual(offeredRemovedAttachments, [], 'the fitted optic refuses every attachment the flow removed');
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => !globalThis.primaryActionTest.screen.isOpen);
     const firearm = await page.evaluate(

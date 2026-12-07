@@ -46,6 +46,8 @@ interface TutorialExitFixture {
 
 /** What `reading.mjs` adds to play's handle; see `reading.mjs`, `observeReading`. */
 interface ReadingWitness {
+  readonly frames: number;
+  readonly inFrame: boolean;
   readonly readCalls: number;
   /** Makes play's next real frame throw outside play's own frame. */
   readonly triggerGameLoopError: () => void;
@@ -226,7 +228,6 @@ interface PrimaryActionStageMembers extends ScopedGunHooks {
     inert: string;
     gun: string;
     optic: string;
-    opticStation: string;
   };
   lightUid: Item['uid'];
   caseType: string;

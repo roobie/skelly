@@ -387,9 +387,6 @@ interface InventoryScreenViewModel {
     readonly regions: readonly BodyRegionViewModel[];
   };
   readonly skills: readonly SkillViewModel[];
-  readonly needs: string;
-  /** Shown only while an alarm is carried. */
-  readonly wakeAt?: string | undefined;
   readonly containerMaxWidthCells?: number | undefined;
   readonly weight: string;
   readonly hands: readonly SlotViewModel[];
@@ -698,6 +695,29 @@ const stepWakeGameHour = (gameHour: number | undefined, step: 1 | -1): number | 
 const wakeLabel = (gameHour: number | undefined, text: InventoryText): string =>
   gameHour === undefined ? text.whenRested : `${countText(gameHour).padStart(2, '0')}:00`;
 
+interface InventoryStatusViewModel {
+  readonly needs: string;
+  readonly wakeAt?: string | undefined;
+}
+
+const wakeTemplate = (
+  wakeAt: string | undefined,
+  text: InventoryText,
+  stepWake: (step: 1 | -1) => void,
+): TemplateResult | typeof nothing =>
+  wakeAt === undefined
+    ? nothing
+    : html`
+      <div class="inv-option" role="group" aria-label=${text.wakeAt}>
+        <span>${text.wakeAt}</span>
+        <span class="inv-wake-step">
+          <button class="inv-option" type="button" data-action="wake-earlier" aria-label=${text.earlier} @click=${() => stepWake(-1)}>−</button>
+          <span class="inv-time" data-wake-at>${wakeAt}</span>
+          <button class="inv-option" type="button" data-action="wake-later" aria-label=${text.later} @click=${() => stepWake(1)}>+</button>
+        </span>
+      </div>
+    `;
+
 const furnitureBodyTemplate = (
   furniture: FurnitureViewModel,
   search: (uid: number) => void,
@@ -742,7 +762,6 @@ const inventoryTemplate = (
     attachmentAction,
     changeRecovery,
     wait,
-    stepWake,
   }: {
     find: { query: string; change: (query: string) => void; field: (field: HTMLInputElement | undefined) => void };
     queue: (item: Item, target?: Target, operation?: WorkOperation) => void;
@@ -751,7 +770,6 @@ const inventoryTemplate = (
     attachmentAction: (payload: ReplayActionPayload) => void;
     changeRecovery: (choices: RecoveryChoices) => void;
     wait: () => void;
-    stepWake: (step: 1 | -1) => void;
   },
 ): TemplateResult => html`
   <header class="inv-head">
@@ -765,7 +783,7 @@ const inventoryTemplate = (
       `,
       )}
     </nav>
-    <div class="inv-needs" aria-label=${text.needsLabel}>${vm.needs}</div>
+    <div class="inv-needs" aria-label=${text.needsLabel}></div>
     <details class="inv-help">
       <summary>${text.controls}</summary>
       <span>${['inventory.control-previous', 'inventory.control-next', 'inventory.control-activate', 'inventory.find', 'inventory.hands', 'inventory.wear', 'inventory.drop', 'inventory.best-pocket', 'inventory.rotate', 'inventory.view-item', 'inventory.search', 'inventory.take', 'inventory.activate', 'inventory.put-target', 'handling.stop', 'ui.inventory-toggle'].map((id) => fillHint(text.controlLine, { key: keyCap(keys, id), action: keys.binding(id)!.description })).flatMap((line, i) => (i === 0 ? [line] : [' · ', line]))} · ${fillHint(text.assignQuickbar, { keys: html`${Array.from({ length: 5 }, (_, i) => keyCap(keys, `quickbar.assign.${i + 1}`)).flatMap((cap, i) => (i === 0 ? [cap] : [' / ', cap]))}` })}</span>
@@ -929,20 +947,7 @@ const inventoryTemplate = (
     <section class="inv-pane inv-body-panel" aria-label=${text.actionsHeading}>
       <h3>${text.actionsHeading}</h3>
       <button class="inv-option" type="button" data-action="wait" @click=${wait}>${text.wait}</button>
-      ${
-        vm.wakeAt === undefined
-          ? nothing
-          : html`
-        <div class="inv-option" role="group" aria-label=${text.wakeAt}>
-          <span>${text.wakeAt}</span>
-          <span class="inv-wake-step">
-            <button class="inv-option" type="button" data-action="wake-earlier" aria-label=${text.earlier} @click=${() => stepWake(-1)}>−</button>
-            <span class="inv-time" data-wake-at>${vm.wakeAt}</span>
-            <button class="inv-option" type="button" data-action="wake-later" aria-label=${text.later} @click=${() => stepWake(1)}>+</button>
-          </span>
-        </div>
-      `
-      }
+      <div class="inv-wake"></div>
     </section>
   </div>
   <footer class="inv-queue"></footer>
@@ -1111,6 +1116,8 @@ export class InventoryScreen {
   /** Q/E visits items and each container, but not a container's checkbox separately. */
   private order: Item[] = [];
   private drawn = '';
+  private needsDrawn = '';
+  private wakeDrawn = '';
   private revealedSelectionUid: number | undefined;
   private inspectedUid: number | undefined;
   /** The player's chosen split; a narrow window clamps only what it applies, so widening restores the choice. */
@@ -1375,13 +1382,12 @@ export class InventoryScreen {
     const bodyKey = JSON.stringify(this.bodyViewModel());
     const character = this.hooks.character();
     const characterKey = JSON.stringify({ skills: character.skills, practice: character.practice });
-    const needsKey = this.hooks.needs();
-    const wakeKey = JSON.stringify(this.hooks.wakeGameHour?.() ?? null);
-    const key = `${openedVehicleKey(this.hooks.openedVehicle?.())}|${this.hooks.chargerRevision?.()}|${this.hooks.pictures?.version}|${this.findQuery}|${this.bindings.revision}|${this.inv.version}|${this.inv.entities.version}|${this.selected?.uid}|${this.drag ? `card${this.drag.card?.uid}` : ''}|${this.targetKey}|${piles}|${containers}|${vehicleContainers}|${view.origin.join(',')}|${bodyKey}|${characterKey}|${needsKey}|${wakeKey}`;
+    const key = `${openedVehicleKey(this.hooks.openedVehicle?.())}|${this.hooks.chargerRevision?.()}|${this.hooks.pictures?.version}|${this.findQuery}|${this.bindings.revision}|${this.inv.version}|${this.inv.entities.version}|${this.selected?.uid}|${this.drag ? `card${this.drag.card?.uid}` : ''}|${this.targetKey}|${piles}|${containers}|${vehicleContainers}|${view.origin.join(',')}|${bodyKey}|${characterKey}`;
     if (key !== this.drawn) {
       this.drawn = key;
       this.render();
     }
+    this.renderStatus();
     this.renderQueue();
   }
 
@@ -1814,6 +1820,38 @@ export class InventoryScreen {
 
   // ---- view model ----
 
+  private statusViewModel(): InventoryStatusViewModel {
+    const alarm = this.hooks.wakeGameHour?.();
+    return { needs: this.hooks.needs(), ...(alarm ? { wakeAt: wakeLabel(alarm.gameHour, this.text()) } : {}) };
+  }
+
+  private renderStatus(): void {
+    const status = this.statusViewModel();
+    if (status.needs !== this.needsDrawn) {
+      this.needsDrawn = status.needs;
+      render(status.needs, this.root.querySelector('.inv-needs')!);
+    }
+    const wakeAt = status.wakeAt ?? '';
+    if (wakeAt !== this.wakeDrawn) {
+      this.wakeDrawn = wakeAt;
+      render(
+        wakeTemplate(status.wakeAt, this.text(), (step) => this.stepWake(step)),
+        this.root.querySelector('.inv-wake')!,
+      );
+    }
+  }
+
+  private stepWake(step: 1 | -1): void {
+    const alarm = this.hooks.wakeGameHour?.();
+    const refusal = this.hooks.actionRefusal?.();
+    if (refusal) {
+      this.refuse(refusal);
+    } else if (alarm) {
+      const gameHour = stepWakeGameHour(alarm.gameHour, step) ?? null;
+      this.report(this.hooks.dispatch({ kind: 'action.wake-hour', gameHour }));
+    }
+  }
+
   private render(): void {
     this.byUid.clear();
     this.entityByUid.clear();
@@ -1903,20 +1941,13 @@ export class InventoryScreen {
               this.report(this.hooks.dispatch({ kind: 'action.wait' }));
             }
           },
-          stepWake: (step) => {
-            const alarm = this.hooks.wakeGameHour?.();
-            const refusal = this.hooks.actionRefusal?.();
-            if (refusal) {
-              this.refuse(refusal);
-            } else if (alarm) {
-              const gameHour = stepWakeGameHour(alarm.gameHour, step) ?? null;
-              this.report(this.hooks.dispatch({ kind: 'action.wake-hour', gameHour }));
-            }
-          },
         },
       ),
       this.root,
     );
+    this.needsDrawn = '';
+    this.wakeDrawn = '';
+    this.renderStatus();
     this.renderQueue();
     const selectedUid = this.selected?.uid;
     if (selectedUid === undefined) {
@@ -1995,7 +2026,6 @@ export class InventoryScreen {
   private viewModel(): InventoryScreenViewModel {
     const text = this.text();
     const character = this.hooks.character();
-    const alarm = this.hooks.wakeGameHour?.();
     const bodyView = this.bodyViewModel();
     const hands = (['right', 'left'] as const).map(
       (side): SlotViewModel => ({
@@ -2124,8 +2154,6 @@ export class InventoryScreen {
     return {
       body: bodyView,
       skills,
-      needs: this.hooks.needs(),
-      wakeAt: alarm && wakeLabel(alarm.gameHour, text),
       containerMaxWidthCells: claimed(this.inv.registry.inventory, 'player')?.containerMaxWidthCells,
       weight: kg(text, this.inv.carriedWeight()),
       hands,

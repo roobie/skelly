@@ -1,4 +1,11 @@
-import type { ArmRigDef, FigureDef, ModelDef, Registry } from '@skelly/engine/content';
+import {
+  type ArmRigDef,
+  type ArmSegment,
+  type FigureDef,
+  type ModelDef,
+  mountedArmSegments,
+  type Registry,
+} from '@skelly/engine/content';
 import { defOf, type HandSide, type Item } from '@skelly/engine/inventory';
 import {
   type AimFrame,
@@ -24,7 +31,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import { type ArmRig, type ArmSolution, buildArmRig, solveArmRig } from './armRig.ts';
+import { type ArmRig, type ArmRigSegmentModel, type ArmSolution, buildArmRig, solveArmRig } from './armRig.ts';
 import { presentHeldDisplay } from './heldDisplay.ts';
 import { itemLook } from './itemLook.ts';
 import { applyItemStateLook, disposeItemStateMaterials } from './itemStateLook.ts';
@@ -33,6 +40,23 @@ import type { WornPresentation } from './playerFigure.ts';
 import { registerBaseParts, WornModels } from './wornModels.ts';
 
 const HOLD_STATES = { lowered: false, ready: true } as const;
+
+const armSegmentModels = (
+  registry: Registry,
+  figure: FigureDef,
+  models: ModelLibrary | undefined,
+): Map<ArmSegment, ArmRigSegmentModel> | undefined => {
+  const segments = new Map<ArmSegment, ArmRigSegmentModel>();
+  for (const [segment, id] of mountedArmSegments(figure.armRig)) {
+    const definition = registry.models.get(id);
+    const scene = definition && models?.has(definition.id) ? models.part(definition.id) : undefined;
+    if (!(definition && scene)) {
+      return undefined;
+    }
+    segments.set(segment, { definition, scene });
+  }
+  return segments;
+};
 
 interface SolvedArmPose {
   readonly solution: ArmSolution;
@@ -377,9 +401,15 @@ export class HeldPresentation {
     const part = side === 'right' ? 'rightArm' : 'leftArm';
     const definition = this.registry.models.get(this.figure.limbs[part].model);
     const scene = definition && this.models?.has(definition.id) ? this.models.part(definition.id) : undefined;
-    if (definition && scene) {
+    const segments = armSegmentModels(this.registry, this.figure, this.models);
+    if (definition && scene && segments) {
       registerBaseParts(this.baseParts, part, scene);
-      const rig = buildArmRig({ definition, scene }, this.figure.armRig, side, this.figure.armRig.handPoses[pose]);
+      const rig = buildArmRig(
+        { definition, scene, segments },
+        this.figure.armRig,
+        side,
+        this.figure.armRig.handPoses[pose],
+      );
       arm.add(rig.shoulder, rig.elbow, rig.hand);
       this.armRigs.set(side, rig);
       for (const [name, entry] of Object.entries(this.figure.attachmentFrames)) {

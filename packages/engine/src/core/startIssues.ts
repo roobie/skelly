@@ -64,6 +64,14 @@ const destinationIssues = (
   }
 };
 
+const emptySlotIssues = (registry: Registry, entry: StartKitEntry, fail: (path: string, message: string) => void) => {
+  for (const slot of entry.emptySlots ?? []) {
+    if (!knownItemSlot(registry, entry.item, slot)) {
+      fail('.emptySlots', `"${entry.item}" has no certified slot "${slot}"`);
+    }
+  }
+};
+
 const litIssue = (registry: Registry, entry: StartKitEntry, item: Item, fail: (message: string) => void): void => {
   if (!entry.lit) {
     return;
@@ -120,6 +128,7 @@ const kitRowIssues = (
     }
   }
   destinationIssues(registry, entry, kit, fail);
+  emptySlotIssues(registry, entry, fail);
 };
 
 /** Lighting and worn slots can only be judged on the assembled items, fittings included. */

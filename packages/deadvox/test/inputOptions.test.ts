@@ -30,6 +30,7 @@ for (const key of [
   'KeyboardEvent',
   'Document',
   'DocumentFragment',
+  'MutationObserver',
 ] as const) {
   Object.defineProperty(globalThis, key, { configurable: true, value: dom[key] });
 }

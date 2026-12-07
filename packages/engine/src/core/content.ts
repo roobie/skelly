@@ -75,6 +75,7 @@ import {
   type FigureDef,
   type FigureLimb,
   type FurnitureDef,
+  figurePartModels,
   type HandsModelDef,
   HELD_DISPLAY_KIND,
   type ItemDef,
@@ -1244,15 +1245,19 @@ const checkFigureAttachment = (item: ItemDef, index: number, registry: Registry,
       report('items', item.id, `${path}.frame`, `figure "${figure.id}" has no frame "${entry.frame}"`);
       continue;
     }
-    const model = frame.part === 'body' ? figure.body.model : figure.limbs[frame.part].model;
-    const drawn = registry.models.get(model);
+    const models = figurePartModels(figure, frame.part);
+    const draws = (name: string): boolean =>
+      models.some((id) => {
+        const drawn = registry.models.get(id);
+        return drawn?.parts?.[name] !== undefined || drawn?.pieces?.includes(name) === true;
+      });
     for (const [coverIndex, name] of (entry.covers ?? []).entries()) {
-      if (!(drawn?.parts?.[name] || drawn?.pieces?.includes(name))) {
+      if (!draws(name)) {
         report(
           'items',
           item.id,
           `${path}.covers[${coverIndex}]`,
-          `figure "${figure.id}": model "${model}" has no part or region "${name}"`,
+          `figure "${figure.id}": part "${frame.part}" draws no part or region "${name}"`,
         );
       }
     }
@@ -2974,11 +2979,8 @@ const checkHeartbeatSounds = (registry: Registry, report: Report): void => {
   }
 };
 
-/**
- * Each figure part's model exists and holds every anchor the row names on it, and each limb model holds its rig's
- * parts and pivots, so neither the view nor a stance bends a part that isn't there.
- */
-interface FigurePartNames {
+/** A model a figure row draws, with the anchors and parts the row names on it. */
+export interface FigurePartNames {
   path: string;
   model: string;
   /** Each named anchor as the row path that names it and the anchor name. */
@@ -2987,14 +2989,35 @@ interface FigurePartNames {
   parts: [string, string][];
 }
 
-const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
+/**
+ * @internal Each model a figure draws, with what the row names on it, so a check can find each anchor and part on the
+ * model that holds it: neither the view nor a stance may bend a part that isn't there.
+ */
+export const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
+  const segmentParts = (segment: ArmSegment): [string, string][] =>
+    figure.armRig[segment].parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]);
+  const armSegments = ARM_SEGMENTS.filter((segment) => figure.armRig[segment].mount === undefined);
   const rigAnchors: [string, string][] = [
-    ...ARM_SEGMENTS.map((segment): [string, string] => [`.armRig.${segment}.pivot`, figure.armRig[segment].pivot]),
+    ...ARM_SEGMENTS.map((segment): [string, string] => {
+      const { mount, pivot } = figure.armRig[segment];
+      return mount ? [`.armRig.${segment}.mount.anchor`, mount.anchor] : [`.armRig.${segment}.pivot`, pivot];
+    }),
     ['.armRig.grip', figure.armRig.grip],
   ];
-  const rigParts = ARM_SEGMENTS.flatMap((segment): [string, string][] =>
-    figure.armRig[segment].parts.map((part, index) => [`.armRig.${segment}.parts[${index}]`, part]),
-  );
+  const rigParts = armSegments.flatMap(segmentParts);
+  const mountedSegments = ARM_SEGMENTS.flatMap((segment): FigurePartNames[] => {
+    const { mount, pivot } = figure.armRig[segment];
+    return mount
+      ? [
+          {
+            path: `.armRig.${segment}.mount`,
+            model: mount.model,
+            anchors: [[`.armRig.${segment}.pivot`, pivot]],
+            parts: segmentParts(segment),
+          },
+        ]
+      : [];
+  });
   const legAnchors = LEG_SEGMENTS.map((segment): [string, string] => [
     `.legRig.${segment}.pivot`,
     figure.legRig[segment].pivot,
@@ -3017,9 +3040,15 @@ const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
           figure.body[joint].pivot,
         ]),
         ...figure.body.eyes.map((eye, index): [string, string] => [`.body.eyes[${index}]`, eye]),
+        ...Object.entries(figure.body.clavicle.joints).map(([side, { anchor }]): [string, string] => [
+          `.body.clavicle.joints.${side}.anchor`,
+          anchor,
+        ]),
       ],
       parts: (['spine', 'neck', 'head'] as const).map((joint) => [`.body.${joint}.part`, figure.body[joint].part]),
     },
+    { path: '.body.clavicle', model: figure.body.clavicle.model, anchors: [], parts: [] },
+    ...mountedSegments,
     ...FIGURE_LIMBS.map((limb): FigurePartNames => {
       const arm = isArm(limb);
       return {
@@ -3034,14 +3063,40 @@ const figurePartNames = (figure: FigureDef): FigurePartNames[] => {
 
 const isArm = (limb: FigureLimb): boolean => FIGURE_LIMB_JOINTS[limb].endsWith('Shoulder');
 
+interface ArmRigCoverage {
+  id: string;
+  path: string;
+  segmentOf: Map<string, ArmSegment>;
+}
+
+/** The part map a segment's own model shares with every other segment drawn from it, added on first use. */
+const segmentModelParts = (covered: ArmRigCoverage[], model: string, segment: ArmSegment): Map<string, ArmSegment> => {
+  const known = covered.find(({ id }) => id === model);
+  if (known !== undefined) {
+    return known.segmentOf;
+  }
+  const segmentOf = new Map<string, ArmSegment>();
+  covered.push({ id: model, path: `.armRig.${segment}.mount.model`, segmentOf });
+  return segmentOf;
+};
+
 /**
- * Every arm-model part turns with exactly one arm segment: the first-person view draws only the parts the rig hangs,
- * so a part left out would vanish from view, and a part listed twice would be hung twice.
+ * Every part of an arm model, or of a model an arm segment mounts, turns with exactly one arm segment: the
+ * first-person view draws only the parts the rig hangs, so a part left out would vanish from view, and a part listed
+ * twice would be hung twice.
  */
 const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureDef): void => {
-  const segmentOf = new Map<string, ArmSegment>();
+  // A segment without a model of its own hangs parts of each arm's model, so both arms share one part map.
+  const armParts = new Map<string, ArmSegment>();
+  const covered: ArmRigCoverage[] = FIGURE_LIMBS.filter(isArm).map((limb) => ({
+    id: figure.limbs[limb].model,
+    path: `.limbs.${limb}.model`,
+    segmentOf: armParts,
+  }));
   for (const segment of ARM_SEGMENTS) {
-    figure.armRig[segment].parts.forEach((part, index) => {
+    const { mount, parts } = figure.armRig[segment];
+    const segmentOf = mount === undefined ? armParts : segmentModelParts(covered, mount.model, segment);
+    parts.forEach((part, index) => {
       const owner = segmentOf.get(part);
       if (owner === undefined) {
         segmentOf.set(part, segment);
@@ -3055,11 +3110,10 @@ const checkArmRigCoverage = (registry: Registry, report: Report, figure: FigureD
       }
     });
   }
-  for (const limb of FIGURE_LIMBS.filter(isArm)) {
-    const id = figure.limbs[limb].model;
+  for (const { id, path, segmentOf } of covered) {
     for (const part of Object.keys(registry.models.get(id)?.parts ?? {})) {
       if (!segmentOf.has(part)) {
-        report('figures', figure.id, `.limbs.${limb}.model`, `model "${id}" part "${part}" is in no arm rig segment`);
+        report('figures', figure.id, path, `model "${id}" part "${part}" is in no arm rig segment`);
       }
     }
   }

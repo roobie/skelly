@@ -111,6 +111,10 @@ export const parkedCars = (content: Registry = registry): ParkedCar[] => {
   });
 };
 
+/** Parked builds whose driver shifts the gearbox, read from the shipped content by that property rather than by id. */
+export const handShiftedCars = (): ParkedCar[] =>
+  parkedCars().filter(({ model }) => model.drive?.gearbox.shift === 'manual');
+
 /** Parked builds that have wheels, read from the shipped content by that property rather than by id. */
 export const wheeledCars = (count: number): ParkedCar[] =>
   parkedCars()

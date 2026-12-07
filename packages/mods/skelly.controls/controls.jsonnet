@@ -31,7 +31,10 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     one('debug.drive-steer-left', 'KeyA'),
     one('debug.drive-steer-right', 'KeyD'),
     one('debug.drive-handbrake', 'Space'),
-    one('debug.drive-reset', 'KeyR'),
+    one('debug.drive-gear-reverse', 'KeyR'),
+    one('debug.drive-gear-neutral', 'Digit0'),
+    one('debug.drive-starter', 'KeyE'),
+    one('debug.drive-reset', 'KeyT'),
     one('debug.drive-camera', 'KeyC'),
     one('debug.drive-leave', 'KeyF'),
     one('hand.use-off', 'Equal'),
@@ -156,5 +159,5 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     one('debug.grade-increase', 'BracketRight'),
     one('debug.skip-long', 'Comma'),
     one('debug.skip-hour', 'Period'),
-  ] + digits('debug.build-slot', 9),
+  ] + digits('debug.build-slot', 9) + digits('debug.drive-gear', 6),
 }

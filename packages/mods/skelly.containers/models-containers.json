@@ -54,6 +54,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "fanny_pack": {
           "centreOfMass": [0, 0.06670046801872076, -0.0065990639625585013],
@@ -82,6 +83,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "school_backpack": {
           "centreOfMass": [0, 0.2249778538353131, -0.003026978055164083],
@@ -110,6 +112,7 @@
         },
         "wear": "core"
       },
+      "paintable": ["cloth", "trim"],
       "parts": {
         "hiking_backpack": {
           "centreOfMass": [0, 0.28711519719316475, -0.0089633552075888516],

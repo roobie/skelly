@@ -94,6 +94,7 @@ const driveDataIssues = ({
   gearbox,
   finalDrive,
   split,
+  coupled,
 }: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (capabilities.includes('power') !== (engine !== undefined)) {
@@ -105,12 +106,35 @@ const driveDataIssues = ({
   if (split && !(capabilities.includes('transmission') || finalDrive !== undefined)) {
     issues.push(['.vehicle.split', 'only a transmission part or one with a final drive divides the drive']);
   }
+  if (coupled !== undefined && !split) {
+    issues.push(['.vehicle.coupled', 'only a part that divides the drive couples its outputs']);
+  }
   return issues;
 };
 
 type PathIssue = readonly [path: string, message: string];
 
-const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] => {
+/** Voices on a part that cannot sound them, and ground rows that name no sound event, so a typo is not silently unheard. */
+const voiceIssues = (part: NonNullable<ItemDef['vehicle']>, { sounds }: Pick<Registry, 'sounds'>): PathIssue[] => {
+  const issues: PathIssue[] = [];
+  if (part.engineVoice && !part.capabilities.includes('power')) {
+    issues.push(['.vehicle.engineVoice', 'only a power part has an engine voice']);
+  }
+  if (part.engineVoice && !part.engine) {
+    issues.push(['.vehicle.engine', 'an engine voice needs engine data, whose idle and redline it is read against']);
+  }
+  if (part.tyreVoice && !part.capabilities.includes('wheel')) {
+    issues.push(['.vehicle.tyreVoice', 'only a wheel part has a tyre voice']);
+  }
+  for (const ground of Object.keys(part.tyreVoice?.grounds ?? {})) {
+    if (!sounds.has(ground)) {
+      issues.push([`.vehicle.tyreVoice.grounds.${ground}`, `no sound event "${ground}"`]);
+    }
+  }
+  return issues;
+};
+
+const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>, registry: Pick<Registry, 'sounds'>): PathIssue[] => {
   const issues: PathIssue[] = [];
   if (part.cargoSpace && !part.addon) {
     issues.push(['.vehicle.addon', 'a cargo space needs an add-on face requirement']);
@@ -130,7 +154,7 @@ const partMetadataIssues = (part: NonNullable<ItemDef['vehicle']>): PathIssue[] 
   if (antiRoll) {
     issues.push(['.vehicle.antiRoll', antiRoll]);
   }
-  issues.push(...driveDataIssues(part));
+  issues.push(...driveDataIssues(part), ...voiceIssues(part, registry));
   if (part.tyre !== undefined && !part.capabilities.includes('wheel') && !part.capabilities.includes('track')) {
     issues.push(['.vehicle.tyre', 'only a wheel or track part has a tyre']);
   }
@@ -382,7 +406,7 @@ export const vehicleContentIssues = (registry: Registry): VehicleIssue[] => {
     }
     if (item.vehicle) {
       issues.push(
-        ...partMetadataIssues(item.vehicle).map(([path, problem]) => ({
+        ...partMetadataIssues(item.vehicle, registry).map(([path, problem]) => ({
           section: 'items' as const,
           id: item.id,
           path,
@@ -427,6 +451,7 @@ export interface PlacedFitting {
   readonly gearbox?: VehicleGearbox;
   readonly finalDrive?: number;
   readonly split?: VehicleSplit;
+  readonly coupled?: boolean;
   /** Where it takes its drive from. */
   readonly drive?: VehicleDriveLink;
   /** A cargo space's size and pocket. */
@@ -515,13 +540,14 @@ const placeSuspension = (fitting: VehicleFittingDef, suspension: VehicleSuspensi
 
 /** The drive data a part brings and the link its fitting gives it, left off where there is none. */
 const placeDrive = (
-  { engine, gearbox, finalDrive, split }: NonNullable<ItemDef['vehicle']>,
+  { engine, gearbox, finalDrive, split, coupled }: NonNullable<ItemDef['vehicle']>,
   { drive }: VehicleFittingDef,
-): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'drive'> => ({
+): Pick<PlacedFitting, 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'drive'> => ({
   ...(engine ? { engine } : {}),
   ...(gearbox ? { gearbox } : {}),
   ...(finalDrive === undefined ? {} : { finalDrive }),
   ...(split ? { split } : {}),
+  ...(coupled ? { coupled } : {}),
   ...(drive ? { drive } : {}),
 });
 
