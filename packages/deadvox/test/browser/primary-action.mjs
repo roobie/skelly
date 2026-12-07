@@ -4102,8 +4102,8 @@ try {
         const { queue, firearms } = r.session;
         return !(queue.busy || firearms.busy) && r.inventory.itemByUid(uid)?.firearm?.chamber === 'round';
       }, scopedRifle);
-      // The loaded rifle can carry default sights which overlap the packed optic. Remove only the attachments that
-      // prevent that fit, finding both their slots and the optic's slot through the inventory contract.
+      // Remove occupied attachments until the optic has an offered fit. After fitting it, prove every removal
+      // conflicts with the optic by checking the removed attachment is no longer offered at its former station.
       await holdInHands({ dominant: scopedRifle, off: null });
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => globalThis.primaryActionTest.screen.isOpen);
@@ -4115,6 +4115,8 @@ try {
     );
     assert(opticName, 'the packed optic has a name to fit it by');
     let opticSlot;
+    /** @type {{ uid: number, slot: string }[]} */
+    const removedAttachments = [];
     while (opticSlot === undefined) {
       opticSlot = await page.evaluate((name) => {
         const option = [...document.querySelectorAll('[data-attachment-slot] button.inv-option')].find(
@@ -4125,13 +4127,18 @@ try {
       if (opticSlot !== undefined) {
         break;
       }
-      const removableSlot = await page.evaluate(() =>
-        [...document.querySelectorAll('[data-attachment-slot][data-occupied="true"]')]
+      const removableAttachment = await page.evaluate((uid) => {
+        const slot = [...document.querySelectorAll('[data-attachment-slot][data-occupied="true"]')]
           .find((row) => row.querySelector('button.inv-option')?.textContent?.trim() === 'Remove')
-          ?.getAttribute('data-attachment-slot'),
-      );
-      assert(removableSlot, 'a removable rifle attachment blocks the packed optic');
-      await clickThroughMenuCursor(`[data-attachment-slot="${removableSlot}"] button.inv-option`);
+          ?.getAttribute('data-attachment-slot');
+        if (slot === null || slot === undefined) {
+          return;
+        }
+        const attachment = globalThis.primaryActionTest.inventory.itemByUid(uid)?.slots?.[slot];
+        return attachment ? { uid: attachment.uid, slot } : undefined;
+      }, scopedRifle);
+      assert(removableAttachment, 'a removable rifle attachment blocks the packed optic');
+      await clickThroughMenuCursor(`[data-attachment-slot="${removableAttachment.slot}"] button.inv-option`);
       await waitForSimulation(
         page,
         ({ uid, station }) => {
@@ -4143,13 +4150,14 @@ try {
             notice: r.getNotice(),
           };
         },
-        { uid: scopedRifle, station: removableSlot },
+        { uid: scopedRifle, station: removableAttachment.slot },
         {
           seconds: 10,
           label: 'the player removes the rifle attachment that blocks the packed optic',
           record: (line) => process.stderr.write(`${line}\n`),
         },
       );
+      removedAttachments.push(removableAttachment);
     }
     await clickThroughMenuCursor(`[data-attachment-slot="${opticSlot}"] button.inv-option`, opticName);
     await waitForSimulation(
@@ -4170,6 +4178,14 @@ try {
         record: (line) => process.stderr.write(`${line}\n`),
       },
     );
+    const offeredRemovedAttachments = await page.evaluate(
+      ({ uid, removed }) =>
+        removed.filter(({ uid: attachmentUid, slot }) =>
+          globalThis.primaryActionTest.session.firearmAttachments.offers(uid, slot).some(({ item }) => item.uid === attachmentUid),
+        ),
+      { uid: scopedRifle, removed: removedAttachments },
+    );
+    assert.deepEqual(offeredRemovedAttachments, [], 'the fitted optic refuses every attachment the flow removed');
     await pressAction(page, 'ui.inventory-toggle');
     await page.waitForFunction(() => !globalThis.primaryActionTest.screen.isOpen);
     const firearm = await page.evaluate(
