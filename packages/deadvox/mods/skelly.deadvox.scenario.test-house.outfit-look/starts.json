@@ -52,6 +52,31 @@
           },
           "id": "bandages",
           "item": "bandage"
+        },
+        {
+          "condition": 1,
+          "destination": {
+            "kind": "hand",
+            "role": "dominant"
+          },
+          "id": "shotgun",
+          "item": "pump_shotgun",
+          "tube": [
+            "shell_12_gauge_00_buck",
+            "shell_12_gauge_00_buck",
+            "shell_12_gauge_00_buck",
+            "shell_12_gauge_00_buck"
+          ]
+        },
+        {
+          "count": 24,
+          "destination": {
+            "kind": "pocket",
+            "parent": "jeans",
+            "pocket": 0
+          },
+          "id": "buckshot",
+          "item": "shell_12_gauge_00_buck"
         }
       ],
       "recipes": [

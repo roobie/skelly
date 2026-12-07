@@ -1,6 +1,7 @@
 ---
 read_if:
   - you review explicit actor outfit draws without enabling production kits
+  - you check that an outfitted actor's body keeps its kit to search
 ---
 
 # Outfit draw fixture
@@ -14,6 +15,7 @@ and `outfits.jsonnet`, `actorOutfits`. The existing debug aim readout exposes th
 because baked clothes cannot communicate carried stock. The figures deliberately
 retain baked clothes: this checks ownership, not crowd garment rendering.
 
-Equipped death remains guarded pending #487's destination decision. Do not finish
-these neighbours; the fixture is not a death/search rollout. See
-`packages/deadvox/DESIGN.md`, "Equipment ownership".
+An outfitted body keeps the tree its actor carried, so killing and searching the
+neighbours checks that ownership survives death. The tester starts with a loaded shotgun
+and maximum skills so the check costs no setup. See `packages/deadvox/DESIGN.md`,
+"Equipment ownership".
