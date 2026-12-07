@@ -4501,6 +4501,13 @@
           "sound": true
         }
       },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 10000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
       "workInProgress": false
     },
     {
@@ -4939,6 +4946,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 65000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -6182,6 +6196,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 36000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -8506,6 +8527,13 @@
           "sound": true
         }
       },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 119000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
       "workInProgress": false
     },
     {
@@ -9266,6 +9294,13 @@
           "sound": true
         }
       },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 77000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
       "workInProgress": false
     },
     {
@@ -9694,6 +9729,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 34000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false
@@ -10696,6 +10738,13 @@
           "sound": true
         }
       },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 80000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
       "workInProgress": false
     },
     {
@@ -10896,6 +10945,13 @@
           "light": 0.34999999999999998,
           "sight": true,
           "sound": true
+        }
+      },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 220000000,
+        "initialContents": {
+          "kind": "empty"
         }
       },
       "workInProgress": false

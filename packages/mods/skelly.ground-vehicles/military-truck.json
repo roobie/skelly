@@ -474,6 +474,13 @@
           "sound": true
         }
       },
+      "vessel": {
+        "accepts": ["gasoline"],
+        "capacityMicrolitres": 186000000,
+        "initialContents": {
+          "kind": "empty"
+        }
+      },
       "workInProgress": false
     },
     {

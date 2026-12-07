@@ -26,6 +26,7 @@ import { hasSegment } from '../authoredTerrain.mjs';
 import { LootContextSchema, LootTierSchema, UsageSchema } from '../loot.ts';
 import { AttemptPolicySchema } from './attemptPolicy.ts';
 import { GuidanceSchema } from './guidance.ts';
+import { LiquidAmountSchema } from './items.ts';
 import { Count, Fraction, GameTimeOfDay, Id, Name } from './primitives.ts';
 import {
   AftermathOddsSchema,
@@ -125,6 +126,14 @@ const PositiveHalfMetres = pipe(HalfMetres, minValue(0.5));
  */
 const FixtureWear = pipe(number(), minValue(0, 'must be 0 or more'), maxValue(1 - Number.EPSILON, 'must be below 1'));
 
+/** How a parked vehicle stands apart from the factory: worn parts and filled vessels, each by fitting id. */
+export const ParkedStateFields = {
+  /** Fitted parts that stand worn, in place of their factory condition. */
+  wear: optional(record(Id, FixtureWear)),
+  /** Fitted vessels that stand filled, such as a fuel tank, in place of their factory contents. */
+  liquids: optional(record(Id, LiquidAmountSchema)),
+};
+
 /** Authored feature slots and an optional floor that shows every loaded catalogue row. */
 const ShowroomSchema = strictObject({
   /** The west end of the packed row's front line, feet on the deck; row slots run east from here. */
@@ -192,8 +201,7 @@ export const SiteLayoutSchema = strictObject({
         placementKey: pipe(string(), nonEmpty()),
         position: MetrePosition,
         facing: picklist(['n', 'e', 's', 'w']),
-        /** Fitted parts that stand worn, by fitting id, in place of their factory condition. */
-        wear: optional(record(Id, FixtureWear)),
+        ...ParkedStateFields,
       }),
     ),
   ),

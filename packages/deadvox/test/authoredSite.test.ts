@@ -65,22 +65,26 @@ const validationLayout = (id: string): SiteLayoutDef => ({
   woodlands: [],
   tracks: [],
 });
+// The tyre voices name the footstep sounds of the ground they roll on, and the tanks the fuel they take, so the subset
+// holds those sounds and the fuel pack's liquids, without its items, whose models it leaves out.
+const fuelLiquids = (base.find(({ source }) => source === 'fuel-items.json')!.data as { liquids: unknown }).liquids;
+const vehicleSources = [
+  { source: 'fixture-liquids.json', data: { liquids: fuelLiquids } },
+  ...base.filter(({ source }) =>
+    ['vehicles.json', 'ground-vehicles-sounds.json', 'inventory.json', 'sounds-impact.json', 'natural-sounds.json'].includes(
+      source,
+    ),
+  ),
+];
+const admitParked = (data: SiteLayoutDef) =>
+  buildRegistry([...vehicleSources, { source: 'fixture-parking.json', data: { layouts: [data] } }]);
+
 it('admits layout-selected vehicles and rejects missing blueprints or duplicate placement keys', () => {
   const data = validationLayout('fixture_parking');
-  // The tyre voices name the footstep sounds of the ground they roll on, so the subset holds those sounds too.
-  const vehicleSources = base.filter(({ source }) =>
-    [
-      'vehicles.json',
-      'ground-vehicles-sounds.json',
-      'inventory.json',
-      'sounds-impact.json',
-      'natural-sounds.json',
-    ].includes(source),
-  );
   // A blueprint these sources hold: the base's others may need packs this subset leaves out.
   const blueprint = buildRegistry(vehicleSources).registry.vehicleBlueprints.keys().next().value!;
   data.vehicles = [{ blueprint, placementKey: 'fixture.parked', position: [1, 0.5, 1], facing: 'e' }];
-  const admit = () => buildRegistry([...vehicleSources, { source: 'fixture-parking.json', data: { layouts: [data] } }]);
+  const admit = () => admitParked(data);
   expect(admit().issues).toEqual([]);
   data.vehicles[0]!.blueprint = 'fixture_missing_blueprint';
   expect(admit().issues.some(({ path, message }) => path.includes('vehicles') && message.includes('blueprint'))).toBe(
@@ -89,6 +93,37 @@ it('admits layout-selected vehicles and rejects missing blueprints or duplicate 
   data.vehicles[0]!.blueprint = blueprint;
   data.vehicles.push(structuredClone(data.vehicles[0]!));
   expect(admit().issues.some(({ message }) => message.includes('duplicate vehicle placement key'))).toBe(true);
+});
+
+it('fills a parked vehicle only in a fitted vessel, with a liquid it takes and no more than it holds', () => {
+  const { registry: subset } = buildRegistry(vehicleSources);
+  const [blueprint, tank] = [...subset.vehicleBlueprints.values()].flatMap(({ id, fittings }) =>
+    fittings.flatMap((fitting) => {
+      const vessel = subset.items.get(fitting.part)?.vessel;
+      return vessel && vessel.accepts !== 'any' ? [[id, { fitting, vessel, liquid: vessel.accepts[0]! }] as const] : [];
+    }),
+  )[0]!;
+  const dry = subset.vehicleBlueprints.get(blueprint)!.fittings.find(({ part }) => !subset.items.get(part)?.vessel)!;
+  const refused = [...subset.liquids.keys()].find((liquid) => !tank.vessel.accepts.includes(liquid))!;
+  const data = validationLayout('fixture_fuelled');
+  const fill = (fittingId: string, liquid: string, volumeMicrolitres: number) => {
+    data.vehicles = [
+      {
+        blueprint,
+        placementKey: 'fixture.fuelled',
+        position: [1, 0.5, 1],
+        facing: 'e',
+        liquids: { [fittingId]: { liquid, volumeMicrolitres } },
+      },
+    ];
+    return admitParked(data).issues.filter(({ path }) => path.includes('.liquids.'));
+  };
+  const capacity = tank.vessel.capacityMicrolitres;
+  expect(fill(tank.fitting.id, tank.liquid, capacity)).toEqual([]);
+  expect(fill(tank.fitting.id, tank.liquid, capacity + 1)).toHaveLength(1);
+  expect(fill(tank.fitting.id, refused, 1)).toHaveLength(1);
+  expect(fill(dry.id, tank.liquid, 1)).toHaveLength(1);
+  expect(fill('fixture_missing_fitting', tank.liquid, 1)).toHaveLength(1);
 });
 
 it('refuses unsupported parking bays', () => {

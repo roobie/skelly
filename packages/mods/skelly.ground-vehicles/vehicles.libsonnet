@@ -171,6 +171,15 @@ local siteName(id) =
   },
   // The part a tyre family gives to a wheel or track.
   tyred(tyre):: { vehicle+: { tyre: tyre } },
+  // A fuel tank holds what its drawn collision encloses, less a share for its walls and baffles, so its capacity moves
+  // with its model. It leaves the factory empty; a placement fills it. Gasoline is the only motor fuel content has, so
+  // every tank takes it whatever its engine burns.
+  fuelTank(model):: {
+    local boxes = std.flattenArrays([part.collision for part in std.objectValues(model.parts)]),
+    local volume = std.foldl(function(sum, box) sum + (box.max[0] - box.min[0]) * (box.max[1] - box.min[1]) * (box.max[2] - box.min[2]), boxes, 0),
+    local wholeLitres = std.floor(volume * 0.8 * 1000),
+    vessel: { capacityMicrolitres: wholeLitres * 1000000, accepts: ['gasoline'], initialContents: { kind: 'empty' } },
+  },
   // A hand-authored build's drive links: fittings by id, each taking its drive from the fitting (and output) `links`
   // names. A fitting not named takes none.
   linked(fittings, links):: [

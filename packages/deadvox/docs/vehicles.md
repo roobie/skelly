@@ -7,6 +7,7 @@ read_if:
   - you build or save a vehicle with no blueprint
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
+  - you change what a fuel tank holds, or fill a parked vehicle's tank
 ---
 
 # Content vehicles
@@ -209,6 +210,16 @@ Cosmetic wear seeded from the vehicle's and the fitting's identity is repeatable
 one blueprint without storing anything. Wear changes only finishes, never shape, so it implies no functional damage, and
 the part keeps its look through disassembly and refitting. A worn fitting can no longer share its part type's mesh, so
 wear detail stays bounded by mesh cost.
+
+### Fuel tanks hold liquid
+
+A part with the fuel capability is a liquid vessel, and only such a part is one, so a placement that fills a vehicle can
+fill only its tanks; see `packages/engine/src/core/content.ts`, `checkFuelTank`. A tank's capacity is what its drawn
+collision encloses, less a share for walls and baffles, so a model that grows or shrinks its tank changes the capacity
+with it; see `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `fuelTank`. A tank leaves the factory empty,
+and a parked vehicle's placement says what it holds (`packages/engine/src/core/schema/layouts.ts`,
+`ParkedStateFields`), as it says which parts stand worn. Engines do not burn fuel yet, so a tank's fill changes no
+driving until consumption lands.
 
 ### Moving parts carry what rests on them
 
