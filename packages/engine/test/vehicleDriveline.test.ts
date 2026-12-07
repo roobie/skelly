@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { VehicleEngine, VehicleGearbox } from '../src/core/schema.ts';
 import { simSeconds } from '../src/core/time.ts';
-import { driveLinkIssues, drivePlanOf, NEUTRAL_GEAR, Powertrain, REVERSE_GEAR } from '../src/core/vehicleDriveline.ts';
+import {
+  couplingsOf,
+  type DrivePlan,
+  driveLinkIssues,
+  drivePlanOf,
+  NEUTRAL_GEAR,
+  Powertrain,
+  REVERSE_GEAR,
+} from '../src/core/vehicleDriveline.ts';
 
 const ENGINE: VehicleEngine = {
   idleRevs: 800,
@@ -115,6 +123,66 @@ describe('the drive links', () => {
       { id: 'rear_axle', supportedBy: [], finalDrive: 5, drive: { from: 'case', output: 'rear' } },
     ];
     expect(drivePlanOf(placed)!.legs.map(({ share }) => share)).toEqual([1]);
+  });
+});
+
+/**
+ * A four-wheel-drive build whose case divides the drive front and rear, each axle fed through a shaft of its own as a
+ * build's are, and a tandem rear when `tandem` is set.
+ */
+const fourWheelDrive = ({ coupled = false, tandem }: { coupled?: boolean; tandem?: { coupled: boolean } } = {}) => [
+  { id: 'engine', supportedBy: [], engine: ENGINE },
+  { id: 'gearbox', supportedBy: [], gearbox: GEARBOX, drive: { from: 'engine' } },
+  { id: 'case', supportedBy: [], drive: { from: 'gearbox' }, split: { front: 0.4, rear: 0.6 }, coupled },
+  { id: 'front_shaft', supportedBy: [], drive: { from: 'case', output: 'front' } },
+  { id: 'prop_shaft', supportedBy: [], drive: { from: 'case', output: 'rear' } },
+  { id: 'front_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'front_shaft' } },
+  {
+    id: 'rear_axle',
+    supportedBy: [],
+    finalDrive: FINAL_DRIVE,
+    drive: { from: 'prop_shaft' },
+    ...(tandem ? { split: { wheels: 0.5, through: 0.5 }, coupled: tandem.coupled } : {}),
+  },
+  ...(tandem
+    ? [
+        { id: 'inter_axle_shaft', supportedBy: [], drive: { from: 'rear_axle', output: 'through' } },
+        { id: 'last_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'inter_axle_shaft' } },
+      ]
+    : []),
+];
+
+describe('the couplings', () => {
+  const legsOf = (placed: Parameters<typeof drivePlanOf>[0]) => {
+    const plan = drivePlanOf(placed)!;
+    return plan.couplings.map(({ outputs }) => outputs.map((legs) => legs.map((leg) => plan.legs[leg]!.fittingId)));
+  };
+
+  it('are none while every part that divides the drive lets its outputs turn apart', () => {
+    expect(legsOf(fourWheelDrive())).toEqual([]);
+    expect(legsOf(fourWheelDrive({ tandem: { coupled: false } }))).toEqual([]);
+  });
+
+  it('turn the axles a coupled case feeds together, an open tandem behind it as one output', () => {
+    expect(legsOf(fourWheelDrive({ coupled: true }))).toEqual([[['front_axle'], ['rear_axle']]]);
+    expect(legsOf(fourWheelDrive({ coupled: true, tandem: { coupled: false } }))).toEqual([
+      [['front_axle'], ['rear_axle', 'last_axle']],
+    ]);
+  });
+
+  it('make one coupling of a coupled case and the coupled axle its prop shaft feeds, since nothing between them can turn apart', () => {
+    expect(legsOf(fourWheelDrive({ coupled: true, tandem: { coupled: true } }))).toEqual([
+      [['front_axle'], ['rear_axle'], ['last_axle']],
+    ]);
+  });
+
+  it('keep a coupled tandem behind an open case as a coupling of its own', () => {
+    expect(legsOf(fourWheelDrive({ tandem: { coupled: true } }))).toEqual([[['rear_axle'], ['last_axle']]]);
+  });
+
+  it('leave a coupled case with one axle left nothing to couple', () => {
+    const stripped = fourWheelDrive({ coupled: true }).filter(({ id }) => id !== 'front_shaft');
+    expect(legsOf(stripped)).toEqual([]);
   });
 });
 
@@ -246,6 +314,219 @@ describe('the powertrain', () => {
     const { torques } = new Powertrain(plan, [0, undefined], STEP).step(THROTTLE, rolling(5), ahead());
     expect(torques[0]).toBeGreaterThan(0);
     expect(torques[1]).toBe(0);
+  });
+});
+
+describe('what a coupled case passes between its axles', () => {
+  const [inertia, stepSeconds] = [1.5, STEP];
+  /** Wheels 0 and 1 on the front axle, 2 and 3 on the rear. */
+  const Legs = [0, 0, 1, 1];
+  const plan = drivePlanOf(fourWheelDrive({ coupled: true }))!;
+  const coupled = couplingsOf(plan, Legs)!;
+  const drivenAt = (speeds: readonly number[]) =>
+    new Powertrain(plan, Legs, STEP).step(THROTTLE, speeds, ahead(4)).torques;
+  /** Wheels in the air: each turns by its own inertia alone. */
+  const inAir = (speeds: readonly number[]) => (wheel: number, torque: number) =>
+    speeds[wheel]! + (torque * stepSeconds) / inertia;
+  const axleSpeeds = (speeds: readonly number[]) => [(speeds[0]! + speeds[1]!) / 2, (speeds[2]! + speeds[3]!) / 2];
+  const total = (torques: readonly number[]) => torques.reduce((sum, torque) => sum + torque, 0);
+
+  it('is nothing on a build whose case is open, or once a coupled case has one axle left with wheels', () => {
+    expect(couplingsOf(drivePlanOf(fourWheelDrive())!, Legs)).toBeUndefined();
+    expect(couplingsOf(plan, [0, 0, undefined, undefined])).toBeUndefined();
+  });
+
+  it('brings a front axle that races and a rear one that stands to one speed in a step, which the drive alone leaves apart', () => {
+    const speeds = [40, 40, 0, 0];
+    const [driven, turned] = [drivenAt(speeds), inAir(speeds)];
+    const [front, rear] = axleSpeeds(coupled(driven, turned).map((torque, wheel) => turned(wheel, torque)));
+    expect(front).toBeCloseTo(rear!, 6);
+    const [openFront, openRear] = axleSpeeds(driven.map((torque, wheel) => turned(wheel, torque)));
+    expect(openFront! - openRear!).toBeGreaterThan(30);
+  });
+
+  it('passes on only what one axle gives up, so the wheels together get the torque the engine sent', () => {
+    const speeds = [40, 40, 0, 0];
+    const driven = drivenAt(speeds);
+    const passed = coupled(driven, inAir(speeds));
+    expect(total(passed)).toBeCloseTo(total(driven), 6);
+    expect(passed[2]).toBeGreaterThan(driven[2]!);
+  });
+
+  it('leaves the two wheels of one axle to its open differential: one may race while the other stands', () => {
+    const speeds = [40, 0, 20, 20];
+    const passed = coupled(drivenAt(speeds), inAir(speeds));
+    expect(passed[0]).toBeCloseTo(passed[1]!, 9);
+  });
+
+  it('gives an axle the ground holds what an axle in the air cannot use, and so keeps the lifted wheels from racing', () => {
+    // The rear wheels grip ground that stands, so they turn as if they had the car's mass to move.
+    const onGround = (rates: readonly number[]) => (wheel: number, torque: number) =>
+      rates[wheel]! + (torque * stepSeconds) / (wheel > 1 ? 400 * inertia : inertia);
+    let front = [0, 0];
+    for (let tick = 0; tick < 5 / stepSeconds; tick++) {
+      // The ground takes the rear wheels' torque, so they stay with it: at rest.
+      const turned = onGround([...front, 0, 0]);
+      const driven = drivenAt([...front, 0, 0]);
+      const passed = coupled(driven, turned);
+      front = [turned(0, passed[0]!), turned(1, passed[1]!)];
+      expect(passed[2]! + passed[3]!, 'the rear axle takes nearly all of the drive').toBeGreaterThan(
+        0.9 * total(driven),
+      );
+    }
+    expect(Math.abs(front[0]!)).toBeLessThan(rolling(0.5, 1)[0]!);
+  });
+
+  it('brings the other axle to the speed of one its brakes hold fast, which takes what the other gives up', () => {
+    const speeds = [0, 0, 30, 30];
+    const heldFront = (wheel: number, torque: number) => (wheel < 2 ? 0 : inAir(speeds)(wheel, torque));
+    const driven = drivenAt(speeds);
+    const passed = coupled(driven, heldFront);
+    expect(heldFront(2, passed[2]!)).toBeCloseTo(0, 6);
+    expect(total(passed)).toBeCloseTo(total(driven), 6);
+  });
+});
+
+describe('the energy a coupling leaves in the wheels', () => {
+  const [stepSeconds, racing, inertia] = [STEP, 40, 1.5];
+  /**
+   * A wheel that races in the air, or one at rest on ground that stands: its tyre holds it against a torque up to
+   * `gripNewtonMetres`, giving by `slack` of a free wheel's turn, and lets go past it.
+   */
+  interface Wheel {
+    readonly leg: number;
+    readonly inertia: number;
+    readonly gripNewtonMetres: number | undefined;
+  }
+  interface Case {
+    readonly name: string;
+    readonly plan: DrivePlan;
+    readonly wheels: readonly Wheel[];
+    readonly driven: readonly number[];
+    readonly slack: number;
+  }
+  const turnedOf =
+    ({ wheels, slack }: Case) =>
+    (wheel: number, torque: number): number => {
+      const { inertia: own, gripNewtonMetres } = wheels[wheel]!;
+      const free = (newtonMetres: number) => (newtonMetres * stepSeconds) / own;
+      if (gripNewtonMetres === undefined) {
+        return racing + free(torque);
+      }
+      const held = Math.sign(torque) * Math.min(Math.abs(torque), gripNewtonMetres);
+      return slack * free(held) + free(torque - held);
+    };
+  /** Held fast, as by a brake, or giving a little, as a tyre that moves the car's mass. */
+  const slacks = [0, 1 / 400];
+
+  /** Builds under the throttle with two equal wheels an axle, the first of `axles` on the ground. */
+  const builds = [
+    { name: 'a coupled case', placed: fourWheelDrive({ coupled: true }), axles: ['rear_axle', 'front_axle'] },
+    {
+      name: 'a coupled case and tandem',
+      placed: fourWheelDrive({ coupled: true, tandem: { coupled: true } }),
+      axles: ['rear_axle', 'front_axle', 'last_axle'],
+    },
+  ].flatMap(({ name, placed, axles }): Case[] => {
+    const plan = drivePlanOf(placed)!;
+    const legs = axles.flatMap((axle) => {
+      const leg = plan.legs.findIndex(({ fittingId }) => fittingId === axle);
+      return [leg, leg];
+    });
+    const speeds = legs.map((_, wheel) => (wheel < 2 ? 0 : racing));
+    const driven = new Powertrain(plan, legs, STEP).step(THROTTLE, speeds, ahead(legs.length)).torques;
+    const holding = Math.max(...driven.map(Math.abs));
+    // A tyre that holds whatever it is given, one that the coupling's torque breaks loose, and one already sliding.
+    return [1000, 2, 0.5].flatMap((grip) =>
+      slacks.map((slack) => ({
+        name: `${name}, grip ${grip} of the drive, slack ${slack}`,
+        plan,
+        wheels: legs.map((leg, wheel) => ({
+          leg,
+          inertia,
+          gripNewtonMetres: wheel < 2 ? grip * holding : undefined,
+        })),
+        driven,
+        slack,
+      })),
+    );
+  });
+
+  /**
+   * Three shafts of one wheel each with no drive on them: the first races in the air and the other two stand on the
+   * ground, where one tyre lets go under little and the other holds a share of what the racing shaft gives up, but not
+   * all of it. The shafts on the ground answer faster to torque than the racing one where `ratio` or `lightness` is
+   * more than one.
+   */
+  const unequal = [
+    { name: 'equal shafts', ratio: 1, lightness: 1 },
+    { name: 'light wheels on the ground', ratio: 1, lightness: 15 },
+    { name: 'a higher ratio on the ground', ratio: 4, lightness: 1 },
+  ].flatMap(({ name, ratio, lightness }): Case[] => {
+    const plan: DrivePlan = {
+      engine: ENGINE,
+      gearbox: GEARBOX,
+      legs: [1, ratio, ratio].map((finalDrive, leg) => ({
+        fittingId: `axle_${leg}`,
+        share: 1 / 3,
+        finalDrive,
+        carries: new Set<string>(),
+      })),
+      couplings: [{ outputs: [[0], [1], [2]] }],
+    };
+    /** The torque that stops the racing wheel in one step. */
+    const stopping = (racing * inertia) / stepSeconds;
+    const grips = Array.from({ length: 24 }, (_, at) => (stopping * ratio * (at + 1)) / 12);
+    return grips.flatMap((grip) =>
+      slacks.map((slack) => ({
+        name: `${name}, holding ${grip} N m, slack ${slack}`,
+        plan,
+        wheels: [
+          { leg: 0, inertia, gripNewtonMetres: undefined },
+          { leg: 1, inertia: inertia / lightness, gripNewtonMetres: grip },
+          { leg: 2, inertia: inertia / lightness, gripNewtonMetres: stopping / 100 },
+        ],
+        driven: [0, 0, 0],
+        slack,
+      })),
+    );
+  });
+
+  /** Each wheel's rate at the end of the step without the coupling and with it, and the torque the coupling added. */
+  const stepped = (run: Case) => {
+    const turned = turnedOf(run);
+    const legs = run.wheels.map(({ leg }) => leg);
+    const coupled = couplingsOf(run.plan, legs)!(run.driven, turned);
+    return run.wheels.map((wheel, at) => ({
+      wheel,
+      open: turned(at, run.driven[at]!),
+      coupled: turned(at, coupled[at]!),
+      added: coupled[at]! - run.driven[at]!,
+    }));
+  };
+
+  // The open drive's step already holds what the engine put in, so the coupling may only take energy out.
+  it('is no more than the open drive leaves, though a tyre lets go under what the coupling gives it', () => {
+    const energyOf = (rates: readonly { wheel: Wheel; rate: number }[]) =>
+      rates.reduce((sum, { wheel, rate }) => sum + (wheel.inertia * rate * rate) / 2, 0);
+    for (const run of [...builds, ...unequal]) {
+      const wheels = stepped(run);
+      expect(energyOf(wheels.map(({ wheel, coupled }) => ({ wheel, rate: coupled }))), run.name).toBeLessThanOrEqual(
+        energyOf(wheels.map(({ wheel, open }) => ({ wheel, rate: open }))),
+      );
+    }
+  });
+
+  it('stays so because no shaft the coupling speeds up ends the step faster than one it slows', () => {
+    for (const run of [...builds, ...unequal]) {
+      const shafts = stepped(run).map(({ wheel, coupled, added }) => ({
+        speed: run.plan.legs[wheel.leg]!.finalDrive * coupled,
+        added,
+      }));
+      const sped = shafts.filter(({ added }) => added > 0).map(({ speed }) => speed);
+      const slowed = shafts.filter(({ added }) => added < 0).map(({ speed }) => speed);
+      expect(Math.max(...sped), run.name).toBeLessThanOrEqual(Math.min(...slowed));
+    }
   });
 });
 

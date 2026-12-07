@@ -1,8 +1,8 @@
 /**
  * A vehicle's driveline: where the engine's drive goes and what the wheels get of it. The links content gives a build
  * (`drive` on its fittings) say which wheels the engine drives, and the parts' own data (`vehicle.engine`, `gearbox`,
- * `finalDrive` and `split`) say how: an engine's torque curve, the gears of the box and who shifts them, the final drive
- * of each axle, and how a part that divides the drive shares it. A contact model measures how fast each wheel turns; this
+ * `finalDrive`, `split` and `coupled`) say how: an engine's torque curve, the gears of the box and who shifts them, the
+ * final drive of each axle, and how a part that divides the drive shares it. A contact model measures how fast each wheel turns; this
  * says what torque each wheel is driven with. It is free of Rapier and uses only exactly rounded arithmetic
  * (`packages/deadvox/docs/decisions/0008-deterministic-world.md`, "Decision").
  */
@@ -13,7 +13,10 @@ import { restingOn } from './vehicleSuspension.ts';
 /** The output of a part with a final drive that goes to the wheels it carries, as against the fittings fed from it. */
 const OWN_WHEELS = 'wheels';
 
-type DriveFitting = Pick<PlacedFitting, 'id' | 'supportedBy' | 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'drive'>;
+type DriveFitting = Pick<
+  PlacedFitting,
+  'id' | 'supportedBy' | 'engine' | 'gearbox' | 'finalDrive' | 'split' | 'coupled' | 'drive'
+>;
 
 /** One part with a final drive that the engine's drive reaches, and what it passes to the wheels it carries. */
 export interface DriveLeg {
@@ -25,11 +28,33 @@ export interface DriveLeg {
   readonly carries: ReadonlySet<string>;
 }
 
-/** What drives a build: its engine and gearbox, and the legs the gearbox's output reaches. */
+/**
+ * The outputs of a part that turns them together, each as the legs its drive reaches by index in `DrivePlan.legs`. A
+ * coupled part fed alone from an output of another, directly or through shafts that only carry the drive on, turns
+ * with that output, so its outputs are outputs of the one coupling. Two couplings nested instead would work against
+ * each other: the outer shares its output's torque by fixed gains, which undoes what the inner passed.
+ */
+export interface DriveCoupling {
+  readonly outputs: readonly (readonly number[])[];
+}
+
+/** What drives a build: its engine and gearbox, the legs the gearbox's output reaches, and what couples them. */
 export interface DrivePlan {
   readonly engine: VehicleEngine;
   readonly gearbox: VehicleGearbox;
   readonly legs: readonly DriveLeg[];
+  /** A coupling inside an output of another comes after it. */
+  readonly couplings: readonly DriveCoupling[];
+}
+
+/**
+ * Where a fitting's legs go among the couplings: the outputs they belong to, and the coupling whose output the fitting
+ * is fed alone from. That output is not among `within` yet: a coupled fitting adds its own outputs to the coupling in
+ * its place, a fitting that only carries the drive on leaves it to the one it feeds, and any other takes it.
+ */
+interface DriveReach {
+  readonly within: readonly number[][];
+  readonly joins?: number[][];
 }
 
 /** The fittings fed by each fitting, by its id; a link to a fitting the build lacks feeds nothing. */
@@ -79,8 +104,58 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
   const fed = fedBy(placed);
   const visited = new Set<string>();
   const legs: DriveLeg[] = [];
+  const couplings: number[][][] = [];
   const geared: { box?: VehicleGearbox } = {};
-  const walk = (node: DriveFitting, share: number, past: boolean): void => {
+  /** The outputs the legs behind one output of a node belong to: `within`, and a new output of the coupling it makes. */
+  const outputIn = (outputs: number[][] | undefined, within: readonly number[][]): readonly number[][] => {
+    if (!outputs) {
+      return within;
+    }
+    const legsOf: number[] = [];
+    outputs.push(legsOf);
+    return [...within, legsOf];
+  };
+  const newCoupling = (): number[][] => {
+    const outputs: number[][] = [];
+    couplings.push(outputs);
+    return outputs;
+  };
+  const addLeg = (fittingId: string, share: number, finalDrive: number, reached: readonly number[][]): void => {
+    for (const legsOf of reached) {
+      legsOf.push(legs.length);
+    }
+    legs.push({ fittingId, share, finalDrive, carries: new Set([fittingId, ...restingOn(placed, fittingId).any]) });
+  };
+  /** Where each fitting a node feeds puts its legs, the fittings fed from one output sharing it. */
+  const reachesOf = (
+    children: readonly DriveFitting[],
+    outputs: number[][] | undefined,
+    within: readonly number[][],
+  ) => {
+    const outputOf = ({ drive }: DriveFitting) => drive?.output ?? '';
+    const shared = new Map<string, DriveReach>();
+    return children.map((child): readonly [DriveFitting, DriveReach] => {
+      if (!outputs) {
+        return [child, { within }];
+      }
+      if (children.every((other) => other === child || outputOf(other) !== outputOf(child))) {
+        return [child, { within, joins: outputs }];
+      }
+      const reach = shared.get(outputOf(child)) ?? { within: outputIn(outputs, within) };
+      shared.set(outputOf(child), reach);
+      return [child, reach];
+    });
+  };
+  /** Gives a node its place among the couplings, and its leg there if its wheels take a share: where its children go. */
+  const placeOf = (node: DriveFitting, ownShare: number, children: readonly DriveFitting[], reach: DriveReach) => {
+    const outputs = node.coupled ? (reach.joins ?? newCoupling()) : undefined;
+    const within = node.coupled ? reach.within : outputIn(reach.joins, reach.within);
+    if (ownShare > 0 && node.finalDrive !== undefined) {
+      addLeg(node.id, ownShare, node.finalDrive, outputIn(outputs, within));
+    }
+    return reachesOf(children, outputs, within);
+  };
+  const walk = (node: DriveFitting, share: number, past: boolean, reach: DriveReach): void => {
     if (visited.has(node.id)) {
       return;
     }
@@ -91,20 +166,26 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     const afterGearbox = past || node.gearbox !== undefined;
     const children = fed.get(node.id) ?? [];
     const { own, each } = sharesOf(node, children, afterGearbox && node.finalDrive !== undefined);
-    if (own > 0 && node.finalDrive !== undefined) {
-      legs.push({
-        fittingId: node.id,
-        share: share * own,
-        finalDrive: node.finalDrive,
-        carries: new Set([node.id, ...restingOn(placed, node.id).any]),
-      });
-    }
-    for (const child of children) {
-      walk(child, share * (each.get(child) ?? 0), afterGearbox);
+    // A node that only carries the drive on has no place of its own: the fitting it feeds stands where it does.
+    const carriesOn = !node.coupled && own === 0 && children.length === 1;
+    const reaches = carriesOn
+      ? children.map((child) => [child, reach] as const)
+      : placeOf(node, share * own, children, reach);
+    for (const [child, childReach] of reaches) {
+      walk(child, share * (each.get(child) ?? 0), afterGearbox, childReach);
     }
   };
-  walk(engine, 1, false);
-  return geared.box && legs.length > 0 ? { engine: engine.engine!, gearbox: geared.box, legs } : undefined;
+  walk(engine, 1, false, { within: [] });
+  return geared.box && legs.length > 0
+    ? {
+        engine: engine.engine!,
+        gearbox: geared.box,
+        legs,
+        couplings: couplings
+          .map((outputs) => ({ outputs: outputs.filter((legsOf) => legsOf.length > 0) }))
+          .filter(({ outputs }) => outputs.length > 1),
+      }
+    : undefined;
 };
 
 type DriveLinkFitting = Pick<PlacedFitting, 'id' | 'engine' | 'finalDrive' | 'split' | 'drive'>;
@@ -461,3 +542,161 @@ export class Powertrain {
     };
   }
 }
+
+/** A wheel a shaft turns, and the torque it takes of a unit of the shaft's. */
+interface ShaftWheel {
+  readonly wheel: number;
+  readonly gain: number;
+}
+
+/** The torque a wheel's answer to more drive is measured with, in newton metres. */
+const PROBE_NEWTON_METRES = 1;
+
+/** The torques that drive each wheel with what the couplings pass between them added; see `couplingsOf`. */
+export type Coupled = (
+  torques: readonly number[],
+  turned: (wheel: number, driveNewtonMetres: number) => number,
+) => readonly number[];
+
+/** A shaft under the torques its wheels have: how fast it ends the step, and how far a unit more torque turns it. */
+interface TurningShaft {
+  readonly wheels: readonly ShaftWheel[];
+  readonly speed: number;
+  readonly yielding: number;
+}
+
+const measured = (
+  wheels: readonly ShaftWheel[],
+  torques: readonly number[],
+  turned: Parameters<Coupled>[1],
+): TurningShaft => {
+  let [speed, yielding] = [0, 0];
+  for (const { wheel, gain } of wheels) {
+    const rate = turned(wheel, torques[wheel]!);
+    speed += gain * rate;
+    yielding += (gain * gain * (turned(wheel, torques[wheel]! + PROBE_NEWTON_METRES) - rate)) / PROBE_NEWTON_METRES;
+  }
+  return { wheels, speed, yielding };
+};
+
+/** The torque each shaft takes of the others so that they end at one speed, if each yields as measured. */
+const passesBetween = (turning: readonly TurningShaft[]): readonly number[] => {
+  // A shaft its brakes hold fast yields nothing, so the others come to its speed and it takes what they give up.
+  const held = turning.filter(({ yielding }) => yielding <= 0);
+  const free = turning.filter(({ yielding }) => yielding > 0);
+  const shared =
+    held.length > 0
+      ? held.reduce((sum, { speed }) => sum + speed, 0) / held.length
+      : free.reduce((sum, { speed, yielding }) => sum + speed / yielding, 0) /
+        free.reduce((sum, { yielding }) => sum + 1 / yielding, 0);
+  const given = free.reduce((sum, { speed, yielding }) => sum + (shared - speed) / yielding, 0);
+  return turning.map(({ speed, yielding }) => (yielding > 0 ? (shared - speed) / yielding : -given / held.length));
+};
+
+/**
+ * The most of the passes a coupling makes. The whole of them would end the shafts at exactly one speed, where rounding
+ * alone says which is ahead, so it stops short by less than any speed that matters.
+ */
+const WHOLE_PASS = 1 - 1 / 4_294_967_296;
+
+/** How many times the share of the passes is halved in the search for one that keeps the shafts in order. */
+const PASS_HALVINGS = 8;
+
+/**
+ * The share of its passes a coupling makes: all of them where that keeps the shafts in order, and otherwise the most a
+ * fixed count of halvings finds that does, or none. The passes are worked out from how each shaft answers at the
+ * torque it has, and a tyre or a brake that holds a shaft lets go under enough more, so the shaft would run past the
+ * ones that gave to it. Every share it settles on has been tried on the wheels, so the order holds whatever they do.
+ */
+const shareKept = (keeps: (share: number) => boolean): number => {
+  if (keeps(WHOLE_PASS)) {
+    return WHOLE_PASS;
+  }
+  let [share, step] = [0, 1 / 2];
+  for (let halving = 0; halving < PASS_HALVINGS; halving++) {
+    if (keeps(share + step)) {
+      share += step;
+    }
+    step /= 2;
+  }
+  return share;
+};
+
+/** Adds to `torques` what one coupling passes between its outputs. */
+const settle = (outputs: readonly (readonly ShaftWheel[])[], torques: number[], turned: Parameters<Coupled>[1]) => {
+  const turning = outputs.map((wheels) => measured(wheels, torques, turned));
+  const passes = passesBetween(turning);
+  /**
+   * Whether, under `tried` of the passes, no shaft they speed up ends the step faster than one they slow down. Torque
+   * that goes from a faster shaft to a slower one takes energy out of the two, and only that way round, so passes
+   * that keep this order add none, however the wheels answer.
+   */
+  const keepsOrder = (tried: number): boolean => {
+    let [fastestSped, slowestSlowed] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+    turning.forEach(({ wheels }, at) => {
+      const passed = tried * passes[at]!;
+      const speed = wheels.reduce(
+        (sum, { wheel, gain }) => sum + gain * turned(wheel, torques[wheel]! + gain * passed),
+        0,
+      );
+      fastestSped = passed > 0 ? Math.max(fastestSped, speed) : fastestSped;
+      slowestSlowed = passed < 0 ? Math.min(slowestSlowed, speed) : slowestSlowed;
+    });
+    return fastestSped <= slowestSlowed;
+  };
+  const share = shareKept(keepsOrder);
+  turning.forEach(({ wheels }, at) => {
+    for (const { wheel, gain } of wheels) {
+      torques[wheel]! += gain * (share * passes[at]!);
+    }
+  });
+};
+
+/**
+ * What a build's couplings pass between the wheels, or none when it has no coupling. `legOf` is the powertrain's.
+ *
+ * It takes the torque the powertrain drives each wheel with and adds what each coupling passes between its outputs: it
+ * takes from the output that would run ahead and gives to the ones that would fall behind, so that they end the step
+ * at one speed, and sums to nothing on the shaft that feeds them. `turned` is the model's: the speed a wheel ends the
+ * step at under a drive torque, with its tyre and brakes at work. Asking it, instead of taking a wheel for its own
+ * inertia, is what lets the ground hold a shaft: an axle that grips barely turns faster for more torque, so a coupling
+ * gives it what an axle in the air cannot use, and a wheel that races no longer runs the engine away from the wheels
+ * that grip. A wheel's answer is measured at the torque it has, so a tyre that lets go under what it is given would
+ * not end where it was reckoned to. The passes are therefore tried on the wheels and scaled back until no shaft they
+ * speed up ends the step faster than one they slow down, or made not at all; see `shareKept`. The shafts then end
+ * short of one speed for that step, and the coupling adds no energy.
+ *
+ * An output is one shaft: a torque on it reaches each wheel times a gain, by the wheel's leg's share of the output and
+ * its final drive, and the same gains make the shaft's speed of the wheels' speeds, as an open differential averages
+ * them.
+ */
+export const couplingsOf = (
+  { legs, couplings }: DrivePlan,
+  legOf: readonly (number | undefined)[],
+): Coupled | undefined => {
+  const wheelsOn = (leg: number) => legOf.filter((own) => own === leg).length;
+  const shaftOf = (legsOf: readonly number[]): readonly ShaftWheel[] => {
+    const driving = legsOf.filter((leg) => wheelsOn(leg) > 0);
+    const shares = driving.reduce((sum, leg) => sum + legs[leg]!.share, 0);
+    return legOf.flatMap((leg, wheel): ShaftWheel[] =>
+      leg !== undefined && driving.includes(leg) && shares > 0
+        ? [{ wheel, gain: ((legs[leg]!.share / shares) * legs[leg]!.finalDrive) / wheelsOn(leg) }]
+        : [],
+    );
+  };
+  // A coupling inside an output of another goes first, so the outer one meets its outputs already settled.
+  const shafts = couplings
+    .map(({ outputs }) => outputs.map(shaftOf).filter((wheels) => wheels.length > 0))
+    .filter((outputs) => outputs.length > 1)
+    .toReversed();
+  if (shafts.length === 0) {
+    return undefined;
+  }
+  return (driven, turned) => {
+    const torques = [...driven];
+    for (const outputs of shafts) {
+      settle(outputs, torques, turned);
+    }
+    return torques;
+  };
+};
