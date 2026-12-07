@@ -384,6 +384,10 @@
     },
     {
       "kind": "json",
+      "path": "gungen/rail_peep_rear_sight.model.json"
+    },
+    {
+      "kind": "json",
       "path": "gungen/rail_rear_sight.model.json"
     },
     {
@@ -457,6 +461,10 @@
     {
       "kind": "json",
       "path": "gungen/rifle_ak.model.json"
+    },
+    {
+      "kind": "json",
+      "path": "gungen/rifle_anti_materiel.model.json"
     },
     {
       "kind": "json",
@@ -1036,6 +1044,10 @@
     },
     {
       "kind": "asset",
+      "path": "assets/models/rail_peep_rear_sight.glb"
+    },
+    {
+      "kind": "asset",
       "path": "assets/models/rail_rear_sight.glb"
     },
     {
@@ -1109,6 +1121,10 @@
     {
       "kind": "asset",
       "path": "assets/models/rifle_ak.glb"
+    },
+    {
+      "kind": "asset",
+      "path": "assets/models/rifle_anti_materiel.glb"
     },
     {
       "kind": "asset",

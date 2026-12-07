@@ -30,25 +30,35 @@ export interface TyreForce {
 }
 
 /**
+ * A tyre's slip along and across, each as a share of the slip its grip peaks at in that direction, and the two
+ * together: below 1 the tyre grips, and past it the tyre slides.
+ */
+const slipOf = ({ longitudinal, lateral }: VehicleTyre, motion: TyreMotion) => {
+  const rolling = Math.max(Math.abs(motion.along), Math.abs(motion.surface), SLIP_SPEED_FLOOR);
+  const travelling = Math.max(Math.abs(motion.along), SLIP_SPEED_FLOOR);
+  const along = (motion.surface - motion.along) / rolling / longitudinal.peakSlip;
+  const across = -motion.across / travelling / lateral.peakSlip;
+  // Not `Math.hypot`, which engines round differently; a square root of a sum is exact arithmetic in every engine.
+  return { along, across, combined: Math.sqrt(along * along + across * across) };
+};
+
+/**
  * The force at a contact carrying `loadNewtons`. Each direction's force follows its slip up to its peak, and the two
  * together stay within the ellipse of the two frictions, so a tyre that is sliding sideways has less to push along with.
  * A tyre whose surface runs faster than the ground pushes the car forward; one sliding across the ground is pushed back
  * against its slide.
  */
-export const tyreForce = (
-  { longitudinal, lateral }: VehicleTyre,
-  loadNewtons: number,
-  motion: TyreMotion,
-): TyreForce => {
-  const rolling = Math.max(Math.abs(motion.along), Math.abs(motion.surface), SLIP_SPEED_FLOOR);
-  const travelling = Math.max(Math.abs(motion.along), SLIP_SPEED_FLOOR);
-  const slipAlong = (motion.surface - motion.along) / rolling / longitudinal.peakSlip;
-  const slipAcross = -motion.across / travelling / lateral.peakSlip;
-  // Not `Math.hypot`, which engines round differently; a square root of a sum is exact arithmetic in every engine.
-  const slip = Math.sqrt(slipAlong * slipAlong + slipAcross * slipAcross);
-  const share = slip > 1 ? 1 / slip : 1;
+export const tyreForce = (tyre: VehicleTyre, loadNewtons: number, motion: TyreMotion): TyreForce => {
+  const slip = slipOf(tyre, motion);
+  const share = slip.combined > 1 ? 1 / slip.combined : 1;
   return {
-    along: slipAlong * share * longitudinal.friction * loadNewtons,
-    across: slipAcross * share * lateral.friction * loadNewtons,
+    along: slip.along * share * tyre.longitudinal.friction * loadNewtons,
+    across: slip.across * share * tyre.lateral.friction * loadNewtons,
   };
 };
+
+/**
+ * How far a tyre slips, as a share of the slip its grip peaks at: 0 rolling freely to 1, where it has no more grip to
+ * give and slides. A tyre is heard by it, so its sound follows the slip its force does.
+ */
+export const tyreSlip = (tyre: VehicleTyre, motion: TyreMotion): number => Math.min(slipOf(tyre, motion).combined, 1);

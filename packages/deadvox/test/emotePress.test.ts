@@ -3,7 +3,7 @@ import { ActionMenu, EmotePress, emoteRadialEntries } from '@skelly/engine/sim';
 import { describe, expect, it } from 'vitest';
 
 const tuning = { radiusPixels: 100, deadZonePixels: 20, selectionHalfAngleDegrees: 30 };
-const labels = { gun: 'Gun', 'press-check': 'Press-check' } as const;
+const labels = { gun: 'Gun', 'press-check': 'Press-check', 'shut-cover': 'Shut cover' } as const;
 const up = { x: 0, y: -tuning.radiusPixels };
 
 const placed = { emote: { gun: 0 }, gun: { 'press-check': 0 } } as const;

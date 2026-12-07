@@ -1,6 +1,7 @@
 // The gun authoring tool's part catalogue owns which gun parts are items; this pack adds only what a player sees of each.
 // A part's model carries its authored mass, so its item takes no weight.
 local catalogue = import 'packages/skelly-assets/models/guns/tables/catalogue.jsonnet';
+local attachmentItems = import 'items-attachments.libsonnet';
 local looks = {
   ar15_upper_flattop: { name: 'AR flat-top upper receiver', size: [1, 3] },
   receiver_ar_large: { name: 'AR-10 upper receiver', size: [1, 4] },
@@ -75,7 +76,13 @@ local looks = {
   stock_pipe: { name: 'Pipe rifle stock', size: [2, 3] },
 };
 // An untitled catalogue item belongs to a gun no pack ships yet, so it exports no part model.
-local ids = std.set([entry.id for entry in catalogue.parts if std.objectHas(entry, 'params') && std.objectHas(entry, 'title')]);
+local ids = std.set([
+  entry.id
+  for entry in catalogue.parts
+  if std.objectHas(entry, 'params') &&
+     std.objectHas(entry, 'title') &&
+     !std.member([item.id for item in attachmentItems.items], entry.id)
+]);
 assert ids == std.set(std.objectFields(looks)) :
   'gun part looks must match the catalogue items: %s' % [std.setDiff(ids, std.objectFields(looks)) + std.setDiff(std.objectFields(looks), ids)];
 {

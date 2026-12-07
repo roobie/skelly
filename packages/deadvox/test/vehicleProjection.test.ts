@@ -173,7 +173,7 @@ describe('production vehicle projection', () => {
       });
       for (const { id: fittingId } of inventory.vehicles.get(id)!.fittings.filter(({ item }) => opens(item.type))) {
         const cellsAt = (clock: number) =>
-          vehiclePartCellsAt(registry, inventory.vehicles.get(id)!, scale.blockSize, { fittingId, clock });
+          vehiclePartCellsAt(registry, inventory.vehicles, scale.blockSize, { vehicleId: id, fittingId, clock });
         const reach = [...cellsAt(0), ...cellsAt(1)];
         const solidity = () => {
           const runs = occupancy.boxes();
