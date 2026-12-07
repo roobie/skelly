@@ -1,5 +1,8 @@
+import { approach } from '@skelly/engine/sim';
+import { NEUTRAL_GEAR, REVERSE_GEAR } from '@skelly/engine/vehicles';
 import type { DriveInput } from './driveInput.ts';
 import { STEP_SECONDS } from './spikeWorld.ts';
+import { ThrottlePedal } from './throttlePedal.ts';
 
 /** The drive keys held on one physics step. */
 export interface DriveKeys {
@@ -11,36 +14,92 @@ export interface DriveKeys {
   readonly starter: boolean;
 }
 
+export const DRIVE_KEYS = {
+  throttle: 'debug.drive-throttle',
+  brake: 'debug.drive-brake',
+  left: 'debug.drive-steer-left',
+  right: 'debug.drive-steer-right',
+  handbrake: 'debug.drive-handbrake',
+  starter: 'debug.drive-starter',
+} as const satisfies Record<keyof DriveKeys, string>;
+
+const THROTTLE_UP_ACTION = 'debug.drive-throttle-up';
+const THROTTLE_DOWN_ACTION = 'debug.drive-throttle-down';
+const GEAR_ACTION_PREFIX = 'debug.drive-gear.';
+
+/** The gear a driving key asks the box for, or undefined for any other action. */
+const shiftOf = (action: string): number | undefined => {
+  if (action === 'debug.drive-gear-reverse') {
+    return REVERSE_GEAR;
+  }
+  if (action === 'debug.drive-gear-neutral') {
+    return NEUTRAL_GEAR;
+  }
+  return action.startsWith(GEAR_ACTION_PREFIX) ? Number(action.slice(GEAR_ACTION_PREFIX.length)) : undefined;
+};
+
 /** A key steers to full lock over a fraction of a second, so a tap makes a small correction instead of a full turn. */
 const STEER_PER_SECOND = 2.5;
 /** Letting go centres the wheel faster than turning it, as a self-centring wheel does. */
 const CENTRE_PER_SECOND = 4;
 
-const toward = (from: number, to: number, by: number): number =>
-  from < to ? Math.min(to, from + by) : Math.max(to, from - by);
-
 /**
- * Turns held keys into a `DriveInput` once per physics step, so the steering ramp's rate does not depend on frame rate.
- * A shift is a key press, not a held key, so it waits here for the next step and goes out with that step alone.
+ * Turns held keys into a `DriveInput` once per physics step, so the steering and pedal ramps' rates do not depend on
+ * frame rate. A shift is a key press, not a held key, so it waits here for the next step and goes out with that step
+ * alone.
  */
 export class DriveControls {
   private steer = 0;
   private asked: number | undefined;
+  private readonly pedal = new ThrottlePedal();
+
+  get throttleSettingPercent(): number {
+    return this.pedal.settingPercent;
+  }
 
   /** Asks the box for a gear on the next step; a later ask before that step replaces it. */
   shift(to: number): void {
     this.asked = to;
   }
 
+  /** Takes a driving key's press; false for any other action. */
+  press(action: string): boolean {
+    const gear = shiftOf(action);
+    if (gear !== undefined) {
+      this.shift(gear);
+    } else if (action === DRIVE_KEYS.throttle) {
+      this.pedal.press();
+    } else if (action === THROTTLE_DOWN_ACTION) {
+      this.pedal.lower();
+    } else if (action !== THROTTLE_UP_ACTION) {
+      // The other held keys are read on each step, so their presses need nothing more.
+      return Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys]);
+    }
+    return true;
+  }
+
+  /**
+   * Takes a driving key's release; false for any other action. The raise key steps on its release because its default
+   * key, Shift, also starts debug chords: the gate cancels a Shift held into a chord, and a cancelled key sends no
+   * release.
+   */
+  release(action: string): boolean {
+    if (action !== THROTTLE_UP_ACTION) {
+      return false;
+    }
+    this.pedal.raise();
+    return true;
+  }
+
   step(keys: DriveKeys): DriveInput {
     const target = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     const outward = target !== 0 && Math.sign(target) !== -Math.sign(this.steer);
     const rate = outward ? STEER_PER_SECOND : CENTRE_PER_SECOND;
-    this.steer = toward(this.steer, target, rate * STEP_SECONDS);
+    this.steer = approach(this.steer, target, rate * STEP_SECONDS);
     const shift = this.asked;
     this.asked = undefined;
     return {
-      throttle: keys.throttle ? 1 : 0,
+      throttle: this.pedal.step(keys.throttle),
       brake: keys.brake ? 1 : 0,
       steer: this.steer,
       handbrake: keys.handbrake,
@@ -49,9 +108,10 @@ export class DriveControls {
     };
   }
 
-  /** Centres the wheel and forgets a shift not yet sent, as for a car just put down. */
+  /** Centres the wheel, closes the pedal and forgets a shift not yet sent, as for a car just put down. */
   reset(): void {
     this.steer = 0;
     this.asked = undefined;
+    this.pedal.reset();
   }
 }
