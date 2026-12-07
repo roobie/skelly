@@ -268,8 +268,8 @@ const OccupantsSchema = strictObject({
     tuple([Count, Count]),
     check(([fewest, most]) => fewest <= most, 'fewest must not exceed most'),
   ),
-  /** Metres beyond the building's reserved rectangle within which they stand. */
-  withinMetres: pipe(NonnegativeFinite, minValue(1)),
+  /** Metres beyond the building's reserved rectangle within which they stand, on the placement grid they stand on. */
+  withinMetres: pipe(OnPlacementGrid, minValue(1)),
 });
 
 const FillRowFields = {
