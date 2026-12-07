@@ -114,6 +114,7 @@ export { layoutVehicleQueries, registerLayoutVehicles } from './game/layoutVehic
 export type { MeshSource, TerrainEditSource } from './game/meshSources.ts';
 export { type OutwardProbe, OutwardSearch } from './game/outwardSearch.ts';
 export type { StreamerStats } from './game/streamer.ts';
+export { TerrainJobs, type TerrainWorkerOptions } from './game/terrainJobs.ts';
 export {
   createTerrainService,
   type FromTerrain,

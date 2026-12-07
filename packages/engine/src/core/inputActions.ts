@@ -268,6 +268,8 @@ export const INPUT_ACTIONS: readonly Action[] = [
   mapRow('debug.map-slice-down', 'Review map: cut lower'),
   mapRow('debug.map-slice-up', 'Review map: cut higher'),
   mapRow('debug.map-slice-surface', 'Review map: back to the surface'),
+  mapRow('debug.map-seed-previous', 'Review map: previous seed'),
+  mapRow('debug.map-seed-next', 'Review map: next seed'),
   debugRow('debug.freeze-game', 'Freeze game'),
   debugRow('debug.tone-cycle', 'Tone mapping'),
   debugRow('debug.exposure-decrease', 'Exposure −'),

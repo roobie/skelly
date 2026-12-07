@@ -2872,8 +2872,51 @@ try {
   assert.equal(await page.evaluate(() => Boolean(document.pointerLockElement)), false);
   await page.evaluate(() => document.exitFullscreen());
 
+  // The standalone review map steps its seed and site through the URL; a small authored layout keeps each render short.
+  const mapPage = await page.context().newPage();
+  mapPage.on('pageerror', (error) => pageErrors.push(`map: ${error.message}`));
+  await mapPage.goto(`${stageOrigin}/map.html?site=testHouse&seed=5`, { waitUntil: 'domcontentloaded' });
+  /**
+   * @param {number} seed
+   * @param {string} site
+   * @param {string} step
+   */
+  const mapShows = async (seed, site, step) => {
+    await waitFor(
+      () =>
+        mapPage.evaluate(
+          (expected) =>
+            document.documentElement.dataset.seed === String(expected) &&
+            document.documentElement.dataset.ready === 'true',
+          seed,
+        ),
+      `review map ready at seed ${seed} after ${step}`,
+    );
+    const query = new URL(mapPage.url()).searchParams;
+    assert.deepEqual(
+      { seed: query.get('seed'), site: query.get('site') },
+      { seed: String(seed), site },
+      `the review map URL follows ${step}`,
+    );
+  };
+  await mapShows(5, 'testHouse', 'loading');
+  await mapPage.click('#seed-next');
+  await mapShows(6, 'testHouse', 'the next-seed button');
+  await mapPage.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
+  await mapPage.keyboard.press('Period');
+  await mapShows(7, 'testHouse', 'the next-seed key');
+  const otherSite = await mapPage.evaluate(() =>
+    [...document.querySelectorAll('#site optgroup[label="Layouts"] option')]
+      .map((option) => /** @type {HTMLOptionElement} */ (option).value)
+      .find((site) => site !== 'testHouse'),
+  );
+  assert.ok(otherSite, 'the review map offers another authored layout to pick');
+  await mapPage.selectOption('#site', otherSite);
+  await mapShows(7, otherSite, 'picking a site');
+  await mapPage.close();
+
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {

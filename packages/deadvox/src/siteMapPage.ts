@@ -1,109 +1,17 @@
-import { blockColors } from '@skelly/engine/content';
-import { lookDefaultsOf } from '@skelly/engine/look';
-import { bundledModIdsFromUrl, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
-import { defaultViewRadiusM, makeConfig, siteFromUrl, startForSite } from '@skelly/engine/session';
+import type { ModIntake, StartupContent } from '@skelly/engine/packs';
+import { randomSeed } from '@skelly/engine/session';
 import { buildingBounds } from '@skelly/engine/terrain';
-import {
-  BLOCK_SIZE,
-  buildingSource,
-  CHUNK,
-  compassBearing,
-  createTerrainEvaluator,
-  siteForReviewMap,
-  sitePalette,
-  terrainShapeOf,
-  toChunk,
-  toLocal,
-  WORLD_BOTTOM_M,
-} from '@skelly/engine/world';
-import { MAP_SLICE_ACTIONS, mapSliceKeys } from '@skelly/presentation/input';
-import {
-  createGroundCoverSampler,
-  hillshade,
-  marchingSquares,
-  type SiteMapView,
-  siteMapPixels,
-  siteMapRasterToWorld,
-  siteMapWorldToRaster,
-  topSolidAtOrBelow,
-} from '@skelly/presentation/siteMap';
+import { BLOCK_SIZE, buildingSource, CHUNK, compassBearing, GENERATED_SITES } from '@skelly/engine/world';
+import { MAP_SEED_ACTIONS, MAP_SLICE_ACTIONS, mapPageKeys } from '@skelly/presentation/input';
+import { type SiteMapView, siteMapRasterToWorld, siteMapWorldToRaster } from '@skelly/presentation/siteMap';
+import { CONTENT_COMPILE_EVENT } from './contentCompileEvent.ts';
 import { inputBindings, keyboardInput } from './product/input.ts';
 import { productModIntake } from './product/mods.ts';
 import { debugGameHref } from './siteMapGameLink.ts';
-import { mapWorldShape } from './siteMapWorld.ts';
+import { type SiteMapBounds, type SiteMapModel, siteMapContent, siteMapModel } from './siteMapModel.ts';
+import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
+import { parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
 
-const CELL_SIZE = BLOCK_SIZE;
-const OUTSIDE_MARGIN_METRES = 24;
-const DEFAULT_SEED = 73;
-const params = new URLSearchParams(globalThis.location.search);
-const mapContentSelection = selectBundledMods(productModIntake, bundledModIdsFromUrl(params), [], {
-  startMod: startModFromUrl(params),
-  debug: true,
-});
-if (mapContentSelection.issues.length > 0) {
-  throw new Error(mapContentSelection.issues.map(({ message }) => message).join('\n'));
-}
-const { content } = mapContentSelection;
-const { registry } = content;
-const coverTone = lookDefaultsOf(registry).mapCover;
-const overlay = params.get('overlay') === '1';
-const rawSeed = Number(params.get('seed') ?? DEFAULT_SEED);
-const seed = Number.isFinite(rawSeed) ? rawSeed | 0 : DEFAULT_SEED;
-const config = makeConfig(seed, defaultViewRadiusM(content), content);
-Object.assign(config, siteFromUrl(params, 'playtest', registry, params.get('debug') === '1'), mapWorldShape(params));
-config.debug = true;
-if (registry.scenarios.has(config.site)) {
-  // A scenario city is reviewed as its default start places it.
-  config.startId = startForSite(content, config.site, true).id;
-}
-const layout = registry.layouts.get(config.site);
-const site = siteForReviewMap(config, registry);
-const selectedView = (params.get('view') === 'satellite' ? 'satellite' : 'topographic') as SiteMapView;
-const { scale } = config;
-const playerPosition = overlay ? { x: Number(params.get('playerX')), z: Number(params.get('playerZ')) } : undefined;
-const playerYaw = overlay ? Number(params.get('playerYaw')) : undefined;
-const centerX = overlay ? Number(params.get('centerX')) : 0;
-const centerZ = overlay ? Number(params.get('centerZ')) : 0;
-const requestedBounds =
-  layout && !overlay
-    ? {
-        minX: layout.bounds.x0 - OUTSIDE_MARGIN_METRES,
-        maxX: layout.bounds.x1 + OUTSIDE_MARGIN_METRES,
-        minZ: layout.bounds.z0 - OUTSIDE_MARGIN_METRES,
-        maxZ: layout.bounds.z1 + OUTSIDE_MARGIN_METRES,
-      }
-    : {
-        minX: centerX - 128,
-        maxX: centerX + 128,
-        minZ: centerZ - 128,
-        maxZ: centerZ + 128,
-      };
-const minBlockX = Math.floor(requestedBounds.minX / CELL_SIZE);
-const maxBlockX = Math.round(requestedBounds.maxX / CELL_SIZE);
-const minBlockZ = Math.floor(requestedBounds.minZ / CELL_SIZE);
-const maxBlockZ = Math.round(requestedBounds.maxZ / CELL_SIZE);
-const bounds = {
-  minX: minBlockX * CELL_SIZE,
-  maxX: maxBlockX * CELL_SIZE,
-  minZ: minBlockZ * CELL_SIZE,
-  maxZ: maxBlockZ * CELL_SIZE,
-};
-const mapGrid = { originX: bounds.minX, originZ: bounds.minZ, cellSize: CELL_SIZE };
-const blockGrid = { originX: minBlockX, originZ: minBlockZ, cellSize: 1 };
-const width = maxBlockX - minBlockX;
-const height = maxBlockZ - minBlockZ;
-let heights: Float32Array = new Float32Array(width * height);
-const sliceEmptyMetres = WORLD_BOTTOM_M;
-const blockIds = new Uint16Array(width * height);
-const groundCover = new Float32Array(width * height);
-const terrain = createTerrainEvaluator({
-  seed,
-  scale,
-  blocks: sitePalette(registry).terrain,
-  shape: terrainShapeOf(registry),
-  site: site?.terrain ?? { kind: 'natural' },
-  structures: [],
-});
 const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const context = canvas.getContext('2d', { alpha: false })!;
 const status = document.querySelector<HTMLElement>('#map-status')!;
@@ -112,34 +20,607 @@ const label = document.querySelector<HTMLElement>('#map-label')!;
 const errorPanel = document.querySelector<HTMLElement>('#error')!;
 const sliceReadout = document.querySelector<HTMLElement>('#slice')!;
 const surfaceButton = document.querySelector<HTMLButtonElement>('#slice-surface')!;
-document.querySelector('#seed')!.textContent = `${seed} · ${config.site}`;
+const seedReadout = document.querySelector<HTMLElement>('#seed')!;
+const seedInput = document.querySelector<HTMLInputElement>('#seed-input')!;
+const sitePicker = document.querySelector<HTMLSelectElement>('#site')!;
+const siteFixed = document.querySelector<HTMLElement>('#site-fixed')!;
+const viewButtons = document.querySelectorAll<HTMLButtonElement>('[data-view]');
 inputBindings.setDebugRun();
+
+interface Viewport {
+  x: number;
+  y: number;
+  scale: number;
+  fitScale: number;
+}
+
+/** One model's renders. Its controller aborts them all when another model replaces it. */
+interface Generation {
+  readonly model: SiteMapModel;
+  readonly controller: AbortController;
+  surface?: MapRender;
+  /** Block-grid y of the highest ground in the map; stepping starts below it. */
+  surfaceTopBlock: number;
+  readonly slices: Map<number, MapRender>;
+  /** Block-grid ceiling of the shown slice; undefined is the surface. */
+  slice: number | undefined;
+  shown?: MapRender;
+  settling: boolean;
+}
+
+let intake: ModIntake = productModIntake;
+let state = readSiteMapUrl(new URLSearchParams(globalThis.location.search));
+const { overlay } = state;
+let contentCache: { key: string; content: StartupContent } | undefined;
+let generation: Generation | undefined;
+/** The cut the user asked for; it outlives a seed or site change. */
+let wantedSlice: number | undefined;
+let view: SiteMapView = state.view;
+let viewport: Viewport | undefined;
+let selected: { x: number; y: number; z: number } | undefined;
+let drag:
+  | { pointerId: number; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
+  | undefined;
+let pixelRatio = 1;
+let frameHandle = 0;
+
+const showError = (error: unknown) => {
+  errorPanel.hidden = false;
+  errorPanel.textContent = error instanceof Error ? error.message : String(error);
+};
+
+/** A new seed reuses the selected content; only a new selection, or new content, selects again. */
+const contentFor = (next: SiteMapState): StartupContent => {
+  const key = JSON.stringify([next.mods, next.startMod]);
+  if (contentCache?.key !== key) {
+    contentCache = { key, content: siteMapContent(intake, next) };
+  }
+  return contentCache.content;
+};
+
+const boundsSize = (bounds: SiteMapBounds) => ({ width: bounds.maxX - bounds.minX, height: bounds.maxZ - bounds.minZ });
+const mapGrid = (model: SiteMapModel) => ({
+  originX: model.bounds.minX,
+  originZ: model.bounds.minZ,
+  cellSize: BLOCK_SIZE,
+});
+
+const sliceLabel = (slice: number | undefined): string =>
+  slice === undefined ? 'SURFACE' : `SLICE · y ${((slice + 1) * BLOCK_SIZE).toFixed(1)} m`;
+
+const updateLabel = () => {
+  if (!generation) {
+    return;
+  }
+  const { model, slice } = generation;
+  const site = model.config.site.toUpperCase();
+  if (overlay) {
+    label.textContent = `${site} · REVIEW MAP`;
+  } else {
+    const viewName = view === 'topographic' ? 'TOPOGRAPHIC' : 'BLOCK COLOURS';
+    label.textContent = `${site} · ${viewName} · ${sliceLabel(slice)}`;
+  }
+  sliceReadout.textContent =
+    slice === undefined
+      ? 'Surface view'
+      : `Cut at y ${((slice + 1) * BLOCK_SIZE).toFixed(1)} m · everything above is left out`;
+  surfaceButton.disabled = slice === undefined;
+};
+
+const siteOption = (site: string) => {
+  const option = document.createElement('option');
+  option.value = site;
+  option.textContent = site;
+  return option;
+};
+
+const siteGroup = (name: string, sites: Iterable<string>) => {
+  const group = document.createElement('optgroup');
+  group.label = name;
+  group.append(...[...sites].sort().map(siteOption));
+  return group;
+};
+
+/** Lists the sites the shown content defines; a start mod fixes the site, so the list is shown but not offered. */
+const updateWorldControls = (model: SiteMapModel) => {
+  const { registry } = model.content;
+  seedReadout.textContent = `${model.config.seed} · ${model.config.site}`;
+  seedInput.value = String(model.config.seed);
+  document.documentElement.dataset.seed = String(model.config.seed);
+  sitePicker.replaceChildren(
+    siteGroup('Scenarios', registry.scenarios.keys()),
+    siteGroup('Layouts', registry.layouts.keys()),
+    siteGroup('Generated', GENERATED_SITES),
+  );
+  sitePicker.value = model.config.site;
+  const fixed = state.startMod !== undefined;
+  sitePicker.disabled = fixed;
+  siteFixed.hidden = !fixed;
+};
+
+const fitToBounds = () => {
+  if (!generation) {
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const { width, height } = boundsSize(generation.model.bounds);
+  const fitScale = Math.min(rect.width / width, rect.height / height);
+  viewport = {
+    fitScale,
+    scale: fitScale,
+    x: (rect.width - width * fitScale) / 2,
+    y: (rect.height - height * fitScale) / 2,
+  };
+  draw();
+};
+
+/**
+ * Keeps the view on the same ground when the next model's bounds differ, so stepping seeds of a composed site compares
+ * the same place; equal bounds leave the viewport untouched.
+ */
+const rebaseViewport = (previous: SiteMapBounds, next: SiteMapBounds) => {
+  if (!viewport) {
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const { width, height } = boundsSize(next);
+  viewport.x += (next.minX - previous.minX) * viewport.scale;
+  viewport.y += (next.minZ - previous.minZ) * viewport.scale;
+  viewport.fitScale = Math.min(rect.width / width, rect.height / height);
+};
+
+const resize = () => {
+  const rect = canvas.getBoundingClientRect();
+  pixelRatio = Math.min(2, globalThis.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(rect.width * pixelRatio));
+  canvas.height = Math.max(1, Math.round(rect.height * pixelRatio));
+  if (generation && !viewport) {
+    fitToBounds();
+  } else {
+    draw();
+  }
+};
+
+const screenPoint = (model: SiteMapModel, x: number, z: number): [number, number] => {
+  const rasterPoint = siteMapWorldToRaster(x, z, mapGrid(model));
+  return [
+    viewport!.x + rasterPoint.column * BLOCK_SIZE * viewport!.scale,
+    viewport!.y + rasterPoint.row * BLOCK_SIZE * viewport!.scale,
+  ];
+};
+
+const visibleBounds = (model: SiteMapModel, rect: DOMRect): SiteMapBounds => {
+  const v = viewport!;
+  const { bounds } = model;
+  return {
+    minX: Math.max(bounds.minX, bounds.minX - v.x / v.scale),
+    maxX: Math.min(bounds.maxX, bounds.minX + (rect.width - v.x) / v.scale),
+    minZ: Math.max(bounds.minZ, bounds.minZ - v.y / v.scale),
+    maxZ: Math.min(bounds.maxZ, bounds.minZ + (rect.height - v.y) / v.scale),
+  };
+};
+
+const gridLabel = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number) => {
+  ctx.font = '10px system-ui, sans-serif';
+  const textWidth = ctx.measureText(text).width;
+  ctx.fillStyle = '#f4f1e7dc';
+  ctx.fillRect(x - 3, y - 11, textWidth + 6, 15);
+  ctx.fillStyle = '#202822';
+  ctx.fillText(text, x, y);
+};
+
+const gridLine = (ctx: CanvasRenderingContext2D, major: boolean, from: [number, number], to: [number, number]) => {
+  ctx.strokeStyle = major ? '#27332d75' : '#27332d36';
+  ctx.lineWidth = major ? 0.8 : 0.45;
+  ctx.beginPath();
+  ctx.moveTo(...from);
+  ctx.lineTo(...to);
+  ctx.stroke();
+};
+
+const drawEastings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: DOMRect, area: SiteMapBounds) => {
+  for (let x = Math.ceil(area.minX / 10) * 10; x <= area.maxX; x += 10) {
+    const [sx] = screenPoint(model, x, area.maxZ);
+    const major = x % 50 === 0;
+    gridLine(ctx, major, [sx, screenPoint(model, 0, area.maxZ)[1]], [sx, screenPoint(model, 0, area.minZ)[1]]);
+    if (major && sx >= 0 && sx <= rect.width) {
+      gridLabel(ctx, `E ${x} m`, sx + 5, Math.max(14, viewport!.y + 13));
+    }
+  }
+};
+
+const drawNorthings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: DOMRect, area: SiteMapBounds) => {
+  for (let z = Math.ceil(area.minZ / 10) * 10; z <= area.maxZ; z += 10) {
+    const [, sy] = screenPoint(model, area.minX, z);
+    const major = z % 50 === 0;
+    gridLine(ctx, major, [screenPoint(model, area.minX, z)[0], sy], [screenPoint(model, area.maxX, z)[0], sy]);
+    if (major && sy >= 0 && sy <= rect.height) {
+      gridLabel(ctx, `N ${-z} m`, Math.max(6, viewport!.x + 5), sy + 13);
+    }
+  }
+};
+
+const drawGrid = (ctx: CanvasRenderingContext2D, model: SiteMapModel, rect: DOMRect) => {
+  const v = viewport!;
+  const { width, height } = boundsSize(model.bounds);
+  const area = visibleBounds(model, rect);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(v.x, v.y, width * v.scale, height * v.scale);
+  ctx.clip();
+  drawEastings(ctx, model, rect, area);
+  drawNorthings(ctx, model, rect, area);
+  ctx.restore();
+};
+
+const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
+  const mapScale = viewport!.scale;
+  for (const track of model.layout?.tracks ?? []) {
+    ctx.beginPath();
+    track.points.forEach(([x, z], index) => {
+      const [sx, sy] = screenPoint(model, x, z);
+      if (index === 0) {
+        ctx.moveTo(sx, sy);
+      } else {
+        ctx.lineTo(sx, sy);
+      }
+    });
+    ctx.strokeStyle = track.surface === 'asphalt' ? '#303735d9' : '#735f3dd9';
+    ctx.lineWidth = Math.max(1, track.width * mapScale);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = '#f4f1e777';
+    ctx.lineWidth = Math.max(0.6, Math.min(1.2, track.width * mapScale * 0.08));
+    ctx.stroke();
+  }
+};
+
+const drawBuildings = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
+  const mapScale = viewport!.scale;
+  for (const building of model.layout?.buildings ?? []) {
+    const source = buildingSource(model.content.registry, building);
+    if (!source) {
+      continue;
+    }
+    const rect = buildingBounds(building, source.definition.size);
+    const [x, y] = screenPoint(model, rect.x0, rect.z0);
+    const w = (rect.x1 - rect.x0) * mapScale;
+    const h = (rect.z1 - rect.z0) * mapScale;
+    ctx.fillStyle = '#e8dfc4d9';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#252d2b';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x, y, w, h);
+    if (mapScale >= 0.7 && w > 24 && h > 13) {
+      ctx.font = '10px system-ui, sans-serif';
+      const textWidth = ctx.measureText(building.template).width;
+      ctx.fillStyle = '#18211de8';
+      ctx.fillRect(x + 2, y + 2, Math.min(w - 4, textWidth + 8), 14);
+      ctx.fillStyle = '#fbf8ed';
+      ctx.fillText(building.template, x + 6, y + 12, Math.max(0, w - 8));
+    }
+  }
+};
+
+const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
+  const { layout } = model;
+  if (!layout) {
+    return;
+  }
+  const v = viewport!;
+  const { width, height } = boundsSize(model.bounds);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(v.x, v.y, width * v.scale, height * v.scale);
+  ctx.clip();
+  drawTracks(ctx, model);
+  drawBuildings(ctx, model);
+  ctx.strokeStyle = '#15201b';
+  ctx.lineWidth = 1.5;
+  const [left, top] = screenPoint(model, layout.bounds.x0, layout.bounds.z0);
+  ctx.strokeRect(
+    left,
+    top,
+    (layout.bounds.x1 - layout.bounds.x0) * v.scale,
+    (layout.bounds.z1 - layout.bounds.z0) * v.scale,
+  );
+  ctx.restore();
+};
+
+const drawPlayer = (ctx: CanvasRenderingContext2D, model: SiteMapModel) => {
+  const player = overlay?.player;
+  if (!(player && Number.isFinite(player.x) && Number.isFinite(player.z))) {
+    return;
+  }
+  const [x, y] = screenPoint(model, player.x, player.z);
+  const yaw = Number.isFinite(player.yaw) ? player.yaw : 0;
+  const bearing = compassBearing(yaw) * (Math.PI / 180);
+  const dx = Math.sin(bearing);
+  const dy = -Math.cos(bearing);
+  ctx.beginPath();
+  ctx.moveTo(x + dx * 14, y + dy * 14);
+  ctx.lineTo(x - dx * 9 - dy * 7, y - dy * 9 + dx * 7);
+  ctx.lineTo(x - dx * 9 + dy * 7, y - dy * 9 - dx * 7);
+  ctx.closePath();
+  ctx.fillStyle = '#d52f26';
+  ctx.fill();
+  ctx.strokeStyle = '#fff8e7';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#fff8e7';
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText(`Player · ${Math.round(compassBearing(yaw))}°`, x + 12, y - 12);
+};
+
+/** Draws the layout at once and the terrain when its render lands, so a new seed's footprints show before its ground. */
+const draw = () => {
+  if (!(generation && viewport)) {
+    return;
+  }
+  cancelAnimationFrame(frameHandle);
+  frameHandle = requestAnimationFrame(() => {
+    const { model, shown } = generation!;
+    const v = viewport!;
+    const rect = canvas.getBoundingClientRect();
+    const { width, height } = boundsSize(model.bounds);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    context.fillStyle = '#c6cec3';
+    context.fillRect(0, 0, rect.width, rect.height);
+    if (shown) {
+      context.imageSmoothingEnabled = view === 'topographic';
+      context.drawImage(shown.raster[view], v.x, v.y, width * v.scale, height * v.scale);
+    }
+    drawGrid(context, model, rect);
+    drawLayout(context, model);
+    drawPlayer(context, model);
+    if (selected) {
+      const [x, y] = screenPoint(model, selected.x, selected.z);
+      context.strokeStyle = '#fef8e5';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(x, y, 7, 0, Math.PI * 2);
+      context.moveTo(x - 12, y);
+      context.lineTo(x + 12, y);
+      context.moveTo(x, y - 12);
+      context.lineTo(x, y + 12);
+      context.stroke();
+    }
+  });
+};
+
+const clearSelection = () => {
+  selected = undefined;
+  pointPanel.textContent = 'Click a point on the map.';
+};
+
+/** Where the user is looking, so the columns there are generated first. */
+const focusOf = (model: SiteMapModel): { x: number; z: number } => {
+  if (!viewport) {
+    const { bounds } = model;
+    return overlay?.player ?? { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
+  }
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: model.bounds.minX + (rect.width / 2 - viewport.x) / viewport.scale,
+    z: model.bounds.minZ + (rect.height / 2 - viewport.y) / viewport.scale,
+  };
+};
+
+const render = (current: Generation, ceilingY: number | undefined): Promise<MapRender> =>
+  renderMap({
+    model: current.model,
+    ceilingY,
+    focus: focusOf(current.model),
+    columns: mapColumns(current.model.content.registry),
+    signal: current.controller.signal,
+    report: (text) => {
+      if (current === generation) {
+        status.textContent = text;
+      }
+    },
+  });
+
+/** Shows the wanted cut, then any cut asked for while it rendered. */
+const settleNextSlice = async (current: Generation): Promise<void> => {
+  if (current.slice === wantedSlice) {
+    return;
+  }
+  const next = wantedSlice;
+  let shown = next === undefined ? current.surface : current.slices.get(next);
+  if (!shown) {
+    shown = await render(current, next);
+    current.slices.set(next!, shown);
+  }
+  current.shown = shown;
+  current.slice = next;
+  clearSelection();
+  updateLabel();
+  draw();
+  await settleNextSlice(current);
+};
+
+/** Settles one cut at a time; a step asked for while one renders is picked up when it lands. */
+const settleSlice = async (current: Generation): Promise<void> => {
+  if (current.settling || !current.surface) {
+    return;
+  }
+  current.settling = true;
+  try {
+    await settleNextSlice(current);
+  } finally {
+    current.settling = false;
+  }
+};
+
+const settleFailed = (current: Generation, error: unknown) => {
+  if (!current.controller.signal.aborted) {
+    showError(error);
+    status.textContent = 'Map generation failed';
+  }
+};
+
+/** Steps the cut height; stepping up past the highest ground, or the surface key, returns to the surface. */
+const showSlice = (target: number | undefined) => {
+  const top = generation?.surfaceTopBlock ?? Number.POSITIVE_INFINITY;
+  wantedSlice = target !== undefined && target >= top ? undefined : target;
+  const current = generation;
+  if (current) {
+    settleSlice(current).catch((error: unknown) => settleFailed(current, error));
+  }
+};
+
+const stepSlice = (blocks: number) => {
+  if (!generation) {
+    return;
+  }
+  const { model, surfaceTopBlock } = generation;
+  showSlice(Math.max(model.config.scale.minCy * CHUNK, (wantedSlice ?? surfaceTopBlock) + blocks));
+};
+
+const renderSurface = async (current: Generation) => {
+  try {
+    const surface = await render(current, undefined);
+    current.surface = surface;
+    current.shown = surface;
+    current.surfaceTopBlock = Math.floor(
+      surface.heights.reduce((top, value) => Math.max(top, value), Number.NEGATIVE_INFINITY) / BLOCK_SIZE,
+    );
+    draw();
+    if (wantedSlice !== undefined && wantedSlice >= current.surfaceTopBlock) {
+      wantedSlice = undefined;
+    }
+    await settleSlice(current);
+    document.documentElement.dataset.ready = 'true';
+  } catch (error) {
+    settleFailed(current, error);
+  }
+};
+
+/**
+ * Shows `next`, aborting the renders of what it replaces. A state the content cannot build is reported and leaves the
+ * last good map in place, so a mistyped site or a broken content edit costs nothing already drawn. Returns whether
+ * `next` is now shown.
+ */
+const show = (next: SiteMapState): boolean => {
+  let model: SiteMapModel;
+  try {
+    model = siteMapModel(contentFor(next), next);
+  } catch (error) {
+    showError(error);
+    return false;
+  }
+  errorPanel.hidden = true;
+  const previous = generation;
+  previous?.controller.abort(new DOMException('Replaced by another map', 'AbortError'));
+  state = next;
+  generation = {
+    model,
+    controller: new AbortController(),
+    surfaceTopBlock: Number.POSITIVE_INFINITY,
+    slices: new Map(),
+    slice: undefined,
+    settling: false,
+  };
+  delete document.documentElement.dataset.ready;
+  if (previous) {
+    rebaseViewport(previous.model.bounds, model.bounds);
+  } else {
+    resize();
+  }
+  clearSelection();
+  updateWorldControls(model);
+  updateLabel();
+  draw();
+  void renderSurface(generation);
+  return true;
+};
+
+/** Moves to another seed or site as a new history entry, so Back returns to the last one. */
+const navigate = (change: { seed?: number; site?: string }) => {
+  const next = { ...state, ...change };
+  const href = siteMapHref(globalThis.location.href, change);
+  if (show(next)) {
+    globalThis.history.pushState(null, '', href);
+  }
+};
+
+const stepSeed = (delta: number) => navigate({ seed: (state.seed + delta) | 0 });
+
+const selectAt = (clientX: number, clientY: number) => {
+  const shown = generation?.shown;
+  if (!(generation && viewport && shown)) {
+    return;
+  }
+  const { model } = generation;
+  const { bounds, width, height } = model;
+  const rect = canvas.getBoundingClientRect();
+  const worldX = bounds.minX + (clientX - rect.left - viewport.x) / viewport.scale;
+  const worldZ = bounds.minZ + (clientY - rect.top - viewport.y) / viewport.scale;
+  if (worldX < bounds.minX || worldX >= bounds.maxX || worldZ < bounds.minZ || worldZ >= bounds.maxZ) {
+    return;
+  }
+  const grid = mapGrid(model);
+  const rasterPoint = siteMapWorldToRaster(worldX, worldZ, grid);
+  const column = Math.min(width - 1, Math.floor(rasterPoint.column));
+  const row = Math.min(height - 1, Math.floor(rasterPoint.row));
+  const { x, z } = siteMapRasterToWorld(column + 0.5, row + 0.5, grid);
+  const y = shown.heights[column + row * width]!;
+  selected = { x, y, z };
+  const position = document.createElement('div');
+  position.textContent = `x ${x.toFixed(1)} m · y ${y.toFixed(1)} m · z ${z.toFixed(1)} m`;
+  if (overlay || !model.start) {
+    pointPanel.replaceChildren(position);
+  } else {
+    const link = document.createElement('a');
+    link.href = debugGameHref(globalThis.location.href, { start: model.start, seed: model.config.seed }, { x, z });
+    link.textContent = 'Open a fresh debug game here';
+    link.target = '_blank';
+    link.rel = 'noopener';
+    pointPanel.replaceChildren(position, link);
+  }
+  draw();
+};
 
 type KeyEventLike = Parameters<NonNullable<typeof globalThis.onkeydown>>[0];
 
-const sliceKeys = mapSliceKeys(keyboardInput, (action) => {
-  if (action === 'debug.map-slice-surface') {
-    void showSlice(undefined);
-  } else {
-    stepSlice(action === 'debug.map-slice-down' ? -1 : 1);
-  }
-});
+const pageActions: Record<(typeof MAP_SLICE_ACTIONS)[number] | (typeof MAP_SEED_ACTIONS)[number], () => void> = {
+  'debug.map-slice-surface': () => showSlice(undefined),
+  'debug.map-slice-down': () => stepSlice(-1),
+  'debug.map-slice-up': () => stepSlice(1),
+  'debug.map-seed-previous': () => stepSeed(-1),
+  'debug.map-seed-next': () => stepSeed(1),
+};
 
-globalThis.onblur = () => sliceKeys.blurred();
-document.onvisibilitychange = () => sliceKeys.visibilityChanged();
+/** Over the game the seed is the run's, so the overlay owns only the slice keys and the rest go to the game. */
+const pageKeys = mapPageKeys(
+  keyboardInput,
+  overlay ? MAP_SLICE_ACTIONS : [...MAP_SLICE_ACTIONS, ...MAP_SEED_ACTIONS],
+  (action) => pageActions[action](),
+);
 
-/** The map owns its slice keys, so a taken key is not forwarded to the game. */
-const sliceKey = (event: KeyEventLike): boolean => {
-  const taken = sliceKeys.down(event);
+globalThis.onblur = () => pageKeys.blurred();
+document.onvisibilitychange = () => pageKeys.visibilityChanged();
+
+/** The map owns its keys, so a taken key is not forwarded to the game. */
+const pageKey = (event: KeyEventLike): boolean => {
+  const taken = pageKeys.down(event);
   if (taken) {
     event.preventDefault();
   }
   return taken;
 };
 
+/** Keys typed into a field are text, not map commands. */
+const isTyping = (event: KeyEventLike) =>
+  event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+
+const [downLabel, upLabel, surfaceLabel] = MAP_SLICE_ACTIONS.map((action) => inputBindings.label(action));
+document.querySelector('#slice-keys')!.textContent =
+  `${downLabel} and ${upLabel} step the cut; ${surfaceLabel} returns to the surface.`;
+
 if (overlay) {
   document.body.classList.add('map-overlay');
-  document.querySelector<HTMLElement>('#map-label')!.textContent = `${config.site.toUpperCase()} · REVIEW MAP`;
   const requestClose = () =>
     globalThis.parent.postMessage({ type: 'skelly-review-map-close' }, globalThis.location.origin);
   const forwardKey = (event: KeyEventLike, phase: 'down' | 'up') => {
@@ -163,574 +644,43 @@ if (overlay) {
   document.querySelector<HTMLElement>('#hint')!.textContent =
     'Drag to pan · wheel to zoom · click for ground coordinates · Esc to close';
   globalThis.onkeydown = (event) => {
-    if (!sliceKey(event)) {
+    if (!pageKey(event)) {
       forwardKey(event, 'down');
     }
   };
   globalThis.onkeyup = (event) => {
-    if (!sliceKeys.up(event)) {
+    if (!pageKeys.up(event)) {
       forwardKey(event, 'up');
     }
   };
 } else {
+  const [previousLabel, nextLabel] = MAP_SEED_ACTIONS.map((action) => inputBindings.label(action));
+  document.querySelector('#seed-keys')!.textContent = `${previousLabel} and ${nextLabel} step the seed.`;
   globalThis.onkeydown = (event) => {
-    sliceKey(event);
+    if (!isTyping(event)) {
+      pageKey(event);
+    }
   };
   globalThis.onkeyup = (event) => {
-    sliceKeys.up(event);
+    pageKeys.up(event);
   };
-}
-
-interface RasterMap {
-  topographic: HTMLCanvasElement;
-  satellite: HTMLCanvasElement;
-}
-
-interface Viewport {
-  x: number;
-  y: number;
-  scale: number;
-  fitScale: number;
-}
-
-interface SliceMap {
-  raster: RasterMap;
-  heights: Float32Array;
-}
-
-let raster: RasterMap | undefined;
-/** The surface view, kept so the way back needs no regeneration. */
-let surface: SliceMap | undefined;
-/** Block-grid y of the highest ground in the map; stepping starts below it. */
-let surfaceTopBlock = 0;
-/** Block-grid ceiling of the shown slice; undefined is the surface. */
-let slice: number | undefined;
-let wantedSlice: number | undefined;
-let sliceBusy = false;
-const slices = new Map<number, SliceMap>();
-let view: SiteMapView = selectedView;
-let viewport: Viewport | undefined;
-let selected: { x: number; y: number; z: number } | undefined;
-let drag:
-  | { pointerId: number; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
-  | undefined;
-let pixelRatio = 1;
-let frameHandle = 0;
-
-const processInFrames = (
-  count: number,
-  batchSize: number,
-  process: (index: number) => void,
-  progress?: (completed: number) => void,
-): Promise<void> =>
-  new Promise((resolve, reject) => {
-    let cursor = 0;
-    const runBatch = () => {
-      try {
-        const end = Math.min(count, cursor + batchSize);
-        while (cursor < end) {
-          process(cursor);
-          cursor += 1;
-        }
-        progress?.(cursor);
-        if (cursor < count) {
-          requestAnimationFrame(runBatch);
-        } else {
-          resolve();
-        }
-      } catch (error) {
-        reject(error);
-      }
-    };
-    requestAnimationFrame(runBatch);
+  document.querySelector('#seed-previous')!.addEventListener('click', () => stepSeed(-1));
+  document.querySelector('#seed-next')!.addEventListener('click', () => stepSeed(1));
+  document.querySelector('#seed-random')!.addEventListener('click', () => navigate({ seed: randomSeed() }));
+  document.querySelector<HTMLFormElement>('#seed-form')!.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const seed = parseSeed(seedInput.value);
+    if (seed === undefined) {
+      showError(`A seed is a whole number from ${-(2 ** 31)} to ${2 ** 31 - 1}`);
+      return;
+    }
+    navigate({ seed });
   });
-
-const sampleGround = async () => {
-  status.textContent = 'Sampling the same ground heights used by world generation…';
-  const coverAt = createGroundCoverSampler(
-    terrain,
-    { x0: bounds.minX, z0: bounds.minZ, x1: bounds.maxX, z1: bounds.maxZ },
-    coverTone,
-  );
-  await processInFrames(
-    height,
-    24,
-    (row) => {
-      const { z: zm } = siteMapRasterToWorld(0, row + 0.5, mapGrid);
-      for (let column = 0; column < width; column += 1) {
-        const { x: xm } = siteMapRasterToWorld(column + 0.5, row + 0.5, mapGrid);
-        heights[column + row * width] = terrain.groundAt(xm, zm);
-        groundCover[column + row * width] = coverAt(xm, zm);
-      }
-    },
-    (rows) => {
-      if (rows === height || rows % 96 === 0) {
-        status.textContent = `Sampling ground · ${Math.round((rows / height) * 100)}%`;
-      }
-    },
-  );
-};
-
-/** `ceilingY` cuts the world at that block-grid height; undefined is the surface view. */
-const sampleTopBlocks = async (ceilingY?: number): Promise<{ columns: number; realSeconds: number }> => {
-  const minCx = toChunk(minBlockX);
-  const minCz = toChunk(minBlockZ);
-  const countZ = Math.ceil(maxBlockZ / CHUNK) - minCz;
-  const countX = Math.ceil(maxBlockX / CHUNK) - minCx;
-  const total = countX * countZ;
-  const started = performance.now();
-  await processInFrames(
-    total,
-    16,
-    (index) => {
-      const cx = minCx + Math.floor(index / countZ);
-      const cz = minCz + (index % countZ);
-      const chunks = terrain.generateColumn(cx, cz);
-      const x0 = Math.max(minBlockX, cx * CHUNK);
-      const x1 = Math.min(maxBlockX, (cx + 1) * CHUNK);
-      const z0 = Math.max(minBlockZ, cz * CHUNK);
-      const z1 = Math.min(maxBlockZ, (cz + 1) * CHUNK);
-      for (let blockZ = z0; blockZ < z1; blockZ += 1) {
-        const localZ = toLocal(blockZ);
-        for (let blockX = x0; blockX < x1; blockX += 1) {
-          const { column, row } = siteMapWorldToRaster(blockX, blockZ, blockGrid);
-          const cell = column + row * width;
-          const found = topSolidAtOrBelow(chunks, toLocal(blockX), localZ, ceilingY);
-          blockIds[cell] = found?.id ?? 0;
-          if (ceilingY !== undefined) {
-            heights[cell] = found ? (found.y + 1) * CELL_SIZE : sliceEmptyMetres;
-          }
-        }
-      }
-    },
-    (completed) => {
-      if (completed === total || completed % 32 === 0) {
-        status.textContent = `Generating game chunks · ${completed}/${total} columns`;
-      }
-    },
-  );
-  return { columns: total, realSeconds: (performance.now() - started) / 1000 };
-};
-
-const makeRaster = (
-  mapView: SiteMapView,
-  shades: Float32Array,
-  colors: Uint8Array,
-  baseline: boolean,
-): HTMLCanvasElement => {
-  const rasterCanvas = document.createElement('canvas');
-  rasterCanvas.width = width;
-  rasterCanvas.height = height;
-  const ctx = rasterCanvas.getContext('2d')!;
-  const image = ctx.createImageData(width, height);
-  image.data.set(
-    siteMapPixels({
-      heights,
-      blockIds,
-      blockColors: colors,
-      shades,
-      width,
-      height,
-      view: mapView,
-      ...(baseline && { groundCover, coverTone }),
-    }),
-  );
-  ctx.putImageData(image, 0, 0);
-  return rasterCanvas;
-};
-
-const traceContourLevel = (ctx: CanvasRenderingContext2D, level: number) => {
-  const segments = marchingSquares(heights, width, height, level);
-  ctx.beginPath();
-  for (let i = 0; i < segments.length; i += 4) {
-    ctx.moveTo(segments[i]! + 0.5, segments[i + 1]! + 0.5);
-    ctx.lineTo(segments[i + 2]! + 0.5, segments[i + 3]! + 0.5);
-  }
-  ctx.strokeStyle = level % 5 === 0 ? '#27332d' : '#435145';
-  ctx.lineWidth = level % 5 === 0 ? 1.3 : 0.7;
-  ctx.globalAlpha = level % 5 === 0 ? 0.78 : 0.52;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-};
-
-const addContours = async (topographic: HTMLCanvasElement) => {
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
-  for (const value of heights) {
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-  }
-  const first = Math.ceil(min);
-  const count = Math.floor(max) - first + 1;
-  const ctx = topographic.getContext('2d')!;
-  status.textContent = 'Tracing one-metre contours…';
-  await processInFrames(
-    count,
-    1,
-    (index) => traceContourLevel(ctx, first + index),
-    (completed) => {
-      if (completed === count || completed % 4 === 0) {
-        status.textContent = `Tracing contours · ${first + completed - 1} m`;
-      }
-    },
-  );
-};
-
-const generateMap = async (ceilingY?: number): Promise<RasterMap> => {
-  if (ceilingY === undefined) {
-    await sampleGround();
-  } else {
-    heights = new Float32Array(width * height);
-  }
-  const generated = await sampleTopBlocks(ceilingY);
-  const shades = hillshade(heights, width, height, CELL_SIZE);
-  const colors = blockColors(registry);
-  const topographic = makeRaster('topographic', shades, colors, ceilingY === undefined);
-  const satellite = makeRaster('satellite', shades, colors, false);
-  await addContours(topographic);
-  status.textContent = `Ready · generated ${generated.columns} chunk columns in ${generated.realSeconds.toFixed(1)} s`;
-  return { topographic, satellite };
-};
-
-const sliceLabel = (): string =>
-  slice === undefined ? 'SURFACE' : `SLICE · y ${((slice + 1) * CELL_SIZE).toFixed(1)} m`;
-
-const updateLabel = () => {
-  const viewName = view === 'topographic' ? 'TOPOGRAPHIC' : 'BLOCK COLOURS';
-  label.textContent = `${config.site.toUpperCase()} · ${viewName} · ${sliceLabel()}`;
-  sliceReadout.textContent =
-    slice === undefined
-      ? 'Surface view'
-      : `Cut at y ${((slice + 1) * CELL_SIZE).toFixed(1)} m · everything above is left out`;
-  surfaceButton.disabled = slice === undefined;
-};
-
-/** Shows the wanted slice; a step requested while one generates is picked up by the recursion. */
-const settleSlice = async (home: SliceMap): Promise<void> => {
-  const next = wantedSlice;
-  if (slice === next) {
-    return;
-  }
-  let shown = next === undefined ? home : slices.get(next);
-  if (!shown && next !== undefined) {
-    shown = { raster: await generateMap(next), heights };
-    slices.set(next, shown);
-  }
-  if (shown) {
-    ({ raster, heights } = shown);
-  }
-  slice = next;
-  selected = undefined;
-  pointPanel.textContent = 'Click a point on the map.';
-  updateLabel();
-  draw();
-  await settleSlice(home);
-};
-
-/** Steps the cut height; stepping up past the highest ground, or Home, returns to the surface. */
-const showSlice = async (target: number | undefined) => {
-  wantedSlice = target !== undefined && target >= surfaceTopBlock ? undefined : target;
-  if (!surface || sliceBusy) {
-    return;
-  }
-  sliceBusy = true;
-  try {
-    await settleSlice(surface);
-  } catch (error) {
-    errorPanel.hidden = false;
-    errorPanel.textContent = error instanceof Error ? error.message : String(error);
-  } finally {
-    sliceBusy = false;
-  }
-};
-
-const stepSlice = (blocks: number) => {
-  void showSlice(Math.max(scale.minCy * CHUNK, (wantedSlice ?? surfaceTopBlock) + blocks));
-};
-
-const [downLabel, upLabel, surfaceLabel] = MAP_SLICE_ACTIONS.map((action) => inputBindings.label(action));
-document.querySelector('#slice-keys')!.textContent =
-  `${downLabel} and ${upLabel} step the cut; ${surfaceLabel} returns to the surface.`;
-
-const boundsWidth = bounds.maxX - bounds.minX;
-const boundsHeight = bounds.maxZ - bounds.minZ;
-const resize = () => {
-  const rect = canvas.getBoundingClientRect();
-  pixelRatio = Math.min(2, globalThis.devicePixelRatio || 1);
-  canvas.width = Math.max(1, Math.round(rect.width * pixelRatio));
-  canvas.height = Math.max(1, Math.round(rect.height * pixelRatio));
-  if (raster && !viewport) {
-    fitToBounds();
-  } else {
-    draw();
-  }
-};
-
-const fitToBounds = () => {
-  const rect = canvas.getBoundingClientRect();
-  const fitScale = Math.min(rect.width / boundsWidth, rect.height / boundsHeight);
-  viewport = {
-    fitScale,
-    scale: fitScale,
-    x: (rect.width - boundsWidth * fitScale) / 2,
-    y: (rect.height - boundsHeight * fitScale) / 2,
-  };
-  draw();
-};
-
-const screenPoint = (x: number, z: number): [number, number] => {
-  const rasterPoint = siteMapWorldToRaster(x, z, mapGrid);
-  return [
-    viewport!.x + rasterPoint.column * CELL_SIZE * viewport!.scale,
-    viewport!.y + rasterPoint.row * CELL_SIZE * viewport!.scale,
-  ];
-};
-
-interface VisibleBounds {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-const visibleBounds = (rect: DOMRect): VisibleBounds => {
-  const v = viewport!;
-  return {
-    minX: Math.max(bounds.minX, bounds.minX - v.x / v.scale),
-    maxX: Math.min(bounds.maxX, bounds.minX + (rect.width - v.x) / v.scale),
-    minZ: Math.max(bounds.minZ, bounds.minZ - v.y / v.scale),
-    maxZ: Math.min(bounds.maxZ, bounds.minZ + (rect.height - v.y) / v.scale),
-  };
-};
-
-const drawVerticalGrid = (ctx: CanvasRenderingContext2D, rect: DOMRect, area: VisibleBounds) => {
-  const v = viewport!;
-  for (let x = Math.ceil(area.minX / 10) * 10; x <= area.maxX; x += 10) {
-    const [sx] = screenPoint(x, bounds.maxZ);
-    const major = x % 50 === 0;
-    ctx.strokeStyle = major ? '#27332d75' : '#27332d36';
-    ctx.lineWidth = major ? 0.8 : 0.45;
-    ctx.beginPath();
-    ctx.moveTo(sx, screenPoint(0, area.maxZ)[1]);
-    ctx.lineTo(sx, screenPoint(0, area.minZ)[1]);
-    ctx.stroke();
-    if (major && sx >= 0 && sx <= rect.width) {
-      const text = `E ${x} m`;
-      ctx.font = '10px system-ui, sans-serif';
-      const textWidth = ctx.measureText(text).width;
-      ctx.fillStyle = '#f4f1e7dc';
-      ctx.fillRect(sx + 2, Math.max(3, v.y + 2), textWidth + 6, 15);
-      ctx.fillStyle = '#202822';
-      ctx.fillText(text, sx + 5, Math.max(14, v.y + 13));
-    }
-  }
-};
-
-const drawHorizontalGrid = (ctx: CanvasRenderingContext2D, rect: DOMRect, area: VisibleBounds) => {
-  const v = viewport!;
-  for (let z = Math.ceil(area.minZ / 10) * 10; z <= area.maxZ; z += 10) {
-    const [, sy] = screenPoint(bounds.minX, z);
-    const major = z % 50 === 0;
-    ctx.strokeStyle = major ? '#27332d75' : '#27332d36';
-    ctx.lineWidth = major ? 0.8 : 0.45;
-    ctx.beginPath();
-    ctx.moveTo(screenPoint(area.minX, z)[0], sy);
-    ctx.lineTo(screenPoint(area.maxX, z)[0], sy);
-    ctx.stroke();
-    if (major && sy >= 0 && sy <= rect.height) {
-      const text = `N ${-z} m`;
-      ctx.font = '10px system-ui, sans-serif';
-      const textWidth = ctx.measureText(text).width;
-      ctx.fillStyle = '#f4f1e7dc';
-      ctx.fillRect(Math.max(3, v.x + 2), sy + 2, textWidth + 6, 15);
-      ctx.fillStyle = '#202822';
-      ctx.fillText(text, Math.max(6, v.x + 5), sy + 13);
-    }
-  }
-};
-
-const drawGrid = (ctx: CanvasRenderingContext2D, rect: DOMRect) => {
-  const v = viewport!;
-  const area = visibleBounds(rect);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(v.x, v.y, boundsWidth * v.scale, boundsHeight * v.scale);
-  ctx.clip();
-  drawVerticalGrid(ctx, rect, area);
-  drawHorizontalGrid(ctx, rect, area);
-  ctx.restore();
-};
-
-const drawTracks = (ctx: CanvasRenderingContext2D) => {
-  if (!layout) {
-    return;
-  }
-  const mapScale = viewport!.scale;
-  for (const track of layout.tracks) {
-    ctx.beginPath();
-    track.points.forEach(([x, z], index) => {
-      const [sx, sy] = screenPoint(x, z);
-      if (index === 0) {
-        ctx.moveTo(sx, sy);
-      } else {
-        ctx.lineTo(sx, sy);
-      }
-    });
-    ctx.strokeStyle = track.surface === 'asphalt' ? '#303735d9' : '#735f3dd9';
-    ctx.lineWidth = Math.max(1, track.width * mapScale);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    ctx.strokeStyle = '#f4f1e777';
-    ctx.lineWidth = Math.max(0.6, Math.min(1.2, track.width * mapScale * 0.08));
-    ctx.stroke();
-  }
-};
-
-const drawBuildings = (ctx: CanvasRenderingContext2D) => {
-  if (!layout) {
-    return;
-  }
-  const mapScale = viewport!.scale;
-  for (const building of layout.buildings) {
-    const source = buildingSource(registry, building);
-    if (!source) {
-      continue;
-    }
-    const rect = buildingBounds(building, source.definition.size);
-    const [x, y] = screenPoint(rect.x0, rect.z0);
-    const w = (rect.x1 - rect.x0) * mapScale;
-    const h = (rect.z1 - rect.z0) * mapScale;
-    ctx.fillStyle = '#e8dfc4d9';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#252d2b';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(x, y, w, h);
-    if (mapScale >= 0.7 && w > 24 && h > 13) {
-      ctx.font = '10px system-ui, sans-serif';
-      const textWidth = ctx.measureText(building.template).width;
-      ctx.fillStyle = '#18211de8';
-      ctx.fillRect(x + 2, y + 2, Math.min(w - 4, textWidth + 8), 14);
-      ctx.fillStyle = '#fbf8ed';
-      ctx.fillText(building.template, x + 6, y + 12, Math.max(0, w - 8));
-    }
-  }
-};
-
-const drawLayout = (ctx: CanvasRenderingContext2D) => {
-  if (!layout) {
-    return;
-  }
-  const v = viewport!;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(v.x, v.y, boundsWidth * v.scale, boundsHeight * v.scale);
-  ctx.clip();
-  drawTracks(ctx);
-  drawBuildings(ctx);
-  ctx.strokeStyle = '#15201b';
-  ctx.lineWidth = 1.5;
-  const [left, top] = screenPoint(layout.bounds.x0, layout.bounds.z0);
-  ctx.strokeRect(
-    left,
-    top,
-    (layout.bounds.x1 - layout.bounds.x0) * v.scale,
-    (layout.bounds.z1 - layout.bounds.z0) * v.scale,
-  );
-  ctx.restore();
-};
-
-const drawPlayer = (ctx: CanvasRenderingContext2D) => {
-  if (!(playerPosition && Number.isFinite(playerPosition.x) && Number.isFinite(playerPosition.z))) {
-    return;
-  }
-  const [x, y] = screenPoint(playerPosition.x, playerPosition.z);
-  const bearing = Number.isFinite(playerYaw) ? compassBearing(playerYaw!) * (Math.PI / 180) : 0;
-  const dx = Math.sin(bearing);
-  const dy = -Math.cos(bearing);
-  ctx.beginPath();
-  ctx.moveTo(x + dx * 14, y + dy * 14);
-  ctx.lineTo(x - dx * 9 - dy * 7, y - dy * 9 + dx * 7);
-  ctx.lineTo(x - dx * 9 + dy * 7, y - dy * 9 - dx * 7);
-  ctx.closePath();
-  ctx.fillStyle = '#d52f26';
-  ctx.fill();
-  ctx.strokeStyle = '#fff8e7';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = '#fff8e7';
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillText(`Player · ${Math.round(compassBearing(playerYaw ?? 0))}°`, x + 12, y - 12);
-};
-
-const draw = () => {
-  if (!(raster && viewport)) {
-    return;
-  }
-  cancelAnimationFrame(frameHandle);
-  frameHandle = requestAnimationFrame(() => {
-    const rect = canvas.getBoundingClientRect();
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    context.fillStyle = '#c6cec3';
-    context.fillRect(0, 0, rect.width, rect.height);
-    context.imageSmoothingEnabled = view === 'topographic';
-    context.drawImage(
-      raster![view],
-      viewport!.x,
-      viewport!.y,
-      boundsWidth * viewport!.scale,
-      boundsHeight * viewport!.scale,
-    );
-    drawGrid(context, rect);
-    drawLayout(context);
-    drawPlayer(context);
-    if (selected) {
-      const [x, y] = screenPoint(selected.x, selected.z);
-      context.strokeStyle = '#fef8e5';
-      context.lineWidth = 2;
-      context.beginPath();
-      context.arc(x, y, 7, 0, Math.PI * 2);
-      context.moveTo(x - 12, y);
-      context.lineTo(x + 12, y);
-      context.moveTo(x, y - 12);
-      context.lineTo(x, y + 12);
-      context.stroke();
-    }
+  sitePicker.addEventListener('change', () => navigate({ site: sitePicker.value }));
+  globalThis.addEventListener('popstate', () => {
+    show(readSiteMapUrl(new URLSearchParams(globalThis.location.search)));
   });
-};
-
-const selectAt = (clientX: number, clientY: number) => {
-  const rect = canvas.getBoundingClientRect();
-  const worldX = bounds.minX + (clientX - rect.left - viewport!.x) / viewport!.scale;
-  const worldZ = bounds.minZ + (clientY - rect.top - viewport!.y) / viewport!.scale;
-  if (worldX < bounds.minX || worldX >= bounds.maxX || worldZ < bounds.minZ || worldZ >= bounds.maxZ) {
-    return;
-  }
-  const rasterPoint = siteMapWorldToRaster(worldX, worldZ, mapGrid);
-  const column = Math.min(width - 1, Math.floor(rasterPoint.column));
-  const row = Math.min(height - 1, Math.floor(rasterPoint.row));
-  const { x, z } = siteMapRasterToWorld(column + 0.5, row + 0.5, mapGrid);
-  const index = column + row * width;
-  const y = heights[index]!;
-  selected = { x, y, z };
-  const position = document.createElement('div');
-  position.textContent = `x ${x.toFixed(1)} m · y ${y.toFixed(1)} m · z ${z.toFixed(1)} m`;
-  if (overlay) {
-    pointPanel.replaceChildren(position);
-  } else {
-    const link = document.createElement('a');
-    link.href = debugGameHref(
-      globalThis.location.href,
-      { start: registry.starts.get(config.startId)!, seed },
-      { x, z },
-    );
-    link.textContent = 'Open a fresh debug game here';
-    link.target = '_blank';
-    link.rel = 'noopener';
-    pointPanel.replaceChildren(position, link);
-  }
-  draw();
-};
+}
 
 canvas.addEventListener('pointerdown', (event) => {
   if (!viewport || event.button !== 0) {
@@ -777,16 +727,19 @@ canvas.addEventListener('pointercancel', () => {
 canvas.addEventListener(
   'wheel',
   (event) => {
-    if (!viewport) {
+    if (!(viewport && generation)) {
       return;
     }
     event.preventDefault();
+    const { bounds } = generation.model;
     const rect = canvas.getBoundingClientRect();
     const sx = event.clientX - rect.left;
     const sy = event.clientY - rect.top;
-    const anchorRasterColumn = (sx - viewport.x) / (viewport.scale * CELL_SIZE);
-    const anchorRasterRow = (sy - viewport.y) / (viewport.scale * CELL_SIZE);
-    const anchor = siteMapRasterToWorld(anchorRasterColumn, anchorRasterRow, mapGrid);
+    const anchor = siteMapRasterToWorld(
+      (sx - viewport.x) / (viewport.scale * BLOCK_SIZE),
+      (sy - viewport.y) / (viewport.scale * BLOCK_SIZE),
+      mapGrid(generation.model),
+    );
     const nextScale = Math.max(
       viewport.fitScale * 0.25,
       Math.min(viewport.fitScale * 24, viewport.scale * Math.exp(-event.deltaY * 0.001)),
@@ -799,17 +752,15 @@ canvas.addEventListener(
   { passive: false },
 );
 
-const viewButtons = document.querySelectorAll<HTMLButtonElement>('[data-view]');
 for (const button of viewButtons) {
+  button.setAttribute('aria-pressed', String(button.dataset.view === view));
   button.addEventListener('click', () => {
     view = button.dataset.view as SiteMapView;
     for (const candidate of viewButtons) {
       candidate.setAttribute('aria-pressed', String(candidate === button));
     }
     updateLabel();
-    const url = new URL(globalThis.location.href);
-    url.searchParams.set('view', view);
-    globalThis.history.replaceState(null, '', url);
+    globalThis.history.replaceState(null, '', siteMapHref(globalThis.location.href, { view }));
     draw();
   });
 }
@@ -817,23 +768,32 @@ document.querySelector<HTMLButtonElement>('#fit')!.addEventListener('click', fit
 document.querySelector<HTMLButtonElement>('#slice-down')!.addEventListener('click', () => stepSlice(-1));
 document.querySelector<HTMLButtonElement>('#slice-up')!.addEventListener('click', () => stepSlice(1));
 surfaceButton.addEventListener('click', () => showSlice(undefined));
-
 globalThis.addEventListener('resize', resize);
 
-try {
-  raster = await generateMap();
-  surface = { raster, heights };
-  surfaceTopBlock = Math.floor(
-    heights.reduce((top, value) => Math.max(top, value), Number.NEGATIVE_INFINITY) / CELL_SIZE,
-  );
-  for (const button of viewButtons) {
-    button.setAttribute('aria-pressed', String(button.dataset.view === view));
-  }
-  updateLabel();
-  resize();
-  document.documentElement.dataset.ready = 'true';
-} catch (error) {
-  errorPanel.hidden = false;
-  errorPanel.textContent = error instanceof Error ? error.message : String(error);
+if (!show(state)) {
   status.textContent = 'Map generation failed';
+}
+
+if (import.meta.hot) {
+  import.meta.hot.on(CONTENT_COMPILE_EVENT, (event) => {
+    if (event.phase === 'started') {
+      status.textContent = 'Recompiling content…';
+    } else if (event.phase === 'failed') {
+      showError(event.message);
+      status.textContent = 'Content compile failed · showing the last good map';
+    } else {
+      // A changed output the map reads arrives as a module update, which redraws the map and its status.
+      errorPanel.hidden = true;
+      status.textContent = `Content recompiled · ${event.changed} output(s) changed`;
+    }
+  });
+  // Rebuilds the map from the recompiled content in place, keeping the view; the game page reloads instead.
+  import.meta.hot.accept('./product/mods.ts', (module) => {
+    if (!module) {
+      return;
+    }
+    intake = module.productModIntake as ModIntake;
+    contentCache = undefined;
+    show(state);
+  });
 }
