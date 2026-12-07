@@ -1,7 +1,6 @@
 import { buildingIdentityIssues } from './authoredLayout.ts';
 import { buildingFootprint, buildingSource, layoutBuildingSite, placementOf } from './authoredPlacement.ts';
-import { lotOf } from './authoredTerrain.mjs';
-import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
+import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed } from './capabilities.ts';
 import {
@@ -25,6 +24,7 @@ import { eligibilityExclusion, frontFacingTurn } from './settlementPools.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import type { Rect } from './site.ts';
 import { rectsOverlap } from './site.ts';
+import { layoutGround, layoutPieces } from './siteGround.ts';
 import {
   type CompiledTemplate,
   compileAssembly,
@@ -33,7 +33,6 @@ import {
   type Placement,
   placedPoint,
   placedPort,
-  placedSpawns,
   portsMate,
 } from './templates.ts';
 
@@ -537,28 +536,8 @@ function resolveAnchors({
   if (!tuning) {
     throw new Error('Missing authored site generation tuning');
   }
-  const rects = layout.buildings.map((building) => buildingFootprint(registry, building));
-  const groundData: AuthoredGroundData = {
-    blockSize: 0.5,
-    seed,
-    topography: tuning.topography,
-    layout,
-    protectedBuildings: rects,
-    spawnPoints: [
-      [layout.player.position[0], layout.player.position[2]],
-      ...layout.actors.map(({ position }): [number, number] => [position[0], position[2]]),
-      ...layout.buildings
-        .flatMap((building, i) =>
-          placedSpawns(placementOf(registry, building, scenario.lootContext, layoutBuildingSite(seed, layout, i))),
-        )
-        .map((marker): [number, number] => [marker.pos[0] * 0.5, marker.pos[2] * 0.5]),
-    ],
-    lots: layout.buildings.map((building, i) => lotOf(building, rects[i]!)),
-    tracks: layout.tracks.map((track) => ({ ...track, surface: registry.blockIds.get(track.surface) })),
-    // Anchor resolution only needs the ground's shape; a composed site's ways arrive with its sites.
-    approaches: [],
-    catalogue: undefined,
-  };
+  const pieces = layoutPieces(registry, seed, layout);
+  const groundData = layoutGround(registry, seed, layout, pieces).data;
   const cover = createBaselineCover({ ground: groundData, regions: layout.woodlands, vegetation: tuning.vegetation });
   const candidate = (anchor: ComposedSiteDef['anchors'][number], rng: Rng): AnchorColumn => {
     if (anchor.kind === 'cell') {
@@ -581,13 +560,12 @@ function resolveAnchors({
       throw new Error(`Composed site "${scenario.id}": anchor "${anchor.id}" could not resolve`);
     }
   }
-  const ground = createAuthoredGround({
-    ...groundData,
-    spawnPoints: [
-      ...groundData.spawnPoints,
-      ...scenario.population.roaming.map(({ at }) => columnCentre(columns.get(at)!)),
-    ],
+  const hordes = scenario.population.roaming.map(({ id, at }) => {
+    const [mx, mz] = columnCentre(columns.get(at)!);
+    return { id, position: [mx, scenario.ground, mz] as [number, number, number] };
   });
+  // The roaming groups stand at their anchors, so the site will flatten its ground there too.
+  const ground = createAuthoredGround(layoutGround(registry, seed, { ...layout, hordes }, pieces).data);
   const anchors: Record<string, [number, number, number]> = Object.create(null);
   for (const anchor of scenario.anchors) {
     const [cx, cz] = columns.get(anchor.id)!;
