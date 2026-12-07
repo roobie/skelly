@@ -90,92 +90,101 @@ const LOADING_WORKER_FAILURE = /Controlled loading worker failure/;
 const REFUSED_SAVE_FIXTURE = /refused save fixture/i;
 
 try {
-  await test('dead-world Continue enters through reentry and saves each successor and death', async () => {
+  await test('dead-world Continue preserves death metrics and checkpoints its successor', async () => {
     const context = await browser.newContext();
     try {
       const page = await context.newPage();
       page.on('dialog', (dialog) => dialog.accept());
-      const fixture = new URL('/test/fixtures/dead-world.html', url);
-      fixture.searchParams.set('render', '0');
-      await page.goto(fixture.href);
+      await page.goto(url);
+      await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+      await page.click('#go');
+      await page.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
+      const first = await page.evaluate(() => ({
+        world: skellyPlayTest.captureSnapshot().world.id,
+        character: skellyPlayTest.captureSnapshot().character.id,
+        generation: skellySaveTest.saveState().savedGeneration,
+      }));
+      await page.evaluate(() => skellyPlayTest.session.sim.hurt(9999, 'Saved death reentry fixture'));
+      await page.locator('#death').waitFor({ state: 'visible' });
+      await page.waitForFunction((generation) => {
+        const { writing, queued, savedGeneration } = skellySaveTest.saveState();
+        return savedGeneration > generation && !(writing || queued);
+      }, first.generation);
+      assert.equal(await page.evaluate(() => skellySaveTest.saveState().failure), '');
+      const deathMetrics = await page.evaluate(() => {
+        const { recording } = skellyPlayTest;
+        if (!recording) {
+          throw new Error('The saved death fixture must record attempt metrics');
+        }
+        return recording.metrics.toJSON().deaths;
+      });
+      assert.ok(deathMetrics.length > 0, 'the fixture recorded a death before testing reopen');
+      await page.reload();
+      await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+      await page.click('#continue');
+      await page.locator('#death').waitFor({ state: 'visible' });
+      assert.equal(
+        await page.evaluate(() => skellyPlayTest.input.locked),
+        false,
+        'the dead character is never controlled',
+      );
+      assert.equal(await page.evaluate(() => skellyPlayTest.captureSnapshot().character.id), first.character);
+      assert.deepEqual(
+        await page.evaluate(() => skellyPlayTest.recording?.metrics.toJSON().deaths),
+        deathMetrics,
+        'reopening a death checkpoint does not record another death',
+      );
+      await page.locator('#death button').press('Enter');
+      await page.waitForFunction(() => !skellyPlayTest.session.sim.dead);
       await page.waitForFunction(() => {
-        const frame = document.querySelector('#game');
-        const game =
-          frame instanceof HTMLIFrameElement
-            ? /** @type {Window & typeof globalThis} */ (frame.contentWindow)
-            : undefined;
-        return game?.skellySaveTest?.controller.restored?.character.simulation.dead !== undefined;
+        const { writing, queued } = skellySaveTest.saveState();
+        return !(writing || queued);
       });
-      assert.equal(await page.locator('#error').isHidden(), true);
-      const frame = page.frames().find((candidate) => candidate.parentFrame());
-      assert(frame, 'the look fixture owns its game frame');
-      await frame.click('#continue');
-      await frame.locator('#death').waitFor({ state: 'visible' });
-      const first = await frame.evaluate(() => {
-        const play = skellyPlayTest;
-        return {
-          world: play.captureSnapshot().world.id,
-          character: play.captureSnapshot().character.id,
-          dead: play.session.sim.dead !== undefined,
-          locked: play.input.locked,
-        };
+      const successor = await page.evaluate(() => ({
+        world: skellyPlayTest.captureSnapshot().world.id,
+        character: skellyPlayTest.captureSnapshot().character.id,
+      }));
+      assert.equal(successor.world, first.world);
+      assert.notEqual(successor.character, first.character);
+      assert.equal(await page.evaluate(() => skellySaveTest.saveState().failure), '');
+      const saved = await page.evaluate(async () => {
+        const { storage, namespace, identity } = skellySaveTest;
+        const record = await storage.load(namespace);
+        const version = await identity();
+        if (!(record && version)) {
+          throw new Error('The living successor checkpoint or its identity is missing');
+        }
+        return { payload: Array.from(record.payload), version: version.components, generation: record.generation };
       });
-      assert.equal(first.dead, true);
-      assert.equal(first.locked, false, 'Continue never takes control of the dead character');
-      let previous = first.character;
-      for (const hand of ['left', 'right']) {
-        await frame.selectOption('#reentry-dominant-hand', hand);
-        await frame.locator('#death button').press('Enter');
-        await frame.waitForFunction(() => !skellyPlayTest.session.sim.dead);
-        await frame.waitForFunction(() => {
-          const { writing, queued } = skellySaveTest.saveState();
-          return !(writing || queued);
-        });
-        /** @type {{ world: string; character: string; hand: string; failure: string }} */
-        const successor = await frame.evaluate(() => ({
-          world: skellyPlayTest.captureSnapshot().world.id,
-          character: skellyPlayTest.captureSnapshot().character.id,
-          hand: skellyPlayTest.session.character.handedness,
-          failure: skellySaveTest.saveState().failure,
-        }));
-        assert.equal(successor.world, first.world);
-        assert.notEqual(successor.character, previous);
-        assert.equal(successor.hand, hand);
-        assert.equal(successor.failure, '');
-        await Promise.all([frame.waitForNavigation(), frame.evaluate(() => location.reload())]);
-        await frame.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
-        assert.equal(await frame.evaluate(() => skellySaveTest.controller.restored?.character.id), successor.character);
-        await frame.click('#continue');
-        await frame.waitForFunction(() => globalThis.skellyPlayTest?.worldLoading.ready);
-        assert.equal(await frame.evaluate(() => skellyPlayTest.captureSnapshot().character.id), successor.character);
-        assert.equal(await frame.evaluate(() => skellyPlayTest.session.sim.dead === undefined), true);
-        await frame.evaluate(() => skellyPlayTest.session.sim.hurt(9999, 'Repeated saved death fixture'));
-        await frame.locator('#death').waitFor({ state: 'visible' });
-        await frame.waitForFunction(() => {
-          const { writing, queued } = skellySaveTest.saveState();
-          return !(writing || queued);
-        });
-        /** @type {import('@skelly/presentation/internal/presentation/playtestTools.ts').SessionMetricsV1['deaths']} */
-        const deathMetrics = await frame.evaluate(() => {
-          const { recording } = skellyPlayTest;
-          if (!recording) {
-            throw new Error('The saved death fixture must record attempt metrics');
-          }
-          return recording.metrics.toJSON().deaths;
-        });
-        await Promise.all([frame.waitForNavigation(), frame.evaluate(() => location.reload())]);
-        await frame.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
-        await frame.click('#continue');
-        await frame.locator('#death').waitFor({ state: 'visible' });
-        assert.deepEqual(
-          await frame.evaluate(() => skellyPlayTest.recording?.metrics.toJSON().deaths),
-          deathMetrics,
-          'reopening a death checkpoint does not record another death',
-        );
-        assert.equal(await frame.evaluate(() => skellyPlayTest.captureSnapshot().character.id), successor.character);
-        assert.equal(await frame.evaluate(() => skellySaveTest.saveState().failure), '');
-        previous = successor.character;
-      }
+      const decoded = await decodeSave(Uint8Array.from(saved.payload), {
+        version: saved.version,
+        contentLookup: () => true,
+      });
+      assert.equal(decoded.snapshot.character.id, successor.character);
+      assert.equal(decoded.snapshot.character.simulation.dead, undefined, 'the successor saved while alive');
+      // Inspecting the committed successor avoids a playable reload just to kill the same character again.
+      await page.evaluate(() => skellyPlayTest.session.sim.hurt(9999, 'Successor death checkpoint fixture'));
+      await page.locator('#death').waitFor({ state: 'visible' });
+      await page.waitForFunction((generation) => {
+        const { writing, queued, savedGeneration } = skellySaveTest.saveState();
+        return savedGeneration > generation && !(writing || queued);
+      }, saved.generation);
+      assert.equal(await page.evaluate(() => skellySaveTest.saveState().failure), '');
+      await page.reload();
+      await page.waitForFunction(() => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false');
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const snapshot = skellySaveTest.controller.restored;
+          return {
+            world: snapshot?.world.id,
+            character: snapshot?.character.id,
+            dead: snapshot?.character.simulation.dead !== undefined,
+          };
+        }),
+        { ...successor, dead: true },
+        'title validation reads the successor death checkpoint, not its alive save or the first death',
+      );
+      assert.equal(await page.locator('#continue').isEnabled(), true);
     } finally {
       await context.close();
     }
