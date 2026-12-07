@@ -33,6 +33,20 @@ const compareChoice = (a: AttachmentChoice, b: AttachmentChoice): number =>
 const canonicalPair = (a: AttachmentChoice, b: AttachmentChoice): readonly [AttachmentChoice, AttachmentChoice] =>
   compareChoice(a, b) <= 0 ? [a, b] : [b, a];
 
+const compatibilityPairKey = (a: AttachmentChoice, b: AttachmentChoice): string => JSON.stringify(canonicalPair(a, b));
+
+const compatibilityPairIndexes = new WeakMap<ModelDef, ReadonlySet<string>>();
+
+const compatibilityPairIndexFor = (model: ModelDef): ReadonlySet<string> => {
+  const cached = compatibilityPairIndexes.get(model);
+  if (cached) {
+    return cached;
+  }
+  const index = new Set((model.gun?.compatibilityPairs ?? []).map(([a, b]) => compatibilityPairKey(a, b)));
+  compatibilityPairIndexes.set(model, index);
+  return index;
+};
+
 export const attachmentIdFor = (registry: Registry, item: Item): string | undefined => {
   const modelId = registry.items.get(item.type)?.model;
   return modelId === undefined ? undefined : registry.models.get(modelId)?.gun?.attachment?.id;
@@ -47,14 +61,7 @@ export const compatibilityPairCertifies = (
   if (!model) {
     return false;
   }
-  const expected = canonicalPair(a, b);
-  const pairs = model.gun?.compatibilityPairs;
-  return (
-    pairs?.some((pair) => {
-      const actual = canonicalPair(pair[0], pair[1]);
-      return compareChoice(actual[0], expected[0]) === 0 && compareChoice(actual[1], expected[1]) === 0;
-    }) ?? false
-  );
+  return compatibilityPairIndexFor(model).has(compatibilityPairKey(a, b));
 };
 
 export const isExportedSingleFit = (

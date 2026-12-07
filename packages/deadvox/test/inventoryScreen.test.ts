@@ -1690,6 +1690,30 @@ describe('inventory screen Lit rendering', () => {
     }
   });
 
+  it('does not rebuild attachment offers when a needs repaint leaves the firearm unchanged', () => {
+    const test = setup();
+    const firearm = test.inv.create(firearmWithDefaults(registry).id);
+    if (!(test.inv.consume(test.beans) && test.inv.add(firearm, { kind: 'pile', pos: [0, 0, 0] }))) {
+      throw new Error('Fixture could not place the firearm');
+    }
+    const candidates = vi.fn(() => []);
+    test.hooks.attachmentCandidates = candidates;
+    test.screen.selected = firearm;
+    test.screen.update();
+    expect(candidates).toHaveBeenCalled();
+
+    candidates.mockClear();
+    for (const health of [90, 80, 70]) {
+      test.setNeeds(`health ${health}% · stamina 100% · food 100% · water 100% · fatigue 0`);
+      test.screen.update();
+    }
+
+    expect(candidates).not.toHaveBeenCalled();
+    expect(test.inv.add(test.inv.create('canned_beans'), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+    test.screen.update();
+    expect(candidates).toHaveBeenCalled();
+  });
+
   it('names every firearm slot from its mount kind in content, never by its raw id', () => {
     const { screen, inv, root, beans } = setup();
     inv.consume(beans);

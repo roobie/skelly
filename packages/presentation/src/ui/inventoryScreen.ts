@@ -1048,6 +1048,9 @@ export class InventoryScreen {
   private currentContainer: string | undefined;
   /** The container Q/E selected, which shares its Put-target checkbox's native activation. */
   private selectedContainer: string | undefined;
+  private attachmentOffers:
+    | { readonly key: string; readonly bySlot: ReadonlyMap<string, AttachmentSlotViewModel['candidates']> }
+    | undefined;
   private readonly gestures: PressHoldInput<string>;
   private readonly pressedItems = new Map<string, Item | undefined>();
   private actionUsesPressedItem = false;
@@ -2304,6 +2307,7 @@ export class InventoryScreen {
     const def = defOf(this.inv.registry, item.type);
     const slotIds = def.firearm ? firearmSlotIds(this.inv.registry, def) : [];
     const slotLabels = attachmentSlotLabels(this.inv.registry, def, this.screenText().attachmentSlot);
+    const attachmentOffers = this.attachmentOffersFor(item, slotIds);
     const attachmentSlots = slotIds.map((slotId): AttachmentSlotViewModel => {
       const fitted = item.slots?.[slotId];
       const consumable = fitted && this.consumableSlot(fitted);
@@ -2312,13 +2316,7 @@ export class InventoryScreen {
         label: slotLabels(slotId),
         ...(fitted ? { occupied: workName(this.inv.registry, fitted), attachmentUid: fitted.uid } : {}),
         ...(consumable ? { consumable } : {}),
-        candidates: fitted
-          ? []
-          : (this.hooks.attachmentCandidates?.(item.uid, slotId) ?? []).map(({ item: candidate, reason }) => ({
-              uid: candidate.uid,
-              name: workName(this.inv.registry, candidate),
-              ...(reason ? { reason } : {}),
-            })),
+        candidates: fitted ? [] : (attachmentOffers.get(slotId) ?? []),
       };
     });
     const text = this.text();
@@ -2369,6 +2367,33 @@ export class InventoryScreen {
             };
       }),
     };
+  }
+
+  private attachmentOffersFor(
+    firearm: Item,
+    slotIds: readonly string[],
+  ): ReadonlyMap<string, AttachmentSlotViewModel['candidates']> {
+    const fitted = slotIds.map((slotId) => `${slotId}:${firearm.slots?.[slotId]?.uid ?? ''}`).join('|');
+    const key = `${firearm.uid}|${this.inv.version}|${JSON.stringify(this.hooks.character().skills)}|${fitted}`;
+    if (this.attachmentOffers?.key === key) {
+      return this.attachmentOffers.bySlot;
+    }
+    const bySlot = new Map<string, AttachmentSlotViewModel['candidates']>();
+    for (const slotId of slotIds) {
+      if (firearm.slots?.[slotId]) {
+        continue;
+      }
+      bySlot.set(
+        slotId,
+        (this.hooks.attachmentCandidates?.(firearm.uid, slotId) ?? []).map(({ item, reason }) => ({
+          uid: item.uid,
+          name: workName(this.inv.registry, item),
+          ...(reason ? { reason } : {}),
+        })),
+      );
+    }
+    this.attachmentOffers = { key, bySlot };
+    return bySlot;
   }
 
   private reservoirViewModel(item: Item): Pick<DetailsViewModel, 'reservoir' | 'pour'> {
