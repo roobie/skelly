@@ -8,6 +8,7 @@ read_if:
   - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
   - you're authoring part condition gates, seeded failures or plant service jobs
   - you're building or authoring plant instruments, such as the RUN lamp, module dial, slot fault flags or fault labels
+  - you're designing Holdout's wave director, powered equipment or new enemies
 ---
 
 # Holdout
@@ -19,6 +20,8 @@ These rules own its intended experience. The P1 plant restoration is built, unde
 specification"; later phases remain intent until their own build.
 The construction playtest belongs to `SLICE-5.md`, "Settled base-building playtest rules";
 the composition architecture belongs to `docs/decisions/0010-composed-sites.md`, "Decision".
+A paragraph tagged PROVISIONAL with an issue holds a ruling for work that issue owns and
+that is not yet built; building it confirms or replaces the paragraph.
 
 ## A landscape of destinations
 
@@ -102,6 +105,11 @@ defences require military or laboratory access. Separating bulk essentials from 
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
 
+**PROVISIONAL (#2282).** Advanced-defence supplies come only from high-tier sites, so the
+far and dangerous trips are the route to the home's strongest defences. Construction sites
+replace the plank stockpiles as the source of building materials: the stockpiles stood in
+for destinations the map did not yet have.
+
 The unique thermal electric power plant is the home anchor. It starts broken but is
 repairable, making restoration part of progression. Its fixed resource gives the player
 an unusually valuable reason to build around it rather than relocate. Repaired, it
@@ -110,6 +118,15 @@ automated laser turrets an end-game example. Inexhaustible energy does not settl
 capacity or equipment requirements; content must define those without equating energy
 with unlimited instantaneous output. The value of the installation, not an arbitrary home designation,
 makes defending it worthwhile.
+
+**PROVISIONAL (#2279).** The plant is the home: the shelter plot and the plant stand
+together as one home compound, and laid cable also carries power to equipment away from it.
+A home apart from its most valuable installation would split what the player defends, and
+cable keeps every powered defence from being tied to one spot. The first consumers are
+floodlights, a siren decoy, an electric fence, powered workshop machines, a fridge and
+turrets, built in that order. Demand against the plant's capacity forces a choice, and
+equipment that makes noise or light is perceived through the one hearing model, so powering
+the home also draws the waves.
 
 Restoration means finding or crafting a spare part and fitting it, rather than repairing
 an independent plant health value. The plant reports only its housings and slotted parts.
@@ -265,6 +282,19 @@ see `packages/engine/src/core/schema/actors.ts`, `ActorSchema`. One radius is co
 is a place to walk to, so it counts as reached that close, and a group that close to a
 followed sound has arrived without waiting out the stall time.
 
+**PROVISIONAL (#2278).** Waves come from a seeded director that spends a threat budget,
+growing with elapsed days, on actors whose cost and unlock time are content. Every roster
+enemy can then appear, and runs escalate differently without an authored list of waves,
+which would make every run fear the same thing at the same time. A small probe comes most
+nights and a big wave every few days. Arrival time, edge and size vary per run and replay
+identically from the seed and the save.
+
+**PROVISIONAL (#2280).** The first new enemies are the night stalker, which is quiet,
+avoids light and attacks the lone and the unlit, and the bloater, which is slow and bursts
+on death, harming structures and people near it. Each brings a capability no existing enemy
+has, so the defences are contested in new ways rather than by more of the same; the stalker
+is the reason floodlights matter.
+
 Do not confuse this target contract with arrival placement. See
 `packages/engine/src/core/eventRules.ts`, `advanceEventRules`, for event execution, and
 `packages/engine/src/core/composeLayout.ts`, `composeLayout`, for compiled arrival anchors.
@@ -291,6 +321,12 @@ committing to an unnecessary movement system.
 
 Plant instruments reflect real simulated state rather than constrain that state to an
 invented display; see `holdout.md`, "Plant instruments".
+
+**PROVISIONAL (#2287).** Options not chosen first are deferred, not rejected, and follow
+the first Holdout work: sparse or graded destination density, night-only roaming and a
+noise-driven wave trickle (#2283); carried batteries as a route home (#2284); electrical,
+agricultural and quarry industry (#2285); and climber, screamer and wrecker enemies
+(#2286). Playing the chosen set first decides which of them is worth building.
 
 ## P1 build specification
 
