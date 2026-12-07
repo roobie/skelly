@@ -189,7 +189,20 @@
       "skills": {},
       "startTimeGameTimeOfDay": "12:00",
       "storeys": 1,
-      "wounds": []
+      "wounds": [
+        {
+          "bleeding": "arterial",
+          "region": "leftArm"
+        },
+        {
+          "bleeding": "arterial",
+          "region": "rightArm"
+        },
+        {
+          "bleeding": "arterial",
+          "region": "leftLeg"
+        }
+      ]
     }
   ]
 }

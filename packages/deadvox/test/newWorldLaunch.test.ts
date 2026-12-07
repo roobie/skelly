@@ -276,6 +276,73 @@ it('saves successive characters and checkpoints each death without admitting a q
   }
 });
 
+it('silently supersedes a predecessor held mid-encode when a living successor enters', async () => {
+  enableSaveEnvironment();
+  const identity = await currentSaveVersionIdentity();
+  const controller = title();
+  const first = snapshotForWorld('mid-encode-handoff');
+  stubLiveRecord(controller, await recordOf(first, identity));
+  requestContinue(controller);
+  await controller.prepare();
+  await controller.validateContent(saveFixtureRegistry);
+  let snapshot = first;
+  controller.bindSession(
+    () => snapshot,
+    () => snapshot.character.simulation.time,
+    { blockSize: 0.5, site: 'forest', storeys: 1, density: 0.75 },
+    { checkpointSimSeconds: 1 },
+  );
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let encoding!: () => void;
+  const started = new Promise<void>((resolve) => {
+    encoding = resolve;
+  });
+  vi.spyOn(controller.storage, 'encodeSnapshot').mockImplementation(async (captured, generation, options) => {
+    const payload = await encodeSave(captured, { ...options, generation });
+    if (captured.character.id === first.character.id && !captured.character.simulation.dead) {
+      encoding();
+      await gate;
+    }
+    return payload;
+  });
+  const committed: SaveSnapshot[] = [];
+  vi.spyOn(controller.storage, 'save').mockImplementation(async (_address, encode, options) => {
+    const generation = (options?.expectedGeneration ?? 0) + 1;
+    const decoded = await decodeSave(await encode(generation), {
+      version: identity.components,
+      contentLookup: () => true,
+    });
+    committed.push(decoded.snapshot);
+    return { generation, slot: 'a', backend: 'indexeddb' };
+  });
+  controller.beforeSleep();
+  await started;
+  const runtime = createRuntime();
+  runtime.sim.hurt(9999, 'mid-encode death fixture');
+  snapshot = { ...capture(runtime), world: first.world };
+  controller.finishDeath();
+  const successor = 'fixture-mid-encode-successor';
+  snapshot = { ...first, character: { ...first.character, id: successor } };
+  controller.enterCharacter(successor);
+  release();
+  await vi.waitFor(() => expect(controller.observation.writing).toBe(false));
+  expect(controller.observation.failure).toBe('');
+  expect(controller.canSaveCurrentGame).toBe(true);
+  expect(
+    committed.map((saved) => ({ id: saved.character.id, dead: saved.character.simulation.dead !== undefined })),
+  ).toEqual([
+    { id: first.character.id, dead: true },
+    { id: successor, dead: false },
+  ]);
+  controller.beforeSleep();
+  await vi.waitFor(() => expect(committed).toHaveLength(3));
+  expect(committed.at(-1)?.character.id).toBe(successor);
+  expect(controller.observation.failure).toBe('');
+});
+
 it('orders independent equal-mod worlds by successful commit ordinal, and selects either explicitly', async () => {
   enableSaveEnvironment();
   const identity = await currentSaveVersionIdentity();

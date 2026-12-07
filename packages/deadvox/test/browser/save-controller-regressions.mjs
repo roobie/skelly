@@ -155,10 +155,23 @@ try {
           const { writing, queued } = skellySaveTest.saveState();
           return !(writing || queued);
         });
+        /** @type {import('@skelly/presentation/internal/presentation/playtestTools.ts').SessionMetricsV1['deaths']} */
+        const deathMetrics = await frame.evaluate(() => {
+          const { recording } = skellyPlayTest;
+          if (!recording) {
+            throw new Error('The saved death fixture must record attempt metrics');
+          }
+          return recording.metrics.toJSON().deaths;
+        });
         await Promise.all([frame.waitForNavigation(), frame.evaluate(() => location.reload())]);
         await frame.waitForFunction(() => globalThis.skellySaveTest?.saveState().ready);
         await frame.click('#continue');
         await frame.locator('#death').waitFor({ state: 'visible' });
+        assert.deepEqual(
+          await frame.evaluate(() => skellyPlayTest.recording?.metrics.toJSON().deaths),
+          deathMetrics,
+          'reopening a death checkpoint does not record another death',
+        );
         assert.equal(await frame.evaluate(() => skellyPlayTest.captureSnapshot().character.id), successor.character);
         assert.equal(await frame.evaluate(() => skellySaveTest.saveState().failure), '');
         previous = successor.character;
