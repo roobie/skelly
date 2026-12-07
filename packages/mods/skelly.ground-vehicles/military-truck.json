@@ -345,6 +345,9 @@
       "name": "Military truck front axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 9000
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -367,6 +370,10 @@
       "name": "Military truck rear axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 6000,
+          "torqueNewtonMetres": 8500
+        },
         "capabilities": ["structure"],
         "coupled": true,
         "drops": {

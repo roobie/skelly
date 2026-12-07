@@ -171,6 +171,18 @@ local siteName(id) =
   },
   // The part a tyre family gives to a wheel or track.
   tyred(tyre):: { vehicle+: { tyre: tyre } },
+  // The brakes a part gives the wheels resting on it, or the track round it (`packages/engine/src/core/schema/items.ts`,
+  // `VehicleBrakeSchema`): what they hold those wheels with together, in newton metres, and what its handbrake does
+  // where it has one. The pedal's are sized to stay just inside the grip of the build's tyres at its own weight on a
+  // dry road, with more at the end the weight shifts to, so a full pedal does not lock an empty build and the weight
+  // it carries shows in how far it takes to stop. A car's handbrake is sized to lock its axle; a heavy build's to hold
+  // it loaded on a slope.
+  braked(torqueNewtonMetres, handbrakeNewtonMetres=null):: {
+    vehicle+: {
+      brake: { torqueNewtonMetres: torqueNewtonMetres } +
+             (if handbrakeNewtonMetres == null then {} else { handbrakeNewtonMetres: handbrakeNewtonMetres }),
+    },
+  },
   // A hand-authored build's drive links: fittings by id, each taking its drive from the fitting (and output) `links`
   // names. A fitting not named takes none.
   linked(fittings, links):: [

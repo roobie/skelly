@@ -4253,6 +4253,9 @@
       "name": "Hatchback front strut",
       "size": [4, 6],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 950
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -4285,6 +4288,10 @@
         "antiRoll": {
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
+        },
+        "brake": {
+          "handbrakeNewtonMetres": 2000,
+          "torqueNewtonMetres": 800
         },
         "capabilities": ["structure"],
         "drops": {
@@ -4700,6 +4707,9 @@
       "name": "Truck front axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 3500
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -4721,6 +4731,10 @@
       "name": "Truck rear axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 2900,
+          "torqueNewtonMetres": 1500
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -5786,6 +5800,10 @@
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
+        "brake": {
+          "handbrakeNewtonMetres": 3400,
+          "torqueNewtonMetres": 1700
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -6150,6 +6168,9 @@
       "name": "Front strut",
       "size": [4, 6],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 1150
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -6967,6 +6988,10 @@
           "dampingNewtonSimSecondsPerMetre": 1000,
           "stiffnessNewtonsPerMetre": 20000
         },
+        "brake": {
+          "handbrakeNewtonMetres": 2800,
+          "torqueNewtonMetres": 1300
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -7304,6 +7329,10 @@
       "name": "Portal axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 2500,
+          "torqueNewtonMetres": 3600
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -8711,6 +8740,10 @@
       "name": "Track drive sprocket",
       "size": [6, 6],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 20000,
+          "torqueNewtonMetres": 32000
+        },
         "capabilities": [],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -10514,6 +10547,9 @@
       "name": "Steered axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 10500
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -10535,6 +10571,10 @@
       "name": "Driven axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 6000,
+          "torqueNewtonMetres": 5500
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -10705,6 +10745,9 @@
       "name": "Heavy steered axle",
       "size": [12, 4],
       "vehicle": {
+        "brake": {
+          "torqueNewtonMetres": 19500
+        },
         "capabilities": ["steered", "structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
@@ -10726,6 +10769,10 @@
       "name": "Heavy drive axle",
       "size": [12, 3],
       "vehicle": {
+        "brake": {
+          "handbrakeNewtonMetres": 16000,
+          "torqueNewtonMetres": 21000
+        },
         "capabilities": ["structure"],
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
