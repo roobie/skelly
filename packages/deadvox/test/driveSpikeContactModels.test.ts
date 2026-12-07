@@ -8,7 +8,6 @@ import type { CarModel } from '../src/debug/driveSpike/carModel.ts';
 import type { ContactContext } from '../src/debug/driveSpike/contactModel.ts';
 import { CONTACT_MODELS, type ContactModelName } from '../src/debug/driveSpike/contactModels.ts';
 import { type DriveInput, IDLE_INPUT, PARKED_INPUT } from '../src/debug/driveSpike/driveInput.ts';
-import { RAYCAST_TUNING } from '../src/debug/driveSpike/raycastModel.ts';
 import { type CarPose, SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 import type { SurfaceKind } from '../src/debug/driveSpike/terrainSurfaces.ts';
 import {
@@ -576,45 +575,227 @@ describe('the arcade model keeps to its ground', () => {
 
 describe('a parked car on a slope', () => {
   const creepMetres = 0.5;
-  // The jointed model has no parking brake, so it is not held to a bound: a heavy car rolls down.
-  const held: readonly ContactModelName[] = ['arcade', 'raycast'];
   const slopes = [
     ['along', terraces],
     ['across', crossTerraces],
   ] as const;
 
-  // Heightfield only: the same terraces on voxels are walls shorter than a long car, not a slope to rest on.
-  for (const contact of held) {
-    for (const [direction, ground] of slopes) {
-      for (const [how, input] of [
-        ['let go', {}],
-        ['on the handbrake alone', PARKED_INPUT],
-      ] as const) {
-        it(`${contact}: stays within a creep bound with the slope ${direction} it, ${how}`, () => {
-          for (const car of extremes()) {
-            const outcome = run({ car, contact, ground, surface: 'heightfield', input, seconds: 6 });
-            expect(outcome.drift).toBeLessThan(creepMetres);
-          }
-        });
-      }
+  // The arcade model holds a car nobody drives by itself. Heightfield only: the same terraces on voxels are walls
+  // shorter than a long car, not a slope to rest on.
+  for (const [direction, ground] of slopes) {
+    for (const [how, input] of [
+      ['let go', {}],
+      ['on the handbrake alone', PARKED_INPUT],
+    ] as const) {
+      it(`arcade: stays within a creep bound with the slope ${direction} it, ${how}`, () => {
+        for (const car of extremes()) {
+          const outcome = run({ car, contact: 'arcade', ground, surface: 'heightfield', input, seconds: 6 });
+          expect(outcome.drift).toBeLessThan(creepMetres);
+        }
+      });
     }
+  }
+
+  const settleSeconds = 4;
+  const standSeconds = 20;
+  const stillMetres = 0.01;
+
+  // On ramp cells the terraces are one unbroken slope. A heightfield lays them as steps a car comes to rest across,
+  // which hides a creep that never ends.
+  for (const [direction, ground] of slopes) {
+    it(`raycast: stays where its handbrake holds it with the slope ${direction} it, however long it stands`, () => {
+      for (const car of extremes()) {
+        const spike = park({ car, contact: 'raycast', ground, surface: 'ramps' });
+        spike.driveInput = PARKED_INPUT;
+        for (let tick = 0; tick < settleSeconds / STEP_SECONDS; tick++) {
+          spike.step();
+        }
+        const held = positionOf(spike.carPose()!);
+        for (let tick = 0; tick < standSeconds / STEP_SECONDS; tick++) {
+          spike.step();
+        }
+        const moved = positionOf(spike.carPose()!).distanceTo(held);
+        spike.dispose();
+        expect(moved, car.blueprint).toBeLessThan(stillMetres);
+      }
+    });
   }
 });
 
-describe('braking', () => {
-  const braking = { arcade: ARCADE_TUNING.brakeDecel, raycast: RAYCAST_TUNING.brakeDecel } as const;
-  const accelerateSeconds = 3;
-  const [car] = extremes();
+/** The car's speed over the ground; a raycast car at rest ends each step with gravity's fall in its velocity. */
+const groundSpeed = ({ velocity }: CarPose): number => Math.hypot(velocity.x, velocity.z);
 
-  for (const [contact, decel] of Object.entries(braking) as [keyof typeof braking, number][]) {
-    it(`${contact}: stops within a factor of two of the distance its own deceleration implies`, () => {
-      const { speed, metres } = stoppingFrom(car!, contact, accelerateSeconds);
-      const implied = speed ** 2 / (2 * decel);
-      expect(speed).toBeGreaterThan(3);
-      expect(metres).toBeGreaterThan(implied / 2);
-      expect(metres).toBeLessThan(implied * 2);
-    });
+/** The car under the raycast model on flat ground, driven up to `speed`. */
+const rollingAt = (car: ParkedCar, speed: number): SpikeWorld => {
+  const runUpSeconds = 30;
+  const spike = park({ car, contact: 'raycast', surface: 'ramps' });
+  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  for (let tick = 0; tick < runUpSeconds / STEP_SECONDS && groundSpeed(spike.carPose()!) < speed; tick++) {
+    spike.step();
   }
+  if (groundSpeed(spike.carPose()!) < speed) {
+    throw new Error(`${car.blueprint} never reached ${speed} m/s`);
+  }
+  return spike;
+};
+
+describe('braking', () => {
+  const speed = 15;
+  const cars = new Map(parkedCars(driveSpikeRegistry()).map((car) => [car.blueprint, car]));
+
+  it('arcade: stops within a factor of two of the distance its own deceleration implies', () => {
+    const [car] = extremes();
+    const { speed: reached, metres } = stoppingFrom(car!, 'arcade', 3);
+    const implied = reached ** 2 / (2 * ARCADE_TUNING.brakeDecel);
+    expect(reached).toBeGreaterThan(3);
+    expect(metres).toBeGreaterThan(implied / 2);
+    expect(metres).toBeLessThan(implied * 2);
+  });
+
+  /** How far the car goes from `speed` to rest with the brake pedal down. */
+  const stoppingMetres = (car: ParkedCar): number => {
+    const spike = rollingAt(car, speed);
+    const start = positionOf(spike.carPose()!);
+    spike.driveInput = { ...IDLE_INPUT, brake: 1 };
+    for (
+      let tick = 0;
+      tick < BRAKE_LIMIT_SECONDS / STEP_SECONDS && groundSpeed(spike.carPose()!) > STOPPED_SPEED;
+      tick++
+    ) {
+      spike.step();
+    }
+    const pose = spike.carPose()!;
+    spike.dispose();
+    if (groundSpeed(pose) > STOPPED_SPEED) {
+      throw new Error(`${car.blueprint} never stopped`);
+    }
+    return positionOf(pose).distanceTo(start);
+  };
+
+  it('raycast: takes a build further to stop from the same speed with a load aboard, on the same brakes', () => {
+    const [empty, loaded] = [cars.get('classic_4x4')!, cars.get('classic_4x4_loaded')!];
+    expect(loaded.model.massKg).toBeGreaterThan(empty.model.massKg);
+    expect(loaded.model.brakes).toEqual(empty.model.brakes);
+    expect(stoppingMetres(loaded)).toBeGreaterThan(stoppingMetres(empty) * 1.1);
+  });
+
+  /** The speed the car loses over a second from `speed` under `input`. */
+  const slowedBy = (car: ParkedCar, input: Partial<DriveInput>): number => {
+    const spike = rollingAt(car, speed);
+    const start = groundSpeed(spike.carPose()!);
+    spike.driveInput = { ...IDLE_INPUT, ...input };
+    for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
+      spike.step();
+    }
+    const lost = start - groundSpeed(spike.carPose()!);
+    spike.dispose();
+    return lost;
+  };
+
+  it('raycast: lets a car coast with every pedal released, losing far less speed than on its brake', () => {
+    const car = cars.get('classic_4x4')!;
+    const coasting = slowedBy(car, {});
+    expect(coasting).toBeGreaterThan(0);
+    expect(coasting).toBeLessThan(slowedBy(car, { brake: 1 }) / 3);
+  });
+
+  it('raycast: stops the wheels of the axle whose part has the handbrake, and leaves the driven wheels it does not reach rolling', () => {
+    const watchedSeconds = 0.25;
+    const car = parkedCars().find(
+      (each) =>
+        steerable(each) &&
+        each.model.wheels.every(
+          ({ leg }, index) => (leg === undefined) !== (each.model.brakes[index]!.handbrake === 0),
+        ),
+    );
+    expect(car, 'a build whose handbrake is on the axle its engine does not drive').toBeDefined();
+    const spike = rollingAt(car!, speed);
+    spike.driveInput = { ...IDLE_INPUT, handbrake: true };
+    for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
+      spike.step();
+    }
+    const before = spike.wheelPoses().map(({ spinRadians }) => spinRadians);
+    for (let tick = 0; tick < watchedSeconds / STEP_SECONDS; tick++) {
+      spike.step();
+    }
+    const turned = spike.wheelPoses().map(({ spinRadians }, index) => Math.abs(spinRadians - before[index]!));
+    const moving = groundSpeed(spike.carPose()!);
+    spike.dispose();
+    expect(moving, 'still under way').toBeGreaterThan(speed / 2);
+    car!.model.wheels.forEach(({ rollingRadiusMetres }, index) => {
+      const rolled = (moving * watchedSeconds) / rollingRadiusMetres;
+      if (car!.model.brakes[index]!.handbrake > 0) {
+        expect(turned[index], `wheel ${index} is held`).toBeLessThan(rolled / 10);
+      } else {
+        expect(turned[index], `wheel ${index} rolls`).toBeGreaterThan(rolled / 2);
+      }
+    });
+  });
+
+  it('raycast: finds a brake pedal and a handbrake on the parts of every build that drives', () => {
+    for (const { blueprint, model } of cars.values()) {
+      if (model.drive) {
+        expect(Math.max(...model.brakes.map(({ pedal }) => pedal)), blueprint).toBeGreaterThan(0);
+        expect(Math.max(...model.brakes.map(({ handbrake }) => handbrake)), blueprint).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe('the raycast model steers about one turn centre', () => {
+  it('turns the inner wheel of a steered axle further than the outer, both the same way', () => {
+    for (const car of [...extremes(), ...multiAxle()]) {
+      const spike = park({ car, contact: 'raycast' });
+      spike.driveInput = { ...IDLE_INPUT, steer: 1 };
+      spike.step();
+      const steers = spike.wheelPoses().map(({ steerRadians }) => steerRadians);
+      spike.dispose();
+      const steeredAxles = axlesOf(car.model).filter((axle) => car.model.wheels[axle[0]!]!.steered);
+      expect(steeredAxles.length, car.blueprint).toBeGreaterThan(0);
+      for (const axle of steeredAxles) {
+        // Steering right, the wheels on the right are the inner ones, and the vehicle's x runs to its left.
+        const side = (inner: boolean) => axle.filter((index) => car.model.wheels[index]!.axle[0] < 0 === inner);
+        const least = (wheels: number[]) => Math.min(...wheels.map((index) => -steers[index]!));
+        const most = (wheels: number[]) => Math.max(...wheels.map((index) => -steers[index]!));
+        expect(most(side(false)), `${car.blueprint} outer wheel turns right`).toBeGreaterThan(0);
+        expect(least(side(true)), `${car.blueprint} inner wheel`).toBeGreaterThan(most(side(false)));
+      }
+    }
+  });
+
+  it('slides the first and the last unsteered axle of a tandem opposite ways through a slow turn', () => {
+    const turnSpeed = 3;
+    const turnSeconds = 8;
+    const cars = multiAxle();
+    expect(cars.length, 'a build on more than two axles').toBeGreaterThan(0);
+    for (const car of cars) {
+      const unsteered = axlesOf(car.model).filter((axle) => !car.model.wheels[axle[0]!]!.steered);
+      expect(unsteered.length, car.blueprint).toBeGreaterThan(1);
+      const spike = park({ car, contact: 'raycast', surface: 'ramps' });
+      /** Where the middles of the first and the last unsteered axle are, and the car's left. */
+      const stations = () => {
+        const pose = spike.carPose()!;
+        const at = (axle: number[]) =>
+          new Vector3(0, 0, car.model.wheels[axle[0]!]!.axle[2])
+            .applyQuaternion(quaternionOf(pose))
+            .add(positionOf(pose));
+        return {
+          ends: [at(unsteered[0]!), at(unsteered.at(-1)!)],
+          left: LEFT.clone().applyQuaternion(quaternionOf(pose)),
+        };
+      };
+      let before = stations();
+      for (let tick = 0; tick < turnSeconds / STEP_SECONDS; tick++) {
+        before = stations();
+        spike.driveInput = { ...IDLE_INPUT, ...cruise(spike.carPose()!.speed, turnSpeed), steer: 1 };
+        spike.step();
+      }
+      const { ends, left } = stations();
+      spike.dispose();
+      const [first, last] = ends.map((end, index) => end.sub(before.ends[index]!).dot(left));
+      expect(first! * last!, `${car.blueprint} axles slide ${first} and ${last}`).toBeLessThan(0);
+    }
+  });
 });
 
 describe('the arcade model over rolling ground', () => {

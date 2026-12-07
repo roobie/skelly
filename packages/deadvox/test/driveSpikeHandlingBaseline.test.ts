@@ -1,6 +1,6 @@
 // The probes the handling stages are judged by, run on whichever contact model is under change: crossed ground, a
-// full-lock swerve and one-block rises past 100 km/h, and what a physics step costs on many-wheeled builds and beside a
-// parked street. They report numbers and assert none beyond a finite pose, because a stage's claim is the change in these
+// full-lock swerve and one-block rises past 100 km/h, stops with the pedal down, and what a physics step costs on
+// many-wheeled builds and beside a parked street. They report numbers and assert none beyond a finite pose, because a stage's claim is the change in these
 // figures, not a threshold. See `docs/vehicle-feasibility.md`, "Handling probes".
 import { readFileSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
@@ -569,6 +569,67 @@ sweepGroup('overturn at speed probe', () => {
       groups.flatMap(({ blownUp }) => blownUp),
       'runs that ended in a non-finite pose',
     ).toEqual([]);
+    process.stdout.write(`${report.join('\n')}\n`);
+  });
+});
+
+// Braking: each build with a loaded twin, empty and loaded, is stopped on flat ground with the pedal down. A brake is
+// a torque its part states, so the same brakes stop the heavier twin later, and a build whose brakes hold more than
+// its tyres grip stops by its grip instead.
+const BRAKE_SPEEDS = [15, 28] as const;
+const BRAKE_STEPS_MAX = Math.ceil(30 / STEP_SECONDS);
+const STOPPED_SPEED = 0.05;
+
+/** The car's speed over the ground: a body at rest on its springs ends each step with gravity's fall in its velocity. */
+const groundSpeed = ({ velocity }: CarPose): number => Math.hypot(velocity.x, velocity.z);
+
+/** The force the build's brakes hold its wheels with at their rims, as a share of its weight. */
+const brakeForceG = ({ model }: ParkedCar): number =>
+  model.brakes.reduce((sum, { pedal }, index) => sum + pedal / model.wheels[index]!.rollingRadiusMetres, 0) /
+  (model.massKg * GRAVITY);
+
+/** One stop: full throttle to `speed` or as near as the build gets, then the pedal down to rest. */
+const stop = (car: ParkedCar, speed: number) => {
+  const spike = spikeFor(car, FLAT, 0, 0);
+  spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+  for (let step = 0; step < RUN_STEPS_MAX && groundSpeed(spike.carPose()!) < speed; step++) {
+    spike.step();
+  }
+  const start = spike.carPose()!;
+  spike.driveInput = { ...IDLE_INPUT, brake: 1 };
+  for (let step = 0; step < BRAKE_STEPS_MAX && groundSpeed(spike.carPose()!) > STOPPED_SPEED; step++) {
+    spike.step();
+  }
+  const pose = spike.carPose()!;
+  spike.dispose();
+  const metres = Math.hypot(pose.position.x - start.position.x, pose.position.z - start.position.z);
+  return { pose, from: groundSpeed(start), metres };
+};
+
+sweepGroup('braking probe', () => {
+  it('reports how far each pad build, empty and loaded, takes to stop from two speeds with the pedal down', () => {
+    const pairs = loadedPairs(carsByBlueprint());
+    expect(pairs.length, 'a build with a loaded twin').toBeGreaterThan(0);
+    const report = [
+      `Full throttle to each speed on flat ${SURFACE}, then the pedal down to rest. Brakes is the force the parts' brakes ` +
+        "hold at the rims as a share of the build's weight; each stop gives the speed it began at, its length and its " +
+        'mean deceleration.',
+      `| Build | Mass kg | Brakes g | ${BRAKE_SPEEDS.map((speed) => `From ${speed} m/s | Metres | Mean g`).join(' | ')} |`,
+      `|---|---|---|${BRAKE_SPEEDS.map(() => '---|---|---|').join('')}`,
+    ];
+    for (const car of pairs.flatMap(({ empty, loaded }) => [empty, loaded])) {
+      const stops = BRAKE_SPEEDS.map((speed) => stop(car, speed));
+      const cells = stops.map(
+        ({ from, metres }) =>
+          `${decimalText(from)} | ${decimalText(metres)} | ${hundredthsText(from ** 2 / (2 * metres * GRAVITY))}`,
+      );
+      report.push(
+        `| ${car.blueprint} | ${countText(Math.round(car.model.massKg))} | ${hundredthsText(brakeForceG(car))} | ${cells.join(' | ')} |`,
+      );
+      for (const { pose } of stops) {
+        expect(finite(pose), car.blueprint).toBe(true);
+      }
+    }
     process.stdout.write(`${report.join('\n')}\n`);
   });
 });

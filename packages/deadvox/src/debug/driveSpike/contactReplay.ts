@@ -1,5 +1,11 @@
 import { simSeconds } from '@skelly/engine/sim';
-import { type DrivePlan, type PlacedFitting, REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
+import {
+  type DrivePlan,
+  type PlacedFitting,
+  REVERSE_GEAR,
+  suspensionOf,
+  type WheelBrake,
+} from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
@@ -108,6 +114,10 @@ const wheel = (fittingId: string, x: number, z: number, axle: number): WheelFitt
   sprung: true,
 });
 
+/** A steered wheel's brake and a driven wheel's, which alone has the handbrake, so the replay's handbrake holds one end. */
+const FRONT_BRAKE: WheelBrake = { pedal: 1400, handbrake: 0 };
+const REAR_BRAKE: WheelBrake = { pedal: 800, handbrake: 700 };
+
 /** A car of one hull box on wheels at `axleZs`, front first: the first axle steers and the others drive. */
 const carOn = (
   axleZs: readonly number[],
@@ -134,6 +144,7 @@ const carOn = (
     drive: drivePlanFor(axleZs.length),
     beams: [],
     bars: [],
+    brakes: wheels.map(({ steered }) => (steered ? FRONT_BRAKE : REAR_BRAKE)),
   };
 };
 
