@@ -1690,7 +1690,7 @@ describe('inventory screen Lit rendering', () => {
     }
   });
 
-  it('does not rebuild attachment offers when a needs repaint leaves the firearm unchanged', () => {
+  it('does not rebuild the view model for a needs-only change', () => {
     const test = setup();
     const firearm = test.inv.create(firearmWithDefaults(registry).id);
     if (!(test.inv.consume(test.beans) && test.inv.add(firearm, { kind: 'pile', pos: [0, 0, 0] }))) {
@@ -1709,9 +1709,32 @@ describe('inventory screen Lit rendering', () => {
     }
 
     expect(candidates).not.toHaveBeenCalled();
-    expect(test.inv.add(test.inv.create('canned_beans'), { kind: 'pile', pos: [0, 0, 0] })).toBe(true);
+  });
+
+  it('removes fit offers after the selected firearm loses reach to their pile', () => {
+    const test = setup();
+    const firearm = test.inv.create(FOREGRIP_RIFLE);
+    const foregrip = test.inv.create('foregrip');
+    const model = registry.models.get(registry.items.get(FOREGRIP_RIFLE)!.model!)!;
+    const slot = model.gun!.attachmentSlots!.find(
+      (candidate) =>
+        candidate.mount === 'rail-bottom' && model.gun!.compatibility?.[candidate.id]?.includes('foregrip'),
+    );
+    if (!(slot && test.inv.consume(test.beans) && test.inv.add(firearm, { kind: 'hand', side: 'right' }) && test.inv.add(foregrip, { kind: 'pile', pos: [0, 0, 0] }))) {
+      throw new Error('Fixture could not place the held rifle and pile foregrip');
+    }
+    const handling = new FirearmAttachmentHandling(test.inv, test.queue, () => [0, 0, 0]);
+    test.hooks.attachmentCandidates = (firearmUid, slotId) => handling.offers(firearmUid, slotId);
+    test.screen.selected = firearm;
     test.screen.update();
-    expect(candidates).toHaveBeenCalled();
+    const fit = () => test.root.querySelector(`[data-attachment-slot="${slot.id}"] button.inv-option`);
+    expect(fit()).not.toBeNull();
+
+    test.inv.canReach = () => false;
+    test.hooks.nearby = () => [];
+    test.screen.update();
+
+    expect(fit()).toBeNull();
   });
 
   it('names every firearm slot from its mount kind in content, never by its raw id', () => {
