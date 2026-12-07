@@ -68,12 +68,13 @@ landmark rather than a random substitute for another kind of home resource.
 
 The shelter is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the supplies,
 the plant and the valuable destination classes are placed by distance from it, directly or through the plant, so its
-spot decides whether they fit; and the start must sit mid-sheet so its kit map covers the land around it. The shelter's spot is the centre of one of the four middle cells, not the centre of
-the bounds: a cell grid aligned to the bounds puts that centre on four cell corners, so no cell could hold the
-shelter whole. Both reasons hold half a cell's diagonal from the centre, a player cannot see the offset, and the
-map's size is a rough size rather than a hard number. Map size and cell size are content. See
-`packages/engine/src/core/schema/scenarios.ts`, `PlaceAskSchema`, for a fixed spot, and
-`packages/deadvox/test/holdoutStart.test.ts` for the property that the start lies on its kit sheet.
+spot decides whether they fit; and the start must sit mid-sheet so its kit map covers the land around it. The
+shelter's spot is the centre of one of the four middle cells, not the centre of the bounds: a cell grid aligned to
+the bounds puts that centre on four cell corners, so no cell could hold the shelter whole. Both reasons hold half a
+cell's diagonal from the centre, a player cannot see the offset, and the map's size is a rough size rather than a
+hard number. Map size and cell size are content. See `packages/engine/src/core/schema/scenarios.ts`,
+`PlaceAskSchema`, for a fixed spot, and `packages/deadvox/test/holdoutStart.test.ts` for the property that the start
+lies on its kit sheet.
 
 A destination's envelope has one owner. A road transition docked at a gate belongs to that gate's destination, so it
 lies inside the destination's envelope and not in the road between destinations. See
