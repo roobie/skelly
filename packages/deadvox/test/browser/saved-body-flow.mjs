@@ -10,7 +10,9 @@ import lookBodies from '../../mods/skelly.deadvox.scenario.test-house.saved-body
 import lookStarts from '../../mods/skelly.deadvox.scenario.test-house.saved-body-look/starts.json' with {
   type: 'json',
 };
+import { chooseHeldAction } from './action-menu.mjs';
 import { gameUrl, minimumViewRadiusM, stageLookBaseline } from './gameUrl.mjs';
+import { tapAction } from './input-actions.mjs';
 import { lookTo } from './lookInput.mjs';
 import { enterLoadedWorld, loadStartScreen, openStagePage } from './primaryActionPage.mjs';
 import { waitForSimulation } from './simulation-wait.mjs';
@@ -28,24 +30,24 @@ const install = (page) =>
 /**
  * @param {Page} page
  * @param {[number,number,number]} point
- * @param {number} [bodyId]
+ * @param {{ id: number, probe: 'reachable' | 'downedReachable' }} [goal] walks until that body is in reach
  */
-const walk = async (page, point, bodyId) => {
+const walk = async (page, point, goal) => {
   const from = await page.evaluate(() => {
     const p = globalThis.skellyPlayTest;
     return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
   });
   if (
-    bodyId === undefined
+    goal === undefined
       ? Math.hypot(point[0] - from[0], point[2] - from[2]) < 0.25
-      : await page.evaluate((id) => globalThis.savedBodies.reachable(id), bodyId)
+      : await page.evaluate(({ id, probe }) => globalThis.savedBodies[probe](id), goal)
   ) {
     return;
   }
   await lookTo(page, { yaw: Math.atan2(from[0] - point[0], from[2] - point[2]), pitch: 0 });
   await waitForSimulation(
     page,
-    ({ destination, id, origin }) => {
+    ({ destination, goal: target, origin }) => {
       const { session, engine } = globalThis.skellyPlayTest;
       const pos = /** @type {[number,number,number]} */ (
         session.body.pos.map((v) => v * engine.config.scale.blockSize)
@@ -55,17 +57,17 @@ const walk = async (page, point, bodyId) => {
         time: session.sim.time,
         paused: session.sim.paused,
         reached:
-          id === undefined
+          target === undefined
             ? distance < 0.25 ||
               (pos[0] - origin[0]) * (destination[0] - origin[0]) +
                 (pos[2] - origin[2]) * (destination[2] - origin[2]) >=
                 (destination[0] - origin[0]) ** 2 + (destination[2] - origin[2]) ** 2
-            : globalThis.savedBodies.reachable(id),
+            : globalThis.savedBodies[target.probe](target.id),
         position: pos,
         distance,
       };
     },
-    { destination: point, id: bodyId, origin: from },
+    { destination: point, goal, origin: from },
     { seconds: 12, label: 'walk to saved body', record, hold: 'movement.forward' },
   );
 };
@@ -84,6 +86,59 @@ const outerCheck = async (page, id, path) => {
   record(
     JSON.stringify({ id, voxel, target: await page.evaluate(() => globalThis.skellyPlayTest.interactionTargetAt()) }),
   );
+};
+/**
+ * Downs a living subject, then plays the player's path on it: a tap searches it, its kit comes into reach, and the
+ * hold ring's finish-off leaves a body that keeps the search.
+ * @param {Page} page
+ * @param {{ id: number, position: [number,number,number] }} subject
+ * @param {number} front the clear line the walk crosses the room on
+ */
+const searchDowned = async (page, { id }, front) => {
+  await page.evaluate((actorId) => globalThis.savedBodies.down(actorId), id);
+  const at = await page.evaluate((actorId) => globalThis.savedBodies.downedPosition(actorId), id);
+  const here = await page.evaluate(() => {
+    const p = globalThis.skellyPlayTest;
+    return /** @type {[number,number,number]} */ (p.session.body.pos.map((v) => v * p.engine.config.scale.blockSize));
+  });
+  await walk(page, [here[0], here[1], front]);
+  await walk(page, [at[0], here[1], front]);
+  await walk(page, at, { id, probe: 'downedReachable' });
+  await lookTo(page, await page.evaluate((actorId) => globalThis.savedBodies.downedLook(actorId), id));
+  const target = await page.evaluate(() => globalThis.skellyPlayTest.interactionTargetAt());
+  record(JSON.stringify({ downed: id, target }));
+  assert.deepEqual({ kind: target?.kind, id: target?.id }, { kind: 'body', id });
+  assert.equal(await page.evaluate((actorId) => globalThis.savedBodies.downedKitInReach(actorId), id), false);
+  await tapAction(page, 'world.interact');
+  await waitForSimulation(
+    page,
+    (actorId) => {
+      const { session } = globalThis.skellyPlayTest;
+      return {
+        time: session.sim.time,
+        paused: session.sim.paused,
+        reached: globalThis.savedBodies.downedSearched(actorId),
+      };
+    },
+    id,
+    { seconds: 10, label: 'downed actor search', record },
+  );
+  assert.equal(await page.evaluate((actorId) => globalThis.savedBodies.downedKitInReach(actorId), id), true);
+  await chooseHeldAction(page, 'finish-off', 'world.interact');
+  await waitForSimulation(
+    page,
+    (actorId) => {
+      const { session } = globalThis.skellyPlayTest;
+      return {
+        time: session.sim.time,
+        paused: session.sim.paused,
+        reached: globalThis.savedBodies.finishedBody(actorId) !== undefined,
+      };
+    },
+    id,
+    { seconds: 10, label: 'finish off the downed actor', record },
+  );
+  return await page.evaluate((actorId) => globalThis.savedBodies.finishedBody(actorId), id);
 };
 /**
  * @param {Browser} browser
@@ -189,7 +244,7 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
       });
       await walk(page, [here[0], here[1], front]);
       await walk(page, [at[0], here[1], front]);
-      await walk(page, at, id);
+      await walk(page, at, { id, probe: 'reachable' });
       await outerCheck(page, id, resolve(artifacts, `raised-${index}.png`));
     }
     const kept = ids.at(-1);
@@ -272,6 +327,10 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
         .map(({ item }) => item.uid);
     }, evicted);
     assert.ok(lost.length > 0, 'the eviction witness still owns kit');
+    const [downed] = await page.evaluate(() => globalThis.savedBodies.subjects());
+    assert.ok(downed !== undefined, 'the fixture keeps a living subject to down');
+    const finished = await searchDowned(page, downed, front);
+    assert.equal(finished.searched, true, 'finishing a searched downed actor leaves a searched body');
     const reserves = await page.evaluate(() => globalThis.savedBodies.subjects());
     await page.evaluate((actors) => {
       for (const actor of actors) {

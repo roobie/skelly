@@ -1146,6 +1146,9 @@ export class ActorSystem {
         ) {
           throw new Error(`Invalid pounce state for entity ${id}`);
         }
+        if (actor.searched !== undefined && !(actor.searched && actor.incapacitated)) {
+          throw new Error(`Invalid searched state for entity ${id}`);
+        }
         if (!Array.isArray(actor.carry)) {
           throw new Error('Missing actor carry ownership');
         }

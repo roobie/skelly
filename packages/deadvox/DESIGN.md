@@ -3529,17 +3529,20 @@ outfits must not become a military-economy loophole. See
 `packages/engine/src/core/itemTree.ts`, `itemRoots` and `savedItemTree`, and
 `packages/engine/src/core/inventory.ts`, `validateInventoryTree`.
 
-Incapacitation retains live ownership. Lethal damage and finishing move every worn
-and carried tree onto the saved body, preserving item identity, condition and contents
-while emptying the source. Search is explicit and persists through reload; taking a
-piece removes that same tree from its body owner. A body budget evicts kit with the
-record, never leaving an invisible search target. See
-`packages/engine/src/core/deadBody.ts`, `deadActor`,
-`packages/engine/src/core/inventory.ts`, `Inventory.retireActor`, and
+Any incapacitated actor can be searched, whatever its kind or group: a target that
+cannot resist can be searched, and death is only one way to be unable to resist. Search
+is explicit and persists through reload. A searched actor keeps its kit, which is then
+in reach as a body's is; taking a piece removes that same tree from its owner. Lethal
+damage and finishing move every remaining tree onto the saved body, preserving item
+identity, condition, contents and the search while emptying the source. A body budget
+evicts kit with the record, never leaving an invisible search target. See
+`packages/engine/src/game/downedBody.ts`, `queueDownedSearch`,
+`packages/engine/src/core/inventory.ts`, `Inventory.searchedActor` and
+`Inventory.retireActor`, `packages/engine/src/core/deadBody.ts`, `deadActor`, and
 `packages/engine/src/game/session.ts`, `searchDeadBody`.
 
-Live garment drawing, protection and movement do not yet read explicit equipment;
-production worn items still wait for matching crowd presentation. Live enemy stock
+Live garment drawing, protection and movement do not read explicit equipment;
+production worn items wait for matching crowd presentation. A standing enemy's stock
 is neither searchable nor player tool supply. The equipped-owner projection avoids
 scanning naked crowds on item ticks. See `packages/engine/src/core/actorSystem.ts`,
 `ActorSystem.itemOwners`, and `packages/engine/src/core/inventory.ts`,

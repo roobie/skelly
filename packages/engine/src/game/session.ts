@@ -215,7 +215,13 @@ import {
 } from './castCommit.ts';
 import type { DebugNoclipStep } from './debugNoclipStep.ts';
 import { registerDoorAction } from './doorAction.ts';
-import { type DownedBodyWay, downedBodyPlan, queueDownedBody, registerDownedBodyAction } from './downedBody.ts';
+import {
+  type DownedBodyWay,
+  downedBodyPlan,
+  queueDownedBody,
+  queueDownedSearch,
+  registerDownedBodyAction,
+} from './downedBody.ts';
 import { FirearmAttachmentHandling, isAttachmentWorkAction } from './firearmAttachmentHandling.ts';
 import {
   FirearmMechanics,
@@ -2350,6 +2356,7 @@ export const createSession = (options: SessionOptions) => {
   });
   inventory.actorItems = () => actorSystem.itemOwners();
   inventory.downedBodyProxy = (actor) => actorSystem.searchBody(actor);
+  inventory.actorById = (id) => actorSystem.store.get(id);
   inventory.deadBodyProxy = (record) => actorSystem.deadBodySearch(record);
   const makePlayerCombat = () =>
     new PlayerCombat(
@@ -3836,6 +3843,8 @@ export const createSession = (options: SessionOptions) => {
     /** Queues finishing off or dismembering a downed body; returns why not. */
     clearDownedBody: (id: EntityId, way: DownedBodyWay) =>
       queueDownedBody({ queue, player: reachPlayer, actors: actorSystem }, id, way),
+    /** Queues searching an actor that cannot resist; returns why not. */
+    searchDownedActor: (id: EntityId) => queueDownedSearch({ queue, player: reachPlayer, actors: actorSystem }, id),
     get crafting() {
       return crafting;
     },

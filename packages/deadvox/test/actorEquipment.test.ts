@@ -280,6 +280,41 @@ describe('live actor equipment ownership', () => {
     expect(snapshotItem(coat)).toEqual(snapshot.world.actors.actors.find((entry) => entry.id === id)!.actor.worn[slot]);
   });
 
+  it('searches an incapacitated, not dead actor: its kit is in reach, leaves its ownership when taken and stays searched', async () => {
+    const { snapshot, id, tool } = fixture();
+    const runtime = restore(snapshot);
+    const actor = runtime.zombies.store.get(id)!;
+    const coat = actor.worn[slot]!;
+    const actorFigureFiles = withFixtureFigures(stackActorFigureFiles(base), options.fixtureFigures);
+    const { center } = posedHumanoidRegionBoxes(actorPoseInputFor(actor, id, { blockSize: 0.5, actorFigureFiles }))
+      .torso[0]!;
+    runtime.zombies.swing([center[0], center[1], center[2] + 1], [0, 0, -1], { ...FISTS_MELEE, reach: 4 });
+    expect(actor.incapacitated).toBe(true);
+    expect(runtime.zombies.store.get(id)).toBe(actor);
+    const inReach = (uid: number) => runtime.session.reach().entries.some(({ item }) => item.uid === uid);
+    expect(inReach(coat.uid)).toBe(false);
+
+    expect(runtime.session.searchDownedActor(id)).toBeUndefined();
+    expect(runtime.handling.tick(runtime.handling.remaining).failed).toEqual([]);
+    expect(actor.searched).toBe(true);
+    expect(inReach(coat.uid) && inReach(tool.uid)).toBe(true);
+
+    const decoded = await decodeSave(await encodeFixture(capture(runtime)), {
+      version: formatVersion,
+      contentLookup: (...query) => contentLookup(registry, ...query),
+    });
+    const reloaded = restore(decoded.snapshot);
+    const kept = reloaded.zombies.store.get(id)!;
+    expect(kept.searched).toBe(true);
+    const taken = reloaded.inventory.move(kept.worn[slot]!, { kind: 'hand', side: 'right' });
+    expect(taken.ok, taken.ok ? undefined : taken.reason).toBe(true);
+    expect(kept.worn[slot]).toBeUndefined();
+    expect([...reloaded.inventory.items()].filter(({ item }) => item.uid === coat.uid)).toHaveLength(1);
+    expect(reloaded.zombies.finishDowned(id, false)).toBeUndefined();
+    const record = [...reloaded.inventory.deadBodies.values()].find((candidate) => candidate.sourceActorId === id)!;
+    expect(record.searched).toBe(true);
+  });
+
   it.each(['vitals', 'finish'] as const)(
     '%s conserves and detaches kit, then reload still searches and takes it',
     async (way) => {

@@ -2,6 +2,7 @@
 // debug case collection. Units are explicit: positions are blocks; the admission limit is metres.
 
 import type { ModelBox } from '@skelly/thing-core/schema';
+import type { Actor } from './actorState.ts';
 import type { BlockEntity } from './blockEntities.ts';
 import { claimed } from './capabilities.ts';
 import { dominantSide } from './character.ts';
@@ -62,6 +63,8 @@ export interface ReachSnapshot {
   /** Includes unsearched furniture so callers can offer Search, never its contents. */
   readonly furniture: readonly BlockEntity[];
   readonly deadBodies: readonly DeadBody[];
+  /** Searched actors that cannot resist, whose worn and carried things are entries as a searched body's are. */
+  readonly downedActors: readonly { readonly id: number; readonly actor: Actor }[];
   /**
    * Fitted parts with a container on vehicles in reach, other than those closed away: their contents are entries, as
    * a bag's in a pile are, but the parts are not, since a fitted part never leaves by hand.
@@ -239,6 +242,7 @@ export const bindReach = (
   player.inventory.canReachEntity = (entity) => furnitureInReach(player, entity);
   player.inventory.canReachDeadBody = (body) =>
     bodyInReach(player, player.inventory.deadBodySearchBody(body, player.blockSize));
+  player.inventory.canReachDownedActor = (actor) => bodyInReach(player, player.inventory.downedBodyProxy(actor));
   player.inventory.canReachCell = (cell) => cellInReach(player, cell);
   player.inventory.cellDistance = (cell) => cellDistance(player, cell);
   if (vehicleParts) {
@@ -303,11 +307,16 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
     )
     .sort((a, b) => furnitureDistance(player, a) - furnitureDistance(player, b));
   const deadBodies = [...inventory.deadBodies.values()].filter((body) => inventory.canReachDeadBody(body));
+  const downedActors = [...inventory.actorItems()].flatMap(([id]) => {
+    const actor = inventory.searchedActor(id);
+    return actor && inventory.canReachDownedActor(actor) ? [{ id, actor }] : [];
+  });
   const vehicleContainers = reachableVehicleContainers(inventory);
   const entries: ReachEntry[] = [];
   const roots = itemRoots<Item, Pile, BlockEntity>({
     hands: inventory.hands,
     worn: inventory.worn,
+    actors: downedActors.map(({ id, actor }) => [id, actor] as const),
     bodies: deadBodies.filter((body) => body.searched).map((body) => [body.id, body] as const),
     piles,
     entities: furniture.filter((entity) => entity.searched),
@@ -345,6 +354,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
     );
   const snapshot: ReachSnapshot = {
     deadBodies,
+    downedActors,
     player,
     origin: [position[0], position[1], position[2]],
     feet: [Math.floor(position[0]), Math.floor(position[1] + 0.01), Math.floor(position[2])],

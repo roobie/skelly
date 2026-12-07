@@ -1459,6 +1459,13 @@ export function createCommandRouter(ports: CommandRouterPorts): CommandRouter {
         return reason;
       },
       clearDownedBody: (id, way) => session.clearDownedBody(id, way),
+      searchDownedActor: (id) => {
+        const reason = session.searchDownedActor(id);
+        if (!reason && inventory.searchedActor(id)) {
+          presentation.openInventory('items');
+        }
+        return reason;
+      },
       craftStart: (recipeId, preference, sources) => session.crafting.start(recipeId, preference, sources),
       craftPlace: (recipeId, destination, preference, sources) =>
         session.crafting.place(recipeId, destination, preference, sources),

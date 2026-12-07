@@ -34,12 +34,10 @@ const availableAt = (
     case 'furniture':
       return inventory.canReachEntity(location.entity);
     case 'bodyWorn':
-    case 'bodyCarry': {
-      const body = inventory.deadBodies.get(location.bodyId);
-      return body?.searched === true && inventory.canReachDeadBody(body);
-    }
+    case 'bodyCarry':
     case 'actorWorn':
     case 'actorCarry':
+      return inventory.kitInReach(location);
     case 'buried':
     case 'vehicle':
     case 'slot':

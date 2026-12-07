@@ -1,6 +1,8 @@
 import { actorFigure } from '@skelly/engine/content';
+import { posedHumanoidRegionBoxes } from '@skelly/engine/internal/core/actorRegions.ts';
 import { snapshotItem } from '@skelly/engine/internal/core/items.ts';
-import { proneTorsoIndices } from '@skelly/engine/pose';
+import { actorPoseInputFor, proneTorsoIndices } from '@skelly/engine/pose';
+import { unarmedMeleeWeapon } from '@skelly/engine/sim';
 import type { Vec3 } from '@skelly/engine/world';
 import { MobActorMeshes } from '@skelly/presentation/internal/render/mobActors.ts';
 import { fetchActorFigureFiles } from '@skelly/presentation/play';
@@ -20,6 +22,13 @@ export const savedBodyProof = async (play: PlayTestHandle) => {
     const found = inventory.deadBodies.get(id);
     if (!found) {
       throw new Error('Saved body proof lost its owner');
+    }
+    return found;
+  };
+  const living = (id: number) => {
+    const found = session.actors.store.get(id);
+    if (!found) {
+      throw new Error('Downed actor proof lost its actor');
     }
     return found;
   };
@@ -81,6 +90,34 @@ export const savedBodyProof = async (play: PlayTestHandle) => {
         throw new Error('Fixture death did not publish a body');
       }
       return body.id;
+    },
+    /** Downs an actor as the player's fists do: torso blows until it can't resist, its head intact. */
+    down: (id: number) => {
+      const actor = living(id);
+      const fists = { ...unarmedMeleeWeapon(engine.registry.meleeClasses), reach: 4 };
+      for (let blows = 0; !actor.incapacitated; blows += 1) {
+        if (blows === 64 || session.actors.store.get(id) !== actor) {
+          throw new Error('Fixture blows did not down the actor alive');
+        }
+        const { center } = posedHumanoidRegionBoxes(
+          actorPoseInputFor(actor, id, { blockSize, actorFigureFiles: figures }),
+        ).torso[0]!;
+        session.actors.swing([center[0], center[1], center[2] + 1], [0, 0, -1], fists);
+      }
+    },
+    downedReachable: (id: number) => inventory.canReachDownedActor(living(id)),
+    downedPosition: (id: number) => living(id).body.pos.map((v) => v * blockSize) as Vec3,
+    downedLook: (id: number) => lookAt(living(id).body.pos.map((v) => v * blockSize)),
+    downedSearched: (id: number) => living(id).searched === true,
+    downedKitInReach: (id: number) => {
+      const actor = living(id);
+      const kit = [...Object.values(actor.worn), ...actor.carry].flatMap((item) => (item ? [item.uid] : []));
+      const reach = new Set(session.reach().entries.map(({ item }) => item.uid));
+      return kit.length > 0 && kit.every((uid) => reach.has(uid));
+    },
+    finishedBody: (id: number) => {
+      const body = [...inventory.deadBodies.values()].find((candidate) => candidate.sourceActorId === id);
+      return body && { id: body.id, searched: body.searched };
     },
     stock: (id: number) => {
       const body = record(id);

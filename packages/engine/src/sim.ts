@@ -157,6 +157,7 @@ export {
   radialEntryIndex,
 } from './game/actionMenu.ts';
 export { cellActionsFor } from './game/cellActions.ts';
+export { DOWNED_BODY_WAYS, isDownedBodyWay } from './game/downedBody.ts';
 export { EmotePress } from './game/emotePress.ts';
 export { clearedBore, firearmBoreRay, firearmBoreTarget } from './game/firearmAim.ts';
 export { furnitureActionsFor } from './game/furnitureActions.ts';

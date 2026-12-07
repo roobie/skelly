@@ -767,6 +767,7 @@ describe('input replay', () => {
       'furniture.turn': { kind: 'furniture.turn' },
       'furniture.tip': { kind: 'furniture.tip' },
       'actor.downed': { kind: 'actor.downed', actorId: 1, way: 'finish-off' },
+      'actor.search': { kind: 'actor.search', actorId: 1 },
       'inventory.search': { kind: 'inventory.search', entityUid: 1 },
       'inventory.work': { kind: 'inventory.work', itemUid: 1, operation: 'apart' },
       'inventory.assign': { kind: 'inventory.assign', slot: 0, itemUid: 1 },

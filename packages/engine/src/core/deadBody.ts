@@ -107,7 +107,7 @@ export const deadActor = (id: number, actorId: number, actor: Actor, rotAtSimTim
     carved: [...actor.carved],
     worn: { ...actor.worn },
     carry: [...actor.carry],
-    searched: false,
+    searched: actor.searched === true,
   };
   for (const slot of Object.keys(actor.worn)) {
     delete actor.worn[slot];

@@ -132,6 +132,8 @@ export interface Actor {
   figureSeed: number;
   /** A destroyed torso leaves an inert, gravity-bound entity that may be revived by a later system. */
   incapacitated: boolean;
+  /** An incapacitated actor the player has searched: its worn and carried things are then in reach like a body's. */
+  searched?: boolean;
   attackWait: number;
   /** Seconds left in the current attack's telegraph windup; 0 = not winding up. Set to
    * type.attack.windup when an attack starts (alongside attackWait), counts down to exactly 0, then the
@@ -283,6 +285,7 @@ const actorSnapshotFields = [
   'regions',
   'figureSeed',
   'incapacitated',
+  'searched',
   'attackWait',
   'attackWindup',
   'spitWindup',
@@ -353,6 +356,7 @@ const actorSnapshotProjectors = {
   regions: (actor) => ({ ...actor.regions }),
   figureSeed: (actor) => actor.figureSeed,
   incapacitated: (actor) => actor.incapacitated,
+  searched: (actor) => actor.searched,
   attackWait: (actor) => actor.attackWait,
   attackWindup: (actor) => actor.attackWindup,
   spitWindup: (actor) => actor.spitWindup,
