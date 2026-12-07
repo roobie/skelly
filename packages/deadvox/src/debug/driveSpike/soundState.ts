@@ -37,12 +37,14 @@ export const voicesOfCar = (
 
 /**
  * The engine's state from the driveline's own engine speed, which is in revolutions per sim minute where a voice's
- * range is a rate per sim second; a car without a powertrain has none, so it stands still.
+ * range is a rate per sim second; a car without a powertrain has none, so it stands still. A stalled engine does not
+ * run, so it has no state to sound, whatever the throttle.
  */
-const engineOf = (reading: DriveReading | undefined, { throttle }: Pick<DriveInput, 'throttle'>): EngineSoundState => ({
-  revolutionRate: simPerMinute(reading?.revs ?? 0),
-  load: throttle,
-});
+const engineOf = (
+  reading: DriveReading | undefined,
+  { throttle }: Pick<DriveInput, 'throttle'>,
+): EngineSoundState | undefined =>
+  reading?.stalled ? undefined : { revolutionRate: simPerMinute(reading?.revs ?? 0), load: throttle };
 
 /**
  * Stand-in for the tyre model's slip at each contact (#2255): how far the car points off the way it travels, plus a
