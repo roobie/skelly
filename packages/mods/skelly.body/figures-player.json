@@ -393,6 +393,15 @@
         "legsForwardDegrees": -90,
         "torsoForwardDegrees": 70
       },
+      "seatedPose": {
+        "ankleDegrees": -10,
+        "armsForwardDegrees": 60,
+        "elbowBendDegrees": 30,
+        "headUpDegrees": -15,
+        "kneeBendDegrees": 50,
+        "legsForwardDegrees": 80,
+        "torsoForwardDegrees": -15
+      },
       "stancePoses": {
         "blendRealSeconds": 0.20000000000000001,
         "crouching": {
