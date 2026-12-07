@@ -3383,6 +3383,12 @@
       "notLoot": false,
       "tiers": [],
       "usage": []
+    },
+    {
+      "id": "tandem_bogie",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
     }
   ]
 }
