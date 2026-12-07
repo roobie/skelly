@@ -40,6 +40,7 @@ import { sitePalette } from './sitePalette.ts';
 import { type Placement, placedPieces, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 import { type TreePlacement, vegetationPlacements } from './vegetation.ts';
+import { parkedOutline } from './vehicleProjection.ts';
 
 const showroomOf = (registry: Registry, layout: SiteLayoutDef) => {
   const { showroom } = layout;
@@ -52,6 +53,7 @@ const showroomOf = (registry: Registry, layout: SiteLayoutDef) => {
 
 export class AuthoredSite implements Site {
   readonly spawn: Site['spawn'];
+  readonly vehicles: NonNullable<Site['vehicles']>;
   readonly terrain: SiteTerrainPlan;
   readonly placements: readonly Placement[];
   readonly publicCartography: readonly PublicCartographicFeature[];
@@ -172,6 +174,7 @@ export class AuthoredSite implements Site {
         surface: registry.blockIds.get(surface),
       })),
     };
+    this.vehicles = layout.vehicles ?? [];
     const ground = createAuthoredGround(groundData);
     const { height } = ground;
     const player = blocks(layout.player.position);
@@ -193,6 +196,10 @@ export class AuthoredSite implements Site {
       reserved: [
         ...reserved,
         ...protectedBuildings.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
+        // A parked vehicle keeps the clearance a building does, so no tree grows through it or boxes it in.
+        ...this.vehicles.map((vehicle) =>
+          grow(rectBlocks(parkedOutline(registry, vehicle)), tuning.vegetation.obstacleMarginMetres / s),
+        ),
         ...spawnPoints.map(([x, z]) => {
           const cellX = Math.floor(x! / s);
           const cellZ = Math.floor(z! / s);

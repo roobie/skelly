@@ -515,7 +515,8 @@ describe('production vehicle ownership', () => {
 
   it('repeated testHouse registration after restore preserves saved missing parts and placement identity', async () => {
     const runtime = createRuntime();
-    const placement = layoutVehiclePlacements(registry, 'testHouse', 0.5)[0]!;
+    const parked = registry.layouts.get('testHouse')?.vehicles ?? [];
+    const placement = layoutVehiclePlacements(parked, 0.5)[0]!;
     expect(placement).toBeDefined();
     const { fittings } = registry.vehicleBlueprints.get(placement.blueprint)!;
     const absent = fittings.find((fitting) => !fittings.some((other) => other.supportedBy.includes(fitting.id)))!.id;
@@ -524,8 +525,8 @@ describe('production vehicle ownership', () => {
     const decoded = await decodeSave(await encodeFixture(initial), { version: formatVersion, contentLookup });
     const restored = createRuntime(decoded.snapshot);
     const before = capture(restored);
-    registerLayoutVehicles(restored.inventory, registry, 'testHouse', 0.5);
-    registerLayoutVehicles(restored.inventory, registry, 'testHouse', 0.5);
+    registerLayoutVehicles(restored.inventory, parked, 0.5);
+    registerLayoutVehicles(restored.inventory, parked, 0.5);
     expect(restored.inventory.vehicles.idForPlacementKey(placement.placementKey)).toBe(id);
     expect(capture(restored)).toEqual(before);
     const equivalent = createRuntime();

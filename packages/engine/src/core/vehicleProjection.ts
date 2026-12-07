@@ -2,8 +2,9 @@ import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { Item } from './items.ts';
+import type { Rect } from './site.ts';
 import type { SkyBlocker } from './skylight.ts';
-import { type PlacedFitting, placeFitting } from './vehicleBlueprint.ts';
+import { loadVehicleBlueprint, type PlacedFitting, placeFitting } from './vehicleBlueprint.ts';
 import type { VehicleInstance, VehicleInstances } from './vehicleInstances.ts';
 import {
   applyPose,
@@ -50,9 +51,26 @@ export const yawForFacing = (facing: VehicleInstance['facing']): number =>
   ({ n: Math.PI / 2, e: Math.PI, s: -Math.PI / 2, w: 0 })[facing];
 
 /** A facing's yaw is a whole quarter turn, so its basis is exact and box edges stay on block boundaries. */
-const turned = (yaw: number, [x, , z]: Vec3): [number, number] => {
+const turned = (yaw: number, [x, , z]: Readonly<Vec3>): [number, number] => {
   const [cos, sin] = [Math.round(Math.cos(yaw)), Math.round(Math.sin(yaw))];
   return [cos * x + sin * z, cos * z - sin * x];
+};
+
+/**
+ * The ground a blueprint covers parked at `position` with `facing`, in metres: the bounds of its parts' collision,
+ * turned as a placed build's parts are. A site keeps it clear of what it grows or builds.
+ */
+export const parkedOutline = (
+  registry: Registry,
+  { blueprint, position, facing }: { blueprint: string; position: Readonly<Vec3>; facing: VehicleInstance['facing'] },
+): Rect => {
+  const yaw = yawForFacing(facing);
+  const corners = loadVehicleBlueprint(registry, blueprint)
+    .fittings.flatMap(({ collision }) => collision.flatMap(boxCorners))
+    .map((corner) => turned(yaw, corner));
+  const xs = corners.map(([x]) => position[0] + x);
+  const zs = corners.map(([, z]) => position[2] + z);
+  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
 };
 
 const transformPoint = ({ position, yaw, mirror }: VehicleFittingTransform, [x, y, z]: Readonly<Vec3>): Vec3 => {

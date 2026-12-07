@@ -53,12 +53,11 @@ const fixtureRegistry = (sites = frameNames, extra: ReturnType<typeof blueprint>
       ...extra,
     ].map((entry) => [entry.id, entry]),
   ),
-  layouts: new Map(base.layouts).set('fixture_lot', {
-    ...[...base.layouts.values()][0]!,
-    id: 'fixture_lot',
-    vehicles: [{ blueprint: 'fixture_solo', placementKey: 'fixture.solo', position: [0, 0, 0], facing: 'n' }],
-  }),
 });
+
+const soloLot = [
+  { blueprint: 'fixture_solo', placementKey: 'fixture.solo', position: [0, 0, 0] as [number, number, number], facing: 'n' as const },
+];
 
 const registered = (registry: Registry, id: string, key = `fixture.${id}`) => {
   const inventory = new Inventory(registry);
@@ -162,7 +161,7 @@ describe('a build with no parts', () => {
   it('ends when its last part leaves, never reusing its id, and stays ended through a save and re-registration', () => {
     const registry = fixtureRegistry();
     const inventory = new Inventory(registry);
-    registerLayoutVehicles(inventory, registry, 'fixture_lot', 1);
+    registerLayoutVehicles(inventory, soloLot, 1);
     const vehicleId = inventory.vehicles.idForPlacementKey('fixture.solo')!;
     const only = inventory.vehicles.get(vehicleId)!.fittings[0]!;
     const output = { kind: 'pile' as const, pos: [0, 0, 0] as [number, number, number] };
@@ -190,7 +189,7 @@ describe('a build with no parts', () => {
     const restored = Inventory.restoreState(registry, inventory.snapshotState(), undefined, {
       vehicles: structuredClone(inventory.vehicles.snapshotState()),
     });
-    registerLayoutVehicles(restored, registry, 'fixture_lot', 1);
+    registerLayoutVehicles(restored, soloLot, 1);
     expect(restored.vehicles.idForPlacementKey('fixture.solo')).toBeUndefined();
     expect(restored.vehicles.hasEnded('fixture.solo')).toBe(true);
   });
