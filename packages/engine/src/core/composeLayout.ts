@@ -1252,13 +1252,14 @@ const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
 
 /**
  * Fill the grid's free cells: each mix row claims its cells and places what it draws for them, then the rest row takes
- * the cells left. A cell that already holds a placed ask's building is that ask's destination, and a cell whose
- * building finds no room is left empty: only a `guarantee` is a hard count.
+ * the cells left. A cell that already holds part of a placed ask's building is that ask's destination; one that only
+ * a reservation reaches into still tries, and the attempt's overlap check decides. A cell whose building finds no room
+ * is left empty: only a `guarantee` is a hard count.
  */
 const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef['actors']): void => {
   const { seed, registry, scenario, reservations, placements } = state;
   const stream = (part: string) => Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:${part}`);
-  const built = reservations.filter(({ kind }) => kind === 'building' || kind === 'start');
+  const built = [...placements.values()].map((building) => buildingFootprint(registry, building));
   let free = fillCells(scenario.bounds, ask.cellMetres).filter(
     ({ rect }) => !built.some((other) => rectsOverlap(rect, other)),
   );

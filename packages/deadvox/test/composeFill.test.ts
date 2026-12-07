@@ -48,7 +48,8 @@ const scenarioWith = (asks: unknown[], patch: Record<string, unknown> = {}): Com
     settlementKind: 'fixture_city',
     start: { ask: 'home' },
     placement: { apronMetres: 2, attempts: 100 },
-    asks: [{ kind: 'place', id: 'home', template: HUT, at: [-60, -60] }, ...asks],
+    // The home's apron reaches past its cell's east edge, so that neighbour must still take a building beside it.
+    asks: [{ kind: 'place', id: 'home', template: HUT, at: [-42, -60] }, ...asks],
     guarantee: {},
     population: { authoredMarkers: false },
     ...patch,
@@ -95,19 +96,21 @@ const inside = (inner: { x0: number; z0: number; x1: number; z1: number }, outer
 const overlap = (a: SiteReservation, b: SiteReservation) => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
 
 it.each([11, 73])(
-  'gives every free cell one building inside it and leaves a placed ask its own cell (seed %s)',
+  'gives every free cell one building inside it, the cell a placed ask holds excepted (seed %s)',
   (seed) => {
     const scenario = scenarioWith([fill()]);
     const { registry, issues } = load(scenario);
     expect(issues).toEqual([]);
     const { reservations } = composeLayout(seed, registry, scenario);
     const cells = filled(reservations);
-    const [home] = reservations;
+    const apron = scenario.placement.apronMetres;
+    const [{ x0, z0, x1, z1 }] = reservations as [SiteReservation];
+    const home = { ...reservations[0]!, x0: x0 + apron, z0: z0 + apron, x1: x1 - apron, z1: z1 - apron };
     expect(cells.length).toBeGreaterThan(1);
     expect(new Set(cells.map(({ ask }) => ask)).size).toBe(cells.length);
     for (const reserved of cells) {
       expect(inside(reserved, cellOf(reserved)), `${reserved.ask} inside its cell`).toBe(true);
-      expect(overlap(cellOf(reserved) as SiteReservation, home!), `${reserved.ask} shares the home's cell`).toBe(false);
+      expect(overlap(cellOf(reserved) as SiteReservation, home), `${reserved.ask} shares the home's cell`).toBe(false);
     }
     // Every cell but the home's is filled, so the count ties the grid to the bounds without naming a number of cells.
     const grid = ((BOUNDS.x1 - BOUNDS.x0) / CELL) * ((BOUNDS.z1 - BOUNDS.z0) / CELL);
