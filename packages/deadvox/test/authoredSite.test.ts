@@ -12,6 +12,7 @@ import {
   profileHeight,
   rectDistance,
 } from '@skelly/engine/internal/core/authoredTerrain.mjs';
+import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { couldFit } from '@skelly/engine/internal/core/items.ts';
 import { lootTypeIssue, militaryLootItems } from '@skelly/engine/internal/core/loot.ts';
 import { layoutApproaches } from '@skelly/engine/internal/core/lotApproach.ts';
@@ -21,8 +22,9 @@ import { siteGenerationOf } from '@skelly/engine/internal/core/sitePalette.ts';
 import { actorBodyDimensions } from '@skelly/engine/internal/core/spawnClearance.ts';
 import { templateSpawnClearanceIssues } from '@skelly/engine/internal/core/templateSpatial.ts';
 import { compileTemplate, placedBlockAt, placedSpawns } from '@skelly/engine/internal/core/templates.ts';
-// biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
 import * as vegetation from '@skelly/engine/internal/core/vegetation.ts';
+// biome-ignore lint/performance/noNamespaceImport: spyOn must observe the real placement entry point.
+import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { claimedId, ItemFactory } from '@skelly/engine/inventory';
 import { buildingBounds, defaultFoundation, lotOf, standingHeight } from '@skelly/engine/terrain';
 import {
@@ -115,6 +117,30 @@ it('fills a parked vehicle only in a fitted vessel, with a liquid it takes and n
   expect(fill(tank.fitting.id, refused, 1)).toHaveLength(1);
   expect(fill(dry.id, tank.liquid, 1)).toHaveLength(1);
   expect(fill('fixture_missing_fitting', tank.liquid, 1)).toHaveLength(1);
+});
+
+it('levels the ground under a parked vehicle to the floor its wheels stand on', () => {
+  const data = validationLayout('fixture_raised_parking');
+  const blueprint = registry.vehicleBlueprints.keys().next().value!;
+  // Two metres above the site's ground, so only the vehicle's own lot can raise the ground to meet it.
+  const vehicle = { blueprint, placementKey: 'fixture.raised', position: [5, 2.5, 2] as Vec3, facing: 'n' as const };
+  data.vehicles = [vehicle];
+  // The player stands on the vehicle's level apron, which the lot raises with it.
+  data.player.position = [5, 2.5, 5];
+  // The whole base, since the site's terrain needs its generation tuning and palette.
+  const { registry: parking, issues } = load(data);
+  expect(issues).toEqual([]);
+  const site = new AuthoredSite(1, parking, makeScale(0.5), parking.layouts.get(data.id)!);
+  if (site.terrain.kind !== 'authored') {
+    throw new Error('An authored site consumes authored terrain');
+  }
+  const ground = createAuthoredGround(site.terrain.ground);
+  const outline = parkedOutline(parking, vehicle);
+  for (let x = Math.ceil(outline.x0 * 2); x < Math.floor(outline.x1 * 2); x++) {
+    for (let z = Math.ceil(outline.z0 * 2); z < Math.floor(outline.z1 * 2); z++) {
+      expect((ground.height(x, z, data.ground * 2) + 1) / 2).toBe(vehicle.position[1]);
+    }
+  }
 });
 
 it('refuses unsupported parking bays', () => {

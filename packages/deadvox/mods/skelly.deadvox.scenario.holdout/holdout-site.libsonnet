@@ -6,6 +6,20 @@ local context = { usage: ['Residential'], tier: 'Tier1' };
 local bounds = { x0: -244, z0: -244, x1: 756, z1: 756 };
 local shelterAt = [(bounds.x0 + bounds.x1) / 2, (bounds.z0 + bounds.z1) / 2];
 local house = import 'holdout-house.libsonnet';
+// A start resource made to fail, see `packages/deadvox/docs/holdout.md`, "Site placement and the start". It waits by the
+// plot's west side, nose to the plot's front; spot and facing are as the plot stands unturned.
+local worn4x4 = {
+  blueprint: 'classic_4x4',
+  placementKey: 'holdout.worn-4x4',
+  at: [-3.5, 9],
+  facing: 'e',
+  wear: {
+    engine: 0.85, gearbox: 0.8, radiator: 0.8, fuel_pump: 0.75, drive_belt: 0.8, battery: 0.7,
+    front_axle: 0.7, rear_axle: 0.7, front_strut_near: 0.75, front_strut_far: 0.75,
+    front_wheel_near: 0.7, front_wheel_far: 0.65, rear_wheel_near: 0.7, rear_wheel_far: 0.8,
+  },
+  liquids: { fuel_tank: { liquid: 'gasoline', volumeMicrolitres: 4000000 } },
+};
 local plant = import 'holdout-plant.libsonnet';
 local stockpile = function(id, items) {
   id: id,
@@ -68,7 +82,7 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
     start: { ask: 'shelter' },
     placement: { apronMetres: 2, attempts: 1000 },
     asks: [
-      { kind: 'place', id: 'shelter', template: house.id, at: shelterAt },
+      { kind: 'place', id: 'shelter', template: house.id, at: shelterAt, vehicles: [worn4x4] },
       {
         kind: 'place', id: 'starter_stockpile', template: starterStockpile.id, supplies: ['building_materials'],
         distance: { from: 'shelter', curve: [[0, 8], [80, 8], [180, 1], [260, 0]] },

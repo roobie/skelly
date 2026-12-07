@@ -4,6 +4,7 @@ read_if:
   - you're changing Holdout's power plant, wave attention or high-ground threats
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
+  - you're changing the start's parked 4x4, its fuel or its wear
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
   - you're authoring part condition gates, seeded failures or plant service jobs
@@ -52,6 +53,12 @@ shelter whole. Both reasons hold half a cell's diagonal from the centre, a playe
 map's size is a rough size rather than a hard number. Map size and cell size are content. See
 `packages/engine/src/core/schema/scenarios.ts`, `PlaceAskSchema`, for a fixed spot, and
 `packages/deadvox/test/holdoutStart.test.ts` for the property that the start lies on its kit sheet.
+
+The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: the
+first drives spend its fuel, and its worn parts leave it little margin once collisions damage vehicles, so it carries
+the player out and back a few times rather than becoming the run's transport. See
+`packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `worn4x4`, and
+`packages/deadvox/test/composedHoldout.test.ts` for the property that it starts short of fuel and worn.
 
 A destination's envelope has one owner. A road transition docked at a gate belongs to that gate's destination, so it
 lies inside the destination's envelope and not in the road between destinations. See
