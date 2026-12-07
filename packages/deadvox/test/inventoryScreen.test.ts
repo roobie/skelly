@@ -73,6 +73,7 @@ for (const key of [
   'KeyboardEvent',
   'Document',
   'DocumentFragment',
+  'MutationObserver',
 ] as const) {
   Object.defineProperty(globalThis, key, { configurable: true, value: dom[key] });
 }
@@ -2421,7 +2422,16 @@ describe('inventory screen Lit rendering', () => {
     const node = t.root.querySelector<HTMLElement>(`[data-uid="${t.beans.uid}"]`)!;
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
-    const input = { locked: true, menuPointer: true, cursorX: 100, cursorY: 100, moveMenuCursor: () => undefined };
+    const input = {
+      locked: true,
+      menuPointer: true,
+      cursorX: 100,
+      cursorY: 100,
+      moveMenuCursor: (movementX: number, movementY: number) => {
+        input.cursorX += movementX;
+        input.cursorY += movementY;
+      },
+    };
     const adapter = mountMenuPointer({ input, canvas, cursor: document.createElement('div') });
     const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(node);
     const modifiers = {
@@ -2446,8 +2456,9 @@ describe('inventory screen Lit rendering', () => {
       expect(t.screen.selected).toBe(t.beans);
       expect(t.inv.hands.right).toBe(t.beans);
       expect(t.queue.jobs).toHaveLength(0);
-      input.cursorX += 10;
-      canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1 }));
+      const dragMove = new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 1 });
+      Object.defineProperty(dragMove, 'movementX', { value: 10 });
+      canvas.dispatchEvent(dragMove);
       expect(document.querySelector('.inv-ghost')).not.toBeNull();
       canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
       expect(document.querySelector('#inventory-drag-root')?.textContent).toBe('');

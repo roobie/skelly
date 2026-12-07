@@ -33,8 +33,11 @@ export const mutationChangesHitTest = (records: readonly MutationRecord[]) =>
     if (record.type === 'attributes') {
       return record.target instanceof Element && record.oldValue !== record.target.getAttribute(record.attributeName!);
     }
-    // The fixed, pointer-transparent HUD's changing FPS text cannot move or cover a menu target.
-    return !record.target.parentElement?.closest('#hud') && record.oldValue !== record.target.textContent;
+    // Only fixed, pointer-transparent subtrees may promise that text cannot move or cover a hit target.
+    return (
+      !record.target.parentElement?.closest('[data-hit-test-inert-text]') &&
+      record.oldValue !== record.target.textContent
+    );
   });
 
 export interface MenuPointer {

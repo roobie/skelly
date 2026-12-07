@@ -1842,7 +1842,7 @@ try {
     await page.waitForFunction(() => !globalThis.skellyPlayTest.input.locked);
     const deathHits = await stillMenuHitTests();
     process.stdout.write(`MENU_HIT_TESTS death ${JSON.stringify(deathHits)}\n`);
-    assert.equal(deathHits.calls + deathHits.eventCalls, 0, 'idle death card does not hit-test every play frame');
+    assert.equal(deathHits.calls + deathHits.eventCalls, 0, 'death card does not hit-test with the pointer unlocked');
     await page.evaluate(() => {
       const { requestPointerLock } = Element.prototype;
       if (typeof requestPointerLock !== 'function') {
