@@ -1,4 +1,4 @@
-import { type DriveReading, Powertrain } from '@skelly/engine/vehicles';
+import type { DriveReading } from '@skelly/engine/vehicles';
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type ContactContext, type ContactModel, MAX_STEER_RADIANS } from './contactModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
@@ -111,19 +111,19 @@ const frameOf = (body: ContactContext['body']): Frame => {
  * `dropLimitMetres` below the wheels: it cuts the throttle and brakes so it stops short. It does not stop a car pushed
  * or slid over an edge sideways.
  */
-export const createArcadeModel = ({ api, world, body, car, groundKnownAt }: ContactContext): ContactModel => {
+export const createArcadeModel = ({
+  api,
+  world,
+  body,
+  car,
+  powertrain,
+  groundKnownAt,
+}: ContactContext): ContactModel => {
   const { Ray } = api;
   const { massKg } = car;
   const driveline = drivelineOf(car);
   const byTracks = steersByTracks(car);
   const idle = idleFor(car);
-  const powertrain =
-    car.drive &&
-    new Powertrain(
-      car.drive,
-      car.wheels.map(({ leg }) => leg),
-      STEP_SECONDS,
-    );
   let reading: DriveReading | undefined;
   const astern = (): boolean => powertrain?.astern ?? false;
   const wheels = car.wheels.map(({ axle, rollingRadiusMetres, steered }) => ({

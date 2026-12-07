@@ -5,7 +5,6 @@ import {
   type DriveReading,
   groundedTrackMates,
   hangWheels,
-  Powertrain,
   tyreForce,
   type WheelCoupling,
   type WheelGround,
@@ -113,16 +112,9 @@ interface BodyFrame {
  * what a tyre's force may take out of the slip in one step. A wall beside a wheel is not ground, so the cylinder's hits
  * on one give way to a ray under the hub, which finds the ground the wheel really stands on.
  */
-export const createRaycastModel = ({ api, world, body, car }: ContactContext): ContactModel => {
+export const createRaycastModel = ({ api, world, body, car, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const driveline = drivelineOf(car);
-  const powertrain =
-    car.drive &&
-    new Powertrain(
-      car.drive,
-      car.wheels.map(({ leg }) => leg),
-      world.timestep,
-    );
   // The torque each wheel is driven with this step, which a wheel off the ground keeps: its differential gives it its
   // share whatever the others have to grip with.
   let reading: DriveReading | undefined;

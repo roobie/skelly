@@ -238,11 +238,25 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     starter: hooks.keyboard.held(DRIVE_KEYS.starter),
   });
 
-  const putDown = (spike: SpikeWorld, car: TakenCar, placement: ParkedPlacement, liftMetres: number): void => {
-    spike.addCar(car.model, placement, liftMetres, CONTACT_MODELS[contact]);
+  /** What follows the car starts over from wherever the car has been set down. */
+  const followAfresh = (): void => {
     trail.clear();
     controls.reset();
     camera.snap();
+  };
+
+  const putDown = (spike: SpikeWorld, car: TakenCar, placement: ParkedPlacement, liftMetres: number): void => {
+    spike.addCar(car.model, placement, liftMetres, CONTACT_MODELS[contact]);
+    followAfresh();
+  };
+
+  /**
+   * Sets the driven car upright where `pose` is, under the chosen contact model. It stays the same car, so a stalled
+   * engine still needs its starter: no key but the starter's starts an engine.
+   */
+  const setUpright = (spike: SpikeWorld, ground: TerrainSource, pose: CarPose): void => {
+    spike.moveCar(uprightAt(ground, placementOf(pose)), RESET_LIFT_METRES, CONTACT_MODELS[contact]);
+    followAfresh();
   };
 
   /** Ends a replay whose input has run out, and says whether it reproduced the recording. */
@@ -379,7 +393,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       return;
     }
     interrupt();
-    putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
+    setUpright(world, source, pose);
   };
 
   const cycleCamera = (): void => {
@@ -477,7 +491,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       }
       interrupt();
       contact = CONTACT_MODEL_NAMES[(CONTACT_MODEL_NAMES.indexOf(contact) + 1) % CONTACT_MODEL_NAMES.length]!;
-      putDown(world, taken, uprightAt(source, placementOf(pose)), RESET_LIFT_METRES);
+      setUpright(world, source, pose);
       hooks.showNotice(`Spike contact model: ${contact}`);
     },
     toggleRecording() {
