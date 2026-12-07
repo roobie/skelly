@@ -33,14 +33,22 @@ export const finishOf = (pose: CarPose): string =>
     ['rotation', { ...pose.rotation }],
   ]).hash;
 
-type StepRow = readonly [throttle: number, brake: number, steer: number, handbrake: 0 | 1, reverse: 0 | 1];
+type StepRow = readonly [
+  throttle: number,
+  brake: number,
+  steer: number,
+  handbrake: 0 | 1,
+  shift: number | null,
+  starter: 0 | 1,
+];
 
-const rowOf = ({ throttle, brake, steer, handbrake, reverse }: DriveInput): StepRow => [
+const rowOf = ({ throttle, brake, steer, handbrake, shift, starter }: DriveInput): StepRow => [
   throttle,
   brake,
   steer,
   handbrake ? 1 : 0,
-  reverse ? 1 : 0,
+  shift ?? null,
+  starter ? 1 : 0,
 ];
 
 /** A lap as JSON. Numbers round-trip exactly through JSON, so a loaded lap replays like the one recorded. */
@@ -53,14 +61,30 @@ const isModel = (value: unknown): value is ContactModelName =>
 const isSurface = (value: unknown): value is SurfaceKind => (SURFACE_KINDS as readonly unknown[]).includes(value);
 
 const stepOf = (row: unknown): DriveInput => {
-  if (!(Array.isArray(row) && row.length === 5)) {
-    throw new Error('A lap step is not five values');
+  if (!(Array.isArray(row) && row.length === 6)) {
+    throw new Error('A lap step is not six values');
   }
-  const [throttle, brake, steer, handbrake, reverse] = row as unknown[];
-  if (!(isNumber(throttle) && isNumber(brake) && isNumber(steer) && isFlag(handbrake) && isFlag(reverse))) {
+  const [throttle, brake, steer, handbrake, shift, starter] = row as unknown[];
+  if (
+    !(
+      isNumber(throttle) &&
+      isNumber(brake) &&
+      isNumber(steer) &&
+      isFlag(handbrake) &&
+      (shift === null || isNumber(shift)) &&
+      isFlag(starter)
+    )
+  ) {
     throw new Error('A lap step holds a value out of its kind');
   }
-  return { throttle, brake, steer, handbrake: handbrake === 1, reverse: reverse === 1 };
+  return {
+    throttle,
+    brake,
+    steer,
+    handbrake: handbrake === 1,
+    ...(shift === null ? {} : { shift }),
+    starter: starter === 1,
+  };
 };
 
 /** Reads a lap written by `lapJson`, refusing anything that would not replay. */

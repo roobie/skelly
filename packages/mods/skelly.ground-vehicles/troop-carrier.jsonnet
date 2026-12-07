@@ -94,6 +94,6 @@ local apcSupports = {
       gearbox: { from: 'engine' },
       axle_2: { from: 'gearbox', output: 'front' },
       axle_3: { from: 'gearbox', output: 'rear' },
-    }, parts={ gearbox: 'gearbox_heavy_4wd' }) },
+    }, parts={ gearbox: 'gearbox_heavy_automatic_4wd' }) },
   ],
 }))

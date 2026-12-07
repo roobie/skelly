@@ -4323,6 +4323,7 @@
           "brakingNm": 30,
           "idleRevs": 850,
           "redlineRevs": 6000,
+          "startSimSeconds": 0.80000000000000004,
           "torqueCurve": [[850, 80], [2000, 100], [3500, 118], [5000, 110], [6000, 90]]
         },
         "engineVoice": {
@@ -4447,7 +4448,9 @@
         "gearbox": {
           "ratios": [3.6000000000000001, 2.0499999999999998, 1.3600000000000001, 1, 0.80000000000000004],
           "reverseRatio": 3.2999999999999998,
-          "shiftMargin": 0.050000000000000003
+          "shift": "manual",
+          "shiftSimSeconds": 0.25,
+          "slipSimSeconds": 1.5
         },
         "obstruction": {
           "combat": true,
@@ -4749,6 +4752,7 @@
           "brakingNm": 110,
           "idleRevs": 700,
           "redlineRevs": 2900,
+          "startSimSeconds": 1.2,
           "torqueCurve": [[700, 380], [1200, 560], [1800, 640], [2400, 580], [2900, 430]]
         },
         "engineVoice": {
@@ -4885,6 +4889,7 @@
         "gearbox": {
           "ratios": [6.2000000000000002, 3.5, 2.1000000000000001, 1.3500000000000001, 1, 0.78000000000000003],
           "reverseRatio": 5.5999999999999996,
+          "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
@@ -5859,6 +5864,7 @@
           "brakingNm": 40,
           "idleRevs": 800,
           "redlineRevs": 6500,
+          "startSimSeconds": 0.80000000000000004,
           "torqueCurve": [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]]
         },
         "engineVoice": {
@@ -5984,6 +5990,7 @@
           "brakingNm": 75,
           "idleRevs": 750,
           "redlineRevs": 6200,
+          "startSimSeconds": 0.80000000000000004,
           "torqueCurve": [[750, 300], [2000, 400], [3500, 460], [5000, 430], [6200, 330]]
         },
         "engineVoice": {
@@ -6194,7 +6201,9 @@
         "gearbox": {
           "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
           "reverseRatio": 2.6000000000000001,
-          "shiftMargin": 0.050000000000000003
+          "shift": "manual",
+          "shiftSimSeconds": 0.25,
+          "slipSimSeconds": 1.5
         },
         "obstruction": {
           "combat": true,
@@ -6220,7 +6229,9 @@
         "gearbox": {
           "ratios": [2.8999999999999999, 1.8999999999999999, 1.3999999999999999, 1, 0.80000000000000004],
           "reverseRatio": 2.6000000000000001,
-          "shiftMargin": 0.050000000000000003
+          "shift": "manual",
+          "shiftSimSeconds": 0.25,
+          "slipSimSeconds": 1.5
         },
         "obstruction": {
           "combat": true,
@@ -6250,6 +6261,35 @@
         "gearbox": {
           "ratios": [3.6000000000000001, 2.1000000000000001, 1.3999999999999999, 1, 0.80000000000000004],
           "reverseRatio": 3.2999999999999998,
+          "shift": "manual",
+          "shiftSimSeconds": 0.25,
+          "slipSimSeconds": 1.5
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_transaxle_automatic",
+      "model": "gearbox_transaxle",
+      "name": "Automatic transaxle gearbox",
+      "size": [4, 3],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [3.6000000000000001, 2.1000000000000001, 1.3999999999999999, 1, 0.80000000000000004],
+          "reverseRatio": 3.2999999999999998,
+          "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
@@ -7481,6 +7521,7 @@
           "brakingNm": 90,
           "idleRevs": 750,
           "redlineRevs": 3600,
+          "startSimSeconds": 1.2,
           "torqueCurve": [[750, 260], [1400, 380], [2200, 420], [3000, 360], [3600, 280]]
         },
         "engineVoice": {
@@ -7617,7 +7658,9 @@
         "gearbox": {
           "ratios": [4.7999999999999998, 2.7000000000000002, 1.6000000000000001, 1, 0.75],
           "reverseRatio": 4.4000000000000004,
-          "shiftMargin": 0.050000000000000003
+          "shift": "manual",
+          "shiftSimSeconds": 0.40000000000000002,
+          "slipSimSeconds": 1.5
         },
         "obstruction": {
           "combat": true,
@@ -7643,7 +7686,9 @@
         "gearbox": {
           "ratios": [4.7999999999999998, 2.7000000000000002, 1.6000000000000001, 1, 0.75],
           "reverseRatio": 4.4000000000000004,
-          "shiftMargin": 0.050000000000000003
+          "shift": "manual",
+          "shiftSimSeconds": 0.40000000000000002,
+          "slipSimSeconds": 1.5
         },
         "obstruction": {
           "combat": true,
@@ -8154,6 +8199,7 @@
           "brakingNm": 300,
           "idleRevs": 700,
           "redlineRevs": 2600,
+          "startSimSeconds": 1.2,
           "torqueCurve": [[700, 1400], [1200, 2100], [1800, 2400], [2200, 2200], [2600, 1700]]
         },
         "engineVoice": {
@@ -8427,6 +8473,7 @@
         "gearbox": {
           "ratios": [4.2000000000000002, 2.5, 1.6000000000000001, 1],
           "reverseRatio": 4,
+          "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
@@ -8982,6 +9029,7 @@
           "brakingNm": 70,
           "idleRevs": 700,
           "redlineRevs": 5200,
+          "startSimSeconds": 0.80000000000000004,
           "torqueCurve": [[700, 280], [1800, 360], [3000, 400], [4200, 370], [5200, 290]]
         },
         "engineVoice": {
@@ -9454,6 +9502,7 @@
           "brakingNm": 40,
           "idleRevs": 800,
           "redlineRevs": 6500,
+          "startSimSeconds": 0.80000000000000004,
           "torqueCurve": [[800, 110], [2000, 150], [4000, 180], [5500, 165], [6500, 130]]
         },
         "engineVoice": {
@@ -10215,6 +10264,7 @@
           "brakingNm": 160,
           "idleRevs": 700,
           "redlineRevs": 3200,
+          "startSimSeconds": 1.2,
           "torqueCurve": [[700, 600], [1300, 900], [2000, 1000], [2700, 900], [3200, 700]]
         },
         "engineVoice": {
@@ -10362,6 +10412,35 @@
         "gearbox": {
           "ratios": [6.5, 3.7999999999999998, 2.3999999999999999, 1.55, 1, 0.75],
           "reverseRatio": 6,
+          "shift": "manual",
+          "shiftSimSeconds": 0.40000000000000002,
+          "slipSimSeconds": 1.5
+        },
+        "obstruction": {
+          "combat": true,
+          "light": 0.34999999999999998,
+          "sight": true,
+          "sound": true
+        }
+      },
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "gearbox_heavy_automatic",
+      "model": "gearbox_heavy",
+      "name": "Automatic heavy gearbox",
+      "size": [6, 4],
+      "vehicle": {
+        "capabilities": ["transmission"],
+        "drops": {
+          "brass_case": "brass_case_9mm_on_metal",
+          "default": "item_drop_wood"
+        },
+        "gearbox": {
+          "ratios": [6.5, 3.7999999999999998, 2.3999999999999999, 1.55, 1, 0.75],
+          "reverseRatio": 6,
+          "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
@@ -10375,9 +10454,9 @@
     },
     {
       "category": "misc",
-      "id": "gearbox_heavy_4wd",
+      "id": "gearbox_heavy_automatic_4wd",
       "model": "gearbox_heavy",
-      "name": "Heavy gearbox with transfer case",
+      "name": "Automatic heavy gearbox with transfer case",
       "size": [6, 4],
       "vehicle": {
         "capabilities": ["transmission"],
@@ -10388,6 +10467,7 @@
         "gearbox": {
           "ratios": [6.5, 3.7999999999999998, 2.3999999999999999, 1.55, 1, 0.75],
           "reverseRatio": 6,
+          "shift": "automatic",
           "shiftMargin": 0.050000000000000003
         },
         "obstruction": {
@@ -10674,6 +10754,7 @@
           "brakingNm": 220,
           "idleRevs": 650,
           "redlineRevs": 2800,
+          "startSimSeconds": 1.2,
           "torqueCurve": [[650, 700], [1200, 1100], [1700, 1250], [2300, 1050], [2800, 800]]
         },
         "engineVoice": {
@@ -28708,7 +28789,7 @@
             "from": "engine"
           },
           "id": "gearbox",
-          "part": "gearbox_transaxle",
+          "part": "gearbox_transaxle_automatic",
           "supportedBy": ["engine"]
         },
         {
@@ -28992,7 +29073,7 @@
             "from": "engine"
           },
           "id": "gearbox",
-          "part": "gearbox_transaxle",
+          "part": "gearbox_transaxle_automatic",
           "supportedBy": ["engine"]
         },
         {

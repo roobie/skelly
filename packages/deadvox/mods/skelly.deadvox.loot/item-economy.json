@@ -2011,6 +2011,12 @@
       "usage": []
     },
     {
+      "id": "gearbox_transaxle_automatic",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "muscle_car_bonnet",
       "notLoot": false,
       "tiers": [],
@@ -2905,7 +2911,13 @@
       "usage": []
     },
     {
-      "id": "gearbox_heavy_4wd",
+      "id": "gearbox_heavy_automatic",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_heavy_automatic_4wd",
       "notLoot": false,
       "tiers": [],
       "usage": []

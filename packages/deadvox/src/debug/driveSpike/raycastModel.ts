@@ -5,7 +5,6 @@ import {
   type DriveReading,
   groundedTrackMates,
   hangWheels,
-  Powertrain,
   tyreForce,
   type WheelCoupling,
   type WheelGround,
@@ -113,15 +112,9 @@ interface BodyFrame {
  * what a tyre's force may take out of the slip in one step. A wall beside a wheel is not ground, so the cylinder's hits
  * on one give way to a ray under the hub, which finds the ground the wheel really stands on.
  */
-export const createRaycastModel = ({ api, world, body, car }: ContactContext): ContactModel => {
+export const createRaycastModel = ({ api, world, body, car, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const driveline = drivelineOf(car);
-  const powertrain =
-    car.drive &&
-    new Powertrain(
-      car.drive,
-      car.wheels.map(({ leg }) => leg),
-    );
   // The torque each wheel is driven with this step, which a wheel off the ground keeps: its differential gives it its
   // share whatever the others have to grip with.
   let reading: DriveReading | undefined;
@@ -426,6 +419,10 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
 
   return {
     step(input: DriveInput) {
+      // A shift is asked on one step only, so the box hears it even on a step a sleeping body skips.
+      if (input.shift !== undefined) {
+        powertrain?.shift(input.shift, spinRates);
+      }
       const frame = frameOf();
       // An impulse applied to a body that slept while parked does not wake it.
       if (!idle(input)) {
@@ -474,7 +471,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       });
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const slides = contacts.map((contact) => slideOf(frame, contact));
-      const { demand, weights } = driveRequest(car, input);
+      const { demand, weights } = driveRequest(car, input, powertrain?.astern ?? false);
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
