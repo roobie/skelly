@@ -578,6 +578,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       await rapier.awaitRapier();
       restartAt(take(build), lap.start);
       recorder = { kind: 'replaying', lap, at: 0 };
+      controls.replay();
       driving = true;
       hooks.showNotice(`Replaying a lap on ${contact} over ${surface}`);
     },
@@ -610,13 +611,12 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       } else if (action === 'debug.drive-camera') {
         cycleCamera();
       } else {
-        // A replayed lap drives the car, so the driving keys are taken and change nothing until it ends.
-        return recorder.kind === 'replaying' ? controls.owns(action) : controls.press(action);
+        return controls.press(action);
       }
       return true;
     },
     handleRelease(action) {
-      return recorder.kind === 'replaying' ? controls.owns(action) : controls.release(action);
+      return controls.release(action);
     },
     toggleWireframe() {
       wireframe.shown = !wireframe.shown;

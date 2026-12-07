@@ -52,9 +52,19 @@ export class DriveControls {
   private steer = 0;
   private asked: number | undefined;
   private readonly pedal = new ThrottlePedal();
+  /** A replayed lap drives the car, so the driving keys are taken and change nothing until a reset ends it. */
+  private replaying = false;
+  /** The raise key was pressed since the last reset, so its release may step the setting. */
+  private raiseArmed = false;
 
   get throttleSettingPercent(): number {
     return this.pedal.settingPercent;
+  }
+
+  /** Hands the car to a replayed lap until the next reset. */
+  replay(): void {
+    this.replaying = true;
+    this.raiseArmed = false;
   }
 
   /** Asks the box for a gear on the next step; a later ask before that step replaces it. */
@@ -74,6 +84,14 @@ export class DriveControls {
 
   /** Takes a driving key's press; false for any other action. */
   press(action: string): boolean {
+    if (!this.replaying) {
+      this.act(action);
+    }
+    // The raise key acts on its release, and the other held keys are read on each step.
+    return this.owns(action);
+  }
+
+  private act(action: string): void {
     const gear = shiftOf(action);
     if (gear !== undefined) {
       this.shift(gear);
@@ -81,22 +99,24 @@ export class DriveControls {
       this.pedal.press();
     } else if (action === THROTTLE_DOWN_ACTION) {
       this.pedal.lower();
+    } else if (action === THROTTLE_UP_ACTION) {
+      this.raiseArmed = true;
     }
-    // The raise key acts on its release, and the other held keys are read on each step.
-    return this.owns(action);
   }
 
   /**
    * Takes a driving key's release; false for any other action. The raise key steps on its release because its default
    * key, Shift, also starts debug chords: the gate cancels a Shift held into a chord, and a cancelled key sends no
-   * release.
+   * release. It steps only after its own press, so a press the controls ignored, as during a replay, steps nothing.
    */
   release(action: string): boolean {
-    if (action !== THROTTLE_UP_ACTION) {
-      return false;
+    if (action === THROTTLE_UP_ACTION) {
+      if (this.raiseArmed) {
+        this.pedal.raise();
+      }
+      this.raiseArmed = false;
     }
-    this.pedal.raise();
-    return true;
+    return this.owns(action);
   }
 
   step(keys: DriveKeys): DriveInput {
@@ -116,10 +136,15 @@ export class DriveControls {
     };
   }
 
-  /** Centres the wheel, closes the pedal and forgets a shift not yet sent, as for a car just put down. */
+  /**
+   * Centres the wheel, closes the pedal, forgets a shift not yet sent and a raise key pressed, and takes the driving keys
+   * back from a replay, as for a car just put down.
+   */
   reset(): void {
     this.steer = 0;
     this.asked = undefined;
+    this.replaying = false;
+    this.raiseArmed = false;
     this.pedal.reset();
   }
 }

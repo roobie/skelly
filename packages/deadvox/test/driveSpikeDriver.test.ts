@@ -111,6 +111,24 @@ describe('drive controls', () => {
     controls.press('debug.drive-throttle');
     expect(held({ throttle: true }, LONG_HOLD_STEPS, controls).at(-1)?.throttle).toBe(setting / 100);
   });
+  it('takes the driving keys during a replay without acting on them, and acts on them again after a reset', () => {
+    const controls = new DriveControls();
+    controls.press('debug.drive-throttle-down');
+    const setting = controls.throttleSettingPercent;
+    controls.replay();
+    for (const action of ['debug.drive-throttle', 'debug.drive-throttle', 'debug.drive-throttle-down']) {
+      expect(controls.press(action)).toBe(true);
+    }
+    controls.press('debug.drive-throttle-up');
+    // An interruption ends the replay with a reset, and the raise key pressed during it is let go afterwards.
+    controls.reset();
+    controls.release('debug.drive-throttle-up');
+
+    expect(controls.throttleSettingPercent).toBe(setting);
+    expect(held({ throttle: true }, LONG_HOLD_STEPS, controls).at(-1)?.throttle).toBe(setting / 100);
+    controls.press('debug.drive-throttle-down');
+    expect(controls.throttleSettingPercent).toBeLessThan(setting);
+  });
 });
 
 describe('throttle pedal', () => {
