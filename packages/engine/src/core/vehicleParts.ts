@@ -1,11 +1,11 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { movingParts, standingParts, type VehiclePartProjection } from './vehicleProjection.ts';
+import { passableParts, standingParts, type VehiclePartProjection } from './vehicleProjection.ts';
 
 /**
  * Every vehicle's occupied part projections, where each build is: the standing builds' rebuilt only when the
- * collection's revision changes, and the moving builds' when one of them has moved.
+ * collection's revision changes, and the others' when one of them has moved.
  */
 export class VehicleParts {
   private projected: readonly VehiclePartProjection[] = [];
@@ -31,8 +31,8 @@ export class VehicleParts {
     if (this.seenVersion !== version) {
       this.standing = [...standingParts(this.registry, this.vehicles, this.blockSize)];
     }
-    const moving = [...movingParts(this.registry, this.vehicles, this.blockSize)];
-    this.projected = moving.length === 0 ? this.standing : [...this.standing, ...moving];
+    const passable = [...passableParts(this.registry, this.vehicles, this.blockSize)];
+    this.projected = passable.length === 0 ? this.standing : [...this.standing, ...passable];
     this.seenVersion = version;
     this.seenMotion = motion;
     return this.projected;

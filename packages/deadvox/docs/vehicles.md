@@ -230,18 +230,26 @@ moment as it poses the saved one, riders and mirrored twins included, so the pic
 comes to rest, as the build is anchored once and not each frame.
 
 A part blocks where it stands, not where it was built: its collision is the bounds of its boxes as posed, and riders
-come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectVehicleParts`). Picking,
+come along through their carrier (`packages/engine/src/core/vehicleProjection.ts`, `projectBuild`). Picking,
 occupancy, sight and sound all read those boxes, so an open door is walked around, aimed past and heard from where it
 hangs, with no second notion of where the part is to keep in step.
 
 A build likewise blocks where it is, not where it was placed. Whatever moves a build away from its placement is the
-one owner of where it is and tells the instance store, and every reader projects the build from there, so none can
-keep it at the place it left (`packages/engine/src/core/vehicleInstances.ts`, `CarriedVehicle`). While it moves, the
-build blocks no cell and only picking and reach follow it: cell readers are keyed by the store's revision, and a
-revision on every step of a drive would rebuild every one of them on every step. A moving build's collision is
-therefore its mover's own until the simulation has swept collision (#322). Once it stands still it blocks the cells
-of its boxes' bounds where it stands, as a turned part does. A carry is not saved, because nothing moves a build
-across sessions before #322.
+one owner of where it is and tells the instance store, and the simulation's readers, which are its cells, picks,
+reach and part work, project the build from there, so none of them can keep it at the place it left
+(`packages/engine/src/core/vehicleInstances.ts`, `CarriedVehicle`). The drawing is carried separately by the same
+mover, because a frame falls between two steps and shows a pose the simulation never held. The build's sky anchors
+and the shade box it gives the sky stay at its placement until #322, so a carried build is lit as where it was placed
+and shades that spot.
+
+While it moves, the build blocks no cell and only picking and reach follow it: cell readers are keyed by the store's
+revision, and a revision on every step of a drive would rebuild every one of them on every step. A moving build's
+collision is therefore its mover's own until the simulation has swept collision (#322). Once it stops it comes to
+stand and blocks the cells of its boxes' bounds, as a turned part does, but only when no body is in those cells: a
+cell that turned solid around a body would trap it, so a build that stopped around one, or was put back where one now
+stands, stays passable until the body has left, as a door shuts only on a clear doorway
+(`packages/engine/src/game/vehicleStanding.ts`, `settleVehicles`). A carry is not saved, because nothing moves a
+build across sessions before #322.
 
 ### Opening parts
 

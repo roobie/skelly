@@ -501,9 +501,7 @@ export class Inventory {
       vehicles: this.vehicles.snapshotState(),
     });
     // A carry is not saved, and a plan has to meet each build where it is.
-    for (const [id] of this.vehicles.records) {
-      projected.vehicles.carry(id, this.vehicles.carried(id));
-    }
+    projected.vehicles.carryAs(this.vehicles);
     const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;

@@ -252,6 +252,7 @@ import { Survival } from './survival.ts';
 import { ThrowCharge } from './throwCharge.ts';
 import { UNPACK_ACTION, Unpacking } from './unpacking.ts';
 import { registerVehiclePartAction, VEHICLE_PART_ACTION } from './vehiclePartAction.ts';
+import { settleVehicles } from './vehicleStanding.ts';
 import { registerWindowAction } from './windowAction.ts';
 
 export const PHYSICS_RATE = 60;
@@ -2592,6 +2593,13 @@ export const createSession = (options: SessionOptions) => {
   /** A downed body lies on the floor: the player walks over it and a door closes on it, as actors already do. */
   const standingActorBodies = (): Body[] =>
     [...actorStore.entries()].filter(([, actor]) => !actor.incapacitated).map(([, actor]) => actor.body);
+
+  sim.scheduler.register({
+    id: 'vehicle-standing',
+    rate: PHYSICS_RATE,
+    enabled: () => inventory.vehicles.unsettled,
+    tick: () => settleVehicles({ inventory, blockSize: s, player: () => body, others: standingActorBodies }),
+  });
 
   /** A world sound that actors hear when its content gives it a noise. */
   const playNoisyWorldSound = (event: SoundId, position: Vec3): void => {

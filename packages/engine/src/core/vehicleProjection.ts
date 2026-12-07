@@ -222,31 +222,45 @@ function* partsOfBuilds(
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-  moving: boolean,
+  standing: boolean,
 ): IterableIterator<VehiclePartProjection> {
   for (const [vehicleId] of vehicles.records) {
-    if ((vehicles.carried(vehicleId)?.moving ?? false) === moving) {
+    if (vehicles.stands(vehicleId) === standing) {
       yield* projectBuild(registry, vehicles, blockSize, vehicleId);
     }
   }
 }
 
 /**
- * The parts of every build that stands still, where it is placed or carried to. These block cells, and they change
- * only with the collection's revision.
+ * The parts of every build that stands, where it is placed or carried to. These block cells, and they change only
+ * with the collection's revision.
  */
 export const standingParts = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-): IterableIterator<VehiclePartProjection> => partsOfBuilds(registry, vehicles, blockSize, false);
+): IterableIterator<VehiclePartProjection> => partsOfBuilds(registry, vehicles, blockSize, true);
 
-/** The parts of every build that moves, where it is; they block no cell, so only what follows a build live asks. */
-export const movingParts = (
+/**
+ * The parts of every build that does not stand, where it is: one that moves, or one that stopped where a body is.
+ * They block no cell, so only what follows a build live asks.
+ */
+export const passableParts = (
   registry: Registry,
   vehicles: VehicleInstances,
   blockSize: number,
-): IterableIterator<VehiclePartProjection> => partsOfBuilds(registry, vehicles, blockSize, true);
+): IterableIterator<VehiclePartProjection> => partsOfBuilds(registry, vehicles, blockSize, false);
+
+/** The cells a stored build blocks where it is, or would once it stands there. */
+export const buildCells = (
+  registry: Registry,
+  vehicles: VehicleInstances,
+  blockSize: number,
+  vehicleId: number,
+): readonly Vec3[] =>
+  projectBuild(registry, vehicles, blockSize, vehicleId).flatMap(({ boxes }) =>
+    boxes.flatMap((box) => [...cellsOfBox(box, blockSize)]),
+  );
 
 /**
  * Each fitting's pose in world metres, as `VehiclePartProjection.pose`, with the parts in `held` partway along their

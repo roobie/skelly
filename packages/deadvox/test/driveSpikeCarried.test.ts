@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { Inventory } from '@skelly/engine/inventory';
-import { pickInteractionTarget } from '@skelly/engine/sim';
+import { pickInteractionTarget, settleVehicles } from '@skelly/engine/sim';
 import { type VehiclePartProjection, VehicleParts } from '@skelly/engine/vehicles';
-import { raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
+import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
 import { type ParkedPlacement, parkedPlacementOf } from '../src/debug/driveSpike/carModel.ts';
@@ -13,20 +13,25 @@ import { SpikeWorld, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts'
 import { api, FLAT, GROUND_BLOCK, sourceOf, wheeledCars } from './driveSpikeSupport.ts';
 import { registry, scale } from './snapshotTestSupport.ts';
 
+type Boxes = VehiclePartProjection['boxes'];
+
 const { blockSize } = scale;
 const LIFT_METRES = 0.2;
 /** Far enough that no cell of the build where it stops is one it stood in parked. */
 const DRIVEN_METRES = 30;
-/** A held car that does not stand by then never will. */
+/** A car that has not covered the distance by then never will, and a held one that does not stop never will. */
+const DRIVE_SECONDS = 60;
 const REST_SECONDS = 30;
 /** How far a probe looks for the build, from above its highest box, in blocks. */
 const PROBE_BLOCKS = 4;
+/** Blocks from every build of the fixture, so a body there is in nobody's way. */
+const AWAY: Vec3 = [400, GROUND_BLOCK + 1, 400];
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
 });
 
-/** A build parked in a simulation of its own, with the spike car that is its body once taken. */
+/** A build parked in a simulation of its own, with the spike car that is its body once taken, and one body about. */
 const takenBuild = () => {
   const [car] = wheeledCars(1);
   if (!car) {
@@ -44,18 +49,39 @@ const takenBuild = () => {
   spike.addCar(car.model, parked, LIFT_METRES, CONTACT_MODELS.raycast);
 
   const rest = new CarRest();
+  const body: Body = { pos: [...AWAY], vel: [0, 0, 0], halfWidth: 0.6, height: 3.6, onGround: true };
 
-  /** Steps the car as the spike does, handing the simulation its pose after each step. */
-  const step = (): void => {
-    spike.step();
-    vehicles.carry(id, rest.carried(parked, spike.carPose()!, 1));
-  };
-
-  /** Where the build's boxes stand, as the pick and the reach read them. */
+  /** Where the build's boxes are, as the pick and the reach read them. */
   const boxes = () => parts.boxesOf(id);
 
+  /** Stands the body in the first of `standing`, or out of every build's way. */
+  const standBody = (standing?: Boxes): void => {
+    const box = standing?.[0];
+    body.pos = box
+      ? [(box.min[0] + box.max[0]) / 2 / blockSize, box.min[1] / blockSize, (box.min[2] + box.max[2]) / 2 / blockSize]
+      : [...AWAY];
+  };
+
+  /** What the session does each step for builds that stopped. */
+  const settle = (): void => settleVehicles({ inventory, blockSize, player: () => body, others: () => [] });
+
+  /** Steps the car as the spike does, handing the simulation its pose after each step; the body rides if asked. */
+  const step = (riding = false): void => {
+    spike.step();
+    vehicles.carry(id, rest.carried(parked, spike.carPose()!, 1));
+    if (riding) {
+      standBody(boxes());
+    }
+    settle();
+  };
+
+  const handBack = (): void => {
+    vehicles.carry(id, undefined);
+    settle();
+  };
+
   /** A point above the middle of one of `standing`, and whether a ray down from it meets a cell or a part of the build. */
-  const probe = (standing: VehiclePartProjection['boxes']) => {
+  const probe = (standing: Boxes) => {
     const top = Math.max(...standing.map((box) => box.max[1]));
     const { min, max } = standing[0]!;
     const origin: Vec3 = [(min[0] + max[0]) / 2 / blockSize, top / blockSize + 1, (min[2] + max[2]) / 2 / blockSize];
@@ -78,58 +104,79 @@ const takenBuild = () => {
     };
   };
 
-  const moving = (): boolean => vehicles.carried(id)?.moving ?? false;
+  const stopped = (): boolean => vehicles.carried(id)?.moving === false;
 
-  /** Drives off under full throttle, then holds the car as the spike holds one its driver left, until it stands. */
-  const driveAway = (): void => {
+  /** Steps until `done`, or throws once `seconds` of steps have not got there. */
+  const stepUntil = (done: () => boolean, seconds: number, riding: boolean): void => {
+    for (let tick = 0; !done(); tick++) {
+      if (tick >= seconds / STEP_SECONDS) {
+        throw new Error(`The car did not get there in ${seconds} simulated seconds`);
+      }
+      step(riding);
+    }
+  };
+
+  /** Drives off under full throttle, then holds the car as the spike holds one its driver left, until it stops. */
+  const driveAway = (riding = false): void => {
     const start = spike.carPose()!.position;
     const travelled = (): number => {
       const { x, z } = spike.carPose()!.position;
       return Math.hypot(x - start.x, z - start.z);
     };
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
-    while (travelled() < DRIVEN_METRES) {
-      step();
-    }
+    stepUntil(() => travelled() >= DRIVEN_METRES, DRIVE_SECONDS, riding);
     spike.driveInput = PARKED_INPUT;
-    for (let tick = 0; tick < REST_SECONDS / STEP_SECONDS && moving(); tick++) {
-      step();
-    }
-    if (moving()) {
-      throw new Error('The held car never came to stand');
-    }
+    stepUntil(stopped, REST_SECONDS, riding);
   };
 
-  return { id, vehicles, register, parts, spike, step, moving, boxes, probe, driveAway };
+  return { id, vehicles, register, parts, spike, step, settle, handBack, standBody, boxes, probe, driveAway };
 };
+
+const BLOCKS = { cell: true, pick: 'vehicle' };
+const PASSABLE = { cell: false, pick: 'vehicle' };
+const GONE = { cell: false, pick: undefined };
 
 describe('a build the drive spike took', () => {
   it('blocks and is picked where its car came to rest, and no longer where it was parked', () => {
     const { boxes, probe, driveAway, spike } = takenBuild();
     const placed = boxes();
-    expect(probe(placed), 'parked').toEqual({ cell: true, pick: 'vehicle' });
+    expect(probe(placed), 'parked').toEqual(BLOCKS);
 
     driveAway();
 
-    expect(probe(placed), 'where it was parked').toEqual({ cell: false, pick: undefined });
-    expect(probe(boxes()), 'where it came to rest').toEqual({ cell: true, pick: 'vehicle' });
+    expect(probe(placed), 'where it was parked').toEqual(GONE);
+    expect(probe(boxes()), 'where it came to rest').toEqual(BLOCKS);
+    const { x, z } = spike.carPose()!.position;
+    const around = (axis: 0 | 2, value: number): boolean =>
+      Math.min(...boxes().map(({ min }) => min[axis])) < value &&
+      value < Math.max(...boxes().map(({ max }) => max[axis]));
+    expect(around(0, x) && around(2, z), 'its boxes are around its car').toBe(true);
     spike.dispose();
   });
 
-  it('blocks no cell while its car moves, is picked where the car is, and rebuilds no cell projection for a step', () => {
-    const { vehicles, boxes, probe, step, moving, spike } = takenBuild();
+  it('blocks no cell while its car moves, and is picked where the car is', () => {
+    const { vehicles, id, boxes, probe, step, spike } = takenBuild();
     const placed = boxes();
     spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
-    step();
-    const { version } = vehicles;
     for (let tick = 0; tick < 1 / STEP_SECONDS; tick++) {
       step();
     }
 
-    expect(moving(), 'the car is under way').toBe(true);
+    expect(vehicles.carried(id)?.moving, 'the car is under way').toBe(true);
     expect(probe(placed).cell, 'where it was parked').toBe(false);
-    expect(probe(boxes()), 'where it is').toEqual({ cell: false, pick: 'vehicle' });
-    expect(vehicles.version, 'the cell projections stand').toBe(version);
+    expect(probe(boxes()), 'where it is').toEqual(PASSABLE);
+    spike.dispose();
+  });
+
+  it('leaves the cell projections standing through a step of its moving car', () => {
+    const { vehicles, step, spike } = takenBuild();
+    spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+    step();
+    const { version } = vehicles;
+
+    step();
+
+    expect(vehicles.version).toBe(version);
     spike.dispose();
   });
 
@@ -142,21 +189,48 @@ describe('a build the drive spike took', () => {
 
     expect(vehicles.carried(neighbour)).toBeUndefined();
     expect(parts.boxesOf(neighbour)).toEqual(before);
-    expect(probe(before), 'the neighbour').toEqual({ cell: true, pick: 'vehicle' });
+    expect(probe(before), 'the neighbour').toEqual(BLOCKS);
     spike.dispose();
   });
 
   it('stands where it is placed again once nothing carries it', () => {
-    const { id, vehicles, boxes, probe, driveAway, spike } = takenBuild();
+    const { boxes, probe, driveAway, handBack, spike } = takenBuild();
     const placed = boxes();
     driveAway();
     const rested = boxes();
 
-    vehicles.carry(id, undefined);
+    handBack();
 
     expect(boxes()).toEqual(placed);
-    expect(probe(placed), 'where it is placed').toEqual({ cell: true, pick: 'vehicle' });
-    expect(probe(rested), 'where it had come to rest').toEqual({ cell: false, pick: undefined });
+    expect(probe(placed), 'where it is placed').toEqual(BLOCKS);
+    expect(probe(rested), 'where it had come to rest').toEqual(GONE);
+    spike.dispose();
+  });
+
+  it('does not stand around a body where its car stopped, and stands once the body has left', () => {
+    const { boxes, probe, driveAway, standBody, settle, spike } = takenBuild();
+
+    driveAway(true);
+
+    expect(probe(boxes()), 'around the body').toEqual(PASSABLE);
+    standBody();
+    settle();
+    expect(probe(boxes()), 'once the body has left').toEqual(BLOCKS);
+    spike.dispose();
+  });
+
+  it('does not stand back where it is placed over a body there, and stands once the body has left', () => {
+    const { boxes, probe, driveAway, handBack, standBody, settle, spike } = takenBuild();
+    const placed = boxes();
+    driveAway();
+    standBody(placed);
+
+    handBack();
+
+    expect(probe(placed), 'over the body').toEqual(PASSABLE);
+    standBody();
+    settle();
+    expect(probe(placed), 'once the body has left').toEqual(BLOCKS);
     spike.dispose();
   });
 });

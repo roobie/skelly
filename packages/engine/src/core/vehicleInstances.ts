@@ -302,7 +302,8 @@ const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
 /**
  * A build away from its placement. Whatever moves it is the one owner of where it is, so nothing else keeps a pose
  * for it. A moving build blocks no cell: it sweeps them, which is its mover's own collision to answer until the
- * simulation has swept collision (#322). Once it stands still it blocks the cells it stands in, as a parked build does.
+ * simulation has swept collision (#322). Once it stops it comes to stand, and blocks the cells it stands in as a parked
+ * build does, when no body is in them: a cell that turned solid around a body would trap it.
  */
 export interface CarriedVehicle {
   /** The rigid move, in world metres, from where the build is placed to where it is. */
@@ -322,11 +323,13 @@ export class VehicleInstances {
   private readonly store = new MapEntityStore<VehicleInstance>();
   private ended = new Set<string>();
   private readonly carries = new Map<number, CarriedVehicle>();
+  /** The builds that stopped, or were put back where they are placed, and have not come to stand yet. */
+  private readonly waiting = new Set<number>();
   /** Changes with a build or pose replacement, so derived physical projections rebuild. */
   version = 0;
   /**
-   * Changes with each move of a moving build, which `version` leaves alone: a moving build blocks no cell, so only
-   * what follows it live reads this, and a drive does not rebuild every cell projection on every step.
+   * Changes with each move of a build that does not stand, which `version` leaves alone: such a build blocks no cell,
+   * so only what follows it live reads this, and a drive does not rebuild every cell projection on every step.
    */
   motion = 0;
 
@@ -352,28 +355,67 @@ export class VehicleInstances {
     return this.carries.get(id);
   }
 
+  /** Whether build `id` stands, and so blocks the cells it is in. */
+  stands(id: number): boolean {
+    return !(this.carries.get(id)?.moving || this.waiting.has(id));
+  }
+
+  /** Whether some build waits to come to stand, so `settle` has work. */
+  get unsettled(): boolean {
+    return this.waiting.size > 0;
+  }
+
   /**
-   * Carries build `id` away from its placement, or stands it back there once `carried` is undefined. A carry is not
-   * saved: what moves the build owns where it is, and nothing moves one across sessions before #322.
+   * Carries build `id` away from its placement, or puts it back there once `carried` is undefined. A build put
+   * anywhere new does not stand until `settle` finds it clear. A carry is not saved: what moves the build owns where
+   * it is, and nothing moves one across sessions before #322.
    */
   carry(id: number, carried: CarriedVehicle | undefined): void {
     if (!this.store.get(id)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
-    const was = this.carries.get(id);
-    if (sameCarry(was, carried)) {
+    if (sameCarry(this.carries.get(id), carried)) {
       return;
     }
+    const stood = this.stands(id);
     if (carried) {
       this.carries.set(id, carried);
     } else {
       this.carries.delete(id);
     }
-    if (was?.moving && carried?.moving) {
-      this.motion += 1;
+    if (carried?.moving) {
+      this.waiting.delete(id);
     } else {
-      this.version += 1;
+      this.waiting.add(id);
     }
+    if (stood) {
+      this.version += 1;
+    } else {
+      this.motion += 1;
+    }
+  }
+
+  /** Stands every stopped build `clear` finds free to block its cells; the rest wait for the next call. */
+  settle(clear: (id: number) => boolean): void {
+    for (const id of [...this.waiting]) {
+      if (clear(id)) {
+        this.waiting.delete(id);
+        this.version += 1;
+      }
+    }
+  }
+
+  /** Takes every build to where `other` has it, standing or not, so a plan made on a copy meets each one there. */
+  carryAs(other: VehicleInstances): void {
+    this.carries.clear();
+    this.waiting.clear();
+    for (const [id, carried] of other.carries) {
+      this.carries.set(id, carried);
+    }
+    for (const id of other.waiting) {
+      this.waiting.add(id);
+    }
+    this.version += 1;
   }
 
   /** Whether the build placed under `key` ended; its placement then stays empty. */
@@ -440,6 +482,7 @@ export class VehicleInstances {
     }
     this.ended.add(vehicle.placementKey);
     this.carries.delete(id);
+    this.waiting.delete(id);
     this.version += 1;
   }
 
@@ -476,6 +519,7 @@ export class VehicleInstances {
     this.store.restore(entries, state.nextId);
     this.ended = new Set(state.ended);
     this.carries.clear();
+    this.waiting.clear();
     this.version += 1;
   }
 }
