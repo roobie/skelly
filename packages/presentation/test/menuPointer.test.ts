@@ -13,10 +13,10 @@ document.body.append(canvas, cursor);
 const input = { locked: true, menuPointer: true, cursorX: 20, cursorY: 40, moveMenuCursor: () => undefined };
 let underCursor: Element | null = null;
 Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => underCursor });
-const pointer = mountMenuPointer({ input, canvas, cursor });
-
 const host = document.createElement('div');
+host.id = 'inventory';
 document.body.append(host);
+const pointer = mountMenuPointer({ input, canvas, cursor });
 afterEach(() => {
   render(html``, host);
   (document.activeElement as HTMLElement | null)?.blur();
@@ -108,6 +108,11 @@ it('reuses the menu hit until the cursor moves or the menu DOM changes', async (
     expect(hitTest).not.toHaveBeenCalled();
 
     input.cursorX += 1;
+    pointer.update();
+    expect(hitTest).toHaveBeenCalledOnce();
+    hitTest.mockClear();
+
+    render(html`<button id="fixture-same-task-hit" type="button">same task</button>`, host);
     pointer.update();
     expect(hitTest).toHaveBeenCalledOnce();
     hitTest.mockClear();

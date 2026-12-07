@@ -581,6 +581,27 @@ try {
       menu.update();
     });
     assert.equal(await factCopy.isVisible(), false, 'drawn cursor departure retires the rule');
+    const stillPointerHitTests = await page.evaluate(async () => {
+      const { input, menu } = globalThis.scrollFixture;
+      input.setPointerModeForTest(true);
+      menu.update();
+      const hitTest = document.elementFromPoint.bind(document);
+      let calls = 0;
+      document.elementFromPoint = (x, y) => {
+        calls += 1;
+        return hitTest(x, y);
+      };
+      try {
+        for (let frame = 0; frame < 3; frame++) {
+          await new Promise(requestAnimationFrame);
+          menu.update();
+        }
+      } finally {
+        document.elementFromPoint = hitTest;
+      }
+      return calls;
+    });
+    assert.equal(stillPointerHitTests, 0, 'a still menu cursor does not hit-test each browser frame');
     await page.evaluate(() => {
       globalThis.scrollFixture.input.setPointerModeForTest(false);
       globalThis.scrollFixture.menu.update();
