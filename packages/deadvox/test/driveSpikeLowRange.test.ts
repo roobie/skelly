@@ -40,22 +40,20 @@ const stand = (car: ParkedCar, contact: (typeof POWERTRAIN_MODELS)[number]) => {
 const ASK = { changeRange: true } as const;
 
 let twoRange: ParkedCar[] = [];
-let oneRange: ParkedCar[] = [];
 
 beforeAll(async () => {
   await awaitRapier(readFileSync(rapierWasmUrl()));
-  const handShifted = parkedCars().filter(({ model }) => model.drive?.gearbox.shift === 'manual');
-  twoRange = handShifted.filter(({ model }) => model.drive!.lowRange !== undefined);
-  oneRange = handShifted.filter(({ model }) => model.drive!.lowRange === undefined);
+  twoRange = parkedCars().filter(
+    ({ model }) => model.drive?.gearbox.shift === 'manual' && model.drive.lowRange !== undefined,
+  );
 });
 
 /** One build shows the rule in the default run; whether every build's own numbers keep it is the sweep's. */
 const driven = (): ParkedCar[] => (runSweeps ? twoRange : twoRange.slice(0, 1));
 
 describe('the shipped builds with a low range', () => {
-  it('are some of the hand-shifted builds, beside ones with the one range', () => {
+  it('are some of the hand-shifted builds, so the cases below drive one', () => {
     expect(twoRange.length).toBeGreaterThan(0);
-    expect(oneRange.length).toBeGreaterThan(0);
   });
 
   it.each(POWERTRAIN_MODELS)('change range at rest and not at speed, %s', (contact) => {

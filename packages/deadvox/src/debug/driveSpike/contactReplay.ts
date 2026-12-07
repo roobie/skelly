@@ -277,8 +277,11 @@ export interface ContactReplay {
   readonly movedMetres: number;
   /** The gears the car was in, in the order it first used them; empty for a model that reports none. */
   readonly gears: readonly number[];
-  /** The ranges the car was in, one entry for each time it entered one; empty for a car that has only the one. */
-  readonly ranges: readonly DriveRange[];
+  /**
+   * The range the car was in each time its driver asked for the other, and last the one it ended in. An entry is
+   * undefined while the model has read no range: the arcade model reads none before the car first drives.
+   */
+  readonly rangesWhenAsked: readonly (DriveRange | undefined)[];
   /** Whether the car's engine stalled on the way. */
   readonly stalled: boolean;
 }
@@ -294,19 +297,19 @@ const replayOf = (
   spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const trace: Trace[] = [];
   const gears = new Set<number>();
-  const ranges: DriveRange[] = [];
+  const rangesWhenAsked: (DriveRange | undefined)[] = [];
   let [farthestSquared, stalled] = [0, false];
   for (let tick = 0; tick < steps; tick++) {
     spike.driveInput = drive(tick);
+    if (spike.driveInput.changeRange) {
+      rangesWhenAsked.push(spike.driveReading()?.range);
+    }
     spike.step();
     const { position, rotation } = spike.carPose()!;
     const reading = spike.driveReading();
     if (reading) {
       gears.add(reading.gear);
       stalled ||= reading.stalled;
-    }
-    if (reading?.range && reading.range !== ranges.at(-1)) {
-      ranges.push(reading.range);
     }
     const [dx, dz] = [position.x - start.position[0], position.z - start.position[2]];
     farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
@@ -326,8 +329,9 @@ const replayOf = (
       ]),
     );
   }
+  rangesWhenAsked.push(spike.driveReading()?.range);
   spike.dispose();
-  return { trace, movedMetres: Math.sqrt(farthestSquared), gears: [...gears], ranges, stalled };
+  return { trace, movedMetres: Math.sqrt(farthestSquared), gears: [...gears], rangesWhenAsked, stalled };
 };
 
 /** Every scenario on every contact model and surface, keyed `"<scenario> <model> <surface>"`. */

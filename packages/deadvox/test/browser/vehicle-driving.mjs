@@ -86,7 +86,7 @@ function inspect(baseline, driving) {
  * @param {ReturnType<typeof ContactReplay.runContactReplay>} replays
  */
 function inspectReplays(replays) {
-  for (const [cell, { movedMetres, gears, ranges, stalled }] of Object.entries(replays)) {
+  for (const [cell, { movedMetres, gears, rangesWhenAsked, stalled }] of Object.entries(replays)) {
     assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
     // The jointed model's wheels are motors that chase a speed, so it has no gears or ranges to change.
     if (cell.includes(' jointed ')) {
@@ -99,10 +99,15 @@ function inspectReplays(replays) {
       assert(gears.length > 2, `${cell}: the replayed car is shifted by hand (${gears})`);
       assert(stalled, `${cell}: the replayed car stalls`);
     }
-    // Had the drive taken the change asked for at speed, the car would end in low. Only the end is compared, because
-    // a model that holds a standing car still reads no range before the car first drives.
+    // Low when asked at speed, so the ask at rest was taken; still low when next asked at rest, so the one at speed
+    // was refused; high at the end. The range at the first ask is left out: a model that holds a standing car still
+    // reads none before the car first drives.
     if (cell.startsWith('three-axle range change')) {
-      assert.deepEqual(ranges.slice(-2), ['low', 'high'], `${cell}: the replayed car changes range only at rest`);
+      assert.deepEqual(
+        rangesWhenAsked.slice(1),
+        ['low', 'low', 'high'],
+        `${cell}: the replayed car changes range only at rest`,
+      );
     }
   }
 }

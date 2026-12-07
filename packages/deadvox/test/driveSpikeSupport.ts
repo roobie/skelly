@@ -130,6 +130,7 @@ export const settleInLow = (spike: SpikeWorld): void => {
   }
   spike.driveInput = { ...braked, changeRange: true };
   spike.step();
+  spike.driveInput = braked;
 };
 
 /** Parked builds whose driver shifts the gearbox, read from the shipped content by that property rather than by id. */
