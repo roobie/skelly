@@ -1720,21 +1720,28 @@ describe('inventory screen Lit rendering', () => {
       (candidate) =>
         candidate.mount === 'rail-bottom' && model.gun!.compatibility?.[candidate.id]?.includes('foregrip'),
     );
-    if (!(slot && test.inv.consume(test.beans) && test.inv.add(firearm, { kind: 'hand', side: 'right' }) && test.inv.add(foregrip, { kind: 'pile', pos: [0, 0, 0] }))) {
+    if (
+      !(
+        slot &&
+        test.inv.consume(test.beans) &&
+        test.inv.add(firearm, { kind: 'hand', side: 'right' }) &&
+        test.inv.add(foregrip, { kind: 'pile', pos: [0, 0, 0] })
+      )
+    ) {
       throw new Error('Fixture could not place the held rifle and pile foregrip');
     }
     const handling = new FirearmAttachmentHandling(test.inv, test.queue, () => [0, 0, 0]);
     test.hooks.attachmentCandidates = (firearmUid, slotId) => handling.offers(firearmUid, slotId);
     test.screen.selected = firearm;
     test.screen.update();
-    const fit = () => test.root.querySelector(`[data-attachment-slot="${slot.id}"] button.inv-option`);
-    expect(fit()).not.toBeNull();
+    const fitButton = () => test.root.querySelector(`[data-attachment-slot="${slot.id}"] button.inv-option`);
+    expect(fitButton()).not.toBeNull();
 
     test.inv.canReach = () => false;
     test.hooks.nearby = () => [];
     test.screen.update();
 
-    expect(fit()).toBeNull();
+    expect(fitButton()).toBeNull();
   });
 
   it('names every firearm slot from its mount kind in content, never by its raw id', () => {

@@ -1834,7 +1834,10 @@ export class InventoryScreen {
     const wakeAt = status.wakeAt ?? '';
     if (wakeAt !== this.wakeDrawn) {
       this.wakeDrawn = wakeAt;
-      render(wakeTemplate(status.wakeAt, this.text(), (step) => this.stepWake(step)), this.root.querySelector('.inv-wake')!);
+      render(
+        wakeTemplate(status.wakeAt, this.text(), (step) => this.stepWake(step)),
+        this.root.querySelector('.inv-wake')!,
+      );
     }
   }
 
