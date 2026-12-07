@@ -248,7 +248,7 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
   };
   const hitTestObserver = new MutationObserver(invalidateHitTest);
   for (const menuRoot of document.querySelectorAll(
-    '#inventory, #crafting, #reading, #inventory-drag-root, #overlay, #death',
+    '#inventory, #crafting, #reading, #inventory-drag-root, #overlay, #death, #rest',
   )) {
     hitTestObserver.observe(menuRoot, { attributes: true, childList: true, characterData: true, subtree: true });
   }
