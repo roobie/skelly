@@ -107,7 +107,7 @@ const searchDowned = async (page, { id }, front) => {
   await lookTo(page, await page.evaluate((actorId) => globalThis.savedBodies.downedLook(actorId), id));
   const target = await page.evaluate(() => globalThis.skellyPlayTest.interactionTargetAt());
   record(JSON.stringify({ downed: id, target }));
-  assert.deepEqual({ kind: target?.kind, id: target?.id }, { kind: 'body', id });
+  assert.deepEqual(target?.kind === 'body' ? { kind: target.kind, id: target.id } : target, { kind: 'body', id });
   assert.equal(await page.evaluate((actorId) => globalThis.savedBodies.downedKitInReach(actorId), id), false);
   await tapAction(page, 'world.interact');
   await waitForSimulation(
@@ -330,7 +330,7 @@ export const savedBodyFlow = async (browser, port, root, createPage) => {
     const [downed] = await page.evaluate(() => globalThis.savedBodies.subjects());
     assert.ok(downed !== undefined, 'the fixture keeps a living subject to down');
     const finished = await searchDowned(page, downed, front);
-    assert.equal(finished.searched, true, 'finishing a searched downed actor leaves a searched body');
+    assert.equal(finished?.searched, true, 'finishing a searched downed actor leaves a searched body');
     const reserves = await page.evaluate(() => globalThis.savedBodies.subjects());
     await page.evaluate((actors) => {
       for (const actor of actors) {
