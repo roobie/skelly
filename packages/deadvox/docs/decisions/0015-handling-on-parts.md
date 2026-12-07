@@ -103,8 +103,8 @@ wheels, a locked wheel puts no heat into its brake, and both builds then stop by
 grip. Fade shows weight only on a brake that is already near the cap, where the cap has
 done the telling, and it adds a heat per wheel that a save, a replay and a fingerprint
 must carry, and a first stop unlike the fifth. Heat can be laid on the cap if repeated
-stops are ever to matter. The braking probe in `docs/vehicle-feasibility.md`, "Handling
-probes", measures the choice.
+stops are ever to matter. The braking probe measures the choice; see
+`docs/vehicle-feasibility.md`, "Handling probes".
 
 The part a wheel rests on carries the brake, and only that part
 (`packages/engine/src/core/vehicleBrakes.ts`, `brakesOf`): a brake further down the chain
