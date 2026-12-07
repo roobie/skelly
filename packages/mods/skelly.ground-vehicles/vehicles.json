@@ -11436,7 +11436,7 @@
       "category": "misc",
       "id": "cab_over_field_car_blackout_lamp",
       "model": "cab_over_field_car_blackout_lamp",
-      "name": "Blackout lamp",
+      "name": "Cab-over 4×4 blackout lamp",
       "size": [2, 1],
       "vehicle": {
         "capabilities": ["light"],
@@ -11499,7 +11499,7 @@
       "category": "misc",
       "id": "cab_over_field_car_wiper",
       "model": "cab_over_field_car_wiper",
-      "name": "Wiper",
+      "name": "Cab-over 4×4 wiper",
       "size": [6, 1],
       "vehicle": {
         "capabilities": [],
@@ -11541,7 +11541,7 @@
       "category": "misc",
       "id": "cab_over_field_car_crew_seat",
       "model": "cab_over_field_car_crew_seat",
-      "name": "Crew seat",
+      "name": "Cab-over 4×4 crew seat",
       "size": [4, 10],
       "vehicle": {
         "capabilities": ["seat"],
@@ -11560,7 +11560,7 @@
     },
     {
       "category": "misc",
-      "id": "cab_over_field_car_axle",
+      "id": "cab_over_field_car_rear_axle",
       "model": "cab_over_field_car_axle",
       "name": "Cab-over 4×4 rear axle",
       "size": [12, 4],
@@ -11570,7 +11570,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "finalDrive": 4.5999999999999996,
+        "finalDrive": 8.3064392715838817,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11578,7 +11578,7 @@
           "sound": true
         },
         "suspension": {
-          "articulationMetres": 0.49600000000000022,
+          "articulationMetres": 0.34716922133973432,
           "kind": "solid",
           "springTrackMetres": 0.92000000000000004
         }
@@ -11597,7 +11597,7 @@
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
         },
-        "finalDrive": 4.5999999999999996,
+        "finalDrive": 8.3064392715838817,
         "obstruction": {
           "combat": true,
           "light": 0.34999999999999998,
@@ -11605,7 +11605,7 @@
           "sound": true
         },
         "suspension": {
-          "articulationMetres": 0.43600000000000017,
+          "articulationMetres": 0.3813167883647573,
           "kind": "solid",
           "springTrackMetres": 0.92000000000000004
         }
@@ -11616,7 +11616,7 @@
       "category": "misc",
       "id": "cab_over_field_car_transfer_case",
       "model": "cab_over_field_car_transfer_case",
-      "name": "Transfer case",
+      "name": "Cab-over 4×4 transfer case",
       "size": [4, 3],
       "vehicle": {
         "capabilities": ["transmission", "structure"],
@@ -11684,7 +11684,7 @@
       "category": "misc",
       "id": "cab_over_field_car_downpipe",
       "model": "cab_over_field_car_downpipe",
-      "name": "Exhaust downpipe",
+      "name": "Cab-over 4×4 exhaust downpipe",
       "size": [4, 2],
       "vehicle": {
         "capabilities": [],
@@ -34631,7 +34631,7 @@
           },
           "finish": "paint-olive",
           "id": "rear_axle",
-          "part": "cab_over_field_car_axle",
+          "part": "cab_over_field_car_rear_axle",
           "supportedBy": ["frame"]
         },
         {

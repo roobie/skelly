@@ -43,9 +43,9 @@ local rolling(fittings) = [fitting { spin: true } for fitting in fittings];
 // its origin; shared parts are placed by their own frames.
 local origin = [0, 0, 0];
 local pileSize = vehicles.pileSize;
-// A portal axle gears down twice, at its differential and again in the drop box at each hub, so its final drive is
-// lower than a road axle's.
-local portalAxle(id, name, capabilities=['structure']) = part(id, name, [12, 4], capabilities) + { vehicle+: { finalDrive: 4.6 } };
+// A portal axle gears down twice, at its differential and again in the drop box at each hub, and its final drive is
+// the product of the two.
+local portalAxle(id, name, finalDrive, capabilities=['structure']) = part(id, name, [12, 4], capabilities) + { vehicle+: { finalDrive: finalDrive } };
 local frontStrut = part('front_strut', 'Front strut', [4, 6], ['steered', 'structure']) + { vehicle+: { finalDrive: 4.1 } };
 // A car axle's bar, as stiff at the wheels as a road car's.
 local carAntiRoll = { stiffnessNewtonsPerMetre: 20000, dampingNewtonSimSecondsPerMetre: 1000 };
@@ -567,8 +567,8 @@ local cabOverSupports = {
   transfer_lever: ['engine_cover'],
   battery: ['battery_tray'],
 };
-// The release draws both axles with one model; the front one is fitted as its own part because steering belongs to the
-// part type, and it has no steering box.
+// The release draws both axles with one model; each is fitted as its own part, because steering belongs to the part type
+// and only the front one steers. It has no steering box.
 local cabOverFieldCar = releasedFittings(cabOverSites, cabOverSupports, 'paint-olive', ['front_wheel', 'rear_wheel'], drives={
   gearbox: { from: 'engine' },
   transfer_case: { from: 'gearbox' },
@@ -576,14 +576,78 @@ local cabOverFieldCar = releasedFittings(cabOverSites, cabOverSupports, 'paint-o
   rear_prop_shaft: { from: 'transfer_case', output: 'rear' },
   front_axle: { from: 'front_prop_shaft' },
   rear_axle: { from: 'rear_prop_shaft' },
-}, parts={ front_axle: 'cab_over_field_car_front_axle' });
-// Each axle is a solid beam on leaf springs, whose seats the spec places either side of the middle. One wheel may rise
-// as far as its arch leaves room over the tyre and the other drop as far, so the beam articulates by twice that gap;
-// the model has no anti-roll bar, so the axle has none.
-local cabOverBeam(arch) = {
+}, parts={ front_axle: 'cab_over_field_car_front_axle', rear_axle: 'cab_over_field_car_rear_axle' });
+// The cab-over's six as its own part, so its axles can be geared from its curve. It is the release's 3-litre pushrod six
+// of about 85 kW (`packages/skelly-assets/models/vehicles/engines.libsonnet`, `i6_petrol`), and its curve's power
+// peaks near that.
+local i6PetrolCore = engine('engine_i6_petrol_core', 'Six-cylinder petrol engine block', [8, 6], voices.engines.petrolSix, {
+  idleRevs: 750,
+  redlineRevs: 5000,
+  torqueCurve: [[750, 150], [1500, 195], [2500, 220], [3800, 205], [5000, 160]],
+  brakingNm: 50,
+  startSimSeconds: 0.8,
+});
+// The revs at which a torque curve, straight between its points, gives its most power: at a point, or inside a falling
+// stretch where revs times torque turns over.
+local peakPowerRevs(curve) =
+  local stretches = [[curve[i], curve[i + 1]] for i in std.range(0, std.length(curve) - 2)];
+  local turning = [
+    local slope = (b[1] - a[1]) / (b[0] - a[0]);
+    local revs = (slope * a[0] - a[1]) / (2 * slope);
+    if slope < 0 && revs > a[0] && revs < b[0] then [[revs, revs * (a[1] + slope * (revs - a[0]))]] else []
+    for stretch in stretches
+    for a in [stretch[0]]
+    for b in [stretch[1]]
+  ];
+  local candidates = [[point[0], point[0] * point[1]] for point in curve] + std.flattenArrays(turning);
+  std.sort(candidates, function(candidate) candidate[1])[std.length(candidates) - 1][0];
+// The radius the game rolls the wheel on: from its axle to the bottom of its exported collision
+// (`packages/engine/src/core/vehicleBlueprint.ts`, `rollingRadius`).
+local cabOverWheelModel = import 'packages/skelly-assets/built/skelly.ground-vehicles/things/cab_over_field_car_wheel.model.json';
+local cabOverRollingRadius = -std.minArray(std.flattenArrays([[box.min[1] for box in body.collision] for body in std.objectValues(cabOverWheelModel.parts)]));
+local cabOverSite(id) = [site for site in cabOverSites if site.id == id][0];
+// An 85 kW forward-control 4×4 of about 2.3 t tops out near 115 km/h, so its axles are geared for the engine to reach its
+// peak power there in the inline gearbox's top gear.
+local cabOverTopSpeedKmh = 115;
+local cabOverFinalDrive =
+  local wheelRevs = cabOverTopSpeedKmh / 3.6 / (2 * std.pi * cabOverRollingRadius) * 60;
+  local topRatio = gearboxInline.vehicle.gearbox.ratios[std.length(gearboxInline.vehicle.gearbox.ratios) - 1];
+  peakPowerRevs(i6PetrolCore.vehicle.engine.torqueCurve) / (topRatio * wheelRevs);
+// How far an axle end may rise before its tyre, rolled on the game's radius about the wheel's place, meets the arch over
+// it. The hull lines each arch along the spec's trapezoid: a roof between its heads and a bar up each side from base to
+// head. For each edge the rise is the least at which the circle, moving straight up, touches it, along its run or at an
+// end.
+local archRise(centre, radius, arch) =
+  local edges = [[arch.aftBase, arch.aftHead], [arch.aftHead, arch.foreHead], [arch.foreHead, arch.foreBase]];
+  local riseTo(p, q) =
+    local run = [q[0] - p[0], q[1] - p[1]];
+    local length = std.sqrt(run[0] * run[0] + run[1] * run[1]);
+    // The edge's normal on the centre's side, and the centre's distance from its line.
+    local normal0 = [-run[1] / length, run[0] / length];
+    local side = if normal0[0] * (centre[0] - p[0]) + normal0[1] * (centre[1] - p[1]) < 0 then -1 else 1;
+    local normal = [side * normal0[0], side * normal0[1]];
+    local away = normal[0] * (centre[0] - p[0]) + normal[1] * (centre[1] - p[1]);
+    // Along the run: the rise that brings the line to the circle, if the circle closes on it and then touches within it.
+    local alongRise = (radius - away) / normal[1];
+    local along = (centre[0] - p[0]) * run[0] + (centre[1] + alongRise - p[1]) * run[1];
+    local onRun = if normal[1] < 0 && alongRise >= 0 && along >= 0 && along <= length * length then [alongRise] else [];
+    // At an end the circle reaches from below.
+    local atEnd(point) =
+      local across = point[0] - centre[0];
+      if std.abs(across) <= radius && point[1] - centre[1] - std.sqrt(radius * radius - across * across) >= 0
+      then [point[1] - centre[1] - std.sqrt(radius * radius - across * across)] else [];
+    onRun + atEnd(p) + atEnd(q);
+  local rises = std.flattenArrays([riseTo(edge[0], edge[1]) for edge in edges]);
+  assert std.length(rises) > 0 : 'the tyre rises clear of its arch';
+  std.minArray(rises);
+// Each axle is a solid beam on leaf springs, whose seats the spec places either side of the middle. One end rises as far
+// as its arch lets its tyre and the other drops as far, so the beam articulates by twice that rise; the model has no
+// anti-roll bar, so the axle has none. The spec's x axis is this frame's z.
+local cabOverBeam(wheel, arch) = {
+  local at = cabOverSite(wheel).at,
   suspension: {
     kind: 'solid',
-    articulationMetres: 2 * (arch.aftHead[1] - (cabOver.hub + cabOver.tyreOuter)),
+    articulationMetres: 2 * archRise([at[2], at[1]], cabOverRollingRadius, arch),
     springTrackMetres: 2 * cabOver.springZ,
   },
 };
@@ -1066,7 +1130,7 @@ local cabOverBeam(arch) = {
     part('light_tactical_vehicle_dashboard', 'Tactical vehicle dashboard', pileSize, ['structure']),
     part('light_tactical_vehicle_roof_hatch', 'Tactical vehicle roof hatch', pileSize, ['entry', 'protection']),
     part('light_tactical_vehicle_steering_box', 'Tactical vehicle steering box', [4, 3], ['steered']),
-    portalAxle('light_tactical_vehicle_portal_axle', 'Portal axle'),
+    portalAxle('light_tactical_vehicle_portal_axle', 'Portal axle', 4.6),
     part('light_tactical_vehicle_rear_prop_shaft', 'Tactical vehicle rear prop shaft', [12, 1], []),
     part('light_tactical_vehicle_wheel', 'Tactical vehicle wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
     part('light_tactical_vehicle_front_door', 'Tactical vehicle front door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
@@ -1242,34 +1306,30 @@ local cabOverBeam(arch) = {
     part('cab_over_field_car_cab_door', 'Cab-over 4×4 cab door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('cab_over_field_car_side_door', 'Cab-over 4×4 side door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('cab_over_field_car_rear_door', 'Cab-over 4×4 rear door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
-    // A spare is carried, not rolled on, so it is no wheel.
+    // The release's spare is one body with its mounting boss and bracket, so it cannot be fitted as a road wheel, and the
+    // car model would hang any part with the `wheel` capability on a spring, spinning or not; so it carries none.
     part('cab_over_field_car_spare_wheel', 'Cab-over 4×4 spare wheel', [6, 6], []),
     part('cab_over_field_car_jerry_can', 'Cab-over 4×4 jerry can', [4, 5], []),
-    part('cab_over_field_car_blackout_lamp', 'Blackout lamp', [2, 1], ['light']),
+    part('cab_over_field_car_blackout_lamp', 'Cab-over 4×4 blackout lamp', [2, 1], ['light']),
     part('cab_over_field_car_headlamp', 'Cab-over 4×4 headlamp', [2, 2], ['light', 'glazing']),
     part('cab_over_field_car_tail_lamp', 'Cab-over 4×4 tail lamp', [3, 2], ['light']),
-    part('cab_over_field_car_wiper', 'Wiper', [6, 1], []),
+    part('cab_over_field_car_wiper', 'Cab-over 4×4 wiper', [6, 1], []),
     part('cab_over_field_car_door_mirror', 'Cab-over 4×4 door mirror', [2, 4], []),
-    part('cab_over_field_car_crew_seat', 'Crew seat', [4, 10], ['seat']),
-    portalAxle('cab_over_field_car_axle', 'Cab-over 4×4 rear axle') + { vehicle+: cabOverBeam(cabOver.rearArch) },
-    portalAxle('cab_over_field_car_front_axle', 'Cab-over 4×4 front axle', ['steered', 'structure']) + {
+    part('cab_over_field_car_crew_seat', 'Cab-over 4×4 crew seat', [4, 10], ['seat']),
+    portalAxle('cab_over_field_car_rear_axle', 'Cab-over 4×4 rear axle', cabOverFinalDrive) + {
       model: 'cab_over_field_car_axle',
-      vehicle+: cabOverBeam(cabOver.frontArch),
+      vehicle+: cabOverBeam('rear_wheel_near', cabOver.rearArch),
     },
-    part('cab_over_field_car_transfer_case', 'Transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: coupledHalves },
+    portalAxle('cab_over_field_car_front_axle', 'Cab-over 4×4 front axle', cabOverFinalDrive, ['steered', 'structure']) + {
+      model: 'cab_over_field_car_axle',
+      vehicle+: cabOverBeam('front_wheel_near', cabOver.frontArch),
+    },
+    part('cab_over_field_car_transfer_case', 'Cab-over 4×4 transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: coupledHalves },
     part('cab_over_field_car_front_prop_shaft', 'Cab-over 4×4 front prop shaft', [12, 1], []),
     part('cab_over_field_car_rear_prop_shaft', 'Cab-over 4×4 rear prop shaft', [3, 1], []),
-    part('cab_over_field_car_downpipe', 'Exhaust downpipe', [4, 2], []),
+    part('cab_over_field_car_downpipe', 'Cab-over 4×4 exhaust downpipe', [4, 2], []),
     part('cab_over_field_car_wheel', 'Cab-over 4×4 wheel', [6, 6], ['wheel'], tyreVoice=voices.tyres.road) + tyred(tyres.allTerrain),
-    // The release's 3-litre pushrod six of about 85 kW (`packages/skelly-assets/models/vehicles/engines.libsonnet`,
-    // `i6_petrol`); its curve's power peaks near that.
-    engine('engine_i6_petrol_core', 'Six-cylinder petrol engine block', [8, 6], voices.engines.petrolSix, {
-      idleRevs: 750,
-      redlineRevs: 5000,
-      torqueCurve: [[750, 150], [1500, 195], [2500, 220], [3800, 205], [5000, 160]],
-      brakingNm: 50,
-      startSimSeconds: 0.8,
-    }),
+    i6PetrolCore,
     part('radiator_small', 'Small radiator', [6, 4], []),
   ],
   // The release's whole finish library: a vehicle site or an item's label may name any entry. Each is the model

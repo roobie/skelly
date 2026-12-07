@@ -5417,7 +5417,7 @@
           },
           "finish": "paint-olive",
           "id": "rear_axle",
-          "part": "cab_over_field_car_axle",
+          "part": "cab_over_field_car_rear_axle",
           "supportedBy": ["frame"]
         },
         {

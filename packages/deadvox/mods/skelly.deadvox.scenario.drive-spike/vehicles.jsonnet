@@ -130,7 +130,7 @@ local ballastAft = carrying('hatchback_ballast_aft', 'Hatchback, ballast aft', [
 // Where each build carries a load, by the first weight's front-most place. Each is a place the build leaves empty: the
 // cars carry theirs on the roof as a top-heavy stress case, because both twins of the ballast pair must carry the same
 // load in the same place and the aft twin's boot is taken; the light tactical vehicle and the truck carry theirs on the
-// bed floor, the tracked build in its hull, and the cab-over 4x4 on its rear compartment floor, in the aisle between the
+// bed floor, the tracked build in its hull, and the cab-over 4×4 on its rear compartment floor, in the aisle between the
 // crew seats from just inside the rear door to the engine cover.
 local roofLoad = { at: [0, 1.95, 0.1], columns: 2, rows: 2, on: 'shell' };
 local hatchbackRoofLoad = roofLoad + { at: [0, 1.45, 0.1] };
