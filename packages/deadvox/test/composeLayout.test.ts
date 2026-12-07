@@ -372,7 +372,7 @@ it('resolves anchors once and gives each wave a named anchor cell without append
       ),
     ).toBeGreaterThanOrEqual(anchor.minDistance);
     expect(
-      anchorCleared(anchor, cell, resolved.layout, {
+      anchorCleared(anchor, [cell[0], cell[2]], resolved.layout, {
         reservations: resolved.reservations.filter((r) => r.ask !== anchor.id),
         densityAt: () => 0,
       }),
@@ -401,17 +401,18 @@ it('enforces cell-anchor clearance classes and distance rather than silently rel
   const home = composed.layout.player.position;
   const at: [number, number, number] = home.map((v) => v * 2) as [number, number, number];
   const anchor = { ...edgeAnchor('blocked'), kind: 'cell' as const, at, minDistance: 0 };
-  expect(anchorCleared(anchor, at, composed.layout, { reservations: composed.reservations, densityAt: () => 0 })).toBe(
-    false,
-  );
+  const column: [number, number] = [at[0], at[2]];
   expect(
-    anchorCleared({ ...anchor, clearOf: [] }, at, composed.layout, {
+    anchorCleared(anchor, column, composed.layout, { reservations: composed.reservations, densityAt: () => 0 }),
+  ).toBe(false);
+  expect(
+    anchorCleared({ ...anchor, clearOf: [] }, column, composed.layout, {
       reservations: composed.reservations,
       densityAt: () => 0,
     }),
   ).toBe(true);
   expect(
-    anchorCleared({ ...anchor, minDistance: 1, clearOf: [] }, at, composed.layout, {
+    anchorCleared({ ...anchor, minDistance: 1, clearOf: [] }, column, composed.layout, {
       reservations: [],
       densityAt: () => 0,
     }),
@@ -430,9 +431,9 @@ it('enforces cell-anchor clearance classes and distance rather than silently rel
       },
     ],
   };
-  expect(anchorCleared(anchor, at, layout, { reservations: [], densityAt: () => 0.8 })).toBe(false);
+  expect(anchorCleared(anchor, column, layout, { reservations: [], densityAt: () => 0.8 })).toBe(false);
   expect(
-    anchorCleared({ ...anchor, woodlandDensityFloor: 0.9 }, at, layout, { reservations: [], densityAt: () => 0.8 }),
+    anchorCleared({ ...anchor, woodlandDensityFloor: 0.9 }, column, layout, { reservations: [], densityAt: () => 0.8 }),
   ).toBe(true);
   scenario.anchors = [anchor];
   expect(() => composeLayout(11, registry, scenario)).toThrow('anchor "blocked" could not resolve');

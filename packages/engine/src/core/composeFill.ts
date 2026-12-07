@@ -109,13 +109,13 @@ export const drawBuildings = (rng: Rng, pool: MapPoolDef, count: number): PoolRe
 type LayoutActor = SiteLayoutDef['actors'][number];
 
 /**
- * Where a building's occupants stand: on the placement grid within the row's reach of its reserved rectangle, inside
- * its cell, off every reservation and apart from each other. One that finds no such spot is left out.
+ * Where a building's occupants stand, at `height` metres: on the placement grid within the row's reach of its reserved
+ * rectangle, inside its cell, off every reservation and apart from each other. One that finds no such spot is left out.
  */
 export const occupantSpawns = (
   rng: Rng,
   occupants: NonNullable<FillRow['occupants']>,
-  { reserved, cell, ground, taken }: { reserved: Rect; cell: Rect; ground: number; taken: readonly Rect[] },
+  { reserved, cell, height, taken }: { reserved: Rect; cell: Rect; height: number; taken: readonly Rect[] },
 ): LayoutActor[] => {
   const reach = occupants.withinMetres;
   const area: Rect = {
@@ -141,7 +141,7 @@ export const occupantSpawns = (
       if (crowded || taken.some((other) => rectsOverlap(spot, other))) {
         continue;
       }
-      spawns.push({ type: actor, position: [x, ground, z] });
+      spawns.push({ type: actor, position: [x, height, z] });
       break;
     }
   }

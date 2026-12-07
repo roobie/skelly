@@ -447,21 +447,21 @@ const weightedRadius = (rng: Rng, curve: [number, number][]): number => {
   return curve.at(-1)![0];
 };
 
-const anchorReservation = (
-  anchor: ComposedSiteDef['anchors'][number],
-  cell: [number, number, number],
-): SiteReservation => ({
+/** An anchor's column, in blocks: which half-metre cell it stands on, before its height is known. */
+type AnchorColumn = readonly [x: number, z: number];
+
+const anchorReservation = (anchor: ComposedSiteDef['anchors'][number], [cx, cz]: AnchorColumn): SiteReservation => ({
   ask: anchor.id,
   kind: 'anchor',
-  x0: cell[0] * 0.5 - anchor.spawnMarginMetres,
-  x1: (cell[0] + 1) * 0.5 + anchor.spawnMarginMetres,
-  z0: cell[2] * 0.5 - anchor.spawnMarginMetres,
-  z1: (cell[2] + 1) * 0.5 + anchor.spawnMarginMetres,
+  x0: cx * 0.5 - anchor.spawnMarginMetres,
+  x1: (cx + 1) * 0.5 + anchor.spawnMarginMetres,
+  z0: cz * 0.5 - anchor.spawnMarginMetres,
+  z1: (cz + 1) * 0.5 + anchor.spawnMarginMetres,
 });
 
 export const anchorCleared = (
   anchor: ComposedSiteDef['anchors'][number],
-  cell: [number, number, number],
+  column: AnchorColumn,
   layout: SiteLayoutDef,
   {
     reservations,
@@ -471,9 +471,9 @@ export const anchorCleared = (
     densityAt: (x: number, z: number) => number;
   },
 ): boolean => {
-  const x = cell[0] * 0.5;
-  const z = cell[2] * 0.5;
-  const reserved = anchorReservation(anchor, cell);
+  const x = column[0] * 0.5;
+  const z = column[1] * 0.5;
+  const reserved = anchorReservation(anchor, column);
   return (
     x >= layout.bounds.x0 &&
     x < layout.bounds.x1 &&
@@ -512,6 +512,14 @@ const openCell = (rng: Rng, bounds: SiteLayoutDef['bounds']): [number, number] =
   Math.floor(rng.range(bounds.z0, bounds.z1) * 2),
 ];
 
+/** The middle of a column, in metres, where a horde started at that anchor stands. */
+const columnCentre = ([cx, cz]: AnchorColumn): [number, number] => [(cx + 0.5) * 0.5, (cz + 0.5) * 0.5];
+
+/**
+ * Each anchor's cell. The columns are drawn first, clear of reservations and woodland; the heights then come from the
+ * ground the site will build, which flattens around every spawn, the roaming groups' anchors included, so a wave or a
+ * group starts on the ground and not inside a hill.
+ */
 function resolveAnchors({
   seed,
   registry,
@@ -538,6 +546,7 @@ function resolveAnchors({
     protectedBuildings: rects,
     spawnPoints: [
       [layout.player.position[0], layout.player.position[2]],
+      ...layout.actors.map(({ position }): [number, number] => [position[0], position[2]]),
       ...layout.buildings
         .flatMap((building, i) =>
           placedSpawns(placementOf(registry, building, scenario.lootContext, layoutBuildingSite(seed, layout, i))),
@@ -550,33 +559,40 @@ function resolveAnchors({
     approaches: [],
     catalogue: undefined,
   };
-  const ground = createAuthoredGround(groundData);
   const cover = createBaselineCover({ ground: groundData, regions: layout.woodlands, vegetation: tuning.vegetation });
-  const candidate = (anchor: ComposedSiteDef['anchors'][number], rng: Rng): [number, number, number] => {
+  const candidate = (anchor: ComposedSiteDef['anchors'][number], rng: Rng): AnchorColumn => {
     if (anchor.kind === 'cell') {
-      return [...anchor.at];
+      return [anchor.at[0], anchor.at[2]];
     }
-    const [cx, cz] = anchor.kind === 'edge' ? edgeCell(rng, layout.bounds) : openCell(rng, layout.bounds);
-    return [cx, ground.height(cx, cz, scenario.ground * 2) + 1, cz];
+    return anchor.kind === 'edge' ? edgeCell(rng, layout.bounds) : openCell(rng, layout.bounds);
   };
-  const anchors: Record<string, [number, number, number]> = Object.create(null);
+  const columns = new Map<string, AnchorColumn>();
   for (const anchor of scenario.anchors) {
     const rng = Rng.stream(seed, `site:${scenario.id}:anchor:${anchor.id}`);
-    let accepted = false;
     const attempts = anchor.kind === 'cell' ? 1 : scenario.placement.attempts;
-    for (let attempt = 0; attempt < attempts; attempt++) {
-      const cell = candidate(anchor, rng);
-      if (!anchorCleared(anchor, cell, layout, { reservations, densityAt: cover.densityAt })) {
-        continue;
+    for (let attempt = 0; attempt < attempts && !columns.has(anchor.id); attempt++) {
+      const column = candidate(anchor, rng);
+      if (anchorCleared(anchor, column, layout, { reservations, densityAt: cover.densityAt })) {
+        columns.set(anchor.id, column);
+        reservations.push(anchorReservation(anchor, column));
       }
-      anchors[anchor.id] = cell;
-      reservations.push(anchorReservation(anchor, cell));
-      accepted = true;
-      break;
     }
-    if (!accepted) {
+    if (!columns.has(anchor.id)) {
       throw new Error(`Composed site "${scenario.id}": anchor "${anchor.id}" could not resolve`);
     }
+  }
+  const ground = createAuthoredGround({
+    ...groundData,
+    spawnPoints: [
+      ...groundData.spawnPoints,
+      ...scenario.population.roaming.map(({ at }) => columnCentre(columns.get(at)!)),
+    ],
+  });
+  const anchors: Record<string, [number, number, number]> = Object.create(null);
+  for (const anchor of scenario.anchors) {
+    const [cx, cz] = columns.get(anchor.id)!;
+    anchors[anchor.id] =
+      anchor.kind === 'cell' ? [...anchor.at] : [cx, ground.height(cx, cz, scenario.ground * 2) + 1, cz];
   }
   return anchors;
 }
@@ -1251,6 +1267,14 @@ const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
   Math.hypot((rect.x0 + rect.x1) / 2 - from.position[0], (rect.z0 + rect.z1) / 2 - from.position[2]);
 
 /**
+ * Where a fill's occupants stand, in metres: one block above the site's ground. They are placed before the ground is
+ * shaped, which is sound because the site flattens its ground around every spawn to its profile, and a composed site
+ * authors no terrain, so its profile is its ground; see `packages/engine/src/core/authoredTerrainEvaluator.ts`,
+ * `spawnWeight`.
+ */
+const occupantHeight = (scenario: ComposedSiteDef): number => scenario.ground + TEMPLATE_BLOCK_SIZE;
+
+/**
  * Fill the grid's free cells: each mix row claims its cells and places what it draws for them, then the rest row takes
  * the cells left. A cell that already holds part of a placed ask's building is that ask's destination; one that only
  * a reservation reaches into still tries, and the attempt's overlap check decides. A cell whose building finds no room
@@ -1280,7 +1304,7 @@ const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef
         ...occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
           reserved: placed.reserved,
           cell: cell.rect,
-          ground: scenario.ground,
+          height: occupantHeight(scenario),
           taken: reservations,
         }),
       );
@@ -1370,7 +1394,8 @@ export const composeLayout = (
   });
   const hordes = scenario.population.roaming.map(({ id, at, members }) => {
     const [x, y, z] = anchors[at]!;
-    return { id, position: [(x + 0.5) * 0.5, y * 0.5, (z + 0.5) * 0.5] as [number, number, number], members };
+    const [mx, mz] = columnCentre([x, z]);
+    return { id, position: [mx, y * 0.5, mz] as [number, number, number], members };
   });
   return {
     layout: hordes.length > 0 ? { ...layout, hordes } : layout,
