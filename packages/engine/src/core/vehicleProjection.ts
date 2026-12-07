@@ -50,6 +50,13 @@ export interface VehiclePartProjection {
 export const yawForFacing = (facing: VehicleInstance['facing']): number =>
   ({ n: Math.PI / 2, e: Math.PI, s: -Math.PI / 2, w: 0 })[facing];
 
+/** The facings in the order a clockwise quarter turn seen from above steps them, which is the reverse of n, e, s, w. */
+const CLOCKWISE_FACINGS: readonly VehicleInstance['facing'][] = ['n', 'w', 's', 'e'];
+
+/** A facing carried by quarter turns clockwise seen from above, as a template's turn carries what stands on it. */
+export const turnedFacing = (facing: VehicleInstance['facing'], quarterTurns: number): VehicleInstance['facing'] =>
+  CLOCKWISE_FACINGS[(CLOCKWISE_FACINGS.indexOf(facing) + quarterTurns) % 4]!;
+
 /** A facing's yaw is a whole quarter turn, so its basis is exact and box edges stay on block boundaries. */
 const turned = (yaw: number, [x, , z]: Readonly<Vec3>): [number, number] => {
   const [cos, sin] = [Math.round(Math.cos(yaw)), Math.round(Math.sin(yaw))];

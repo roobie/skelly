@@ -1,6 +1,6 @@
 // One half-metre ASCII placement authority for authored-site stamping and spawn validation.
 import { innerAftermathOdds } from './aftermathOdds.ts';
-import { buildingBounds } from './authoredTerrain.mjs';
+import { buildingBounds, type lotOf } from './authoredTerrain.mjs';
 import type { Registry, TemplateDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { LootContext } from './loot.ts';
@@ -15,6 +15,7 @@ import {
   stackTemplate,
   type Turn,
 } from './templates.ts';
+import { parkedOutline } from './vehicleProjection.ts';
 
 type LayoutBuilding = SiteLayoutDef['buildings'][number];
 
@@ -61,6 +62,19 @@ const requiredSource = (registry: Registry, building: LayoutBuilding): BuildingS
   }
   return source;
 };
+
+/**
+ * The ground a parked vehicle holds level, as a building holds its lot: its outline at the floor its wheels stand on, so
+ * it rests on the ground wherever the layout parks it rather than above or in it.
+ */
+export const parkedLot = (
+  registry: Registry,
+  vehicle: NonNullable<SiteLayoutDef['vehicles']>[number],
+): ReturnType<typeof lotOf> => ({
+  rect: parkedOutline(registry, vehicle),
+  floor: vehicle.position[1] - TEMPLATE_BLOCK_SIZE,
+  key: `vehicle:${vehicle.placementKey}`,
+});
 
 /** The building's footprint in metres; every alternative of an assembly keeps its envelope. */
 export const buildingFootprint = (registry: Registry, building: LayoutBuilding): Rect =>

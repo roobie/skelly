@@ -8,6 +8,7 @@ read_if:
   - you change the crane truck, its lifting rule or the troop carrier's crew space or stowage
   - you pick a real vehicle as the reference for a new one
   - you change what a fuel tank holds, or fill a parked vehicle's tank
+  - you park a vehicle in a layout or change the ground a parked vehicle stands on
 ---
 
 # Content vehicles
@@ -218,8 +219,16 @@ fill only its tanks; see `packages/engine/src/core/content.ts`, `checkFuelTank`.
 collision encloses, less a share for walls and baffles, so a model that grows or shrinks its tank changes the capacity
 with it; see `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `fuelTank`. A tank leaves the factory empty,
 and a parked vehicle's placement says what it holds (`packages/engine/src/core/schema/layouts.ts`,
-`ParkedStateFields`), as it says which parts stand worn. Engines do not burn fuel yet, so a tank's fill changes no
+`ParkedVehicleFields`), as it says which parts stand worn. Engines do not burn fuel yet, so a tank's fill changes no
 driving until consumption lands.
+
+### Parked vehicles hold level ground
+
+A parked vehicle holds a lot of its own, as a building does: its outline at the floor its wheels stand on, blended into
+the landscape around it, so it rests where its placement parks it rather than above or in the ground. Its outline keeps
+terrain noise and trees off that ground as a footprint does. See
+`packages/engine/src/core/authoredPlacement.ts`, `parkedLot`, and `packages/engine/src/core/authoredSite.ts`,
+`AuthoredSite`.
 
 ### Moving parts carry what rests on them
 

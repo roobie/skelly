@@ -1,5 +1,5 @@
 // Tiled is build-time only. This Site consumes validated layout JSON and existing ASCII templates.
-import { blocks, buildingFootprint, layoutBuildingSite, placementOf } from './authoredPlacement.ts';
+import { blocks, buildingFootprint, layoutBuildingSite, parkedLot, placementOf } from './authoredPlacement.ts';
 import { LOT_APRON_M, lotOf, polylineDistance } from './authoredTerrain.mjs';
 import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
@@ -40,7 +40,6 @@ import { sitePalette } from './sitePalette.ts';
 import { type Placement, placedPieces, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 import { type TreePlacement, vegetationPlacements } from './vegetation.ts';
-import { parkedOutline } from './vehicleProjection.ts';
 
 const showroomOf = (registry: Registry, layout: SiteLayoutDef) => {
   const { showroom } = layout;
@@ -101,9 +100,13 @@ export class AuthoredSite implements Site {
     }
     const rectBlocks = (rect: Rect): Rect => ({ x0: rect.x0 / s, x1: rect.x1 / s, z0: rect.z0 / s, z1: rect.z1 / s });
     const area = rectBlocks(layout.bounds);
-    const protectedBuildings = layout.buildings.map((building) => buildingFootprint(registry, building));
+    const footprints = layout.buildings.map((building) => buildingFootprint(registry, building));
+    this.vehicles = layout.vehicles ?? [];
+    // A parked vehicle holds level ground clear of trees, as a building does, so it rests where it is parked.
+    const parked = this.vehicles.map((vehicle) => parkedLot(registry, vehicle));
+    const outlines = [...footprints, ...parked.map(({ rect }) => rect)];
     const lots = layout.buildings.map((building, i) => {
-      const rect = protectedBuildings[i]!;
+      const rect = footprints[i]!;
       return { ...lotOf(building, rect), apron: grow(rectBlocks(rect), LOT_APRON_M / s) };
     });
     const slots = slotPlacement(registry, layout);
@@ -157,10 +160,10 @@ export class AuthoredSite implements Site {
       blockSize: s,
       seed,
       topography: tuning.topography,
-      protectedBuildings,
+      protectedOutlines: outlines,
       layout: { bounds: layout.bounds, ground: layout.ground, terrain: layout.terrain, water: layout.water },
       spawnPoints,
-      lots: lots.map(({ rect, floor, key }) => ({ rect, floor, key })),
+      lots: [...lots.map(({ rect, floor, key }) => ({ rect, floor, key })), ...parked],
       catalogue: catalogue?.terrain,
       // A declared trail is one more track, so the terrain path that draws roads draws it; a steps way shapes the
       // ground beside the lots. Both come from the buildings' own access, placed with the buildings.
@@ -174,7 +177,6 @@ export class AuthoredSite implements Site {
         surface: registry.blockIds.get(surface),
       })),
     };
-    this.vehicles = layout.vehicles ?? [];
     const ground = createAuthoredGround(groundData);
     const { height } = ground;
     const player = blocks(layout.player.position);
@@ -195,11 +197,7 @@ export class AuthoredSite implements Site {
       ground: (x, z) => height(x, z, layout.ground / s),
       reserved: [
         ...reserved,
-        ...protectedBuildings.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
-        // A parked vehicle keeps the clearance a building does, so no tree grows through it or boxes it in.
-        ...this.vehicles.map((vehicle) =>
-          grow(rectBlocks(parkedOutline(registry, vehicle)), tuning.vegetation.obstacleMarginMetres / s),
-        ),
+        ...outlines.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
         ...spawnPoints.map(([x, z]) => {
           const cellX = Math.floor(x! / s);
           const cellZ = Math.floor(z! / s);

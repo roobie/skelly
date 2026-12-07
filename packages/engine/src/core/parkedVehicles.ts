@@ -2,7 +2,10 @@ import type { Registry } from './content.ts';
 import { vesselAccepts } from './liquids.ts';
 import type { SiteLayoutDef } from './schema.ts';
 
-type ParkedVehicle = Pick<NonNullable<SiteLayoutDef['vehicles']>[number], 'blueprint' | 'placementKey' | 'wear' | 'liquids'>;
+type ParkedVehicle = Pick<
+  NonNullable<SiteLayoutDef['vehicles']>[number],
+  'blueprint' | 'placementKey' | 'wear' | 'liquids'
+>;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
 const liquidIssue = (
@@ -23,41 +26,41 @@ const liquidIssue = (
   return volumeMicrolitres > vessel.capacityMicrolitres ? `more than "${part}" holds` : undefined;
 };
 
+/** What is wrong with one parked vehicle's own state: a blueprint content lacks, a fitting it lacks or a fill it refuses. */
+const vehicleIssues = (registry: Registry, vehicle: ParkedVehicle): [path: string, message: string][] => {
+  const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
+  if (!blueprint) {
+    return [['.blueprint', `no vehicle blueprint "${vehicle.blueprint}"`]];
+  }
+  const partOf = (fittingId: string) => blueprint.fittings.find(({ id }) => id === fittingId)?.part;
+  const missing = (fittingId: string) => `no fitting "${fittingId}" on the blueprint`;
+  return [
+    ...Object.keys(vehicle.wear ?? {}).flatMap((fittingId): [string, string][] =>
+      partOf(fittingId) === undefined ? [[`.wear.${fittingId}`, missing(fittingId)]] : [],
+    ),
+    ...Object.entries(vehicle.liquids ?? {}).flatMap(([fittingId, amount]): [string, string][] => {
+      const part = partOf(fittingId);
+      const issue = part === undefined ? missing(fittingId) : liquidIssue(registry, part, amount);
+      return issue ? [[`.liquids.${fittingId}`, issue]] : [];
+    }),
+  ];
+};
+
 /**
- * What is wrong with a site's parked vehicles, as paths under their list and messages: a blueprint content lacks, state
- * for a fitting the blueprint lacks, a fill its vessel cannot hold, or a placement key used twice, since a key is the
- * vehicle's identity in a save.
+ * What is wrong with a site's parked vehicles, each issue with the vehicle's index in the list, a path under it and a
+ * message: the vehicle's own state, or a placement key used twice, since a key is the vehicle's identity in a save.
  */
 export const parkedVehicleIssues = (
   registry: Registry,
   vehicles: readonly ParkedVehicle[],
-): (readonly [path: string, message: string])[] => {
-  const issues: (readonly [string, string])[] = [];
+): (readonly [index: number, path: string, message: string])[] => {
   const keys = new Set<string>();
-  for (const [index, vehicle] of vehicles.entries()) {
-    const at = `[${index}]`;
-    if (keys.has(vehicle.placementKey)) {
-      issues.push([`${at}.placementKey`, 'duplicate vehicle placement key']);
-    }
+  return vehicles.flatMap((vehicle, index) => {
+    const duplicate = keys.has(vehicle.placementKey);
     keys.add(vehicle.placementKey);
-    const blueprint = registry.vehicleBlueprints.get(vehicle.blueprint);
-    if (!blueprint) {
-      issues.push([`${at}.blueprint`, `no vehicle blueprint "${vehicle.blueprint}"`]);
-      continue;
-    }
-    const partOf = (fittingId: string) => blueprint.fittings.find(({ id }) => id === fittingId)?.part;
-    for (const fittingId of Object.keys(vehicle.wear ?? {})) {
-      if (partOf(fittingId) === undefined) {
-        issues.push([`${at}.wear.${fittingId}`, `no fitting "${fittingId}" on the blueprint`]);
-      }
-    }
-    for (const [fittingId, amount] of Object.entries(vehicle.liquids ?? {})) {
-      const part = partOf(fittingId);
-      const issue = part === undefined ? `no fitting "${fittingId}" on the blueprint` : liquidIssue(registry, part, amount);
-      if (issue) {
-        issues.push([`${at}.liquids.${fittingId}`, issue]);
-      }
-    }
-  }
-  return issues;
+    return [
+      ...(duplicate ? [['.placementKey', 'duplicate vehicle placement key'] as const] : []),
+      ...vehicleIssues(registry, vehicle),
+    ].map(([path, message]) => [index, path, message] as const);
+  });
 };

@@ -41,6 +41,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { baseContentSources, doorTrailLookSources } from './baseContentFiles.ts';
 import { buildFixtureRegistry as buildRegistry } from './economyFixtures.ts';
 import { fixtureActorFigures } from './fixtures/actorFigures.ts';
+import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { terrainFor } from './fixtures/terrain.ts';
 import { sweepGroup } from './sweeps.ts';
 
@@ -65,17 +66,7 @@ const validationLayout = (id: string): SiteLayoutDef => ({
   woodlands: [],
   tracks: [],
 });
-// The tyre voices name the footstep sounds of the ground they roll on, and the tanks the fuel they take, so the subset
-// holds those sounds and the fuel pack's liquids, without its items, whose models it leaves out.
-const fuelLiquids = (base.find(({ source }) => source === 'fuel-items.json')!.data as { liquids: unknown }).liquids;
-const vehicleSources = [
-  { source: 'fixture-liquids.json', data: { liquids: fuelLiquids } },
-  ...base.filter(({ source }) =>
-    ['vehicles.json', 'ground-vehicles-sounds.json', 'inventory.json', 'sounds-impact.json', 'natural-sounds.json'].includes(
-      source,
-    ),
-  ),
-];
+const vehicleSources = parkedVehicleSources();
 const admitParked = (data: SiteLayoutDef) =>
   buildRegistry([...vehicleSources, { source: 'fixture-parking.json', data: { layouts: [data] } }]);
 

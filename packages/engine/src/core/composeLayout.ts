@@ -1,11 +1,12 @@
 import { buildingIdentityIssues } from './authoredLayout.ts';
-import { buildingFootprint, buildingSource, layoutBuildingSite, placementOf } from './authoredPlacement.ts';
+import { buildingFootprint, buildingSource, layoutBuildingSite, parkedLot, placementOf } from './authoredPlacement.ts';
 import { lotOf } from './authoredTerrain.mjs';
 import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
+import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
 import type { ComposedSiteDef } from './schema/scenarios.ts';
@@ -24,7 +25,10 @@ import {
   placedPort,
   placedSpawns,
   portsMate,
+  type Turn,
+  turned,
 } from './templates.ts';
+import { parkedOutline, turnedFacing } from './vehicleProjection.ts';
 
 export interface SiteReservation {
   ask: string;
@@ -38,6 +42,8 @@ export interface SiteReservation {
 type Issue = [path: string, message: string];
 type LayoutBuilding = SiteLayoutDef['buildings'][number];
 type Ask = ComposedSiteDef['asks'][number];
+type AskVehicle = NonNullable<Ask['vehicles']>[number];
+type LayoutVehicle = NonNullable<SiteLayoutDef['vehicles']>[number];
 type PoolRef = MapPoolDef['choices'][number]['ref'];
 type AskBuilding = Pick<LayoutBuilding, 'template' | 'style'>;
 interface AskSite {
@@ -75,6 +81,59 @@ const askBuildingIssues = (registry: Registry, { scenario, ask, path }: AskSite,
   }
   if (ask.id === scenario.start.ask && !definition.access) {
     issues.push([`${path}.template`, `start ask "${ask.id}" needs a building entrance`]);
+  }
+  return issues;
+};
+
+/** An ask's vehicle where its building stands: the building's turn carries its spot and its facing, on the lot's floor. */
+const parkedBeside = (
+  registry: Registry,
+  building: LayoutBuilding,
+  { at, facing, ...vehicle }: AskVehicle,
+): LayoutVehicle => {
+  const s = TEMPLATE_BLOCK_SIZE;
+  const turn = (building.rotation / 90) as Turn;
+  const [u, v] = turned(buildingSource(registry, building)!.definition.size, turn, at[0] - 0.5, at[1] - 0.5);
+  const [x, floor, z] = building.position;
+  return {
+    ...vehicle,
+    position: [x + (u + 0.5) * s, floor + s, z + (v + 0.5) * s],
+    facing: turnedFacing(facing, turn),
+  };
+};
+
+/** Whether an ask's vehicle stands on its own building, judged unturned, since a turn carries both alike. */
+const standsOnBuilding = (registry: Registry, template: string, vehicle: AskVehicle): boolean => {
+  const unturned: LayoutBuilding = { template, position: [0, 0, 0], rotation: 0 };
+  try {
+    return rectsOverlap(
+      parkedOutline(registry, parkedBeside(registry, unturned, vehicle)),
+      buildingFootprint(registry, unturned),
+    );
+  } catch {
+    // A blueprint whose parts do not load has its own issues, which say why.
+    return false;
+  }
+};
+
+/** Parked vehicles across every ask: content they name, and placement keys unique across the site. */
+const askVehiclesIssues = (registry: Registry, scenario: ComposedSiteDef): Issue[] => {
+  const parked = scenario.asks.flatMap((ask, a) =>
+    (ask.vehicles ?? []).map((vehicle, v) => ({ ask, vehicle, path: `.asks[${a}].vehicles[${v}]` })),
+  );
+  const issues = parkedVehicleIssues(
+    registry,
+    parked.map(({ vehicle }) => vehicle),
+  ).map(([index, path, message]): Issue => [`${parked[index]!.path}${path}`, message]);
+  for (const { ask, vehicle, path } of parked) {
+    const { template } = ask;
+    const known =
+      issues.some(([issuePath]) => issuePath.startsWith(`${path}.`)) ||
+      template === undefined ||
+      !buildingSource(registry, { template });
+    if (!known && standsOnBuilding(registry, template, vehicle)) {
+      issues.push([`${path}.at`, 'stands on its building']);
+    }
   }
   return issues;
 };
@@ -317,6 +376,7 @@ export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef
   if (!ids.has(scenario.start.ask)) {
     issues.push(['.start.ask', `no start ask "${scenario.start.ask}"`]);
   }
+  issues.push(...askVehiclesIssues(registry, scenario));
   const anchors = new Set<string>();
   scenario.anchors.forEach((anchor, index) => {
     if (anchors.has(anchor.id)) {
@@ -453,12 +513,13 @@ function resolveAnchors({
     throw new Error('Missing authored site generation tuning');
   }
   const rects = layout.buildings.map((building) => buildingFootprint(registry, building));
+  const parked = (layout.vehicles ?? []).map((vehicle) => parkedLot(registry, vehicle));
   const groundData: AuthoredGroundData = {
     blockSize: 0.5,
     seed,
     topography: tuning.topography,
     layout,
-    protectedBuildings: rects,
+    protectedOutlines: [...rects, ...parked.map(({ rect }) => rect)],
     spawnPoints: [
       [layout.player.position[0], layout.player.position[2]],
       ...layout.buildings
@@ -467,7 +528,7 @@ function resolveAnchors({
         )
         .map((marker): [number, number] => [marker.pos[0] * 0.5, marker.pos[2] * 0.5]),
     ],
-    lots: layout.buildings.map((building, i) => lotOf(building, rects[i]!)),
+    lots: [...layout.buildings.map((building, i) => lotOf(building, rects[i]!)), ...parked],
     tracks: layout.tracks.map((track) => ({ ...track, surface: registry.blockIds.get(track.surface) })),
     // Anchor resolution only needs the ground's shape; a composed site's ways arrive with its sites.
     approaches: [],
@@ -1047,9 +1108,10 @@ interface PlacementState {
   readonly indices: Map<string, number>;
   readonly pieceCache: Map<string, CompiledTemplate>;
   readonly tracks: SiteLayoutDef['tracks'];
+  readonly vehicles: LayoutVehicle[];
 }
 
-/** The ask's own reserved rectangle: its footprint with the placement apron around it. */
+/** The ask's own reserved rectangle: its footprint and its parked vehicles, with the placement apron around them. */
 const askReservation = (scenario: ComposedSiteDef, ask: Ask, rect: Rect, apron: number): SiteReservation => ({
   ask: ask.id,
   kind: ask.id === scenario.start.ask ? 'start' : 'building',
@@ -1066,9 +1128,20 @@ const tryAttempt = (
   state: PlacementState,
   ask: Ask,
   building: LayoutBuilding,
-): { reserved: SiteReservation; roads: readonly PlannedRoad[] } | { failure: string | undefined } => {
+):
+  | { reserved: SiteReservation; roads: readonly PlannedRoad[]; vehicles: readonly LayoutVehicle[] }
+  | { failure: string | undefined } => {
   const { registry, scenario, buildings, indices, reservations, pieceCache, seed } = state;
-  const rect = buildingFootprint(registry, building);
+  const vehicles = (ask.vehicles ?? []).map((vehicle) => parkedBeside(registry, building, vehicle));
+  const rect = [
+    buildingFootprint(registry, building),
+    ...vehicles.map((vehicle) => parkedOutline(registry, vehicle)),
+  ].reduce((union, next) => ({
+    x0: Math.min(union.x0, next.x0),
+    z0: Math.min(union.z0, next.z0),
+    x1: Math.max(union.x1, next.x1),
+    z1: Math.max(union.z1, next.z1),
+  }));
   const reserved = askReservation(scenario, ask, rect, scenario.placement.apronMetres);
   const uncontained = containmentFailure(ask, 'footprint with its apron', reserved);
   if (uncontained) {
@@ -1106,13 +1179,13 @@ const tryAttempt = (
     }
     roads.push(planned.road);
   }
-  return { reserved, roads };
+  return { reserved, roads, vehicles };
 };
 
 /** Place one ask, refusing with the last attributable reason, a link's or the ask's rectangle's, when no attempt
  * could stand. */
 const placeAsk = (state: PlacementState, ask: Ask): void => {
-  const { seed, registry, scenario, buildings, reservations, placements, indices, tracks } = state;
+  const { seed, registry, scenario, buildings, reservations, placements, indices, tracks, vehicles } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
   const chosen = askBuilding(seed, registry, scenario, ask);
   const { attempts } = scenario.placement;
@@ -1128,6 +1201,7 @@ const placeAsk = (state: PlacementState, ask: Ask): void => {
     indices.set(ask.id, buildings.length - 1);
     placements.set(ask.id, building);
     reservations.push(accepted.reserved);
+    vehicles.push(...accepted.vehicles);
     for (const road of accepted.roads) {
       for (const transition of road.transitions) {
         buildings.push(transition.building);
@@ -1166,6 +1240,7 @@ export const composeLayout = (
   const indices = new Map<string, number>();
   const pieceCache = new Map<string, CompiledTemplate>();
   const tracks: SiteLayoutDef['tracks'] = [];
+  const vehicles: LayoutVehicle[] = [];
   const state: PlacementState = {
     seed,
     registry,
@@ -1176,6 +1251,7 @@ export const composeLayout = (
     indices,
     pieceCache,
     tracks,
+    vehicles,
   };
   for (const ask of scenario.asks) {
     placeAsk(state, ask);
@@ -1193,6 +1269,7 @@ export const composeLayout = (
     actors: [],
     woodlands: scenario.woodlands,
     tracks,
+    ...(vehicles.length > 0 ? { vehicles } : {}),
   };
   const anchors = resolveAnchors({ seed, registry, scenario, layout, reservations });
   const eventRules = scenario.eventRules.map((rule) => {

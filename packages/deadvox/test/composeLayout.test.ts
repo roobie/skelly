@@ -1,4 +1,4 @@
-import { buildRegistry } from '@skelly/engine/content';
+import { buildRegistry, type ContentSource } from '@skelly/engine/content';
 import { buildingFootprint, layoutBuildingSite, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { lotOf } from '@skelly/engine/internal/core/authoredTerrain.mjs';
@@ -10,16 +10,19 @@ import { onPlacementGrid, snapToPlacementGrid } from '@skelly/engine/internal/co
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
 import { type ComposedSiteDef, ComposedSiteSchema } from '@skelly/engine/internal/core/schema/scenarios.ts';
 import type { ContentFile, SiteLayoutDef } from '@skelly/engine/internal/core/schema.ts';
+import { rectsOverlap } from '@skelly/engine/internal/core/site.ts';
 import { STAIR_BODY_HALF_WIDTH, STAIR_BODY_HEIGHT } from '@skelly/engine/internal/core/stairFlight.ts';
 import { templateBodySpace } from '@skelly/engine/internal/core/templateSpatial.ts';
 import type { Placement } from '@skelly/engine/internal/core/templates.ts';
 import { placedPort, portsMate } from '@skelly/engine/internal/core/templates.ts';
 import { gameHours } from '@skelly/engine/internal/core/time.ts';
+import { parkedOutline, yawForFacing } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { makeScale } from '@skelly/engine/world';
-import { parse } from 'valibot';
+import { parse, safeParse } from 'valibot';
 import { expect, it } from 'vitest';
 import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
-import { fixtureLootContext } from './economyFixtures.ts';
+import { buildFixtureRegistry, fixtureLootContext } from './economyFixtures.ts';
+import { parkedVehicleSources } from './fixtures/parkedVehicles.ts';
 import { fixtureScenario, fixtureScenarioSources, fixtureStartRow } from './fixtures/scenario.ts';
 
 // The fixture kit's route assembly, which an ask names by id as a layout building does.
@@ -72,12 +75,12 @@ const scenarioFixture = (): ComposedSiteDef => {
   });
 };
 
-const load = (
+const scenarioSources = (
   scenario = scenarioFixture(),
   kinds?: string[],
   markers = false,
   kits: ContentFile = kitsAdmitting([scenario.settlementKind]),
-) => {
+): ContentSource[] => {
   const sources = [...fixtureScenarioSources(), { source: 'fixture-kits.json', data: kits }];
   const data = sources[0]!.data as ContentFile;
   data.scenarios = [scenario];
@@ -97,8 +100,10 @@ const load = (
     access: { ground: 'ground', entrance: [1, 1, 1], storeys: [{ id: 'ground', floor: 1 }], stairs: [] },
     ...(kinds ? { eligibility: { settlementKinds: kinds } } : {}),
   });
-  return buildRegistry(sources);
+  return sources;
 };
+
+const load = (...args: Parameters<typeof scenarioSources>) => buildRegistry(scenarioSources(...args));
 
 it.each([11, 73])(
   'compiles flat asks to a loadable layout with disjoint reservations inside bounds (seed %s)',
@@ -839,7 +844,7 @@ it('proves a continuous standing passage along the joined road across gates, tra
     seed,
     topography: tuning!.topography,
     layout,
-    protectedBuildings: rects.map(({ rect }) => rect),
+    protectedOutlines: rects.map(({ rect }) => rect),
     spawnPoints: [],
     lots: layout.buildings.map((building, index) => lotOf(building, rects[index]!.rect)),
     tracks: layout.tracks.map(({ points, width, surface }) => ({
@@ -1056,4 +1061,70 @@ it('refuses a road profile whose surface names no block', () => {
   kits.roadProfiles![0]!.surface = 'no_such_block';
   const { issues } = load(scenario, undefined, false, kits);
   expect(issues).toContainEqual(expect.objectContaining({ path: expect.stringContaining('.surface') }));
+});
+
+// The home ask parks the first blueprint the vehicle subset holds, its spot clear of the cabin by its own length.
+const parkingScenario = (vehicle: Partial<NonNullable<ComposedSiteDef['asks'][number]['vehicles']>[number]> = {}) => {
+  const scenario = scenarioFixture();
+  const vehicles = parkedVehicleSources();
+  const { registry: subset } = buildFixtureRegistry(vehicles);
+  const blueprint = subset.vehicleBlueprints.keys().next().value!;
+  const outline = parkedOutline(subset, { blueprint, position: [0, 0, 0], facing: 'e' });
+  const reach = Math.ceil(Math.max(outline.x1 - outline.x0, outline.z1 - outline.z0) / 0.5);
+  scenario.asks[0] = {
+    ...scenario.asks[0]!,
+    vehicles: [{ blueprint, placementKey: 'fixture.parked', at: [-reach, 2], facing: 'e', ...vehicle }],
+  };
+  return { scenario, load: () => buildFixtureRegistry([...scenarioSources(scenario), ...vehicles]) };
+};
+
+it("turns an ask's parked vehicle with its building, spot and nose alike, beside it and inside its reservation", () => {
+  const { scenario, load: loadParking } = parkingScenario();
+  const { registry, issues } = loadParking();
+  expect(issues).toEqual([]);
+  // The vehicle's offset from the building's centre, in the vehicle's own frame: the same however the building turns.
+  const frames = new Map<number, [number, number]>();
+  for (let seed = 1; frames.size < 4 && seed <= 64; seed++) {
+    const { layout, reservations } = composeLayout(seed, registry, scenario);
+    const building = layout.buildings[0]!;
+    const vehicle = layout.vehicles![0]!;
+    const footprint = buildingFootprint(registry, building);
+    const outline = parkedOutline(registry, vehicle);
+    const start = reservations.find(({ ask }) => ask === 'home')!;
+    expect(rectsOverlap(outline, footprint)).toBe(false);
+    expect(outline.x0 >= start.x0 && outline.z0 >= start.z0 && outline.x1 <= start.x1 && outline.z1 <= start.z1).toBe(
+      true,
+    );
+    expect(vehicle.position[1]).toBe(building.position[1] + 0.5);
+    const yaw = yawForFacing(vehicle.facing);
+    const [dx, dz] = [
+      vehicle.position[0] - (footprint.x0 + footprint.x1) / 2,
+      vehicle.position[2] - (footprint.z0 + footprint.z1) / 2,
+    ];
+    const frame: [number, number] = [
+      dx * Math.sin(yaw) + dz * Math.cos(yaw),
+      dx * Math.cos(yaw) - dz * Math.sin(yaw),
+    ].map((value) => Math.round(value * 1000) / 1000) as [number, number];
+    frames.set(building.rotation, frame);
+  }
+  expect(frames.size).toBe(4);
+  expect(new Set([...frames.values()].map((frame) => frame.join()))).toHaveLength(1);
+});
+
+it("refuses an ask's vehicle standing on its building, a fill its blueprint lacks, or one on a pool ask", () => {
+  // A registry with issues holds no content, so the refusals are read from the load's issues.
+  const refusals = (scenario: ReturnType<typeof parkingScenario>) =>
+    scenario.load().issues.map(({ path, message }) => [path, message]);
+  const onBuilding = parkingScenario({ at: [1, 1] });
+  expect(refusals(onBuilding)).toContainEqual(['scenarios[0].asks[0].vehicles[0].at', 'stands on its building']);
+  const dry = parkingScenario({ liquids: { fixtureMissingFitting: { liquid: 'water', volumeMicrolitres: 1 } } });
+  expect(refusals(dry).map(([path]) => path)).toContain(
+    'scenarios[0].asks[0].vehicles[0].liquids.fixtureMissingFitting',
+  );
+  const { template: _template, ...pooled } = onBuilding.scenario.asks[0]!;
+  const result = safeParse(ComposedSiteSchema, {
+    ...onBuilding.scenario,
+    asks: [{ ...pooled, pool: 'fixture_pool' }, ...onBuilding.scenario.asks.slice(1)],
+  });
+  expect(result.issues?.map(({ message }) => message)).toContain('vehicles need a template');
 });

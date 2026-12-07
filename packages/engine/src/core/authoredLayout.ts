@@ -1,5 +1,12 @@
 // Content-side acceptance of an authored layout; shape/units are checked by schema.ts.
-import { blocks, buildingFootprint, buildingSource, layoutBuildingSite, placementOf } from './authoredPlacement.ts';
+import {
+  blocks,
+  buildingFootprint,
+  buildingSource,
+  layoutBuildingSite,
+  parkedLot,
+  placementOf,
+} from './authoredPlacement.ts';
 import { LOT_APRON_M, lotOf, profileHeight, standingHeight, surfaceFoundation } from './authoredTerrain.mjs';
 import { claimed } from './capabilities.ts';
 import type { Registry } from './content.ts';
@@ -165,6 +172,25 @@ const validationPlacement = (registry: Registry, layout: SiteLayoutDef, index: n
   }
 };
 
+/**
+ * The level ground the layout's buildings and parked vehicles hold, as the site shapes it. A vehicle whose blueprint does
+ * not load holds none here; its own content issues say why.
+ */
+const groundLots = (
+  registry: Registry,
+  layout: SiteLayoutDef,
+  footprints: readonly { rect: Rect; index: number }[],
+): ReturnType<typeof lotOf>[] => [
+  ...footprints.map(({ rect, index }) => lotOf(layout.buildings[index]!, rect)),
+  ...(layout.vehicles ?? []).flatMap((vehicle) => {
+    try {
+      return [parkedLot(registry, vehicle)];
+    } catch {
+      return [];
+    }
+  }),
+];
+
 export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry): [string, string][] => {
   const issues: [string, string][] = [];
   if (['city', 'forest'].includes(layout.id)) {
@@ -239,7 +265,7 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
     }
     placements.push(placement);
   });
-  const lots = footprints.map(({ rect, index }) => lotOf(layout.buildings[index]!, rect));
+  const lots = groundLots(registry, layout, footprints);
   const solidFurniture = placements.flatMap(placedPieces).filter((piece) => {
     const furniture = registry.furniture.get(piece.furniture);
     return furniture && furniture.solid !== false;
@@ -339,7 +365,7 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
       check(p, `.woodlands[${i}].polygon[${j}]`);
     });
   });
-  issues.push(...waterIssues(layout, footprints, check));
+  issues.push(...waterIssues(layout, footprints, lots, check));
   layout.tracks.forEach((track, i) => {
     track.points.forEach((p, j) => {
       check(p, `.tracks[${i}].points[${j}]`, track.width / 2);
@@ -405,13 +431,13 @@ function* coarseToFineCentres(rect: Rect): Generator<LayoutPoint> {
 const waterIssues = (
   layout: SiteLayoutDef,
   footprints: readonly { rect: Rect; index: number }[],
+  lots: readonly ReturnType<typeof lotOf>[],
   check: (p: LayoutPoint, path: string) => void,
 ): [string, string][] => {
   const rows = layout.water ?? [];
   if (rows.length === 0) {
     return [];
   }
-  const lots = footprints.map(({ rect, index }) => lotOf(layout.buildings[index]!, rect));
   const issues: [string, string][] = [];
   rows.forEach((row, i) => {
     row.polygon.forEach((p, j) => {

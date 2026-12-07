@@ -38,12 +38,12 @@ import { itemPresentationIssues } from './itemPresentation.ts';
 import { ItemFactory } from './items.ts';
 import { crawlsAfterLegLoss } from './legLoss.ts';
 import { vesselAccepts } from './liquids.ts';
-import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { lootTypeIssue, militaryLootItems } from './loot.ts';
 import { magazineWellCalibre } from './magazine.ts';
 import { mapKitFitIssues, mapKitIssues } from './mapKit.ts';
 import { type MaterialOperation, materialCycle } from './materialCycles.ts';
 import { modelBodyMassKg } from './modelMass.ts';
+import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { templateStockIssues } from './placementLoot.ts';
 import { plantInstrumentIssues } from './plantInstruments.ts';
 import { POWER_UNITS } from './powerContent.ts';
@@ -2769,8 +2769,8 @@ const checkLayoutReferences = (layout: SiteLayoutDef, registry: Registry, report
 };
 
 const checkLayoutVehicles = (layout: SiteLayoutDef, registry: Registry, report: Report): void => {
-  for (const [path, message] of parkedVehicleIssues(registry, layout.vehicles ?? [])) {
-    report('layouts', layout.id, `.vehicles${path}`, message);
+  for (const [index, path, message] of parkedVehicleIssues(registry, layout.vehicles ?? [])) {
+    report('layouts', layout.id, `.vehicles[${index}]${path}`, message);
   }
 };
 
