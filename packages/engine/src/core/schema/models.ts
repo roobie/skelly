@@ -427,7 +427,8 @@ const PressCheckKeySchema = strictObject({
   turnDegrees: strictObject({ pitch: Degrees, yaw: Degrees, roll: Degrees }),
   liftMetres: optional(strictObject({ up: ReachMetres, back: ReachMetres, across: ReachMetres })),
   lookDegrees: optional(strictObject({ pitch: Degrees, yaw: Degrees })),
-  parts: optional(record(Id, Fraction)),
+  /** Each moved part's share of its motion: an action part by its id, a moving part by its exported node. */
+  parts: optional(record(pipe(string(), nonEmpty('must not be empty')), Fraction)),
   offHand: picklist(['grip', 'handle', 'port']),
 });
 
@@ -487,6 +488,10 @@ export const GunModelSchema = pipe(
     muzzleDirection: optional(UnitVector),
     /** Optional estimated action cycles and the named moving GLB nodes. */
     action: optional(ActionSchema),
+    /** Parts that move apart from the action, a port cover or a collapsible stock. */
+    moving: optional(
+      array(strictObject({ node: pipe(string(), nonEmpty('must not be empty')), motion: MotionSchema })),
+    ),
     revolver: optional(RevolverSchema),
     /**
      * Where the charging handle sits around the bore: degrees from the top of the receiver toward the gun's right
@@ -496,11 +501,15 @@ export const GunModelSchema = pipe(
     pressCheck: optional(PressCheckSchema),
   }),
   check(
-    ({ pressCheck, action }) =>
+    ({ pressCheck, action, moving }) =>
       pressCheck === undefined ||
       (action !== undefined &&
-        pressCheck.keys.every((key) => Object.keys(key.parts ?? {}).every((id) => Object.hasOwn(action.parts, id)))),
-    'a press check moves only the action parts the gun has',
+        pressCheck.keys.every((key) =>
+          Object.keys(key.parts ?? {}).every(
+            (id) => Object.hasOwn(action.parts, id) || (moving ?? []).some(({ node }) => node === id),
+          ),
+        )),
+    'a press check moves only the action parts and moving parts the gun has',
   ),
   check(
     ({ calibre, capacity, rounds }) =>

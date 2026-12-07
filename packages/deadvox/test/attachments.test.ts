@@ -1,13 +1,14 @@
 import { defOf, Inventory, typeWeightGrams, weightOf } from '@skelly/engine/inventory';
 import { describe, expect, it } from 'vitest';
 import { baseRegistry } from './baseRegistry.ts';
+import { firearmWithDefaults } from './firearmAttachmentFixture.ts';
 
 const registry = baseRegistry();
-const ASSAULT_RIFLE = 'rifle_assault';
+const DEFAULTED_RIFLE = firearmWithDefaults(registry).id;
 const UNCERTIFIED_ATTACHMENT = /Uncertified attachment in slot/;
 describe('fitted firearm items', () => {
   it('creates removable default attachments as owned child items and renders them through the slot frame', () => {
-    const rifleModel = registry.models.get(defOf(registry, ASSAULT_RIFLE).model!)!;
+    const rifleModel = registry.models.get(defOf(registry, DEFAULTED_RIFLE).model!)!;
     const [defaultAttachment] = rifleModel.gun?.attachments ?? [];
     expect(defaultAttachment).toBeDefined();
     const defaultItem = [...registry.items.values()].find((item) => {
@@ -22,7 +23,7 @@ describe('fitted firearm items', () => {
     expect(rival).toBeDefined();
 
     const inventory = new Inventory(registry);
-    const rifle = inventory.create(ASSAULT_RIFLE);
+    const rifle = inventory.create(DEFAULTED_RIFLE);
     const optic = rifle.slots?.[defaultAttachment!.mountedAt];
     expect(optic).toBeDefined();
     expect(optic!.type).toBe(defaultItem!.id);

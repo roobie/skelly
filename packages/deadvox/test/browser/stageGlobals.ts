@@ -226,7 +226,6 @@ interface PrimaryActionStageMembers extends ScopedGunHooks {
     inert: string;
     gun: string;
     optic: string;
-    opticStation: string;
   };
   lightUid: Item['uid'];
   caseType: string;

@@ -781,9 +781,12 @@ describe('shambler perception', () => {
     const eyeDropMetres = 0.8;
     const crouchedEye = PLAYER.eye - eyeDropMetres;
     const actorEye = SHAMBLER.eyeHeightMetres;
-    const wallFraction = (actorEye - 0.9) / (actorEye - crouchedEye);
+    const wallBlocks = 2;
+    const wallTop = wallBlocks * BLOCK_SIZE;
+    // The crouched sight line meets the wall between the crouched eye and the wall's top, so only it is cut.
+    const wallFraction = (actorEye - (crouchedEye + wallTop) / 2) / (actorEye - crouchedEye);
     const wallX = Math.floor(distanceBlocks * wallFraction);
-    const isSolid: SolidAt = (x, y) => x === wallX && y >= 0 && y < 2;
+    const isSolid: SolidAt = (x, y) => x === wallX && y >= 0 && y < wallBlocks;
     const visible = (crouching: boolean, blocked: boolean) => {
       const eyeHeightMetres = PLAYER.eye - (crouching ? eyeDropMetres : 0);
       return perceivePlayer({

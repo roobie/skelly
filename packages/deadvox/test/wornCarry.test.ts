@@ -127,8 +127,9 @@ describe('worn carry and armour on the figure', () => {
         if (slot === 'vest') {
           const frame = meshes.group.getObjectByName('wear-frame-torso')!;
           const anchors = registry.models.get(figure.body.model)!.anchors!;
-          const chest = new Vector3(...anchors[figure.body.joints.leftShoulder]!)
-            .add(new Vector3(...anchors[figure.body.joints.rightShoulder]!))
+          // Midway up the trunk: the shoulder joints stand level with a garment's neckline.
+          const chest = new Vector3(...anchors[figure.body.spine.pivot]!)
+            .add(new Vector3(...anchors[figure.body.neck.pivot]!))
             .multiplyScalar(0.5);
           const vestFront = frontAt(meshesUnder(outer), frame, chest);
           const garmentFront = frontAt(meshesUnder(inner), frame, chest);

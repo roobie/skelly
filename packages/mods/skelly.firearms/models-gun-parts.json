@@ -74,12 +74,12 @@
     },
     {
       "drawnBounds": {
-        "max": [0.01200000010430822, 0.012000000104308128, 0.41600000858306885],
-        "min": [-0.012000000104308134, -0.012000000104308128, -0.02400000020861626]
+        "max": [0.0080000003799796954, 0.0080000003799796104, 0.38400000333786011],
+        "min": [-0.0080000003799796104, -0.0080000003799796104, -1.7763569237726729e-18]
       },
-      "file": "assets/models/barrel_ar_medium.glb",
+      "file": "assets/models/ar15_barrel_16_mid.glb",
       "gun": {},
-      "id": "barrel_ar_medium",
+      "id": "ar15_barrel_16_mid",
       "itemPresentation": {
         "materials": ["metal"],
         "supply": {
@@ -88,11 +88,11 @@
         "wear": "core"
       },
       "parts": {
-        "barrel_ar_medium": {
-          "centreOfMass": [0, 0, 0.19600000000000006],
-          "item": "barrel_ar_medium",
-          "massKg": 0.94999999999999996,
-          "node": "barrel_ar_medium:barrel"
+        "ar15_barrel_16_mid": {
+          "centreOfMass": [0, 0, 0.192],
+          "item": "ar15_barrel_16_mid",
+          "massKg": 0.79400000000000004,
+          "node": "ar15_barrel_16_mid:barrel"
         }
       }
     },
@@ -194,12 +194,12 @@
     },
     {
       "drawnBounds": {
-        "max": [0.016000000759959249, 0.012000000104308128, 0.12800000607967377],
-        "min": [-0.016000000759959228, -0.0040000001899898052, -0.028000000864267353]
+        "max": [0.0099999997764825821, 0.0099999997764825821, 2.2204459996194763e-18],
+        "min": [-0.0099999997764826185, -0.0099999997764825821, -0.16599999368190765]
       },
-      "file": "assets/models/bolt_carrier_ar.glb",
+      "file": "assets/models/ar15_bolt_carrier.glb",
       "gun": {},
-      "id": "bolt_carrier_ar",
+      "id": "ar15_bolt_carrier",
       "itemPresentation": {
         "materials": ["metal"],
         "supply": {
@@ -208,11 +208,11 @@
         "wear": "core"
       },
       "parts": {
-        "bolt_carrier_ar": {
-          "centreOfMass": [0, 0.0029473684210526317, 0.0092781954887218073],
-          "item": "bolt_carrier_ar",
-          "massKg": 0.33000000000000002,
-          "node": "bolt_carrier_ar:bolt-carrier"
+        "ar15_bolt_carrier": {
+          "centreOfMass": [0, 0, -0.08426140155728587],
+          "item": "ar15_bolt_carrier",
+          "massKg": 0.3266,
+          "node": "ar15_bolt_carrier:bolt-carrier"
         }
       }
     },
@@ -410,12 +410,12 @@
     },
     {
       "drawnBounds": {
-        "max": [0.028000000864267342, 0.024000000208616257, -0.034000001847743981],
-        "min": [-0.026000000536441848, 0.019999999552965164, -0.19799999892711639]
+        "max": [0.014000000432133697, 0.032000001519918442, 0.10000000149011612],
+        "min": [-0.014000000432133676, 0.02199999988079071, -0.0080000003799796139]
       },
-      "file": "assets/models/charging_handle_ar.glb",
+      "file": "assets/models/ar15_charging_handle.glb",
       "gun": {},
-      "id": "charging_handle_ar",
+      "id": "ar15_charging_handle",
       "itemPresentation": {
         "materials": ["metal"],
         "supply": {
@@ -424,11 +424,11 @@
         "wear": "core"
       },
       "parts": {
-        "charging_handle_ar": {
-          "centreOfMass": [0.00059668508287292815, 0.021563535911602205, -0.15735359116022096],
-          "item": "charging_handle_ar",
-          "massKg": 0.059999999999999998,
-          "node": "charging_handle_ar:ar-charging-handle"
+        "ar15_charging_handle": {
+          "centreOfMass": [0, 0.025749999999999995, 0.018500000000000003],
+          "item": "ar15_charging_handle",
+          "massKg": 0.031199999999999999,
+          "node": "ar15_charging_handle:ar-charging-handle"
         }
       }
     },
@@ -525,30 +525,6 @@
           "item": "front_sight_ak",
           "massKg": 0.050000000000000003,
           "node": "front_sight_ak:front-sight"
-        }
-      }
-    },
-    {
-      "drawnBounds": {
-        "max": [0.014375000260770323, 0.057500001043081284, 0.011500000022351745],
-        "min": [-0.014375000260770323, -0.014375000260770321, -0.011500000022351745]
-      },
-      "file": "assets/models/front_sight_ar.glb",
-      "gun": {},
-      "id": "front_sight_ar",
-      "itemPresentation": {
-        "materials": ["metal"],
-        "supply": {
-          "kind": "none"
-        },
-        "wear": "core"
-      },
-      "parts": {
-        "front_sight_ar": {
-          "centreOfMass": [-7.2727301734966594e-20, 0.018047474096690962, 0],
-          "item": "front_sight_ar",
-          "massKg": 0.11,
-          "node": "front_sight_ar:front-sight"
         }
       }
     },
@@ -674,12 +650,12 @@
     },
     {
       "drawnBounds": {
-        "max": [0.016000000759959224, 0.0040000001899898052, 0.016000000759959224],
-        "min": [-0.016000000759959224, -0.096000000834465027, -0.016000000759959224]
+        "max": [0.016000000759959221, 0, 3.5527138475453459e-18],
+        "min": [-0.016000000759959242, -0.083999998867511749, -0.087999999523162842]
       },
-      "file": "assets/models/grip_standard.glb",
+      "file": "assets/models/ar15_grip.glb",
       "gun": {},
-      "id": "grip_standard",
+      "id": "ar15_grip",
       "itemPresentation": {
         "materials": ["polymer"],
         "supply": {
@@ -688,11 +664,11 @@
         "wear": "core"
       },
       "parts": {
-        "grip_standard": {
-          "centreOfMass": [0, -0.047699481865284971, 0.00027979274611398977],
-          "item": "grip_standard",
-          "massKg": 0.10000000000000001,
-          "node": "grip_standard:grip"
+        "ar15_grip": {
+          "centreOfMass": [0, -0.038752000000000002, -0.041503999999999992],
+          "item": "ar15_grip",
+          "massKg": 0.094,
+          "node": "ar15_grip:grip"
         }
       }
     },
@@ -717,30 +693,6 @@
           "item": "handguard_ak",
           "massKg": 0.25,
           "node": "handguard_ak:handguard"
-        }
-      }
-    },
-    {
-      "drawnBounds": {
-        "max": [0.01999999955296523, 0.019999999552965164, 0.29600000381469727],
-        "min": [-0.019999999552965164, -0.019999999552965164, -4.4408919992389527e-18]
-      },
-      "file": "assets/models/handguard_ar_clamped.glb",
-      "gun": {},
-      "id": "handguard_ar_clamped",
-      "itemPresentation": {
-        "materials": ["polymer"],
-        "supply": {
-          "kind": "none"
-        },
-        "wear": "core"
-      },
-      "parts": {
-        "handguard_ar_clamped": {
-          "centreOfMass": [0, 0, 0.149518573551263],
-          "item": "handguard_ar_clamped",
-          "massKg": 0.34999999999999998,
-          "node": "handguard_ar_clamped:handguard"
         }
       }
     },
@@ -890,12 +842,12 @@
     },
     {
       "drawnBounds": {
-        "max": [0.019999999552965161, 0, -0.012000000104308123],
-        "min": [-0.019999999552965202, -0.056000001728534698, -0.1679999977350235]
+        "max": [0.017999999225139614, 0.017999999225139618, -0.014000000432133671],
+        "min": [-0.017999999225139663, -0.078000001609325409, -0.20000000298023224]
       },
-      "file": "assets/models/lower_ar.glb",
+      "file": "assets/models/ar15_lower.glb",
       "gun": {},
-      "id": "lower_ar",
+      "id": "ar15_lower",
       "itemPresentation": {
         "materials": ["metal"],
         "supply": {
@@ -904,11 +856,11 @@
         "wear": "core"
       },
       "parts": {
-        "lower_ar": {
-          "centreOfMass": [0, -0.014900699300699306, -0.098822377622377652],
-          "item": "lower_ar",
-          "massKg": 0.34999999999999998,
-          "node": "lower_ar:lower"
+        "ar15_lower": {
+          "centreOfMass": [1.0264661199512325e-20, -0.039615402356761358, -0.12780650782204847],
+          "item": "ar15_lower",
+          "massKg": 0.35599999999999998,
+          "node": "ar15_lower:lower"
         }
       }
     },
@@ -1082,12 +1034,12 @@
     },
     {
       "drawnBounds": {
-        "max": [0.024000000208616257, 0.028000000864267349, 5.3290705645228657e-18],
-        "min": [-0.024000000208616298, -0.028000000864267349, -0.18400000035762787]
+        "max": [0.014000000432133675, 0.032000001519918442, 4.8849812818809092e-18],
+        "min": [-0.021999999880790752, -0.02199999988079071, -0.18799999356269836]
       },
-      "file": "assets/models/receiver_ar.glb",
+      "file": "assets/models/ar15_upper_flattop.glb",
       "gun": {},
-      "id": "receiver_ar",
+      "id": "ar15_upper_flattop",
       "itemPresentation": {
         "materials": ["metal"],
         "supply": {
@@ -1096,11 +1048,11 @@
         "wear": "core"
       },
       "parts": {
-        "receiver_ar": {
-          "centreOfMass": [0.00066825775656324631, 0.0018695306284805075, -0.098217979315831302],
-          "item": "receiver_ar",
-          "massKg": 0.90000000000000002,
-          "node": "receiver_ar:receiver"
+        "ar15_upper_flattop": {
+          "centreOfMass": [-0.0006405198421907634, 0.0053044789974472034, -0.093962791057476597],
+          "item": "ar15_upper_flattop",
+          "massKg": 0.19600000000000001,
+          "node": "ar15_upper_flattop:receiver"
         }
       }
     },
@@ -1514,12 +1466,12 @@
     },
     {
       "drawnBounds": {
-        "max": [0.024000000208616257, 0.019999999552965164, 5.3290705645228657e-18],
-        "min": [-0.024000000208616302, -0.071999996900558472, -0.19599999487400055]
+        "max": [0.019999999552965182, 0.02199999988079071, 0.078000001609325409],
+        "min": [-0.019999999552965188, -0.11400000005960464, -0.1080000028014183]
       },
-      "file": "assets/models/stock_m4_medium.glb",
+      "file": "assets/models/ar15_stock_collapsible.glb",
       "gun": {},
-      "id": "stock_m4_medium",
+      "id": "ar15_stock_collapsible",
       "itemPresentation": {
         "materials": ["polymer"],
         "supply": {
@@ -1528,11 +1480,11 @@
         "wear": "core"
       },
       "parts": {
-        "stock_m4_medium": {
-          "centreOfMass": [0, -0.014357658779576588, -0.12323138231631381],
-          "item": "stock_m4_medium",
-          "massKg": 0.34999999999999998,
-          "node": "stock_m4_medium:stock"
+        "ar15_stock_collapsible": {
+          "centreOfMass": [1.3282625411883872e-19, -0.032986387577809702, -0.037016280183323085],
+          "item": "ar15_stock_collapsible",
+          "massKg": 0.22700000000000001,
+          "node": "ar15_stock_collapsible:stock"
         }
       }
     },
@@ -1605,6 +1557,126 @@
           "item": "stock_tapered_medium",
           "massKg": 0.54500000000000004,
           "node": "stock_tapered_medium:stock"
+        }
+      }
+    },
+    {
+      "drawnBounds": {
+        "max": [0.012000000104308139, 0.012000000104308128, 0.043999999761581421],
+        "min": [-0.012000000104308128, -0.012000000104308128, -2.6645352822614328e-18]
+      },
+      "file": "assets/models/ar15_flash_hider.glb",
+      "gun": {},
+      "id": "ar15_flash_hider",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "ar15_flash_hider": {
+          "centreOfMass": [0, 0, 0.021999999999999995],
+          "item": "ar15_flash_hider",
+          "massKg": 0.053999999999999999,
+          "node": "ar15_flash_hider:muzzle-device"
+        }
+      }
+    },
+    {
+      "drawnBounds": {
+        "max": [0.014000000432133678, 0.0040000001899898052, 0.012000000104308132],
+        "min": [-0.014000000432133678, -0.024000000208616257, -0.012000000104308132]
+      },
+      "file": "assets/models/ar15_gas_block_low.glb",
+      "gun": {},
+      "id": "ar15_gas_block_low",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "ar15_gas_block_low": {
+          "centreOfMass": [0, -0.0098888888888888898, 0],
+          "item": "ar15_gas_block_low",
+          "massKg": 0.034000000000000002,
+          "node": "ar15_gas_block_low:gas-block"
+        }
+      }
+    },
+    {
+      "drawnBounds": {
+        "max": [0.019999999552965247, 0.032000001519918442, 0.38199999928474426],
+        "min": [-0.019999999552965164, -0.028000000864267349, -4.4408919992389527e-18]
+      },
+      "file": "assets/models/ar15_handguard_free_float.glb",
+      "gun": {},
+      "id": "ar15_handguard_free_float",
+      "itemPresentation": {
+        "materials": ["polymer"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "ar15_handguard_free_float": {
+          "centreOfMass": [2.2093378188227359e-19, 0.0060504039139833944, 0.18239162589600635],
+          "item": "ar15_handguard_free_float",
+          "massKg": 0.28100000000000003,
+          "node": "ar15_handguard_free_float:handguard"
+        }
+      }
+    },
+    {
+      "drawnBounds": {
+        "max": [0.0040000001899898226, 0.024000000208616257, 0.079999998211860657],
+        "min": [0, 0, -8.8817846188633647e-19]
+      },
+      "file": "assets/models/ar15_port_cover.glb",
+      "gun": {},
+      "id": "ar15_port_cover",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "ar15_port_cover": {
+          "centreOfMass": [0.002, 0.012, 0.040000000000000008],
+          "item": "ar15_port_cover",
+          "massKg": 0.022100000000000002,
+          "node": "ar15_port_cover:port-cover"
+        }
+      }
+    },
+    {
+      "drawnBounds": {
+        "max": [0.019999999552965164, 0.019999999552965164, 4.4408919992389527e-18],
+        "min": [-0.019999999552965206, -0.019999999552965164, -0.18000000715255737]
+      },
+      "file": "assets/models/ar15_tube_carbine.glb",
+      "gun": {},
+      "id": "ar15_tube_carbine",
+      "itemPresentation": {
+        "materials": ["metal"],
+        "supply": {
+          "kind": "none"
+        },
+        "wear": "core"
+      },
+      "parts": {
+        "ar15_tube_carbine": {
+          "centreOfMass": [0, 0, -0.080571860816944035],
+          "item": "ar15_tube_carbine",
+          "massKg": 0.27800000000000002,
+          "node": "ar15_tube_carbine:receiver-extension"
         }
       }
     },

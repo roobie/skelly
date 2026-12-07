@@ -40,7 +40,8 @@ local disassembly(timeGameMinutes, yields) = { timeGameMinutes: timeGameMinutes,
       "category": "clothing",
       "model": "rubber_boots",
       figureModels: pair('rubber_boots_worn_shaft', 'left_hem', 'right_hem', ['shin'])
-        + pair('rubber_boots_worn_foot', 'left_boot', 'right_boot', ['foot']),
+        + pair('rubber_boots_worn_foot', 'left_boot', 'right_boot', ['foot'])
+        + pair('rubber_boots_worn_toe', 'left_toes', 'right_toes', ['ball']),
       "size": [2, 3],
       "wearable": {
         "slot": "feet",
@@ -56,7 +57,8 @@ local disassembly(timeGameMinutes, yields) = { timeGameMinutes: timeGameMinutes,
       "category": "clothing",
       "model": "sneakers",
       figureModels: pair('sneakers_worn_shaft', 'left_hem', 'right_hem', ['shin'])
-        + pair('sneakers_worn_foot', 'left_boot', 'right_boot', ['foot']),
+        + pair('sneakers_worn_foot', 'left_boot', 'right_boot', ['foot'])
+        + pair('sneakers_worn_toe', 'left_toes', 'right_toes', ['ball']),
       "size": [2, 3],
       "wearable": {
         "slot": "feet",
@@ -108,6 +110,7 @@ local disassembly(timeGameMinutes, yields) = { timeGameMinutes: timeGameMinutes,
       "category": "clothing",
       "model": "hoodie",
       figureModels: [worn('hoodie_worn_body', 'clothing_body', ['torso'])]
+        + pair('hoodie_worn_clavicle', 'left_clavicle', 'right_clavicle', ['clavicle'])
         + pair('hoodie_worn_upper', 'left_sleeve', 'right_sleeve', ['upper'])
         + pair('hoodie_worn_fore', 'left_cuff', 'right_cuff', ['fore']),
       "size": [3, 3],
@@ -126,6 +129,7 @@ local disassembly(timeGameMinutes, yields) = { timeGameMinutes: timeGameMinutes,
       "category": "clothing",
       "model": "jacket",
       figureModels: [worn('jacket_worn_body', 'clothing_body', ['torso'])]
+        + pair('jacket_worn_clavicle', 'left_clavicle', 'right_clavicle', ['clavicle'])
         + pair('jacket_worn_upper', 'left_sleeve', 'right_sleeve', ['upper'])
         + pair('jacket_worn_fore', 'left_cuff', 'right_cuff', ['fore']),
       "size": [3, 3],
