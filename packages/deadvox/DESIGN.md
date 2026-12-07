@@ -3541,6 +3541,11 @@ evicts kit with the record, never leaving an invisible search target. See
 `Inventory.retireActor`, `packages/engine/src/core/deadBody.ts`, `deadActor`, and
 `packages/engine/src/game/session.ts`, `searchDeadBody`.
 
+When actors other than the player can sleep (#2289), searching a sleeper may wake it,
+by the potential of the sleep effect: fatigue and the mechanism supplying the sleep
+set it, and a tranquilliser's is high. A deep, induced sleep is what makes a sleeper
+safe to search. What natural sleep does is open in #2289.
+
 Live garment drawing, protection and movement do not read explicit equipment;
 production worn items wait for matching crowd presentation. A standing enemy's stock
 is neither searchable nor player tool supply. The equipped-owner projection avoids
