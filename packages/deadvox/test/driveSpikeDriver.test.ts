@@ -69,7 +69,7 @@ describe('drive controls', () => {
     expect(across[pastCentre + 1]! - across[pastCentre]!).toBeCloseTo(fresh[1]! - fresh[0]!, CLOSE);
   });
 
-  it('keeps the brake key a brake at a standstill, where it once selected reverse', () => {
+  it('keeps the brake key a brake at a standstill, selecting no gear', () => {
     const input = new DriveControls().step({ ...NO_KEYS, brake: true });
 
     expect(input).toMatchObject({ throttle: 0, brake: 1 });
