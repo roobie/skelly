@@ -191,34 +191,48 @@ it('stands occupants near their building, inside its cell and off every reservat
   }
 });
 
-// A square building that fills its cell with its apron on every side: one grid spot fits, in either turn.
-const SQUARE = 'fixture_square';
-const TIGHT = 6;
-const tightLand = () => {
-  const scenario = scenarioWith([fill({ cellMetres: TIGHT, rest: { pool: 'squares', emptyShare: 0 } })], {
-    bounds: { x0: -66, z0: -66, x1: 66, z1: 66 },
-    placement: { apronMetres: 2, attempts: 1 },
+// A building that fills its cell with its apron, with no room to spare along its longest side: one grid spot fits.
+const TIGHT = 'fixture_tight';
+const APRON = 2;
+const tightLand = ([along, depth]: [number, number]) => {
+  const cellMetres = Math.max(along, depth) * 0.5 + 2 * APRON;
+  // Whole cells over the bounds, wide enough to hold the home with its apron.
+  const half = Math.ceil(66 / cellMetres) * cellMetres;
+  const scenario = scenarioWith([fill({ cellMetres, rest: { pool: 'tight', emptyShare: 0 } })], {
+    bounds: { x0: -half, z0: -half, x1: half, z1: half },
+    placement: { apronMetres: APRON, attempts: 1 },
   });
-  const { registry, issues } = load(scenario, [pool('squares', [{ id: SQUARE, weight: 1 }])], [hall(SQUARE, [4, 4])]);
+  const { registry, issues } = load(
+    scenario,
+    [pool('tight', [{ id: TIGHT, weight: 1 }])],
+    [hall(TIGHT, [along, depth])],
+  );
   const { reservations } = composeLayout(11, registry, scenario);
   const [home] = reservations;
-  const cells = fillCells(scenario.bounds, TIGHT).map(({ rect }) => rect);
+  const cells = fillCells(scenario.bounds, cellMetres).map(({ rect }) => rect);
   const holds = (cell: (typeof cells)[number]) => filled(reservations).some((reserved) => inside(reserved, cell));
   const touched = (cell: (typeof cells)[number]) => overlap(cell as SiteReservation, home!);
   return { issues, cells, holds, touched };
 };
 
-it('places a building that fits its cell with no room to spare on its one try', () => {
-  const { issues, cells, holds, touched } = tightLand();
-  expect(issues).toEqual([]);
-  const open = cells.filter((cell) => !touched(cell));
-  expect(open.length).toBeGreaterThan(0);
-  expect(open.filter((cell) => !holds(cell))).toEqual([]);
-});
+// A square fits its cell at one spot in every turn; an oblong is tight along its long side and has room across it.
+it.each([
+  ['a square', [4, 4]],
+  ['an oblong', [4, 8]],
+] as [string, [number, number]][])(
+  'places a %s building that fits its cell with no room to spare on its one try',
+  (_, size) => {
+    const { issues, cells, holds, touched } = tightLand(size);
+    expect(issues).toEqual([]);
+    const open = cells.filter((cell) => !touched(cell));
+    expect(open.length).toBeGreaterThan(0);
+    expect(open.filter((cell) => !holds(cell))).toEqual([]);
+  },
+);
 
 it('leaves a cell empty when its building finds no room, instead of refusing the site', () => {
   // The home's apron reaches into its neighbours, and a building that fills a cell with its apron cannot stand there.
-  const { cells, holds, touched } = tightLand();
+  const { cells, holds, touched } = tightLand([4, 4]);
   const crowded = cells.filter(touched);
   expect(crowded.length).toBeGreaterThan(1);
   expect(crowded.filter(holds)).toEqual([]);

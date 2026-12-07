@@ -11,10 +11,13 @@ export const onPlacementGrid = (metres: number): boolean => Number.isInteger(met
 export const snapToPlacementGrid = (metres: number): number =>
   Math.round(metres / PLACEMENT_GRID_METRES) * PLACEMENT_GRID_METRES;
 
+/** Whether a placement-grid coordinate lies from `low` to `high`. */
+export const placementGridBetween = (low: number, high: number): boolean =>
+  Math.ceil(low / PLACEMENT_GRID_METRES) <= Math.floor(high / PLACEMENT_GRID_METRES);
+
 /** A seeded placement-grid coordinate from `low` to `high`, both rounded inward so it never leaves them; none when
  * no grid line lies between. */
-export const drawOnPlacementGrid = (rng: Pick<Rng, 'int'>, low: number, high: number): number | undefined => {
-  const first = Math.ceil(low / PLACEMENT_GRID_METRES);
-  const last = Math.floor(high / PLACEMENT_GRID_METRES);
-  return last < first ? undefined : rng.int(first, last) * PLACEMENT_GRID_METRES;
-};
+export const drawOnPlacementGrid = (rng: Pick<Rng, 'int'>, low: number, high: number): number | undefined =>
+  placementGridBetween(low, high)
+    ? rng.int(Math.ceil(low / PLACEMENT_GRID_METRES), Math.floor(high / PLACEMENT_GRID_METRES)) * PLACEMENT_GRID_METRES
+    : undefined;

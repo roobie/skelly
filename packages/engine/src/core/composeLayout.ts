@@ -16,7 +16,7 @@ import {
 } from './composeFill.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { drawOnPlacementGrid, snapToPlacementGrid } from './placementGrid.ts';
+import { drawOnPlacementGrid, placementGridBetween, snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
 import type { ComposedSiteDef, FillAskDef, PlaceAskDef } from './schema/scenarios.ts';
 import type { KitPort, MapAssemblyDef, MapPoolDef, SiteLayoutDef } from './schema.ts';
@@ -713,7 +713,8 @@ const fromExitFits = (
 };
 
 type Turn = LayoutBuilding['rotation'];
-const randomTurn = (rng: Rng): Turn => (rng.int(0, 3) * 90) as Turn;
+const TURNS: readonly Turn[] = [0, 90, 180, 270];
+const randomTurn = (rng: Rng): Turn => TURNS[rng.int(0, TURNS.length - 1)]!;
 
 /** A seeded corner coordinate from `low` to `high`; when the turn leaves no room, `low`'s, so the attempt is refused
  * with the overhang it names. */
@@ -722,8 +723,8 @@ const cornerOnGrid = (rng: Rng, low: number, high: number): number =>
 
 /**
  * One try at where an ask's building stands: its fixed spot, else around the ask it keeps its distance from, else
- * anywhere in the rectangle it owns or the bounds. In a rectangle the turn comes first and the corner is drawn only
- * where the turned footprint with its apron fits, so a building that fits with little slack is not left to chance.
+ * anywhere in the rectangle it owns or the bounds. In a rectangle the turn is drawn from those whose footprint with its
+ * apron fits, and the corner only where it fits, so a building that fits with little slack is not left to chance.
  */
 const askCandidate = (
   rng: Rng,
@@ -744,13 +745,21 @@ const askCandidate = (
     const angle = rng.next() * Math.PI * 2;
     return snapped(from.position[0] + Math.cos(angle) * radius, from.position[2] + Math.sin(angle) * radius);
   }
-  const rotation = randomTurn(rng);
   const area = ask.within ?? scenario.bounds;
-  const { x1: along, z1: across } = span(rotation);
   const apron = scenario.placement.apronMetres;
-  const x = cornerOnGrid(rng, area.x0 + apron, area.x1 - apron - along);
-  const z = cornerOnGrid(rng, area.z0 + apron, area.z1 - apron - across);
-  return { position: [x, scenario.ground, z], rotation };
+  /** Where the turned building's corner may stand on each axis, from low to high. */
+  const corners = (turn: Turn): [[number, number], [number, number]] => {
+    const { x1: along, z1: across } = span(turn);
+    return [
+      [area.x0 + apron, area.x1 - apron - along],
+      [area.z0 + apron, area.z1 - apron - across],
+    ];
+  };
+  const fitting = TURNS.filter((turn) => corners(turn).every(([low, high]) => placementGridBetween(low, high)));
+  // With no turn that fits, any turn is tried, and the attempt is refused with the overhang it names.
+  const rotation = fitting.length > 0 ? fitting[rng.int(0, fitting.length - 1)]! : randomTurn(rng);
+  const [[x0, x1], [z0, z1]] = corners(rotation);
+  return { position: [cornerOnGrid(rng, x0, x1), scenario.ground, cornerOnGrid(rng, z0, z1)], rotation };
 };
 
 /** One Liang–Barsky clip step: the span of the segment left after this boundary, or none when it misses. */
