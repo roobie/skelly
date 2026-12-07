@@ -154,6 +154,7 @@ interface WirePayload {
     };
     vehiclesNextId: number;
     vehiclesEnded: string[];
+    vehiclesUnsettled: number[];
     blockEntitiesNextUid: number;
     spawned: string[];
     actorSpawnEligibility: SaveSnapshot['world']['actorSpawnEligibility'];
@@ -192,7 +193,7 @@ interface Envelope {
 }
 
 const MAGIC = 'SKELLY_SAVE';
-export const SAVE_SCHEMA_VERSION = 88;
+export const SAVE_SCHEMA_VERSION = 89;
 export const DEFAULT_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
 const ID = /^[a-z0-9_]+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -720,6 +721,7 @@ const vehiclesStateSchema = obj({
   nextId: positiveInt,
   instances: arr(obj({ id: positiveInt, vehicle: vehicleSchema })),
   ended: arr(str({ nonEmpty: true })),
+  unsettled: arr(positiveInt),
 });
 const pileSchema = obj({ pos: tuple(safeInt, safeInt, safeInt), items: placedGrid });
 const entitiesState = obj({ nextUid: positiveInt, seed: opt(safeInt), entities: arr(blockEntitySchema) });
@@ -1127,6 +1129,7 @@ const wirePayloadSchema = obj({
     }),
     vehiclesNextId: positiveInt,
     vehiclesEnded: arr(str({ nonEmpty: true })),
+    vehiclesUnsettled: arr(positiveInt),
     blockEntitiesNextUid: positiveInt,
     spawned: arr(str({ nonEmpty: true })),
     actorSpawnEligibility,
@@ -1580,6 +1583,7 @@ function makeWirePayload(snapshot: SaveSnapshot, worldOptions: SaveWorldOptions,
       },
       vehiclesNextId: snapshot.world.vehicles.nextId,
       vehiclesEnded: [...snapshot.world.vehicles.ended],
+      vehiclesUnsettled: [...snapshot.world.vehicles.unsettled],
       blockEntitiesNextUid: savedInventory.entities.nextUid,
       spawned: [...snapshot.world.spawned],
       actorSpawnEligibility: structuredClone(snapshot.world.actorSpawnEligibility),
@@ -1663,6 +1667,7 @@ function restoreWirePayload(wire: WirePayload): SaveSnapshot {
           ({ order: _order, ...entry }) => entry,
         ),
         ended: [...wire.world.vehiclesEnded],
+        unsettled: [...wire.world.vehiclesUnsettled],
       },
       actors: { ...wire.world.actorSystem, actors: ordered(actors).map(({ order: _order, ...entry }) => entry) },
       spawned: [...wire.world.spawned],
