@@ -1,12 +1,17 @@
 import type { ModelBox } from '@skelly/thing-core/schema';
 import type { Registry } from './content.ts';
 import type { VehicleInstances } from './vehicleInstances.ts';
-import { projectVehicleParts, type VehiclePartProjection } from './vehicleProjection.ts';
+import { movingParts, standingParts, type VehiclePartProjection } from './vehicleProjection.ts';
 
-/** Every vehicle's occupied part projections, rebuilt only when the collection's revision changes. */
+/**
+ * Every vehicle's occupied part projections, where each build is: the standing builds' rebuilt only when the
+ * collection's revision changes, and the moving builds' when one of them has moved.
+ */
 export class VehicleParts {
   private projected: readonly VehiclePartProjection[] = [];
+  private standing: readonly VehiclePartProjection[] = [];
   private seenVersion = -1;
+  private seenMotion = -1;
 
   private readonly registry: Registry;
   private readonly vehicles: VehicleInstances;
@@ -19,12 +24,17 @@ export class VehicleParts {
   }
 
   all(): readonly VehiclePartProjection[] {
-    if (this.seenVersion !== this.vehicles.version) {
-      this.projected = [...this.vehicles.records].flatMap(([vehicleId, vehicle]) =>
-        projectVehicleParts(this.registry, vehicleId, vehicle, this.blockSize),
-      );
-      this.seenVersion = this.vehicles.version;
+    const { version, motion } = this.vehicles;
+    if (this.seenVersion === version && this.seenMotion === motion) {
+      return this.projected;
     }
+    if (this.seenVersion !== version) {
+      this.standing = [...standingParts(this.registry, this.vehicles, this.blockSize)];
+    }
+    const moving = [...movingParts(this.registry, this.vehicles, this.blockSize)];
+    this.projected = moving.length === 0 ? this.standing : [...this.standing, ...moving];
+    this.seenVersion = version;
+    this.seenMotion = motion;
     return this.projected;
   }
 

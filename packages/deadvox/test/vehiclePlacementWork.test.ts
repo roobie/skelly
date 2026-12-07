@@ -564,7 +564,7 @@ describe('vehicle part opening command', () => {
         ({ item }) => registry.items.get(item.type)!.vehicle!.opening?.handlingSimSeconds !== undefined,
       )!.id;
     const cellsAt = (clock: number) =>
-      vehiclePartCellsAt(registry, inventory.vehicles.get(vehicleId)!, scale.blockSize, { fittingId, clock });
+      vehiclePartCellsAt(registry, inventory.vehicles, scale.blockSize, { vehicleId, fittingId, clock });
     const isOpen = () => inventory.vehicles.get(vehicleId)!.fittings.find(({ id }) => id === fittingId)!.open === true;
     const operate = () => ({
       refused: command(runtime, { kind: 'vehicle.part', vehicleId, fittingId }),

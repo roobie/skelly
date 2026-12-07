@@ -10,6 +10,7 @@ export {
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
 export {
+  type CarriedVehicle,
   copyVehicleWorkPlacement,
   type VehicleInstance,
   VehicleInstances,

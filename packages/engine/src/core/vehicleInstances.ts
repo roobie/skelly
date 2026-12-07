@@ -8,7 +8,7 @@ import type { VehicleFittingDef } from './schema.ts';
 import { freezeSnapshot } from './snapshotData.ts';
 import type { Facing } from './templates.ts';
 import { partMoves, placeFitting, supportProblems, vehicleSitesIssues } from './vehicleBlueprint.ts';
-import { carriedIssues } from './vehiclePose.ts';
+import { carriedIssues, type RigidPose } from './vehiclePose.ts';
 
 /** A site's saved service rules: the work an authored site asks for in place of its part's own. */
 type VehicleService = NonNullable<VehicleFittingDef['service']>;
@@ -299,11 +299,36 @@ const validateBuild = (registry: Registry, vehicle: VehicleInstance): void => {
   }
 };
 
+/**
+ * A build away from its placement. Whatever moves it is the one owner of where it is, so nothing else keeps a pose
+ * for it. A moving build blocks no cell: it sweeps them, which is its mover's own collision to answer until the
+ * simulation has swept collision (#322). Once it stands still it blocks the cells it stands in, as a parked build does.
+ */
+export interface CarriedVehicle {
+  /** The rigid move, in world metres, from where the build is placed to where it is. */
+  readonly pose: RigidPose;
+  readonly moving: boolean;
+}
+
+const sameCarry = (a: CarriedVehicle | undefined, b: CarriedVehicle | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    a.moving === b.moving &&
+    a.pose.rotation.every((value, at) => value === b.pose.rotation[at]) &&
+    a.pose.translation.every((value, at) => value === b.pose.translation[at]));
+
 export class VehicleInstances {
   private readonly store = new MapEntityStore<VehicleInstance>();
   private ended = new Set<string>();
+  private readonly carries = new Map<number, CarriedVehicle>();
   /** Changes with a build or pose replacement, so derived physical projections rebuild. */
   version = 0;
+  /**
+   * Changes with each move of a moving build, which `version` leaves alone: a moving build blocks no cell, so only
+   * what follows it live reads this, and a drive does not rebuild every cell projection on every step.
+   */
+  motion = 0;
 
   get records(): IterableIterator<[number, VehicleInstance]> {
     return this.store.entries();
@@ -320,6 +345,35 @@ export class VehicleInstances {
       }
     }
     return undefined;
+  }
+
+  /** Where build `id` is carried to; undefined while it stands where it is placed. */
+  carried(id: number): CarriedVehicle | undefined {
+    return this.carries.get(id);
+  }
+
+  /**
+   * Carries build `id` away from its placement, or stands it back there once `carried` is undefined. A carry is not
+   * saved: what moves the build owns where it is, and nothing moves one across sessions before #322.
+   */
+  carry(id: number, carried: CarriedVehicle | undefined): void {
+    if (!this.store.get(id)) {
+      throw new Error(`Unknown vehicle ${id}`);
+    }
+    const was = this.carries.get(id);
+    if (sameCarry(was, carried)) {
+      return;
+    }
+    if (carried) {
+      this.carries.set(id, carried);
+    } else {
+      this.carries.delete(id);
+    }
+    if (was?.moving && carried?.moving) {
+      this.motion += 1;
+    } else {
+      this.version += 1;
+    }
   }
 
   /** Whether the build placed under `key` ended; its placement then stays empty. */
@@ -385,6 +439,7 @@ export class VehicleInstances {
       throw new Error(`Unknown vehicle ${id}`);
     }
     this.ended.add(vehicle.placementKey);
+    this.carries.delete(id);
     this.version += 1;
   }
 
@@ -420,6 +475,7 @@ export class VehicleInstances {
     });
     this.store.restore(entries, state.nextId);
     this.ended = new Set(state.ended);
+    this.carries.clear();
     this.version += 1;
   }
 }

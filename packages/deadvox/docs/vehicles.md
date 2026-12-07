@@ -234,6 +234,15 @@ come along through their carrier (`packages/engine/src/core/vehicleProjection.ts
 occupancy, sight and sound all read those boxes, so an open door is walked around, aimed past and heard from where it
 hangs, with no second notion of where the part is to keep in step.
 
+A build likewise blocks where it is, not where it was placed. Whatever moves a build away from its placement is the
+one owner of where it is and tells the instance store, and every reader projects the build from there, so none can
+keep it at the place it left (`packages/engine/src/core/vehicleInstances.ts`, `CarriedVehicle`). While it moves, the
+build blocks no cell and only picking and reach follow it: cell readers are keyed by the store's revision, and a
+revision on every step of a drive would rebuild every one of them on every step. A moving build's collision is
+therefore its mover's own until the simulation has swept collision (#322). Once it stands still it blocks the cells
+of its boxes' bounds where it stands, as a turned part does. A carry is not saved, because nothing moves a build
+across sessions before #322.
+
 ### Opening parts
 
 A part that moves says in content how it opens: its handling time, its sounds and the verbs its label uses

@@ -13,6 +13,10 @@ const AXES = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)] 
 const parkedMatrix = ({ position, yaw }: ParkedPlacement): Matrix4 =>
   new Matrix4().compose(new Vector3(...position), new Quaternion().setFromAxisAngle(UP, yaw), UNIT);
 
+/** The move that puts a build, drawn or projected where it is parked, at `placement` instead. */
+export const bodyCarry = (parked: ParkedPlacement, { position, rotation }: Placement): Matrix4 =>
+  new Matrix4().compose(position, rotation, UNIT).multiply(parkedMatrix(parked).invert());
+
 /** A wheel turned about its axle and steered about up, both through the axle, then lifted by its suspension. */
 const wheelMatrix = (axle: readonly number[], { steerRadians, spinRadians, suspensionMetres }: WheelPose): Matrix4 => {
   const centre = new Vector3(axle[0], axle[1], axle[2]);
@@ -82,8 +86,5 @@ export const carryOf = (
       }
     }
   }
-  return {
-    body: new Matrix4().compose(drawn.position, drawn.rotation, UNIT).multiply(toParked),
-    parts,
-  };
+  return { body: bodyCarry(parked, drawn), parts };
 };

@@ -2,7 +2,7 @@ import { getBuildRevision } from '@skelly/engine/packs';
 import { playerTuning } from '@skelly/engine/sim';
 import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
-import { type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
+import { type CarriedVehicle, type VehicleInstance, vehicleName } from '@skelly/engine/vehicles';
 import { CHUNK, solidAt, type ViewShape } from '@skelly/engine/world';
 import type { DebugHooks, DetachedView } from '@skelly/presentation/debug';
 import type { Vector3 } from 'three';
@@ -11,6 +11,7 @@ import * as rapier from '../../core/rapier.ts';
 import { skyRendererIdentity } from '../skyRouteObserver.ts';
 import { carryOf } from './carDrawing.ts';
 import { type CarModel, carModelOf, type ParkedPlacement, parkedPlacementOf } from './carModel.ts';
+import { CarRest } from './carRest.ts';
 import { CONTACT_MODEL_NAMES, CONTACT_MODELS, type ContactModelName } from './contactModels.ts';
 import { DriveCamera, driverEyeOf } from './driveCamera.ts';
 import { DriveControls, type DriveKeys } from './driveControls.ts';
@@ -140,7 +141,8 @@ const DRIVE_KEYS = {
 /**
  * The drive spike's one entry: a Rapier world beside the game's, fed from the simulation's terrain and parked
  * builds. The taken build's own meshes follow the car, so one car shows; the wireframes stay as a debugging overlay.
- * It saves nothing and the simulation never reads it.
+ * It saves nothing, and the simulation reads one thing from it: where the taken build is, which the car's body alone
+ * owns, so the build blocks and is picked where the car is and never where it was parked.
  */
 export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpike => {
   // Starts in the combination the spike settled on, so a drive needs no toggling first.
@@ -161,6 +163,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
   const wireframe = new SpikeWireframe(hooks.engine.scene);
   const controls = new DriveControls();
   const trail = new PoseTrail();
+  const rest = new CarRest();
   const { blockSize } = hooks.engine.config.scale;
   const { registry } = hooks.engine;
   const camera = new DriveCamera(playerTuning(registry).aim.lookSensitivityRadiansPerPixel);
@@ -189,10 +192,30 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
     return undefined;
   };
 
-  /** Makes `build` the taken car, handing the previous one's meshes back to where it is parked. */
+  /**
+   * Tells the simulation where `carried` puts build `id`, or that it stands where it is parked again. A build whose
+   * last part was taken off since the spike took it has ended, and is nobody's to carry.
+   */
+  const carryBuild = (id: number, carried: CarriedVehicle | undefined): void => {
+    const { vehicles } = hooks.inventory;
+    if (vehicles.get(id)) {
+      vehicles.carry(id, carried);
+    }
+  };
+
+  /** Hands the simulation `car`'s build where `steps` more steps have left the car in `spike`. */
+  const carry = (spike: SpikeWorld, car: TakenCar, steps: number): void => {
+    const pose = spike.carPose();
+    if (pose) {
+      carryBuild(car.id, rest.carried(car.parked, pose, steps));
+    }
+  };
+
+  /** Makes `build` the taken car, handing the previous one back to where it is parked, meshes and all. */
   const take = ({ id, vehicle }: { id: number; vehicle: VehicleInstance }): TakenCar => {
     if (taken && taken.id !== id) {
       hooks.vehicleMeshes.carry(taken.id, undefined);
+      carryBuild(taken.id, undefined);
     }
     const model = carModelOf(registry, vehicle);
     taken = {
@@ -217,6 +240,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
 
   const putDown = (spike: SpikeWorld, car: TakenCar, placement: ParkedPlacement, liftMetres: number): void => {
     spike.addCar(car.model, placement, liftMetres, CONTACT_MODELS[contact]);
+    rest.clear();
+    carry(spike, car, 0);
     trail.clear();
     controls.reset();
     camera.snap();
@@ -560,7 +585,10 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       clock = hooks.sim.time;
       const startedRealMs = performance.now();
       perf?.begin(startedRealMs);
-      world.advance(hooks.sim.time);
+      const steps = world.advance(hooks.sim.time);
+      if (taken && steps > 0) {
+        carry(world, taken, steps);
+      }
       if (taken && source) {
         draw(world, taken, simSeconds);
         sound(world, taken, source);
