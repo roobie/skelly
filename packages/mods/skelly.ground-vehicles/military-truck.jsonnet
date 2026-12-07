@@ -101,11 +101,12 @@ local cargoTruckSupports = {
     // A beam axle carries its wheels' steering and drive together, so both roles are the axle's. The rear axle is the
     // through-drive kind: it keeps half the drive for its own wheels and passes the rest on to the axle behind. Neither it
     // nor the transfer case has a differential between its outputs, so all three axles turn together. The case has two
-    // speeds, after the bonneted 6x6 army trucks it is drawn from: an Ural-4320's is 2.15 low over 1.04 high. The low
-    // range is that step, since the high range is direct here and the final drives carry the rest.
+    // speeds, after the classic Ural-4320 it is drawn from, whose case is 2.15 low over 1.3 high; the later generation's
+    // 1.04 high is not this truck's. The low range is that step, since the high range is direct here and the final
+    // drives carry the rest.
     part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } },
     part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } },
-    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 }, coupled: true, lowRange: 2.07 } },
+    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 }, coupled: true, lowRange: 1.65 } },
     part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
     part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']),
