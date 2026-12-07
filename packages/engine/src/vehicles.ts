@@ -6,10 +6,12 @@ export {
   type DrivePlan,
   type DriveReading,
   drivePlanOf,
+  NEUTRAL_GEAR,
   Powertrain,
   REVERSE_GEAR,
 } from './core/vehicleDriveline.ts';
 export {
+  type CarriedVehicle,
   copyVehicleWorkPlacement,
   type VehicleInstance,
   VehicleInstances,
@@ -21,6 +23,7 @@ export {
 } from './core/vehicleInstances.ts';
 export { fittedOpening } from './core/vehicleOpening.ts';
 export { VehicleParts } from './core/vehicleParts.ts';
+export { composePoses, invertPose, type RigidPose } from './core/vehiclePose.ts';
 export {
   placedFittings,
   projectVehicleParts,
@@ -44,7 +47,7 @@ export {
   suspensionOf,
   type WheelCoupling,
 } from './core/vehicleSuspension.ts';
-export { type TyreForce, type TyreMotion, tyreForce } from './core/vehicleTyres.ts';
+export { type TyreForce, type TyreMotion, tyreForce, tyreSlip } from './core/vehicleTyres.ts';
 export {
   beltHeld,
   beltRate,

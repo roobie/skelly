@@ -3433,7 +3433,7 @@
           },
           "finish": "paint-red",
           "id": "gearbox",
-          "part": "gearbox_heavy",
+          "part": "gearbox_heavy_automatic",
           "supportedBy": ["engine"]
         },
         {

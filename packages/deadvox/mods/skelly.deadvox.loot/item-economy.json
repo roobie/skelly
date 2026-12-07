@@ -397,6 +397,12 @@
       "usage": ["Residential", "Industrial", "Medical", "Hunting", "Police", "Military", "Infected"]
     },
     {
+      "id": "rail_peep_rear_sight",
+      "notLoot": true,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "real_suppressor",
       "notLoot": false,
       "tiers": ["Tier1", "Tier2", "Tier3"],
@@ -1465,6 +1471,12 @@
       "usage": ["Military"]
     },
     {
+      "id": "rifle_anti_materiel",
+      "notLoot": true,
+      "tiers": [],
+      "usage": []
+    },
+    {
       "id": "sample_note",
       "notLoot": true,
       "tiers": [],
@@ -2006,6 +2018,12 @@
     },
     {
       "id": "gearbox_transaxle",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_transaxle_automatic",
       "notLoot": false,
       "tiers": [],
       "usage": []
@@ -2905,7 +2923,13 @@
       "usage": []
     },
     {
-      "id": "gearbox_heavy_4wd",
+      "id": "gearbox_heavy_automatic",
+      "notLoot": false,
+      "tiers": [],
+      "usage": []
+    },
+    {
+      "id": "gearbox_heavy_automatic_4wd",
       "notLoot": false,
       "tiers": [],
       "usage": []
