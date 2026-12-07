@@ -4,7 +4,7 @@ import {
   buildingFootprint,
   buildingSource,
   layoutBuildingSite,
-  parkedLot,
+  parkedLots,
   placementOf,
 } from './authoredPlacement.ts';
 import { LOT_APRON_M, lotOf, profileHeight, standingHeight, surfaceFoundation } from './authoredTerrain.mjs';
@@ -13,7 +13,7 @@ import type { Registry } from './content.ts';
 import { CHUNK, type Vec3 } from './coords.ts';
 import { placementLootIssues } from './placementLoot.ts';
 import { WORLD_BOTTOM_M, WORLD_TOP_M } from './scale.ts';
-import type { SiteLayoutDef } from './schema.ts';
+import type { LayoutVehicle, SiteLayoutDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { loadedCatalogue, slotPlacement, slotProps } from './showroom.ts';
 import { grow, type Rect, rectDistance, rectsOverlap } from './site.ts';
@@ -25,8 +25,10 @@ import {
   type Placement,
   placedBlockAt,
   placedPieces,
+  placedSpawns,
   templateResolves,
 } from './templates.ts';
+import { parkedBoxes, parkedOutline } from './vehicleProjection.ts';
 
 export type LayoutPoint = readonly [number, number];
 const insideLayout = (bounds: Rect, [x, z]: LayoutPoint, inset = 0): boolean =>
@@ -34,10 +36,10 @@ const insideLayout = (bounds: Rect, [x, z]: LayoutPoint, inset = 0): boolean =>
 
 /** Maximum intentional levelling of the raw profile at any half-metre footprint cell. */
 const FOUNDATION_TOLERANCE = 1;
-const foundationFits = (layout: SiteLayoutDef, building: SiteLayoutDef['buildings'][number], rect: Rect): boolean => {
+const foundationFits = (layout: SiteLayoutDef, floor: number, rect: Rect): boolean => {
   for (let z = rect.z0 + 0.25; z < rect.z1; z += 0.5) {
     for (let x = rect.x0 + 0.25; x < rect.x1; x += 0.5) {
-      if (Math.abs(surfaceFoundation(building) - profileHeight(layout, x, z)) > FOUNDATION_TOLERANCE) {
+      if (Math.abs(floor - profileHeight(layout, x, z)) > FOUNDATION_TOLERANCE) {
         return false;
       }
     }
@@ -172,24 +174,120 @@ const validationPlacement = (registry: Registry, layout: SiteLayoutDef, index: n
   }
 };
 
-/**
- * The level ground the layout's buildings and parked vehicles hold, as the site shapes it. A vehicle whose blueprint does
- * not load holds none here; its own content issues say why.
- */
+/** The level ground the layout's buildings and parked vehicles hold, as the site shapes it. */
 const groundLots = (
   registry: Registry,
   layout: SiteLayoutDef,
   footprints: readonly { rect: Rect; index: number }[],
 ): ReturnType<typeof lotOf>[] => [
   ...footprints.map(({ rect, index }) => lotOf(layout.buildings[index]!, rect)),
-  ...(layout.vehicles ?? []).flatMap((vehicle) => {
-    try {
-      return [parkedLot(registry, vehicle)];
-    } catch {
-      return [];
-    }
-  }),
+  ...parkedLots(
+    registry,
+    layout.vehicles ?? [],
+    footprints.map(({ rect }) => rect),
+  ),
 ];
+
+type Issue = [path: string, message: string];
+
+interface ClearanceSpace {
+  readonly registry: Registry;
+  readonly layout: SiteLayoutDef;
+  readonly footprints: readonly Rect[];
+  readonly placements: readonly Placement[];
+  readonly solidAt: (x: number, y: number, z: number) => boolean;
+  /** Reports a position that does not stand on the ground or a solid floor. */
+  readonly supported: (position: Vec3, path: string, what: string) => void;
+}
+
+/** Room the collision boxes leave the surface they rest on, so wheels on a floor do not count as in it. */
+const RESTING_SLACK_M = 0.05;
+
+/** The first solid cell a parked vehicle's collision cuts, if any. */
+const vehicleSolidCell = (
+  registry: Registry,
+  vehicle: LayoutVehicle,
+  solidAt: ClearanceSpace['solidAt'],
+): Vec3 | undefined => {
+  const cells = (min: number, max: number) => {
+    const span: number[] = [];
+    for (let cell = Math.floor((min + RESTING_SLACK_M) * 2); cell <= Math.floor((max - RESTING_SLACK_M) * 2); cell++) {
+      span.push(cell);
+    }
+    return span;
+  };
+  for (const { min, max } of parkedBoxes(registry, vehicle)) {
+    for (const x of cells(min[0], max[0])) {
+      for (const y of cells(min[1], max[1])) {
+        for (const z of cells(min[2], max[2])) {
+          if (solidAt(x, y, z)) {
+            return [x, y, z];
+          }
+        }
+      }
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Whether each parked vehicle stands clear: inside the bounds, off every solid cell of the buildings, off the spawns and
+ * the other vehicles, and, on its own lot, within the levelling a building's foundation may take. A vehicle sunk in a
+ * wall or parked on a spawn is otherwise noticed only by eye.
+ */
+const vehicleClearanceIssues = ({
+  registry,
+  layout,
+  footprints,
+  placements,
+  solidAt,
+  supported,
+}: ClearanceSpace): Issue[] => {
+  const s = TEMPLATE_BLOCK_SIZE;
+  const spawns: [label: string, at: LayoutPoint][] = [
+    ['the player spawn', [layout.player.position[0], layout.player.position[2]]],
+    ...layout.actors.map(({ position }, i): [string, LayoutPoint] => [`actors[${i}]`, [position[0], position[2]]]),
+    ...(layout.hordes ?? []).map(({ position }, i): [string, LayoutPoint] => [
+      `hordes[${i}]`,
+      [position[0], position[2]],
+    ]),
+    ...placements
+      .flatMap(placedSpawns)
+      .map(({ pos }): [string, LayoutPoint] => [
+        `a template spawn at [${pos.join(',')}]`,
+        [(pos[0] + 0.5) * s, (pos[2] + 0.5) * s],
+      ]),
+  ];
+  const outlines = (layout.vehicles ?? []).map((vehicle) =>
+    registry.vehicleBlueprints.has(vehicle.blueprint) ? parkedOutline(registry, vehicle) : undefined,
+  );
+  return (layout.vehicles ?? []).flatMap((vehicle, i) => {
+    const outline = outlines[i];
+    if (!outline) {
+      return []; // Its blueprint issue says why.
+    }
+    const path = `.vehicles[${i}]`;
+    supported(vehicle.position, `${path}.position`, 'vehicle');
+    const inside =
+      insideLayout(layout.bounds, [outline.x0, outline.z0]) && insideLayout(layout.bounds, [outline.x1, outline.z1]);
+    const solid = vehicleSolidCell(registry, vehicle, solidAt);
+    const onBuilding = footprints.some((footprint) => rectsOverlap(footprint, outline));
+    const levelled = onBuilding || foundationFits(layout, vehicle.position[1] - s, outline);
+    return [
+      ...(inside ? [] : [[`${path}.position`, 'outside site bounds'] as Issue]),
+      ...outlines
+        .slice(0, i)
+        .flatMap((other, j): Issue[] =>
+          other && rectsOverlap(other, outline) ? [[path, `overlaps vehicles[${j}]`]] : [],
+        ),
+      ...spawns
+        .filter(([, [x, z]]) => x > outline.x0 && x < outline.x1 && z > outline.z0 && z < outline.z1)
+        .map(([label]): Issue => [path, `stands on ${label}`]),
+      ...(solid ? [[`${path}.position`, `collision overlaps solid cell [${solid.join(',')}]`] as Issue] : []),
+      ...(levelled ? [] : [[`${path}.position`, `foundation cut or fill exceeds ${FOUNDATION_TOLERANCE} m`] as Issue]),
+    ];
+  });
+};
 
 export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry): [string, string][] => {
   const issues: [string, string][] = [];
@@ -239,7 +337,7 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
     if (
       insideLayout(layout.bounds, [rect.x0, rect.z0]) &&
       insideLayout(layout.bounds, [rect.x1, rect.z1]) &&
-      !foundationFits(layout, building, rect)
+      !foundationFits(layout, surfaceFoundation(building), rect)
     ) {
       issues.push([`.buildings[${i}].position`, `foundation cut or fill exceeds ${FOUNDATION_TOLERANCE} m`]);
     }
@@ -284,7 +382,7 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
         z >= piece.pos[2] &&
         z < piece.pos[2] + piece.size[2],
     );
-  const supported = (position: Vec3, path: string) => {
+  const supported = (position: Vec3, path: string, what = 'spawn') => {
     const [x, y, z] = position;
     const below: Vec3 = [Math.floor(x * 2), Math.round(y * 2) - 1, Math.floor(z * 2)];
     let support = standingHeight(layout, lots, x, z);
@@ -298,7 +396,7 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
       buried ||= atFeet !== undefined && registry.blocks[atFeet]?.solid === true;
     }
     if (buried || !Number.isFinite(support) || Math.abs(y - support) > 0.001 || !Number.isInteger(y * 2)) {
-      issues.push([path, 'spawn must stand on a supported surface']);
+      issues.push([path, `${what} must stand on a supported surface`]);
     }
   };
   layout.bays?.forEach(({ position }, i) => {
@@ -354,6 +452,16 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
       }
     }
   });
+  issues.push(
+    ...vehicleClearanceIssues({
+      registry,
+      layout,
+      footprints: footprints.map(({ rect }) => rect),
+      placements,
+      solidAt,
+      supported,
+    }),
+  );
   layout.terrain.forEach((feature, i) => {
     const points = feature.kind === 'ridge' ? feature.points : [feature.centre];
     points.forEach((point, j) => {

@@ -1,5 +1,5 @@
 import { buildingIdentityIssues } from './authoredLayout.ts';
-import { buildingFootprint, buildingSource, layoutBuildingSite, parkedLot, placementOf } from './authoredPlacement.ts';
+import { buildingFootprint, buildingSource, layoutBuildingSite, parkedLots, placementOf } from './authoredPlacement.ts';
 import { lotOf } from './authoredTerrain.mjs';
 import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
@@ -10,7 +10,7 @@ import { parkedVehicleIssues } from './parkedVehicles.ts';
 import { snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
 import type { ComposedSiteDef } from './schema/scenarios.ts';
-import type { KitPort, MapAssemblyDef, MapPoolDef, SiteLayoutDef } from './schema.ts';
+import type { KitPort, LayoutVehicle, MapAssemblyDef, MapPoolDef, SiteLayoutDef } from './schema.ts';
 import { eligibilityExclusion, frontFacingTurn } from './settlementPools.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import type { Rect } from './site.ts';
@@ -43,7 +43,6 @@ type Issue = [path: string, message: string];
 type LayoutBuilding = SiteLayoutDef['buildings'][number];
 type Ask = ComposedSiteDef['asks'][number];
 type AskVehicle = NonNullable<Ask['vehicles']>[number];
-type LayoutVehicle = NonNullable<SiteLayoutDef['vehicles']>[number];
 type PoolRef = MapPoolDef['choices'][number]['ref'];
 type AskBuilding = Pick<LayoutBuilding, 'template' | 'style'>;
 interface AskSite {
@@ -105,15 +104,10 @@ const parkedBeside = (
 /** Whether an ask's vehicle stands on its own building, judged unturned, since a turn carries both alike. */
 const standsOnBuilding = (registry: Registry, template: string, vehicle: AskVehicle): boolean => {
   const unturned: LayoutBuilding = { template, position: [0, 0, 0], rotation: 0 };
-  try {
-    return rectsOverlap(
-      parkedOutline(registry, parkedBeside(registry, unturned, vehicle)),
-      buildingFootprint(registry, unturned),
-    );
-  } catch {
-    // A blueprint whose parts do not load has its own issues, which say why.
-    return false;
-  }
+  return rectsOverlap(
+    parkedOutline(registry, parkedBeside(registry, unturned, vehicle)),
+    buildingFootprint(registry, unturned),
+  );
 };
 
 /** Parked vehicles across every ask: content they name, and placement keys unique across the site. */
@@ -513,13 +507,13 @@ function resolveAnchors({
     throw new Error('Missing authored site generation tuning');
   }
   const rects = layout.buildings.map((building) => buildingFootprint(registry, building));
-  const parked = (layout.vehicles ?? []).map((vehicle) => parkedLot(registry, vehicle));
+  const parked = parkedLots(registry, layout.vehicles ?? [], rects);
   const groundData: AuthoredGroundData = {
     blockSize: 0.5,
     seed,
     topography: tuning.topography,
     layout,
-    protectedOutlines: [...rects, ...parked.map(({ rect }) => rect)],
+    protectedOutlines: [...rects, ...(layout.vehicles ?? []).map((vehicle) => parkedOutline(registry, vehicle))],
     spawnPoints: [
       [layout.player.position[0], layout.player.position[2]],
       ...layout.buildings
@@ -642,7 +636,7 @@ const askById = (scenario: ComposedSiteDef, id: string): Ask => scenario.asks.fi
  * outward mouth. A source that blocks its own exit is retried here, because no later placement can unblock it.
  */
 const fromExitFits = (
-  { seed, registry, scenario, buildings, reservations, pieceCache }: LinkFit,
+  { seed, registry, scenario, buildings, reservations, pieceCache, vehicles }: LinkFit,
   link: ComposedSiteDef['links'][number],
   building: LayoutBuilding,
 ): string | undefined => {
@@ -692,6 +686,10 @@ const fromExitFits = (
   const blocked =
     !(insideBounds(withShoulder, scenario.bounds) && insideBounds(lead, scenario.bounds)) ||
     buildings.some((placed) => rectsOverlap(buildingFootprint(registry, placed), rect)) ||
+    vehicles.some((vehicle) => {
+      const outline = parkedOutline(registry, vehicle);
+      return rectsOverlap(outline, rect) || rectsOverlap(outline, lead);
+    }) ||
     reservations.some(
       (other) =>
         other.ask !== link.from.ask &&
@@ -822,6 +820,8 @@ interface LinkFit {
   readonly pieceCache: Map<string, CompiledTemplate>;
   /** Roads this ask already accepted in the same attempt, so a later link cannot cross an earlier one. */
   readonly plannedRoads: readonly PlannedRoad[];
+  /** Every vehicle parked so far and the placing ask's own, which no road may run through, its own asks' included. */
+  readonly vehicles: readonly LayoutVehicle[];
 }
 
 /** A route oriented from one named mouth to the other, in whichever order it was authored. */
@@ -904,7 +904,7 @@ const transitionsFit = (
     }
     const crossed = footprints.find(({ rect }) => rectsOverlap(rect, plan.rect));
     if (crossed) {
-      return `a transition of the road crosses the footprint of building "${crossed.label}"`;
+      return `a transition of the road crosses the footprint of ${crossed.label}`;
     }
     const crossing = reserved
       .filter((other) => !ownAsks.has(other.ask))
@@ -928,7 +928,7 @@ const roadCorridor = (
   const to = metres(transitions[1]!.outward.at);
   const crossedBuilding = footprints.find(({ rect }) => segmentEntersRect(from, to, expandRect(rect, margin)));
   if (crossedBuilding) {
-    return { failure: `the road crosses building "${crossedBuilding.label}"` };
+    return { failure: `the road crosses ${crossedBuilding.label}` };
   }
   const crossedReservation = reserved
     .filter((other) => !ownAsks.has(other.ask))
@@ -1004,11 +1004,19 @@ const planLink = (
   const space: LinkSpace = {
     scenario,
     footprints: [
-      ...buildings.map((building) => ({ rect: buildingFootprint(registry, building), label: building.template })),
+      ...buildings.map((building) => ({
+        rect: buildingFootprint(registry, building),
+        label: `building "${building.template}"`,
+      })),
       ...plannedRoads.flatMap((road) =>
-        road.transitions.map((planned) => ({ rect: planned.rect, label: planned.building.template })),
+        road.transitions.map((planned) => ({ rect: planned.rect, label: `building "${planned.building.template}"` })),
       ),
-      { rect: buildingFootprint(registry, toBuilding), label: toBuilding.template },
+      { rect: buildingFootprint(registry, toBuilding), label: `building "${toBuilding.template}"` },
+      // The asks the road joins are exempt from each other's reservations, but not from the vehicles parked there.
+      ...fit.vehicles.map((vehicle) => ({
+        rect: parkedOutline(registry, vehicle),
+        label: `parked vehicle "${vehicle.placementKey}"`,
+      })),
     ],
     reserved: [
       ...reservations,
@@ -1133,6 +1141,7 @@ const tryAttempt = (
   | { failure: string | undefined } => {
   const { registry, scenario, buildings, indices, reservations, pieceCache, seed } = state;
   const vehicles = (ask.vehicles ?? []).map((vehicle) => parkedBeside(registry, building, vehicle));
+  const parked = [...state.vehicles, ...vehicles];
   const rect = [
     buildingFootprint(registry, building),
     ...vehicles.map((vehicle) => parkedOutline(registry, vehicle)),
@@ -1156,7 +1165,7 @@ const tryAttempt = (
     .filter((link) => link.from.ask === ask.id && link.to.ask !== ask.id)
     .map((link) =>
       fromExitFits(
-        { seed, registry, scenario, buildings, indices, reservations, pieceCache, plannedRoads: [] },
+        { seed, registry, scenario, buildings, indices, reservations, pieceCache, plannedRoads: [], vehicles: parked },
         link,
         building,
       ),
@@ -1170,7 +1179,7 @@ const tryAttempt = (
   const roads: PlannedRoad[] = [];
   for (const link of scenario.links.filter(({ to }) => to.ask === ask.id)) {
     const planned = planLink(
-      { seed, registry, scenario, buildings, indices, reservations, pieceCache, plannedRoads: roads },
+      { seed, registry, scenario, buildings, indices, reservations, pieceCache, plannedRoads: roads, vehicles: parked },
       link,
       building,
     );

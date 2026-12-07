@@ -1,11 +1,8 @@
 import type { Registry } from './content.ts';
 import { vesselAccepts } from './liquids.ts';
-import type { SiteLayoutDef } from './schema.ts';
+import type { LayoutVehicle } from './schema.ts';
 
-type ParkedVehicle = Pick<
-  NonNullable<SiteLayoutDef['vehicles']>[number],
-  'blueprint' | 'placementKey' | 'wear' | 'liquids'
->;
+type ParkedVehicle = Pick<LayoutVehicle, 'blueprint' | 'placementKey' | 'wear' | 'liquids'>;
 
 /** Why a parked vehicle's fitted vessel cannot hold what its placement fills it with, if it cannot. */
 const liquidIssue = (

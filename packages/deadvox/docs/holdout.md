@@ -54,9 +54,10 @@ map's size is a rough size rather than a hard number. Map size and cell size are
 `packages/engine/src/core/schema/scenarios.ts`, `PlaceAskSchema`, for a fixed spot, and
 `packages/deadvox/test/holdoutStart.test.ts` for the property that the start lies on its kit sheet.
 
-The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: the
-first drives spend its fuel, and its worn parts leave it little margin once collisions damage vehicles, so it carries
-the player out and back a few times rather than becoming the run's transport. See
+The start offers a worn 4x4 parked beside the shelter on a few litres of fuel. It is a resource made to fail: it
+carries the player out and back a few times rather than becoming the run's transport. Its fuel runs out once engines
+burn fuel (#2299), and its worn parts give out once condition and collisions act on driving (#2301); until both land
+it drives as a new vehicle would. See
 `packages/deadvox/mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `worn4x4`, and
 `packages/deadvox/test/composedHoldout.test.ts` for the property that it starts short of fuel and worn.
 

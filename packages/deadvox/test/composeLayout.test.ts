@@ -1084,7 +1084,8 @@ it("turns an ask's parked vehicle with its building, spot and nose alike, beside
   expect(issues).toEqual([]);
   // The vehicle's offset from the building's centre, in the vehicle's own frame: the same however the building turns.
   const frames = new Map<number, [number, number]>();
-  for (let seed = 1; frames.size < 4 && seed <= 64; seed++) {
+  // Seeds that stand the building in each of its four turns.
+  for (const seed of [1, 3, 4, 5]) {
     const { layout, reservations } = composeLayout(seed, registry, scenario);
     const building = layout.buildings[0]!;
     const vehicle = layout.vehicles![0]!;
@@ -1117,14 +1118,45 @@ it("refuses an ask's vehicle standing on its building, a fill its blueprint lack
     scenario.load().issues.map(({ path, message }) => [path, message]);
   const onBuilding = parkingScenario({ at: [1, 1] });
   expect(refusals(onBuilding)).toContainEqual(['scenarios[0].asks[0].vehicles[0].at', 'stands on its building']);
-  const dry = parkingScenario({ liquids: { fixtureMissingFitting: { liquid: 'water', volumeMicrolitres: 1 } } });
-  expect(refusals(dry).map(([path]) => path)).toContain(
-    'scenarios[0].asks[0].vehicles[0].liquids.fixtureMissingFitting',
-  );
+  // biome-ignore lint/style/useNamingConvention: a fitting id, which content spells in snake case
+  const dry = parkingScenario({ liquids: { fixture_missing_fitting: { liquid: 'water', volumeMicrolitres: 1 } } });
+  expect(refusals(dry)).toContainEqual([
+    'scenarios[0].asks[0].vehicles[0].liquids.fixture_missing_fitting',
+    'no fitting "fixture_missing_fitting" on the blueprint',
+  ]);
   const { template: _template, ...pooled } = onBuilding.scenario.asks[0]!;
   const result = safeParse(ComposedSiteSchema, {
     ...onBuilding.scenario,
     asks: [{ ...pooled, pool: 'fixture_pool' }, ...onBuilding.scenario.asks.slice(1)],
   });
   expect(result.issues?.map(({ message }) => message)).toContain('vehicles need a template');
+});
+
+it('keeps a road off the vehicle its own ask parks before the gate, refusing the ask rather than driving through it', () => {
+  const scenario = roadScenario(LANE);
+  const vehicles = parkedVehicleSources();
+  const { registry: subset } = buildFixtureRegistry(vehicles);
+  const blueprint = subset.vehicleBlueprints.keys().next().value!;
+  const outline = parkedOutline(subset, { blueprint, position: [0, 0, 0], facing: 'e' });
+  // Nose along the homestead's east wall, its flank just clear of the gate the transition docks at.
+  const at: [number, number] = [4 + Math.ceil(-outline.x0 / 0.5), 2];
+  scenario.asks[0] = {
+    ...scenario.asks[0]!,
+    vehicles: [{ blueprint, placementKey: 'fixture.at-gate', at, facing: 'e' }],
+  };
+  scenario.placement = { ...scenario.placement, attempts: 20 };
+  const { registry, issues } = buildFixtureRegistry([
+    ...fixtureScenarioSources(),
+    { source: 'fixture-kits.json', data: kitsAdmitting([scenario.settlementKind]) },
+    {
+      source: 'fixture-roads.json',
+      data: { scenarios: [scenario], starts: [fixtureStartRow(null, { site: scenario.id })] },
+    },
+    ...vehicles,
+  ]);
+  expect(issues).toEqual([]);
+  expect(() => composeLayout(11, registry, scenario)).toThrow(
+    // biome-ignore lint/performance/useTopLevelRegex: one throw-message shape, safe to construct per call
+    /ask "homestead" did not fit after 20 attempts: .*no room beside ask "homestead" for the road to leave/,
+  );
 });

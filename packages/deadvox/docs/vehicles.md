@@ -215,20 +215,27 @@ wear detail stays bounded by mesh cost.
 ### Fuel tanks hold liquid
 
 A part with the fuel capability is a liquid vessel, and only such a part is one, so a placement that fills a vehicle can
-fill only its tanks; see `packages/engine/src/core/content.ts`, `checkFuelTank`. A tank's capacity is what its drawn
-collision encloses, less a share for walls and baffles, so a model that grows or shrinks its tank changes the capacity
-with it; see `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `fuelTank`. A tank leaves the factory empty,
-and a parked vehicle's placement says what it holds (`packages/engine/src/core/schema/layouts.ts`,
-`ParkedVehicleFields`), as it says which parts stand worn. Engines do not burn fuel yet, so a tank's fill changes no
-driving until consumption lands.
+fill only its tanks; see `packages/engine/src/core/content.ts`, `checkFuelTank`. A tank holds what real vehicles of its
+class hold, so a scenario's few litres or full tank reads as it would in a real vehicle. The voxel tank models are
+smaller than real tanks, so their volume is not the measure; see
+`packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `fuelTank`. A tank leaves the factory empty, and a parked
+vehicle's placement says what it holds (`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`), as it
+says which parts stand worn. Every tank takes gasoline whatever its engine burns, and engines burn nothing, so a fill
+changes no driving until engine fuel kinds and consumption land (#2299).
 
 ### Parked vehicles hold level ground
 
 A parked vehicle holds a lot of its own, as a building does: its outline at the floor its wheels stand on, blended into
-the landscape around it, so it rests where its placement parks it rather than above or in the ground. Its outline keeps
-terrain noise and trees off that ground as a footprint does. See
-`packages/engine/src/core/authoredPlacement.ts`, `parkedLot`, and `packages/engine/src/core/authoredSite.ts`,
+the landscape around it, so it rests where its placement parks it rather than above or in the ground. A vehicle on a
+building, as in a garage, stands on the building's floor and holds no lot. Terrain noise keeps off its outline, and
+trees keep off its whole level apron rather than a building's narrower margin, so it can drive away. See
+`packages/engine/src/core/authoredPlacement.ts`, `parkedLots`, and `packages/engine/src/core/authoredSite.ts`,
 `AuthoredSite`.
+
+Validation refuses a parked vehicle outside the site's bounds, cutting a building's solid cells, standing on a spawn or
+another vehicle, off a supported floor, or on a lot levelled further than a building's foundation may be, so a vehicle
+sunk in a wall or parked on a spawn is caught before anyone plays it. See
+`packages/engine/src/core/authoredLayout.ts`, `vehicleClearanceIssues`.
 
 ### Moving parts carry what rests on them
 

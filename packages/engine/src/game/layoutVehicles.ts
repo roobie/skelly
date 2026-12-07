@@ -4,13 +4,12 @@ import type { Registry } from '../core/content.ts';
 import type { Vec3 } from '../core/coords.ts';
 import { Inventory } from '../core/inventory.ts';
 import type { SolidAt } from '../core/raycast.ts';
-import type { SiteLayoutDef } from '../core/schema.ts';
+import type { LayoutVehicle } from '../core/schema.ts';
 import type { SkyBounds } from '../core/skylight.ts';
 import type { TerrainRead } from '../core/terrainRead.ts';
 import { projectVehicleParts } from '../core/vehicleProjection.ts';
 
-/** A vehicle a site parks at its start, in metres: an authored layout's own or one a composed site's ask brought. */
-export type LayoutVehicle = NonNullable<SiteLayoutDef['vehicles']>[number];
+export type { LayoutVehicle } from '../core/schema.ts';
 
 export const layoutVehiclePlacements = (vehicles: readonly LayoutVehicle[], blockSize: number) =>
   vehicles.map(({ position, ...vehicle }) => ({

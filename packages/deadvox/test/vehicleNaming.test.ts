@@ -56,7 +56,12 @@ const fixtureRegistry = (sites = frameNames, extra: ReturnType<typeof blueprint>
 });
 
 const soloLot = [
-  { blueprint: 'fixture_solo', placementKey: 'fixture.solo', position: [0, 0, 0] as [number, number, number], facing: 'n' as const },
+  {
+    blueprint: 'fixture_solo',
+    placementKey: 'fixture.solo',
+    position: [0, 0, 0] as [number, number, number],
+    facing: 'n' as const,
+  },
 ];
 
 const registered = (registry: Registry, id: string, key = `fixture.${id}`) => {

@@ -196,7 +196,7 @@
           "blueprint": "military_cargo_truck_bogie",
           "facing": "n",
           "placementKey": "testHouse.bogie-truck",
-          "position": [-20, 21, 10]
+          "position": [-30, 21, 5]
         }
       ],
       "water": [

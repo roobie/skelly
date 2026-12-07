@@ -21,7 +21,7 @@ import {
 } from './loot.ts';
 import type { PublicCartographicFeature } from './publicCartography.ts';
 import { Rng } from './random.ts';
-import type { FixedLootItemDef, FixedLootOverrideDef, SiteLayoutDef } from './schema.ts';
+import type { FixedLootItemDef, FixedLootOverrideDef, LayoutVehicle } from './schema.ts';
 import type { StageMark } from './stageMarks.ts';
 import { type Placement, placedGroundLoot, placedPieces } from './templates.ts';
 import type { SiteTerrainPlan } from './terrainPlan.ts';
@@ -98,8 +98,9 @@ export interface Site {
   readonly publicCartography?: readonly PublicCartographicFeature[];
   /** Where the player starts: feet in metres, and a yaw. */
   readonly spawn: { pos: Vec3; yaw: number };
-  /** The vehicles parked at the start, in metres; absent where the site parks none. */
-  readonly vehicles?: NonNullable<SiteLayoutDef['vehicles']>;
+  /** The vehicles parked at the start, in metres; absent on a site with no layout to park them, empty on one that parks
+   * none. */
+  readonly vehicles?: readonly LayoutVehicle[];
   /** A start facing a showroom prop of this furniture type; undefined when the site shows none. */
   focus?: (furniture: string) => { pos: Vec3; yaw: number } | undefined;
   /** Descriptions include empty containers and do not roll or materialize supply. */

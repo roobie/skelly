@@ -4,9 +4,9 @@ import { buildingBounds, type lotOf } from './authoredTerrain.mjs';
 import type { Registry, TemplateDef } from './content.ts';
 import type { Vec3 } from './coords.ts';
 import type { LootContext } from './loot.ts';
-import type { MapAssemblyDef, SiteLayoutDef } from './schema.ts';
+import type { LayoutVehicle, MapAssemblyDef, SiteLayoutDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
-import type { Rect } from './site.ts';
+import { type Rect, rectsOverlap } from './site.ts';
 import {
   type AssemblyContext,
   compileAssembly,
@@ -64,17 +64,24 @@ const requiredSource = (registry: Registry, building: LayoutBuilding): BuildingS
 };
 
 /**
- * The ground a parked vehicle holds level, as a building holds its lot: its outline at the floor its wheels stand on, so
- * it rests on the ground wherever the layout parks it rather than above or in it.
+ * The level ground parked vehicles hold, as buildings hold their lots: each outline at the floor its wheels stand on, so
+ * it rests on the ground wherever the layout parks it. A vehicle on a building, as in a garage, stands on the building's
+ * floor and holds none, and so does one whose blueprint content lacks, which its own issue names.
  */
-export const parkedLot = (
+export const parkedLots = (
   registry: Registry,
-  vehicle: NonNullable<SiteLayoutDef['vehicles']>[number],
-): ReturnType<typeof lotOf> => ({
-  rect: parkedOutline(registry, vehicle),
-  floor: vehicle.position[1] - TEMPLATE_BLOCK_SIZE,
-  key: `vehicle:${vehicle.placementKey}`,
-});
+  vehicles: readonly LayoutVehicle[],
+  footprints: readonly Rect[],
+): ReturnType<typeof lotOf>[] =>
+  vehicles.flatMap((vehicle) => {
+    if (!registry.vehicleBlueprints.has(vehicle.blueprint)) {
+      return [];
+    }
+    const rect = parkedOutline(registry, vehicle);
+    return footprints.some((footprint) => rectsOverlap(footprint, rect))
+      ? []
+      : [{ rect, floor: vehicle.position[1] - TEMPLATE_BLOCK_SIZE, key: `vehicle:${vehicle.placementKey}` }];
+  });
 
 /** The building's footprint in metres; every alternative of an assembly keeps its envelope. */
 export const buildingFootprint = (registry: Registry, building: LayoutBuilding): Rect =>

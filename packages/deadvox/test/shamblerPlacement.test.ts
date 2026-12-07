@@ -47,7 +47,9 @@ describe('shared shambler benchmark placement', () => {
 
   it('rejects a body overlapping only a parked vehicle through the benchmark wiring, where the engine query accepts it', () => {
     const blockSize = 0.5;
-    const vehicles = [{ blueprint: 'hatchback', placementKey: 'fixture', position: [0, 0, 0] as Vec3, facing: 'n' as const }];
+    const vehicles = [
+      { blueprint: 'hatchback', placementKey: 'fixture', position: [0, 0, 0] as Vec3, facing: 'n' as const },
+    ];
     const world = new World();
     const entities = new BlockEntities(registry);
     const inventory = new Inventory(registry);

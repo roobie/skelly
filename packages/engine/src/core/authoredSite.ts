@@ -1,5 +1,6 @@
 // Tiled is build-time only. This Site consumes validated layout JSON and existing ASCII templates.
-import { blocks, buildingFootprint, layoutBuildingSite, parkedLot, placementOf } from './authoredPlacement.ts';
+
+import { blocks, buildingFootprint, layoutBuildingSite, parkedLots, placementOf } from './authoredPlacement.ts';
 import { LOT_APRON_M, lotOf, polylineDistance } from './authoredTerrain.mjs';
 import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
@@ -40,6 +41,7 @@ import { sitePalette } from './sitePalette.ts';
 import { type Placement, placedPieces, placedSpawns } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 import { type TreePlacement, vegetationPlacements } from './vegetation.ts';
+import { parkedOutline } from './vehicleProjection.ts';
 
 const showroomOf = (registry: Registry, layout: SiteLayoutDef) => {
   const { showroom } = layout;
@@ -102,9 +104,11 @@ export class AuthoredSite implements Site {
     const area = rectBlocks(layout.bounds);
     const footprints = layout.buildings.map((building) => buildingFootprint(registry, building));
     this.vehicles = layout.vehicles ?? [];
-    // A parked vehicle holds level ground clear of trees, as a building does, so it rests where it is parked.
-    const parked = this.vehicles.map((vehicle) => parkedLot(registry, vehicle));
-    const outlines = [...footprints, ...parked.map(({ rect }) => rect)];
+    // A parked vehicle holds level ground that no noise moves, so it rests where it is parked, and trees keep off its
+    // level apron, so it can drive away.
+    const parked = parkedLots(registry, this.vehicles, footprints);
+    const vehicleOutlines = this.vehicles.map((vehicle) => parkedOutline(registry, vehicle));
+    const outlines = [...footprints, ...vehicleOutlines];
     const lots = layout.buildings.map((building, i) => {
       const rect = footprints[i]!;
       return { ...lotOf(building, rect), apron: grow(rectBlocks(rect), LOT_APRON_M / s) };
@@ -197,7 +201,8 @@ export class AuthoredSite implements Site {
       ground: (x, z) => height(x, z, layout.ground / s),
       reserved: [
         ...reserved,
-        ...outlines.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
+        ...footprints.map((rect) => grow(rectBlocks(rect), tuning.vegetation.obstacleMarginMetres / s)),
+        ...vehicleOutlines.map((rect) => grow(rectBlocks(rect), LOT_APRON_M / s)),
         ...spawnPoints.map(([x, z]) => {
           const cellX = Math.floor(x! / s);
           const cellZ = Math.floor(z! / s);

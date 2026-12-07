@@ -76,8 +76,8 @@ and paper maps treat the whole road as one surface. See
 
 An ask with a template may park vehicles beside its building. A vehicle names its spot in the building's cells and
 its facing as the building stands unturned, so the building's turn carries both and the vehicle keeps its place
-however the seed turns the building. Its outline joins the ask's reservation, so no later ask, road or anchor lands on
-it. A spot on the building is refused at load, and so is a vehicle on a pool ask, whose rows need not share one plan.
+however the seed turns the building. Its outline joins the ask's reservation, so no later ask or anchor lands on it, and
+every road keeps off it, the roads of its own ask included, which its reservation does not bar. A spot on the building is refused at load, and so is a vehicle on a pool ask, whose rows need not share one plan.
 See `packages/engine/src/core/composeLayout.ts`, `parkedBeside` and `askVehiclesIssues`; and
 `packages/deadvox/docs/vehicles.md`, "Parked vehicles hold level ground".
 

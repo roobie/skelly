@@ -63,21 +63,37 @@ const turned = (yaw: number, [x, , z]: Readonly<Vec3>): [number, number] => {
   return [cos * x + sin * z, cos * z - sin * x];
 };
 
-/**
- * The ground a blueprint covers parked at `position` with `facing`, in metres: the bounds of its parts' collision,
- * turned as a placed build's parts are. A site keeps it clear of what it grows or builds.
- */
-export const parkedOutline = (
-  registry: Registry,
-  { blueprint, position, facing }: { blueprint: string; position: Readonly<Vec3>; facing: VehicleInstance['facing'] },
-): Rect => {
+interface Parked {
+  readonly blueprint: string;
+  readonly position: Readonly<Vec3>;
+  readonly facing: VehicleInstance['facing'];
+}
+
+/** A blueprint's collision boxes parked at `position` with `facing`, in world metres, turned as a placed build's are. */
+export const parkedBoxes = (registry: Registry, { blueprint, position, facing }: Parked): ModelBox[] => {
   const yaw = yawForFacing(facing);
-  const corners = loadVehicleBlueprint(registry, blueprint)
-    .fittings.flatMap(({ collision }) => collision.flatMap(boxCorners))
-    .map((corner) => turned(yaw, corner));
-  const xs = corners.map(([x]) => position[0] + x);
-  const zs = corners.map(([, z]) => position[2] + z);
-  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+  return loadVehicleBlueprint(registry, blueprint).fittings.flatMap(({ collision }) =>
+    collision.map((box) =>
+      boundsOf(
+        boxCorners(box).map((corner): Vec3 => {
+          const [x, z] = turned(yaw, corner);
+          return [position[0] + x, position[1] + corner[1], position[2] + z];
+        }),
+      ),
+    ),
+  );
+};
+
+/** The ground a parked blueprint covers, in metres: the bounds of its collision. A site keeps it clear of what it grows or
+ * builds. */
+export const parkedOutline = (registry: Registry, vehicle: Parked): Rect => {
+  const boxes = parkedBoxes(registry, vehicle);
+  return {
+    x0: Math.min(...boxes.map(({ min }) => min[0])),
+    z0: Math.min(...boxes.map(({ min }) => min[2])),
+    x1: Math.max(...boxes.map(({ max }) => max[0])),
+    z1: Math.max(...boxes.map(({ max }) => max[2])),
+  };
 };
 
 const transformPoint = ({ position, yaw, mirror }: VehicleFittingTransform, [x, y, z]: Readonly<Vec3>): Vec3 => {
