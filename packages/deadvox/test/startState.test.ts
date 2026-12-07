@@ -695,6 +695,41 @@ describe('new-game application', () => {
     },
   );
 
+  it('takes the default fitting off each slot a kit row empties, and keeps the rest', () => {
+    const { start, context } = slingFixture();
+    const probe = new Inventory(context.registry);
+    const fittedSlots = (item: Item) =>
+      Object.keys(item.slots ?? {}).filter((slot) => item.slots?.[slot] !== undefined);
+    const gun = [...context.registry.items.values()].find(
+      (item) => isLongGun(item) && fittedSlots(probe.create(item.id)).length > 0,
+    );
+    if (!gun) {
+      throw new Error('No base long gun ships with a default fitting to empty');
+    }
+    context.registry.items.set('fixture_start_gun', { ...gun, id: 'fixture_start_gun' });
+    const defaults = probe.create('fixture_start_gun');
+    const [emptied, ...kept] = fittedSlots(defaults);
+    start.kit[0] = { ...start.kit[0]!, emptySlots: [emptied!] };
+    expect(startIssues(context.registry).filter(({ id }) => id === start.id)).toEqual([]);
+    applyStartState(context.inventory, start, context);
+    const worn = context.inventory.worn.fixture_start_slung;
+    expect(worn?.slots?.[emptied!]).toBeUndefined();
+    for (const slot of kept) {
+      expect(worn?.slots?.[slot]?.type).toBe(defaults.slots?.[slot]?.type);
+    }
+    expect(worn?.slots?.[SLING_SLOT]?.type).toBe('fixture_start_sling');
+  });
+
+  it('rejects a kit row that empties a slot its item does not certify, at admission and application', () => {
+    const { start, context } = slingFixture();
+    start.kit[0] = { ...start.kit[0]!, emptySlots: ['fixture_missing_slot'] };
+    expect(startIssues(context.registry)).toContainEqual(
+      expect.objectContaining({ id: start.id, path: { list: 'kit', element: 'gun', path: '.emptySlots' } }),
+    );
+    expect(() => applyStartState(context.inventory, start, context)).toThrow('kit entry');
+    expect(context.inventory.worn.fixture_start_slung).toBeUndefined();
+  });
+
   it.each(['missing-sling', 'missing-provider', 'duplicate-fitting'] as const)(
     'rejects an invalid completed slung kit at admission and application: %s',
     (kind) => {

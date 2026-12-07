@@ -104,6 +104,10 @@ local opticZoom = { step: 1, rememberPerWeapon: true };
       "model": "rail_rear_sight"
     },
     {
+      id: 'rail_peep_rear_sight', name: 'Rail-mounted peep rear sight', category: 'misc',
+      weight: 90, size: [1, 1], model: 'rail_peep_rear_sight',
+    },
+    {
       "id": "real_suppressor",
       "name": "Suppressor",
       "category": "misc",

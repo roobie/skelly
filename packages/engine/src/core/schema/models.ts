@@ -492,6 +492,15 @@ export const GunModelSchema = pipe(
     moving: optional(
       array(strictObject({ node: pipe(string(), nonEmpty('must not be empty')), motion: MotionSchema })),
     ),
+    /**
+     * The moving part the carrier's first movement springs open, and how long a hand takes to shut it. It stays open,
+     * saved with the gun, until a press check or the shut-cover job closes it (`packages/deadvox/DESIGN.md`, "Press
+     * check"). Content derives it from the press check's pose frames, because the export does not say which moving part
+     * is the cover.
+     */
+    portCover: optional(
+      strictObject({ node: pipe(string(), nonEmpty('must not be empty')), shutSimSeconds: PositiveSimSeconds }),
+    ),
     revolver: optional(RevolverSchema),
     /**
      * Where the charging handle sits around the bore: degrees from the top of the receiver toward the gun's right
@@ -510,6 +519,10 @@ export const GunModelSchema = pipe(
           ),
         )),
     'a press check moves only the action parts and moving parts the gun has',
+  ),
+  check(
+    ({ portCover, moving }) => portCover === undefined || (moving ?? []).some(({ node }) => node === portCover.node),
+    'the port cover must be one of the gun’s moving parts',
   ),
   check(
     ({ calibre, capacity, rounds }) =>

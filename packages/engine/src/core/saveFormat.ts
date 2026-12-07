@@ -506,6 +506,7 @@ itemSchema = obj({
       roundType: opt(str({ id: true })),
       tube: opt(arr(str({ id: true }))),
       actionOpen: opt(bool),
+      portCoverOpen: opt(bool),
       hammerDown: opt(bool),
       retainedRoundType: opt(str({ id: true })),
       landings: opt(
