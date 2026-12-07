@@ -97,6 +97,7 @@
     takesNoMagazine: 'It takes no magazine',
     noMagazineFitted: "There's no magazine in it",
     noPressCheck: "It has no port to look into",
+    unworked: "I can't work this gun",
     coverShut: 'The port cover is shut',
     magazineGone: "I'm not carrying that magazine any more",
     noRoomForMagazine: 'I have no room for the magazine',

@@ -145,6 +145,7 @@ export const ActionTextSchema = strictObject({
     takesNoMagazine: Line,
     noMagazineFitted: Line,
     noPressCheck: Line,
+    unworked: Line,
     coverShut: Line,
     magazineGone: Line,
     noRoomForMagazine: Line,

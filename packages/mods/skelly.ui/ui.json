@@ -142,7 +142,8 @@
           "shutCover": "Shut {gun} port cover",
           "spentCase": "spent case",
           "takesNoMagazine": "It takes no magazine",
-          "tubeDetail": "Tube: {count}/{capacity} shells"
+          "tubeDetail": "Tube: {count}/{capacity} shells",
+          "unworked": "I can't work this gun"
         },
         "hints": {
           "activate": "{key}: activate {name}",

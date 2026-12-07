@@ -515,7 +515,7 @@ export class FirearmMechanics {
     const pump = this.isIntegral(item);
     const reason = exportedActionReason(item, this.inventory.registry, pump ? 'hand' : 'fire');
     if (reason) {
-      return reason;
+      return reason === 'No exported action data for this gun' ? firearm.unworked : reason;
     }
     if (pump && !firearmHandlingFor(item, this.inventory.registry).model.gun?.internalMagazine) {
       return 'No exported internal magazine data for this gun';
@@ -730,7 +730,7 @@ export class FirearmMechanics {
     if (!item) {
       return 'singleShot';
     }
-    const { roundsPerSimSecond } = firearmHandlingFor(item, this.inventory.registry);
+    const roundsPerSimSecond = firearmModelFor(item, this.inventory.registry)?.gun?.action?.roundsPerSimMinute;
     const previous = item.firearm?.lastShotAtSimSeconds;
     return roundsPerSimSecond !== undefined &&
       previous !== undefined &&
@@ -991,7 +991,7 @@ export class FirearmMechanics {
     }
     const reason = exportedActionReason(item, this.inventory.registry, 'hand');
     if (reason) {
-      return reason;
+      return reason === 'No exported action data for this gun' ? this.text.firearm.unworked : reason;
     }
     const state = item.firearm;
     if (state?.cylinder) {
