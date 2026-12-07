@@ -137,6 +137,12 @@
           "facing": "n",
           "placementKey": "driveSpike.lightTacticalVehicle",
           "position": [6, 21, 10.5]
+        },
+        {
+          "blueprint": "cab_over_field_car",
+          "facing": "n",
+          "placementKey": "driveSpike.cabOverFieldCar",
+          "position": [-8, 21, 6.5]
         }
       ],
       "woodlands": [

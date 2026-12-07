@@ -115,6 +115,7 @@ local siteName(id) =
     engines: {
       petrolSmall: engine(1.2, 4, petrol),
       petrolFour: engine(2, 4, petrol),
+      petrolSix: engine(3, 6, petrol),
       petrolV8: engine(5.7, 8, petrol, crossPlane + { inertiaRealSeconds: 0.18 }),
       dieselSix: engine(7, 6, diesel, {
         whines: [{ kind: 'gear', gain: { off: 0.01, full: 0.03 }, order: 14 }],
