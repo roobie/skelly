@@ -262,6 +262,8 @@ interface Cached {
   inventoryVersion: number;
   entityVersion: number;
   vehicleVersion: number;
+  /** A moving build comes into reach and leaves it without a revision. */
+  vehicleMotion: number;
   obstacleVersion: number | undefined;
   blockSize: number;
   snapshot: ReachSnapshot;
@@ -281,6 +283,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
     previous.inventoryVersion === inventory.version &&
     previous.entityVersion === inventory.entities.version &&
     previous.vehicleVersion === inventory.vehicles.version &&
+    previous.vehicleMotion === inventory.vehicles.motion &&
     previous.obstacleVersion === player.obstacles?.version &&
     previous.blockSize === blockSize &&
     previous.snapshot.origin.every((value, axis) => value === position[axis])
@@ -355,6 +358,7 @@ export const reach = (player: ReachPlayer): ReachSnapshot => {
     inventoryVersion: inventory.version,
     entityVersion: inventory.entities.version,
     vehicleVersion: inventory.vehicles.version,
+    vehicleMotion: inventory.vehicles.motion,
     obstacleVersion: player.obstacles?.version,
     blockSize,
     snapshot,

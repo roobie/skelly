@@ -64,6 +64,14 @@ const destinationIssues = (
   }
 };
 
+const emptySlotIssues = (registry: Registry, entry: StartKitEntry, fail: (path: string, message: string) => void) => {
+  for (const slot of entry.emptySlots ?? []) {
+    if (!knownItemSlot(registry, entry.item, slot)) {
+      fail('.emptySlots', `"${entry.item}" has no certified slot "${slot}"`);
+    }
+  }
+};
+
 const litIssue = (registry: Registry, entry: StartKitEntry, item: Item, fail: (message: string) => void): void => {
   if (!entry.lit) {
     return;
@@ -108,6 +116,7 @@ const kitRowIssues = (
     initialStateIssues(registry, entry, fail);
   }
   destinationIssues(registry, entry, kit, fail);
+  emptySlotIssues(registry, entry, fail);
 };
 
 /** Each authored starting state is applied to a fresh item through the owner that applies it at the start. */

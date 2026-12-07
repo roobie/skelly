@@ -9,14 +9,12 @@ import {
   type WheelSoundState,
 } from '@skelly/engine/sound';
 import { type DriveReading, placedFittings, type VehicleInstance } from '@skelly/engine/vehicles';
-import { MathUtils, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import type { CarModel } from './carModel.ts';
 import type { DriveInput, WheelPose } from './driveInput.ts';
-import { forwardOf, placementOf } from './poseTrail.ts';
+import { placementOf } from './poseTrail.ts';
 import type { CarPose } from './spikeWorld.ts';
 import type { TerrainSource } from './terrainSurfaces.ts';
-
-const { clamp } = MathUtils;
 
 /** What a wheel's ground reads of a block: whether it bears the wheel, and the footstep event that names its sound. */
 type GroundBlock = Pick<Registry['blocks'][number], 'solid' | 'footsteps'>;
@@ -37,28 +35,17 @@ export const voicesOfCar = (
 
 /**
  * The engine's state from the driveline's own engine speed, which is in revolutions per sim minute where a voice's
- * range is a rate per sim second; a car without a powertrain has none, so it stands still.
+ * range is a rate per sim second; a car without a powertrain has none, so it stands still. A stalled engine does not
+ * run, so it has no state to sound, whatever the throttle.
  */
-const engineOf = (reading: DriveReading | undefined, { throttle }: Pick<DriveInput, 'throttle'>): EngineSoundState => ({
-  revolutionRate: simPerMinute(reading?.revs ?? 0),
-  load: throttle,
-});
+const engineOf = (
+  reading: DriveReading | undefined,
+  { throttle }: Pick<DriveInput, 'throttle'>,
+): EngineSoundState | undefined =>
+  reading?.stalled ? undefined : { revolutionRate: simPerMinute(reading?.revs ?? 0), load: throttle };
 
-/**
- * Stand-in for the tyre model's slip at each contact (#2255): how far the car points off the way it travels, plus a
- * locked wheel under the brake or the handbrake.
- */
-const SIDESLIP_TO_SLIP = 4;
-const BRAKE_LOCK_SLIP = 0.6;
-
-const standInSlip = (
-  sideslip: number,
-  { brake, handbrake }: Pick<DriveInput, 'brake' | 'handbrake'>,
-  steered: boolean,
-): number => {
-  const locked = handbrake && !steered ? 1 : brake * BRAKE_LOCK_SLIP;
-  return clamp(Math.max(sideslip * SIDESLIP_TO_SLIP, locked), 0, 1);
-};
+/** What a wheel is heard slipping by when its contact model states no slip (`WheelPose`, `slip`): a tyre that grips. */
+const NO_SLIP = 0;
 
 /** How far the ground is searched under a wheel, so a wheel in a dip still finds its footing. */
 const GROUND_PROBE_BLOCKS = 3;
@@ -92,7 +79,7 @@ export interface SpikeSoundInputs {
   readonly blocks: readonly GroundBlock[];
 }
 
-/** The plain sound state of the car as the drive spike has it: measured contact, ground and engine speed, stand-in slip. */
+/** The plain sound state of the car as the drive spike has it: the contact model's contact and slip, the ground and the driveline's engine speed. */
 export const spikeSoundState = ({
   car,
   pose,
@@ -103,16 +90,13 @@ export const spikeSoundState = ({
   blocks,
 }: SpikeSoundInputs): VehicleSoundState => {
   const { position, rotation } = placementOf(pose);
-  const nose = forwardOf(rotation);
-  // The sine of the angle between where the car points and where it goes, which is the share of its speed it moves sideways.
-  const sideslip = pose.speed > 0 ? Math.abs(nose.x * Math.cos(pose.heading) - nose.z * Math.sin(pose.heading)) : 0;
-  const wheels = car.wheels.map(({ axle, steered }, index): WheelSoundState => {
+  const wheels = car.wheels.map(({ axle }, index): WheelSoundState => {
     const contact = wheelPoses[index]?.inContact ?? false;
     const at = new Vector3(...axle).applyQuaternion(rotation).add(position);
     return {
       contact,
       rollSpeed: pose.speed,
-      slip: standInSlip(sideslip, input, steered),
+      slip: wheelPoses[index]?.slip ?? NO_SLIP,
       ground: contact ? groundUnder(source, blocks, at) : undefined,
     };
   });

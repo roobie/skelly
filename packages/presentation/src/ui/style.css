@@ -1423,6 +1423,9 @@ body:not(.menu-pointer-locked) #inventory .inv-body[data-tab-panel="items"] .inv
   font-size: 0.8125rem;
   text-align: left;
 }
+.inv-wake {
+  display: contents;
+}
 .inv-wake-step {
   display: flex;
   align-items: center;

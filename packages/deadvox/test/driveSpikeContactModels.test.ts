@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { REVERSE_GEAR } from '@skelly/engine/vehicles';
 import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { awaitRapier, rapierWasmUrl } from '../src/core/rapier.ts';
@@ -156,9 +157,9 @@ describe('contact models drive a steerable car', () => {
       it(`${contact} on ${surface}: throttle moves the car along its nose, forwards and in reverse`, () => {
         for (const car of cars) {
           expect(run({ car, contact, surface, input: { throttle: 1 }, seconds: 2 }).along).toBeGreaterThan(1);
-          expect(run({ car, contact, surface, input: { throttle: 1, reverse: true }, seconds: 2 }).along).toBeLessThan(
-            -0.5,
-          );
+          expect(
+            run({ car, contact, surface, input: { throttle: 1, shift: REVERSE_GEAR }, seconds: 2 }).along,
+          ).toBeLessThan(-0.5);
         }
       });
 
@@ -250,6 +251,46 @@ describe('the raycast model rides a wheel up the lip of a step', () => {
     );
     expect(highest - start.y, 'the front wheels rode up the lip').toBeGreaterThan(block / 2);
   });
+});
+
+describe('the raycast model climbs a bare one-block step', () => {
+  const block = scale.blockSize;
+  const approachMetres = 5;
+  const climbSeconds = 8;
+
+  /** Builds whose front and rear axles turn together and whose wheels stand as tall as the step, by those properties. */
+  const climbers = parkedCars().filter(
+    ({ model }) =>
+      (model.drive?.couplings.length ?? 0) > 0 &&
+      model.wheels.every(({ rollingRadiusMetres }) => rollingRadiusMetres >= block),
+  );
+
+  it('has such builds to drive', () => {
+    expect(climbers.length).toBeGreaterThan(0);
+  });
+
+  // At the lip a wheel lifts or loses its load and races. With every divider open that ran the engine past its redline
+  // and took the drive from the wheels that gripped; a coupled case passes it to them instead.
+  it.each(climbers.map((car) => [car.blueprint, car] as const))(
+    '%s gets its whole length up the step, on voxels',
+    (_, car) => {
+      const nose = Math.max(...car.model.wheels.map(({ axle }) => axle[2]));
+      const tail = Math.min(...car.model.wheels.map(({ axle }) => axle[2]));
+      const stepBlock = Math.ceil((car.placement.position[2] + nose + approachMetres) / block);
+      const ground: Ground = (_x, z) => GROUND_BLOCK + (z >= stepBlock ? 1 : 0);
+      const spike = park({ car, contact: 'raycast', ground });
+      const start = spike.carPose()!.position;
+      spike.driveInput = { ...IDLE_INPUT, throttle: 1 };
+      const up = () => spike.carPose()!.position.z + tail > stepBlock * block + block;
+      for (let tick = 0; tick < climbSeconds / STEP_SECONDS && !up(); tick++) {
+        spike.step();
+      }
+      const end = spike.carPose()!.position;
+      spike.dispose();
+      expect(end.z + tail, 'the rearmost axle is past the step').toBeGreaterThan(stepBlock * block + block);
+      expect(end.y - start.y, 'the build stands on the step').toBeGreaterThan(block * 0.8);
+    },
+  );
 });
 
 describe('the raycast model beside a wall', () => {

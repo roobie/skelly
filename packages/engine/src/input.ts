@@ -5,6 +5,7 @@ export {
   bindingIsDebugOnly,
   type Chord,
   contextsForRun,
+  DRIVE_GEAR_KEYS,
   debugSpawnActorRow,
   INPUT_ACTIONS,
   INVENTORY_TAB_BINDINGS,

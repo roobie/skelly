@@ -10,6 +10,7 @@ export const KNOWN_SCHEDULER_IDS: ReadonlySet<string> = new Set([
   'power',
   'actors',
   'actor-background',
+  'vehicle-standing',
   'player',
   'handling',
   'firearms',

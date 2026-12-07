@@ -28,6 +28,10 @@
     {
       "kind": "content",
       "path": "thermal-plant.json"
+    },
+    {
+      "kind": "json",
+      "path": "presentation/item-materials.json"
     }
   ],
   "id": "skelly.electric-power",

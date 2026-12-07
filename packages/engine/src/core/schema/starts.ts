@@ -17,6 +17,7 @@ import {
   pipe,
   record,
   strictObject,
+  string,
   tuple,
   union,
 } from 'valibot';
@@ -33,7 +34,8 @@ const KitDestinationSchema = union([
   strictObject({ kind: literal('pile'), pos: CellPosition }),
   strictObject({ kind: literal('hand'), role: picklist(['dominant', 'off']) }),
   strictObject({ kind: literal('pocket'), parent: Id, pocket: Count }),
-  strictObject({ kind: literal('slot'), parent: Id, slot: Id }),
+  // A gun's rail slots are named by their exported rail and notch, so the slot is any name the parent certifies.
+  strictObject({ kind: literal('slot'), parent: Id, slot: pipe(string(), minLength(1)) }),
 ]);
 
 export const StartKitEntrySchema = strictObject({
@@ -63,6 +65,8 @@ export const StartKitEntrySchema = strictObject({
     }),
   ),
   destination: KitDestinationSchema,
+  /** Certified slots whose default fittings the start takes off, so a kit can fit what the defaults would veto. */
+  emptySlots: optional(pipe(array(pipe(string(), minLength(1))), minLength(1))),
 });
 
 /** A known ability the start grants; its level is on the ability's own scale. */
