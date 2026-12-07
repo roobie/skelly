@@ -4,7 +4,7 @@ import { html, render } from 'lit-html';
 import { afterEach, expect, it, vi } from 'vitest';
 import { comboBox } from '../src/ui/comboBox.ts';
 import { firstFocusable } from '../src/ui/focus.ts';
-import { mountMenuPointer } from '../src/ui/menuPointer.ts';
+import { mountMenuPointer, mutationChangesHitTest } from '../src/ui/menuPointer.ts';
 
 const canvas = document.createElement('canvas');
 const cursor = document.createElement('div');
@@ -93,8 +93,7 @@ it('skips the hit test and clears hover styling while the pointer is locked with
 
 it('reuses the menu hit until the cursor moves or the menu DOM changes', async () => {
   render(html`<button id="fixture-first-hit" type="button">first</button>`, host);
-  const first = host.querySelector<HTMLElement>('#fixture-first-hit')!;
-  const hitTest = vi.fn(() => first);
+  const hitTest = vi.fn(() => null);
   const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')!;
   Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: hitTest });
   try {
@@ -125,6 +124,16 @@ it('reuses the menu hit until the cursor moves or the menu DOM changes', async (
     input.cursorX -= 1;
     Object.defineProperty(document, 'elementFromPoint', original);
   }
+});
+
+it('ignores a same-value hidden write but keeps a changed hidden attribute', () => {
+  const fixture = document.createElement('div');
+  fixture.hidden = true;
+  const sameValue = { attributeName: 'hidden', oldValue: '', target: fixture, type: 'attributes' } as unknown as MutationRecord;
+  const changed = { attributeName: 'hidden', oldValue: null, target: fixture, type: 'attributes' } as unknown as MutationRecord;
+
+  expect(mutationChangesHitTest([sameValue])).toBe(false);
+  expect(mutationChangesHitTest([changed])).toBe(true);
 });
 
 it('picks the first control that is enabled, shown and outside inert content', () => {

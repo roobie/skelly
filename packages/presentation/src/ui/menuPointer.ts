@@ -25,6 +25,17 @@ export interface MenuPointerOptions {
   cursor: HTMLElement;
 }
 
+export const mutationChangesHitTest = (records: readonly MutationRecord[]) =>
+  records.some((record) => {
+    if (record.type === 'childList') {
+      return true;
+    }
+    if (record.type === 'attributes') {
+      return record.target instanceof Element && record.oldValue !== record.target.getAttribute(record.attributeName!);
+    }
+    return record.oldValue !== record.target.textContent;
+  });
+
 export interface MenuPointer {
   /** Places the drawn cursor and its hover styling; call once per frame. */
   update: () => void;
@@ -243,17 +254,25 @@ export const mountMenuPointer = ({ input, canvas, cursor }: MenuPointerOptions):
   let lastHitTestX: number | undefined;
   let lastHitTestY: number | undefined;
   let underCursor: Element | null = null;
+  const invalidateHitTestFromMutation = (records: MutationRecord[]) => {
+    if (mutationChangesHitTest(records)) {
+      hitTestDirty = true;
+    }
+  };
   const invalidateHitTest = () => {
     hitTestDirty = true;
   };
-  const hitTestObserver = new MutationObserver(invalidateHitTest);
-  for (const menuRoot of document.querySelectorAll(
-    '#inventory, #crafting, #reading, #inventory-drag-root, #overlay, #death, #rest',
-  )) {
-    hitTestObserver.observe(menuRoot, { attributes: true, childList: true, characterData: true, subtree: true });
-  }
+  const hitTestObserver = new MutationObserver(invalidateHitTestFromMutation);
+  hitTestObserver.observe(document.body, {
+    attributes: true,
+    attributeOldValue: true,
+    childList: true,
+    characterData: true,
+    characterDataOldValue: true,
+    subtree: true,
+  });
   const readPendingMenuChanges = () => {
-    if (hitTestObserver.takeRecords().length > 0) {
+    if (mutationChangesHitTest(hitTestObserver.takeRecords())) {
       hitTestDirty = true;
     }
   };
