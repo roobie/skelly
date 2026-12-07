@@ -10,6 +10,7 @@ read_if:
   - you diagnose native keyboard delivery, swallowed releases or input refusal
   - you change Escape, pause-card admission, attention loss over pointer-free surfaces or pointer-unlock classification
   - you move the shared action catalogue or default-key validation boundary
+  - you change the drive spike's throttle keys or how they reach the debug tools
 ---
 
 # Controls and input ownership
@@ -73,6 +74,7 @@ A free pointer is no evidence that someone is still attending the world. Attenti
 - **Charged strikes** have no binding of their own: hold the dominant use through a melee swing's wind-up to charge, and release to strike. A tap stays the ordinary strike, and a raised block leaves the charge held. See [charged attacks](docs/charged-attacks.md).
 - **Continue** is shared after interruption or a stopped craft.
 - **Crouch and prone** share one rebindable key: tap to crouch and hold to lie down or rise. Both actions answer one key so the stance keys stay together and a rebind moves both.
+- **Drive spike throttle** keys set a part throttle without leaving the throttle key; why the pedal eases is in `mods/skelly.deadvox.scenario.drive-spike/README.md`. The raise key is Shift, a held key, so the driving keys still act while it is down and the binding checker keeps every ungated Shift chord out of the driving context. It steps on its release, as a Shift held during capture waits for its release: a Shift held into a gated debug chord is cancelled by the gate and sends no release, and a Shift pressed under the gate takes no driving binding, so a chord never moves the setting. Its release reaches the debug tools ahead of the body's refusal, as a debug press does. The lower key is `<`, the ISO key beside left Shift, which the registry accepts as a physical key, with Z for boards that lack it; Ctrl is no driving key because Ctrl+W closes the tab. A double press of the throttle key opens it fully, although `CONTROLS.md`, "Inventory gestures", keeps one gesture grammar without a double-tap window: the throttle key's hold already means drive, so a tap-or-hold grammar has no second verb to give. See `src/debug/driveSpike/driveControls.ts`, `DriveControls`; `src/debug/driveSpike/throttlePedal.ts`, `ThrottlePedal`; `packages/engine/src/game/commandRouter.ts`, `releaseInputCommand`; and `packages/engine/src/game/bindingRegistry.ts`, `chordIssue`.
 - **Carrying** needs a context because it occupies the hands that conflicting actions would need. Mutually exclusive modes may use contexts; overlapping states need precedence rather than a context per pair. See `packages/engine/src/core/inputActions.ts`, "carry.turn", and `packages/presentation/src/presentation/play.ts`, `footContext`.
 
 ## Remaining questions
