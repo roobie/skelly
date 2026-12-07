@@ -6,6 +6,7 @@ import {
   groundedTrackMates,
   hangWheels,
   tyreForce,
+  tyreSlip,
   type WheelCoupling,
   type WheelGround,
   type WheelStepped,
@@ -167,6 +168,8 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   const spins = car.wheels.map(() => 0);
   const touching = car.wheels.map(() => false);
   const loads = car.wheels.map(() => 0);
+  /** How far each tyre slipped on the last step, as `WheelPose.slip` states it; a wheel off the ground slips on nothing. */
+  const slips = car.wheels.map(() => 0);
   const inverseInertia = car.inertiaDiagonal.map((inertia) => 1 / inertia);
   const shapes = car.wheels.map(
     ({ widthMetres, rollingRadiusMetres }) =>
@@ -407,6 +410,18 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
     body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
   };
 
+  /**
+   * How far a tyre is left slipping once every tyre has pushed, against the slide `across` it answered. Its rim and the
+   * ground along it are read as the step leaves them. The rim its push is worked out from carries the whole step's
+   * drive before the tyre has pushed back, which reads as a spin on every pull; and the ground from before the push
+   * reads a rim the tyre brought to the ground's speed as slipping by the step's change of speed.
+   */
+  const slipLeft = (frame: BodyFrame, contact: WheelContact, across: number): number => {
+    const { index, point } = contact;
+    const along = speedAt(point, tyreAxes(frame, contact).forward);
+    return tyreSlip(car.wheels[index]!.tyre, { along, across, surface: spinRates[index]! * radii[index]! });
+  };
+
   /** The air's drag, at the centre of mass; it holds the car back in the air too. */
   const dragThrough = () => {
     const velocity = new Vector3().copy(body.linvel());
@@ -448,6 +463,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       });
       touching.fill(false);
       loads.fill(0);
+      slips.fill(0);
       // The bars damp the wheels' motion of the start of the step, before any wheel's spring has pushed.
       const compressing = car.wheels.map((): number | undefined => undefined);
       for (const contact of contacts) {
@@ -488,6 +504,9 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
           pedal: demand.throttle,
         });
       });
+      contacts.forEach((contact, at) => {
+        slips[contact.index] = slipLeft(frame, contact, slides[at]!.across);
+      });
     },
     driveReading: () => reading,
     wheelPoses(): readonly WheelPose[] {
@@ -497,6 +516,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
         suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - lengths[index]!,
         inContact: touching[index]!,
         loadNewtons: loads[index]!,
+        slip: slips[index]!,
       }));
     },
   };

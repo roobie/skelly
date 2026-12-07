@@ -29,7 +29,7 @@ export const PARKED_INPUT: DriveInput = { ...IDLE_INPUT, handbrake: true };
 export const isIdle = (input: DriveInput): boolean =>
   input.throttle === 0 && input.brake === 0 && !input.handbrake && !input.starter;
 
-/** Where a contact model put one wheel this step, for drawing it; indexed like `CarModel.wheels`. */
+/** Where a contact model put one wheel this step and how it met the ground, for drawing and sounding it; indexed like `CarModel.wheels`. */
 export interface WheelPose {
   readonly steerRadians: number;
   readonly spinRadians: number;
@@ -39,4 +39,11 @@ export interface WheelPose {
   readonly inContact: boolean;
   /** The force its spring pressed the wheel onto the ground with on the last step, for a model that springs each wheel. */
   readonly loadNewtons?: number;
+  /**
+   * How far the tyre slipped on the ground on the last step, 0 rolling freely to 1 sliding, for a model that works out
+   * its tyres' slip (`packages/engine/src/core/vehicleTyres.ts`, `tyreSlip`). A model whose wheels cannot slip, or that
+   * leaves their grip to the solver, has no slip to state and leaves this out; a guess in its place would be heard as
+   * a tyre the model does not have.
+   */
+  readonly slip?: number;
 }
