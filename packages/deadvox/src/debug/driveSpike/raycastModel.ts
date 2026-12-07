@@ -6,6 +6,7 @@ import {
   groundedTrackMates,
   hangWheels,
   tyreForce,
+  tyreSlip,
   type WheelCoupling,
   type WheelGround,
   type WheelStepped,
@@ -167,6 +168,8 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
   const spins = car.wheels.map(() => 0);
   const touching = car.wheels.map(() => false);
   const loads = car.wheels.map(() => 0);
+  /** How far each tyre slipped on the last step, as `WheelPose.slip` states it; a wheel off the ground slips on nothing. */
+  const slips = car.wheels.map(() => 0);
   const inverseInertia = car.inertiaDiagonal.map((inertia) => 1 / inertia);
   const shapes = car.wheels.map(
     ({ widthMetres, rollingRadiusMetres }) =>
@@ -402,7 +405,10 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       -sideCap,
       sideCap,
     );
-    const { impulse } = spinWheel(index, ground, applied);
+    const { impulse, rate } = spinWheel(index, ground, applied);
+    // The rim as the step leaves it, not the one the tyre's push is worked out from: that one carries the whole step's
+    // drive before the tyre has pushed back, so it reads as a spin on every pull.
+    slips[index] = tyreSlip(wheel.tyre, { along, across, surface: rate * radii[index]! });
     body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
     body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
   };
@@ -448,6 +454,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
       });
       touching.fill(false);
       loads.fill(0);
+      slips.fill(0);
       // The bars damp the wheels' motion of the start of the step, before any wheel's spring has pushed.
       const compressing = car.wheels.map((): number | undefined => undefined);
       for (const contact of contacts) {
@@ -497,6 +504,7 @@ export const createRaycastModel = ({ api, world, body, car, powertrain }: Contac
         suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - lengths[index]!,
         inContact: touching[index]!,
         loadNewtons: loads[index]!,
+        slip: slips[index]!,
       }));
     },
   };

@@ -2,21 +2,21 @@
 read_if:
   - you add or change how a driven vehicle sounds (its engine, its tyres on the ground)
   - you decide where a vehicle's sound data lives, or what feeds it
-  - you replace the drive spike's stand-in slip with the tyre model's
+  - you change which slip a tyre is heard by, or add a contact model that works out its tyres' slip
   - you ask why a car with a swapped engine or wheel sounds different, or why one build is silent
 tags: [deadvox, adr, vehicles, audio, content]
 ---
 
 # 16. Vehicle voices: synthesized live, data on the parts
 
-**Status:** accepted; the drive spike feeds it the driveline's engine speed and a stand-in slip until #2255's tyre model supplies the real one.
+**Status:** accepted.
 
 ## Context
 
 A driven car is heard through its engine and through its tyres on the ground. Both change continuously with
 state: engine speed and load, and each wheel's contact, rolling speed, slip and ground. The simulation measures a
-wheel's contact and rolling speed and the ground under it, and the driveline measures engine speed, but nothing
-measures slip yet; #2255 adds it.
+wheel's contact and rolling speed and the ground under it, the driveline measures engine speed, and a contact model
+that gives its wheels tyres works out their slip.
 The sound pipeline plays recorded or rendered one-shots and loops of them; see
 `packages/engine/src/core/soundSynth.ts`, `renderSoundRecipe`, and
 `packages/presentation/src/presentation/audio.ts`, `GameAudio`.
@@ -33,9 +33,17 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
   because a driver hears the engine through the firewall and the bonnet, and the same on every attitude of the car.
 - **A plain sound state between the vehicle and the voice.** The voices read only
   `packages/engine/src/core/vehicleSound.ts`, `VehicleSoundState` (engine speed and load; per wheel contact,
-  rolling speed, slip and ground), and `vehicleVoiceParams` maps it to synth settings without Web Audio. The drive
-  spike fills it from the driveline's engine speed and a stand-in slip; the tyre stage supplies real slip, and the
-  voices do not change. The mapping is pure, so its contracts are tested without a browser.
+  rolling speed, slip and ground), and `vehicleVoiceParams` maps it to synth settings without Web Audio. The
+  mapping is pure, so its contracts are tested without a browser.
+- **A tyre is heard by the slip its force follows, or by none.** The drive spike fills the state from the
+  driveline's engine speed and from the slip each contact model states for its wheels
+  (`packages/deadvox/src/debug/driveSpike/driveInput.ts`, `WheelPose`), which is the tyre model's own measure
+  (`packages/engine/src/core/vehicleTyres.ts`, `tyreSlip`), so a tyre squeals where it runs out of grip and
+  nowhere else. A model with no tyre to slip, or one that leaves grip to the solver, states none and is heard
+  gripping: a slip guessed from the car's motion and the pedals was the alternative, and it squeals for a tyre the
+  model does not have and disagrees with the one beside it that does. The slip is read from the rim as a step
+  leaves it. The rim the tyre's push is worked out from carries the whole step's drive before the tyre has pushed
+  back, so it reads as a spin on every pull.
 - **Data on the part that has the property**, as `0015-handling-on-parts.md` rules for handling. An engine part
   carries `vehicle.engineVoice`, a wheel part `vehicle.tyreVoice`, each paired with the `power` or `wheel`
   capability by `packages/engine/src/core/vehicleBlueprint.ts`. Sound content (the `sounds` section) was the
@@ -72,5 +80,7 @@ The sound pipeline plays recorded or rendered one-shots and loops of them; see
 The tyre voice is one band per ground and not CNOSSOS octave bands, and a track has no tones.
 
 A tracked build's belt stations carry no wheel part, so a track is silent until a track part has a voice of its
-own. The stand-in slip is the car's side-slip and a locked wheel under the brake; it exists to give the spike's
-drive something to hear.
+own.
+
+A squeal grows with the wheel's rolling speed, which the drive spike reads as the car's, so a wheel spun where the
+car stands slips unheard until the car moves.
