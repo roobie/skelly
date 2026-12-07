@@ -149,18 +149,29 @@ const firearmModelFor = (item: Item, registry: Registry): ModelDef | undefined =
 export const ammoMatchesCalibre = (type: string, calibre: string, registry: Registry): boolean =>
   registry.items.get(type)?.ammo?.calibre === calibre;
 
-const exportedActionReason = (item: Item, registry: Registry, mode: 'fire' | 'hand'): string | undefined => {
+type ExportedActionProblem = 'missingAction' | 'missingAutomaticAction';
+
+const exportedActionReason = (
+  item: Item,
+  registry: Registry,
+  mode: 'fire' | 'hand',
+): ExportedActionProblem | undefined => {
   const model = firearmModelFor(item, registry);
   if (model?.gun?.revolver && model.gun.calibre && model.grip && model.anchors?.muzzle) {
     return undefined;
   }
   if (!(model?.gun?.calibre && model.gun.action?.hand && model.grip && model.anchors?.ejection)) {
-    return 'No exported action data for this gun';
+    return 'missingAction';
   }
   return mode === 'fire' && !(model.gun.action.fire && model.gun.action.roundsPerSimMinute)
-    ? 'No exported automatic action data for this gun'
+    ? 'missingAutomaticAction'
     : undefined;
 };
+
+const exportedActionError = (problem: ExportedActionProblem): string =>
+  problem === 'missingAction'
+    ? 'No exported action data for this gun'
+    : 'No exported automatic action data for this gun';
 
 /**
  * Whether the gun's export carries a fire action for the trigger to drive. Asking never throws, so a gun the export
@@ -171,9 +182,9 @@ export const hasExportedFireAction = (item: Item, registry: Registry): boolean =
   firearmModelFor(item, registry)?.gun?.action?.fire !== undefined;
 
 export const firearmHandlingFor = (item: Item, registry: Registry): FirearmHandlingData => {
-  const reason = exportedActionReason(item, registry, 'hand');
-  if (reason) {
-    throw new Error(reason);
+  const problem = exportedActionReason(item, registry, 'hand');
+  if (problem) {
+    throw new Error(exportedActionError(problem));
   }
   const model = firearmModelFor(item, registry)!;
   const action = model.gun!.action!;
@@ -513,12 +524,11 @@ export class FirearmMechanics {
       return item.firearm.cylinder.open ? firearm.cylinderOpen : undefined;
     }
     const pump = this.isIntegral(item);
-    const reason = exportedActionReason(item, this.inventory.registry, pump ? 'hand' : 'fire');
-    if (reason) {
-      return reason === 'No exported action data for this gun' ? firearm.unworked : reason;
+    if (exportedActionReason(item, this.inventory.registry, pump ? 'hand' : 'fire')) {
+      return firearm.unworked;
     }
     if (pump && !firearmHandlingFor(item, this.inventory.registry).model.gun?.internalMagazine) {
-      return 'No exported internal magazine data for this gun';
+      return firearm.unworked;
     }
     // Automatic motion will feed before the next cadence deadline. fire() rejects overlapping cycles;
     // only an idle empty chamber is a persistent refusal that should stop that cadence.
@@ -989,9 +999,8 @@ export class FirearmMechanics {
     if (this.queue.busy || item.firearm?.cycle) {
       return this.text.common.busy;
     }
-    const reason = exportedActionReason(item, this.inventory.registry, 'hand');
-    if (reason) {
-      return reason === 'No exported action data for this gun' ? this.text.firearm.unworked : reason;
+    if (exportedActionReason(item, this.inventory.registry, 'hand')) {
+      return this.text.firearm.unworked;
     }
     const state = item.firearm;
     if (state?.cylinder) {
@@ -1084,9 +1093,8 @@ export class FirearmMechanics {
     if (gun?.uid !== uid) {
       return this.text.common.notHeld;
     }
-    const reason = exportedActionReason(gun, this.inventory.registry, 'hand');
-    if (reason) {
-      return reason;
+    if (exportedActionReason(gun, this.inventory.registry, 'hand')) {
+      return this.text.firearm.unworked;
     }
     const { calibre } = firearmHandlingFor(gun, this.inventory.registry);
     const [shell] = [...this.inventory.items()]
@@ -1149,13 +1157,12 @@ export class FirearmMechanics {
     if ((!completing && this.queue.busy) || gun.firearm?.cycle) {
       return common.busy;
     }
-    const reason = exportedActionReason(gun, this.inventory.registry, 'hand');
-    if (reason) {
-      return reason;
+    if (exportedActionReason(gun, this.inventory.registry, 'hand')) {
+      return this.text.firearm.unworked;
     }
     const data = firearmHandlingFor(gun, this.inventory.registry);
     if (!(data.model.gun?.internalMagazine && data.model.anchors?.loading_port)) {
-      return 'No exported loading port or internal magazine';
+      return this.text.firearm.unworked;
     }
     if (!ammoMatchesCalibre(ammo.type, data.calibre, this.inventory.registry)) {
       return loading.wrongRounds;

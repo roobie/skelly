@@ -1,3 +1,4 @@
+import { actionText } from '@skelly/engine/input';
 import { actionOpenSeconds, actionStrokeTimes, ejectSeconds } from '@skelly/engine/internal/core/firearmAction.ts';
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
 import { FirearmMechanics } from '@skelly/engine/internal/game/firearmHandling.ts';
@@ -14,6 +15,7 @@ import { skilledAt } from './fixtures/skilled.ts';
 const registry = baseRegistry();
 const rifle = [...registry.items.values()].find((item) => item.firearm?.bolt)!;
 const model = registry.models.get(rifle.model!)!;
+type FirearmAction = NonNullable<(typeof model)['gun']>['action'];
 const ammo = [...registry.items.values()].find((item) => item.ammo?.calibre === model.gun?.calibre)!;
 const pose = {
   feet: [0, 0, 0] as [number, number, number],
@@ -25,7 +27,7 @@ const pose = {
   sprinting: false,
   aimFrame: { yaw: 0, pitch: 0 },
 };
-const fixture = (skill = 0) => {
+const fixture = (skill = 0, action: FirearmAction | null = model.gun?.action) => {
   const content = {
     ...registry,
     items: new Map(registry.items)
@@ -34,7 +36,7 @@ const fixture = (skill = 0) => {
     models: new Map(registry.models).set('fixture_model', {
       ...model,
       id: 'fixture_model',
-      gun: { ...model.gun, internalMagazine: { capacity: 3 } },
+      gun: { ...model.gun, action: action ?? undefined, internalMagazine: { capacity: 3 } },
     }),
   };
   const inventory = new Inventory(content);
@@ -188,7 +190,18 @@ it.each([false, true])('steps an actionless held firearm without throwing while 
       session.frame(1 / 60);
     }
   }).not.toThrow();
-  expect(session.firearms.cock(gun.uid, 0)).toBe(session.firearms.fireReason(gun.uid));
+  const refusal = actionText(registry).firearm.unworked;
+  expect(session.firearms.fireReason(gun.uid)).toBe(refusal);
+  expect(session.firearms.cock(gun.uid, 0)).toBe(refusal);
+});
+
+it('returns the firearm refusal line for every actionless bolt handling admission', () => {
+  const f = fixture(0, null);
+  const refusal = actionText(f.inventory.registry).firearm.unworked;
+  expect(f.mechanics.fireReason(f.gun.uid)).toBe(refusal);
+  expect(f.mechanics.cockReason(f.gun.uid)).toBe(refusal);
+  expect(f.mechanics.loadNext(f.gun.uid, f.time())).toBe(refusal);
+  expect(f.mechanics.loadReason(f.rounds)).toBe(refusal);
 });
 
 it('retains a spent case until the rack ejects it and feeds; a live rack lands a pickup', () => {
