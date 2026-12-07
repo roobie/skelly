@@ -391,6 +391,17 @@ export class Powertrain {
     return this.gear === REVERSE_GEAR;
   }
 
+  /**
+   * The gear and the range the drive is in. A step's reading holds them too, but they change on a shift, so a model
+   * that does not step a build it holds still shows its driver the change from here.
+   */
+  get selected(): Pick<DriveReading, 'gear' | 'range'> {
+    return {
+      gear: this.gear,
+      ...(this.plan.lowRange === undefined ? {} : { range: this.low ? 'low' : 'high' }),
+    };
+  }
+
   private ratioOf(gear: number): number {
     return gear === REVERSE_GEAR ? this.plan.gearbox.reverseRatio : this.plan.gearbox.ratios[gear - 1]!;
   }
@@ -613,10 +624,9 @@ export class Powertrain {
     const along = this.astern ? -drive : drive;
     const { rangeRatio } = this;
     return {
-      gear: this.gear,
+      ...this.selected,
       revs,
       stalled: this.cranked !== undefined,
-      ...(this.plan.lowRange === undefined ? {} : { range: this.low ? 'low' : 'high' }),
       torques: this.legOf.map((leg, wheel) => {
         if (leg === undefined) {
           return 0;

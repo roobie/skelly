@@ -4,6 +4,7 @@ import { type VehicleVoices, vehicleVoiceParams } from '@skelly/engine/sound';
 import { countText, decimalText, hundredthsText } from '@skelly/engine/text';
 import {
   type CarriedVehicle,
+  type DriveReading,
   NEUTRAL_GEAR,
   REVERSE_GEAR,
   type VehicleInstance,
@@ -165,6 +166,13 @@ const gearText = (gear: number): string => {
   }
   return gear === NEUTRAL_GEAR ? 'N' : countText(gear);
 };
+
+/** What the readout says of the drive: the gear, the range on a build with two, and the engine's speed. */
+const driveTexts = ({ gear, range, stalled, revs }: DriveReading): string[] => [
+  `gear ${gearText(gear)}`,
+  ...(range ? [`range ${range}`] : []),
+  stalled ? 'stalled' : `${countText(revs)} rpm`,
+];
 
 /**
  * The drive spike's one entry: a Rapier world beside the game's, fed from the simulation's terrain and parked
@@ -596,6 +604,8 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
         reset();
       } else if (action === 'debug.drive-camera') {
         cycleCamera();
+      } else if (action === 'debug.drive-range') {
+        controls.changeRange();
       } else if (shiftOf(action) === undefined) {
         // The held keys are read on each step, so their presses need nothing more.
         return Object.values(DRIVE_KEYS).includes(action as (typeof DRIVE_KEYS)[keyof DriveKeys]);
@@ -665,7 +675,7 @@ export const createDriveSpike = (hooks: DebugHooks, files: JsonFiles): DriveSpik
       const drive = world.driveReading();
       return [
         `${decimalText(pose.speed)} m/s`,
-        ...(drive ? [`gear ${gearText(drive.gear)}`, drive.stalled ? 'stalled' : `${countText(drive.revs)} rpm`] : []),
+        ...(drive ? driveTexts(drive) : []),
         `wheels ${countText(wheels.filter(({ inContact }) => inContact).length)}/${countText(wheels.length)}`,
         `solver ${solver === undefined ? '-' : hundredthsText(solver)} ms`,
         camera.mode,

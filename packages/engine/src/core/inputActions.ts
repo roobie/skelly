@@ -148,6 +148,7 @@ export const INPUT_ACTIONS: readonly Action[] = [
   ),
   row('debug.drive-gear-reverse', 'Drive: reverse gear', ['debug-driving']),
   row('debug.drive-gear-neutral', 'Drive: neutral', ['debug-driving']),
+  row('debug.drive-range', 'Drive: change between high and low range', ['debug-driving']),
   row('debug.drive-starter', 'Drive: hold to start a stalled engine', ['debug-driving'], 'held-state'),
   row('debug.drive-reset', 'Drive: set the car upright where it is', ['debug-driving']),
   row('debug.drive-camera', 'Drive: cycle the camera view', ['debug-driving']),

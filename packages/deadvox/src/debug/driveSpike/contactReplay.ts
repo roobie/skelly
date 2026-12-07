@@ -1,5 +1,11 @@
 import { simSeconds } from '@skelly/engine/sim';
-import { type DrivePlan, type PlacedFitting, REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
+import {
+  type DrivePlan,
+  type DriveRange,
+  type PlacedFitting,
+  REVERSE_GEAR,
+  suspensionOf,
+} from '@skelly/engine/vehicles';
 import { MESH_REACH } from '@skelly/engine/world';
 import { fieldTrace, type Trace } from '../../feasibility/trace.ts';
 import type { CarModel, WheelFitting } from './carModel.ts';
@@ -224,9 +230,30 @@ const shiftStallRestart: Drive = (tick) => {
   return keys({ ...held, steer: weave(tick), ...(tick === fromTick && shift !== undefined ? { shift } : {}) });
 };
 
+// The car is down and at rest on the brake before its range is first asked for: a wheel in the air spins up freely.
+const LOW_FROM_TICK = 60;
+// Soon after the car pulls away, so it is still short of the step, which stops some models' cars.
+const RANGE_ASKED_AT_SPEED_TICK = 120;
+const RANGE_BRAKE_FROM_TICK = 240;
+const HIGH_FROM_TICK = 330;
+
+/**
+ * Into low at rest and away, the other range asked for at speed, then to a stop and away in high: the gearing down, the
+ * refused change and the change back each shape the trace.
+ */
+const lowThenHigh: Drive = (tick) => {
+  const asked = [LOW_FROM_TICK, RANGE_ASKED_AT_SPEED_TICK, HIGH_FROM_TICK].includes(tick);
+  const braked = tick <= LOW_FROM_TICK || (tick >= RANGE_BRAKE_FROM_TICK && tick <= HIGH_FROM_TICK);
+  return keys({
+    ...(braked ? { brake: 1 } : { throttle: 1, steer: weave(tick) }),
+    ...(asked ? { changeRange: true } : {}),
+  });
+};
+
 const hatchback = carOn([1.3, -1.3], 2.1, [1874, 2053, 399]);
 const handShifted: CarModel = { ...hatchback, drive: { ...hatchback.drive!, gearbox: MANUAL_GEARBOX } };
 const threeAxle = carOn([2.2, 0, -2.2], 3, [2900, 3100, 650]);
+const twoRange: CarModel = { ...threeAxle, drive: { ...threeAxle.drive!, lowRange: 2.5 } };
 
 /** The cars and drives replayed, by name. */
 const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly drive: Drive; readonly steps: number }>> = {
@@ -235,6 +262,7 @@ const SCENARIOS: Readonly<Record<string, { readonly car: CarModel; readonly driv
   'four-wheel gear change': { car: hatchback, drive: throttleThenLift, steps: 420 },
   'four-wheel hand shift stall restart': { car: handShifted, drive: shiftStallRestart, steps: 540 },
   'three-axle throttle': { car: threeAxle, drive: throttleAndWeave, steps: 360 },
+  'three-axle range change': { car: twoRange, drive: lowThenHigh, steps: 480 },
   'four-wheel solid axles throttle': { car: onAxleParts(hatchback, SOLID_AXLE), drive: throttleAndWeave, steps: 360 },
   'four-wheel anti-roll bars throttle': {
     car: onAxleParts(hatchback, ANTI_ROLL_AXLE),
@@ -249,6 +277,8 @@ export interface ContactReplay {
   readonly movedMetres: number;
   /** The gears the car was in, in the order it first used them; empty for a model that reports none. */
   readonly gears: readonly number[];
+  /** The ranges the car was in, one entry for each time it entered one; empty for a car that has only the one. */
+  readonly ranges: readonly DriveRange[];
   /** Whether the car's engine stalled on the way. */
   readonly stalled: boolean;
 }
@@ -264,6 +294,7 @@ const replayOf = (
   spike.addCar(car, start, LAP_LIFT_METRES, CONTACT_MODELS[contact]);
   const trace: Trace[] = [];
   const gears = new Set<number>();
+  const ranges: DriveRange[] = [];
   let [farthestSquared, stalled] = [0, false];
   for (let tick = 0; tick < steps; tick++) {
     spike.driveInput = drive(tick);
@@ -274,18 +305,29 @@ const replayOf = (
       gears.add(reading.gear);
       stalled ||= reading.stalled;
     }
+    if (reading?.range && reading.range !== ranges.at(-1)) {
+      ranges.push(reading.range);
+    }
     const [dx, dz] = [position.x - start.position[0], position.z - start.position[2]];
     farthestSquared = Math.max(farthestSquared, dx * dx + dz * dz);
     trace.push(
       fieldTrace(tick, [
         ['position', { ...position }],
         ['rotation', { ...rotation }],
-        ['drive', { gear: reading?.gear ?? 0, revs: reading?.revs ?? 0, stalled: reading?.stalled ?? false }],
+        [
+          'drive',
+          {
+            gear: reading?.gear ?? 0,
+            revs: reading?.revs ?? 0,
+            stalled: reading?.stalled ?? false,
+            low: reading?.range === 'low',
+          },
+        ],
       ]),
     );
   }
   spike.dispose();
-  return { trace, movedMetres: Math.sqrt(farthestSquared), gears: [...gears], stalled };
+  return { trace, movedMetres: Math.sqrt(farthestSquared), gears: [...gears], ranges, stalled };
 };
 
 /** Every scenario on every contact model and surface, keyed `"<scenario> <model> <surface>"`. */

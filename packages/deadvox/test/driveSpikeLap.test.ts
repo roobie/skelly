@@ -43,6 +43,8 @@ const stallRestartLap = ({ model, blueprint }: ParkedCar): DriveInput[] => {
       steer: 0.3 * Math.sin(index / 17),
       handbrake: false,
       ...(shift === undefined ? {} : { shift }),
+      // Asked for with the car stalled at rest, so a build with a low range pulls away in it.
+      ...(index === startedBy ? { changeRange: true } : {}),
       starter: index >= stalledBy && index < startedBy,
     };
   });

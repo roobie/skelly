@@ -82,6 +82,32 @@ function inspect(baseline, driving) {
   return collisionFindings;
 }
 /**
+ * Whether each replayed drive did what its scenario is there to trace.
+ * @param {ReturnType<typeof ContactReplay.runContactReplay>} replays
+ */
+function inspectReplays(replays) {
+  for (const [cell, { movedMetres, gears, ranges, stalled }] of Object.entries(replays)) {
+    assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
+    // The jointed model's wheels are motors that chase a speed, so it has no gears or ranges to change.
+    if (cell.includes(' jointed ')) {
+      continue;
+    }
+    if (cell.startsWith('four-wheel gear change')) {
+      assert(gears.length > 1, `${cell}: the replayed car changes gear (${gears})`);
+    }
+    if (cell.startsWith('four-wheel hand shift stall restart')) {
+      assert(gears.length > 2, `${cell}: the replayed car is shifted by hand (${gears})`);
+      assert(stalled, `${cell}: the replayed car stalls`);
+    }
+    // Had the drive taken the change asked for at speed, the car would end in low. Only the end is compared, because
+    // a model that holds a standing car still reads no range before the car first drives.
+    if (cell.startsWith('three-axle range change')) {
+      assert.deepEqual(ranges.slice(-2), ['low', 'high'], `${cell}: the replayed car changes range only at rest`);
+    }
+  }
+}
+
+/**
  * @param {ViteDevServer} vite
  * @param {Readonly<Record<string, () => Promise<Browser>>>} engines
  * @param {readonly string[]} selected
@@ -105,17 +131,7 @@ export async function runDrivingProbes(vite, engines, selected) {
   );
   const { firstDivergence } = /** @type {typeof Trace} */ (await vite.ssrLoadModule('/src/feasibility/trace.ts'));
   const replays = runContactReplay(api);
-  for (const [cell, { movedMetres, gears, stalled }] of Object.entries(replays)) {
-    assert(movedMetres > REPLAY_MOVED_METRES, `${cell}: the replayed car moves (${movedMetres} m)`);
-    // The jointed model's wheels are motors that chase a speed, so it has no gears to change.
-    if (cell.startsWith('four-wheel gear change') && !cell.includes(' jointed ')) {
-      assert(gears.length > 1, `${cell}: the replayed car changes gear (${gears})`);
-    }
-    if (cell.startsWith('four-wheel hand shift stall restart') && !cell.includes(' jointed ')) {
-      assert(gears.length > 2, `${cell}: the replayed car is shifted by hand (${gears})`);
-      assert(stalled, `${cell}: the replayed car stalls`);
-    }
-  }
+  inspectReplays(replays);
   /** @param {ReturnType<typeof runContactReplay>} other */
   const replayDivergences = (other) =>
     Object.entries(replays).flatMap(([cell, expected]) => {

@@ -204,6 +204,14 @@
       ]
     },
     {
+      "id": "debug.drive-range",
+      "keys": [
+        {
+          "code": "KeyG"
+        }
+      ]
+    },
+    {
       "id": "debug.drive-starter",
       "keys": [
         {
