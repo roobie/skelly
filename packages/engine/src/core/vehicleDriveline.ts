@@ -30,8 +30,9 @@ export interface DriveLeg {
 
 /**
  * The outputs of a part that turns them together, each as the legs its drive reaches by index in `DrivePlan.legs`. A
- * coupled part fed alone from an output of another has no shaft of its own that could turn apart from that part's, so
- * its outputs are outputs of the one coupling.
+ * coupled part fed alone from an output of another, directly or through shafts that only carry the drive on, turns
+ * with that output, so its outputs are outputs of the one coupling. Two couplings nested instead would work against
+ * each other: the outer shares its output's torque by fixed gains, which undoes what the inner passed.
  */
 export interface DriveCoupling {
   readonly outputs: readonly (readonly number[])[];
@@ -48,11 +49,12 @@ export interface DrivePlan {
 
 /**
  * Where a fitting's legs go among the couplings: the outputs they belong to, and the coupling whose output the fitting
- * is fed alone from, which a coupled fitting adds its own outputs to.
+ * is fed alone from. That output is not among `within` yet: a coupled fitting adds its own outputs to the coupling in
+ * its place, a fitting that only carries the drive on leaves it to the one it feeds, and any other takes it.
  */
 interface DriveReach {
   readonly within: readonly number[][];
-  readonly joins?: number[][] | undefined;
+  readonly joins?: number[][];
 }
 
 /** The fittings fed by each fitting, by its id; a link to a fitting the build lacks feeds nothing. */
@@ -113,11 +115,7 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     outputs.push(legsOf);
     return [...within, legsOf];
   };
-  /** The coupling a node's outputs belong to: the one it joins, or one of its own; none for a node that couples nothing. */
-  const couplingOf = ({ coupled }: DriveFitting, joins: number[][] | undefined): number[][] | undefined => {
-    if (!coupled || joins) {
-      return coupled ? joins : undefined;
-    }
+  const newCoupling = (): number[][] => {
     const outputs: number[][] = [];
     couplings.push(outputs);
     return outputs;
@@ -135,17 +133,20 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     within: readonly number[][],
   ) => {
     const outputOf = ({ drive }: DriveFitting) => drive?.output ?? '';
-    const byOutput = new Map<string, DriveReach>();
-    return children.map((child) => {
-      const alone = children.every((other) => other === child || outputOf(other) !== outputOf(child));
-      // Its own outputs stand for it in the coupling, so its legs need no output of their own there.
-      const joins = outputs && alone && child.coupled ? outputs : undefined;
-      const reach = byOutput.get(outputOf(child)) ?? { within: joins ? within : outputIn(outputs, within), joins };
-      byOutput.set(outputOf(child), reach);
-      return [child, reach] as const;
+    const shared = new Map<string, DriveReach>();
+    return children.map((child): readonly [DriveFitting, DriveReach] => {
+      if (!outputs) {
+        return [child, { within }];
+      }
+      if (children.every((other) => other === child || outputOf(other) !== outputOf(child))) {
+        return [child, { within, joins: outputs }];
+      }
+      const reach = shared.get(outputOf(child)) ?? { within: outputIn(outputs, within) };
+      shared.set(outputOf(child), reach);
+      return [child, reach];
     });
   };
-  const walk = (node: DriveFitting, share: number, past: boolean, { within, joins }: DriveReach): void => {
+  const walk = (node: DriveFitting, share: number, past: boolean, reach: DriveReach): void => {
     if (visited.has(node.id)) {
       return;
     }
@@ -156,12 +157,20 @@ export const drivePlanOf = (placed: readonly DriveFitting[]): DrivePlan | undefi
     const afterGearbox = past || node.gearbox !== undefined;
     const children = fed.get(node.id) ?? [];
     const { own, each } = sharesOf(node, children, afterGearbox && node.finalDrive !== undefined);
-    const outputs = couplingOf(node, joins);
-    if (own > 0 && node.finalDrive !== undefined) {
+    const drivesWheels = own > 0 && node.finalDrive !== undefined;
+    const [only] = children;
+    if (only && children.length === 1 && !node.coupled && !drivesWheels) {
+      // It only carries the drive on, so the fitting it feeds stands where it does.
+      walk(only, share * (each.get(only) ?? 0), afterGearbox, reach);
+      return;
+    }
+    const outputs = node.coupled ? (reach.joins ?? newCoupling()) : undefined;
+    const within = node.coupled ? reach.within : outputIn(reach.joins, reach.within);
+    if (drivesWheels) {
       addLeg(node.id, share * own, node.finalDrive, outputIn(outputs, within));
     }
-    for (const [child, reach] of reachesOf(children, outputs, within)) {
-      walk(child, share * (each.get(child) ?? 0), afterGearbox, reach);
+    for (const [child, childReach] of reachesOf(children, outputs, within)) {
+      walk(child, share * (each.get(child) ?? 0), afterGearbox, childReach);
     }
   };
   walk(engine, 1, false, { within: [] });

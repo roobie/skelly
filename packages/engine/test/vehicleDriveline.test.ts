@@ -105,21 +105,29 @@ describe('the drive links', () => {
   });
 });
 
-/** A four-wheel-drive build whose case divides the drive front and rear, and a tandem rear when `tandem` is set. */
+/**
+ * A four-wheel-drive build whose case divides the drive front and rear, each axle fed through a shaft of its own as a
+ * build's are, and a tandem rear when `tandem` is set.
+ */
 const fourWheelDrive = ({ coupled = false, tandem }: { coupled?: boolean; tandem?: { coupled: boolean } } = {}) => [
   { id: 'engine', supportedBy: [], engine: ENGINE },
   { id: 'gearbox', supportedBy: [], gearbox: GEARBOX, drive: { from: 'engine' } },
   { id: 'case', supportedBy: [], drive: { from: 'gearbox' }, split: { front: 0.4, rear: 0.6 }, coupled },
-  { id: 'front_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'case', output: 'front' } },
+  { id: 'front_shaft', supportedBy: [], drive: { from: 'case', output: 'front' } },
+  { id: 'prop_shaft', supportedBy: [], drive: { from: 'case', output: 'rear' } },
+  { id: 'front_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'front_shaft' } },
   {
     id: 'rear_axle',
     supportedBy: [],
     finalDrive: FINAL_DRIVE,
-    drive: { from: 'case', output: 'rear' },
+    drive: { from: 'prop_shaft' },
     ...(tandem ? { split: { wheels: 0.5, through: 0.5 }, coupled: tandem.coupled } : {}),
   },
   ...(tandem
-    ? [{ id: 'last_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'rear_axle', output: 'through' } }]
+    ? [
+        { id: 'inter_axle_shaft', supportedBy: [], drive: { from: 'rear_axle', output: 'through' } },
+        { id: 'last_axle', supportedBy: [], finalDrive: FINAL_DRIVE, drive: { from: 'inter_axle_shaft' } },
+      ]
     : []),
 ];
 
@@ -141,7 +149,7 @@ describe('the couplings', () => {
     ]);
   });
 
-  it('make one coupling of a coupled case and the coupled axle it feeds, since no shaft between them can turn apart', () => {
+  it('make one coupling of a coupled case and the coupled axle its prop shaft feeds, since nothing between them can turn apart', () => {
     expect(legsOf(fourWheelDrive({ coupled: true, tandem: { coupled: true } }))).toEqual([
       [['front_axle'], ['rear_axle'], ['last_axle']],
     ]);
@@ -152,7 +160,7 @@ describe('the couplings', () => {
   });
 
   it('leave a coupled case with one axle left nothing to couple', () => {
-    const stripped = fourWheelDrive({ coupled: true }).filter(({ id }) => id !== 'front_axle');
+    const stripped = fourWheelDrive({ coupled: true }).filter(({ id }) => id !== 'front_shaft');
     expect(legsOf(stripped)).toEqual([]);
   });
 });
