@@ -55,6 +55,39 @@ const modPart = (
   ],
 });
 
+const engineVoice = {
+  cylinders: 4,
+  level: 0.5,
+  unevenness: { timing: 0.05, gain: 0.05 },
+  wobble: { timing: 0.03, gain: 0.05, hz: 20 },
+  pulse: {
+    attackDegrees: { idle: 5, redline: 15 },
+    decayDegrees: { idle: 30, redline: 70 },
+    gain: { off: 0.3, full: 1 },
+    lowCutHz: 40,
+  },
+  turbulence: { depth: 0.4, surge: 2, surgeRealSeconds: 0.3, hz: 2000, max: 1.5 },
+  intake: { gain: { off: 0.05, full: 0.2 }, hz: 900, valveDepth: 0.6 },
+  mechanical: { gain: { off: 0.1, full: 0.03 }, hz: 2500, q: 1 },
+  overrun: { closedThrottle: 0.1, airflow: 0.1, airflowHz: 700, tone: 0.05, toneOrder: 1.5 },
+  pipe: { lengthsMetres: [2], feedback: 0.5, dampingHz: 600, bankLengthMetres: 0.4, mix: 0.7 },
+  body: [{ hz: 150, q: 2, gainDb: 6 }],
+  virtualBass: { hz: 120, gain: 0.5, drive: 4, reach: 4 },
+  subCutHz: 28,
+  noiseMakeup: 3,
+  loadExponent: 0.7,
+  cabin: { lowpassHz: 1500, gain: 0.5 },
+  whines: [],
+  inertiaRealSeconds: 0.1,
+};
+const groundVoice = { gain: 0.3, bandHz: 500, q: 1, riseHz: 100, squeal: 0 };
+const tyreVoice = (ground?: string) => ({
+  fullSpeedMetresPerSimSecond: 20,
+  ground: groundVoice,
+  ...(ground ? { grounds: { [ground]: groundVoice } } : {}),
+  squeal: { hz: 1000, q: 10, gain: 0.5, onsetSlip: 0.2, fullSlip: 0.8 },
+});
+
 const fitting = (id: string, part: string, supportedBy: string[] = []) => ({ id, part, at: [0, 0, 0], supportedBy });
 const blueprint = (...fittings: object[]) => ({ vehicleBlueprints: [{ id: 'fixture_cart', name: 'Cart', fittings }] });
 
@@ -227,6 +260,26 @@ describe('vehicle export contract', () => {
       'vehicleBlueprints[0].fittings[0].finish',
     ],
     ['a lifting part without a rated load', modPart('fixture_cell', ['lift']), 'items[0].vehicle'],
+    [
+      'an engine voice on a part that is no power part',
+      modPart('fixture_cell', ['structure'], undefined, { engineVoice }),
+      'items[0].vehicle.engineVoice',
+    ],
+    [
+      'an engine voice on a power part with no engine data to read its range from',
+      modPart('fixture_cell', ['power'], undefined, { engineVoice }),
+      'items[0].vehicle.engine',
+    ],
+    [
+      'a tyre voice on a part that is no wheel',
+      modPart('fixture_cell', ['structure'], undefined, { tyreVoice: tyreVoice() }),
+      'items[0].vehicle.tyreVoice',
+    ],
+    [
+      'a tyre voice ground that names no sound event',
+      modPart('fixture_cell', ['wheel'], undefined, { tyreVoice: tyreVoice('footstep_no_such_ground') }),
+      'items[0].vehicle.tyreVoice.grounds.footstep_no_such_ground',
+    ],
     [
       'a rated load on a part that does not lift',
       modPart('fixture_cell', ['structure'], undefined, { ratedLoadKg: 500 }),

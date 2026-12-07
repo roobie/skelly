@@ -40,12 +40,18 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { INPUT_BINDINGS } from '../src/product/controls.ts';
 import { baseRegistry, baseRegistryWith } from './baseRegistry.ts';
 import { BASE_CLOCK } from './dayPhaseFixture.ts';
-import { withDefaultMountedLight } from './firearmAttachmentFixture.ts';
+import {
+  firearmCertifying,
+  firearmCertifyingItem,
+  firearmWithDefaults,
+  withDefaultMountedLight,
+} from './firearmAttachmentFixture.ts';
 import { fixtureIds } from './fixtures/capabilityIds.ts';
 import { BODY_TUNING_FIXTURE, Simulation } from './simulationFixture.ts';
 import { wearSlotsLookRegistry } from './wearSlotsLookFixture.ts';
 
 const registry = baseRegistry();
+const FOREGRIP_RIFLE = firearmCertifyingItem(registry, 'foregrip');
 const inputBindings = new BindingRegistry(INPUT_BINDINGS);
 const WORD_BREAK = /\W+/;
 
@@ -67,6 +73,7 @@ for (const key of [
   'KeyboardEvent',
   'Document',
   'DocumentFragment',
+  'MutationObserver',
 ] as const) {
   Object.defineProperty(globalThis, key, { configurable: true, value: dom[key] });
 }
@@ -1320,9 +1327,10 @@ describe('inventory screen Lit rendering', () => {
     expect(row?.querySelector('.inv-skill-progress')?.getAttribute('aria-valuenow')).toBe(decimalText(practice));
   });
   it('shows the nested battery slot of a mounted light in firearm details', () => {
-    const mounted = withDefaultMountedLight(registry, 'rifle_assault', 'flashlight');
+    const firearmType = firearmCertifying(registry, 'flashlight-mount');
+    const mounted = withDefaultMountedLight(registry, firearmType, 'flashlight');
     const { screen, inv, root } = setup(mounted.registry);
-    const firearm = inv.create('rifle_assault');
+    const firearm = inv.create(firearmType);
     if (!inv.add(firearm, { kind: 'pile', pos: [0, 0, 0] })) {
       throw new Error('Fixture firearm could not be placed on the ground');
     }
@@ -1553,12 +1561,12 @@ describe('inventory screen Lit rendering', () => {
     t.screen.close();
   });
 
-  it('fits a foregrip from an inventory pocket onto the held AR through the inventory control', () => {
+  it('fits a foregrip from an inventory pocket onto the held rifle through the inventory control', () => {
     const test = setup();
-    const firearm = test.inv.create('rifle_assault');
+    const firearm = test.inv.create(FOREGRIP_RIFLE);
     const foregrip = test.inv.create('foregrip');
     const pocketOwner = test.inv.worn.legs;
-    const model = registry.models.get('rifle_assault')!;
+    const model = registry.models.get(registry.items.get(FOREGRIP_RIFLE)!.model!)!;
     const slot = model.gun!.attachmentSlots!.find(
       (candidate) =>
         candidate.mount === 'rail-bottom' && model.gun!.compatibility?.[candidate.id]?.includes('foregrip'),
@@ -1572,7 +1580,7 @@ describe('inventory screen Lit rendering', () => {
         test.inv.add(foregrip, { kind: 'pocket', owner: pocketOwner, pocket: 0 })
       )
     ) {
-      throw new Error('Fixture could not place the AR in hand and foregrip in an inventory pocket');
+      throw new Error('Fixture could not place the rifle in hand and foregrip in an inventory pocket');
     }
     const handling = new FirearmAttachmentHandling(test.inv, test.queue, () => [0, 0, 0]);
     test.hooks.attachmentCandidates = (firearmUid, slotId) => handling.offers(firearmUid, slotId);
@@ -1654,9 +1662,11 @@ describe('inventory screen Lit rendering', () => {
 
   it('shows exported slots and dispatches fitting and removal for held and ground firearms', () => {
     const { screen, inv, root, lastPayload, beans } = setup();
-    const groundFirearm = inv.create('rifle_assault');
+    // The test needs both an open slot to fit and an occupied one to remove, so the rifle ships with a default.
+    const defaulted = firearmWithDefaults(registry);
+    const groundFirearm = inv.create(defaulted.id);
     inv.consume(beans);
-    const heldFirearm = inv.create('rifle_assault');
+    const heldFirearm = inv.create(defaulted.id);
     if (
       !(
         inv.add(groundFirearm, { kind: 'pile', pos: [0, 0, 0] }) &&
@@ -1666,7 +1676,7 @@ describe('inventory screen Lit rendering', () => {
       throw new Error('Fixture firearms could not be placed');
     }
 
-    const slotIds = registry.models.get('rifle_assault')!.gun!.attachmentSlots!.map((slot) => slot.id);
+    const slotIds = registry.models.get(defaulted.model!)!.gun!.attachmentSlots!.map((slot) => slot.id);
     for (const firearm of [groundFirearm, heldFirearm]) {
       screen.selected = firearm;
       screen.update();
@@ -1679,6 +1689,60 @@ describe('inventory screen Lit rendering', () => {
       occupiedRow.querySelector('button')!.click();
       expect(lastPayload()).toMatchObject({ kind: 'firearm.attachment.remove', firearmUid: firearm.uid });
     }
+  });
+
+  it('does not rebuild the view model for a needs-only change', () => {
+    const test = setup();
+    const firearm = test.inv.create(firearmWithDefaults(registry).id);
+    if (!(test.inv.consume(test.beans) && test.inv.add(firearm, { kind: 'pile', pos: [0, 0, 0] }))) {
+      throw new Error('Fixture could not place the firearm');
+    }
+    const candidates = vi.fn(() => []);
+    test.hooks.attachmentCandidates = candidates;
+    test.screen.selected = firearm;
+    test.screen.update();
+    expect(candidates).toHaveBeenCalled();
+
+    candidates.mockClear();
+    for (const health of [90, 80, 70]) {
+      test.setNeeds(`health ${health}% · stamina 100% · food 100% · water 100% · fatigue 0`);
+      test.screen.update();
+    }
+
+    expect(candidates).not.toHaveBeenCalled();
+  });
+
+  it('removes fit offers after the selected firearm loses reach to their pile', () => {
+    const test = setup();
+    const firearm = test.inv.create(FOREGRIP_RIFLE);
+    const foregrip = test.inv.create('foregrip');
+    const model = registry.models.get(registry.items.get(FOREGRIP_RIFLE)!.model!)!;
+    const slot = model.gun!.attachmentSlots!.find(
+      (candidate) =>
+        candidate.mount === 'rail-bottom' && model.gun!.compatibility?.[candidate.id]?.includes('foregrip'),
+    );
+    if (
+      !(
+        slot &&
+        test.inv.consume(test.beans) &&
+        test.inv.add(firearm, { kind: 'hand', side: 'right' }) &&
+        test.inv.add(foregrip, { kind: 'pile', pos: [0, 0, 0] })
+      )
+    ) {
+      throw new Error('Fixture could not place the held rifle and pile foregrip');
+    }
+    const handling = new FirearmAttachmentHandling(test.inv, test.queue, () => [0, 0, 0]);
+    test.hooks.attachmentCandidates = (firearmUid, slotId) => handling.offers(firearmUid, slotId);
+    test.screen.selected = firearm;
+    test.screen.update();
+    const fitButton = () => test.root.querySelector(`[data-attachment-slot="${slot.id}"] button.inv-option`);
+    expect(fitButton()).not.toBeNull();
+
+    test.inv.canReach = () => false;
+    test.hooks.nearby = () => [];
+    test.screen.update();
+
+    expect(fitButton()).toBeNull();
   });
 
   it('names every firearm slot from its mount kind in content, never by its raw id', () => {
@@ -2412,7 +2476,16 @@ describe('inventory screen Lit rendering', () => {
     const node = t.root.querySelector<HTMLElement>(`[data-uid="${t.beans.uid}"]`)!;
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
-    const input = { locked: true, menuPointer: true, cursorX: 100, cursorY: 100, moveMenuCursor: () => undefined };
+    const input = {
+      locked: true,
+      menuPointer: true,
+      cursorX: 100,
+      cursorY: 100,
+      moveMenuCursor: (movementX: number, movementY: number) => {
+        input.cursorX += movementX;
+        input.cursorY += movementY;
+      },
+    };
     const adapter = mountMenuPointer({ input, canvas, cursor: document.createElement('div') });
     const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(node);
     const modifiers = {
@@ -2437,8 +2510,9 @@ describe('inventory screen Lit rendering', () => {
       expect(t.screen.selected).toBe(t.beans);
       expect(t.inv.hands.right).toBe(t.beans);
       expect(t.queue.jobs).toHaveLength(0);
-      input.cursorX += 10;
-      canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1 }));
+      const dragMove = new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 1 });
+      Object.defineProperty(dragMove, 'movementX', { value: 10 });
+      canvas.dispatchEvent(dragMove);
       expect(document.querySelector('.inv-ghost')).not.toBeNull();
       canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
       expect(document.querySelector('#inventory-drag-root')?.textContent).toBe('');

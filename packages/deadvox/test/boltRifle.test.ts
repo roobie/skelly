@@ -1,3 +1,4 @@
+import { actionText } from '@skelly/engine/input';
 import { actionOpenSeconds, actionStrokeTimes, ejectSeconds } from '@skelly/engine/internal/core/firearmAction.ts';
 import { SAVE_SCHEMA_VERSION } from '@skelly/engine/internal/core/saveFormat.ts';
 import { FirearmMechanics } from '@skelly/engine/internal/game/firearmHandling.ts';
@@ -14,6 +15,7 @@ import { skilledAt } from './fixtures/skilled.ts';
 const registry = baseRegistry();
 const rifle = [...registry.items.values()].find((item) => item.firearm?.bolt)!;
 const model = registry.models.get(rifle.model!)!;
+type FirearmAction = NonNullable<(typeof model)['gun']>['action'];
 const ammo = [...registry.items.values()].find((item) => item.ammo?.calibre === model.gun?.calibre)!;
 const pose = {
   feet: [0, 0, 0] as [number, number, number],
@@ -25,7 +27,7 @@ const pose = {
   sprinting: false,
   aimFrame: { yaw: 0, pitch: 0 },
 };
-const fixture = (skill = 0) => {
+const fixture = (skill = 0, action: FirearmAction | null = model.gun?.action) => {
   const content = {
     ...registry,
     items: new Map(registry.items)
@@ -34,7 +36,7 @@ const fixture = (skill = 0) => {
     models: new Map(registry.models).set('fixture_model', {
       ...model,
       id: 'fixture_model',
-      gun: { ...model.gun, internalMagazine: { capacity: 3 } },
+      gun: { ...model.gun, action: action ?? undefined, internalMagazine: { capacity: 3 } },
     }),
   };
   const inventory = new Inventory(content);
@@ -146,6 +148,61 @@ const savedInventory = async (f: ReturnType<typeof fixture>) => {
   });
   return (await decodeSave(bytes, { version, contentLookup: () => true })).snapshot.character.inventory;
 };
+
+it.each([false, true])('steps an actionless held firearm without throwing while fire held is %s', (fireHeld) => {
+  const session = createSession({
+    registry,
+    actorFigureFiles: stackActorFigureFiles(registry),
+    world: new World(),
+    isSolid: () => false,
+    isOpaque: () => false,
+    scale: makeScale(0.5),
+    seed: 1,
+    start: 0,
+    spawn: [0, 0, 0],
+    ready: () => true,
+    controls: {
+      active: () => true,
+      intent: () => IDLE,
+      automaticFireHeld: () => fireHeld,
+      yaw: () => 0,
+      pitch: () => 0,
+      walking: () => false,
+      descending: () => false,
+    },
+    audio: { play: () => undefined },
+    notice: () => undefined,
+    refusal: () => undefined,
+    onRead: () => undefined,
+  });
+  session.sim.paused = false;
+  const type = [...registry.items.values()].find((item) => {
+    const gun = item.firearm && item.model ? registry.models.get(item.model)?.gun : undefined;
+    return gun !== undefined && gun.action === undefined && gun.revolver === undefined;
+  })?.id;
+  if (!type) {
+    throw new Error('No base gun without an exported action');
+  }
+  const gun = session.inventory.create(type);
+  expect(session.inventory.add(gun, { kind: 'hand', side: 'right' })).toBe(true);
+  expect(() => {
+    for (let frame = 0; frame < 3; frame++) {
+      session.frame(1 / 60);
+    }
+  }).not.toThrow();
+  const refusal = actionText(registry).firearm.unworked;
+  expect(session.firearms.fireReason(gun.uid)).toBe(refusal);
+  expect(session.firearms.cock(gun.uid, 0)).toBe(refusal);
+});
+
+it('returns the firearm refusal line for every actionless bolt handling admission', () => {
+  const f = fixture(0, null);
+  const refusal = actionText(f.inventory.registry).firearm.unworked;
+  expect(f.mechanics.fireReason(f.gun.uid)).toBe(refusal);
+  expect(f.mechanics.cockReason(f.gun.uid)).toBe(refusal);
+  expect(f.mechanics.loadNext(f.gun.uid, f.time())).toBe(refusal);
+  expect(f.mechanics.loadReason(f.rounds)).toBe(refusal);
+});
 
 it('retains a spent case until the rack ejects it and feeds; a live rack lands a pickup', () => {
   const f = fixture();

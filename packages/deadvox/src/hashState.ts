@@ -63,6 +63,7 @@ const HASH_KEYS = {
   mannequin: 'string',
   mannequinWear: 'strings',
   avatarStudy: 'strings',
+  drive: 'string',
   plan: 'numbers',
   i: 'number',
   quick: 'boolean',

@@ -1,4 +1,4 @@
-import { suspensionOf } from '@skelly/engine/vehicles';
+import { REVERSE_GEAR, suspensionOf } from '@skelly/engine/vehicles';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { carryOf } from '../src/debug/driveSpike/carDrawing.ts';
@@ -9,15 +9,20 @@ import type { DriveInput } from '../src/debug/driveSpike/driveInput.ts';
 import { type Placement, PoseTrail } from '../src/debug/driveSpike/poseTrail.ts';
 import { type CarPose, STEP_SECONDS } from '../src/debug/driveSpike/spikeWorld.ts';
 
-const NO_KEYS: DriveKeys = { throttle: false, brake: false, left: false, right: false, handbrake: false };
-/** Well past any speed at which a key could pick a direction. */
-const CRUISING = 10;
+const NO_KEYS: DriveKeys = {
+  throttle: false,
+  brake: false,
+  left: false,
+  right: false,
+  handbrake: false,
+  starter: false,
+};
 const CLOSE = 6;
 /** Enough steps to settle any ramp the controls make. */
 const LONG_HOLD_STEPS = Math.ceil(10 / STEP_SECONDS);
 
-const held = (keys: Partial<DriveKeys>, steps: number, controls: DriveControls, speed = 0): DriveInput[] =>
-  Array.from({ length: steps }, () => controls.step({ ...NO_KEYS, ...keys }, speed));
+const held = (keys: Partial<DriveKeys>, steps: number, controls: DriveControls): DriveInput[] =>
+  Array.from({ length: steps }, () => controls.step({ ...NO_KEYS, ...keys }));
 
 const turned = (yaw: number, pitch = 0, roll = 0): Quaternion =>
   new Quaternion().setFromEuler(new Euler(pitch, yaw, roll, 'YXZ'));
@@ -64,31 +69,31 @@ describe('drive controls', () => {
     expect(across[pastCentre + 1]! - across[pastCentre]!).toBeCloseTo(fresh[1]! - fresh[0]!, CLOSE);
   });
 
-  it('brakes with the brake key while moving and selects reverse with it only once nearly stopped', () => {
-    const controls = new DriveControls();
-    const braking = controls.step({ ...NO_KEYS, brake: true }, CRUISING);
-    const reversing = controls.step({ ...NO_KEYS, brake: true }, 0);
+  it('keeps the brake key a brake at a standstill, selecting no gear', () => {
+    const input = new DriveControls().step({ ...NO_KEYS, brake: true });
 
-    expect(braking).toMatchObject({ throttle: 0, brake: 1, reverse: false });
-    expect(reversing).toMatchObject({ throttle: 1, brake: 0, reverse: true });
+    expect(input).toMatchObject({ throttle: 0, brake: 1 });
+    expect(input.shift).toBeUndefined();
   });
 
-  it('brakes a reversing car with the throttle key and selects forward with it only once nearly stopped', () => {
+  it('sends a shift with the next step alone, the last one asked for', () => {
     const controls = new DriveControls();
-    controls.step({ ...NO_KEYS, brake: true }, 0);
-    const braking = controls.step({ ...NO_KEYS, throttle: true }, -CRUISING);
-    const forward = controls.step({ ...NO_KEYS, throttle: true }, 0);
+    controls.shift(2);
+    controls.shift(REVERSE_GEAR);
 
-    expect(braking).toMatchObject({ throttle: 0, brake: 1, reverse: true });
-    expect(forward).toMatchObject({ throttle: 1, brake: 0, reverse: false });
+    expect(controls.step(NO_KEYS).shift).toBe(REVERSE_GEAR);
+    expect(controls.step(NO_KEYS).shift).toBeUndefined();
   });
 
-  it('centres the wheel and selects forward on reset', () => {
+  it('centres the wheel and forgets an unsent shift on reset', () => {
     const controls = new DriveControls();
-    held({ brake: true, left: true }, LONG_HOLD_STEPS, controls);
+    held({ left: true }, LONG_HOLD_STEPS, controls);
+    controls.shift(2);
     controls.reset();
 
-    expect(controls.step(NO_KEYS, 0)).toMatchObject({ steer: 0, reverse: false });
+    const input = controls.step(NO_KEYS);
+    expect(input.steer).toBe(0);
+    expect(input.shift).toBeUndefined();
   });
 });
 
@@ -104,18 +109,6 @@ describe('pose trail', () => {
 
     expect(trail.drawn(poseAt(moved, rotation), 0).position.distanceTo(start)).toBeCloseTo(0, CLOSE);
     expect(trail.drawn(poseAt(moved, rotation), 1).position.distanceTo(moved)).toBeCloseTo(0, CLOSE);
-  });
-
-  it('reads speed along the car’s own forward axis, negative when it rolls backwards', () => {
-    const forwards = new PoseTrail();
-    forwards.record(poseAt(start, rotation));
-    forwards.record(poseAt(moved, rotation));
-    const backwards = new PoseTrail();
-    backwards.record(poseAt(moved, rotation));
-    backwards.record(poseAt(start, rotation));
-
-    expect(forwards.forwardSpeed()).toBeCloseTo(0.5 / STEP_SECONDS, CLOSE);
-    expect(backwards.forwardSpeed()).toBeCloseTo(-0.5 / STEP_SECONDS, CLOSE);
   });
 });
 

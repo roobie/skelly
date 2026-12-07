@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VehicleTyre } from '../src/core/schema.ts';
-import { tyreForce } from '../src/core/vehicleTyres.ts';
+import { tyreForce, tyreSlip } from '../src/core/vehicleTyres.ts';
 
 const TYRE: VehicleTyre = {
   longitudinal: { friction: 1.2, peakSlip: 0.1 },
@@ -42,5 +42,25 @@ describe('tyreForce', () => {
   it('does not read a tyre at rest as sliding at the first nudge', () => {
     const nudged = tyreForce(TYRE, LOAD, { along: 0, across: 0.01, surface: 0 });
     expect(Math.abs(nudged.across)).toBeLessThan(0.1 * TYRE.lateral.friction * LOAD);
+  });
+});
+
+describe('tyreSlip', () => {
+  const slipAt = (surface: number) => tyreSlip(TYRE, { ...ROLLING, surface });
+
+  it('is none for a tyre that rolls, grows towards the peak, and is whole for a wheel spun or locked', () => {
+    expect(tyreSlip(TYRE, ROLLING)).toBe(0);
+    expect(slipAt(20.5)).toBeGreaterThan(0);
+    expect(slipAt(21)).toBeGreaterThan(slipAt(20.5));
+    expect(slipAt(21)).toBeLessThan(1);
+    expect(tyreSlip(TYRE, { along: 0, across: 0, surface: 20 })).toBe(1);
+    expect(slipAt(0)).toBe(1);
+  });
+
+  it('is whole exactly where the force has no more to give', () => {
+    const grip = TYRE.longitudinal.friction * LOAD;
+    const pushing = (surface: number) => tyreForce(TYRE, LOAD, { ...ROLLING, surface }).along / grip;
+    expect(slipAt(21)).toBeCloseTo(pushing(21), 6);
+    expect(slipAt(30)).toBeCloseTo(pushing(30), 6);
   });
 });

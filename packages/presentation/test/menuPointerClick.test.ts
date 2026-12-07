@@ -3,9 +3,10 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountMenuPointer } from '../src/ui/menuPointer.ts';
 
 const dom = new Window();
-for (const key of ['document', 'HTMLElement', 'Element', 'MouseEvent'] as const) {
+for (const key of ['document', 'HTMLElement', 'Element', 'MouseEvent', 'MutationObserver'] as const) {
   Object.defineProperty(globalThis, key, { configurable: true, value: dom[key] });
 }
+Object.defineProperty(globalThis, 'window', { configurable: true, value: dom });
 document.body.innerHTML =
   '<main id="view"><canvas></canvas></main><div id="game-cursor"></div><button id="control">Wood look</button><div id="elsewhere">Elsewhere</div>';
 const view = document.querySelector<HTMLElement>('#view')!;

@@ -506,6 +506,76 @@ export function adaptMainArmParts(source) {
     );
 }
 
+// Base figure finds the thumb among the arm model's parts; doll rig 15 makes the thumb a model of its own that the
+// figure content mounts on the arm. Which models a part draws with, and where one mounts on another, are content
+// contracts beyond export shims, so the base figure loads and mounts them through the branch's helpers. Drop once
+// the base carries it.
+/** @param {string} source */
+export const adaptMainThumbMount = (source) =>
+  `import { figurePartModels as mainFigurePartModels, mountedArmSegments as mainMountedArmSegments } from '@skelly/engine/content';
+import { mountArmSegments as mainMountArmSegments } from './armRig.ts';
+${source}`
+    .replace(
+      '  figure.body.model,\n  ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),\n',
+      "  ...new Set((['body', ...FIGURE_LIMBS] as const).flatMap((part) => mainFigurePartModels(figure, part))),\n",
+    )
+    .replace(
+      'if (this.drawn.has(part) || !this.models.has(part.model)) {',
+      'if (this.drawn.has(part) || !mainFigurePartModels(this.figure, part.name).every((id) => this.models.has(id))) {',
+    )
+    .replace(
+      '      const scene = this.models.part(part.model)!;\n',
+      `      const scene = this.models.part(part.model)!;
+      if (isArm(part.name)) {
+        const segments = mainMountedArmSegments(this.figure.armRig).map(([segment, id]) => [
+          segment,
+          { definition: this.modelDefs.get(id)!, scene: this.models.part(id)! },
+        ] as const);
+        mainMountArmSegments(
+          { definition: this.modelDefs.get(part.model)!, scene },
+          this.figure.armRig,
+          new Map(segments),
+          ARM_SIDE[part.name]!,
+        );
+      }
+`,
+    );
+
+const MAIN_HELD_ARM_RIG = `    if (definition && scene) {
+      registerBaseParts(this.baseParts, part, scene);
+      const rig = buildArmRig({ definition, scene }, this.figure.armRig, side, this.figure.armRig.handPoses[pose]);`;
+
+// Base held presentation rigs the arm model alone; doll rig 15 draws the thumb as a model of its own that the figure
+// content mounts on the arm, and the rig needs it to find the thumb's parts. Where one model mounts on another is a
+// content contract beyond export shims, so the base rig is handed the mounted models through the branch's helper,
+// and waits for them to load as the branch's does. Drop once the base carries it; until then a base that already
+// mounts them, such as a branch stacked on this one, passes through, and any other unknown rig fails loudly.
+/** @param {string} source */
+export const adaptMainHeldThumbMount = (source) => {
+  if (source.includes('mountedArmSegments(')) {
+    return source;
+  }
+  if (!source.includes(MAIN_HELD_ARM_RIG)) {
+    throw new Error("Main's held arm rig no longer reads as the thumb-mount adapter expects");
+  }
+  return `import { mountedArmSegments as mainMountedArmSegments } from '@skelly/engine/content';
+${source.replace(
+  MAIN_HELD_ARM_RIG,
+  `    const mainSegments = mainMountedArmSegments(this.figure.armRig).flatMap(([segment, id]) => {
+      const mounted = this.registry.models.get(id);
+      return mounted && this.models?.has(id) ? [[segment, { definition: mounted, scene: this.models.part(id) }] as const] : [];
+    });
+    if (definition && scene && mainSegments.length === mainMountedArmSegments(this.figure.armRig).length) {
+      registerBaseParts(this.baseParts, part, scene);
+      const rig = buildArmRig(
+        { definition, scene, segments: new Map(mainSegments) },
+        this.figure.armRig,
+        side,
+        this.figure.armRig.handPoses[pose],
+      );`,
+)}`;
+};
+
 // Base play applies the start after construction, but the branch session must own the first resource grant.
 // Pass the authored start at construction instead; applying it again would grant the body pool twice.
 /** @param {string} source */
@@ -597,7 +667,8 @@ const OVERLAY_ADAPTERS = {
   'deadvox:debug/index.ts': (source) => adaptMainDebugShadows(adaptMainWeather(source)),
   'presentation:presentation/play.ts': (source) => adaptMainExertion(adaptMainStartState(source)),
   'presentation:render/playView.ts': (source) => adaptMainPlayViewShadows(adaptMainWeather(source)),
-  'presentation:render/playerFigure.ts': adaptMainArmParts,
+  'presentation:render/playerFigure.ts': (source) => adaptMainThumbMount(adaptMainArmParts(source)),
+  'presentation:render/heldPresentation.ts': adaptMainHeldThumbMount,
   'presentation:presentation/engine.ts': (source) =>
     source.replace(
       '  return {\n    ...worldSetup,',

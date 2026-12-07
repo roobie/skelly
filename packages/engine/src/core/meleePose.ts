@@ -116,8 +116,8 @@ export const meleePoseAndContact = (
       follow = handPose([-sign * 0.18, 0.12, -0.35], [-1.3, sign * 0.02, 0]);
       break;
     case 'fists':
-      pull = handPose([sign * 0.12, 0.04, 0.3], [-0.1, -sign * 0.1, sign * 0.04]);
-      strike = handPose([-sign * 0.2, 0.2, -0.04], [-0.14, sign * 0.05, -sign * 0.04]);
+      pull = handPose([sign * 0.12, 0.04, 0.26], [-0.1, -sign * 0.1, sign * 0.04]);
+      strike = handPose([-sign * 0.2, 0.2, -0.08], [-0.14, sign * 0.05, -sign * 0.04]);
       follow = handPose([-sign * 0.08, 0.05, -0.38], [-0.05, sign * 0.02, 0]);
       break;
     default:

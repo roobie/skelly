@@ -136,6 +136,10 @@ Whoever merges ticks by hand what the workflow cannot. Slice 3's checklist is #2
   `packages/engine/src/core/fill.ts`, `setInitialFill`. Reason: fill is a share of the item's own
   capacity, as condition is of its wear, so the author needs no item's units or capacity and the
   type alone makes it valid. A look that waits on something running out starts it nearly empty.
+- **A kit row takes default fittings off its item with `emptySlots`,** naming certified slots, such as
+  a gun's iron sight that no certified fit keeps beside the optic the look fits; see
+  `packages/engine/src/core/startState.ts`, `assembleStartKit`. Reason: a look sets up its whole
+  check, and a default the tool certifies with nothing the look needs would veto the kit.
 - **Quote the maintainer's verdict verbatim.** A verdict on one item never counts for another.
 
 ## Slice decision rules

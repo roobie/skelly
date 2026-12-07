@@ -139,6 +139,13 @@
     },
     "materials": ["wood-walnut", "cord-cotton", "wood-birch", "bone"]
   },
+  "assets/models/flare_pistol.glb": {
+    "bounds": {
+      "min": [-0.019999999552965164, -0.00800000037997961, 0.00600000005215406],
+      "max": [0.019999999552965216, 0.15800000727176666, 0.23000000417232513]
+    },
+    "materials": ["plastic-orange", "void-black", "steel-grey", "plastic-black"]
+  },
   "assets/models/flashlight.glb": {
     "bounds": {
       "min": [-0.03200000151991844, -0.03200000151991844, -7.105427695090692e-18],
@@ -187,8 +194,8 @@
   },
   "assets/models/headlamp.glb": {
     "bounds": {
-      "min": [-0.09600000083446503, 0, -0.11800000071525574],
-      "max": [0.09600000083446503, 0.041999999433755875, 0.15000000596046448]
+      "min": [-0.09600000083446503, 0, -0.12399999797344208],
+      "max": [0.09600000083446503, 0.041999999433755875, 0.15600000321865082]
     },
     "materials": ["cord-olive", "plastic-red", "steel-grey", "glass-grey", "paint-charcoal"]
   },
