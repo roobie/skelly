@@ -43,10 +43,10 @@ export const registerVehiclePartAction = ({
   playWorldSound,
 }: VehiclePartActionOptions): void => {
   const inTheWay = (vehicleId: number, fittingId: string, opening: boolean): 'player' | 'other' | undefined => {
-    const vehicle = inventory.vehicles.get(vehicleId)!;
+    const { registry, vehicles } = inventory;
     const cells = opening
-      ? vehiclePartSwing(inventory.registry, vehicle, blockSize, fittingId)
-      : vehiclePartCellsAt(inventory.registry, vehicle, blockSize, { fittingId, clock: 0 });
+      ? vehiclePartSwing(registry, vehicles, blockSize, { vehicleId, fittingId })
+      : vehiclePartCellsAt(registry, vehicles, blockSize, { vehicleId, fittingId, clock: 0 });
     const body = bodyInTheWay(
       (standing) => cells.some((cell) => bodyOverlapsBlock(standing, cell)),
       player(),

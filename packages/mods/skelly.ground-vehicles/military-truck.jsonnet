@@ -85,6 +85,7 @@ local cargoTruckSupports = {
           redlineRevs: 3000,
           torqueCurve: [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]],
           brakingNm: 180,
+          startSimSeconds: 1.2,
         },
       },
     },
@@ -98,10 +99,11 @@ local cargoTruckSupports = {
     part('military_truck_front_bumper', 'Military truck front bumper', pileSize, ['protection']),
     part('military_truck_rear_bumper', 'Military truck rear bumper', pileSize, ['structure', 'protection']),
     // A beam axle carries its wheels' steering and drive together, so both roles are the axle's. The rear axle is the
-    // through-drive kind: it keeps half the drive for its own wheels and passes the rest on to the axle behind.
+    // through-drive kind: it keeps half the drive for its own wheels and passes the rest on to the axle behind. Neither it
+    // nor the transfer case has a differential between its outputs, so all three axles turn together.
     part('military_truck_front_axle', 'Military truck front axle', [12, 4], ['steered', 'structure']) + { vehicle+: { finalDrive: 5.8 } },
-    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 } } },
-    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 } } },
+    part('military_truck_axle', 'Military truck rear axle', [12, 4], ['structure']) + { vehicle+: { finalDrive: 5.8, split: { wheels: 0.5, through: 0.5 }, coupled: true } },
+    part('military_truck_transfer_case', 'Military truck transfer case', [4, 3], ['transmission', 'structure']) + { vehicle+: { split: { front: 0.4, rear: 0.6 }, coupled: true } },
     part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
     part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']),

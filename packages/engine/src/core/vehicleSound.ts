@@ -26,7 +26,8 @@ export interface WheelSoundState {
  * else, so a stand-in and the real driveline and tyre models feed one voice alike.
  */
 export interface VehicleSoundState {
-  readonly engine: EngineSoundState;
+  /** Undefined while the engine does not run, which is silence: only a running engine has a speed and a load to sound. */
+  readonly engine: EngineSoundState | undefined;
   readonly wheels: readonly WheelSoundState[];
 }
 
@@ -204,11 +205,14 @@ export const tyreParams = (
   };
 };
 
-/** What the vehicle's voices set at `state`; a voice its parts do not carry is absent, which is silence. */
+/**
+ * What the vehicle's voices set at `state`; a voice its parts do not carry is absent, which is silence, and so is the
+ * engine's while it does not run.
+ */
 export const vehicleVoiceParams = (voices: VehicleVoices, state: VehicleSoundState): VehicleVoiceParams => {
   const tyres = tyreParams(voices.wheels, state.wheels);
   return {
-    ...(voices.engine ? { engine: engineParams(voices.engine, state.engine) } : {}),
+    ...(voices.engine && state.engine ? { engine: engineParams(voices.engine, state.engine) } : {}),
     ...(tyres ? { tyres } : {}),
   };
 };

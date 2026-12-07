@@ -6,12 +6,35 @@
     },
     "materials": ["steel-bright", "steel-grey", "leather-brown"]
   },
+  "assets/models/ballistic_shield.glb": {
+    "bounds": {
+      "min": [-0.25600001215934753, 0, -0.4560000002384186],
+      "max": [0.25600001215934753, 0.07999999821186066, 0.4560000002384186]
+    },
+    "materials": [
+      "plastic-matte-black",
+      "glass-clear",
+      "cloth-white",
+      "rubber-black",
+      "alu-anodized-black",
+      "steel-spall-black",
+      "neoprene-black",
+      "webbing-black"
+    ]
+  },
   "assets/models/baseball_bat.glb": {
     "bounds": {
       "min": [-0.03599999845027931, -0.035999998450279236, -0.35199999809265137],
       "max": [0.03599999845027933, 0.035999998450279236, 0.42800000309944153]
     },
     "materials": ["wood-birch"]
+  },
+  "assets/models/bayonet.glb": {
+    "bounds": {
+      "min": [-0.016000000759959252, -0.029999999329447746, -0.14000000059604645],
+      "max": [0.014000000432133676, 0.04800000041723251, 0.1720000058412552]
+    },
+    "materials": ["steel-parkerized", "steel-bright", "polymer-black", "steel-grey"]
   },
   "assets/models/blade_trap.glb": {
     "bounds": {
@@ -57,6 +80,30 @@
     },
     "materials": ["iron-dull"]
   },
+  "assets/models/cavalry_sabre.glb": {
+    "bounds": {
+      "min": [-0.03599999845027927, -0.07000000029802322, -0.1459999978542328],
+      "max": [0.014000000432133675, 0.09799999743700027, 0.878000020980835]
+    },
+    "materials": ["steel-bright", "steel-mirror", "brass-polished", "leather-black", "brass-dull"]
+  },
+  "assets/models/conducted_energy_weapon.glb": {
+    "bounds": {
+      "min": [-0.019999999552965178, 0, -0.06599999964237213],
+      "max": [0.019999999552965175, 0.08799999952316284, 0.10000000149011612]
+    },
+    "materials": [
+      "plastic-yellow",
+      "rubber-black",
+      "plastic-charcoal",
+      "plastic-black",
+      "screen-black",
+      "plastic-clear-red",
+      "glass-clear",
+      "plastic-grey",
+      "steel-gunmetal"
+    ]
+  },
   "assets/models/copper_knife.glb": {
     "bounds": {
       "min": [-0.017999999225139618, -0.014000000432133675, -0.10000000149011612],
@@ -70,6 +117,13 @@
       "max": [0.25200000405311584, 0.07199999690055847, 0.2800000011920929]
     },
     "materials": ["wood-pine", "wood-walnut", "plastic-black", "cord-olive", "alu-bare", "steel-grey", "cord-cotton"]
+  },
+  "assets/models/expandable_baton.glb": {
+    "bounds": {
+      "min": [-0.01400000043213373, 0, -0.26600000262260437],
+      "max": [0.014000000432133652, 0.02800000086426735, 0.2680000066757202]
+    },
+    "materials": ["plastic-matte-black", "rubber-black", "steel-gunmetal", "steel-blued"]
   },
   "assets/models/flame_marked_fist_guards.glb": {
     "bounds": {
@@ -158,6 +212,13 @@
     },
     "materials": ["wood-walnut", "stone-grey", "stone-whet", "skin-rawhide"]
   },
+  "assets/models/riot_shield.glb": {
+    "bounds": {
+      "min": [-0.30399999022483826, 0, -0.4560000002384186],
+      "max": [0.30399999022483826, 0.07199999690055847, 0.4560000002384186]
+    },
+    "materials": ["plastic-clear", "rubber-black", "rubber-black", "plastic-black", "neoprene-black", "webbing-black"]
+  },
   "assets/models/rune_carved_steel_gauntlet.glb": {
     "bounds": {
       "min": [-0.07199999690055847, 0, -0.12800000607967377],
@@ -217,7 +278,7 @@
   },
   "assets/models/zweihander.glb": {
     "bounds": {
-      "min": [-0.04399999976158153, -0.2240000069141388, -0.4860000014305115],
+      "min": [-0.04399999976158154, -0.2240000069141388, -0.5360000133514404],
       "max": [0.04399999976158142, 0.2240000069141388, 1.2699999809265137]
     },
     "materials": ["steel-bright", "leather-brown", "steel-grey", "leather-black"]

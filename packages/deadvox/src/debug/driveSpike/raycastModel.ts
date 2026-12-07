@@ -2,11 +2,12 @@ import {
   barDamping,
   beltHeld,
   beltRate,
+  couplingsOf,
   type DriveReading,
   groundedTrackMates,
   hangWheels,
-  Powertrain,
   tyreForce,
+  tyreSlip,
   type WheelCoupling,
   type WheelGround,
   type WheelStepped,
@@ -113,12 +114,12 @@ interface BodyFrame {
  * what a tyre's force may take out of the slip in one step. A wall beside a wheel is not ground, so the cylinder's hits
  * on one give way to a ray under the hub, which finds the ground the wheel really stands on.
  */
-export const createRaycastModel = ({ api, world, body, car }: ContactContext): ContactModel => {
+export const createRaycastModel = ({ api, world, body, car, powertrain }: ContactContext): ContactModel => {
   const shares = restingLoadShares(car.wheels, car.centreOfMass);
   const driveline = drivelineOf(car);
-  const powertrain =
+  const coupled =
     car.drive &&
-    new Powertrain(
+    couplingsOf(
       car.drive,
       car.wheels.map(({ leg }) => leg),
     );
@@ -174,6 +175,8 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
   const spins = car.wheels.map(() => 0);
   const touching = car.wheels.map(() => false);
   const loads = car.wheels.map(() => 0);
+  /** How far each tyre slipped on the last step, as `WheelPose.slip` states it; a wheel off the ground slips on nothing. */
+  const slips = car.wheels.map(() => 0);
   const inverseInertia = car.inertiaDiagonal.map((inertia) => 1 / inertia);
   const shapes = car.wheels.map(
     ({ widthMetres, rollingRadiusMetres }) =>
@@ -325,14 +328,26 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     body.applyImpulseAtPoint(contact.normal.clone().multiplyScalar(force * world.timestep), contact.point, false);
   };
 
+  /** One wheel through the step under `applied`, on `ground` or in the air. */
+  const stepWheel = (index: number, ground: WheelGround | undefined, applied: WheelTorques): WheelStepped => {
+    const wheel = { rate: spinRates[index]!, inertia: wheelInertias[index]!, radiusMetres: radii[index]! };
+    return wheelStep(wheel, applied, world.timestep, ground);
+  };
+
   /** Turns one wheel and draws it turned. */
   const spinWheel = (index: number, ground: WheelGround | undefined, applied: WheelTorques): WheelStepped => {
-    const wheel = { rate: spinRates[index]!, inertia: wheelInertias[index]!, radiusMetres: radii[index]! };
-    const stepped = wheelStep(wheel, applied, world.timestep, ground);
+    const stepped = stepWheel(index, ground, applied);
     spinRates[index] = stepped.rate;
     spins[index] = spins[index]! + stepped.rate * world.timestep;
     return stepped;
   };
+
+  /** The rate the belt of its track holds a wheel off the ground to; none for a wheel of no track or of one in the air. */
+  const beltOf = (index: number, grounded: (index: number) => boolean): number | undefined =>
+    beltRate(
+      radii[index]!,
+      groundedTrackMates(trackSides, index, grounded).map((mate) => spinRates[mate]! * radii[mate]!),
+    );
 
   /**
    * A wheel off the ground has no tyre, so it spins up under its share of the drive, as an open differential lets it. A
@@ -343,10 +358,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       if (grounded(index)) {
         return;
       }
-      const belt = beltRate(
-        radii[index]!,
-        groundedTrackMates(trackSides, index, grounded).map((mate) => spinRates[mate]! * radii[mate]!),
-      );
+      const belt = beltOf(index, grounded);
       if (belt === undefined) {
         spinWheel(index, undefined, wheelTorques(input, wheel, index, pedal));
         return;
@@ -386,6 +398,22 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     return { across, sideCap: Math.abs(across) * effectiveMass(frame, contact.point, axle) * sideDamping };
   };
 
+  /** What a wheel's tyre has under it: the car's speed and share of mass along it, and the tyre's push by its rim's speed. */
+  const groundUnder = (
+    frame: BodyFrame,
+    contact: WheelContact,
+    { across, pressing, grounded }: TyreGrab,
+  ): WheelGround => {
+    const { forward } = tyreAxes(frame, contact);
+    const along = speedAt(contact.point, forward);
+    const { tyre } = car.wheels[contact.index]!;
+    return {
+      along,
+      carMassKg: effectiveMass(frame, contact.point, forward) / grounded,
+      push: (rimSpeed) => tyreForce(tyre, pressing, { along, across, surface: rimSpeed }).along,
+    };
+  };
+
   /**
    * Turns one wheel by the drive and pushes the car along and across its contact by how the tyre slips there. The
    * along push and the wheel's spin are stepped by `wheelStep`, which keeps the push within the slip it would take out
@@ -395,13 +423,9 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const { index, point } = contact;
     const wheel = car.wheels[index]!;
     const { axle, forward } = tyreAxes(frame, contact);
-    const { across, sideCap, pressing, grounded, pedal } = load;
+    const { across, sideCap, pressing, pedal } = load;
     const along = speedAt(point, forward);
-    const ground: WheelGround = {
-      along,
-      carMassKg: effectiveMass(frame, point, forward) / grounded,
-      push: (rimSpeed) => tyreForce(wheel.tyre, pressing, { along, across, surface: rimSpeed }).along,
-    };
+    const ground = groundUnder(frame, contact, load);
     const applied = wheelTorques(input, wheel, index, pedal);
     const surface = (spinRates[index]! + (applied.drive * world.timestep) / wheelInertias[index]!) * radii[index]!;
     const sliding = clamp(
@@ -412,6 +436,18 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
     const { impulse } = spinWheel(index, ground, applied);
     body.applyImpulseAtPoint(forward.clone().multiplyScalar(impulse), point, false);
     body.applyImpulseAtPoint(axle.multiplyScalar(sliding), point, false);
+  };
+
+  /**
+   * How far a tyre is left slipping once every tyre has pushed, against the slide `across` it answered. Its rim and the
+   * ground along it are read as the step leaves them. The rim its push is worked out from carries the whole step's
+   * drive before the tyre has pushed back, which reads as a spin on every pull; and the ground from before the push
+   * reads a rim the tyre brought to the ground's speed as slipping by the step's change of speed.
+   */
+  const slipLeft = (frame: BodyFrame, contact: WheelContact, across: number): number => {
+    const { index, point } = contact;
+    const along = speedAt(point, tyreAxes(frame, contact).forward);
+    return tyreSlip(car.wheels[index]!.tyre, { along, across, surface: spinRates[index]! * radii[index]! });
   };
 
   /** The air's drag, at the centre of mass; it holds the car back in the air too. */
@@ -426,6 +462,10 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
 
   return {
     step(input: DriveInput) {
+      // A shift is asked on one step only, so the box hears it even on a step a sleeping body skips.
+      if (input.shift !== undefined) {
+        powertrain?.shift(input.shift, spinRates);
+      }
       const frame = frameOf();
       // An impulse applied to a body that slept while parked does not wake it.
       if (!idle(input)) {
@@ -451,6 +491,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       });
       touching.fill(false);
       loads.fill(0);
+      slips.fill(0);
       // The bars damp the wheels' motion of the start of the step, before any wheel's spring has pushed.
       const compressing = car.wheels.map((): number | undefined => undefined);
       for (const contact of contacts) {
@@ -474,22 +515,41 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
       });
       // Every wheel's lateral impulse is worked out against the velocities of the start of the step, then all are applied.
       const slides = contacts.map((contact) => slideOf(frame, contact));
-      const { demand, weights } = driveRequest(car, input);
+      const { demand, weights } = driveRequest(car, input, powertrain?.astern ?? false);
       const isGrounded = (index: number) => contacts.some((contact) => contact.index === index);
       // A wheel the belt holds is on the ground as far as the gearbox is concerned: the belt is.
       const onBelt = (index: number) => beltHeld(trackSides, index, isGrounded);
       reading = powertrain?.step(demand, spinRates, weights, onBelt);
       torques = reading?.torques ?? [];
-      spinFreeWheels(input, isGrounded, demand.throttle);
-      contacts.forEach((contact, at) => {
-        touching[contact.index] = true;
-        loads[contact.index] = pressings[at]!;
-        grip(frame, input, contact, {
+      const grabs = contacts.map(
+        (_, at): TyreGrab => ({
           ...slides[at]!,
           pressing: pressings[at]!,
           grounded: contacts.length,
           pedal: demand.throttle,
+        }),
+      );
+      if (coupled && reading) {
+        // Every wheel's answer is measured against the velocities of the start of the step, before any tyre has pushed.
+        const grounds = car.wheels.map((): WheelGround | undefined => undefined);
+        contacts.forEach((contact, at) => {
+          grounds[contact.index] = groundUnder(frame, contact, grabs[at]!);
         });
+        const driven = reading.torques;
+        torques = coupled(driven, (index, drive) => {
+          const belt = grounds[index] ? undefined : beltOf(index, isGrounded);
+          const { held } = wheelTorques(input, car.wheels[index]!, index, demand.throttle);
+          return belt ?? stepWheel(index, grounds[index], { drive, held }).rate;
+        });
+      }
+      spinFreeWheels(input, isGrounded, demand.throttle);
+      contacts.forEach((contact, at) => {
+        touching[contact.index] = true;
+        loads[contact.index] = pressings[at]!;
+        grip(frame, input, contact, grabs[at]!);
+      });
+      contacts.forEach((contact, at) => {
+        slips[contact.index] = slipLeft(frame, contact, slides[at]!.across);
       });
     },
     driveReading: () => reading,
@@ -500,6 +560,7 @@ export const createRaycastModel = ({ api, world, body, car }: ContactContext): C
         suspensionMetres: RAYCAST_TUNING.parkedLengthMetres - lengths[index]!,
         inContact: touching[index]!,
         loadNewtons: loads[index]!,
+        slip: slips[index]!,
       }));
     },
   };

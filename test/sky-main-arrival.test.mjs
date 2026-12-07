@@ -9,7 +9,9 @@ import { it } from 'node:test';
 import {
   adaptMainArmParts,
   adaptMainExertion,
+  adaptMainHeldThumbMount,
   adaptMainStartState,
+  adaptMainThumbMount,
   baseOnlyWorkspacePlugin,
   mainArrivalGit,
   mainOverlayPath,
@@ -103,6 +105,63 @@ it('main figure arm reads follow the branch segments listing parts, and a base t
   );
   const listed = adaptMainArmParts(single);
   assert.equal(adaptMainArmParts(listed), listed);
+});
+
+it('main figure loads every model a part draws with and mounts the arm segments modelled apart before hanging them', () => {
+  const base = `export const figureModelIds = (figure: FigureDef): string[] => [
+  figure.body.model,
+  ...FIGURE_LIMBS.map((limb) => figure.limbs[limb].model),
+];
+    for (const part of this.layout.parts) {
+      if (this.drawn.has(part) || !this.models.has(part.model)) {
+        continue;
+      }
+      const scene = this.models.part(part.model)!;
+      const chain = this.pivotedParts[pivotedKind(part.name)];`;
+  const adapted = adaptMainThumbMount(base);
+  assert.ok(
+    adapted.startsWith(
+      "import { figurePartModels as mainFigurePartModels, mountedArmSegments as mainMountedArmSegments } from '@skelly/engine/content';",
+    ),
+  );
+  assert.ok(adapted.includes('flatMap((part) => mainFigurePartModels(figure, part))'));
+  assert.ok(!adapted.includes('!this.models.has(part.model)'));
+  assert.ok(adapted.includes('mainFigurePartModels(this.figure, part.name).every((id) => this.models.has(id))'));
+  const mount = adapted.indexOf(
+    'mainMountArmSegments(\n          { definition: this.modelDefs.get(part.model)!, scene }',
+  );
+  assert.ok(
+    mount !== -1 && mount < adapted.indexOf('const chain = this.pivotedParts'),
+    'the mounted thumb is in the arm before its pivots look for its parts',
+  );
+  assert.ok(adapted.includes('ARM_SIDE[part.name]!,'), 'the left arm mirrors its mounted thumb onto its own palm');
+});
+
+const HELD_RIG_UNMATCHED = /no longer reads/;
+
+it('main held arms rig the arm model with the models mounted on it, once they load', () => {
+  const base = `    const scene = definition && this.models?.has(definition.id) ? this.models.part(definition.id) : undefined;
+    if (definition && scene) {
+      registerBaseParts(this.baseParts, part, scene);
+      const rig = buildArmRig({ definition, scene }, this.figure.armRig, side, this.figure.armRig.handPoses[pose]);
+      arm.add(rig.shoulder, rig.elbow, rig.hand);`;
+  const adapted = adaptMainHeldThumbMount(base);
+  assert.ok(
+    adapted.startsWith("import { mountedArmSegments as mainMountedArmSegments } from '@skelly/engine/content';"),
+  );
+  assert.ok(!adapted.includes('buildArmRig({ definition, scene },'));
+  assert.ok(adapted.includes('{ definition, scene, segments: new Map(mainSegments) }'));
+  assert.ok(
+    adapted.includes('mainSegments.length === mainMountedArmSegments(this.figure.armRig).length'),
+    'the arm waits for every mounted model rather than rigging without the thumb',
+  );
+  assert.throws(() => adaptMainHeldThumbMount('const rig = buildArmRig(model, rig, side, pose);'), HELD_RIG_UNMATCHED);
+});
+
+it('a base whose held arms already rig the mounted models passes through unchanged', () => {
+  const base = `  for (const [segment, id] of mountedArmSegments(figure.armRig)) {
+      const rig = buildArmRig({ definition, scene, segments }, this.figure.armRig, side, pose);`;
+  assert.equal(adaptMainHeldThumbMount(base), base);
 });
 
 it('main HUD and heartbeat read the body resource percentage rather than the removed need', () => {

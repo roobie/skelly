@@ -500,6 +500,8 @@ export class Inventory {
       character: this.character,
       vehicles: this.vehicles.snapshotState(),
     });
+    // A carry is not saved, and a plan has to meet each build where it is.
+    projected.vehicles.carryAs(this.vehicles);
     const foodAt = this.foodClock();
     projected.foodClock = () => foodAt;
     projected.foodRate = this.foodRate;
@@ -551,7 +553,7 @@ export class Inventory {
     entities?: BlockEntities,
     {
       character = DEFAULT_HANDED_CHARACTER,
-      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [] },
+      vehicles: vehiclesState = { nextId: 1, instances: [], ended: [], unsettled: [] },
       actors = [],
     }: {
       character?: HandedCharacter;

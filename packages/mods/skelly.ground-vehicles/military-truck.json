@@ -16,6 +16,7 @@
           "brakingNm": 180,
           "idleRevs": 700,
           "redlineRevs": 3000,
+          "startSimSeconds": 1.2,
           "torqueCurve": [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]]
         },
         "engineVoice": {
@@ -367,6 +368,7 @@
       "size": [12, 4],
       "vehicle": {
         "capabilities": ["structure"],
+        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"
@@ -393,6 +395,7 @@
       "size": [4, 3],
       "vehicle": {
         "capabilities": ["transmission", "structure"],
+        "coupled": true,
         "drops": {
           "brass_case": "brass_case_9mm_on_metal",
           "default": "item_drop_wood"

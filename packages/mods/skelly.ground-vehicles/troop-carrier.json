@@ -3,7 +3,15 @@
     {
       "category": "misc",
       "container": {
-        "accepts": ["rifle_hunting", "pump_shotgun", "rifle_assault", "rifle_ak", "pistol_service", "revolver_357"],
+        "accepts": [
+          "rifle_hunting",
+          "pump_shotgun",
+          "rifle_assault",
+          "rifle_ak",
+          "rifle_anti_materiel",
+          "pistol_service",
+          "revolver_357"
+        ],
         "maxCount": 10,
         "pockets": [
           {
@@ -464,7 +472,7 @@
           },
           "finish": "paint-olive",
           "id": "gearbox",
-          "part": "gearbox_heavy_4wd",
+          "part": "gearbox_heavy_automatic_4wd",
           "supportedBy": ["engine"]
         },
         {

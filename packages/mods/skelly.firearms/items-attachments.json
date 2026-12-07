@@ -11,6 +11,24 @@
     },
     {
       "category": "misc",
+      "id": "ar15_rail_front_sight",
+      "model": "ar15_rail_front_sight",
+      "name": "AR rail front sight",
+      "size": [1, 1],
+      "weight": 31.199999999999999,
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "ar15_rear_sight",
+      "model": "ar15_rear_sight",
+      "name": "AR rail rear sight",
+      "size": [1, 1],
+      "weight": 48,
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
       "id": "optic_hunting_3_9x",
       "model": "optic_hunting_3_9x",
       "name": "3–9× hunting scope",
@@ -119,6 +137,15 @@
       "id": "rail_rear_sight",
       "model": "rail_rear_sight",
       "name": "Rail-mounted rear sight",
+      "size": [1, 1],
+      "weight": 90,
+      "workInProgress": false
+    },
+    {
+      "category": "misc",
+      "id": "rail_peep_rear_sight",
+      "model": "rail_peep_rear_sight",
+      "name": "Rail-mounted peep rear sight",
       "size": [1, 1],
       "weight": 90,
       "workInProgress": false

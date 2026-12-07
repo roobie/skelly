@@ -309,29 +309,22 @@ it('uses a non-magnifying optic model’s eye relief to place the ADS eye', () =
   })!;
   expect(opticItem).toBeDefined();
   const attachment = baseRegistry.models.get(opticItem.model!)!.gun!.attachment!;
+  // A free-held gun authors its own ADS eye distance, which wins over the optic's, so the optic rides a stocked gun
+  // that authors none, fitted whether or not the roster certifies that pairing.
   const firearm = [...baseRegistry.items.values()].find((item) => {
     const model = baseRegistry.models.get(item.model ?? '');
     return (
-      model?.hands &&
-      model.gun?.attachmentSlots?.some((slot) => model.gun?.compatibility?.[slot.id]?.includes(attachment.id))
+      model?.hands?.butt &&
+      model.hands.adsStandoffByPitch === undefined &&
+      model.hands.adsViewEyeReliefMetres === undefined &&
+      model.gun?.adsStandoffMetres === undefined &&
+      model.gun?.attachmentSlots?.some((slot) => slot.mount === attachment.mount)
     );
   })!;
   expect(firearm).toBeDefined();
-  const registry = baseRegistry;
-  const inventory = new Inventory(registry);
-  const gun = inventory.create(firearm.id);
-  const firearmModel = registry.models.get(firearm.model!)!;
-  const opticSlot = firearmModel.gun!.attachmentSlots!.find((entry) =>
-    firearmModel.gun!.compatibility?.[entry.id]?.includes(attachment.id),
-  )!;
-  for (const [slotId, child] of Object.entries(gun.slots ?? {})) {
-    const childModel = child && registry.models.get(registry.items.get(child.type)!.model ?? '');
-    if (childModel?.gun?.attachment?.kind === 'optic' || childModel?.gun?.attachment?.kind === 'iron-sight') {
-      inventory.fitSlot(gun, slotId, undefined);
-    }
-  }
-  inventory.fitSlot(gun, opticSlot.id, inventory.create(opticItem.id));
-  const model = sightedFirearmModel(registry, gun)!;
+  const { registry } = withDefaultAttachment(baseRegistry, firearm.id, opticItem.id);
+  const model = sightedFirearmModel(registry, new Inventory(registry).create(firearm.id))!;
+  expect(model.gun?.sight?.kind).toBe('optic');
   const sight = model.gun!.sight!;
   expect(sight.eyeReliefMetres).toBe(attachment.sight!.eyeReliefMetres);
   const pose = heldFirearmTransform({

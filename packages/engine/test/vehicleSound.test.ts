@@ -172,6 +172,15 @@ describe('a build without voice data', () => {
   });
 });
 
+describe('an engine that is not running', () => {
+  it('is silent while the tyres still sound', () => {
+    const voices: VehicleVoices = { engine: sourceOfEngine, wheels: [tyre] };
+    const params = vehicleVoiceParams(voices, { engine: undefined, wheels: [rolling] });
+    expect(params.engine).toBeUndefined();
+    expect(params.tyres).toBeDefined();
+  });
+});
+
 /** A range of its own, which no default of the other tests shares. */
 const MOTOR_IDLE_RPM = 650;
 const MOTOR_REDLINE_RPM = 2800;

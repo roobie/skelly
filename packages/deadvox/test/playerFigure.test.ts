@@ -1,6 +1,12 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: shared arm-chain assertions are called only by tests.
 
-import { FIGURE_LIMB_JOINTS, FIGURE_LIMBS, type FigureLimb } from '@skelly/engine/content';
+import {
+  FIGURE_LIMB_JOINTS,
+  FIGURE_LIMBS,
+  type FigureLimb,
+  type ItemDef,
+  mountedArmSegments,
+} from '@skelly/engine/content';
 import { clearBodyPoint } from '@skelly/engine/internal/core/bodyPointClearance.ts';
 import type { GroundLie } from '@skelly/engine/internal/core/groundLie.ts';
 import { leanFrame } from '@skelly/engine/internal/core/lean.ts';
@@ -44,9 +50,11 @@ import {
   Vector3,
 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { compileJsonnetFile } from '../../../tools/jsonnet/index.mjs';
 import { baseRegistry } from './baseRegistry.ts';
 import { figureAnchorAt } from './figureAnchors.ts';
 import { loadFigureModels } from './figureModels.ts';
+import { firearmCertifyingItem } from './firearmAttachmentFixture.ts';
 import { fitFixtureOptic } from './fixtures/debugStarts.ts';
 import { SOLE_LIFTS, SOLED_BOOTS, soledFootwearRegistry } from './fixtures/soledFootwear.ts';
 import { FISTS_MELEE } from './fixtures/unarmed.ts';
@@ -85,6 +93,7 @@ interface ArmInternals {
   arms: Map<'left' | 'right', Group>;
   armRigs: Map<'left' | 'right', ArmRig>;
 }
+const shownInScene = (object: Object3D): boolean => object.visible && (!object.parent || shownInScene(object.parent));
 const worldOf = (arm: Group, node: string): Vector3 => arm.getObjectByName(node)!.getWorldPosition(new Vector3());
 /** Shoulder, elbow, wrist and grip of a rigged view arm in world metres, after `updateMatrixWorld`. */
 const armJoints = (arm: Group) => ({
@@ -106,13 +115,12 @@ const expectConnectedArm = (arm: Group, rig: ArmRig, label: string): void => {
     4,
   );
   expect(
-    rig.shoulder.localToWorld(new Vector3(0, -rig.upperLength, 0)).distanceTo(joints.elbow),
+    rig.shoulder.localToWorld(rig.upperSegment.clone()).distanceTo(joints.elbow),
     `${label} elbow seam`,
   ).toBeLessThan(1e-6);
-  expect(
-    rig.elbow.localToWorld(new Vector3(0, -rig.foreLength, 0)).distanceTo(joints.wrist),
-    `${label} wrist seam`,
-  ).toBeLessThan(1e-6);
+  expect(rig.elbow.localToWorld(rig.foreSegment.clone()).distanceTo(joints.wrist), `${label} wrist seam`).toBeLessThan(
+    1e-6,
+  );
   expect(joints.hand.distanceTo(joints.grip), `${label} hand on grip`).toBeLessThan(1e-6);
   expect(joints.grip.distanceTo(joints.wrist), `${label} grip from wrist`).toBeCloseTo(rig.gripFromWrist.length(), 4);
 };
@@ -464,10 +472,10 @@ describe('held light presentation', () => {
 });
 
 describe('optic lens presentation', () => {
-  // The rifle ships with iron sights; the scope fits its rail once they come off.
   const Scope = 'optic_lpvo_1_6x';
+  const scopedRifle = firearmCertifyingItem(registry, Scope);
   it('projects the optic ocular at the authored hold standoff rather than optical relief', () => {
-    const item = registry.items.get('rifle_assault')!;
+    const item = registry.items.get(scopedRifle)!;
     const source = registry.models.get(item.model!)!;
     const { adsStandoffByPitch, adsViewEyeReliefMetres, ...hands } = source.hands!;
     const standoffs = [0.3, 0.6] as const;
@@ -502,7 +510,7 @@ describe('optic lens presentation', () => {
 
   it('carries the mounted optic export into the ADS lens frame', () => {
     const inventory = new Inventory(registry);
-    const firearm = inventory.create('rifle_assault');
+    const firearm = inventory.create(scopedRifle);
     fitFixtureOptic(inventory, firearm, Scope);
     if (!inventory.add(firearm, { kind: 'hand', side: 'right' })) {
       throw new Error('Fixture firearm could not be held');
@@ -620,6 +628,43 @@ describe('player figure', () => {
       models: soled.models,
     });
     expect(shod.eye.distanceTo(new Vector3(...gameplayEye).multiplyScalar(scale.blockSize))).toBeLessThan(1e-9);
+  });
+  it("hangs each empty-handed forearm the content's clearance off the trunk's side, standing still", () => {
+    const { trunkClearanceMetres } = JSON.parse(compileJsonnetFile('packages/mods/skelly.body/arm-rest.libsonnet')) as {
+      trunkClearanceMetres: number;
+    };
+    const meshes = playerMeshes();
+    meshes.sync({
+      ...STANDING,
+      body: createPlayerBody(scale, 4, 1, 4),
+      yaw: 0,
+      pitch: 0,
+      stepOffset: 0,
+      gaitPhase: 0,
+      moving: false,
+      inventory: new Inventory(registry),
+    });
+    meshes.group.updateMatrixWorld(true);
+    /** The world box of the drawn parts of `name` that `parts` names. */
+    const boxOf = (name: 'body' | FigureLimb, parts: readonly string[]): Box3 => {
+      const box = new Box3();
+      drawnPart(meshes, name).traverse((node) => {
+        if (parts.includes(node.userData.part)) {
+          box.union(new Box3().setFromObject(node, true));
+        }
+      });
+      expect(box.isEmpty(), `${name} draws ${parts.join(', ')}`).toBe(false);
+      return box;
+    };
+    const trunk = boxOf('body', ['torso', 'pelvis']);
+    for (const arm of ['leftArm', 'rightArm'] as const) {
+      const fore = boxOf(arm, ['fore']);
+      const gap = Math.max(fore.min.x - trunk.max.x, trunk.min.x - fore.max.x);
+      // The drawn meshes sit within the rig's bound boxes the swing is worked out from, so the gap is at least the margin.
+      expect(gap, `${arm} forearm stands the clearance off the trunk's side`).toBeGreaterThanOrEqual(
+        trunkClearanceMetres - 1e-6,
+      );
+    }
   });
   it('turns the neck under free look without moving the torso or firearm stock seats', () => {
     const meshes = playerMeshes();
@@ -1136,6 +1181,103 @@ describe('player figure', () => {
     }
   });
 
+  it('rests a seated figure’s hips on its seat and turns the whole figure as the seat is turned, wherever its body stands', () => {
+    const body = createPlayerBody(scale, 4, 1, 4);
+    const meshes = playerMeshes();
+    const hipsOf = () =>
+      (['leftLeg', 'rightLeg'] as const)
+        .map((leg) => anchorAt(meshes, leg, playerFigure.limbs[leg].model, playerFigure.limbs[leg].joint))
+        .reduce((sum, hip) => sum.addScaledVector(hip, 0.5), new Vector3());
+    const seatedOn = (hipsMetres: Vec3, turn: Quaternion) => {
+      meshes.sync({
+        body,
+        yaw: 0.7,
+        stepOffset: 0.05,
+        gaitPhase: Math.PI / 2,
+        moving: true,
+        stance: 'crouching',
+        dt: 1,
+        thirdPerson: true,
+        seat: { hipsMetres, rotation: turn.toArray() as [number, number, number, number] },
+      });
+      const hips = hipsOf();
+      const head = anchorAt(meshes, 'body', playerFigure.body.model, playerFigure.body.head.pivot);
+      return { hips, hipsToHead: head.sub(hips) };
+    };
+    const level = new Quaternion().setFromEuler(new Euler(0, -1.1, 0, 'YXZ'));
+    const tipped = new Quaternion().setFromEuler(new Euler(0.4, 2.3, -0.3, 'YXZ'));
+
+    const first = seatedOn([30, 7, -12], level);
+    const second = seatedOn([-3, 2.5, 9], tipped);
+
+    expect(first.hips.distanceTo(new Vector3(30, 7, -12))).toBeCloseTo(0, 6);
+    expect(second.hips.distanceTo(new Vector3(-3, 2.5, 9))).toBeCloseTo(0, 6);
+    const carried = first.hipsToHead.clone().applyQuaternion(tipped.clone().multiply(level.clone().invert()));
+    expect(second.hipsToHead.distanceTo(carried)).toBeCloseTo(0, 6);
+  });
+
+  it('draws a seated figure sitting: knees out ahead of its hips and its head above them, in the seat’s own frame', () => {
+    const meshes = playerMeshes();
+    const turn = new Quaternion().setFromEuler(new Euler(0.4, 2.3, -0.3, 'YXZ'));
+    meshes.sync({
+      body: createPlayerBody(scale, 4, 1, 4),
+      yaw: 0,
+      stepOffset: 0,
+      gaitPhase: 0,
+      moving: false,
+      ...STANDING,
+      thirdPerson: true,
+      seat: { hipsMetres: [-3, 2.5, 9], rotation: turn.toArray() as [number, number, number, number] },
+    });
+    // A figure faces −z before its seat turns it.
+    const ahead = new Vector3(0, 0, -1).applyQuaternion(turn);
+    const up = new Vector3(0, 1, 0).applyQuaternion(turn);
+    const head = anchorAt(meshes, 'body', playerFigure.body.model, playerFigure.body.head.pivot);
+    for (const leg of ['leftLeg', 'rightLeg'] as const) {
+      const { model, joint } = playerFigure.limbs[leg];
+      const hip = anchorAt(meshes, leg, model, joint);
+      const knee = drawnPart(meshes, leg).getObjectByName(FIGURE_PIVOT.shin)!.getWorldPosition(new Vector3());
+      const thigh = knee.clone().sub(hip);
+      expect(thigh.dot(ahead), `${leg} thigh reaches ahead`).toBeGreaterThan(Math.abs(thigh.dot(up)));
+      expect(head.clone().sub(hip).dot(up), `${leg} head above the hip`).toBeGreaterThan(thigh.length());
+    }
+  });
+
+  it('draws the figure standing on its body again at once when its seat is gone', () => {
+    const meshes = playerMeshes();
+    const standing = {
+      body: createPlayerBody(scale, 4, 1, 4),
+      yaw: 0.7,
+      stepOffset: 0,
+      gaitPhase: 0,
+      moving: false,
+      ...STANDING,
+      thirdPerson: true,
+    };
+    const drawn = () => {
+      meshes.group.updateMatrixWorld(true);
+      // Each part where it is drawn, and each joint inside it that a pose turns.
+      return (['body', ...FIGURE_LIMBS] as const).flatMap((part) =>
+        [undefined, ...Object.values(FIGURE_PIVOT)].flatMap((pivot) => {
+          const node = pivot ? drawnPart(meshes, part).getObjectByName(pivot) : drawnPart(meshes, part);
+          return node ? node.matrixWorld.elements : [];
+        }),
+      );
+    };
+    meshes.sync(standing);
+    const before = drawn();
+
+    meshes.sync({ ...standing, seat: { hipsMetres: [-3, 2.5, 9], rotation: [0, 0, 0, 1] } });
+    const seated = drawn();
+    meshes.sync(standing);
+    const after = drawn();
+
+    expect(Math.max(...seated.map((value, index) => Math.abs(value - before[index]!)))).toBeGreaterThan(1);
+    after.forEach((value, index) => {
+      expect(value).toBeCloseTo(before[index]!, 9);
+    });
+  });
+
   it('swings each leg against the other and each arm against its own leg while walking', () => {
     const body = createPlayerBody(scale, 4, 1, 4);
     const meshes = playerMeshes();
@@ -1188,6 +1330,79 @@ describe('player figure', () => {
       });
       for (const side of ['left', 'right'] as const) {
         expect(bodyArmShown(side), `${held}: ${side} body arm in third person`).toBe(true);
+      }
+    }
+  });
+
+  it('rigs and draws both arms on their grips for two-hand holds once the models mounted on the arm load', () => {
+    const mounted = new Set(mountedArmSegments(playerFigure.armRig).map(([, id]) => id));
+    expect(mounted.size).toBeGreaterThan(0);
+    let mountedLoaded = false;
+    const models = {
+      ...figureModels,
+      has: (id: string) => (mountedLoaded || !mounted.has(id)) && figureModels.has(id),
+    } as ModelLibrary;
+    const upperPart = playerFigure.armRig.upper.parts[0]!;
+    const forePart = playerFigure.armRig.fore.parts[0]!;
+    const twoHanded = [...registry.items.values()].filter((item) => item.twoHanded && !item.workInProgress);
+    const chosen = (kind: string, wanted: (item: ItemDef) => boolean): string => {
+      const item = twoHanded.find(wanted);
+      if (!item) {
+        throw new Error(`Base content needs a two-handed ${kind}`);
+      }
+      return item.id;
+    };
+    // A long gun's support hand reaches out to cup the forend, which a two-handed pistol hold doesn't cover.
+    const holds = [
+      chosen('melee weapon', (item) => Boolean(item.weapon && !item.firearm)),
+      chosen(
+        'firearm held by its forend',
+        (item) => item.firearm !== undefined && registry.models.get(item.model ?? '')?.hands?.support.pose === 'forend',
+      ),
+    ];
+    for (const type of holds) {
+      mountedLoaded = false;
+      const inventory = new Inventory(registry);
+      expect(inventory.add(inventory.create(type), { kind: 'hand', side: 'right' })).toBe(true);
+      const meshes = new PlayerMeshes(scale.blockSize, playerFigure, registry.models, models);
+      const pose = {
+        body: createPlayerBody(scale, 4, 1, 4),
+        yaw: 0,
+        stepOffset: 0,
+        gaitPhase: 0,
+        moving: false,
+        ...STANDING,
+        inventory,
+        thirdPerson: true,
+      };
+      meshes.sync(pose);
+      mountedLoaded = true;
+      meshes.sync(pose);
+      meshes.group.updateMatrixWorld(true);
+      for (const side of ['left', 'right'] as const) {
+        const label = `${type} ${side}`;
+        const arm = meshes.group.getObjectByName(`first-person-arm-${side}`) as Group;
+        expect(shownInScene(arm), `${label} shown`).toBe(true);
+        expect(arm.getObjectByName(ARM_NODE.shoulder), `${label} rigged`).toBeDefined();
+        for (const node of [ARM_NODE.shoulder, ARM_NODE.elbow]) {
+          const scales = arm.getObjectByName(node)!.scale.toArray();
+          expect(
+            scales.every((value) => Number.isFinite(value) && value > 0),
+            `${label} ${node} scale ${scales}`,
+          ).toBe(true);
+        }
+        const drawnParts = new Set<unknown>();
+        arm.traverseVisible((object) => {
+          if (object instanceof Mesh) {
+            drawnParts.add(object.userData.part);
+          }
+        });
+        expect(drawnParts.has(upperPart), `${label} upper arm drawn`).toBe(true);
+        expect(drawnParts.has(forePart), `${label} forearm drawn`).toBe(true);
+        expect(
+          worldOf(arm, ARM_NODE.hand).distanceTo(worldOf(arm, 'grip-anchor')),
+          `${label} hand on grip`,
+        ).toBeLessThan(1e-6);
       }
     }
   });
