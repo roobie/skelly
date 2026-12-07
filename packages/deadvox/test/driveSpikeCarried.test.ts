@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Inventory } from '@skelly/engine/inventory';
-import { pickInteractionTarget, settleVehicles } from '@skelly/engine/sim';
+import { pickInteractionTarget, vehicleStanding } from '@skelly/engine/sim';
 import { type VehiclePartProjection, VehicleParts } from '@skelly/engine/vehicles';
 import { type Body, raycast, type Vec3, World, worldSolid } from '@skelly/engine/world';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -63,7 +63,7 @@ const takenBuild = () => {
   };
 
   /** What the session does each step for builds that stopped. */
-  const settle = (): void => settleVehicles({ inventory, blockSize, player: () => body, others: () => [] });
+  const settle = vehicleStanding({ inventory, blockSize, player: () => body, others: () => [] });
 
   /** Steps the car as the spike does, handing the simulation its pose after each step; the body rides if asked. */
   const step = (riding = false): void => {

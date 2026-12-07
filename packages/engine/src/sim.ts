@@ -174,5 +174,5 @@ export { selectPrimaryAction } from './game/primaryAction.ts';
 export { restKindForFurniture } from './game/rest.ts';
 export { ACTIVE_ACTOR_RATE } from './game/simulationRates.ts';
 export { Survival } from './game/survival.ts';
-export { settleVehicles } from './game/vehicleStanding.ts';
+export { vehicleStanding } from './game/vehicleStanding.ts';
 export { windowOperation } from './game/windowAction.ts';

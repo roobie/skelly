@@ -116,6 +116,11 @@ export interface VehicleInstancesState {
   instances: { id: number; vehicle: VehicleBuild<ItemState> }[];
   /** Placement keys of builds that ended, so registering their placement again does not rebuild them. */
   ended: string[];
+  /**
+   * Ids of the builds that did not stand where they are placed: carried off, or waiting for a body to leave. A carry
+   * is not saved, so a load finds each at its placement, where a body may have walked in since, and it waits there.
+   */
+  unsettled: number[];
 }
 export type VehicleInstance = VehicleBuild<Item>;
 
@@ -210,6 +215,12 @@ export const assertVehicleState = (state: VehicleInstancesState): void => {
   const ended = new Set(state.ended);
   if (ended.size !== state.ended.length || state.ended.some((key) => !key)) {
     throw new Error('Invalid ended vehicle placement keys');
+  }
+  if (
+    new Set(state.unsettled).size !== state.unsettled.length ||
+    state.unsettled.some((id) => store.get(id) === undefined)
+  ) {
+    throw new Error('Invalid unsettled vehicle ids');
   }
   const keys = new Set<string>();
   for (const { vehicle } of state.instances) {
@@ -367,8 +378,8 @@ export class VehicleInstances {
 
   /**
    * Carries build `id` away from its placement, or puts it back there once `carried` is undefined. A build put
-   * anywhere new does not stand until `settle` finds it clear. A carry is not saved: what moves the build owns where
-   * it is, and nothing moves one across sessions before #322.
+   * anywhere new does not stand until `settle` finds it clear. A carry is not saved, since nothing that saves moves a
+   * build before #322; which builds did not stand is, so a load has each of them wait where it is placed.
    */
   carry(id: number, carried: CarriedVehicle | undefined): void {
     if (!this.store.get(id)) {
@@ -428,7 +439,7 @@ export class VehicleInstances {
       throw new Error('Duplicate vehicle placement key');
     }
     validateBuild(registry, vehicle);
-    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [] });
+    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
     const id = this.store.add(vehicle);
     this.version += 1;
     return id;
@@ -444,7 +455,7 @@ export class VehicleInstances {
       throw new Error('Duplicate vehicle placement key');
     }
     validateBuild(registry, vehicle);
-    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [] });
+    assertVehicleState({ nextId: 2, instances: [{ id: 1, vehicle }], ended: [], unsettled: [] });
     if (!this.store.replace(id, vehicle)) {
       throw new Error(`Unknown vehicle ${id}`);
     }
@@ -501,6 +512,7 @@ export class VehicleInstances {
         },
       })),
       ended: [...this.ended],
+      unsettled: [...this.records].flatMap(([id]) => (this.carries.has(id) || this.waiting.has(id) ? [id] : [])),
     });
   }
 
@@ -520,6 +532,9 @@ export class VehicleInstances {
     this.ended = new Set(state.ended);
     this.carries.clear();
     this.waiting.clear();
+    for (const id of state.unsettled) {
+      this.waiting.add(id);
+    }
     this.version += 1;
   }
 }

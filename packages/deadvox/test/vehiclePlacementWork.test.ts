@@ -6,7 +6,8 @@ import { savedItemTree } from '@skelly/engine/internal/core/itemTree.ts';
 import { bodyOverlapsBlock } from '@skelly/engine/internal/core/physics.ts';
 import { simSeconds } from '@skelly/engine/internal/core/time.ts';
 import { legalAddonPlacements } from '@skelly/engine/internal/core/vehicleBlueprint.ts';
-import { vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
+import { IDENTITY_POSE } from '@skelly/engine/internal/core/vehiclePose.ts';
+import { buildCells, vehiclePartCellsAt } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { applyReplayActionPayload, isReplayActionPayload } from '@skelly/engine/internal/game/replayCommands.ts';
 import type { Item } from '@skelly/engine/inventory';
 import { decodeSave } from '@skelly/engine/save';
@@ -606,5 +607,55 @@ describe('vehicle part opening command', () => {
 
     expect(operate()).toEqual({ refused: undefined, failed: [inTheWay.player] });
     expect(isOpen()).toBe(true);
+  });
+});
+
+describe('a build restored from a save', () => {
+  /** Far enough that the carried build is in no cell it is placed in. */
+  const carriedMetres = 1000;
+
+  /**
+   * A session resumed from a save made with the player in a cell of a build that had been carried off, and a second
+   * build parked clear of every body.
+   */
+  const resumedOverBody = async () => {
+    const registry = baseRegistry();
+    const { runtime, spec } = standing(registry);
+    const { inventory } = runtime;
+    const taken = inventory.registerVehicle({ ...spec, blueprint: 'hatchback', placementKey: 'fixture.taken' });
+    const parked = inventory.registerVehicle({
+      ...spec,
+      origin: [spec.origin[0] + CHUNK, spec.origin[1], spec.origin[2]],
+      blueprint: 'hatchback',
+      placementKey: 'fixture.parked',
+    });
+    const [x, y, z] = buildCells(registry, inventory.vehicles, scale.blockSize, taken)[0]!;
+    // A carry is not saved, so the load puts the build back where the player walked in after it was driven off.
+    inventory.vehicles.carry(taken, {
+      pose: { ...IDENTITY_POSE, translation: [0, 0, carriedMetres] },
+      moving: false,
+    });
+    runtime.player.body.pos = [x + 0.5, y, z + 0.5];
+
+    const saved = await decodeSave(await encodeFixture(capture(runtime)), { version: formatVersion, contentLookup });
+    const resumed = createRuntime(saved.snapshot, false, undefined, { registry });
+    const { vehicles } = resumed.inventory;
+    const occupancy = new VehicleOccupancy(registry, vehicles, scale.blockSize);
+    return { resumed, vehicles, parked, cell: [x, y, z] as const, blocks: () => occupancy.isSolid(x, y, z) };
+  };
+
+  it('does not stand over a body where it is placed, and stands once the body has left', async () => {
+    const { resumed, cell, blocks } = await resumedOverBody();
+    expect(blocks(), 'around the body').toBe(false);
+
+    resumed.player.body.pos = [cell[0] + 0.5, cell[1], cell[2] + CHUNK];
+    resumed.sim.scheduler.advance(resumed.sim.scheduler.stepOf('vehicle-standing', 1));
+
+    expect(blocks(), 'once the body has left').toBe(true);
+  });
+
+  it('blocks before the first tick where it stood when saved', async () => {
+    const { vehicles, parked } = await resumedOverBody();
+    expect(vehicles.stands(parked)).toBe(true);
   });
 });

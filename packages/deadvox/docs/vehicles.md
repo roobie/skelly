@@ -248,8 +248,16 @@ collision is therefore its mover's own until the simulation has swept collision 
 stand and blocks the cells of its boxes' bounds, as a turned part does, but only when no body is in those cells: a
 cell that turned solid around a body would trap it, so a build that stopped around one, or was put back where one now
 stands, stays passable until the body has left, as a door shuts only on a clear doorway
-(`packages/engine/src/game/vehicleStanding.ts`, `settleVehicles`). A carry is not saved, because nothing moves a
-build across sessions before #322.
+(`packages/engine/src/game/vehicleStanding.ts`, `vehicleStanding`).
+
+A carry is not saved, because its only mover is a debug bench that saves nothing; driving as a simulation system
+saves where a build is (#322). A load therefore finds every build where it is placed, where a body may have walked in
+since the build left. So a save does name the builds that did not stand where they are placed, those carried off and
+those waiting, and a load has each of them wait at its placement, passable until the next step finds it clear of
+bodies (`packages/engine/src/core/vehicleInstances.ts`, `VehicleInstancesState`). A build that stood when saved stands
+again at once. Making every build wait on a load would be simpler, but a build that stood around a body when saved
+would then come back passable, and a resumed game must go on exactly as the saved one would have; see
+`docs/decisions/0002-saves.md`, "Decision".
 
 ### Opening parts
 
