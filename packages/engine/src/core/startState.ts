@@ -3,7 +3,7 @@ import { type Character, dominantSide, offSide } from './character.ts';
 import type { Vec3 } from './coords.ts';
 import { setInitialFill } from './fill.ts';
 import type { Inventory, Target } from './inventory.ts';
-import { type Item, setInitialCylinder } from './items.ts';
+import { type Item, setInitialCylinder, setInitialTube } from './items.ts';
 import { toggleLight } from './lights.ts';
 import type { PersonalStartDef, StartDef, StartKitEntry } from './schema/starts.ts';
 
@@ -57,6 +57,9 @@ const createStartItem = (inventory: Inventory, entry: StartKitEntry): Item => {
   });
   if (entry.cartridges !== undefined) {
     item.cartridges = [...entry.cartridges];
+  }
+  if (entry.tube !== undefined) {
+    setInitialTube(inventory.registry, item, entry.tube);
   }
   if (entry.cylinder !== undefined) {
     setInitialCylinder(inventory.registry, item, entry.cylinder);

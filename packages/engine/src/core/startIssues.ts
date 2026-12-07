@@ -4,7 +4,7 @@ import type { ElementPath, Registry } from './content.ts';
 import { setInitialFill } from './fill.ts';
 import { GENERATED_SITES } from './generatedSites.ts';
 import { Inventory } from './inventory.ts';
-import { type Item, ItemFactory, setInitialCylinder } from './items.ts';
+import { type Item, ItemFactory, setInitialCylinder, setInitialTube } from './items.ts';
 import { toggleLight } from './lights.ts';
 import { knownItemSlot, magazineContentsReason } from './magazine.ts';
 import { assertPaperMapItem } from './paperMap.ts';
@@ -102,6 +102,13 @@ const kitRowIssues = (
     const reason = magazineContentsReason(registry, entry.item, entry.cartridges);
     if (reason) {
       fail('.cartridges', reason);
+    }
+  }
+  if (entry.tube !== undefined) {
+    try {
+      setInitialTube(registry, new ItemFactory().create(registry, entry.item, entry.count), entry.tube);
+    } catch (error) {
+      fail('.tube', String(error));
     }
   }
   if (entry.cylinder !== undefined) {

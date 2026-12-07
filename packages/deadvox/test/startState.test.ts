@@ -579,6 +579,28 @@ describe('new-game application', () => {
     },
   );
 
+  it('loads an integral magazine from authored rounds and attributes a tube past its capacity', () => {
+    const start = makeStart({ kit: [] });
+    const context = setup(start);
+    const gun = [...context.registry.items.values()].find(({ firearm }) => firearm?.pump)!;
+    const model = context.registry.models.get(gun.model!)!;
+    const round = [...context.registry.items.values()].find(({ ammo }) => ammo?.calibre === model.gun!.calibre)!;
+    const tube = Array.from({ length: model.gun!.internalMagazine!.capacity }, () => round.id);
+    start.kit = [{ id: 'gun', item: gun.id, tube, destination: { kind: 'hand', role: 'dominant' } }];
+    context.registry.starts.set(start.id, start);
+    expect(startIssues(context.registry).filter(({ id }) => id === start.id)).toEqual([]);
+    applyStartState(context.inventory, start, context);
+    expect(context.inventory.hands.right!.firearm!.tube).toEqual(tube);
+    expect(context.inventory.hands.right!.firearm!.tube).not.toBe(tube);
+
+    tube.push(round.id);
+    expect(startIssues(context.registry)).toContainEqual(
+      expect.objectContaining({ id: start.id, path: { list: 'kit', element: 'gun', path: '.tube' } }),
+    );
+    const refused = setup(start);
+    expect(() => applyStartState(refused.inventory, start, refused)).toThrow('kit entry "gun"');
+  });
+
   const slingFixture = () => {
     const start = makeStart({ kit: [] });
     const context = setup(start);

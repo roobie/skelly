@@ -47,6 +47,8 @@ export const StartKitEntrySchema = strictObject({
   /** The world region pair a paper map covers; only a paper-map item takes it. See `packages/deadvox/DESIGN.md`, "Regional paper maps". */
   paperMap: optional(strictObject({ x: pipe(number(), integer()), z: pipe(number(), integer()) })),
   cartridges: optional(array(Id)),
+  /** The rounds in a pump or bolt firearm's integral magazine; its chamber starts empty, as after loading by hand. */
+  tube: optional(array(Id)),
   cylinder: optional(
     strictObject({
       chambers: array(
