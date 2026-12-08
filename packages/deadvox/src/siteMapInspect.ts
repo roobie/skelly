@@ -5,7 +5,6 @@
 import type { EventRuleDef } from '@skelly/engine/content';
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { type GameSeconds, gameSecondsToMinutes } from '@skelly/engine/sim';
-import { buildingBounds } from '@skelly/engine/terrain';
 import {
   BLOCK_SIZE,
   type BuildingOrigin,
@@ -16,7 +15,7 @@ import {
 } from '@skelly/engine/world';
 import type { SiteMapModel } from './siteMapModel.ts';
 
-type Rect = ReturnType<typeof buildingBounds>;
+type Rect = NonNullable<SiteMapModel['layout']>['buildings'][number]['rect'];
 
 const rowName = (fillRow: FillRowId): string => (fillRow === 'rest' ? 'rest' : `mix[${fillRow}]`);
 
@@ -41,8 +40,8 @@ export interface MapBuilding {
   rect: Rect;
   origin: BuildingOrigin | undefined;
   /**
-   * What placed it: a place ask's id, a compound ask with its child, a fill ask with its cell, a link, or for a layout
-   * drawn as authored its index.
+   * What placed it: a place ask's id, a compound ask with its child, a fill ask with its cell, a link, or for a site
+   * with no composition its index.
    */
   ask: string;
   /** The template or assembly standing there. */
@@ -73,25 +72,20 @@ const originLabel = (origin: BuildingOrigin | undefined, index: number): Pick<Ma
   }
 };
 
-/** The layout's buildings the content can name, each labelled by what placed it. */
+/** The drawn site's buildings, each labelled by what placed it. */
 export const mapBuildings = (model: Pick<SiteMapModel, 'content' | 'layout' | 'composition'>): MapBuilding[] =>
-  (model.layout?.buildings ?? []).flatMap((building, index) => {
-    const source = buildingSource(model.content.registry, building);
-    if (!source) {
-      return [];
-    }
+  (model.layout?.buildings ?? []).map(({ template, style, rect }, index) => {
+    const source = buildingSource(model.content.registry, { template });
+    const brief = source?.kind === 'assembly' ? source.definition.brief : undefined;
     const origin = model.composition?.buildings[index];
-    const brief = source.kind === 'assembly' ? source.definition.brief : undefined;
-    return [
-      {
-        index,
-        rect: buildingBounds(building, source.definition.size),
-        origin,
-        ...originLabel(origin, index),
-        template: building.template,
-        kind: [building.template, building.style, brief && `brief ${brief}`].filter(Boolean).join(' · '),
-      },
-    ];
+    return {
+      index,
+      rect,
+      origin,
+      ...originLabel(origin, index),
+      template,
+      kind: [template, style, brief && `brief ${brief}`].filter(Boolean).join(' · '),
+    };
   });
 
 /**
@@ -114,7 +108,7 @@ export const compassPoint = (bearing: number): CompassPoint =>
  * player's start when the site has one; a refused site's partial layout has none.
  */
 export interface Destination extends MapBuilding {
-  /** What the list groups it under: its ask, or the layout for one drawn as authored. */
+  /** What the list groups it under: its ask, or the layout for a site with no composition. */
   group: string;
   /** The value class its footprint is coloured by: a fill cell's pool. */
   pool: string | undefined;

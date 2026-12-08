@@ -26,47 +26,11 @@ local destinations = import 'holdout-destinations.libsonnet';
 local militaryComplex = import 'holdout-military-complex.libsonnet';
 // A few small groups walk the land between destinations, so the open ground is not safe by default.
 local roamers = ['roamers_%d' % index for index in std.range(1, 4)];
-local stockpile = function(id, items) {
-  id: id,
-  lootContext: context,
-  size: [10, 3, 10],
-  palette: {
-    '.': 'air',
-    G: { ground: true },
-    b: { furniture: 'board_stack', items: items.boards },
-    s: { furniture: 'sheet_metal_stack', items: items.sheets },
-    c: { furniture: 'crate', loot: 'building_materials' },
-  },
-  layers: [
-    ['GGGGGGGGGG' for _ in std.range(1, 10)],
-    [
-      '..........', '.bb..sss..', '.bb..sss..', '.bb..sss..', '.bb.......',
-      '..........', '.cc.......', '.cc.......', '..........', '..........',
-    ],
-    [
-      '..........', '..........', '..........', '..........', '..........',
-      '..........', '.cc.......', '.cc.......', '..........', '..........',
-    ],
-  ],
-};
-local starterStockpile = stockpile('holdout_starter_stockpile', {
-  boards: [{ item: 'wooden_plank', count: 24 }],
-  sheets: [{ item: 'sheet_metal', count: 12 }],
-});
-local boardStockpile = stockpile('holdout_board_stockpile', {
-  boards: [{ item: 'wooden_plank', count: 32 }],
-  sheets: [{ item: 'sheet_metal_small', count: 20 }],
-});
-local sheetStockpile = stockpile('holdout_sheet_stockpile', {
-  boards: [{ item: 'wooden_plank', count: 20 }],
-  sheets: [{ item: 'sheet_metal', count: 20 }],
-});
 {
   waveDay: 24 * 3,
   debugWaveDay: 0.1,
   shelter: house,
   home: home,
-  stockpiles: [starterStockpile, boardStockpile, sheetStockpile],
   plant: plant,
   destinations: destinations,
   militaryComplex: militaryComplex,
@@ -93,18 +57,6 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
       // The shelter ask places the whole home compound, the plant with it.
       { kind: 'place', id: 'shelter', template: home.id, at: shelterAt, vehicles: [worn4x4] },
       {
-        kind: 'place', id: 'starter_stockpile', template: starterStockpile.id, supplies: ['building_materials'],
-        distance: { from: 'shelter', curve: [[0, 8], [80, 8], [180, 1], [260, 0]] },
-      },
-      {
-        kind: 'place', id: 'board_stockpile', template: boardStockpile.id, supplies: ['building_materials'],
-        distance: { from: 'shelter', curve: [[0, 1], [100, 3], [300, 2], [450, 0]] },
-      },
-      {
-        kind: 'place', id: 'sheet_stockpile', template: sheetStockpile.id, supplies: ['building_materials'],
-        distance: { from: 'shelter', curve: [[0, 1], [100, 3], [300, 2], [450, 0]] },
-      },
-      {
         kind: 'place', id: 'plant_stores', template: plant.stores.id, supplies: ['plant_spares'],
         distance: { from: 'shelter', curve: [[0, 0], [20, 2], [80, 2], [150, 0]] },
       },
@@ -113,7 +65,7 @@ local sheetStockpile = stockpile('holdout_sheet_stockpile', {
       militaryComplex.ask(destinations.beyond(250, 350), destinations.cellMetres),
       destinations.fill,
     ],
-    guarantee: { building_materials: 3, plant_spares: 1 },
+    guarantee: { plant_spares: 1 },
     population: {
       authoredMarkers: true,
       roaming: [{ id: id, at: id, members: [3, 6] } for id in roamers],

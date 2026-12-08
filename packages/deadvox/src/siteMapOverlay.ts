@@ -1,5 +1,5 @@
-// The map's vector layer: the built layout's tracks and footprints, labelled and coloured by what placed them. Why the
-// map reads the composer's own record: `docs/review-map.md`, "Destinations".
+// The map's vector layer: the built site's roads, tracks and footprints, labelled and coloured by what placed them.
+// Why the map reads the composer's own record: `docs/review-map.md`, "Destinations".
 import { BLOCK_SIZE, type BuildingOrigin, type SiteComposition } from '@skelly/engine/world';
 import { type MapAnchor, type MapBuilding, mapBuildings, valueClasses } from './siteMapInspect.ts';
 import type { SiteMapModel } from './siteMapModel.ts';
@@ -18,7 +18,7 @@ export interface OverlayView {
 /** Colours for value classes, in the order the fill rows name their pools; past the last colour they repeat. Why by
  * order: `docs/review-map.md`, "Destinations". */
 const CLASS_COLOURS = ['#e3a36f', '#e6cd63', '#9fcb78', '#6fb6c6', '#a08fd6', '#d690bd', '#c9b48f', '#8fb7a0'];
-/** A footprint with no value class: a place ask's, a compound's building, or one of a layout drawn as authored. */
+/** A footprint with no value class: a place ask's, a compound's building, or one of a site with no composition. */
 const PLAIN_COLOUR = '#e8dfc4';
 /** A compound's perimeter, its outline and its gates. */
 const PERIMETER_COLOUR = '#4a4f57';
@@ -44,7 +44,7 @@ const FAILURE_COLOUR = '#c62828';
 
 /**
  * The legend for a composed site's footprints, naming the failure colour when the map draws a failure; none for a
- * layout drawn as authored.
+ * site with no composition.
  */
 export const destinationLegend = (composition: SiteComposition | undefined, failuresDrawn: boolean): LegendEntry[] => {
   if (!composition) {
@@ -83,8 +83,31 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
   }
 };
 
+/** A published road's or track's colour by the block it is made of: asphalt dark, anything else earthen. */
+const surfaceColour = (surface: string): string => (surface === 'asphalt' ? '#303735d9' : '#735f3dd9');
+
+/** The roads and tracks the site publishes: a road's rectangle paved, a track along its centre line. */
 export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
-  for (const track of model.layout?.tracks ?? []) {
+  const cartography = model.layout?.cartography ?? [];
+  // One path per surface, so crossing roads pave their crossing once rather than darken it.
+  const roads = new Map<string, Path2D>();
+  for (const feature of cartography) {
+    if (feature.kind === 'road') {
+      const { x0, z0, x1, z1 } = feature.bounds;
+      const [sx, sy] = view.point(x0, z0);
+      const path = roads.get(feature.surface) ?? new Path2D();
+      path.rect(sx, sy, (x1 - x0) * view.scale, (z1 - z0) * view.scale);
+      roads.set(feature.surface, path);
+    }
+  }
+  for (const [surface, path] of roads) {
+    ctx.fillStyle = surfaceColour(surface);
+    ctx.fill(path);
+  }
+  for (const track of cartography) {
+    if (track.kind !== 'track') {
+      continue;
+    }
     ctx.beginPath();
     track.points.forEach(([x, z], index) => {
       const [sx, sy] = view.point(x, z);
@@ -94,7 +117,7 @@ export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, v
         ctx.lineTo(sx, sy);
       }
     });
-    ctx.strokeStyle = track.surface === 'asphalt' ? '#303735d9' : '#735f3dd9';
+    ctx.strokeStyle = surfaceColour(track.surface);
     ctx.lineWidth = Math.max(1, track.width * view.scale);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
