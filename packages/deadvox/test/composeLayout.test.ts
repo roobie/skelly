@@ -1471,6 +1471,26 @@ it('refuses at load a start on a compound with no gate', () => {
   );
 });
 
+it("keeps a place ask after a compound out of the compound's whole cell, not only off its plan", () => {
+  // One cell spans the whole land and the plan is small, so only the cell, not the plan, leaves no room after it.
+  const base = scenarioFixture();
+  const scenario = parse(ComposedSiteSchema, {
+    ...base,
+    start: { ask: 'yard' },
+    asks: [yardAsk({ cellMetres: 160 }), ...base.asks],
+  });
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  let refusal: unknown;
+  try {
+    composeLayout(11, registry, scenario);
+  } catch (error) {
+    refusal = error;
+  }
+  expect(refusal).toBeInstanceOf(ComposedSiteRefusal);
+  expect((refusal as ComposedSiteRefusal).refused.ask).toBe('home');
+});
+
 it.each([
   ['without a distance curve', {}, 'no 160 m cell is free of the asks placed before it'],
   [

@@ -261,7 +261,6 @@ const PlaceAskSchema = strictObject({
   vehicles: optional(array(strictObject({ ...ParkedVehicleFields, at: tuple([CellCoordinate, CellCoordinate]) }))),
 });
 
-/** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
 /** Who stands somewhere, and how many: the draw a fill row's building and a compound's yard share. */
 const OccupantDraw = {
   actors: pipe(
@@ -275,6 +274,7 @@ const OccupantDraw = {
   ),
 };
 
+/** Who stands around a filled cell's building: a seeded count of a weighted actor mix, set on open ground near it. */
 const OccupantsSchema = strictObject({
   ...OccupantDraw,
   /** Metres beyond the building's reserved rectangle within which they stand, on the placement grid they stand on. */

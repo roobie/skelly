@@ -312,9 +312,14 @@ const childAsk = (ask: CompoundAskDef, child: CompoundAskDef['children'][number]
 const planFootprint = (registry: Registry, child: CompoundAskDef['children'][number], template: string): Rect =>
   buildingFootprint(registry, { template, position: [child.at[0], 0, child.at[1]], rotation: child.rotation });
 
-/** The road ports a building opens along the ground, which a gate child offers the compound as its ways in. */
-const roadPorts = (template: Pick<CompiledTemplate, 'ports'>): KitPort[] =>
-  (template.ports ?? []).filter((port) => port.traversal === 'walk' && horizontalPort(port));
+/**
+ * The road ports a building opens along the ground, which a gate child offers the compound as its ways in: walked,
+ * horizontal ports whose type is a road profile, so a road can dock there.
+ */
+const roadPorts = (registry: Pick<Registry, 'roadProfiles'>, template: Pick<CompiledTemplate, 'ports'>): KitPort[] =>
+  (template.ports ?? []).filter(
+    (port) => port.traversal === 'walk' && horizontalPort(port) && registry.roadProfiles.has(port.type),
+  );
 
 /**
  * Why a gate child is no way in: it must place an assembly whose every road port, at the child's spot on the unturned
@@ -331,7 +336,7 @@ const gateChildIssues = (
     return [[`${path}.template`, `gate "${child.id}" must name a map assembly, which carries its road ports`]];
   }
   const compiled = compile(assembly);
-  const ports = compiled ? roadPorts(compiled) : [];
+  const ports = compiled ? roadPorts(registry, compiled) : [];
   if (!compiled || ports.length === 0) {
     return [[`${path}.template`, `gate "${child.id}" assembly "${assembly.id}" has no road port`]];
   }
@@ -1756,7 +1761,6 @@ const placeCompound = (
 ): RefusedAsk | undefined => {
   const { seed, registry, scenario, buildings, origins, reservations, placements, compounds } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
-  const apron = scenario.placement.apronMetres;
   const turn = rng.int(0, TURNS.length - 1) as CompoundTurn;
   const [w, d] = compoundSpan(ask.size, turn);
   const spot = ({ rect }: FillCell): Rect => {
@@ -1814,7 +1818,7 @@ const placeCompound = (
         scenario.lootContext,
         layoutBuildingSite(seed, scenario, buildings.length - 1),
       );
-      for (const port of roadPorts(placement.template)) {
+      for (const port of roadPorts(registry, placement.template)) {
         const placed = placedPort(placement, port);
         const along = placed.facing === 'n' || placed.facing === 's' ? 0 : 2;
         gates.push({
@@ -1828,7 +1832,8 @@ const placeCompound = (
     }
     return footprint;
   });
-  reservations.push(askReservation(scenario, ask, rect, apron));
+  // The whole cell, not the plan, so nothing placed after it shares its cell.
+  reservations.push(askReservation(scenario, ask, cell.rect, 0));
   compounds.push({ ask: ask.id, rect, turn, gates });
   if (ask.occupants) {
     const { spawns } = occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:occupants`), ask.occupants, {

@@ -50,20 +50,19 @@ const composed = (seed: number) => {
   return worlds.get(seed)!;
 };
 
-/** The first seed whose plan stands in a turn of each parity: as authored or a half turn, and a quarter turn off. */
-const seedsByParity = (() => {
-  const seeds = new Map<number, number>();
-  for (let seed = 1; seeds.size < 2 && seed <= SEARCH; seed++) {
-    const parity = composed(seed).record.turn % 2;
-    if (!seeds.has(parity)) {
-      seeds.set(parity, seed);
+type Parity = 'as authored or a half turn' | 'a quarter turn off';
+const PARITIES: readonly Parity[] = ['as authored or a half turn', 'a quarter turn off'];
+
+/** The world of the first seed whose plan stands in a turn of the given parity, found when a case first asks. */
+const turnedBy = (parity: Parity) => {
+  for (let seed = 1; seed <= SEARCH; seed++) {
+    const world = composed(seed);
+    if (world.record.turn % 2 === PARITIES.indexOf(parity)) {
+      return world;
     }
   }
-  if (seeds.size < 2) {
-    throw new Error(`no seed up to ${SEARCH} turns the military complex a quarter from another`);
-  }
-  return [...seeds.values()];
-})();
+  throw new Error(`no seed up to ${SEARCH} stands the military complex ${parity}`);
+};
 
 type World = ReturnType<typeof compose>;
 type Gate = World['record']['gates'][number];
@@ -157,9 +156,9 @@ const yardCentre = ({ record }: World): [number, number] => [
   Math.floor(((record.rect.z0 + record.rect.z1) / 2) * PER_METRE),
 ];
 
-describe.each(seedsByParity)('Holdout military complex (seed %s)', (seed) => {
+describe.each(PARITIES)('Holdout military complex, %s', (parity) => {
   it('takes one whole fill cell, its children inside its rectangle, and the fill builds nothing else there', () => {
-    const { composition, record, children } = composed(seed);
+    const { composition, record, children } = turnedBy(parity);
     const { cellMetres } = ask;
     const column = Math.floor((record.rect.x0 - scenario.bounds.x0) / cellMetres);
     const row = Math.floor((record.rect.z0 - scenario.bounds.z0) / cellMetres);
@@ -178,7 +177,7 @@ describe.each(seedsByParity)('Holdout military complex (seed %s)', (seed) => {
   });
 
   it('shuts its perimeter but for its gates, each of which opens it alone', () => {
-    const world = composed(seed);
+    const world = turnedBy(parity);
     const { record } = world;
     expect(record.gates.length, 'the complex has more than one way in').toBeGreaterThan(1);
     const { reach, outside } = walkGrid(world, 'none');
@@ -190,7 +189,7 @@ describe.each(seedsByParity)('Holdout military complex (seed %s)', (seed) => {
   });
 
   it('lets a walker through each gate alone to every building entrance', () => {
-    const world = composed(seed);
+    const world = turnedBy(parity);
     const { record, children } = world;
     const entrances = children
       .filter(({ origin }) => origin.part === 'building')

@@ -167,7 +167,8 @@ the first and draws the others as the compound's outline.
 The plan takes a whole cell that no earlier reservation reaches into, centred in it, in a seeded
 quarter turn, and its cell is drawn by a distance curve as a fill row's cells are. Taking whole cells
 keeps Holdout's containment rule: a large site never consumes a neighbouring cell or shares its own,
-and the fill finds its cell held. The cell is the fill's: validation refuses a compound and a fill on
+so it reserves the whole cell and not only its plan, and an ask after it and the fill find the cell
+held. The cell is the fill's: validation refuses a compound and a fill on
 grids of different sizes, since a compound's cell would then split the fill's cells. Validation also
 keeps every child on the plan and apart from every other child, every gate's road ports opening out
 through the plan's edge, and the plan with its apron within one cell in any turn, so no seed can fail

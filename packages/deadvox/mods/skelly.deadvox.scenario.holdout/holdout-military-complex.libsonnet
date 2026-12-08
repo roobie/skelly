@@ -10,6 +10,7 @@
 // - a clear strip inside the perimeter.
 // The plan is drawn unturned with the main gate to the south: metres from its minimum corner, each child's footprint
 // corner and its own turn. A child is its own building, so it is its own lot when the ground has relief.
+local kit = import 'tools/jsonnet/lib/kit-piece.libsonnet';
 local context = { usage: ['Military'], tier: 'Tier1' };
 // Chain link four courses up between concrete posts, standing on the ground course.
 local palette = { '.': { ground: true }, f: 'chain_link', p: 'concrete' };
@@ -42,12 +43,16 @@ local corner = {
 // the reserved opening reach two metres in, so a body can stand in the gateway. '_' is reserved for the road and
 // the body, '.' is plain air.
 local gateStyle = 'military_fence';
-local gateLayers =
-  local open = std.repeat('_', 12);
-  local air = std.repeat('.', 12);
-  [[std.repeat('k', 16) for z in std.range(0, 3)]] +
-  [['pp' + open + 'pp'] + ['..' + open + '..' for z in std.range(1, 3)] for y in std.range(1, 4)] +
-  [['pp' + air + 'pp'] + ['..' + air + '..' for z in std.range(1, 3)] for y in std.range(5, 7)];
+local gateLayers = [
+  ['kkkkkkkkkkkkkkkk', 'kkkkkkkkkkkkkkkk', 'kkkkkkkkkkkkkkkk', 'kkkkkkkkkkkkkkkk'],
+  ['pp____________pp', '..____________..', '..____________..', '..____________..'],
+  ['pp____________pp', '..____________..', '..____________..', '..____________..'],
+  ['pp____________pp', '..____________..', '..____________..', '..____________..'],
+  ['pp____________pp', '..____________..', '..____________..', '..____________..'],
+  ['pp............pp', '................', '................', '................'],
+  ['pp............pp', '................', '................', '................'],
+  ['pp............pp', '................', '................', '................'],
+];
 local gatePiece = {
   id: 'military_fence_gate_piece', size: [16, 8, 4], style: gateStyle, lootContext: context,
   palette: {
@@ -57,24 +62,14 @@ local gatePiece = {
     '.': { role: 'opening', material: 'opening' },
   },
   layers: gateLayers,
-  ownership: { layers: [
-    [std.join('', [std.get({ _: 'R', '.': 'A' }, mark, 'S') for mark in std.stringChars(row)]) for row in layer]
-    for layer in gateLayers
-  ] },
+  ownership: kit.ownership(gateLayers, { _: 'R', '.': 'A' }),
   anchors: {},
   ports: [{
     id: 'gate', type: 'military_road', at: [8, 1, 0], facing: 'n', traversal: 'walk', aperture: [10, 4],
     clearance: { min: [2, 1, 0], size: [12, 4, 4] }, standing: [8, 1, 2],
   }],
 };
-local gate = {
-  id: 'military_fence_gate', lootContext: context, size: gatePiece.size,
-  slots: [{
-    id: 'body', at: [0, 0, 0], size: gatePiece.size, turn: 0,
-    choices: [{ ref: { kind: 'piece', id: gatePiece.id }, weight: 1 }],
-  }],
-  joins: [], anchors: {}, ports: [{ id: 'gate', slot: 'body', port: 'gate' }],
-};
+local gate = kit.assembly('military_fence_gate', gatePiece, ['gate']);
 // The motor pool's hardstand: trucks and light vehicles left parked in two rows with a lane between, the cover on the
 // way in from the motor-pool gate. Each hulk is drawn through every course it stands in. Its entrance is in the lane
 // between the rows, where a body stands among the hulks.
@@ -240,7 +235,7 @@ local wayIn(id, at, rotation) = child(id, gate.id, at, rotation) { part: 'gate' 
       opening: { role: 'opening', block: 'air' },
     },
   }],
-  // The road a gate opens onto: a two-lane service road.
+  // The road a gate opens onto, a two-lane service road, on which a road joining the complex docks (#2351).
   roadProfiles: [{ id: 'military_road', widthMetres: 5, surface: 'asphalt' }],
   mapPieces: [gatePiece],
   mapAssemblies: [gate],
@@ -262,8 +257,8 @@ local wayIn(id, at, rotation) = child(id, gate.id, at, rotation) { part: 'gate' 
     distance: distance,
     occupants: $.garrison,
     children: [
-      // The living half by the main gate: the guardhouse beside the road in, the watch post in the corner over the gate,
-      // and the two barrack blocks facing each other across the parade square.
+      // The living half by the main gate: the guardhouse beside the road in, the watch post in the corner over the
+      // gate, and the two barrack blocks facing each other across the parade square.
       child('guardhouse', 'military_checkpoint_build', [36, 82], 90, 'work_site_block'),
       child('watch_post', 'military_checkpoint_build', [84, 82], 270, 'work_site_block'),
       child('barrack_west', 'military_barrack_block_build', [16, 48], 90, 'work_site_block'),
