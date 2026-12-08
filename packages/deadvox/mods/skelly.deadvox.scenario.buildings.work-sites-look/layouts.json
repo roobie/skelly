@@ -55,12 +55,12 @@
           "template": "medical_aid_post"
         },
         {
-          "position": [12, 21, 88],
+          "position": [13, 21, 88],
           "rotation": 0,
           "template": "medical_clinic"
         },
         {
-          "position": [32, 21, 88],
+          "position": [33, 21, 88],
           "rotation": 0,
           "template": "medical_health_centre"
         },

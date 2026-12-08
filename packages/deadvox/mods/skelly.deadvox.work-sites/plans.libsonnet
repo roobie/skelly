@@ -57,28 +57,6 @@
     entrance: [7, 3],
     room: [8, 7],
   },
-  // Two rooms off a passage from the front door. Marks: b 2x4 along the left room's front, L 2x1 and t, f 3x2,
-  // S 2x1 against the front wall, k 2x2, y and z one cell.
-  block:: {
-    indoors: 'bLtSfkyz',
-    outdoors: '',
-    plan: [
-      ',,,,,,,,,,,,::::,,,,,,,,,,,,',
-      '####WWW######DD####WWW######',
-      '#bb.bb.bb.LL#__#.ttt....SS.#',
-      '#bb.bb.bb...#__#.ttt.......#',
-      '#bb.bb.bb...#__#...........#',
-      '#bb.bb.bb...#__#...........#',
-      '#.._________o__o_________..#',
-      '#.._________o__o_________..#',
-      '#LL.LL.LL.y.#__#.z.fff..kk.#',
-      '#...........#__#...fff..kk.#',
-      '############################',
-    ],
-    entrance: [14, 3],
-    left: [5, 7],
-    right: [20, 7],
-  },
   // A fenced yard in front of two halls that share a wall. Marks: F fence, p and q 2x4 and n 3x3 in the yard,
   // b 2x4, m 3x3, c and k 2x2, t and w 3x2, S, T, U and V 2x1, y and z one cell.
   compound:: {

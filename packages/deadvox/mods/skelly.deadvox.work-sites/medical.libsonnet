@@ -1,6 +1,5 @@
 // Medical sites: where the district was treated, so they hold medicine and instruments.
 local kit = import 'site-kit.libsonnet';
-local plans = import 'plans.libsonnet';
 local t = import 'things.libsonnet';
 local brief = {
   setting: 'modern_1980s',
@@ -12,8 +11,8 @@ local brief = {
 local site(id, briefId, tier, styles) = { id: id, brief: briefId, usage: ['Medical'], tier: tier, styles: styles };
 local medic = t.spawn('medic_shambler');
 local patient = t.spawn('shambler');
-local locker = t.stocked('footlocker', 1, 'medical_filler');
 local couch = t.thing('medical_examination_couch', 1);
+local screen = t.thing('medical_folding_screen', 2);
 local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3, loot, facing);
 {
   briefs: [
@@ -36,75 +35,183 @@ local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3
       plot: { along: 32, depth: 15 },
       styles: ['work_site_render', 'work_site_brick'],
       program: {
-        treatment_room: { purpose: 'Couches in a row under the front windows, with screens of lockers between a patient and the door.' },
-        dispensary: { purpose: 'The cards, the instruments and the locked medicines, across the passage from the patients.', serves: ['storage'] },
+        waiting_room: { purpose: 'Chairs round the walls inside the front door, where patients waited to be called.' },
+        consulting_room: { purpose: "The doctor's room: a couch behind a screen and the cabinet of instruments." },
+        treatment_room: { purpose: 'The nurse\'s room across the waiting room, the same couch, screen and cabinet.' },
+        records: { purpose: 'The card files of every patient on the books, with the shelf of old ledgers.', serves: ['storage'] },
+        toilet: { purpose: 'One toilet and a basin off the corridor.', serves: ['toilet', 'washing'] },
+        dispensary: { purpose: 'Shelves of medicines and dressings behind the corridor, kept from the patients.', serves: ['storage'] },
       },
       references: [
         'Rural health centres and polyclinic outposts of the 1960s to 1980s in the Nordic countries, Czechoslovakia and ' +
-        'Yugoslavia: a single-storey rendered block, a central door and passage, treatment to one side and the ' +
-        'dispensary to the other.',
+        'Yugoslavia: a single-storey rendered block, the waiting room and consulting rooms along the front, records, ' +
+        'stores and toilets behind a corridor.',
       ],
-      facade: 'A long low rendered front, the door in the middle and a window to either side.',
-      cover: 'The passage divides the building; the couches and lockers break up the treatment room, the dispensary is open floor.',
+      facade: 'A long low rendered front, the door in the middle and a window at either end.',
+      cover: 'The corridor runs the length of the building behind the front rooms; every room has one doorway onto it.',
     },
     brief {
       id: 'health_centre',
       plot: { along: 34, depth: 26 },
+      storeys: [2, 2],
       styles: ['work_site_render', 'work_site_brick'],
       program: {
-        forecourt: { purpose: 'The open forecourt where patients waited and the ambulance turned, crossed to reach either door.' },
-        ward: { purpose: 'The larger room: beds along the front, the linen and dressings stores at the back.', serves: ['storage'] },
-        dispensary: { purpose: 'The second room behind the same front: the duty desk, the instruments and the medicines.' },
+        forecourt: { purpose: 'The open forecourt where patients came in and the staff car stood in its bay.' },
+        reception: { purpose: 'The front hall: the reception desk, the card files and chairs for the waiting.' },
+        treatment_room: { purpose: 'A couch behind a screen, the instrument cabinet and a basin.', serves: ['washing'] },
+        dressing_room: { purpose: 'The second treatment room, where wounds were dressed.' },
+        pharmacy: { purpose: 'The locked cabinets of medicines at the back, behind the corridor.', serves: ['storage'] },
+        ward: { purpose: 'Upstairs along the front: eight beds with a screen between each pair.' },
+        nurse_station: { purpose: 'The night nurse\'s desk and the ward\'s cabinets, behind the ward across the corridor.' },
       },
       references: [
         'District health centres and cottage hospitals of the 1960s to 1980s in the Nordic countries and Central ' +
-        'Europe: a long low rendered range behind a forecourt, a ward at one end and the dispensary at the other.',
+        'Europe: a two-storey rendered block behind a forecourt, treatment below and a small ward above.',
       ],
-      facade: 'A long low rendered front across the back of an open forecourt, with two doors and a window.',
-      cover: 'The forecourt is open ground under both doors; inside, the beds break up the ward and the two rooms join through one doorway.',
+      facade: 'A two-storey rendered front behind an open forecourt, one door in the middle and rows of windows, a car parked to one side.',
+      cover: 'The forecourt is open ground under the front windows; inside, every room opens off one corridor per floor, and the stair is the only way up.',
     },
   ],
   sites: [
     kit.site(site('medical_aid_post', 'aid_post', 'Tier1', ['work_site_render', 'work_site_timber', 'work_site_brick']) {
-      legend: plans.legend(plans.hut, {
-        D: t.door(), W: t.window(),
-        t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 'e'), c: t.crate('medical_filler'),
-        k: t.thing('medical_card_file', 2), z: medic,
-      }) + { w: t.thing('washbasin', 2, 'n') },
-      storeys: [{ id: 'ground', rooms: { treatment_room: plans.hut.room }, plan: [
-        ',,,::::,,,,,',
-        '###DD#WWW###',
-        '#..__......#',
-        '#..__...ttt#',
-        '#S.__...ttt#',
-        '#S.______..#',
-        '#..______.k#',
-        '#....cc.z..#',
-        '#....cc..ww#',
-        '############',
+      storeys: [{ id: 'ground', rooms: { treatment_room: [5, 4] }, plan: [
+        ',,,,::::,,,,,,',
+        '#####DD#WWW###',
+        '#S...__.....k#',
+        '#S...__..fbb.#',
+        '#....__...bb.#',
+        '#....__...bb.#',
+        '#....__...bb.#',
+        '#........ttt.#',
+        '#ww.z....tttk#',
+        '##############',
       ] }],
-      entrance: plans.hut.entrance,
-    }),
-    kit.site(site('medical_clinic', 'clinic', 'Tier2', ['work_site_render', 'work_site_brick'])
-             + plans.oneStorey(plans.block, {
-      treatment_room: plans.block.left, dispensary: plans.block.right,
-    }) {
-      legend: plans.legend(plans.block, {
+      legend: {
         D: t.door(), W: t.window(),
-        b: couch, L: locker, t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 's'),
-        f: t.desk('medical_filler'), k: t.crate('medical_stock'), y: patient, z: medic,
-      }),
+        S: cabinet('medical_stock', 'e'), w: t.thing('washbasin', 2, 'n'), b: couch, f: screen,
+        t: t.desk('medical_filler'), k: t.thing('medical_card_file', 2), z: medic,
+      },
+      entrance: [5, 3],
     }),
-    kit.site(site('medical_health_centre', 'health_centre', 'Tier3', ['work_site_render', 'work_site_brick'])
-             + plans.oneStorey(plans.compound, {
-      forecourt: plans.compound.yard, ward: plans.compound.left, dispensary: plans.compound.right,
-    }) {
-      legend: plans.legend(plans.compound, {
-        D: t.door(), E: t.door(), W: t.window(), F: { kind: 'ground' },
-        b: t.thing('bed', 1), c: t.crate('medical_stock'), T: cabinet(), U: cabinet('medical_filler'),
-        t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 's'), w: t.thing('kitchen_table', 2), k: t.crate('medical_stock'),
-        V: t.shelf('medical_stock'), y: patient, z: medic,
-      }),
+    // A waiting room between two consulting rooms along the front, records, a toilet and the dispensary behind a corridor.
+    kit.site(site('medical_clinic', 'clinic', 'Tier2', ['work_site_render', 'work_site_brick']) {
+      storeys: [{
+        id: 'ground',
+        height: 6,
+        rooms: { waiting_room: [13, 3], consulting_room: [4, 4], treatment_room: [22, 4], records: [4, 10], toilet: [13, 10], dispensary: [20, 10] },
+        plan: [
+          ',,,,,,,,,,,,::::,,,,,,,,,,,,',
+          '##WWW########DD#######WWW###',
+          '#bbbb..S#.cc.__.cc.#R..bbbb#',
+          '#bbbb..S#c...__...c#R..bbbb#',
+          '#f..__..#..y.__....#..__.zf#',
+          '#...__..#.cc.__.cc.#..__...#',
+          '####oo#######oo#######oo####',
+          '#__________________________#',
+          '#__________________________#',
+          '####oo#######oo#####oo######',
+          '#...__.QQ.#..__#....__...xx#',
+          '#...__....#TT__#.z..__...xx#',
+          '#KKK...KKK#TTuu#VVVV...VV..#',
+          '############################',
+        ],
+      }],
+      legend: {
+        D: t.door(), W: t.window(),
+        b: t.thing('medical_examination_couch', 1, 'e'), f: screen, S: cabinet('medical_stock', 'w'), R: cabinet('medical_stock', 'e'),
+        c: t.thing('chair', 2), K: t.thing('medical_card_file', 2), Q: t.shelf('medical_filler', 's'),
+        T: t.thing('toilet', 2), u: t.thing('washbasin', 2, 'n'), V: t.shelf('medical_stock'), x: t.crate('medical_stock'),
+        y: patient, z: medic,
+      },
+      entrance: [13, 2],
+    }),
+    // A forecourt with the staff car in its bay; treatment rooms either side of the reception, the pharmacy behind a
+    // corridor, and the ward and the nurse's station upstairs.
+    kit.site(site('medical_health_centre', 'health_centre', 'Tier3', ['work_site_render', 'work_site_brick']) {
+      storeys: [
+        {
+          id: 'ground',
+          height: 7,
+          stair: { climb: 'e' },
+          rooms: { forecourt: [16, 5], reception: [16, 13], treatment_room: [6, 15], dressing_room: [26, 15], pharmacy: [8, 21] },
+          legend: {
+            D: t.door(), W: t.window(),
+            // No pickup wreck: its blueprint is a bed with no cab, chassis or wheels (#2310), so the staff car is a hatchback.
+            H: t.outdoors(t.thing('site_hulk_hatchback', 3, 'e')) { pad: true }, B: t.outdoors(t.thing('medical_bin_enclosure', 2)),
+            t: t.desk('medical_filler'), K: t.thing('medical_card_file', 2), c: t.thing('chair', 2),
+            b: t.thing('medical_examination_couch', 1, 'e'), f: screen, S: cabinet('medical_stock', 'w'), R: cabinet('medical_stock', 'e'),
+            w: t.thing('washbasin', 2, 'n'), P: cabinet(), x: t.crate('medical_stock'), V: t.shelf('medical_stock', 's'),
+            y: patient, z: medic,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,,',
+            ',,,++++++++++,,;;;;,,,,,,,,,,,,,,,',
+            ',,,HHHHHHHHH+,,;;;;,,,,,,,,,,,,,,,',
+            ',,,HHHHHHHHH+,,;;;;,,,,,,,,,,,,,,,',
+            ',,,HHHHHHHHH+,,;;;;,,,,,,,,,,,,,,,',
+            ',,,HHHHHHHHH+,,;;;;,,,,,,,,,BB,,,,',
+            ',,,++++++++++,,;;;;,,,,,,,,,BB,,,,',
+            ',,,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,,',
+            ',,###WWW####WWW#DD#WWW###WWW####,,',
+            ',,#bbbb...S#.ttt__..KK#R...bbbb#,,',
+            ',,#bbbb...S#.ttt__....#R...bbbb#,,',
+            ',,#f....z..#....__....#.......f#,,',
+            ',,#........#....__.y..#........#,,',
+            ',,#...__...#c...__...c#...__...#,,',
+            ',,#...__.ww#c...__...c#ww.__...#,,',
+            ',,####oo########oo########oo####,,',
+            ',,#____________________________#,,',
+            ',,#____________________________#,,',
+            ',,######oo#######oo#############,,',
+            ',,#xx...__..VV.#__.........ttt.#,,',
+            ',,#xx...__.....#__..z......ttt.#,,',
+            ',,#............#__ssssssss.....#,,',
+            ',,#PPPP....PPPP#__ssssssss.....#,,',
+            ',,##############################,,',
+          ],
+        },
+        {
+          id: 'upper',
+          height: 7,
+          rooms: { ward: [10, 15], nurse_station: [8, 21] },
+          legend: {
+            W: t.window(), N: t.window('e'), E: t.window('w'), r: t.rail(),
+            b: t.thing('bed', 1), f: screen, t: t.desk('medical_filler'), P: cabinet('medical_filler'),
+            K: t.thing('medical_card_file', 2), z: medic,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,###WWW####WWW####WWW###WWW####,,',
+            ',,#.bbfbbfbbfbbfbbfbbfbbfbb....N,,',
+            ',,#.bbfbbfbbfbbfbbfbbfbbfbb....N,,',
+            ',,#.bb.bb.bb.bb.bb.bb.bb.bb....N,,',
+            ',,#.bb.bb.bb.bb.bb.bb.bb.bb....#,,',
+            ',,#____________________________#,,',
+            ',,#____________________________#,,',
+            ',,########oo##########oo########,,',
+            ',,#____________________________#,,',
+            ',,#____________________________#,,',
+            ',,######oo###############oo#####,,',
+            ',,E.....__..KK.#.........__....#,,',
+            ',,E.....__.....#.rrrrrrrr__..z.#,,',
+            ',,E.ttt........#.rsssssss__....#,,',
+            ',,#.ttt....PPPP#.rsssssss__....#,,',
+            ',,##############################,,',
+          ],
+        },
+      ],
+      entrance: [16, 11],
     }),
   ],
 }
