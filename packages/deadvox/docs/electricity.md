@@ -5,6 +5,7 @@ read_if:
   - you're checking the reasons for electricity priorities, storage losses or restart behaviour
   - you're designing better solar panels and panel damage
   - you're wiring authored building devices into session power or changing player power controls
+  - you're deciding which buildings share a power grid, or giving layout buildings a grid key
   - you're gating a source on its housing parts or service job
   - you're changing charger endpoint binding or powered furniture arrival
 ---
@@ -88,15 +89,23 @@ splitting a span at a tick cannot change the result. See `packages/engine/src/co
 
 ## Authored building wiring
 
-An authored facility is one electrical grid because its floors belong to one place,
-not separate power puzzles. Build from finished placements rather than streamed
-entities so a remote floor draws power before the player visits it. See
-`packages/engine/src/core/sitePower.ts`, `placedPowerDevices` and `SitePower`, and
-`packages/engine/src/game/worldSetup.ts`, `createWorldSetup`.
+Each placement is its own electrical grid, so a source powers only the facility it
+stands in: a plant cannot feed fridges in shops far across the map, and a breaker
+cuts only its own building. A facility's floors belong to one place, not separate
+power puzzles, so a placement is one grid however many storeys it has. A facility
+built from several placements, such as a house whose sources stand in a shed, joins
+them by giving each layout building the same grid key. Carrying power between grids
+is cable's job, which #2279 adds. See `packages/engine/src/core/sitePower.ts`,
+`placedPowerDevices` and `authoredWires`, and `packages/engine/src/core/schema/layouts.ts`,
+`LayoutBuilding`.
+
+Build from finished placements rather than streamed entities so a remote floor draws
+power before the player visits it. See `packages/engine/src/core/sitePower.ts`,
+`SitePower`, and `packages/engine/src/game/worldSetup.ts`, `createWorldSetup`.
 
 Generator control and a main breaker serve different purposes: stopping a generator
 saves fuel without disabling independent solar and storage; opening the breaker
-isolates consumers even while those sources remain available. Keep storage on the
+isolates its grid's consumers even while those sources remain available. Keep storage on the
 supply side so disconnecting the house does not prevent charging. Switches interrupt
 connectivity rather than disabling consumers, preserving each appliance's own state.
 See `packages/engine/src/core/power.ts`, `PowerNetwork.setEnabled`, and `packages/engine/src/core/sitePower.ts`, `SitePower`.
@@ -129,7 +138,10 @@ service window cannot produce. See `packages/engine/src/core/sitePower.ts`,
 Authored fixed wiring uses stable local link identities, not player inventory cables;
 routing and refuelling remain separate interactions to design. Session time drives
 fuel and blackouts, and the world snapshot keeps the network so Continue cannot
-replenish it. See `packages/engine/src/core/saveState.ts`, `snapshotSession`.
+replenish it. The authored links are derived from the placements again on every load
+and replace the saved ones, so a save cannot keep wiring its placements no longer
+give. See `packages/engine/src/core/saveState.ts`, `snapshotSession`, and
+`packages/engine/src/core/sitePower.ts`, `SitePower`.
 
 ## Links and state
 

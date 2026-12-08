@@ -35,11 +35,13 @@
       },
       "buildings": [
         {
+          "grid": "test_house",
           "position": [4, 20.5, -4.5],
           "rotation": 0,
           "template": "test_house_home"
         },
         {
+          "grid": "test_house",
           "position": [-5, 20.5, -7],
           "rotation": 0,
           "template": "test_house_shed"
@@ -465,6 +467,7 @@
               ]
             }
           ],
+          "grid": "test_house",
           "position": [-22, 20.5, -12],
           "rotation": 0,
           "template": "test_house_garage"
@@ -505,6 +508,7 @@
           "template": "test_house_loose_wardrobe"
         },
         {
+          "grid": "test_house",
           "position": [-12.5, 20.5, -3],
           "rotation": 0,
           "template": "test_house_showroom"
@@ -1001,11 +1005,13 @@
       },
       "buildings": [
         {
+          "grid": "test_house",
           "position": [4, 20.5, -4.5],
           "rotation": 0,
           "template": "test_house_home"
         },
         {
+          "grid": "test_house",
           "position": [-5, 20.5, -7],
           "rotation": 0,
           "template": "test_house_shed"
@@ -1431,6 +1437,7 @@
               ]
             }
           ],
+          "grid": "test_house",
           "position": [-22, 20.5, -12],
           "rotation": 0,
           "template": "test_house_garage"
@@ -1471,6 +1478,7 @@
           "template": "test_house_loose_wardrobe"
         },
         {
+          "grid": "test_house",
           "position": [-12.5, 20.5, -3],
           "rotation": 0,
           "template": "test_house_showroom"
@@ -1962,11 +1970,13 @@
       },
       "buildings": [
         {
+          "grid": "test_house",
           "position": [4, 20.5, -4.5],
           "rotation": 0,
           "template": "test_house_home"
         },
         {
+          "grid": "test_house",
           "position": [-5, 20.5, -7],
           "rotation": 0,
           "template": "test_house_shed"
@@ -2392,6 +2402,7 @@
               ]
             }
           ],
+          "grid": "test_house",
           "position": [-22, 20.5, -12],
           "rotation": 0,
           "template": "test_house_garage"
@@ -2432,6 +2443,7 @@
           "template": "test_house_loose_wardrobe"
         },
         {
+          "grid": "test_house",
           "position": [-12.5, 20.5, -3],
           "rotation": 0,
           "template": "test_house_showroom"

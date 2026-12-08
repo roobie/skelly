@@ -69,10 +69,10 @@ const fixtureRegistry = {
   ]),
 };
 const loads: PlacedPowerDevice[] = [0, 8, 16].flatMap((y) => [
-  { type: lamp, pos: [0, y, 0] },
-  { type: machine, pos: [4, y, 0] },
+  { type: lamp, pos: [0, y, 0], grid: 'fixture' },
+  { type: machine, pos: [4, y, 0], grid: 'fixture' },
 ]);
-const devices: PlacedPowerDevice[] = [{ type: generator, pos: [8, 16, 0] }, ...loads];
+const devices: PlacedPowerDevice[] = [{ type: generator, pos: [8, 16, 0], grid: 'fixture' }, ...loads];
 const options = { registry: fixtureRegistry, powerDevices: devices };
 
 describe('authored facility power', () => {
@@ -112,6 +112,76 @@ describe('authored facility power', () => {
     }
   });
 
+  describe('grids', () => {
+    const kindOf = (type: string) => registry.powerDevices.get(registry.furniture.get(type)!.power!.device)!.kind;
+    const lab = compileAssembly(registry, registry.mapAssemblies.get('gauntlet_lab')!, { seed: 1, siteId: 'fixture' });
+    // The lab, and beside it a copy stripped of its sources, so only another placement could power its consumers.
+    const unsupplied = {
+      ...lab,
+      pieces: lab.pieces.filter(
+        ({ furniture: type }) => !registry.furniture.get(type)!.power || ['consumer', 'switch'].includes(kindOf(type)),
+      ),
+    };
+    const besideX = lab.size[0] * 2;
+    const site = (grid?: string) => {
+      const keyed = grid ? { grid } : {};
+      const placed = placedPowerDevices(registry, [
+        { template: lab, origin: [0, 0, 0], turn: 0, ...keyed },
+        { template: unsupplied, origin: [besideX, 0, 0], turn: 0, ...keyed },
+      ]);
+      const consumers = (beside: boolean) =>
+        placed.filter(
+          ({ type, pos }) =>
+            pos[0] >= besideX === beside &&
+            registry.furniture.get(type)!.power!.enabled &&
+            !registry.furniture.get(type)!.charger &&
+            kindOf(type) === 'consumer',
+        );
+      const power = new SitePower({
+        registry,
+        inventory: new Inventory(registry),
+        devices: placed,
+        clock: BASE_CLOCK,
+        cycle: BASE_DAY_CYCLE,
+      });
+      return { power, placed, supplied: consumers(false), beside: consumers(true) };
+    };
+
+    it('powers nothing in another placement from a source in one', () => {
+      const { power, supplied, beside } = site();
+      expect(supplied.length).toBeGreaterThan(0);
+      expect(beside.length).toBeGreaterThan(0);
+      expect(supplied.every((device) => power.isPowered(device))).toBe(true);
+      expect(beside.some((device) => power.isPowered(device))).toBe(false);
+    });
+
+    it('shares power between placements that name one grid key', () => {
+      const { power, beside } = site('lab');
+      expect(beside.length).toBeGreaterThan(0);
+      expect(beside.every((device) => power.isPowered(device))).toBe(true);
+    });
+
+    it('derives the wiring again on load instead of trusting the saved links', () => {
+      const { power, placed, beside } = site();
+      const saved = power.network.snapshot();
+      const [source] = saved.devices.filter(({ type }) => registry.powerDevices.get(type)!.kind === 'generator');
+      // One bus across both placements, as a save written under other wiring would hold.
+      const links = saved.devices
+        .filter(({ id }) => id !== source!.id)
+        .map(({ id }, index) => ({ from: source!.id, to: id, itemUid: index + 1 }));
+      const restored = new SitePower({
+        registry,
+        inventory: new Inventory(registry),
+        devices: placed,
+        clock: BASE_CLOCK,
+        cycle: BASE_DAY_CYCLE,
+        saved: { ...saved, links },
+      });
+      restored.advance(simTimestamp(1));
+      expect(beside.some((device) => restored.isPowered(device))).toBe(false);
+    });
+  });
+
   it('powers every floor without streaming, burns fuel on sim time, and blacks out rendered lights', () => {
     const runtime = createRuntime(undefined, false, undefined, options);
     const power = runtime.session.power!;
@@ -139,7 +209,7 @@ describe('authored facility power', () => {
   });
 
   describe('light emitter', () => {
-    const lit = (light: { offset?: Vec3 }, size: Vec3, device: Omit<PlacedPowerDevice, 'type'>) => {
+    const lit = (light: { offset?: Vec3 }, size: Vec3, device: Omit<PlacedPowerDevice, 'type' | 'grid'>) => {
       const shining = {
         ...furniture,
         id: lamp,
@@ -157,8 +227,8 @@ describe('authored facility power', () => {
         registry: stack,
         inventory,
         devices: [
-          { type: generator, pos: [8, 16, 0] },
-          { type: lamp, ...device },
+          { type: generator, pos: [8, 16, 0], grid: 'fixture' },
+          { type: lamp, grid: 'fixture', ...device },
         ],
         clock: BASE_CLOCK,
         cycle: BASE_DAY_CYCLE,
@@ -363,7 +433,7 @@ const plantRegistry = baseRegistryWith(
 const plantLookup = (...query: SaveContentQuery): boolean => lookupSaveContent(plantRegistry, ...query);
 const placed = (type: string, x: number): PlacedPowerDevice => {
   const pos: Vec3 = [x, 1, 0];
-  return { type, pos, entitySpec: { type, pos, size: [1, 1, 1], facing: 'n' } };
+  return { type, pos, grid: 'fixture', entitySpec: { type, pos, size: [1, 1, 1], facing: 'n' } };
 };
 const [first, second, store, big, small] = [
   placed(MODULE, 1),

@@ -41,7 +41,12 @@ const around = Array.from({ length: 81 }, (_, i): [number, number] => [(i % 9) -
 const devices = house.map((device, index): PlacedPowerDevice => {
   const [x, z] = around[index]!;
   const pos: Vec3 = [x, 1, z];
-  return { type: device.type, pos, entitySpec: { type: device.type, pos, size: [1, 1, 1], facing: 'n', fixed: true } };
+  return {
+    type: device.type,
+    pos,
+    grid: device.grid,
+    entitySpec: { type: device.type, pos, size: [1, 1, 1], facing: 'n', fixed: true },
+  };
 });
 const registry = {
   ...base,

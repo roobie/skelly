@@ -359,6 +359,8 @@ export interface Placement {
   readonly template: CompiledTemplate;
   readonly origin: Vec3;
   readonly turn: Turn;
+  /** The power grid the placement's powered pieces join with other placements of the same key; unkeyed, its own. */
+  readonly grid?: string;
 }
 
 /** Width along x and depth along z once turned; reads any template or definition shape that carries a size. */

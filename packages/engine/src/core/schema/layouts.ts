@@ -106,6 +106,11 @@ const LayoutBuilding = strictObject({
   rotation: picklist([0, 90, 180, 270], 'rotation must be a quarter turn'),
   storeys: optional(pipe(Count, minValue(1), maxValue(8))),
   fixedLoot: optional(array(FixedLootOverride)),
+  /**
+   * Buildings of one facility share a power grid by naming the same key; see `packages/deadvox/docs/electricity.md`,
+   * "Authored building wiring".
+   */
+  grid: optional(Id),
   /** The lot stands in water on purpose, so the flooded-lot check skips it. */
   overWater: optional(vBoolean()),
 });

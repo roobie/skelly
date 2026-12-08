@@ -35,6 +35,7 @@
       },
       "buildings": [
         {
+          "grid": "test_house",
           "position": [-12.5, 20.5, -3],
           "rotation": 0,
           "template": "test_house_showroom"

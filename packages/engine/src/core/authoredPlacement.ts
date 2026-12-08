@@ -91,5 +91,11 @@ export const placementOf = (
     usage: template.lootContext.usage,
     tier: siteContext?.tier ?? template.lootContext.tier,
   };
-  return { template, origin, turn: (building.rotation / 90) as Turn, lootContext };
+  return {
+    template,
+    origin,
+    turn: (building.rotation / 90) as Turn,
+    lootContext,
+    ...(building.grid ? { grid: building.grid } : {}),
+  };
 };
