@@ -57,7 +57,7 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
     // Laboratory benches down both long walls, the cold and the power at the far end.
     kit.site(site('laboratory_field_station', 'field_laboratory', 'Tier2',
                   ['work_site_render', 'work_site_block', 'work_site_sheet']) {
-      storeys: [{ id: 'ground', height: 6, rooms: { laboratory: [9, 5] }, plan: [
+      storeys: [{ id: 'ground', height: 6, rooms: { laboratory: [10, 5] }, plan: [
         ',,,,,,,,::::,,,,,,,,',
         '###WWW###DD##WWW####',
         '#vvvvvvvv__.vvvv.FF#',
@@ -76,7 +76,7 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
         v: bench('s'), b: bench('n'), F: t.stocked('fridge', 4, 'medical_stock'), g: t.thing('fuel_generator', 2),
         S: t.shelf('site_lab_stock', 'w'), r: samples(), z: medic,
       },
-      entrance: [9, 3],
+      entrance: [10, 3],
     }),
     // A lobby and a wash-down passage in front of two laboratories, the passage between them ending in the stair down
     // to the cold store; the offices and records stand over the stair hall at the front corner.
@@ -87,7 +87,7 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
           id: 'cellar',
           height: 7,
           stair: { climb: 'n' },
-          rooms: { cold_store: [17, 22] },
+          rooms: { cold_store: [18, 22] },
           legend: { F: t.stocked('fridge', 4, 'site_lab_stock', 'e'), R: samples('s'), z: medic },
           plan: [
           ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
@@ -109,15 +109,15 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
           ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,##############,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,#FF.__RR__.FF#,,,,,,,,,,,,,',
-          ',,,,,,,,,,,,,#FFz__..__.FF#,,,,,,,,,,,,,',
+          ',,,,,,,,,,,,,#FF.__ss__.FF#,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,#FF.__ss__.FF#,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,#FF.__ss__.FF#,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,#FF.__ss__.FF#,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,#FF.__ss__.FF#,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,#...__ss__...#,,,,,,,,,,,,,',
+          ',,,,,,,,,,,,,#..z__ss__...#,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,#...__ss__...#,,,,,,,,,,,,,',
-          ',,,,,,,,,,,,,#...__ss__...#,,,,,,,,,,,,,',
-          ',,,,,,,,,,,,,#...__ss__...#,,,,,,,,,,,,,',
+          ',,,,,,,,,,,,,#...______...#,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,#____________#,,,,,,,,,,,,,',
           ',,,,,,,,,,,,,##############,,,,,,,,,,,,,',
           ],
@@ -126,7 +126,7 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
           id: 'ground',
           height: 7,
           stair: { climb: 'w' },
-          rooms: { security_lobby: [19, 5], decontamination: [19, 12], laboratory: [9, 20], sample_laboratory: [30, 20] },
+          rooms: { security_lobby: [20, 5], decontamination: [20, 12], laboratory: [9, 20], sample_laboratory: [31, 20] },
           legend: {
             A: t.door('steel_armoury_door'), B: t.door('steel_armoury_door'),
             f: t.desk('desk', 's'), L: t.stocked('footlocker', 1, 'medical_filler', 's'), S: t.shelf('medical_stock', 's'),
@@ -155,14 +155,14 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
             '#.......__________o__o__________.......#',
             '#.......__........#__#........__.......#',
             '#ee.....__.rr.....#__#.....rr.__.....ww#',
-            '#ee.....__.C...kk.#__#.kk...C.__.....ww#',
+            '#ee.....__.C...kk.#ss#.kk...C.__.....ww#',
             '#ee.....__.....kk.#ss#.kk.....__.....ww#',
             '#ee.....__..z.....#ss#.....z..__.....ww#',
             '#ee.....__.rr.....#ss#.....rr.__.....ww#',
             '#ee.....__........#ss#........__.....ww#',
             '#ee.....__........#ss#........__.....ww#',
             '#ee.....__........#ss#........__.....ww#',
-            '#...bbbb.....ccc..#ss#..ccc.....bbbb...#',
+            '#...bbbb.....ccc..####..ccc.....bbbb...#',
             '#...bbbb.....ccc..####..ccc.....bbbb...#',
             '########################################',
           ],
@@ -170,7 +170,7 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
         {
           id: 'upper',
           height: 7,
-          rooms: { offices: [2, 7], records: [2, 11] },
+          rooms: { offices: [2, 8], records: [2, 11] },
           legend: {
             N: t.window('n'), r: t.rail(), d: t.desk('desk'), S: t.shelf('site_lab_stock', 'w'),
             K: t.thing('medical_card_file', 2), y: medic,
@@ -209,7 +209,7 @@ local bench(facing) = t.stocked('site_lab_bench', 3, 'site_lab_stock', facing);
           ],
         },
       ],
-      entrance: [19, 4],
+      entrance: [20, 4],
     }),
   ],
 }

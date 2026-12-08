@@ -84,7 +84,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
     // Sacks and pallets of freight either side of the way in, crates at the back and a little shelving.
     kit.site(site('industry_goods_shed', 'lock_up_store', 'Tier1',
                   ['work_site_timber', 'work_site_sheet', 'work_site_block', 'work_site_brick']) {
-      storeys: [{ id: 'ground', height: 6, rooms: { stores_floor: [11, 7] }, plan: [
+      storeys: [{ id: 'ground', height: 6, rooms: { stores_floor: [12, 7] }, plan: [
         ',,,,,,,,,,::::,,,,,,,,,,',
         '###WWW#####DD#####WWW###',
         '#aaa.aaa...__..aaa.aaa.#',
@@ -106,7 +106,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         c: t.crate('site_freight_goods'), S: t.shelf('site_freight_goods'), T: t.shelf('shelf'), U: t.shelf('junk'),
         z: t.spawn('shambler'),
       },
-      entrance: [11, 2],
+      entrance: [12, 3],
     }),
     // Drum stacks in the bays either side of the way in, behind a steel door and a blind front.
     kit.site(site('industry_fuel_store', 'lock_up_store', 'Tier2',
@@ -224,7 +224,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
       storeys: [{
         id: 'ground',
         height: 7,
-        rooms: { yard: [16, 6], stores_hall: [7, 16], work_room: [25, 15] },
+        rooms: { yard: [16, 6], stores_hall: [8, 16], work_room: [26, 15] },
         plan: [
           ',,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,',
           'FFFFFFFFFFFFFFF;;;;FFFFFFFFFFFFFFF',
@@ -242,8 +242,8 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
           '#mmm...__.mmm#.gggggggg..__......#',
           '#mmm...__.mmm#.gggggggg..__.....V#',
           '#mmm...__.mmm#...........__.....V#',
-          '#...y..__....#...........__..z...#',
-          '#......__....#...........__......#',
+          '#......__....#...........__..z...#',
+          '#...y..__....#...........__......#',
           '#____________o___________________#',
           '#____________o___________________#',
           '#......__....#...................#',
@@ -261,14 +261,14 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         g: t.thing('site_gantry', 6), f: t.thing('site_furnace', 5), w: bench, V: t.shelf('building_tools', 'w'),
         y: worker, z: worker,
       },
-      entrance: [7, 13],
+      entrance: [8, 14],
     }),
     // Two tanks in a bund, the bowser and drum stacks in the yard; the pump house behind, a drum store and the pump room.
     kit.site(site('industry_fuel_depot', 'works_depot', 'Tier3',
                   ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_render']) {
       storeys: [{
         id: 'ground',
-        rooms: { yard: [16, 6], stores_hall: [17, 17], work_room: [26, 17] },
+        rooms: { yard: [16, 6], stores_hall: [18, 17], work_room: [27, 17] },
         plan: [
           ',,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,',
           'FFFFFFFFFFFFFFF;;;;FFFFFFFFFFFFFFF',
@@ -278,7 +278,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
           'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
           'FBTTTTT,TTTTTB,;;;;,,bbbb,,,,,,,,F',
           'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
-          'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
+          'FBTTTTT,TTTTTB,;;;y,,bbbb,,eee,,,F',
           'FBTTTTT,TTTTTB,;;;;,,bbbb,,eee,,,F',
           'FBTTTTT,TTTTTB,;;;;,,bbbb,,,,,,,,F',
           'FBTTTTT,TTTTTB,;;;;,,,,,,,,,,,,,,F',
@@ -288,7 +288,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
           'F,,,,,,,,,,,,,,,#DD#WWW###EE#WWW#F',
           'F,,,,,,,,,,,,,,,#__.ddd.#.__..gg#F',
           'F,,,,,,,,,,,,,,,#__.ddd.#.__..gg#F',
-          'F,y,,,,,,,,,,,,,#__.ddd.#.__....#F',
+          'F,,,,,,,,,,,,,,,#__.ddd.#.__....#F',
           'F,,,,,,,,,,,,,,,#_______o___...V#F',
           'F,,,,,,,,,,,,,,,#_______o___...V#F',
           'F,,,,,,,,,,,,,,,#.......#...z...#F',
@@ -306,7 +306,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         g: t.thing('fuel_generator', 2), w: bench, t: t.desk('desk', 's'), V: t.shelf('building_tools', 'w'),
         y: t.outdoors(worker), z: worker,
       },
-      entrance: [17, 16],
+      entrance: [18, 17],
     }),
     // A tall hall on columns behind three roller doors, goods in its bays, and an office on a mezzanine over the back
     // east bay, up its own flight; the rest of the upper storey is the hall rising through it.
@@ -317,7 +317,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
           id: 'ground',
           height: 6,
           stair: { climb: 'e' },
-          rooms: { loading_floor: [19, 11] },
+          rooms: { loading_floor: [20, 11] },
           legend: {
             D: t.door(), W: t.window(), R: t.thing('workshop_roller_door', 5) { wall: true }, C: t.column(6),
             c: t.crate('site_freight_goods'), p: t.stocked('site_pallet_stack', 3, 'site_freight_goods'),
@@ -351,8 +351,8 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
             '#..................__......................#',
             '#..................____________............#',
             '#..................____________............#',
-            '#............................._sssssss.....#',
-            '#.SSSS..SSSSSSSSSS............_sssssss.....#',
+            '#............................__sssssss.....#',
+            '#.SSSS..SSSSSSSSSS...........__sssssss.....#',
             '############################################',
           ],
         },
@@ -397,7 +397,7 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
           ],
         },
       ],
-      entrance: [19, 2],
+      entrance: [20, 3],
     }),
   ],
 }

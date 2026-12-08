@@ -55,7 +55,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
   sites: [
     // The foreman's hut: the plan table and the desk, the hard hats by the door, a cement pallet left outside.
     kit.site(site('construction_site_office', 'site_office', 'Tier1', ['work_site_timber', 'work_site_sheet']) {
-      storeys: [{ id: 'ground', rooms: { office: [4, 4] }, plan: [
+      storeys: [{ id: 'ground', rooms: { office: [5, 4] }, plan: [
         ',,,::::,,,,,,,',
         '####DD#WWW#,,,',
         '#h..__...k#,,,',
@@ -63,7 +63,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
         '#...__pppp#,cc',
         '#...__pppp#,cc',
         '#...__pppp#,,,',
-        '#ttt...z..#,,,',
+        '#ttt.z....#,,,',
         '#ttt..SSSS#,,,',
         '###########,,,',
       ] }],
@@ -72,12 +72,12 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
         p: planTable, t: t.desk('desk', 's'), h: t.thing('site_hard_hat_rack', 4, 'e'), S: t.shelf('building_tools'),
         k: t.thing('key_box', 1), c: t.outdoors(cement('e')), z: worker,
       },
-      entrance: [4, 2],
+      entrance: [5, 3],
     }),
     // A roller door beside the man door, cement and timber stacked inside it, the shelving along the back.
     kit.site(site('construction_materials_store', 'lock_up_store', 'Tier2',
                   ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_timber']) {
-      storeys: [{ id: 'ground', height: 6, rooms: { stores_floor: [10, 6] }, plan: [
+      storeys: [{ id: 'ground', height: 6, rooms: { stores_floor: [11, 6] }, plan: [
         ',,,,,,,,,::::,,,,,',
         '##RRRRRR##DD#WWW##',
         '#.........__bbmmm#',
@@ -96,7 +96,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
         b: boards, m: sheets, c: cement(),
         S: t.shelf('site_construction_stock'), T: t.shelf('building_tools'), U: t.shelf('building_materials'), z: worker,
       },
-      entrance: [10, 2],
+      entrance: [11, 3],
     }),
     // The ground floor closed in with the tool store walled off; above it the slab, three courses of wall and the
     // hut over the stair. Scaffold along the front; the mixer, cement, timber and the skip in the yard.
@@ -106,7 +106,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
           id: 'ground',
           height: 6,
           stair: { climb: 'e' },
-          rooms: { building_floor: [10, 13], tool_store: [21, 10] },
+          rooms: { building_floor: [10, 14], tool_store: [22, 10] },
           legend: {
             D: t.door(), W: t.window(), C: t.column(6),
             B: t.outdoors(t.thing('site_scaffold_bay', 8)), M: t.outdoors(t.thing('site_concrete_mixer', 3)) { pad: true },
@@ -117,23 +117,23 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
           },
           plan: [
             ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
-            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
-            ',,,,,,,,,,,,,,::::,,,,,,,,,,,,,,',
-            ',,,,,,BBBBBBBB::::BBBBBBBB,,,,,,',
-            ',,,,,,BBBBBBBB::::BBBBBBBB,,,,,,',
+            ',,,,,,,,,,,,,,;;;;,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,;;;y,,,,,,,,,,,,,,',
+            ',,,,,,BBBBBBBB;;;;BBBBBBBB,,,,,,',
+            ',,,,,,BBBBBBBB;;;;BBBBBBBB,,,,,,',
             ',,,,,,###WWW###DD###WWW###,,,,,,',
             ',,,,,,#........__.#kk...S#,,,,,,',
             ',,,,,,#.bbppp..__.#kk...S#,KKKK,',
-            ',MMM,,#.bbppp..__.#......#,KKKK,',
-            ',MMM,,#.bb..zC.__.#..__.S#,KKKK,',
+            ',MMM,,#.bbppp.z__.#......#,KKKK,',
+            ',MMM,,#.bb...C.__.#..__.S#,KKKK,',
             ',MMM,,#.bbppp..__.#..__.S#,KKKK,',
             ',,,,,,#...ppp..__.#TT__..#,KKKK,',
             ',ccc,,#........__.###oo###,KKKK,',
             ',ccc,,#_________________.#,KKKK,',
             ',,,,,,#_________________.#,,,,,,',
-            ',,,,,,#_.....C.....C..mmm#,y,,,,',
-            ',,,,,,#_sssssss.......mmm#,,nn,,',
-            ',,,,,,#_sssssss.......mmm#,,nn,,',
+            ',,,,,,#__....C.....C..mmm#,,,,,,',
+            ',,,,,,#__sssssss......mmm#,,nn,,',
+            ',,,,,,#__sssssss......mmm#,,nn,,',
             ',,,,,,####################,,nn,,',
             ',,,,,,,,,,,,,,,,,,,,,,,,,,,,nn,,',
             ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
@@ -144,7 +144,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
         },
         {
           id: 'upper',
-          rooms: { stair_hut: [15, 16] },
+          rooms: { stair_hut: [16, 16] },
           legend: { w: t.course(3), r: t.rail() },
           plan: [
             ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
@@ -162,9 +162,9 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
             ',,,,,,w*******************,,,,,,',
             ',,,,,,w******************w,,,,,,',
             ',,,,,,############*******w,,,,,,',
-            ',,,,,,#rrrrrrr___o*******w,,,,,,',
-            ',,,,,,#rssssss___o*******w,,,,,,',
-            ',,,,,,#rssssss___#*******w,,,,,,',
+            ',,,,,,#rrrrrrrr__o*******w,,,,,,',
+            ',,,,,,#rrssssss__o*******w,,,,,,',
+            ',,,,,,#rrssssss__#*******w,,,,,,',
             ',,,,,,############wwwwwwww,,,,,,',
             ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
             ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
@@ -174,7 +174,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
           ],
         },
       ],
-      entrance: [15, 6],
+      entrance: [16, 7],
     }),
     // A fenced yard with the crane truck and the skip; the materials hall on columns, and the work room under the
     // office, which its own flight reaches.
@@ -185,7 +185,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
           id: 'ground',
           height: 6,
           stair: { climb: 'e' },
-          rooms: { yard: [16, 6], stores_hall: [16, 15], work_room: [25, 14] },
+          rooms: { yard: [16, 6], stores_hall: [17, 15], work_room: [26, 14] },
           legend: {
             D: t.door(), E: t.door(), W: t.window(), F: t.fence, C: t.column(6),
             H: t.outdoors(t.thing('site_hulk_crane_truck', 4, 'e')),
@@ -212,15 +212,15 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
             '#bb.bb.mmm.mmm..__..#....__.www..#',
             '#bb.bb.mmm.mmm..__..#....__.www..#',
             '#bb.bb.mmm.mmm..__..#....__......#',
-            '#bb.bb..C.y...C.__..#....__......#',
-            '#...............__..#....__.www..#',
+            '#bb.bb..C.....C.__..#....__......#',
+            '#.........y.....__..#....__.www..#',
             '#.._________________#....__.www..#',
-            '#.._________________#....__...z..#',
-            '#...............__..#....__.....V#',
-            '#cc.cc..Cppp..C.__..#._____.....V#',
-            '#cc.cc...ppp....__..#._____......#',
-            '#...............__..#._sssssss...#',
-            '#SS.TT..UU..SS..__..#._sssssss...#',
+            '#.._________________#....__......#',
+            '#...............__..#....__...z.V#',
+            '#cc.cc..Cppp..C.__..#______.....V#',
+            '#cc.cc...ppp....__..#______......#',
+            '#...............__..#__sssssss...#',
+            '#SS.TT..UU..SS..__..#__sssssss...#',
             '##################################',
           ],
         },
@@ -261,7 +261,7 @@ local planTable = t.stocked('site_plan_table', 2, 'desk');
           ],
         },
       ],
-      entrance: [16, 13],
+      entrance: [17, 14],
     }),
   ],
 }

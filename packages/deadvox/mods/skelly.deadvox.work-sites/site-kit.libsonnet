@@ -17,11 +17,12 @@
 //   '_'  reserved way indoors                    'o'  an open doorway through a wall
 //   ';'  a reserved way on a poured slab         '+'  poured slab under the open sky
 //   's'  on a storey with a stair, its flight: a rectangle `height + 1` long along the climb and at least two wide,
-//        rising one block a row to the storey above. The flight's foot, the row before it, is a reserved way, and so
-//        is the landing over its top row on the storey above. On the storey above, 's' over the flight is its well:
-//        no slab, reserved air for a climbing head. A flight never stands over the flight below. The well and the
-//        landing are a stair head: roofed, and walled round where they meet the open, so no roof hangs over a deck. The
-//        well's sides are walled, glazed or railed, but where the drop to the tread below is a single step.
+//        rising one block a row to the storey above. The storey is at least two blocks higher than a door, so a head
+//        stepping up past the foot clears the floor over it. The flight's foot, the two rows before it, is a reserved
+//        way, and so is the landing over its top row on the storey above. On the storey above, 's' over the flight is
+//        its well: no slab, reserved air for a climbing head. A flight never stands over the flight below. The well and
+//        the landing are a stair head: roofed, and walled round where they meet the open, so no roof hangs over a deck.
+//        The well's sides are walled, glazed or railed, but where the drop to the tread below is a single step.
 //   '*'  above the ground storey, the roof of the storey below, open above: its slab and felt, and air over them
 //   '|'  above the ground storey, a double-height room: no slab, so the room below rises through this storey. Its
 //        edge is walls, window bays or blocks, such as a rail, so no floor of this storey stops at the drop.
@@ -85,7 +86,10 @@ local markAt(mark, entry, kind, covered, y, h) =
     else if kind == 'way' then (if y <= doorTall then '_' else ',')
     else if kind == 'ground' then ','
     else if kind == 'deck' then (if y == 1 then '~' else if y <= h then '.' else ',')
-    else if y <= entry.tall then mark else ','
+    else if y <= entry.tall then mark
+    // A body stands where a spawn marker is, so the site owns the air it rises through, as indoors.
+    else if y <= doorTall && std.objectHas(std.get(entry, 'thing', {}), 'spawn') then '.'
+    else ','
   )
   else if y == 0 then '='
   else if y == h + 2 then '~'
@@ -220,7 +224,7 @@ local claim(mark, spawns) =
         // The row along the climb, 0 at the foot.
         local flight = self,
         row(x, z):: std.get({ n: flight.z1 - z, s: z - flight.z0, e: x - flight.x0, w: flight.x1 - x }, flight.climb, -2),
-        foot: [[x, z] for x in std.range(self.x0 - 1, self.x1 + 1) for z in std.range(self.z0 - 1, self.z1 + 1) if self.row(x, z) == -1 && (if across(self.climb) then z >= self.z0 && z <= self.z1 else x >= self.x0 && x <= self.x1)],
+        foot: [[x, z] for x in std.range(self.x0 - 2, self.x1 + 2) for z in std.range(self.z0 - 2, self.z1 + 2) if (self.row(x, z) == -1 || self.row(x, z) == -2) && (if across(self.climb) then z >= self.z0 && z <= self.z1 else x >= self.x0 && x <= self.x1)],
         landing: [cell for cell in own if self.row(cell[0], cell[1]) == heights[i]],
       }
       for i in levels
@@ -233,6 +237,7 @@ local claim(mark, spawns) =
       (if flight.cells == flight.size[0] * flight.size[2] then [] else ['is no rectangle']) +
       (if flight.long == heights[i] + 1 then [] else ['is not one longer than its storey is high']) +
       (if flight.wide >= 2 then [] else ['is narrower than two']) +
+      (if heights[i] >= doorTall + 2 then [] else ['rises in a storey too low for a climbing head to clear the floor over its foot']) +
       (if std.all([kindAt(i, cell[0], cell[1]) == 'aisle' for cell in flight.foot]) then [] else ['has no reserved way at its foot']) +
       (if i == top || std.all([kindAt(i + 1, cell[0], cell[1]) == 'aisle' for cell in flight.landing]) then [] else ['has no reserved way at its landing']),
     local badFlights = [
@@ -351,7 +356,9 @@ local claim(mark, spawns) =
     local reached(i, x, z, y) =
       local course = floors[i] - 1 + y;
       std.any([tall.covers(x, z) && course >= floors[tall.storey] && course <= tall.top for tall in talls]),
-    // A room's anchor and the entrance are where a body stands, so each must fall on a cell left clear to stand on.
+    // A room's anchor and the entrance are where a body stands. A body is wider than a cell, so a point is the
+    // north-west corner of the cell named, where four cells meet. All four must be a reserved way, as validate
+    // reserves a standing body's whole footprint, and one must have a floor under it.
     local rooms = [
       { name: room, storey: i, at: storeys[i].rooms[room] }
       for i in levels
@@ -359,12 +366,16 @@ local claim(mark, spawns) =
     ],
     assert std.length(std.set([room.name for room in rooms])) == std.length(rooms) : 'site "%s": room names repeat' % spec.id,
     local points = [{ name: 'entrance', storey: ground, at: spec.entrance }] + rooms,
+    local body(point) = [[x, z] for x in [point.at[0] - 1, point.at[0]] for z in [point.at[1] - 1, point.at[1]]],
+    local reservedWay(i, x, z) = std.member(['aisle', 'way'], kindAt(i, x, z)),
+    local floored(i, x, z) = inside(x, z) && (covered[i][z][x] || std.get(entryAt(i, x, z), 'pad', false)),
     local offStanding = [
       point.name
       for point in points
-      if !std.member(['floor', 'aisle', 'way'], kindAt(point.storey, point.at[0], point.at[1]))
+      if !std.all([reservedWay(point.storey, cell[0], cell[1]) for cell in body(point)])
+         || !std.any([floored(point.storey, cell[0], cell[1]) for cell in body(point)])
     ],
-    assert offStanding == [] : 'site "%s": %s not on floor, an aisle or a way' % [spec.id, std.join(', ', offStanding)],
+    assert offStanding == [] : 'site "%s": %s not where a body stands: the four cells meeting at it must be an aisle or a way, one with a floor' % [spec.id, std.join(', ', offStanding)],
     // Each run of a door or window mark starts where the cell before it along its wall is another mark.
     local bays(i, kind) = [
       { x: x, z: z, mark: at(i, x, z), entry: entryAt(i, x, z) }
@@ -381,8 +392,8 @@ local claim(mark, spawns) =
       for mark in std.objectFields(legend)
       if kindOf(legend[mark]) == 'thing' && std.objectHas(legend[mark].thing, 'spawn')
     ]),
-    // A body stepping onto the first tread stands a block up while still over the foot, so the foot is reserved the
-    // room's whole height.
+    // A body stepping onto the first tread stands a block up while its back is still over both rows of the foot, so
+    // the foot is two rows deep and reserved the room's whole height.
     local feet = [
       local foot = if flights[i] == null then [] else flights[i].foot;
       [[std.member(foot, [x, z]) for x in std.range(0, width - 1)] for z in std.range(0, depth - 1)]

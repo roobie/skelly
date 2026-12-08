@@ -741,8 +741,10 @@ solid treads, so a flight needs no declared stair and the brief's walk proves th
 the flight's rectangle and its climb. The well over it is the author's to draw, as long as a
 climbing head needs, and the spatial check decides whether it is: a climbing body is wider
 than a cell and taller than the clear height over the lower treads, so the opening depends on
-the storey height. The foot is reserved the room's whole height, because a body stepping onto
-the first tread already stands a block up while still over the foot. A flight never stands
+the storey height. The foot is two rows deep and reserved the room's whole height, because a
+body stepping onto the first tread already stands a block up while its back is still over both
+rows; for the same reason a storey with a flight is two blocks higher than a door, or a head
+stepping past the foot would meet the floor over it. A flight never stands
 over the flight below, so an `s` over a flight is always its well. The well and the landing
 are a stair head, roofed and walled in where they meet the open: a roof over them alone would
 hang over a deck with nothing under its edges, so a storey left open, a building site's
@@ -750,6 +752,13 @@ unfinished top, reaches its deck through a stair hut. The kit refuses any landin
 opens to the sky, not only one under a roof that would hang: a stair that comes up into an
 open-fronted bay is refused too, so no landing has to be judged case by case. The well's sides
 are guarded as a double-height room's are, but where the drop to the last tread is one step.
+
+**A point a body stands on is a corner.** A body is wider than a cell, so a room's anchor and
+the entrance name the corner four cells meet at, and the kit refuses at content compile one
+whose four cells are not all reserved way, the clearance the walk proves for a standing body.
+A spawn marker's body covers the same four cells, so it needs them free of walls and fittings,
+and under the open sky the site owns the air over the marker, which the template would
+otherwise leave to the terrain. See `mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`.
 
 **A set-back storey keeps the roof below.** A storey smaller than the one below, such as a
 checkpoint's watch tower, leaves the lower roof in its own plan as roof open above, so the

@@ -74,7 +74,7 @@ local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3
   ],
   sites: [
     kit.site(site('medical_aid_post', 'aid_post', 'Tier1', ['work_site_render', 'work_site_timber', 'work_site_brick']) {
-      storeys: [{ id: 'ground', rooms: { treatment_room: [5, 4] }, plan: [
+      storeys: [{ id: 'ground', rooms: { treatment_room: [6, 4] }, plan: [
         ',,,,::::,,,,,,',
         '#####DD#WWW###',
         '#S...__.....k#',
@@ -91,21 +91,21 @@ local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3
         S: cabinet('medical_stock', 'e'), w: t.thing('washbasin', 2, 'n'), b: couch, f: screen,
         t: t.desk('medical_filler'), k: t.thing('medical_card_file', 2), z: medic,
       },
-      entrance: [5, 3],
+      entrance: [6, 3],
     }),
     // A waiting room between two consulting rooms along the front, records, a toilet and the dispensary behind a corridor.
     kit.site(site('medical_clinic', 'clinic', 'Tier2', ['work_site_render', 'work_site_brick']) {
       storeys: [{
         id: 'ground',
         height: 6,
-        rooms: { waiting_room: [13, 3], consulting_room: [4, 4], treatment_room: [22, 4], records: [4, 10], toilet: [13, 10], dispensary: [20, 10] },
+        rooms: { waiting_room: [14, 3], consulting_room: [5, 5], treatment_room: [23, 5], records: [5, 11], toilet: [14, 11], dispensary: [21, 11] },
         plan: [
           ',,,,,,,,,,,,::::,,,,,,,,,,,,',
           '##WWW########DD#######WWW###',
           '#bbbb..S#.cc.__.cc.#R..bbbb#',
           '#bbbb..S#c...__...c#R..bbbb#',
-          '#f..__..#..y.__....#..__.zf#',
-          '#...__..#.cc.__.cc.#..__...#',
+          '#f..__..#..y.__....#..__..f#',
+          '#...__..#.cc.__.cc.#..__.z.#',
           '####oo#######oo#######oo####',
           '#__________________________#',
           '#__________________________#',
@@ -123,7 +123,7 @@ local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3
         T: t.thing('toilet', 2), u: t.thing('washbasin', 2, 'n'), V: t.shelf('medical_stock'), x: t.crate('medical_stock'),
         y: patient, z: medic,
       },
-      entrance: [13, 2],
+      entrance: [14, 3],
     }),
     // A forecourt with the staff car in its bay; treatment rooms either side of the reception, the pharmacy behind a
     // corridor, and the ward and the nurse's station upstairs.
@@ -133,7 +133,7 @@ local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3
           id: 'ground',
           height: 7,
           stair: { climb: 'e' },
-          rooms: { forecourt: [16, 5], reception: [16, 13], treatment_room: [6, 15], dressing_room: [26, 15], pharmacy: [8, 21] },
+          rooms: { forecourt: [16, 5], reception: [17, 13], treatment_room: [7, 16], dressing_room: [27, 16], pharmacy: [9, 22] },
           legend: {
             D: t.door(), W: t.window(),
             // No pickup wreck: its blueprint is a bed with no cab, chassis or wheels (#2310), so the staff car is a hatchback.
@@ -164,7 +164,7 @@ local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3
             ',,####oo########oo########oo####,,',
             ',,#____________________________#,,',
             ',,#____________________________#,,',
-            ',,######oo#######oo#############,,',
+            ',,######oo######oo##############,,',
             ',,#xx...__..VV.#__.........ttt.#,,',
             ',,#xx...__.....#__..z......ttt.#,,',
             ',,#............#__ssssssss.....#,,',
@@ -175,7 +175,7 @@ local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3
         {
           id: 'upper',
           height: 7,
-          rooms: { ward: [10, 15], nurse_station: [8, 21] },
+          rooms: { ward: [10, 16], nurse_station: [9, 22] },
           legend: {
             W: t.window(), E: t.window('e'), V: t.window('w'), r: t.rail(),
             b: t.thing('bed', 1), f: screen, t: t.desk('medical_filler'), P: cabinet('medical_filler'),
@@ -211,7 +211,7 @@ local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3
           ],
         },
       ],
-      entrance: [16, 11],
+      entrance: [17, 12],
     }),
   ],
 }
