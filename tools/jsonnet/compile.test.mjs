@@ -266,6 +266,7 @@ test('orphan removal deletes only outputs it wrote whose sources are gone, never
     const landing = { source: 'content/landing.jsonnet', output: 'content/landing.json' };
     writeFileSync(join(root, landing.output), '{ "landing": true }\n');
     const [main] = FILES;
+    assert.ok(main, 'the fixture has a main source');
     // `other` dropped out of the source list, but its source is back by the time orphans are removed.
     assert.deepEqual(removeOrphanedOutputs([...FILES, landing], [main], options), []);
     rmSync(join(root, OTHER.source));
