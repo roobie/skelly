@@ -79,33 +79,6 @@
     left: [5, 7],
     right: [20, 7],
   },
-  // A strongroom behind a guard room, sandbagged in front. Marks: A the outer door, B the inner, f 3x2, L 2x1,
-  // R and Q 4x1 against the inner front wall, a and b 2x2, H and G 3x2, x sandbags, y and z one cell.
-  bunker:: {
-    indoors: 'fLRQabHGyz',
-    outdoors: 'x',
-    plan: [
-      ',,,,,,,,::::,,,,,,,,',
-      ',xx,xx,,;;;;,,xx,xx,',
-      ',xx,xx,,;;;;,,xx,xx,',
-      '#########AA#########',
-      '#fff.....__......LL#',
-      '#fff.....__........#',
-      '#...____________...#',
-      '#.y.____________.y.#',
-      '#########BB#########',
-      '#RRRR....__....QQQQ#',
-      '#........__........#',
-      '#aa.____________.bb#',
-      '#aa.____________.bb#',
-      '#HHH..z......z.GGG.#',
-      '#HHH...........GGG.#',
-      '####################',
-    ],
-    entrance: [10, 5],
-    front: [10, 7],
-    back: [10, 12],
-  },
   // A fenced yard in front of two halls that share a wall. Marks: F fence, p and q 2x4 and n 3x3 in the yard,
   // b 2x4, m 3x3, c and k 2x2, t and w 3x2, S, T, U and V 2x1, y and z one cell.
   compound:: {
