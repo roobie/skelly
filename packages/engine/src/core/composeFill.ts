@@ -110,13 +110,14 @@ type LayoutActor = SiteLayoutDef['actors'][number];
 
 /**
  * Where a building's occupants stand, at `height` metres: on the placement grid within the row's reach of its reserved
- * rectangle, inside its cell, off every reservation and apart from each other. One that finds no such spot is left out.
+ * rectangle, inside its cell, off every reservation and apart from each other. One that finds no such spot is left out,
+ * and `wanted` keeps how many were drawn, so the shortfall can be reported.
  */
 export const occupantSpawns = (
   rng: Rng,
   occupants: NonNullable<FillRow['occupants']>,
   { reserved, cell, height, taken }: { reserved: Rect; cell: Rect; height: number; taken: readonly Rect[] },
-): LayoutActor[] => {
+): { spawns: LayoutActor[]; wanted: number } => {
   const reach = occupants.withinMetres;
   const area: Rect = {
     x0: Math.max(cell.x0, reserved.x0 - reach),
@@ -145,7 +146,7 @@ export const occupantSpawns = (
       break;
     }
   }
-  return spawns;
+  return { spawns, wanted };
 };
 
 /** Tries one occupant gets at a free spot. A building's surroundings are mostly open, so a miss is a crowded corner. */

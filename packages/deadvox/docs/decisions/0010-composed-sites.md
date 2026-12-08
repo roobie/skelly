@@ -117,9 +117,12 @@ hard supply rule and belongs to `guarantee`; a fill is redundancy, and refusing 
 crowded cell would bring back the per-seed correctness the decision above avoids. Validation refuses
 a pool row that could never stand inside a cell with its apron, and a cell's building is tried only
 at corners where it fits in the turn drawn, so an empty cell is crowding and never a content mistake;
-see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. For the same reason nothing
-reports how many cells a seed filled: validation composes no seed, and a seed's crowding is not
-something an author fixes.
+see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. For the same reason validation
+reports nothing about how many cells a seed filled: it composes no seed, and a seed's crowding is not
+something an author fixes. The composer still records what became of every cell and how far each row
+fell short, because a review of one seed must show what is missing rather than leave it silently
+empty, and a seed sweep reads the same counts. See `packages/engine/src/core/composeLayout.ts`,
+`SiteComposition`.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that

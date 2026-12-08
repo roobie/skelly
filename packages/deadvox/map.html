@@ -30,6 +30,8 @@
       button[aria-pressed="true"] { border-color: #76613b; color: #46371d; background: #eadcb9; }
       #point { min-height: 76px; padding: 9px; background: #e2e5dc; border-left: 3px solid #7a825f; font-size: 12px; line-height: 1.5; }
       #point a { color: #285844; font-weight: 650; }
+      #legend { margin: 6px 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.6; }
+      #legend .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px; border: 1px solid #252d2b; }
       #error { position: fixed; z-index: 3; left: 12px; bottom: 12px; max-width: 80%; color: #8b1720; background: #fff5ee; padding: 8px 10px; font-weight: 700; }
       #close { display: none; }
       #seed-form input { width: 9em; border: 1px solid #87948b; border-radius: 3px; padding: 6px 7px; font: inherit; font-size: 12px; }
@@ -92,10 +94,15 @@
         </div>
         <p id="slice" class="quiet">Surface view</p>
         <p id="slice-keys" class="quiet"></p>
+        <div id="legend-panel" hidden>
+          <h2>Destinations</h2>
+          <ul id="legend"></ul>
+          <p class="quiet">Zoom in to read each footprint's ask, what stands there and its value class.</p>
+        </div>
         <h2>Selected ground</h2>
         <div id="point">Click a point on the map.</div>
         <h2>Map layers</h2>
-        <p>Contours and hillshade show the sampled ground. Woodland shading samples baseline cover. The block-colour view uses the generated top solid block. Footprints and track lines come from the layout the game builds for this seed.</p>
+        <p>Contours and hillshade show the sampled ground. Woodland shading samples baseline cover. The block-colour view uses the generated top solid block. Footprints and track lines come from the layout the game builds for this seed; a composed site's footprints take the colour of the pool their fill row drew them from.</p>
         <p class="quiet">The outside margin shows the site terrain blending into the seeded world.</p>
       </aside>
     </main>

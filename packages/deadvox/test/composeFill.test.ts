@@ -207,12 +207,14 @@ const tightLand = ([along, depth]: [number, number]) => {
     [pool('tight', [{ id: TIGHT, weight: 1 }])],
     [hall(TIGHT, [along, depth])],
   );
-  const { reservations } = composeLayout(11, registry, scenario);
+  const { reservations, composition } = composeLayout(11, registry, scenario);
   const [home] = reservations;
   const cells = fillCells(scenario.bounds, cellMetres).map(({ rect }) => rect);
   const holds = (cell: (typeof cells)[number]) => filled(reservations).some((reserved) => inside(reserved, cell));
   const touched = (cell: (typeof cells)[number]) => overlap(cell as SiteReservation, home!);
-  return { issues, cells, holds, touched };
+  // The record lists the grid's cells in the order `fillCells` gives them.
+  const recordOf = (cell: (typeof cells)[number]) => composition.fills[0]!.cells[cells.indexOf(cell)]!;
+  return { issues, cells, holds, touched, recordOf };
 };
 
 // A square fits its cell at one spot in every turn; an oblong is tight along its long side and has room across it.
@@ -230,12 +232,76 @@ it.each([
   },
 );
 
-it('leaves a cell empty when its building finds no room, instead of refusing the site', () => {
+it('leaves a crowded cell empty instead of refusing the site, recording its row and refused footprint', () => {
   // The home's apron reaches into its neighbours, and a building that fills a cell with its apron cannot stand there.
-  const { cells, holds, touched } = tightLand([4, 4]);
+  const { cells, holds, touched, recordOf } = tightLand([4, 4]);
   const crowded = cells.filter(touched);
   expect(crowded.length).toBeGreaterThan(1);
   expect(crowded.filter(holds)).toEqual([]);
+  // The home's own cell is held by it; each neighbour its apron reaches into is crowded.
+  const records = crowded.map(recordOf).filter(({ outcome }) => outcome !== 'held');
+  expect(records.length).toBeGreaterThan(0);
+  for (const record of records) {
+    expect(record).toMatchObject({ outcome: 'crowded', fillRow: 'rest', template: TIGHT });
+    expect(inside(record.refusal!.rect, record.rect), `cell ${record.column},${record.row} refused inside it`).toBe(
+      true,
+    );
+  }
+});
+
+it('accounts for every cell of a fill once, and each row by what became of its cells', () => {
+  // A tight building crowds the home's neighbours, the quota row asks more than its pool lets it draw, and the rest
+  // leaves half its cells open, so one seed shows every outcome.
+  const cellMetres = 4 * 0.5 + 2 * APRON;
+  const half = Math.ceil(66 / cellMetres) * cellMetres;
+  const scenario = scenarioWith(
+    [fill({ cellMetres, mix: [{ pool: 'quota', count: 3 }], rest: { pool: 'tight', emptyShare: 0.5 } })],
+    { bounds: { x0: -half, z0: -half, x1: half, z1: half }, placement: { apronMetres: APRON, attempts: 1 } },
+  );
+  const { registry, issues } = load(
+    scenario,
+    [pool('tight', [{ id: TIGHT, weight: 1 }]), pool('quota', [{ id: TIGHT, weight: 1, atMost: 1 }])],
+    [hall(TIGHT, [4, 4])],
+  );
+  expect(issues).toEqual([]);
+  const { layout, reservations, composition } = composeLayout(11, registry, scenario);
+  const [record] = composition.fills;
+  const { cells, rows } = record!;
+  expect(new Set(cells.map(({ outcome }) => outcome))).toEqual(new Set(['held', 'placed', 'crowded', 'short', 'open']));
+
+  const grid = fillCells(scenario.bounds, cellMetres);
+  expect(cells.map(({ column, row }) => [column, row])).toEqual(grid.map(({ column, row }) => [column, row]));
+  const [home] = reservations;
+  const homeFootprint = {
+    ...home!,
+    x0: home!.x0 + APRON,
+    z0: home!.z0 + APRON,
+    x1: home!.x1 - APRON,
+    z1: home!.z1 - APRON,
+  };
+  for (const cell of cells) {
+    expect(cell.outcome === 'held', `cell ${cell.column},${cell.row} held`).toBe(
+      overlap(cell.rect as SiteReservation, homeFootprint),
+    );
+  }
+  // Placed cells are exactly the cells the buildings with a cell origin stand for, each with its own template.
+  const placedBy = composition.buildings.flatMap((origin, index) =>
+    origin.role === 'cell' ? [`${origin.cell.join(',')} ${layout.buildings[index]!.template}`] : [],
+  );
+  expect(
+    cells
+      .filter(({ outcome }) => outcome === 'placed')
+      .map(({ column, row, template }) => `${column},${row} ${template}`)
+      .sort(),
+  ).toEqual(placedBy.sort());
+  for (const row of rows) {
+    const own = cells.filter(({ fillRow }) => fillRow === row.fillRow);
+    const count = (outcome: string) => own.filter((cell) => cell.outcome === outcome).length;
+    expect(own.length, `row ${row.fillRow} claimed`).toBe(row.claimed);
+    expect(count('placed'), `row ${row.fillRow} placed`).toBe(row.placed);
+    expect(count('crowded'), `row ${row.fillRow} crowded`).toBe(row.drawn - row.placed);
+    expect(count('short'), `row ${row.fillRow} short`).toBe(row.claimed - row.drawn);
+  }
 });
 
 it('adds its buildings after the placed asks without moving them, the same on every run', () => {
