@@ -18,6 +18,8 @@ local stocked(furniture, tall, loot, facing=null, with={}) = thing(furniture, ta
   outdoors(entry):: entry { yard: true },
   fence:: { block: 'fence', role: 'trim', tall: 4, yard: true },
   sandbags:: { block: 'sandbags', role: 'trim', tall: 2, yard: true },
+  // A waist-high wall round a drop indoors, such as a stairwell.
+  rail(tall=2):: { block: 'walls', role: 'shell', tall: tall },
   // A wall left at the course the bricklayers reached.
   course(tall):: { block: 'walls', role: 'shell', tall: tall, yard: true, pad: true },
 }

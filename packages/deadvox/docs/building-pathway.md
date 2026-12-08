@@ -2,6 +2,7 @@
 read_if:
   - you design or curate a building type, or write a building brief
   - you add or change a work site, its ground plan or the kit that raises it
+  - you give a work site more than one storey, a stair, a cellar or a double-height room
   - you add or change a world setting, or the settlement kinds a setting has
   - you change the brief schema, an assembly's `brief`, or the registry versus validate boundary for briefs
   - you iterate on one building and validate after each try
@@ -712,7 +713,7 @@ with the hand-drawn baseline; see
 
 ## Worked example: work sites
 
-One-storey flat-roofed buildings of the trades a district lived by: construction, the army,
+Flat-roofed buildings of the trades a district lived by: construction, the army,
 medicine, laboratories and industry. They are the destinations a scenario scatters over open
 land; see `mods/skelly.deadvox.work-sites/work-sites.jsonnet`.
 
@@ -722,6 +723,39 @@ plan for each storey, and the kit raises the walls, the slabs, the roof, the doo
 window bays from them; see `mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. A piece per
 room is right for a house whose rooms are recombined; here it would cost a file of pieces per
 building and the pack would stay as thin as the one it replaces.
+
+**Storeys stack on one grid.** A site lists its storeys from the bottom up, cellars first,
+each a plan on the same grid as the others, so a storey lines up over the one below without
+offsets to keep in step. Each storey stands on a slab course over the storey below, carrying
+that storey's walls up through it as the village shop's walls pass its floor. The kit refuses
+at content compile a stack that overhangs the storey below or leaves part of its roof as
+neither room, open roof nor yard, so the support and roof checks never meet a shape the kit
+should not have drawn. The marks and the assertions are in
+`mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`.
+
+**A flight is owned geometry.** As in the village shop, the walk climbs reserved air over
+solid treads, so a flight needs no declared stair and the brief's walk proves the rooms above
+([Worked example: village shop](#worked-example-village-shop)). The kit draws the treads from
+the flight's rectangle and its climb. The well over it is the author's to draw, as long as a
+climbing head needs, and the spatial check decides whether it is: a climbing body is wider
+than a cell and taller than the clear height over the lower treads, so the opening depends on
+the storey height. The foot is reserved the room's whole height, because a body stepping onto
+the first tread already stands a block up while still over the foot. A flight never stands
+over the flight below, so an `s` over a flight is always its well.
+
+**A set-back storey keeps the roof below.** A storey smaller than the one below, such as a
+checkpoint's watch tower, leaves the lower roof in its own plan as roof open above, so the
+lower roof's slab and felt belong to the storey that stands on them. The roof check proves
+only the top roof's covering, and the lower roof's felt is drawn by the same rule as the top
+one. A double-height room is the opposite: the room below rises through the storey, and its
+drop is walled, glazed or railed all round, since nothing else stops a body walking off a floor
+of that storey into it.
+
+**A cellar follows the rural house.** A cellar storey's cells outside its walls are left to
+the terrain, claimed by nothing, as `mods/skelly.deadvox.buildings/rural-house.jsonnet`,
+`cellarWalls`, leaves them, so the soil stays where the cellar does not reach. Its rooms count
+as cellar rooms for the brief because their floor lies below the ground storey's
+([Cellar twins](#cellar-twins)).
 
 **A plan is shared, the fittings are the trade's.** Several trades build to one plan, so a
 plan is drawn once and each site gives its marks their own furniture, stock and occupants; see

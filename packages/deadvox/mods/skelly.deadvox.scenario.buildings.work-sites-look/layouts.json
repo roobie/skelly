@@ -35,17 +35,17 @@
           "template": "military_checkpoint"
         },
         {
-          "position": [13, 21, 44],
+          "position": [14, 21, 44],
           "rotation": 0,
           "template": "military_barrack_block"
         },
         {
-          "position": [33, 21, 44],
+          "position": [34, 21, 44],
           "rotation": 0,
           "template": "military_armoury"
         },
         {
-          "position": [49, 21, 44],
+          "position": [50, 21, 44],
           "rotation": 0,
           "template": "military_supply_depot"
         },

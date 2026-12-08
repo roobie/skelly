@@ -110,26 +110,29 @@
       "tags": ["late_modern", "central_european", "nordic"]
     },
     {
-      "cover": "The sandbags give cover to a crouched body in front; inside there is one door and one window and nowhere to fall back to.",
+      "cover": "The sandbags give cover to a crouched body in front; inside there is one door, and the only place to fall back to is up the stair into the tower, which sees every way and has no other way down.",
       "eligibility": {
         "settlementKinds": ["rural"]
       },
-      "facade": "A small flat-roofed box with a door and a window facing the road, and sandbag walls either side of the way in.",
+      "facade": "A small flat-roofed box with a door and a window facing the road, a tower glazed on every face over its back corner, and sandbag walls either side of the way in.",
       "id": "guard_post",
       "plot": {
         "along": 18,
         "depth": 16
       },
       "program": {
+        "lookout": {
+          "purpose": "The tower room over the back corner, up the stair from the watch room, with a window on every face."
+        },
         "watch_room": {
-          "purpose": "One room for the picket: a desk for the log, a rack by the back wall and a locker for kit."
+          "purpose": "One room for the picket: a desk for the log, a rack by the front wall and a locker for kit."
         }
       },
       "references": [
-        "Road checkpoints and gate guardhouses of conscript armies of the 1970s and 1980s in Finland, Sweden, Austria and Yugoslavia: a one-room hut or blockwork box beside the road, sandbagged in front when the post was live."
+        "Road checkpoints and gate guardhouses of conscript armies of the 1970s and 1980s in Finland, Sweden, Austria and Yugoslavia: a one-room hut or blockwork box beside the road, sandbagged in front when the post was live, with a watch tower over it where the road had to be seen far off."
       ],
       "setting": "modern_1980s",
-      "storeys": [1, 1],
+      "storeys": [1, 2],
       "styles": ["work_site_block", "work_site_timber", "work_site_sheet"],
       "tags": ["late_modern", "central_european", "nordic", "balkan"]
     },
@@ -905,19 +908,27 @@
     },
     {
       "access": {
-        "entrance": [6, 1, 5],
+        "entrance": [8, 1, 6],
         "ground": "ground",
         "stairs": [],
         "storeys": [
           {
             "floor": 1,
             "id": "ground"
+          },
+          {
+            "floor": 7,
+            "id": "tower"
           }
         ]
       },
       "anchors": {
+        "lookout": {
+          "at": [12, 7, 8],
+          "kind": "standing"
+        },
         "watch_room": {
-          "at": [6, 1, 7],
+          "at": [8, 1, 9],
           "kind": "standing"
         }
       },
@@ -933,7 +944,7 @@
         "usage": ["Military"]
       },
       "ports": [],
-      "size": [14, 8, 10],
+      "size": [16, 14, 14],
       "slots": [
         {
           "at": [0, 0, 0],
@@ -947,11 +958,26 @@
             }
           ],
           "id": "shell",
-          "size": [14, 6, 10],
+          "size": [16, 6, 14],
           "turn": 0
         },
         {
           "at": [0, 6, 0],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_shell_tower",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "shell_tower",
+          "size": [16, 6, 14],
+          "turn": 0
+        },
+        {
+          "at": [0, 12, 0],
           "choices": [
             {
               "ref": {
@@ -962,11 +988,26 @@
             }
           ],
           "id": "roof",
-          "size": [14, 2, 10],
+          "size": [16, 2, 14],
           "turn": 0
         },
         {
-          "at": [5, 1, 3],
+          "at": [7, 1, 10],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_stair",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "stair",
+          "size": [6, 5, 2],
+          "turn": 0
+        },
+        {
+          "at": [7, 1, 4],
           "choices": [
             {
               "ref": {
@@ -989,7 +1030,7 @@
           "turn": 0
         },
         {
-          "at": [8, 2, 3],
+          "at": [10, 2, 4],
           "choices": [
             {
               "ref": {
@@ -1014,6 +1055,122 @@
             }
           ],
           "id": "window_0",
+          "size": [3, 3, 1],
+          "turn": 0
+        },
+        {
+          "at": [8, 8, 6],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_n_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_n_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_n_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "window_tower_0",
+          "size": [3, 3, 1],
+          "turn": 0
+        },
+        {
+          "at": [6, 8, 7],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_w_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_w_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_w_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "window_tower_1",
+          "size": [1, 3, 3],
+          "turn": 0
+        },
+        {
+          "at": [13, 8, 7],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_e_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_e_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_e_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "window_tower_2",
+          "size": [1, 3, 3],
+          "turn": 0
+        },
+        {
+          "at": [8, 8, 12],
+          "choices": [
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_s_clear",
+                "kind": "piece"
+              },
+              "weight": 3
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_s_broken",
+                "kind": "piece"
+              },
+              "weight": 2
+            },
+            {
+              "ref": {
+                "id": "military_checkpoint_casement_s_boarded",
+                "kind": "piece"
+              },
+              "weight": 1
+            }
+          ],
+          "id": "window_tower_3",
           "size": [3, 3, 1],
           "turn": 0
         }
@@ -5428,76 +5585,100 @@
       "id": "military_checkpoint_shell",
       "layers": [
         [
-          ",,,,,,,,,,,,,,",
-          ",,,,,====,,,,,",
-          ",,,,,====,,,,,",
-          "==============",
-          "==============",
-          "==============",
-          "==============",
-          "==============",
-          "==============",
-          "=============="
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,====,,,,,,",
+          ",,,,,,====,,,,,,",
+          ",,,,,,====,,,,,,",
+          ",,============,,",
+          ",,============,,",
+          ",,============,,",
+          ",,============,,",
+          ",,============,,",
+          ",,============,,",
+          ",,============,,",
+          ",,============,,",
+          ",,============,,",
+          ",,,,,,,,,,,,,,,,"
         ],
         [
-          ",,,,,____,,,,,",
-          ",ss,,____,,ss,",
-          ",ss,,____,,ss,",
-          "#####--#######",
-          "#....__..fff.#",
-          "#....__..fff.#",
-          "#LL.______...#",
-          "#...______.z.#",
-          "#RRRR....a.a.#",
-          "##############"
+          ",,,,,,____,,,,,,",
+          ",xx,,,____,,,xx,",
+          ",xx,,,____,,,xx,",
+          ",,,,,,____,,,,,,",
+          ",,#####--#####,,",
+          ",,#RRRR__...a#,,",
+          ",,#....__....#,,",
+          ",,#LL..__fff.#,,",
+          ",,#..____fff.#,,",
+          ",,#..____.z..#,,",
+          ",,#.a__------#,,",
+          ",,#..__------#,,",
+          ",,############,,",
+          ",,,,,,,,,,,,,,,,"
         ],
         [
-          ",,,,,____,,,,,",
-          ",ss,,____,,ss,",
-          ",ss,,____,,ss,",
-          "#####--#---###",
-          "#....__..fff.#",
-          "#....__..fff.#",
-          "#...______...#",
-          "#...______...#",
-          "#RRRR........#",
-          "##############"
+          ",,,,,,____,,,,,,",
+          ",xx,,,____,,,xx,",
+          ",xx,,,____,,,xx,",
+          ",,,,,,____,,,,,,",
+          ",,#####--#---#,,",
+          ",,#RRRR__....#,,",
+          ",,#....__....#,,",
+          ",,#....__fff.#,,",
+          ",,#..____fff.#,,",
+          ",,#..____....#,,",
+          ",,#..__------#,,",
+          ",,#..__------#,,",
+          ",,############,,",
+          ",,,,,,,,,,,,,,,,"
         ],
         [
-          ",,,,,____,,,,,",
-          ",,,,,____,,,,,",
-          ",,,,,____,,,,,",
-          "#####--#---###",
-          "#....__......#",
-          "#....__......#",
-          "#...______...#",
-          "#...______...#",
-          "#RRRR........#",
-          "##############"
+          ",,,,,,____,,,,,,",
+          ",,,,,,____,,,,,,",
+          ",,,,,,____,,,,,,",
+          ",,,,,,____,,,,,,",
+          ",,#####--#---#,,",
+          ",,#RRRR__....#,,",
+          ",,#....__....#,,",
+          ",,#....__....#,,",
+          ",,#..____....#,,",
+          ",,#..____....#,,",
+          ",,#..__------#,,",
+          ",,#..__------#,,",
+          ",,############,,",
+          ",,,,,,,,,,,,,,,,"
         ],
         [
-          ",,,,,____,,,,,",
-          ",,,,,____,,,,,",
-          ",,,,,____,,,,,",
-          "#####--#---###",
-          "#....__......#",
-          "#....__......#",
-          "#...______...#",
-          "#...______...#",
-          "#............#",
-          "##############"
+          ",,,,,,____,,,,,,",
+          ",,,,,,____,,,,,,",
+          ",,,,,,____,,,,,,",
+          ",,,,,,____,,,,,,",
+          ",,#####--#---#,,",
+          ",,#....__....#,,",
+          ",,#....__....#,,",
+          ",,#....__....#,,",
+          ",,#..____....#,,",
+          ",,#..____....#,,",
+          ",,#..__------#,,",
+          ",,#..__------#,,",
+          ",,############,,",
+          ",,,,,,,,,,,,,,,,"
         ],
         [
-          ",,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,",
-          "##############",
-          "#............#",
-          "#............#",
-          "#............#",
-          "#............#",
-          "#............#",
-          "##############"
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,############,,",
+          ",,#..........#,,",
+          ",,#..........#,,",
+          ",,#..........#,,",
+          ",,#..........#,,",
+          ",,#..........#,,",
+          ",,#..._------#,,",
+          ",,#..._------#,,",
+          ",,############,,",
+          ",,,,,,,,,,,,,,,,"
         ]
       ],
       "lootContext": {
@@ -5508,76 +5689,100 @@
       "ownership": {
         "layers": [
           [
-            "..............",
-            ".....SSSS.....",
-            ".....SSSS.....",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS"
+            "................",
+            "......SSSS......",
+            "......SSSS......",
+            "......SSSS......",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "................"
           ],
           [
-            ".....RRRR.....",
-            ".SS..RRRR..SS.",
-            ".SS..RRRR..SS.",
-            "SSSSS..SSSSSSS",
-            "SAAAARRAASSSAS",
-            "SAAAARRAASSSAS",
-            "SSSARRRRRRAAAS",
-            "SAAARRRRRRAAAS",
-            "SSSSSAAAASASAS",
-            "SSSSSSSSSSSSSS"
+            "......RRRR......",
+            ".SS...RRRR...SS.",
+            ".SS...RRRR...SS.",
+            "......RRRR......",
+            "..SSSSS..SSSSS..",
+            "..SSSSSRRAAASS..",
+            "..SAAAARRAAAAS..",
+            "..SSSAARRSSSAS..",
+            "..SAARRRRSSSAS..",
+            "..SAARRRRAAAAS..",
+            "..SASRR......S..",
+            "..SAARR......S..",
+            "..SSSSSSSSSSSS..",
+            "................"
           ],
           [
-            ".....RRRR.....",
-            ".SS..RRRR..SS.",
-            ".SS..RRRR..SS.",
-            "SSSSS..S...SSS",
-            "SAAAARRAASSSAS",
-            "SAAAARRAASSSAS",
-            "SAAARRRRRRAAAS",
-            "SAAARRRRRRAAAS",
-            "SSSSSAAAAAAAAS",
-            "SSSSSSSSSSSSSS"
+            "......RRRR......",
+            ".SS...RRRR...SS.",
+            ".SS...RRRR...SS.",
+            "......RRRR......",
+            "..SSSSS..S...S..",
+            "..SSSSSRRAAAAS..",
+            "..SAAAARRAAAAS..",
+            "..SAAAARRSSSAS..",
+            "..SAARRRRSSSAS..",
+            "..SAARRRRAAAAS..",
+            "..SAARR......S..",
+            "..SAARR......S..",
+            "..SSSSSSSSSSSS..",
+            "................"
           ],
           [
-            ".....RRRR.....",
-            ".....RRRR.....",
-            ".....RRRR.....",
-            "SSSSS..S...SSS",
-            "SAAAARRAAAAAAS",
-            "SAAAARRAAAAAAS",
-            "SAAARRRRRRAAAS",
-            "SAAARRRRRRAAAS",
-            "SSSSSAAAAAAAAS",
-            "SSSSSSSSSSSSSS"
+            "......RRRR......",
+            "......RRRR......",
+            "......RRRR......",
+            "......RRRR......",
+            "..SSSSS..S...S..",
+            "..SSSSSRRAAAAS..",
+            "..SAAAARRAAAAS..",
+            "..SAAAARRAAAAS..",
+            "..SAARRRRAAAAS..",
+            "..SAARRRRAAAAS..",
+            "..SAARR......S..",
+            "..SAARR......S..",
+            "..SSSSSSSSSSSS..",
+            "................"
           ],
           [
-            ".....RRRR.....",
-            ".....RRRR.....",
-            ".....RRRR.....",
-            "SSSSS..S...SSS",
-            "SAAAARRAAAAAAS",
-            "SAAAARRAAAAAAS",
-            "SAAARRRRRRAAAS",
-            "SAAARRRRRRAAAS",
-            "SAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSS"
+            "......RRRR......",
+            "......RRRR......",
+            "......RRRR......",
+            "......RRRR......",
+            "..SSSSS..S...S..",
+            "..SAAAARRAAAAS..",
+            "..SAAAARRAAAAS..",
+            "..SAAAARRAAAAS..",
+            "..SAARRRRAAAAS..",
+            "..SAARRRRAAAAS..",
+            "..SAARR......S..",
+            "..SAARR......S..",
+            "..SSSSSSSSSSSS..",
+            "................"
           ],
           [
-            "..............",
-            "..............",
-            "..............",
-            "SSSSSSSSSSSSSS",
-            "SAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAS",
-            "SAAAAAAAAAAAAS",
-            "SSSSSSSSSSSSSS"
+            "................",
+            "................",
+            "................",
+            "................",
+            "..SSSSSSSSSSSS..",
+            "..SAAAAAAAAAAS..",
+            "..SAAAAAAAAAAS..",
+            "..SAAAAAAAAAAS..",
+            "..SAAAAAAAAAAS..",
+            "..SAAAAAAAAAAS..",
+            "..SAAAR......S..",
+            "..SAAAR......S..",
+            "..SSSSSSSSSSSS..",
+            "................"
           ]
         ]
       },
@@ -5607,7 +5812,7 @@
           "loot": "equipment_locker"
         },
         "R": {
-          "facing": "n",
+          "facing": "s",
           "furniture": "rifle_rack",
           "loot": "armoury_arms"
         },
@@ -5628,7 +5833,7 @@
           "furniture": "field_desk",
           "loot": "site_military_stores"
         },
-        "s": {
+        "x": {
           "material": "sandbags",
           "role": "trim"
         },
@@ -5642,7 +5847,281 @@
         }
       },
       "ports": [],
-      "size": [14, 6, 10],
+      "size": [16, 6, 14],
+      "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
+      "id": "military_checkpoint_shell_tower",
+      "layers": [
+        [
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,############,,",
+          ",,#^^^^^^^^^^#,,",
+          ",,#^^^^^^^^^^#,,",
+          ",,#^^^^^^^^^^#,,",
+          ",,#^^^^^^^^^^#,,",
+          ",,#^^^^^^^^^^#,,",
+          ",,#^^^^_____^#,,",
+          ",,#^^^^_____^#,,",
+          ",,############,,",
+          ",,,,,,,,,,,,,,,,"
+        ],
+        [
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,~~~~~~~~~~~~,,",
+          ",,~~~~~~~~~~~~,,",
+          ",,~~~~########,,",
+          ",,~~~~#..z.__#,,",
+          ",,~~~~#....__#,,",
+          ",,~~~~#rrrr__#,,",
+          ",,~~~~#______#,,",
+          ",,~~~~#______#,,",
+          ",,~~~~########,,",
+          ",,,,,,,,,,,,,,,,"
+        ],
+        [
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,............,,",
+          ",,............,,",
+          ",,....##---###,,",
+          ",,....-....__-,,",
+          ",,....-....__-,,",
+          ",,....-rrrr__-,,",
+          ",,....#______#,,",
+          ",,....#______#,,",
+          ",,....##---###,,",
+          ",,,,,,,,,,,,,,,,"
+        ],
+        [
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,............,,",
+          ",,............,,",
+          ",,....##---###,,",
+          ",,....-....__-,,",
+          ",,....-....__-,,",
+          ",,....-....__-,,",
+          ",,....#______#,,",
+          ",,....#______#,,",
+          ",,....##---###,,",
+          ",,,,,,,,,,,,,,,,"
+        ],
+        [
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,............,,",
+          ",,............,,",
+          ",,....##---###,,",
+          ",,....-....__-,,",
+          ",,....-....__-,,",
+          ",,....-....__-,,",
+          ",,....#______#,,",
+          ",,....#______#,,",
+          ",,....##---###,,",
+          ",,,,,,,,,,,,,,,,"
+        ],
+        [
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,............,,",
+          ",,............,,",
+          ",,....########,,",
+          ",,....#......#,,",
+          ",,....#......#,,",
+          ",,....#......#,,",
+          ",,....#......#,,",
+          ",,....#......#,,",
+          ",,....########,,",
+          ",,,,,,,,,,,,,,,,"
+        ]
+      ],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [
+          [
+            "................",
+            "................",
+            "................",
+            "................",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSRRRRRSS..",
+            "..SSSSSRRRRRSS..",
+            "..SSSSSSSSSSSS..",
+            "................"
+          ],
+          [
+            "................",
+            "................",
+            "................",
+            "................",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSSSSSSSS..",
+            "..SSSSSAAAARRS..",
+            "..SSSSSAAAARRS..",
+            "..SSSSSSSSSRRS..",
+            "..SSSSSRRRRRRS..",
+            "..SSSSSRRRRRRS..",
+            "..SSSSSSSSSSSS..",
+            "................"
+          ],
+          [
+            "................",
+            "................",
+            "................",
+            "................",
+            "..AAAAAAAAAAAA..",
+            "..AAAAAAAAAAAA..",
+            "..AAAASS...SSS..",
+            "..AAAA.AAAARR...",
+            "..AAAA.AAAARR...",
+            "..AAAA.SSSSRR...",
+            "..AAAASRRRRRRS..",
+            "..AAAASRRRRRRS..",
+            "..AAAASS...SSS..",
+            "................"
+          ],
+          [
+            "................",
+            "................",
+            "................",
+            "................",
+            "..AAAAAAAAAAAA..",
+            "..AAAAAAAAAAAA..",
+            "..AAAASS...SSS..",
+            "..AAAA.AAAARR...",
+            "..AAAA.AAAARR...",
+            "..AAAA.AAAARR...",
+            "..AAAASRRRRRRS..",
+            "..AAAASRRRRRRS..",
+            "..AAAASS...SSS..",
+            "................"
+          ],
+          [
+            "................",
+            "................",
+            "................",
+            "................",
+            "..AAAAAAAAAAAA..",
+            "..AAAAAAAAAAAA..",
+            "..AAAASS...SSS..",
+            "..AAAA.AAAARR...",
+            "..AAAA.AAAARR...",
+            "..AAAA.AAAARR...",
+            "..AAAASRRRRRRS..",
+            "..AAAASRRRRRRS..",
+            "..AAAASS...SSS..",
+            "................"
+          ],
+          [
+            "................",
+            "................",
+            "................",
+            "................",
+            "..AAAAAAAAAAAA..",
+            "..AAAAAAAAAAAA..",
+            "..AAAASSSSSSSS..",
+            "..AAAASAAAAAAS..",
+            "..AAAASAAAAAAS..",
+            "..AAAASAAAAAAS..",
+            "..AAAASAAAAAAS..",
+            "..AAAASAAAAAAS..",
+            "..AAAASSSSSSSS..",
+            "................"
+          ]
+        ]
+      },
+      "palette": {
+        "#": {
+          "material": "walls",
+          "role": "shell"
+        },
+        ",": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "-": {
+          "material": "opening",
+          "role": "opening"
+        },
+        ".": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "=": {
+          "material": "footing",
+          "role": "support"
+        },
+        "L": {
+          "furniture": "footlocker",
+          "loot": "equipment_locker"
+        },
+        "R": {
+          "facing": "s",
+          "furniture": "rifle_rack",
+          "loot": "armoury_arms"
+        },
+        "^": {
+          "material": "roof_deck",
+          "role": "interior_floor"
+        },
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "a": {
+          "furniture": "ammo_can",
+          "loot": "armoury_ammunition"
+        },
+        "f": {
+          "facing": "s",
+          "furniture": "field_desk",
+          "loot": "site_military_stores"
+        },
+        "r": {
+          "material": "walls",
+          "role": "shell"
+        },
+        "x": {
+          "material": "sandbags",
+          "role": "trim"
+        },
+        "z": {
+          "chance": 0.5,
+          "spawn": "military_shambler"
+        },
+        "~": {
+          "material": "roofing",
+          "role": "roof"
+        }
+      },
+      "ports": [],
+      "size": [16, 6, 14],
       "style": "work_site_timber"
     },
     {
@@ -5650,28 +6129,36 @@
       "id": "military_checkpoint_roof",
       "layers": [
         [
-          ",,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,",
-          "##############",
-          "#^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^#",
-          "#^^^^^^^^^^^^#",
-          "##############"
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,########,,",
+          ",,,,,,#^^^^^^#,,",
+          ",,,,,,#^^^^^^#,,",
+          ",,,,,,#^^^^^^#,,",
+          ",,,,,,#^^^^^^#,,",
+          ",,,,,,#^^^^^^#,,",
+          ",,,,,,########,,",
+          ",,,,,,,,,,,,,,,,"
         ],
         [
-          ",,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,",
-          ",,,,,,,,,,,,,,",
-          "~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~",
-          "~~~~~~~~~~~~~~"
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,,,,,,,,,,,",
+          ",,,,,,~~~~~~~~,,",
+          ",,,,,,~~~~~~~~,,",
+          ",,,,,,~~~~~~~~,,",
+          ",,,,,,~~~~~~~~,,",
+          ",,,,,,~~~~~~~~,,",
+          ",,,,,,~~~~~~~~,,",
+          ",,,,,,~~~~~~~~,,",
+          ",,,,,,,,,,,,,,,,"
         ]
       ],
       "lootContext": {
@@ -5682,28 +6169,36 @@
       "ownership": {
         "layers": [
           [
-            "..............",
-            "..............",
-            "..............",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS"
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "................"
           ],
           [
-            "..............",
-            "..............",
-            "..............",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS",
-            "SSSSSSSSSSSSSS"
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "......SSSSSSSS..",
+            "................"
           ]
         ]
       },
@@ -5733,7 +6228,7 @@
           "loot": "equipment_locker"
         },
         "R": {
-          "facing": "n",
+          "facing": "s",
           "furniture": "rifle_rack",
           "loot": "armoury_arms"
         },
@@ -5754,7 +6249,11 @@
           "furniture": "field_desk",
           "loot": "site_military_stores"
         },
-        "s": {
+        "r": {
+          "material": "walls",
+          "role": "shell"
+        },
+        "x": {
           "material": "sandbags",
           "role": "trim"
         },
@@ -5768,7 +6267,45 @@
         }
       },
       "ports": [],
-      "size": [14, 2, 10],
+      "size": [16, 2, 14],
+      "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
+      "id": "military_checkpoint_stair",
+      "layers": [
+        ["pppppp", "pppppp"],
+        ["_ppppp", "_ppppp"],
+        ["__pppp", "__pppp"],
+        ["___ppp", "___ppp"],
+        ["____pp", "____pp"]
+      ],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [
+          ["SSSSSS", "SSSSSS"],
+          ["RSSSSS", "RSSSSS"],
+          ["RRSSSS", "RRSSSS"],
+          ["RRRSSS", "RRRSSS"],
+          ["RRRRSS", "RRRRSS"]
+        ]
+      },
+      "palette": {
+        "_": {
+          "material": "opening",
+          "role": "opening"
+        },
+        "p": {
+          "material": "footing",
+          "role": "support"
+        }
+      },
+      "ports": [],
+      "size": [6, 5, 2],
       "style": "work_site_timber"
     },
     {
@@ -5814,6 +6351,81 @@
       },
       "ports": [],
       "size": [2, 4, 1],
+      "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
+      "id": "military_checkpoint_casement_e_clear",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "e",
+          "fixed": true,
+          "furniture": "clear_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
+      "style": "work_site_timber"
+    },
+    {
+      "aftermath": ["broken"],
+      "anchors": {},
+      "id": "military_checkpoint_casement_e_broken",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "e",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
+      "style": "work_site_timber"
+    },
+    {
+      "aftermath": ["boarded"],
+      "anchors": {},
+      "id": "military_checkpoint_casement_e_boarded",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "boarding": {
+            "side": "front",
+            "type": "wood_window_boarding"
+          },
+          "facing": "e",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
       "style": "work_site_timber"
     },
     {
@@ -5889,6 +6501,156 @@
       },
       "ports": [],
       "size": [3, 3, 1],
+      "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
+      "id": "military_checkpoint_casement_s_clear",
+      "layers": [["WWW"], ["WWW"], ["WWW"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSS"], ["SSS"], ["SSS"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "clear_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [3, 3, 1],
+      "style": "work_site_timber"
+    },
+    {
+      "aftermath": ["broken"],
+      "anchors": {},
+      "id": "military_checkpoint_casement_s_broken",
+      "layers": [["WWW"], ["WWW"], ["WWW"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSS"], ["SSS"], ["SSS"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [3, 3, 1],
+      "style": "work_site_timber"
+    },
+    {
+      "aftermath": ["boarded"],
+      "anchors": {},
+      "id": "military_checkpoint_casement_s_boarded",
+      "layers": [["WWW"], ["WWW"], ["WWW"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["SSS"], ["SSS"], ["SSS"]]
+      },
+      "palette": {
+        "W": {
+          "boarding": {
+            "side": "front",
+            "type": "wood_window_boarding"
+          },
+          "facing": "s",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [3, 3, 1],
+      "style": "work_site_timber"
+    },
+    {
+      "anchors": {},
+      "id": "military_checkpoint_casement_w_clear",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "w",
+          "fixed": true,
+          "furniture": "clear_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
+      "style": "work_site_timber"
+    },
+    {
+      "aftermath": ["broken"],
+      "anchors": {},
+      "id": "military_checkpoint_casement_w_broken",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "facing": "w",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
+      "style": "work_site_timber"
+    },
+    {
+      "aftermath": ["boarded"],
+      "anchors": {},
+      "id": "military_checkpoint_casement_w_boarded",
+      "layers": [["W", "W", "W"], ["W", "W", "W"], ["W", "W", "W"]],
+      "lootContext": {
+        "lowerTiers": true,
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "ownership": {
+        "layers": [["S", "S", "S"], ["S", "S", "S"], ["S", "S", "S"]]
+      },
+      "palette": {
+        "W": {
+          "boarding": {
+            "side": "front",
+            "type": "wood_window_boarding"
+          },
+          "facing": "w",
+          "fixed": true,
+          "furniture": "broken_casement_window"
+        }
+      },
+      "ports": [],
+      "size": [1, 3, 3],
       "style": "work_site_timber"
     },
     {
@@ -6411,8 +7173,8 @@
         ],
         [
           ",,,,,,,,____,,,,,,,,",
-          ",ss,ss,,____,,ss,ss,",
-          ",ss,ss,,____,,ss,ss,",
+          ",xx,xx,,____,,xx,xx,",
+          ",xx,xx,,____,,xx,xx,",
           "#########--#########",
           "#fff.....__......LL#",
           "#fff.....__........#",
@@ -6429,8 +7191,8 @@
         ],
         [
           ",,,,,,,,____,,,,,,,,",
-          ",ss,ss,,____,,ss,ss,",
-          ",ss,ss,,____,,ss,ss,",
+          ",xx,xx,,____,,xx,xx,",
+          ",xx,xx,,____,,xx,xx,",
           "#########--#########",
           "#fff.....__........#",
           "#fff.....__........#",
@@ -6681,7 +7443,7 @@
           "furniture": "field_desk",
           "loot": "hq_field_supplies"
         },
-        "s": {
+        "x": {
           "material": "sandbags",
           "role": "trim"
         },
@@ -6852,7 +7614,7 @@
           "furniture": "field_desk",
           "loot": "hq_field_supplies"
         },
-        "s": {
+        "x": {
           "material": "sandbags",
           "role": "trim"
         },

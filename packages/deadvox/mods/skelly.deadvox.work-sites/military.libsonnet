@@ -21,16 +21,21 @@ local cot = t.thing('camp_cot', 1);
     brief {
       id: 'guard_post',
       plot: { along: 18, depth: 16 },
+      storeys: [1, 2],
       styles: ['work_site_block', 'work_site_timber', 'work_site_sheet'],
       program: {
-        watch_room: { purpose: 'One room for the picket: a desk for the log, a rack by the back wall and a locker for kit.' },
+        watch_room: { purpose: 'One room for the picket: a desk for the log, a rack by the front wall and a locker for kit.' },
+        lookout: { purpose: 'The tower room over the back corner, up the stair from the watch room, with a window on every face.' },
       },
       references: [
         'Road checkpoints and gate guardhouses of conscript armies of the 1970s and 1980s in Finland, Sweden, Austria ' +
-        'and Yugoslavia: a one-room hut or blockwork box beside the road, sandbagged in front when the post was live.',
+        'and Yugoslavia: a one-room hut or blockwork box beside the road, sandbagged in front when the post was live, ' +
+        'with a watch tower over it where the road had to be seen far off.',
       ],
-      facade: 'A small flat-roofed box with a door and a window facing the road, and sandbag walls either side of the way in.',
-      cover: 'The sandbags give cover to a crouched body in front; inside there is one door and one window and nowhere to fall back to.',
+      facade: 'A small flat-roofed box with a door and a window facing the road, a tower glazed on every face over its back ' +
+              'corner, and sandbag walls either side of the way in.',
+      cover: 'The sandbags give cover to a crouched body in front; inside there is one door, and the only place to fall back to ' +
+             'is up the stair into the tower, which sees every way and has no other way down.',
     },
     brief {
       id: 'barrack_block',
@@ -64,25 +69,59 @@ local cot = t.thing('camp_cot', 1);
     },
   ],
   sites: [
+    // The hut, with a tower over its back corner. The flight climbs east along the back wall from the watch room; the
+    // tower is as long as the flight's well and landing, and a rail keeps the lookout off the well.
     kit.site(site('military_checkpoint', 'guard_post', 'Tier1', 'work_site_timber') {
-      storeys: [{ id: 'ground', rooms: { watch_room: [6, 7] }, plan: [
-        ',,,,,::::,,,,,',
-        ',ss,,;;;;,,ss,',
-        ',ss,,;;;;,,ss,',
-        '#####DD#WWW###',
-        '#....__..fff.#',
-        '#....__..fff.#',
-        '#LL.______...#',
-        '#...______.z.#',
-        '#RRRR....a.a.#',
-        '##############',
-      ] }],
+      storeys: [
+        {
+          id: 'ground',
+          rooms: { watch_room: [8, 9] },
+          stair: { climb: 'e' },
+          plan: [
+            ',,,,,,::::,,,,,,',
+            ',xx,,,;;;;,,,xx,',
+            ',xx,,,;;;;,,,xx,',
+            ',,,,,,;;;;,,,,,,',
+            ',,#####DD#WWW#,,',
+            ',,#RRRR__...a#,,',
+            ',,#....__....#,,',
+            ',,#LL..__fff.#,,',
+            ',,#..____fff.#,,',
+            ',,#..____.z..#,,',
+            ',,#.a__ssssss#,,',
+            ',,#..__ssssss#,,',
+            ',,############,,',
+            ',,,,,,,,,,,,,,,,',
+          ],
+        },
+        {
+          id: 'tower',
+          rooms: { lookout: [12, 8] },
+          legend: { N: t.window('n'), S: t.window('s'), E: t.window('e'), V: t.window('w'), r: t.rail() },
+          plan: [
+            ',,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,',
+            ',,************,,',
+            ',,************,,',
+            ',,****##NNN###,,',
+            ',,****V..z.__E,,',
+            ',,****V....__E,,',
+            ',,****Vrrrr__E,,',
+            ',,****#sssss_#,,',
+            ',,****#sssss_#,,',
+            ',,****##SSS###,,',
+            ',,,,,,,,,,,,,,,,',
+          ],
+        },
+      ],
       legend: {
-        D: t.door(), W: t.window(), s: t.sandbags,
+        D: t.door(), W: t.window(), x: t.sandbags,
         // The field supplies hold nothing at Tier1, so the picket's desk draws the stores.
-        f: fieldDesk('s', 'site_military_stores'), L: locker, R: rack('n'), a: t.stocked('ammo_can', 1, 'armoury_ammunition'), z: soldier,
+        f: fieldDesk('s', 'site_military_stores'), L: locker, R: rack('s'), a: t.stocked('ammo_can', 1, 'armoury_ammunition'), z: soldier,
       },
-      entrance: [6, 5],
+      entrance: [8, 6],
     }),
     kit.site(site('military_barrack_block', 'barrack_block', 'Tier2', 'work_site_block') + plans.oneStorey(plans.block, {
       dormitory: plans.block.left, day_room: plans.block.right,
@@ -97,7 +136,7 @@ local cot = t.thing('camp_cot', 1);
       guard_room: plans.bunker.front, arms_room: plans.bunker.back,
     }) {
       legend: plans.legend(plans.bunker, {
-        A: t.door('steel_armoury_door'), B: t.door('steel_armoury_door'), s: t.sandbags,
+        A: t.door('steel_armoury_door'), B: t.door('steel_armoury_door'), x: t.sandbags,
         f: fieldDesk('s'), L: locker, R: rack('s'), Q: rack('s'), a: ammo, b: ammo, H: cabinet, G: cabinet,
         y: soldier, z: soldier,
       }),

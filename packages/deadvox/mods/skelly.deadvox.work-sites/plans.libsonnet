@@ -80,14 +80,14 @@
     right: [20, 7],
   },
   // A strongroom behind a guard room, sandbagged in front. Marks: A the outer door, B the inner, f 3x2, L 2x1,
-  // R and Q 4x1 against the inner front wall, a and b 2x2, H and G 3x2, s sandbags, y and z one cell.
+  // R and Q 4x1 against the inner front wall, a and b 2x2, H and G 3x2, x sandbags, y and z one cell.
   bunker:: {
     indoors: 'fLRQabHGyz',
-    outdoors: 's',
+    outdoors: 'x',
     plan: [
       ',,,,,,,,::::,,,,,,,,',
-      ',ss,ss,,;;;;,,ss,ss,',
-      ',ss,ss,,;;;;,,ss,ss,',
+      ',xx,xx,,;;;;,,xx,xx,',
+      ',xx,xx,,;;;;,,xx,xx,',
       '#########AA#########',
       '#fff.....__......LL#',
       '#fff.....__........#',
