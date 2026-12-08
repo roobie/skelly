@@ -571,6 +571,15 @@ const vehicleOptionTemplate = (
         </div>
       `;
 
+const powerControlTemplate = (
+  uid: number,
+  panel: PowerControlPanel,
+  dispatch: (payload: ReplayActionPayload) => void,
+): TemplateResult => html`<div class="inv-power-control" data-power-control=${uid}>
+  ${panel.status === undefined ? nothing : html`<div>${panel.status}</div>`}
+  <button type="button" class="inv-option" @click=${() => dispatch(panel.payload)}>${panel.label}</button>
+</div>`;
+
 const vehicleTemplate = (
   vehicle: VehicleViewModel,
   dispatch: (payload: ReplayActionPayload) => void,
@@ -885,14 +894,7 @@ const inventoryTemplate = (
             }${conditionMark(furniture.condition)}${furniture.label}</label>
             ${furnitureBodyTemplate(furniture, search, text, keys)}
             ${furniture.housingFaults.map((fault) => html`<div data-housing-fault=${fault.slot}><span>${fault.name}</span> ${fault.detail ? factDetail(fault.label, fault.detail) : fault.label}</div>`)}
-            ${
-              furniture.powerControl
-                ? html`<div class="inv-power-control" data-power-control=${furniture.uid}>
-                    ${furniture.powerControl.status === undefined ? nothing : html`<div>${furniture.powerControl.status}</div>`}
-                    <button type="button" class="inv-option" @click=${() => attachmentAction(furniture.powerControl!.payload)}>${furniture.powerControl.label}</button>
-                  </div>`
-                : nothing
-            }
+            ${furniture.powerControl ? powerControlTemplate(furniture.uid, furniture.powerControl, attachmentAction) : nothing}
             ${
               furniture.charger
                 ? html`<div class="inv-charger" data-charger=${furniture.uid}>

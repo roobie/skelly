@@ -2,6 +2,7 @@ local kit = import 'tools/jsonnet/lib/start-kit.libsonnet';
 {
   templates: [{
     id: 'power_controls_pad', size: [16, 5, 6],
+    lootContext: { usage: ['Residential'], tier: 'Tier1' },
     palette: {
       '.': 'air', '=': 'concrete',
       T: { furniture: 'turbo_generator', fixed: true },

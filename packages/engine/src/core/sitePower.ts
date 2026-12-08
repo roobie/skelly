@@ -128,7 +128,8 @@ export interface PowerControl {
 }
 
 /** A grid with no production and no stored energy has nothing to give, so nothing it asks for is drawn. */
-const nothingToGive = ({ production, stored }: ReturnType<PowerNetwork['load']>): boolean => production === 0 && !stored;
+const nothingToGive = ({ production, stored }: ReturnType<PowerNetwork['load']>): boolean =>
+  production === 0 && !stored;
 
 /** Authored building wiring does not depend on which columns have streamed in. */
 export class SitePower {
@@ -176,7 +177,7 @@ export class SitePower {
       if (spec.requires) {
         this.bindModule(device);
       }
-      const kind = registry.powerDevices.get(spec.device)!.kind;
+      const { kind } = registry.powerDevices.get(spec.device)!;
       if (kind === 'consumer' && !def.charger && this.inventory && this.arrived) {
         this.loads.set(id, device);
       }

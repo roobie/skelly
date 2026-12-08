@@ -202,7 +202,11 @@ describe('house supply and player controls', () => {
     const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
     const restored = fixture(43_200, decoded.snapshot);
     const moved = restored.session.entities.byUid(lamp.uid)!;
-    expect(restored.session.power!.control(moved)).toEqual({ id: expect.any(String), enabled: true, supply: 'unwired' });
+    expect(restored.session.power!.control(moved)).toEqual({
+      id: expect.any(String),
+      enabled: true,
+      supply: 'unwired',
+    });
     expect(restored.session.power!.isPowered(device)).toBe(false);
     expect(restored.session.liftFurniture(moved.uid)).toBeUndefined();
     expect(restored.session.placeFurniture(home)).toBeUndefined();

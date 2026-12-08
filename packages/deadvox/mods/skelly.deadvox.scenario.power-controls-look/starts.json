@@ -284,6 +284,10 @@
           "................"
         ]
       ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
       "palette": {
         ".": "air",
         "=": "concrete",

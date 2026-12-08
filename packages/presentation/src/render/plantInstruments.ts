@@ -25,6 +25,10 @@ type Box = Look['panel'][number];
 type SlotAnchor = NonNullable<FurnitureDef['slotAnchors']>[number];
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
+/** The gauge needle's angle for a grid load: along the scale up to full load, and at the overload stop beyond it. */
+const needleDegrees = (gauge: NonNullable<Look['gauge']>, load: number): number =>
+  load > 1 ? gauge.overloadDegrees : gauge.emptyDegrees + (gauge.fullDegrees - gauge.emptyDegrees) * load;
+
 /** Places a slot's flag on its anchor's mount, in the frame of the panel that stands at `offset`. */
 const mountFlag = (frame: Group, { position, orientationDegrees, flagMount }: SlotAnchor, offset: Look['offset']) => {
   const anchor = anchorTurn(orientationDegrees);
@@ -173,11 +177,7 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
         : 0;
       pin.rotation.z = radians(dial.steps[step]! + sway);
       if (gauge && needle) {
-        needle.rotation.z = radians(
-          reading.load > 1
-            ? gauge.overloadDegrees
-            : gauge.emptyDegrees + (gauge.fullDegrees - gauge.emptyDegrees) * reading.load,
-        );
+        needle.rotation.z = radians(needleDegrees(gauge, reading.load));
       }
       for (const flag of flags) {
         const failed = reading.failures.some(({ slot }) => slot === flag.slot);
