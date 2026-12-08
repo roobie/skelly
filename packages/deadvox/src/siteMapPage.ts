@@ -122,6 +122,8 @@ const showErrors = () => {
 };
 
 const showBuildError = (error: unknown) => {
+  // biome-ignore lint/suspicious/noConsole: the panel shows only the message; the console keeps the stack and cause.
+  console.error(error);
   errors.build = error instanceof Error ? error.message : String(error);
   showErrors();
 };
@@ -1139,6 +1141,8 @@ if (import.meta.hot) {
     if (event.phase === 'started') {
       status.textContent = 'Recompiling content…';
     } else if (event.phase === 'failed') {
+      // biome-ignore lint/suspicious/noConsole: a compile failure belongs beside the page's other errors in the console.
+      console.error(`Content compile failed: ${event.message}`);
       errors.compile = event.message;
       showErrors();
       status.textContent = 'Content compile failed · showing the last good map';
