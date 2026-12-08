@@ -78,25 +78,26 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
     },
   ],
   sites: [
-    kit.site(site('industry_goods_shed', 'lock_up_store', 'Tier1', 'work_site_timber') + plans.store {
+    kit.site(site('industry_goods_shed', 'lock_up_store', 'Tier1', 'work_site_timber') + plans.oneStorey(plans.store, {
+      stores_floor: plans.store.room,
+    }) {
       legend: plans.legend(plans.store, {
         D: t.door(), W: t.window(),
         c: t.crate('site_freight_goods'), k: t.crate('junk'),
         S: t.shelf('site_freight_goods'), T: t.shelf('shelf'), U: t.shelf('junk'), z: t.spawn('shambler'),
       }),
-      rooms: { stores_floor: plans.store.room },
     }),
-    kit.site(site('industry_fuel_store', 'lock_up_store', 'Tier2', 'work_site_block') + plans.store {
+    kit.site(site('industry_fuel_store', 'lock_up_store', 'Tier2', 'work_site_block') + plans.oneStorey(plans.store, {
+      stores_floor: plans.store.room,
+    }) {
       legend: plans.legend(plans.store, {
         D: t.door('steel_armoury_door'), W: { kind: 'wall' },
         c: t.crate('site_fuel_stock'), k: t.crate('site_fuel_stock'),
         S: t.shelf('site_fuel_stock'), T: t.shelf('site_fuel_stock'), U: t.shelf('building_tools'), z: worker,
       }),
-      rooms: { stores_floor: plans.store.room },
     }),
     kit.site(site('industry_machine_shop', 'machine_shop', 'Tier2', 'work_site_brick') {
-      height: 6,
-      plan: [
+      storeys: [{ id: 'ground', height: 6, rooms: { shop_floor: [8, 7] }, plan: [
         ',,,,,::::,,,,,,,',
         '######DD##WWW###',
         '#www..__....mmm#',
@@ -108,17 +109,16 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         '#vvv.z.....z.kk#',
         '#vvv..SS.TT..kk#',
         '################',
-      ],
+      ] }],
       legend: {
         D: t.door(), W: t.window(),
         w: bench, v: bench, g: grinder, m: sheets, k: t.crate('site_machine_stock'),
         S: t.shelf('site_machine_stock'), T: t.shelf('building_tools'), z: worker,
       },
-      rooms: { shop_floor: [8, 7] },
       entrance: [7, 3],
     }),
     kit.site(site('industry_scrap_yard', 'scrap_yard', 'Tier2', 'work_site_sheet') {
-      plan: [
+      storeys: [{ id: 'ground', rooms: { yard: [13, 14], hut: [13, 20] }, plan: [
         ',,,,,,,,,,,::::,,,,,,,,,,,',
         'FFFFFFFFFFF;;;;FFFFFFFFFFF',
         'F,,,,,,,,,,;;;;,,,,,,,,,,F',
@@ -143,18 +143,16 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         'F,,,,,,#SS..z..TT.#,,,,,,F',
         'F,,,,,,############,,,,,,F',
         'FFFFFFFFFFFFFFFFFFFFFFFFFF',
-      ],
+      ] }],
       legend: {
         D: t.door(), F: t.fence,
         v: t.outdoors(t.thing('workshop_stripped_car', 4, 'n')), p: t.outdoors(pile), q: t.outdoors(pile),
         t: bench, c: t.crate('garage_stock'), S: t.shelf('site_machine_stock'), T: t.shelf('garage_stock'), z: worker,
       },
-      rooms: { yard: [13, 14], hut: [13, 20] },
       entrance: [13, 17],
     }),
     kit.site(site('industry_sawmill', 'sawmill', 'Tier2', 'work_site_timber') {
-      height: 6,
-      plan: [
+      storeys: [{ id: 'ground', height: 6, rooms: { saw_floor: [9, 7], office: [20, 7] }, plan: [
         ',,,,,,,::::,,,,,,,,,,,,,',
         ',C....C.__.C...C########',
         ',bb.....__...lll#.ttt..#',
@@ -167,18 +165,18 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         ',kk......www....#....cc#',
         ',C....C.z..C...C#SS.TT.#',
         ',,,,,,,,,,,,,,,,########',
-      ],
+      ] }],
       legend: {
         C: t.column(6),
         b: boards, l: t.thing('log_pile', 3), k: t.crate('site_timber_stock'), w: bench,
         t: t.desk('desk', 's'), c: t.crate('site_timber_stock'), S: t.shelf('site_timber_stock'), T: t.shelf('building_tools'),
         z: worker,
       },
-      rooms: { saw_floor: [9, 7], office: [20, 7] },
       entrance: [9, 3],
     }),
-    kit.site(site('industry_metalworks', 'works_depot', 'Tier3', 'work_site_brick') + plans.compound {
-      height: 6,
+    kit.site(site('industry_metalworks', 'works_depot', 'Tier3', 'work_site_brick') + plans.oneStorey(plans.compound, {
+      yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
+    }, 6) {
       legend: plans.legend(plans.compound, {
         D: t.door(), E: t.door(), W: t.window(), F: t.fence,
         n: t.outdoors(sheets),
@@ -186,21 +184,19 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         t: bench, S: t.shelf('building_tools', 's'), w: bench, k: t.crate('site_machine_stock'),
         V: t.shelf('site_machine_stock'), y: worker, z: worker,
       }),
-      rooms: { yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right },
     }),
-    kit.site(site('industry_fuel_depot', 'works_depot', 'Tier3', 'work_site_sheet') + plans.compound {
-      height: 6,
+    kit.site(site('industry_fuel_depot', 'works_depot', 'Tier3', 'work_site_sheet') + plans.oneStorey(plans.compound, {
+      yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
+    }, 6) {
       legend: plans.legend(plans.compound, {
         D: t.door('steel_armoury_door'), E: t.door(), W: t.window(), F: t.fence,
         c: t.crate('site_fuel_stock'), T: t.shelf('site_fuel_stock'), U: t.shelf('site_fuel_stock'),
         t: t.desk('desk', 's'), S: t.shelf('building_tools', 's'), w: bench, k: t.thing('fuel_generator', 2),
         V: t.shelf('site_fuel_stock'), y: worker, z: worker,
       }),
-      rooms: { yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right },
     }),
     kit.site(site('industry_freight_warehouse', 'freight_shed', 'Tier3', 'work_site_sheet') {
-      height: 8,
-      plan: [
+      storeys: [{ id: 'ground', height: 8, rooms: { loading_floor: [15, 9] }, plan: [
         ',,,,,,,,,,,,,::::,,,,,,,,,,,,,',
         '######WWW####oooo####WWW######',
         '#cc.cc.cc....____....kk.kk.kk#',
@@ -220,14 +216,13 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         '#............____............#',
         '#SS.TT.UU.VV.____.SS.TT.UU.VV#',
         '##############################',
-      ],
+      ] }],
       legend: {
         W: t.window('n', 'casement', 4), C: t.column(8),
         c: t.crate('site_freight_goods'), k: t.crate('junk'), t: t.desk(),
         S: t.shelf('site_freight_goods'), T: t.shelf('hardware_store_stock'), U: t.shelf('site_freight_goods'), V: t.shelf('shelf'),
         z: worker,
       },
-      rooms: { loading_floor: [15, 9] },
       entrance: [15, 3],
     }),
   ],

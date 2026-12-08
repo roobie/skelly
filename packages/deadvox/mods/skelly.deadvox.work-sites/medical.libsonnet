@@ -95,13 +95,13 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
     },
   ],
   sites: [
-    kit.site(site('medical_aid_post', 'aid_post', 'Tier1', 'work_site_render') + plans.hut {
+    kit.site(site('medical_aid_post', 'aid_post', 'Tier1', 'work_site_render') {
       legend: plans.legend(plans.hut, {
         D: t.door(), W: t.window(),
         t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 'e'), c: t.crate('medical_filler'),
         k: t.thing('medical_card_file', 2), z: medic,
       }) + { w: t.thing('washbasin', 2, 'n') },
-      plan: [
+      storeys: [{ id: 'ground', rooms: { treatment_room: plans.hut.room }, plan: [
         ',,,::::,,,,,',
         '###DD#WWW###',
         '#..__......#',
@@ -112,35 +112,38 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
         '#....cc.z..#',
         '#....cc..ww#',
         '############',
-      ],
-      rooms: { treatment_room: plans.hut.room },
+      ] }],
+      entrance: plans.hut.entrance,
     }),
-    kit.site(site('medical_clinic', 'clinic', 'Tier2', 'work_site_render') + plans.block {
+    kit.site(site('medical_clinic', 'clinic', 'Tier2', 'work_site_render') + plans.oneStorey(plans.block, {
+      treatment_room: plans.block.left, dispensary: plans.block.right,
+    }) {
       legend: plans.legend(plans.block, {
         D: t.door(), W: t.window(),
         b: couch, L: locker, t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 's'),
         f: t.desk('medical_filler'), k: t.crate('medical_stock'), y: patient, z: medic,
       }),
-      rooms: { treatment_room: plans.block.left, dispensary: plans.block.right },
     }),
-    kit.site(site('medical_health_centre', 'health_centre', 'Tier3', 'work_site_render') + plans.compound {
+    kit.site(site('medical_health_centre', 'health_centre', 'Tier3', 'work_site_render') + plans.oneStorey(plans.compound, {
+      forecourt: plans.compound.yard, ward: plans.compound.left, dispensary: plans.compound.right,
+    }) {
       legend: plans.legend(plans.compound, {
         D: t.door(), E: t.door(), W: t.window(), F: { kind: 'ground' },
         b: t.thing('bed', 1), c: t.crate('medical_stock'), T: cabinet(), U: cabinet('medical_filler'),
         t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 's'), w: t.thing('kitchen_table', 2), k: t.crate('medical_stock'),
         V: t.shelf('medical_stock'), y: patient, z: medic,
       }),
-      rooms: { forecourt: plans.compound.yard, ward: plans.compound.left, dispensary: plans.compound.right },
     }),
-    kit.site(site('laboratory_field_station', 'field_laboratory', 'Tier2', 'work_site_render') + plans.store {
+    kit.site(site('laboratory_field_station', 'field_laboratory', 'Tier2', 'work_site_render') + plans.oneStorey(plans.store, {
+      laboratory: plans.store.room,
+    }) {
       legend: plans.legend(plans.store, {
         D: t.door(), W: t.window(),
         c: t.crate('site_lab_stock'), k: t.crate('site_lab_stock'),
         S: t.shelf('site_lab_stock'), T: samples(), U: cabinet('medical_stock'), z: medic,
       }),
-      rooms: { laboratory: plans.store.room },
     }),
-    kit.site(site('laboratory_research_block', 'research_block', 'Tier3', 'work_site_block') + plans.bunker {
+    kit.site(site('laboratory_research_block', 'research_block', 'Tier3', 'work_site_block') {
       legend: plans.legend(plans.bunker, {
         A: t.door(), B: t.door('steel_armoury_door'),
         f: t.desk('desk', 's'), L: locker, R: plans.floor, Q: plans.floor,
@@ -149,7 +152,7 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
       }) + {
         r: samples('s'), q: cabinet('site_lab_stock', 's'), h: t.stocked('fridge', 4, 'site_lab_stock'), g: t.stocked('fridge', 4, 'medical_stock'),
       },
-      plan: [
+      storeys: [{ id: 'ground', rooms: { reception: plans.bunker.front, laboratory: plans.bunker.back }, plan: [
         ',,,,,,,,::::,,,,,,,,',
         ',,,,,,,,;;;;,,,,,,,,',
         ',,,,,,,,;;;;,,,,,,,,',
@@ -166,8 +169,8 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
         '#hh...z......z..gg.#',
         '#hh.............gg.#',
         '####################',
-      ],
-      rooms: { reception: plans.bunker.front, laboratory: plans.bunker.back },
+      ] }],
+      entrance: plans.bunker.entrance,
     }),
   ],
 }

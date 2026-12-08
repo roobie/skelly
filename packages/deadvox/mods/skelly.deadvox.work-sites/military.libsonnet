@@ -65,7 +65,7 @@ local cot = t.thing('camp_cot', 1);
   ],
   sites: [
     kit.site(site('military_checkpoint', 'guard_post', 'Tier1', 'work_site_timber') {
-      plan: [
+      storeys: [{ id: 'ground', rooms: { watch_room: [6, 7] }, plan: [
         ',,,,,::::,,,,,',
         ',ss,,;;;;,,ss,',
         ',ss,,;;;;,,ss,',
@@ -76,40 +76,41 @@ local cot = t.thing('camp_cot', 1);
         '#...______.z.#',
         '#RRRR....a.a.#',
         '##############',
-      ],
+      ] }],
       legend: {
         D: t.door(), W: t.window(), s: t.sandbags,
         // The field supplies hold nothing at Tier1, so the picket's desk draws the stores.
         f: fieldDesk('s', 'site_military_stores'), L: locker, R: rack('n'), a: t.stocked('ammo_can', 1, 'armoury_ammunition'), z: soldier,
       },
-      rooms: { watch_room: [6, 7] },
       entrance: [6, 5],
     }),
-    kit.site(site('military_barrack_block', 'barrack_block', 'Tier2', 'work_site_block') + plans.block {
+    kit.site(site('military_barrack_block', 'barrack_block', 'Tier2', 'work_site_block') + plans.oneStorey(plans.block, {
+      dormitory: plans.block.left, day_room: plans.block.right,
+    }) {
       legend: plans.legend(plans.block, {
         D: t.door(), W: t.window(),
         b: cot, L: locker, t: t.thing('kitchen_table', 2), S: t.shelf('site_military_stores', 's'),
         f: fieldDesk(), k: t.crate('camp_supplies'), y: soldier, z: soldier,
       }),
-      rooms: { dormitory: plans.block.left, day_room: plans.block.right },
     }),
-    kit.site(site('military_armoury', 'armoury', 'Tier3', 'work_site_block') + plans.bunker {
+    kit.site(site('military_armoury', 'armoury', 'Tier3', 'work_site_block') + plans.oneStorey(plans.bunker, {
+      guard_room: plans.bunker.front, arms_room: plans.bunker.back,
+    }) {
       legend: plans.legend(plans.bunker, {
         A: t.door('steel_armoury_door'), B: t.door('steel_armoury_door'), s: t.sandbags,
         f: fieldDesk('s'), L: locker, R: rack('s'), Q: rack('s'), a: ammo, b: ammo, H: cabinet, G: cabinet,
         y: soldier, z: soldier,
       }),
-      rooms: { guard_room: plans.bunker.front, arms_room: plans.bunker.back },
     }),
-    kit.site(site('military_supply_depot', 'works_depot', 'Tier3', 'work_site_sheet') + plans.compound {
-      height: 6,
+    kit.site(site('military_supply_depot', 'works_depot', 'Tier3', 'work_site_sheet') + plans.oneStorey(plans.compound, {
+      yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
+    }, 6) {
       legend: plans.legend(plans.compound, {
         D: t.door(), E: t.door(), W: t.window(), F: t.fence,
         c: ammo, m: plans.floor, b: cot, T: t.shelf('site_military_stores'), U: t.shelf('camp_supplies'),
         t: fieldDesk('s'), S: t.shelf('site_military_stores', 's'), w: t.thing('kitchen_table', 2), k: t.crate('camp_supplies'),
         V: t.shelf('equipment_locker'), y: soldier, z: soldier,
       }),
-      rooms: { yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right },
     }),
   ],
 }

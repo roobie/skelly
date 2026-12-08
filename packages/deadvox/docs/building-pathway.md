@@ -716,10 +716,10 @@ One-storey flat-roofed buildings of the trades a district lived by: construction
 medicine, laboratories and industry. They are the destinations a scenario scatters over open
 land; see `mods/skelly.deadvox.work-sites/work-sites.jsonnet`.
 
-**Drawn as one ground plan.** A work site is a box or two with a yard, and what tells a
-clinic from a barrack block is what stands in its rooms, not its shell. So a site is one
-ground plan, and the kit raises the walls, the slab, the roof, the doorways and the window
-bays from it; see `mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. A piece per
+**Drawn as a plan per storey.** A work site is a box or two with a yard, and what tells a
+clinic from a barrack block is what stands in its rooms, not its shell. So a site is a ground
+plan for each storey, and the kit raises the walls, the slabs, the roof, the doorways and the
+window bays from them; see `mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`. A piece per
 room is right for a house whose rooms are recombined; here it would cost a file of pieces per
 building and the pack would stay as thin as the one it replaces.
 

@@ -48,25 +48,24 @@ local sheets = t.thing('sheet_metal_stack', 1, null, { items: [{ item: 'sheet_me
     },
   ],
   sites: [
-    kit.site(site('construction_site_office', 'site_office', 'Tier1', 'work_site_timber') + plans.hut {
+    kit.site(site('construction_site_office', 'site_office', 'Tier1', 'work_site_timber') + plans.oneStorey(plans.hut, { office: plans.hut.room }) {
       legend: plans.legend(plans.hut, {
         D: t.door(), W: t.window(),
         t: t.desk('desk', 's'), S: t.shelf('building_tools', 'e'), c: t.crate('building_parts'),
         k: t.thing('key_box', 1), z: worker,
       }),
-      rooms: { office: plans.hut.room },
     }),
-    kit.site(site('construction_materials_store', 'lock_up_store', 'Tier2', 'work_site_sheet') + plans.store {
-      height: 6,
+    kit.site(site('construction_materials_store', 'lock_up_store', 'Tier2', 'work_site_sheet') + plans.oneStorey(plans.store, {
+      stores_floor: plans.store.room,
+    }, 6) {
       legend: plans.legend(plans.store, {
         D: t.door(), W: t.window(),
         b: boards, m: sheets, c: t.crate('site_construction_stock'), k: t.crate('building_parts'),
         S: t.shelf('site_construction_stock'), T: t.shelf('building_tools'), U: t.shelf('building_materials'), z: worker,
       }),
-      rooms: { stores_floor: plans.store.room },
     }),
     kit.site(site('construction_building_site', 'building_site', 'Tier2', 'work_site_block') {
-      plan: [
+      storeys: [{ id: 'ground', rooms: { building_floor: [10, 8], tool_store: [10, 13] }, plan: [
         ',,,,,,,,,::::,,,,,,,',
         ',wwwwwwww;;wwwwwwww,',
         ',w+++++++;;+++++++w,',
@@ -84,7 +83,7 @@ local sheets = t.thing('sheet_metal_stack', 1, null, { items: [{ item: 'sheet_me
         ',#.ttt....z.......#,',
         ',#.ttt........TT..#,',
         ',##################,',
-      ],
+      ] }],
       legend: {
         D: t.door(),
         w: t.course(3),
@@ -92,11 +91,11 @@ local sheets = t.thing('sheet_metal_stack', 1, null, { items: [{ item: 'sheet_me
         S: t.shelf('building_tools', 'e'), c: t.crate('site_construction_stock'), t: t.thing('workbench', 2),
         T: t.shelf('site_construction_stock'), z: worker,
       },
-      rooms: { building_floor: [10, 8], tool_store: [10, 13] },
       entrance: [10, 3],
     }),
-    kit.site(site('construction_contractors_depot', 'works_depot', 'Tier3', 'work_site_block') + plans.compound {
-      height: 6,
+    kit.site(site('construction_contractors_depot', 'works_depot', 'Tier3', 'work_site_block') + plans.oneStorey(plans.compound, {
+      yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
+    }, 6) {
       legend: plans.legend(plans.compound, {
         D: t.door(), E: t.door(), W: t.window(), F: t.fence,
         p: t.outdoors(boards), q: t.outdoors(boards), n: t.outdoors(sheets),
@@ -104,7 +103,6 @@ local sheets = t.thing('sheet_metal_stack', 1, null, { items: [{ item: 'sheet_me
         t: t.desk('desk', 's'), S: t.shelf('building_tools', 's'), w: t.thing('workbench', 2), k: t.crate('building_parts'),
         V: t.shelf('building_tools'), y: worker, z: worker,
       }),
-      rooms: { yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right },
     }),
   ],
 }

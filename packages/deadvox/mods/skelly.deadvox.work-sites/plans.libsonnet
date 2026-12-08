@@ -3,6 +3,11 @@
 // mark a site has no use for becomes floor. The marks and what a plan row means: `site-kit.libsonnet`.
 {
   floor:: { kind: 'floor' },
+  // A one-storey site on a plan: its ground storey, standing the site's rooms at the plan's points, and its entrance.
+  oneStorey(plan, rooms, height=5):: {
+    storeys: [{ id: 'ground', plan: plan.plan, height: height, rooms: rooms }],
+    entrance: plan.entrance,
+  },
   // A plan's legend: the site's own fittings, and floor or open ground for every mark it leaves unused.
   legend(plan, own):: {
     [mark]: { kind: 'floor' }
