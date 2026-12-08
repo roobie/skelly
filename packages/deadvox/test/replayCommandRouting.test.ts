@@ -18,6 +18,7 @@ describe('screen command routing', () => {
       'reviewControls',
       'activeFind',
       'charger',
+      'powerControl',
       'chargerRevision',
       'openedVehicle',
       'housingFaults',
