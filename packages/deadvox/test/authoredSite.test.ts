@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import type { Registry } from '@skelly/engine/content';
 import { authoredLayoutIssues, inPolygon } from '@skelly/engine/internal/core/authoredLayout.ts';
+import { parkedLots } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import {
   LOT_APRON_M,
@@ -149,7 +150,7 @@ it('levels the ground under a parked vehicle to the floor its wheels stand on', 
   }
 });
 
-it('refuses a parked vehicle outside the bounds, on a spawn or another vehicle, in a building or off its foundation', () => {
+it('refuses a parked vehicle outside the bounds, on a spawn or another vehicle, in a building, off its foundation or its floor', () => {
   const blueprint = registry.vehicleBlueprints.keys().next().value!;
   const parkedAt = (position: Vec3) => ({
     blueprint,
@@ -174,6 +175,9 @@ it('refuses a parked vehicle outside the bounds, on a spawn or another vehicle, 
   const raised = structuredClone(clear);
   raised.vehicles = [parkedAt([5, 3, 2])];
   expect(vehicleIssues(raised)).toContainEqual(['.vehicles[0].position', 'foundation cut or fill exceeds 1 m']);
+  const between = structuredClone(clear);
+  between.vehicles = [parkedAt([5, 0.75, 2])];
+  expect(vehicleIssues(between)).toContainEqual(['.vehicles[0].position', 'vehicle must stand on a supported surface']);
   // In the lone house's first building, at its floor, the vehicle cuts its walls or furniture.
   const housed = structuredClone(layout);
   const footprintOf = buildingBounds(housed.buildings[0]!, registry.templates.get(housed.buildings[0]!.template)!.size);
@@ -187,6 +191,31 @@ it('refuses a parked vehicle outside the bounds, on a spawn or another vehicle, 
   expect(vehicleIssues(housed).map(([, message]) => message)).toContainEqual(
     expect.stringContaining('collision overlaps solid cell'),
   );
+  // Nosed in across the building's east edge, its floor must be the building's lot's.
+  const floor = housed.buildings[0]!.position[1] + 0.5;
+  const nosedIn = (y: number) => {
+    const data = structuredClone(housed);
+    data.vehicles = [parkedAt([footprintOf.x1, y, (footprintOf.z0 + footprintOf.z1) / 2])];
+    return vehicleIssues(data);
+  };
+  const straddles = ['.vehicles[0].position', 'straddles the edge of buildings[0] off the level of its lot'];
+  expect(nosedIn(floor)).not.toContainEqual(straddles);
+  expect(nosedIn(floor + 0.5)).toContainEqual(straddles);
+});
+
+it('gives a vehicle nosed into a building a lot, and one wholly inside none', () => {
+  const blueprint = registry.vehicleBlueprints.keys().next().value!;
+  const building = { x0: 0, z0: 0, x1: 20, z1: 20 };
+  const at = (x: number) => ({
+    blueprint,
+    placementKey: `fixture.${x}`,
+    position: [x, 0.5, 10] as Vec3,
+    facing: 'n' as const,
+  });
+  expect(parkedLots(registry, [at(10)], [building])).toEqual([]);
+  expect(parkedLots(registry, [at(20)], [building])).toEqual([
+    { rect: parkedOutline(registry, at(20)), floor: 0, key: 'vehicle:fixture.20' },
+  ]);
 });
 
 it('refuses unsupported parking bays', () => {

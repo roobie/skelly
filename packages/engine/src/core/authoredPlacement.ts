@@ -6,7 +6,7 @@ import type { Vec3 } from './coords.ts';
 import type { LootContext } from './loot.ts';
 import type { LayoutVehicle, MapAssemblyDef, SiteLayoutDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
-import { type Rect, rectsOverlap } from './site.ts';
+import { type Rect, rectContains } from './site.ts';
 import {
   type AssemblyContext,
   compileAssembly,
@@ -65,8 +65,9 @@ const requiredSource = (registry: Registry, building: LayoutBuilding): BuildingS
 
 /**
  * The level ground parked vehicles hold, as buildings hold their lots: each outline at the floor its wheels stand on, so
- * it rests on the ground wherever the layout parks it. A vehicle on a building, as in a garage, stands on the building's
- * floor and holds none, and so does one whose blueprint content lacks, which its own issue names.
+ * it rests on the ground wherever the layout parks it. A vehicle wholly on a building, as in a garage, stands on the
+ * building's floor and holds none, and so does one whose blueprint content lacks, which its own issue names. One nosed
+ * into a building holds its lot as on open ground, which validation keeps level with the building's own.
  */
 export const parkedLots = (
   registry: Registry,
@@ -78,7 +79,7 @@ export const parkedLots = (
       return [];
     }
     const rect = parkedOutline(registry, vehicle);
-    return footprints.some((footprint) => rectsOverlap(footprint, rect))
+    return footprints.some((footprint) => rectContains(footprint, rect))
       ? []
       : [{ rect, floor: vehicle.position[1] - TEMPLATE_BLOCK_SIZE, key: `vehicle:${vehicle.placementKey}` }];
   });

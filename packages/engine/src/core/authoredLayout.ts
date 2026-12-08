@@ -16,7 +16,7 @@ import { WORLD_BOTTOM_M, WORLD_TOP_M } from './scale.ts';
 import type { LayoutVehicle, SiteLayoutDef } from './schema.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import { loadedCatalogue, slotPlacement, slotProps } from './showroom.ts';
-import { grow, type Rect, rectDistance, rectsOverlap } from './site.ts';
+import { grow, type Rect, rectContains, rectDistance, rectsOverlap } from './site.ts';
 import { actorBodyDimensions, spawnOverlappingSolidBlock } from './spawnClearance.ts';
 import {
   type CompiledTemplate,
@@ -193,7 +193,7 @@ type Issue = [path: string, message: string];
 interface ClearanceSpace {
   readonly registry: Registry;
   readonly layout: SiteLayoutDef;
-  readonly footprints: readonly Rect[];
+  readonly footprints: readonly { rect: Rect; index: number }[];
   readonly placements: readonly Placement[];
   readonly solidAt: (x: number, y: number, z: number) => boolean;
   /** Reports a position that does not stand on the ground or a solid floor. */
@@ -233,7 +233,8 @@ const vehicleSolidCell = (
 /**
  * Whether each parked vehicle stands clear: inside the bounds, off every solid cell of the buildings, off the spawns and
  * the other vehicles, and, on its own lot, within the levelling a building's foundation may take. A vehicle sunk in a
- * wall or parked on a spawn is otherwise noticed only by eye.
+ * wall or parked on a spawn is otherwise noticed only by eye. A parked vehicle stands rigid where it is placed, so one
+ * nosed into a building rests on the building's floor and on its own lot at once, and the two must be level.
  */
 const vehicleClearanceIssues = ({
   registry,
@@ -271,8 +272,11 @@ const vehicleClearanceIssues = ({
     const inside =
       insideLayout(layout.bounds, [outline.x0, outline.z0]) && insideLayout(layout.bounds, [outline.x1, outline.z1]);
     const solid = vehicleSolidCell(registry, vehicle, solidAt);
-    const onBuilding = footprints.some((footprint) => rectsOverlap(footprint, outline));
-    const levelled = onBuilding || foundationFits(layout, vehicle.position[1] - s, outline);
+    const floor = vehicle.position[1] - s;
+    const under = footprints.filter(({ rect }) => rectsOverlap(rect, outline));
+    const housed = under.some(({ rect }) => rectContains(rect, outline));
+    const unlevel = housed ? [] : under.filter(({ index }) => surfaceFoundation(layout.buildings[index]!) !== floor);
+    const levelled = housed || foundationFits(layout, floor, outline);
     return [
       ...(inside ? [] : [[`${path}.position`, 'outside site bounds'] as Issue]),
       ...outlines
@@ -283,6 +287,12 @@ const vehicleClearanceIssues = ({
       ...spawns
         .filter(([, [x, z]]) => x > outline.x0 && x < outline.x1 && z > outline.z0 && z < outline.z1)
         .map(([label]): Issue => [path, `stands on ${label}`]),
+      ...unlevel.map(
+        ({ index }): Issue => [
+          `${path}.position`,
+          `straddles the edge of buildings[${index}] off the level of its lot`,
+        ],
+      ),
       ...(solid ? [[`${path}.position`, `collision overlaps solid cell [${solid.join(',')}]`] as Issue] : []),
       ...(levelled ? [] : [[`${path}.position`, `foundation cut or fill exceeds ${FOUNDATION_TOLERANCE} m`] as Issue]),
     ];
@@ -456,7 +466,7 @@ export const authoredLayoutIssues = (layout: SiteLayoutDef, registry: Registry):
     ...vehicleClearanceIssues({
       registry,
       layout,
-      footprints: footprints.map(({ rect }) => rect),
+      footprints,
       placements,
       solidAt,
       supported,

@@ -1,6 +1,6 @@
+import { authoredLayoutIssues } from '@skelly/engine/internal/core/authoredLayout.ts';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
-import { parkedOutline } from '@skelly/engine/internal/core/vehicleProjection.ts';
 import { makeConfig } from '@skelly/engine/internal/game/config.ts';
 import { createWorldSetup } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
@@ -44,9 +44,9 @@ it.each([11, 73])('starts Holdout through the composed-site factory with every w
   }
 });
 
-// Holdout's start vehicles are made to fail: each holds some fuel short of a full tank and has worn parts, and none
-// stands on the player's spawn.
-it("parks Holdout's start vehicles short of fuel, worn and clear of the spawn", () => {
+// Holdout's start vehicles are made to fail: each holds some fuel short of a full tank and has worn parts, and each
+// stands clear by the same validation an authored layout's vehicles pass.
+it("parks Holdout's start vehicles short of fuel, worn and clear", () => {
   const { registry } = startupContent();
   const scenario = registry.scenarios.get('holdout');
   if (scenario?.kind !== 'composedSite') {
@@ -55,7 +55,7 @@ it("parks Holdout's start vehicles short of fuel, worn and clear of the spawn", 
   const { layout } = composeLayout(11, registry, scenario);
   const vehicles = layout.vehicles ?? [];
   expect(vehicles.length).toBeGreaterThan(0);
-  const [px, , pz] = layout.player.position;
+  expect(authoredLayoutIssues(layout, registry).filter(([path]) => path.startsWith('.vehicles'))).toEqual([]);
   for (const vehicle of vehicles) {
     const { fittings } = registry.vehicleBlueprints.get(vehicle.blueprint)!;
     const fills = Object.entries(vehicle.liquids ?? {});
@@ -66,7 +66,5 @@ it("parks Holdout's start vehicles short of fuel, worn and clear of the spawn", 
       expect(volumeMicrolitres).toBeLessThan(registry.items.get(part)!.vessel!.capacityMicrolitres);
     }
     expect(Object.values(vehicle.wear ?? {}).some((wear) => wear > 0)).toBe(true);
-    const outline = parkedOutline(registry, vehicle);
-    expect(px >= outline.x0 && px <= outline.x1 && pz >= outline.z0 && pz <= outline.z1).toBe(false);
   }
 });

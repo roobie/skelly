@@ -226,15 +226,16 @@ changes no driving until engine fuel kinds and consumption land (#2299).
 ### Parked vehicles hold level ground
 
 A parked vehicle holds a lot of its own, as a building does: its outline at the floor its wheels stand on, blended into
-the landscape around it, so it rests where its placement parks it rather than above or in the ground. A vehicle on a
-building, as in a garage, stands on the building's floor and holds no lot. Terrain noise keeps off its outline, and
-trees keep off its whole level apron rather than a building's narrower margin, so it can drive away. See
-`packages/engine/src/core/authoredPlacement.ts`, `parkedLots`, and `packages/engine/src/core/authoredSite.ts`,
-`AuthoredSite`.
+the landscape around it, so it rests where its placement parks it rather than above or in the ground. A vehicle wholly on
+a building, as in a garage, stands on the building's floor and holds no lot; one nosed in at a door holds its lot as on
+open ground, so its tail rests on level ground too. Terrain noise keeps off its outline, and trees keep off its whole
+level apron, so it can drive away. See `packages/engine/src/core/authoredPlacement.ts`, `parkedLots`, and
+`packages/engine/src/core/authoredSite.ts`, `AuthoredSite`.
 
 Validation refuses a parked vehicle outside the site's bounds, cutting a building's solid cells, standing on a spawn or
 another vehicle, off a supported floor, or on a lot levelled further than a building's foundation may be, so a vehicle
-sunk in a wall or parked on a spawn is caught before anyone plays it. See
+sunk in a wall or parked on a spawn is caught before anyone plays it. A parked vehicle stands rigid where it is placed,
+so one nosed into a building must stand level with that building's lot, or one end would float or sink. See
 `packages/engine/src/core/authoredLayout.ts`, `vehicleClearanceIssues`.
 
 ### Moving parts carry what rests on them
