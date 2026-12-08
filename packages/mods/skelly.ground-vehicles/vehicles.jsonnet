@@ -916,7 +916,7 @@ local saloon = releasedFittings(saloonSites, saloonSupports, 'paint-silver', ['f
     part('exhaust_car', 'Car exhaust', [10, 2], []),
     part('exhaust_small', 'Twin exhaust', [4, 2], []),
     frontStrut,
-    // A full-size car's tank, 55 to 70 L; the police car, taxi and muscle car share it.
+    // A full-size car's tank, 55 to 70 L; only full-size cars may share it.
     part('fuel_tank_car', 'Car fuel tank', [6, 3], ['fuel']) + vehicles.fuelTank(65),
     // A light tactical vehicle's tank, 80 to 100 L, holding more in the car tank's model.
     part('light_tactical_vehicle_fuel_tank', 'Tactical vehicle fuel tank', [6, 3], ['fuel'])
