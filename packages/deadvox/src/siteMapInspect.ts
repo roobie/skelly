@@ -98,14 +98,16 @@ export const bearingBetween = ([fromX, fromZ]: [number, number], [toX, toZ]: [nu
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compassPoint = (bearing: number): string => COMPASS[Math.round(bearing / 45) % COMPASS.length]!;
 
-/** A building a review walks to: every building but a road's transitions, measured from the player's start. */
+/**
+ * A building a review walks to: every building but a road's transitions, measured from the player's start when the
+ * site has one; a refused site's partial layout has none.
+ */
 export interface Destination extends MapBuilding {
   /** What the list groups it under: its ask, or the layout for one drawn as authored. */
   group: string;
   /** The value class its footprint is coloured by: a fill cell's pool. */
   pool: string | undefined;
-  distance: number;
-  bearing: number;
+  fromStart: { distance: number; bearing: number } | undefined;
 }
 
 const centre = ({ x0, z0, x1, z1 }: Rect): [number, number] => [(x0 + x1) / 2, (z0 + z1) / 2];
@@ -115,11 +117,8 @@ const centre = ({ x0, z0, x1, z1 }: Rect): [number, number] => [(x0 + x1) / 2, (
  * first.
  */
 export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'composition'>): Destination[] => {
-  const start = model.layout?.player.position;
-  if (!start) {
-    return [];
-  }
-  const from: [number, number] = [start[0], start[2]];
+  const start = model.layout?.player?.position;
+  const from: [number, number] | undefined = start && [start[0], start[2]];
   const listed = mapBuildings(model)
     .filter(({ origin }) => origin?.role !== 'transition')
     .map((building) => {
@@ -129,8 +128,10 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
         ...building,
         group: origin?.role === 'ask' || origin?.role === 'cell' ? origin.ask : 'layout',
         pool: origin?.role === 'cell' ? origin.pool : undefined,
-        distance: Math.hypot(to[0] - from[0], to[1] - from[1]),
-        bearing: bearingBetween(from, to),
+        fromStart: from && {
+          distance: Math.hypot(to[0] - from[0], to[1] - from[1]),
+          bearing: bearingBetween(from, to),
+        },
       };
     });
   const groups = [...new Set(listed.map(({ group }) => group))];
@@ -138,7 +139,9 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
   const classRank = ({ pool }: Destination) => (pool === undefined ? -1 : classes.indexOf(pool));
   return listed.sort(
     (a, b) =>
-      groups.indexOf(a.group) - groups.indexOf(b.group) || classRank(a) - classRank(b) || a.distance - b.distance,
+      groups.indexOf(a.group) - groups.indexOf(b.group) ||
+      classRank(a) - classRank(b) ||
+      (a.fromStart?.distance ?? 0) - (b.fromStart?.distance ?? 0),
   );
 };
 
@@ -146,7 +149,7 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
 export const destinationAt = (list: readonly Destination[], x: number, z: number): Destination | undefined =>
   list.find(({ rect }) => x >= rect.x0 && x < rect.x1 && z >= rect.z0 && z < rect.z1);
 
-export const whereFromStart = ({ distance, bearing }: Pick<Destination, 'distance' | 'bearing'>): string =>
+export const whereFromStart = ({ distance, bearing }: NonNullable<Destination['fromStart']>): string =>
   `${Math.round(distance)} m · ${compassPoint(bearing)}`;
 
 /** The occupants a fill row wanted around this building and how many found a spot, when its row stood any. */
@@ -165,11 +168,11 @@ export const cardLines = (
   model: Pick<SiteMapModel, 'composition' | 'inspection'>,
   destination: Destination,
 ): string[] => {
-  const { kind, ask, valueClass, bearing, index, origin } = destination;
+  const { kind, ask, valueClass, fromStart, index, origin } = destination;
   const lines = [
     kind,
     valueClass ? `${ask} · ${valueClass}` : ask,
-    `${whereFromStart(destination)} (${Math.round(bearing)}°) from the start`,
+    ...(fromStart ? [`${whereFromStart(fromStart)} (${Math.round(fromStart.bearing)}°) from the start`] : []),
   ];
   const { inspection } = model;
   if (!inspection) {
@@ -308,3 +311,79 @@ export const anchorCardLines = ({ id, kind, waveEntry, releases }: MapAnchor): s
     ),
   ...(releases.length > CARD_RELEASES ? [`and ${releases.length - CARD_RELEASES} later`] : []),
 ];
+
+/**
+ * What the seed asked for and did not get: a place ask the game refuses, a fill cell whose building found no room, or
+ * a fill row that placed fewer buildings than it asked for. `rect` is where the map zooms: the refused candidate, or
+ * the bounds of a row's cells that stand empty.
+ */
+export interface NotPlaced {
+  kind: 'refused' | 'crowded' | 'short';
+  label: string;
+  lines: string[];
+  rect: Rect | undefined;
+}
+
+type FillRecord = SiteComposition['fills'][number];
+
+const boundsOf = (rects: readonly Rect[]): Rect | undefined =>
+  rects.length === 0
+    ? undefined
+    : {
+        x0: Math.min(...rects.map(({ x0 }) => x0)),
+        z0: Math.min(...rects.map(({ z0 }) => z0)),
+        x1: Math.max(...rects.map(({ x1 }) => x1)),
+        z1: Math.max(...rects.map(({ z1 }) => z1)),
+      };
+
+/** A row that placed fewer than it asked for: its counts, and which of its cells stand empty and why. */
+const rowShortfall = ({ ask, cells }: FillRecord, row: FillRecord['rows'][number]): NotPlaced => {
+  const empty = cells.filter(
+    ({ fillRow, outcome }) => fillRow === row.fillRow && (outcome === 'crowded' || outcome === 'short'),
+  );
+  const crowded = empty.filter(({ outcome }) => outcome === 'crowded').length;
+  return {
+    kind: 'short',
+    label: `${ask} ${rowName(row.fillRow)} · ${row.pool}`,
+    lines: [
+      `Asked ${row.asked} · claimed ${row.claimed} · drew ${row.drawn} · placed ${row.placed}`,
+      `${crowded} of the ${row.asked - row.placed} missing crowded; ${empty.length - crowded} short, the pool ran out`,
+    ],
+    rect: boundsOf(empty.map(({ rect }) => rect)),
+  };
+};
+
+/** The "Not placed" list: the refused ask first, since it stops the site, then each fill's crowded cells and rows. */
+export const notPlaced = (model: Pick<SiteMapModel, 'composition' | 'refusal'>): NotPlaced[] => {
+  const { refusal } = model;
+  const refused: NotPlaced[] = refusal
+    ? [
+        {
+          kind: 'refused',
+          label: `${refusal.ask} · refused`,
+          lines: [
+            refusal.reason ?? 'No attempt named a reason',
+            ...(refusal.within
+              ? [`Owns x ${refusal.within.x0}..${refusal.within.x1}, z ${refusal.within.z0}..${refusal.within.z1}`]
+              : []),
+            'The game refuses this site; the map draws what was composed before it.',
+          ],
+          rect: refusal.rect,
+        },
+      ]
+    : [];
+  const fills = (model.composition?.fills ?? []).flatMap((fill) => [
+    ...fill.cells
+      .filter(({ outcome }) => outcome === 'crowded')
+      .map(
+        ({ column, row, rect, template, refusal: cellRefusal }): NotPlaced => ({
+          kind: 'crowded',
+          label: `${fill.ask} ${column},${row} · ${template ?? 'building'} crowded`,
+          lines: [cellRefusal?.reason ?? 'No attempt named a reason'],
+          rect: cellRefusal?.rect ?? rect,
+        }),
+      ),
+    ...fill.rows.filter(({ asked, placed }) => placed < asked).map((row) => rowShortfall(fill, row)),
+  ]);
+  return [...refused, ...fills];
+};

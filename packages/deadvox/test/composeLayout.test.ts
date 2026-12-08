@@ -4,7 +4,12 @@ import { AuthoredSite } from '@skelly/engine/internal/core/authoredSite.ts';
 import { lotOf } from '@skelly/engine/internal/core/authoredTerrain.mjs';
 import { createAuthoredGround } from '@skelly/engine/internal/core/authoredTerrainEvaluator.ts';
 import { claimed } from '@skelly/engine/internal/core/capabilities.ts';
-import { anchorCleared, composedSiteIssues, composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
+import {
+  anchorCleared,
+  ComposedSiteRefusal,
+  composedSiteIssues,
+  composeLayout,
+} from '@skelly/engine/internal/core/composeLayout.ts';
 import type { Vec3 } from '@skelly/engine/internal/core/coords.ts';
 import { onPlacementGrid, snapToPlacementGrid } from '@skelly/engine/internal/core/placementGrid.ts';
 import { SiteLayoutSchema } from '@skelly/engine/internal/core/schema/layouts.ts';
@@ -313,13 +318,35 @@ it('keeps an owned ask and its apron inside its rectangle in every quarter turn'
   expect(turns.size).toBe(4);
 });
 
-it('refuses an ask too large for its rectangle, naming the ask, rectangle and overhang', () => {
-  const scenario = cellScenario({ x0: 20, z0: 20, x1: 24, z1: 24 });
+it('refuses an ask too large for its rectangle, naming the ask, rectangle, overhang and what stood before it', () => {
+  const within = { x0: 20, z0: 20, x1: 24, z1: 24 };
+  const scenario = cellScenario(within);
   const { registry } = load(scenario);
-  expect(() => composeLayout(11, registry, scenario)).toThrow(
+  let refusal: unknown;
+  try {
+    composeLayout(11, registry, scenario);
+  } catch (error) {
+    refusal = error;
+  }
+  expect(refusal).toBeInstanceOf(ComposedSiteRefusal);
+  const { message, refused, partial } = refusal as ComposedSiteRefusal;
+  expect(message).toMatch(
     // biome-ignore lint/performance/useTopLevelRegex: one throw-message shape, safe to construct per call
     /ask "stock" did not fit after \d+ attempts: ask "stock" footprint with its apron overhangs its rectangle x 20\.\.24, z 20\.\.24 by (west|north|east|south) \d/,
   );
+  expect(refused).toMatchObject({ ask: 'stock', within });
+  // The last candidate is the footprint whose apron overhung, so grown by the apron it leaves the rectangle.
+  const { rect } = refused;
+  const apron = scenario.placement.apronMetres;
+  expect(
+    rect.x0 - apron < within.x0 ||
+      rect.z0 - apron < within.z0 ||
+      rect.x1 + apron > within.x1 ||
+      rect.z1 + apron > within.z1,
+  ).toBe(true);
+  // The ask placed before the refused one stands in the partial layout and its record, in step.
+  expect(partial.composition.buildings).toEqual([expect.objectContaining({ role: 'ask', ask: 'home' })]);
+  expect(partial.buildings).toHaveLength(partial.composition.buildings.length);
 });
 
 it('suppresses authored template actors only when composed population disallows markers', () => {

@@ -15,6 +15,8 @@ import {
   destinations,
   type MapAnchor,
   mapAnchors,
+  type NotPlaced,
+  notPlaced,
   whereFromStart,
 } from './siteMapInspect.ts';
 import { type SiteMapBounds, type SiteMapModel, siteMapContent, siteMapGrid, siteMapModel } from './siteMapModel.ts';
@@ -23,6 +25,7 @@ import {
   drawAnchors,
   drawBuildings,
   drawCellGrid,
+  drawFailures,
   drawOccupants,
   drawPicked,
   drawRings,
@@ -69,6 +72,7 @@ interface Viewport {
 interface Generation {
   readonly model: SiteMapModel;
   readonly destinations: readonly Destination[];
+  readonly notPlaced: readonly NotPlaced[];
   readonly anchors: readonly MapAnchor[];
   readonly controller: AbortController;
   surface?: MapRender;
@@ -191,22 +195,66 @@ const destinationRow = (destination: Destination): HTMLElement => {
   row.className = 'destination';
   row.dataset.ask = destination.ask;
   row.dataset.template = destination.template;
-  row.textContent = `${destination.template} · ${whereFromStart(destination)}`;
+  row.textContent = destination.fromStart
+    ? `${destination.template} · ${whereFromStart(destination.fromStart)}`
+    : destination.template;
   row.title = destination.ask;
   row.addEventListener('click', () => {
     selected = undefined;
-    zoomTo(destination);
+    zoomTo(destination.rect);
     pin(destination, []);
   });
   return row;
 };
 
+/** A "Not placed" row: it zooms to the footprint that was refused, when there is one, and pins what went wrong. */
+const notPlacedRow = (entry: NotPlaced): HTMLElement => {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = `destination not-placed ${entry.kind}`;
+  row.dataset.notPlaced = entry.kind;
+  row.textContent = entry.label;
+  row.addEventListener('click', () => {
+    selected = undefined;
+    if (entry.rect) {
+      zoomTo(entry.rect);
+    }
+    pin(undefined, cardElements([entry.label, ...entry.lines]));
+  });
+  return row;
+};
+
 /**
- * Lists the shown site's destinations under their asks and, within a fill, under each value class; a row zooms to its
- * footprint and pins its card.
+ * The asks the seed could not place, last in the list so nothing is silently missing: the refusal that stops the
+ * site, then crowded cells and short rows as warnings, since the game still builds a site with those.
  */
-const showDestinations = (model: SiteMapModel, list: readonly Destination[]) => {
+const notPlacedGroup = (entries: readonly NotPlaced[]): HTMLElement[] => {
+  if (entries.length === 0) {
+    return [];
+  }
+  const heading = document.createElement('h3');
+  heading.textContent = 'Not placed';
+  const refusals = entries.filter(({ kind }) => kind === 'refused');
+  const warnings = entries.filter(({ kind }) => kind !== 'refused');
+  const subheading = (text: string) => {
+    const element = document.createElement('h4');
+    element.textContent = text;
+    return element;
+  };
+  return [
+    heading,
+    ...(refusals.length > 0 ? [subheading('Refused'), ...refusals.map(notPlacedRow)] : []),
+    ...(warnings.length > 0 ? [subheading('Warnings'), ...warnings.map(notPlacedRow)] : []),
+  ];
+};
+
+/**
+ * Lists the shown site's destinations under their asks and, within a fill, under each value class, then what was not
+ * placed; a row zooms to its footprint and pins its card.
+ */
+const showDestinations = (model: SiteMapModel, list: readonly Destination[], missing: readonly NotPlaced[]) => {
   document.documentElement.dataset.destinations = String(list.length);
+  document.documentElement.dataset.notPlaced = String(missing.length);
   const colours = valueClassColours(model.composition);
   let previous: Destination | undefined;
   destinationList.replaceChildren(
@@ -224,14 +272,18 @@ const showDestinations = (model: SiteMapModel, list: readonly Destination[]) => 
       previous = destination;
       return [...headings, destinationRow(destination)];
     }),
+    ...notPlacedGroup(missing),
   );
 };
 
 /** Names each footprint colour of the shown site and lists its destinations; hidden for a site with neither. */
-const showLegend = (model: SiteMapModel, list: readonly Destination[]) => {
-  const entries = destinationLegend(model.composition);
-  legendPanel.hidden = entries.length === 0 && list.length === 0;
-  showDestinations(model, list);
+const showLegend = (model: SiteMapModel, list: readonly Destination[], missing: readonly NotPlaced[]) => {
+  const entries = destinationLegend(
+    model.composition,
+    missing.some(({ rect }) => rect !== undefined),
+  );
+  legendPanel.hidden = entries.length === 0 && list.length === 0 && missing.length === 0;
+  showDestinations(model, list, missing);
   legend.replaceChildren(
     ...entries.map(({ colour, label: text }) => {
       const item = document.createElement('li');
@@ -285,7 +337,7 @@ const ZOOM_MARGIN_METRES = 12;
 const clampScale = ({ fitScale }: Viewport, scale: number): number =>
   Math.max(fitScale * 0.25, Math.min(fitScale * 24, scale));
 
-function zoomTo({ rect: footprint }: Destination) {
+function zoomTo(footprint: Destination['rect']) {
   if (!(generation && viewport)) {
     return;
   }
@@ -429,6 +481,7 @@ const drawLayout = (ctx: CanvasRenderingContext2D, model: SiteMapModel, anchors:
   if (layers.has('anchors')) {
     drawAnchors(ctx, anchors, overlayView);
   }
+  drawFailures(ctx, model, overlayView);
   ctx.strokeStyle = '#15201b';
   ctx.lineWidth = 1.5;
   const [left, top] = screenPoint(model, layout.bounds.x0, layout.bounds.z0);
@@ -676,7 +729,8 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
     showBuildError(error);
     return false;
   }
-  errors.build = undefined;
+  // A refused site still draws, as far as it was composed, under the reason the game refuses it.
+  errors.build = model.refusal?.message;
   showErrors();
   const previous = generation;
   previous?.controller.abort(new DOMException('Replaced by another map', 'AbortError'));
@@ -684,6 +738,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   generation = {
     model,
     destinations: destinations(model),
+    notPlaced: notPlaced(model),
     anchors: mapAnchors(model),
     controller: new AbortController(),
     surfaceTopBlock: Number.POSITIVE_INFINITY,
@@ -698,7 +753,7 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
   place(placement, previous?.model.bounds, model.bounds);
   clearSelection();
   updateWorldControls(model);
-  showLegend(model, generation.destinations);
+  showLegend(model, generation.destinations, generation.notPlaced);
   updateLabel();
   void renderSurface(generation);
   return true;
