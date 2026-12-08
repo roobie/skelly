@@ -28,6 +28,7 @@ local brief = {
     brief {
       id: 'works_depot',
       plot: { along: 34, depth: 26 },
+      storeys: [1, 2],
       styles: ['work_site_block', 'work_site_brick', 'work_site_sheet', 'work_site_render'],
       program: {
         yard: { purpose: 'The fenced yard where loads were stacked and vehicles turned, crossed to reach either hall.' },

@@ -1,6 +1,5 @@
 // Military sites: what the army built or took over when it tried to hold the district, so they hold arms and kit.
 local kit = import 'site-kit.libsonnet';
-local plans = import 'plans.libsonnet';
 local t = import 'things.libsonnet';
 local brief = {
   setting: 'modern_1980s',
@@ -17,6 +16,7 @@ local locker = t.stocked('footlocker', 1, 'equipment_locker');
 local fieldDesk(facing='n', loot='hq_field_supplies') = t.stocked('field_desk', 2, loot, facing);
 local cabinet = t.stocked('hq_weapon_cabinet', 5, 'armoury_arms');
 local cot = t.thing('camp_cot', 1);
+local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
 {
   briefs: [
     brief {
@@ -41,17 +41,21 @@ local cot = t.thing('camp_cot', 1);
     brief {
       id: 'barrack_block',
       plot: { along: 32, depth: 15 },
+      storeys: [2, 2],
       styles: ['work_site_block', 'work_site_brick', 'work_site_timber'],
       program: {
-        dormitory: { purpose: 'A section room: cots in a row under the front windows, a locker at the foot of each.' },
-        day_room: { purpose: 'Where the section ate, was briefed and drew its stores: a table, the duty desk and the store shelf.', serves: ['storage'] },
+        hall: { purpose: 'The stair hall from the front door, the way to every room.' },
+        day_room: { purpose: 'Where the section ate, was briefed and drew its stores: tables, the duty desk and the store shelves.', serves: ['storage'] },
+        wash_room: { purpose: 'Sinks under the front window, toilets and showers at the back.', serves: ['washing', 'toilet', 'bathing'] },
+        dormitory: { purpose: 'The section room upstairs: twelve cots in two rows, a locker at the foot of each.' },
+        nco_room: { purpose: "The section commander's room across the stair hall: his cot, his locker and his desk." },
       },
       references: [
-        'Single-storey barrack huts and blocks of Nordic and Central European garrisons and training areas, 1950s to ' +
-        '1980s: a central door and passage, a dormitory to one side and a day room to the other.',
+        'Two-storey barrack blocks of Nordic and Central European garrisons and training areas, 1950s to 1980s: a ' +
+        'central door and stair, day room and washrooms below, dormitories above.',
       ],
-      facade: 'A long low block with the door in the middle and one window either side, the same on every block of the camp.',
-      cover: 'The passage splits the block in two: each room has one doorway onto it, so a body in either can be shut in or can hold the gap.',
+      facade: 'A plain two-storey block with the door in the middle and rows of windows either side, the same on every block of the camp.',
+      cover: 'The stair hall splits the block in two: each room has one doorway onto it, and upstairs the one way down is the stair.',
     },
     brief {
       id: 'armoury',
@@ -130,16 +134,68 @@ local cot = t.thing('camp_cot', 1);
       },
       entrance: [8, 6],
     }),
+    // A stair hall from the front door between the day room and the wash room, the dormitory and the NCO's room over them.
     kit.site(site('military_barrack_block', 'barrack_block', 'Tier2',
-                  ['work_site_block', 'work_site_brick', 'work_site_timber'])
-             + plans.oneStorey(plans.block, {
-      dormitory: plans.block.left, day_room: plans.block.right,
-    }) {
-      legend: plans.legend(plans.block, {
-        D: t.door(), W: t.window(),
-        b: cot, L: locker, t: t.thing('kitchen_table', 2), S: t.shelf('site_military_stores', 's'),
-        f: fieldDesk(), k: t.crate('camp_supplies'), y: soldier, z: soldier,
-      }),
+                  ['work_site_block', 'work_site_brick', 'work_site_timber']) {
+      storeys: [
+        {
+          id: 'ground',
+          height: 7,
+          stair: { climb: 'n' },
+          rooms: { hall: [16, 8], day_room: [10, 5], wash_room: [22, 4] },
+          legend: {
+            D: t.door(), W: t.window(),
+            t: t.thing('kitchen_table', 2), c: t.thing('chair', 2), f: fieldDesk(), S: t.shelf('site_military_stores'),
+            k: t.crate('camp_supplies'), u: t.thing('utility_sink', 2, 's'), T: t.thing('toilet', 2), h: t.thing('shower_tray', 4),
+            y: soldier, z: soldier,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,,::::,,,,,,,,,,,',
+            '###WWW##WWW#####DD#####WWW####',
+            '#.........___o______o_uuuuuu.#',
+            '#.........___o______o_.......#',
+            '#.c.c.c.c.__.#..__..#________#',
+            '#.ttt.ttt.__.#..__ss#________#',
+            '#.ttt.ttt.__.#..__ss#........#',
+            '#.c.c.c.c.__.#..__ss#........#',
+            '#............#..__ss#.....z..#',
+            '#...y........#..__ss#........#',
+            '#........fff.#..__ss#........#',
+            '#........fff.#..__ss#........#',
+            '#......kk....#..__ss#TTTThhhh#',
+            '#SS.SS.kk....#..____#TTTThhhh#',
+            '##############################',
+          ],
+        },
+        {
+          id: 'upper',
+          height: 7,
+          rooms: { dormitory: [5, 7], nco_room: [21, 4] },
+          legend: {
+            W: t.window(), V: t.window('s'), r: t.rail(),
+            b: cot, L: t.stocked('footlocker', 1, 'site_military_stores'), g: fieldDesk('s', 'site_military_stores'),
+            S: t.shelf('site_military_stores'), z: soldier,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            '###WWW##WWW############WWW####',
+            '#bbbbbbbbbbbb#______o__..bb..#',
+            '#bbbbbbbbbbbb#______o__..bb..#',
+            '#bbbbbbbbbbbb#______#__..bb..#',
+            '#bbbbbbbbbbbb#______#__..bb..#',
+            '#LLLLLLLLLLLL#___.ss#....LL..#',
+            '#____________o___rss#........#',
+            '#____________o___rss#........#',
+            '#LLLLLLLLLLLL#...rss#...z....#',
+            '#bbbbbbbbbbbb#...rss#........#',
+            '#bbbbbbbbbbbb#...rss#........#',
+            '#bbbbbbbbbbbb#...rss#.ggg....#',
+            '#bbbbbbbbbbbb#...rrr#.ggg..SS#',
+            '###VVV##VVV###################',
+          ],
+        },
+      ],
+      entrance: [16, 3],
     }),
     // Guard room, issue room and cleaning room across the front, a corridor behind the barred inner door, and the arms
     // store and the magazine apart at the back; the vehicle stands in the yard beside it.
@@ -190,17 +246,87 @@ local cot = t.thing('camp_cot', 1);
       },
       entrance: [16, 6],
     }),
+    // A fenced yard with a gate hut, a hall of stores on columns, and the work room under the office storey at its east end.
     kit.site(site('military_supply_depot', 'works_depot', 'Tier3',
-                  ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_render'])
-             + plans.oneStorey(plans.compound, {
-      yard: plans.compound.yard, stores_hall: plans.compound.left, work_room: plans.compound.right,
-    }, 6) {
-      legend: plans.legend(plans.compound, {
-        D: t.door(), E: t.door(), W: t.window(), F: t.fence,
-        c: ammo, m: plans.floor, b: cot, T: t.shelf('site_military_stores'), U: t.shelf('camp_supplies'),
-        t: fieldDesk('s'), S: t.shelf('site_military_stores', 's'), w: t.thing('kitchen_table', 2), k: t.crate('camp_supplies'),
-        V: t.shelf('equipment_locker'), y: soldier, z: soldier,
-      }),
+                  ['work_site_sheet', 'work_site_block', 'work_site_brick', 'work_site_render']) {
+      storeys: [
+        {
+          id: 'ground',
+          height: 6,
+          stair: { climb: 'e' },
+          rooms: { yard: [16, 6], stores_hall: [16, 15], work_room: [25, 14] },
+          legend: {
+            D: t.door(), E: t.door(), W: t.window(), F: t.fence, C: t.column(6),
+            H: t.outdoors(t.thing('site_hulk_cargo_truck', 6, 'e')), h: t.outdoors(t.thing('site_hulk_tactical', 4, 'e')),
+            p: pallets, q: t.outdoors(pallets), a: ammo, c: t.crate('camp_supplies'), U: t.shelf('site_military_stores', 's'), T: t.shelf('equipment_locker'),
+            w: t.thing('workbench', 2), V: t.shelf('site_military_stores', 'w'), y: soldier, z: soldier,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,,::::,,,,,,,,,,,,,,,',
+            'FFFFFFFFFFFFFFF;;;;FFFFFFFFFFFFFFF',
+            'F,,,,,,,,,,,,,,;;;;####,qqq,qqq,,F',
+            'FHHHHHHHHHHHHHH;;;;o__#,qqq,qqq,,F',
+            'FHHHHHHHHHHHHHH;;;;o__#,,,,,,,,,,F',
+            'FHHHHHHHHHHHHHH;;;;####hhhhhhhhhhF',
+            'FHHHHHHHHHHHHHH;;;;,,,,hhhhhhhhhhF',
+            'FHHHHHHHHHHHHHH;;;;,,,,hhhhhhhhhhF',
+            'FHHHHHHHHHHHHHH;;;;,,,,hhhhhhhhhhF',
+            'F,,,,,,,,,,,,,,;;;;,,,,hhhhhhhhhhF',
+            'F,,,,,,,,,,,,,,;;;;;;;;;;;;,,,,,,F',
+            'F,,,,,,,,,,,,,,;;;;;;;;;;;;,,,,,,F',
+            '#####WWW##WWW###DD#######EE#######',
+            '#ppp.aa.aa.aa...__UU.#...__.www..#',
+            '#ppp.aa.aa.aa...__...#...__.www..#',
+            '#ppp............__...#...__......#',
+            '#ppp....C.y.C...__...#...__....V.#',
+            '#...............__...#...__....V.#',
+            '#..._________________#...__......#',
+            '#..._________________#...__..z...#',
+            '#...............__...#...__......#',
+            '#cc.cc..C...C...__...#_____......#',
+            '#cc.cc.......aa.__...#_____......#',
+            '#ppp.ppp.ppp.aa.__...#_sssssss...#',
+            '#ppp.ppp.ppp....__TT.#_sssssss...#',
+            '##################################',
+          ],
+        },
+        {
+          id: 'office',
+          rooms: { office: [30, 20] },
+          legend: {
+            N: t.window(), E: t.window('e'), r: t.rail(), f: fieldDesk('s'), V: t.shelf('equipment_locker', 'w'), z: soldier,
+          },
+          plan: [
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,****,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,****,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,****,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,****,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            ',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+            '*********************###NNN#NNN###',
+            '*********************#..........V#',
+            '*********************#.fff..fff.V#',
+            '*********************#.fff..fff..#',
+            '*********************#...........E',
+            '*********************#...........E',
+            '*********************#...z.......E',
+            '*********************#.......____#',
+            '*********************#.......____#',
+            '*********************#.......____#',
+            '*********************#rrrrrrr____#',
+            '*********************#rssssss___.#',
+            '*********************#rssssss___.#',
+            '*********************#############',
+          ],
+        },
+      ],
+      entrance: [16, 13],
     }),
   ],
 }

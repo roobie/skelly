@@ -40,12 +40,12 @@
           "template": "military_barrack_block"
         },
         {
-          "position": [34, 21, 44],
+          "position": [35, 21, 44],
           "rotation": 0,
           "template": "military_armoury"
         },
         {
-          "position": [59, 21, 44],
+          "position": [60, 21, 44],
           "rotation": 0,
           "template": "military_supply_depot"
         },
