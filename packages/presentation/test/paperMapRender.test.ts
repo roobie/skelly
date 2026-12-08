@@ -65,6 +65,7 @@ it('prints only explicit public roads and tracks, independently of generation or
     {
       kind: 'road' as const,
       bounds: { x0: bounds.x0 + 8, z0: bounds.z0 + 8, x1: bounds.x0 + 16, z1: bounds.z0 + 16 },
+      surface: 'asphalt',
     },
   ];
   const hiddenUnderground = { points: [[bounds.x0 + 2, bounds.z0 + 2]] };

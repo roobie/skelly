@@ -42,6 +42,7 @@ type Rect = ReturnType<typeof buildingFootprint>;
 
 /** A building the map draws: what stands there and the ground it covers, in metres. */
 interface SiteMapBuilding {
+  /** The template or assembly id; a stress city's stacked building has its compiled `id×N`. */
   template: string;
   style?: string | undefined;
   rect: Rect;
@@ -173,7 +174,7 @@ const layoutBuildings = (
   }));
 
 /**
- * A city's footprints are its plan's placements but those underground, which lie beneath the others and show in the
+ * A city's footprints are its plan's placements but those below ground, which lie beneath the others and show in the
  * map's height slice; its tracks are the streets it publishes.
  */
 const cityLayout = (city: CitySite): SiteMapLayout => {
@@ -227,7 +228,7 @@ export const drawnSite = (
         buildings: layoutBuildings(registry, buildings),
         cartography: built.publicCartography,
         hordes,
-        player,
+        player: { position: player.position },
       },
       composition: built.composition,
       inspection: {

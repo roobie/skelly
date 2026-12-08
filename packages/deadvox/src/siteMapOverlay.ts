@@ -75,22 +75,27 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
   }
 };
 
-const ASPHALT = '#303735d9';
+/** A published road's or track's colour by the block it is made of: asphalt dark, anything else earthen. */
+const surfaceColour = (surface: string): string => (surface === 'asphalt' ? '#303735d9' : '#735f3dd9');
 
 /** The roads and tracks the site publishes: a road's rectangle paved, a track along its centre line. */
 export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
   const cartography = model.layout?.cartography ?? [];
-  // One path, so crossing roads pave their crossing once rather than darken it.
-  ctx.beginPath();
+  // One path per surface, so crossing roads pave their crossing once rather than darken it.
+  const roads = new Map<string, Path2D>();
   for (const feature of cartography) {
     if (feature.kind === 'road') {
       const { x0, z0, x1, z1 } = feature.bounds;
       const [sx, sy] = view.point(x0, z0);
-      ctx.rect(sx, sy, (x1 - x0) * view.scale, (z1 - z0) * view.scale);
+      const path = roads.get(feature.surface) ?? new Path2D();
+      path.rect(sx, sy, (x1 - x0) * view.scale, (z1 - z0) * view.scale);
+      roads.set(feature.surface, path);
     }
   }
-  ctx.fillStyle = ASPHALT;
-  ctx.fill();
+  for (const [surface, path] of roads) {
+    ctx.fillStyle = surfaceColour(surface);
+    ctx.fill(path);
+  }
   for (const track of cartography) {
     if (track.kind !== 'track') {
       continue;
@@ -104,7 +109,7 @@ export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, v
         ctx.lineTo(sx, sy);
       }
     });
-    ctx.strokeStyle = track.surface === 'asphalt' ? ASPHALT : '#735f3dd9';
+    ctx.strokeStyle = surfaceColour(track.surface);
     ctx.lineWidth = Math.max(1, track.width * view.scale);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';

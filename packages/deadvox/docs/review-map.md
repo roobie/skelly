@@ -23,8 +23,8 @@ The map shows where a building stands; how it looks from the street, its faces a
 Footprints and tracks are those of the site the game builds for the shown seed and
 start: the map builds the site through the game's own path and reads the built site, so
 it cannot draw a layout the game would not build. An authored or composed site's
-footprints are its layout's buildings; a city's are its plan's placements but the
-underground ones, which lie beneath the others and show in the height slice. Roads and
+footprints are its layout's buildings; a city's are its plan's placements but those
+below ground, which lie beneath the others and show in the height slice. Roads and
 tracks are those the site publishes, so a city's streets and a layout's tracks draw from
 one record. Sites with neither, such as the forest, show sampled terrain without invented
 footprints. See `src/siteMapModel.ts`, `drawnSite`, and
@@ -61,8 +61,10 @@ reads the same as the player's heading. See `src/siteMapInspect.ts`, `destinatio
 The card's loot context and points come from the built site through the accessors its
 own constructor stocks the game with, and its marker spawns from the actors the site
 starts with, so the card cannot drift from what a run holds. A city's plan keeps
-neither per building, so a city's card names no loot or markers, and its labels by
-what placed each building and its occupant and roaming layers wait on #2341. See
+no per-building loot accessor or marker spawns, only its composition's loot sources, so a
+city's card names no loot or markers. Its labels by what placed each building, a list
+that leaves out the perimeter, gates and street props it now shows as buildings, and its
+occupant and roaming layers wait on #2341. See
 `packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`, and
 `src/siteMapInspect.ts`, `cardLines`.
 

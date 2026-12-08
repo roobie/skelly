@@ -1,6 +1,6 @@
 import { bundledModIdsFromUrl, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
 import { configFromUrl, startForSite } from '@skelly/engine/session';
-import { buildRunSite } from '@skelly/engine/world';
+import { buildRunSite, CitySite, footprint, TEMPLATE_BLOCK_SIZE } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { readPageUrl } from '../src/pageUrl.ts';
 import { productModIntake } from '../src/product/mods.ts';
@@ -22,7 +22,9 @@ const mapOf = (page: string) => {
   );
 };
 
-/** What the map draws of the site the game builds for a link, through the game's own selection and URL config. */
+/**
+ * The site the game builds for a link, through the game's own selection and URL config, and what the map draws of it.
+ */
 const gameSite = (href: string) => {
   const url = new URL(href);
   const { query, hash, refused } = readPageUrl(url.search, url.hash);
@@ -38,11 +40,9 @@ const gameSite = (href: string) => {
   if (selection.issues.length > 0) {
     throw new Error(`The game refused the link's content: ${JSON.stringify(selection.issues)}`);
   }
-  const { layout, composition } = drawnSite(
-    buildRunSite(configFromUrl(query, hash, selection.content, ragdollSweepViewer)),
-    selection.content.registry,
-  );
-  return { layout, composition };
+  const built = buildRunSite(configFromUrl(query, hash, selection.content, ragdollSweepViewer));
+  const { layout, composition } = drawnSite(built, selection.content.registry);
+  return { built, drawn: { layout, composition } };
 };
 
 const NAMES_START_MOD = /start mod/;
@@ -65,7 +65,7 @@ describe('site map model', () => {
 
     const link = debugGameHref(page(), { start: map.start!, seed }, { x: 0, z: 0 });
 
-    expect(gameSite(link)).toEqual({ layout: map.layout, composition: map.composition });
+    expect(gameSite(link).drawn).toEqual({ layout: map.layout, composition: map.composition });
   });
 
   it("draws an assembled city's footprints and streets from the city the game builds from its link", () => {
@@ -79,7 +79,24 @@ describe('site map model', () => {
 
     const link = debugGameHref(page, { start: map.start!, seed }, { x: 0, z: 0 });
 
-    expect(gameSite(link)).toEqual({ layout: map.layout, composition: undefined });
+    const { built, drawn } = gameSite(link);
+    expect(drawn).toEqual({ layout: map.layout, composition: undefined });
+    if (!(built instanceof CitySite)) {
+      throw new Error('The game built no city for an assembledCity site');
+    }
+    // The sewer runs below ground, so the map must leave out exactly the city's underground placements.
+    const { underground } = built.plan;
+    expect(underground.length).toBeGreaterThan(0);
+    expect(map.layout?.buildings.length).toBe(built.placements.length - underground.length);
+    // Placements stand in blocks and the map draws in metres.
+    const first = built.placements.find((placement) => !underground.some((below) => below.placement === placement))!;
+    const [width, depth] = footprint(first);
+    expect(map.layout?.buildings[0]?.rect).toEqual({
+      x0: first.origin[0] * TEMPLATE_BLOCK_SIZE,
+      z0: first.origin[2] * TEMPLATE_BLOCK_SIZE,
+      x1: (first.origin[0] + width) * TEMPLATE_BLOCK_SIZE,
+      z1: (first.origin[2] + depth) * TEMPLATE_BLOCK_SIZE,
+    });
   });
 
   it('refuses a site other than the one its start mod starts on', () => {
