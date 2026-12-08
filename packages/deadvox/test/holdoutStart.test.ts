@@ -1,5 +1,8 @@
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
+import { housingBlueprint } from '@skelly/engine/internal/core/housing.ts';
 import { paperMapAt, paperMapBounds } from '@skelly/engine/internal/core/paperMap.ts';
+import { layoutPieces } from '@skelly/engine/internal/core/siteGround.ts';
+import { placedPowerDevices } from '@skelly/engine/internal/core/sitePower.ts';
 import { expect, it } from 'vitest';
 import { startupContent } from './baseRegistry.ts';
 
@@ -39,4 +42,28 @@ it.each([11, 73])('the Holdout start lies on the sheet its kit map covers, away 
   expect(paperMapAt(x, z)).toEqual(mapRow!.paperMap);
   const sheet = paperMapBounds(mapRow!.paperMap!);
   expect(Math.min(x - sheet.x0, sheet.x1 - x, z - sheet.z0, sheet.z1 - z)).toBeGreaterThanOrEqual(EDGE_MARGIN_METRES);
+});
+
+// The plant is the home (`packages/deadvox/docs/holdout.md`, "Home compound"), so the start's one placement holds a
+// plant module, and its grid reaches every powered piece of that placement and nothing beyond it.
+it('wires the start placement to its plant module, and no powered piece outside it', () => {
+  const { registry, scenario } = holdout();
+  let outside = 0;
+  for (const seed of [11, 73]) {
+    const { layout, reservations } = composeLayout(seed, registry, scenario);
+    const placements = layoutPieces(registry, seed, layout).buildings;
+    const start = placements[reservations.findIndex((reservation) => reservation.ask === scenario.start.ask)]!;
+    const key = ({ type, pos }: { type: string; pos: readonly number[] }) => `${type}@${pos.join(',')}`;
+    const home = new Set(placedPowerDevices(registry, [start]).map(key));
+    const devices = placedPowerDevices(registry, placements);
+    const module = devices.find((device) => home.has(key(device)) && housingBlueprint(registry, device.type));
+    expect(module, `seed ${seed}: the start placement holds a plant module`).toBeDefined();
+    for (const device of devices) {
+      expect(device.grid === module!.grid, `seed ${seed}: ${key(device)} on the plant's grid`).toBe(
+        home.has(key(device)),
+      );
+    }
+    outside += devices.filter((device) => !home.has(key(device))).length;
+  }
+  expect(outside, 'some powered piece stands outside the home on a checked seed').toBeGreaterThan(0);
 });

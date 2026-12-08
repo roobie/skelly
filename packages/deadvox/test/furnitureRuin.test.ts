@@ -403,9 +403,10 @@ it('keeps a ruined housing whose drops have no room standing and failed, its slo
   const housing: PlacedPowerDevice = {
     type: HOUSING,
     pos,
+    grid: 'fixture',
     entitySpec: { type: HOUSING, pos, size: [1, 1, 1], facing: 'n' },
   };
-  const load: PlacedPowerDevice = { type: LOAD, pos: [2, FLOOR, 2] };
+  const load: PlacedPowerDevice = { type: LOAD, pos: [2, FLOOR, 2], grid: 'fixture' };
   const runtime = createRuntime(undefined, false, undefined, {
     registry,
     spawn: [0, FLOOR, 0],

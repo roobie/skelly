@@ -148,6 +148,7 @@ const powered = ({ registry, definition }: ReturnType<typeof fixture>) => {
       {
         type: definition.id,
         pos: entity.origin,
+        grid: 'fixture',
         entitySpec: { type: definition.id, pos: entity.origin, size: definition.size, facing: 'e' },
       },
     ],
