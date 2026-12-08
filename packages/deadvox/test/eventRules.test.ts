@@ -357,6 +357,14 @@ describe('scenario event rules', () => {
       '.members[1].actor',
       'duplicate member',
     ],
+    [
+      'a member kind without an agent',
+      {
+        effects: [{ kind: 'releaseHorde', members: [{ actor: 'fixture_passive_actor', count: 1 }], at: [0, 1, 0] }],
+      },
+      '.members[0].actor',
+      'cannot join a horde',
+    ],
     ['a duplicate id', 'duplicate', '.id', 'duplicate event rule'],
   ] as const)('rejects a scenario whose rule has %s', (_label, change, pathEnd, message) => {
     const scenario = fixtureScenario();
@@ -367,7 +375,15 @@ describe('scenario event rules', () => {
     };
     const rules = change === 'duplicate' ? [rule, rule] : [{ ...rule, ...change }];
     const sources = fixtureScenarioSources(scenario);
-    const data = sources[0]!.data as { scenarios: unknown[] };
+    const data = sources[0]!.data as {
+      scenarios: unknown[];
+      actors: { id: string; capability?: string[]; agent?: unknown }[];
+      actorFigures: unknown[];
+    };
+    // A kind that stands passive: no agent to move it, and no capability claims to compete with the first kind's.
+    const { capability: _claims, agent: _agent, ...passive } = { ...data.actors[0]!, id: 'fixture_passive_actor' };
+    data.actors.push(passive);
+    data.actorFigures.push(...fixtureActorFigures(passive));
     data.scenarios = [{ ...scenario, outbreakAgeGameHours: 24, eventRules: rules }];
     const rejected = buildRegistry(sources);
     expect(

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { actorFigure, actorFigureFileIssues, actorFigureKey } from '@skelly/engine/content';
 import { actorFigureIssues, validateContent } from '@skelly/engine/internal/core/content.ts';
-import type { ActorFigureDef } from '@skelly/engine/internal/core/schema.ts';
+import type { ActorDef, ActorFigureDef } from '@skelly/engine/internal/core/schema.ts';
 import { FUSED_MASS_FIGURE_SEED } from '@skelly/engine/pose';
 import { describe, expect, it } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -189,6 +189,65 @@ describe('actor figure file checks', () => {
   it('reports a body whose type names neither an actor type nor an authored figure', () => {
     expect(fileIssues(figure.id, rawBody, rawClips, [])).toEqual([
       { section: 'actorFigures', id: figure.id, path: '.body.type', message: `no actor type or figure "${type}"` },
+    ]);
+  });
+});
+
+describe('actor types that borrow figures', () => {
+  // A passive shambler: another type's behaviour on the shambler's baked body.
+  const borrowing = (change: Partial<ActorDef>) => {
+    const registry = baseRegistry();
+    const shambler = registry.actors.get('shambler')!;
+    const { agent: _, ...passive } = shambler;
+    const borrower: ActorDef = { ...passive, id: 'fixture_borrower', figureOf: shambler.id, ...change };
+    return { registry, shambler, borrower, actors: new Map([...registry.actors, [borrower.id, borrower]]) };
+  };
+
+  it('admits a borrowing type and loads it with its lender’s figures', () => {
+    const { registry, shambler, borrower, actors } = borrowing({});
+    expect(actorFigureIssues({ ...registry, actors })).toEqual([]);
+    const files = stackActorFigureFiles(registry);
+    for (const drawn of borrower.figureSeeds!) {
+      expect(actorFigure(files, borrower, drawn)).toBe(actorFigure(files, shambler, drawn));
+    }
+  });
+
+  it('checks the lender’s built body against each borrowing type', () => {
+    const { registry, shambler, actors } = borrowing({ regions: { head: 1 } });
+    const drawn = shambler.figureSeeds![0]!;
+    const key = actorFigureKey(shambler.id, drawn);
+    const { body, clips } = actorFigure(stackActorFigureFiles(registry), shambler, drawn);
+    expect(actorFigureFileIssues(registry, key, body, clips)).toEqual([]);
+    expect(actorFigureFileIssues({ ...registry, actors }, key, body, clips)).toEqual([
+      expect.objectContaining({ id: key, path: '.body.regions', message: expect.stringContaining('fixture_borrower') }),
+    ]);
+  });
+
+  it.each([
+    ['a lender that is no actor type', { figureOf: 'missing_lender' }, '.figureOf', 'no actor type "missing_lender"'],
+    [
+      'a seed its lender has no figure for',
+      { figureSeeds: [9999] },
+      '.figureSeeds[0]',
+      'no actor figure "shambler.9999"',
+    ],
+  ] as [string, Partial<ActorDef>, string, string][])('reports %s', (_label, borrower, path, message) => {
+    const { registry, actors } = borrowing(borrower);
+    expect(actorFigureIssues({ ...registry, actors })).toEqual([
+      { section: 'actors', id: 'fixture_borrower', path, message: expect.stringContaining(message) },
+    ]);
+  });
+
+  it('refuses a borrowing chain: a type may borrow only from one that draws its own figures', () => {
+    const { registry, borrower, actors } = borrowing({});
+    const chained: ActorDef = { ...borrower, id: 'fixture_chained', figureOf: borrower.id };
+    expect(actorFigureIssues({ ...registry, actors: new Map([...actors, [chained.id, chained]]) })).toEqual([
+      {
+        section: 'actors',
+        id: chained.id,
+        path: '.figureOf',
+        message: `actor type "${borrower.id}" borrows its own figures; figureOf takes one level`,
+      },
     ]);
   });
 });

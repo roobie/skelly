@@ -5,32 +5,32 @@
         {
           "outfitMix": "saved_body_clothed",
           "position": [-10, 22, 13.4],
-          "type": "shambler"
+          "type": "saved_body_shambler"
         },
         {
           "outfitMix": "saved_body_clothed",
           "position": [-3.3999999999999999, 22.5, 13],
-          "type": "shambler"
+          "type": "saved_body_shambler"
         },
         {
           "outfitMix": "saved_body_clothed",
           "position": [0.80000000000000004, 22.5, 13],
-          "type": "shambler"
+          "type": "saved_body_shambler"
         },
         {
           "outfitMix": "saved_body_clothed",
           "position": [-10, 21, 9],
-          "type": "shambler"
+          "type": "saved_body_shambler"
         },
         {
           "outfitMix": "saved_body_clothed",
           "position": [-5, 21, 9],
-          "type": "shambler"
+          "type": "saved_body_shambler"
         },
         {
           "outfitMix": "saved_body_clothed",
           "position": [0, 21, 9],
-          "type": "shambler"
+          "type": "saved_body_shambler"
         }
       ],
       "attemptPolicy": {

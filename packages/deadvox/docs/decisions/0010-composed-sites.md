@@ -177,8 +177,8 @@ anchors rather than as a fresh point, because only anchor resolution gives an ar
 cleared, flattened ground.
 
 Validation refuses a director without a horde count budget, an edge that names no anchor,
-an arrival outside its slot, and a roster row that is unknown, repeated, may exceed the
-budget, or that no wave could field once it unlocks. The compiler also refuses
+an arrival outside its slot, and a roster row that is unknown, cannot join a horde, repeated,
+may exceed the budget, or that no wave could field once it unlocks. The compiler also refuses
 any compiled release over the budget, guarding the bound the session relies on. See
 `packages/engine/src/core/waveDirector.ts`, `wavesIssues`.
 
