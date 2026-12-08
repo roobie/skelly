@@ -12,7 +12,7 @@ read_if:
   - you're selecting Holdout phase questions or designing modular plant repair
   - you're changing a P1 mechanism (housing slots, part-gated modules, ruin, part service) or its fixture start
   - you're authoring part condition gates, seeded failures or plant service jobs
-  - you're building or authoring plant instruments, such as the RUN lamp, module dial, slot fault flags or fault labels
+  - you're building or authoring plant instruments, such as the RUN lamp, module dial, load gauge, slot fault flags or fault labels
 ---
 
 # Holdout
@@ -516,8 +516,9 @@ comparison fallback into a claimed content value. Text belongs in
 Service review must not repeat condition words already seen on the selected card; its
 accessible blip follows `INTERFACE.md`, "Condition".
 
-A bus load-versus-production instrument remains separate polish, not an upgrade that replaces
-the module's condition dial. Visual acceptance uses the isolated starts in
+The module panel's load gauge reads its grid, not the module, so it stands on its own plate beside the
+condition dial rather than replacing it; its reasons are in `docs/electricity.md`, "Authored building wiring".
+Visual acceptance uses the isolated starts in
 `mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look",
 so BR judges mounting and readability without completing the restoration loop.
 
