@@ -146,7 +146,8 @@ local depth = { gate: 2, panel: 0.5 };
     local z1 = at[1] + size[1];
     local spans(length) = std.range(1, (length - 8) / 8);
     local along(slot) = 4 + 8 * (slot - 1);
-    local opened = { [opening.side + '_' + opening.slot]: opening for opening in openings };
+    local spanOf(opening) = opening.side + '_' + opening.slot;
+    local opened = { [spanOf(opening)]: opening for opening in openings };
     local opening(o) = {
       n: child(o.id, o.template, [x0 + along(o.slot), z0], 0, o.part),
       s: child(o.id, o.template, [x0 + along(o.slot), z1 - o.depth], 180, o.part),
@@ -170,7 +171,7 @@ local depth = { gate: 2, panel: 0.5 };
     assert std.all([
       o.slot >= 1 && o.slot <= (sideLength(o.side) - 8) / 8 for o in openings
     ]) : 'an opening names a span its side has';
-    assert std.length(opened) == std.length(openings) : 'two openings take one span';
+    assert std.length(std.set([spanOf(o) for o in openings])) == std.length(openings) : 'two openings take one span';
     [opening(o) for o in openings] + [
       child(prefix + 'corner_nw', barrier.corner.id, [x0, z0], 0, 'perimeter'),
       child(prefix + 'corner_ne', barrier.corner.id, [x1 - 4, z0], 90, 'perimeter'),

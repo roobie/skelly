@@ -1,6 +1,6 @@
 // Holdout's large sites as a seed composes them: each compound takes one whole fill cell, is shut with its gates
 // closed, closes each barrier inside it but at its openings, and has every building reachable through each gate
-// alone; and the closed laboratory stands once in a run, in its large site. Why a large site is a compound:
+// alone; and each great prize stands once in every run, in its large site. Why a large site is a compound:
 // `docs/holdout.md`, "Large sites".
 import { buildingFootprint, placementOf } from '@skelly/engine/internal/core/authoredPlacement.ts';
 import { composeLayout } from '@skelly/engine/internal/core/composeLayout.ts';
@@ -327,6 +327,7 @@ describe.each(compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parit
           return found;
         };
         const names = pieces.map(({ origin }) => origin.child).join(', ');
+        expect(openings.length, `${names} is more than its openings`).toBeLessThan(pieces.length);
         expect(within(walkGrid(world, gate).reach(start)).length, `a walker gets inside ${names}`).toBeGreaterThan(0);
         expect(
           within(walkGrid(world, gate, openings).reach(start)).slice(0, 8),
@@ -359,25 +360,36 @@ describe.each(compounds.flatMap((ask) => PARITIES.map((parity) => [ask.id, parit
   },
 );
 
-describe('the closed laboratory', () => {
-  /** The laboratory's assemblies, the ones that answer its brief. */
-  const laboratories = new Set(
-    [...registry.mapAssemblies.values()].filter(({ brief }) => brief === 'research_block').map(({ id }) => id),
+/** The land's great prizes, each by the brief its buildings answer. */
+const PRIZES = [
+  { prize: 'the closed laboratory', brief: 'research_block' },
+  { prize: 'the armoury', brief: 'armoury' },
+] as const;
+
+describe.each(PRIZES)('$prize', ({ brief }) => {
+  /** The prize's assemblies, the ones that answer its brief. */
+  const prizes = new Set(
+    [...registry.mapAssemblies.values()].filter((assembly) => assembly.brief === brief).map(({ id }) => id),
   );
 
-  it('is in no map pool, so the fill never draws one', () => {
-    expect(laboratories.size, 'some assembly answers the closed laboratory').toBeGreaterThan(0);
+  it('is in no map pool, so no draw ever adds one', () => {
+    expect(prizes.size, 'some assembly answers the prize').toBeGreaterThan(0);
     const drawn = [...registry.mapPools.values()].flatMap(({ id, choices }) =>
-      choices.filter(({ ref }) => laboratories.has(ref.id)).map(({ ref }) => `${id}: ${ref.id}`),
+      choices.filter(({ ref }) => prizes.has(ref.id)).map(({ ref }) => `${id}: ${ref.id}`),
     );
     expect(drawn).toEqual([]);
   });
 
-  it('stands exactly once in a run, as a child of a large site', () => {
-    const { layout, composition } = composedLand(1);
-    const standing = layout.buildings.flatMap((building, index) =>
-      laboratories.has(building.template) ? [composition.buildings[index]] : [],
-    );
-    expect(standing.map((origin) => origin?.role)).toEqual(['compound']);
+  it('is named by exactly one ask, as a child of a large site, so every run holds one', () => {
+    const named = scenario.asks.flatMap((ask): { ask: string; kind: string; child: string | null }[] => {
+      if (ask.kind === 'compound') {
+        return ask.children
+          .filter(({ template }) => template !== undefined && prizes.has(template))
+          .map(({ id }) => ({ ask: ask.id, kind: ask.kind, child: id }));
+      }
+      const placed = ask.kind === 'place' && ask.template !== undefined && prizes.has(ask.template);
+      return placed ? [{ ask: ask.id, kind: ask.kind, child: null }] : [];
+    });
+    expect(named, 'the asks that name the prize').toEqual([expect.objectContaining({ kind: 'compound' })]);
   });
 });

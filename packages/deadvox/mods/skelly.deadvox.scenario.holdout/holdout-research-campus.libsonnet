@@ -16,9 +16,11 @@
 local perimeter = import 'holdout-perimeter.libsonnet';
 local context = { usage: ['Medical'], tier: 'Tier2' };
 // The specimen pens: a concrete pad with two rows of chain-link pens either side of a lane open at both ends, the
-// pens' gates long gone, and a holding pen at the far end of the back row big enough for what grew in it. What was
-// kept in them may still be about: the holding pen's marker may raise an amalgam, and a marker in two small pens a
-// crawler. The mesh hides nothing, so the lane is watched from every pen. Its entrance is in the lane.
+// pens' gates long gone, and a holding pen at the far end of the back row big enough for what grew in it. A marker
+// in two small pens may raise a crawler, which slips out through its pen's gateway. The holding pen's marker may raise
+// an amalgam, caged on purpose: too big for the gateway, it stays a horror seen through the mesh from the lane, the
+// strangeness the campus trades for the complex's garrison, and a fight only for a player who shoots it. Its entrance
+// is in the lane.
 local pensFloor = [
   'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
   'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',

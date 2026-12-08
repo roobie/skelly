@@ -126,7 +126,9 @@ second barrier, that hides it from the grounds but for its gate, which stands on
 gate, so the laboratory's steel door is seen down the length of the campus before it is reached. A
 service door in the wall from the utility yard is the other way to the prize: the separate route for
 supplies and waste that containment laboratories keep apart from the staff's. Each building carries
-its own work site's loot; the pens hold no loot, only what was kept in them, and the holding pen at their far end is big enough for an amalgam. See
+its own work site's loot; the pens hold no loot, only what was kept in them. The holding pen at their
+far end cages an amalgam on purpose, too big for its gateway: a horror seen through the mesh rather
+than a fight, so the campus stays stranger than the complex and quieter. See
 `mods/skelly.deadvox.scenario.holdout/holdout-research-campus.libsonnet`. To review it by eye, use
 `mods/skelly.deadvox.scenario.holdout.research-campus-look/README.md`, "Holdout research campus look".
 
