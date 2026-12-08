@@ -9,7 +9,7 @@ import {
 import { Inventory } from '@skelly/engine/inventory';
 import { decodeSave, type SaveSnapshot } from '@skelly/engine/save';
 import { createSession, IDLE, makeConfig } from '@skelly/engine/session';
-import { Chunk, createWorldSetup, makeScale, SitePower, type Vec3, World } from '@skelly/engine/world';
+import { CHUNK, Chunk, createWorldSetup, makeScale, SitePower, type Vec3, World } from '@skelly/engine/world';
 import { ChunkMeshes } from '@skelly/presentation/render';
 import { describe, expect, it, vi } from 'vitest';
 import { stackActorFigureFiles } from './baseContentFiles.ts';
@@ -63,8 +63,23 @@ const registry = {
 };
 const fixture = (start = 0, restore?: SaveSnapshot, far = false, pace = 1) => {
   const world = new World();
-  const chunk = new Chunk(0, 0, 0);
-  world.addChunk(chunk);
+  // Generated ground at the floor the session's `isSolid` stands the player on, across the columns around the spawn,
+  // so a piece set down in reach lands on it as it would in a streamed world.
+  const floor = registry.blockIds.get('stone')!;
+  for (const [cx, cz] of [
+    [-1, -1],
+    [-1, 0],
+    [0, -1],
+    [0, 0],
+  ] as const) {
+    const chunk = new Chunk(cx, 0, cz);
+    for (let x = 0; x < CHUNK; x++) {
+      for (let z = 0; z < CHUNK; z++) {
+        chunk.set(x, 0, z, floor);
+      }
+    }
+    world.addChunk(chunk);
+  }
   const session = createSession({
     registry: { ...registry, dayCycle: { ...BASE_DAY_CYCLE, clockRatio: BASE_DAY_CYCLE.clockRatio * pace } },
     actorFigureFiles: stackActorFigureFiles(registry),
