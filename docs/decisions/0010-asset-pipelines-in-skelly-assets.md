@@ -160,11 +160,12 @@ figures, because they carry content only and cannot declare files.
 An actor type can borrow another's figures with `figureOf`, because an actor can
 differ from another in behaviour while sharing its baked body: a passive stand-in for a
 look, for instance, keeps the figure without the original's agent, instead of
-rewriting the shared type every stack loads. The lender must draw its own figures, so a
-borrow is one level and the row keys stay those the asset build names. Each borrowing
-type is checked against the lender's body as the lender is; see
+rewriting the shared type every stack loads. The lender must draw its own figures: a
+chain would end at the same rows as borrowing from its end directly, so one level loses
+nothing and keeps every lookup a single step. Each borrowing type is checked against
+the lender's body as the lender is; see
 `packages/engine/src/core/schema/actors.ts`, `actorFigureOwner`, and
-`packages/engine/src/core/content.ts`, `actorFigureIssues`.
+`packages/engine/src/core/content.ts`, `actorFigureIssues` and `actorFigureFileIssues`.
 
 Figure files load per session start. Before a session is created, the game fetches
 and decodes the body and clips of every figure row the selected stack's registry

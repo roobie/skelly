@@ -207,6 +207,7 @@ describe('actor types that borrow figures', () => {
     const { registry, shambler, borrower, actors } = borrowing({});
     expect(actorFigureIssues({ ...registry, actors })).toEqual([]);
     const files = stackActorFigureFiles(registry);
+    expect(borrower.figureSeeds?.length).toBeGreaterThan(0);
     for (const drawn of borrower.figureSeeds!) {
       expect(actorFigure(files, borrower, drawn)).toBe(actorFigure(files, shambler, drawn));
     }

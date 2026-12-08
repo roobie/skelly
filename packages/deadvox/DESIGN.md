@@ -3599,8 +3599,10 @@ each kind arrives as its own horde: a horde's one type drives its tuning and its
 pace, so a fast kind runs ahead of a slow one rather than the whole wave moving
 at its slowest member's speed. The kinds share one spiral around the release
 point, the largest bodies placed first, and a point is skipped while a member
-there could touch one already placed, whichever way either is turned. Mixing
-kinds would otherwise put a fused mass over its smaller neighbours. The
+there could touch one already placed, judged as the bodies collide: boxes for
+bodies that never turn, and a fused mass's reach whichever way it faces. Mixing
+kinds would otherwise put a fused mass over its smaller neighbours, while a
+single kind whose spacing keeps its boxes apart keeps every spiral point. The
 scenario's horde count budget bounds the whole release, the sum of its members,
 because that is what arrives at once. Where a release arrives is content, an
 anchor; the spread only lays its members out around it. A released horde keeps its target until it
