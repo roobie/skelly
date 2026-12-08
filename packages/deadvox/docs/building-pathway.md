@@ -792,10 +792,11 @@ site's unfinished walls are what make it read from a distance, so they are drawn
 plan and placed with it, under no roof. The roof is a piece of its own above the walls, so the
 roof check judges the covering and not the yard.
 
-**Width is what the slab spans.** The plans keep every room within the span of a concrete
-slab between walls, so no joists are drawn. The one hall too wide for that, the freight
-warehouse, stands on a grid of columns, and its column spacing is the slab's span, not a
-round number ([Fit check](#fit-check), support).
+**Width is what the slab spans.** No joists are drawn: a room narrow enough stands between
+its walls, and a hall wider than a concrete slab spans stands on columns spaced at the slab's
+span, not a round number, carried up through a double-height storey to the roof. An opening
+wider than blockwork spans, a roller door, closes under a steel lintel
+([Fit check](#fit-check), support).
 
 **Loot usage is the nearest the engine has.** The engine has no construction or laboratory
 usage (`packages/engine/src/core/loot.ts`, `UsageTagSchema`), so construction sites are

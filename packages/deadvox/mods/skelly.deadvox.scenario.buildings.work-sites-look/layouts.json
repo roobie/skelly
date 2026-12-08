@@ -4,7 +4,7 @@
       "actors": [],
       "bounds": {
         "x0": -12,
-        "x1": 162,
+        "x1": 169,
         "z0": -16,
         "z1": 220
       },
@@ -129,27 +129,27 @@
       "terrain": [],
       "tracks": [
         {
-          "points": [[-8, -5], [158, -5]],
+          "points": [[-8, -5], [165, -5]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 39], [158, 39]],
+          "points": [[-8, 39], [165, 39]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 83], [158, 83]],
+          "points": [[-8, 83], [165, 83]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 127], [158, 127]],
+          "points": [[-8, 127], [165, 127]],
           "surface": "asphalt",
           "width": 6
         },
         {
-          "points": [[-8, 171], [158, 171]],
+          "points": [[-8, 171], [165, 171]],
           "surface": "asphalt",
           "width": 6
         },
