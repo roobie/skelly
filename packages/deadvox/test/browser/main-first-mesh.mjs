@@ -14,22 +14,19 @@ import { addCamoWitnessTemplate, CAMO_WITNESS, injectSiteFixture } from './stair
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const artifacts = resolve(process.env.STAIRS_ARTIFACT_DIR ?? 'test-results/stairs');
 await mkdir(artifacts, { recursive: true });
-const browser = await launchChromium('main-first-mesh', { headless: process.env.BROWSER_HEADED !== '1' });
-try {
-  // The reference lands on the camo fixture scene, so its arrival evidence describes the same geometry the
-  // camo stage captures. The manufactured-blocks rewrite stays camo-only: nothing reads pixels here.
-  /** @type {MainFirstMeshOptions['sourceTransforms']} */
-  const sourceTransforms = {
-    'packages/deadvox/mods/skelly.deadvox.scenario.stairs/templates-stairs.json': addCamoWitnessTemplate,
-    'packages/engine/src/core/authoredSite.ts': (source) => injectSiteFixture(source, CAMO_WITNESS),
-  };
-  await measureMainFirstMesh(browser, {
-    root,
-    artifacts,
-    viewport: { width: 640, height: 400 },
-    sourceTransforms,
-    eventPath: process.env.GITHUB_EVENT_PATH,
-  });
-} finally {
-  await browser.close();
-}
+// The reference lands on the camo fixture scene, so its arrival evidence describes the same geometry the
+// camo stage captures. The manufactured-blocks rewrite stays camo-only: nothing reads pixels here.
+/** @type {MainFirstMeshOptions['sourceTransforms']} */
+const sourceTransforms = {
+  'packages/deadvox/mods/skelly.deadvox.scenario.stairs/templates-stairs.json': addCamoWitnessTemplate,
+  'packages/engine/src/core/authoredSite.ts': (source) => injectSiteFixture(source, CAMO_WITNESS),
+};
+// The reference launches the browser itself, once the base revision is set up.
+await measureMainFirstMesh({
+  launchBrowser: () => launchChromium('main-first-mesh', { headless: process.env.BROWSER_HEADED !== '1' }),
+  root,
+  artifacts,
+  viewport: { width: 640, height: 400 },
+  sourceTransforms,
+  eventPath: process.env.GITHUB_EVENT_PATH,
+});

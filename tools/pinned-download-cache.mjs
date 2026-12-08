@@ -1,5 +1,5 @@
 // Lets a second checkout in one job set up from the downloads the first checkout's job restored, so its setup
-// contacts no release either; see `docs/browser-ci.md`, "Pinned download cache".
+// contacts no release for a pin the two share; see `docs/browser-ci.md`, "Pinned download cache".
 import { cpSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';

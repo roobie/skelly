@@ -24,6 +24,7 @@ import { listeningPort } from './stageServer.mjs';
 /**
  * `sourceTransforms` maps a repository-relative path in the base tree to the fixture rewrite of its source.
  * @typedef {{
+ *   launchBrowser: () => Promise<import('playwright').Browser>;
  *   root: string;
  *   artifacts: string;
  *   sourceTransforms: Readonly<Record<string, SourceTransform>>;
@@ -203,15 +204,12 @@ async function baseRevision(git, eventPath) {
 }
 
 /**
- * Checks out `base` whole at `tree` and installs it the way a fresh clone of it installs. The submodules come first,
- * since the cached downloads seeded into them need their checkout.
- * @param {Git} git
+ * Installs the base checkout at `tree` the way a fresh clone of it installs. The submodules come first, since the
+ * cached downloads seeded into them need their checkout.
  * @param {string} branch
- * @param {string} base
  * @param {string} tree
  */
-function materialiseBase(git, branch, base, tree) {
-  git(['worktree', 'add', '--detach', tree, base]);
+function setUpBase(branch, tree) {
   const env = unboundEnvironment();
   /**
    * Setup output goes to stderr, so the stage's standard output carries only its evidence line.
@@ -226,29 +224,60 @@ function materialiseBase(git, branch, base, tree) {
 
 /**
  * Measures the base revision's startup mesh delivery. The base runs whole, from its own checkout with its own
- * dependencies, content and Vite config; the branch adds only the arrival hooks and the fixture rewrites.
- * @param {import('playwright').Browser} browser
+ * dependencies, content and Vite config; the branch adds only the arrival hooks and the fixture rewrites. The browser
+ * starts once the base is set up, so it does not idle through the setup.
  * @param {MainFirstMeshOptions} options
  */
-export async function measureMainFirstMesh(browser, { root, artifacts, sourceTransforms, viewport, eventPath }) {
+export async function measureMainFirstMesh({ launchBrowser, root, artifacts, sourceTransforms, viewport, eventPath }) {
   const git = mainArrivalGit(root);
   const base = await baseRevision(git, eventPath);
   const branch = git(['rev-parse', '--show-toplevel']);
   const { name } = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
   // Vite names modules by their real paths, so the tree's path is resolved before ids are compared with it.
   const tree = await realpath(await mkdtemp(join(tmpdir(), 'main-reference-')));
+  let registered = false;
+  let failed = true;
   try {
     if (tree.startsWith(`${branch}/`)) {
       throw new Error(`The base tree must lie outside the branch checkout, so its modules tell apart: ${tree}`);
     }
-    materialiseBase(git, branch, base, tree);
+    git(['worktree', 'add', '--detach', tree, base]);
+    registered = true;
+    setUpBase(branch, tree);
     const deadvox = resolve(tree, workspaceDirectory(git, base, name));
     /** @type {typeof import('vite')} */
     const vite = await import(pathToFileURL(createRequire(resolve(deadvox, 'package.json')).resolve('vite')).href);
-    return await measureBase(browser, vite, { base, tree, branch, deadvox, artifacts, sourceTransforms, viewport });
+    const browser = await launchBrowser();
+    try {
+      const evidence = await measureBase(browser, vite, {
+        base,
+        tree,
+        branch,
+        deadvox,
+        artifacts,
+        sourceTransforms,
+        viewport,
+      });
+      failed = false;
+      return evidence;
+    } finally {
+      await browser.close();
+    }
   } finally {
-    await rm(tree, { recursive: true, force: true });
-    git(['worktree', 'prune']);
+    try {
+      // Removes only this tree and its administrative files, never another worktree's.
+      if (registered) {
+        git(['worktree', 'remove', '--force', tree]);
+      }
+      await rm(tree, { recursive: true, force: true });
+    } catch (cleanup) {
+      // A cleanup error must not replace the failure the run raised.
+      if (!failed) {
+        // biome-ignore lint/correctness/noUnsafeFinally: a successful run reports its own cleanup failure.
+        throw cleanup;
+      }
+      process.stderr.write(`Main reference base tree cleanup failed: ${String(cleanup)}\n`);
+    }
   }
 }
 
@@ -300,87 +329,91 @@ async function measureBase(browser, vite, { base, tree, branch, deadvox, artifac
       },
     ],
   });
-  const page = await browser.newPage({ viewport });
-  /** @type {string[]} */
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.stack ?? String(error)));
-  page.on('console', (message) => {
-    if (message.type() === 'error') {
-      errors.push(message.text());
-    }
-  });
+  // The server closes on every path, a failure to open the page included.
   try {
-    await page.addInitScript(() => {
-      /** @type {ArrivalPage} */ (globalThis).mainArrival = { firstMeshRealMs: null };
+    const page = await browser.newPage({ viewport });
+    /** @type {string[]} */
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.stack ?? String(error)));
+    page.on('console', (message) => {
+      if (message.type() === 'error') {
+        errors.push(message.text());
+      }
     });
-    await server.listen();
-    await page.goto(
-      gameUrl(`http://127.0.0.1:${listeningPort(server)}`, {
-        startMod: inlineStartMod('fixture.sky-main-arrival.stairs', stairsStart),
-        hash: { debug: true, seed: 1, radius: 32 },
-      }),
-    );
-    await page.waitForFunction(
-      () => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false',
-      undefined,
-      { timeout: 60_000 },
-    );
-    await page.locator('#go').click();
-    await page.waitForFunction(
-      () => /** @type {ArrivalPage} */ (globalThis).mainArrival.firstMeshRealMs !== null,
-      {},
-      { timeout: 60_000 },
-    );
-    const unapplied = [...transforms.keys()].filter((path) => !applied.has(path));
-    if (unapplied.length > 0) {
-      throw new Error(`The base tree never served the rewritten sources: ${unapplied.join(', ')}`);
+    try {
+      await page.addInitScript(() => {
+        /** @type {ArrivalPage} */ (globalThis).mainArrival = { firstMeshRealMs: null };
+      });
+      await server.listen();
+      await page.goto(
+        gameUrl(`http://127.0.0.1:${listeningPort(server)}`, {
+          startMod: inlineStartMod('fixture.sky-main-arrival.stairs', stairsStart),
+          hash: { debug: true, seed: 1, radius: 32 },
+        }),
+      );
+      await page.waitForFunction(
+        () => document.querySelector('#go')?.getAttribute('aria-disabled') === 'false',
+        undefined,
+        { timeout: 60_000 },
+      );
+      await page.locator('#go').click();
+      await page.waitForFunction(
+        () => /** @type {ArrivalPage} */ (globalThis).mainArrival.firstMeshRealMs !== null,
+        {},
+        { timeout: 60_000 },
+      );
+      const unapplied = [...transforms.keys()].filter((path) => !applied.has(path));
+      if (unapplied.length > 0) {
+        throw new Error(`The base tree never served the rewritten sources: ${unapplied.join(', ')}`);
+      }
+      assertServedFromBase({ base: tree, branch }, served);
+      if (errors.length > 0) {
+        throw new Error(`Main reference browser errors: ${errors.join('\n')}`);
+      }
+      const evidence = await page.evaluate(() => {
+        const arrival = /** @type {ArrivalPage} */ (globalThis).mainArrival;
+        const { firstMeshRealMs, engineReadyRealMs } = arrival;
+        return {
+          ...arrival,
+          timeOriginRealMs: performance.timeOrigin,
+          // Null where a time is missing, as the evidence's JSON writes the NaN that arithmetic would give.
+          engineToFirstMeshRealMs:
+            firstMeshRealMs === null || engineReadyRealMs === undefined ? null : firstMeshRealMs - engineReadyRealMs,
+        };
+      });
+      Object.assign(evidence, {
+        base,
+        rewrittenSources: [...applied],
+        servedModules: served.size,
+        errors,
+        browser: browser.version(),
+        viewport: page.viewportSize(),
+        attribution:
+          "Main's whole tree, its code, content, dependencies and Vite config, with only the arrival hooks and the stairs fixture added, in the same browser; startup mesh delivery, not first rendered pixels.",
+      });
+      await writeFile(resolve(artifacts, 'main-first-mesh.json'), JSON.stringify(evidence, null, 2));
+      process.stdout.write(`MAIN_FIRST_MESH_EVIDENCE ${JSON.stringify(evidence)}\n`);
+      return evidence;
+    } catch (error) {
+      const state = await page
+        .evaluate(() => ({
+          arrival: /** @type {ArrivalPage} */ (globalThis).mainArrival,
+          goDisabled: document.querySelector('#go')?.getAttribute('aria-disabled'),
+          errorReport: document.querySelector('[data-error-text]')?.textContent,
+          worldLoadingState: document.querySelector('#world-loading')?.getAttribute('data-state'),
+          worldLoadingMessage: document.querySelector('#world-loading-message')?.textContent,
+          saveStatus: document.querySelector('#save-status')?.textContent,
+          startupErrors: document.querySelector('#errors')?.textContent,
+        }))
+        .catch(() => null);
+      const failure = { error: String(error), base, rewrittenSources: [...applied], errors, state };
+      await writeFile(resolve(artifacts, 'main-first-mesh-failure.json'), JSON.stringify(failure, null, 2));
+      process.stdout.write(`MAIN_FIRST_MESH_FAILURE ${JSON.stringify(failure)}\n`);
+      throw error;
+    } finally {
+      await page.close();
     }
-    assertServedFromBase({ base: tree, branch }, served);
-    if (errors.length > 0) {
-      throw new Error(`Main reference browser errors: ${errors.join('\n')}`);
-    }
-    const evidence = await page.evaluate(() => {
-      const arrival = /** @type {ArrivalPage} */ (globalThis).mainArrival;
-      const { firstMeshRealMs, engineReadyRealMs } = arrival;
-      return {
-        ...arrival,
-        timeOriginRealMs: performance.timeOrigin,
-        // Null where a time is missing, as the evidence's JSON writes the NaN that arithmetic would give.
-        engineToFirstMeshRealMs:
-          firstMeshRealMs === null || engineReadyRealMs === undefined ? null : firstMeshRealMs - engineReadyRealMs,
-      };
-    });
-    Object.assign(evidence, {
-      base,
-      rewrittenSources: [...applied],
-      servedModules: served.size,
-      errors,
-      browser: browser.version(),
-      viewport: page.viewportSize(),
-      attribution:
-        "Main's whole tree, its code, content, dependencies and Vite config, with only the arrival hooks and the stairs fixture added, in the same browser; startup mesh delivery, not first rendered pixels.",
-    });
-    await writeFile(resolve(artifacts, 'main-first-mesh.json'), JSON.stringify(evidence, null, 2));
-    process.stdout.write(`MAIN_FIRST_MESH_EVIDENCE ${JSON.stringify(evidence)}\n`);
-    return evidence;
-  } catch (error) {
-    const state = await page
-      .evaluate(() => ({
-        arrival: /** @type {ArrivalPage} */ (globalThis).mainArrival,
-        goDisabled: document.querySelector('#go')?.getAttribute('aria-disabled'),
-        errorReport: document.querySelector('[data-error-text]')?.textContent,
-        worldLoadingState: document.querySelector('#world-loading')?.getAttribute('data-state'),
-        worldLoadingMessage: document.querySelector('#world-loading-message')?.textContent,
-        saveStatus: document.querySelector('#save-status')?.textContent,
-        startupErrors: document.querySelector('#errors')?.textContent,
-      }))
-      .catch(() => null);
-    const failure = { error: String(error), base, rewrittenSources: [...applied], errors, state };
-    await writeFile(resolve(artifacts, 'main-first-mesh-failure.json'), JSON.stringify(failure, null, 2));
-    process.stdout.write(`MAIN_FIRST_MESH_FAILURE ${JSON.stringify(failure)}\n`);
-    throw error;
   } finally {
-    await page.close();
     await server.close();
   }
 }
