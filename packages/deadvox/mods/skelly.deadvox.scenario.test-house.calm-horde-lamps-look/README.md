@@ -20,8 +20,9 @@ group does not see, behind a wall, in sunlight or carried by the player, is prov
    At the end they can wander or attend the farther lamp even while the nearer spent lamp remains visible,
    and the group does not walk back to a lamp it has searched.
 2. Watch the group facing the fenced lamp. Members should try to reach it and bash the fence now and
-   then, not on every attack cooldown. Once their blows stop doing harm they give up and wander, without
-   immediately starting the same attempt again.
+   then, not on every attack cooldown. A shambler's blow is too weak to harm chain link, so the fence
+   stays whole; after a while the group gives up and wanders, without immediately starting the same
+   attempt again.
 
 Switching, removal and two lamps in turn are checked in
 `packages/deadvox/mods/skelly.deadvox.scenario.test-house.calm-horde-relit-look/README.md`, "Calm horde, relit lamps".
