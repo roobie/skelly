@@ -109,7 +109,7 @@ const LayoutBuilding = strictObject({
   fixedLoot: optional(array(FixedLootOverride)),
   /**
    * Buildings of one facility share a power grid by naming the same key; see `packages/deadvox/docs/electricity.md`,
-   * "Authored building wiring".
+   * "Wiring".
    */
   grid: optional(Id),
   /** The lot stands in water on purpose, so the flooded-lot check skips it. */

@@ -130,8 +130,9 @@ so judging the breach and condition does not require a supply trip or surviving 
 The plant is the home: the shelter plot and the plant's hall stand together as one home compound, which the start ask
 places as one building. A home apart from its most valuable installation would split what the player defends between
 two places a trip apart, and the waves the plant draws would come to a spot the player does not live in. One building
-is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it;
-see `docs/electricity.md`, "Authored building wiring", for the grid rule and what carries power between grids.
+is also one grid, so the plant powers the home's equipment with no cable, and nothing beyond the compound draws on it
+until the player carries power out. A powered piece set down elsewhere in the compound stays on its grid, and the
+plant's stores carry a cable for reaching beyond it; see `docs/electricity.md`, "Wiring", and `docs/electricity.md`, "Cable".
 
 The compound is its own assembly of the shared breached plot and the plant's hall, not a Holdout fork of the plot, so
 the plot stays the shared building the condition look compares with its intact twin. The hall stands beside the
@@ -480,7 +481,7 @@ Service review must not repeat condition words already seen on the selected card
 accessible blip follows `INTERFACE.md`, "Condition".
 
 The module panel's load gauge reads its grid, not the module, so it stands on its own plate beside the
-condition dial rather than replacing it; its reasons are in `docs/electricity.md`, "Authored building wiring".
+condition dial rather than replacing it; its reasons are in `docs/electricity.md`, "Wiring".
 Visual acceptance uses the isolated starts in
 `mods/skelly.deadvox.scenario.test-house.plant-instruments-look/README.md`, "Plant-instrument look",
 so BR judges mounting and readability without completing the restoration loop.
