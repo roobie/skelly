@@ -47,3 +47,26 @@ export const advanceEventRules = ({ rules, run, calendar, dayPhase, player, regi
     });
   }
 };
+
+// Each member kind becomes its own horde, so a repeated kind would split one kind into two groups.
+export const hordeMemberIssues = (
+  registry: Pick<Registry, 'actors'>,
+  members: readonly { actor: string }[],
+  path: string,
+): [path: string, message: string][] => {
+  const issues: [path: string, message: string][] = [];
+  const kinds = new Set<string>();
+  members.forEach(({ actor }, index) => {
+    const type = registry.actors.get(actor);
+    if (!type) {
+      issues.push([`${path}[${index}].actor`, `no actor type "${actor}"`]);
+    } else if (!type.agent) {
+      issues.push([`${path}[${index}].actor`, `actor type "${actor}" cannot join a horde`]);
+    }
+    if (kinds.has(actor)) {
+      issues.push([`${path}[${index}].actor`, `duplicate member "${actor}"`]);
+    }
+    kinds.add(actor);
+  });
+  return issues;
+};

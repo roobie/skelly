@@ -32,7 +32,7 @@ import {
   PerimeterCrossingSchema,
   SiteLayoutSchema,
 } from './layouts.ts';
-import { Count, Id, PositiveGameHours } from './primitives.ts';
+import { Count, GameHours, Id, NonNegative, Positive, PositiveGameHours } from './primitives.ts';
 import { AftermathOddsSchema, CellCoordinate, CellPosition } from './templates.ts';
 
 /** One release: every member kind arrives at once, each as its own horde. See `packages/deadvox/DESIGN.md`, "Scenario events". */
@@ -160,7 +160,7 @@ const CityScenarioSchema = strictObject({
     lower: CellPosition,
   }),
   eventRules: optional(array(EventRuleSchema), []),
-  /** Safety ceiling the scenario pack can afford for one released horde. */
+  /** Safety ceiling the scenario pack can afford for one release, the sum of its members. */
   hordeCountBudget: optional(pipe(Count, minValue(1))),
   /** The ordinary buildings' street pressure; authored markers are separate from it. */
   population: strictObject({
@@ -333,6 +333,66 @@ const AnchoredEventRuleSchema = strictObject({
   ),
 });
 
+/**
+ * A wave director: the compiler expands it per seed into ordinary event rules, before the session. See
+ * `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Wave director".
+ */
+const WavesSchema = strictObject({
+  /** Anchors a wave may arrive at, one drawn per wave. */
+  edges: pipe(array(Id), nonEmpty('needs an edge anchor')),
+  /** Waves are composed for the slots that start before it, so the schedule stays finite. */
+  horizonGameHours: PositiveGameHours,
+  /** At most one wave arrives in a slot. */
+  slotGameHours: PositiveGameHours,
+  /** Piecewise linear over the time since the run started; it holds its end knots beyond them. */
+  threat: pipe(
+    array(strictObject({ atGameHours: GameHours, threat: NonNegative })),
+    nonEmpty('needs a threat knot'),
+    check(
+      (knots) => knots.every((knot, index) => index === 0 || knots[index - 1]!.atGameHours < knot.atGameHours),
+      'needs its knots in rising time',
+    ),
+  ),
+  /** Authored order is precedence: an earlier beat takes a slot two beats land in. */
+  beats: pipe(
+    array(
+      strictObject({
+        id: Id,
+        firstSlot: Count,
+        /** Slots to the beat's next wave, drawn by weight. */
+        gaps: pipe(array(strictObject({ slots: pipe(Count, minValue(1)), weight: Positive })), nonEmpty('needs a gap')),
+        /** The share of the threat a wave of this beat spends, drawn between the two. */
+        share: pipe(
+          tuple([pipe(NonNegative, maxValue(1)), pipe(Positive, maxValue(1))]),
+          check(([least, most]) => least <= most, 'needs its least share no more than its most'),
+        ),
+        /** When in its slot a wave arrives. */
+        within: pipe(
+          strictObject({ fromGameHours: GameHours, toGameHours: GameHours }),
+          check(({ fromGameHours, toGameHours }) => fromGameHours <= toGameHours, 'needs from no later than to'),
+        ),
+        /** A due wave waits for one of these phases; without them it arrives in any phase. */
+        phases: optional(pipe(array(picklist(DAY_PHASES)), nonEmpty())),
+      }),
+    ),
+    nonEmpty('needs a beat'),
+  ),
+  /** The kinds a wave may spend its threat on, priced in this scenario. */
+  roster: pipe(
+    array(
+      strictObject({
+        actor: Id,
+        cost: Positive,
+        unlockGameHours: GameHours,
+        most: optional(pipe(Count, minValue(1))),
+      }),
+    ),
+    nonEmpty('needs a roster row'),
+  ),
+});
+
+export type WavesDef = InferOutput<typeof WavesSchema>;
+
 /** One authored connection: which placed gates the road joins, and the transition piece that mates them. */
 const SiteLinkSchema = strictObject({
   id: Id,
@@ -403,7 +463,8 @@ export const ComposedSiteSchema = strictObject({
     ),
   }),
   eventRules: optional(array(AnchoredEventRuleSchema), []),
-  /** Safety ceiling the scenario pack can afford for one released horde. */
+  waves: optional(WavesSchema),
+  /** Safety ceiling the scenario pack can afford for one release, the sum of its members. */
   hordeCountBudget: optional(pipe(Count, minValue(1))),
 });
 

@@ -18,6 +18,7 @@ import { resolveSpawnTime, type SpawnTimeWindow } from './clock.ts';
 import { composedSiteIssues } from './composeLayout.ts';
 import { checkDamageKinds } from './damageContent.ts';
 import { checkDropSounds } from './dropSounds.ts';
+import { hordeMemberIssues } from './eventRules.ts';
 import { isBoltAction } from './firearmAction.ts';
 import { BLOCK_FOOTSTEP_FAMILY, footstepEventForBlock } from './footsteps.ts';
 import { liftableFurniture } from './furnitureMove.ts';
@@ -2849,29 +2850,6 @@ const checkEventRules = (registry: Registry, scenario: ScenarioDef, report: Repo
       }
     });
   });
-};
-
-// Each member kind becomes its own horde, so a repeated kind would split one kind into two groups.
-const hordeMemberIssues = (
-  registry: Registry,
-  members: readonly { actor: string }[],
-  path: string,
-): (readonly [string, string])[] => {
-  const issues: (readonly [string, string])[] = [];
-  const kinds = new Set<string>();
-  members.forEach(({ actor }, index) => {
-    const type = registry.actors.get(actor);
-    if (!type) {
-      issues.push([`${path}[${index}].actor`, `no actor type "${actor}"`]);
-    } else if (!type.agent) {
-      issues.push([`${path}[${index}].actor`, `actor type "${actor}" cannot join a horde`]);
-    }
-    if (kinds.has(actor)) {
-      issues.push([`${path}[${index}].actor`, `duplicate member "${actor}"`]);
-    }
-    kinds.add(actor);
-  });
-  return issues;
 };
 
 const checkScenarioPopulation = (registry: Registry, scenario: ScenarioDef, report: Report): void => {
