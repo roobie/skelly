@@ -94,7 +94,11 @@ stands in: a plant cannot feed fridges in shops far across the map, and a breake
 cuts only its own building. A facility's floors belong to one place, not separate
 power puzzles, so a placement is one grid however many storeys it has. A facility
 built from several placements, such as a house whose sources stand in a shed, joins
-them by giving each layout building, and the showroom's slots, the same grid key.
+them by giving each layout building, and the showroom's slots, the same grid key. A
+composed site's ask places one building, so a facility it composes is one assembly
+rather than asks sharing a key: an assembly is already the unit that places several
+buildings as one, and a second way to join them would be a second owner of the same
+rule. See `docs/holdout.md`, "Home compound".
 Carrying power between grids is cable's job, which #2314 adds. See
 `packages/engine/src/core/sitePower.ts`, `placedPowerDevices` and `authoredWires`, and
 `packages/engine/src/core/schema/layouts.ts`, `LayoutBuilding` and `ShowroomSchema`.
