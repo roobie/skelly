@@ -91,8 +91,8 @@ local pallets = t.stocked('site_pallet_stack', 3, 'site_military_stores');
         'or blockwork on a grid of columns, a roller door to each vehicle bay along the front, and a workshop at one end.',
       ],
       facade: 'A long low front of three roller doors and a man door, the workshop windows at the end.',
-      cover: 'The parked trucks and the columns break up a big open hall; the one door into the workshop is the only choke point, ' +
-             'and the roller doors open the whole front to the yard.',
+      cover: 'Walls part the hall into three bays, each with its parked trucks for cover, joined only by the back aisle and its ' +
+             'two columns; the one door into the workshop is the only choke point, and the roller doors open every bay to the yard.',
     },
   ],
   sites: [

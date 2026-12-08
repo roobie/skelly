@@ -341,7 +341,7 @@ it('adds its buildings after the placed asks without moving them, the same on ev
 it('refuses a fill ask that a place ask follows', () => {
   const scenario = scenarioWith([fill(), { kind: 'place', id: 'late', template: HUT }]);
   expect(load(scenario).issues).toContainEqual(
-    expect.objectContaining({ message: expect.stringContaining('must follow every place ask') }),
+    expect.objectContaining({ message: expect.stringContaining('must follow every place and compound ask') }),
   );
 });
 
