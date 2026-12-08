@@ -8,7 +8,6 @@
     "skelly.deadvox.buildings",
     "skelly.deadvox.camp",
     "skelly.deadvox.crisis-hq",
-    "skelly.deadvox.labs.underground",
     "skelly.deadvox.loot",
     "skelly.deadvox.rural-sites",
     "skelly.electric-power",
@@ -23,7 +22,6 @@
     "skelly.manufactured-blocks",
     "skelly.materials",
     "skelly.medicine",
-    "skelly.natural-world",
     "skelly.packaged-foods",
     "skelly.structures",
     "skelly.wearables"

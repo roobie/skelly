@@ -181,10 +181,6 @@
                     "weight": 4
                   },
                   {
-                    "actor": "farmer_shambler",
-                    "weight": 1
-                  },
-                  {
                     "actor": "crawler",
                     "weight": 1
                   },
@@ -208,7 +204,7 @@
                   },
                   {
                     "actor": "farmer_shambler",
-                    "weight": 1
+                    "weight": 2
                   },
                   {
                     "actor": "crawler",

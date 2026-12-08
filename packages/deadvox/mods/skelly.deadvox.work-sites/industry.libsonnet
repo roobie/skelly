@@ -114,8 +114,8 @@ local pile = t.stocked('workshop_scrap_pile', 1, 'site_machine_stock');
         w: bench, v: bench, g: grinder, m: sheets, k: t.crate('site_machine_stock'),
         S: t.shelf('site_machine_stock'), T: t.shelf('building_tools'), z: worker,
       },
-      rooms: { shop_floor: plans.store.room },
-      entrance: plans.store.entrance,
+      rooms: { shop_floor: [8, 7] },
+      entrance: [7, 3],
     }),
     kit.site(site('industry_scrap_yard', 'scrap_yard', 'Tier2', 'work_site_sheet') {
       plan: [

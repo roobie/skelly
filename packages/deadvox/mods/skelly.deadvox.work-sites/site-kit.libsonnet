@@ -103,6 +103,14 @@ local claim(mark, spawns) =
            : 'site "%s": a plan mark has no legend entry' % spec.id,
     assert std.all([!std.member(['-', '=', '^', '~'], mark) for mark in std.objectFields(legend)])
            : 'site "%s": a legend mark is one the kit draws with' % spec.id,
+    // A room's anchor and the entrance are where a body stands, so each must fall on a cell left clear to stand on.
+    local points = { entrance: spec.entrance } + spec.rooms,
+    local offStanding = [
+      name
+      for name in std.objectFields(points)
+      if !std.member(['floor', 'aisle', 'way'], kindOf(legend[at(points[name][0], points[name][1])]))
+    ],
+    assert offStanding == [] : 'site "%s": %s not on floor, an aisle or a way' % [spec.id, std.join(', ', offStanding)],
     // Each run of a door or window mark starts where the cell before it along its wall is another mark.
     local bays(kind) = [
       { x: x, z: z, mark: at(x, z), entry: legend[at(x, z)] }

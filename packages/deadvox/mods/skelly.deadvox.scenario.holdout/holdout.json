@@ -469,6 +469,7 @@
     {
       "choices": [
         {
+          "atMost": 3,
           "ref": {
             "id": "construction_site_office",
             "kind": "assembly"
@@ -476,6 +477,7 @@
           "weight": 2
         },
         {
+          "atMost": 3,
           "ref": {
             "id": "military_checkpoint",
             "kind": "assembly"
@@ -483,6 +485,7 @@
           "weight": 2
         },
         {
+          "atMost": 3,
           "ref": {
             "id": "medical_aid_post",
             "kind": "assembly"
@@ -490,6 +493,7 @@
           "weight": 2
         },
         {
+          "atMost": 3,
           "ref": {
             "id": "industry_goods_shed",
             "kind": "assembly"
@@ -711,10 +715,6 @@
                     "weight": 4
                   },
                   {
-                    "actor": "farmer_shambler",
-                    "weight": 1
-                  },
-                  {
                     "actor": "crawler",
                     "weight": 1
                   },
@@ -738,7 +738,7 @@
                   },
                   {
                     "actor": "farmer_shambler",
-                    "weight": 1
+                    "weight": 2
                   },
                   {
                     "actor": "crawler",

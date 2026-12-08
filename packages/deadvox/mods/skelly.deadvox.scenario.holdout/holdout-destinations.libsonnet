@@ -6,12 +6,20 @@ local outbuilding(id) = ref('assembly', id, 'rural_outbuilding');
 local site(id) = ref('assembly', id);
 local pool(id, rows) = { id: id, choices: rows };
 // Who stands around a destination. The classes rise from a straggler or none to a crowd with its specialists.
+// No class brings workers: the busy and intense classes ring military, medical and industrial prizes alike, and a
+// site's trade shows in its own markers, so a class-wide worker crowd would put labourers around an armoury.
 local crowd(count, actors) = { count: count, withinMetres: 8, actors: actors };
 local occupants = {
   quiet: crowd([0, 2], [{ actor: 'shambler', weight: 4 }, { actor: 'crawler', weight: 1 }]),
   moderate: crowd([1, 4], [
     { actor: 'shambler', weight: 4 },
-    { actor: 'farmer_shambler', weight: 1 },
+    { actor: 'farmer_shambler', weight: 2 },
+    { actor: 'crawler', weight: 1 },
+    { actor: 'runner', weight: 1 },
+  ]),
+  // The moderate crowd without its farmers, who belong to the farms and not to the trades' small posts.
+  posts: crowd([1, 4], [
+    { actor: 'shambler', weight: 4 },
     { actor: 'crawler', weight: 1 },
     { actor: 'runner', weight: 1 },
   ]),
@@ -60,10 +68,10 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: ref('template', 'workshop_office'), weight: 1, atMost: 1 },
     ]),
     pool('holdout_small_works', [
-      { ref: site('construction_site_office'), weight: 2 },
-      { ref: site('military_checkpoint'), weight: 2 },
-      { ref: site('medical_aid_post'), weight: 2 },
-      { ref: site('industry_goods_shed'), weight: 2 },
+      { ref: site('construction_site_office'), weight: 2, atMost: 3 },
+      { ref: site('military_checkpoint'), weight: 2, atMost: 3 },
+      { ref: site('medical_aid_post'), weight: 2, atMost: 3 },
+      { ref: site('industry_goods_shed'), weight: 2, atMost: 3 },
     ]),
     pool('holdout_small_finds', [
       { ref: outbuilding('rural_woodshed'), weight: 2 },
@@ -78,7 +86,7 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
     mix: [
       { pool: 'holdout_very_high_value', count: 5, distance: beyond(250, 350), occupants: occupants.intense },
       { pool: 'holdout_high_value', count: 10, distance: beyond(150, 250), occupants: occupants.busy },
-      { pool: 'holdout_small_works', count: 9, occupants: occupants.moderate },
+      { pool: 'holdout_small_works', count: 9, occupants: occupants.posts },
       { pool: 'rural_plots', count: 16, occupants: occupants.moderate },
     ],
     rest: { pool: 'holdout_small_finds', emptyShare: 0.3, occupants: occupants.quiet },
