@@ -154,17 +154,16 @@ home. See `mods/skelly.deadvox.scenario.holdout/holdout-home.libsonnet` and
 
 A rich site supplies most essentials in its speciality, not everything the player could
 want. Construction sites offer building materials such as brick and planks; advanced
-defences require military or laboratory access.
-
-Building materials have no guaranteed source. Construction sites are drawn like any other
-destination, so a run may have none near home or none at all, and the rest comes from
-salvage and loot. Holdout makes no strong promises about what its procedural land holds: a
-run short of planks is variation to play around, and a guaranteed pile would make every
-run's first days the same. Only the plant's stores are guaranteed, because restoring the
-plant needs a reachable spare; see
-`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`. Separating bulk essentials from advanced
+defences require military or laboratory access. Separating bulk essentials from advanced
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
+
+No supply but the plant's spares is guaranteed. Construction sites are drawn like any other
+destination, so a run may have no building materials near home or no construction site at
+all, and the rest comes from salvage and loot. A run short of planks is variation to play
+around, and a guaranteed pile would make every run's first days the same. The plant's
+stores are guaranteed because restoring the plant needs a reachable spare; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
 The unique thermal electric power plant is the home anchor. It starts broken but is
 repairable, making restoration part of progression. Its fixed resource gives the player

@@ -429,12 +429,12 @@ The base-building playtest, the third playtest round, is scoped in #1332.
   Untouched damage stays derived so exploration does not create permanent damage records;
   see `docs/content.md`, "Template condition". Visual review uses
   `mods/skelly.deadvox.scenario.holdout.condition-look/README.md`, "Shelter condition look".
-- **Supplies:** the site offers three sources: rubble and take-apart of what stands
-  there, the land's construction sites, and loot tables. Salvage alone starves the loop
-  into dismantling the shelter to fix it, and loot alone makes supply random;
-  construction sites give excursions a deliberate target. They are drawn like any other
-  destination, so no run is sure of building materials near home or at all; why is in
-  `docs/holdout.md`, "Supplies and progression". Building tools and fasteners are found
+- **Supplies:** the site offers up to three sources: rubble and take-apart of what
+  stands there, whatever construction sites the land draws, and loot tables. Salvage
+  alone starves the loop into dismantling the shelter to fix it, and loot alone makes
+  supply random; a construction site, where a run has one, gives excursions a
+  deliberate target. Construction sites are drawn like any other destination, so no
+  run is sure of building materials near home or at all; why is in `docs/holdout.md`, "Supplies and progression". Building tools and fasteners are found
   by looting POIs, not carried at start, so obtaining the means to build gives
   excursions a purpose. See `mods/skelly.deadvox.loot/loot.jsonnet`, `building_tools`
   and `building_materials`.

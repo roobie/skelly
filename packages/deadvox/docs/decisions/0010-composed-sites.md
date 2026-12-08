@@ -121,9 +121,10 @@ A fill ask follows every place ask, so the start, the unique landmarks and every
 keep first claim on the ground. A cell that already holds a placed building is that ask's
 destination and gets no second one.
 
-A cell whose building finds no room stays empty and the site still composes. Source count is the
-hard supply rule and belongs to `guarantee`; a fill is redundancy, and refusing a site over one
-crowded cell would bring back the per-seed correctness the decision above avoids. Validation refuses
+A cell whose building finds no room stays empty and the site still composes. A supply's source
+count belongs to `guarantee`, and a fill's buildings count towards none, so one crowded cell breaks
+no supply rule; refusing a site over it would bring back the per-seed correctness the decision
+above avoids. Validation refuses
 a pool row that could never stand inside a cell with its apron, and a cell's building is tried only
 at corners where it fits in the turn drawn, so a crowded cell comes of where one seed placed the
 buildings before it, never of a content mistake; see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. Validation therefore counts
