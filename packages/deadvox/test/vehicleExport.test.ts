@@ -10,26 +10,14 @@ import { modelMassKg } from '@skelly/thing-core/mass';
 import { describe, expect, it } from 'vitest';
 import { baseSources } from '../src/product/content.ts';
 import battery from './fixtures/vehicle-part.model.json' with { type: 'json' };
+import { vehicleContent } from './fixtures/vehicleContent.ts';
 import { PLAYER } from './playerFixture.ts';
 
 const HOSTS = ['hatchback', 'pickup', 'hoist'];
 const MOD = 'mods/vehicle-fixture.json';
 const NAMES_CART_WHEEL = /fixture_cart.*wheel/;
 
-// A mod case needs the vehicle content it refers to, not the whole base: a full rebuild per case grows with every
-// content file and times out on loaded runners. Cargo spaces are measured in the inventory's cell size, and fuel tanks
-// take the fuel mod's liquids, whose canister item needs its model.
-const FIXTURE_BASE = [
-  'vehicles.json',
-  'fuel-items.json',
-  'models-containers.json',
-  'ground-vehicles-sounds.json',
-  'inventory.json',
-  'item-wear.json',
-  'natural-sounds.json',
-  'sounds-impact.json',
-];
-const fixtureSources = baseSources.filter(({ source }) => FIXTURE_BASE.some((file) => source.endsWith(`/${file}`)));
+const fixtureSources = vehicleContent(baseSources);
 
 const withMod = (data: object) => buildRegistry([...fixtureSources, { source: MOD, data } satisfies ContentSource]);
 
