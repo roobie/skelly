@@ -40,7 +40,7 @@
         {
           "id": "floodlights_look_group",
           "members": [6, 6],
-          "position": [-0.5, 21, 50]
+          "position": [-0.5, 21.5, 50]
         }
       ],
       "id": "floodlights_look",
