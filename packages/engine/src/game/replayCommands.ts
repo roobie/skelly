@@ -463,6 +463,12 @@ const isCastCommitPayload = (payload: Record<string, unknown>): boolean =>
   Number.isFinite(payload.heldSimSeconds) &&
   (payload.heldSimSeconds as number) >= 0;
 
+/** A connect names only its piece; paying out and taking up also name the cable. */
+const isCablePayload = (payload: Record<string, unknown>): boolean =>
+  payload.kind === 'cable.connect'
+    ? isUid(payload.entityUid) && Object.keys(payload).length === 2
+    : isUid(payload.entityUid) && isUid(payload.itemUid) && Object.keys(payload).length === 3;
+
 export const isReplayActionPayload = (value: unknown): value is ReplayActionPayload => {
   if (!(value && typeof value === 'object' && !Array.isArray(value))) {
     return false;
@@ -494,10 +500,9 @@ export const isReplayActionPayload = (value: unknown): value is ReplayActionPayl
     case 'furniture.use':
       return isUid(payload.entityUid);
     case 'cable.connect':
-      return isUid(payload.entityUid) && Object.keys(payload).length === 2;
     case 'cable.pay-out':
     case 'cable.take-up':
-      return isUid(payload.entityUid) && isUid(payload.itemUid) && Object.keys(payload).length === 3;
+      return isCablePayload(payload);
     case 'furniture.interact':
       return isInteractPayload(payload);
     case 'furniture.lift':

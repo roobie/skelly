@@ -766,11 +766,11 @@ export class Inventory {
       return placement.reason;
     }
     this.settleFood(cable.item, this.locate(cable.item));
-    const item = this.entities.unplugCable(entity, uid);
+    const unplugged = this.entities.unplugCable(entity, uid);
     if (placement.merge) {
-      this.mergeStack(placement.merge, item);
+      this.mergeStack(placement.merge, unplugged);
     } else {
-      this.put(item, output, placement.at);
+      this.put(unplugged, output, placement.at);
     }
     this.version += 1;
     return undefined;

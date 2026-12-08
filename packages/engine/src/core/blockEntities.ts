@@ -50,12 +50,13 @@ interface ChargingState {
 }
 
 /**
- * A power cable plugged into the piece it was paid out from. `to` is the origin of the piece its other end is
- * connected at; absent, its free end is with the player paying it out (`src/core/sitePower.ts`, `SitePower.cables`).
+ * A power cable plugged into the piece it was paid out from. `to` is the uid of the piece its other end is connected
+ * at, which no later piece can take; absent, its free end is with the player paying it out
+ * (`src/core/sitePower.ts`, `SitePower.cablesAt`).
  */
 export interface LaidCable<Node> {
   readonly item: Node;
-  readonly to?: Vec3;
+  readonly to?: number;
 }
 
 export interface BlockEntity {
@@ -419,6 +420,16 @@ const leafState = (entity: BlockEntity): Pick<BlockEntityState, 'lock' | 'bar' |
   ...(entity.broken ? { broken: true as const } : {}),
 });
 
+const cablesSnapshot = (entity: BlockEntity, foodAt: number | undefined): Pick<BlockEntityState, 'cables'> =>
+  entity.cables === undefined
+    ? {}
+    : {
+        cables: entity.cables.map(({ item, to }) => ({
+          item: snapshotItem(item, foodAt) as ItemState,
+          ...(to === undefined ? {} : { to }),
+        })),
+      };
+
 export class BlockEntities {
   readonly registry: Registry;
   private readonly byOrigin = new Map<string, BlockEntity>();
@@ -457,8 +468,8 @@ export class BlockEntities {
   /** Goes up on every change, so views know when to redraw. */
   version = 0;
   /**
-   * Wraps each change to a piece's housing slots or job, its ruin, its removal, or where it stands (lift, set-down,
-   * slide or fall), which can change what its parts let it produce, so a power
+   * Wraps each change to a piece's housing slots, job or cables, its arrival, its ruin, its removal, or where it stands
+   * (lift, set-down, slide or fall), which can change what its parts let it produce, so a power
    * owner settles the earlier interval before it and rebalances after (`src/core/sitePower.ts`,
    * `SitePower.aroundChange`). Unset, a change just happens.
    */
@@ -618,14 +629,7 @@ export class BlockEntities {
           : { pockets: entity.pockets.map((grid) => grid.map((placed) => snapshotPlaced(placed, foodAt))) }),
         ...(entity.work === undefined ? {} : { work: snapshotItem(entity.work, foodAt) as ItemState }),
         ...this.housingSnapshot(entity, foodAt),
-        ...(entity.cables === undefined
-          ? {}
-          : {
-              cables: entity.cables.map(({ item, to }) => ({
-                item: snapshotItem(item, foodAt) as ItemState,
-                ...(to ? { to: [...to] as Vec3 } : {}),
-              })),
-            }),
+        ...cablesSnapshot(entity, foodAt),
       })),
     });
   }
@@ -798,14 +802,14 @@ export class BlockEntities {
       saved.some(
         ({ item, to }) =>
           !this.registry.items.get(item.type)?.cable ||
-          (to !== undefined && !(to.length === 3 && to.every(Number.isSafeInteger))),
+          (to !== undefined && !(Number.isSafeInteger(to) && to > 0 && to !== entity.uid)),
       )
     ) {
       throw new Error('Invalid saved cable');
     }
     entity.cables = saved.map(({ item, to }) => ({
       item: restoreItem(this.registry, item),
-      ...(to ? { to: [...to] as Vec3 } : {}),
+      ...(to === undefined ? {} : { to }),
     }));
   }
 
@@ -817,16 +821,16 @@ export class BlockEntities {
     this.changeCables(entity, [...(entity.cables ?? []), { item }]);
   }
 
-  /** Connects the free end of a cable paid out from a piece at the piece whose origin is `to`. */
-  connectCable(entity: BlockEntity, uid: number, to: Readonly<Vec3>): void {
+  /** Connects the free end of a cable paid out from a piece at the piece whose uid is `to`. */
+  connectCable(entity: BlockEntity, uid: number, to: number): void {
     const cables = entity.cables ?? [];
     const cable = cables.find(({ item }) => item.uid === uid);
-    if (!cable || cable.to) {
+    if (!cable || cable.to !== undefined || to === entity.uid) {
       throw new Error(`No paid-out cable ${uid} on "${entity.type}"`);
     }
     this.changeCables(
       entity,
-      cables.map((laid) => (laid === cable ? { item: cable.item, to: [...to] as Vec3 } : laid)),
+      cables.map((laid) => (laid === cable ? { item: cable.item, to } : laid)),
     );
   }
 
@@ -1057,6 +1061,8 @@ export class BlockEntities {
       if (spec.boarding) {
         this.restoreBoarding(entity, spec.boarding);
       }
+      // A new piece is a change to where pieces stand, so a powered one built in play is wired from this instant.
+      this.changeParts(entity, () => undefined);
     }
     return entity;
   }
@@ -1259,9 +1265,9 @@ export class BlockEntities {
 
   /**
    * Why a standing piece can't be taken out of the world by itself: it holds items, in its pockets or its housing
-   * slots, untouched baseline parts included, a cable was paid out from it, or it is a door with a piece barricading its doorway. What rests on it
-   * is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See `packages/deadvox/DESIGN.md`,
-   * "Edits persist".
+   * slots, untouched baseline parts included, a cable was paid out from it, or it is a door with a piece barricading
+   * its doorway. What rests on it is the mover's to check (`src/core/furnitureMove.ts`, `removalRefusal`). See
+   * `packages/deadvox/DESIGN.md`, "Edits persist".
    */
   removalRefusal(entity: BlockEntity): string | undefined {
     const messages = claimed(this.registry.ui, 'interface')!.furnitureMoveMessages;

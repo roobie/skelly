@@ -583,10 +583,7 @@ const powerControlTemplate = (
   <button type="button" class="inv-option" @click=${() => dispatch(panel.payload)}>${panel.label}</button>
 </div>`;
 
-const cableActionTemplate = (
-  action: CableAction,
-  dispatch: (payload: ReplayActionPayload) => void,
-): TemplateResult =>
+const cableActionTemplate = (action: CableAction, dispatch: (payload: ReplayActionPayload) => void): TemplateResult =>
   action.reason === undefined
     ? html`<button type="button" class="inv-option" data-cable-action=${action.payload.kind} @click=${() => dispatch(action.payload)}>${action.label}</button>`
     : html`<div class="inv-option inv-option-no" data-cable-action=${action.payload.kind}><span>${action.label}</span><span class="inv-reason">${action.reason}</span></div>`;
@@ -599,6 +596,23 @@ const cableTemplate = (
   ${panel.lines.map((line) => html`<div data-cable-line>${line.label} ${cableActionTemplate(line.takeUp, dispatch)}</div>`)}
   ${panel.actions.map((action) => cableActionTemplate(action, dispatch))}
 </div>`;
+
+/** A piece's switch, cables and charger, each worked on its entry. */
+const furniturePowerTemplate = (
+  furniture: FurnitureViewModel,
+  dispatch: (payload: ReplayActionPayload) => void,
+): TemplateResult => html`
+  ${furniture.powerControl ? powerControlTemplate(furniture.uid, furniture.powerControl, dispatch) : nothing}
+  ${furniture.cable ? cableTemplate(furniture.uid, furniture.cable, dispatch) : nothing}
+  ${
+    furniture.charger
+      ? html`<div class="inv-charger" data-charger=${furniture.uid}>
+    <div data-charger-status>${furniture.charger.status}</div>
+    <div>${furniture.charger.remaining}</div>
+    ${furniture.charger.actions.map((action) => html`<button type="button" class="inv-option" data-charger-action=${action.payload.kind} @click=${() => dispatch(action.payload)}>${action.label}</button>`)}
+  </div>`
+      : nothing
+  }`;
 
 const vehicleTemplate = (
   vehicle: VehicleViewModel,
@@ -914,17 +928,7 @@ const inventoryTemplate = (
             }${conditionMark(furniture.condition)}${furniture.label}</label>
             ${furnitureBodyTemplate(furniture, search, text, keys)}
             ${furniture.housingFaults.map((fault) => html`<div data-housing-fault=${fault.slot}><span>${fault.name}</span> ${fault.detail ? factDetail(fault.label, fault.detail) : fault.label}</div>`)}
-            ${furniture.powerControl ? powerControlTemplate(furniture.uid, furniture.powerControl, attachmentAction) : nothing}
-            ${furniture.cable ? cableTemplate(furniture.uid, furniture.cable, attachmentAction) : nothing}
-            ${
-              furniture.charger
-                ? html`<div class="inv-charger" data-charger=${furniture.uid}>
-              <div data-charger-status>${furniture.charger.status}</div>
-              <div>${furniture.charger.remaining}</div>
-              ${furniture.charger.actions.map((action) => html`<button type="button" class="inv-option" data-charger-action=${action.payload.kind} @click=${() => attachmentAction(action.payload)}>${action.label}</button>`)}
-            </div>`
-                : nothing
-            }
+            ${furniturePowerTemplate(furniture, attachmentAction)}
           </div>
         `,
         )}
@@ -1370,7 +1374,10 @@ export class InventoryScreen {
     const panel = this.hooks.powerControl?.(entity);
     const cable = this.hooks.cable?.(entity);
     const cables = cable
-      ? [...cable.lines.map(({ label }) => label), ...cable.actions.map(({ label, reason }) => `${label}:${reason ?? ''}`)]
+      ? [
+          ...cable.lines.map(({ label }) => label),
+          ...cable.actions.map(({ label, reason }) => `${label}:${reason ?? ''}`),
+        ]
       : [];
     return `${panel ? `${panel.label}|${panel.status ?? ''}` : ''}|${cables.join('|')}`;
   }
@@ -1755,13 +1762,16 @@ export class InventoryScreen {
 
   private putTargets(): { key: string; distance: number; pockets: Target[] }[] {
     return [
-      ...this.hooks.containers().map((entity) => ({
-        key: `furniture:${entity.uid}`,
-        distance: this.hooks.entityDistance(entity),
-        pockets: (this.inv.entities.defOf(entity).container?.pockets ?? []).map(
-          (_, pocket): Target => ({ kind: 'furniture', entity, pocket }),
-        ),
-      })),
+      ...this.hooks
+        .containers()
+        .filter((entity) => entity.pockets !== undefined)
+        .map((entity) => ({
+          key: `furniture:${entity.uid}`,
+          distance: this.hooks.entityDistance(entity),
+          pockets: (this.inv.entities.defOf(entity).container?.pockets ?? []).map(
+            (_, pocket): Target => ({ kind: 'furniture', entity, pocket }),
+          ),
+        })),
       ...this.hooks.nearby().flatMap((pile) =>
         pile.items
           .filter(({ item }) => item.pockets)

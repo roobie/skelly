@@ -169,6 +169,15 @@ function* actorRoots<Node, Pile, Entity>(
   }
 }
 
+function* cableRoots<Node, Pile, Entity extends EntityShape<Node>>(
+  entity: Entity,
+  path: string,
+): Generator<TreeEntry<Node, Pile, Entity>> {
+  for (const [index, { item }] of (entity.cables ?? []).entries()) {
+    yield { item, location: { kind: 'cable', entity }, path: `${path}.cables[${index}].item` };
+  }
+}
+
 function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
   entities: Iterable<Entity>,
   prefix: string,
@@ -200,13 +209,7 @@ function* entityRoots<Node, Pile, Entity extends EntityShape<Node>>(
         };
       }
     }
-    for (const [index, { item }] of (entity.cables ?? []).entries()) {
-      yield {
-        item,
-        location: { kind: 'cable', entity },
-        path: `${prefix}.entities[${entityIndex}].cables[${index}].item`,
-      };
-    }
+    yield* cableRoots<Node, Pile, Entity>(entity, `${prefix}.entities[${entityIndex}]`);
     entityIndex += 1;
   }
 }

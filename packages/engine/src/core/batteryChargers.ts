@@ -58,6 +58,24 @@ export class BatteryChargers implements PowerWork {
     this.network = new PowerNetwork(environment, state, this);
   }
 
+  /** Binds a charger built in play; its device joins the network in the rewire that follows. */
+  bind(endpoint: ChargerEndpoint): void {
+    const entity = endpoint.entityUid === undefined ? undefined : this.inventory.entities.byUid(endpoint.entityUid);
+    if (this.endpoints.has(endpoint.consumerId) || !this.matchesEndpoint(entity, entity && this.deviceType(entity))) {
+      throw new Error('Invalid charger endpoint');
+    }
+    this.endpoints.set(endpoint.consumerId, endpoint);
+  }
+
+  /** Unbinds a charger whose piece is gone; its job stopped before the piece went (`beforeRemove`). */
+  unbind(consumerId: string): void {
+    this.endpoints.delete(consumerId);
+  }
+
+  private deviceType(entity: BlockEntity): string | undefined {
+    return this.inventory.registry.furniture.get(entity.type)?.power?.device;
+  }
+
   private matchesEndpoint(entity: BlockEntity | undefined, deviceType: string | undefined): boolean {
     const furniture = entity && this.inventory.registry.furniture.get(entity.type);
     return Boolean(furniture?.charger && deviceType === furniture.power?.device);

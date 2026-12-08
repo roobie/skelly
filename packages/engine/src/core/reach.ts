@@ -61,7 +61,7 @@ export interface ReachSnapshot {
   readonly piles: readonly Pile[];
   /**
    * Pieces with pockets or power: unsearched furniture so callers can offer Search, never its contents, and every
-   * powered piece, whose switch and cables are worked on its entry.
+   * powered piece, whose instruments and cables a caller may show on its entry.
    */
   readonly furniture: readonly BlockEntity[];
   readonly deadBodies: readonly DeadBody[];

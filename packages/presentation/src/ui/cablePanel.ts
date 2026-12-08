@@ -62,11 +62,12 @@ export const cablePanel = (
     });
   }
   const carried = inventory.carriedTree();
-  const cable = [...carried].find(({ item }) => registry.items.get(item.type)?.cable)?.item;
-  if (cable && !paying) {
+  const carriedCable = [...carried].find(({ item }) => registry.items.get(item.type)?.cable)?.item;
+  if (carriedCable && !paying) {
     actions.push({
-      label: fillText(text.payOut, { item: inventory.name(cable) }),
-      payload: { kind: 'cable.pay-out', entityUid: entity.uid, itemUid: cable.uid },
+      // Mid-sentence, the cable's name reads in lower case, as a refusal names an item.
+      label: fillText(text.payOut, { item: registry.items.get(carriedCable.type)!.name.toLowerCase() }),
+      payload: { kind: 'cable.pay-out', entityUid: entity.uid, itemUid: carriedCable.uid },
       reason: power.payOutRefusal(entity),
     });
   }

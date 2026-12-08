@@ -854,6 +854,30 @@ const cableOutput = (inventory: Inventory, item: Item): Target | undefined =>
     ),
   ].find((target) => inventory.planAdd(item, target).ok);
 
+/** A cable operation at a piece the player reaches and may use. */
+const workCable = (
+  power: SitePower,
+  inventory: Inventory,
+  entity: BlockEntity,
+  operation: CableOperation,
+): string | undefined => {
+  const { registry } = inventory;
+  if (operation.operation === 'connect') {
+    return power.connectCable(entity);
+  }
+  if (operation.operation === 'payOut') {
+    // The cable is paid out from what the player carries, never from a pile or another piece.
+    const item = inventory.carriedByUid(operation.itemUid);
+    return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
+  }
+  const cable = power.cablesAt(entity).find(({ item }) => item.uid === operation.itemUid);
+  if (!cable) {
+    return coreMessage(registry, 'gone');
+  }
+  const output = cableOutput(inventory, cable.item);
+  return output ? power.takeUpCable(entity, cable.item.uid, output) : coreMessage(registry, 'noRoomOnMe');
+};
+
 const createSessionPower = (
   options: SessionOptions,
   sim: Simulation,
@@ -861,20 +885,21 @@ const createSessionPower = (
   arrived: (origin: Readonly<Vec3>) => boolean,
 ): SitePower | undefined => {
   const saved = options.restore?.world.power;
-  if (!options.powerDevices?.length) {
+  // A site without authored power still has it where its content has powered pieces, since the player can build one.
+  if (![...options.registry.furniture.values()].some((def) => def.power !== undefined)) {
     if (saved) {
-      throw new Error('Saved power has no authored devices');
+      throw new Error('Saved power has no powered pieces');
     }
     return undefined;
   }
   if (options.restore && !saved) {
-    throw new Error('Save is missing authored power state');
+    throw new Error('Save is missing power state');
   }
   const power = new SitePower({
     registry: options.registry,
     inventory,
     arrived,
-    devices: options.powerDevices,
+    devices: options.powerDevices ?? [],
     clock: sim.clock,
     blockSize: options.scale.blockSize,
     cycle: requireDayCycle(options.registry),
@@ -3699,23 +3724,7 @@ export const createSession = (options: SessionOptions) => {
       if (refusal) {
         return refusal;
       }
-      switch (operation.operation) {
-        case 'payOut': {
-          // The cable is paid out from what the player carries, never from a pile or another piece.
-          const item = inventory.carriedByUid(operation.itemUid);
-          return item ? power.payOutCable(entity, item) : coreMessage(registry, 'gone');
-        }
-        case 'connect':
-          return power.connectCable(entity);
-        case 'takeUp': {
-          const cable = power.cablesAt(entity).find(({ item }) => item.uid === operation.itemUid);
-          if (!cable) {
-            return coreMessage(registry, 'gone');
-          }
-          const output = cableOutput(inventory, cable.item);
-          return output ? power.takeUpCable(entity, cable.item.uid, output) : coreMessage(registry, 'noRoomOnMe');
-        }
-      }
+      return workCable(power, inventory, entity, operation);
     },
     chargerControl: (uid: number, operation: 'start' | 'stop'): string | undefined => {
       const entity = entities.byUid(uid);

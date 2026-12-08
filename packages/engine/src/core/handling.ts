@@ -78,6 +78,17 @@ export interface MoveStart {
   readonly target: Target;
 }
 
+/** Why an item can't be moved from where it is held: in a job, fitted, or plugged in as a laid cable. */
+const heldMessage = ({ kind }: Location): 'inWork' | 'fitted' | 'cablePluggedIn' | undefined => {
+  if (kind === 'work' || kind === 'pieceWork') {
+    return 'inWork';
+  }
+  if (kind === 'slot' || kind === 'vehicle' || kind === 'housing') {
+    return 'fitted';
+  }
+  return kind === 'cable' ? 'cablePluggedIn' : undefined;
+};
+
 export class HandlingQueue {
   readonly jobs: Job[] = [];
   private readonly inventory: Inventory;
@@ -261,14 +272,9 @@ export class HandlingQueue {
       return plan.reason;
     }
     const from = this.inventory.locate(item)!;
-    if (from.kind === 'work' || from.kind === 'pieceWork') {
-      return coreMessage(registry, 'inWork');
-    }
-    if (from.kind === 'slot' || from.kind === 'vehicle' || from.kind === 'housing') {
-      return coreMessage(registry, 'fitted');
-    }
-    if (from.kind === 'cable') {
-      return coreMessage(registry, 'cablePluggedIn');
+    const held = heldMessage(from);
+    if (held) {
+      return coreMessage(registry, held);
     }
     let current =
       from.kind === 'bodyWorn' || from.kind === 'bodyCarry'

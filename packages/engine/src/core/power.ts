@@ -218,6 +218,7 @@ export class PowerNetwork {
   private readonly clock: ClockSettings;
   private readonly work: PowerWork | undefined;
   private readonly available: (deviceId: string) => boolean;
+  private readonly registry: PowerEnvironment['registry'];
 
   constructor(environment: PowerEnvironment, state: unknown, work?: PowerWork) {
     this.work = work;
@@ -239,14 +240,9 @@ export class PowerNetwork {
     this.tickGameMilliseconds = tick;
     const saved = parse(PowerStateSchema, state);
     this.atGameMilliseconds = saved.atGameMilliseconds;
+    this.registry = registry;
     for (const entry of saved.devices) {
-      const definition = registry.powerDevices.get(entry.type);
-      if (!definition || this.devices.has(entry.id)) {
-        throw new Error('Unknown power device type or duplicate identity');
-      }
-      const spec = specOf(parse(PowerDeviceSchema, definition));
-      validateResources(entry, spec);
-      this.devices.set(entry.id, { ...entry, spec });
+      this.addDevice(entry);
     }
     this.links = this.validateLinks(saved.links);
     this.graph = new PowerGraph(this.wiring(this.links));
@@ -261,9 +257,22 @@ export class PowerNetwork {
     this.phases = [...boundaries].map(([gameMilliseconds, phase]) => ({ gameMilliseconds, phase }));
   }
 
-  private validateLinks(links: readonly PowerLink[]): PowerLink[] {
+  private addDevice(entry: PowerDeviceState): void {
+    const definition = this.registry.powerDevices.get(entry.type);
+    if (!definition || this.devices.has(entry.id)) {
+      throw new Error('Unknown power device type or duplicate identity');
+    }
+    const spec = specOf(parse(PowerDeviceSchema, definition));
+    validateResources(entry, spec);
+    this.devices.set(entry.id, { ...entry, spec });
+  }
+
+  private validateLinks(
+    links: readonly PowerLink[],
+    exists: (id: string) => boolean = (id) => this.devices.has(id),
+  ): PowerLink[] {
     return links.map((link) => {
-      if (!(this.devices.has(link.from) && this.devices.has(link.to))) {
+      if (!(exists(link.from) && exists(link.to))) {
         throw new Error('Invalid power link endpoint');
       }
       return { ...link };
@@ -361,9 +370,35 @@ export class PowerNetwork {
     return changes;
   }
 
-  rewire(at: SimTimestamp, links: readonly PowerLink[]): readonly PowerTransition[] {
-    const next = this.validateLinks(links.map((link) => parse(LinkSchema, link)));
+  /**
+   * Replaces the links at `at`, after the earlier interval settles under the old ones. `devices` changes which devices
+   * exist with it: `join` adds new ones in their starting state and `leave` takes ids away, so a piece built or destroyed
+   * in play is wired from the same instant.
+   */
+  rewire(
+    at: SimTimestamp,
+    links: readonly PowerLink[],
+    devices: { readonly join?: readonly PowerDeviceState[]; readonly leave?: readonly string[] } = {},
+  ): readonly PowerTransition[] {
+    const leave = new Set(devices.leave);
+    const join = (devices.join ?? []).map((entry) => parse(DeviceStateSchema, entry));
+    if (
+      [...leave].some((id) => !this.devices.has(id)) ||
+      join.some(({ id }, i) => (this.devices.has(id) && !leave.has(id)) || join.findIndex((e) => e.id === id) !== i)
+    ) {
+      throw new Error('Unknown power device or duplicate identity');
+    }
+    const next = this.validateLinks(
+      links.map((link) => parse(LinkSchema, link)),
+      (id) => (this.devices.has(id) && !leave.has(id)) || join.some((entry) => entry.id === id),
+    );
     const changes = [...this.advance(at)];
+    for (const id of leave) {
+      this.devices.delete(id);
+    }
+    for (const entry of join) {
+      this.addDevice(entry);
+    }
     this.graph.replaceWiring(this.wiring(next));
     this.links = next;
     changes.push(...this.advance(at));

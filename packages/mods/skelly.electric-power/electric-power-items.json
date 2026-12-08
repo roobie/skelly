@@ -280,6 +280,60 @@
       },
       "tags": ["electrical"],
       "timeGameMinutes": 14
+    },
+    {
+      "category": "fixtures",
+      "components": [
+        [
+          {
+            "count": 4,
+            "item": "scrap_metal"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "sheet_metal_small"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "glass_lens"
+          }
+        ],
+        [
+          {
+            "count": 1,
+            "item": "glass_bulb"
+          }
+        ],
+        [
+          {
+            "count": 2,
+            "item": "copper_wire"
+          }
+        ]
+      ],
+      "id": "build_floodlight",
+      "placementReviewOrder": "review-first",
+      "qualities": {
+        "wrenching": 1
+      },
+      "result": {
+        "count": 1,
+        "entity": "floodlight"
+      },
+      "searchTerms": ["build"],
+      "skillUnlock": {
+        "level": 1,
+        "skill": "mechanics"
+      },
+      "skills": {
+        "mechanics": 1
+      },
+      "tags": ["electrical", "metal"],
+      "timeGameMinutes": 40
     }
   ]
 }
