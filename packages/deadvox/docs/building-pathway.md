@@ -795,12 +795,12 @@ roof check judges the covering and not the yard.
 **A thing taller than its storey is a piece of its own.** A scaffold reaches the courses of the
 storey above, and a raised barrier stands taller than the hut it guards, so neither fits in one
 storey's shell. The kit stands each as its own piece from the storey's floor, and the shells
-leave it the courses it fills. It rises only where nothing is built over it, in the open, a
-well or a double-height room, and the kit refuses one under a slab, a deck or the roof, since
-it would stand through a floor a body walks on. See
+leave it the courses it fills. It rises only where nothing is built over it, in the open or a
+double-height room, and the kit refuses one under a slab, a deck or the roof, since it would
+stand through a floor a body walks on. See
 `mods/skelly.deadvox.work-sites/site-kit.libsonnet`, `site`.
 
-**Width is what the slab spans.** No joists are drawn: a room narrow enough stands between
+**Width is what the slab spans.** No floor joists are drawn: a room narrow enough stands between
 its walls, and a hall wider than a concrete slab spans stands on columns spaced at the slab's
 span, not a round number, carried up through a double-height storey to the roof. An opening
 wider than blockwork spans, a roller door, closes under a steel lintel

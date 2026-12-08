@@ -35,7 +35,7 @@
 // `pad: true`. A thing set in a wall's line, such as a roller door, adds `wall: true` so the wall closes over it on a
 // steel lintel, since an opening that wide is more than blockwork spans.
 // A thing taller than its storey, such as a scaffold, is a piece of its own standing from the storey's floor through
-// the courses above, so it rises past the storey only where nothing is built over it: in the open, a well or a '|'
+// the courses above, so it rises past the storey only where nothing is built over it: in the open or a '|'
 // double-height room. Under a slab, a deck or the roof it is refused.
 //
 // A cell is roofed when it is not ground, a way, '*' or in the open. Storeys stack without overhangs: above the ground
@@ -326,15 +326,15 @@ local claim(mark, spawns) =
     ]),
     local ragged = [storeys[tall.storey].id for tall in talls if tall.cells != tall.size[0] * tall.size[2]],
     assert ragged == [] : 'site "%s": storey %s has a thing taller than its storey in a run that is no rectangle' % [spec.id, std.join(', ', ragged)],
-    // It rises through the storeys above only where nothing is built over it: a well, a double-height room or open
+    // It rises through the storeys above only where nothing is built over it: a double-height room or open
     // sky. A slab, a deck or the roof over it would be pierced.
-    local clearAbove(tall, j, x, z) =
-      std.member(['well', 'void'], kindAt(j, x, z)) || (!coveredAt(j - 1, x, z) && !coveredAt(j, x, z) && kindAt(j, x, z) != 'deck'),
+    local clearAbove(j, x, z) =
+      kindAt(j, x, z) == 'void' || (!coveredAt(j - 1, x, z) && !coveredAt(j, x, z) && kindAt(j, x, z) != 'deck'),
     local pierced = [
       storeys[tall.storey].id
       for tall in talls
       if std.any([
-        !clearAbove(tall, j, x, z)
+        !clearAbove(j, x, z)
         for j in levels
         if j > tall.storey && floors[j] - 1 <= tall.top
         for x in std.range(tall.x0, tall.x1)
@@ -346,7 +346,7 @@ local claim(mark, spawns) =
       ]) && tall.top >= floors[top] + heights[top]
       || tall.top >= floors[top] + heights[top] + (if roofedStorey[top] then 2 else 0)
     ],
-    assert pierced == [] : 'site "%s": storey %s has a thing taller than its storey under a slab or a roof; stand it in a well, a double-height room or the open' % [spec.id, std.join(', ', pierced)],
+    assert pierced == [] : 'site "%s": storey %s has a thing taller than its storey under a slab or a roof; stand it in a double-height room or the open' % [spec.id, std.join(', ', pierced)],
     // The courses a tall thing fills are left to its piece in every storey it rises through.
     local reached(i, x, z, y) =
       local course = floors[i] - 1 + y;

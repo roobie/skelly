@@ -217,3 +217,7 @@ it('refuses a work site whose stair head stands roofed but unwalled over an open
 it('refuses a work site whose thing taller than its storey stands under the slab of the storey above', () => {
   expect(() => compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/pierced-slab.jsonnet')).toThrow(PIERCED_SLAB);
 });
+
+it('refuses a work site whose thing taller than its storey stands under its own roof', () => {
+  expect(() => compileJsonnetFile('packages/deadvox/test/fixtures/jsonnet/pierced-roof.jsonnet')).toThrow(PIERCED_SLAB);
+});
