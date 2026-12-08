@@ -4,6 +4,7 @@ read_if:
   - you wonder why skelly never rebases or force-pushes a published branch
   - you bump the shared asset release pin and submodule
   - a pin bump changed a mob's body, and you need to know whether it was re-rolled
+  - you need a pin bump's validate results or simulation digests at its base and head
   - you add or change a GitHub workflow, or actionlint fails one
 ---
 
@@ -62,10 +63,14 @@ content changes the release needs: source and released bytes must come from the
 same revision. See `tools/skelly-assets/setup.mjs`, `pinRelease` and
 `assertGitlinkMatchesRelease`.
 
-Run Deadvox's `validate`, root `content:check` and Deadvox's `digest:simulation` at the
-base and proposed head, and report both digest values. Selected assets and pack
-declarations must agree without an unexplained simulation change; report any digest
-difference to the maintainer before merging.
+Selected assets and pack declarations must agree without an unexplained simulation
+change. So every pin bump PR's checks run Deadvox's `validate` and `digest:simulation` at
+the base and at the proposed head, each tree set up whole from its own checkout, and write
+both validate results, both digests and their differences to the job's step summary.
+Results at the base tell what the bump changes from what main already had. Report any
+digest difference to the maintainer before merging. The head's generated content is held
+by root CI's `content:check`, which every PR runs. See `.github/workflows/asset-pin.yml`,
+`pin-evidence`.
 
 A seed does not fix a mob's look: a change to skelly-assets' draw order or to a
 builder such as its voxelizer changes the body under the same seed, and the owner's
