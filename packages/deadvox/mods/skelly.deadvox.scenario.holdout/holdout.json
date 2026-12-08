@@ -635,11 +635,52 @@
       "choices": [
         {
           "ref": {
-            "id": "rural_woodshed",
-            "kind": "assembly",
-            "style": "rural_outbuilding"
+            "id": "forest_shack",
+            "kind": "template"
           },
           "weight": 2
+        },
+        {
+          "ref": {
+            "id": "hunting_hut",
+            "kind": "template"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "small_campsite",
+            "kind": "template"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "field_well",
+            "kind": "template"
+          },
+          "weight": 1
+        },
+        {
+          "ref": {
+            "id": "wayside_wreck",
+            "kind": "template"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "small_wood_lot",
+            "kind": "template"
+          },
+          "weight": 2
+        },
+        {
+          "ref": {
+            "id": "small_army_tent",
+            "kind": "template"
+          },
+          "weight": 1
         },
         {
           "ref": {
@@ -648,14 +689,6 @@
             "style": "rural_outbuilding"
           },
           "weight": 2
-        },
-        {
-          "ref": {
-            "id": "outhouse",
-            "kind": "assembly",
-            "style": "rural_outbuilding"
-          },
-          "weight": 1
         }
       ],
       "id": "holdout_small_finds"
@@ -914,7 +947,7 @@
             }
           ],
           "rest": {
-            "emptyShare": 0.29999999999999999,
+            "emptyShare": 0.10000000000000001,
             "occupants": {
               "actors": [
                 {

@@ -1,0 +1,70 @@
+{
+  "layouts": [
+    {
+      "actors": [],
+      "bounds": {
+        "x0": -12,
+        "x1": 80,
+        "z0": -12,
+        "z1": 35
+      },
+      "buildings": [
+        {
+          "position": [0, 21, 0],
+          "rotation": 0,
+          "template": "forest_shack"
+        },
+        {
+          "position": [10, 21, 0],
+          "rotation": 0,
+          "template": "hunting_hut"
+        },
+        {
+          "position": [20, 21, 0],
+          "rotation": 0,
+          "template": "small_campsite"
+        },
+        {
+          "position": [30, 21, 0],
+          "rotation": 0,
+          "template": "field_well"
+        },
+        {
+          "position": [40, 21, 0],
+          "rotation": 0,
+          "template": "wayside_wreck"
+        },
+        {
+          "position": [52, 21, 0],
+          "rotation": 0,
+          "template": "small_wood_lot"
+        },
+        {
+          "position": [62, 21, 0],
+          "rotation": 0,
+          "template": "small_army_tent"
+        },
+        {
+          "position": [0, 21, 12],
+          "rotation": 0,
+          "style": "rural_outbuilding",
+          "template": "rural_garage"
+        }
+      ],
+      "demo": true,
+      "ground": 21,
+      "id": "smallFindsLook",
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": []
+      },
+      "player": {
+        "bearing": 180,
+        "position": [3, 21.5, -4]
+      },
+      "terrain": [],
+      "tracks": [],
+      "woodlands": []
+    }
+  ]
+}

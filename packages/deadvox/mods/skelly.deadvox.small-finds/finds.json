@@ -1,0 +1,349 @@
+{
+  "templates": [
+    {
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "forest_shack",
+      "layers": [
+        ["pppppppp", "pppppppp", "pppppppp", "pppppppp", "pppppppp", "pppppppp", "pppppppp", "pppppppp"],
+        ["ww....ww", "w......w", "w......w", "w......w", "w......w", "w...CC.w", "w...CC.w", "wwwwwwww"],
+        ["ww....ww", "w......w", "w......w", "w......w", "w......w", "w...CC.w", "w...CC.w", "wwwwwwww"],
+        ["ww....ww", "w......w", "w......w", "w......w", "w......w", "w......w", "w......w", "wwwwwwww"],
+        ["ww....ww", "w......w", "w......w", "w......w", "w......w", "w......w", "w......w", "wwwwwwww"],
+        ["wwbbbbww", "w......w", "w......w", "w......w", "w......w", "w......w", "w......w", "wwwwwwww"],
+        ["rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "dirt",
+        "C": {
+          "furniture": "crate",
+          "items": [
+            {
+              "condition": 0.40000000000000002,
+              "count": 1,
+              "item": "kitchen_knife"
+            }
+          ]
+        },
+        "b": "steel_joist",
+        "p": "plank_floor",
+        "r": "galvanized",
+        "w": "plank_wall"
+      },
+      "size": [8, 7, 8]
+    },
+    {
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "hunting_hut",
+      "layers": [
+        ["pppppp", "pppppp", "pppppp", "pppppp", "pppppp", "pppppp"],
+        ["ww..ww", "w....w", "w....w", "wHHH.w", "wHHH.w", "wwwwww"],
+        ["ww..ww", "w....w", "w....w", "wHHH.w", "wHHH.w", "wwwwww"],
+        ["ww..ww", "w....w", "w....w", "w....w", "w....w", "wwwwww"],
+        ["ww..ww", "w....w", "w....w", "w....w", "w....w", "ww..ww"],
+        ["wwbbww", "w....w", "w....w", "w....w", "w....w", "wwbbww"],
+        ["rrrrrr", "rrrrrr", "rrrrrr", "rrrrrr", "rrrrrr", "rrrrrr"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Hunting"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "dirt",
+        "H": {
+          "furniture": "hunting_crate",
+          "items": [
+            {
+              "count": 4,
+              "item": "cartridge_308_h_winchester"
+            }
+          ]
+        },
+        "b": "steel_joist",
+        "p": "plank_floor",
+        "r": "galvanized",
+        "w": "plank_wall"
+      },
+      "size": [6, 7, 6]
+    },
+    {
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "small_campsite",
+      "layers": [
+        ["========", "========", "========", "========", "========", "========", "========", "========"],
+        ["........", ".TTTT...", ".T..T...", ".T..T...", "........", "....CC..", "....CC..", "........"],
+        ["........", ".TTTT...", ".TTTT...", ".TTTT...", "........", "....CC..", "....CC..", "........"],
+        ["........", "........", "........", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "dirt",
+        "C": {
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 1,
+              "item": "can_opener"
+            }
+          ]
+        },
+        "T": "fabric"
+      },
+      "size": [8, 4, 8]
+    },
+    {
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "field_well",
+      "layers": [
+        ["========", "========", "========", "========", "========", "========", "========", "========"],
+        ["........", ".ssss...", ".s..s...", ".s..s...", ".ssss...", ".....CC.", ".....CC.", "........"],
+        ["........", ".ssss...", ".spps...", ".spps...", ".ssss...", ".....CC.", ".....CC.", "........"],
+        ["........", "........", "........", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "dirt",
+        "C": {
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 1,
+              "item": "water_bottle"
+            }
+          ]
+        },
+        "p": "planks",
+        "s": "dressed_stone"
+      },
+      "size": [8, 4, 8]
+    },
+    {
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "wayside_wreck",
+      "layers": [
+        [
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============"
+        ],
+        [
+          "............",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV...CC..",
+          ".VVVV...CC..",
+          ".VVVV.......",
+          ".VVVV.......",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV...CC..",
+          ".VVVV...CC..",
+          ".VVVV.......",
+          ".VVVV.......",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          "............",
+          "............"
+        ],
+        [
+          "............",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          ".VVVV.......",
+          "............",
+          "............"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "dirt",
+        "C": {
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 1,
+              "item": "hammer"
+            }
+          ]
+        },
+        "V": {
+          "facing": "n",
+          "furniture": "workshop_stripped_car"
+        }
+      },
+      "size": [12, 5, 12]
+    },
+    {
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "small_wood_lot",
+      "layers": [
+        ["========", "========", "========", "========", "========", "========", "========", "========"],
+        ["........", ".LLL....", ".LLL....", "........", "........", "....CC..", "....CC..", "........"],
+        ["........", ".LLL....", ".LLL....", "........", "........", "....CC..", "....CC..", "........"],
+        ["........", ".LLL....", ".LLL....", "........", "........", "........", "........", "........"]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Residential"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "dirt",
+        "C": {
+          "furniture": "crate",
+          "items": [
+            {
+              "count": 1,
+              "item": "hacksaw"
+            }
+          ]
+        },
+        "L": {
+          "furniture": "log_pile"
+        }
+      },
+      "size": [8, 4, 8]
+    },
+    {
+      "eligibility": {
+        "settlementKinds": ["rural"]
+      },
+      "id": "small_army_tent",
+      "layers": [
+        [
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============",
+          "============"
+        ],
+        [
+          "TTTT....TTTT",
+          "T..........T",
+          "T.BB..BB...T",
+          "T.BB..BB...T",
+          "T.BB..BBFF.T",
+          "T.BB..BB...T",
+          "T..........T",
+          "TTTT....TTTT"
+        ],
+        [
+          "TTTT....TTTT",
+          "TTTT....TTTT",
+          "TTTT....TTTT",
+          "TTTT....TTTT",
+          "TTTT......TT",
+          "TTTT......TT",
+          "TTTT....TTTT",
+          "TTTT....TTTT"
+        ],
+        [
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............",
+          "............"
+        ]
+      ],
+      "lootContext": {
+        "tier": "Tier1",
+        "usage": ["Military"]
+      },
+      "palette": {
+        ".": "air",
+        "=": "dirt",
+        "B": {
+          "furniture": "camp_cot"
+        },
+        "F": {
+          "furniture": "footlocker",
+          "items": [
+            {
+              "count": 1,
+              "item": "bandage"
+            }
+          ]
+        },
+        "T": "fabric",
+        "z": {
+          "chance": 0.40000000000000002,
+          "spawn": "military_shambler"
+        }
+      },
+      "size": [12, 4, 8]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 read_if:
   - you're designing or implementing Holdout's world, encounters or progression
   - you're changing Holdout's power plant, wave attention or high-ground threats
-  - you're authoring Holdout PoIs or deciding what varies between runs
+  - you're authoring Holdout PoIs, balancing small discoveries against compounds or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
   - you're changing Holdout's home compound, or what shares the plant's grid
@@ -53,6 +53,14 @@ laboratory) are authored in #2265.
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
 raids; not every destination needs to be a building complex.
+
+The fill asks more of its cells for small finds than for compounds, but a seed need not
+place a small find in most cells: forcing a majority of all cells would mean cutting
+worthwhile compounds, and the quiet stops between raids come from the allocation
+anyway. See `test/holdoutFindAllocation.test.ts`. Each small find holds one find fitting
+its kind in a fixed slot, so a quiet stop still rewards the visit, and the rest row's
+occupants keep it to a few; which find is content. See
+`mods/skelly.deadvox.small-finds/finds.jsonnet`, `templates`.
 
 Danger follows the same shape: each class stands its own occupants around its buildings,
 so most sites are quiet and the few great prizes are intense. The contrast gives

@@ -40,9 +40,14 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { ref: ref('template', 'workshop_office'), weight: 1 },
     ]),
     pool('holdout_small_finds', [
-      { ref: outbuilding('rural_woodshed'), weight: 2 },
+      { ref: ref('template', 'forest_shack'), weight: 2 },
+      { ref: ref('template', 'hunting_hut'), weight: 2 },
+      { ref: ref('template', 'small_campsite'), weight: 2 },
+      { ref: ref('template', 'field_well'), weight: 1 },
+      { ref: ref('template', 'wayside_wreck'), weight: 2 },
+      { ref: ref('template', 'small_wood_lot'), weight: 2 },
+      { ref: ref('template', 'small_army_tent'), weight: 1 },
       { ref: outbuilding('rural_garage'), weight: 2 },
-      { ref: outbuilding('outhouse'), weight: 1 },
     ]),
   ],
   fill: {
@@ -54,6 +59,6 @@ local beyond(near, full) = { from: 'shelter', curve: [[near, 0], [full, 1], [800
       { pool: 'holdout_high_value', count: 10, distance: beyond(150, 250), occupants: occupants.busy },
       { pool: 'rural_plots', count: 25, occupants: occupants.moderate },
     ],
-    rest: { pool: 'holdout_small_finds', emptyShare: 0.3, occupants: occupants.quiet },
+    rest: { pool: 'holdout_small_finds', emptyShare: 0.1, occupants: occupants.quiet },
   },
 }
