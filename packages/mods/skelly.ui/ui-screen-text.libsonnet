@@ -3,7 +3,8 @@
 {
   powerControl: { on: 'Switch on', off: 'Switch off' },
   consumerSupply: {
-    powered: 'Powered', off: 'Off', unwired: 'Not wired in', overloaded: 'Overloaded', noSupply: 'No power',
+    powered: 'Powered', off: 'Off', unwired: 'Not wired in', idle: 'Idle', overloaded: 'Overloaded',
+    noSupply: 'No power',
   },
   housingFault: {
     absent: 'Missing part',

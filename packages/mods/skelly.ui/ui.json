@@ -590,6 +590,7 @@
           "stop": "Stop"
         },
         "consumerSupply": {
+          "idle": "Idle",
           "noSupply": "No power",
           "off": "Off",
           "overloaded": "Overloaded",

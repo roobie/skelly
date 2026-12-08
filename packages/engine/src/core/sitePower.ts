@@ -114,10 +114,10 @@ const authoredWires = (
 };
 
 /**
- * What a consumer receives, or why it receives nothing: switched off, moved off its wiring, shed by a grid whose
- * sources cannot carry its load, or a grid with nothing to give.
+ * What a consumer receives, or why it receives nothing: switched off, moved off its wiring, on but asking for nothing
+ * (a charger without a job), shed by a grid whose sources cannot carry its load, or a grid with nothing to give.
  */
-export type ConsumerSupply = 'powered' | 'off' | 'unwired' | 'overloaded' | 'noSupply';
+export type ConsumerSupply = 'powered' | 'off' | 'unwired' | 'idle' | 'overloaded' | 'noSupply';
 
 export interface PowerControl {
   readonly id: string;
@@ -126,6 +126,9 @@ export interface PowerControl {
   /** A consumer's actual supply; a source or switch has none. */
   readonly supply?: ConsumerSupply;
 }
+
+/** A grid with no production and no stored energy has nothing to give, so nothing it asks for is drawn. */
+const nothingToGive = ({ production, stored }: ReturnType<PowerNetwork['load']>): boolean => production === 0 && !stored;
 
 /** Authored building wiring does not depend on which columns have streamed in. */
 export class SitePower {
@@ -342,8 +345,9 @@ export class SitePower {
   }
 
   /**
-   * Runs a change to a module housing's parts or job at `at`, settling the earlier interval under the parts it had
-   * and rebalancing under the new ones, so a repair cannot supply the past and a service window produces nothing.
+   * Runs a change to a module housing's parts or job, or to where a wired consumer stands, at `at`: settles the earlier
+   * interval under the state it had and rebalances under the new one, so a repair cannot supply the past, a service
+   * window produces nothing, and a consumer carried off its wiring stops drawing from the move's own timestamp.
    */
   aroundChange(at: SimTimestamp, entity: BlockEntity, change: () => void): void {
     const id = identity({ type: entity.type, pos: entity.origin });
@@ -356,7 +360,10 @@ export class SitePower {
     this.network.advance(at);
   }
 
-  /** A piece's on/off control: every source, switch and consumer has one, so demand is the player's choice. */
+  /**
+   * A piece's on/off control. Generators, modules, switches and consumers have one, so demand is the player's choice;
+   * solar panels and batteries have none.
+   */
   control(entity: BlockEntity): PowerControl | undefined {
     if (entity.carried) {
       return undefined;
@@ -381,24 +388,27 @@ export class SitePower {
     if (!this.available(id)) {
       return 'unwired';
     }
-    const { production, stored } = this.network.load(id);
-    return production > 0 || stored ? 'overloaded' : 'noSupply';
+    if (!this.network.requests(id)) {
+      return 'idle';
+    }
+    return nothingToGive(this.network.load(id)) ? 'noSupply' : 'overloaded';
   }
 
   /**
    * The load gauge's reading for a piece's grid: what its consumers ask for against what its sources produce, where 1
-   * is all of it; undefined for a piece that is not wired. Load beyond production is drawn from storage or shed.
+   * is all of it; undefined for a piece that is not wired. Load beyond production is drawn from storage or shed. A grid
+   * with nothing to give reads 0, as its consumers read no power: nothing is drawn.
    */
   gridLoad(entity: BlockEntity): number | undefined {
     const id = identity({ type: entity.type, pos: entity.origin });
     if (this.network.enabled(id) === undefined) {
       return undefined;
     }
-    const { demand, production } = this.network.load(id);
-    if (demand === 0) {
+    const load = this.network.load(id);
+    if (load.demand === 0 || nothingToGive(load)) {
       return 0;
     }
-    return production === 0 ? Number.POSITIVE_INFINITY : demand / production;
+    return load.production === 0 ? Number.POSITIVE_INFINITY : load.demand / load.production;
   }
 
   /**
@@ -451,10 +461,11 @@ export class SitePower {
   }
 
   /**
-   * Runs before a piece moves, falls or is destroyed. A module is left alone: it keeps its switch intent, which stays
-   * apart from its derived availability, and the move itself runs through `aroundChange` (`src/core/blockEntities.ts`,
-   * `BlockEntities.aroundPartsChange`), which settles under where it stood and rebalances at once, so `available`
-   * fails a housing that is carried, gone or standing anywhere but its placement from the move's own timestamp.
+   * Runs before a piece moves, falls or is destroyed. A module or wired consumer is left alone: it keeps its switch
+   * intent, which stays apart from its derived availability, and the move itself runs through `aroundChange`
+   * (`src/core/blockEntities.ts`, `BlockEntities.aroundPartsChange`), which settles under where it stood and rebalances
+   * at once, so `available` fails a piece that is carried, gone or standing anywhere but its placement from the move's
+   * own timestamp.
    */
   beforeRemove(at: SimTimestamp, entity: BlockEntity): void {
     const id = this.chargerId(entity);

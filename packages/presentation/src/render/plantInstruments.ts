@@ -160,7 +160,6 @@ export function createPlantInstrument(look: Look, bands: readonly ConditionBand[
     group,
     run,
     pin,
-    needle,
     flags,
     update(reading: Reading, time: number) {
       if (switchPoses) {

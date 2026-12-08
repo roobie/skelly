@@ -115,12 +115,14 @@ supply side so disconnecting the house does not prevent charging. Switches inter
 connectivity rather than disabling consumers, preserving each appliance's own state.
 See `packages/engine/src/core/power.ts`, `PowerNetwork.setEnabled`, and `packages/engine/src/core/sitePower.ts`, `SitePower`.
 
-Every source, switch and consumer has an on/off control at its piece, so what runs against the grid's capacity is the
-player's choice. A consumer's switch is the player's intent: a breaker opening, a shed load, a save or moving the piece
+Generators, modules, switches and consumers have an on/off control at their piece, so what runs against the grid's
+capacity is the player's choice. Solar panels and batteries have none. A consumer's switch is the player's intent: a breaker opening, a shed load, a save or moving the piece
 leaves it as set, so restoring supply does not undo a deliberate choice. Containers keep their ordinary open/search
 use; their switch belongs on the opened inventory surface so power control cannot make their contents inaccessible.
 A switched-on consumer that draws nothing says why, as its hint or on that surface, because a shed or disconnected
-appliance must not look switched off. See `packages/engine/src/core/sitePower.ts`, `SitePower.control` and
+appliance must not look switched off. The reason comes from the same request the balance admits by, so an appliance
+on but asking for nothing, such as a charger without a job, reads idle rather than shed. A charger's own panel already
+owns its status, so its surface shows the switch alone and reads one status. See `packages/engine/src/core/sitePower.ts`, `SitePower.control` and
 `ConsumerSupply`, and `packages/presentation/src/ui/powerControlPanel.ts`, `powerControlPanel`.
 
 A wired consumer draws only while it stands where its wiring was placed, derived like a module's parts and never
@@ -129,7 +131,9 @@ are #2337's. See `packages/engine/src/core/sitePower.ts`, `SitePower.available`.
 
 The plant panel's load gauge shows what the grid's switched-on consumers ask against what its sources produce now.
 It counts shed consumers too, so a load beyond production reads as overload, and shedding does not look like a fault.
-Storage is left out of the scale because it runs down: a load it carries still reads as overload. See
+Storage is left out of the scale because it runs down: a load it carries still reads as overload. A grid with no
+production and no stored energy reads no load, because nothing is drawn; its consumers read no power, and gauge and
+consumers state one answer. See
 `packages/engine/src/core/power.ts`, `PowerNetwork.load`, and `packages/engine/src/core/sitePower.ts`,
 `SitePower.gridLoad`.
 

@@ -5,8 +5,11 @@ import type { BlockEntity, SitePower } from '@skelly/engine/world';
 export interface PowerControlPanel {
   /** Meta: an opened appliance surface keeps its switch inspectable without replacing container interaction. */
   readonly kind: 'meta';
-  /** What the consumer receives, or why it receives nothing, apart from the switch the button shows. */
-  readonly status: string;
+  /**
+   * What the consumer receives, or why it receives nothing, apart from the switch the button shows. Absent where the
+   * piece's own panel owns its status, as a charger's does, so its surface reads one status.
+   */
+  readonly status?: string;
   readonly label: string;
   readonly payload: ReplayActionPayload;
 }
@@ -22,9 +25,10 @@ export const powerControlPanel = (
     return undefined;
   }
   const { powerControl, consumerSupply } = claimed(inventory.registry.ui, 'interface')!.screenText;
+  const ownStatus = inventory.registry.furniture.get(entity.type)?.charger !== undefined;
   return {
     kind: 'meta',
-    status: consumerSupply[control.supply],
+    ...(ownStatus ? {} : { status: consumerSupply[control.supply] }),
     label: control.enabled ? powerControl.off : powerControl.on,
     payload: { kind: 'power.set', entityUid: entity.uid, enabled: !control.enabled },
   };

@@ -313,6 +313,12 @@ export class PowerNetwork {
     return production(this.device(id), this.solar().phase, this.available) > 0;
   }
 
+  /** Whether a consumer asks for power now, by the answer the balance admits it by. */
+  requests(id: string): boolean {
+    const device = this.device(id);
+    return device.spec.kind === 'consumer' && this.requesting(device);
+  }
+
   /**
    * What the grid a device is wired into asks of its sources and what they produce now, in rate units, so a gauge reads
    * the same requests and production the balance admits by. Demand counts every requesting consumer, served or shed,
@@ -327,7 +333,7 @@ export class PowerNetwork {
     let stored = false;
     for (const device of component.map((member) => this.device(member))) {
       output += production(device, phase, this.available);
-      demand += device.spec.kind === 'consumer' && this.requests(device) ? device.spec.demand : 0;
+      demand += device.spec.kind === 'consumer' && this.requesting(device) ? device.spec.demand : 0;
       stored ||= device.enabled && device.spec.kind === 'battery' && device.storedMicrojoules > 0;
     }
     return { demand, production: output, stored };
@@ -445,7 +451,7 @@ export class PowerNetwork {
   }
 
   /** Whether a consumer asks for power now: switched on, able to draw where it stands, and not idle. */
-  private requests(consumer: Device): boolean {
+  private requesting(consumer: Device): boolean {
     return consumer.enabled && this.available(consumer.id) && this.remainingWork(consumer.id) !== 0;
   }
 
@@ -461,7 +467,7 @@ export class PowerNetwork {
         continue;
       }
       const { demand } = consumer.spec;
-      const requests = this.requests(consumer);
+      const requests = this.requesting(consumer);
       const powered = requests && (demand <= remaining || this.storageAllowed(consumer, stores));
       if (powered) {
         remaining -= demand;

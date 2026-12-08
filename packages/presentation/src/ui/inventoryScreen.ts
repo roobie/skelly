@@ -888,7 +888,7 @@ const inventoryTemplate = (
             ${
               furniture.powerControl
                 ? html`<div class="inv-power-control" data-power-control=${furniture.uid}>
-                    <div>${furniture.powerControl.status}</div>
+                    ${furniture.powerControl.status === undefined ? nothing : html`<div>${furniture.powerControl.status}</div>`}
                     <button type="button" class="inv-option" @click=${() => attachmentAction(furniture.powerControl!.payload)}>${furniture.powerControl.label}</button>
                   </div>`
                 : nothing
@@ -1342,6 +1342,12 @@ export class InventoryScreen {
     document.body.classList.toggle('inventory-tab-repair', this.tabs.active === 'repair');
   }
 
+  /** What an opened consumer's switch and supply line show, so a change to either redraws the screen. */
+  private powerControlSignature(entity: BlockEntity): string {
+    const panel = this.hooks.powerControl?.(entity);
+    return panel ? `${panel.label}|${panel.status ?? ''}` : '';
+  }
+
   private cellTargetLost(): boolean {
     const cell = this.cellWorld;
     const identity =
@@ -1385,7 +1391,7 @@ export class InventoryScreen {
       .containers()
       .map(
         (entity) =>
-          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}:${JSON.stringify(this.hooks.powerControl?.(entity))}`,
+          `${entity.uid}:${entity.searched ? 1 : 0}:${this.hooks.searching(entity) ? 1 : 0}:${conditionBand(this.inv.registry, this.inv.entities.conditionOf(entity)).from}:${this.powerControlSignature(entity)}`,
       )
       .join(',');
     const view = this.hooks.reach();

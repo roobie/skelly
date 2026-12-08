@@ -187,7 +187,7 @@ describe('house supply and player controls', () => {
     expect(restored.session.power!.isPowered(device)).toBe(true);
   });
 
-  it('draws a moved consumer only where it was wired, keeping its switch on', () => {
+  it('draws a moved consumer only where it was wired, keeping its switch on through a save', async () => {
     const f = fixture(43_200);
     const lamp = [...f.session.entities.records].find((entity) => base.furniture.get(entity.type)!.power?.light)!;
     const device = devices.find(({ type, pos }) => type === lamp.type && pos.every((v, axis) => v === lamp.pos[axis]))!;
@@ -199,9 +199,31 @@ describe('house supply and player controls', () => {
     expect(f.session.placeFurniture([x, 1, z])).toBeUndefined();
     expect(f.session.power!.control(lamp)).toEqual({ id: expect.any(String), enabled: true, supply: 'unwired' });
     expect(f.session.power!.isPowered(device)).toBe(false);
-    expect(f.session.liftFurniture(lamp.uid)).toBeUndefined();
-    expect(f.session.placeFurniture(home)).toBeUndefined();
-    expect(f.session.power!.isPowered(device)).toBe(true);
+    const decoded = await decodeSave(await encodeFixture(f.snapshot()), { version: formatVersion, contentLookup });
+    const restored = fixture(43_200, decoded.snapshot);
+    const moved = restored.session.entities.byUid(lamp.uid)!;
+    expect(restored.session.power!.control(moved)).toEqual({ id: expect.any(String), enabled: true, supply: 'unwired' });
+    expect(restored.session.power!.isPowered(device)).toBe(false);
+    expect(restored.session.liftFurniture(moved.uid)).toBeUndefined();
+    expect(restored.session.placeFurniture(home)).toBeUndefined();
+    expect(restored.session.power!.isPowered(device)).toBe(true);
+  });
+
+  it('reads an idle charger as idle, not shed, while its grid has power to give', () => {
+    const f = fixture(43_200);
+    const charger = [...f.session.entities.records].find((piece) => base.furniture.get(piece.type)!.charger)!;
+    expect(f.session.power!.control(charger)).toEqual({ id: expect.any(String), enabled: true, supply: 'idle' });
+    f.loadCharger();
+    f.session.frame(0.1);
+    expect(f.session.power!.control(charger)?.supply).toBe('powered');
+  });
+
+  it('reads a grid with nothing to give as no load and its consumers as without power', () => {
+    const f = fixture();
+    const generator = f.control('generator');
+    expect(f.command('generator', false)).toBeUndefined();
+    expect(f.session.power!.control(f.control('consumer'))?.supply).toBe('noSupply');
+    expect(f.session.power!.gridLoad(generator)).toBe(0);
   });
 
   it('cuts and restores every active house consumer with the generator at night and empty storage', () => {
