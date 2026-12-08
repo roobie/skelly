@@ -497,6 +497,18 @@
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.village-shop-look/starts.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/layouts.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/starts.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.scenario.buildings.work-sites-look/starts.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.scenario.cabins/layouts-cabins.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.scenario.cabins/layouts-cabins.json"
     },
@@ -2067,6 +2079,22 @@
     {
       "source": "packages/deadvox/mods/skelly.deadvox.woods/templates.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.woods/templates.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/site-loot.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/site-loot.json"
+    },
+    {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/work-sites.json"
     },
     {
       "source": "packages/deadvox/mods/skelly.deadvox/pack/manifest.jsonnet",

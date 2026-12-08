@@ -72,31 +72,42 @@ const carriedRooms = (assembly: MapAssemblyDef, brief: BuildingBriefDef): [strin
   return Object.entries(brief.program).filter(([, room]) => cellar || !room.cellar);
 };
 
+/** Where `pieceStyles` stands in the slot tree: the style handed down, whether no slot above set one, and the path. */
+interface StyleWalk {
+  inherited: string | undefined;
+  fromRoot: boolean;
+  path: string;
+  ancestors: readonly string[];
+}
+
 /**
- * Every piece style reachable under `assembly`, with the first slot path and variant that leads to it. Slots whose
- * choices do not resolve and nesting cycles are skipped here because the map kit check reports them.
+ * Every piece style reachable under `assembly`, with the first slot path and variant that leads to it, and whether any
+ * piece is built in the style the assembly is placed in rather than one a slot under it sets. Slots whose choices do
+ * not resolve and nesting cycles are skipped here because the map kit check reports them.
  */
-const pieceStyles = (registry: Registry, root: MapAssemblyDef, rootStyle: string | undefined): Map<string, string> => {
+const pieceStyles = (
+  registry: Registry,
+  root: MapAssemblyDef,
+  rootStyle: string | undefined,
+): { built: Map<string, string>; rootReaches: boolean } => {
   const found = new Map<string, string>();
-  const walk = (
-    assembly: MapAssemblyDef,
-    inherited: string | undefined,
-    path: string,
-    ancestors: readonly string[],
-  ) => {
+  let rootReaches = false;
+  const walk = (assembly: MapAssemblyDef, { inherited, fromRoot, path, ancestors }: StyleWalk) => {
     if (ancestors.includes(assembly.id)) {
       return;
     }
     const visit = (slotId: string, ref: KitRef): void => {
       const at = `${path}/${slotId}=${ref.kind}:${ref.id}`;
       const style = ref.style ?? inherited;
+      const rooted = fromRoot && ref.style === undefined;
       if (ref.kind === 'assembly') {
         const nested = registry.mapAssemblies.get(ref.id);
         if (nested) {
-          walk(nested, style, at, [...ancestors, assembly.id]);
+          walk(nested, { inherited: style, fromRoot: rooted, path: at, ancestors: [...ancestors, assembly.id] });
         }
         return;
       }
+      rootReaches ||= rooted;
       const built = style ?? registry.mapPieces.get(ref.id)?.style;
       if (built !== undefined && !found.has(built)) {
         found.set(built, at);
@@ -117,8 +128,8 @@ const pieceStyles = (registry: Registry, root: MapAssemblyDef, rootStyle: string
       visit(`seam_${join.id}`, { kind: 'piece', id: join.seam.piece });
     }
   };
-  walk(root, rootStyle, root.id, []);
-  return found;
+  walk(root, { inherited: rootStyle, fromRoot: true, path: root.id, ancestors: [] });
+  return { built: found, rootReaches };
 };
 
 /** The cheap rules, read from the assembly and its slot tree without compiling it. */
@@ -158,10 +169,15 @@ const styleFitIssues = (
   report: FitReport,
 ): void => {
   for (const style of rootStyles(registry, assembly)) {
-    for (const [built, at] of pieceStyles(registry, assembly, style)) {
-      if (!brief.styles.includes(built)) {
-        report('styles', '.slots', `builds in style "${built}"`, `${styleLabel(style)}, ${at}`);
+    const { built, rootReaches } = pieceStyles(registry, assembly, style);
+    for (const [piece, at] of built) {
+      if (!brief.styles.includes(piece)) {
+        report('styles', '.slots', `builds in style "${piece}"`, `${styleLabel(style)}, ${at}`);
       }
+    }
+    // A slot's own style overrides the one the assembly is placed in, so a place that names a style would get another.
+    if (style !== undefined && !rootReaches) {
+      report('styles', '.slots', 'builds no piece in it: every slot sets its own style', styleLabel(style));
     }
   }
 };

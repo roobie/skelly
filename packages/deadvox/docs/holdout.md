@@ -7,6 +7,7 @@ read_if:
   - you're authoring Holdout PoIs or deciding what varies between runs
   - you're changing the shelter plot, its breach or its condition-look fixture
   - you're changing the start's parked 4x4, its fuel or its wear
+  - you're changing where building materials come from, or what the scenario guarantees
   - you're changing Holdout's home compound, or what shares the plant's grid
   - you're changing the destination classes, their counts, occupants or the destinations-look fixture
   - you're selecting Holdout phase questions or designing modular plant repair
@@ -31,7 +32,7 @@ The map is a 1 × 1 km square with one self-contained point of interest wholly i
 most 100 m × 100 m cells. Cell containment gives every part of the map a distinct
 destination without letting a large compound consume its neighbours; an empty map leaves
 exploring nothing to find and waves nothing to interrupt. A fill ask places them after
-the home and the guaranteed supplies; see
+the home and the plant's stores; see
 `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks", and
 `mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`.
 [Site placement and the start](#site-placement-and-the-start) owns what containment means. To review the
@@ -47,10 +48,20 @@ first days' trips are short and the best finds are far. Size, danger and loot us
 rise together but are separate content values, so a quiet rich site or a crowded poor
 one stays possible.
 
-The classes draw only from buildings that pass the admission checks in
-`docs/building-pathway.md`, so the valuable classes repeat a few workshops and shops
-until the non-residential kinds (military, medical, construction, industry and
-laboratory) are authored in #2265.
+The valuable classes are chiefly the trades' work sites: military, medical, laboratory,
+construction and industry buildings from the shared work-sites pack, each stocked with what
+its trade used, so where to go depends on what the player lacks; see
+`docs/building-pathway.md`, "Worked example: work sites". A site keeps its tier and the tiers
+beneath it wherever it stands, so a prize far out holds the trade's best stock and not the
+land's ordinary one. The land has one armoury and one closed laboratory in every run: they are
+its two great prizes, and a run without either would have no far goal. Every other site,
+small posts included, is drawn by weight under a cap, so no run is all of one trade.
+
+The trades' small posts are a class of their own beside the homes, with the homes' crowd less
+its farmers, who belong to the farms. No class brings workers: the busy and intense classes
+ring military, medical and industrial prizes alike, and a site's trade shows in its own spawn
+markers, so a class-wide worker crowd would put labourers around an armoury. See
+`mods/skelly.deadvox.scenario.holdout/holdout-destinations.libsonnet`, `occupants`.
 
 A PoI can be a lone shack in the woods with a rusty knife or a large construction
 site with abundant materials and enemies. Small discoveries matter alongside ambitious
@@ -70,7 +81,7 @@ landmark rather than a random substitute for another kind of home resource.
 
 ## Site placement and the start
 
-The home is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the supplies, the
+The home is the hub of the site and takes a fixed spot in the middle of the map, for two reasons: the
 plant's stores and the valuable destination classes are placed by distance from it, so its spot decides whether they
 fit; and the start must sit mid-sheet so its kit map covers the land around it. The home's corner stands at the
 centre of the bounds. A cell grid aligned to the bounds puts that centre on four cell corners, and a placement's
@@ -158,6 +169,13 @@ want. Construction sites offer building materials such as brick and planks; adva
 defences require military or laboratory access. Separating bulk essentials from advanced
 specialities keeps excursions worthwhile as the home improves. Automated defences are
 part of that ambition, not a reason to turn every supply site into a universal stockroom.
+
+No supply but the plant's spares is guaranteed. Construction sites are drawn like any other
+destination, so a run may have no building materials near home or no construction site at
+all, and the rest comes from salvage and loot. A run short of planks is variation to play
+around, and a guaranteed pile would make every run's first days the same. The plant's
+stores are guaranteed because restoring the plant needs a reachable spare; see
+`mods/skelly.deadvox.scenario.holdout/holdout-site.libsonnet`, `scenario`.
 
 The unique thermal electric power plant is the home anchor. It starts broken but is
 repairable, making restoration part of progression. Its fixed resource gives the player

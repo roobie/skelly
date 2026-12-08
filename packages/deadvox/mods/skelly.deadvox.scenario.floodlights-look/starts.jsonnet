@@ -27,7 +27,7 @@ local floor(width) = [std.repeat('=', width), std.repeat('=', width)];
       { template: 'floodlights_look_dark', position: [8, 21, 0], rotation: 0 },
     ],
     // As far from both floodlights, beyond where a household lamp is seen and well within a floodlight's reach.
-    hordes: [{ id: 'floodlights_look_group', position: [-0.5, 21, 50], members: [6, 6] }],
+    hordes: [{ id: 'floodlights_look_group', position: [-0.5, 21.5, 50], members: [6, 6] }],
     player: { position: [16, 21.5, -8], bearing: 195 },
     attemptPolicy: (import 'tools/jsonnet/lib/attempt-policy.libsonnet').persistent,
   }],

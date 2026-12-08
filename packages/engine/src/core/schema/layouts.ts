@@ -193,6 +193,8 @@ export const SiteLayoutSchema = strictObject({
   lootContext: LootContextSchema,
   /** Fixture and showcase layouts are not world sources; unmarked authored layouts contribute building containers and fixed loot. */
   demo: optional(vBoolean()),
+  /** Whether the buildings' own spawn markers spawn; absent spawns them. */
+  authoredMarkers: optional(vBoolean()),
   /** The render-only weathering profile for this site; absent layouts use the default profile. */
   weatheringProfile: optional(Id),
   /** Odds for the slots every building on this site draws. */
