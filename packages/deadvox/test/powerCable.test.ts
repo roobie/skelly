@@ -157,9 +157,11 @@ describe('placed consumers and cable', () => {
   it('shines a moved lamp from where it stands', () => {
     const f = fixture();
     f.move(plantLamp, [4, 1, 7]);
-    const lit = f.power.lights().map(({ pos }) => pos.map(Math.floor));
-    expect(lit).toContainEqual([4, 1, 7]);
-    expect(lit).not.toContainEqual(plantLamp.pos);
+    // A lamp's emitter may sit above its cell, so the lamp is found by the body it shines from.
+    const lit = f.power.lights();
+    const moved = lit.find(({ body }) => body?.min.join() === '4,1,7');
+    expect(moved?.pos.map(Math.floor).filter((_, axis) => axis !== 1)).toEqual([4, 7]);
+    expect(lit.some(({ body }) => body?.min.join() === plantLamp.pos.join())).toBe(false);
   });
 
   it('feeds another building through a connected cable, and gives the same cable back when it is taken up', () => {
