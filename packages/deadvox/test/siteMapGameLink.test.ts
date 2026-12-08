@@ -31,4 +31,12 @@ describe('site map debug-game link', () => {
       debugStart: { x: at.x, z: at.z },
     });
   });
+
+  it("keeps the map's content selection: its mods and named start mod", () => {
+    const page = 'https://example.test/skelly/map.html?mods=skelly.a,skelly.b&start-mod=skelly.start&seed=4';
+    const href = new URL(debugGameHref(page, { start, seed: 4 }, at));
+
+    expect(href.searchParams.get('mods')).toBe('skelly.a,skelly.b');
+    expect(href.searchParams.get('start-mod')).toBe('skelly.start');
+  });
 });

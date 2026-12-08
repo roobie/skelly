@@ -3,23 +3,55 @@ read_if:
   - you're reviewing an authored layout or current-world terrain
   - you're changing the top-down review map, its baseline woodland tone or opening it in a debug session
   - you're deciding whether a layout property belongs in a test or in an authoring check
+  - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
+  - you change how the map follows content edits or its game link
 ---
 
 # Review map
 
-The map page is a development review tool, not player knowledge. In a debug game it opens without pausing simulation, uses the active seed/site and supports inspection of the player's facing and coordinates. The standalone page reviews authored layouts and can open a debug game at a selected location. Keep these views separate from the in-game paper map, which belongs to the player-facing design. See `src/siteMapPage.ts`, `generateMap`, and `packages/presentation/src/presentation/play.ts`, `toggleReviewMap`.
+The map page is a development review tool, not player knowledge. In a debug game it opens without pausing simulation, uses the active seed/site and supports inspection of the player's facing and coordinates. The standalone page reviews authored layouts and can open a debug game at a selected location. Keep these views separate from the in-game paper map, which belongs to the player-facing design. See `src/siteMapRender.ts`, `renderMap`, and `packages/presentation/src/presentation/play.ts`, `toggleReviewMap`.
 
-The map cuts by voxel height because a top-down view hides the lab's levels and cellars, and there is no authored level catalogue to read instead. The map page owns its slice keys so no game action is lost. See `src/siteMapPage.ts`, `showSlice` and `sliceKey`, and `packages/presentation/src/render/siteMap.ts`, `topSolidAtOrBelow`.
+The map cuts by voxel height because a top-down view hides the lab's levels and cellars, and there is no authored level catalogue to read instead. The map page owns its slice keys so no game action is lost. See `src/siteMapPage.ts`, `showSlice` and `pageKey`, and `packages/presentation/src/render/siteMap.ts`, `topSolidAtOrBelow`.
 
 The map shows where a building stands; how it looks from the street, its faces and its storeys is the building contact sheet's job, see `docs/building-sheet.md`, "Building contact sheet".
 
-Authored footprints and tracks appear only when the selected site has a layout; other
-sites show sampled terrain without invented footprints. The surface topographic tone
+Footprints and tracks are those of the layout the game builds for the shown seed and
+start, a composed site's included: the map builds the site through the game's own path,
+so it cannot draw a layout the game would not build. Sites without a layout show sampled
+terrain without invented footprints. See `src/siteMapModel.ts`, `siteMapModel`, and
+`packages/engine/src/game/worldSetup.ts`, `buildRunSite`. The surface topographic tone
 area-samples the same baseline cover as the paper-terrain sampler, not satellite tree
 pixels, so scattered young trees do not become map symbols. This preview is development
 evidence, not carried-paper completion (#1483). See
 `packages/presentation/src/render/paperMapRender.ts`, `createGroundCoverSampler`, and
 `packages/presentation/src/render/siteMap.ts`, `siteMapPixels`.
+
+## Iterating on a site
+
+A composed site differs by seed, so the standalone page steps, draws or takes a typed
+seed and picks any site the loaded content defines. Each change is a history entry, so
+Back returns to the last seed and its view. Another seed keeps the view on the same
+ground, so seeds compare place by place; another site is fitted whole. A held seed key
+steps once, since every step builds a world. A start mod fixes its site, so the picker
+is shown but not offered while one is named. See `src/siteMapPage.ts`, `navigate`.
+
+The overlay of a debug game names the run's start, so the map uses its storeys and
+density, as the game does, unless the map's own link overrides them. See
+`src/siteMapModel.ts`, `siteMapModel`.
+
+Recompiled content restarts the dev server, which reloads the map; the reload keeps the
+seed, site, view and viewport, so an author sees a Jsonnet edit on the same ground. A
+compile failure, or content that cannot build the shown site, leaves the last good map
+on screen with the error; each clears only when its own cause does. The recompile itself
+is in `docs/jsonnet.md`, "Dev server recompile". See `src/siteMapPage.ts`, `show`.
+
+A new seed or site aborts the renders of the one it replaces, and each render writes
+fresh buffers, so a late result never lands on the wrong map. The game's chunk columns
+are generated in the game's own terrain workers, nearest the view first, because a
+kilometre-wide site has thousands of them. See `src/siteMapRender.ts`, `mapColumns`.
+
+The game link keeps the map's `mods` and a named `start-mod`, so the linked game builds
+the world the map drew. See `src/siteMapGameLink.ts`, `debugGameHref`.
 
 ## Authoring checks, not test gates
 

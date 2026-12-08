@@ -2872,8 +2872,60 @@ try {
   assert.equal(await page.evaluate(() => Boolean(document.pointerLockElement)), false);
   await page.evaluate(() => document.exitFullscreen());
 
+  // The standalone review map steps its seed and site through the URL. Two small look fixtures keep each render short
+  // and name the site it steps to.
+  const mapSites = {
+    first: { site: 'downspoutLook', mod: 'skelly.deadvox.scenario.buildings.downspout-look' },
+    second: { site: 'townHouseLook', mod: 'skelly.deadvox.scenario.buildings.town-house-look' },
+  };
+  /** @type {string[]} */
+  const mapErrors = [];
+  const mapPage = await page.context().newPage();
+  mapPage.on('pageerror', (error) => mapErrors.push(error.message));
+  const mapUrl = new URL('/map.html', stageOrigin);
+  mapUrl.searchParams.set('mods', `${mapSites.first.mod},${mapSites.second.mod}`);
+  mapUrl.searchParams.set('site', mapSites.first.site);
+  mapUrl.searchParams.set('seed', '5');
+  await mapPage.goto(mapUrl.href, { waitUntil: 'domcontentloaded' });
+  /**
+   * @param {number} seed
+   * @param {string} site
+   * @param {string} step
+   */
+  const mapShows = async (seed, site, step) => {
+    await waitFor(
+      () =>
+        mapPage.evaluate(
+          (expected) =>
+            document.documentElement.dataset.seed === String(expected.seed) &&
+            document.documentElement.dataset.site === expected.site &&
+            document.documentElement.dataset.ready === 'true',
+          { seed, site },
+        ),
+      `review map ready at seed ${seed} on ${site} after ${step}`,
+    );
+    const query = new URL(mapPage.url()).searchParams;
+    assert.deepEqual(
+      { seed: query.get('seed'), site: query.get('site') },
+      { seed: String(seed), site },
+      `the review map URL follows ${step}`,
+    );
+  };
+  await mapShows(5, mapSites.first.site, 'loading');
+  await mapPage.click('#seed-next');
+  await mapShows(6, mapSites.first.site, 'the next-seed button');
+  await mapPage.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
+  await mapPage.keyboard.press('Period');
+  await mapShows(7, mapSites.first.site, 'the next-seed key');
+  await mapPage.selectOption('#site', mapSites.second.site);
+  await mapShows(7, mapSites.second.site, 'picking a site');
+  await mapPage.goBack();
+  await mapShows(7, mapSites.first.site, 'going back');
+  assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
+  await mapPage.close();
+
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {

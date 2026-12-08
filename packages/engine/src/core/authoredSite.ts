@@ -60,6 +60,8 @@ export class AuthoredSite implements Site {
   readonly guidance?: import('./schema/guidance.ts').GuidanceDef | undefined;
   readonly seed: number;
   readonly registry: Registry;
+  /** The authored or composed layout the site was built from, so a review tool draws what the game built. */
+  readonly layout: SiteLayoutDef;
   readonly showroom: ShowroomDef | undefined;
   readonly catalogue: ShowroomCatalogue | undefined;
   /** The showroom's authored props, oldest first. */
@@ -78,6 +80,7 @@ export class AuthoredSite implements Site {
     this.eventRules = options.eventRules ?? [];
     this.seed = seed;
     this.registry = registry;
+    this.layout = layout;
     if (scale.blockSize !== TEMPLATE_BLOCK_SIZE) {
       throw new Error('Authored ASCII sites require 0.5 m blocks');
     }

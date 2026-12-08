@@ -1126,6 +1126,22 @@
       ]
     },
     {
+      "id": "debug.map-seed-previous",
+      "keys": [
+        {
+          "code": "Comma"
+        }
+      ]
+    },
+    {
+      "id": "debug.map-seed-next",
+      "keys": [
+        {
+          "code": "Period"
+        }
+      ]
+    },
+    {
       "id": "debug.tone-cycle",
       "keys": [
         {
