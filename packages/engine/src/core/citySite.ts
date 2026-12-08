@@ -15,7 +15,7 @@ import {
   type Site,
   SupplyFootprints,
 } from './site.ts';
-import { sitePalette } from './sitePalette.ts';
+import { siteGenerationOf, sitePalette } from './sitePalette.ts';
 import { footprint, type Placement, placedPieces } from './templates.ts';
 import { type SiteTerrainPlan, terrainPlacements } from './terrainPlan.ts';
 
@@ -91,8 +91,10 @@ export class CitySite implements Site {
         z1: (i - plan.grid.blocksZ) * (plan.grid.street + plan.grid.blockZ) + plan.grid.street,
       })),
     ];
+    const { paving } = siteGenerationOf(registry).palette;
     this.publicCartography = paved.map(({ x0, x1, z0, z1 }) => ({
       kind: 'road',
+      surface: paving,
       bounds: {
         x0: x0 * scale.blockSize,
         x1: x1 * scale.blockSize,

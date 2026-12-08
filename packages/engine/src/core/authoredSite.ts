@@ -9,7 +9,7 @@ import type { Registry } from './content.ts';
 import { toChunk, type Vec3, yawFromBearing } from './coords.ts';
 import { type LootPointSource, type LootSpawnPoint, lootPointsByColumn } from './loot.ts';
 import { placementKeyLoot } from './placementLoot.ts';
-import type { PublicCartographicFeature } from './publicCartography.ts';
+import { type PublicCartographicFeature, publicTracks } from './publicCartography.ts';
 import { Rng } from './random.ts';
 import type { Scale } from './scale.ts';
 import type { SiteLayoutDef } from './schema.ts';
@@ -81,14 +81,13 @@ export class AuthoredSite implements Site {
    * layout. */
   readonly composition: SiteComposition | undefined;
 
-  // biome-ignore lint/complexity/useMaxParams: Scenario population and resolved events are runtime metadata, not authored layout fields.
+  // biome-ignore lint/complexity/useMaxParams: Resolved event rules and the composition are runtime metadata, not authored layout fields.
   constructor(
     seed: number,
     registry: Registry,
     scale: Scale,
     layout: SiteLayoutDef,
     options: {
-      authoredMarkers?: boolean;
       eventRules?: readonly import('./schema/scenarios.ts').EventRuleDef[];
       composition?: SiteComposition;
     } = {},
@@ -114,7 +113,7 @@ export class AuthoredSite implements Site {
     this.placements = [...pieces.buildings, ...(pieces.slots ? [pieces.slots] : [])];
     const { data: groundData, ways } = layoutGround(registry, seed, layout, pieces);
     const { protectedOutlines, spawnPoints } = groundData;
-    this.publicCartography = layout.tracks.map(({ points, width }) => ({ kind: 'track', points, width }));
+    this.publicCartography = publicTracks(layout.tracks);
     this.lootColumns = lootPointsByColumn(this.placements.flatMap((_, i) => this.buildingLoot(i)));
     this.supplyFootprints = new SupplyFootprints(
       this.placements.flatMap(placedPieces),
@@ -192,7 +191,7 @@ export class AuthoredSite implements Site {
       placements: terrainPlacements(this.placements),
     };
     const markers = (
-      options.authoredMarkers === false
+      layout.authoredMarkers === false
         ? []
         : this.placements.flatMap((placement, building) =>
             placedSpawns(placement).map((marker) => ({ marker, building })),

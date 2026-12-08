@@ -90,36 +90,6 @@
         },
         {
           "distance": {
-            "curve": [[0, 8], [80, 8], [180, 1], [260, 0]],
-            "from": "shelter"
-          },
-          "id": "starter_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_starter_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "board_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_board_stockpile"
-        },
-        {
-          "distance": {
-            "curve": [[0, 1], [100, 3], [300, 2], [450, 0]],
-            "from": "shelter"
-          },
-          "id": "sheet_stockpile",
-          "kind": "place",
-          "supplies": ["building_materials"],
-          "template": "holdout_sheet_stockpile"
-        },
-        {
-          "distance": {
             "curve": [[0, 0], [20, 2], [80, 2], [150, 0]],
             "from": "shelter"
           },
@@ -142,12 +112,8 @@
               "occupants": {
                 "actors": [
                   {
-                    "actor": "worker_shambler",
-                    "weight": 3
-                  },
-                  {
                     "actor": "shambler",
-                    "weight": 2
+                    "weight": 4
                   },
                   {
                     "actor": "runner",
@@ -180,12 +146,12 @@
                     "weight": 3
                   },
                   {
-                    "actor": "worker_shambler",
-                    "weight": 3
-                  },
-                  {
                     "actor": "runner",
                     "weight": 2
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
                   },
                   {
                     "actor": "acid_zombie",
@@ -198,7 +164,29 @@
               "pool": "holdout_high_value"
             },
             {
-              "count": 25,
+              "count": 9,
+              "occupants": {
+                "actors": [
+                  {
+                    "actor": "shambler",
+                    "weight": 4
+                  },
+                  {
+                    "actor": "crawler",
+                    "weight": 1
+                  },
+                  {
+                    "actor": "runner",
+                    "weight": 1
+                  }
+                ],
+                "count": [1, 4],
+                "withinMetres": 8
+              },
+              "pool": "holdout_small_works"
+            },
+            {
+              "count": 16,
               "occupants": {
                 "actors": [
                   {
@@ -256,7 +244,6 @@
       "eventRules": [],
       "ground": 21,
       "guarantee": {
-        "building_materials": 3,
         "plant_spares": 1
       },
       "hordeCountBudget": 64,

@@ -1983,9 +1983,12 @@ describe('content references', () => {
 
   it('refuses placement loot whose table rolls a long gun that fits none of its pockets', () => {
     const gun = { id: 'fixture_long_gun', name: 'Long gun', category: 'weapon', weight: 1, size: [2, 9] };
+    const lootContext = { usage: ['Residential'], tier: 'Tier1' };
     const locker = (grid: [number, number]) => ({
       inventory: (base.find((file) => file.source === 'inventory.json')!.data as ContentFile).inventory,
       items: [gun],
+      // The locker's context admits the gun, which isolates the pocket-fit contract.
+      itemEconomy: [{ id: gun.id, usage: lootContext.usage, tiers: [lootContext.tier], notLoot: false }],
       loot: [
         {
           id: 'fixture_guns',
@@ -2006,6 +2009,7 @@ describe('content references', () => {
       templates: [
         {
           id: 'fixture_locker_template',
+          lootContext,
           size: [2, 4, 1],
           palette: { L: { furniture: 'fixture_locker', loot: 'fixture_guns' } },
           layers: [['LL'], ['LL'], ['LL'], ['LL']],
@@ -2807,8 +2811,10 @@ describe('content references', () => {
       takeApart: undefined,
     };
     const [width, height, depth] = furniture.size;
+    const lootContext = { usage: ['Residential'], tier: 'Tier1' };
     const template = {
       id: 'fixture_nonmilitary_site',
+      lootContext,
       size: [width, height, depth],
       palette: { C: { furniture: furniture.id, loot: lootId } },
       layers: Array.from({ length: height }, () => Array.from({ length: depth }, () => 'C'.repeat(width))),
@@ -2835,6 +2841,7 @@ describe('content references', () => {
               weight: 1,
               size: [1, 1],
             },
+            { id: 'fixture_civil_item', name: 'Civil item', category: 'material', weight: 1, size: [1, 1] },
             {
               id: 'fixture_blade',
               name: 'Fixture blade',
@@ -2844,12 +2851,19 @@ describe('content references', () => {
               tool: { qualities: { [quality]: level } },
             },
           ],
-          itemEconomy: [{ id: 'fixture_military_item', usage: ['Military'], tiers: ['Tier2'], notLoot: false }],
+          itemEconomy: [
+            { id: 'fixture_military_item', usage: ['Military'], tiers: ['Tier2'], notLoot: false },
+            { id: 'fixture_civil_item', usage: lootContext.usage, tiers: [lootContext.tier], notLoot: false },
+          ],
+          // The table must still name one item the site admits, so the military candidate rides beside a civil one.
           loot: [
             {
               id: lootId,
               rolls: [1, 1],
-              entries: [{ id: 'fixture_military_item', item: 'fixture_military_item', weight: 1 }],
+              entries: [
+                { id: 'fixture_military_item', item: 'fixture_military_item', weight: 1 },
+                { id: 'fixture_civil_item', item: 'fixture_civil_item', weight: 1 },
+              ],
             },
           ],
           furniture: [furniture],
