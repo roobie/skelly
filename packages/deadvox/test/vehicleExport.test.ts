@@ -377,8 +377,14 @@ describe('vehicle export contract', () => {
     const { issues, registry } = withMod(data);
     expect(issues.map((issue) => issue.path).some((at) => at.endsWith(path))).toBe(true);
     expect(issues.every(({ source }) => source === MOD)).toBe(true);
-    expect(registry.vehicleBlueprints.has('fixture_cart')).toBe(false);
-    expect(registry.items.has('fixture_cell')).toBe(false);
+    // Every item and blueprint the row authors is dropped with its file, so each row proves its own drop.
+    const { items = [], vehicleBlueprints = [] } = data as {
+      items?: { id: string }[];
+      vehicleBlueprints?: { id: string }[];
+    };
+    expect(items.length + vehicleBlueprints.length).toBeGreaterThan(0);
+    expect(items.filter(({ id }) => registry.items.has(id))).toEqual([]);
+    expect(vehicleBlueprints.filter(({ id }) => registry.vehicleBlueprints.has(id))).toEqual([]);
   });
 
   it('gives every vehicle with a seat a way in at least as wide as the player', () => {

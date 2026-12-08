@@ -224,7 +224,8 @@ says which parts stand worn.
 
 Each engine names the liquid it burns, petrol or diesel as the real engine does, and each tank takes only its engine's
 fuel, so a diesel truck cannot be filled from a petrol can. Validation refuses a blueprint whose tank does not take what
-its engine burns; see `packages/engine/src/core/vehicleBlueprint.ts`, `fuelIssues`. Engines burn nothing until
+its engine burns, and an engine whose fuel no pack registers, so a misspelt fuel is caught at the engine; see
+`packages/engine/src/core/vehicleBlueprint.ts`, `fuelIssues` and `engineFuelIssues`. Engines burn nothing until
 consumption lands (#2299), so a fill changes no driving.
 
 ### Parked vehicles hold level ground
