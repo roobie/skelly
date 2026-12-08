@@ -106,6 +106,17 @@ export const drawBuildings = (rng: Rng, pool: MapPoolDef, count: number): PoolRe
   return refs;
 };
 
+/**
+ * The most buildings one row can draw from a pool, as `drawBuildings` draws them: each pool row's `atLeast`, and by
+ * weight up to its `atMost`; unbounded once a weighted pool row has no `atMost`. Caps count within one row's draw.
+ */
+const poolCapacity = (pool: MapPoolDef): number =>
+  pool.choices.reduce(
+    (sum, { weight, atLeast = 0, atMost }) =>
+      sum + (weight > 0 ? Math.max(atLeast, atMost ?? Number.POSITIVE_INFINITY) : atLeast),
+    0,
+  );
+
 type LayoutActor = SiteLayoutDef['actors'][number];
 
 /**
@@ -200,6 +211,13 @@ export const fillShapeIssues = (
       issues.push([
         `${rowPath}.pool`,
         `pool "${pool.id}" needs ${required} quota buildings but the row asks ${row.count}`,
+      ]);
+    }
+    const most = poolCapacity(pool);
+    if (row.count !== undefined && most < row.count) {
+      issues.push([
+        `${rowPath}.pool`,
+        `pool "${pool.id}" can give at most ${most} buildings under its atMost caps but the row asks ${row.count}`,
       ]);
     }
   }

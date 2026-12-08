@@ -51,8 +51,8 @@ export type FillRowId = number | 'rest';
 
 /**
  * What placed one building of the layout: a place ask, which may have drawn it from a pool; a fill ask's cell, through
- * one of its rows; or a link, as one of its road's transitions. A value class is the pool a building was drawn from,
- * because content names value through pools and the engine never learns what one means.
+ * one of its rows; or a link, as one of its road's transitions. A value class is the pool a building was drawn from;
+ * why: `packages/deadvox/docs/review-map.md`, "Destinations".
  */
 export type BuildingOrigin =
   | { role: 'ask'; ask: string; pool?: string }
@@ -66,9 +66,10 @@ interface PlacementRefusal {
 }
 
 /**
- * What became of one fill cell: a building placed before the fill already stands on it (`held`), its row placed a
- * building (`placed`), the building drawn for it found no room (`crowded`), its row claimed it but its pool reached
- * every row's `atMost` first (`short`), or no row claimed it, which the rest row's `emptyShare` leaves (`open`).
+ * What became of one fill cell: an ask placed before it stands on it, an earlier fill's cells included but no road
+ * transition (`held`); its row placed a building (`placed`); the building drawn for it found no room (`crowded`); the
+ * rest row claimed it but its pool's `atMost` caps ran out first, which validation rules out for a mix row (`short`);
+ * or no row claimed it, which the rest row's `emptyShare` leaves (`open`).
  */
 interface FillCellRecord {
   column: number;

@@ -14,10 +14,8 @@ export interface OverlayView {
   point: (x: number, z: number) => [number, number];
 }
 
-/**
- * Colours for value classes, in the order the fill rows name their pools. They are told apart by position, not by
- * name, so content can add, drop or rename a class without touching the map; past the last colour they repeat.
- */
+/** Colours for value classes, in the order the fill rows name their pools; past the last colour they repeat. Why by
+ * order: `docs/review-map.md`, "Destinations". */
 const CLASS_COLOURS = ['#e3a36f', '#e6cd63', '#9fcb78', '#6fb6c6', '#a08fd6', '#d690bd', '#c9b48f', '#8fb7a0'];
 /** A footprint with no value class: a place ask's, or one of a layout drawn as authored. */
 const PLAIN_COLOUR = '#e8dfc4';
@@ -115,6 +113,10 @@ export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, v
   }
 };
 
+const LINE_PX = LABEL_PX * 1.4;
+/** How many label lines a footprint this many pixels tall has room for. */
+const linesFitting = (h: number): number => Math.floor((h - 4) / LINE_PX);
+
 /** Writes as many of the label's lines as the footprint has room for, one dark band per line. */
 const drawLabel = (
   ctx: CanvasRenderingContext2D,
@@ -122,13 +124,12 @@ const drawLabel = (
   [x, y]: [number, number],
   [w, h]: [number, number],
 ) => {
-  const lineHeight = LABEL_PX * 1.4;
   ctx.font = labelFont;
-  lines.slice(0, Math.floor((h - 4) / lineHeight)).forEach((line, index) => {
-    const top = y + 2 + index * lineHeight;
+  lines.slice(0, linesFitting(h)).forEach((line, index) => {
+    const top = y + 2 + index * LINE_PX;
     const textWidth = ctx.measureText(line).width;
     ctx.fillStyle = '#18211de8';
-    ctx.fillRect(x + 2, top, Math.min(w - 4, textWidth + 16), lineHeight);
+    ctx.fillRect(x + 2, top, Math.min(w - 4, textWidth + 16), LINE_PX);
     ctx.fillStyle = '#fbf8ed';
     ctx.fillText(line, x + 10, top + LABEL_PX * 1.15, Math.max(0, w - 16));
   });
@@ -153,7 +154,7 @@ export const drawBuildings = (ctx: CanvasRenderingContext2D, model: SiteMapModel
     ctx.strokeStyle = '#252d2b';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(x, y, w, h);
-    if (view.scale >= 0.7 && w > LABEL_PX * 2.4 && h > LABEL_PX * 1.3) {
+    if (view.scale >= 0.7 && w > LABEL_PX * 2.4 && linesFitting(h) > 0) {
       const { ask, valueClass } = originLines(origin);
       const brief = source.kind === 'assembly' ? source.definition.brief : undefined;
       const kind = [building.template, building.style, brief && `brief ${brief}`].filter(Boolean).join(' · ');

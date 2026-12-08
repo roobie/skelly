@@ -118,9 +118,9 @@ it.each([11, 73])(
   },
 );
 
-it('places the mix rows before the rest, under their pool rows atLeast and atMost', () => {
-  // The barn is forced once and weighs nothing; the hut may stand once. So a row asking three cells fills two.
-  const scenario = scenarioWith([fill({ mix: [{ pool: 'quota', count: 3 }], rest: { pool: 'huts', emptyShare: 1 } })]);
+it('places the mix rows before the rest, forcing their pool rows atLeast', () => {
+  // The barn is forced once and weighs nothing, so a row of two cells gets it beside a hut.
+  const scenario = scenarioWith([fill({ mix: [{ pool: 'quota', count: 2 }], rest: { pool: 'huts', emptyShare: 1 } })]);
   const { registry, issues } = load(scenario, [
     pool('huts', [{ id: HUT, weight: 1 }]),
     pool('quota', [
@@ -250,17 +250,30 @@ it('leaves a crowded cell empty instead of refusing the site, recording its row 
 });
 
 it('accounts for every cell of a fill once, and each row by what became of its cells', () => {
-  // A tight building crowds the home's neighbours, the quota row asks more than its pool lets it draw, and the rest
-  // leaves half its cells open, so one seed shows every outcome.
+  // A mix row of tight buildings claims the home's neighbours, where they crowd; the rest leaves half its cells open
+  // and draws from a capped pool that runs out first, so one seed shows every outcome.
   const cellMetres = 4 * 0.5 + 2 * APRON;
   const half = Math.ceil(66 / cellMetres) * cellMetres;
+  const near = {
+    from: 'home',
+    curve: [
+      [0, 1],
+      [2 * cellMetres, 1],
+    ],
+  };
   const scenario = scenarioWith(
-    [fill({ cellMetres, mix: [{ pool: 'quota', count: 3 }], rest: { pool: 'tight', emptyShare: 0.5 } })],
+    [
+      fill({
+        cellMetres,
+        mix: [{ pool: 'tight', count: 8, distance: near }],
+        rest: { pool: 'capped', emptyShare: 0.5 },
+      } as Partial<FillAskDef>),
+    ],
     { bounds: { x0: -half, z0: -half, x1: half, z1: half }, placement: { apronMetres: APRON, attempts: 1 } },
   );
   const { registry, issues } = load(
     scenario,
-    [pool('tight', [{ id: TIGHT, weight: 1 }]), pool('quota', [{ id: TIGHT, weight: 1, atMost: 1 }])],
+    [pool('tight', [{ id: TIGHT, weight: 1 }]), pool('capped', [{ id: TIGHT, weight: 1, atMost: 2 }])],
     [hall(TIGHT, [4, 4])],
   );
   expect(issues).toEqual([]);
@@ -329,6 +342,18 @@ it('refuses a fill ask that a place ask follows', () => {
   const scenario = scenarioWith([fill(), { kind: 'place', id: 'late', template: HUT }]);
   expect(load(scenario).issues).toContainEqual(
     expect.objectContaining({ message: expect.stringContaining('must follow every place ask') }),
+  );
+});
+
+it('refuses a mix row that asks more cells than its pool can give under its atMost caps', () => {
+  // The barn stands only when forced and the hut at most once, so the pool gives two buildings to a row asking three.
+  const scenario = scenarioWith([fill({ mix: [{ pool: 'quota', count: 3 }] })]);
+  const quota = pool('quota', [
+    { id: BARN, weight: 0, atLeast: 1 },
+    { id: HUT, weight: 1, atMost: 1 },
+  ]);
+  expect(load(scenario, [pool('huts', [{ id: HUT, weight: 1 }]), quota]).issues).toContainEqual(
+    expect.objectContaining({ message: expect.stringContaining('can give at most 2 buildings') }),
   );
 });
 
