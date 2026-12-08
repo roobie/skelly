@@ -7,6 +7,7 @@ import { type CompoundTurn, compoundSpan, opensOutOfPlan, turnedPlanRect } from 
 import {
   claimCells,
   curveWeight,
+  distanceOrderIssue,
   drawBuildings,
   type FillCell,
   type FillRow,
@@ -268,7 +269,7 @@ const askVehiclesIssues = (registry: Registry, scenario: ComposedSiteDef): Issue
 };
 
 /** A template ask answers for its template; a pool ask for every row it can draw, since any of them may stand there. */
-const askIssues = (registry: Registry, site: AskSite): Issue[] => {
+const placeAskIssues = (registry: Registry, site: AskSite): Issue[] => {
   const { ask, path } = site;
   if (ask.template !== undefined) {
     const kind = buildingSource(registry, { template: ask.template })?.kind ?? 'template';
@@ -387,7 +388,7 @@ const compoundIssues = (
       issues.push([`${childPath}.id`, `duplicate child "${child.id}"`]);
     }
     childIds.add(child.id);
-    const own = askIssues(registry, { scenario, ask: childAsk(ask, child), path: childPath });
+    const own = placeAskIssues(registry, { scenario, ask: childAsk(ask, child), path: childPath });
     issues.push(...own);
     if (own.length > 0) {
       return;
@@ -650,7 +651,7 @@ const cellGridIssues = (scenario: ComposedSiteDef): Issue[] => {
  * One ask's own issues in authored order: a fill must follow every place and compound ask, and a distance curve
  * measures from a place ask before it, among `placed`.
  */
-const askEntryIssues = (
+const askInOrderIssues = (
   { registry, compile }: Pick<LinkContext, 'registry' | 'compile'>,
   { scenario, index }: { scenario: ComposedSiteDef; index: number },
   placed: ReadonlySet<string>,
@@ -665,18 +666,16 @@ const askEntryIssues = (
     return [...fillIssues(registry, { scenario, ask, path }, placed), ...(late ? order : [])];
   }
   const distance: Issue[] =
-    ask.distance && !placed.has(ask.distance.from)
-      ? [[`${path}.distance.from`, `place ask "${ask.distance.from}" must precede "${ask.id}"`]]
-      : [];
+    ask.distance && !placed.has(ask.distance.from) ? [distanceOrderIssue(path, ask.distance.from, ask.id)] : [];
   const own =
     ask.kind === 'compound'
       ? compoundIssues({ registry, compile }, { scenario, ask, path })
-      : askIssues(registry, { scenario, ask, path });
+      : placeAskIssues(registry, { scenario, ask, path });
   return [...distance, ...own];
 };
 
 /** Every ask's issues, duplicate ids, and whether the start names a place ask or a compound with a way in. */
-const asksIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scenario: ComposedSiteDef): Issue[] => {
+const askListIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scenario: ComposedSiteDef): Issue[] => {
   const issues: Issue[] = [];
   const ids = new Set<string>();
   const placed = new Set<string>();
@@ -684,7 +683,7 @@ const asksIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scenario
     if (ids.has(ask.id)) {
       issues.push([`.asks[${index}].id`, `duplicate ask "${ask.id}"`]);
     }
-    issues.push(...askEntryIssues(context, { scenario, index }, placed));
+    issues.push(...askInOrderIssues(context, { scenario, index }, placed));
     ids.add(ask.id);
     if (ask.kind === 'place') {
       placed.add(ask.id);
@@ -701,7 +700,7 @@ const asksIssues = (context: Pick<LinkContext, 'registry' | 'compile'>, scenario
 export const composedSiteIssues = (registry: Registry, scenario: ComposedSiteDef): Issue[] => {
   const issues = guaranteeIssues(scenario);
   const compile = linkCompiler(registry);
-  issues.push(...asksIssues({ registry, compile }, scenario));
+  issues.push(...askListIssues({ registry, compile }, scenario));
   issues.push(...cellGridIssues(scenario));
   issues.push(...askVehiclesIssues(registry, scenario));
   const anchors = new Set<string>();

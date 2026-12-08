@@ -10,6 +10,15 @@ import { rectsOverlap } from './site.ts';
 
 type PoolRef = MapPoolDef['choices'][number]['ref'];
 type Issue = [path: string, message: string];
+
+/**
+ * A distance curve that measures from no place ask before its ask: a place, compound or fill row's curve is weighed
+ * from where that place ask stood, so it must stand first.
+ */
+export const distanceOrderIssue = (path: string, from: string, ask: string): Issue => [
+  `${path}.distance.from`,
+  `place ask "${from}" must precede "${ask}"`,
+];
 /** What a mix row and the rest row share: the pool a cell draws from and who stands around its building. */
 export type FillRow = Pick<FillAskDef['rest'], 'pool' | 'occupants'>;
 type Curve = NonNullable<FillAskDef['mix'][number]['distance']>['curve'];
@@ -208,7 +217,7 @@ export const fillShapeIssues = (
   for (const [row, rowPath] of rows) {
     issues.push(...occupantIssues(registry, row, rowPath));
     if (row.distance && !earlier.has(row.distance.from)) {
-      issues.push([`${rowPath}.distance.from`, `ask "${row.distance.from}" must precede "${ask.id}"`]);
+      issues.push(distanceOrderIssue(rowPath, row.distance.from, ask.id));
     }
     const pool = registry.mapPools.get(row.pool);
     if (!pool) {
