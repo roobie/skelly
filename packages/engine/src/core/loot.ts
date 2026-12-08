@@ -256,14 +256,14 @@ export const lootTypeIssue = (
   fitted: Readonly<Record<string, string>> = {},
 ): string | undefined => typeIssue(registry, { type, fitted }, context, false);
 
-/** Every item a roll of the table can reach, through the nested tables it reaches; a table no roll reaches adds none. */
+/** Every item a roll of the table can reach, through the nested tables it reaches. */
 const reachableItems = (registry: Registry, tableId: string): Set<string> => {
   const seen = new Set([tableId]);
   const pending = [tableId];
   const items = new Set<string>();
   while (pending.length > 0) {
     const table = registry.loot.get(pending.pop()!);
-    for (const entry of table !== undefined && table.rolls[1] > 0 ? table.entries : []) {
+    for (const entry of table?.entries ?? []) {
       if (entry.item !== undefined) {
         items.add(entry.item);
       } else if (entry.table !== undefined && !seen.has(entry.table)) {

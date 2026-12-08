@@ -162,8 +162,10 @@ local stair = {
       + { [room.floor]: { role: 'interior_floor', material: room.finish.floor } for room in roomList }
       + { [room.wall]: { role: 'shell', material: room.finish.wall } for room in roomList }
       + { [room.band]: { role: 'shell', material: room.finish.base } for room in roomList };
+    // The shell and its bays only ever stand in their level, whose range their stock rolls in, so validation judges
+    // them in that range.
     local shell = {
-      id: prefix + '_shell', size: size, style: 'concrete_lab', lootContext: level.context, palette: palette,
+      id: prefix + '_shell', size: size, style: 'concrete_lab', lootContext: level.context + level.range, palette: palette,
       layers: [[std.join('', row) for row in layer] for layer in glyphs],
       ownership: { layers: [claims(y) for y in std.range(0, height - 1)] }, anchors: {}, ports: [],
     };
@@ -177,7 +179,6 @@ local stair = {
         else empty
         for y in std.range(0, height - 2)
       ];
-      // A bay only ever stands in its level, whose range its stock rolls in, so validation judges it in that range.
       {
         id: prefix + '_bay_' + d.id, size: [4, height - 1, 4], style: 'concrete_lab', lootContext: level.context + level.range,
         palette: { '.': { role: 'opening', material: 'air' }, p: { role: 'interior_floor', material: d.room.finish.floor }, '=': { role: 'shell', material: d.room.finish.wall },

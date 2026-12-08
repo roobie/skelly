@@ -129,7 +129,11 @@ describe('loot source routing', () => {
     const input = { registry, context: template.lootContext };
     expect(placementLootIssues(input, template, [override], 'fixture')).toEqual([]);
     const { lootTier: _tier, ...withoutTier } = override;
-    expect(placementLootIssues(input, template, [withoutTier], 'fixture').length).toBeGreaterThan(0);
+    expect(
+      placementLootIssues(input, template, [withoutTier], 'fixture').some(
+        ([path]) => path === 'fixture[0].items[0].item',
+      ),
+    ).toBe(true);
     const refused = placementLootIssues(
       input,
       template,
