@@ -3,6 +3,7 @@ read_if:
   - you design or curate a building type, or write a building brief
   - you add or change a work site, its ground plan, its styles or the kit that raises it
   - you give a work site more than one storey, a stair, a cellar or a double-height room
+  - you switch a layout's building spawn markers, or decide who stands in a building against who stands around it
   - you add or change a world setting, or the settlement kinds a setting has
   - you change the brief schema, an assembly's `brief`, or the registry versus validate boundary for briefs
   - you iterate on one building and validate after each try
