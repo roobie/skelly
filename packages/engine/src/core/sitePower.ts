@@ -16,13 +16,21 @@ import { PowerNetwork, type PowerState } from './power.ts';
 import { exactUnits, POWER_UNITS } from './powerContent.ts';
 import type { SoundId } from './soundEvents.ts';
 import { type Placement, placedPieces } from './templates.ts';
-import { type SimTimestamp, simTimestamp } from './time.ts';
+import type { SimTimestamp } from './time.ts';
 
 export interface PlacedPowerDevice {
   readonly type: string;
   readonly pos: Vec3;
+  /** The grid the device is wired into; devices of different grids never share power. */
+  readonly grid: string;
   readonly entitySpec?: EntitySpec;
 }
+
+/**
+ * What a save keeps of site power. Authored links are part of the layout, as its pieces are, so they are derived on
+ * load and never saved.
+ */
+export type SavedSitePower = Omit<PowerState, 'links'>;
 
 export interface PoweredLight {
   /** Stable source identity avoids retaining a separate grid for every moving pose. */
@@ -49,7 +57,7 @@ interface FixedLamp {
   readonly lit: () => boolean;
 }
 
-const identity = ({ type, pos }: PlacedPowerDevice): string => `${type}:${pos.join(',')}`;
+const identity = ({ type, pos }: Pick<PlacedPowerDevice, 'type' | 'pos'>): string => `${type}:${pos.join(',')}`;
 
 /** The one place a fixture's light position is worked out, so the renderer and the rules cannot disagree on it. */
 const emitterOf = (device: PlacedPowerDevice, size: Readonly<Vec3>, [x, y, z]: Readonly<Vec3> = [0, 0, 0]): Vec3 => {
@@ -58,15 +66,52 @@ const emitterOf = (device: PlacedPowerDevice, size: Readonly<Vec3>, [x, y, z]: R
   return turned.map((value, axis) => value + device.pos[axis]!) as Vec3;
 };
 
+/** An unkeyed placement's grid; it cannot match an authored key, which is an id. */
+const placementGrid = (placement: Placement, index: number): string => placement.grid ?? `#${index}`;
+
+/** Each placement is its own grid unless it names a key that other placements share. */
 export const placedPowerDevices = (registry: Registry, placements: readonly Placement[]): PlacedPowerDevice[] =>
-  placements
-    .flatMap(placedPieces)
-    .filter(({ furniture }) => registry.furniture.get(furniture)?.power !== undefined)
-    .map(({ furniture, pos, size, facing, fixed }) => ({
-      type: furniture,
-      pos,
-      entitySpec: { type: furniture, pos, size, facing, ...(fixed ? { fixed } : {}) },
-    }));
+  placements.flatMap((placement, index) =>
+    placedPieces(placement)
+      .filter(({ furniture }) => registry.furniture.get(furniture)?.power !== undefined)
+      .map(({ furniture, pos, size, facing, fixed }) => ({
+        type: furniture,
+        pos,
+        grid: placementGrid(placement, index),
+        entitySpec: { type: furniture, pos, size, facing, ...(fixed ? { fixed } : {}) },
+      })),
+  );
+
+/**
+ * Fixed wiring, per grid: every source joins the grid's first source, switches follow it in series, and every consumer
+ * hangs off the last switch. A grid without a source wires nothing.
+ */
+const authoredWires = (
+  registry: Registry,
+  devices: readonly { readonly id: string; readonly type: string; readonly grid: string }[],
+): [string, string][] => {
+  const grids = new Map<string, (typeof devices)[number][]>();
+  for (const device of devices) {
+    grids.set(device.grid, [...(grids.get(device.grid) ?? []), device]);
+  }
+  return [...grids.values()].flatMap((grid) => {
+    const kind = (device: (typeof grid)[number]) => registry.powerDevices.get(device.type)!.kind;
+    const [source, ...others] = grid.filter((device) => !['consumer', 'switch'].includes(kind(device)));
+    if (!source) {
+      return [];
+    }
+    const wires = others.map((device): [string, string] => [source.id, device.id]);
+    let bus = source.id;
+    for (const control of grid.filter((device) => kind(device) === 'switch')) {
+      wires.push([bus, control.id]);
+      bus = control.id;
+    }
+    wires.push(
+      ...grid.filter((device) => kind(device) === 'consumer').map((device): [string, string] => [bus, device.id]),
+    );
+    return wires;
+  });
+};
 
 /** Authored building wiring does not depend on which columns have streamed in. */
 export class SitePower {
@@ -97,7 +142,7 @@ export class SitePower {
     devices: readonly PlacedPowerDevice[];
     clock: ClockSettings;
     cycle: DayCycle;
-    saved?: PowerState;
+    saved?: SavedSitePower;
     inventory?: Inventory;
     /** Whether the column a piece's origin belongs to has been furnished; modules need it. */
     arrived?: (origin: Readonly<Vec3>) => boolean;
@@ -148,27 +193,15 @@ export class SitePower {
       const place = lamp.light.pos.join();
       this.lampsByPlace.set(place, [...(this.lampsByPlace.get(place) ?? []), lamp]);
     }
-    const kind = (device: (typeof states)[number]) => registry.powerDevices.get(device.type)!.kind;
-    const sources = states.filter((device) => !['consumer', 'switch'].includes(kind(device)));
-    const switches = states.filter((device) => kind(device) === 'switch');
-    const consumers = states.filter((device) => kind(device) === 'consumer');
-    const wires: [string, string][] = [];
-    const [source] = sources;
-    if (source) {
-      wires.push(...sources.slice(1).map((device): [string, string] => [source.id, device.id]));
-      let bus = source.id;
-      for (const control of switches) {
-        wires.push([bus, control.id]);
-        bus = control.id;
-      }
-      wires.push(...consumers.map((device): [string, string] => [bus, device.id]));
-    }
-    const initial: PowerState = {
-      atGameMilliseconds: 0,
-      devices: states,
-      links: wires.map(([from, to], index) => ({ from, to, itemUid: index + 1 })),
-    };
-    const state = saved ?? initial;
+    const links = authoredWires(
+      registry,
+      states.map(({ id, type }, index) => ({ id, type, grid: devices[index]!.grid })),
+    ).map(([from, to], index) => ({ from, to, itemUid: index + 1 }));
+    // A consumer removed before the save is missing from its devices, and its wire goes with it.
+    const kept = new Set(saved?.devices.map(({ id }) => id));
+    const state: PowerState = saved
+      ? { ...saved, links: links.filter(({ from, to }) => kept.has(from) && kept.has(to)) }
+      : { atGameMilliseconds: 0, devices: states, links };
     const endpoints = devices
       .filter((device) => registry.furniture.get(device.type)!.charger)
       .flatMap((device) => this.bindCharger(device, inventory, state, saved !== undefined));
@@ -181,9 +214,8 @@ export class SitePower {
     };
     this.chargers = inventory ? new BatteryChargers(inventory, environment, state, endpoints) : undefined;
     this.network = this.chargers?.network ?? new PowerNetwork(environment, state);
-    if (!saved) {
-      this.network.advance(simTimestamp(0));
-    }
+    // Service follows from the wiring, so it is balanced as soon as the wiring is built, before the first tick.
+    this.network.rebalance();
   }
 
   private bindCharger(
@@ -374,6 +406,11 @@ export class SitePower {
 
   advance(at: SimTimestamp): void {
     this.network.advance(at);
+  }
+
+  snapshot(): SavedSitePower {
+    const { links: _, ...saved } = this.network.snapshot();
+    return saved;
   }
 
   isPowered(device: PlacedPowerDevice): boolean {

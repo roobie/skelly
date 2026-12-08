@@ -363,6 +363,11 @@ export class PowerNetwork {
     return changes;
   }
 
+  /** Balances at the settled time without letting any pass, so service follows the wiring from that instant. */
+  rebalance(): readonly PowerTransition[] {
+    return this.run(this.atGameMilliseconds);
+  }
+
   advance(to: SimTimestamp): readonly PowerTransition[] {
     const target = gameMillisecondsAt(this.clock, to);
     if (!Number.isSafeInteger(target) || target < this.atGameMilliseconds) {

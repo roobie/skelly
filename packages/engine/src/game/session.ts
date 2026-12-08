@@ -4122,7 +4122,7 @@ export const createSession = (options: SessionOptions) => {
       snapshotSession({
         worldId,
         characterId,
-        ...(power ? { power: power.network } : {}),
+        ...(power ? { power } : {}),
         scenarioRun: scenarioRunSnapshot(scenarioRun),
         world,
         blockContentId: (id) => registry.blocks[id]!.id,
