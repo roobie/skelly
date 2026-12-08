@@ -760,7 +760,10 @@ as cellar rooms for the brief because their floor lies below the ground storey's
 **A plan is shared, the fittings are the trade's.** Several trades build to one plan, so a
 plan is drawn once and each site gives its marks their own furniture, stock and occupants; see
 `mods/skelly.deadvox.work-sites/plans.libsonnet`. A site whose shape is its own, a sawmill or
-a breaker's yard, draws its own plan.
+a breaker's yard, draws its own plan. Fittings no other pack has, the plant, stock piles and
+wrecks of the trades, are the pack's own; a wreck is a released vehicle with what a stripper
+takes first removed, keeping its wheels and everything they carry, so no kept part hangs in
+the air; see `mods/skelly.deadvox.work-sites/site-furniture.jsonnet`.
 
 **A brief describes a building, not a trade.** A lock-up store and a depot are built the same
 whoever stocks them, so several sites answer one brief and the brief's program names rooms any

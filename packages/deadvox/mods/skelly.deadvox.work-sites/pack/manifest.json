@@ -15,6 +15,7 @@
     "skelly.explosives",
     "skelly.flame-tools",
     "skelly.fuel",
+    "skelly.ground-vehicles",
     "skelly.hand-tools",
     "skelly.household-electrical",
     "skelly.light-sources",
@@ -27,6 +28,10 @@
     "skelly.wearables"
   ],
   "files": [
+    {
+      "kind": "content",
+      "path": "site-furniture.json"
+    },
     {
       "kind": "content",
       "path": "site-loot.json"

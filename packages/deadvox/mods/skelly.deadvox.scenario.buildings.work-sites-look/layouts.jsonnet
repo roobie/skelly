@@ -4,6 +4,7 @@ local families = [
   import 'packages/deadvox/mods/skelly.deadvox.work-sites/construction.libsonnet',
   import 'packages/deadvox/mods/skelly.deadvox.work-sites/military.libsonnet',
   import 'packages/deadvox/mods/skelly.deadvox.work-sites/medical.libsonnet',
+  import 'packages/deadvox/mods/skelly.deadvox.work-sites/laboratory.libsonnet',
   import 'packages/deadvox/mods/skelly.deadvox.work-sites/industry.libsonnet',
 ];
 local ground = 21;

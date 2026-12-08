@@ -73,8 +73,7 @@ local cot = t.thing('camp_cot', 1);
     // The hut, with a tower over its back corner. The flight climbs east along the back wall from the watch room; the
     // tower is as long as the flight's well and landing, and a rail keeps the lookout off the well.
     kit.site(site('military_checkpoint', 'guard_post', 'Tier1',
-                  ['work_site_timber', 'work_site_block', 'work_site_sheet'])
-             {
+                  ['work_site_timber', 'work_site_block', 'work_site_sheet']) {
       storeys: [
         {
           id: 'ground',

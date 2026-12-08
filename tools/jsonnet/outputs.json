@@ -2033,6 +2033,10 @@
       "output": "packages/deadvox/mods/skelly.deadvox.work-sites/pack/manifest.json"
     },
     {
+      "source": "packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.jsonnet",
+      "output": "packages/deadvox/mods/skelly.deadvox.work-sites/site-furniture.json"
+    },
+    {
       "source": "packages/deadvox/mods/skelly.deadvox.work-sites/site-loot.jsonnet",
       "output": "packages/deadvox/mods/skelly.deadvox.work-sites/site-loot.json"
     },

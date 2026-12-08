@@ -5,6 +5,7 @@ local families = [
   construction,
   import 'military.libsonnet',
   import 'medical.libsonnet',
+  import 'laboratory.libsonnet',
   import 'industry.libsonnet',
 ];
 local sites = std.flattenArrays([family.sites for family in families]);

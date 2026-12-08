@@ -6,7 +6,7 @@
         "x0": -12,
         "x1": 154,
         "z0": -16,
-        "z1": 176
+        "z1": 220
       },
       "buildings": [
         {
@@ -65,52 +65,52 @@
           "template": "medical_health_centre"
         },
         {
-          "position": [53, 21, 88],
+          "position": [0, 21, 132],
           "rotation": 0,
           "template": "laboratory_field_station"
         },
         {
-          "position": [67, 21, 88],
+          "position": [14, 21, 132],
           "rotation": 0,
           "template": "laboratory_research_block"
         },
         {
-          "position": [0, 21, 132],
+          "position": [0, 21, 176],
           "rotation": 0,
           "template": "industry_goods_shed"
         },
         {
-          "position": [14, 21, 132],
+          "position": [14, 21, 176],
           "rotation": 0,
           "template": "industry_fuel_store"
         },
         {
-          "position": [28, 21, 132],
+          "position": [28, 21, 176],
           "rotation": 0,
           "template": "industry_machine_shop"
         },
         {
-          "position": [42, 21, 132],
+          "position": [42, 21, 176],
           "rotation": 0,
           "template": "industry_scrap_yard"
         },
         {
-          "position": [61, 21, 132],
+          "position": [61, 21, 176],
           "rotation": 0,
           "template": "industry_sawmill"
         },
         {
-          "position": [79, 21, 132],
+          "position": [79, 21, 176],
           "rotation": 0,
           "template": "industry_metalworks"
         },
         {
-          "position": [100, 21, 132],
+          "position": [100, 21, 176],
           "rotation": 0,
           "template": "industry_fuel_depot"
         },
         {
-          "position": [121, 21, 132],
+          "position": [121, 21, 176],
           "rotation": 0,
           "template": "industry_freight_warehouse"
         }
@@ -149,7 +149,12 @@
           "width": 6
         },
         {
-          "points": [[-8, -5], [-8, 127]],
+          "points": [[-8, 171], [150, 171]],
+          "surface": "asphalt",
+          "width": 6
+        },
+        {
+          "points": [[-8, -5], [-8, 171]],
           "surface": "asphalt",
           "width": 6
         }

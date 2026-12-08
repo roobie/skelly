@@ -1,5 +1,4 @@
-// Medical sites: where the district was treated, and where its laboratories worked, so they hold medicine and
-// instruments.
+// Medical sites: where the district was treated, so they hold medicine and instruments.
 local kit = import 'site-kit.libsonnet';
 local plans = import 'plans.libsonnet';
 local t = import 'things.libsonnet';
@@ -16,7 +15,6 @@ local patient = t.spawn('shambler');
 local locker = t.stocked('footlocker', 1, 'medical_filler');
 local couch = t.thing('medical_examination_couch', 1);
 local cabinet(loot='medical_stock', facing='n') = t.stocked('medical_cabinet', 3, loot, facing);
-local samples(facing='n') = t.thing('sample_rack', 3, facing);
 {
   briefs: [
     brief {
@@ -65,39 +63,9 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
       facade: 'A long low rendered front across the back of an open forecourt, with two doors and a window.',
       cover: 'The forecourt is open ground under both doors; inside, the beds break up the ward and the two rooms join through one doorway.',
     },
-    brief {
-      id: 'field_laboratory',
-      plot: { along: 20, depth: 15 },
-      styles: ['work_site_render', 'work_site_block', 'work_site_sheet'],
-      program: {
-        laboratory: { purpose: 'Benches and racks for samples down both sides of the way in, cold and dry storage at the back.', serves: ['storage'] },
-      },
-      references: [
-        'Field stations of agricultural, veterinary and water laboratories of the 1970s and 1980s: one clean room in ' +
-        'a plain shed, benches along the walls and a store of reagents and sample cases.',
-      ],
-      facade: 'A plain shed front with one door and a small window, cleaner and better kept than a store.',
-      cover: 'Low benches and one room: clear sightlines from the door to every corner but the racking at the back.',
-    },
-    brief {
-      id: 'research_block',
-      plot: { along: 24, depth: 20 },
-      styles: ['work_site_block', 'work_site_render'],
-      program: {
-        reception: { purpose: 'The front room where visitors were logged and samples signed in, before the inner door.' },
-        laboratory: { purpose: 'The closed laboratory: sample racks by the door, benches at the sides, the cold stores across the back.', serves: ['cold_storage'] },
-      },
-      references: [
-        'Closed institute and works laboratories of the 1970s and 1980s: a windowless inner room reached through an ' +
-        'office, built to keep what was inside from getting out.',
-      ],
-      facade: 'A blank front with one door and no windows; nothing says what was done here.',
-      cover: 'Two rooms in line through one inner door. Whatever was shut in the laboratory is still between a visitor and the cold stores.',
-    },
   ],
   sites: [
-    kit.site(site('medical_aid_post', 'aid_post', 'Tier1', ['work_site_render', 'work_site_timber', 'work_site_brick'])
-             {
+    kit.site(site('medical_aid_post', 'aid_post', 'Tier1', ['work_site_render', 'work_site_timber', 'work_site_brick']) {
       legend: plans.legend(plans.hut, {
         D: t.door(), W: t.window(),
         t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 'e'), c: t.crate('medical_filler'),
@@ -137,46 +105,6 @@ local samples(facing='n') = t.thing('sample_rack', 3, facing);
         t: t.desk('medical_filler', 's'), S: cabinet('medical_stock', 's'), w: t.thing('kitchen_table', 2), k: t.crate('medical_stock'),
         V: t.shelf('medical_stock'), y: patient, z: medic,
       }),
-    }),
-    kit.site(site('laboratory_field_station', 'field_laboratory', 'Tier2',
-                  ['work_site_render', 'work_site_block', 'work_site_sheet'])
-             + plans.oneStorey(plans.store, {
-      laboratory: plans.store.room,
-    }) {
-      legend: plans.legend(plans.store, {
-        D: t.door(), W: t.window(),
-        c: t.crate('site_lab_stock'), k: t.crate('site_lab_stock'),
-        S: t.shelf('site_lab_stock'), T: samples(), U: cabinet('medical_stock'), z: medic,
-      }),
-    }),
-    kit.site(site('laboratory_research_block', 'research_block', 'Tier3', ['work_site_block', 'work_site_render']) {
-      legend: plans.legend(plans.bunker, {
-        A: t.door(), B: t.door('steel_armoury_door'),
-        f: t.desk('desk', 's'), L: locker, R: plans.floor, Q: plans.floor,
-        a: t.crate('site_lab_stock'), b: t.crate('site_lab_stock'),
-        H: plans.floor, G: plans.floor, y: medic, z: t.spawn('acid_zombie'),
-      }) + {
-        r: samples('s'), q: cabinet('site_lab_stock', 's'), h: t.stocked('fridge', 4, 'site_lab_stock'), g: t.stocked('fridge', 4, 'medical_stock'),
-      },
-      storeys: [{ id: 'ground', rooms: { reception: plans.bunker.front, laboratory: plans.bunker.back }, plan: [
-        ',,,,,,,,::::,,,,,,,,',
-        ',,,,,,,,;;;;,,,,,,,,',
-        ',,,,,,,,;;;;,,,,,,,,',
-        '#########AA#########',
-        '#fff.....__......LL#',
-        '#fff.....__........#',
-        '#...____________...#',
-        '#.y.____________.y.#',
-        '#########BB#########',
-        '#rr.qq...__...qq.rr#',
-        '#........__........#',
-        '#aa.____________.bb#',
-        '#aa.____________.bb#',
-        '#hh...z......z..gg.#',
-        '#hh.............gg.#',
-        '####################',
-      ] }],
-      entrance: plans.bunker.entrance,
     }),
   ],
 }
