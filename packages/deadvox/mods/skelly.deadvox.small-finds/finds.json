@@ -11,7 +11,7 @@
         ["ww....ww", "w......w", "w......w", "w......w", "w......w", "w...CC.w", "w...CC.w", "wwwwwwww"],
         ["ww....ww", "w......w", "w......w", "w......w", "w......w", "w......w", "w......w", "wwwwwwww"],
         ["ww....ww", "w......w", "w......w", "w......w", "w......w", "w......w", "w......w", "wwwwwwww"],
-        ["wwbbbbww", "w......w", "w......w", "w......w", "w......w", "w......w", "w......w", "wwwwwwww"],
+        ["wwwwwwww", "w......w", "w......w", "w......w", "w......w", "w......w", "w......w", "wwwwwwww"],
         ["rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr", "rrrrrrrr"]
       ],
       "lootContext": {
@@ -31,7 +31,6 @@
             }
           ]
         },
-        "b": "steel_joist",
         "p": "plank_floor",
         "r": "galvanized",
         "w": "plank_wall"
@@ -45,11 +44,11 @@
       "id": "hunting_hut",
       "layers": [
         ["pppppp", "pppppp", "pppppp", "pppppp", "pppppp", "pppppp"],
-        ["ww..ww", "w....w", "w....w", "wHHH.w", "wHHH.w", "wwwwww"],
-        ["ww..ww", "w....w", "w....w", "wHHH.w", "wHHH.w", "wwwwww"],
+        ["ww..ww", "w....w", "wHH..w", "wHH..w", "wHH..w", "wwwwww"],
+        ["ww..ww", "w....w", "wHH..w", "wHH..w", "wHH..w", "wwwwww"],
         ["ww..ww", "w....w", "w....w", "w....w", "w....w", "wwwwww"],
-        ["ww..ww", "w....w", "w....w", "w....w", "w....w", "ww..ww"],
-        ["wwbbww", "w....w", "w....w", "w....w", "w....w", "wwbbww"],
+        ["ww..ww", "w....w", "w....w", "w.....", "w.....", "www..w"],
+        ["wwwwww", "w....w", "w....w", "w....w", "w....w", "wwwwww"],
         ["rrrrrr", "rrrrrr", "rrrrrr", "rrrrrr", "rrrrrr", "rrrrrr"]
       ],
       "lootContext": {
@@ -60,6 +59,7 @@
         ".": "air",
         "=": "dirt",
         "H": {
+          "facing": "e",
           "furniture": "hunting_crate",
           "items": [
             {
@@ -68,7 +68,6 @@
             }
           ]
         },
-        "b": "steel_joist",
         "p": "plank_floor",
         "r": "galvanized",
         "w": "plank_wall"
@@ -288,34 +287,64 @@
           "============"
         ],
         [
-          "TTTT....TTTT",
-          "T..........T",
-          "TBBT....TBBT",
-          "TBBT....TBBT",
-          "TBBT....TBBT",
-          "TBBT....TBBT",
-          "T..T....TFFT",
-          "TTTT....TTTT"
+          "SEEEEEEEEEEs",
+          "SBB......BBs",
+          "SBB......BBs",
+          "SBB......BBs",
+          "SBB......BBs",
+          "S........FFs",
+          "S..........s",
+          "Seeeeeeeeees"
         ],
         [
-          "TTTT....TTTT",
-          "TTTT....TTTT",
-          "TTTT....TTTT",
-          "TTTT....TTTT",
-          "TTTT....TTTT",
-          "TTTT....TTTT",
-          "TTTT....TTTT",
-          "TTTT....TTTT"
+          "SEEEEEEEEEEs",
+          "S..........s",
+          "S..........s",
+          "S..........s",
+          "S..........s",
+          "S..........s",
+          "S..........s",
+          "Seeeeeeeeees"
         ],
         [
-          "............",
-          "............",
-          "............",
-          "............",
-          "............",
-          "............",
-          "............",
-          "............"
+          "SEEEEEEEEEEs",
+          "S..........s",
+          "S..........s",
+          "S..........s",
+          "S..........s",
+          "S..........s",
+          "S..........s",
+          "Seeeeeeeeees"
+        ],
+        [
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR"
+        ],
+        [
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR"
+        ],
+        [
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR",
+          "RRRRRRRRRRRR"
         ]
       ],
       "lootContext": {
@@ -328,6 +357,10 @@
         "B": {
           "furniture": "camp_cot"
         },
+        "E": {
+          "fixed": true,
+          "furniture": "army_tent_end"
+        },
         "F": {
           "furniture": "footlocker",
           "items": [
@@ -337,9 +370,26 @@
             }
           ]
         },
-        "T": "fabric"
+        "R": {
+          "fixed": true,
+          "furniture": "army_tent_roof"
+        },
+        "S": {
+          "fixed": true,
+          "furniture": "army_tent_side"
+        },
+        "e": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "army_tent_end"
+        },
+        "s": {
+          "facing": "s",
+          "fixed": true,
+          "furniture": "army_tent_side"
+        }
       },
-      "size": [12, 4, 8]
+      "size": [12, 7, 8]
     }
   ]
 }

@@ -87,6 +87,44 @@
         "heat": 0.10000000000000001,
         "pierce": 0.59999999999999998
       }
+    },
+    {
+      "blowSounds": {
+        "damage": "bash_damage",
+        "noDamage": "bash_no_damage"
+      },
+      "damaged": [
+        {
+          "from": 0.01,
+          "strength": 0.14999999999999999,
+          "tint": "#2e2c22"
+        },
+        {
+          "from": 0.40000000000000002,
+          "strength": 0.34999999999999998,
+          "tint": "#2e2c22"
+        },
+        {
+          "from": 0.75,
+          "strength": 0.40000000000000002,
+          "tint": "#b8ad8c"
+        }
+      ],
+      "drops": {
+        "default": "item_drop_wood"
+      },
+      "id": "textile",
+      "resistance": {
+        "acid": 0,
+        "blast": 0,
+        "blunt": 0,
+        "breach": 0,
+        "crush": 0,
+        "cut": 0,
+        "fragment": 0,
+        "heat": 1,
+        "pierce": 0
+      }
     }
   ]
 }

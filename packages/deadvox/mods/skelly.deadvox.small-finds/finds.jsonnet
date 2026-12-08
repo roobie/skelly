@@ -11,25 +11,28 @@ local shackLayers = [
   ['ww....ww', 'w......w', 'w......w', 'w......w', 'w......w', 'w...CC.w', 'w...CC.w', 'wwwwwwww'],
   ['ww....ww', 'w......w', 'w......w', 'w......w', 'w......w', 'w......w', 'w......w', 'wwwwwwww'],
   ['ww....ww', 'w......w', 'w......w', 'w......w', 'w......w', 'w......w', 'w......w', 'wwwwwwww'],
-  ['wwbbbbww', 'w......w', 'w......w', 'w......w', 'w......w', 'w......w', 'w......w', 'wwwwwwww'],
+  ['wwwwwwww', 'w......w', 'w......w', 'w......w', 'w......w', 'w......w', 'w......w', 'wwwwwwww'],
   ['rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr', 'rrrrrrrr'],
 ];
-// A hunter's hide: smaller than the shack, with a shooting slit in its back wall over the cartridge crate.
+// A hunter's hide: smaller than the shack, with shooting slits at a standing eye's height in its back wall and one side
+// wall. The cartridge crate stands along the other side wall, leaving the corner between the slits clear to shoot from.
 local hideLayers = [
   ['pppppp', 'pppppp', 'pppppp', 'pppppp', 'pppppp', 'pppppp'],
-  ['ww..ww', 'w....w', 'w....w', 'wHHH.w', 'wHHH.w', 'wwwwww'],
-  ['ww..ww', 'w....w', 'w....w', 'wHHH.w', 'wHHH.w', 'wwwwww'],
+  ['ww..ww', 'w....w', 'wHH..w', 'wHH..w', 'wHH..w', 'wwwwww'],
+  ['ww..ww', 'w....w', 'wHH..w', 'wHH..w', 'wHH..w', 'wwwwww'],
   ['ww..ww', 'w....w', 'w....w', 'w....w', 'w....w', 'wwwwww'],
-  ['ww..ww', 'w....w', 'w....w', 'w....w', 'w....w', 'ww..ww'],
-  ['wwbbww', 'w....w', 'w....w', 'w....w', 'w....w', 'wwbbww'],
+  ['ww..ww', 'w....w', 'w....w', 'w.....', 'w.....', 'www..w'],
+  ['wwwwww', 'w....w', 'w....w', 'w....w', 'w....w', 'wwwwww'],
   ['rrrrrr', 'rrrrrr', 'rrrrrr', 'rrrrrr', 'rrrrrr', 'rrrrrr'],
 ];
-local timber = { p: 'plank_floor', w: 'plank_wall', b: 'steel_joist', r: 'galvanized' };
+local timber = { p: 'plank_floor', w: 'plank_wall', r: 'galvanized' };
+// The tent's pieces stand fixed, so its canvas can't be carried off as loose sheets.
+local tent(piece, facing='n') = { furniture: piece, fixed: true } + (if facing == 'n' then {} else { facing: facing });
 {
   templates: [
     find('forest_shack', [8, 7, 8], shackLayers, timber + { C: stock('kitchen_knife', { condition: 0.4 }) }),
     find('hunting_hut', [6, 7, 6], hideLayers, timber + {
-      H: { furniture: 'hunting_crate', items: [{ item: 'cartridge_308_h_winchester', count: 4 }] },
+      H: { furniture: 'hunting_crate', facing: 'e', items: [{ item: 'cartridge_308_h_winchester', count: 4 }] },
     }) + { lootContext: { usage: ['Hunting'], tier: 'Tier1' } },
     find('small_campsite', [8, 4, 8], [
       ['========', '========', '========', '========', '========', '========', '========', '========'],
@@ -56,15 +59,20 @@ local timber = { p: 'plank_floor', w: 'plank_wall', b: 'steel_joist', r: 'galvan
       ['........', '.LLL....', '.LLL....', '........', '........', '....CC..', '....CC..', '........'],
       ['........', '.LLL....', '.LLL....', '........', '........', '........', '........', '........'],
     ], { L: { furniture: 'log_pile' }, C: stock('hacksaw') }),
-    // A lone army tent: a canvas bay either side of an open aisle. Canvas spans one cell, so each bay is two cells wide
-    // between walls that carry its roof, which a cot just fills.
-    find('small_army_tent', [12, 4, 8], [
+    // A lone army tent of canvas on poles, its pieces from `../skelly.deadvox.camp/army-tent.libsonnet`: a cot either
+    // side of the aisle between its two doors, and a footlocker at the foot of one.
+    find('small_army_tent', [12, 7, 8], [
       ['============', '============', '============', '============', '============', '============', '============', '============'],
-      ['TTTT....TTTT', 'T..........T', 'TBBT....TBBT', 'TBBT....TBBT', 'TBBT....TBBT', 'TBBT....TBBT', 'T..T....TFFT', 'TTTT....TTTT'],
-      ['TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT', 'TTTT....TTTT'],
-      ['............', '............', '............', '............', '............', '............', '............', '............'],
+      ['SEEEEEEEEEEs', 'SBB......BBs', 'SBB......BBs', 'SBB......BBs', 'SBB......BBs', 'S........FFs', 'S..........s', 'Seeeeeeeeees'],
+      ['SEEEEEEEEEEs', 'S..........s', 'S..........s', 'S..........s', 'S..........s', 'S..........s', 'S..........s', 'Seeeeeeeeees'],
+      ['SEEEEEEEEEEs', 'S..........s', 'S..........s', 'S..........s', 'S..........s', 'S..........s', 'S..........s', 'Seeeeeeeeees'],
+      ['RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR'],
+      ['RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR'],
+      ['RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR'],
     ], {
-      T: 'fabric', B: { furniture: 'camp_cot' }, F: { furniture: 'footlocker', items: [{ item: 'bandage', count: 1 }] },
+      S: tent('army_tent_side'), s: tent('army_tent_side', 's'), E: tent('army_tent_end'), e: tent('army_tent_end', 's'),
+      R: tent('army_tent_roof'),
+      B: { furniture: 'camp_cot' }, F: { furniture: 'footlocker', items: [{ item: 'bandage', count: 1 }] },
     }) + { lootContext: { usage: ['Military'], tier: 'Tier1' } },
   ],
 }
