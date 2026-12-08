@@ -1,13 +1,13 @@
 import { bundledModIdsFromUrl, selectBundledMods, startModFromUrl } from '@skelly/engine/packs';
 import { configFromUrl, startForSite } from '@skelly/engine/session';
-import { AuthoredSite, buildRunSite } from '@skelly/engine/world';
+import { buildRunSite } from '@skelly/engine/world';
 import { describe, expect, it } from 'vitest';
 import { readPageUrl } from '../src/pageUrl.ts';
 import { productModIntake } from '../src/product/mods.ts';
 import { linkStartMod } from '../src/product/page.ts';
 import { ragdollSweepViewer } from '../src/product/ragdoll.ts';
 import { debugGameHref } from '../src/siteMapGameLink.ts';
-import { siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
+import { drawnSite, siteMapContent, siteMapModel } from '../src/siteMapModel.ts';
 import { readSiteMapUrl } from '../src/siteMapUrl.ts';
 import { withReusedBuilds } from './bundledContentReuse.ts';
 import { content } from './fixtures/startupContent.ts';
@@ -22,7 +22,7 @@ const mapOf = (page: string) => {
   );
 };
 
-/** The layout the game builds for a link, and how it composed it, through the game's own selection and URL config. */
+/** What the map draws of the site the game builds for a link, through the game's own selection and URL config. */
 const gameSite = (href: string) => {
   const url = new URL(href);
   const { query, hash, refused } = readPageUrl(url.search, url.hash);
@@ -38,10 +38,11 @@ const gameSite = (href: string) => {
   if (selection.issues.length > 0) {
     throw new Error(`The game refused the link's content: ${JSON.stringify(selection.issues)}`);
   }
-  const site = buildRunSite(configFromUrl(query, hash, selection.content, ragdollSweepViewer));
-  return site instanceof AuthoredSite
-    ? { layout: site.layout, composition: site.composition }
-    : { layout: undefined, composition: undefined };
+  const { layout, composition } = drawnSite(
+    buildRunSite(configFromUrl(query, hash, selection.content, ragdollSweepViewer)),
+    selection.content.registry,
+  );
+  return { layout, composition };
 };
 
 const NAMES_START_MOD = /start mod/;
@@ -65,6 +66,20 @@ describe('site map model', () => {
     const link = debugGameHref(page(), { start: map.start!, seed }, { x: 0, z: 0 });
 
     expect(gameSite(link)).toEqual({ layout: map.layout, composition: map.composition });
+  });
+
+  it("draws an assembled city's footprints and streets from the city the game builds from its link", () => {
+    const seed = 29;
+    const page = mapPage({ site: 'gauntlet', seed: String(seed) });
+    const map = mapOf(page);
+    expect(map.content.registry.scenarios.get('gauntlet')?.kind).toBe('assembledCity');
+    // A city places its buildings at build time, so an empty layout would mean the map read nothing of the city.
+    expect(map.layout?.buildings.length).toBeGreaterThan(0);
+    expect(map.layout?.cartography.length).toBeGreaterThan(0);
+
+    const link = debugGameHref(page, { start: map.start!, seed }, { x: 0, z: 0 });
+
+    expect(gameSite(link)).toEqual({ layout: map.layout, composition: undefined });
   });
 
   it('refuses a site other than the one its start mod starts on', () => {

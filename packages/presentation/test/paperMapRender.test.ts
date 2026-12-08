@@ -60,6 +60,7 @@ it('prints only explicit public roads and tracks, independently of generation or
         [bounds.x1 + 1, bounds.z0 + 4],
       ] as const,
       width: 3,
+      surface: 'gravel',
     },
     {
       kind: 'road' as const,

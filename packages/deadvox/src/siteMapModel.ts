@@ -12,15 +12,21 @@ import {
 import {
   AuthoredSite,
   BLOCK_SIZE,
+  buildingFootprint,
   buildRunSite,
+  CitySite,
   ComposedSiteRefusal,
   createTerrainEvaluator,
+  footprint,
   type LootContext,
   type LootPointSource,
   type PlacedActorSpawn,
+  type PublicCartographicFeature,
   placementLootContext,
+  publicTracks,
   type SiteComposition,
   sitePalette,
+  TEMPLATE_BLOCK_SIZE,
   type TerrainEvaluator,
   terrainShapeOf,
 } from '@skelly/engine/world';
@@ -32,13 +38,28 @@ const OUTSIDE_MARGIN_METRES = 24;
 const UNFRAMED_HALF_METRES = 128;
 
 type BuiltLayout = AuthoredSite['layout'];
+type Rect = ReturnType<typeof buildingFootprint>;
+
+/** A building the map draws: what stands there and the ground it covers, in metres. */
+interface SiteMapBuilding {
+  template: string;
+  style?: string | undefined;
+  rect: Rect;
+}
+
 /**
- * What the map draws of a layout: the whole of a built one, or of a refused composed site its bounds and the buildings
- * and tracks placed before the refusal, with no start to measure from.
+ * What the map draws of a built site: its bounds, its buildings, the roads and tracks it publishes, and the player's
+ * start and roaming groups where it has them. A refused composed site has what was placed before the refusal and no
+ * start to measure from.
  */
-type SiteMapLayout = Pick<BuiltLayout, 'bounds' | 'buildings' | 'tracks' | 'hordes'> & {
-  player?: BuiltLayout['player'];
-};
+interface SiteMapLayout {
+  bounds: Rect;
+  /** In the order the site holds them, so an index names the same building to its composition and inspection. */
+  buildings: readonly SiteMapBuilding[];
+  cartography: readonly PublicCartographicFeature[];
+  hordes?: BuiltLayout['hordes'];
+  player?: Pick<BuiltLayout['player'], 'position'>;
+}
 
 /** A composed site the game refuses: why, the refused ask, the rectangle it owns if any, and its last candidate. */
 type SiteMapRefusal = ComposedSiteRefusal['refused'] & { message: string };
@@ -62,7 +83,7 @@ interface SiteMapInspection {
 export interface SiteMapModel {
   content: StartupContent;
   config: GameConfig;
-  /** The layout the game builds for this site and seed; undefined for a site with none. */
+  /** What the map draws of the site the game builds for this seed; undefined for a site with nothing to draw. */
   layout: SiteMapLayout | undefined;
   /** How the seed composed that layout; undefined for a site that is not composed. */
   composition: SiteComposition | undefined;
@@ -140,37 +161,87 @@ const framedBounds = (layout: SiteMapLayout | undefined, state: SiteMapState): S
   };
 };
 
+/** A layout's buildings as the map draws them; every one a built layout holds names a template or assembly. */
+const layoutBuildings = (
+  registry: StartupContent['registry'],
+  buildings: BuiltLayout['buildings'],
+): SiteMapBuilding[] =>
+  buildings.map((building) => ({
+    template: building.template,
+    style: building.style,
+    rect: buildingFootprint(registry, building),
+  }));
+
+/**
+ * A city's footprints are its plan's placements but those underground, which lie beneath the others and show in the
+ * map's height slice; its tracks are the streets it publishes.
+ */
+const cityLayout = (city: CitySite): SiteMapLayout => {
+  const metres = ({ x0, z0, x1, z1 }: Rect): Rect => ({
+    x0: x0 * TEMPLATE_BLOCK_SIZE,
+    z0: z0 * TEMPLATE_BLOCK_SIZE,
+    x1: x1 * TEMPLATE_BLOCK_SIZE,
+    z1: z1 * TEMPLATE_BLOCK_SIZE,
+  });
+  const underground = new Set(city.plan.underground.map(({ placement }) => placement));
+  return {
+    bounds: metres(city.bounds),
+    buildings: city.placements
+      .filter((placement) => !underground.has(placement))
+      .map((placement) => {
+        const [width, depth] = footprint(placement);
+        const [x, , z] = placement.origin;
+        return { template: placement.template.id, rect: metres({ x0: x, z0: z, x1: x + width, z1: z + depth }) };
+      }),
+    cartography: city.publicCartography,
+    player: { position: city.spawn.pos },
+  };
+};
+
 /**
  * What the map draws of the built site. Each kind of site that has something to draw is read here alone, so another
  * kind adds its branch in one place.
+ * @internal Exported for tests.
  */
-const drawnSite = (
+export const drawnSite = (
   built: ReturnType<typeof buildRunSite> | ComposedSiteRefusal,
+  registry: StartupContent['registry'],
 ): Pick<SiteMapModel, 'layout' | 'composition' | 'inspection' | 'refusal'> => {
   if (built instanceof ComposedSiteRefusal) {
     const { bounds, buildings, tracks, composition } = built.partial;
     return {
-      layout: { bounds, buildings, tracks },
+      layout: { bounds, buildings: layoutBuildings(registry, buildings), cartography: publicTracks(tracks) },
       composition,
       inspection: undefined,
       refusal: { ...built.refused, message: built.message },
     };
   }
-  return built instanceof AuthoredSite
-    ? {
-        layout: built.layout,
-        composition: built.composition,
-        inspection: {
-          loot: (index) => ({
-            context: placementLootContext(built.placements[index]!),
-            points: built.buildingLoot(index),
-          }),
-          actorSpawns: built.actorSpawns,
-          eventRules: built.eventRules,
-        },
-        refusal: undefined,
-      }
-    : { layout: undefined, composition: undefined, inspection: undefined, refusal: undefined };
+  if (built instanceof CitySite) {
+    return { layout: cityLayout(built), composition: undefined, inspection: undefined, refusal: undefined };
+  }
+  if (built instanceof AuthoredSite) {
+    const { bounds, buildings, hordes, player } = built.layout;
+    return {
+      layout: {
+        bounds,
+        buildings: layoutBuildings(registry, buildings),
+        cartography: built.publicCartography,
+        hordes,
+        player,
+      },
+      composition: built.composition,
+      inspection: {
+        loot: (index) => ({
+          context: placementLootContext(built.placements[index]!),
+          points: built.buildingLoot(index),
+        }),
+        actorSpawns: built.actorSpawns,
+        eventRules: built.eventRules,
+      },
+      refusal: undefined,
+    };
+  }
+  return { layout: undefined, composition: undefined, inspection: undefined, refusal: undefined };
 };
 
 /**
@@ -211,7 +282,7 @@ const builtSite = (content: StartupContent, state: SiteMapSiteRequest) => {
     ...(start ? { startId: start.id } : {}),
   });
   const built = buildOrRefusal(config, registry);
-  return { built, site: { content, config, start, ...drawnSite(built) } satisfies SiteMapSite };
+  return { built, site: { content, config, start, ...drawnSite(built, registry) } satisfies SiteMapSite };
 };
 
 /**

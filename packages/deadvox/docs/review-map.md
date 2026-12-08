@@ -1,6 +1,6 @@
 ---
 read_if:
-  - you're reviewing an authored layout or current-world terrain
+  - you're reviewing an authored layout, an assembled city or current-world terrain
   - you're changing the top-down review map, its baseline woodland tone or opening it in a debug session
   - you're deciding whether a layout property belongs in a test or in an authoring check
   - you're iterating on a site's layout or seeds, or change how the map picks its content, site or seed
@@ -20,10 +20,14 @@ The map cuts by voxel height because a top-down view hides the lab's levels and 
 
 The map shows where a building stands; how it looks from the street, its faces and its storeys is the building contact sheet's job, see `docs/building-sheet.md`, "Building contact sheet".
 
-Footprints and tracks are those of the layout the game builds for the shown seed and
-start, a composed site's included: the map builds the site through the game's own path,
-so it cannot draw a layout the game would not build. Sites without a layout show sampled
-terrain without invented footprints. See `src/siteMapModel.ts`, `siteMapModel`, and
+Footprints and tracks are those of the site the game builds for the shown seed and
+start: the map builds the site through the game's own path and reads the built site, so
+it cannot draw a layout the game would not build. An authored or composed site's
+footprints are its layout's buildings; a city's are its plan's placements but the
+underground ones, which lie beneath the others and show in the height slice. Roads and
+tracks are those the site publishes, so a city's streets and a layout's tracks draw from
+one record. Sites with neither, such as the forest, show sampled terrain without invented
+footprints. See `src/siteMapModel.ts`, `drawnSite`, and
 `packages/engine/src/game/worldSetup.ts`, `buildRunSite`. The surface topographic tone
 area-samples the same baseline cover as the paper-terrain sampler, not satellite tree
 pixels, so scattered young trees do not become map symbols. This preview is development
@@ -49,14 +53,16 @@ without a code change. See `src/siteMapInspect.ts`, `valueClasses`, and
 The destination list and the hover card are how a review walks a seed: each building but
 a road's transitions, grouped by the ask that placed it and, within a fill, by value class
 under the legend's swatch and order, with its distance and compass point from the
-player's start. A layout drawn as authored has no asks, so its buildings go by their
-index in the layout. Bearings follow the game's compass, north at −z, so a card
+player's start. An authored layout or a city has no composition record, so its buildings
+go by their index in the site. Bearings follow the game's compass, north at −z, so a card
 reads the same as the player's heading. See `src/siteMapInspect.ts`, `destinations` and
 `bearingBetween`.
 
 The card's loot context and points come from the built site through the accessors its
 own constructor stocks the game with, and its marker spawns from the actors the site
-starts with, so the card cannot drift from what a run holds. See
+starts with, so the card cannot drift from what a run holds. A city's plan keeps
+neither per building, so a city's card names no loot or markers, and its labels by
+what placed each building and its occupant and roaming layers wait on #2341. See
 `packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`, and
 `src/siteMapInspect.ts`, `cardLines`.
 

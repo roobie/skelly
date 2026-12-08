@@ -1,5 +1,5 @@
-// The map's vector layer: the built layout's tracks and footprints, labelled and coloured by what placed them. Why the
-// map reads the composer's own record: `docs/review-map.md`, "Destinations".
+// The map's vector layer: the built site's roads, tracks and footprints, labelled and coloured by what placed them.
+// Why the map reads the composer's own record: `docs/review-map.md`, "Destinations".
 import { BLOCK_SIZE, type BuildingOrigin, type SiteComposition } from '@skelly/engine/world';
 import { type MapAnchor, type MapBuilding, mapBuildings, valueClasses } from './siteMapInspect.ts';
 import type { SiteMapModel } from './siteMapModel.ts';
@@ -18,7 +18,7 @@ export interface OverlayView {
 /** Colours for value classes, in the order the fill rows name their pools; past the last colour they repeat. Why by
  * order: `docs/review-map.md`, "Destinations". */
 const CLASS_COLOURS = ['#e3a36f', '#e6cd63', '#9fcb78', '#6fb6c6', '#a08fd6', '#d690bd', '#c9b48f', '#8fb7a0'];
-/** A footprint with no value class: a place ask's, or one of a layout drawn as authored. */
+/** A footprint with no value class: a place ask's, or one of a site with no composition. */
 const PLAIN_COLOUR = '#e8dfc4';
 const TRANSITION_COLOUR = '#a7a39a';
 
@@ -41,7 +41,7 @@ const FAILURE_COLOUR = '#c62828';
 
 /**
  * The legend for a composed site's footprints, naming the failure colour when the map draws a failure; none for a
- * layout drawn as authored.
+ * site with no composition.
  */
 export const destinationLegend = (composition: SiteComposition | undefined, failuresDrawn: boolean): LegendEntry[] => {
   if (!composition) {
@@ -75,8 +75,26 @@ const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string,
   }
 };
 
+const ASPHALT = '#303735d9';
+
+/** The roads and tracks the site publishes: a road's rectangle paved, a track along its centre line. */
 export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
-  for (const track of model.layout?.tracks ?? []) {
+  const cartography = model.layout?.cartography ?? [];
+  // One path, so crossing roads pave their crossing once rather than darken it.
+  ctx.beginPath();
+  for (const feature of cartography) {
+    if (feature.kind === 'road') {
+      const { x0, z0, x1, z1 } = feature.bounds;
+      const [sx, sy] = view.point(x0, z0);
+      ctx.rect(sx, sy, (x1 - x0) * view.scale, (z1 - z0) * view.scale);
+    }
+  }
+  ctx.fillStyle = ASPHALT;
+  ctx.fill();
+  for (const track of cartography) {
+    if (track.kind !== 'track') {
+      continue;
+    }
     ctx.beginPath();
     track.points.forEach(([x, z], index) => {
       const [sx, sy] = view.point(x, z);
@@ -86,7 +104,7 @@ export const drawTracks = (ctx: CanvasRenderingContext2D, model: SiteMapModel, v
         ctx.lineTo(sx, sy);
       }
     });
-    ctx.strokeStyle = track.surface === 'asphalt' ? '#303735d9' : '#735f3dd9';
+    ctx.strokeStyle = track.surface === 'asphalt' ? ASPHALT : '#735f3dd9';
     ctx.lineWidth = Math.max(1, track.width * view.scale);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
