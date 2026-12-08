@@ -112,8 +112,11 @@ destination and gets no second one.
 A cell whose building finds no room stays empty and the site still composes. Source count is the
 hard supply rule and belongs to `guarantee`; a fill is redundancy, and refusing a site over one
 crowded cell would bring back the per-seed correctness the decision above avoids. Validation refuses
-a pool row that could never stand inside a cell with its apron, so an empty cell is crowding and
-never a content mistake, and the compiler reports how many cells each row filled.
+a pool row that could never stand inside a cell with its apron, and a cell's building is tried only
+at corners where it fits in the turn drawn, so an empty cell is crowding and never a content mistake;
+see `packages/engine/src/core/composeLayout.ts`, `askCandidate`. For the same reason nothing
+reports how many cells a seed filled: validation composes no seed, and a seed's crowding is not
+something an author fixes.
 
 A row may stand occupants around its buildings, as explicit layout actors on open ground near each
 one. Most buildings carry no spawn markers, and a destination's danger should follow the row that

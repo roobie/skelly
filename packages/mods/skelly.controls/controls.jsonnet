@@ -27,6 +27,8 @@ local digits(prefix, count) = [one(prefix + '.' + i, 'Digit' + i) for i in std.r
     one('noclip.ascend', 'Space'),
     one('noclip.descend', 'KeyC'),
     one('debug.drive-throttle', 'KeyW'),
+    many('debug.drive-throttle-up', ['ShiftLeft', 'ShiftRight']),
+    many('debug.drive-throttle-down', ['IntlBackslash', 'KeyZ']),
     one('debug.drive-brake', 'KeyS'),
     one('debug.drive-steer-left', 'KeyA'),
     one('debug.drive-steer-right', 'KeyD'),

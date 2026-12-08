@@ -1,7 +1,6 @@
 import { buildingIdentityIssues } from './authoredLayout.ts';
 import { buildingFootprint, buildingSource, layoutBuildingSite, placementOf } from './authoredPlacement.ts';
-import { lotOf } from './authoredTerrain.mjs';
-import { type AuthoredGroundData, createAuthoredGround } from './authoredTerrainEvaluator.ts';
+import { createAuthoredGround } from './authoredTerrainEvaluator.ts';
 import { createBaselineCover } from './baselineCover.ts';
 import { claimed } from './capabilities.ts';
 import {
@@ -17,7 +16,7 @@ import {
 } from './composeFill.ts';
 import type { Registry } from './content.ts';
 import type { Vec3 } from './coords.ts';
-import { snapToPlacementGrid } from './placementGrid.ts';
+import { drawOnPlacementGrid, placementGridBetween, snapToPlacementGrid } from './placementGrid.ts';
 import { pickWeighted, Rng } from './random.ts';
 import type { ComposedSiteDef, FillAskDef, PlaceAskDef } from './schema/scenarios.ts';
 import type { KitPort, MapAssemblyDef, MapPoolDef, SiteLayoutDef } from './schema.ts';
@@ -25,6 +24,7 @@ import { eligibilityExclusion, frontFacingTurn } from './settlementPools.ts';
 import { TEMPLATE_BLOCK_SIZE } from './settlementSpawns.ts';
 import type { Rect } from './site.ts';
 import { rectsOverlap } from './site.ts';
+import { layoutGround, layoutPieces } from './siteGround.ts';
 import {
   type CompiledTemplate,
   compileAssembly,
@@ -33,7 +33,6 @@ import {
   type Placement,
   placedPoint,
   placedPort,
-  placedSpawns,
   portsMate,
 } from './templates.ts';
 
@@ -447,21 +446,21 @@ const weightedRadius = (rng: Rng, curve: [number, number][]): number => {
   return curve.at(-1)![0];
 };
 
-const anchorReservation = (
-  anchor: ComposedSiteDef['anchors'][number],
-  cell: [number, number, number],
-): SiteReservation => ({
+/** An anchor's column, in blocks: which half-metre cell it stands on, before its height is known. */
+type AnchorColumn = readonly [x: number, z: number];
+
+const anchorReservation = (anchor: ComposedSiteDef['anchors'][number], [cx, cz]: AnchorColumn): SiteReservation => ({
   ask: anchor.id,
   kind: 'anchor',
-  x0: cell[0] * 0.5 - anchor.spawnMarginMetres,
-  x1: (cell[0] + 1) * 0.5 + anchor.spawnMarginMetres,
-  z0: cell[2] * 0.5 - anchor.spawnMarginMetres,
-  z1: (cell[2] + 1) * 0.5 + anchor.spawnMarginMetres,
+  x0: cx * 0.5 - anchor.spawnMarginMetres,
+  x1: (cx + 1) * 0.5 + anchor.spawnMarginMetres,
+  z0: cz * 0.5 - anchor.spawnMarginMetres,
+  z1: (cz + 1) * 0.5 + anchor.spawnMarginMetres,
 });
 
 export const anchorCleared = (
   anchor: ComposedSiteDef['anchors'][number],
-  cell: [number, number, number],
+  column: AnchorColumn,
   layout: SiteLayoutDef,
   {
     reservations,
@@ -471,9 +470,9 @@ export const anchorCleared = (
     densityAt: (x: number, z: number) => number;
   },
 ): boolean => {
-  const x = cell[0] * 0.5;
-  const z = cell[2] * 0.5;
-  const reserved = anchorReservation(anchor, cell);
+  const x = column[0] * 0.5;
+  const z = column[1] * 0.5;
+  const reserved = anchorReservation(anchor, column);
   return (
     x >= layout.bounds.x0 &&
     x < layout.bounds.x1 &&
@@ -512,6 +511,14 @@ const openCell = (rng: Rng, bounds: SiteLayoutDef['bounds']): [number, number] =
   Math.floor(rng.range(bounds.z0, bounds.z1) * 2),
 ];
 
+/** The middle of a column, in metres, where a horde started at that anchor stands. */
+const columnCentre = ([cx, cz]: AnchorColumn): [number, number] => [(cx + 0.5) * 0.5, (cz + 0.5) * 0.5];
+
+/**
+ * Each anchor's cell. The columns are drawn first, clear of reservations and woodland; the heights then come from the
+ * ground the site will build, which flattens around every spawn, the roaming groups' anchors included, so a wave or a
+ * group starts on the ground and not inside a hill.
+ */
 function resolveAnchors({
   seed,
   registry,
@@ -529,54 +536,41 @@ function resolveAnchors({
   if (!tuning) {
     throw new Error('Missing authored site generation tuning');
   }
-  const rects = layout.buildings.map((building) => buildingFootprint(registry, building));
-  const groundData: AuthoredGroundData = {
-    blockSize: 0.5,
-    seed,
-    topography: tuning.topography,
-    layout,
-    protectedBuildings: rects,
-    spawnPoints: [
-      [layout.player.position[0], layout.player.position[2]],
-      ...layout.buildings
-        .flatMap((building, i) =>
-          placedSpawns(placementOf(registry, building, scenario.lootContext, layoutBuildingSite(seed, layout, i))),
-        )
-        .map((marker): [number, number] => [marker.pos[0] * 0.5, marker.pos[2] * 0.5]),
-    ],
-    lots: layout.buildings.map((building, i) => lotOf(building, rects[i]!)),
-    tracks: layout.tracks.map((track) => ({ ...track, surface: registry.blockIds.get(track.surface) })),
-    // Anchor resolution only needs the ground's shape; a composed site's ways arrive with its sites.
-    approaches: [],
-    catalogue: undefined,
-  };
-  const ground = createAuthoredGround(groundData);
+  const pieces = layoutPieces(registry, seed, layout);
+  const groundData = layoutGround(registry, seed, layout, pieces).data;
   const cover = createBaselineCover({ ground: groundData, regions: layout.woodlands, vegetation: tuning.vegetation });
-  const candidate = (anchor: ComposedSiteDef['anchors'][number], rng: Rng): [number, number, number] => {
+  const candidate = (anchor: ComposedSiteDef['anchors'][number], rng: Rng): AnchorColumn => {
     if (anchor.kind === 'cell') {
-      return [...anchor.at];
+      return [anchor.at[0], anchor.at[2]];
     }
-    const [cx, cz] = anchor.kind === 'edge' ? edgeCell(rng, layout.bounds) : openCell(rng, layout.bounds);
-    return [cx, ground.height(cx, cz, scenario.ground * 2) + 1, cz];
+    return anchor.kind === 'edge' ? edgeCell(rng, layout.bounds) : openCell(rng, layout.bounds);
   };
-  const anchors: Record<string, [number, number, number]> = Object.create(null);
+  const columns = new Map<string, AnchorColumn>();
   for (const anchor of scenario.anchors) {
     const rng = Rng.stream(seed, `site:${scenario.id}:anchor:${anchor.id}`);
-    let accepted = false;
     const attempts = anchor.kind === 'cell' ? 1 : scenario.placement.attempts;
-    for (let attempt = 0; attempt < attempts; attempt++) {
-      const cell = candidate(anchor, rng);
-      if (!anchorCleared(anchor, cell, layout, { reservations, densityAt: cover.densityAt })) {
-        continue;
+    for (let attempt = 0; attempt < attempts && !columns.has(anchor.id); attempt++) {
+      const column = candidate(anchor, rng);
+      if (anchorCleared(anchor, column, layout, { reservations, densityAt: cover.densityAt })) {
+        columns.set(anchor.id, column);
+        reservations.push(anchorReservation(anchor, column));
       }
-      anchors[anchor.id] = cell;
-      reservations.push(anchorReservation(anchor, cell));
-      accepted = true;
-      break;
     }
-    if (!accepted) {
+    if (!columns.has(anchor.id)) {
       throw new Error(`Composed site "${scenario.id}": anchor "${anchor.id}" could not resolve`);
     }
+  }
+  const hordes = scenario.population.roaming.map(({ id, at }) => {
+    const [mx, mz] = columnCentre(columns.get(at)!);
+    return { id, position: [mx, scenario.ground, mz] as [number, number, number] };
+  });
+  // The roaming groups stand at their anchors, so the site will flatten its ground there too.
+  const ground = createAuthoredGround(layoutGround(registry, seed, { ...layout, hordes }, pieces).data);
+  const anchors: Record<string, [number, number, number]> = Object.create(null);
+  for (const anchor of scenario.anchors) {
+    const [cx, cz] = columns.get(anchor.id)!;
+    anchors[anchor.id] =
+      anchor.kind === 'cell' ? [...anchor.at] : [cx, ground.height(cx, cz, scenario.ground * 2) + 1, cz];
   }
   return anchors;
 }
@@ -718,33 +712,54 @@ const fromExitFits = (
   return blocked ? describe(gate.type, `no room beside ask "${link.from.ask}" for the road to leave`) : undefined;
 };
 
-/** One try at where an ask's building stands: its fixed spot, else around the ask it keeps its distance from, else
- * anywhere in the rectangle it owns or the bounds. */
+type Turn = LayoutBuilding['rotation'];
+const TURNS: readonly Turn[] = [0, 90, 180, 270];
+const randomTurn = (rng: Rng): Turn => TURNS[rng.int(0, TURNS.length - 1)]!;
+
+/** A seeded corner coordinate from `low` to `high`; when the turn leaves no room, `low`'s, so the attempt is refused
+ * with the overhang it names. */
+const cornerOnGrid = (rng: Rng, low: number, high: number): number =>
+  drawOnPlacementGrid(rng, low, high) ?? snapToPlacementGrid(low);
+
+/**
+ * One try at where an ask's building stands: its fixed spot, else around the ask it keeps its distance from, else
+ * anywhere in the rectangle it owns or the bounds. In a rectangle the turn is drawn from those whose footprint with its
+ * apron fits, and the corner only where it fits, so a building that fits with little slack is not left to chance.
+ */
 const askCandidate = (
   rng: Rng,
   ask: Ask,
   scenario: ComposedSiteDef,
-  placements: ReadonlyMap<string, LayoutBuilding>,
+  { placements, span }: { placements: ReadonlyMap<string, LayoutBuilding>; span: (turn: Turn) => Rect },
 ): Pick<LayoutBuilding, 'position' | 'rotation'> => {
-  let x: number;
-  let z: number;
+  const snapped = (east: number, south: number): Pick<LayoutBuilding, 'position' | 'rotation'> => ({
+    position: [snapToPlacementGrid(east), scenario.ground, snapToPlacementGrid(south)],
+    rotation: randomTurn(rng),
+  });
   if (ask.at) {
-    [x, z] = ask.at;
-  } else if (ask.distance) {
+    return snapped(...ask.at);
+  }
+  if (ask.distance) {
     const from = placements.get(ask.distance.from)!;
     const radius = weightedRadius(rng, ask.distance.curve);
     const angle = rng.next() * Math.PI * 2;
-    x = from.position[0] + Math.cos(angle) * radius;
-    z = from.position[2] + Math.sin(angle) * radius;
-  } else {
-    const area = ask.within ?? scenario.bounds;
-    x = rng.range(area.x0, area.x1);
-    z = rng.range(area.z0, area.z1);
+    return snapped(from.position[0] + Math.cos(angle) * radius, from.position[2] + Math.sin(angle) * radius);
   }
-  return {
-    position: [snapToPlacementGrid(x), scenario.ground, snapToPlacementGrid(z)],
-    rotation: (rng.int(0, 3) * 90) as 0 | 90 | 180 | 270,
+  const area = ask.within ?? scenario.bounds;
+  const apron = scenario.placement.apronMetres;
+  /** Where the turned building's corner may stand on each axis, from low to high. */
+  const corners = (turn: Turn): [[number, number], [number, number]] => {
+    const { x1: along, z1: across } = span(turn);
+    return [
+      [area.x0 + apron, area.x1 - apron - along],
+      [area.z0 + apron, area.z1 - apron - across],
+    ];
   };
+  const fitting = TURNS.filter((turn) => corners(turn).every(([low, high]) => placementGridBetween(low, high)));
+  // With no turn that fits, any turn is tried, and the attempt is refused with the overhang it names.
+  const rotation = fitting.length > 0 ? fitting[rng.int(0, fitting.length - 1)]! : randomTurn(rng);
+  const [[x0, x1], [z0, z1]] = corners(rotation);
+  return { position: [cornerOnGrid(rng, x0, x1), scenario.ground, cornerOnGrid(rng, z0, z1)], rotation };
 };
 
 /** One Liang–Barsky clip step: the span of the segment left after this boundary, or none when it misses. */
@@ -1193,12 +1208,13 @@ const placeChosen = (
   ask: Ask,
   chosen: AskBuilding,
 ): { reserved: SiteReservation } | { failure: string | undefined } => {
-  const { seed, scenario, buildings, reservations, placements, indices, tracks } = state;
+  const { seed, registry, scenario, buildings, reservations, placements, indices, tracks } = state;
   const rng = Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}`);
+  const span = (rotation: Turn): Rect => buildingFootprint(registry, { ...chosen, position: [0, 0, 0], rotation });
   const { attempts } = scenario.placement;
   let lastFailure: string | undefined;
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const building = { ...chosen, ...askCandidate(rng, ask, scenario, placements) };
+    const building = { ...chosen, ...askCandidate(rng, ask, scenario, { placements, span }) };
     const accepted = tryAttempt(state, ask, building);
     if ('failure' in accepted) {
       lastFailure = accepted.failure ?? lastFailure;
@@ -1234,32 +1250,32 @@ const placeAsk = (state: PlacementState, ask: Ask): void => {
   }
 };
 
-/** How many of a fill row's cells got a building, against how many it asked for. */
-export interface FillTally {
-  readonly row: string;
-  readonly asked: number;
-  readonly placed: number;
-}
-
 const centreDistance = ({ rect }: FillCell, from: LayoutBuilding): number =>
   Math.hypot((rect.x0 + rect.x1) / 2 - from.position[0], (rect.z0 + rect.z1) / 2 - from.position[2]);
 
 /**
- * Fill the grid's free cells: each mix row claims its cells and places what it draws for them, then the rest row takes
- * the cells left. A cell that already holds a placed ask's building is that ask's destination, and a cell whose
- * building finds no room is left empty: only a `guarantee` is a hard count.
+ * Where a fill's occupants stand, in metres: one block above the site's ground. They are placed before the ground is
+ * shaped, which is sound because the site flattens its ground around every spawn to its profile, and a composed site
+ * authors no terrain, so its profile is its ground; see `packages/engine/src/core/authoredTerrainEvaluator.ts`,
+ * `spawnWeight`.
  */
-const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef['actors']): FillTally[] => {
+const occupantHeight = (scenario: ComposedSiteDef): number => scenario.ground + TEMPLATE_BLOCK_SIZE;
+
+/**
+ * Fill the grid's free cells: each mix row claims its cells and places what it draws for them, then the rest row takes
+ * the cells left. A cell that already holds part of a placed ask's building is that ask's destination; one that only
+ * a reservation reaches into still tries, and the attempt's overlap check decides. A cell whose building finds no room
+ * is left empty: only a `guarantee` is a hard count.
+ */
+const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef['actors']): void => {
   const { seed, registry, scenario, reservations, placements } = state;
   const stream = (part: string) => Rng.stream(seed, `site:${scenario.id}:ask:${ask.id}:${part}`);
-  const built = reservations.filter(({ kind }) => kind === 'building' || kind === 'start');
+  const built = [...placements.values()].map((building) => buildingFootprint(registry, building));
   let free = fillCells(scenario.bounds, ask.cellMetres).filter(
     ({ rect }) => !built.some((other) => rectsOverlap(rect, other)),
   );
-  const tallies: FillTally[] = [];
-  const fillRow = (label: string, row: FillRow, cells: readonly FillCell[], asked: number): void => {
+  const fillRow = (label: string, row: FillRow, cells: readonly FillCell[]): void => {
     const refs = drawBuildings(stream(`${label}:pool`), registry.mapPools.get(row.pool)!, cells.length);
-    let count = 0;
     refs.forEach((ref, index) => {
       const cell = cells[index]!;
       const id = `${ask.id}:${cell.column},${cell.row}`;
@@ -1268,22 +1284,18 @@ const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef
         { kind: 'place', id, template: ref.id, style: ref.style, supplies: [], within: cell.rect },
         { template: ref.id, ...(ref.style ? { style: ref.style } : {}) },
       );
-      if ('failure' in placed) {
+      if ('failure' in placed || !row.occupants) {
         return;
       }
-      count += 1;
-      if (row.occupants) {
-        actors.push(
-          ...occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
-            reserved: placed.reserved,
-            cell: cell.rect,
-            ground: scenario.ground,
-            taken: reservations,
-          }),
-        );
-      }
+      actors.push(
+        ...occupantSpawns(Rng.stream(seed, `site:${scenario.id}:ask:${id}:occupants`), row.occupants, {
+          reserved: placed.reserved,
+          cell: cell.rect,
+          height: occupantHeight(scenario),
+          taken: reservations,
+        }),
+      );
     });
-    tallies.push({ row: label, asked, placed: count });
   };
   ask.mix.forEach((row, index) => {
     const from = row.distance && placements.get(row.distance.from)!;
@@ -1291,16 +1303,14 @@ const placeFill = (state: PlacementState, ask: FillAskDef, actors: SiteLayoutDef
       from ? curveWeight(row.distance!.curve, centreDistance(cell, from)) : 1,
     );
     free = free.filter((cell) => !cells.includes(cell));
-    fillRow(`mix:${index}`, row, cells, row.count);
+    fillRow(`mix:${index}`, row, cells);
   });
   const kept = Math.round(free.length * (1 - ask.rest.emptyShare));
   fillRow(
     'rest',
     ask.rest,
     claimCells(stream('rest:cells'), free, kept, () => 1),
-    kept,
   );
-  return tallies;
 };
 
 export const composeLayout = (
@@ -1312,8 +1322,6 @@ export const composeLayout = (
   reservations: SiteReservation[];
   anchors: Record<string, [number, number, number]>;
   eventRules: import('./schema/scenarios.ts').EventRuleDef[];
-  /** Each fill ask's rows, with how many cells each filled. */
-  fills: Record<string, FillTally[]>;
 } => {
   const issues = composedSiteIssues(registry, scenario);
   if (issues.length > 0) {
@@ -1339,10 +1347,9 @@ export const composeLayout = (
     tracks,
   };
   const actors: SiteLayoutDef['actors'] = [];
-  const fills: Record<string, FillTally[]> = Object.create(null);
   for (const ask of scenario.asks) {
     if (ask.kind === 'fill') {
-      fills[ask.id] = placeFill(state, ask, actors);
+      placeFill(state, ask, actors);
     } else {
       placeAsk(state, ask);
     }
@@ -1374,13 +1381,13 @@ export const composeLayout = (
   });
   const hordes = scenario.population.roaming.map(({ id, at, members }) => {
     const [x, y, z] = anchors[at]!;
-    return { id, position: [(x + 0.5) * 0.5, y * 0.5, (z + 0.5) * 0.5] as [number, number, number], members };
+    const [mx, mz] = columnCentre([x, z]);
+    return { id, position: [mx, y * 0.5, mz] as [number, number, number], members };
   });
   return {
     layout: hordes.length > 0 ? { ...layout, hordes } : layout,
     reservations,
     anchors,
     eventRules,
-    fills,
   };
 };

@@ -1,7 +1,7 @@
 // The parts of a fill ask that need no placement state: its grid, which cells its rows claim, what each cell draws and
 // where its occupants stand. Why a fill ask exists: `packages/deadvox/docs/decisions/0010-composed-sites.md`, "Fill asks".
 import type { Registry } from './content.ts';
-import { PLACEMENT_GRID_METRES, snapToPlacementGrid } from './placementGrid.ts';
+import { drawOnPlacementGrid, PLACEMENT_GRID_METRES } from './placementGrid.ts';
 import { pickWeighted, type Rng } from './random.ts';
 import type { ComposedSiteDef, FillAskDef } from './schema/scenarios.ts';
 import type { MapPoolDef, SiteLayoutDef } from './schema.ts';
@@ -109,13 +109,13 @@ export const drawBuildings = (rng: Rng, pool: MapPoolDef, count: number): PoolRe
 type LayoutActor = SiteLayoutDef['actors'][number];
 
 /**
- * Where a building's occupants stand: on the placement grid within the row's reach of its reserved rectangle, inside
- * its cell, off every reservation and apart from each other. One that finds no such spot is left out.
+ * Where a building's occupants stand, at `height` metres: on the placement grid within the row's reach of its reserved
+ * rectangle, inside its cell, off every reservation and apart from each other. One that finds no such spot is left out.
  */
 export const occupantSpawns = (
   rng: Rng,
   occupants: NonNullable<FillRow['occupants']>,
-  { reserved, cell, ground, taken }: { reserved: Rect; cell: Rect; ground: number; taken: readonly Rect[] },
+  { reserved, cell, height, taken }: { reserved: Rect; cell: Rect; height: number; taken: readonly Rect[] },
 ): LayoutActor[] => {
   const reach = occupants.withinMetres;
   const area: Rect = {
@@ -129,8 +129,11 @@ export const occupantSpawns = (
   for (let n = 0; n < wanted; n++) {
     const { actor } = pickWeighted(occupants.actors, rng)!;
     for (let attempt = 0; attempt < OCCUPANT_ATTEMPTS; attempt++) {
-      const x = snapToPlacementGrid(rng.range(area.x0, area.x1 - PLACEMENT_GRID_METRES));
-      const z = snapToPlacementGrid(rng.range(area.z0, area.z1 - PLACEMENT_GRID_METRES));
+      const x = drawOnPlacementGrid(rng, area.x0, area.x1 - PLACEMENT_GRID_METRES);
+      const z = drawOnPlacementGrid(rng, area.z0, area.z1 - PLACEMENT_GRID_METRES);
+      if (x === undefined || z === undefined) {
+        break;
+      }
       const spot: Rect = { x0: x, z0: z, x1: x + PLACEMENT_GRID_METRES, z1: z + PLACEMENT_GRID_METRES };
       const crowded = spawns.some(
         ({ position }) => Math.hypot(position[0] - x, position[2] - z) < OCCUPANT_SPACING_METRES,
@@ -138,7 +141,7 @@ export const occupantSpawns = (
       if (crowded || taken.some((other) => rectsOverlap(spot, other))) {
         continue;
       }
-      spawns.push({ type: actor, position: [x, ground, z] });
+      spawns.push({ type: actor, position: [x, height, z] });
       break;
     }
   }
