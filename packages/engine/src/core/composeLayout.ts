@@ -1478,8 +1478,8 @@ interface PlacementState {
   readonly compounds: CompoundRecord[];
 }
 
-/** The ask's own reserved rectangle: its footprint and its parked vehicles, or a compound's plan, with the placement
- * apron around them. */
+/** The ask's own reserved rectangle: `rect` grown by `apron`, which is a place ask's footprint and parked vehicles with
+ * the placement apron, or a compound's whole cell with none. */
 const askReservation = (
   scenario: ComposedSiteDef,
   ask: Pick<Ask, 'id'>,
