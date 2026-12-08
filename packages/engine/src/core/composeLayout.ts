@@ -1583,6 +1583,27 @@ const assertReleasesWithinBudget = (scenario: ComposedSiteDef, rules: readonly E
   }
 };
 
+/** Places a place ask, or refuses the site with what was placed before it. */
+const placeAskOrRefuse = (state: PlacementState, ask: Ask) => {
+  const refused = placeAsk(state, ask);
+  if (!refused) {
+    return;
+  }
+  const { scenario, buildings, tracks, origins } = state;
+  throw new ComposedSiteRefusal(
+    `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${scenario.placement.attempts} attempts` +
+      (refused.reason ? `: ${refused.reason}` : ''),
+    refused,
+    {
+      bounds: scenario.bounds,
+      buildings: [...buildings],
+      tracks: [...tracks],
+      // Every fill follows every place ask (see `composedSiteIssues`), and anchors resolve after the asks.
+      composition: { buildings: [...origins], fills: [], anchors: [] },
+    },
+  );
+};
+
 export const composeLayout = (
   seed: number,
   registry: Registry,
@@ -1627,21 +1648,7 @@ export const composeLayout = (
     if (ask.kind === 'fill') {
       fills.push(placeFill(state, ask, actors));
     } else {
-      const refused = placeAsk(state, ask);
-      if (refused) {
-        throw new ComposedSiteRefusal(
-          `Composed site "${scenario.id}": ask "${ask.id}" did not fit after ${scenario.placement.attempts} attempts` +
-            (refused.reason ? `: ${refused.reason}` : ''),
-          refused,
-          {
-            bounds: scenario.bounds,
-            buildings: [...buildings],
-            tracks: [...tracks],
-            // Every fill follows every place ask (see `composedSiteIssues`), and anchors resolve after the asks.
-            composition: { buildings: [...origins], fills: [], anchors: [] },
-          },
-        );
-      }
+      placeAskOrRefuse(state, ask);
     }
   }
   const layout: SiteLayoutDef = {
