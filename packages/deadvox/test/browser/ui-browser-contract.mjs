@@ -2945,11 +2945,20 @@ try {
     headedBy(pinnedLines[0], rowTemplate) && headedBy(pinnedLines[1], rowAsk),
     `clicking a destination row pins its card, ${rowTemplate} for ${rowAsk}: ${JSON.stringify(pinnedLines)}`,
   );
+  // A layer switch is kept in the URL, so a link reproduces the layers a review looked at.
+  await mapPage.check('#layers input[value="anchors"]');
+  assert.equal(
+    new URL(mapPage.url()).searchParams.get('layers'),
+    'anchors',
+    'switching on a layer names it in the URL',
+  );
+  // The layer draws on the next frame, so an error it raises lands before the check.
+  await mapPage.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(undefined))));
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();
 
   process.stdout.write(
-    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin.\n',
+    'UI browser contract passed: container drag/drop, pointer-locked menus, cursor clicks/focus, combo box choice without blur, spawn count, V status, audio volume persistence, unlock, menu/browser keys, inventory stats, review map seed and site steps, review map destination pin and layer switch.\n',
   );
 } catch (error) {
   if (viteDiagnostics.state !== 'listening') {

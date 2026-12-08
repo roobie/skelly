@@ -10,4 +10,12 @@ describe('site map URL', () => {
 
     expect(read(siteMapHref(page, { seed: 5 }))).toEqual({ ...read(page), seed: 5 });
   });
+
+  it('keeps the layers switched on through a link, and only those', () => {
+    const page = 'https://example.test/skelly/map.html?site=holdout&seed=4';
+    const layered = siteMapHref(page, { layers: ['anchors', 'grid'] });
+
+    expect(read(layered)).toEqual({ ...read(page), layers: ['grid', 'anchors'] });
+    expect(read(siteMapHref(layered, { layers: [] }))).toEqual(read(page));
+  });
 });

@@ -36,6 +36,9 @@
       #destinations h4 { margin: 6px 0 2px; color: #586358; font-size: 11px; font-weight: 600; }
       #destinations .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
       #destinations .destination { display: block; width: 100%; margin: 2px 0; padding: 4px 7px; text-align: left; }
+      #layers label { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+      #layers .layer-legend { margin: 2px 0 0 22px; padding: 0; list-style: none; font-size: 11px; line-height: 1.5; color: #4b564d; }
+      #layers .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 1px solid #252d2b; }
       #card { position: absolute; z-index: 2; max-width: 300px; padding: 7px 9px; color: #f7f3e9; background: #17201de8; border-radius: 3px; font-size: 12px; line-height: 1.45; pointer-events: none; }
       #error { position: fixed; z-index: 3; left: 12px; bottom: 12px; max-width: 80%; color: #8b1720; background: #fff5ee; padding: 8px 10px; font-weight: 700; }
       #close { display: none; }
@@ -106,6 +109,8 @@
           <p class="quiet">Zoom in to read each footprint's ask, what stands there and its value class. Rows stand under their ask and, in a fill, under each value class with its colour; each gives the distance and compass point from the start. Click one to zoom there and pin its card.</p>
           <div id="destinations"></div>
         </div>
+        <h2>Layers</h2>
+        <div id="layers"></div>
         <h2>Selected ground</h2>
         <div id="point">Click a point on the map.</div>
         <h2>Map layers</h2>

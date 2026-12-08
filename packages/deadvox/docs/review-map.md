@@ -7,6 +7,7 @@ read_if:
   - you change how the map follows content edits or its game link
   - you change how the map labels or colours a composed site's destinations
   - you change the map's destination list, hover card or what the card says about loot and occupants
+  - you change the map's switchable layers (fill cells, distance rings, anchors and releases, roaming groups or occupants)
 ---
 
 # Review map
@@ -56,6 +57,24 @@ own constructor stocks the game with, and its marker spawns from the actors the 
 starts with, so the card cannot drift from what a run holds. See
 `packages/engine/src/core/authoredSite.ts`, `buildingLoot` and `actorSpawns`, and
 `src/siteMapInspect.ts`, `cardLines`.
+
+## Layers
+
+Fill cells, distance rings, anchors, roaming groups and occupants are layers a review
+switches on, all off until it does, so the plain map stays readable and a review adds
+only what its question needs. The switched layers live in the URL, and the picked
+destination does not, so a link reproduces what a review looked at without fixing
+where it ended up. See `src/siteMapUrl.ts`, `MAP_LAYERS`.
+
+Each layer draws what the built site already holds: the fill cells' outcomes from the
+composition record, the roaming groups from the layout, the occupants from the actors
+the site starts with, and the releases from the event rules the session runs, wave
+director's included. A release names its anchor only by cell, and anchors never share
+a cell because each reserves its ground (see
+`packages/engine/src/core/composeLayout.ts`, `anchorCleared`), so the cell finds its
+anchor. See
+`src/siteMapInspect.ts`, `releasesByAnchor` and `mapAnchors`, and
+`src/siteMapOverlay.ts`, `LAYER_LEGEND`.
 
 ## Iterating on a site
 
