@@ -172,10 +172,10 @@ local siteName(id) =
   // The part a tyre family gives to a wheel or track.
   tyred(tyre):: { vehicle+: { tyre: tyre } },
   // A fuel tank holds what real vehicles of its class hold, in whole litres; the voxel tank models are smaller than real
-  // tanks, so their volume is not the measure. It leaves the factory empty; a placement fills it. Gasoline is the only
-  // motor fuel content has, so every tank takes it whatever its engine burns, until #2299.
-  fuelTank(litres):: {
-    vessel: { capacityMicrolitres: litres * 1000000, accepts: ['gasoline'], initialContents: { kind: 'empty' } },
+  // tanks, so their volume is not the measure. It takes the one fuel its vehicle's engine burns, and leaves the factory
+  // empty; a placement fills it.
+  fuelTank(litres, fuel):: {
+    vessel: { capacityMicrolitres: litres * 1000000, accepts: [fuel], initialContents: { kind: 'empty' } },
   },
   // A hand-authored build's drive links: fittings by id, each taking its drive from the fitting (and output) `links`
   // names. A fitting not named takes none.

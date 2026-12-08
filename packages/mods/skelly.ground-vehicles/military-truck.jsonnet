@@ -115,6 +115,7 @@ local bogieTruck = cargoTruck + {
           torqueCurve: [[700, 700], [1300, 950], [1900, 1050], [2500, 900], [3000, 700]],
           brakingNm: 180,
           startSimSeconds: 1.2,
+          fuel: 'diesel',
         },
       },
     },
@@ -136,7 +137,7 @@ local bogieTruck = cargoTruck + {
     part('military_truck_front_shaft', 'Military truck front shaft', [8, 1], []),
     part('military_truck_winch', 'Military truck winch', [6, 4], []),
     // A military cargo truck's tank, 200 to 300 L.
-    part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']) + vehicles.fuelTank(250),
+    part('military_truck_fuel_tank', 'Military truck fuel tank', [9, 5], ['fuel']) + vehicles.fuelTank(250, 'diesel'),
     part('military_truck_wheel', 'Military truck wheel', [6, 6], ['wheel'], tyreVoice=vehicles.voices.tyres.heavy) + vehicles.tyred(vehicles.tyres.heavy),
     part('military_truck_door', 'Military truck door', pileSize, ['entry', 'glazing', 'protection'], opening=opens.door),
     part('military_truck_wing', 'Military truck wing', pileSize, ['structure', 'protection']),

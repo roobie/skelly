@@ -220,8 +220,12 @@ class hold, so a scenario's few litres or full tank reads as it would in a real 
 smaller than real tanks, so their volume is not the measure; see
 `packages/mods/skelly.ground-vehicles/vehicles.libsonnet`, `fuelTank`. A tank leaves the factory empty, and a parked
 vehicle's placement says what it holds (`packages/engine/src/core/schema/layouts.ts`, `ParkedVehicleFields`), as it
-says which parts stand worn. Every tank takes gasoline whatever its engine burns, and engines burn nothing, so a fill
-changes no driving until engine fuel kinds and consumption land (#2299).
+says which parts stand worn.
+
+Each engine names the liquid it burns, petrol or diesel as the real engine does, and each tank takes only its engine's
+fuel, so a diesel truck cannot be filled from a petrol can. Validation refuses a blueprint whose tank does not take what
+its engine burns; see `packages/engine/src/core/vehicleBlueprint.ts`, `fuelIssues`. Engines burn nothing until
+consumption lands (#2299), so a fill changes no driving.
 
 ### Parked vehicles hold level ground
 

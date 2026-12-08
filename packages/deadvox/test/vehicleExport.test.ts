@@ -311,7 +311,17 @@ describe('vehicle export contract', () => {
       'vehicleBlueprints[0].fittings',
     ],
     ['an anti-roll bar with both its wheels on one side', barredAxle(0.5, 1), 'vehicleBlueprints[0].fittings'],
+    [
+      'a fuel tank that does not take what its engine burns',
+      blueprint(fitting('engine', 'hoist_engine'), fitting('tank', 'fuel_tank_car', ['engine'])),
+      'vehicleBlueprints[0].fittings[1]',
+    ],
   ];
+  it('takes a fuel tank that holds what its engine burns', () => {
+    expect(
+      withMod(blueprint(fitting('engine', 'hoist_engine'), fitting('tank', 'hoist_fuel_tank', ['engine']))).issues,
+    ).toEqual([]);
+  });
   it('takes an anti-roll bar with a wheel on each side', () => {
     expect(withMod(barredAxle(0.5, -0.5)).issues).toEqual([]);
   });

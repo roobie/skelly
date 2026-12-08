@@ -11,6 +11,7 @@ import { type CargoCells, cargoGrid, fitIssue, placementRegion } from './cargoSp
 import type { Registry } from './content.ts';
 import { admitsType } from './holders.ts';
 import type { Item } from './items.ts';
+import { vesselAccepts } from './liquids.ts';
 import type {
   ContentSection,
   ItemDef,
@@ -356,6 +357,32 @@ const driveIssues = (registry: Registry, fittings: readonly VehicleFittingDef[])
       )
     : [];
 
+/**
+ * Fuel tanks that do not take what an engine of the same vehicle burns: a petrol tank on a diesel truck could never be
+ * filled with the fuel that runs it.
+ */
+const fuelIssues = (registry: Registry, fittings: readonly VehicleFittingDef[]): PathIssue[] => {
+  const burnt = fittings.flatMap(({ part }) => {
+    const fuel = registry.items.get(part)?.vehicle?.engine?.fuel;
+    return fuel === undefined ? [] : [{ engine: part, fuel }];
+  });
+  return fittings.flatMap(({ part }, i): PathIssue[] => {
+    const item = registry.items.get(part);
+    if (!(item?.vessel && item.vehicle?.capabilities.includes('fuel'))) {
+      return [];
+    }
+    const { vessel } = item;
+    return burnt
+      .filter(({ fuel }) => !vesselAccepts(vessel, fuel))
+      .map(
+        ({ engine, fuel }): PathIssue => [
+          `.fittings[${i}]`,
+          `fuel tank "${part}" does not take "${fuel}", which engine "${engine}" burns`,
+        ],
+      );
+  });
+};
+
 /** A blueprint's own issues; it is placed only once its references and parts are sound. */
 const blueprintIssues = (
   registry: Registry,
@@ -376,6 +403,7 @@ const blueprintIssues = (
     ...(addons ? placementIssues(registry, fittings, cellMetres) : []),
     ...couplingIssues(registry, fittings),
     ...driveIssues(registry, fittings),
+    ...fuelIssues(registry, fittings),
   ];
 };
 

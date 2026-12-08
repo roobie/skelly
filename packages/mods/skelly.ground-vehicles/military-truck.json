@@ -14,6 +14,7 @@
         },
         "engine": {
           "brakingNm": 180,
+          "fuel": "diesel",
           "idleRevs": 700,
           "redlineRevs": 3000,
           "startSimSeconds": 1.2,
@@ -475,7 +476,7 @@
         }
       },
       "vessel": {
-        "accepts": ["gasoline"],
+        "accepts": ["diesel"],
         "capacityMicrolitres": 250000000,
         "initialContents": {
           "kind": "empty"
