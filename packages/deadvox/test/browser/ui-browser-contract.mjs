@@ -2933,13 +2933,17 @@ try {
   );
   const firstRow = mapPage.locator('#destinations .destination').first();
   const rowAsk = await firstRow.getAttribute('data-ask');
-  assert.ok(rowAsk, 'a destination row names its ask');
+  const rowTemplate = await firstRow.getAttribute('data-template');
+  assert.ok(rowAsk && rowTemplate, 'a destination row names its ask and template');
   await firstRow.click();
-  // A card line heads with the ask, alone or before its value class; the template's name may contain the ask's.
+  // The card heads with the template, alone or before its style, then the ask, alone or before its value class; a
+  // whole-text match would pass on the template alone, whose name may contain the ask's.
   const pinnedLines = await mapPage.locator('#point > *').allTextContents();
+  /** @param {string | undefined} line @param {string} head */
+  const headedBy = (line, head) => line === head || Boolean(line?.startsWith(`${head} · `));
   assert.ok(
-    pinnedLines.some((line) => line === rowAsk || line.startsWith(`${rowAsk} · `)),
-    `clicking a destination row pins a card naming its ask ${rowAsk}: ${JSON.stringify(pinnedLines)}`,
+    headedBy(pinnedLines[0], rowTemplate) && headedBy(pinnedLines[1], rowAsk),
+    `clicking a destination row pins its card, ${rowTemplate} for ${rowAsk}: ${JSON.stringify(pinnedLines)}`,
   );
   assert.deepEqual(mapErrors, [], 'the review map raises no page errors');
   await mapPage.close();

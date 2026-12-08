@@ -17,6 +17,7 @@ import {
   LABEL_PX,
   labelFont,
   type OverlayView,
+  valueClassColours,
 } from './siteMapOverlay.ts';
 import { type MapRender, mapColumns, renderMap } from './siteMapRender.ts';
 import { parseSeed, readSiteMapUrl, type SiteMapState, siteMapHref } from './siteMapUrl.ts';
@@ -71,6 +72,8 @@ let wantedSlice: number | undefined;
 let view: SiteMapView = state.view;
 let viewport: Viewport | undefined;
 let selected: { x: number; y: number; z: number } | undefined;
+/** The destination the hover card shows, so moving within one footprint keeps its card. */
+let hoveredCard: { generation: Generation; index: number } | undefined;
 /** The destination whose card is pinned in the selected-ground panel. */
 let picked: Destination | undefined;
 let drag:
@@ -152,29 +155,54 @@ const cardElements = (lines: readonly string[]): HTMLElement[] =>
     return element;
   });
 
-/** Lists the shown site's destinations under their asks; a row zooms to its footprint and pins its card. */
-const showDestinations = (list: readonly Destination[]) => {
+/** A value class's sub-heading in the destination list, with the swatch its footprints are filled with. */
+const classHeading = (pool: string, colour: string | undefined): HTMLElement => {
+  const heading = document.createElement('h4');
+  const swatch = document.createElement('span');
+  swatch.className = 'swatch';
+  swatch.style.background = colour ?? 'transparent';
+  heading.append(swatch, pool);
+  return heading;
+};
+
+const destinationRow = (destination: Destination): HTMLElement => {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'destination';
+  row.dataset.ask = destination.ask;
+  row.dataset.template = destination.template;
+  row.textContent = `${destination.template} · ${whereFromStart(destination)}`;
+  row.title = destination.ask;
+  row.addEventListener('click', () => {
+    selected = undefined;
+    zoomTo(destination);
+    pin(destination, []);
+  });
+  return row;
+};
+
+/**
+ * Lists the shown site's destinations under their asks and, within a fill, under each value class; a row zooms to its
+ * footprint and pins its card.
+ */
+const showDestinations = (model: SiteMapModel, list: readonly Destination[]) => {
   document.documentElement.dataset.destinations = String(list.length);
-  let group: string | undefined;
+  const colours = valueClassColours(model.composition);
+  let previous: Destination | undefined;
   destinationList.replaceChildren(
     ...list.flatMap((destination) => {
-      const heading = destination.group === group ? [] : [document.createElement('h3')];
-      ({ group } = destination);
-      for (const element of heading) {
-        element.textContent = group;
+      const { group, pool } = destination;
+      const newGroup = group !== previous?.group;
+      const headings: HTMLElement[] = [];
+      if (newGroup) {
+        headings.push(document.createElement('h3'));
+        headings[0]!.textContent = group;
       }
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'destination';
-      row.dataset.ask = destination.ask;
-      row.textContent = `${destination.template} · ${whereFromStart(destination)}`;
-      row.title = destination.ask;
-      row.addEventListener('click', () => {
-        selected = undefined;
-        zoomTo(destination);
-        pin(destination, []);
-      });
-      return [...heading, row];
+      if (pool !== undefined && (newGroup || pool !== previous?.pool)) {
+        headings.push(classHeading(pool, colours.get(pool)));
+      }
+      previous = destination;
+      return [...headings, destinationRow(destination)];
     }),
   );
 };
@@ -183,7 +211,7 @@ const showDestinations = (list: readonly Destination[]) => {
 const showLegend = (model: SiteMapModel, list: readonly Destination[]) => {
   const entries = destinationLegend(model.composition);
   legendPanel.hidden = entries.length === 0 && list.length === 0;
-  showDestinations(list);
+  showDestinations(model, list);
   legend.replaceChildren(
     ...entries.map(({ colour, label: text }) => {
       const item = document.createElement('li');
@@ -233,6 +261,10 @@ const fitToBounds = () => {
 /** Margin around a destination the list zooms to, so its yard and neighbours show. */
 const ZOOM_MARGIN_METRES = 12;
 
+/** The zoom range from a quarter of the fitted scale to 24 times it. */
+const clampScale = ({ fitScale }: Viewport, scale: number): number =>
+  Math.max(fitScale * 0.25, Math.min(fitScale * 24, scale));
+
 function zoomTo({ rect: footprint }: Destination) {
   if (!(generation && viewport)) {
     return;
@@ -241,10 +273,7 @@ function zoomTo({ rect: footprint }: Destination) {
   const { bounds } = generation.model;
   const width = footprint.x1 - footprint.x0 + ZOOM_MARGIN_METRES * 2;
   const height = footprint.z1 - footprint.z0 + ZOOM_MARGIN_METRES * 2;
-  const scale = Math.max(
-    viewport.fitScale * 0.25,
-    Math.min(viewport.fitScale * 24, rect.width / width, rect.height / height),
-  );
+  const scale = clampScale(viewport, Math.min(rect.width / width, rect.height / height));
   viewport.scale = scale;
   viewport.x = rect.width / 2 - ((footprint.x0 + footprint.x1) / 2 - bounds.minX) * scale;
   viewport.y = rect.height / 2 - ((footprint.z0 + footprint.z1) / 2 - bounds.minZ) * scale;
@@ -627,6 +656,9 @@ const show = (next: SiteMapState, placement: Placement): boolean => {
     settling: false,
   };
   delete document.documentElement.dataset.ready;
+  // A card for the last seed's building would describe ground that has changed under the pointer.
+  card.hidden = true;
+  hoveredCard = undefined;
   place(placement, previous?.model.bounds, model.bounds);
   clearSelection();
   updateWorldControls(model);
@@ -710,7 +742,11 @@ const hoverAt = (clientX: number, clientY: number) => {
   if (!(current && hovered)) {
     return;
   }
-  card.replaceChildren(...cardElements(cardLines(current.model, hovered)));
+  // The card reads the site's loot, so it is built once per destination hovered, not on every move.
+  if (hoveredCard?.generation !== current || hoveredCard.index !== hovered.index) {
+    card.replaceChildren(...cardElements(cardLines(current.model, hovered)));
+    hoveredCard = { generation: current, index: hovered.index };
+  }
   const stage = canvas.getBoundingClientRect();
   const left = clientX - stage.left + 16;
   card.style.left = `${Math.min(left, stage.width - card.offsetWidth - 8)}px`;
@@ -891,10 +927,7 @@ canvas.addEventListener(
       (sy - viewport.y) / (viewport.scale * BLOCK_SIZE),
       siteMapGrid(generation.model),
     );
-    const nextScale = Math.max(
-      viewport.fitScale * 0.25,
-      Math.min(viewport.fitScale * 24, viewport.scale * Math.exp(-event.deltaY * 0.001)),
-    );
+    const nextScale = clampScale(viewport, viewport.scale * Math.exp(-event.deltaY * 0.001));
     viewport.scale = nextScale;
     viewport.x = sx - (anchor.x - bounds.minX) * nextScale;
     viewport.y = sy - (anchor.z - bounds.minZ) * nextScale;

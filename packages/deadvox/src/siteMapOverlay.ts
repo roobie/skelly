@@ -1,7 +1,7 @@
 // The map's vector layer: the built layout's tracks and footprints, labelled and coloured by what placed them. Why the
 // map reads the composer's own record: `docs/review-map.md`, "Destinations".
 import type { BuildingOrigin, SiteComposition } from '@skelly/engine/world';
-import { type MapBuilding, mapBuildings, rowName } from './siteMapInspect.ts';
+import { type MapBuilding, mapBuildings, valueClasses } from './siteMapInspect.ts';
 import type { SiteMapModel } from './siteMapModel.ts';
 
 /** On-map text: grid, building and player labels, sized for reading at a glance over the terrain. */
@@ -26,30 +26,23 @@ interface LegendEntry {
   label: string;
 }
 
-/** Each value class once, in the order the fills' rows first name it, with every row that draws from it. */
-const valueClasses = (composition: SiteComposition): Map<string, { colour: string; rows: string[] }> => {
-  const classes = new Map<string, { colour: string; rows: string[] }>();
-  for (const fill of composition.fills) {
-    for (const { fillRow, pool } of fill.rows) {
-      const known = classes.get(pool);
-      const row = `${fill.ask} ${rowName(fillRow)}`;
-      if (known) {
-        known.rows.push(row);
-      } else {
-        classes.set(pool, { colour: CLASS_COLOURS[classes.size % CLASS_COLOURS.length]!, rows: [row] });
-      }
-    }
-  }
-  return classes;
-};
+/** Each value class's colour, by its place in the order the fill rows name their pools. */
+export const valueClassColours = (composition: SiteComposition | undefined): Map<string, string> =>
+  new Map(
+    [...(composition ? valueClasses(composition).keys() : [])].map((pool, index) => [
+      pool,
+      CLASS_COLOURS[index % CLASS_COLOURS.length]!,
+    ]),
+  );
 
 /** The legend for a composed site's footprints; none for a layout drawn as authored. */
 export const destinationLegend = (composition: SiteComposition | undefined): LegendEntry[] => {
   if (!composition) {
     return [];
   }
-  const classes = [...valueClasses(composition)].map(([pool, { colour, rows }]) => ({
-    colour,
+  const colours = valueClassColours(composition);
+  const classes = [...valueClasses(composition)].map(([pool, rows]) => ({
+    colour: colours.get(pool)!,
     label: `${pool} · ${rows.join(', ')}`,
   }));
   return [
@@ -61,10 +54,10 @@ export const destinationLegend = (composition: SiteComposition | undefined): Leg
   ];
 };
 
-const fillOf = (origin: BuildingOrigin | undefined, classes: ReturnType<typeof valueClasses> | undefined): string => {
+const fillOf = (origin: BuildingOrigin | undefined, colours: ReadonlyMap<string, string>): string => {
   switch (origin?.role) {
     case 'cell':
-      return classes?.get(origin.pool)?.colour ?? PLAIN_COLOUR;
+      return colours.get(origin.pool) ?? PLAIN_COLOUR;
     case 'transition':
       return TRANSITION_COLOUR;
     default:
@@ -118,12 +111,12 @@ const drawLabel = (
 
 /** Each footprint filled with its value class's colour, labelled once the zoom leaves room for words. */
 export const drawBuildings = (ctx: CanvasRenderingContext2D, model: SiteMapModel, view: OverlayView) => {
-  const classes = model.composition && valueClasses(model.composition);
+  const colours = valueClassColours(model.composition);
   for (const { rect, origin, ask, kind, valueClass } of mapBuildings(model)) {
     const [x, y] = view.point(rect.x0, rect.z0);
     const w = (rect.x1 - rect.x0) * view.scale;
     const h = (rect.z1 - rect.z0) * view.scale;
-    ctx.fillStyle = `${fillOf(origin, classes)}d9`;
+    ctx.fillStyle = `${fillOf(origin, colours)}d9`;
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = '#252d2b';
     ctx.lineWidth = 1.2;

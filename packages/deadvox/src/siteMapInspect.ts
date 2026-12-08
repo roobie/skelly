@@ -3,12 +3,32 @@
 // "Destinations".
 import { compareCodeUnits } from '@skelly/engine/packs';
 import { buildingBounds } from '@skelly/engine/terrain';
-import { type BuildingOrigin, buildingSource, compassBearing, type FillRowId } from '@skelly/engine/world';
+import {
+  type BuildingOrigin,
+  buildingSource,
+  compassBearing,
+  type FillRowId,
+  type SiteComposition,
+} from '@skelly/engine/world';
 import type { SiteMapModel } from './siteMapModel.ts';
 
 type Rect = ReturnType<typeof buildingBounds>;
 
-export const rowName = (fillRow: FillRowId): string => (fillRow === 'rest' ? 'rest' : `mix[${fillRow}]`);
+const rowName = (fillRow: FillRowId): string => (fillRow === 'rest' ? 'rest' : `mix[${fillRow}]`);
+
+/**
+ * Each value class once, in the order the fills' rows first name it, with every row that draws from it. The legend,
+ * the footprint colours and the destination list all follow this order.
+ */
+export const valueClasses = (composition: SiteComposition): Map<string, string[]> => {
+  const classes = new Map<string, string[]>();
+  for (const fill of composition.fills) {
+    for (const { fillRow, pool } of fill.rows) {
+      classes.set(pool, [...(classes.get(pool) ?? []), `${fill.ask} ${rowName(fillRow)}`]);
+    }
+  }
+  return classes;
+};
 
 /** One building the map draws, with the label lines that name it. */
 export interface MapBuilding {
@@ -16,7 +36,7 @@ export interface MapBuilding {
   index: number;
   rect: Rect;
   origin: BuildingOrigin | undefined;
-  /** What placed it: a place ask's id, a fill ask with its cell, or a link. */
+  /** What placed it: a place ask's id, a fill ask with its cell, a link, or for a layout drawn as authored its index. */
   ask: string;
   /** The template or assembly standing there. */
   template: string;
@@ -26,7 +46,7 @@ export interface MapBuilding {
   valueClass?: string;
 }
 
-const originLabel = (origin: BuildingOrigin | undefined): Pick<MapBuilding, 'ask' | 'valueClass'> => {
+const originLabel = (origin: BuildingOrigin | undefined, index: number): Pick<MapBuilding, 'ask' | 'valueClass'> => {
   switch (origin?.role) {
     case 'ask':
       return origin.pool === undefined ? { ask: origin.ask } : { ask: origin.ask, valueClass: origin.pool };
@@ -38,7 +58,7 @@ const originLabel = (origin: BuildingOrigin | undefined): Pick<MapBuilding, 'ask
     case 'transition':
       return { ask: `link ${origin.link}` };
     default:
-      return { ask: '' };
+      return { ask: `building ${index}` };
   }
 };
 
@@ -56,7 +76,7 @@ export const mapBuildings = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
         index,
         rect: buildingBounds(building, source.definition.size),
         origin,
-        ...originLabel(origin),
+        ...originLabel(origin, index),
         template: building.template,
         kind: [building.template, building.style, brief && `brief ${brief}`].filter(Boolean).join(' · '),
       },
@@ -78,13 +98,18 @@ const compassPoint = (bearing: number): string => COMPASS[Math.round(bearing / 4
 export interface Destination extends MapBuilding {
   /** What the list groups it under: its ask, or the layout for one drawn as authored. */
   group: string;
+  /** The value class its footprint is coloured by: a fill cell's pool. */
+  pool: string | undefined;
   distance: number;
   bearing: number;
 }
 
 const centre = ({ x0, z0, x1, z1 }: Rect): [number, number] => [(x0 + x1) / 2, (z0 + z1) / 2];
 
-/** The destinations grouped by ask in the order they were placed, then by value class, nearest first. */
+/**
+ * The destinations grouped by ask in the order they were placed, then by value class in the legend's order, nearest
+ * first.
+ */
 export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'composition'>): Destination[] => {
   const start = model.layout?.player.position;
   if (!start) {
@@ -95,21 +120,21 @@ export const destinations = (model: Pick<SiteMapModel, 'content' | 'layout' | 'c
     .filter(({ origin }) => origin?.role !== 'transition')
     .map((building) => {
       const to = centre(building.rect);
-      const group =
-        building.origin?.role === 'ask' || building.origin?.role === 'cell' ? building.origin.ask : 'layout';
+      const { origin } = building;
       return {
         ...building,
-        group,
+        group: origin?.role === 'ask' || origin?.role === 'cell' ? origin.ask : 'layout',
+        pool: origin?.role === 'cell' ? origin.pool : undefined,
         distance: Math.hypot(to[0] - from[0], to[1] - from[1]),
         bearing: bearingBetween(from, to),
       };
     });
   const groups = [...new Set(listed.map(({ group }) => group))];
+  const classes = [...(model.composition ? valueClasses(model.composition).keys() : [])];
+  const classRank = ({ pool }: Destination) => (pool === undefined ? -1 : classes.indexOf(pool));
   return listed.sort(
     (a, b) =>
-      groups.indexOf(a.group) - groups.indexOf(b.group) ||
-      compareCodeUnits(a.valueClass ?? '', b.valueClass ?? '') ||
-      a.distance - b.distance,
+      groups.indexOf(a.group) - groups.indexOf(b.group) || classRank(a) - classRank(b) || a.distance - b.distance,
   );
 };
 

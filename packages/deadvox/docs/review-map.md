@@ -40,11 +40,14 @@ is plain data so a seed sweep can read the same outcomes. See
 A value class is the pool its fill row draws from, since content already names value
 through pools and a second label would have to be kept in step with them. Colours follow
 the order in which the fill rows name their pools, so content can add or rename a class
-without a code change. See `src/siteMapOverlay.ts`, `destinationLegend`.
+without a code change. See `src/siteMapInspect.ts`, `valueClasses`, and
+`src/siteMapOverlay.ts`, `destinationLegend`.
 
 The destination list and the hover card are how a review walks a seed: each building but
-a road's transitions, grouped by the ask that placed it, with its distance and compass
-point from the player's start. Bearings follow the game's compass, north at −z, so a card
+a road's transitions, grouped by the ask that placed it and, within a fill, by value class
+under the legend's swatch and order, with its distance and compass point from the
+player's start. A layout drawn as authored has no asks, so its buildings go by their
+index in the layout. Bearings follow the game's compass, north at −z, so a card
 reads the same as the player's heading. See `src/siteMapInspect.ts`, `destinations` and
 `bearingBetween`.
 
