@@ -348,14 +348,18 @@ it('resolves anchors once and gives each wave a named anchor cell without append
       trigger: { kind: 'elapsed', afterGameHours: gameHours(1) },
       conditions: [],
       effects: [
-        { kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: ['approach_a', 'approach_b'] },
+        {
+          kind: 'releaseHorde',
+          members: [{ actor: 'fixture_settlement_actor', count: 1 }],
+          at: ['approach_a', 'approach_b'],
+        },
       ],
     },
     {
       id: 'second',
       trigger: { kind: 'elapsed', afterGameHours: gameHours(2) },
       conditions: [],
-      effects: [{ kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: 'approach_b' }],
+      effects: [{ kind: 'releaseHorde', members: [{ actor: 'fixture_settlement_actor', count: 1 }], at: 'approach_b' }],
     },
   ];
   const { registry, issues } = load(scenario);
@@ -481,7 +485,7 @@ it('rejects missing and duplicate anchor references at load and never accepts wa
       id: 'wave',
       trigger: { kind: 'elapsed', afterGameHours: gameHours(1) },
       conditions: [],
-      effects: [{ kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: 'missing' }],
+      effects: [{ kind: 'releaseHorde', members: [{ actor: 'fixture_settlement_actor', count: 1 }], at: 'missing' }],
     },
   ];
   const { issues } = load(scenario);
@@ -495,11 +499,100 @@ it('rejects missing and duplicate anchor references at load and never accepts wa
       eventRules: [
         {
           ...scenario.eventRules[0],
-          effects: [{ kind: 'releaseHorde', actor: 'fixture_settlement_actor', count: 1, at: [0, 1, 0] }],
+          effects: [
+            { kind: 'releaseHorde', members: [{ actor: 'fixture_settlement_actor', count: 1 }], at: [0, 1, 0] },
+          ],
         },
       ],
     }),
   ).toThrow();
+});
+
+/** A director as content authors it, in hours; fixture tuning only. */
+const wavesFixture = (change: Record<string, unknown> = {}) => ({
+  edges: ['approach_a'],
+  horizonGameHours: 72,
+  slotGameHours: 24,
+  threat: [{ atGameHours: 0, threat: 4 }],
+  beats: [
+    {
+      id: 'probe',
+      firstSlot: 0,
+      gaps: [{ slots: 1, weight: 1 }],
+      share: [0.5, 1],
+      within: { fromGameHours: 12, toGameHours: 20 },
+    },
+  ],
+  roster: [{ actor: 'fixture_settlement_actor', cost: 1, unlockGameHours: 0 }],
+  ...change,
+});
+
+const withWaves = (waves: ReturnType<typeof wavesFixture>, change: Partial<ComposedSiteDef> = {}): ComposedSiteDef =>
+  ({ ...scenarioFixture(), anchors: [edgeAnchor('approach_a')], waves, ...change }) as ComposedSiteDef;
+
+it('appends the director’s waves to the compiled rules, each released at an edge anchor', () => {
+  const scenario = withWaves(wavesFixture());
+  const { registry, issues } = load(scenario);
+  expect(issues).toEqual([]);
+  const admitted = registry.scenarios.get(scenario.id) as ComposedSiteDef;
+  const { eventRules, anchors } = composeLayout(11, registry, admitted);
+  const waves = eventRules.filter(({ id }) => id.startsWith('wave:'));
+  expect(waves.length).toBeGreaterThan(0);
+  for (const rule of waves) {
+    for (const effect of rule.effects) {
+      expect(effect.at).toEqual(anchors.approach_a);
+    }
+  }
+});
+
+it.each([
+  ['no horde count budget', {}, { hordeCountBudget: undefined }, ['.waves', 'needs an authored horde count budget']],
+  ['an unknown edge anchor', { edges: ['missing'] }, {}, ['.waves.edges[0]', 'no anchor "missing"']],
+  [
+    'an unknown roster actor',
+    { roster: [{ actor: 'missing_actor', cost: 1, unlockGameHours: 0 }] },
+    {},
+    ['.waves.roster[0].actor', 'no actor type'],
+  ],
+  [
+    'a roster row that unlocks after the last wave can arrive',
+    { roster: [{ actor: 'fixture_settlement_actor', cost: 1, unlockGameHours: 120 }] },
+    {},
+    ['.waves.roster[0].unlockGameHours', 'unlocks after the last wave'],
+  ],
+  [
+    'a roster row no wave can afford',
+    { roster: [{ actor: 'fixture_settlement_actor', cost: 5, unlockGameHours: 0 }] },
+    {},
+    ['.waves.roster[0].cost', 'no wave can afford it'],
+  ],
+  [
+    'a roster row allowed more than the horde count budget',
+    { roster: [{ actor: 'fixture_settlement_actor', cost: 1, unlockGameHours: 0, most: 2 }] },
+    {},
+    ['.waves.roster[0].most', 'exceeds horde count budget'],
+  ],
+  [
+    'an arrival past its slot',
+    {
+      beats: [
+        {
+          id: 'probe',
+          firstSlot: 0,
+          gaps: [{ slots: 1, weight: 1 }],
+          share: [0.5, 1],
+          within: { fromGameHours: 12, toGameHours: 30 },
+        },
+      ],
+    },
+    {},
+    ['.waves.beats[0].within.toGameHours', 'inside the slot'],
+  ],
+] as const)('rejects a wave director with %s', (_label, change, scenarioChange, [pathEnd, message]) => {
+  const scenario = withWaves(wavesFixture(change), scenarioChange);
+  const { registry, issues } = load(scenario);
+  expect(issues.some(({ path, message: text }) => path.endsWith(pathEnd) && text.includes(message))).toBe(true);
+  expect(registry.scenarios.has(scenario.id)).toBe(false);
 });
 
 it('rejects distance references that are missing or not earlier in authored order', () => {

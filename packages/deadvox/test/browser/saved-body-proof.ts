@@ -25,7 +25,7 @@ export const savedBodyProof = async (play: PlayTestHandle) => {
   };
   const subjects = () =>
     [...session.actors.store.entries()]
-      .filter(([, actor]) => actor.type.id === 'shambler')
+      .filter(([, actor]) => actor.type.id === 'saved_body_shambler')
       .map(([id, actor]) => ({ id, position: actor.body.pos.map((v) => v * blockSize) as Vec3 }));
   const lookAt = (point: readonly number[]) => {
     const eye = play.eye().map((v) => v * blockSize);

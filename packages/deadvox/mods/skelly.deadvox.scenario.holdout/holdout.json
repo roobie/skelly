@@ -590,10 +590,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 8,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 8
+                }
+              ]
             }
           ],
           "id": "holding_wave_1",
@@ -605,10 +609,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 12,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 12
+                }
+              ]
             }
           ],
           "id": "holding_wave_2",
@@ -620,10 +628,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_3",
@@ -635,10 +647,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_4",
@@ -650,10 +666,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_5",
@@ -665,10 +685,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_6",
@@ -680,10 +704,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_7",
@@ -695,10 +723,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_8",
@@ -710,10 +742,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_9",
@@ -725,10 +761,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_10",
@@ -740,10 +780,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_11",
@@ -755,10 +799,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_12",
@@ -770,10 +818,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_13",
@@ -785,10 +837,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_14",
@@ -800,10 +856,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_15",
@@ -815,10 +875,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_16",
@@ -830,10 +894,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_17",
@@ -845,10 +913,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_18",
@@ -860,10 +932,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_19",
@@ -875,10 +951,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_20",
@@ -890,10 +970,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_21",
@@ -905,10 +989,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_22",
@@ -920,10 +1008,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_23",
@@ -935,10 +1027,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_24",
@@ -950,10 +1046,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_25",
@@ -965,10 +1065,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_26",
@@ -980,10 +1084,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_27",
@@ -995,10 +1103,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_28",
@@ -1010,10 +1122,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_29",
@@ -1025,10 +1141,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_30",
@@ -1040,10 +1160,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_31",
@@ -1055,10 +1179,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_32",
@@ -1070,10 +1198,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_33",
@@ -1085,10 +1217,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_34",
@@ -1100,10 +1236,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_35",
@@ -1115,10 +1255,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_36",
@@ -1130,10 +1274,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_37",
@@ -1145,10 +1293,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_38",
@@ -1160,10 +1312,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_39",
@@ -1175,10 +1331,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_40",
@@ -1190,10 +1350,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_41",
@@ -1205,10 +1369,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_42",
@@ -1220,10 +1388,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_43",
@@ -1235,10 +1407,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_44",
@@ -1250,10 +1426,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_45",
@@ -1265,10 +1445,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_46",
@@ -1280,10 +1464,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_47",
@@ -1295,10 +1483,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_48",
@@ -1310,10 +1502,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_49",
@@ -1325,10 +1521,14 @@
         {
           "effects": [
             {
-              "actor": "shambler",
               "at": ["north_road", "far_edge"],
-              "count": 16,
-              "kind": "releaseHorde"
+              "kind": "releaseHorde",
+              "members": [
+                {
+                  "actor": "shambler",
+                  "count": 16
+                }
+              ]
             }
           ],
           "id": "holding_wave_50",

@@ -517,8 +517,10 @@ state. See `packages/engine/src/core/schema/scenarios.ts`, `ScenarioSchema`; `pa
   overlapping it with another reservation.
   Anchors are authored rules, not engine-selected arrival kinds; independent anchor and
   wave streams keep arrivals reproducible without coupling them to runtime event timing.
-  Wave expansion belongs in Jsonnet so the clock and escalation remain moddable while
-  the session consumes only resolved cells. Composed population admits template markers
+  Waves stay content, so the clock and escalation remain moddable while the session
+  consumes only resolved cells: either authored rows, or a wave director the compiler
+  expands per seed, because Jsonnet runs once per content and cannot vary a schedule by
+  seed (`packages/deadvox/docs/decisions/0010-composed-sites.md`, "Wave director"). Composed population admits template markers
   explicitly; city street pressure has no meaning without city streets and is not part of
   that contract. See `packages/engine/src/core/composeLayout.ts`, `composeLayout`,
   `composedSiteIssues` and `guaranteeIssues`; `packages/engine/src/core/authoredLayout.ts`,
